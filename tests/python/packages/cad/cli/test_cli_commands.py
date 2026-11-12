@@ -397,7 +397,7 @@ class MujocoCheck(unittest.TestCase):
         self.model.write_text(_MJCF, encoding="utf-8")
 
     def test_the_command_table_names_the_integration_apart_from_the_types(self) -> None:
-        self.assertEqual({"kicad": "cad._cli.kicad", "mujoco": "cad._cli.mujoco"},
+        self.assertEqual({"kicad": "cad._cli.kicad", "mujoco": "cad._cli.mujoco", "omega": "cad._cli.omega"},
                          cli.INTEGRATION_COMMANDS)
         self.assertFalse(set(cli.INTEGRATION_COMMANDS) & set(DOCUMENT_TYPES), "a name is a type's or an integration's")
         self.assertEqual(("mujoco check", ["arm.xml"]), cli.resolve(["mujoco", "check", "arm.xml"]))

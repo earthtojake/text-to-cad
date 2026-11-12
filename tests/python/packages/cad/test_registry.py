@@ -94,7 +94,8 @@ class TheTableIsTheSource(unittest.TestCase):
         # name (drc, erc); and OrcaSlicer's presets, found by name, which orcaslicer lists and writes complete. A name
         # is a type's or an integration's, and an operation lives in one place: a type has none an integration has.
         self.assertEqual({"kicad": (("drc", "erc"), (".kicad_pcb", ".kicad_sch")),
-                          "mujoco": (("check",), (".xml", ".mjcf")), "orcaslicer": (("presets", "complete"), ())},
+                          "mujoco": (("check",), (".xml", ".mjcf")), "orcaslicer": (("presets", "complete"), ()),
+                          "omega": (("check",), (".gsl",))},
                          {name: (found.operation_names, found.files)
                           for name, found in registry.INTEGRATIONS.items() if found.operations})
         self.assertEqual({"drc": (".kicad_pcb",), "erc": (".kicad_sch",)},

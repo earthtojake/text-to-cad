@@ -51,6 +51,8 @@ MIRRORS: dict[str, tuple[str, str]] = {
     # The mujoco integration's check of a MuJoCo model's file, which is no document type: run here, or where
     # mujoco is not installed, in cad[mujoco]'s environment (``cad._cli.integrations``).
     "mujoco check": ("cad.mujoco", "check"),
+    # The omega integration's check of a GSL model's mesh against its field: a .gsl is no document type.
+    "omega check": ("cad.omega", "check"),
     # KiCad's own checks: its design rule check of a saved board and its electrical rules check of a schematic, the
     # kicad integration's, run by its kicad-cli.
     "kicad drc": ("cad.kicad", "drc"),

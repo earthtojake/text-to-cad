@@ -96,7 +96,7 @@ cad_server/              # forwarders alone: the three modules earlier releases 
   file whose type lacks the verb is refused in one line naming the types that have it (`_cli/verbs.py`, over
   `_cli/document_types.py`).
 - **Integrations**, a tool's own operations on its files: `cad kicad drc BOARD`, `cad kicad erc SCHEMATIC`
-  (KiCad's own checks) and `cad mujoco check MODEL.xml` (`_cli/integrations.py`).
+  (KiCad's own checks), `cad mujoco check MODEL.xml` and `cad omega check MODEL.gsl` (`_cli/integrations.py`).
 - **What runs**: `cad status` says whether the viewer runs, its release, each script's worker and what it
   builds, and each document's reader, read from the record and starting nothing; `cad stop` stops the viewer and
   asks every worker and reader to retire.

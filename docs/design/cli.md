@@ -116,6 +116,11 @@ cad mujoco check FILE [--strict] [--json]    a MuJoCo model's file (an MJCF: no 
                                              refuses or warns of, the model-health checks, what collides
                                              as what and the contact excludes; in cad[mujoco]'s
                                              environment (made first) where this one holds no mujoco
+cad omega check FILE [--mesh MESH] [--strict] [--json]
+                                             a GSL model (no document type, an integration's operation),
+                                             meshed by omega's gsl (or the mesh given) and the mesh judged
+                                             against the field; in cad[omega]'s environment where this one
+                                             holds no omega-core
 cad viewer [FILE|FOLDER ...] [--json] [--no-open]
                                              the viewer's page, the viewer started where none runs: each
                                              file's, a folder opened as a project, or the home (The viewer

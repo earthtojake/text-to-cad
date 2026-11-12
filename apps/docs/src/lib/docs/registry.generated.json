@@ -851,6 +851,48 @@
       }
     },
     {
+      "name": "omega",
+      "summary": "omega-core's gsl, the compiler and mesher of GSL, Gradient Control Laboratories' language for implicit (signed-distance) models, and its client for the field's queries: `cad run gsl compile -t stl part.gsl` meshes a model as gsl does, and `cad omega check part.gsl` judges the mesh against the field, since gsl exits 0 on one it got wrong",
+      "extra": "omega",
+      "process": "separate",
+      "operations": [
+        {
+          "name": "check",
+          "summary": "mesh a GSL model with gsl and check the mesh against the field: it compiles, it is closed and manifold, it points outward, it stops short of the @scene box, and its volume is the field's",
+          "integration": "omega",
+          "engine": false,
+          "files": []
+        }
+      ],
+      "files": [
+        ".gsl"
+      ],
+      "modules": [
+        "omega_core"
+      ],
+      "distributions": [
+        "omega-core"
+      ],
+      "commands": [
+        "gsl"
+      ],
+      "holds": "omega's gsl compiler and mesher",
+      "downloadMb": 13,
+      "alongside": [],
+      "python": null,
+      "platforms": [
+        "macOS arm64",
+        "macOS x86-64",
+        "Linux x86-64",
+        "Linux arm64"
+      ],
+      "program": {
+        "name": "gsl",
+        "minimum": "0.1.1",
+        "override": "CAD_GSL"
+      }
+    },
+    {
       "name": "blender",
       "summary": "Blender as a Python module, bpy (the Blender Foundation's wheel): a script loads the GLB cad exports into Blender's scene, every part where the file places it and each clip playable alone (cad.blender.load), then frames, lights and renders it with bpy itself",
       "extra": "blender",

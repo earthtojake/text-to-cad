@@ -19,8 +19,9 @@ the build123d integration's, ``cad.build123d`` (``memo``, ``paint``, the AP242 m
 ``cad.trimesh`` (a mesh's 3D printing measurements: ``printing``, ``orientations``); KiCad's own checks are the
 kicad integration's, ``cad.kicad`` (``drc``, ``erc``, and ``route``, copper inside a board's edit); those that call
 MuJoCo are the mujoco integration's, ``cad.mujoco`` (a document as a ``mujoco.MjSpec``, a part's collision chosen on
-it, the spec saved, and a MuJoCo model checked by MuJoCo's own compiler: ``spec``, ``fit``, ``save``, ``check``); and those that take Blender's are the blender integration's, ``cad.blender`` (``load``: a
-GLB in Blender's scene, for a render). Process control (``cad server``) is the ``cad`` command's alone. Every
+it, the spec saved, and a MuJoCo model checked by MuJoCo's own compiler: ``spec``, ``fit``, ``save``, ``check``); those that take Blender's are the blender integration's, ``cad.blender`` (``load``: a
+GLB in Blender's scene, for a render); and those that run omega-core's gsl are the omega integration's, ``cad.omega``
+(``check``: a GSL model's mesh judged against its field). Process control (``cad server``) is the ``cad`` command's alone. Every
 name loads on first use: ``import cad`` imports no CAD kernel, and ``import build123d`` binds a module the kernel
 loads into on its first attribute (``_internal/lazy_kernel.py``). The earlier spellings (``cad.read_step``,
 ``cad.read_xbf``, ``cad.ap242``, ``cad.model``, a type's operations such as ``cad.xbf.export``, ...) are aliases
@@ -70,7 +71,7 @@ del _install_font_guard
 _TYPES = ("xbf", "step", "stl", "glb", "threemf", "dxf", "urdf", "srdf", "kicad_pcb", "kicad_sch")
 
 # The integrations' namespaces (``cad.registry.INTEGRATIONS``): our helpers that take each tool's objects.
-_INTEGRATIONS = ("build123d", "kicad", "trimesh", "mujoco", "coacd", "netgen", "calculix", "blender", "orcaslicer")
+_INTEGRATIONS = ("build123d", "kicad", "trimesh", "mujoco", "coacd", "netgen", "calculix", "blender", "orcaslicer", "omega")
 
 # The verbs (``_internal/verbs.py``): what is done to a document, one to one with the ``cad`` command's.
 _VERBS = ("export", "inspect", "snapshot", "dfm", "fea", "save")

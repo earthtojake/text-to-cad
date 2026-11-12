@@ -18,14 +18,15 @@ These words mean one thing each, in the code, the commands and every document.
   document, is an alias of `xbf` wherever a type is looked up, deprecated and listed nowhere (law 14). A
   document type is a file cad shows: each has a view. A file cad writes or checks and never
   shows is none, whatever cad does with it: an MJCF, MuJoCo's own model file, is an export's destination and
-  the mujoco integration's to check, and MuJoCo Studio shows it.
+  the mujoco integration's to check, and MuJoCo Studio shows it; a GSL model (`.gsl`), omega's, is text an
+  agent writes, which omega's `gsl` meshes to an STL (a document type) and the omega integration checks.
 - **Document**: one instance of a document type, either a file read on its own or one built from code.
 - **Integration**: our support for one third-party tool, named for the tool's own project (`build123d`,
-  `kicad`, `trimesh`, `mujoco`, `coacd`, `netgen`, `calculix`, `blender`), never for a capability. It is
+  `kicad`, `trimesh`, `mujoco`, `coacd`, `netgen`, `calculix`, `blender`, `omega`), never for a capability. It is
   three things: one extra, `cad[<name>]`, grouping the dependencies our code for it needs; our code for it --
   helpers that take its objects, producers and operations; and a process kind: in-process, separate process,
   or both. An integration's operations are its tool's own checks of its files -- KiCad's `drc` of a board and
-  `erc` of a schematic, `check` of a MuJoCo model's file, which is no document type -- each answering findings
+  `erc` of a schematic, `check` of a MuJoCo model's file and of a GSL model's mesh, neither a document type -- each answering findings
   as a type's check does (`cad kicad drc board.kicad_pcb`, `cad.kicad.drc`). The `orcaslicer` integration
   (`cad.orcaslicer`) is deprecated: it completed the presets OrcaSlicer stores, from its own folders, for its
   command line, and cannot from OrcaSlicer 2.5 on, which keeps the built-in ones in binary caches; a project
