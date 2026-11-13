@@ -33,6 +33,7 @@ import { useDeclinedSelectReference, useWorkspaceDocument, workspaceLoadAlert } 
 import { createClickActivation } from "./clickActivation.js";
 import XbfMeasureOverlay from "./XbfMeasure.jsx";
 import XbfModelTree from "./XbfModelTree.jsx";
+import { useMachineMirror } from "./useMachineMirror.js";
 import XbfPositionSection, { useXbfPose, writeXbfPosition, xbfPoseGiven, xbfPositionRows } from "./XbfPositionSection.jsx";
 import XbfParametersSection, { useXbfParameters } from "./XbfParametersSection.jsx";
 import { MeasureIcon, SelectIcon, SelectMenu, XBF_SELECT_DEFAULT, xbfSelectBadge } from "./XbfSelectionModes.jsx";
@@ -245,6 +246,8 @@ function XbfSurface({ view, data }) {
     shellRef.current?.requestRender?.();
   }, []);
   const motion = useXbfMotion(kinematics, poseFrame);
+  // ---- Machine: the twin follows a machine its controller reports (`useMachineMirror.js`) ------
+  const machine = useMachineMirror({ client: document.client, kinematics, values: poseValues, onValues: setPoseValues });
   // ---- Parameters: the named numbers the model's script declares (`XbfParametersSection.jsx`) ---
   // Kept here, for as long as the file is on screen: the drafts, the preview of them the scene draws, and
   // what was saved, which the next Quick Edit tells the agent (`promptNotes`).
@@ -781,7 +784,7 @@ function XbfSurface({ view, data }) {
   // model at its frame: the knobs stand there, and a drag lets the motion go and takes over from that frame. While it
   // plays the knobs step aside (they would stand where the model was): pausing brings them back.
   const motionPlaying = motionOwns && motion?.playing === true;
-  const knobsShown = selectActive && posable && selects(selectFilter, "position") && !explodeApplied && !motionPlaying;
+  const knobsShown = selectActive && posable && selects(selectFilter, "position") && !explodeApplied && !motionPlaying && machine.phase === "idle";
   const knobValues = useMemo(() => (motionOwns && motion ? motion.valuesAt(motion.elapsedSec) : poseValues),
     [motionOwns, motion?.elapsedSec, motion?.activeClipId, poseValues]);
   const handles = useMemo(() => (knobsShown && knobValues ? xbfJointHandles({ kinematics, rows: positionRows, values: knobValues, scene,
@@ -811,7 +814,7 @@ function XbfSurface({ view, data }) {
     selectedIds={selected} onClearSelection={clearSelection} partControls={partControls} /> : null;
   const fileSections = scene && (sections.includes("parameters") || sections.includes("position")) ? <>
     {sections.includes("parameters") ? <XbfParametersSection parameters={parameters} /> : null}
-    {sections.includes("position") ? <XbfPositionSection kinematics={kinematics} motion={motionOwns ? motion : null} values={poseValues || {}} couplings={poseCouplings} preset={posePreset}
+    {sections.includes("position") ? <XbfPositionSection machine={machine} kinematics={kinematics} motion={motionOwns ? motion : null} values={poseValues || {}} couplings={poseCouplings} preset={posePreset}
       onValues={setPoseValues} onPreset={choosePreset} onReset={resetPose} /> : null}
   </> : null;
 
