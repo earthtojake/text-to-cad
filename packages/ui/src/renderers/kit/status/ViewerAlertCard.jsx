@@ -37,11 +37,11 @@ const NavbarWarningIcon = ({ className, ...props }) => <CircleAlert {...props} c
 const NO_ACTIONS = Object.freeze([]);
 
 /**
- * A standing alert's icon, as the navbar draws it (a `FileNavigationAction`): the card's own icon, in its colour,
- * named after the alert, there for as long as the alert stands. The file's card publishes it as its renderer's action
- * (`useAlertDismissal`); a host's card, the file viewer draws after it (`CadViewer.tsx`'s `alert`).
+ * A put-away card's way back, as the navbar draws it (a `FileNavigationAction`): the card's own icon, in its colour,
+ * named after the alert. The file's card publishes it as its renderer's action (`useAlertDismissal`); a host's card,
+ * the file viewer draws after it (`CadViewer.tsx`'s `alert`).
  * @param {object} alert
- * @param {() => void} onInvoke  Puts the card away, or brings it back.
+ * @param {() => void} onInvoke  Brings the card back.
  * @param {(key: string, params?: Record<string, unknown>) => string} [t]
  */
 export function alertNavigationAction(alert, onInvoke, t = english, id = "viewer-alert") {
@@ -53,11 +53,10 @@ export function alertNavigationAction(alert, onInvoke, t = english, id = "viewer
  * that it outlives the card: which alert the person put away — only one the model survives
  * (`alertDismissible`) — for as long as that alert stands. Once it changes, or clears (a retry
  * that fails the same way is raised again), or another file opens (`scope`), the dismissal is
- * forgotten and the card shows. For as long as an alert stands, put away or not, the navbar has
- * its icon: the card's own, in its colour, named after the alert, leftmost of the navbar's right-hand
+ * forgotten and the card shows. While an alert is put away, the navbar has the way back to it:
+ * the card's own icon, in its colour, named after the alert, leftmost of the navbar's right-hand
  * controls — the renderer's navbar action (`onNavigationActionsChange`), before the host's actions,
- * Settings and the view's controls. Pressing it toggles a card that can be put away (as its X does,
- * and back); a card that cannot stays. The icon goes with the alert, and with the view. Where
+ * Settings and the view's controls. Pressing it brings the card back and takes the icon away. Where
  * there is no navbar (preview, a view shown small) there is no icon either.
  *
  * @param {object | null} alert  The alert the card shows.
@@ -72,33 +71,26 @@ export function useAlertDismissal(alert, { hasContent = false, scope = "", onNav
   // The dismissal of the alert on screen alone: when it is not that alert any more, it is gone.
   const stale = put !== null && (put.key !== key || put.scope !== scope);
   if (stale) setPut(null);
-  const dismissible = alert ? alertDismissible(alert, hasContent) : false;
-  const dismissed = !stale && put !== null && dismissible;
+  const dismissed = !stale && put !== null && Boolean(alert) && alertDismissible(alert, hasContent);
   const dismiss = useCallback(() => { if (key) setPut({ key, scope }); }, [key, scope]);
   const reopen = useCallback(() => setPut(null), []);
-  // The navbar's icon: it puts a card that can be put away away, and brings it back; a card that cannot stays.
-  const toggle = useCallback(() => {
-    if (!dismissible) return;
-    if (dismissed) reopen(); else dismiss();
-  }, [dismissible, dismissed, reopen, dismiss]);
   const title = alert ? alertTitle(alert, t) : "";
   const warning = alert?.severity === "warning";
   const published = useRef(false);
   // The file viewer holds a host's card back while this one is on screen (`file-viewer/alertSlot.js`).
   const slot = useViewerAlertSlot();
-  const standing = Boolean(alert);
-  const onScreen = standing && !dismissed;
+  const onScreen = Boolean(alert) && !dismissed;
   useEffect(() => (onScreen && slot ? slot() : undefined), [onScreen, slot]);
   useEffect(() => {
     if (!onNavigationActionsChange) return;
-    if (standing) {
-      onNavigationActionsChange([alertNavigationAction({ severity: warning ? "warning" : "error", title }, toggle, t)]);
+    if (dismissed) {
+      onNavigationActionsChange([alertNavigationAction({ severity: warning ? "warning" : "error", title }, reopen, t)]);
       published.current = true;
     } else if (published.current) {
       onNavigationActionsChange(NO_ACTIONS);
       published.current = false;
     }
-  }, [standing, title, warning, toggle, onNavigationActionsChange, t]);
+  }, [dismissed, title, warning, reopen, onNavigationActionsChange, t]);
   // Gone with the view: nothing of it is left in the navbar.
   useEffect(() => () => { if (published.current) onNavigationActionsChange?.(NO_ACTIONS); }, [onNavigationActionsChange]);
   return { dismissed, dismiss };

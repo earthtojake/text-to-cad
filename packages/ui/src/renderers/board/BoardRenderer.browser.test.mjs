@@ -136,16 +136,10 @@ test('a board opens fitted on its own background, its track in KiCad’s red, an
   const pane = page.getByTestId('one');
   const fitted = await frame(pane);
   const canvas = await canvasOf(pane).boundingBox();
-  // The board's fit: its margin, on the whole canvas across, the panel open or not, and down between the tool strip and
-  // Quick Edit the frame measures over its top and bottom (`lib/fitClearance.js`).
-  const { top, bottom } = await pane.evaluate(element => {
-    const frame = element.querySelector('[data-slot=cad-file-view]'), box = element.querySelector('[data-board-surface] canvas').getBoundingClientRect();
-    const outer = frame.getBoundingClientRect(), style = getComputedStyle(frame);
-    const strip = Number.parseFloat(style.getPropertyValue('--cad-tools-bottom')) || 0, quick = Number.parseFloat(style.getPropertyValue('--cad-quick-edit-reserve')) || 0;
-    return { top: strip ? Math.max(0, outer.top + strip - box.top) : 0, bottom: quick ? Math.max(0, box.bottom - (outer.bottom - quick)) : 0 };
-  });
-  const room = fitPlotTransform(layoutPlot(BOARD), Math.round(canvas.width), Math.round(canvas.height) - top - bottom);
-  const transform = { ...room, offsetY: room.offsetY + top };
+  // The board's fit: its margin, clear of the tool strip the frame measures over its top.
+  const top = await pane.evaluate(element => Number.parseFloat(getComputedStyle(element.querySelector('[data-slot=cad-file-view]'))
+    .getPropertyValue('--cad-tools-bottom')) || 0);
+  const transform = fitPlotTransform(layoutPlot(BOARD), Math.round(canvas.width), Math.round(canvas.height), { top });
   const at = ([x, y]) => pageToScreen(transform, x, y);
   // The board on the app's canvas: the theme's background off the page as on it, the board's area shadowed
   // over it (its 35% grey); the VBUS track (y = 15) red.
@@ -168,16 +162,14 @@ test('a board opens fitted on its own background, its track in KiCad’s red, an
   assert.deepEqual(errors, []);
 });
 
-/** A world point's pixel on the 3D view's canvas, through its live orthographic camera (`window.__cadCamera`), moved by the
- * view offset a fit left on it. */
+/** A world point's pixel on the 3D view's canvas, through its live orthographic camera (`window.__cadCamera`). */
 const project3d = (camera, point, width, height) => {
   const sub = (a, b) => a.map((v, i) => v - b[i]), dot = (a, b) => a.reduce((s, v, i) => s + v * b[i], 0);
   const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
   const unit = a => { const l = Math.hypot(...a); return a.map(v => v / l); };
   const forward = unit(sub(camera.target, camera.position)), right = unit(cross(forward, camera.up)), up = cross(right, forward);
   const d = sub(point, camera.target);
-  const shift = camera.viewShift ?? 0;
-  return [(dot(d, right) / (camera.halfHeight * camera.aspect) + 1) / 2 * width, shift + (1 - dot(d, up) / camera.halfHeight) / 2 * height];
+  return [(dot(d, right) / (camera.halfHeight * camera.aspect) + 1) / 2 * width, (1 - dot(d, up) / camera.halfHeight) / 2 * height];
 };
 
 test('in 3D the board is its two faces in the 2D colours, a press on a pad’s pixels picks what the 2D press picks, and its view controls and the corner’s pill stay, the pill zooming the camera', async (t) => {
@@ -542,7 +534,7 @@ test('3D entered from the 2D bottom eases to Home’s tilt under the board, Flip
   assert.deepEqual(errors, []);
 });
 
-// The panel is ONE surface (`kit/shell/PanelSurface.jsx`): its tabs and its rows are drawn in its 12/16 type, never the
+// The panel is ONE surface (`file-viewer/PanelSurface.jsx`): its tabs and its rows are drawn in its 12/16 type, never the
 // chrome's 13px.
 test('the panel draws its tabs and rows in one type, 12/16', async (t) => {
   const page = await browser.newPage({ viewport: { width: 800, height: 500 }, deviceScaleFactor: 1 });

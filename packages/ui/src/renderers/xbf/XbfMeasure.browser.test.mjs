@@ -17,8 +17,7 @@ test('Measure takes two faces whole and reads them square across; a double-click
   const controller = 'window.cadHarness.a.controller';
   await page.waitForFunction(`${controller}?.readState().loading === false`);
   const canvas = pane.locator('canvas').first();
-  // A camera set from outside, orthographic; where a model point falls on screen under it (moved down by the view offset
-  // the open fit left: the picture centred between the strip and Quick Edit).
+  // A camera set from outside, orthographic; where a model point falls on screen under it.
   const view = async (camera) => {
     await page.evaluate(`${controller}.setCamera(${JSON.stringify({ ...camera, projection: 'orthographic' })})`);
     const box = await canvas.boundingBox();
@@ -26,10 +25,9 @@ test('Measure takes two faces whole and reads them square across; a double-click
     const forward = unit(live.target.map((value, axis) => value - live.position[axis]));
     const right = unit(cross(forward, live.up)), up = cross(right, forward);
     const scale = box.height / (2 * live.halfHeight / live.zoom);
-    const shift = live.viewShift ?? 0;
     return point => {
       const offset = point.map((value, axis) => value - live.target[axis]);
-      return { x: box.x + box.width / 2 + dot(offset, right) * scale, y: box.y + shift + box.height / 2 - dot(offset, up) * scale };
+      return { x: box.x + box.width / 2 + dot(offset, right) * scale, y: box.y + box.height / 2 - dot(offset, up) * scale };
     };
   };
 

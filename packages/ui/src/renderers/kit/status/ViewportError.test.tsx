@@ -44,60 +44,6 @@ it('says a warning beside the model over it, where it can be put away; with noth
   expect(screen.queryByRole('button', { name: 'Dismiss' })).toBeNull();
 });
 
-/** The card and the navbar's icons as a frame and the file viewer show them: what the hook publishes, drawn as buttons. */
-function NavbarCard({ alert, hasContent }: { alert: object | null, hasContent: boolean }) {
-  const [actions, setActions] = React.useState<readonly any[]>([]);
-  const { dismissed, dismiss } = useAlertDismissal(alert, { hasContent, scope: 'gear.step', onNavigationActionsChange: setActions });
-  return <>
-    <nav>{actions.map(action => <button key={action.id} type="button" onClick={action.onInvoke}>{action.label}</button>)}</nav>
-    <ViewerAlertCard alert={alert} hasContent={hasContent} dismissed={dismissed} onDismiss={dismiss} onReload={() => {}} />
-  </>;
-}
-
-it('the navbar\'s icon stands for as long as the alert does, the card open or put away, and toggles a card that can be put away', () => {
-  const warning = { severity: 'warning', title: 'Some faces are open', message: 'The mesh has gaps.' };
-  const icon = () => screen.queryByRole('navigation')!.querySelector('button');
-  const shown = render(<NavbarCard alert={warning} hasContent />);
-  // Open: the card, and its icon beside it.
-  expect(screen.getByRole('alert')).toBeTruthy();
-  expect(icon()?.textContent).toBe('Some faces are open');
-  // The icon puts it away, as the X does; the icon stays.
-  fireEvent.click(icon()!);
-  expect(screen.queryByRole('alert')).toBeNull();
-  expect(icon()?.textContent).toBe('Some faces are open');
-  // And brings it back.
-  fireEvent.click(icon()!);
-  expect(screen.getByRole('alert')).toBeTruthy();
-  expect(icon()).toBeTruthy();
-  // Put away by its X, the icon still brings it back.
-  fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
-  expect([screen.queryByRole('alert'), icon()?.textContent]).toEqual([null, 'Some faces are open']);
-  fireEvent.click(icon()!);
-  expect(screen.getByRole('alert')).toBeTruthy();
-  // The alert clears: the icon goes with it.
-  shown.rerender(<NavbarCard alert={null} hasContent />);
-  expect([screen.queryByRole('alert'), icon()]).toEqual([null, null]);
-});
-
-it('a card the model does not survive has its icon too, and the icon leaves it open', () => {
-  const error = { severity: 'error', title: 'Couldn’t load the model', message: 'No model' };
-  const icon = () => screen.queryByRole('navigation')!.querySelector('button');
-  render(<NavbarCard alert={error} hasContent={false} />);
-  expect(icon()?.textContent).toBe('Couldn’t load the model');
-  fireEvent.click(icon()!);
-  expect(screen.getByRole('alert')).toBeTruthy();
-  expect(icon()?.textContent).toBe('Couldn’t load the model');
-});
-
-it('the icon goes with the view', () => {
-  const actions = vi.fn();
-  function Frame() { useAlertDismissal({ severity: 'warning', title: 'Gaps' }, { hasContent: true, onNavigationActionsChange: actions }); return null; }
-  const shown = render(<Frame />);
-  expect(actions.mock.lastCall?.[0]).toHaveLength(1);
-  shown.unmount();
-  expect(actions.mock.lastCall?.[0]).toEqual([]);
-});
-
 it('offers Retry, and beside it, where the host has a tracker, Report Issue: a new issue saying what the card says', () => {
   const alert = { severity: 'error', title: 'Couldn’t load the model', message: 'No model', reason: 'EOFError', details: 'File: /Users/ada/parts/gear.step', reload: true };
   const onReload = vi.fn();

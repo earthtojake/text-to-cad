@@ -44,7 +44,6 @@ import {
 } from "@cad/core/lib/perspective.js";
 import { requestSceneFrame } from "../viewport/sceneFrames.js";
 import { levelCamera } from "./turntable.js";
-import { readFitClearance } from "../../../lib/fitClearance.js";
 
 export const DEFAULT_DAMPING_FACTOR = 0.14;
 
@@ -219,23 +218,6 @@ function runtimeFitRoom(runtime, metrics) {
   return fitRoom(top + bottom, metrics.height);
 }
 
-// The picture fills the view, the chrome over it: a fit frames on the whole view across, and between the strip and
-// Quick Edit down (`lib/fitClearance.js`, read as the fit runs and kept on the runtime as `fitClearance`), whether or
-// not the panel is open. The picture is shifted into the middle of that room by the cameras' view offset
-// (`cadViewShiftY`, applied by the runtime's `syncCameraViewport` at every size), so the orbit's pivot stays the
-// model's centre. Nothing but a fit changes it: what comes and goes over the picture later moves nothing.
-/** How far down of the canvas's middle a fit's room has its middle, in CSS pixels. */
-const fitShift = ({ top = 0, bottom = 0 } = {}) => (top - bottom) / 2;
-
-/** Shift the picture `y` CSS pixels down on both cameras, at the canvas's present size. */
-export function setRuntimeViewShift(runtime, y) {
-  const metrics = getViewportMetrics(runtime);
-  for (const camera of [runtime?.perspectiveCamera, runtime?.orthographicCamera].filter(Boolean)) {
-    camera.userData.cadViewShiftY = Number(y) || 0;
-    runtime.syncCameraViewport?.(camera, metrics.width, metrics.height);
-  }
-}
-
 export function runtimeCameraProjection(runtime) {
   return normalizeCameraProjection(
     runtime?.projection || (runtime?.camera?.isOrthographicCamera ? CAMERA_PROJECTION.ORTHOGRAPHIC : CAMERA_PROJECTION.PERSPECTIVE)
@@ -277,14 +259,14 @@ export function runtimeViewportFitScale(runtime, frameMetrics) {
   const camera = runtime?.camera;
   const fitCamera = camera?.isPerspectiveCamera ? camera : runtime?.perspectiveCamera || camera;
   const projected = interactiveViewportFitScale(runtime.THREE, {
-    camera, framing: runtime.interactiveFraming, aspect: frameMetrics ? frameMetrics.aspect : undefined,
+    camera, framing: runtime.interactiveFraming, aspect: frameMetrics?.aspect,
     room: frameMetrics ? runtimeFitRoom(runtime, frameMetrics) : 1,
   });
   if (Number.isFinite(projected) && projected > 0) return projected;
   return viewportFitScale({
     orthographic: camera?.isOrthographicCamera === true,
     fov: Number(fitCamera?.fov) || 48,
-    aspect: frameMetrics ? frameMetrics.aspect : undefined
+    aspect: frameMetrics?.aspect
   });
 }
 
@@ -503,9 +485,7 @@ export function cancelCameraTransition(runtime, { scheduleIdle = true } = {}) {
   // A turn cut short leaves the camera where it is, its up levelled (`turntable.js`): the turn's own of the
   // moment may lean, and the orbit never rolls. Upright or upside down, as it was nearest to.
   if (runtime.camera && runtime.controls?.target) levelCamera(runtime.camera, runtime.controls.target);
-  const viewShift = runtime.cameraTransition.viewShift;
   runtime.cameraTransition = null;
-  if (viewShift) setRuntimeViewShift(runtime, viewShift.to);
   if (runtime.controls) {
     runtime.controls.enableDamping = true;
     runtime.controls.dampingFactor = DEFAULT_DAMPING_FACTOR;
@@ -720,11 +700,9 @@ export function zoomRuntimeToBounds(runtime, bounds, sceneScaleMode, {
     return false;
   }
   const frameMetrics = getViewportMetrics(runtime);
-  // Every fit frames the model on the whole view across and between the strip and Quick Edit down, centred there
-  // (`lib/fitClearance.js`), the panel open or not.
-  runtime.fitClearance = readFitClearance(runtime.renderer?.domElement);
+  // Every fit frames the model in the room under the view's tool strip, centred in it.
+  runtime.stripClearance = readStripClearance(runtime);
   const room = runtimeFitRoom(runtime, frameMetrics);
-  const viewShift = fitShift(runtime.fitClearance);
   // Render adjusts its clipping range to the current pose every frame. A fit
   // must use the model's base range, or resetting after zooming out would fit
   // behind the old distant near plane instead of returning to the default view.
@@ -776,21 +754,13 @@ export function zoomRuntimeToBounds(runtime, bounds, sceneScaleMode, {
   const orthographicHalfHeight = runtime.camera.isOrthographicCamera ? frame.halfHeight : null;
 
   if (animate) {
-    const started = transitionCameraToPerspectiveSnapshot(runtime, snapshot, {
+    return transitionCameraToPerspectiveSnapshot(runtime, snapshot, {
       durationMs: VIEW_PLANE_TRANSITION_MS,
       easing: CAMERA_TRANSITION_EASING.EASE_IN_OUT_CUBIC,
       orthographicHalfHeight,
       resetZoomBaselineOnComplete: resetZoomBaseline
     });
-    // The picture slides into its room with the camera, from where the last fit left it.
-    if (started && runtime.cameraTransition) {
-      runtime.cameraTransition.viewShift = { from: Number(runtime.camera.userData?.cadViewShiftY) || 0, to: viewShift };
-    } else {
-      setRuntimeViewShift(runtime, viewShift);
-    }
-    return started;
   }
-  setRuntimeViewShift(runtime, viewShift);
 
   if (runtime.camera.isOrthographicCamera && orthographicHalfHeight) {
     setOrthographicCameraHalfHeight(runtime, orthographicHalfHeight, frameMetrics);
@@ -849,10 +819,6 @@ export function stepCameraTransition(runtime, timestamp) {
     runtime.camera.updateProjectionMatrix?.();
   }
   runtime.camera.lookAt(target);
-  if (transition.viewShift) {
-    const { from, to } = transition.viewShift;
-    setRuntimeViewShift(runtime, from + ((to - from) * eased));
-  }
   runtime.controls.dispatchEvent?.({ type: CAMERA_ZOOMED_EVENT });
 
   if (progress >= 1) {

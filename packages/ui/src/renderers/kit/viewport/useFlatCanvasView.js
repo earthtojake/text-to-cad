@@ -58,7 +58,6 @@ import { createWheelGesture } from "./wheelGesture.js";
 import { doubleClickFits } from "./dom.js";
 import { DOUBLE_CLICK_WAIT_MS, DOUBLE_TAP_MS } from "./touchGestures.js";
 import { capturePointer, releasePointer } from "../../../lib/pointerCapture.js";
-import { readFitClearance } from "../../../lib/fitClearance.js";
 
 /** Wheel notches to zoom factor. A notch is ~100 px of delta on most mice. */
 const WHEEL_ZOOM_SPEED = 0.0015;
@@ -127,9 +126,8 @@ export function useFlatCanvasView({ content, bounds, restored = null, colorSchem
   clearStripRef.current = clearStrip;
   const suspendedRef = useRef(suspended);
   suspendedRef.current = suspended;
-  // What the chrome covered of the pane (`lib/fitClearance.js`), as last read while the view was its own: what a fit
-  // keeps clear of while it is suspended.
-  const clearanceRef = useRef({ top: 0, bottom: 0 });
+  // The strip's room as last read while the view was its own: what a fit keeps clear of while it is suspended.
+  const stripRef = useRef(0);
   const schemeRef = useRef(colorScheme);
   schemeRef.current = colorScheme;
   const onViewMovedRef = useRef(onViewMoved);
@@ -181,11 +179,14 @@ export function useFlatCanvasView({ content, bounds, restored = null, colorSchem
     paint();
   }, [paint]);
 
-  /** What the chrome covers of the pane, read as a fit runs (`lib/fitClearance.js`); suspended, what it covered stands. */
-  const readClearance = useCallback(() => {
-    if (suspendedRef.current) return clearanceRef.current;
-    clearanceRef.current = clearStripRef.current ? readFitClearance(containerRef.current) : { top: 0, bottom: 0 };
-    return clearanceRef.current;
+  /** The fit of the picture on a pane of `width` × `height`, clear of the view's strip where it keeps clear of it. */
+  const fitOn = useCallback((width, height) => {
+    const frame = clearStripRef.current ? containerRef.current?.closest?.("[data-slot=cad-file-view]") : null;
+    // Suspended, the strip is put away and measures nothing: the room it had stands.
+    const read = frame && !suspendedRef.current ? Number.parseFloat(getComputedStyle(frame).getPropertyValue("--cad-tools-bottom")) : NaN;
+    const strip = !frame ? 0 : suspendedRef.current ? stripRef.current : Number.isFinite(read) ? read : 0;
+    stripRef.current = strip;
+    return fitBoxRef.current(boundsRef.current, width, height, { top: strip });
   }, []);
 
   /**
@@ -261,14 +262,11 @@ export function useFlatCanvasView({ content, bounds, restored = null, colorSchem
     const { width, height } = sizeRef.current;
     if (!box || !fitScaleRef.current || width <= 0 || height <= 0) return;
     const [minX, minY, maxX, maxY] = box;
-    // In the room the chrome leaves of the pane, as a fit is.
-    const { top, bottom } = readClearance();
-    const roomHeight = Math.max(1, height - top - bottom);
-    const fitted = fitTransform([minX, minY, maxX, maxY], width, roomHeight);
+    const fitted = fitTransform([minX, minY, maxX, maxY], width, height);
     const scale = clampScale(Math.min(fitted.scale, fitScaleRef.current * FRAME_ZOOM_CAP), zoomLimits(fitScaleRef.current));
     const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
-    moveTo({ scale, offsetX: width / 2 - cx * scale, offsetY: top + roomHeight / 2 + cy * scale });
-  }, [moveTo, readClearance]);
+    moveTo({ scale, offsetX: width / 2 - cx * scale, offsetY: height / 2 + cy * scale });
+  }, [moveTo]);
 
   const zoomBy = useCallback((factor, anchor) => {
     const transform = transformRef.current;
