@@ -155,7 +155,7 @@ The tokens are shadcn's neutral set (`styles/tokens.css`), greys with no hue, as
   only 2.2:1 (the dark glyph is 8:1); its glyph is a download arrow, or a restart arrow where a release is installed and
   only the restart is left, never words. `--brand-icon` is at least 3:1 on the pressed fill and on white;
   `--brand-text` is darker, for text, as that blue reads dark and odd on a glyph.
-- **A link in the chrome** (the app menu's version, "Made by") is muted `text-tiny` that turns the foreground and
+- **A link in the chrome** (the app menu's version) is muted `text-tiny` that turns the foreground and
   underlined under the pointer or keyboard focus. A slider's colours are its own `--slider-*` tokens.
 - **The scene's colours are core's** (`@cad/core/lib/viewportTheme.js`): selection #2979ff (more saturated than the
   brand on purpose: it is read against a model), its fill #4f9dff, hover #8dc5ff, a selected edge and a selected part's outline #3b8cf0, a selected mesh (no outline) #6aaeff, the box
