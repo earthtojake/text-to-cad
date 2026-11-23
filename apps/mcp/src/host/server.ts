@@ -26,7 +26,10 @@ export interface Launch {
   platform?: string;
   /** The home's library as it stood, so the home draws its cards without asking first. */
   recents?: Recent[];
-  /** Whether this computer has a file chooser for the home's Open. */
+  /** The projects as they stood (`GET /api/v1/projects`'s), each with its documents' rows: the home's sections, at once. */
+  projects?: { id: string; name: string; root: string; created: number | null; opened: number | null; missing: boolean;
+    documents: Recent[]; truncated?: boolean }[];
+  /** Whether this computer has a chooser for the home's Import (a file, a folder). */
   pick?: boolean;
   /** What the update button shows, as the server last knew it (`auto_update.button`), so it draws with the card; null where cad cannot update itself. */
   cadUpdate?: CadUpdateState | null;
