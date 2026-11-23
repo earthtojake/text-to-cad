@@ -156,7 +156,7 @@ blue-grey in dark, over a canvas a step deeper in each.
   `--brand`); its glyph is a download arrow, or a restart arrow where a release is installed and
   only the restart is left, never words. `--brand-icon` is at least 3:1 on the pressed fill and on white;
   `--brand-text` is darker, for text, as that blue reads dark and odd on a glyph.
-- **A link in the chrome** (the app menu's version, "Made by") is muted `text-tiny` that turns the foreground and
+- **A link in the chrome** (the app menu's version) is muted `text-tiny` that turns the foreground and
   underlined under the pointer or keyboard focus. A slider's colours are its own `--slider-*` tokens.
 - **One blue, in three strengths, for the chrome and the model alike.** What is focused, picked or in hand is blue,
   and every blue that says so is one of these; nothing else is blue but the logo and what a file draws in its own
