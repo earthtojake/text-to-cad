@@ -125,7 +125,7 @@ const glbTools = async (pane) => {
   // Nothing else of the view on screen.
   for (const name of ['Orbit', 'Pencil', 'Shapes', 'Joints']) assert.equal(await pane.getByRole('button', { name, exact: true }).count(), 0, name);
 };
-/** World point -> page coordinates, from the camera the viewport publishes (and the view offset a fit left on it). */
+/** World point -> page coordinates, from the camera the viewport publishes. */
 function projector(camera, box) {
   const sub = (a, b) => a.map((value, index) => value - b[index]);
   const norm = vector => { const length = Math.hypot(...vector); return vector.map(value => value / length); };
@@ -137,8 +137,7 @@ function projector(camera, box) {
   const halfWidth = camera.halfHeight * (box.width / box.height);
   return point => {
     const offset = sub(point, camera.target);
-    const shift = camera.viewShift ?? 0;
-    return [box.x + shift + (dot(offset, right) / halfWidth * 0.5 + 0.5) * box.width, box.y + (0.5 - dot(offset, up) / camera.halfHeight * 0.5) * box.height];
+    return [box.x + (dot(offset, right) / halfWidth * 0.5 + 0.5) * box.width, box.y + (0.5 - dot(offset, up) / camera.halfHeight * 0.5) * box.height];
   };
 }
 // The tools view's routines, for a file with routines (an animated GLB): the panel's Animation tab, no playbar under the
@@ -560,7 +559,7 @@ test('a GLB\'s nodes hide and isolate from the view\'s menu, and on a phone the 
 const loadingRows = scope => scope.locator('aside[data-flat-panel] [role="tabpanel"][aria-busy="true"] [data-tree-row-placeholder]');
 
 test('a GLB has its Model tab from the first frame, open as it stays once the file is in; one with no node lists the file', async (t) => {
-  // Wide enough that the panel starts open (640px of the view stay clear beside it).
+  // Wide enough that the panel starts open beside the model (it keeps 640px).
   const release = hold('bare.glb');
   const { page, pane, errors } = await open(t, 'bare.glb', { width: 1000, clock: true });
   const panel = pane.locator('aside[data-flat-panel]');

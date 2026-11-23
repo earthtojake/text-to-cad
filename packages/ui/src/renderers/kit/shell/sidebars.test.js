@@ -10,10 +10,10 @@ test("with no choice on the file, the panel follows the view: open where the mod
   assert.equal(MIN_MODEL_WIDTH, 640);
   // The 232px panel: 872px of view and more opens it, again as the window crosses the line either way.
   assert.equal(DEFAULT_PANEL_WIDTH, 232);
-  assert.deepEqual([1440, 872, 871, 700, 872].map(width => mode(width)), ["open", "open", "closed", "closed", "open"]);
+  assert.deepEqual([1440, 872, 871, 700, 872].map(width => mode(width)), ["push", "push", "closed", "closed", "push"]);
   assert.deepEqual(sidebarLayout(state(700)), { mode: "closed", auto: true });
   // Against the default width, whatever the grip set: a panel dragged to 480px in a 900px view stays open.
-  assert.equal(mode(900, { panelWidth: 480 }), "open");
+  assert.equal(mode(900, { panelWidth: 480 }), "push");
   // Not measured yet: not collapsed. A file with no panel has none at any width.
   assert.equal(sidebarCollapsed(0), false);
   assert.equal(mode(1440, { has: false }), "closed");
@@ -27,7 +27,7 @@ test("the person's choice on the file holds at every width: closed stays closed 
   // Opened by the toggle in a narrow view: open, pushing, at any width.
   const opened = toggleSidebar(state(700));
   assert.deepEqual(opened, { open: true });
-  assert.deepEqual([700, 500, 1440].map(width => mode(width, { choice: opened.open })), ["open", "open", "open"]);
+  assert.deepEqual([700, 500, 1440].map(width => mode(width, { choice: opened.open })), ["push", "push", "push"]);
   assert.equal(sidebarLayout(state(500, { choice: true })).auto, false);
 });
 

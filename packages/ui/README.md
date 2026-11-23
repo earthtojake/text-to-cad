@@ -2,8 +2,8 @@
 
 The shared React interface for text-to-cad. `FileViewer` is the complete file view:
 one file by its absolute path (`/a/b.step`, `C:/a/b.step`, `/`-separated in every
-app), or the host's home with none, under a navbar — the logo that opens the app's
-menu, the project the file is in and the file's name, the file menu — with the file's
+app), or the host's home with none, under a navbar — the panel's toggle, the logo that
+leads home, the project the file is in and the file's name, the file menu — with the file's
 content and the loading and error states ([FileViewer](docs/file-viewer.md)).
 `CadViewer` (`@cad/ui/cad-viewer`) is the viewer every app shows:
 FileViewer over a CAD client, with the six CAD renderers, the home (the projects and the
@@ -93,9 +93,8 @@ host gives it an address); `[` and `]` step to the project's previous and next d
 and ⌘K (Ctrl+K) searches every document in every project (`search/DocumentSearch.tsx`). The browser's tabs are the
 viewer's tabs: a document or a project opens in a new one from its link, Open in new tab, or ⌘Enter. A file's controls are
 the viewer's own: the tool strip at the view's top centre, the tool in hand's sub-toolbar
-under it, and the one panel docked over its left edge, the picture keeping the whole window and nothing moving as it
-opens or shuts (a mouse resting on its collapsed toggle peeks it over the view, a floating card, pinned only by the
-toggle). The panel is a frosted surface that reads as the navbar beside it (`docs/design-system.md`).
+under it, and the one panel docked at its left, the canvas the narrower for it while it pushes it aside (a mouse
+resting on its collapsed toggle peeks it over the view instead, a floating card pushing nothing, pinned only by the toggle).
 FileViewer is mobile below 600px of its own width; progress indicators use this same
 breakpoint. The panel never scrolls sideways: Joints' labels truncate to preserve its
 sliders and inputs.
@@ -299,14 +298,17 @@ it moving, its results one tree's hits or, where several tabs are searched (a bo
 by tab (one tab is a plain title, in the tabs' own block, so the head never changes height) — its lists at its full height, in one
 12px text size and 28px rows, a row's one glyph on the 16px line and its name 32px in. What is picked is read in Quick
 Edit's chip list (each reference its kind and key facts: `kit/inspector/inspect.js`'s descriptions); the hover tip over
-the canvas is the frame's (`kit/shell/ViewFrame.jsx`). Open, the panel stands over the picture's left edge and nothing
-moves for it, a fit framing the model in what it leaves (`lib/panelClearance.js`); collapsed, a mouse
+the canvas is the frame's (`kit/shell/ViewFrame.jsx`). Pinned open, the panel always pushes the model aside; collapsed, a mouse
 resting on its toggle peeks it over the model, a floating card 4px in from the edges, its content where the docked
-panel's is, kept nowhere and pinned only by the toggle (`kit/shell/usePanelPeek.js`); until the
-person opens or closes it on a file, it follows the view, collapsed where under 640px of the view would stay clear, never
+panel's is, pushing nothing, kept nowhere and pinned only by the toggle (`kit/shell/usePanelPeek.js`); until the
+person opens or closes it on a file, it follows the view, collapsed where it would leave the model under 640px, never
 written, and after that their choice holds on that file at any width (`kit/shell/sidebars.js`); it is 232px wide
 (budgeted for three tabs) until its grip sets another width, from 200 to 480px at any window width, its toggle the navbar's first control, before the logo (`file-viewer/panelToggles.js`; ⌘\); on a
-phone the toggle opens it as a sheet from the left (`primitives/sheet.jsx`).
+phone the toggle opens it as a sheet from the left (`primitives/sheet.jsx`). How it shares the page is one frame
+(`file-viewer/panelFrame.jsx`, on `file-viewer/PanelSurface.jsx`), which the home's sidebar mounts too: the same
+panel over the home, holding its places (`library/LibrarySidebar.jsx`). Both end in one foot
+(`file-viewer/PanelFoot.jsx`), where the host has a home: under a full-width rule, the host's links as icons (GitHub,
+Discord, X, Send feedback) and Settings, a cog.
 Its tabs stay mounted, so a tree keeps its scroll and expansion;
 only what is on screen does background work. What is picked is Quick Edit's chips. Links is
 the description's link tree, with the Model's rows and search box; see
@@ -346,26 +348,30 @@ Authored material color, finish and opacity are read-only in every style. There
 is no Materials editor or persisted material override. See [View styles](docs/render-mode.md) and
 [loading](docs/loading.md).
 
-The navbar leads, over a file with a panel, with the panel's toggle, then the logo (the C mark, over the
-home and over a document alike), which opens the app's menu: Back to home where the host
-has a home, Search documents (⌘K) where it has a library, the person's settings (Language, Telemetry, Theme), Send feedback
-(a new issue titled "Feedback: " where the host has a tracker), GitHub, Discord and, in
-gray, the version and who made it. Where the host keeps the view's own history (the CAD
+The navbar leads, over a file with a panel and over the home, with the panel's toggle, then the logo (the C mark,
+over the home and over a document alike), which is the way home wherever the host has a home: a link to it where the
+host gives it an address, a button otherwise, with a hint saying so. The app's links — GitHub, Discord, X and Send
+feedback (a new issue titled "Feedback: " where the host has a tracker) — are icons in the panel's foot, the row at
+the bottom of the sidebar on the home and over a document, beside Settings, a cog whose menu holds the person's
+settings (Language, Telemetry, Theme) and, in gray, the version and who made it. A host with no home (a view
+that shows one file alone) has no foot, and there the logo opens the app's menu with all of it. Where the host keeps the view's own history (the CAD
 app's views), Back and Forward follow on a desktop (a phone has no room for them), disabled where they have nowhere to go. It names the
 project the file is in (a folder tile on a phone) and the file (no glyph), and offers its ⋯ menu (Copy path; Open in new
 tab where the host can open a page beside; Open in,
 a submenu of Browser where the host has one and Finder, File Explorer or File manager; then
-Export, a submenu of the formats; then Previous and Next in project, `[` and `]`, or for a document in no project
+Export, a submenu of the formats; then Search documents (⌘K) where the host has a library, Previous and Next in
+project, `[` and `]`, or for a document in no project
 Import its folder as a project; a model's Copy path and file manager act on its script). They share one look: transparent until the
-pointer is on them or their menu is open, with no tooltip. At the right is only what a host
+pointer is on them or their menu is open, with no tooltip but the logo's "Home". At the right is only what a host
 or a file adds: a dismissed alert's icon, the host's actions (the
 CAD app's Full size), after the view's own, which it portals into the navbar's view slot (Display, then a 3D view's
 or a board's Preview). The navbar is there in every host; only Preview, which draws its own bar, and a compact view
 are without it. With no
-file a view shows the host's home under the same navbar (its logo and menu,
-without Back to home, Back and Forward where the host keeps the view's history, and the host's
+file a view shows the host's home under the same navbar (its sidebar's toggle, the logo, which goes to Recents,
+Back and Forward where the host keeps the view's history, and the host's
 actions, and the home's own Home, search and Import: a file, or a folder opened as a project): a
-sidebar of places (Recents, Pinned, each project, Standalone) and the place on screen, its
+sidebar of places (Recents, Pinned, each project, Standalone, over the panel's foot), which is the viewer's panel
+over the home (pinned, collapsed, peeking, a phone's sheet), and the place on screen, its
 documents as Figma-style tiles with their pictures or as a table of rows, shown, sorted and laid
 out from its heading row, each with its pin and a ⋯ menu (Open, Open in new tab, ending in
 Delete, which asks first); a card is a real link where the host gives documents an address
@@ -373,10 +379,10 @@ Delete, which asks first); a card is a real link where the host gives documents 
 does not exist shows "File does not exist" and its path, and any other failure to open
 "Could not open that file" and why, each with Go home where the host has a home. A
 renderer's loading and update status is its own, in its viewport. An error appears as a
-card centred over the whole view (no panel moves it); a failed update the
+card over the viewport; a failed update the
 model survives can be dismissed, leaving the previous version to inspect, and the card's own
-icon, the first of the navbar's right-hand controls for as long as the alert stands,
-toggles it: it brings it back, or puts it away as its X does.
+icon, the first of the navbar's right-hand controls while it is put
+away, brings it back.
 Retry reloads only the selected renderer; Report Issue, where the host has a tracker, opens a
 new issue titled "Issue: ", labelled `bug`, filled in from the card, with the file's name and
 no path of the machine. The card's Details have a copy icon at their top-right corner, which

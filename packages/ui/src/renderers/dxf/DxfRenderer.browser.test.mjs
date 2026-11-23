@@ -97,9 +97,8 @@ async function frame(pane, before = null) {
     // and neither is the hover tip, which shows by the pointer once it has rested a moment over an entity
     // (`HOVER_TIP_DELAY_MS`): a frame slow to come to rest after a wheel over the drawing caught it, its box
     // read as ink below the pointer. Quick Edit's bar is always there; its buttons ease every property (`transition-all`),
-    // visibility too, so they are hidden with no transition, or a shot catches them still showing. The docked panel
-    // floats over the drawing's left edge: not its picture either.
-    const shot = await canvasOf(pane).screenshot({ style: '[data-cad-tool-groups], [data-viewport-top-right], [data-zoom-pill], [data-flat-panel-pill], [data-inspector-pill], [data-hover-tip], [data-quick-edit], aside[data-flat-panel] { visibility: hidden !important; } [data-quick-edit] * { transition: none !important; }' });
+    // visibility too, so they are hidden with no transition, or a shot catches them still showing.
+    const shot = await canvasOf(pane).screenshot({ style: '[data-cad-tool-groups], [data-viewport-top-right], [data-zoom-pill], [data-flat-panel-pill], [data-inspector-pill], [data-hover-tip], [data-quick-edit] { visibility: hidden !important; } [data-quick-edit] * { transition: none !important; }' });
     if (last?.equals(shot) && !before?.shot.equals(shot)) return Object.assign(PNG.sync.read(shot), { shot });
     last = shot;
   }
@@ -176,16 +175,9 @@ const wheelAt = (page, box, point, deltaY) => page.mouse.move(box.x + point.x, b
 const deltaForFactor = factor => -Math.log(factor) / 0.0015;
 
 // The room the view measures for its tool strip at the pane's top, which a fit keeps clear of.
-// Both margins of a fit: every flat view's, 6% of the room's shorter side and at least 16px (`fitBoardBounds`).
-const margins = (width, height) => 2 * Math.max(16, 0.06 * Math.min(width, height));
+// Both margins of a fit: every flat view's, 6% of the pane's shorter side and at least 16px (`fitBoardBounds`).
+const margins = shot => 2 * Math.max(16, 0.06 * Math.min(shot.width, shot.height));
 const stripRoom = page => page.evaluate(() => Number.parseFloat(getComputedStyle(document.querySelector('[data-slot="cad-file-view"]')).getPropertyValue('--cad-tools-bottom')) || 0);
-// What an open docked panel (over the pane's left edge) covers of the pane, which a fit frames clear of
-// (`lib/panelClearance.js`).
-const covered = page => page.evaluate(() => {
-  const canvas = document.querySelector('[data-testid="one"] [data-drawing-surface] canvas');
-  const panel = canvas.closest('[data-slot=cad-file-view]').querySelector(':scope > aside[data-panel-overlay="docked"][data-open]:not([hidden])');
-  return panel ? panel.getBoundingClientRect().right - canvas.getBoundingClientRect().left : 0;
-});
 
 test('a drawing opens fitted and centred, in the viewport’s ink, and flips with the viewport’s Background', async (t) => {
   const { page, pane, errors } = await open(t, 'sample.dxf');
@@ -199,21 +191,17 @@ test('a drawing opens fitted and centred, in the viewport’s ink, and flips wit
   const light = await frame(pane);
   const box = inkBox(light);
   const strip = await stripRoom(page);
-  const left = await covered(page);
-  // Fitted: the drawing's own aspect, centred in what the docked Layers panel leaves of the pane, below its tool strip,
-  // filling it but for its margin.
+  // Fitted: the drawing's own aspect, centred, filling the pane below its tool strip but for its margin.
   assert.ok(strip > 0, `the strip's room is measured: ${strip}`);
-  const [roomWidth, roomHeight] = [light.width - left, light.height];
-  assert.ok(Math.abs(box.centreX - (left + roomWidth / 2)) <= 2, `centred across, right of the panel: ${box.centreX} of ${light.width} (${left} covered)`);
-  assert.ok(Math.abs(box.centreY - (strip + (roomHeight - strip) / 2)) <= 2, `centred down, under the strip: ${box.centreY} of ${light.height}`);
+  assert.ok(Math.abs(box.centreX - light.width / 2) <= 2, `centred across: ${box.centreX} of ${light.width}`);
+  assert.ok(Math.abs(box.centreY - (strip + (light.height - strip) / 2)) <= 2, `centred down, under the strip: ${box.centreY} of ${light.height}`);
   const aspect = box.width / box.height;
   assert.ok(Math.abs(aspect - MODEL.width / MODEL.height) < 0.05, `the drawing's own aspect: ${aspect}`);
-  // Fitted on its binding axis: the ink reaches the margin there and no further.
-  // (The margin is the fit's, on the room's width and the pane's height, `useFlatCanvasView.js`'s `fitOn`.)
-  const margin = margins(roomWidth, light.height);
-  const tall = Math.abs(box.height - (roomHeight - strip - margin)) <= 3, wide = Math.abs(box.width - (roomWidth - margin)) <= 3;
-  assert.ok((tall || wide) && box.height <= roomHeight - strip - margin + 3 && box.width <= roomWidth - margin + 3,
-    `fitted to the margin: ${box.width} × ${box.height} in ${roomWidth} × ${roomHeight}`);
+  // Fitted on its binding axis: the ink reaches the margin there and no further (beside the docked Layers panel, at
+  // this 800px view, the canvas is the narrower one; on a wider one, the height binds).
+  const tall = Math.abs(box.height - (light.height - strip - margins(light))) <= 3, wide = Math.abs(box.width - (light.width - margins(light))) <= 3;
+  assert.ok((tall || wide) && box.height <= light.height - strip - margins(light) + 3 && box.width <= light.width - margins(light) + 3,
+    `fitted to the margin: ${box.width} × ${box.height} in ${light.width} × ${light.height}`);
 
   // Default pen: the theme's foreground, on the canvas. The outline is
   // default-pen line-work.
@@ -327,42 +315,6 @@ test('the wheel zooms about the pointer, a middle drag pans (a plain one is Sele
   assert.deepEqual(errors, []);
 });
 
-// Zoom to fit is framed in the room there is: right of an open panel, which stands over the drawing's left edge.
-// Opening or closing the panel never moves the drawing; the next fit takes the room there is then.
-test('a fit frames the drawing right of an open panel, the panel moving nothing, and the next fit takes the room there is then', async (t) => {
-  const { page, pane, errors } = await open(t, 'sample.dxf');
-  await drawn(pane);
-  const canvas = await canvasOf(pane).boundingBox();
-  const fitNow = async before => {
-    await page.mouse.dblclick(canvas.x + canvas.width * 0.85, canvas.y + canvas.height * 0.85);
-    await page.mouse.move(canvas.x + 2, canvas.y + canvas.height - 2);
-    return frame(pane, before);
-  };
-  // The drawing where it was: its left, right and bottom edges.
-  const same = (a, b) => Math.abs(a.minX - b.minX) <= 1 && Math.abs(a.maxX - b.maxX) <= 1 && Math.abs(a.maxY - b.maxY) <= 1;
-  const toggle = pane.locator('[data-navbar-panel="left"]');
-  // Opened (this 800px view starts it collapsed): the drawing stays where it was.
-  const shutShot = await frame(pane);
-  if (await toggle.getAttribute('aria-expanded') === 'false') await toggle.click();
-  await pane.locator('aside[data-flat-panel]:not([hidden])').waitFor();
-  const openedShot = await frame(pane);
-  assert.ok(same(inkBox(openedShot), inkBox(shutShot)), `opening the panel moves nothing: ${JSON.stringify([inkBox(shutShot), inkBox(openedShot)])}`);
-  // A fit: centred in the room right of the panel.
-  const left = await covered(page);
-  assert.ok(left > 100, `the panel stands over the drawing's left edge: ${left}`);
-  const narrowShot = await fitNow(openedShot);
-  const narrow = inkBox(narrowShot);
-  assert.ok(Math.abs(narrow.centreX - (left + (narrowShot.width - left) / 2)) <= 2, `fitted right of the panel: ${narrow.centreX}`);
-  // Shut: nothing moves; a fit then takes the whole pane, centred on it, the drawing larger.
-  await toggle.click();
-  await pane.locator('aside[data-flat-panel]').first().waitFor({ state: 'hidden' });
-  const shut = await frame(pane);
-  assert.ok(same(inkBox(shut), narrow), 'shutting the panel moves nothing');
-  const wide = inkBox(await fitNow(shut));
-  assert.ok(Math.abs(wide.centreX - shut.width / 2) <= 2 && wide.width > narrow.width + 4, `fitted to the whole pane: ${JSON.stringify([narrow, wide])}`);
-  assert.deepEqual(errors, []);
-});
-
 test('a pane that is resized re-fits only while the view is still the one it opened with', async (t) => {
   const { page, pane, errors } = await open(t, 'sample.dxf');
   await drawn(pane);
@@ -377,12 +329,7 @@ test('a pane that is resized re-fits only while the view is still the one it ope
   const resized = await frame(pane, fittedShot);
   const refitted = inkBox(resized);
   assert.ok(refitted.height < fitted.height * 0.8, `re-fitted smaller: ${fitted.height} -> ${refitted.height}`);
-  // The room a fit fills: the pane less what an open panel covers, below the strip, inside the margin.
-  const room = async shot => {
-    const [left, strip] = [await covered(page), await stripRoom(page)];
-    return shot.height - strip - margins(shot.width - left, shot.height);
-  };
-  assert.ok(Math.abs(refitted.height - await room(resized)) <= 3, `fitted to the new pane: ${refitted.height} in ${resized.height}`);
+  assert.ok(Math.abs(refitted.height - (resized.height - await stripRoom(page) - margins(resized))) <= 3, `fitted to the new pane: ${refitted.height} in ${resized.height}`);
 
   // Touched: the person's framing is theirs and a resize does not take it back — but it is
   // kept in the terms it was chosen in, not in pixels. The view holds the same zoom
@@ -396,13 +343,15 @@ test('a pane that is resized re-fits only while the view is still the one it ope
   await shrink('460px');
   const grownShot = await frame(pane, chosenShot);
   const kept = inkBox(grownShot);
-  // The share of what a fit fills (under the navbar and the strip, inside the margin) that the drawing covers is the
-  // person's zoom, and that is what survives.
-  const [before, after] = [chosen.height / await room(chosenShot), kept.height / await room(grownShot)];
-  assert.ok(Math.abs(after - before) < 0.02, `half the fit, before and after: ${before} -> ${after}`);
+  // The canvas is the pane less its navbar; the share of what a fit fills (below the strip, inside
+  // the margin) that the drawing covers is the person's zoom, and that is what survives.
+  const strip = await stripRoom(page);
+  const share = (ink, shot) => ink.height / (shot.height - strip - margins(shot));
+  assert.ok(Math.abs(share(kept, grownShot) - share(chosen, chosenShot)) < 0.02,
+    `half the fit, before and after: ${share(chosen, chosenShot)} -> ${share(kept, grownShot)}`);
   assert.ok(kept.height > chosen.height * 1.3,
     `a bigger pane shows the same view bigger: ${chosen.height} -> ${kept.height}`);
-  assert.ok(after < 0.7, 'and it is still the zoom they chose, not the fit');
+  assert.ok(share(kept, grownShot) < 0.7, 'and it is still the zoom they chose, not the fit');
   assert.deepEqual(errors, []);
 });
 

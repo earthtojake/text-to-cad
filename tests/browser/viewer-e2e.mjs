@@ -277,13 +277,9 @@ function coverage(png) {
   return covered / Math.max(sampled, 1);
 }
 
-// A secondary press on the picture where no chrome floats over it: the canvas fills the window, the panel over its left
-// edge and Quick Edit at its bottom centre, so right of centre and low (the cube is top-right).
-const pictureMenuPoint = box => ({ x: box.x + box.width * 0.88, y: box.y + box.height * 0.7 });
-
 async function canvasMenuItems(page, canvas) {
   const box = await canvas.boundingBox();
-  const point = pictureMenuPoint(box);
+  const point = { x: box.x + box.width * 0.12, y: box.y + box.height * 0.86 };
   await page.mouse.click(point.x, point.y, { button: "right" });
   await painted(page);  // a menu the press opened is drawn by then
   const menu = page.locator('[role="menu"]').first();
@@ -338,8 +334,9 @@ async function formatGate() {
       }
       const preview = await page.locator("[data-viewer-navbar] button[data-view-preview]").count();
       if (preview !== (fixture.threeD ? 1 : 0)) failures.push(`${fixture.format}: ${preview} Preview buttons in the navbar`);
-      const menus = await page.getByRole("button", { name: "Menu", exact: true }).count();
-      if (menus !== 1) failures.push(`${fixture.format}: ${menus} app menus (one on every file)`);
+      // The logo is the way home, a link to it, on every file; the links and Settings are the panel's foot's.
+      const logos = await page.locator("[data-viewer-navbar]").getByRole("link", { name: "Home", exact: true }).count();
+      if (logos !== 1) failures.push(`${fixture.format}: ${logos} logos linking home (one on every file)`);
       const menu = await canvasMenuItems(page, canvas);
       // Every view has the menu, its framing always (`kit/shell/viewMenu.js`); a file of parts, its tree's entries too.
       for (const item of framing) if (!menu.includes(item)) failures.push(`${fixture.format}: menu missing ${item}`);
@@ -479,8 +476,8 @@ async function cameraHeld(page, zeroPose, what) {
 // Only a renderer with a viewport menu (STEP) offers it, and only under Select, whose menu it is.
 async function resetView(page) {
   await page.getByRole("button", { name: "Select", exact: true }).click();
-  const point = pictureMenuPoint(await page.locator("canvas").first().boundingBox());
-  await page.mouse.click(point.x, point.y, { button: "right" });
+  const box = await page.locator("canvas").first().boundingBox();
+  await page.mouse.click(box.x + box.width * 0.12, box.y + box.height * 0.86, { button: "right" });
   await page.getByRole("menuitem", { name: "Zoom to fit", exact: true }).click();
   // Reset changes framing on the presented model: presentation and a camera at
   // rest are what it waits for.

@@ -163,7 +163,7 @@ const meshTools = async (pane, expected) => {
   // Nothing else of the view on screen.
   for (const name of ['Orbit', 'Pencil', 'Shapes', 'Explode', 'Joints', 'Animation']) assert.equal(await pane.getByRole('button', { name, exact: true }).count(), 0, name);
 };
-/** World point -> page coordinates, from the camera the viewport publishes (and the view offset a fit left on it). */
+/** World point -> page coordinates, from the camera the viewport publishes. */
 function projector(camera, box) {
   const sub = (a, b) => a.map((value, index) => value - b[index]);
   const norm = vector => { const length = Math.hypot(...vector); return vector.map(value => value / length); };
@@ -175,8 +175,7 @@ function projector(camera, box) {
   const halfWidth = camera.halfHeight * (box.width / box.height);
   return point => {
     const offset = sub(point, camera.target);
-    const shift = camera.viewShift ?? 0;
-    return [box.x + shift + (dot(offset, right) / halfWidth * 0.5 + 0.5) * box.width, box.y + (0.5 - dot(offset, up) / camera.halfHeight * 0.5) * box.height];
+    return [box.x + (dot(offset, right) / halfWidth * 0.5 + 0.5) * box.width, box.y + (0.5 - dot(offset, up) / camera.halfHeight * 0.5) * box.height];
   };
 }
 // Display: the navbar's (`kit/shell/DisplaySettings.jsx`), its card's Style the modes a file offers (an option each),
@@ -389,7 +388,7 @@ test('a 3MF is one mesh per object with its source colour; an uncoloured one tak
   await meshTools(pane, THREE_MF_TOOLS);
   // Display shut as it opens, the same dropdown an STL has, with Parts: a 3MF of two objects has two to colour.
   assert.deepEqual(await displayModes(pane), ['solid', 'parts']);
-  // The panel put away from its navbar toggle, so nothing stands over the picture (an open panel stands over its left edge).
+  // The panel put away from its navbar toggle, so the picture has the whole view (an open panel pushes it aside).
   const opened = pane.locator(`[data-navbar-panel][aria-expanded="true"]`);
   while (await opened.count()) await opened.first().click();
   await page.waitForFunction(() => document.querySelector('[data-testid="one"] [aria-busy] > div > canvas').width >= 790);
@@ -464,7 +463,7 @@ const panelOpen = pane => pane.locator('[data-viewer-navbar] [data-navbar-panel]
 const loadingRows = scope => scope.locator('aside[data-flat-panel] [role="tabpanel"][aria-busy="true"] [data-tree-row-placeholder]');
 
 test('every mesh file has its Model tab from the first frame, open as it stays once the file is in, a row for its one object or body', async (t) => {
-  // Wide enough that the panel starts open (640px of the view stay clear beside it).
+  // Wide enough that the panel starts open beside the model (it keeps 640px).
   for (const [file, rows] of [['cube.stl', ['cube.stl']], ['part.stl', ['box']], ['single.3mf', ['bracket']]]) {
     const release = hold(file);
     const { page, pane, errors } = await open(t, file, { width: 1000, clock: true });
@@ -494,9 +493,8 @@ test('an STL of several bodies lists them largest first once split, and Select p
   const at = projector(await page.evaluate(() => window.__cadCamera()), await pane.locator('[data-cad-surface] canvas').first().boundingBox());
   await page.mouse.click(...at([10, 10, 20]));
   await page.waitForFunction(() => window.cadHarness.a.controller.readState().selectedObjects?.join() === 'b1');
-  // High on the tetrahedron's slanted face (near its top corner, (30, 0, 10)): clear of Quick Edit's bar, whose chips
-  // row the first pick raised, now the model is framed under the navbar.
-  await page.mouse.click(...at([31.5, 1.5, 7]));
+  // The middle of the tetrahedron's slanted face.
+  await page.mouse.click(...at([10 / 3 + 30, 10 / 3, 10 / 3]));
   await page.waitForFunction(() => window.cadHarness.a.controller.readState().selectedObjects?.join() === 'b2');
   assert.equal(await modelRows(pane).nth(1).locator('button[aria-pressed]').getAttribute('aria-pressed'), 'true', 'its row lit');
   assert.deepEqual(errors, []);

@@ -669,9 +669,6 @@ const ShellViewport = forwardRef(function ShellViewport({
         // scene that grew in place has a new one, and only a commit re-reads it.
         near: Number(camera.near), far: Number(camera.far),
         originalBounds: active.zeroPoseBounds,
-        // How far right the last fit shifted the picture into what an open panel leaves of it, in CSS pixels
-        // (`runtimeCamera.js`'s `setRuntimeViewShift`): a point's pixel is its projection moved by it.
-        viewShift: Number(camera.userData?.cadViewShiftX) || 0,
         // The camera is still the fit, nobody's yet: a rebuild whose box changed fits it again
         // (`camera/cameraTouch.js`).
         untouched: cameraUntouched(active),
@@ -1291,12 +1288,10 @@ const ShellViewport = forwardRef(function ShellViewport({
       {coveringModeTransition ? (
         <div className={`pointer-events-none absolute inset-0 z-20 flex items-center justify-center ${transitionScheme}`} style={transitionBackdrop} role="status"
           data-viewer-transition={renderMode ? "render" : "inspect"} data-scheme={transitionScheme}>
-          <div data-loading-centre="">
-            <LoadingIndicator
-              progress={loadingPresentation?.busy ? loadingPresentation.progress : { label: "Preparing view" }}
-              operationKey={`${resolvedPresentationKey}:${renderMode}`}
-            />
-          </div>
+          <LoadingIndicator
+            progress={loadingPresentation?.busy ? loadingPresentation.progress : { label: "Preparing view" }}
+            operationKey={`${resolvedPresentationKey}:${renderMode}`}
+          />
         </div>
       ) : null}
       {annotationOverlayActive ? <AnnotationOverlay annotation={annotation} runtimeRef={runtimeRef} viewOf={annotationView} touchesAt={annotationTouches} /> : null}
