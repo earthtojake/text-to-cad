@@ -135,11 +135,6 @@ export interface CadViewerProps<Model extends LibraryModel = LibraryModel> {
    */
   fullSize?: ReactNode;
   /**
-   * The host's own actions for what its page shows, after Full size at the navbar's right end, before the update button, over
-   * every file and on the home (a shared model's Download files).
-   */
-  navbarActions?: ReactNode;
-  /**
    * The host's update button (`@cad/ui/update`'s `UpdateButton`), while its install is behind or an update is
    * underway: the navbar's last control, outermost, after the host's actions, over every file and
    * over the home.
@@ -180,7 +175,7 @@ const isPlace = (value: unknown): value is HomeLocation => {
  * or the home, is the host's `onShow`.
  */
 export function CadViewer<Model extends LibraryModel = LibraryModel>({ client, host, tabStore, live, file, name, onShow, onShown,
-  place: placed, onHomeShown, library, onThumbnail, colorScheme, language, appSettings, notice, fullSize, navbarActions, update, alert = null, history, whatsNew, onError = reportError }: CadViewerProps<Model>) {
+  place: placed, onHomeShown, library, onThumbnail, colorScheme, language, appSettings, notice, fullSize, update, alert = null, history, whatsNew, onError = reportError }: CadViewerProps<Model>) {
   // The language the host names: the pages drawn here (the home, a file that will not open) read in it.
   const locale = host.environment.locale;
   const t = translator(locale);
@@ -334,8 +329,6 @@ export function CadViewer<Model extends LibraryModel = LibraryModel>({ client, h
   }), [library, layout, changeLayout, sort, changeSort, path, host.fileActions, place, home, placeShown, origin, back, links, libraryPanel, changeLibraryPanel, entry, goHome, t, settings.viewportBackground]);
   // The host's alert: its card, or put away, the navbar's way back to it (`FileViewer`'s `alert`).
   const hostAlert = useMemo(() => hostAlertSlot(alert, t), [alert, t]);
-  // The navbar's host actions: Full size first, then the host's own; none where it hands neither.
-  const actions = fullSize || navbarActions ? <>{fullSize}{navbarActions}</> : undefined;
   // The search of every document (⌘K, and Search documents in a document's ⋯), over a document and the home alike,
   // where the host has a library (`search/`).
   const search = useDocumentSearch();
@@ -345,7 +338,7 @@ export function CadViewer<Model extends LibraryModel = LibraryModel>({ client, h
   // What a person does on the screen is counted for the host (`usage/controls.js`).
   return <I18nProvider locale={locale}>
     <ControlUsageProvider report={host.usage?.controls}>
-    <ExportControls service={client.exports} downloads={host.downloads} file={shown ?? path}>{({ menu, overlay }) => <FileViewer navbarActions={actions} update={update} alert={hostAlert} fileMenuItems={menu}
+    <ExportControls service={client.exports} downloads={host.downloads} file={shown ?? path}>{({ menu, overlay }) => <FileViewer navbarActions={fullSize} update={update} alert={hostAlert} fileMenuItems={menu}
       overlay={<>{overlay}{library ? <DocumentSearch search={search} library={library} navigation={viewerHost.navigation} current={searchCurrent} onError={onError} /> : null}</>}
       onSearch={library ? search.show : null} file={path || null} name={String(entry?.name || '') || name} filePath={shown} host={viewerHost} renderers={renderers} state={state} onStateChange={onStateChange}
       colorScheme={colorScheme} language={language} appSettings={appSettings} history={history} project={project} onImportFolder={onImportFolder} notice={notice} onError={onError} presentation={presentation} />}</ExportControls>
