@@ -99,7 +99,7 @@ chrome that floats over the picture. The home is the navbar over the library: it
   truncates as the row narrows down to 80px; under that, and always on a phone, it is a control-sized folder tile named
   by the project (its name in a hint), so the way to the project is never lost, and the file's name keeps its width.
 - **Right**, from the inside out: a put-away alert's icon (red for an error, amber for a warning; a file's first,
-  then a failed update's), Display, Preview, the host's actions (the CAD app's Full size; a shared model's Download files, a link to the zip of the files that made it, never a file menu's item, each the control's tile with its name as its hint), then, outermost, the update
+  then a failed update's), Display, Preview, the host's actions (the CAD app's Full size), then, outermost, the update
   button. Over the home: a failed update's put-away icon, then the update button. The trailing controls keep the row's
   right end over the home too, past the home's own controls on the grid's column, so the update button is always the
   navbar's top-right corner.

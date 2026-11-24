@@ -125,7 +125,8 @@ cad share delete TARGET|LINK [--yes] [--json]
                                              deleted from the service; asked first
 cad fork LINK [FOLDER] [--json]              a share's files downloaded by this process into FOLDER (./<name>; one
                                              that holds files is refused), every entry kept inside it; runs
-                                             nothing and prints the command that builds it (Forking)
+                                             nothing and prints the command that builds it; of a share this
+                                             computer made, where its files are, nothing downloaded (Forking)
 ```
 
 The rule: `cad <document_type> <operation> <file>`, the type's id as the registry names it
