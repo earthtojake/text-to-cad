@@ -218,6 +218,8 @@ export interface CadEngineDocument {
   kind: string;
   url: string;
   fetch: typeof fetch;
+  /** The document as it stood, with no engine to wait on for a next version (a view bundle's): the page reads it once. */
+  final?: boolean;
 }
 /**
  * What a save of a model's parameters answers (`POST /api/v1/documents/model/<id>/parameters`): each
@@ -291,20 +293,11 @@ export interface CadRenderSession {
   signal: AbortSignal;
   dispose(): void;
 }
-export type ViewportBackground = 'light' | 'dark' | 'system';
-export type NavigationGizmo = 'axes' | 'cube';
 /**
- * One of the person's settings kept for every CAD view and shown live (`personSetting.js`): Display's Background,
- * Navigation and Show grid. Read as its first listener subscribes and as the person comes back to the page; `update` shows a choice
- * at once and keeps it.
+ * Domain service consumed by renderers; HTTP metadata stays on its adapter. What only a host with an
+ * engine can answer (the library, the explorer, the person's settings, this computer's apps) is the HTTP
+ * client's (`CadClient`); a service without an engine (a view bundle's) leaves out what needs one too.
  */
-export interface PersonSetting<Value extends string | boolean> {
-  getSnapshot(): Value;
-  subscribe(listener: () => void): () => void;
-  update(value: Value): void;
-}
-
-/** Domain service consumed by renderers; HTTP metadata stays on its adapter. */
 export interface CadWorkspaceService {
   exports?: ExportService;
   getSnapshot(): CadCatalogSnapshot;
@@ -314,7 +307,56 @@ export interface CadWorkspaceService {
   resolveEntry(path: string, options?: CadRequestOptions): Promise<CadEntry>;
   /** The row the catalog has of a document (its path, or its id), joined by the document's id; null when it has none. */
   entryOf?(path: string): CadEntry | null;
+  /** The server's description; a service with no server has none. */
+  serverInfo?(options?: CadRequestOptions & { fresh?: boolean }): Promise<CadServerInfo>;
+  /**
+   * A `.kicad_pcb` drawn on the server as geometry per layer (its document's `plot`); the client never parses KiCad's files.
+   * A `.kicad_sch`'s: `sheet` (a sheet's path, `/` the root) draws that sheet's page alone, `index: false` leaves the
+   * hierarchy's index out (the viewer reads it with the first sheet it shows).
+   */
+  plotPayload?(file: string, options?: CadRequestOptions & { sheet?: string; index?: boolean }): Promise<CadPlotPayload>;
+  /**
+   * A board's 3D models table (`GET <board>/models`): each model name its footprints write, a STEP the engine
+   * serves by `document` (`engineDocument`), or the reason it has none (`missing`). The page names no path.
+   */
+  boardModels?(file: string, options?: CadRequestOptions): Promise<Record<string, CadBoardModel>>;
+  /** A `.dxf` flattened to 2D render primitives on the server; the client never parses DXF. */
+  drawing(file: string, options?: CadRequestOptions): Promise<CadDrawingPayload>;
+  /** A robot description resolved for the page (`cad_server.robot_payload`): its document's `structure`. */
+  robot(file: string, options?: CadRequestOptions): Promise<CadRobotPayload>;
+  /**
+   * `POST /api/v1/documents`: where the page reads a document the engine serves (an `.xbf`, a STEP, a model),
+   * through this server (`lib/xbf/xbfDocument.js`), once the engine holds it. A host without an
+   * engine leaves it out, and the xbf renderer says it cannot open the file.
+   */
+  /** `onProgress` hears each frame of the engine's import of the file while it reads it (a STEP's), as the build frames are shaped. */
+  engineDocument?(file: string, options?: CadRequestOptions & { onProgress?(frame: Record<string, unknown>): void }): Promise<CadEngineDocument>;
+  /** Whether the engine holds a read of the document now (its envelope's `held`), asked without starting one. */
+  engineHolds?(file: string, options?: CadRequestOptions): Promise<boolean>;
+  /**
+   * `POST /api/v1/documents/model/<id>/parameters`: new values for a model's declared parameters, by
+   * name, each a finite number. The engine rewrites them in the model's script and builds it again,
+   * and answers once that build has ended; a refusal rejects with a `CadParametersRefusal`. The one
+   * call of a view that changes a design. A host that cannot make it leaves it out, and its views
+   * show a model's parameters without a way to save them.
+   */
+  setModelParameters?(id: string, values: Record<string, number>, options?: CadRequestOptions): Promise<CadParametersSaved>;
+  /**
+   * `POST /api/v1/documents/model/<id>/preview`: the model at other values of its declared parameters, for
+   * this page alone (`page`, the page's own token): the engine builds it in the model's worker and writes
+   * nothing; the page reads the preview's structure and parts as a document's. `{}` lets the page's previews
+   * go. A host that cannot make it leaves it out, and its views show a value only once it is saved.
+   */
+  previewModelParameters?(id: string, values: Record<string, number>, options: CadRequestOptions & { page: string }): Promise<CadParametersPreview>;
+  readonly resources: CadResourceProvider;
+  createRenderSession(options?: { file?: string }): CadRenderSession;
+  dispose(): void;
+}
+/** Reusable HTTP implementation, also used by existing catalog adapters: a viewer's server, with its engine. */
+export interface CadClient extends CadWorkspaceService {
+  readonly origin: string;
   serverInfo(options?: CadRequestOptions & { fresh?: boolean }): Promise<CadServerInfo>;
+  plotPayload(file: string, options?: CadRequestOptions & { sheet?: string; index?: boolean }): Promise<CadPlotPayload>;
   /** The home's library, newest first. */
   recents(options?: CadRequestOptions): Promise<CadRecent[]>;
   /**
@@ -383,52 +425,30 @@ export interface CadWorkspaceService {
   startUpdate(): Promise<Pick<CadServerInfo, 'release' | 'instance' | 'cadUpdate'>>;
   /** A failed update put away for every page, by its attempt's start (`at`). */
   dismissUpdate(at: number): Promise<Pick<CadServerInfo, 'release' | 'instance' | 'cadUpdate'>>;
-  /**
-   * A `.kicad_pcb` drawn on the server as geometry per layer (its document's `plot`); the client never parses KiCad's files.
-   * A `.kicad_sch`'s: `sheet` (a sheet's path, `/` the root) draws that sheet's page alone, `index: false` leaves the
-   * hierarchy's index out (the viewer reads it with the first sheet it shows).
-   */
-  plotPayload(file: string, options?: CadRequestOptions & { sheet?: string; index?: boolean }): Promise<CadPlotPayload>;
-  /**
-   * A board's 3D models table (`GET <board>/models`): each model name its footprints write, a STEP the engine
-   * serves by `document` (`engineDocument`), or the reason it has none (`missing`). The page names no path.
-   */
-  boardModels?(file: string, options?: CadRequestOptions): Promise<Record<string, CadBoardModel>>;
-  /** A `.dxf` flattened to 2D render primitives on the server; the client never parses DXF. */
-  drawing(file: string, options?: CadRequestOptions): Promise<CadDrawingPayload>;
-  /** A robot description resolved for the page (`cad_server.robot_payload`): its document's `structure`. */
-  robot(file: string, options?: CadRequestOptions): Promise<CadRobotPayload>;
-  /**
-   * `POST /api/v1/documents`: where the page reads a document the engine serves (an `.xbf`, a STEP, a model),
-   * through this server (`lib/xbf/xbfDocument.js`), once the engine holds it. A host without an
-   * engine leaves it out, and the xbf renderer says it cannot open the file.
-   */
-  /** `onProgress` hears each frame of the engine's import of the file while it reads it (a STEP's), as the build frames are shaped. */
-  engineDocument?(file: string, options?: CadRequestOptions & { onProgress?(frame: Record<string, unknown>): void }): Promise<CadEngineDocument>;
-  /** Whether the engine holds a read of the document now (its envelope's `held`), asked without starting one. */
-  engineHolds?(file: string, options?: CadRequestOptions): Promise<boolean>;
-  /**
-   * `POST /api/v1/documents/model/<id>/parameters`: new values for a model's declared parameters, by
-   * name, each a finite number. The engine rewrites them in the model's script and builds it again,
-   * and answers once that build has ended; a refusal rejects with a `CadParametersRefusal`. The one
-   * call of a view that changes a design. A host that cannot make it leaves it out, and its views
-   * show a model's parameters without a way to save them.
-   */
-  setModelParameters?(id: string, values: Record<string, number>, options?: CadRequestOptions): Promise<CadParametersSaved>;
-  /**
-   * `POST /api/v1/documents/model/<id>/preview`: the model at other values of its declared parameters, for
-   * this page alone (`page`, the page's own token): the engine builds it in the model's worker and writes
-   * nothing; the page reads the preview's structure and parts as a document's. `{}` lets the page's previews
-   * go. A host that cannot make it leaves it out, and its views show a value only once it is saved.
-   */
-  previewModelParameters?(id: string, values: Record<string, number>, options: CadRequestOptions & { page: string }): Promise<CadParametersPreview>;
-  readonly resources: CadResourceProvider;
-  createRenderSession(options?: { file?: string }): CadRenderSession;
-  dispose(): void;
 }
-/** Reusable HTTP implementation, also used by existing catalog adapters. */
-export interface CadClient extends CadWorkspaceService {
-  readonly origin: string;
+/**
+ * Where a view bundle's files are read (`viewBundleUrlSource`, `viewBundleMemorySource`): the bytes of one
+ * path of the bundle (`manifest.json`, `parts/<key>/<tessellation>.xbm`…), or an error whose `status` is 404
+ * for a path it does not hold.
+ */
+export interface ViewBundleSource {
+  /** The folder's URL, for a bundle read from a file server. */
+  readonly url?: string;
+  read(path: string, options?: CadRequestOptions): Promise<ArrayBuffer>;
+}
+/** A view bundle's `manifest.json` (the engine's documentation, "View bundle"). */
+export interface ViewBundleManifest {
+  format: 'view-bundle/1';
+  document: { id: string; kind: string; name: string; version: string };
+  made?: { tool?: string; release?: string };
+  files: Record<string, { bytes: number; sha256?: string; type?: string }>;
+}
+/** The viewer's CAD service over one view bundle (`openViewBundle`): its one document, read from the bundle alone. */
+export interface CadViewBundleClient extends CadWorkspaceService {
+  readonly manifest: ViewBundleManifest;
+  /** What the viewer shows it by: a model's id, a file's `/<name>`. */
+  readonly file: string;
+  engineDocument(file: string, options?: CadRequestOptions): Promise<CadEngineDocument>;
 }
 export interface CadClientOptions {
   resources?: CadResourceProvider;
