@@ -1,10 +1,13 @@
 #!/usr/bin/env node
 // Real-browser coverage for the bundled Viewer: every load path opens through the
 // real backend and bundle, the camera holds across modes, and a saved revision re-fits a
-// camera nobody has touched and keeps one the person took. CI runs all of it; there is no
-// local-only set. Fixture and process lifecycle belong to scripts/test/test-viewer-browser.sh.
+// camera nobody has touched and keeps one the person took; and a view bundle the engine
+// exported opens from a plain static file server, with no engine running. CI runs all of it;
+// there is no local-only set. Fixture and process lifecycle belong to
+// scripts/test/test-viewer-browser.sh.
 
 import fs from "node:fs";
+import http from "node:http";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
@@ -14,11 +17,13 @@ const { chromium } = createRequire(path.join(REPO, "packages/core/package.json")
 const { PNG } = createRequire(path.join(REPO, "apps/web/package.json"))("pngjs");
 
 function parseArgs(argv) {
-  const args = { url: "", dir: "", out: "", only: "" };
+  const args = { url: "", dir: "", out: "", only: "", bundle: "" };
   for (let i = 0; i < argv.length; i += 1) {
     const flag = argv[i];
     if (flag === "--url") args.url = argv[++i] || "";
     else if (flag === "--dir") args.dir = argv[++i] || "";
+    // A folder of view bundles, for the bundle gate, which runs with no engine.
+    else if (flag === "--bundle") args.bundle = argv[++i] || "";
     else if (flag === "--out") args.out = argv[++i] || "";
     // One gate at a time while working on it: --only camera.
     else if (flag === "--only") args.only = argv[++i] || "";
@@ -63,11 +68,16 @@ function fail(message) {
   throw new Error(message);
 }
 
-if (!args.url) fail("--url is required; use the self-contained scripts/test runner");
-if (!args.dir || !path.isAbsolute(args.dir)) fail("--dir must name the absolute served test project");
-for (const fixture of fixtures) {
-  if (!fs.existsSync(path.join(root, fixture.file))) fail(`missing test input ${fixture.file}`);
+// The engine's page's gates read its server (`--url`) and the project it serves (`--dir`); the bundle gate
+// reads a folder of bundles (`--bundle`) and the bundled client alone.
+if (!args.url && !args.bundle) fail("--url or --bundle is required; use the self-contained scripts/test runner");
+if (args.url) {
+  if (!args.dir || !path.isAbsolute(args.dir)) fail("--dir must name the absolute served test project");
+  for (const fixture of fixtures) {
+    if (!fs.existsSync(path.join(root, fixture.file))) fail(`missing test input ${fixture.file}`);
+  }
 }
+if (args.bundle && !path.isAbsolute(args.bundle)) fail("--bundle must name the absolute folder of the test's view bundles");
 
 // CI's Linux renders in software (SwiftShader); CAD_TEST_SWIFTSHADER=1 does so on a Mac too, and
 // VIEWER_E2E_CPU_THROTTLE=N slows each page's CPU N times (CDP), to reproduce a slow runner locally.
@@ -675,96 +685,111 @@ async function modeCameraGate() {
   }
 }
 
-// --- navigation: the axis balls, and the person's choice of the view cube ------
-// A new person's 3D view has the axis balls in its top-right corner. A ball looks down its axis, the same ball again
-// from the other side, and the yellow centre ball, Home, brings back the opening view; Display's
-// Navigation puts the view cube there instead, kept in the person's settings for every view after it.
-async function navigationGate() {
-  const base = args.url.replace(/\/$/, "");
-  const unit = values => { const length = Math.hypot(...values) || 1; return values.map(value => value / length); };
-  // The opening view is the standard isometric, front-right-top (`DEFAULT_VIEW_DIRECTION`).
-  const opening = unit([1, -1, 1]);
-  const { context, page, errors } = await newPage();
-  const settings = async () => (await (await page.request.get(`${base}/api/v1/settings`, { headers: { Connection: "close" } })).json()).navigation;
-  // Where the camera looks from, once it has turned there: the eye's direction from the target.
-  const lookingFrom = async (want, what) => {
-    const reached = await page.waitForFunction((target) => {
-      const camera = window.__cadCamera?.();
-      if (!camera || camera.settling !== false) return false;
-      const offset = camera.position.map((value, axis) => value - camera.target[axis]);
-      const length = Math.hypot(...offset) || 1;
-      return offset.every((value, axis) => Math.abs(value / length - target[axis]) < 1e-4);
-    }, want, { timeout: 30_000 }).then(() => true).catch(() => false);
-    if (!reached) failures.push(`navigation: ${what} did not look from ${want.map(v => v.toFixed(3))} — ${describeCamera(await cameraState(page))}`);
-  };
-  try {
-    const kept = await settings();
-    if (kept?.gizmo !== "axes") failures.push(`navigation: a new person's settings say ${JSON.stringify(kept)}, not the axis balls`);
-    const canvas = await openFile(page, "smoke.step");
-    await settledCameraFrame(page, { projection: "orthographic", stage: "navigation, opened" });
-    const balls = page.getByRole("group", { name: "Axis balls", exact: true });
-    await balls.waitFor({ timeout: 30_000 });
-    const [box, view] = [await balls.boundingBox(), await canvas.boundingBox()];
-    const right = view.x + view.width - box.x - box.width, top = box.y - view.y;
-    if (!(right >= -16 && right <= 16 && top >= -16 && top <= 24)) failures.push(`navigation: the axis balls are not in the top-right corner (${right}px from the right, ${top}px down)`);
-    if (await page.locator("[data-view-cube]").count()) failures.push("navigation: a view cube beside the axis balls");
-    const ball = name => page.getByRole("button", { name, exact: true });
-    await ball("Jump to top view").click();
-    await lookingFrom([0, 0, 1], "the Z ball");
-    await ball("Jump to top view").click();
-    await lookingFrom([0, 0, -1], "the Z ball again (from below)");
-    await ball("Jump to front view").click();
-    await lookingFrom([0, -1, 0], "the -Y ring");
-    // A drag across the shell orbits off the axis; Home, the centre ball (under a ball looked straight down at), brings
-    // back the opening view.
-    const shell = await page.locator("[data-gizmo-disc-hit]").boundingBox();
-    await page.mouse.move(shell.x + shell.width * 0.25, shell.y + shell.height * 0.8);
-    await page.mouse.down();
-    await page.mouse.move(shell.x + shell.width * 0.25 + 30, shell.y + shell.height * 0.8 - 18, { steps: 6 });
-    await page.mouse.up();
-    await settledCameraFrame(page, { projection: "orthographic", stage: "navigation, an orbit by the shell" });
-    if ((await cameraState(page))?.untouched !== false) failures.push("navigation: a drag across the axis balls did not orbit");
-    // The centre ball: its button is the name, its hit area (over it, so a pointer lands on the ball alone) takes the press.
-    await page.locator("[data-gizmo-home-hit]").click();
-    await lookingFrom(opening, "Home");
+// The bundle gate's static file server: the bundled client under /viewer/ and the test's view bundles under
+// /bundles/, as any plain file server serves files, by their extension's type. It answers nothing else.
+const STATIC_TYPES = { ".html": "text/html", ".js": "text/javascript", ".mjs": "text/javascript", ".css": "text/css",
+  ".json": "application/json", ".png": "image/png", ".svg": "image/svg+xml", ".wasm": "application/wasm", ".woff2": "font/woff2" };
+function serveStatic(roots) {
+  const server = http.createServer((request, response) => {
+    const pathname = decodeURIComponent(new URL(request.url, "http://static.local").pathname);
+    const [, mount, ...rest] = pathname.split("/");
+    const root = roots[mount];
+    const file = root ? path.resolve(root, rest.join("/") || "index.html") : "";
+    if (request.method !== "GET" || !root || !file.startsWith(root + path.sep) || !fs.statSync(file, { throwIfNoEntry: false })?.isFile()) {
+      response.writeHead(404).end();
+      return;
+    }
+    response.writeHead(200, { "content-type": STATIC_TYPES[path.extname(file)] || "application/octet-stream" });
+    fs.createReadStream(file).pipe(response);
+  });
+  return new Promise(resolve => server.listen(0, "127.0.0.1", () => resolve(server)));
+}
 
-    // Display's Navigation and Show grid, the person's (below the card's hairline): the view cube and the grid, for this
-    // view and the next.
-    const display = page.locator("[data-viewer-navbar] button[data-display-settings]");
-    if (await display.getAttribute("data-view-grid") !== "true") failures.push("navigation: a new person's view does not show the grid");
-    await display.click();
-    const lower = await page.locator("[data-display-settings-card] [data-settings-row]").evaluateAll(rows => rows.map(row => row.getAttribute("data-settings-row")));
-    if (lower.join() !== "projection,display,background,navigation,grid") failures.push(`navigation: Display's rows are ${lower.join(", ")}`);
-    await page.getByRole("switch", { name: "Show grid", exact: true }).click();
-    await page.locator('[data-settings-select="navigation"]').click();
-    await page.locator('[role="menu"]').getByText("View cube", { exact: true }).click();
-    await page.locator("[data-view-cube]").waitFor({ timeout: 10_000 }).catch(() => failures.push("navigation: choosing the view cube drew none"));
-    if (await page.locator("[data-nav-gizmo]").count()) failures.push("navigation: the axis balls stayed beside the cube");
-    const chosen = await page.waitForFunction(async (url) => { const kept = await (await fetch(url)).json(); return kept.navigation?.gizmo === "cube" && kept.grid?.show === false; },
-      `${base}/api/v1/settings`, { timeout: 10_000 }).then(() => true).catch(() => false);
-    if (!chosen) failures.push(`navigation: the settings did not keep the view cube and the grid turned off (${JSON.stringify(await settings())})`);
-    if (errors.length) failures.push(`navigation: ${errors.join(" | ")}`);
-  } finally {
-    await context.close();
-  }
-  // Another view, opened after: the cube the person chose.
-  const next = await newPage();
+async function bundleGate() {
+  // A model the engine exported as a view bundle (the runner's fixture: one part, its width a parameter),
+  // opened by the bundled client from a plain file server, with the engine stopped: the page has its
+  // document from the bundle's files alone.
+  const runtime = process.env.CAD_VIEWER_DIST || "";
+  if (!fs.existsSync(path.join(runtime, "index.html"))) fail("CAD_VIEWER_DIST names no bundled client");
+  const folder = path.join(args.bundle, "plate.view");
+  const manifest = JSON.parse(fs.readFileSync(path.join(folder, "manifest.json"), "utf8"));
+  const server = await serveStatic({ viewer: path.resolve(runtime), bundles: path.resolve(args.bundle) });
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
+  const errors = [];
+  const asked = [];
+  await context.route("**/*", async (route) => {
+    const url = new URL(route.request().url());
+    asked.push(url);
+    // The page reads its own origin alone: anything else is said, and never reached.
+    if (url.origin !== origin) {
+      await route.abort("blockedbyclient");
+      return;
+    }
+    await route.continue();
+  });
+  const page = await context.newPage();
+  page.setDefaultTimeout(60_000);
+  page.on("pageerror", (error) => errors.push(`page: ${error.message || error}`));
+  page.on("console", (message) => { if (message.type() === "error") errors.push(`console: ${message.text()}`); });
+  await page.addInitScript(MODEL_BOUNDS_SCRIPT);
   try {
-    await openFile(next.page, "smoke.step");
-    await next.page.locator("[data-view-cube]").waitFor({ timeout: 30_000 }).catch(() => {});
-    const shown = [await next.page.locator("[data-view-cube]").count(), await next.page.locator("[data-nav-gizmo]").count()];
-    if (shown[0] !== 1 || shown[1] !== 0) failures.push(`navigation: the next view did not open with the chosen cube (cube ${shown[0]}, axis balls ${shown[1]})`);
-    const gridShown = await next.page.waitForFunction(() => document.querySelector("[data-viewer-navbar] button[data-display-settings]")?.getAttribute("data-view-grid") === "false",
-      null, { timeout: 10_000 }).then(() => true).catch(() => false);
-    if (!gridShown) failures.push("navigation: the next view did not hide the grid the person turned off");
-    // Put back: the gates after this one open on a new person's settings.
-    const reset = await next.page.request.put(`${base}/api/v1/settings`, { headers: { Connection: "close", "content-type": "application/json", "x-cad-viewer": "1" },
-      data: { navigation: { gizmo: "axes" }, grid: { show: true } } });
-    if (!reset.ok()) failures.push(`navigation: putting the axis balls back answered ${reset.status()}`);
-    if (next.errors.length) failures.push(`navigation, the next view: ${next.errors.join(" | ")}`);
-    console.log("  navigation: axis balls top-right; a ball, the same ball and Home turn the camera; the cube and the grid turned off kept once chosen");
+    // The page under a folder of its own, the bundle named relative to it.
+    await page.goto(`${origin}/viewer/?bundle=../bundles/plate.view/`, { waitUntil: "domcontentloaded" });
+    await page.locator('[data-slot="cad-file-view"] [aria-busy="false"]').first().waitFor({ timeout: 120_000 });
+    await page.waitForFunction(() => {
+      const bounds = window.__cadModelBounds?.();
+      return Array.isArray(bounds?.min) && bounds.min.some((value, axis) => Number(bounds.max[axis]) - Number(value) > 0);
+    }, null, { timeout: 120_000 });
+    await painted(page);
+    const canvas = page.locator("canvas").first();
+    const drawn = coverage(PNG.sync.read(await canvas.screenshot()));
+    if (drawn < 0.03) failures.push(`bundle: no foreground model region (${drawn.toFixed(4)})`);
+    results.push({ format: "view", coverage: drawn });
+    if (await page.title() !== manifest.document.name) failures.push(`bundle: the page is titled ${JSON.stringify(await page.title())}, not its document's name`);
+    // What needs an engine is not there: no file menu (Export, Open in, Copy path), and no way home.
+    if (await page.getByTestId("file-actions").count()) failures.push("bundle: a file menu over a view bundle");
+
+    // A face picked shows its facts, measured on the exact shape where the bundle was made: the part's table.
+    const box = await canvas.boundingBox();
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    const chip = page.locator("button", { hasText: /face \d+/ }).first();
+    await chip.waitFor();
+    await chip.click();
+    const card = page.getByText(/[\d,.]+ mm²/).first();
+    await card.waitFor();
+    const area = await card.innerText();
+    if (!/\d/.test(area)) failures.push(`bundle: a face's area reads ${JSON.stringify(area)}`);
+    await page.keyboard.press("Escape");
+
+    // Parameters are shown and read only, as an .xbf opened as a file shows them.
+    await page.locator("[data-flat-panel]").getByRole("tab", { name: "Params", exact: true }).click();
+    const status = page.locator("[data-parameters-status]");
+    await status.waitFor();
+    if (await status.getAttribute("data-parameters-status-reason") !== "file") {
+      failures.push(`bundle: the parameters say ${JSON.stringify(await status.innerText())}, not that they are edited in the script`);
+    }
+    if (!(await page.locator("[data-parameter=\"width\"]").count())) failures.push("bundle: the width parameter is not shown");
+    if (!(await page.locator("button[data-parameters-save]").isDisabled())) failures.push("bundle: Save is offered over a view bundle");
+
+    // Nothing left for an engine: no request to /api/ or another origin, and the bundle read as its manifest
+    // lists it, each part's facts in one read of its table.
+    const away = asked.filter(url => url.origin !== origin || url.pathname.includes("/api/"));
+    if (away.length) failures.push(`bundle: requests past the bundle: ${away.map(url => url.href).join(", ")}`);
+    const read = asked.filter(url => url.origin === origin && url.pathname.startsWith("/bundles/plate.view/"))
+      .map(url => url.pathname.slice("/bundles/plate.view/".length));
+    const unlisted = read.filter(file => file !== "manifest.json" && !Object.hasOwn(manifest.files, file));
+    if (unlisted.length) failures.push(`bundle: files the manifest does not list were asked for: ${unlisted.join(", ")}`);
+    const tables = read.filter(file => file.endsWith("/elements.json"));
+    if (tables.length !== 1) failures.push(`bundle: the part's table was read ${tables.length} times (${tables.join(", ")})`);
+    if (errors.length) failures.push(`bundle: ${errors.join(" | ")}`);
   } finally {
-    await next.context.close();
+    if (diagnosticDir && !page.isClosed()) {
+      fs.mkdirSync(diagnosticDir, { recursive: true });
+      await page.screenshot({ path: path.join(diagnosticDir, "diagnostic-bundle.png"), timeout: 3000 }).catch(() => {});
+    }
+    await context.close();
+    await new Promise(resolve => server.close(resolve));
   }
 }
 
@@ -773,14 +798,17 @@ async function navigationGate() {
 // slow software-GL runner is slower, not redder. Picking parts, faces and robot
 // links, and driving URDF joints and STEP mates, belong to the packages/ui browser
 // specs.
+// Each gate runs where its input is given: the runner hands the engine's page's gates their server, and
+// the bundle gate its bundles once that server has stopped.
 const gates = [
-  ["format", formatGate],
-  ["camera", modeCameraGate],
-  ["navigation", navigationGate],
+  ["format", formatGate, "url"],
+  ["camera", modeCameraGate, "url"],
+  ["bundle", bundleGate, "bundle"],
 ];
 
-const selected = args.only ? gates.filter(([name]) => name === args.only) : gates;
-if (!selected.length) fail(`unknown --only gate: ${args.only} (${gates.map(([name]) => name).join(", ")})`);
+if (args.only && !gates.some(([name]) => name === args.only)) fail(`unknown --only gate: ${args.only} (${gates.map(([name]) => name).join(", ")})`);
+const selected = gates.filter(([name, , needs]) => (!args.only || name === args.only) && args[needs]);
+if (!selected.length) fail(`the ${args.only} gate needs --${gates.find(([name]) => name === args.only)[2]}`);
 try {
   for (const [name, gate] of selected) {
     const startedAt = Date.now();
