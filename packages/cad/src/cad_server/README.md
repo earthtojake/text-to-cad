@@ -366,8 +366,8 @@ sandbox cannot start a server, it says so and updates nothing.
 The data folder (the state folder, `cad.engine.places.state_dir`) is `cad` in the platform's place for state (`~/Library/Application Support/cad` on macOS,
 `~/.local/state/cad` on Linux and Windows) or the folder `CAD_STATE_DIR` names: settings, the library
 (`library.json`: the project folders, the files a person opened or pinned), the page token and port, the
-telemetry spool, the feed's last answer and the shares' records
-(`shares.json`, which this user alone may read). The cache
+telemetry spool, the feed's last answer, and the shares' and the
+forks' records (`shares.json`, `forks.json`, which this user alone may read). The cache
 folder is `~/.cache/cad`, on Windows too, or the folder `CAD_CACHE_DIR` names: what the engine derived of a
 document (a file's count and picture, `documents/<id>/note.json`; a board's plots, kept checks), the environments,
 bytecode, the integrations' private homes and each shared document's last view bundle (`shares/`),

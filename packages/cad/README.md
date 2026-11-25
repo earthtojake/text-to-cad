@@ -178,9 +178,9 @@ renumbers the list and every citation in the same change.
    agent asks to set a parameter it declares (law 30), and nothing beside a model or an input: no
    sidecar, index, memo, mesh or record of a build. What it keeps for itself lives in three folders of
    the user's own, the same whatever release runs: state (settings, the library of the project folders
-   and the files a person opened or pinned, and the records of shares; never geometry or source), cache (the views it
-   derived of a document, keyed by its bytes, a file's count and picture, valid for the file as it is, each shared document's last view bundle, bytecode and the
-   environments it installs, every one
+   and the files a person opened or pinned, and the records of shares and of forks; never geometry or source), cache
+   (the views it derived of a document, keyed by its bytes, a file's count and picture, valid for the file as it is,
+   each shared document's last view bundle, bytecode and the environments it installs, every one
    regenerable; never a copy of a model's `.xbf`) and the engine's folder
    (its door and lock). The code stays the only source of truth: a document is what its last run made,
    and nothing reruns (the server's **Folders**; `cad.engine.places`).
@@ -414,7 +414,8 @@ renumbers the list and every citation in the same change.
 ## Inspection
 
 `cad <type> inspect` and `cad.<type>.inspect()` read existing files or the
-documents the engine holds by id (`cad model inspect <id>`, `cad.model.inspect(handle)`). They never execute source to obtain a missing model or write
+documents the engine holds by id (`cad model inspect <id>`, `cad.model.inspect(handle)`); the command takes a
+share's link too, for this computer's copy of it (the engine's **Sharing**). They never execute source to obtain a missing model or write
 its declared outputs. A model with no `.xbf` requires an explicit build. With no reference,
 `cad <type> inspect` prints what the document holds -- its state, parts, bounds, volume (and a part
 inside out, a solid's faces pointing inward), materials,
