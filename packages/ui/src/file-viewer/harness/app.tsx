@@ -79,9 +79,8 @@ export function App() {
   const [second, setSecond] = useState(false);
   const [state, setState] = useState<FileViewerState>({});
   const [otherState, setOtherState] = useState<FileViewerState>({});
-  // A viewer that is not the page's own, drawn out of sight at 480 × 360: its layout pinned (`"pinned"`), or measured
-  // (`"measured"`, a viewer that forgot to pin it), or none.
-  const [picture, setPicture] = useState<"none" | "pinned" | "measured">("none");
+  // A viewer that is not the page's own, drawn out of sight at 480 × 360, its layout pinned (`"pinned"`), or none.
+  const [picture, setPicture] = useState<"none" | "pinned">("none");
   const [pictureState, setPictureState] = useState<FileViewerState>({});
   // The host's update button, as a host hands it: none, offered (its click shows the ring), the server restarting
   // (the spinner), as `useUpdate` does; and an update that failed, as the viewer's alert (`CadViewer`'s `alert`), on
@@ -110,10 +109,10 @@ export function App() {
         project={project} presentation={presentation} />
     </section>
     {second ? <section data-testid="secondary" style={{ height: "240px" }}><FileViewer file={`${FOLDER}/notes.txt`} host={host(b, () => {})} renderers={renderers} state={otherState} onStateChange={setOtherState} /></section> : null}
-    {picture === "none" ? null : <div aria-hidden="true" data-offscreen-picture="" data-testid="picture"
+    {picture === "none" ? null : <div aria-hidden="true" data-testid="picture"
       style={{ position: "fixed", left: 0, top: 0, width: 480, height: 360, opacity: 0, pointerEvents: "none", zIndex: -1, overflow: "hidden" }}>
       <FileViewer file={`${FOLDER}/notes.txt`} host={host(b, () => {})} renderers={renderers} state={pictureState} onStateChange={setPictureState}
-        layout={picture === "pinned" ? "mobile" : undefined} />
+        layout="mobile" />
     </div>}
   </div>;
 }
