@@ -45,7 +45,6 @@ export interface ViewerLinks {
   version: string;
   /** The release notes of the release it is, or a custom build was built on. */
   release: string;
-  x: string;
   github: string;
   discord: string;
   /**
@@ -115,20 +114,7 @@ export interface ViewerHost {
      */
     openBeside?: { kind: 'tab' | 'browser'; places?: boolean; open(target: NavigationTarget): void | Promise<void> };
   };
-  /**
-   * The person's navigation: the control every 3D view's corner turns the camera with, the axis balls (`axes`, the
-   * default) or the view cube (`cube`), and Display's Navigation row that changes it. Kept for every CAD view by the host
-   * (`CadViewer` reads and keeps it through its client's `navigation`: `useNavigationGizmo`). Absent: the axis balls, and
-   * no row.
-   */
-  navigationGizmo?: { value: 'axes' | 'cube'; onChange(value: 'axes' | 'cube'): void } | null;
-  /**
-   * Whether the person's 3D views show the floor grid (on by default), and Display's Show grid that changes it: kept for
-   * every CAD view by the host as `navigationGizmo` is (`CadViewer`: its client's `grid`, `useShowGrid`). Absent: each
-   * file keeps its own, as before.
-   */
-  showGrid?: { value: boolean; onChange(value: boolean): void } | null;
-  /** The navbar's links: the version, X, Discord, GitHub and new issues. A host with none gets none. */
+  /** The navbar's links: the version, Discord, GitHub and new issues. A host with none gets none. */
   links?: ViewerLinks;
   /**
    * What the person used, for the host to count: its telemetry, never what they made. Absent, nothing is
