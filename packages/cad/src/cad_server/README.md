@@ -124,7 +124,9 @@ cad_server/
   names none (an earlier build's) once nothing in it was written for 30 days, past 1 GiB, the meshes cad
   keeps by geometry (a shared file's part meshes, a part's hulls) used longest ago, and on Windows each `cad.exe` an
   update moved aside, in uv's bin folder or the environment's `Scripts`, and could not remove then -- each said, with
-  what it freed; `clean` removes all of it, refused while the server runs. `prune` runs beside a server: it keeps what
+  what it freed (`--json`: one document, by kind -- `environments`, `releases`, `gone`, `unused`, `meshes` -- the paths
+  removed and the bytes freed, the bytes freed in all, and each path kept, of which kind, and why); `clean` removes
+  all of it, refused while the server runs. `prune` runs beside a server: it keeps what
   is in use (an environment a process runs from, a file's folder while it is being shared) and says so. The cap is
   about what the CAD kernel's environment takes, so meshes never cost more than the kernel; each is made again
   when it is next needed. Only these, cad's update and the server (at its start and then hourly) delete a past
