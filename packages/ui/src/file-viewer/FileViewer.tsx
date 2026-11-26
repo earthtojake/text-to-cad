@@ -76,7 +76,6 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
   const framed = useRef<string | null>(null);
   const frameSaid = useCallback(() => { framed.current = key; }, [key]);
   // Home's controls' places in the navbar (`navbarSlots.js`), once the navbar has drawn them.
-  const [homeLeft, setHomeLeft] = useState<HTMLElement | null>(null);
   const [homeRight, setHomeRight] = useState<HTMLElement | null>(null);
   // The navbar's view slot, where the view on screen puts its view settings (`navbarSlots.js`).
   const [viewSlot, setViewSlot] = useState<HTMLElement | null>(null);
@@ -348,8 +347,8 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
   // (`compact`: a small inline view), and not while the renderer's Preview is up, which draws its own
   // bar in its place.
   const navbar = (Boolean(path) || home) && !appearance.compact && previewing !== key;
-  const homeSlotRefs = useMemo(() => ({ left: setHomeLeft, right: setHomeRight }), []);
-  const homeSlots = useMemo(() => (navbar && !path && home ? { left: homeLeft, right: homeRight } : null), [navbar, path, home, homeLeft, homeRight]);
+  const homeSlotRefs = useMemo(() => ({ right: setHomeRight }), []);
+  const homeSlots = useMemo(() => (navbar && !path && home ? { right: homeRight } : null), [navbar, path, home, homeRight]);
   // The host's alert card (a failed update of cad), wherever its navbar is -- over the home, a file, a file loading --
   // centred over what is under the navbar, as a view's card is over the view: one card at a time, so it waits while a
   // file's own card is up or the file would not open (its page says why).
