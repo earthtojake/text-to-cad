@@ -556,6 +556,47 @@ class EngineTelemetryTest(unittest.TestCase):
         self.assertEqual(Making.claims, [], "the second met the claim taken; the third, no consent, never asked")
         self.assertNotIn("secret", json.dumps(counted))
 
+    def test_an_inspection_of_a_step_meets_a_refused_reader_where_a_page_s_open_starts_nothing(self) -> None:
+        # A STEP is read with the kernel by the engine's own reads alone (``cad inspect``'s serve, a snapshot, an
+        # export): one whose reader the system refuses is that request's answer -- its one line with the loader's
+        # blocker named, and its type -- reported once per making by the daemon, as an export's is. A page's open of
+        # the same STEP reads nothing, so it starts no process and fails on none.
+        from cad.engine import serve
+        from cad_server._internal import kernel_load_hint
+        from cad_server.engine import daemon
+        from cad_server.viewer.documents import EngineDocuments
+
+        refused = "DLL load failed while importing _multiprocessing: An Application Control policy has blocked this file."
+        built = []
+
+        def pool(*_args, **_kwargs):
+            built.append(True)
+            raise ImportError(refused, name="_multiprocessing")
+
+        KERNEL = "cad.engine.serve.KernelProcessesUnavailable"
+        step = self.tmp / "secret.step"
+        step.write_text("ISO-10303-21;\nEND-ISO-10303-21;\n", encoding="utf-8")
+        engine = daemon.Daemon(cap=1)
+        own = serve.Server(isolated=True)
+        self.addCleanup(own.stop)
+        sent: list[dict] = []
+        with mock.patch.object(serve.concurrent.futures, "ProcessPoolExecutor", pool), \
+                mock.patch.object(engine, "serve", return_value=own), \
+                mock.patch.object(kernel_load_hint, "sys", mock.Mock(platform="win32")):
+            self.assertEqual(EngineDocuments(server=own, hold_seconds=30).response(str(step))[0], 200)
+            self.assertEqual(built, [], "a page's open starts no kernel process")
+            for _ in range(2):
+                engine.handle({"op": "serve", "path": str(step), "env": {}}, sent.append)
+        self.assertEqual([answer.get("type") for answer in sent], [KERNEL] * 2)
+        self.assertIn(f"ImportError: {refused}", sent[0]["failed"])
+        self.assertIn("Windows refused to load _multiprocessing", sent[0]["failed"])
+        self.assertEqual(len(built), 2, "each read tries the reader again")
+        # A refused pool is reported each time, as each read tried it (``engine_telemetry.first_report``).
+        counted = self.spooled()
+        self.assertEqual([[(crash["type"], crash["cause"]) for crash in line["crashes"]] for line in counted],
+                         [[(KERNEL, "pool")]] * 2)
+        self.assertNotIn("Application Control", json.dumps(counted))
+
     def test_a_command_starts_the_sender_once_the_spool_has_waited_a_window(self) -> None:
         self.assertTrue(analytics.spool({"builds": [{"kind": "xbf", "via": "script", "outcome": "ok", "seconds": 1.0}]},
                                         path=self.settings))

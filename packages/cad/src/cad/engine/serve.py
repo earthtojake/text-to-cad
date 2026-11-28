@@ -458,7 +458,7 @@ class NotHeld(ValueError):
 # The kernel's mesher holds the interpreter's lock for the whole of a call (measured: ten
 # threads mesh no faster than one), so parts are meshed in parallel two ways: ``inline``,
 # one part after another, each call spreading that part's faces over the kernel's own
-# threads; or ``processes``, a pool started on its first job or ``Server.warm`` -- never
+# threads; or ``processes``, a pool started on its first job -- never
 # with the server, which every build starts -- and kept warm, each job one
 # part's shape handed over as the kernel's binary shape bytes -- no process reads a
 # document, so a large document costs its parts' bytes, not one read per process.
@@ -1210,16 +1210,6 @@ class Server:
                     self.pressed()
                 except Exception:  # noqa: BLE001 - the poller outlives what it tells
                     pass
-
-    def warm(self) -> None:
-        """The process a STEP's first inspection or snapshot waits on, started now (a viewer's launch and a STEP's view
-        ask it): a STEP reader when none has read yet -- a reader takes one read and goes, so a no-op takes the first and
-        the one a read takes starts warm meanwhile. A page reads every document's bytes itself; the meshing pool starts
-        as an inspection's facts or a snapshot need it."""
-        with self.foreign_lock:
-            started = self.reader is not None
-        if not started:
-            self._readers().submit(int)
 
     def stop(self) -> None:
         self.stopping.set()
