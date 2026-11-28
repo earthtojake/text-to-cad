@@ -348,7 +348,9 @@ test('an engine document is read through this server, with the client\'s fetch, 
   const asked = [];
   const fetch = async (url, options = {}) => {
     const address = new URL(url);
-    if (address.pathname === '/viewcore/manifest.json') return Response.json({ wasm: 'viewcore.wasm', sha256: 'ab'.repeat(32) });
+    if (address.pathname === '/viewcore/manifest.json') {
+      return Response.json({ modules: { lean: { wasm: 'viewcore.wasm', sha256: 'ab'.repeat(32) }, step: { wasm: 'viewcore-step.wasm', sha256: 'cd'.repeat(32) } } });
+    }
     asked.push([address.pathname, options.method || 'GET', options.body ? JSON.parse(options.body) : null]);
     const path = address.searchParams.get('path');
     return path ? Response.json({ documents: [{ id: 'x', held: path === '/m/a.step' }] })
@@ -361,7 +363,7 @@ test('an engine document is read through this server, with the client\'s fetch, 
   // by the client's view core, whose module is beside the page under the same origin.
   const { core, ...where } = served;
   assert.deepEqual(where, { doc: 'abc123', kind: 'step', name: '', url: 'http://cad.invalid/api/v1/documents/step/abc123', fetch });
-  assert.equal(await core.id(), 'ab'.repeat(32), "the module's manifest, read with the client's fetch under its origin");
+  assert.equal(await core.id(), 'cd'.repeat(32), "a STEP's core is the step module's, its manifest read with the client's fetch under its origin");
   assert.deepEqual(asked, Array(3).fill(['/api/v1/documents', 'POST', { path: '/m/a.step' }]), 'asked again while the engine reads it');
   replies.push({ id: 'abc123', kind: 'step', api });
   assert.equal((await client.engineDocument('/m/a.step')).core, core, 'one core for every document of a client');
