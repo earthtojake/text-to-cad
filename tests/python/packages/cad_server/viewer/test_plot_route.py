@@ -260,8 +260,8 @@ class PlotRoute(unittest.TestCase):
         # (``source``), named by the file's version, and nothing is read for it.
         status, headers, step = self.request("GET", f"{resistor['api']}/source")
         found = (library / "Resistor_SMD.3dshapes" / "R_0603_1608Metric.step").stat()
-        self.assertEqual((status, step, headers["etag"]),
-                         (200, b"ISO-10303-21;\r\nresistor\n", f'"{found.st_mtime_ns}-{found.st_size}"'))
+        self.assertEqual((status, step, headers["x-cad-version"]),
+                         (200, b"ISO-10303-21;\r\nresistor\n", f"{found.st_mtime_ns}-{found.st_size}"))
         status, _, envelope = self.request("GET", f"/api/v1/documents/{resistor['document']}")
         envelope = json.loads(envelope)
         self.assertEqual((status, envelope["kind"], envelope["api"], envelope["source"]["path"]),

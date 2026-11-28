@@ -91,7 +91,7 @@ the file's when the note was written (`mtime_ns-size`, `state.file_version`), an
 the file's version now: a file that changed has no count and no picture until one is in hand again, which replaces the note
 whole. It is filled only with what the engine already holds, and nothing is ever read to fill one: a file's
 part occurrences as the page that read it counted them, of the bytes it read (`PATCH /api/v1/documents`, `count`,
-with their `etag`: an `.xbf`, a STEP), from a build's facts
+with their `x-cad-version`: an `.xbf`, a STEP), from a build's facts
 or a hand-over's structure as it registers, and from the document an export wrote an `.xbf` from
 (`Models.exported`); its picture when the page showing it sends one. Recents and a project's page list `parts` and
 the picture from it. An `.xbf` exported to another path, or copied, is another file, so another document with its

@@ -200,7 +200,7 @@ page reads what it makes). It writes nothing, and does in order:
    build's hits and misses.
 
 A preview is read as its bytes under its id, and that alone (`GET .../<id>~preview-<token>/source`,
-`serve.Server.preview_source`, its `etag` the preview's version): the page derives what it draws from them, as it
+`serve.Server.preview_source`, its `x-cad-version` the preview's version, and its `etag` too): the page derives what it draws from them, as it
 does a document's, and meshes again only the parts whose geometry keys it has not held. It has no envelope, no
 version to wait on, no export, no thumbnail and no Recents row
 (`http_app.PREVIEW_MARK`); only the page that asked is told its id. It is never the document: the document's

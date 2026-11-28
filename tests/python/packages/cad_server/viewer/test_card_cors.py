@@ -63,7 +63,7 @@ class CardCorsTest(unittest.TestCase):
                 status, headers = self.ask("GET", "/api/v1/server", {"Origin": origin, "Authorization": f"Bearer {link}"})
                 self.assertEqual(status, 200)
                 self.assertEqual(self.cors(headers), {"access-control-allow-origin": origin,
-                                                      "access-control-expose-headers": "content-length, content-range, etag"})
+                                                      "access-control-expose-headers": "content-length, content-range, etag, x-cad-version"})
                 self.assertNotIn("set-cookie", headers)
 
     def test_every_other_cross_origin_request_or_preflight_gets_no_allowance(self) -> None:

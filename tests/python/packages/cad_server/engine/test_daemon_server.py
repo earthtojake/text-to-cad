@@ -1367,9 +1367,9 @@ class DaemonServerTest(daemon_fixtures.DaemonCase):
 
             request = urllib.request.Request(f"{api}/source", headers={"Authorization": "Bearer " + token})
             with urllib.request.urlopen(request, timeout=120) as response:
-                data, etag = response.read(), response.headers["etag"]
+                data, version = response.read(), response.headers["x-cad-version"]
             loaded = document.Loaded(Path("pair.xbf"), document.read_bytes(data))
-            return etag.strip('"'), {p.name: p.key for p in loaded.prototypes}
+            return version, {p.name: p.key for p in loaded.prototypes}
 
         version, before = shown()
         self.assertEqual(version, get_json(f"{base}/api/v1/documents/{ident}/version?wait=0", token)["version"])
