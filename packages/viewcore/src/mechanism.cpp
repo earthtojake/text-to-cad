@@ -53,11 +53,6 @@ const std::vector<Kind>& kinds() {
   };
   return found;
 }
-const Kind* kind_of(const std::string& name) {
-  for (const Kind& k : kinds())
-    if (name == k.name) return &k;
-  return nullptr;
-}
 
 using Limit = std::pair<std::optional<double>, std::optional<double>>;
 using Values = std::vector<double>;

@@ -3,7 +3,6 @@ import { EyeOff, Focus } from "lucide-react";
 import { viewFeaturesForKind } from "@cad/core/common/viewSettings.js";
 import { sceneFramingBounds } from "@cad/core/lib/viewer/sceneContract.js";
 import { boundsInUnits } from "@cad/core/lib/viewer/sceneUnits.js";
-import { fetchXbfPartGroups } from "@cad/core/lib/xbf/xbfDocument.js";
 import { XBF_PICK_PIXELS, parseXbfElementId } from "@cad/core/lib/xbf/xbfScene.js";
 import { useExportView } from "../../export/context.js";
 import { useViewerMobile } from "../../file-viewer/responsive.js";
@@ -135,9 +134,9 @@ function XbfSurface({ view, data }) {
     void Promise.resolve(document.client?.refresh?.({ file: view.file.path })).catch(() => {}).finally(() => view.reload());
   }, [loaded.error, view, document.client]);
   const scene = loaded.scene;
-  const source = loaded.document?.source?.url || "";
-  // What every later read of the document's engine is made with: the fetch it was read with.
-  const engineFetch = loaded.document?.fetch;
+  // The document drawn now (a preview's while one is drawn): what a pick's facts and a part's groups are asked of,
+  // by the core in the page that read it.
+  const drawn = loaded.drawn;
   // A failed build of the file is said over the version on screen, the last that built; the view
   // updates by itself when one succeeds. The view shows the engine's last build and says nothing of
   // the code it came from: a script edited since is the engine's business, not the page's.
@@ -558,16 +557,16 @@ function XbfSurface({ view, data }) {
     return [ref ? { part, ref } : { part }];
   }, [scene, tree, modelAt, host.promptSubject]);
 
-  // Select tangent faces and Select tangent edges (the view's menu): the engine's groups of a part, asked for once per part.
+  // Select tangent faces and Select tangent edges (the view's menu): the kernel's groups of a part, asked for once per part.
   const groupsRef = useRef(new Map());
   const groupsOf = useCallback((key) => {
-    if (!source) return Promise.resolve(null);
+    if (!drawn) return Promise.resolve(null);
     const known = groupsRef.current.get(key);
     if (known) return known;
-    const asked = fetchXbfPartGroups(source, key, { fetch: engineFetch }).catch(() => null);
+    const asked = drawn.groups(key).catch(() => null);
     groupsRef.current.set(key, asked);
     return asked;
-  }, [source, engineFetch]);
+  }, [drawn]);
   // Select tangent faces or edges: the tangent chains (`tangentChain`) of the faces or edges `ids` names (the
   // one pressed, and those selected) added to the selection, an action of the view's menu; a click or a box
   // never grows on its own.
@@ -637,7 +636,7 @@ function XbfSurface({ view, data }) {
   useEffect(() => { if (!picking) { setHover(NO_HOVER); setPointed(""); } }, [picking]);
 
   // ---- references and copies -------------------------------------------------------------------
-  const facts = useXbfElementFacts({ source, fetch: engineFetch, version: loaded.revision, scene, elementIds: selectedElementIds });
+  const facts = useXbfElementFacts({ document: drawn, version: loaded.sceneRevision, scene, elementIds: selectedElementIds });
   const removeFromSelection = useCallback(ids => setChosen(now => now.filter(id => !ids.includes(id))), []);
   const hoverChip = useCallback(ids => {
     if (!ids) { setHover(NO_HOVER); return; }
@@ -856,7 +855,7 @@ function XbfSurface({ view, data }) {
       viewportRef.current = viewport;
       return <>
         <XbfMeasureOverlay viewport={viewport} scene={scene} measure={measure} picking={measuring} preview={shell.previewing}
-          filter={measureFilter} source={source} fetch={engineFetch} onHoverElement={hoverElement} onDoublePick={handleMeasureDoublePick} />
+          filter={measureFilter} document={drawn} onHoverElement={hoverElement} onDoublePick={handleMeasureDoublePick} />
         {handles ? <JointHandleOverlay handles={handles} layoutSeamRef={handleLayoutRef} {...viewport} /> : null}
         {barActions ? <SelectionActionBar runtimeRef={viewport.runtimeRef} viewerReadyTick={viewport.viewerReadyTick} bounds={barBounds}
           boundsKey={`${selectedNodeIds.join(",")}:${loaded.revision}`} label={t("selection.actions")}

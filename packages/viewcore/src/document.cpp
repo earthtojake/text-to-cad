@@ -8,6 +8,7 @@
 #include <BinTools.hxx>
 #include <BinXCAFDrivers.hxx>
 #include <BinXCAFDrivers_DocumentRetrievalDriver.hxx>
+#include <TDocStd_Application.hxx>
 #include <Message_ProgressRange.hxx>
 #include <PCDM_ReadWriter.hxx>
 #include <Quantity_ColorRGBA.hxx>
@@ -28,7 +29,6 @@
 #include <TopExp.hxx>
 #include <TopLoc_Location.hxx>
 #include <TopoDS_TShape.hxx>
-#include <XCAFApp_Application.hxx>
 #include <XCAFDoc_ColorTool.hxx>
 #include <XCAFDoc_DocumentTool.hxx>
 #include <XCAFDoc_ShapeTool.hxx>
@@ -491,10 +491,13 @@ class Walker {
   }
 };
 
+// A plain application with BinXCAF's drivers: XCAFApp_Application would register its presentation driver
+// (XCAFPrs_Driver, TPrsStd's driver table), which links OCCT's whole visualization (AIS, PrsDim, HLR, fonts) for
+// nothing a read or an export does.
 occ::handle<TDocStd_Application> application() {
-  static occ::handle<XCAFApp_Application> app;
+  static occ::handle<TDocStd_Application> app;
   if (app.IsNull()) {
-    app = XCAFApp_Application::GetApplication();
+    app = new TDocStd_Application();
     BinXCAFDrivers::DefineFormat(app);
   }
   return app;

@@ -6,7 +6,36 @@ import { retainStlMeshWorker } from '../lib/render/stlMeshWorkerClient.js';
 import { applyViewerOriginToEntries, normalizeViewerOrigin, viewerOriginUrl } from './origin.js';
 import { isDocumentId } from '../lib/cadRefs.js';
 import { createHttpCadResourceProvider, scopeCadResources } from './resources.js';
+import { createViewCore } from '../lib/xbf/viewCore.js';
 export * from './origin.js';
+
+/**
+ * Where the view core's modules are, beside the page every server of the viewer serves (the engine's, the share
+ * service's, and the CAD app's through its tunnel): a manifest naming each module's file and its SHA-256 -- `lean`,
+ * which reads an `.xbf` and writes an STL, a 3MF and a GLB, and `step`, the same and a STEP's reading and writing --
+ * and the modules. The viewer's build puts them there (`apps/web/scripts/viewcoreAssets.mjs`).
+ */
+export const VIEW_CORE_PATH = '/viewcore/';
+
+/**
+ * The page's view core of module `variant` (`lean`, or `step`) over `fetchImpl`, read under `origin`
+ * (`VIEW_CORE_PATH`): the manifest when the first document opens, the module when the core is first asked something.
+ * @param {{ origin?: string, fetch?: typeof fetch, workers?: number, variant?: 'lean' | 'step' }} options
+ */
+export function createViewCoreAt({ origin = '', fetch: fetchImpl = globalThis.fetch, workers, variant = 'lean' } = {}) {
+  const at = path => viewerOriginUrl(normalizeViewerOrigin(origin), `${VIEW_CORE_PATH}${path}`);
+  return createViewCore({
+    ...(workers ? { workers } : {}),
+    async load() {
+      const response = await fetchImpl(at('manifest.json'), { cache: 'no-store' });
+      if (!response.ok) throw new Error(`${VIEW_CORE_PATH}manifest.json answered ${response.status}: this build packages no view core`);
+      const module = (await response.json())?.modules?.[variant];
+      if (typeof module?.wasm !== 'string' || typeof module?.sha256 !== 'string') throw new Error(`this build packages no ${variant} module of the view core`);
+      // The module's digest names its build: a cache of what it derives is kept under it.
+      return { id: module.sha256, wasm: () => fetchImpl(at(module.wasm)) };
+    },
+  });
+}
 
 /**
  * @param {string} path
@@ -96,9 +125,14 @@ const folderOf = (reply) => ({ project: reply?.project, path: typeof reply?.path
  * @param {import("./types.js").CadClientOptions} options
  * @returns {import("./types.js").CadClient}
  */
-export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fetch, pollIntervalMs = 2000, shouldPoll = () => true, resources: resourceProvider } = {}) {
+export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fetch, pollIntervalMs = 2000, shouldPoll = () => true, resources: resourceProvider,
+  viewCore = null } = {}) {
   origin = normalizeViewerOrigin(origin);
   let disposed = false;
+  // The view cores a kernel document of this client is read by (each made on its first document), their modules beside
+  // the page: the lean one, and the step one for a STEP alone (a module half again as large).
+  const cores = { lean: viewCore, step: viewCore };
+  const coreOf = (variant) => cores[variant] || (cores[variant] = createViewCoreAt({ origin, fetch: fetchImpl, variant }));
   const resourceLifetime = new AbortController();
   const resources = scopeCadResources(resourceProvider || createHttpCadResourceProvider({ origin, fetch: fetchImpl }), resourceLifetime.signal);
   let snapshot = { entries: [], revision: 0, hydrated: false, refreshing: false, error: '', engineGone: false, engineRefused: false, catalogRevision: '' };
@@ -548,7 +582,10 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
       for (;;) {
         const reply = await request(`${API}/documents`, { method: 'POST', headers: JSON_POST, signal, operation: 'engine-document',
           body: isDocumentId(file) ? { id: file } : { path: file }, timeoutMs: 10_000, idempotent: true });
-        if (reply?.state !== 'reading') return { doc: reply.id, kind: reply.kind, url: viewerOriginUrl(origin, reply.api), fetch: fetchImpl };
+        if (reply?.state !== 'reading') {
+          return { doc: reply.id, kind: reply.kind, name: typeof reply.name === 'string' ? reply.name : '', url: viewerOriginUrl(origin, reply.api),
+            fetch: fetchImpl, core: coreOf(reply.kind === 'step' ? 'step' : 'lean') };
+        }
         if (reply.building && typeof reply.building === 'object' && typeof onProgress === 'function') onProgress(reply.building);
         await pause(Math.min(Math.max(Number(reply.retryMs) || 0, 0), ENGINE_RETRY_MAX_MS), signal);
         if (disposed) throw abortError();
@@ -632,6 +669,7 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
       for (const session of [...sessions]) session.dispose();
       pendingRefreshes.clear();
       listeners.clear();
+      for (const made of new Set(Object.values(cores))) if (made && made !== viewCore) made.dispose();
     }
   };
   return client;
