@@ -20,7 +20,10 @@ export function isFault(error) {
 }
 
 /** The C ABI this host speaks (include/viewcore.h's VC_ABI_VERSION): a module of another is refused as it loads. */
-export const ABI = 2;
+export const ABI = 3;
+
+/** What a module's build can do beyond every build's (include/viewcore.h's VC_CAN_*): Core's `can` holds its names. */
+export const CAPABILITIES = Object.freeze({ writeStep: 1, readStep: 2 });
 
 // The most bytes one call hands the core: its sizes are 32-bit and its memory at most 4 GiB.
 const MAX_GIVEN = 2 ** 32 - 1;
@@ -139,6 +142,8 @@ export class Core {
     core.instantiateMs = performance.now() - t0;
     const abi = core.x.vc_abi_version();
     if (abi !== ABI) throw new ViewCoreError(`the view core module speaks ABI ${abi}; this host speaks ABI ${ABI}: rebuild the module`);
+    const bits = core.x.vc_capabilities();
+    core.can = Object.freeze(Object.fromEntries(Object.entries(CAPABILITIES).map(([name, bit]) => [name, (bits & bit) !== 0])));
     return core;
   }
 
@@ -164,6 +169,7 @@ export class Core {
     this.x = fresh.x;
     this.memory = fresh.memory;
     this.lenPtr = fresh.lenPtr;
+    this.can = fresh.can;
     this.generation += 1;
   }
 
@@ -246,6 +252,7 @@ export class Doc {
   exportBytes(format) {
     const fn = EXPORTS[format];
     if (!fn) throw new ViewCoreError(`the core exports no ${format}`);
+    if (format === "step" && !this.core.can.writeStep) throw new ViewCoreError("this view core module writes no STEP: the step module does (viewcore-step.wasm)");
     return this.core.result(fn, this.h);
   }
   close() {
