@@ -5,8 +5,8 @@
 # GLB), by the core's native build (tools/smoke.py) and by its two WebAssembly modules under Node (tools/dump.mjs: the
 # lean one reads the .xbf files, the step one both) -- and compared (tools/compare.py): the native build to the engine
 # byte for byte, exports too, and each module to the native build within the parity bar, the step module's STEP export
-# byte for byte; a STEP's read by the module across the two builds' C maths libraries (compare.py --libm: its keys
-# counted, everything else held). The modules and the native library are built first
+# byte for byte; a STEP's read by the module across the two builds' C maths libraries (compare.py --libm: a part's
+# geometry moved a last bit counted, everything else held). The modules and the native library are built first
 # (packages/viewcore/README.md says how; CI's viewcore job builds them).
 #
 #   scripts/test/test-viewcore.sh LEAN.wasm STEP.wasm NATIVE.so

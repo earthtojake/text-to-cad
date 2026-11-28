@@ -145,17 +145,16 @@ struct Document {
 std::unique_ptr<Document> open_xbf(const uint8_t* data, size_t size, const std::string& stem);
 
 // How a document read into XCAF is walked: a STEP's names as its file means them (document.step_name), and each
-// part's geometry made as the engine's conversion makes it (`remake`: document.direct; `apart`: document._apart, the
-// copy of a remade shape an earlier part holds), its key and bytes of what the engine serves of that.
+// part keyed as the engine keys a STEP's (serve._read_foreign): `keyed`, then the part's label entry.
 struct Reading {
   bool step = false;
-  std::function<TopoDS_Shape(const TopoDS_Shape&)> remake, apart;
+  std::string keyed;
 };
 // document.Loaded over an XCAF document already read: its parts, instances, tree and records.
 std::unique_ptr<Document> read_document(const occ::handle<TDocStd_Document>& xdoc, const std::string& stem,
                                         const Reading& reading);
-// step_read.cpp (the step build): a STEP's bytes read as the engine reads the file (document._read's STEP reader,
-// and what the engine serves of it: serve._read_step, its conversion's structure).
+// step_read.cpp (the step build): a STEP's bytes read as the engine reads the file (document._read's STEP reader) and
+// serves it (serve._read_foreign, serve._read_step).
 std::unique_ptr<Document> open_step(const uint8_t* data, size_t size, const std::string& stem);
 
 // mechanism.cpp: mechanism.read then mechanism.block, as JSON; none where the document holds no mechanism.
