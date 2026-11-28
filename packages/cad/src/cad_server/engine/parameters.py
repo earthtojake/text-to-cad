@@ -474,7 +474,7 @@ class Previewing:
         known = server.preview_shapes(ident, self.held(ident, page)) if server is not None else {}
         asked = {row["name"]: value for row, value in found}
         order = {"id": 1, "op": "preview", "script": live["script"], "name": name, "values": asked,
-                 "digest": found[0][0].get("digest"), "known": sorted(known), "cwd": last.get("cwd"),
+                 "digest": found[0][0].get("digest"), "known": sorted(known), "whole": True, "cwd": last.get("cwd"),
                  "env": last.get("env") or getattr(worker, "environment", None) or {}}
         answer = self._asked(worker, order)
         if "failed" in answer:
@@ -495,6 +495,8 @@ class Previewing:
         for key, size in done["shapes"]:
             shapes[key] = payload[at:at + int(size)]
             at += int(size)
+        # The previewed document as an .xbf's bytes, after its parts' (``whole``): what its page reads.
+        xbf = payload[at:at + int(done["xbf"])] if isinstance(done.get("xbf"), int) else None
         for prototype in done["structure"].get("prototypes") or []:
             key = prototype.get("key")
             if key not in shapes and key in known:
@@ -504,7 +506,7 @@ class Previewing:
         structure = {**done["structure"], "path": held, "id": held, "version": token,
                      "preview": {"of": ident, "basis": basis, "values": asked}}
         if server is not None:
-            server.keep_preview(held, structure, shapes)
+            server.keep_preview(held, structure, shapes, xbf)
         self._hold(ident, page, held)
         return {"id": ident, "preview": {"id": held, "version": token, "basis": basis, "values": asked,
                                          "seconds": (done.get("timings") or {}).get("total"), "memo": done.get("memo")}}
