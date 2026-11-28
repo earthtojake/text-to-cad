@@ -87,8 +87,8 @@ class CoreAndBaseTest(unittest.TestCase):
             wrapper.chmod(0o755)
         environ = {key: value for key, value in os.environ.items() if key != "PYTHONPATH"}
         cls.env = engine_daemon.watched({**environ, "UV_INSTALL_DIR": str(folder),
-                                         "PATH": os.pathsep.join((os.path.dirname(real), os.environ["PATH"])),
-                                         "CAD_VIEWER_WARM": "0"}, cls.addClassCleanup, started=False)
+                                         "PATH": os.pathsep.join((os.path.dirname(real), os.environ["PATH"]))},
+                                        cls.addClassCleanup, started=False)
         cls.cadgen = str(cls.core / ("Scripts/cad.exe" if os.name == "nt" else "bin/cad"))
         # The core's server in place of the file's, which this interpreter's start started.
         from cad.engine import api

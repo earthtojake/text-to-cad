@@ -1617,7 +1617,16 @@ class Daemon:
                 from cad.engine.serve import NotHeld
 
                 # A document id the engine does not hold, and an .xbf that is no document cad wrote, are refusals,
-                # which the caller raises as their type.
+                # which the caller raises as their type. A read with no kernel process to read in (a STEP's reader,
+                # an isolated read's) is its one line and its type, with the loader's blocker named where it is one,
+                # its crash reported as an export's is (``engine_telemetry.unavailable``).
+                if _no_kernel(error):
+                    from cad_server._internal import engine_telemetry
+                    from cad_server._internal.kernel_load_hint import unavailable
+
+                    engine_telemetry.unavailable(error, request.get("env"))
+                    send({"failed": unavailable(error), **failed_type(error)})
+                    return
                 send(refused(error) if isinstance(error, (NotHeld, NoXbf)) else
                      {"failed": f"cannot serve {named}: {error}"})
                 return
@@ -1653,9 +1662,9 @@ class Daemon:
         elif op == "draw":
             self.draw(request, send)
         elif op == "warm":
-            # The viewer at its launch: the server and a STEP reader started while nobody waits, so neither a page
-            # nor a STEP's first inspection waits on them (a page reads every document's bytes itself).
-            self.serve(request).warm()
+            # The server started (an earlier release's `cad viewer` asks it at its launch): no kernel process, which
+            # a page never needs; an inspection or a snapshot starts the ones it needs when it runs.
+            self.serve(request)
             send({"ok": True})
         elif op == "status":
             send(self.status())

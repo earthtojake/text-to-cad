@@ -1,6 +1,10 @@
 // document.cpp: an .xbf read as document.Loaded reads it (its prototypes, instances, names, colours and keys),
 // and a part's canonical shape bytes (mesh.shape_bytes, mesh.read_shape).
 #include <algorithm>
+#include <cctype>
+#include <cmath>
+#include <cstring>
+#include <functional>
 #include <set>
 #include <sstream>
 #include <stdexcept>
@@ -32,6 +36,9 @@
 #include <XCAFDoc_ColorTool.hxx>
 #include <XCAFDoc_DocumentTool.hxx>
 #include <XCAFDoc_ShapeTool.hxx>
+#include <XCAFDoc_VisMaterial.hxx>
+#include <XCAFDoc_VisMaterialTool.hxx>
+#include <Graphic3d_MaterialAspect.hxx>
 #include <gp_Trsf.hxx>
 
 #include "blake2b.hpp"
@@ -147,6 +154,129 @@ std::string label_name(const TDF_Label& label) {
   return "";
 }
 
+// document.step_name: a name as a STEP file means it -- its \\X2\\ / \\X4\\ (UTF-16, UTF-32), \\X\\ (ISO 8859-1) and
+// \\S\\ escapes decoded, each backslash of them once or twice -- and OCCT's placeholder for an unnamed occurrence
+// (=>[0:1:1:2]) no name at all.
+void put_utf8(std::string& out, uint32_t c) {
+  if (c < 0x80) {
+    out += (char)c;
+  } else if (c < 0x800) {
+    out += (char)(0xC0 | (c >> 6));
+    out += (char)(0x80 | (c & 63));
+  } else if (c < 0x10000) {
+    out += (char)(0xE0 | (c >> 12));
+    out += (char)(0x80 | ((c >> 6) & 63));
+    out += (char)(0x80 | (c & 63));
+  } else {
+    out += (char)(0xF0 | (c >> 18));
+    out += (char)(0x80 | ((c >> 12) & 63));
+    out += (char)(0x80 | ((c >> 6) & 63));
+    out += (char)(0x80 | (c & 63));
+  }
+}
+
+std::string step_name(const std::string& text) {
+  if (text.size() >= 4 && text.compare(0, 3, "=>[") == 0 && text.back() == ']' &&
+      text.find_first_not_of("0123456789:", 3) == text.size() - 1)
+    return "";
+  if (text.find('\\') == std::string::npos) return text;
+  auto hex = [](char c) { return std::isxdigit((unsigned char)c) != 0; };
+  // One or two backslashes at `at`: how many, or 0.
+  auto slashes = [&](size_t at) -> size_t {
+    if (at < text.size() && text[at] == '\\') return at + 1 < text.size() && text[at + 1] == '\\' ? 2 : 1;
+    return 0;
+  };
+  std::string out;
+  size_t at = 0;
+  while (at < text.size()) {
+    size_t a = slashes(at);
+    if (a) {
+      // \\{1,2}X2\\{1,2}(hex4)+\\{1,2}X0\\{1,2}, \\{1,2}X4\\{1,2}(hex8)+\\{1,2}X0\\{1,2}, \\{1,2}X\\{1,2}hh, \\{1,2}S\\{1,2}.
+      // As the regex tries them: one backslash or two is greedy, then backs off to one.
+      bool matched = false;
+      for (size_t first = a; first >= 1 && !matched; --first) {
+        size_t p = at + first;
+        auto try_wide = [&](char digit, size_t width) -> bool {
+          if (p + 1 >= text.size() || text[p] != 'X' || text[p + 1] != digit) return false;
+          for (size_t second = slashes(p + 2); second >= 1; --second) {
+            size_t q = p + 2 + second, r = q;
+            while (r + width <= text.size() && std::all_of(text.begin() + r, text.begin() + r + width, hex)) r += width;
+            for (size_t units = (r - q) / width; units >= 1; --units) {
+              size_t e = q + units * width;
+              size_t c = slashes(e);
+              for (size_t third = c; third >= 1; --third) {
+                if (e + third + 1 < text.size() + 0 && text[e + third] == 'X' && e + third + 1 < text.size() &&
+                    text[e + third + 1] == '0') {
+                  size_t f = e + third + 2;
+                  size_t d = slashes(f);
+                  if (!d) continue;
+                  // the closing backslashes: as many as the regex takes (greedy, two where two are there)
+                  for (size_t u = q; u < e; u += width) {
+                    uint32_t code = (uint32_t)std::stoul(text.substr(u, width), nullptr, 16);
+                    if (width == 4 && code >= 0xD800 && code < 0xDC00 && u + width < e) {
+                      uint32_t low = (uint32_t)std::stoul(text.substr(u + width, width), nullptr, 16);
+                      if (low >= 0xDC00 && low < 0xE000) {
+                        put_utf8(out, 0x10000 + ((code - 0xD800) << 10) + (low - 0xDC00));
+                        u += width;
+                        continue;
+                      }
+                    }
+                    if ((width == 4 && code >= 0xD800 && code < 0xE000) || code > 0x10FFFF) code = 0xFFFD;
+                    put_utf8(out, code);
+                  }
+                  at = f + d;
+                  return true;
+                }
+              }
+              if (units == 1) break;
+            }
+            if (second == 1) break;
+          }
+          return false;
+        };
+        if (try_wide('2', 4) || try_wide('4', 8)) { matched = true; break; }
+        if (p < text.size() && text[p] == 'X') {
+          for (size_t second = slashes(p + 1); second >= 1; --second) {
+            size_t q = p + 1 + second;
+            if (q + 1 < text.size() && hex(text[q]) && hex(text[q + 1])) {
+              put_utf8(out, (uint32_t)std::stoul(text.substr(q, 2), nullptr, 16));
+              at = q + 2;
+              matched = true;
+              break;
+            }
+            if (second == 1) break;
+          }
+          if (matched) break;
+        }
+        if (p < text.size() && text[p] == 'S') {
+          for (size_t second = slashes(p + 1); second >= 1; --second) {
+            size_t q = p + 1 + second;
+            if (q < text.size()) {
+              // `.`: one character of the (UTF-8) text, shifted up by 128.
+              unsigned char lead = (unsigned char)text[q];
+              size_t len = lead < 0x80 ? 1 : lead < 0xE0 ? 2 : lead < 0xF0 ? 3 : 4;
+              uint32_t code = lead < 0x80 ? lead : lead < 0xE0 ? (lead & 31) : lead < 0xF0 ? (lead & 15) : (lead & 7);
+              for (size_t k = 1; k < len && q + k < text.size(); ++k) code = (code << 6) | ((unsigned char)text[q + k] & 63);
+              if (code != '\n') {
+                put_utf8(out, code + 128);
+                at = q + len;
+                matched = true;
+                break;
+              }
+            }
+            if (second == 1) break;
+          }
+          if (matched) break;
+        }
+        if (first == 1) break;
+      }
+      if (matched) continue;
+    }
+    out += text[at++];
+  }
+  return out;
+}
+
 std::optional<std::string> label_text(const TDF_Label& label, const char* guid) {
   occ::handle<TDataStd_AsciiString> found;
   if (label.FindAttribute(Standard_GUID(guid), found)) return std::string(found->Get().ToCString());
@@ -209,22 +339,76 @@ std::optional<Rgba> held_colors(const ShapeMap& faces, const std::vector<std::pa
   return color;
 }
 
-// document._label_material, for a document cad wrote: the material its label refers to (XCAF's material reference
-// tree node), as the bd_materials record cad keeps beside XCAF's subset on the material's label (_write_extra), read
-// back as material_json writes it (that record is material_key: material_json's own JSON). A material with no such
-// record (a file cad did not write) is not read: none.
+// colors.linear_to_srgb: one 0-1 linear channel as sRGB.
+double linear_to_srgb(double channel) {
+  if (channel <= 0.0031308) return channel * 12.92;
+  return 1.055 * std::pow(channel, 1.0 / 2.4) - 0.055;
+}
+
+// document._f32: a value as the document keeps it, a 32-bit float, rounded as colours read back.
+double f32(double value) { return round6((double)(float)value); }
+
+// document._label_material: the material a label refers to (XCAF's material reference tree node). A document cad
+// wrote keeps the bd_materials record beside XCAF's subset on the material's label (_write_extra), read back as
+// material_json writes it; any other (a STEP's) is made of what XCAF holds, as the engine makes it: the physical
+// material's name and density, the label's visual material's PBR (its colour as sRGB), else, for a physical
+// material alone, the label's colour, unlit -- FinishedMaterial(RangeMaterial(...), pbr=PbrProperties.create(...))
+// as material_json writes it.
 std::optional<Value> label_material(const TDF_Label& label) {
+  std::string name;
+  std::optional<double> density;
+  bool physical_found = false;
   occ::handle<TDataStd_TreeNode> node;
-  if (!label.FindAttribute(XCAFDoc::MaterialRefGUID(), node) || !node->HasFather()) return std::nullopt;
-  TDF_Label held = node->Father()->Label();
-  occ::handle<XCAFDoc_Material> physical;
-  if (!held.FindAttribute(XCAFDoc_Material::GetID(), physical)) return std::nullopt;
-  occ::handle<TDataStd_NamedData> data;
-  TCollection_ExtendedString key("bd_materials");
-  if (!held.FindAttribute(TDataStd_NamedData::GetID(), data)) return std::nullopt;
-  data->LoadDeferredData();
-  if (!data->HasString(key)) return std::nullopt;
-  return Value::parse(utf8(data->GetString(key)));
+  if (label.FindAttribute(XCAFDoc::MaterialRefGUID(), node) && node->HasFather()) {
+    TDF_Label held = node->Father()->Label();
+    occ::handle<XCAFDoc_Material> physical;
+    if (held.FindAttribute(XCAFDoc_Material::GetID(), physical)) {
+      physical_found = true;
+      occ::handle<TDataStd_NamedData> data;
+      TCollection_ExtendedString key("bd_materials");
+      if (held.FindAttribute(TDataStd_NamedData::GetID(), data)) {
+        data->LoadDeferredData();
+        if (data->HasString(key)) return Value::parse(utf8(data->GetString(key)));
+      }
+      if (!physical->GetName().IsNull()) name = physical->GetName()->ToCString();
+      double rounded = round6(physical->GetDensity() * 1000.0);
+      if (rounded != 0) density = rounded;
+    }
+  }
+  (void)physical_found;
+  occ::handle<XCAFDoc_VisMaterial> visual = XCAFDoc_VisMaterialTool::GetShapeMaterial(label);
+  Rgba rgba;
+  std::array<double, 3> emissive{0.0, 0.0, 0.0};
+  double metallic = 0.0, roughness = 0.5, ior = 1.5;
+  if (!visual.IsNull() && visual->HasPbrMaterial()) {
+    const XCAFDoc_VisMaterialPBR& pbr = visual->PbrMaterial();
+    if (name.empty() && !visual->RawName().IsNull()) name = visual->RawName()->ToCString();
+    const Quantity_Color& rgb = pbr.BaseColor.GetRGB();
+    rgba = {round6(rgb.Red()), round6(rgb.Green()), round6(rgb.Blue()), round6(pbr.BaseColor.Alpha())};
+    const Quantity_Color glow = visual->ConvertToCommonMaterial().EmissiveColor;
+    emissive = {f32(glow.Red()), f32(glow.Green()), f32(glow.Blue())};
+    metallic = f32(pbr.Metallic);
+    roughness = f32(pbr.Roughness);
+    ior = f32(pbr.RefractionIndex);
+  } else if (!name.empty()) {
+    std::optional<Rgba> own = label_color(label);
+    rgba = own ? *own : Rgba{0.8, 0.8, 0.8, 1.0};
+  } else {
+    return std::nullopt;
+  }
+  const std::string called = name.empty() ? "material" : name;
+  Json j;
+  j.open().key("type").str("RangeMaterial").key("material").open().key("name").str(called).key("density");
+  if (density) j.num(*density); else j.null();
+  j.key("family").null().key("transparent").raw("false").close();
+  j.key("pbr").open().key("id").str(called).key("name").str(called).key("source").str("custom").key("url").str("")
+      .key("license").str("").key("values").open().key("color").open_list();
+  for (int c = 0; c < 3; ++c) j.num(linear_to_srgb(rgba[c]));
+  j.close_list().key("metalness").num(metallic).key("roughness").num(roughness).key("ior").num(ior)
+      .key("emissive").open_list();
+  for (double e : emissive) j.num(e);
+  j.close_list().key("opacity").num(rgba[3]).close().key("textures").open().close().close().close();
+  return Value::parse(j.out);
 }
 
 // document._held_materials: faces given a material through the solids or shells that hold them.
@@ -299,7 +483,7 @@ void read_declarations(Part& part, const std::optional<std::string>& text) {
 }
 
 // document._prototype.
-std::unique_ptr<Part> make_part(int index, const TDF_Label& label, const TopoDS_Shape& shape) {
+std::unique_ptr<Part> make_part(int index, const TDF_Label& label, const TopoDS_Shape& shape, bool step) {
   auto part = std::make_unique<Part>();
   part->index = index;
   part->shape = shape.Located(TopLoc_Location());
@@ -350,7 +534,7 @@ std::unique_ptr<Part> make_part(int index, const TDF_Label& label, const TopoDS_
     if (!held_material.empty())
       part->material = held_materials(faces, held_material, part->material, part->face_materials);
   }
-  std::string name = label_name(label);
+  std::string name = step ? step_name(label_name(label)) : label_name(label);
   part->name = name.empty() ? "part" + std::to_string(index + 1) : name;
   read_declarations(*part, label_text(label, DECLARATIONS_GUID));
   return part;
@@ -383,6 +567,11 @@ Value integer_value(long long n) {
 class Walker {
  public:
   Document& doc;
+  // A STEP's names as the file means them (step_name); an xbf's as the engine wrote them.
+  bool step = false;
+  // What a part's geometry is made, for a STEP (Reading::remake): its key and bytes are of that.
+  std::function<TopoDS_Shape(const TopoDS_Shape&)> remake, apart;
+  std::string named(const TDF_Label& label) const { return step ? step_name(label_name(label)) : label_name(label); }
   std::map<std::string, int> by_entry;
   std::map<int, std::string> claims;
   int counted = 0;
@@ -423,8 +612,8 @@ class Walker {
         TDF_Label referred;
         XCAFDoc_ShapeTool::GetReferredShape(component, referred);
         TopLoc_Location placed = location.Multiplied(XCAFDoc_ShapeTool::GetLocation(component));
-        std::string child_name = label_name(component);
-        if (child_name.empty()) child_name = label_name(referred);
+        std::string child_name = named(component);
+        if (child_name.empty()) child_name = named(referred);
         if (child_name.empty()) child_name = name + "." + std::to_string(at);
         std::optional<Rgba> child_color = label_color(component);
         if (!child_color) child_color = color;
@@ -446,7 +635,7 @@ class Walker {
     int index;
     if (found == by_entry.end()) {
       index = by_entry[entry] = (int)doc.parts.size();
-      doc.parts.push_back(make_part(index, label, shape));
+      doc.parts.push_back(make_part(index, label, shape, step));
       if (auto claim = label_text(label, KEY_GUID)) claims[index] = *claim;
     } else {
       index = found->second;
@@ -465,6 +654,29 @@ class Walker {
     node.keys.emplace_back("prototype", integer_value(index));
     node.keys.emplace_back("instance", integer_value((long long)doc.instances.size() - 1));
     return node;
+  }
+
+  // As the engine's conversion keys and writes each part (export.tree.tree_of, document.to_xcaf): the shape it holds
+  // for the part's key (Source.from_loaded's shapes, by key: the last part of that geometry's) remade for each part,
+  // claimed by the key of that live shape (written and read once: mesh.shape_bytes); a part whose remade shape an
+  // earlier part's label already holds is written as a copy of its topology (document._apart). What the engine then
+  // serves is each part read back from that writing, its key checked against its claim (checked_keys).
+  void remade() {
+    if (!remake) return;
+    std::map<std::string, TopoDS_Shape> by_key;
+    for (auto& part : doc.parts) by_key[part->key] = part->shape;
+    std::set<const TopoDS_TShape*> labelled;
+    std::vector<TopoDS_Shape> kept;  // what keeps those TShapes alive
+    for (auto& part : doc.parts) {
+      TopoDS_Shape made = remake(by_key[part->key]);
+      const bool held = !labelled.insert(made.TShape().get()).second;
+      kept.push_back(made);
+      const std::string live = shape_bytes(read_shape(write_shape(made)));
+      claims[part->index] = blake2b_hex(live.data(), live.size());
+      part->shape = read_shape(write_shape(held && apart ? apart(made) : made));
+      part->bytes = shape_bytes(part->shape);
+      part->key = blake2b_hex(part->bytes.data(), part->bytes.size());
+    }
   }
 
   // document._checked_keys: a part keeps the key its file names only where every part naming it makes it again.
@@ -525,17 +737,25 @@ std::unique_ptr<Document> open_xbf(const uint8_t* data, size_t size, const std::
       throw std::runtime_error(std::string("cannot read the xbf: PCDM_RS_") +
                                (status >= 0 && status < 23 ? names[status] : std::to_string(status).c_str()));
   }
+  return read_document(xdoc, given_stem, Reading());
+}
+
+std::unique_ptr<Document> read_document(const occ::handle<TDocStd_Document>& xdoc, const std::string& given_stem,
+                                        const Reading& reading) {
   auto doc = std::make_unique<Document>();
   doc->xcaf = xdoc;
   const std::string stem = given_stem.empty() ? "document" : given_stem;
   Walker walker(*doc);
+  walker.step = reading.step;
+  walker.remake = reading.remake;
+  walker.apart = reading.apart;
   occ::handle<XCAFDoc_ShapeTool> shapes = XCAFDoc_DocumentTool::ShapeTool(xdoc->Main());
   NCollection_Sequence<TDF_Label> free;
   shapes->GetFreeShapes(free);
   std::vector<Value> roots;
   for (int at = 1; at <= free.Length(); ++at) {
     const TDF_Label& label = free.Value(at);
-    std::string name = label_name(label);
+    std::string name = walker.named(label);
     if (name.empty()) name = free.Length() == 1 ? stem : stem + std::to_string(at);
     roots.push_back(walker.visit(label, TopLoc_Location(), {name}, std::nullopt, name,
                                  free.Length() == 1 ? Occurrence{} : Occurrence{at - 1}, {entry_of(label)}, {}));
@@ -552,6 +772,7 @@ std::unique_ptr<Document> open_xbf(const uint8_t* data, size_t size, const std::
     list.items = std::move(roots);
     doc->tree.keys.emplace_back("children", std::move(list));
   }
+  walker.remade();
   walker.checked_keys();
   const TDF_Label main = xdoc->Main();
   // The document's records on its main label: the closure, the animations (by name, as from_record keeps them:

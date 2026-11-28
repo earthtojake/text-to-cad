@@ -126,11 +126,10 @@ The meshing pool starts with the first inspection or snapshot, never with a buil
 document's bytes and meshes it in the browser. A build serves its document, so the daemon's server starts with the
 first `python model.py`; its meshing pool waits. A snapshot (`mesh_all`) starts every process at once; an
 inspection's measurements and picked elements start only the processes their jobs need (`Mesher.processes`,
-`warm=False`; a document's measurements take two at most while the pool is cold, **Mesh**). `Server.warm` starts
-a STEP reader alone: sent by `cad viewer` at launch (`CAD_VIEWER_WARM=0` skips it), called when an app launches a
-STEP's view and when a STEP's page loads -- there on a thread of its own, one at a time (`EngineApp._warm`) -- so
-that STEP's first inspection or snapshot waits on no reader's start; no other view starts a process. With no
-inspection and no snapshot, the daemon's only children are the worker and the standby, however many pages are open.
+`warm=False`; a document's measurements take two at most while the pool is cold, **Mesh**). A STEP's reader
+starts when the engine's own read of a STEP first needs it. Nothing a page does starts a kernel process -- not a
+launch, not a page's load, not opening a document -- and so a page never waits for, nor fails on, a kernel
+environment it does not need. With no inspection and no snapshot, the daemon's only children are the worker and the standby, however many pages are open.
 Measured (before the standby) on a 24-part model (5 shapes) on a 10-core machine: 1 child and 0.5 GB with no pool,
 against 12 and 3.2 GB when the pool started with the server.
 

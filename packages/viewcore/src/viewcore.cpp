@@ -88,7 +88,7 @@ extern "C" {
 uint32_t vc_abi_version(void) { return VC_ABI_VERSION; }
 
 #if defined(VC_STEP)
-uint32_t vc_capabilities(void) { return VC_CAN_WRITE_STEP; }
+uint32_t vc_capabilities(void) { return VC_CAN_WRITE_STEP | VC_CAN_READ_STEP; }
 #else
 uint32_t vc_capabilities(void) { return 0; }
 #endif
@@ -111,6 +111,24 @@ int32_t vc_open_xbf(const uint8_t* data, uint32_t size, const char* stem, uint32
     return handle;
   });
 }
+
+#if defined(VC_STEP)
+int32_t vc_open_step(const uint8_t* data, uint32_t size, const char* stem, uint32_t stem_len) {
+  return guarded<int32_t>(0, [&] {
+    if (!data || !size) throw std::invalid_argument("no data");
+    // A STEP's read takes about five times its size (its entities parsed, then its shapes): past this one it would
+    // run the module out of its 4 GiB, so it is refused before it is read.
+    constexpr uint32_t MAX_STEP = 640u << 20;
+    if (size > MAX_STEP)
+      throw std::length_error("the STEP is " + std::to_string(size >> 20) + " MB: more than the view core reads (" +
+                              std::to_string(MAX_STEP >> 20) + " MB at most) without running out of memory");
+    auto doc = vc::open_step(data, size, stem && stem_len ? std::string(stem, stem_len) : std::string());
+    int32_t handle = next_handle++;
+    documents[handle] = std::move(doc);
+    return handle;
+  });
+}
+#endif
 
 void vc_close(int32_t doc) {
   guarded<int>(0, [&] {

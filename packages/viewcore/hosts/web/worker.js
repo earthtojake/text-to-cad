@@ -9,14 +9,15 @@
 //          (`capabilities`: what the module's build does beyond every build's, by name: "step" (it opens a STEP),
 //          "step-export" (it writes one); [] for the lean module)
 //          (`module`: a WebAssembly.Module the page compiled once, for several workers)
-//   open   { bytes: Uint8Array, stem? }  -> { doc }            (bytes is transferred in; stem: the file's, which
-//          names the document where the file does not)
+//   open   { bytes: Uint8Array, stem?, format? }  -> { doc }   (bytes is transferred in; stem: the file's, which
+//          names the document where the file does not; format "step" for a STEP's bytes, the step module's)
 //   structureBytes|shapeBytes|mesh|groupsBytes|elementsBytes|measureBytes  { doc, part } -> Uint8Array
 //   factBytes { doc, part, kind, ordinal } -> Uint8Array
 //   structure|groups|elements|measure|fact -> parsed JSON (same args as the *Bytes forms)
 //   exportBytes { doc, format }          -> Uint8Array: the document as a file (format: step, stl, threemf, glb)
 //   close  { doc }                       (the last doc closed lets the module's memory go: a fresh instance, where it
-//          had grown past RELEASE_BYTES, since a WebAssembly memory never shrinks)
+//          had grown past RELEASE_BYTES, since a WebAssembly memory never shrinks; so does a refused open with no
+//          document held)
 //   memory {}                            -> { memoryBytes }
 // A call the module faults on (a WebAssembly trap) is refused, and the module is started again from its compiled
 // code: every doc opened before is let go (it answers "no such doc"), and the page opens what it needs again.
@@ -42,7 +43,15 @@ async function handle(m) {
                memoryBytes: core.memoryBytes, occt: core.occtVersion };
     }
     case "open": {
-      const doc = core.openXbf(m.bytes, m.stem);
+      let doc;
+      try {
+        doc = m.format === "step" ? core.openStep(m.bytes, m.stem) : core.openXbf(m.bytes, m.stem);
+      } catch (error) {
+        // A refused read (a STEP that would not parse, one past memory) leaves what it grew: let it go where no
+        // document is held. A fault is the handler's below.
+        if (!docs.size && !isFault(error) && core.memoryBytes > RELEASE_BYTES) await core.renew();
+        throw error;
+      }
       const id = next++;
       docs.set(id, doc);
       return { doc: id };
@@ -83,6 +92,8 @@ async function answer(e) {
   } catch (err) {
     let error = String(err && err.message || err);
     if (core && isFault(err)) {
+      // A trap with the memory at its ceiling is the module having run out of it (an allocation that failed).
+      if (core.memoryBytes >= 3.75 * 2 ** 30) error = `out of memory: ${error}`;
       docs.clear();
       try {
         await core.renew();
