@@ -1,6 +1,6 @@
 // Benchmark the view core in headless Chromium: a Worker running hosts/web/viewcore.js, driven from a page.
 //
-//   node web_bench.mjs OUT_DIR [--wasm dist/viewcore.wasm] [--throttle 4] [--picks 100] [--headed]
+//   node web_bench.mjs OUT_DIR [--wasm dist/viewcore.wasm] [--throttle 4] [--picks 100] [--headed] [--browser PATH]
 //                      [--files DIR] NAME_OR_FILE.xbf [...]
 //
 // Per model one fresh page + Worker (cold). Writes OUT_DIR/<stem>/ in reference.py's layout (the bytes the core
@@ -29,6 +29,7 @@ for (let i = 0; i < args.length; i++) {
   else if (a === "--picks") opt.picks = Number(args[++i]);
   else if (a === "--files") opt.files = path.resolve(args[++i]);
   else if (a === "--headed") opt.headed = true;
+  else if (a === "--browser") opt.browser = path.resolve(args[++i]);  // a Chromium of another build than Playwright's
   else pos.push(a);
 }
 if (pos.length < 2) { console.error("usage: node web_bench.mjs OUT_DIR [options] NAME_OR_FILE.xbf ..."); process.exit(2); }
@@ -45,7 +46,7 @@ const p95 = (a) => { const s = [...a].sort((x, y) => x - y); return s.length ? s
 window.runBench = async (model, xbfUrl, wasmUrl, picks) => {
   const worker = new Worker("/hosts/web/worker.js", { type: "module" });
   let nextId = 1; const waiting = new Map();
-  worker.onmessage = (e) => { const w = waiting.get(e.data.id); waiting.delete(e.data.id); e.data.ok ? w.resolve(e.data) : w.reject(new Error(e.data.error)); };
+  worker.onmessage = (e) => { const w = waiting.get(e.data.id); if (!w) return; waiting.delete(e.data.id); e.data.ok ? w.resolve(e.data) : w.reject(new Error(e.data.error)); };  // { ready } has no id
   worker.onerror = (e) => { for (const w of waiting.values()) w.reject(new Error("worker error: " + e.message)); };
   const rpc = (msg, transfer = []) => new Promise((resolve, reject) => { const id = nextId++; waiting.set(id, { resolve, reject }); worker.postMessage({ id, ...msg }, transfer); });
   const T = {}; const out = { model, errors: [] };
@@ -149,7 +150,7 @@ const server = http.createServer((req, res) => {
 await new Promise((r) => server.listen(0, "127.0.0.1", r));
 const base = `http://127.0.0.1:${server.address().port}`;
 
-const browser = await chromium.launch({ headless: !opt.headed });
+const browser = await chromium.launch({ headless: !opt.headed, ...(opt.browser ? { executablePath: opt.browser } : {}) });
 console.error("chromium", browser.version(), "throttle", opt.throttle);
 
 function rendererRssKb() {

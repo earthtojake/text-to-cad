@@ -1,4 +1,5 @@
-/* viewcore.h: the view core's C ABI, version 2 (VC_ABI_VERSION; prototype). A host refuses a module of another.
+/* viewcore.h: the view core's C ABI, version 3 (VC_ABI_VERSION; prototype). A host refuses a module of another, and
+ * asks a module of this one what its build can do (vc_capabilities).
  *
  * One WebAssembly module (wasm32, standalone: it imports WASI alone) that reads a model's .xbf and answers what
  * the viewer reads of it, by cad's own rules. The rules are cad's Python, which stays the reference until this
@@ -24,11 +25,17 @@
 extern "C" {
 #endif
 
-#define VC_ABI_VERSION 2u
+#define VC_ABI_VERSION 3u
 
 enum { VC_FACE = 0, VC_EDGE = 1, VC_VERTEX = 2 };
 
+/* What a build can do beyond what every build does (an .xbf read and everything asked of it, its STL, 3MF and GLB):
+ * the lean build (viewcore.wasm) answers 0, the step build (viewcore-step.wasm) VC_CAN_WRITE_STEP | VC_CAN_READ_STEP.
+ * A declaration marked step below is the step build's alone: the lean module does not export it. */
+enum { VC_CAN_WRITE_STEP = 1, VC_CAN_READ_STEP = 2 };
+
 uint32_t vc_abi_version(void);
+uint32_t vc_capabilities(void);
 /* The OCCT release linked in, e.g. "8.0.1" (static text). */
 const char *vc_occt_version(void);
 const char *vc_last_error(void);
@@ -77,7 +84,7 @@ uint8_t *vc_measure(int32_t doc, int32_t part, uint32_t *out_len);
 
 /* The document's STEP (AP242), export/step.py's bytes: names, colours, materials and element names; a pinned time
  * stamp, so the same document writes the same bytes. */
-uint8_t *vc_step(int32_t doc, uint32_t *out_len);
+uint8_t *vc_step(int32_t doc, uint32_t *out_len); /* step */
 
 /* The document's binary STL, export/stl.py's bytes: every placed triangle at cad's tessellation, in millimetres. */
 uint8_t *vc_stl(int32_t doc, uint32_t *out_len);

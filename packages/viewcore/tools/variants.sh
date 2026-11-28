@@ -26,6 +26,6 @@ else
   EMSDK=$1 OCCT=$2; shift 2
   for name in "${@:-${ORDER[@]}}"; do
     # shellcheck disable=SC2086
-    "$HERE/scripts/core.sh" "$EMSDK" "$OCCT" "viewcore-$name.wasm" -DVC_PROFILE ${SWITCHES[$name]}
+    VC_NAME="viewcore-$name" "$HERE/scripts/core.sh" "$EMSDK" "$OCCT" lean -DVC_PROFILE ${SWITCHES[$name]}
   done
 fi

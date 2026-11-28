@@ -4,7 +4,8 @@
 //   node tools/dump.mjs [--wasm dist/viewcore.wasm] [--picks 100] [--exports] OUT_DIR FILE.xbf [...]
 //
 // Per document, in OUT_DIR/<file stem>/: structure.json, timing.json, parts/<index>/{key, shape.bin, mesh.xbm,
-// elements.json, groups.json, measure.json}, and with --exports exports/{step,stl,threemf,glb}. Parts sharing a key
+// elements.json, groups.json, measure.json}, and with --exports exports/{stl,threemf,glb} and, from the step module,
+// exports/step. Parts sharing a key
 // hold the same files. timing.json: seconds per stage (compile and instantiate, open, structure, then shape bytes,
 // mesh, elements and measure summed over the distinct keys, each export), vc_fact's median over seeded random picks
 // and the module's memory at the end. A fresh instance per document, one thread. Needs Node 22 or later.
@@ -102,7 +103,7 @@ for (const file of files) {
   if (picked.length) timing.fact_median_s = median(picked);
   if (exports) {
     mkdirSync(join(out, "exports"), { recursive: true });
-    for (const format of Object.keys(EXPORTS)) {
+    for (const format of Object.keys(EXPORTS).filter(name => name !== "step" || core.can.writeStep)) {
       t = performance.now();
       writeFileSync(join(out, "exports", format), doc.exportBytes(format));
       timing[`${format}_s`] = (performance.now() - t) / 1000;

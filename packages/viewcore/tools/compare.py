@@ -5,7 +5,7 @@
 Per model, one line (JSON) of its checks, with the first differences found; the exit status is 1 where any check
 fails. --exact holds every part's files byte-identical and the structure equal as JSON, key order aside: the native
 build against cad's engine, which run the same OCCT. Where both folders hold a model's exports (exports/:
-tools/smoke.py's and tools/dump.mjs's --exports), the STEP must be byte-identical, and the meshed ones the same
+tools/smoke.py's and tools/dump.mjs's --exports; the lean module's hold no STEP), the STEP must be byte-identical, and the meshed ones the same
 shape: an STL and a GLB of the same length, a 3MF of the same entries and as many vertices and triangles; with --exact,
 each byte-identical. The module and the native build run two builds of OCCT whose float arithmetic differs in its
 last bits, so a mesh can hold the same triangles in another order and a length differ in its last digit. The tolerances are the prototype's parity bar:
@@ -156,8 +156,11 @@ def compare(ref: Path, out: Path, exact: bool = False) -> dict:
             differ.append("structure.json")
         report["bytes"] = "identical" if not differ else f"differ: {sorted(differ)[:6]} ({len(differ)} files)"
     if (ref / "exports").is_dir() and (out / "exports").is_dir():
+        # The lean module writes no STEP: a STEP the other folder lacks is not looked for; any other export is.
         report["exports"] = {path.name: same_export(path.name, path.read_bytes(), (out / "exports" / path.name).read_bytes(),
-                                                    exact) for path in sorted((ref / "exports").iterdir())}
+                                                    exact) if (out / "exports" / path.name).exists() else "differ"
+                             for path in sorted((ref / "exports").iterdir())
+                             if path.name != "step" or (out / "exports" / "step").exists()}
     report["ok"] = (report["structure"] == "ok" and report["shape_bytes"] == "identical" and not bad
                     and report["elements_groups"] == "ok" and report["measure"] == "ok"
                     and report.get("bytes", "identical") == "identical"

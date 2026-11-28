@@ -5,7 +5,8 @@
 //   reply    { id, ok: true, result, ms }  |  { id, ok: false, error, fault?, gone? }  (fault: the module faulted, below;
 //            gone: the doc asked of is not open, as after a fault)
 // ops:
-//   init   { url } | { module }          -> { abi, compileMs, fetchMs, instantiateMs, memoryBytes, occt }
+//   init   { url } | { module }          -> { abi, can, compileMs, fetchMs, instantiateMs, memoryBytes, occt }
+//          (`can`: what the module's build does beyond every build's, { writeStep, readStep })
 //          (`module`: a WebAssembly.Module the page compiled once, for several workers)
 //   open   { bytes: Uint8Array, stem? }  -> { doc }            (bytes is transferred in; stem: the file's, which
 //          names the document where the file does not)
@@ -35,7 +36,7 @@ async function handle(m) {
   switch (m.op) {
     case "init": {
       core = await Core.load(m.module || m.url);
-      return { abi: core.x.vc_abi_version(), compileMs: core.compileMs, fetchMs: core.fetchMs, instantiateMs: core.instantiateMs,
+      return { abi: core.x.vc_abi_version(), can: core.can, compileMs: core.compileMs, fetchMs: core.fetchMs, instantiateMs: core.instantiateMs,
                memoryBytes: core.memoryBytes, occt: core.occtVersion };
     }
     case "open": {
