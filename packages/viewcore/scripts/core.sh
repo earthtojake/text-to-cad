@@ -41,8 +41,11 @@ for pid in "${pids[@]}"; do wait "$pid"; done
 
 EXPORTS=$(grep -o 'vc_[a-z0-9_]*(' "$HERE/include/viewcore.h" | tr -d '(' | sort -u | sed 's/^/_/' | paste -sd, -)
 case " ${DEFINES[*]-} " in *" -DVC_PROFILE "*) EXPORTS="$EXPORTS,_vc_profile" ;; esac
-LIBS=(TKDESTEP TKXSBase TKBinXCAF TKXCAF TKVCAF TKV3d TKService TKBin TKBinL TKCAF TKLCAF TKCDF TKRWMesh TKDE TKMesh TKHLR TKBO TKPrim
-      TKShHealing TKTopAlgo TKGeomAlgo TKBRep TKGeomBase TKG3d TKG2d TKMath TKernel)
+# The toolkits the core's code reaches, each for (README.md, "What the module links"): no visualization -- the
+# document is read by a plain application with BinXCAF's drivers, not XCAFApp_Application, whose presentation driver
+# would link AIS, PrsDim, HLR and fonts.
+LIBS=(TKDESTEP TKXSBase TKBinXCAF TKXCAF TKService TKBin TKBinL TKCAF TKLCAF TKCDF TKMesh TKBO TKShHealing TKTopAlgo
+      TKGeomAlgo TKBRep TKGeomBase TKG3d TKG2d TKMath TKernel)
 LINK_ZLIB=(-sUSE_ZLIB=1)
 [ -n "${ZLIB_SRC:-}" ] && LINK_ZLIB=("$OBJ"/zlib/*.o)
 em++ -O2 -fwasm-exceptions "${LINK_ZLIB[@]}" -sSTANDALONE_WASM -sPURE_WASI --no-entry -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=4GB \
