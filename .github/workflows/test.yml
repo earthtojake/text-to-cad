@@ -810,11 +810,11 @@ jobs:
       - name: Run documentation checks
         run: scripts/test/test-docs.sh
 
-  # The view core (packages/viewcore): OCCT compiled to WebAssembly, the core linked on it into the page's module and
-  # built natively on the kernel cad's wheel carries, both held to this checkout's engine on fixture models the
+  # The view core (packages/viewcore): OCCT compiled to WebAssembly, the core linked on it into the page's two modules
+  # (the lean one and the step one) and built natively on the kernel cad's wheel carries, both held to this checkout's engine on fixture models the
   # runner builds (scripts/test/test-viewcore.sh). OCCT's WebAssembly build is 15 to 30 minutes on four cores, so it is
   # cached by what makes it: Emscripten's release, OCCT's tag and scripts/occt.sh; a pin's change pays it once. The
-  # core's link (about a minute), its native build (one) and the parity (one) run every time.
+  # core's two links (about a minute together), its native build (one) and the parity run every time.
   viewcore:
     name: viewcore
     needs: changes
@@ -868,7 +868,7 @@ jobs:
           path: ${{ runner.temp }}/occt-wasm
           key: ${{ steps.occt.outputs.cache-primary-key }}
 
-      - name: Build the core's module and its native library
+      - name: Build the core's two modules and its native library
         timeout-minutes: 15
         run: |
           packages/viewcore/scripts/core.sh "$RUNNER_TEMP/emsdk" "$RUNNER_TEMP/occt-wasm"
@@ -877,7 +877,9 @@ jobs:
 
       - name: Hold the core to the engine
         timeout-minutes: 15
-        run: scripts/test/test-viewcore.sh packages/viewcore/dist/viewcore.wasm "$RUNNER_TEMP/viewcore.so"
+        run: |
+          scripts/test/test-viewcore.sh packages/viewcore/dist/viewcore.wasm packages/viewcore/dist/viewcore-step.wasm \
+            "$RUNNER_TEMP/viewcore.so"
 
   # ---- integration: what ships, and the viewer it serves -----------------------------------------
 
