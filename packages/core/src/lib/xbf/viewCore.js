@@ -40,10 +40,13 @@ const KIND = Object.freeze({ face: "face", edge: "edge", vertex: "vertex" });
 const now = () => (typeof performance === "undefined" ? Date.now() : performance.now());
 const abortError = () => new DOMException("The operation was aborted.", "AbortError");
 
-/** The page cannot run the core, saying why (`detail`) in words a person can act on. */
+/** The browsers that run the view core (`packages/viewcore`'s floor: its modules' exceptions, and a module Worker). */
+export const VIEW_CORE_BROWSERS = "Chrome or Edge 95, Firefox 114, Safari 15.2 or later";
+
+/** The page cannot run the core, saying why (`detail`) and what it needs, in words a person can act on. */
 export function viewCoreUnavailable(detail, cause) {
-  return Object.assign(new Error(`This browser cannot run the viewer's CAD reader: ${detail}`),
-    { code: VIEW_CORE_UNAVAILABLE, ...(cause ? { cause } : {}) });
+  return Object.assign(new Error(`This browser cannot run the viewer's CAD reader: ${detail} It needs WebAssembly in a `
+    + `module Worker, as ${VIEW_CORE_BROWSERS} give, in a page that allows them.`), { code: VIEW_CORE_UNAVAILABLE, ...(cause ? { cause } : {}) });
 }
 
 /**
