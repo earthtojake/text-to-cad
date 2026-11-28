@@ -119,9 +119,8 @@ export function useXbfScene({ client, file, preview = null }) {
       for (;;) {
         const document = await loadXbfDocument(served, {
           previous, signal,
-          onProgress: ({ phase, done, total, frame }) => {
-            if (phase === "import") imported(frame);
-            else if (!previous && phase === "geometry") setState(current => ({ ...current, progress: { phase: "geometry", label: "Loading parts", done, total, determinate: true } }));
+          onProgress: ({ phase, done, total }) => {
+            if (!previous && phase === "geometry") setState(current => ({ ...current, progress: { phase: "geometry", label: "Loading parts", done, total, determinate: true } }));
           }
         });
         if (signal.aborted) { document.release(); return; }
