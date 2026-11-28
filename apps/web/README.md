@@ -56,15 +56,17 @@ and assets, so the app does not scan another package's source.
   The root dependency checker prevents app-to-app and package-to-app imports.
   The backend is not here: its code, its tests and its laws live with the server
   (`cad_server`, in the `cad` distribution).
-- **Document boundary**: everything renders from the file. A STEP and an `.xbf`
-  render from what the engine serves of them — the structure (names,
-  colours, materials, the mechanism) and one buffer per part, read through the
-  viewer (`POST /api/v1/documents`, then its kind's `/api/v1/documents/<kind>/<id>/...`,
-  [docs/backend.md](docs/backend.md)) — and every other
+- **Document boundary**: everything renders from the file. A model, an `.xbf` and a STEP
+  render from their `.xbf` -- a STEP's the one the engine converts it to -- read through the viewer
+  (`POST /api/v1/documents`, then `GET /api/v1/documents/<kind>/<id>/source`, [docs/backend.md](docs/backend.md))
+  and read in the page by the view core (`@cad/core`'s `lib/xbf/viewCore.js`: the WebAssembly module
+  `packages/viewcore` builds, beside the page in `viewcore/`, `scripts/viewcoreAssets.mjs`), which derives the
+  structure (names, colours, materials, the mechanism) and one buffer per part -- and every other
   format from its own bytes or what the server resolved from them. The viewer never
   reads model source and never triggers a source build: a build of a document a
   view shows reaches it as the engine's next version, at once, and only the parts
-  the edit changed are fetched. A part and an element are named as the engine
+  the edit changed are meshed again; what the core derived is kept in the browser, so a document opened again
+  meshes nothing it meshed before. A part and an element are named as the engine
   names them (`f:`/`e:`/`v:` names), never by bytes, ordinals or positions, so a
   copied ref survives a rebuild.
 - **Independent motion**: a document's mechanism poses its parts in the page
@@ -222,14 +224,16 @@ ids): they change with the build, so the service computes them from the `index.h
   `build`, `coverage`, `dist`, `node_modules` and `viewer` (exact case).
   [docs/backend.md](docs/backend.md) has the rules.
 - **Verify a link by loading the page**, never by curling `/api/v1/local/files` —
-  that route serves raw files; an engine document is opened with `POST /api/v1/documents` and
-  read under `/api/v1/documents/<kind>/<id>`, so probing it says nothing of the page.
+  that route serves raw files; a kernel document is opened with `POST /api/v1/documents`, its `.xbf` read at
+  `/api/v1/documents/<kind>/<id>/source` and drawn by the view core in the page, so probing it says nothing of the
+  page.
 - **Warm work survives navigation.** The app retains one client across navigation, so the
-  caches keyed to its resources stay valid across file switches. The engine holds
-  every document it served and each part's mesh under one memory budget (a quarter of the
-  machine's memory by default, `CAD_ENGINE_MEMORY_MB`), and the last STEP reads by their
-  bytes: within it, reopening a document reads and meshes nothing again; past it the least
-  recently used leave memory first and are read again when asked.
+  caches keyed to its resources stay valid across file switches. A kernel document's structure and meshes are
+  the page's (the view core's, in Workers): the browser keeps them in IndexedDB by what they were derived from
+  (a part by its geometry key, a structure by its `.xbf`'s digest), under 512 MB, oldest-used first out, so
+  reopening a document, in this tab or another, meshes nothing again; a browser that keeps no site data keeps
+  them for the page's life. The engine holds a STEP it converted to an `.xbf` by its bytes, under its memory
+  budget (a quarter of the machine's memory by default, `CAD_ENGINE_MEMORY_MB`).
   Inactive WebGL scenes are released, and a file's view (its camera, Display
   settings and pose) is kept for the file on screen, which a refresh brings
   back; a file left is set aside for the page and given back when it is shown again.
@@ -413,9 +417,9 @@ it requires changing the source model or annotations. The viewer has no Material
 or Theme editor. These controls live in `@cad/ui`; see the UI package's
 Render and loading playbooks.
 
-A STEP or an `.xbf` loads its structure, then its parts, each at the mesh the engine
-made of it, and a new version fetches only the parts it changed (the shared
-[loading](../../packages/ui/docs/loading.md) playbook). The
+A STEP or an `.xbf` loads its `.xbf`, then its structure and its parts, each meshed by the view core in the page
+at the engine's tessellation (or read from the browser's cache), and a new version meshes only the parts it
+changed (the shared [loading](../../packages/ui/docs/loading.md) playbook). The
 viewport carries the opening as its one loading indicator, centred in it, and an update's status centred under
 the strip (a progress icon on mobile); an error is a card over the viewport whose Details keep the complete
 compiler output, whose Retry reloads only that file and whose Report Issue opens a

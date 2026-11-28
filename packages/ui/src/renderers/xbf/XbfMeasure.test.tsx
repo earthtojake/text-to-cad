@@ -6,7 +6,7 @@ import { cleanup, render, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import * as THREE from 'three';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { ENGINE_LOOK } from '@cad/core/lib/xbf/look.generated.js';
+import { engine } from '@cad/core/lib/xbf/__fixtures__/served.js';
 import { loadXbfDocument } from '@cad/core/lib/xbf/xbfDocument.js';
 import { createXbfScene } from '@cad/core/lib/xbf/xbfScene.js';
 import MeasureFilterMenu, { measureBadge } from '../../../dist/renderers/kit/tools/measure/MeasureFilterMenu.js';
@@ -24,17 +24,10 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const FIXTURES = path.join(path.dirname(createRequire(import.meta.url).resolve('@cad/core/lib/xbf/xbfDocument.js')), '__fixtures__');
 const read = (file: string) => fs.readFileSync(path.join(FIXTURES, file));
-const ENVIRONMENT = new Uint8Array([...new TextEncoder().encode('#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 1 +X 1\n'), 255, 255, 255, 128]);
-const answer = (body: Uint8Array | Buffer) => ({ ok: true, status: 200, json: async () => JSON.parse(Buffer.from(body).toString('utf8')),
-  arrayBuffer: async () => Uint8Array.from(body).buffer });
 async function bracket() {
-  const fetch = async (url: string) => {
-    if (url.endsWith('/api/v1/look')) return answer(Buffer.from(JSON.stringify(ENGINE_LOOK)));
-    if (url.endsWith('/api/v1/look/environment')) return answer(ENVIRONMENT);
-    const part = /\/parts\/([^/]+)$/.exec(url);
-    return answer(part ? read(`bracket/${part[1]}.xbm`) : read('bracket/structure.json'));
-  };
-  return createXbfScene(THREE, await loadXbfDocument('http://127.0.0.1:9/api/v1/documents/xbf/bracket', { fetch: fetch as any }));
+  const structure = JSON.parse(read('bracket/structure.json').toString('utf8'));
+  const partOf = (key: string) => Uint8Array.from(read(`bracket/${key}.xbm`)).buffer;
+  return createXbfScene(THREE, await loadXbfDocument(engine({ structure, partOf, doc: 'bracket' }).served, { cache: null }));
 }
 
 it("Measure's Filter ticks what a press takes, as a STEP's: all, the vertex, else the edge, else the face; each kind alone as it was; any mix; none the free point", async () => {
