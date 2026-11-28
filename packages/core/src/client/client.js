@@ -7,6 +7,7 @@ import { applyViewerOriginToEntries, normalizeViewerOrigin, viewerOriginUrl } fr
 import { isDocumentId } from '../lib/cadRefs.js';
 import { createHttpCadResourceProvider, scopeCadResources } from './resources.js';
 import { createViewCore } from '../lib/xbf/viewCore.js';
+import { createXbfCache } from '../lib/xbf/xbfCache.js';
 export * from './origin.js';
 
 /**
@@ -20,9 +21,12 @@ export const VIEW_CORE_PATH = '/viewcore/';
 /**
  * The page's view core of module `variant` (`lean`, or `step`) over `fetchImpl`, read under `origin`
  * (`VIEW_CORE_PATH`): the manifest when the first document opens, the module when the core is first asked something.
- * @param {{ origin?: string, fetch?: typeof fetch, workers?: number, variant?: 'lean' | 'step' }} options
+ * `keep`: the module's bytes are kept in the browser's store (`lib/xbf/xbfCache.js`), for a page whose fetch the
+ * browser's HTTP cache does not see (the CAD app's, through its tunnel); a page that fetches it itself leaves that to
+ * the browser, which keeps the module, and the code it compiled from it, by its immutable name.
+ * @param {{ origin?: string, fetch?: typeof fetch, workers?: number, variant?: 'lean' | 'step', keep?: boolean }} options
  */
-export function createViewCoreAt({ origin = '', fetch: fetchImpl = globalThis.fetch, workers, variant = 'lean' } = {}) {
+export function createViewCoreAt({ origin = '', fetch: fetchImpl = globalThis.fetch, workers, variant = 'lean', keep = false } = {}) {
   const at = path => viewerOriginUrl(normalizeViewerOrigin(origin), `${VIEW_CORE_PATH}${path}`);
   return createViewCore({
     ...(workers ? { workers } : {}),
@@ -32,7 +36,18 @@ export function createViewCoreAt({ origin = '', fetch: fetchImpl = globalThis.fe
       const module = (await response.json())?.modules?.[variant];
       if (typeof module?.wasm !== 'string' || typeof module?.sha256 !== 'string') throw new Error(`this build packages no ${variant} module of the view core`);
       // The module's digest names its build: a cache of what it derives is kept under it.
-      return { id: module.sha256, wasm: () => fetchImpl(at(module.wasm)) };
+      const fetched = () => fetchImpl(at(module.wasm));
+      if (!keep) return { id: module.sha256, wasm: fetched };
+      return { id: module.sha256, async wasm() {
+        const store = createXbfCache({ core: 'view-core-modules' });
+        const held = await store.get('wasm', module.sha256).catch(() => undefined);
+        if (held instanceof ArrayBuffer) return held;
+        const response = await fetched();
+        if (!response.ok) return response;
+        const bytes = await response.arrayBuffer();
+        store.put('wasm', module.sha256, bytes);
+        return bytes;
+      } };
     },
   });
 }
@@ -126,13 +141,13 @@ const folderOf = (reply) => ({ project: reply?.project, path: typeof reply?.path
  * @returns {import("./types.js").CadClient}
  */
 export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fetch, pollIntervalMs = 2000, shouldPoll = () => true, resources: resourceProvider,
-  viewCore = null } = {}) {
+  viewCore = null, keepViewCore = false } = {}) {
   origin = normalizeViewerOrigin(origin);
   let disposed = false;
   // The view cores a kernel document of this client is read by (each made on its first document), their modules beside
   // the page: the lean one, and the step one for a STEP alone (a module half again as large).
   const cores = { lean: viewCore, step: viewCore };
-  const coreOf = (variant) => cores[variant] || (cores[variant] = createViewCoreAt({ origin, fetch: fetchImpl, variant }));
+  const coreOf = (variant) => cores[variant] || (cores[variant] = createViewCoreAt({ origin, fetch: fetchImpl, variant, keep: keepViewCore }));
   const resourceLifetime = new AbortController();
   const resources = scopeCadResources(resourceProvider || createHttpCadResourceProvider({ origin, fetch: fetchImpl }), resourceLifetime.signal);
   let snapshot = { entries: [], revision: 0, hydrated: false, refreshing: false, error: '', engineGone: false, engineRefused: false, catalogRevision: '' };

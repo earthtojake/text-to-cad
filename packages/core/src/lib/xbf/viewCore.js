@@ -88,7 +88,9 @@ async function compile(wasm) {
 export function createViewCore({ load, workers: most = defaultViewCoreWorkers(), createWorker = startWorker,
   idleMs = VIEW_CORE_IDLE_MS } = {}) {
   const limit = Math.max(1, Math.min(16, Math.floor(Number(most) || 1)));
-  const stats = { compileMs: null, workersStarted: 0, peakWorkers: 0, meshes: 0, meshCoreMs: 0, recovered: 0, opened: 0 };
+  const stats = { compileMs: null, workersStarted: 0, peakWorkers: 0, meshes: 0, meshCoreMs: 0, recovered: 0, opened: 0,
+    readyMs: null, openMs: null, openCoreMs: null };
+  const createdAt = now();
   let compiled = null;
   let described = null;
   let disposed = false;
@@ -158,6 +160,7 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
       const abi = init.result?.abi;
       if (abi !== undefined && abi !== VIEW_CORE_ABI) throw viewCoreUnavailable(`its module speaks ABI ${abi}, this page ${VIEW_CORE_ABI}.`);
       lane.memoryBytes = init.result?.memoryBytes ?? null;
+      if (stats.readyMs === null) stats.readyMs = Math.round(now() - createdAt);
       lane.capabilities = Array.isArray(init.result?.capabilities) ? init.result.capabilities : null;
       return lane;
     })();
@@ -207,8 +210,11 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
           if (entry.format === "step" && lane.capabilities && !lane.capabilities.includes("step")) {
             throw viewCoreUnavailable("its module reads no STEP (this page loaded the one without it).");
           }
+          const asked = now();
           const opened = await send(lane, { op: "open", bytes: copy, stem: entry.stem, format: entry.format }, [copy.buffer]);
           stats.opened += 1;
+          stats.openMs = Math.round(now() - asked);
+          stats.openCoreMs = Math.round(opened.ms || 0);
           return opened.result.doc;
         } catch (error) {
           if (outOfMemory(error)) throw tooLarge(entry, error);

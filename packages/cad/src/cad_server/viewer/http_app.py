@@ -26,6 +26,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import re
 import secrets
 import stat
 import sys
@@ -200,6 +201,9 @@ def catalog_revision(entries) -> str:
 RAW_FILE_HEADERS = (("x-content-type-options", "nosniff"), ("content-security-policy", "default-src 'none'; sandbox"))
 # Every page the server answers may be framed by its own origin alone.
 PAGE_HEADERS = (("content-security-policy", "frame-ancestors 'self'"),)
+# A static file named by its content, which never changes under its name: the view core's modules.
+_CONTENT_NAMED = re.compile(r"/viewcore/[A-Za-z0-9_-]+\.[0-9a-f]{16}\.wasm")
+IMMUTABLE = "public, max-age=31536000, immutable"
 
 
 def _working_folder() -> str:
@@ -500,7 +504,7 @@ class CadApp:
 
     # --- static dist + SPA ------------------------------------------------
 
-    def _serve_file(self, response, file_path, content_type) -> bool:
+    def _serve_file(self, response, file_path, content_type, cache_control="no-store") -> bool:
         try:
             stat_result = os.stat(file_path)
         except (OSError, ValueError):
@@ -510,7 +514,7 @@ class CadApp:
         if not os.path.isfile(file_path):
             return False
         page = (content_type or "").startswith("text/html")
-        response.stream_file(file_path, stat_result, content_type or "", PAGE_HEADERS if page else ())
+        response.stream_file(file_path, stat_result, content_type or "", PAGE_HEADERS if page else (), cache_control=cache_control)
         return True
 
     def _serve_dist(self, request, response) -> None:
@@ -546,7 +550,11 @@ class CadApp:
         if not (file_path == self.dist_dir or file_path.startswith(self.dist_dir + os.sep)):
             response.send_plain(403, "Forbidden")
             return
-        if self._serve_file(response, file_path, content_type_for_static_asset(file_path)):
+        # The view core's modules are named by their content (``viewcore.<16 hex>.wasm``): kept by the browser for good,
+        # and the code it compiled from one with it.
+        immutable = _CONTENT_NAMED.fullmatch(request_path) is not None
+        if self._serve_file(response, file_path, content_type_for_static_asset(file_path),
+                            IMMUTABLE if immutable else "no-store"):
             return
         if request_path.startswith("/assets/"):
             response.send_plain(404, "Not found")
