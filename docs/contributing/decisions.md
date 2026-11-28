@@ -562,7 +562,8 @@ what was checked in the real app rather than what an app declares.
 
 **What it costs.** Cursor loses its working card and shows a model in its browser instead. Where
 nothing has started the server, a command that needs it tells the agent to run `cad server start`; in
-an app that sandboxes the agent's shell, that needs one approval.
+an app that sandboxes the agent's shell, that needs one approval, for a server that listens on a
+loopback port (`127.0.0.1`, 3245 by default).
 
 **Adding an app back.** Verify its CAD view in the real app first. Then add its manifest's server entry
 and its name to the server's rule (`cad_server/mcp/host.py`), in one change.
