@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { isDocumentId } from "@cad/core/lib/cadRefs.js";
 import { isAbortError } from "@cad/core/lib/renderAssetClient.js";
+import { perfEnabled } from "@cad/core/lib/viewer/perfMarks.js";
 import { loadXbfDocument, readXbfSource, waitForXbfVersion } from "@cad/core/lib/xbf/xbfDocument.js";
 import { createXbfScene } from "@cad/core/lib/xbf/xbfScene.js";
 
@@ -44,6 +45,11 @@ const pause = (ms, signal) => new Promise((resolve, reject) => {
  * wait hears the document's build: a build writing it answers with each stage it reaches
  * (`building`), and one that fails with its error (`failed`), until another begins or one succeeds.
  *
+ * A later version that cannot be read (the view core refused its bytes, or they did not arrive) ends nothing: the
+ * last good scene stays on screen, `unread` says which version could not be read and why, and the page waits on for
+ * the one after it, which it reads as ever (the version that failed is not read again). A first read's failure is
+ * the view's `error`.
+ *
  * A document the client serves as `final` (a share's: the document as it stood, with no engine
  * behind it) is read once, and nothing waits on a next version of it.
  *
@@ -60,7 +66,7 @@ const pause = (ms, signal) => new Promise((resolve, reject) => {
  * @returns {{ scene: object | null, document: object | null, drawn: object | null, revision: string, busy: boolean, progress: object | null,
  *   error: unknown, empty: boolean, update: { version: string, fetched: number, kept: number, ms: number } | null,
  *   building: object | null, failed: { model?: string, error?: string, reportable?: boolean, progress?: object | null } | null,
- *   previewing: string | null, sceneRevision: string, previewError: unknown }}
+ *   previewing: string | null, sceneRevision: string, previewError: unknown, unread: { version: string, error: unknown } | null }}
  *   `update`: the last version that arrived after the first, how many parts it meshed or read from the cache and
  *   kept, and the milliseconds from the engine's answer to its scene. `drawn`: the document drawn now (the
  *   preview's, else the document's), whose elements a pick asks the facts of. `building`: the progress frame of the
@@ -76,7 +82,7 @@ export const goneFromEngine = error => Number(error?.status) === 404;
 
 export function useXbfScene({ client, file, preview = null }) {
   const [state, setState] = useState({ scene: null, document: null, drawn: null, revision: "", busy: true, progress: openingProgress(file), error: null, empty: false, update: null,
-    building: null, failed: null, previewing: null, sceneRevision: "", previewError: null });
+    building: null, failed: null, previewing: null, sceneRevision: "", previewError: null, unread: null });
   const held = useRef({ scene: null, document: null });
   // The preview drawn in the document's place, while there is one: its URL, scene and document.
   const shown = useRef({ url: null, scene: null, document: null });
@@ -100,7 +106,7 @@ export function useXbfScene({ client, file, preview = null }) {
     if (!file) return undefined;
     const controller = new AbortController();
     const { signal } = controller;
-    setState(current => ({ ...current, busy: true, progress: current.scene ? current.progress : openingProgress(file), error: null, building: null, failed: null }));
+    setState(current => ({ ...current, busy: true, progress: current.scene ? current.progress : openingProgress(file), error: null, building: null, failed: null, unread: null }));
     // The engine's word on its import of the file, while the page has nothing on screen: each frame
     // is the loading line (a STEP's reader parsing it, then its parts collected, counted).
     const imported = frame => { if (!held.current.scene) setState(current => ({ ...current, progress: frame })); };
@@ -116,50 +122,81 @@ export function useXbfScene({ client, file, preview = null }) {
       // and each outcome): the next wait is answered when it moves past it.
       let build = { building: null, failed: null };
       let counted = 0;
+      // The version last heard of, and the one that could not be read, if one could not: it is not read again, and the
+      // next wait is answered by the one after it.
+      let heard = null;
+      let unread = null;
       for (;;) {
-        const document = await loadXbfDocument(served, {
-          previous, signal,
-          onProgress: ({ phase, done, total }) => {
-            if (!previous && phase === "geometry") setState(current => ({ ...current, progress: { phase: "geometry", label: "Loading parts", done, total, determinate: true } }));
-          }
-        });
-        if (signal.aborted) { document.release(); return; }
-        const scene = createXbfScene(THREE, document);
-        const update = noticed === null ? null : {
-          version: document.version, fetched: document.load.fetched.length, kept: document.load.kept.length,
-          ms: Math.round(performance.now() - noticed)
-        };
-        adopt(scene, document);
-        // What the page did to show it, for whoever reads the page (the browser suite, a measurement): what it read,
-        // meshed and took from the browser's cache, and the core that did it (its Workers, and `memory()`).
-        globalThis.__cadXbfLoad = { version: document.version, ...document.load, core: served.core, ready: document.ready };
-        // A file's Recents row says how many part occurrences it holds: the page counted them, of the bytes it read
-        // (their version), and says so; the engine reads no file to count it. A model's row is its run's.
-        if (!isDocumentId(file) && typeof client.changeRecents === "function") {
-          void client.changeRecents({ action: "count", path: file, parts: document.structure.instances.length, version: document.version })
-            .catch(() => {});
+        let read = heard;
+        let document;
+        try {
+          document = await loadXbfDocument(served, {
+            previous, signal,
+            onRead: ({ version }) => { read = version || read; },
+            onProgress: ({ phase, done, total }) => {
+              if (!previous && phase === "geometry") setState(current => ({ ...current, progress: { phase: "geometry", label: "Loading parts", done, total, determinate: true } }));
+            }
+          });
+        } catch (error) {
+          // A later version that cannot be read (the core refused it, its file did not read) ends nothing: the last
+          // good scene stays, the page says the new version could not be read, and it waits on for the next. A
+          // first read's failure, one the engine no longer holds (404) and an abort are the view's, as ever.
+          if (!previous || signal.aborted || isAbortError(error) || goneFromEngine(error)) throw error;
+          unread = { version: read || "", error };
+          setState(current => ({ ...current, busy: false, unread }));
+          // A version the page never learnt the name of is not asked after at once: the engine would answer it again.
+          if (!unread.version) await pause(RETRY_MS, signal);
         }
-        // A preview on screen stays there: the document's new version is drawn once it is let go.
-        const drawn = shown.current.scene;
-        setState(current => ({ scene: drawn || scene, document, drawn: drawn ? shown.current.document : document, revision: document.version, busy: false, progress: null, error: null,
-          empty: document.structure.instances.length === 0, update: update || held.current.update || null, ...build,
-          previewing: drawn ? shown.current.url : null, sceneRevision: drawn ? current.sceneRevision : document.version,
-          previewError: current.previewError }));
-        held.current.update = update || held.current.update || null;
-        previous = document;
+        if (document && signal.aborted) { document.release(); return; }
+        if (document) {
+          const scene = createXbfScene(THREE, document);
+          const update = noticed === null ? null : {
+            version: document.version, fetched: document.load.fetched.length, kept: document.load.kept.length,
+            ms: Math.round(performance.now() - noticed)
+          };
+          adopt(scene, document);
+          // What the page did to show it, for a harness that asks (`__cadgenPerf`, as it asks for the performance
+          // measures: the browser suite, a measurement), never otherwise: what it read, meshed and took from the
+          // browser's cache, its tree's name, and the core that did it (its Workers, and `memory()`).
+          if (perfEnabled()) {
+            globalThis.__cadXbfLoad = { version: document.version, name: document.structure.tree?.name ?? document.structure.name ?? "",
+              ...document.load, core: served.core, ready: document.ready };
+          }
+          // A file's Recents row says how many part occurrences it holds: the page counted them, of the bytes it read
+          // (their version), and says so; the engine reads no file to count it. A model's row is its run's.
+          if (!isDocumentId(file) && typeof client.changeRecents === "function") {
+            void client.changeRecents({ action: "count", path: file, parts: document.structure.instances.length, version: document.version })
+              .catch(() => {});
+          }
+          // A preview on screen stays there: the document's new version is drawn once it is let go.
+          const drawn = shown.current.scene;
+          setState(current => ({ scene: drawn || scene, document, drawn: drawn ? shown.current.document : document, revision: document.version, busy: false, progress: null, error: null,
+            empty: document.structure.instances.length === 0, update: update || held.current.update || null, ...build,
+            previewing: drawn ? shown.current.url : null, sceneRevision: drawn ? current.sceneRevision : document.version,
+            previewError: current.previewError, unread: null }));
+          held.current.update = update || held.current.update || null;
+          previous = document;
+          unread = null;
+        }
         // A document as it stood (a share's) has no engine to wait on: this version is its only one.
         if (served.final) return;
+        // The version waited past: the one that could not be read where one could not, else the one on screen.
+        const after = unread?.version || previous.version;
         // The next version: the engine answers when a build lands or moves, else after its wait with this one.
         for (;;) {
           try {
             const asked = performance.now();
-            const answer = await waitForXbfVersion(served.url, document.version, { signal, fetch: served.fetch, progress: counted });
+            const answer = await waitForXbfVersion(served.url, after, { signal, fetch: served.fetch, progress: counted });
             if (answer.progress !== null && answer.progress !== counted) {
               counted = answer.progress;
               build = { building: answer.building, failed: answer.failed };
               setState(current => ({ ...current, ...build }));
             }
-            if (answer.version && answer.version !== document.version) { noticed = performance.now(); break; }
+            if (answer.version && answer.version !== previous.version && answer.version !== unread?.version) {
+              heard = answer.version;
+              noticed = performance.now();
+              break;
+            }
             const early = VERSION_PACE_MS - (performance.now() - asked);
             if (early > 0) await pause(early, signal);
           } catch (error) {
@@ -170,6 +207,7 @@ export function useXbfScene({ client, file, preview = null }) {
             served = await client.engineDocument(file, { signal, onProgress: imported });
             servedRef.current = served;
             noticed = performance.now();
+            heard = null;
             // An engine started afresh has heard of no build: its count starts again.
             counted = 0;
             build = { building: null, failed: null };
@@ -213,7 +251,7 @@ export function useXbfScene({ client, file, preview = null }) {
       const scene = createXbfScene(THREE, document);
       // The preview it replaces goes, as an old version does; the document's own stays held for Reset.
       show(preview, scene, document);
-      globalThis.__cadXbfLoad = { version: document.version, preview: true, ...document.load, core: servedRef.current?.core };
+      if (perfEnabled()) globalThis.__cadXbfLoad = { version: document.version, preview: true, ...document.load, core: servedRef.current?.core };
       setState(current => ({ ...current, scene, drawn: document, previewing: preview, sceneRevision: document.version, previewError: null }));
     })().catch((error) => {
       if (signal.aborted || isAbortError(error)) return;

@@ -1,84 +1,93 @@
-// A Worker running the view core. Module worker: new Worker("worker.js", { type: "module" }).
+// A Worker running the view core: one instance of the module, holding at most one document. Module worker:
+// new Worker("worker.js", { type: "module" }).
+//
+// One document per instance, always: a document's bytes may be anyone's (a share's link lets a stranger choose them),
+// and a damaged file can trap the module or, without trapping, write past what it owns in the instance's memory. So
+// each document is read by an instance of its own, made fresh from the compiled module when it is opened and let go
+// when it is closed, and a trap costs that document alone: the instance is never entered again (`Core.enter`), every
+// later request about it is refused (`gone`), and the next document opened here gets a fresh instance.
 //
 // Protocol (structured clone; ArrayBuffers are transferred):
 //   request  { id, op, ...args }
-//   reply    { id, ok: true, result, ms }  |  { id, ok: false, error, fault?, gone? }  (fault: the module faulted, below;
-//            gone: the doc asked of is not open, as after a fault)
+//   reply    { id, ok: true, result, ms }  |  { id, ok: false, error, fault?, gone?, memory? }
+//            (fault: the module trapped on the document, which is gone with its instance; memory: it ran out of
+//            memory doing so; gone: no document is open here, or it is gone; malformed: its answer about the document
+//            is not JSON, as a number it could not write, NaN or infinite, leaves it)
 // ops:
-//   init   { url } | { module }          -> { abi, capabilities, compileMs, fetchMs, instantiateMs, memoryBytes, occt }
-//          (`capabilities`: what the module's build does beyond every build's, by name: "step" (it opens a STEP),
-//          "step-export" (it writes one); [] for the lean module)
-//          (`module`: a WebAssembly.Module the page compiled once, for several workers)
-//   open   { bytes: Uint8Array, stem?, format? }  -> { doc }   (bytes is transferred in; stem: the file's, which
-//          names the document where the file does not; format "step" for a STEP's bytes, the step module's)
-//   structureBytes|shapeBytes|mesh|groupsBytes|elementsBytes|measureBytes  { doc, part } -> Uint8Array
-//   factBytes { doc, part, kind, ordinal } -> Uint8Array
+//   init   { module } | { url }          -> { abi, capabilities, instantiateMs, memoryBytes, occt }
+//          (`module`: the WebAssembly.Module the page compiled once, for every worker; `capabilities`: what the
+//          module's build does beyond every build's: "step" (it opens a STEP), "step-export" (it writes one))
+//   open   { bytes: Uint8Array, stem?, format? }  -> { doc: 1 }   (bytes transferred in; stem: the name the document
+//          goes by where its file names none; format "step" for a STEP's bytes, the step module's). Refused while a
+//          document is open here.
+//   structureBytes|shapeBytes|mesh|groupsBytes|elementsBytes|measureBytes  { part } -> Uint8Array
+//   factBytes { part, kind, ordinal } -> Uint8Array
 //   structure|groups|elements|measure|fact -> parsed JSON (same args as the *Bytes forms)
-//   exportBytes { doc, format }          -> Uint8Array: the document as a file (format: step, stl, threemf, glb)
-//   close  { doc }                       (the last doc closed lets the module's memory go: a fresh instance, where it
-//          had grown past RELEASE_BYTES, since a WebAssembly memory never shrinks; so does a refused open with no
-//          document held)
-//   memory {}                            -> { memoryBytes }
-// A call the module faults on (a WebAssembly trap) is refused, and the module is started again from its compiled
-// code: every doc opened before is let go (it answers "no such doc"), and the page opens what it needs again.
+//   exportBytes { format }               -> Uint8Array: the document as a file (format: step, stl, threemf, glb)
+//   close  {}                            the document and its instance let go (its memory with it)
+//   memory {}                            -> { memoryBytes }: the instance's, 0 with none
 // `ms` is the time the worker spent in the call. Once its handler is set the worker says so, once: { ready: true }
-// (a page waits for it before its first request, so none is sent to a worker still loading its modules).
+// (a page waits for it before its first request, so none is sent to a worker still loading its modules). Requests
+// are answered one at a time, in the order they came.
 import { Core, isFault } from "./viewcore.js";
 
-const RELEASE_BYTES = 256 * 2 ** 20;
+// A trap with the memory at its ceiling is the module having run out of it (an allocation that failed).
+const OUT_OF_MEMORY_BYTES = 3.75 * 2 ** 30;
 
+let module = null;
 let core = null;
-const docs = new Map();
-let next = 1;
+let doc = null;
 
 const BINARY = new Set(["exportBytes", "structureBytes", "shapeBytes", "mesh", "groupsBytes", "elementsBytes", "measureBytes", "factBytes"]);
 const JSONOPS = new Set(["structure", "groups", "elements", "measure", "fact"]);
 
+const gone = () => Object.assign(new Error("no document is open in this worker"), { gone: true });
+
 async function handle(m) {
   switch (m.op) {
     case "init": {
-      core = await Core.load(m.module || m.url);
+      // An instance made now answers what the module is; the first document opened here is read by it. (A Worker
+      // given the module's URL, as the core's benchmark starts one, compiles it itself.)
+      core = m.module ? await Core.instantiate(m.module) : await Core.load(m.url);
+      module = core.module;
       const capabilities = [...(core.can.readStep ? ["step"] : []), ...(core.can.writeStep ? ["step-export"] : [])];
-      return { abi: core.x.vc_abi_version(), capabilities, compileMs: core.compileMs, fetchMs: core.fetchMs, instantiateMs: core.instantiateMs,
-               memoryBytes: core.memoryBytes, occt: core.occtVersion };
+      return { abi: core.x.vc_abi_version(), capabilities, instantiateMs: core.instantiateMs, memoryBytes: core.memoryBytes,
+               occt: core.occtVersion };
     }
     case "open": {
-      let doc;
-      try {
-        doc = m.format === "step" ? core.openStep(m.bytes, m.stem) : core.openXbf(m.bytes, m.stem);
-      } catch (error) {
-        // A refused read (a STEP that would not parse, one past memory) leaves what it grew: let it go where no
-        // document is held. A fault is the handler's below.
-        if (!docs.size && !isFault(error) && core.memoryBytes > RELEASE_BYTES) await core.renew();
-        throw error;
-      }
-      const id = next++;
-      docs.set(id, doc);
-      return { doc: id };
+      if (doc) throw new Error("this worker holds a document already: one document per instance");
+      // A fresh instance for every document: none read here before leaves anything in it.
+      if (!core || core.used) core = await Core.instantiate(module);
+      core.used = true;
+      doc = m.format === "step" ? core.openStep(m.bytes, m.stem) : core.openXbf(m.bytes, m.stem);
+      return { doc: 1 };
     }
     case "close": {
-      docs.get(m.doc)?.close();
-      docs.delete(m.doc);
-      if (!docs.size && core.memoryBytes > RELEASE_BYTES) await core.renew();
+      // The instance goes with its document, trapped or not: nothing is called in it (a fresh one reads the next).
+      doc = null;
+      core = null;
       return null;
     }
-    case "memory": return { memoryBytes: core.memoryBytes };
+    case "memory": return { memoryBytes: core && !core.trapped ? core.memoryBytes : 0 };
     default: {
-      const doc = docs.get(m.doc);
-      if (!doc) throw Object.assign(new Error("no such doc " + m.doc), { gone: true });
+      if (!doc) throw gone();
       if (BINARY.has(m.op) || JSONOPS.has(m.op)) {
         const args = m.op === "structure" || m.op === "structureBytes" ? [] :
           m.op === "fact" || m.op === "factBytes" ? [m.part, m.kind, m.ordinal] :
           m.op === "exportBytes" ? [m.format] : [m.part];
-        return doc[m.op](...args);
+        if (!JSONOPS.has(m.op)) return doc[m.op](...args);
+        try {
+          return doc[m.op](...args);
+        } catch (err) {
+          if (!(err instanceof SyntaxError)) throw err;
+          throw Object.assign(new Error(`its answer to ${m.op} is not JSON (${err.message})`), { malformed: true });
+        }
       }
       throw new Error("unknown op " + m.op);
     }
   }
 }
 
-// One request at a time, in the order they came: a request that came while the module is started again after a fault
-// waits for the fresh one.
 let queue = Promise.resolve();
 self.onmessage = (e) => { queue = queue.then(() => answer(e)); };
 
@@ -90,20 +99,16 @@ async function answer(e) {
     const transfer = result instanceof Uint8Array ? [result.buffer] : [];
     self.postMessage({ id: m.id, ok: true, result, ms: performance.now() - t }, transfer);
   } catch (err) {
-    let error = String(err && err.message || err);
-    if (core && isFault(err)) {
-      // A trap with the memory at its ceiling is the module having run out of it (an allocation that failed).
-      if (core.memoryBytes >= 3.75 * 2 ** 30) error = `out of memory: ${error}`;
-      docs.clear();
-      try {
-        await core.renew();
-        error = `the view core faulted (${error}) and was started again; the documents opened before are let go`;
-      } catch (again) {
-        core = null;
-        error = `the view core faulted (${error}) and could not be started again: ${again && again.message || again}`;
-      }
+    const fault = isFault(err);
+    const memory = fault && core && core.memoryBytes >= OUT_OF_MEMORY_BYTES;
+    if (fault) {
+      // The document is gone with its instance: neither is touched again.
+      doc = null;
+      core = null;
     }
-    self.postMessage({ id: m.id, ok: false, error, ...(core && isFault(err) ? { fault: true } : {}), ...(err?.gone ? { gone: true } : {}) });
+    self.postMessage({ id: m.id, ok: false, error: String(err && err.message || err),
+      ...(fault ? { fault: true } : {}), ...(memory ? { memory: true } : {}), ...(err?.gone ? { gone: true } : {}),
+      ...(err?.malformed ? { malformed: true } : {}) });
   }
 }
 

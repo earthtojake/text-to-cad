@@ -9,7 +9,7 @@
 // browser's to evict under pressure; within it, entries are let go oldest-used first once they hold more than
 // `budgetBytes`. Where IndexedDB is not there or refuses (a frame of an opaque origin, as the CAD app's in an
 // agent's app; a private window that refuses it; a full disk), the cache is memory only, for the page's life, under
-// a budget of its own: everything still works, a reload derives again. A failed read or write is a miss, never an
+// one budget for the whole page (every core's cache shares it): everything still works, a reload derives again. A failed read or write is a miss, never an
 // error of the document's.
 
 const DATABASE = "cad-view-cache";
@@ -19,7 +19,7 @@ const STORE = "entries";
 const VERSION = 1;
 /** What the browser's store holds at most before the oldest-used entries go. */
 export const XBF_CACHE_BUDGET_BYTES = 512 * 2 ** 20;
-/** What the page's memory holds at most where there is no store (or beside it, for this page's reads). */
+/** What the page's memory holds at most, for every cache of the page together, where there is no store (or beside it, for this page's reads). */
 export const XBF_MEMORY_BUDGET_BYTES = 192 * 2 ** 20;
 
 const sizeOf = value => (value instanceof ArrayBuffer ? value.byteLength : ArrayBuffer.isView(value) ? value.byteLength
@@ -50,9 +50,19 @@ function memoryStore(budget) {
       }
     },
     get bytes() { return bytes; },
-    clear() { held.clear(); bytes = 0; },
+    /** Every entry whose key starts with `prefix` let go. */
+    drop(prefix) {
+      for (const [key, entry] of held) if (key.startsWith(prefix)) { held.delete(key); bytes -= entry.size; }
+    },
   };
 }
+
+// The page's memory of what every core derived: one store under one budget for the page as a whole, however many
+// cores (a lean and a step module, a board's) and caches it makes, each entry named by its core (`<core>/...`).
+let pageMemory = null;
+const sharedMemory = () => pageMemory || (pageMemory = memoryStore(XBF_MEMORY_BUDGET_BYTES));
+/** How many bytes the page's memory of derived answers holds now (every cache's that shares it). */
+export const xbfMemoryBytes = () => (pageMemory ? pageMemory.bytes : 0);
 
 const request = (asked) => new Promise((resolve, reject) => {
   asked.onsuccess = () => resolve(asked.result);
@@ -89,7 +99,8 @@ async function openDatabase(indexedDB) {
 export function createXbfCache({ core, indexedDB = globalThis.indexedDB ?? null, budgetBytes = XBF_CACHE_BUDGET_BYTES,
   memoryBytes = XBF_MEMORY_BUDGET_BYTES, now = Date.now } = {}) {
   if (!core) throw new Error("a cache of the view core's answers is named by the core that made them");
-  const memory = memoryStore(memoryBytes);
+  // The page's one memory, unless a budget of its own is asked for (a test's).
+  const memory = memoryBytes === XBF_MEMORY_BUDGET_BYTES ? sharedMemory() : memoryStore(memoryBytes);
   let database = null;
   let opened = null;
   const opening = () => opened || (opened = openDatabase(indexedDB).then(found => (database = found)));
@@ -196,6 +207,6 @@ export function createXbfCache({ core, indexedDB = globalThis.indexedDB ?? null,
     async store() { return (await opening()) ? "indexeddb" : "memory"; },
     /** Wait for every write asked for so far (tests, and a page measuring what it wrote). */
     flush: () => writing,
-    close() { memory.clear(); database?.close(); },
+    close() { memory.drop(`${core}/`); database?.close(); },
   };
 }

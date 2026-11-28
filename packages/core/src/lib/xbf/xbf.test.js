@@ -17,8 +17,9 @@ import { recordingRenderer } from "../viewer/__tests__/recordingRenderer.js";
 import { isKitScene } from "../viewer/sceneContract.js";
 import { applySceneRig, renderWithSceneRig, sceneRigFor } from "../viewer/sceneRig.js";
 import { createXbfCache } from "./xbfCache.js";
-import { loadXbfDocument, placeXbfFacts, waitForXbfVersion, xbfDocumentSource, xbfLiveStructure } from "./xbfDocument.js";
-import { ENGINE_ENVIRONMENT, engine as served } from "./__fixtures__/served.js";
+import { loadXbfDocument, readEngineXbf, placeXbfFacts, waitForXbfVersion, xbfDocumentSource, xbfLiveStructure } from "./xbfDocument.js";
+import { ENGINE_ENVIRONMENT, engine as served, fakeCore } from "./__fixtures__/served.js";
+import { VIEW_CORE_UNREADABLE } from "./viewCore.js";
 import { ENGINE_LOOK } from "./look.generated.js";
 import { parseXbfLook, xbfLookRig, xbfLookSurface, xbfLookXrayRig, xbfLookXraySurface } from "./xbfLook.js";
 import { XBF_EDGE_CLASS, readXbmPart, xbmTriangleFaceRows, xbmUnmeshedFaces } from "./xbm.js";
@@ -141,7 +142,7 @@ test("a new version meshes the parts it changed and keeps the rest, buffers and 
 });
 
 test("a part is kept and cached by the tessellation it was meshed at: one of another is meshed again", async () => {
-  const cache = createXbfCache({ core: "fake-core", indexedDB: null });
+  const cache = createXbfCache({ core: "by-tessellation", indexedDB: null });
   const coarse = engine({ structure: { ...STRUCTURE, tessellation: "0.5-28.5" } });
   const v1 = await loadXbfDocument(coarse.served, { cache });
   const fine = engine({ structure: { ...STRUCTURE, tessellation: "0.25-28.5" } });
@@ -155,7 +156,7 @@ test("a part is kept and cached by the tessellation it was meshed at: one of ano
 
 test("what the core derived is kept in the browser: a document opened again meshes nothing, and still answers picks", async () => {
   const first = engine();
-  const cache = createXbfCache({ core: "fake-core", indexedDB: null });
+  const cache = createXbfCache({ core: "kept-in-browser", indexedDB: null });
   const v1 = await loadXbfDocument(first.served, { cache });
   v1.release();
   const again = engine({ core: first.core });
@@ -178,6 +179,89 @@ test("what the core derived is kept in the browser: a document opened again mesh
   v2.release();
   v3.release();
   assert.equal(first.core.held, 0);
+});
+
+/** A fixture core whose open document answers `change(document)`'s methods in place of its own. */
+const alteredCore = change => {
+  const core = fakeCore({ partOf: partBytes });
+  const open = core.open.bind(core);
+  return Object.assign(core, { open: async (...args) => ({ ...(await open(...args)), ...change(await open(...args)) }) });
+};
+const keptStructures = async cache => (await cache.get("structure", `xbf:${(await loadXbfDocument(engine().served, { cache: null })).digest}:abc123`)
+  .catch(() => undefined));
+
+test("a structure the core wrote a non-finite number in refuses the document, as the core's refusals are, and is never cached", async () => {
+  const cache = createXbfCache({ core: "nan-structure", indexedDB: null });
+  // The core's JSON with a number it could not write: as an unchecked writer leaves NaN.
+  const core = alteredCore(() => ({ structureBytes: async () => new TextEncoder().encode('{"prototypes":[],"instances":[{"matrix":[NaN]}]}') }));
+  const { served: document } = engine({ core });
+  await assert.rejects(loadXbfDocument(document, { cache }), error => error.code === VIEW_CORE_UNREADABLE
+    && !(error instanceof SyntaxError) && /abc123 cannot be read in this page: .*its structure is not one/.test(error.message));
+  assert.equal(await keptStructures(cache), undefined, "nothing written before it was read and checked");
+  // One that parses but places an instance at a non-finite point (an overflow written as a huge number) is refused too.
+  const huge = alteredCore(() => ({ structureBytes: async () => new TextEncoder().encode(JSON.stringify({ ...STRUCTURE,
+    instances: STRUCTURE.instances.map(instance => ({ ...instance, matrix: instance.matrix?.map(() => 0) })) })
+    .replace(/"matrix":\[0/, '"matrix":[1e999')) }));
+  await assert.rejects(loadXbfDocument(engine({ core: huge }).served, { cache }), error => error.code === VIEW_CORE_UNREADABLE
+    && /placement is not finite/.test(error.message));
+  assert.equal(await keptStructures(cache), undefined);
+});
+
+test("a part whose buffer holds a non-finite number refuses the document and is never cached; a cache's broken structure is read again", async () => {
+  const bad = partBytes(PEG.key).slice(0);
+  const part = readXbmPart(bad);
+  part.positions[4] = Number.NaN;
+  assert.throws(() => readXbmPart(bad), /positions hold a number that is not finite/);
+  const cache = createXbfCache({ core: "nan-part", indexedDB: null });
+  const { served: document } = engine({ parts: { [PEG.key]: bad } });
+  await assert.rejects(loadXbfDocument(document, { cache }), error => error.code === VIEW_CORE_UNREADABLE
+    && new RegExp(`its part ${PEG.key} is not a mesh`).test(error.message));
+  const meshes = await cache.getMany("mesh", [`${PEG.key}@${STRUCTURE.tessellation ?? ""}`]);
+  assert.deepEqual(meshes, [undefined], "the bad part never reached the cache");
+  // A structure the cache holds that does not read (a store from an older page, a torn write) is the core's to answer.
+  const torn = createXbfCache({ core: "torn", indexedDB: null });
+  const good = engine();
+  const id = `xbf:${(await loadXbfDocument(good.served, { cache: null })).digest}:abc123`;
+  await torn.put("structure", id, new TextEncoder().encode('{"prototypes":'));
+  good.core.asked.length = 0;
+  const read = await loadXbfDocument(good.served, { cache: torn });
+  assert.equal(read.load.structureCached, false);
+  assert.deepEqual(good.core.asked[0], ["structure"]);
+  read.release();
+});
+
+test("a file written while it is read is read again: the bytes taken are the ones the engine's version names", async () => {
+  const url = "http://127.0.0.1:9/api/v1/documents/xbf/live";
+  // The engine's file: version 1 when the first read opens it, rewritten (version 2) while that read streams.
+  let reads = 0;
+  let version = "1";
+  const fetch = async (address) => {
+    if (address.endsWith("/source")) {
+      reads += 1;
+      const opened = version;
+      if (reads === 1) version = "2";
+      // A read the transport broke off (a tunnel part of another body) the second time.
+      if (reads === 2) return { ok: true, headers: new Headers({ etag: `"${opened}"` }), arrayBuffer: async () => { throw new TypeError("cad_http answered a part of another body"); } };
+      return new Response(`bytes of ${opened}${reads === 1 ? " (torn)" : ""}`, { headers: { etag: `"${opened}"` } });
+    }
+    return new Response(JSON.stringify({ version, parameters: [{ name: "w", writable: true }] }));
+  };
+  const read = await readEngineXbf(url, { fetch });
+  assert.equal(new TextDecoder().decode(read.bytes), "bytes of 2");
+  assert.equal(read.version, "2");
+  assert.deepEqual(read.live, { parameters: [{ name: "w", writable: true }] }, "the facts are the bytes' version's");
+  assert.equal(read.reads, 3);
+  // One that never settles is taken after three reads, without facts: the next wait reads the version the engine has.
+  let n = 0;
+  const churning = async (address) => (address.endsWith("/source")
+    ? new Response("x", { headers: { etag: `"${(n += 1)}"` } })
+    : new Response(JSON.stringify({ version: String(n + 1) })));
+  const taken = await readEngineXbf(url, { fetch: churning });
+  assert.deepEqual([taken.reads, taken.version, taken.live.parameters], [3, "3", null]);
+  // An engine's refusal is its answer, never read again.
+  let asked = 0;
+  await assert.rejects(readEngineXbf(url, { fetch: async () => { asked += 1; return new Response("{}", { status: 404 }); } }), error => error.status === 404);
+  assert.equal(asked, 1);
 });
 
 test("what only the engine knows of a parameter comes with the version's answer; a document no engine stands behind has none writable", async () => {

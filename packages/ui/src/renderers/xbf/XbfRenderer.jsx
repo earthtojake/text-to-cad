@@ -12,7 +12,7 @@ import RendererShell from "../kit/shell/RendererShell.jsx";
 import { usePreviewState, useRendererShell } from "../kit/shell/useRendererShell.js";
 import { usePreviewScene } from "../kit/shell/usePreviewScene.js";
 import { useViewportLoadStatus } from "../kit/shell/useViewportLoadStatus.js";
-import { buildFailedAlert, noGeometryAlert } from "../kit/status/loadAlerts.js";
+import { buildFailedAlert, noGeometryAlert, unreadVersionAlert } from "../kit/status/loadAlerts.js";
 import { useModelTools } from "../kit/tools/model-effects/ModelTools.jsx";
 import { useMotionExclusion } from "../kit/tools/model-effects/motionExclusion.js";
 import { useMeasureSession } from "../kit/tools/measure/useMeasureSession.js";
@@ -170,8 +170,10 @@ function XbfSurface({ view, data }) {
     // One the engine no longer holds is opened again (above), never said as a load that failed.
     catalogError: document.catalogError, error: goneFromEngine(loaded.error) ? null : loaded.error, modelKey: document.modelKey, hasScene: Boolean(scene), t
   }) || (loaded.failed ? buildFailedAlert(document.modelKey, loaded.failed, Boolean(scene), t) : null)
+    // A later version that could not be read: the one on screen stays, and the view updates when a newer one reads.
+    || (loaded.unread && scene ? unreadVersionAlert(document.modelKey, loaded.unread, t) : null)
     || (loaded.empty ? noGeometryAlert(document.modelKey, t) : null),
-  [document.catalogError, loaded.error, loaded.failed, loaded.empty, document.modelKey, scene, t, blocked, picture, openBeside, view.file.path]);
+  [document.catalogError, loaded.error, loaded.failed, loaded.unread, loaded.empty, document.modelKey, scene, t, blocked, picture, openBeside, view.file.path]);
   const tree = useMemo(() => presentXbfTree(scene?.structure || null), [scene?.structure]);
   // The model's two readiness moments, as a STEP's are published (`window.__cadViewerLoad`): its
   // first scene, and the whole of it -- one moment here, every part is in the first scene.

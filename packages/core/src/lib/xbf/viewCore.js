@@ -1,41 +1,67 @@
-// The view core in this page: the WebAssembly module (`packages/viewcore`, OCCT inside) that reads a document's
-// `.xbf` and answers what the viewer draws and asks of it -- its structure, each part's mesh, an element's facts, a
-// part's groups, the document as a STEP, an STL, a 3MF or a GLB -- run in Workers (the module's web host,
-// `packages/viewcore/hosts/web/worker.js`, and its protocol).
+// The view core in this page: the WebAssembly module (`packages/viewcore`, OCCT inside) that reads a document's file
+// (an `.xbf`, or a STEP with the step module) and answers what the viewer draws and asks of it -- its structure, each
+// part's mesh, an element's facts, a part's groups, the document as a STEP, an STL, a 3MF or a GLB -- run in Workers
+// (the module's web host, `packages/viewcore/hosts/web/worker.js`, and its protocol).
 //
-// One per page (a CAD client's): the module is fetched and compiled once (`load`), and every Worker is handed the
-// compiled module. A document is opened by its bytes (`open`), once however many readers hold it (by its SHA-256 and
-// the name it is read under), and each reader lets go of it (`release`). The first Worker holds every open document
-// and answers everything but meshing; a document's parts are meshed by as many Workers as there are parts waiting,
-// up to `workers`, each taking the next part when it is done with one, and a Worker that was only meshing lets the
-// document go when its parts are done, and ends once it holds nothing (`IDLE_MS`), so a page holds one copy of a
-// document between builds. A call the module faults on (a trap: the Worker starts the module again, and every
-// document it held is gone) or that names a document the Worker no longer holds is made again once, after the
-// document is opened there again.
+// One per page and module (a CAD client's): the module is fetched and compiled once (`load`), its bytes hashed (what a
+// cache of its answers is named by), and every Worker is handed the compiled module.
 //
-// A browser that cannot run it -- no WebAssembly, no module Workers, a page whose policy refuses either, a module of
-// another ABI -- has every call refused with one error (`VIEW_CORE_UNAVAILABLE`), which the view says as it is.
+// ONE DOCUMENT PER INSTANCE. A Worker holds one instance of the module, and an instance one document: a document's
+// bytes may be anyone's, and a damaged file can trap the module or, without trapping, write past what it owns in the
+// instance's memory, so no two documents ever share one. A document is opened by its bytes (`open`), once however many
+// readers hold it (by its format, SHA-256 and name), in a Worker of its own (its home: everything but meshing is asked
+// there); a large `.xbf`'s parts are also meshed by helper Workers, each holding its own copy, while several wait (a
+// STEP is never read twice: reading it costs more than its parts). A helper lets its copy go when the document's
+// parts are done; a home, when the last reader lets the document go. A Worker with no document ends after `IDLE_MS`.
+//
+// FAILURE. Every request has a deadline scaled to the document's size (`deadlineOf`); past it the Worker is ended.
+// A trap, an out-of-memory, a deadline passed or a Worker the browser ended costs that document alone: it is refused
+// from then on with what happened (`VIEW_CORE_UNREADABLE`, `VIEW_CORE_TOO_LARGE`, `VIEW_CORE_STOPPED`), its queued
+// parts are refused, its Workers let it go, and no other document is touched, reopened or asked again. Nothing is
+// retried here: a document refused for a Worker that stopped (not for its bytes) is opened afresh when the view asks
+// again (its Retry, a reload), which reads it in a new instance. A refusal the core answers (a part it would not
+// mesh, an ordinal it does not have) refuses that request alone.
+//
+// A browser that cannot run it -- no WebAssembly, no module Workers, a page whose policy refuses either (asked
+// before any of the module is fetched: `probeViewCore`), a module of another ABI -- has every call refused with one
+// error (`VIEW_CORE_UNAVAILABLE`), which the view says as it is.
 
 /** @typedef {ReturnType<typeof createViewCore>} ViewCore */
 
 /** A page that cannot run the view core: its error's `code`. */
 export const VIEW_CORE_UNAVAILABLE = "view-core-unavailable";
-/** How long a Worker that holds nothing, or only documents nothing reads, is kept before it ends. */
+/** A document too large for this browser's memory: its error's `code`. */
+export const VIEW_CORE_TOO_LARGE = "view-core-too-large";
+/** A document the core faulted on (its bytes damaged, or a fault of the core's): its error's `code`. */
+export const VIEW_CORE_UNREADABLE = "view-core-unreadable";
+/** A document whose Worker stopped (a deadline passed, the browser ended it): its error's `code`; opening it again may work. */
+export const VIEW_CORE_STOPPED = "view-core-stopped";
+/** How long a Worker that holds no document is kept before it ends. */
 export const VIEW_CORE_IDLE_MS = 15_000;
 /** The ABI this page speaks (`packages/viewcore/include/viewcore.h`'s VC_ABI_VERSION). */
 export const VIEW_CORE_ABI = 3;
-
-// How many of a document's parts must be waiting before another Worker opens it to mesh them.
+// How many of a document's parts must be waiting before a helper Worker opens a copy of it to mesh them.
 const SPREAD_QUEUE = 4;
-/** A document too large for this browser's memory: its error's `code`. */
-export const VIEW_CORE_TOO_LARGE = "view-core-too-large";
 // How much memory reading a STEP takes, as a multiple of its size (measured: 22.9 MiB read at a 147 MB peak).
 export const STEP_MEMORY_FACTOR = 7;
 // The most memory one Worker's module may take: wasm32's 4 GiB, and no more than half what the device says it has.
 const memoryLimit = (device = globalThis.navigator) => Math.min(4 * 2 ** 30, (Number(device?.deviceMemory) || 8) * 2 ** 30 / 2);
-// A module that ran out of memory says so in its own words (a failed allocation, a growth refused).
-const outOfMemory = error => /out of memory|bad_alloc|Cannot enlarge memory|could not allocate|Aborted\(OOM\)/i.test(String(error?.message || error));
 const KIND = Object.freeze({ face: "face", edge: "edge", vertex: "vertex" });
+const MB = 2 ** 20;
+
+/**
+ * A request's deadline, in milliseconds, by what it does and how large the document's file is. Measured on this
+ * module: an `.xbf` opens at about 0.05 s a MB and meshes whole at about 0.3 s a MB; a STEP reads at about 0.25 s a MB;
+ * an export writes at about 0.5 s a MB. Each deadline is ten to forty times that, over a floor that covers a first
+ * call's compile: generous for a slow phone, short of hanging the page for its life.
+ */
+export function deadlineOf(op, bytes, format = "xbf") {
+  const size = bytes / MB;
+  if (op === "init") return 60_000;
+  if (op === "open") return 30_000 + size * (format === "step" ? 4_000 : 2_000);
+  if (op === "exportBytes") return 60_000 + size * 5_000;
+  return 30_000 + size * 1_000;
+}
 
 const now = () => (typeof performance === "undefined" ? Date.now() : performance.now());
 const abortError = () => new DOMException("The operation was aborted.", "AbortError");
@@ -102,6 +128,7 @@ export async function probeViewCore({ WebAssembly: wasm = globalThis.WebAssembly
 /** A Worker of the module's web host: bundled by the page's build (the CAD app's makes it a blob worker). */
 const startWorker = () => new Worker(new URL("../../../../viewcore/hosts/web/worker.js", import.meta.url), { type: "module" });
 
+
 /** The module compiled: streamed where `wasm` is a response the server typed as WebAssembly, else from its bytes. */
 async function compile(wasm) {
   if (typeof Response !== "undefined" && wasm instanceof Response) {
@@ -115,32 +142,29 @@ async function compile(wasm) {
 /**
  * The page's view core.
  * @param {object} options
- * @param {() => Promise<{ id: string, wasm: () => Promise<Response | ArrayBuffer | Uint8Array> }>} options.load
- *   The module: `id` names its build (its SHA-256, as its manifest says: what a cache of its answers is kept
- *   under, known before the module is fetched), `wasm` fetches its bytes.
- * @param {number} [options.workers]  The most Workers meshing at once (`defaultViewCoreWorkers`).
+ * @param {() => Promise<{ id?: string, wasm: () => Promise<Response | ArrayBuffer | Uint8Array> }>} options.load
+ *   The module: `wasm` fetches its bytes (`id`, its manifest's digest, is only said where it differs from theirs).
+ * @param {number} [options.workers]  The most Workers meshing one document at once (`defaultViewCoreWorkers`).
  * @param {() => Worker} [options.createWorker]  A Worker of the module's web host.
  * @param {number} [options.idleMs]
- * @param {() => Promise<{ blocked: string, detail: string } | null>} [options.probe]  What the page's policy refuses
- *   (`probeViewCore`).
+ * @param {() => Promise<{ blocked: string, detail: string } | null>} [options.probe]  What the page's policy refuses.
+ * @param {typeof deadlineOf} [options.deadline]  A request's deadline (tests shorten it).
  */
 export function createViewCore({ load, workers: most = defaultViewCoreWorkers(), createWorker = startWorker,
-  idleMs = VIEW_CORE_IDLE_MS, probe = probeViewCore } = {}) {
+  idleMs = VIEW_CORE_IDLE_MS, probe = probeViewCore, deadline = deadlineOf } = {}) {
   const limit = Math.max(1, Math.min(16, Math.floor(Number(most) || 1)));
-  const stats = { compileMs: null, workersStarted: 0, peakWorkers: 0, meshes: 0, meshCoreMs: 0, recovered: 0, opened: 0,
+  const stats = { compileMs: null, workersStarted: 0, peakWorkers: 0, meshes: 0, meshCoreMs: 0, opened: 0, failed: 0,
     readyMs: null, openMs: null, openCoreMs: null };
   const createdAt = now();
-  let compiled = null;
-  let described = null;
-  let disposed = false;
-  /** @type {Array<ReturnType<typeof workerState>>} */
-  const lanes = [];
-  /** Open documents, by their bytes' digest and name. */
+  /** @type {Set<ReturnType<typeof startLane>>} */
+  const lanes = new Set();
+  /** Open documents, by their format, bytes' digest and name. */
   const documents = new Map();
   const queue = [];
   let nextRequest = 1;
-  let nextHandle = 1;
+  let disposed = false;
 
+  // ---- the module ------------------------------------------------------------------------------------------------
   const supported = () => {
     if (typeof WebAssembly !== "object" || typeof WebAssembly.compile !== "function") return "it has no WebAssembly.";
     if (typeof Worker !== "function" && createWorker === startWorker) return "it runs no Workers.";
@@ -151,265 +175,298 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
   const refusal = () => probed || (probed = Promise.resolve(probe()).then((refused) => (refused ? Object.assign(viewCoreUnavailable(
     refused.blocked === "wasm" ? `this page does not allow WebAssembly to run (${refused.detail}).`
       : `this page does not allow its Worker to start (${refused.detail}).`), { blocked: refused.blocked }) : null)));
-  /** What the module is (its manifest), read once. */
-  const describe = () => described || (described = (async () => {
-    try { return await load(); } catch (error) { throw viewCoreUnavailable(`its module could not be found (${error?.message || error}).`, error); }
+  let fetched = null;
+  /** The module's bytes, fetched once: the response (for a streamed compile) and a copy hashed beside it. */
+  // (What the module is named by needs no Worker: a page that cannot run one is refused at `blocked()`, before this.)
+  const fetchModule = () => fetched || (fetched = (async () => {
+    if (typeof WebAssembly !== "object") throw viewCoreUnavailable("it has no WebAssembly.");
+    let wasm;
+    try { wasm = await (await load()).wasm(); } catch (error) { throw viewCoreUnavailable(`its module could not be fetched (${error?.message || error}).`, error); }
+    if (typeof Response !== "undefined" && wasm instanceof Response && !wasm.ok) throw viewCoreUnavailable(`its module's request answered ${wasm.status}.`);
+    const copy = typeof Response !== "undefined" && wasm instanceof Response ? wasm.clone().arrayBuffer() : Promise.resolve(wasm);
+    // The cache is named by the bytes instantiated, never by what a manifest said of them.
+    const id = copy.then(bytes => crypto.subtle.digest("SHA-256", bytes)).then(hash => Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2, "0")).join(""));
+    return { wasm, id };
   })());
+  let compiled = null;
   /** The module, compiled once; a failure is the page's for good (it is the same module next time). */
   const module = () => compiled || (compiled = (async () => {
     const missing = supported();
     if (missing) throw viewCoreUnavailable(missing);
-    // The page's policy, asked before a byte of the module is fetched.
     const refused = await refusal();
     if (refused) throw refused;
-    const loaded = await describe();
+    const { wasm } = await fetchModule();
     const started = now();
-    let wasm;
-    try { wasm = await loaded.wasm(); } catch (error) { throw viewCoreUnavailable(`its module could not be fetched (${error?.message || error}).`, error); }
     try {
       const made = await compile(wasm);
       stats.compileMs = Math.round(now() - started);
-      return { id: String(loaded.id || ""), module: made };
+      return made;
     } catch (error) {
       // A page whose policy allows no compiling of WebAssembly says so here (a CompileError, or the policy's own).
       throw viewCoreUnavailable(`its module did not compile (${error?.message || error}).`, error);
     }
   })());
 
-  function workerState() {
+  // ---- Workers ---------------------------------------------------------------------------------------------------
+  /** A Worker: its module instance, and the one document it holds (`entry`, null for none). */
+  function startLane() {
     const worker = createWorker();
     stats.workersStarted += 1;
-    const lane = { worker, pending: new Map(), docs: new Map(), meshing: 0, ended: false, timer: null, index: lanes.length };
+    const lane = { worker, pending: new Map(), entry: null, opened: null, busy: 0, ended: null, timer: null };
     let loaded;
     lane.loaded = new Promise((resolve, reject) => { loaded = { resolve, reject }; });
     // A Worker can fail before anything waits on it: its failure is said to whoever asks it next.
     lane.loaded.catch(() => {});
     worker.onmessage = (event) => {
       const data = event.data;
-      if (data?.ready === true) { loaded.resolve(); return; }
+      if (data?.ready === true) { lane.started = true; loaded.resolve(); return; }
       const waiting = lane.pending.get(data?.id);
       if (!waiting) return;
       lane.pending.delete(data.id);
+      clearTimeout(waiting.timer);
       if (data.ok) waiting.resolve(data);
-      else waiting.reject(Object.assign(new Error(`the viewer's CAD reader: ${data.error}`), { fault: data.fault === true, gone: data.gone === true }));
+      else waiting.reject(Object.assign(new Error(data.error), { fault: data.fault === true, memory: data.memory === true, gone: data.gone === true,
+        malformed: data.malformed === true }));
     };
     worker.onerror = (event) => {
       event?.preventDefault?.();
-      // A Worker that did not start (a page whose policy refuses it) or that died: everything asked of it fails.
-      const failure = viewCoreUnavailable(`its Worker stopped (${event?.message || "it could not start"}).`);
+      // A Worker that never started (a page's policy, a missing script) is one this page cannot run; one the browser
+      // ended once it ran (out of memory, a crash) stopped, and its document with it.
+      const failure = lane.started ? Object.assign(new Error(`its Worker stopped (${event?.message || "the browser ended it"})`), { stopped: true })
+        : viewCoreUnavailable(`its Worker did not start (${event?.message || "it could not start"}).`);
       loaded.reject(failure);
       end(lane, failure);
     };
     lane.ready = (async () => {
-      const { module: made } = await module();
+      const made = await module();
       await lane.loaded;
-      const init = await send(lane, { op: "init", module: made });
+      const init = await send(lane, { op: "init", module: made }, [], deadline("init", 0));
       const abi = init.result?.abi;
       if (abi !== undefined && abi !== VIEW_CORE_ABI) throw viewCoreUnavailable(`its module speaks ABI ${abi}, this page ${VIEW_CORE_ABI}.`);
-      lane.memoryBytes = init.result?.memoryBytes ?? null;
-      if (stats.readyMs === null) stats.readyMs = Math.round(now() - createdAt);
       lane.capabilities = Array.isArray(init.result?.capabilities) ? init.result.capabilities : null;
+      if (stats.readyMs === null) stats.readyMs = Math.round(now() - createdAt);
       return lane;
     })();
     lane.ready.catch(() => {});
-    lanes.push(lane);
-    stats.peakWorkers = Math.max(stats.peakWorkers, lanes.length);
+    lanes.add(lane);
+    stats.peakWorkers = Math.max(stats.peakWorkers, lanes.size);
     return lane;
   }
 
-  function send(lane, message, transfer = []) {
+  /** One request to `lane`, refused past its deadline: the Worker is then ended (a request it runs cannot be stopped). */
+  function send(lane, message, transfer = [], ms = deadline(message.op, 0)) {
     if (lane.ended) return Promise.reject(lane.ended);
     return new Promise((resolve, reject) => {
       const id = nextRequest++;
-      lane.pending.set(id, { resolve, reject });
-      lane.loaded.then(() => lane.worker.postMessage({ id, ...message }, transfer), reject);
+      const waiting = { resolve, reject, timer: null };
+      lane.pending.set(id, waiting);
+      lane.loaded.then(() => {
+        if (lane.ended || !lane.pending.has(id)) return;
+        waiting.timer = setTimeout(() => {
+          end(lane, Object.assign(new Error(`it did not answer within ${Math.round(ms / 1000)} s`), { stopped: true, timeout: true }));
+        }, ms);
+        lane.worker.postMessage({ id, ...message }, transfer);
+      }, reject);
     });
   }
 
+  /** The Worker ended: what it was asked is refused with `reason`, and the document it held refused for it. */
   function end(lane, reason = abortError()) {
     if (lane.ended) return;
     lane.ended = reason;
     clearTimeout(lane.timer);
     lane.worker.terminate();
-    for (const waiting of lane.pending.values()) waiting.reject(reason);
+    for (const waiting of lane.pending.values()) { clearTimeout(waiting.timer); waiting.reject(reason); }
     lane.pending.clear();
-    lane.docs.clear();
-    const at = lanes.indexOf(lane);
-    if (at >= 0) lanes.splice(at, 1);
+    lanes.delete(lane);
+    if (lane.entry && reason.stopped) fail(lane.entry, reason);
+    lane.entry = null;
   }
 
-  /** A document this page cannot read: the module faulted on it (`how`), as `cause` says. */
-  const unreadable = (entry, cause, how) => Object.assign(new Error(`${entry.stem || "This document"} cannot be read in this page: `
-    + `the viewer's CAD reader faulted on it ${how} (${cause?.message || cause})`), { unreadable: true, fault: true, cause });
-
-  /** A document larger than this browser's memory lets the core read: said as such, with its size. */
-  const tooLarge = (entry, cause) => Object.assign(new Error(`${entry.stem || "This document"} is too large for this browser to read `
-    + `(${(entry.bytes.byteLength / 2 ** 20).toFixed(1)} MB${entry.format === "step" ? " of STEP" : ""}): the viewer's CAD reader ran out of memory.`),
-  { code: VIEW_CORE_TOO_LARGE, cause });
-
-  /** The document `entry` open on `lane`: its id there, opened (from a copy of its bytes) where it is not. */
-  function openOn(lane, entry) {
-    let held = lane.docs.get(entry.key);
-    if (!held) {
-      held = lane.ready.then(async () => {
-        const copy = entry.bytes.slice();
-        try {
-          if (entry.format === "step" && lane.capabilities && !lane.capabilities.includes("step")) {
-            throw viewCoreUnavailable("its module reads no STEP (this page loaded the one without it).");
-          }
-          const asked = now();
-          const opened = await send(lane, { op: "open", bytes: copy, stem: entry.stem, format: entry.format }, [copy.buffer]);
-          stats.opened += 1;
-          stats.openMs = Math.round(now() - asked);
-          stats.openCoreMs = Math.round(opened.ms || 0);
-          return opened.result.doc;
-        } catch (error) {
-          if (outOfMemory(error)) throw tooLarge(entry, error);
-          throw error?.fault ? unreadable(entry, error, "as it was opened") : error;
-        }
-      });
-      const docs = lane.docs;
-      docs.set(entry.key, held);
-      held.catch(() => { if (docs.get(entry.key) === held) docs.delete(entry.key); });
-    }
-    return held;
+  /** A Worker with no document, idle: kept `idleMs` for the next one, then ended. */
+  function idle(lane) {
+    clearTimeout(lane.timer);
+    if (lane.ended || lane.entry || lane.busy) return;
+    lane.timer = setTimeout(() => { if (!lane.entry && !lane.busy && !lane.pending.size) end(lane); }, idleMs);
   }
 
-  /**
-   * `op` on `entry` on `lane`; made again once where the Worker faulted (it started its module again, and holds
-   * none of the documents it held) or no longer holds the document. A second fault is the document's: unreadable.
-   */
-  async function call(lane, entry, op, args = {}) {
-    for (let attempt = 0; ; attempt += 1) {
-      const docs = lane.docs;
-      const doc = await openOn(lane, entry);
-      try {
-        return await send(lane, { op, doc, ...args });
-      } catch (error) {
-        if (!(error?.fault || error?.gone) || lane.ended) throw error;
-        if (attempt > 0) throw error.fault ? unreadable(entry, error, "again") : error;
-        // Every document the Worker held is gone with its module: a new map, once however many calls heard it.
-        if (lane.docs === docs) lane.docs = new Map();
-        stats.recovered += 1;
-      }
-    }
-  }
-
-  /**
-   * The Worker a document is homed on, where it stays open while a reader holds it and where everything but meshing
-   * is asked: the one that holds the fewest documents, a new one while there are fewer than `limit` and every one
-   * holds some (so a board's many small models are spread over the Workers, one copy of each).
-   */
-  function home(entry) {
-    if (entry.home && !entry.home.ended) return entry.home;
-    const held = lane => [...lane.docs.keys()].filter(key => documents.has(key)).length;
-    let lane = lanes.filter(each => !each.ended).sort((a, b) => held(a) - held(b))[0];
-    if (!lane || (held(lane) > 0 && lanes.length < limit)) lane = workerState();
-    entry.home = lane;
+  /** A Worker for a document: one that holds none, else a new one. */
+  function takeLane(entry) {
+    let lane = [...lanes].find(each => !each.ended && !each.entry && !each.busy);
+    if (!lane) lane = startLane();
+    clearTimeout(lane.timer);
+    lane.entry = entry;
     return lane;
   }
 
-  function idle(lane) {
-    clearTimeout(lane.timer);
-    lane.timer = setTimeout(() => {
-      if (lane.ended || lane.pending.size || lane.meshing) return;
-      // A Worker keeps what readers hold; one that holds nothing a reader holds lets it go, and ends.
-      if ([...documents.values()].some(entry => entry.home === lane)) return;
-      end(lane);
-    }, idleMs);
+  // ---- documents -------------------------------------------------------------------------------------------------
+  /** The error a document is refused with from now on, by what happened to it. */
+  function refusalOf(entry, error) {
+    const name = entry.stem || "This document";
+    if (error?.code) return error;
+    if (error?.memory) return tooLarge(entry, error);
+    if (error?.fault) {
+      return Object.assign(new Error(`${name} cannot be read in this page: the viewer's CAD reader faulted on it (${error.message})`),
+        { code: VIEW_CORE_UNREADABLE, cause: error });
+    }
+    if (error?.malformed) {
+      return Object.assign(new Error(`${name} cannot be read in this page: the viewer's CAD reader answered what is not a `
+        + `document's (${error.message})`), { code: VIEW_CORE_UNREADABLE, cause: error });
+    }
+    if (error?.stopped) {
+      return Object.assign(new Error(`${name} could not be read: the viewer's CAD reader stopped (${error.message}). Opening it again `
+        + "reads it afresh."), { code: VIEW_CORE_STOPPED, cause: error });
+    }
+    return error;
+  }
+  /** A document too large for this browser's memory, said as such with its size. */
+  const tooLarge = (entry, cause) => Object.assign(new Error(`${entry.stem || "This document"} is too large for this browser to read `
+    + `(${(entry.bytes.byteLength / MB).toFixed(1)} MB${entry.format === "step" ? " of STEP" : ""}): the viewer's CAD reader ran out of memory.`),
+  { code: VIEW_CORE_TOO_LARGE, ...(cause ? { cause } : {}) });
+
+  /** The document is refused from now on (a trap, its Worker stopped): its parts waiting refused, its Workers let it go. */
+  function fail(entry, error) {
+    if (entry.failed) return;
+    entry.failed = refusalOf(entry, error);
+    stats.failed += 1;
+    for (const job of queue.filter(job => job.entry === entry)) { queue.splice(queue.indexOf(job), 1); job.reject(entry.failed); }
+    for (const lane of [entry.home, ...entry.helpers]) if (lane) letGo(lane, entry);
+  }
+
+  /** `lane` lets `entry` go: its instance with it (the next document there is read by a fresh one). */
+  function letGo(lane, entry) {
+    if (entry.home === lane) entry.home = null;
+    entry.helpers.delete(lane);
+    if (lane.entry !== entry) return;
+    lane.entry = null;
+    lane.opened = null;
+    if (!lane.ended) send(lane, { op: "close" }).catch(() => {}).finally(() => idle(lane));
+  }
+
+  /** `entry` open on `lane` (its own instance, from a copy of its bytes): once a lane. */
+  function openOn(lane, entry) {
+    if (!lane.opened) {
+      lane.opened = lane.ready.then(async () => {
+        if (entry.format === "step" && lane.capabilities && !lane.capabilities.includes("step")) {
+          throw viewCoreUnavailable("its module reads no STEP (this page loaded the one without it).");
+        }
+        const copy = entry.bytes.slice();
+        const asked = now();
+        const opened = await send(lane, { op: "open", bytes: copy, stem: entry.stem, format: entry.format }, [copy.buffer],
+          deadline("open", entry.bytes.byteLength, entry.format));
+        stats.opened += 1;
+        stats.openMs = Math.round(now() - asked);
+        stats.openCoreMs = Math.round(opened.ms || 0);
+      });
+      lane.opened.catch(() => {});
+    }
+    return lane.opened;
+  }
+
+  /** `op` on `entry` in `lane`. A Worker's failure, or the document's, refuses the document; a refusal, the request. */
+  async function call(lane, entry, op, args = {}) {
+    if (entry.failed) throw entry.failed;
+    lane.busy += 1;
+    try {
+      await openOn(lane, entry);
+      return await send(lane, { op, ...args }, [], deadline(op, entry.bytes.byteLength, entry.format));
+    } catch (error) {
+      if (error?.code === VIEW_CORE_UNAVAILABLE) throw error;
+      if (error?.fault || error?.malformed || error?.stopped || error?.gone || error?.memory || lane.ended) {
+        fail(entry, lane.ended || error);
+        throw entry.failed;
+      }
+      throw error;
+    } finally {
+      lane.busy -= 1;
+    }
   }
 
   /**
-   * The next waiting part to the next free Worker: its document's home, or a Worker that already holds the document,
-   * else another (opening the document there) only while that document has `SPREAD_QUEUE` parts waiting, so a small
-   * document is never opened twice to mesh it, and never a STEP (measured on a 22.9 MB STEP of 245 parts: read once
-   * and meshed in one Worker, 8.7 s and 193 MB; read again in three, 15.9 s and 193 MB in each).
+   * The next waiting part to the next free Worker of its document: its home, a helper that holds a copy, else a new
+   * helper (another Worker, its own copy) while `SPREAD_QUEUE` of that document's parts wait and fewer than
+   * `limit` Workers mesh it; never for a STEP.
    */
   function pump() {
     for (let at = 0; at < queue.length;) {
       const job = queue[at];
+      const { entry } = job;
       if (job.signal?.aborted) { queue.splice(at, 1); job.reject(abortError()); continue; }
-      const free = lanes.filter(lane => !lane.ended && lane.meshing === 0);
-      const waiting = queue.filter(other => other.entry === job.entry).length;
-      let lane = free.find(each => each === home(job.entry)) || free.find(each => each.docs.has(job.entry.key));
-      // A STEP is never opened twice: reading it again (seconds, and its memory once more) costs more than its parts.
-      if (!lane && waiting >= SPREAD_QUEUE && job.entry.format !== "step") lane = free[0] || (lanes.length < limit ? workerState() : null);
+      if (entry.failed) { queue.splice(at, 1); job.reject(entry.failed); continue; }
+      const mine = [entry.home, ...entry.helpers].filter(lane => lane && !lane.ended);
+      let lane = mine.find(each => each.busy === 0);
+      const waiting = queue.filter(other => other.entry === entry).length;
+      if (!lane && entry.format !== "step" && waiting >= SPREAD_QUEUE && mine.length < limit) {
+        lane = takeLane(entry);
+        entry.helpers.add(lane);
+      }
       if (!lane) { at += 1; continue; }
       queue.splice(at, 1);
-      lane.meshing += 1;
-      clearTimeout(lane.timer);
-      call(lane, job.entry, "mesh", { part: job.part }).then((reply) => {
+      call(lane, entry, "mesh", { part: job.part }).then((reply) => {
         stats.meshes += 1;
         stats.meshCoreMs += reply.ms || 0;
         job.resolve(reply.result);
       }, job.reject).finally(() => {
-        lane.meshing -= 1;
-        // A Worker that meshed for a document homed elsewhere lets it go once none of its parts wait.
-        if (lane !== job.entry.home && !queue.some(other => other.entry === job.entry)) letGo(lane, job.entry);
-        if (lane.meshing === 0) idle(lane);
+        // A helper lets its copy go once none of the document's parts wait.
+        if (entry.helpers.has(lane) && !queue.some(other => other.entry === entry)) letGo(lane, entry);
         pump();
       });
     }
-  }
-
-  function letGo(lane, entry) {
-    const held = lane.docs.get(entry.key);
-    if (!held) return;
-    lane.docs.delete(entry.key);
-    held.then(doc => send(lane, { op: "close", doc }), () => {}).catch(() => {});
   }
 
   function release(entry) {
     entry.refs -= 1;
     if (entry.refs > 0) return;
     documents.delete(entry.key);
-    for (const lane of [...lanes]) {
-      letGo(lane, entry);
-      idle(lane);
-    }
+    for (const job of queue.filter(job => job.entry === entry)) { queue.splice(queue.indexOf(job), 1); job.reject(abortError()); }
+    for (const lane of [entry.home, ...entry.helpers]) if (lane) letGo(lane, entry);
   }
 
   return {
     stats,
-    /** The module's build (its SHA-256, as its manifest names it): what a cache of its answers is kept under. */
-    async id() { return String((await describe()).id || ""); },
+    /** The SHA-256 of the module's bytes (what a cache of its answers is named by): fetched, not compiled. */
+    async id() { return (await fetchModule()).id; },
     /** Whether this page's policy refuses the core (cheap: no module fetched): null, or the error it is refused with. */
-    blocked: () => refusal(),
+    blocked: async () => { const missing = supported(); return missing ? viewCoreUnavailable(missing) : refusal(); },
     /** Whether this page can run the core: null, or the error every call is refused with. */
     async unavailable() { try { await module(); return null; } catch (error) { return error; } },
     /**
-     * Open a document by its bytes (kept for as long as a reader holds it: a Worker opens its own copy): an `.xbf`, or
-     * with `format: "step"` a STEP file (the step module's). `digest` is their SHA-256 (the reader has it); `stem`
-     * names the document where its file does not. A STEP whose reading would take more memory than the device has
-     * (about `STEP_MEMORY_FACTOR` times its size) is refused before it is read, saying so.
+     * Open a document by its bytes (kept while a reader holds it: each Worker reads its own copy): an `.xbf`, or with
+     * `format: "step"` a STEP (the step module's). `digest` is their SHA-256 (the reader has it); `stem` names the
+     * document where its file does not. A STEP whose reading would take more memory than the device has (about
+     * `STEP_MEMORY_FACTOR` times its size) is refused before it is read.
      */
     async open(bytes, { digest, stem = "", format = "xbf" } = {}) {
       if (disposed) throw abortError();
       const key = `${format}\u0000${digest}\u0000${stem}`;
       let entry = documents.get(key);
       if (!entry) {
-        entry = { key, bytes: bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes), stem, format, refs: 0, home: null };
+        entry = { key, bytes: bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes), stem, format, refs: 0,
+          home: null, helpers: new Set(), failed: null };
         if (format === "step" && entry.bytes.byteLength * STEP_MEMORY_FACTOR > memoryLimit()) throw tooLarge(entry);
         documents.set(key, entry);
       }
+      if (entry.failed) throw entry.failed;
       entry.refs += 1;
+      if (!entry.home) entry.home = takeLane(entry);
       try {
-        await openOn(home(entry), entry);
+        await call(entry.home, entry, "memory");
       } catch (error) {
         release(entry);
-        throw error;
+        throw entry.failed || error;
       }
       let released = false;
-      const first = op => async (args) => (await call(home(entry), entry, op, args)).result;
+      const first = op => async (args) => {
+        if (!entry.home) throw entry.failed || abortError();
+        return (await call(entry.home, entry, op, args)).result;
+      };
       return {
-        handle: nextHandle++,
-        /** The document's structure (the core's: `vc_structure`), parsed. */
-        structure: async () => JSON.parse(new TextDecoder().decode(await first("structureBytes")())),
-        /** The structure's bytes, as the core wrote them (what a cache keeps). */
+        /** The structure's bytes, as the core wrote them. */
         structureBytes: () => first("structureBytes")(),
-        /** Part `part`'s XBM2 buffer (by its index), meshed by the next Worker free. */
+        /** Part `part`'s XBM2 buffer (by its index), meshed by the next Worker of the document free. */
         mesh(part, { signal } = {}) {
           if (signal?.aborted) return Promise.reject(abortError());
+          if (entry.failed) return Promise.reject(entry.failed);
           return new Promise((resolve, reject) => {
             queue.push({ entry, part, signal, resolve, reject });
             pump();
@@ -421,11 +478,14 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
         release() { if (!released) { released = true; release(entry); } },
       };
     },
-    /** Each Worker's memory, now: what the core holds in each (bytes). */
+    /** Each Worker's instance's memory, now (bytes; 0 for a Worker holding no document). */
     async memory() {
-      return Promise.all(lanes.map(lane => lane.ready.then(() => send(lane, { op: "memory" })).then(reply => reply.result.memoryBytes, () => null)));
+      return Promise.all([...lanes].map(lane => lane.ready.then(() => send(lane, { op: "memory" })).then(reply => reply.result.memoryBytes, () => null)));
     },
-    get workers() { return lanes.length; },
+    /** How many Workers there are now. */
+    get workers() { return lanes.size; },
+    /** How many documents are open now. */
+    get documents() { return documents.size; },
     dispose() {
       if (disposed) return;
       disposed = true;

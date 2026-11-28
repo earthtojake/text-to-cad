@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import test from 'node:test';
 import { openViewBundle, viewBundleMemorySource, viewBundleSegment } from './bundle.js';
 import { fakeCore, fixtureXbf } from '../lib/xbf/__fixtures__/served.js';
-import { loadXbfDocument } from '../lib/xbf/xbfDocument.js';
+import { loadXbfDocument, xbfStem } from '../lib/xbf/xbfDocument.js';
 
 // View bundles made here, file by file, as the layout writes one (the engine's documentation, "View bundle"): a mesh
 // file's, a robot's, a drawing's, a KiCad board's and schematic's. A kernel document (a model, an .xbf, a STEP) has
@@ -133,6 +133,29 @@ test('what is no bundle this viewer reads, or a file not as its manifest says, i
   const client = await openViewBundle(viewBundleMemorySource({ ...STL_BUNDLE, 'source.stl': encode('solid none') }));
   await assert.rejects(client.resources.readBytes('source.stl'), /source\.stl is 10 bytes; its manifest says 5/);
   client.dispose();
+});
+
+test("a kernel document is named once, by the engine's rule: its view and its exports read it under the one name", async () => {
+  assert.deepEqual(['gear v1.5.step', '/m/two roots.stp', 'C:\\parts\\plate.STEP', 'gear v1.5', '.part', 'plate.', 'x.tar.gz']
+    .map(xbfStem), ['gear v1.5', 'two roots', 'plate', 'gear v1', '.part', 'plate.', 'x.tar'], "Python's Path(name).stem");
+  const environment = async () => new Uint8Array([...new TextEncoder().encode('#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 1 +X 1\n'), 255, 255, 255, 128]).buffer;
+  // A model's manifest name is its own (the engine wrote it as one): a name with dots keeps them.
+  const structure = { version: 'v1', prototypes: [], instances: [] };
+  const files = { 'document.xbf': fixtureXbf(structure) };
+  for (const [kind, name, file, stem] of [['xbf', 'gear v1.5', 'document.xbf', 'gear v1.5'], ['step', 'gear v1.5.step', 'document.step', 'gear v1.5']]) {
+    const core = fakeCore({ partOf: () => null });
+    const held = kind === 'xbf' ? files : { 'document.step': fixtureXbf(structure) };
+    const client = await openViewBundle(viewBundleMemorySource({ ...held, 'manifest.json': manifestOf(held, { id: ID, kind, name, version: 'v1' }) }),
+      { environment, viewCore: () => core });
+    const served = await client.engineDocument(kind === 'xbf' ? ID : `/${name}`);
+    assert.equal(served.name, stem, `${kind} ${name}: read under its stem`);
+    const document = await loadXbfDocument(served, { cache: null });
+    globalThis.URL.createObjectURL ??= () => 'blob:test';
+    await client.exports.create({ requestId: 'r', epoch: '', source: { doc: ID }, format: 'glb' });
+    assert.deepEqual(core.opened.map(each => each.stem), [stem, stem], `${file}: the view and the export under one name`);
+    document.release();
+    client.dispose();
+  }
 });
 
 test("a kernel document's bundle is its file alone, read by the view core in the page, with its look and exports the page's own", async () => {
