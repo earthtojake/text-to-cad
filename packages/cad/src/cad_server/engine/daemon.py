@@ -1273,6 +1273,7 @@ class Daemon:
                 python = owner.python
             for attempt in (1, 2):
                 worker = None
+                started: dict[str, Any] = {}
                 try:
                     environment = request.get("env") or {}
                     # An export runs in its caller's environment (``worker.adopt``), as a build does.
@@ -1290,6 +1291,10 @@ class Daemon:
                                  {"failed": "The viewed model is no longer held. Reopen it before exporting."})
                             return
                     worker = self.lease(key, environment, cwd, python=python, python_key=python_key)
+                    if order.get("op") == "export":
+                        # Whether its worker was started for it, told as a build's answer tells it: the command that
+                        # asked counts that worker in its health (``engine_telemetry.counts``), as it counts its death.
+                        started = {"worker": {"pid": worker.pid, "fresh": worker.requests == 0}}
                     expected = request.get("expected") or {}
                     if "modelRevision" in expected and "document" not in request["source"]:
                         # The lease excludes a rebuild: validate the generation here. A run that
@@ -1313,7 +1318,7 @@ class Daemon:
                         answer["payload"] = base64.b64encode(returned).decode("ascii")
                     if not request.get("expected"):
                         self._built(worker, answer, verb=True)
-                    send(answer)
+                    send({**answer, **started})
                     return
                 except Gone as error:
                     # One that exited mid-request is not asked again, nor one that never said it was ready.
@@ -1321,13 +1326,17 @@ class Daemon:
                         failed = {"failed": self._where(error, worker), **_unstarted(error), **_overran(worker)}
                         if worker is not None and not request.get("expected"):
                             self._built(worker, failed, verb=True)
-                        send(failed)
+                        send({**failed, **started})
                         return
                 except RuntimeError as error:
                     if not _no_kernel(error):
                         raise
-                    # No kernel environment to start the worker in: its line, and its type.
+                    # No kernel environment to start the worker in: its line, and its type; its crash and cause
+                    # reported here once per failed making, as a build's are (``engine_telemetry.unavailable``).
                     send({"failed": str(error), **failed_type(error)})
+                    from cad_server._internal import engine_telemetry
+
+                    engine_telemetry.unavailable(error, request.get("env"))
                     return
                 finally:
                     if worker is not None:

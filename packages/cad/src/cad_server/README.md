@@ -226,9 +226,9 @@ PowerShell pipeline is still wrong there, and that is PowerShell's to set.
 by itself the newest release there is, a new major version too: it names no release and bounds none, so what the
 person's installer takes for `cad` is what is installed, never a release yanked on PyPI (which is how one is held
 back). Only a global install updates itself, one uv made (`uv tool install cad`): it is updated
-where it is, by the person's own uv (`base.find_uv`: uv's default install place, then PATH, else a one-line
-error saying how to get uv), with the person's settings and
-uv's receipt left as it is, a range a person wrote there included; one that only caps the major, as 0.11.18 and
+where it is, by the person's own uv (`base.find_uv`: uv's default install place, then PATH, then the uv that started
+the server and where other installers put it, else a one-line error saying how to get uv), with the person's settings
+and uv's receipt left as it is, a range a person wrote there included; one that only caps the major, as 0.11.18 and
 earlier wrote it (`cad<1`, `cad>=X,<1`), is replaced where it is all that keeps the newest release out (cad installed
 over uv's record in place, `uv tool install --upgrade cad`: `auto_update.capped`). A cad pipx or pip
 installed is updated the way it was installed, and `cad update` says so. One a person pinned (`uv tool install
@@ -360,7 +360,8 @@ the server's run of `cad plugin install` for a newer cad went) and marks the rec
 worker has been silent for 20 minutes (an hour, for a record of a release before the beat) is counted `lost`. An
 automatic update due that cannot begin is counted `blocked`, with its cause, once for each release the feed calls
 for (`auto-update-blocked.json` in the data folder). Never uv's words, a path or a setting's value. A failed
-update is counted by the next server of the old cad, a successful one by the new cad's; a new attempt counts the
+update is counted by the next server of the old cad, a successful one by the new cad's (a server of any other
+release, a second one of the old cad the update did not stop among them, leaves it); a new attempt counts the
 one before it first, whatever begins it, as it stands where its `cad plugin install` run is still underway.
 
 `cad update` asks the server that runs (`{"op": "update"}`, which an agent's sandboxed shell may send with no

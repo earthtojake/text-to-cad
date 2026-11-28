@@ -172,8 +172,8 @@ decides. Every build it answered is in the row's `count`; it `failed` only for a
 machine caused (`analytics.SYSTEM_FAILURES`: a mistake in our code, no kernel process, a file it could not
 write, the memory), never for a script that raised or a fillet the kernel refused; a worker that died under it
 is `crashed`, with its exit status; the workers it started, lost and retired are its `health`. A kernel
-environment whose making failed is reported once per failed making, whichever meets it first, a build or a CAD
-tool's call (`base.Making.claim`). A build's features (an assembly, declared meshes, a drawing) are usage, and
+environment whose making failed is reported once per failed making, whichever meets it first, a build, an
+export or a snapshot the daemon starts no worker for, or a CAD tool's call (`base.Making.claim`). A build's features (an assembly, declared meshes, a drawing) are usage, and
 not counted. The daemon hands the spool to a sender once it has waited a window (`tend`), so the builds of a
 person who only ever runs `python model.py` are sent too. A Python caller that imports the server sees its own
 `Model.build()` and counts it no second time; a build in the caller's own process (`daemon=False`) is

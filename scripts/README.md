@@ -247,7 +247,8 @@ where those files ship, so these scripts are what produces them.
   `LICENSE` and every file the manifest names, with the MCP config as the root
   `.mcp.json`) and checks it against the portal's documented package rules. Its skills are the
   repository's as they are: each Setup block installs cad by uv's one line, `uv tool install cad`, the
-  same in every copy, and a file that names our install script fails the build (`text_errors`). The same
+  same in every copy, and a file that names our install script or switches a sandbox off fails the build
+  (`text_errors`). The same
   build is the `codex` copy `plugin_branch.py` commits.
   Called by `release-publish.yml`; tested by
   `tests/python/global/test_plugin_zip.py`.
@@ -261,7 +262,7 @@ where those files ship, so these scripts are what produces them.
   server and no hooks, every file one of the types claude.ai's directory accepts from an
   unverified organization (any other fails `--check`). Every copy carries main's skills byte
   for byte, so the same Setup block, which installs cad by uv's line; no copy names our
-  install script or holds a download piped to a shell
+  install script, switches a sandbox off or holds a download piped to a shell
   (`plugin_zip.text_errors`, `PIPE_TO_SHELL`). Its README, like `latest`'s, installs cad by
   uv's line rather than the install script, and it leaves out the manifest's four listing
   links; each substitution fails `--check` when what it replaces is not there exactly once

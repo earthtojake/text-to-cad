@@ -19,7 +19,8 @@ into the archive as `.mcp.json`, and the archived manifest points there.
 
 The package is a store's copy: OpenAI's directory delivers it and updates it, later than our releases. Its skills
 are the repository's as they are: each setup block installs cad by uv's one line, `uv tool install --force cad`, the same
-in every copy, and no file names our install script (`text_errors`, which plugin_branch.py runs on every copy).
+in every copy, and no file names our install script or tells anyone to switch a sandbox off (`text_errors`, which
+plugin_branch.py runs on every copy).
 Its server line is the repository's, as every copy's.
 
 The checks are the package rules the portal documents, named by its error codes
@@ -51,6 +52,15 @@ MCP_CONFIG = ".mcp.json"
 # Our install script, which a person runs to install the plugins. No published copy names it: every skill installs
 # cad by uv's line (tests/python/global/test_skill_requirements.py holds the block), the same in each copy.
 INSTALL_SCRIPT = "texttocad.dev/install"
+# Guidance that switches an agent app's sandbox off or widens it whole: a run outside it, an app's unsandboxed mode or
+# flag. claude.ai's directory refuses a plugin whose documentation gives it (`DP_TAG_BAN`), and OpenAI's portal flags
+# a skill that weakens permissions. A published copy names the one folder, host or socket a step needs instead.
+SANDBOX_OFF = re.compile(
+    r"\b(?:outside|without)[ \t\n]+(?:the|a|an|its|any)[ \t\n]+(?:shell(?:'s)?[ \t\n]+)?sandbox\b"
+    r"|\b(?:disabl\w*|turn\w*[ \t\n]+off|switch\w*[ \t\n]+off)[ \t\n]+(?:the[ \t\n]+|its[ \t\n]+)?sandbox"
+    r"|\bsandbox(?:ing|_mode)?[ \t]*[:=][ \t]*[\"']?(?:off|false|none|disabled)\b"
+    r"|\bunsandboxed\b|\bdanger-full-access\b|--dangerously-\w[\w-]*|--yolo\b|--no-sandbox\b"
+    r"|\bbypassPermissions\b|\bnetwork_access[ \t]*=[ \t]*true\b", re.I)
 IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico")
 ICONS = ("logo", "logoDark", "composerIcon", "composerIconDark")
 SEMVER = re.compile(r"(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?")
@@ -169,8 +179,9 @@ def collect(root: Path) -> Package:
 
 
 def text_errors(files: dict[str, bytes]) -> list[str]:
-    """What in a published copy's `files` (path -> bytes) fails the build: a text file that is not UTF-8, or one that
-    names our install script. Images pass as they are."""
+    """What in a published copy's `files` (path -> bytes) fails the build: a text file that is not UTF-8, one that
+    names our install script, or one that tells someone to switch a sandbox off or widen it (`SANDBOX_OFF`). Images
+    pass as they are."""
     errors = []
     for path, data in files.items():
         if path.lower().endswith(IMAGE_SUFFIXES):
@@ -182,6 +193,8 @@ def text_errors(files: dict[str, bytes]) -> list[str]:
             continue
         if INSTALL_SCRIPT in text:
             errors.append(f"{path}: names our install script ({INSTALL_SCRIPT}); a skill installs cad by uv's line")
+        errors += [f"{path}: {' '.join(match[0].split())!r} switches a sandbox off or widens it; name the folder, host "
+                   "or socket the step needs" for match in SANDBOX_OFF.finditer(text)]
     return errors
 
 
@@ -201,6 +214,11 @@ def check_manifest(package: Package) -> None:
     if not (isinstance(manifest.get("version"), str) and SEMVER.fullmatch(manifest["version"])):
         errors.append("plugin_version_not_semver: `version` must use semantic versioning, such as 1.0.0")
     text("description", manifest.get("description"), 1024, "plugin_description")
+    keywords = manifest.get("keywords", [])
+    if not (isinstance(keywords, list) and all(isinstance(item, str) and item.strip() for item in keywords)):
+        errors.append("plugin_keywords_wrong_type: `keywords` must be a list of terms")
+    elif len(keywords) > 25:
+        errors.append(f"plugin_keywords_too_many: `keywords` has {len(keywords)}; public submission allows 25")
     author = manifest.get("author") if isinstance(manifest.get("author"), dict) else {}
     text("author.name", author.get("name"), 120, "plugin_author_name")
 

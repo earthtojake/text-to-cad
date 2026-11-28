@@ -9,6 +9,7 @@ command meets the next release's server as one of another release (``_cut_short`
 
 from __future__ import annotations
 
+import errno
 import json
 import os
 import socket
@@ -210,14 +211,22 @@ def _denied(cause: str) -> ConnectionError:
                            "it does: run this command outside it, or with the sandbox's permission")
 
 
+def _refused(error: OSError) -> bool:
+    """Whether ``error`` is the system refusing a write in the engine's folder (``_denied``): permission denied, or
+    the folder on a file system mounted read-only (EROFS), as a sandbox that binds it so says it."""
+    return isinstance(error, PermissionError) or error.errno == errno.EROFS
+
+
 def _lock(path: Path | None = None) -> Any:
     """``places.lock`` taken by a client (to see a daemon gone, or its files dead): a folder refused
     (``places.folder_refusal``) or denied by the system said in one line, as ``connect`` says it."""
     try:
         return places.lock(path)
-    except PermissionError as error:
-        if error.errno is None:  # ``folder_refusal``'s words
+    except OSError as error:
+        if isinstance(error, PermissionError) and error.errno is None:  # ``folder_refusal``'s words
             raise ConnectionError(str(error)) from None
+        if not _refused(error):
+            raise
         raise _denied(f"taking the lock in the engine's folder {places.engine_dir()}: "
                       f"{error.strerror or error}") from None
 
@@ -346,14 +355,18 @@ def start(port: int | None = None) -> str:
         return running
     try:
         places.make_engine_dir()
-    except PermissionError as error:
+    except OSError as error:
+        if not _refused(error):
+            raise
         raise _denied(f"making the engine's folder: {error.strerror or error}") from None
     refusal = places.folder_refusal(places.engine_dir())
     if refusal is not None:  # said now, not after waiting out a daemon that cannot start there
         raise ConnectionError(refusal)
     try:  # the note is the one this start leaves
         places.failure_path().unlink(missing_ok=True)
-    except PermissionError as error:
+    except OSError as error:
+        if not _refused(error):
+            raise
         raise _denied(f"writing in the engine's folder: {error.strerror or error}") from None
     process = _spawn(port)
     began = time.monotonic()

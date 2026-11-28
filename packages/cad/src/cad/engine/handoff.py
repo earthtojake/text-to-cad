@@ -30,7 +30,7 @@ CREATE_BREAKAWAY_FROM_JOB = getattr(subprocess, "CREATE_BREAKAWAY_FROM_JOB", 0x0
 # The only variables a request carries (``carried``), by name, any case: never the whole environment, since an
 # agent app's can hold API keys and the request is a file; the rest is the person's own, as Windows gives the task.
 CARRIED_PREFIXES = ("CAD_", "UV_", "PYTHON", "XDG_")
-CARRIED_NAMES = frozenset({"PATH", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "SSL_CERT_FILE",
+CARRIED_NAMES = frozenset({"PATH", "UV", "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "NO_PROXY", "SSL_CERT_FILE",
                            "SSL_CERT_DIR", "REQUESTS_CA_BUNDLE"})
 
 

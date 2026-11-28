@@ -333,6 +333,30 @@ class LauncherTest(unittest.TestCase):
         finally:
             conn.close()
 
+    @unittest.skipIf(os.name == 'nt', 'Windows never deletes the folder a process runs in')
+    def test_a_launch_from_a_folder_deleted_under_it_opens_home_and_reads_no_relative_file(self):
+        # A shell left in a folder removed under it: the page's explorer starts at home, and a relative FILE is
+        # one that is not there, said in the contract's one document -- never a traceback.
+        gone = self.root / 'gone'
+        gone.mkdir()
+        launcher = [sys.executable, '-m', 'cad_server.viewer', '--json', '--dist', str(self.dist)]
+
+        def launch(*args):
+            return subprocess.run(['sh', '-c', 'cd "$0" && rmdir "$0" && exec "$@"', str(gone), *launcher, *args],
+                                  env=self.env, capture_output=True, text=True, timeout=60)
+
+        done = launch()
+        self.assertEqual(done.returncode, 0, done.stderr)
+        launched = json.loads(done.stdout)
+        status, _, data = self.get(launched, '/api/v1/server')
+        self.assertEqual((status, os.path.realpath(json.loads(data)['start'])),
+                         (200, os.path.realpath(os.path.expanduser('~'))))
+        gone.mkdir()
+        done = launch('part.step')
+        self.assertEqual((done.returncode, json.loads(done.stdout)), (2, {
+            'ok': False, 'error': 'no such file: part.step (the current folder no longer exists)',
+            'reason': 'not_found'}), done.stderr)
+
     def test_api_only_needs_no_built_client(self):
         done = subprocess.run([sys.executable, '-m', 'cad_server.viewer', '--api-only', '--json'],
                               env=self.env, cwd=self.root, capture_output=True, text=True, timeout=60)

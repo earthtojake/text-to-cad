@@ -266,6 +266,45 @@ class EngineFolderTest(unittest.TestCase):
                                  r"\(taking the lock in the engine's folder .+: Permission denied\); .+ "
                                  r"run this command outside it, or with the sandbox's permission\n$")
 
+    @unittest.skipIf(os.name == "nt", "a dead daemon's door is a POSIX FIFO")
+    def test_a_folder_on_a_read_only_file_system_is_denied_in_one_line_by_start_status_and_stop(self) -> None:
+        import errno
+        import io
+        from unittest import mock
+
+        from cad.engine import client, places
+        from cad_server.engine import cli
+
+        # A sandbox that binds the engine's folder read-only (Codex's on Linux) says EROFS, not EACCES: the system's
+        # refusal all the same, whether the folder is still to be made or there, its note or its lock to write.
+        inside = str(self.engine)
+
+        def read_only(call):
+            def refused(path, *args, **kwargs):
+                if os.fspath(path).startswith(inside):
+                    raise OSError(errno.EROFS, "Read-only file system", os.fspath(path))
+                return call(path, *args, **kwargs)
+            return refused
+
+        denied = r"the system denies the cad server's engine \({}: Read-only file system\); .+ sandbox's permission$"
+        with mock.patch.object(client, "_spawn", side_effect=AssertionError("a daemon was started")):
+            with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": str(self.engine / "engine")}), \
+                    mock.patch.object(os, "mkdir", side_effect=read_only(os.mkdir)):
+                with self.assertRaisesRegex(ConnectionError, "^" + denied.format("making the engine's folder")):
+                    client.start()
+            with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": inside}), \
+                    mock.patch.object(os, "unlink", side_effect=read_only(os.unlink)):
+                with self.assertRaisesRegex(ConnectionError, "^" + denied.format("writing in the engine's folder")):
+                    client.start()
+        with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": inside}):
+            os.mkfifo(places.door_path(), 0o600)  # a dead daemon's door: status sweeps it, taking the lock
+            with mock.patch.object(places, "_opened", side_effect=read_only(places._opened)):
+                for verb in ("status", "stop"):
+                    with mock.patch("sys.stderr", new_callable=io.StringIO) as said, mock.patch("sys.stdout"):
+                        self.assertEqual(cli.run(verb, []), 1)
+                    self.assertRegex(said.getvalue(), rf"^cad {verb}: " + denied.format(
+                        "taking the lock in the engine's folder .+").removesuffix("$") + "\n$")
+
 
 @unittest.skipIf(os.name == "nt", "the per-user folders are POSIX's")
 class DefaultEngineFolderTest(unittest.TestCase):

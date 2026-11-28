@@ -28,7 +28,7 @@ and edits through its IPC API. There is no board model or build step; the files 
 
 ## Setup
 
-Written for `cad==0.11.19`. Before first use in a chat, run `cad --version`. If it fails, or `cad` is missing or older
+Written for `cad==0.11.20`. Before first use in a chat, run `cad --version`. If it fails, or `cad` is missing or older
 than 0.11.12, run `uv tool install --force cad`. If it is older than the release this skill was written for, run
 `cad update`.
 
@@ -51,9 +51,11 @@ board (its copper pours are refilled on a copy first) run KiCad's own `kicad-cli
   tables do (`${KICAD10_SYMBOL_DIR}/Device.kicad_sym`) is read from the KiCad the person installed;
   with none installed, ERC warns `lib_symbol_issues` and DRC `lib_footprint_issues`. A project that
   carries its libraries (`${KIPRJMOD}`) needs no KiCad installed.
-- **An edit needs a local socket.** A shell sandbox that refuses sockets (an agent app's default) stops
-  an edit at once, saying so: run the script outside the sandbox. Inspecting, DRC, exports and
-  snapshots run inside it.
+- **An edit needs a local socket.** It runs KiCad's edit server on a Unix socket in a private folder
+  in the temporary folder (`TMPDIR`; a named pipe on Windows), and reaches no network host. A shell
+  sandbox that refuses local sockets (an agent app's default) stops an edit at once, saying so: ask
+  the person to approve that one `cad run`, through the app's own approval prompt, for that socket
+  alone. Inspecting, DRC, exports and snapshots run inside the sandbox.
 - **A KiCad the person installed is never run.** Where the fetched one does not run on a computer,
   `CAD_KICAD_CLI` names another `kicad-cli` (KiCad 9 or newer; a nightly's for an edit).
 - **`CAD_KICAD_REFILL=0` in the server's environment turns the refill off**: showing a board then
@@ -120,8 +122,9 @@ cad run kicad-cli project downgrade --dry-run --target 10.0 board.kicad_pro   # 
 ```
 
 Most of its commands write only their `-o` (it may leave a `.kicad_prl` beside a board it reads).
-These rewrite the source: `pcb upgrade`, `sch upgrade`, `fp upgrade` and `sym upgrade` without `-o`,
-and `pcb drc --refill-zones --save-board`.
+These write over the person's source file, so run them only when the person asked for that change:
+`pcb upgrade`, `sch upgrade`, `fp upgrade` and `sym upgrade` without `-o`, and
+`pcb drc --refill-zones --save-board`.
 
 ## Check each change
 
