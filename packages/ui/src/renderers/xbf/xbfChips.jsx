@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useState } from "react";
-import { fetchXbfElementFacts } from "@cad/core/lib/xbf/xbfDocument.js";
 import { parseXbfElementId } from "@cad/core/lib/xbf/xbfScene.js";
 import { formatPromptReference } from "@cad/core/prompt";
 import { subjectReference } from "../kit/shell/promptContext.js";
@@ -11,8 +10,8 @@ import { useI18n } from "@cad/ui/i18n";
 // a part or subassembly a chip of its own, its card its part count (a
 // subassembly's), size, volume and mass; faces and edges a chip for each kind on each part -- "base ·
 // face 3" alone, "base · 6 faces" for several -- its card its part and its key measure (a face's area,
-// an edge's length), which the engine measures on the exact shape when the element is picked
-// (`fetchXbfElementFacts`).
+// an edge's length), which the kernel measures on the exact shape when the element is picked (the drawn
+// document's `facts`, the view core's in the page).
 //
 // Each selected thing is also a reference into the document: the engine's canonical refs
 // (`xbfTree.js`: `refOf`, `elementRefOf`), the ones `cad inspect` and `select` read, for an .xbf,
@@ -164,11 +163,11 @@ export function xbfDescriber({ scene, tree, facts = new Map(), t = english }) {
  * What the engine measures of each picked face and edge, asked for as it is picked and again for
  * a new version of the document: by element id, `null` while it is asked.
  */
-export function useXbfElementFacts({ source, fetch, version, scene, elementIds }) {
+export function useXbfElementFacts({ document, version, scene, elementIds }) {
   const [held, setHeld] = useState(() => ({ version: "", facts: new Map() }));
   const key = elementIds.join("\n");
   useEffect(() => {
-    if (!source || !scene || !elementIds.length) return undefined;
+    if (!document || !scene || !elementIds.length) return undefined;
     const controller = new AbortController();
     const known = held.version === version ? held.facts : new Map();
     const wanted = elementIds.filter(id => !known.has(id));
@@ -176,15 +175,15 @@ export function useXbfElementFacts({ source, fetch, version, scene, elementIds }
     for (const id of wanted) {
       const element = scene.describeElement(id);
       if (!element) continue;
-      fetchXbfElementFacts(source, element.key, element.kind, element.ordinal, { fetch, signal: controller.signal })
-        .then(facts => setHeld(current => ({ version, facts: new Map(current.version === version ? current.facts : []).set(id, facts) })),
+      document.facts(element.key, element.kind, element.ordinal)
+        .then(facts => !controller.signal.aborted && setHeld(current => ({ version, facts: new Map(current.version === version ? current.facts : []).set(id, facts) })),
           () => {});
     }
     if (held.version !== version) setHeld({ version, facts: new Map() });
     return () => controller.abort();
     // The elements by their ids, again for a new version of the document.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [source, fetch, version, scene, key]);
+  }, [document, version, scene, key]);
   return held.version === version ? held.facts : new Map();
 }
 

@@ -409,17 +409,25 @@ test('an engine document is read through this server, with the client\'s fetch, 
     { id: 'abc123', kind: 'step', api, state: 'reading', retryMs: 0, building: importing }, { id: 'abc123', kind: 'step', api }];
   const asked = [];
   const fetch = async (url, options = {}) => {
-    asked.push([new URL(url).pathname, options.method || 'GET', options.body ? JSON.parse(options.body) : null]);
-    const path = new URL(url).searchParams.get('path');
+    const address = new URL(url);
+    if (address.pathname === '/viewcore/manifest.json') return Response.json({ wasm: 'viewcore.wasm', sha256: 'ab'.repeat(32) });
+    asked.push([address.pathname, options.method || 'GET', options.body ? JSON.parse(options.body) : null]);
+    const path = address.searchParams.get('path');
     return path ? Response.json({ documents: [{ id: 'x', held: path === '/m/a.step' }] })
       : Response.json(replies.shift(), { status: replies.length ? 202 : 201 });
   };
   const client = createCadClient({ origin: 'http://cad.invalid', pollIntervalMs: 0, fetch });
   const heard = [];
   const served = await client.engineDocument('/m/a.step', { onProgress: frame => heard.push(frame) });
-  // Read under the client's origin and with its fetch: the CAD app's travels over its tunnel.
-  assert.deepEqual(served, { doc: 'abc123', kind: 'step', url: 'http://cad.invalid/api/v1/documents/step/abc123', fetch });
+  // Read under the client's origin and with its fetch: the CAD app's travels over its tunnel. Its `.xbf` is read
+  // by the client's view core, whose module is beside the page under the same origin.
+  const { core, ...where } = served;
+  assert.deepEqual(where, { doc: 'abc123', kind: 'step', name: '', url: 'http://cad.invalid/api/v1/documents/step/abc123', fetch });
+  assert.equal(await core.id(), 'ab'.repeat(32), "the module's manifest, read with the client's fetch under its origin");
   assert.deepEqual(asked, Array(3).fill(['/api/v1/documents', 'POST', { path: '/m/a.step' }]), 'asked again while the engine reads it');
+  replies.push({ id: 'abc123', kind: 'step', api });
+  assert.equal((await client.engineDocument('/m/a.step')).core, core, 'one core for every document of a client');
+  asked.length = 0;
   // Each 202 that carries the import's frame hands it on; one with none says nothing.
   assert.deepEqual(heard, [importing]);
   assert.equal(await client.engineHolds('/m/a.step'), true);

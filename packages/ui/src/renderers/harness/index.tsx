@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { FileViewer } from '@cad/ui/file-viewer';
 import type { FileSource } from '@cad/ui/file-viewer';
 import { createCadClient, createHttpPromptFiles } from '@cad/core/client';
+import { fakeCore } from '@cad/core/lib/xbf/__fixtures__/served.js';
 import { createTabStore, memoryTabRecord, useTabViewerState } from '@cad/ui/tab-store';
 import type { TabRecordStorage, TabStore } from '@cad/ui/tab-store';
 import { createBoardRenderer } from '@cad/ui/renderers/board';
@@ -91,7 +92,10 @@ function workspace(id: string, store: TabStore) {
   const request = (next: CadCommands) => { snapshot = next; for (const listener of listeners) listener(); };
   const capture = () => request({ captureRequest: { key: Date.now() } });
   const selectReference = (selector: string) => request({ selectReference: { selector, key: Date.now() } });
-  const client = createCadClient({ origin: `${location.origin}/${id}`, pollIntervalMs: 0 });
+  // A kernel document's .xbf is read by a stand-in for the view core (`@cad/core`'s fixture): its structure is in the
+  // bytes the harness serves, its parts the harness's fixture files. The browser suite runs the real module.
+  const viewCore = fakeCore({ partOf: key => fetch(`${location.origin}/fixtures/${key}.xbm`).then(answer => answer.arrayBuffer()) });
+  const client = createCadClient({ origin: `${location.origin}/${id}`, pollIntervalMs: 0, viewCore });
   // The pane's files: the one it shows.
   const source: FileSource = {
     id,

@@ -2,10 +2,10 @@
  * A board in 3D, its parts: each footprint's 3D models where they stand (`partPlacement.js`), in the
  * models' authored colours, and a see-through block where a model is named and missing.
  *
- * A model is a STEP the engine served (`xbf/xbfDocument.js`'s `loadXbfDocument`: its structure and one
- * mesh per prototype), BAKED here into ONE geometry (every instance of the document placed, its faces
- * grouped by colour, a material each) shared by every placement of it: a board of 175 parts of 27
- * distinct models holds 27 geometries. The document's own buffers are let go once baked. A model is
+ * A model is a STEP the engine served as an `.xbf` and the page's view core read (`xbf/xbfDocument.js`'s
+ * `loadXbfDocument`: its structure and one mesh per prototype, kept in the browser's cache by geometry),
+ * BAKED here into ONE geometry (every instance of the document placed, its faces grouped by colour, a material
+ * each) shared by every placement of it: a board of 175 parts of 27 distinct models holds 27 geometries. The document's own buffers are let go once baked. A model is
  * known by its key (`document@stamp`, the board's models table's: a model file edited is a new key),
  * and released when no placement uses it any more.
  *
@@ -30,7 +30,7 @@
 import { boardOverlayColors } from "../board2d/boardOverlay.js";
 import { BOARD_THICKNESS_MM } from "./boardFrame.js";
 import { modelMatrix } from "./partPlacement.js";
-import { loadXbfDocument, xbfDocumentSource } from "../xbf/xbfDocument.js";
+import { loadXbfDocument, readXbfSource } from "../xbf/xbfDocument.js";
 import { scheduleRuntimeRaycastBvh } from "../viewer/raycastBvh.js";
 
 // What stands for the engine's look (`xbfLook.js`) when a document is read for its triangles alone.
@@ -398,7 +398,7 @@ export function createBoardParts(THREE, { thickness = BOARD_THICKNESS_MM, theme 
  * A failure is `onFailed(key, message)`. No version is waited on: the engine may let the model go; the page has its triangles.
  *
  * @param {typeof import("three")} THREE
- * @param {{ open(document: string, options: { signal: AbortSignal }): Promise<{ url: string, fetch?: typeof fetch }>,
+ * @param {{ open(document: string, options: { signal: AbortSignal }): Promise<{ url: string, fetch?: typeof fetch, core: object }>,
  *   onModel(key: string, baked: ReturnType<typeof bakeModel>): void, onFailed(key: string, message: string): void,
  *   concurrency?: number }} options
  */
@@ -415,9 +415,10 @@ export function createModelLoader(THREE, { open, onModel, onFailed, concurrency 
       const started = performance.now();
       (async () => {
         const served = await open(item.document, { signal: controller.signal });
-        // The board's bodies wear their own materials: the engine's look of its display modes is not read.
-        const previous = { look: NO_LOOK, source: { base: xbfDocumentSource(served.url).base } };
-        const document = await loadXbfDocument(served.url, { fetch: served.fetch, signal: controller.signal, previous });
+        // The board's bodies wear their own materials: the engine's look of its display modes is not read; and a
+        // model is its triangles, so nothing of what the engine knows live of it either (its version's answer).
+        const document = await loadXbfDocument({ ...served, look: async () => NO_LOOK,
+          read: ({ signal }) => readXbfSource(served.url, { fetch: served.fetch, signal }) }, { signal: controller.signal });
         try {
           if (controller.signal.aborted) return;
           const baked = bakeModel(THREE, document);

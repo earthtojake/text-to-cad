@@ -50,7 +50,7 @@ export function xbfGeometryPicks(filter, { assembly }) {
 /**
  * A face's or an edge's tangent chain, what the view's menu's Select tangent faces and Select tangent
  * edges take: the faces joined across tangent edges, the edges that continue one another at a shared
- * vertex, as its part's groups say (`@cad/core`'s `fetchXbfPartGroups`: each face's and each edge's
+ * vertex, as its part's groups say (a document's `groups`, the view core's: each face's and each edge's
  * group by ordinal); itself alone where they say nothing of it.
  *
  * @param {{ id: string, kind: "face" | "edge", instance: number, ordinal: number }} element

@@ -32,6 +32,11 @@ again, which re-read the file and the store and hashed the whole body for every
 ``KEPT_BODY_SECONDS``, or to make room under ``KEPT_BODIES_MAX_BYTES``; a part
 asked for after that runs the route, as every part once did.
 
+The view core's files (``/viewcore/``: its manifest and its WebAssembly module, which reads every model, ``.xbf``
+and STEP in the page) are served here too, from the viewer's build (``cad_server.assets.viewer_dist_dir``), where
+the web viewer serves them beside its page: the CAD app's page reads them through the call as it reads the
+API, the module a range at a time as any long body.
+
 A drawing whose bytes the viewer holds no answer for renders off the request
 (``cad_server.viewer.drawings``): here a request waits on it only briefly
 (``DRAWING_HOLD_SECONDS``), since calls share a host's few slots, and the 202
@@ -59,6 +64,9 @@ _ALLOWED_METHODS = frozenset({"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"})
 _API_PREFIXES = ("/api/v1/",)
 # Beside the API, the CAD app's module (``GET /app``), which a card's shell loads through its host.
 _APP_ROUTE = "/app"
+# And the view core's files, beside the viewer's page (the module docstring): a file of that folder, by its name.
+_VIEW_CORE_ROUTE = "/viewcore/"
+_VIEW_CORE_FILE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
 # The routes whose effect belongs to the host: a view copies through its host's frame, never
 # through the server's clipboard. (The page's link, ``local/link``, is the card's too: its Copy link.)
 _HOST_EFFECT_ROUTES = frozenset({"/api/v1/local/clipboard"})
@@ -154,6 +162,8 @@ class ViewerTunnel:
         path = url_norm.request_pathname(url)
         if method not in _ALLOWED_METHODS:
             return _result(405, {"allow": ", ".join(sorted(_ALLOWED_METHODS)), "content-length": "0"}, b"")
+        if path.startswith(_VIEW_CORE_ROUTE):
+            return self._view_core(method, path[len(_VIEW_CORE_ROUTE):], headers)
         if not (path.startswith(_API_PREFIXES) or path == _APP_ROUTE) or path in _HOST_EFFECT_ROUTES:
             return _result(404, {"content-type": "text/plain; charset=utf-8"}, b"Not found")
         if len(body) > MAX_REQUEST_BODY_BYTES:
@@ -182,6 +192,23 @@ class ViewerTunnel:
         if handler.close_connection:
             return _result(502, {"content-type": "application/json; charset=utf-8"},
                            b'{"ok":false,"error":"the file changed or could not be read completely"}')
+        return _result(handler.status, handler.headers, handler.wfile.getvalue())
+
+    def _view_core(self, method: str, name: str, headers: dict[str, str]) -> dict[str, Any]:
+        """A file of the view core's folder in the viewer's build, the part of it a GET's range asks for."""
+        from cad_server.assets import viewer_dist_dir
+        from cad_server.viewer.content_types import content_type_for_static_asset
+
+        if method not in ("GET", "HEAD"):
+            return _result(405, {"allow": "GET, HEAD", "content-length": "0"}, b"")
+        folder = viewer_dist_dir() / "viewcore"
+        path = folder / name
+        if not _VIEW_CORE_FILE.fullmatch(name) or not path.is_file():
+            return _result(404, {"content-type": "text/plain; charset=utf-8"}, b"Not found: this build packages no such view core file")
+        byte_range = {key.lower(): value for key, value in headers.items()}.get("range") if method == "GET" else None
+        handler = Captured()
+        response = Response(handler, head_only=method == "HEAD", byte_range=byte_range)
+        response.stream_file(path, path.stat(), content_type_for_static_asset(str(path)))
         return _result(handler.status, handler.headers, handler.wfile.getvalue())
 
     # A long body's later parts, cut from the body its first part kept (the module docstring).

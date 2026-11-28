@@ -206,7 +206,7 @@ export default defineConfig(async ({ command }) => (refuseClientTokens(), {
     packageSourceMaps(["@cad/core", "@cad/ui"]),
     chunkIdsPlugin(),
     licenses.plugin(),
-    // Prototype: the view core beside the page, where one is built (`?viewcore=N`).
+    // The view core beside the page (`viewcore/`): the module every kernel document is read by.
     viewCoreAssetsPlugin(repoRoot),
   ],
   resolve: { alias: { "@": viewerClientRoot }, dedupe: ["react", "react-dom", "three", "lucide-react"] },

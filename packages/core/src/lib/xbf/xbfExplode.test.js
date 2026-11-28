@@ -20,19 +20,13 @@ import { fileURLToPath } from "node:url";
 import * as THREE from "three";
 
 import { applyExplodedViewProgress, computeExplodedViewLayout } from "../viewer/explodedView.js";
-import { ENGINE_LOOK } from "./look.generated.js";
 import { loadXbfDocument } from "./xbfDocument.js";
+import { engine } from "./__fixtures__/served.js";
 import { XBM_HEADER_BYTES, XBM_MAGIC, XBM_VERSION } from "./xbm.js";
 import { createXbfScene } from "./xbfScene.js";
 
 const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), "__fixtures__");
 const GOLDEN = JSON.parse(fs.readFileSync(path.join(FIXTURES, "explode.json"), "utf8"));
-// The engine's look, which a document is read with (`xbfLook.js`); Explode does not depend on it.
-const LOOK = JSON.stringify(ENGINE_LOOK);
-// Its environment image: 1 x 1, radiance 1 (RGBE 255, 255, 255, e 128).
-const ENVIRONMENT = new Uint8Array([...new TextEncoder().encode("#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 1 +X 1\n"),
-  255, 255, 255, 128]).buffer;
-const URL_BASE = "http://127.0.0.1:9/api/v1/documents/xbf/explode";
 const TOLERANCE = 1e-6;
 
 /** An XBM2 part buffer of two nodes, a box's corners; none for a part that draws nothing. */
@@ -53,20 +47,12 @@ function boxPart(box) {
 async function sceneOf(fixture) {
   const structure = {
     name: "explode", version: "1",
-    prototypes: fixture.boxes.map((_box, index) => ({ key: `p${index}`, name: `p${index}` })),
+    prototypes: fixture.boxes.map((_box, index) => ({ index, key: `p${index}`, name: `p${index}` })),
     instances: fixture.instances.map((instance, index) => ({ ...instance, path: `i${index}` })),
     tree: fixture.tree
   };
-  const fetch = async (url) => {
-    if (url.endsWith("/api/v1/look")) return new Response(LOOK);
-    if (url.endsWith("/api/v1/look/environment")) return new Response(ENVIRONMENT);
-    const rest = url.slice(URL_BASE.length);
-    if (rest === "/structure") return new Response(JSON.stringify(structure));
-    const part = /^\/parts\/p(\d+)$/.exec(rest);
-    if (part) return new Response(boxPart(fixture.boxes[Number(part[1])]));
-    return new Response(JSON.stringify({ error: "not found" }), { status: 404 });
-  };
-  const document = await loadXbfDocument(URL_BASE, { fetch });
+  const { served } = engine({ structure, partOf: key => boxPart(fixture.boxes[Number(key.slice(1))]) });
+  const document = await loadXbfDocument(served, { cache: null });
   const scene = createXbfScene(THREE, document);
   const carriers = new Map();
   for (const carrier of scene.object3D.children) {
