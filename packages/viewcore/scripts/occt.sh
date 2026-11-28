@@ -7,7 +7,7 @@
 # resolves them). WebAssembly exceptions, compiled in the legacy encoding: Emscripten 7.0.1's LLVM crashes
 # (WebAssemblyCFGStackify addNestedTryTable) on BRepCheck_Analyzer.cxx when asked for the standard (exnref) one,
 # so the core's link turns the module into exnref afterwards (Binaryen's wasm-opt --translate-to-exnref), which
-# wasmtime and current browsers load; no threads; no FreeType, RapidJSON, Draco, TBB, FreeImage, OpenVR, FFmpeg, VTK, Tcl/Tk or jemalloc: OCCT alone
+# Node and current browsers load; no threads; no FreeType, RapidJSON, Draco, TBB, FreeImage, OpenVR, FFmpeg, VTK, Tcl/Tk or jemalloc: OCCT alone
 # (LGPL 2.1 with the Open CASCADE exception), no other licence enters.
 set -euo pipefail
 EMSDK_DIR=$1 OCCT_SRC=$2 BUILD_DIR=$3 INSTALL_DIR=$4
