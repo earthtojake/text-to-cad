@@ -435,10 +435,11 @@ def linked(text: str | None, *, ref: bool = False) -> str | None:
 
 def _own_page(text: str) -> str:
     """``text`` as the id it names where it is a link to a page of THIS server -- ``http://127.0.0.1:<port>/<id>?token=...``,
-    the ``view:`` a run prints -- with a ``#<selector>`` kept; any other text, and any other link, as it is. The link's
-    token is never read, kept or said: the id is what is taken, and the server says whether it holds a document by it.
-    The server is asked its address only of a link of this computer's loopback with a document's id for its path, and
-    never started for one: with none running, the link is no page of it."""
+    the ``view:`` a run prints, or ``<CAD_VIEWER_URL>/<id>`` where pages are handed out at that address (``page_url``)
+    -- with a ``#<selector>`` kept; any other text, and any other link, as it is. The link's token is never read, kept or
+    said: the id is what is taken, and the server says whether it holds a document by it. The server is asked its
+    address only of a link of this computer's loopback with a document's id for its path, and never started for one:
+    with none running, the link is no page of it."""
     from urllib.parse import urlsplit
 
     from cad.engine.ids import is_id
@@ -450,17 +451,35 @@ def _own_page(text: str) -> str:
     except ValueError:
         return text
     ident = parts.path.strip("/")
-    if parts.scheme not in ("http", "https") or parts.hostname not in ("127.0.0.1", "localhost", "::1") or port is None \
-            or not is_id(ident):
+    if parts.scheme not in ("http", "https"):
         return text
+    if parts.hostname not in ("127.0.0.1", "localhost", "::1") or port is None or not is_id(ident):
+        return _public_page(head, hashed, selector, text)
     from cad.engine.client import request
 
     try:
         answer = request({"op": "http"}, start=False)
     except OSError:  # no server answering, or one of another release: no page of it, and the verb says which
-        return text
+        return _public_page(head, hashed, selector, text)
     served = urlsplit(str((answer or {}).get("url") or ""))
     if (served.scheme, served.port) != (parts.scheme, port):
+        return _public_page(head, hashed, selector, text)
+    return f"{ident}#{selector}" if hashed else ident
+
+
+def _public_page(head: str, hashed: str, selector: str, text: str) -> str:
+    """A link at the address ``CAD_VIEWER_URL`` names in this environment, ``<that address>/<id>`` with no query, as
+    its id, a ``#<selector>`` kept (``_own_page``); any other text as it is. Nothing is asked: the server says whether it
+    holds a document by that id."""
+    from cad.engine.ids import is_id
+    from cad_server.engine.pages import viewer_url
+
+    try:
+        public = viewer_url()
+    except ValueError:
+        return text
+    base, slash, ident = head.rstrip("/").rpartition("/")
+    if public is None or not slash or base != public or not is_id(ident):
         return text
     return f"{ident}#{selector}" if hashed else ident
 

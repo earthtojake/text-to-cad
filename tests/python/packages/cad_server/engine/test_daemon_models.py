@@ -154,7 +154,7 @@ class DaemonModelTest(daemon_fixtures.DaemonCase):
         view = next(line for line in done.stdout.splitlines() if line.startswith("  view: "))
         self.assertEqual(urlsplit(view.removeprefix("  view: ")).path, f"/{ident}")
 
-    def test_behind_a_viewer_url_a_run_s_view_is_at_it_with_no_link(self) -> None:
+    def test_behind_a_viewer_url_a_run_s_view_is_at_it_with_no_link_and_names_its_document_to_every_verb(self) -> None:
         from unittest import mock
         from urllib.parse import urlsplit
 
@@ -170,6 +170,10 @@ class DaemonModelTest(daemon_fixtures.DaemonCase):
         self.assertEqual(ident, model_id(self.folder / "bracket.py", "bracket"))
         # A handle's page is the same address.
         self.assertEqual(self.built("bracket")["url"], view)
+        # Given back to a verb, the page is its document.
+        measured = self.cli("inspect", f"{view}#face 1")
+        self.assertEqual(measured.returncode, 0, measured.stderr)
+        self.assertEqual(json.loads(measured.stdout)["kind"], "face")
         # The engine's own clients still read it at the engine's address (``serve``: a render's meshes).
         with mock.patch.dict("os.environ", self.env):
             served = request({"op": "serve", "path": str(self.folder / "bracket.xbf")}, start=False)

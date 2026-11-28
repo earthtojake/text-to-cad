@@ -150,5 +150,27 @@ class LaunchTest(unittest.TestCase):
         self.assertEqual((launched['apiUrl'], launched['token']), (ENGINE, app.token))
 
 
+class GivenBackTest(unittest.TestCase):
+    """A page's address given back to a verb names its document (``engine.cli._own_page``)."""
+
+    def test_a_page_at_the_address_is_its_document_and_any_other_link_is_itself(self):
+        from cad_server.engine.cli import _own_page
+
+        with at('https://example.com/cad-viewer'):
+            self.assertEqual(_own_page(f'https://example.com/cad-viewer/{IDENT}'), IDENT)
+            self.assertEqual(_own_page(f'https://example.com/cad-viewer/{IDENT}#face 1'), f'{IDENT}#face 1')
+            for other in (f'https://example.com/{IDENT}', f'https://example.com/cad-viewer/x/{IDENT}',
+                          f'https://other.example/cad-viewer/{IDENT}', f'https://example.com/cad-viewer/{IDENT}?a=1',
+                          'https://example.com/cad-viewer/part', 'part.xbf'):
+                with self.subTest(other=other):
+                    self.assertEqual(_own_page(other), other)
+        with unset():
+            self.assertEqual(_own_page(f'https://example.com/cad-viewer/{IDENT}'),
+                             f'https://example.com/cad-viewer/{IDENT}')
+        with at('nonsense'):
+            self.assertEqual(_own_page(f'https://example.com/cad-viewer/{IDENT}'),
+                             f'https://example.com/cad-viewer/{IDENT}')
+
+
 if __name__ == '__main__':
     unittest.main()

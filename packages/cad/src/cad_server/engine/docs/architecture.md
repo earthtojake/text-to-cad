@@ -220,7 +220,8 @@ calls back then shows its notice that links that page, as the page carries no li
 the engine's clients on this machine read the document there (a render's meshes); the bind, the token and what
 the engine admits do not change. A value that is no such address -- another scheme, no host, a user name, a
 query or a fragment -- is refused in one line where the engine starts to serve (`daemon.bind`), as a
-`CAD_ENGINE_PORT` that names no port is.
+`CAD_ENGINE_PORT` that names no port is. A link at that address given back to a verb is its document's id
+(`engine/cli.py`'s `_own_page`, by the command's own environment).
 
 The injected application also serves `/mcp`, the Streamable HTTP MCP transport
 (2025-11-25 and the previously supported protocol revisions). Initialization returns
