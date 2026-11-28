@@ -7,8 +7,8 @@ engine's one page and exits; a FILE that is a folder is opened as a project, on 
 document by path, `/<uuid>`: a model's id, or a file's id once a launcher (or the page itself) registers it, derived
 from the file's canonical path. `/` is the home, and each place on it has its own address: `/` Recents,
 `/?view=pinned` Starred, `/?project=<id>` a project's page. Python scripts are never documents. The same client also
-shows a shared model's view bundle with no engine behind it, from the share service that serves it ([A shared view
-bundle](#a-shared-view-bundle)).
+shows a shared document with no engine behind it, from the share service that serves it ([A shared view
+bundle](#a-shared-view-bundle)): a model's, an `.xbf`'s or a STEP's file read by the view core in the page.
 
 This app is the browser host of `@cad/ui/file-viewer`, not the owner of
 the shared CAD interface.
@@ -188,9 +188,11 @@ engine's page, as above; the engine's ids never have a share id's form.
   document's name) with only the host ports that need no engine: the clipboard, this build's links, the tab's
   appearance and the person's language, which this browser keeps (`src/host/browserLanguage.js`,
   [storage](docs/storage.md#localstorage)). It asks nothing of `/api/`: no server description, address link,
-  library, Recents, telemetry, What's new, crash report or version to wait on, and no Export, Open in, Reveal or
-  Copy path; parameters read as an `.xbf`'s do ("Edit these in the script."), and a board is drawn in 2D alone. The
-  look an engine document is drawn in is this build's own, never the share's: @cad/core's record of it, and its
+  library, Recents, telemetry, What's new, crash report or version to wait on, and no Open in, Reveal or Copy path.
+  A model, an `.xbf` or a STEP is its file, read from the packs and drawn by the view core in the page (the step
+  module for a STEP), its parameters read only ("This view can't save"), its Export made in the page (STEP, STL,
+  3MF, GLB and the file itself, saved as any download); a board is drawn in 2D alone. The
+  look a kernel document is drawn in is this build's own, never the share's: @cad/core's record of it, and its
   environment image, the engine's `studio.hdr` taken into the build as a file of its own and read from the page's
   origin (`lookEnvironment`). What a bundle-backed view leaves out, and why, is [the host contract's](../../packages/ui/docs/viewer-host.md#a-view-bundles-host). A prompt from it (Quick Edit's, a screenshot's) names the model by
   the share's link, not by the model's id on the computer it was shared from, which means nothing to an agent on
