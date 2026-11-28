@@ -48,8 +48,9 @@ def _located(matrix: np.ndarray) -> Any:
     return TopLoc_Location(trsf)
 
 
-def tree_of(view: Any) -> Any:
-    """The ``document.Tree`` of a view (see the module docstring)."""
+def tree_of(view: Any, made: Any = None) -> Any:
+    """The ``document.Tree`` of a view (see the module docstring); ``made``, where given, told how many parts are
+    made so far each time one is (a STEP's conversion says so as it goes: ``serve._read_foreign``)."""
     from cad.engine import document
 
     source = view.source
@@ -79,6 +80,8 @@ def tree_of(view: Any) -> Any:
                         for name, values in (prototype.get("frames") or {}).items()},
                 declared={key: prototype[key] for key in document.DECLARED if key in prototype})
             order.append(found)
+            if made is not None:
+                made(len(parts))
         return found
 
     def world(occurrence: tuple[int, ...]) -> np.ndarray:

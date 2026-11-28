@@ -225,7 +225,7 @@ _ENGINE_ROUTES = ("structure, parts/<key> (/faces|edges|vertices/<ordinal>, /ele
 _MODEL_ROUTES = _ENGINE_ROUTES + ", POST parameters, POST preview (built from code), source (its .xbf)"
 # What a preview (``<id>~preview-<token>``, the engine's ``parameters.Previewing``) is read at: what a page draws
 # and measures of it, nothing else.
-_PREVIEW_ROUTES = "structure, parts/<key> (/faces|edges|vertices/<ordinal>, /elements, /groups, /volume), measure"
+_PREVIEW_ROUTES = "source, structure, parts/<key> (/faces|edges|vertices/<ordinal>, /elements, /groups, /volume), measure"
 PREVIEW_MARK = "~preview-"
 # What each kind's collection answers, by how its document type is viewed (``cad.registry``).
 _VIEW_ROUTES = {"document": _ENGINE_ROUTES + ", source", "drawing": "drawing, source",
@@ -819,10 +819,10 @@ class CadApp:
             found = {"name": node_basename(row["file"]), "version": str(row.get("hash") or ""), "state": "live",
                      "source": {"type": "file", "path": row["file"], "present": _is_file(row["file"])}, "producers": []}
         if kind in ENGINE_KINDS:
-            # Held: read and served now (``serve.Server.listing``), or a live model's, registered; a
-            # file only known by its id is not.
+            # Held: read and served now (``serve.Server.listing``), a STEP's conversion held, or a live model's,
+            # registered; a file only known by its id is not (``serve.Server.holds_read``).
             server = self.engine_documents.server
-            found["held"] = server is not None and (ident in server.served or ident in server.model_loaders)
+            found["held"] = server is not None and server.holds_read(ident)
         return {"id": ident, "kind": kind, **found, "api": document_api(kind, ident),
                 "exports": exports_of(kind, model is None),
                 "schemaVersion": catalog["schemaVersion"], "entry": row, "revision": catalog["revision"]}
@@ -868,19 +868,7 @@ class CadApp:
                                body.get("hint") or "check that the file is whole, then open it again",
                                **{key: body[key] for key in ("code",) if key in body})
             ident = body["doc"]
-            if "path" in payload:
-                self._counted(ident)
         send_json(response, 201, {"id": ident, "kind": kind, "api": document_api(kind, ident)})
-
-    def _counted(self, ident) -> None:
-        """How many part occurrences the file of id ``ident`` holds, noted (``library.Notes.count``) from the
-        read the engine holds of it now (an ``.xbf``'s, a STEP's): a row lists it from then on, while the file is
-        the version that read was of. Nothing is read for it."""
-        server = self.engine_documents.server
-        served = server.served.get(ident) if server is not None else None
-        if served is not None and not isinstance(served.path, str):  # a file's read, not a model's document
-            self.notes.count(served.path, len(served.structure.get("instances") or []),
-                             str(served.structure.get("version") or "") or None)
 
     def _patch_documents(self, request, response) -> None:
         """``PATCH /api/v1/documents``: a change to Recents (``_change_recents``), answered with Recents
@@ -947,6 +935,8 @@ class CadApp:
         kind = actual  # an alias (``model``) answers as the kind it names: the same bodies
         # A pose's id (``<id>~<digest>``) reads its document's file: a model's its .xbf.
         path = self._file_of(ident.split("~", 1)[0])
+        if rest == ["source"] and kind in ENGINE_KINDS:
+            return self._methods(request, {"GET": lambda: self._engine_source(request, response, kind, ident, path)})
         if rest == ["source"] and path is not None:
             return self._methods(request, {"GET": lambda: self._stream(response, path)})
         if kind in ENGINE_KINDS:
@@ -964,6 +954,57 @@ class CadApp:
             return self._methods(request, {"GET": lambda: self._handle_robot(request, response, path, mesh,
                                                                              document_api(kind, ident))})
         raise ApiError(404, f"no route {request.path}", f"a {kind}'s routes are {_KIND_ROUTES[kind]}")
+
+    def _engine_source(self, request, response, kind, ident, path) -> None:
+        """``GET .../source`` of a kernel document: its ``.xbf``'s bytes, which its page reads itself -- a model's or
+        an ``.xbf``'s file, a STEP's conversion (the engine converts it once, off the request: while it does, ``202``
+        as ``POST /api/v1/documents`` answers, with the import's last frame), a preview's document as the worker
+        that built it serialised it. Every answer names the version its bytes are, as the version route spells
+        it, in its ``etag`` (quoted), on a 200 and on each part of a ranged read (``Range``): a page that waited
+        for a version and reads other bytes reads again once the version moves."""
+        headers = RAW_FILE_HEADERS
+        if PREVIEW_MARK in ident:
+            data, version = self._preview_source(ident)
+            return response.send_bytes(200, data, "application/octet-stream", headers, etag=f'"{version}"')
+        if path is None:
+            self.envelope(ident.split("~", 1)[0])  # its 404, the engine's reason
+            raise ApiError(404, f"no document {ident}", _ROUTES_HINT)
+        if kind == XBF:
+            try:
+                stat_result = os.stat(path)
+            except (OSError, ValueError):
+                stat_result = None
+            if stat_result is None or not stat.S_ISREG(stat_result.st_mode):
+                raise ApiError(404, f"No file at {path}", "the file was moved or deleted: open it from where it is now")
+            base = ident.split("~", 1)[0]
+            return response.stream_file(path, stat_result, "application/octet-stream", headers,
+                                        etag_of=lambda found: f'"{self._source_version(base, found)}"')
+        status, body = self.engine_documents.response(path)
+        if status == 202:
+            retry = max(1, -(-int(body.get("retryMs") or 0) // 1000))
+            return send_json(response, 202, {"id": ident, "kind": kind, "api": document_api(kind, ident), **body},
+                             [("retry-after", retry)])
+        if status != 200:
+            raise ApiError(status, str(body.get("error") or "the engine would not convert it"),
+                           body.get("hint") or "check that the file is whole, then open it again",
+                           **{key: body[key] for key in ("code",) if key in body})
+        data, version = self._step_source(body["doc"])
+        response.send_bytes(200, data, "application/octet-stream", headers, etag=f'"{version}"')
+
+    def _source_version(self, ident, found) -> str:
+        """The version of the bytes of document ``ident``'s file in the state ``found`` (its ``stat``): the file's
+        (``mtime_ns-size``); the engine's application says a live model's generation."""
+        return f"{found.st_mtime_ns}-{found.st_size}"
+
+    def _preview_source(self, ident) -> tuple[bytes, str]:
+        """A preview's bytes and version: the engine's (``serve.Server.preview_source``)."""
+        raise ApiError(404, "documents are served by the installation's engine",
+                       "open the document in the CAD Viewer: `cad viewer <file>`")
+
+    def _step_source(self, ident) -> tuple[bytes, str]:
+        """A STEP's conversion and its version: the engine's (``serve.Server.convert``)."""
+        raise ApiError(404, "documents are served by the installation's engine",
+                       "open the document in the CAD Viewer: `cad viewer <file>`")
 
     def _engine_route(self, request, response, kind, ident, rest) -> None:
         """A model's (live, or its ``.xbf``) or a STEP's read, answered by the engine that serves it
@@ -1400,7 +1441,10 @@ class CadApp:
         """A change to the library -- ``{action, path, png?}``, a file by its absolute path or its document's id:
         opened on a page (``open``: its entry, made where it had none; counted for analytics, a document a live
         worker holds under its own ``model`` kind), pinned or not (``pin``, ``unpin``), forgotten (``remove``:
-        ``forget``; no file changes), or pictured (``thumbnail``: the cache's note of it, no entry)."""
+        ``forget``; no file changes), pictured (``thumbnail``: the cache's note of it, no entry), or counted
+        (``count`` with ``parts`` and ``version``: how many part occurrences the page read in the file at that
+        version, its bytes' ``etag``, which the cache's note keeps while the file is that version; the engine reads
+        no document to count it)."""
         from .recents import present, thumbnail_png
 
         if type(payload) is not dict:
@@ -1410,7 +1454,7 @@ class CadApp:
         path = self._file_of(ident) if ident is not None else absolute_path(named)
         if action == "remove":
             self.forget(ident or file_id(path))
-        elif action not in ("open", "pin", "unpin", "thumbnail"):
+        elif action not in ("open", "pin", "unpin", "thumbnail", "count"):
             raise ValueError(f"unknown recents action {action!r}")
         elif path is None:
             raise ValueError(f"no document {ident} is held")  # an id whose file is gone names nothing
@@ -1422,11 +1466,18 @@ class CadApp:
             self.library.pin(path, True)
         elif action == "thumbnail":
             self.notes.picture(path, thumbnail_png(payload.get("png")))
+        elif action == "count":
+            parts, version = payload.get("parts"), payload.get("version")
+            if type(parts) is not int or parts < 0 or not isinstance(version, str) or not version:
+                raise ValueError("a count is {action: \"count\", path, parts: a whole number, version: its bytes' etag}")
+            from cad_server.engine.state import file_version
+
+            if version.strip('"') == file_version(path):  # a count of other bytes than the file's now is no note of it
+                self.notes.count(path, parts, version.strip('"'))
         else:
             # Its entry is its canonical path's, and says the path it was reached by: the page's, or a project's listing's.
             key = ident or file_id(path)
             self.library.opened(path, reached=self._reached_by.get(key))
-            self._counted(key)  # the read the engine holds of it
             if self.analytics is not None:
                 if ident is not None and self._holds_model(ident):
                     self.analytics.opened_document(ident)

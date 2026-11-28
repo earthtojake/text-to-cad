@@ -17,6 +17,8 @@ from .scanner import node_basename
 # The files the engine reads into its own documents: every type viewed as one (``cad.registry``).
 ENGINE_DOCUMENTS = tuple(extension for entry in DOCUMENT_TYPES.values() if entry.view == "document"
                          for extension in entry.extensions)
+# A STEP's: the engine converts it into an .xbf's bytes, which its page reads (``serve.Server.convert``).
+STEP = DOCUMENT_TYPES["step"].extensions
 SERVE_HOLD_SECONDS = 2.0
 FINISHED_SECONDS = 30.0
 # How often a held request looks for the import's frame to have moved.
@@ -150,12 +152,16 @@ class EngineDocuments:
             # Served as the engine holds it, by its daemon: never built (``Daemon`` ``serve``).
             from cad.engine.client import request
 
-            answer = request({"op": "serve", "path": path})
+            answer = request({"op": "serve", "path": path, "read": False})
             if not answer or "failed" in answer:
                 raise ValueError((answer or {}).get("failed", "engine did not answer"))
             ident = answer["doc"]
         else:
             ident = self.server.add(Path(path))
+            if os.path.splitext(path)[1].lower() in STEP:
+                # A STEP's bytes are its conversion, which its page reads (``serve.Server.convert``): made now,
+                # its import heard as it goes. Any other document is read by its page itself.
+                self.server.convert(ident)
         return {"doc": ident}
 
 

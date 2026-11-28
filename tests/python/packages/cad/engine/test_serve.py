@@ -234,9 +234,11 @@ class DeclaredFileTest(unittest.TestCase):
             self.build(6)
             waiting.join(60)
             self.assertFalse(waiting.is_alive(), "the page's wait was answered")
-            after = answers[0]
             stat = self.path.stat()
-            self.assertEqual(after.version, f"{stat.st_mtime_ns}-{stat.st_size}", "the file's own version")
+            self.assertEqual(answers[0], f"{stat.st_mtime_ns}-{stat.st_size}", "the file's own version")
+            self.assertIs(server.served[ident], before, "a page's wait reads nothing of the file")
+            after = server.document(ident)
+            self.assertEqual(after.version, answers[0], "what the engine reads of it is that version")
             read = document.Loaded(self.path)
             self.assertEqual(json.loads(json.dumps(after.structure)),
                              json.loads(json.dumps({**read.structure(), "closure": read.closure})),
@@ -284,17 +286,18 @@ class ServedStepTest(unittest.TestCase):
         self.assertEqual(self.server.document(self.server.add(copy)).structure["read"], served.structure["read"])
         later = time.time_ns() + 5_000_000_000
         os.utime(self.step, ns=(later, later))
-        touched = self.server.wait(ident, served.version, 60)
+        touched = self.server.document(ident, fresh=True)
         self.assertNotEqual(touched.version, served.version)
-        self.assertEqual(touched.structure["read"], served.structure["read"])
+        self.assertEqual(self.server.wait(ident, served.version, 60), touched.version)
+        self.assertEqual(touched.structure["read"], served.structure["read"], "the same bytes: not converted again")
         self.assertEqual(sorted(touched.shapes), sorted(served.shapes), "its parts' keys are the bytes'")
         # Other bytes are read again, in a reader of their own.
         self.step.write_bytes(self.step.read_bytes() + b"\n")
-        rewritten = self.server.wait(ident, touched.version, 60)
+        rewritten = self.server.document(ident, fresh=True)
         self.assertNotEqual(rewritten.structure["read"]["process"], served.structure["read"]["process"])
 
     def test_a_steps_import_says_its_stages_while_it_runs_and_nothing_once_it_is_in(self) -> None:
-        from cad.engine import serve
+        from cad.engine import document, serve
         from cad.engine.addresses import document_id
 
         ident = document_id(self.step)
@@ -312,6 +315,7 @@ class ServedStepTest(unittest.TestCase):
         listener.start()
         try:
             self.assertEqual(self.server.add(self.step), ident)
+            self.server.convert(ident)  # what a page's open of it asks (``viewer.documents``)
         finally:
             done.set()
             listener.join()
@@ -327,8 +331,9 @@ class ServedStepTest(unittest.TestCase):
         self.assertGreaterEqual(after["progress"], 2, "each stage, and the end, moved the count")
         # The reader counts the parts it collects (the counts the server turns into frames).
         counts = self.folder / "counts.json"
-        read = serve._read_foreign(str(self.step), "0" * 40, str(counts))
-        self.assertEqual(json.loads(counts.read_text(encoding="utf-8")), {"done": len(read["shapes"]), "total": len(read["shapes"])})
+        serve._read_foreign(str(self.step), "0" * 40, str(counts))
+        parts = len(document.Loaded(self.step).prototypes)
+        self.assertEqual(json.loads(counts.read_text(encoding="utf-8")), {"done": parts, "total": parts})
         self.assertEqual(serve._import_counts(str(self.folder / "none.json")), None)
 
     def test_a_step_that_will_not_read_keeps_the_version_served_until_it_changes(self) -> None:
