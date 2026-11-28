@@ -170,7 +170,7 @@ class PreviewTest(PreviewCase):
         # A preview: the model at those values, as the worker that built it serialised it, named by its version.
         shown = self.shown({"wall": 3.25})
         status, headers, data = self.bytes(f"model/{shown['id']}/source")
-        self.assertEqual((status, headers["etag"]), (200, f'"{shown["version"]}"'))
+        self.assertEqual((status, headers["etag"], headers["x-cad-version"]), (200, f'"{shown["version"]}"', shown["version"]))
         read = document.Loaded(Path("preview.xbf"), document.read_bytes(data))
         self.assertEqual({row["name"]: row["value"] for row in read.parameters}["wall"], 3.25)
         from cad.engine.mesh import measured, shape_bytes

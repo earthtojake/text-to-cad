@@ -105,7 +105,7 @@ TOKEN_NEEDED_PAGE = (_PAGE_HEAD + "<h1>This browser can't open CAD yet.</h1>" + 
 # The bind stays loopback, and the Host and token gates run first.
 CARD_METHODS = ('GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE')
 CARD_HEADERS = ('authorization', 'content-type', 'range', 'if-range', 'x-cad-viewer')
-_CARD_EXPOSED = 'content-length, content-range, etag'
+_CARD_EXPOSED = 'content-length, content-range, etag, x-cad-version'
 _PREFLIGHT_SECONDS = 600
 
 
