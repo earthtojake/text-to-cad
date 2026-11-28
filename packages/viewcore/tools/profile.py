@@ -1,6 +1,6 @@
 """Where the core's time goes, and what a cheaper variant changes. Builds with -DVC_PROFILE export vc_profile.
 
-    python tools/profile.py run [--native LIB.so | --wasm MODULE.wasm] [--runs 2] OUT.json FILE.xbf [...]
+    python tools/profile.py run --native LIB.so [--runs 2] OUT.json FILE.xbf [...]   (tools/variants.sh native builds LIB)
     python tools/profile.py diff BASE_DIR VARIANT_DIR [MODEL ...]
     python tools/profile.py table OUT.json [...]
 
@@ -22,7 +22,7 @@ from collections import defaultdict
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from smoke import HERE, Core, NativeCore  # noqa: E402
+from smoke import NativeCore  # noqa: E402
 
 STAGES = ("mesh", "elements", "measure")
 
@@ -165,8 +165,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     sub = parser.add_subparsers(dest="command", required=True)
     r = sub.add_parser("run")
-    r.add_argument("--native", type=Path)
-    r.add_argument("--wasm", type=Path, default=HERE / "dist" / "viewcore-profile.wasm")
+    r.add_argument("--native", type=Path, required=True)
     r.add_argument("--runs", type=int, default=2)
     r.add_argument("--picks", type=int, default=100)
     r.add_argument("out", type=Path)
@@ -182,9 +181,9 @@ if __name__ == "__main__":
         results = json.loads(args.out.read_text()) if args.out.exists() else []
         for _ in range(args.runs):
             for name in args.files:
-                core = NativeCore(args.native) if args.native else Core(args.wasm)
+                core = NativeCore(args.native)
                 found = run(core, name.resolve(), args.picks)
-                found["host"] = f"native:{args.native.name}" if args.native else f"wasm:{args.wasm.name}"
+                found["host"] = f"native:{args.native.name}"
                 results.append(found)
                 print(json.dumps({"file": found["file"], "host": found["host"], "switches": found["switches"],
                                   **{k: round(v, 4) for k, v in found["stages"].items()}}), flush=True)

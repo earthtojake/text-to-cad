@@ -2,9 +2,10 @@
 //
 // Protocol (structured clone; ArrayBuffers are transferred):
 //   request  { id, op, ...args }
-//   reply    { id, ok: true, result, ms }  |  { id, ok: false, error }
+//   reply    { id, ok: true, result, ms }  |  { id, ok: false, error, fault?, gone? }  (fault: the module faulted, below;
+//            gone: the doc asked of is not open, as after a fault)
 // ops:
-//   init   { url } | { module }          -> { compileMs, fetchMs, instantiateMs, memoryBytes, occt }
+//   init   { url } | { module }          -> { abi, compileMs, fetchMs, instantiateMs, memoryBytes, occt }
 //          (`module`: a WebAssembly.Module the page compiled once, for several workers)
 //   open   { bytes: Uint8Array, stem? }  -> { doc }            (bytes is transferred in; stem: the file's, which
 //          names the document where the file does not)
@@ -12,11 +13,16 @@
 //   factBytes { doc, part, kind, ordinal } -> Uint8Array
 //   structure|groups|elements|measure|fact -> parsed JSON (same args as the *Bytes forms)
 //   exportBytes { doc, format }          -> Uint8Array: the document as a file (format: step, stl, threemf, glb)
-//   close  { doc }
+//   close  { doc }                       (the last doc closed lets the module's memory go: a fresh instance, where it
+//          had grown past RELEASE_BYTES, since a WebAssembly memory never shrinks)
 //   memory {}                            -> { memoryBytes }
+// A call the module faults on (a WebAssembly trap) is refused, and the module is started again from its compiled
+// code: every doc opened before is let go (it answers "no such doc"), and the page opens what it needs again.
 // `ms` is the time the worker spent in the call. Once its handler is set the worker says so, once: { ready: true }
 // (a page waits for it before its first request, so none is sent to a worker still loading its modules).
-import { Core } from "./viewcore.js";
+import { Core, isFault } from "./viewcore.js";
+
+const RELEASE_BYTES = 256 * 2 ** 20;
 
 let core = null;
 const docs = new Map();
@@ -29,7 +35,7 @@ async function handle(m) {
   switch (m.op) {
     case "init": {
       core = await Core.load(m.module || m.url);
-      return { compileMs: core.compileMs, fetchMs: core.fetchMs, instantiateMs: core.instantiateMs,
+      return { abi: core.x.vc_abi_version(), compileMs: core.compileMs, fetchMs: core.fetchMs, instantiateMs: core.instantiateMs,
                memoryBytes: core.memoryBytes, occt: core.occtVersion };
     }
     case "open": {
@@ -38,11 +44,16 @@ async function handle(m) {
       docs.set(id, doc);
       return { doc: id };
     }
-    case "close": docs.get(m.doc)?.close(); docs.delete(m.doc); return null;
+    case "close": {
+      docs.get(m.doc)?.close();
+      docs.delete(m.doc);
+      if (!docs.size && core.memoryBytes > RELEASE_BYTES) await core.renew();
+      return null;
+    }
     case "memory": return { memoryBytes: core.memoryBytes };
     default: {
       const doc = docs.get(m.doc);
-      if (!doc) throw new Error("no such doc " + m.doc);
+      if (!doc) throw Object.assign(new Error("no such doc " + m.doc), { gone: true });
       if (BINARY.has(m.op) || JSONOPS.has(m.op)) {
         const args = m.op === "structure" || m.op === "structureBytes" ? [] :
           m.op === "fact" || m.op === "factBytes" ? [m.part, m.kind, m.ordinal] :
@@ -54,7 +65,12 @@ async function handle(m) {
   }
 }
 
-self.onmessage = async (e) => {
+// One request at a time, in the order they came: a request that came while the module is started again after a fault
+// waits for the fresh one.
+let queue = Promise.resolve();
+self.onmessage = (e) => { queue = queue.then(() => answer(e)); };
+
+async function answer(e) {
   const m = e.data;
   const t = performance.now();
   try {
@@ -62,8 +78,19 @@ self.onmessage = async (e) => {
     const transfer = result instanceof Uint8Array ? [result.buffer] : [];
     self.postMessage({ id: m.id, ok: true, result, ms: performance.now() - t }, transfer);
   } catch (err) {
-    self.postMessage({ id: m.id, ok: false, error: String(err && err.message || err) });
+    let error = String(err && err.message || err);
+    if (core && isFault(err)) {
+      docs.clear();
+      try {
+        await core.renew();
+        error = `the view core faulted (${error}) and was started again; the documents opened before are let go`;
+      } catch (again) {
+        core = null;
+        error = `the view core faulted (${error}) and could not be started again: ${again && again.message || again}`;
+      }
+    }
+    self.postMessage({ id: m.id, ok: false, error, ...(core && isFault(err) ? { fault: true } : {}), ...(err?.gone ? { gone: true } : {}) });
   }
-};
+}
 
 self.postMessage({ ready: true });

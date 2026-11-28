@@ -1,4 +1,4 @@
-"""Compare two output folders in reference.py's layout (reference vs core, or wasmtime vs browser), per model.
+"""Compare two output folders in reference.py's layout (reference vs core, or Node vs browser), per model.
 
     python compare.py LEFT_DIR RIGHT_DIR [--json OUT.json] [--models a,b]   (cad's Python: needs numpy)
 
