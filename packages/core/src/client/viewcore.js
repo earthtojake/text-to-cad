@@ -15,15 +15,17 @@ const TYPE = Object.freeze({ step: 'model/step', stl: 'model/stl', threemf: 'mod
  * The exports of one document, made in the page: each job ready when it is made, its file a blob of this page,
  * named `export<suffix>` as the engine names a job's file. A format the core does not write is refused, saying so.
  * `formats` lists what it makes, so the viewer offers nothing else.
- * @param {{ core: ReturnType<typeof import('../lib/xbf/viewCore.js').createViewCore>,
- *   read: (options?: { signal?: AbortSignal }) => Promise<{ bytes: Uint8Array }>, stem?: string }} options
- *   `read`: the document's `.xbf` bytes; `stem`, the name it is read under.
+ * The step module is loaded only for what needs it: a STEP written, or any file of a document that is a STEP.
+ * @param {{ coreOf: (variant: 'lean' | 'step') => ReturnType<typeof import('../lib/xbf/viewCore.js').createViewCore>,
+ *   read: (options?: { signal?: AbortSignal }) => Promise<{ bytes: Uint8Array }>, stem?: string, format?: 'xbf' | 'step' }} options
+ *   `read`: the document's file's bytes (an `.xbf`, or a STEP's own: `format`); `stem`, the name it is read under.
  * @returns {import('./types.js').ExportService & { formats: readonly string[], dispose(): void }}
  */
-export function createViewCoreExports({ core, read, stem = '' }) {
+export function createViewCoreExports({ coreOf, read, stem = '', format: kind = 'xbf' }) {
   const files = new Map();
   let next = 1;
-  const formats = Object.freeze([...VIEW_CORE_EXPORTS, 'xbf', 'original']);
+  // The document's own file: an `.xbf`'s (`xbf`, `original`), or a STEP's, which is its STEP export too.
+  const formats = Object.freeze(kind === 'step' ? VIEW_CORE_EXPORTS : [...VIEW_CORE_EXPORTS, 'xbf', 'original']);
   return {
     formats,
     // The page's own: no server restarts under it.
@@ -33,8 +35,9 @@ export function createViewCoreExports({ core, read, stem = '' }) {
       if (!formats.includes(format)) throw Object.assign(new Error(`This page writes no ${format}: that needs CAD's engine.`), { status: 400 });
       const { bytes } = await read({ signal });
       let made = bytes;
-      if (VIEW_CORE_EXPORTS.includes(format)) {
-        const opened = await core.open(bytes, { digest: await xbfDigest(bytes), stem });
+      if (VIEW_CORE_EXPORTS.includes(format) && !(kind === 'step' && format === 'step')) {
+        const core = coreOf(kind === 'step' || format === 'step' ? 'step' : 'lean');
+        const opened = await core.open(bytes, { digest: await xbfDigest(bytes), stem, format: kind });
         try { made = await opened.exportBytes(format); } finally { opened.release(); }
       }
       if (signal?.aborted) throw signal.reason;

@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { VIEW_CORE_ABI, VIEW_CORE_UNAVAILABLE, createViewCore, defaultViewCoreWorkers } from "./viewCore.js";
+import { VIEW_CORE_ABI, VIEW_CORE_TOO_LARGE, VIEW_CORE_UNAVAILABLE, createViewCore, defaultViewCoreWorkers } from "./viewCore.js";
 
 // The smallest module there is: a header, no sections. It compiles; nothing here instantiates it.
 const EMPTY_MODULE = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]);
@@ -85,13 +85,14 @@ test("a document is opened once, its parts meshed by as many Workers as wait, an
   assert.equal(core.stats.peakWorkers, 3);
   // Idle, the Workers that only meshed end; the first keeps the document its readers hold.
   await until(() => core.workers === 1);
+  assert.deepEqual(log.filter(([, op]) => op === "close").map(([worker]) => worker).sort(), [1, 2], "each let its copy go");
   assert.deepEqual(log.filter(([, op]) => op === "terminate").map(([worker]) => worker).sort(), [1, 2]);
   // A pick is the first Worker's.
   assert.deepEqual(await two.fact(3, "edge", 7), { kind: "edge", ordinal: 7, of: "doc-a" });
   one.release();
-  assert.equal(log.filter(([, op]) => op === "close").length, 0, "one reader still holds it");
+  assert.equal(log.filter(([worker, op]) => op === "close" && worker === 0).length, 0, "one reader still holds it");
   two.release();
-  await until(() => log.some(([, op]) => op === "close"));
+  await until(() => log.some(([worker, op]) => op === "close" && worker === 0));
   await until(() => core.workers === 0);
   core.dispose();
 });
@@ -104,6 +105,30 @@ test("a few parts are meshed where the document is open: no Worker is started to
   assert.deepEqual(new Set(log.filter(([, op]) => op === "mesh").map(([worker]) => worker)), new Set([0]));
   assert.equal(core.stats.workersStarted, 1);
   opened.release();
+  core.dispose();
+});
+
+test("small documents are homed one to a Worker, each opened once: a board's many models are not held in every Worker", async () => {
+  const { createWorker, log } = fakeWorkers();
+  const core = createViewCore({ load, workers: 3, createWorker, idleMs: 20 });
+  const models = await Promise.all(Array.from({ length: 6 }, (_, at) => core.open(new TextEncoder().encode(`model-${at}`), { digest: `m${at}`, format: "step" })));
+  await Promise.all(models.map(model => Promise.all([0, 1].map(part => model.mesh(part)))));
+  const opens = log.filter(([, op]) => op === "open");
+  assert.equal(opens.length, 6, "each model opened once, in one Worker");
+  assert.deepEqual([...new Set(opens.map(([worker]) => worker))].sort(), [0, 1, 2], "spread over the Workers");
+  for (const model of models) model.release();
+  await until(() => core.workers === 0);
+  assert.equal(log.filter(([, op]) => op === "close").length, 6);
+  core.dispose();
+});
+
+test("a STEP larger than the device's memory lets the core read is refused before it is read, saying so", async () => {
+  const { createWorker, log } = fakeWorkers();
+  const core = createViewCore({ load, createWorker });
+  const huge = new Uint8Array(1); Object.defineProperty(huge, "byteLength", { value: 2 ** 30 });
+  await assert.rejects(core.open(huge, { digest: "h", stem: "plant.step", format: "step" }),
+    error => error.code === VIEW_CORE_TOO_LARGE && /plant\.step is too large for this browser to read \(1024\.0 MB of STEP\)/.test(error.message));
+  assert.equal(log.some(([, op]) => op === "open"), false);
   core.dispose();
 });
 
