@@ -47,6 +47,12 @@ void vc_free(void *ptr);
  * "document") is what document.Loaded names the document by where its file does not: the file's stem, for an
  * unnamed root or a file of several roots. */
 int32_t vc_open_xbf(const uint8_t *data, uint32_t size, const char *stem, uint32_t stem_len);
+/* Read a STEP (AP203/AP214/AP242, its file's bytes) as cad's engine reads and serves the file: a handle > 0, or 0.
+ * Its structure, parts (keyed by the geometry the engine's conversion gives each: document.direct, geometry_key),
+ * names, colours, materials, instances and element ordinals are what the engine answers for the same file, so a
+ * reference the page shows resolves in `cad inspect FILE.step REF`; a STEP naming another file is refused, and so is
+ * one past 640 MB (its read takes about five times its size). `stem` as for vc_open_xbf. */
+int32_t vc_open_step(const uint8_t *data, uint32_t size, const char *stem, uint32_t stem_len); /* step */
 void vc_close(int32_t doc);
 
 /* The document's structure, JSON, as document.Loaded.structure() writes it, with the build closure its file holds

@@ -1,6 +1,6 @@
 """Quick parity check of the core's answers (tools/smoke.py's folder) against cad's (bench/reference.py's folder).
 
-    python tools/compare.py [--exact] REF_DIR OUT_DIR [MODEL ...]
+    python tools/compare.py [--exact | --libm] REF_DIR OUT_DIR [MODEL ...]
 
 Per model, one line (JSON) of its checks, with the first differences found; the exit status is 1 where any check
 fails. --exact holds every part's files byte-identical and the structure equal as JSON, key order aside: the native
@@ -8,7 +8,11 @@ build against cad's engine, which run the same OCCT. Where both folders hold a m
 tools/smoke.py's and tools/dump.mjs's --exports; the lean module's hold no STEP), the STEP must be byte-identical, and the meshed ones the same
 shape: an STL and a GLB of the same length, a 3MF of the same entries and as many vertices and triangles; with --exact,
 each byte-identical. The module and the native build run two builds of OCCT whose float arithmetic differs in its
-last bits, so a mesh can hold the same triangles in another order and a length differ in its last digit. The tolerances are the prototype's parity bar:
+last bits, so a mesh can hold the same triangles in another order and a length differ in its last digit. --libm is
+for a STEP read by two builds whose C maths libraries differ (the module's and the engine's or the native build's):
+OCCT's STEP transfer computes a value now and then (an angle through acos, atan2) that two libraries round apart in
+its last bit, so a part's shape bytes, and with them its key, may differ; they are counted, not failed, and
+everything else is held as without it (the structure exactly, but for those keys). The tolerances are the prototype's parity bar:
 structure equal (matrices within 1e-9); shape bytes identical; XBM2 face table ordinals and order equal and index
 counts reported, edge table identical, edge points and vertices within 1e-5, header deflections equal; elements and
 groups equal but floats within 1e-6 relative (1e-9 absolute near zero); measures' floats within 1e-9 relative.
@@ -121,10 +125,15 @@ def same_export(format: str, a: bytes, b: bytes, exact: bool) -> str:
     return "same shape" if shape(a) == shape(b) else "differ"
 
 
-def compare(ref: Path, out: Path, exact: bool = False) -> dict:
+def compare(ref: Path, out: Path, exact: bool = False, libm: bool = False) -> dict:
     report = {"model": ref.name}
     sa, sb = json.loads((ref / "structure.json").read_bytes()), json.loads((out / "structure.json").read_bytes())
-    found = diff(sa, sb, 1e-12, 1e-9, ordered=False)
+    if libm:
+        keys = [(a["key"], b["key"]) for a, b in zip(sa["prototypes"], sb["prototypes"])]
+        report["keys_apart"] = sum(a != b for a, b in keys)
+        for one, other in zip(sa["prototypes"], sb["prototypes"]):
+            other["key"] = one["key"]
+    found = diff(sa, sb, 0, 0, ordered=False) if libm else diff(sa, sb, 1e-12, 1e-9, ordered=False)
     report["structure"] = "ok" if not found else found
     shape, meshes, elements, measures = [], [], [], []
     for part in sorted((ref / "parts").iterdir(), key=lambda p: int(p.name)):
@@ -161,7 +170,7 @@ def compare(ref: Path, out: Path, exact: bool = False) -> dict:
                                                     exact) if (out / "exports" / path.name).exists() else "differ"
                              for path in sorted((ref / "exports").iterdir())
                              if path.name != "step" or (out / "exports" / "step").exists()}
-    report["ok"] = (report["structure"] == "ok" and report["shape_bytes"] == "identical" and not bad
+    report["ok"] = (report["structure"] == "ok" and (libm or report["shape_bytes"] == "identical") and not bad
                     and report["elements_groups"] == "ok" and report["measure"] == "ok"
                     and report.get("bytes", "identical") == "identical"
                     and all(v != "differ" for v in report.get("exports", {}).values()))
@@ -170,13 +179,13 @@ def compare(ref: Path, out: Path, exact: bool = False) -> dict:
 
 if __name__ == "__main__":
     argv = sys.argv[1:]
-    exact = "--exact" in argv
-    argv = [arg for arg in argv if arg != "--exact"]
+    exact, libm = "--exact" in argv, "--libm" in argv
+    argv = [arg for arg in argv if arg not in ("--exact", "--libm")]
     ref_root, out_root = Path(argv[0]), Path(argv[1])
     names = argv[2:] or sorted(p.name for p in out_root.iterdir() if (p / "structure.json").exists())
     failed = []
     for name in names:
-        report = compare(ref_root / name, out_root / name, exact)
+        report = compare(ref_root / name, out_root / name, exact, libm)
         print(json.dumps(report), flush=True)
         if not report["ok"]:
             failed.append(name)
