@@ -69,37 +69,17 @@ function objectOf(text) {
   try { const value = JSON.parse(text); return value && typeof value === "object" && !Array.isArray(value) ? value : null; } catch { return null; }
 }
 
-// The longest a source's 202 (the engine still converting a STEP) may have the page wait before it asks again.
-const SOURCE_RETRY_MAX_MS = 5000;
-
-const pause = (ms, signal) => new Promise((resolve, reject) => {
-  if (signal?.aborted) { reject(signal.reason); return; }
-  const timer = setTimeout(() => { signal?.removeEventListener("abort", stop); resolve(); }, ms);
-  const stop = () => { clearTimeout(timer); reject(signal.reason); };
-  signal?.addEventListener("abort", stop, { once: true });
-});
-
 /**
- * A served document's `.xbf` bytes, as its engine answers `GET <url>/source`: the bytes and the version they are of
- * (the answer's `etag`, which names the version the engine's version route answers for them). A STEP's bytes are
- * the engine's conversion of it, which answers 202 while it runs (`{ retryMs, building }`): asked again after
- * `retryMs`, each frame of the import (its reader parsing the file, then collecting its parts) handed to `onImport`.
+ * A served document's file's bytes, as its engine answers `GET <url>/source` (an `.xbf`, or a STEP's own), and the
+ * version they are of (the answer's `etag`, which names the version the engine's version route answers for them).
  * @returns {Promise<{ bytes: Uint8Array, version: string }>}
  */
-export async function readXbfSource(url, { fetch: fetchImpl = globalThis.fetch, signal, onImport } = {}) {
+export async function readXbfSource(url, { fetch: fetchImpl = globalThis.fetch, signal } = {}) {
   const where = xbfDocumentSource(url);
-  for (;;) {
-    const response = await fetchImpl(`${where.url}/source`, { signal, cache: "no-store" });
-    if (response.status === 202) {
-      const reply = await response.json().catch(() => ({}));
-      if (reply?.building && typeof reply.building === "object") onImport?.(reply.building);
-      await pause(Math.min(Math.max(Number(reply?.retryMs) || 0, 0), SOURCE_RETRY_MAX_MS), signal);
-      continue;
-    }
-    if (!response.ok) throw await failure(response, "the document's file");
-    const version = (response.headers.get("etag") || "").replace(/^W\//, "").replace(/^"|"$/g, "");
-    return { bytes: new Uint8Array(await response.arrayBuffer()), version };
-  }
+  const response = await fetchImpl(`${where.url}/source`, { signal, cache: "no-store" });
+  if (!response.ok) throw await failure(response, "the document's file");
+  const version = (response.headers.get("etag") || "").replace(/^W\//, "").replace(/^"|"$/g, "");
+  return { bytes: new Uint8Array(await response.arrayBuffer()), version };
 }
 
 /**
@@ -109,8 +89,8 @@ export async function readXbfSource(url, { fetch: fetchImpl = globalThis.fetch, 
  * next wait answers at once with the new version, which is read in turn.
  * @returns {Promise<{ bytes: Uint8Array, version: string, live: { parameters: object[] | null } | null }>}
  */
-export async function readEngineXbf(url, { fetch: fetchImpl = globalThis.fetch, signal, onImport } = {}) {
-  const source = await readXbfSource(url, { fetch: fetchImpl, signal, onImport });
+export async function readEngineXbf(url, { fetch: fetchImpl = globalThis.fetch, signal } = {}) {
+  const source = await readXbfSource(url, { fetch: fetchImpl, signal });
   const answer = await waitForXbfVersion(url, "", { wait: 0, fetch: fetchImpl, signal });
   const version = source.version || answer.version;
   return { ...source, version, live: { parameters: answer.version === version ? answer.parameters : null } };
@@ -217,9 +197,8 @@ export function xbfLiveStructure(structure, live = null, version = "") {
  *   name?: string, read?: Function, look?: Function, lookKey?: string }} served  A client's `engineDocument` answer:
  *   `read` and `look` where the bytes and the look are not its engine's (a share's).
  * @param {{ previous?: XbfDocument | null, cache?: object | null, signal?: AbortSignal,
- *   onProgress?: (progress: { phase: string, done: number, total: number, frame?: object }) => void }} [options]
- *   `onProgress`: `read` while the bytes come, `import` with each frame of a STEP's conversion (`frame`), `geometry`
- *   with the parts in and to come.
+ *   onProgress?: (progress: { phase: string, done: number, total: number }) => void }} [options]
+ *   `onProgress`: `read` while the bytes come, `geometry` with the parts in and to come.
  * @returns {Promise<XbfDocument>}
  */
 export async function loadXbfDocument(served, { previous = null, cache, signal, onProgress } = {}) {
@@ -235,8 +214,7 @@ export async function loadXbfDocument(served, { previous = null, cache, signal, 
   looked.catch(() => {});
   const kept = await (cache === undefined ? cacheOf(core) : cache);
   onProgress?.({ phase: "read", done: 0, total: 0 });
-  const onImport = frame => onProgress?.({ phase: "import", frame, done: 0, total: 0 });
-  const source = await (served.read ? served.read({ signal, onImport }) : readEngineXbf(where.url, { fetch: fetchImpl, signal, onImport }));
+  const source = await (served.read ? served.read({ signal }) : readEngineXbf(where.url, { fetch: fetchImpl, signal }));
   const bytes = source.bytes instanceof Uint8Array ? source.bytes : new Uint8Array(source.bytes);
   const sourceMs = performance.now() - started;
   const digest = await xbfDigest(bytes);
