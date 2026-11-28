@@ -357,14 +357,16 @@ def tool_bin(install: Global | None = None, timeout: float = 30.0) -> Path | Non
 
 def tidy(windows: bool = os.name == "nt") -> list[str]:
     """On Windows, for a global install: each ``cad.exe`` cad's update moved aside (``auto_update_helper.ASIDE``) and
-    could not remove then, as a process still ran it, removed where none does now. The paths removed. Elsewhere
-    nothing. Never raises."""
-    if not windows or uv_tool() is None:
+    could not remove then, as a process still ran it, removed where none does now: uv's bin folder's (``tool_bin``)
+    and the environment's own ``Scripts`` folder's. The paths removed. Elsewhere nothing. Never raises."""
+    tool = uv_tool() if windows else None
+    if tool is None:
         return []
     from cad_server._internal.auto_update_helper import ASIDE
 
-    folder, removed = tool_bin(), []
-    for path in sorted(folder.glob(ASIDE.format(pid="*"))) if folder is not None else ():
+    removed: list[str] = []
+    folders = [folder for folder in (tool_bin(), tool / "Scripts") if folder is not None]
+    for path in sorted(path for folder in folders for path in folder.glob(ASIDE.format(pid="*"))):
         try:
             path.unlink()
             removed.append(str(path))
