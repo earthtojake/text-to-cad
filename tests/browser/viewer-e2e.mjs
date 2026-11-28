@@ -1129,8 +1129,51 @@ async function kicadShares() {
 // specs.
 // Each gate runs where its input is given: the runner hands the engine's page's gates their server, and
 // the share gate its share once that server has stopped.
+/**
+ * The page in an app host's frame, whose policy the host writes: the CAD app is this same page. Under the MCP Apps
+ * specification's default policy (no `'wasm-unsafe-eval'`) a model is not drawn: the view says the frame does not
+ * allow the 3D kernel, and not a byte of the kernel's module is fetched; with `'wasm-unsafe-eval'` and `blob:`
+ * Workers, what the CAD app asks a host for, it draws. (The engine's page needs `connect-src 'self'` here, where the
+ * CAD app's requests travel through its host instead.)
+ */
+async function framePolicyGate() {
+  const defaults = "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
+    + "font-src 'self' data:; media-src 'self' data:; connect-src 'self' data: blob:";
+  const policies = [["default", defaults, false], ["kernel", `${defaults.replace("script-src 'self'", "script-src 'self' 'wasm-unsafe-eval'")}; worker-src 'self' blob:`, true]];
+  for (const [name, policy, draws] of policies) {
+    const { context, page, errors } = await newPage();
+    const modules = [];
+    try {
+      await context.route(/\/[0-9a-f-]{36}$/, async (route) => {
+        const answer = await route.fetch();
+        await route.fulfill({ response: answer, headers: { ...answer.headers(), "content-security-policy": policy } });
+      });
+      page.on("request", (request) => { if (/\.wasm$/.test(request.url())) modules.push(request.url()); });
+      if (draws) {
+        await openFile(page, "smoke.xbf");
+      } else {
+        const base = args.url.replace(/\/$/, "");
+        const id = (await (await page.request.get(`${base}/api/v1/documents?path=${encodeURIComponent(path.join(root, "smoke.xbf"))}`)).json()).documents[0].id;
+        await page.goto(`${base}/${id}`, { waitUntil: "domcontentloaded" });
+        const card = page.getByRole("alert");
+        await card.waitFor({ timeout: 60_000 });
+        const said = await card.innerText();
+        if (!/The 3D kernel can.t run here/.test(said) || !/doesn.t allow the viewer.s 3D kernel/.test(said)) failures.push(`frame ${name}: the card says ${JSON.stringify(said.slice(0, 300))}`);
+        if (modules.length) failures.push(`frame ${name}: the page fetched ${modules.join(", ")} though its frame refuses WebAssembly`);
+        // What the policy refused is the page's own probe, said on the card: nothing else failed.
+        for (const error of errors.splice(0)) if (!/wasm-unsafe-eval|WebAssembly|Content Security Policy/i.test(error)) failures.push(`frame ${name}: ${error}`);
+      }
+      if (draws && !modules.length) failures.push(`frame ${name}: no module fetched, yet the model drew`);
+      if (draws) for (const error of errors) failures.push(`frame ${name}: ${error}`);
+    } finally {
+      await context.close();
+    }
+  }
+}
+
 const gates = [
   ["format", formatGate, "url"],
+  ["frame", framePolicyGate, "url"],
   ["camera", modeCameraGate, "url"],
   ["prompt", promptGate, "plate"],
   ["share", shareGate, "share"],

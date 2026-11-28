@@ -891,6 +891,8 @@ export default {
   "alert.request.status": "为“{file}”{operation}时，服务器返回了 HTTP {status}。",
   "alert.request.unexpected": "为“{file}”{operation}时，服务器返回了意外的响应。",
   "alert.request.recovery": "重新加载以重试。如果问题持续，请在查看器的终端输出中查找“详细信息”中显示的请求。",
+  "alert.frameBlocked.title": "此处无法运行 3D 内核",
+  "alert.frameBlocked.message": "此应用的框架不允许查看器的 3D 内核 (WebAssembly) 运行，因此无法在此绘制该模型；在浏览器中可照常打开。",
   "alert.viewCore.summary": "浏览器无法读取模型",
   "alert.viewCore.title": "此浏览器无法显示该模型",
   "alert.viewCore.message": "“{file}”在页面中读取，需要 Worker 中的 WebAssembly。",

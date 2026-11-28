@@ -105,6 +105,26 @@ function pickElements(current, ids, multiSelect) {
  * @param {{ parts: number, posable: boolean, parameters: number }} document  `parts`: the tree's rows.
  * @returns {("model" | "parameters" | "position")[]}
  */
+/** The card of a view whose frame refuses the view core: the file's picture, why, and the browser where offered. */
+function frameBlockedAlert(t, picture, openInBrowser) {
+  return { severity: "error", kind: "status", title: t("alert.frameBlocked.title"), message: t("alert.frameBlocked.message"),
+    picture, reportable: false, reload: false, ...(openInBrowser ? { action: { label: t("home.openBrowser"), onInvoke: openInBrowser } } : {}) };
+}
+
+/** The picture the library keeps of `file` (a data URL), read once `wanted`; null where it has none. */
+function useFilePicture(client, file, wanted) {
+  const [picture, setPicture] = useState(null);
+  useEffect(() => {
+    if (!wanted || typeof client?.thumbnail !== "function") return undefined;
+    const row = client.entryOf?.(file);
+    if (!row?.id || !row.thumbnail) return undefined;
+    let live = true;
+    client.thumbnail(row).then(found => { if (live) setPicture(found); }, () => {});
+    return () => { live = false; };
+  }, [client, file, wanted]);
+  return picture;
+}
+
 export function xbfPanelSections({ parts, posable, parameters }) {
   return [parts > 0 && "model", parameters > 0 && "parameters", posable && "position"].filter(Boolean);
 }
@@ -140,12 +160,18 @@ function XbfSurface({ view, data }) {
   // A failed build of the file is said over the version on screen, the last that built; the view
   // updates by itself when one succeeds. The view shows the engine's last build and says nothing of
   // the code it came from: a script edited since is the engine's business, not the page's.
-  const loadAlert = useMemo(() => workspaceLoadAlert({
+  // A frame whose policy refuses the view core (an app host's that allows no WebAssembly): the file's picture, the
+  // reason in one sentence, and the host's way to the browser, where the page has no such restriction.
+  const blocked = Boolean(loaded.error?.blocked);
+  const picture = useFilePicture(document.client, view.file.path, blocked);
+  const openBeside = host.navigation?.openBeside;
+  const loadAlert = useMemo(() => (blocked ? frameBlockedAlert(t, picture,
+    openBeside?.kind === "browser" ? () => { void openBeside.open({ document: view.file.path }); } : null) : null) || workspaceLoadAlert({
     // One the engine no longer holds is opened again (above), never said as a load that failed.
     catalogError: document.catalogError, error: goneFromEngine(loaded.error) ? null : loaded.error, modelKey: document.modelKey, hasScene: Boolean(scene), t
   }) || (loaded.failed ? buildFailedAlert(document.modelKey, loaded.failed, Boolean(scene), t) : null)
     || (loaded.empty ? noGeometryAlert(document.modelKey, t) : null),
-  [document.catalogError, loaded.error, loaded.failed, loaded.empty, document.modelKey, scene, t]);
+  [document.catalogError, loaded.error, loaded.failed, loaded.empty, document.modelKey, scene, t, blocked, picture, openBeside, view.file.path]);
   const tree = useMemo(() => presentXbfTree(scene?.structure || null), [scene?.structure]);
   // The model's two readiness moments, as a STEP's are published (`window.__cadViewerLoad`): its
   // first scene, and the whole of it -- one moment here, every part is in the first scene.

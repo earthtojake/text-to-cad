@@ -214,6 +214,8 @@ export default function ViewerAlertCard({ alert: shown, hasContent, onReload, fi
             ) : null}
           </div>
           <div className="space-y-2 text-xs text-muted-foreground">
+            {/* What the file looks like, where the view cannot draw it (its picture, the host's). */}
+            {shown.picture ? <img src={shown.picture} alt="" className="max-h-48 w-full rounded-sm object-contain" data-alert-picture="" /> : null}
             {shown.message ? <p className="whitespace-pre-line break-words">{shown.message}</p> : null}
             {readableReason ? <p className="break-words text-foreground">{readableReason}</p> : null}
             {shown.recovery ? <p className="break-words">{shown.recovery}</p> : null}
@@ -224,7 +226,7 @@ export default function ViewerAlertCard({ alert: shown, hasContent, onReload, fi
                 <AlertDetails key={shown.details} details={shown.details} clipboard={host?.clipboard} />
               </details>
             ) : null}
-            {shown.reload || report || shown.link || (dismissible && shown.dismissLabel) ? (
+            {shown.reload || report || shown.link || shown.action || (dismissible && shown.dismissLabel) ? (
               <div className="flex flex-wrap gap-2 pt-0.5">
                 {shown.reload ? (
                   <Button type="button" variant="outline" size="xs" onClick={onReload} disabled={!onReload}>
@@ -235,6 +237,9 @@ export default function ViewerAlertCard({ alert: shown, hasContent, onReload, fi
                   <Button asChild variant="outline" size="xs">
                     <a href={report} target="_blank" rel="noreferrer" onClick={follow} data-report-issue="">{t("alert.reportIssue")}</a>
                   </Button>
+                ) : null}
+                {shown.action ? (
+                  <Button type="button" variant="outline" size="xs" onClick={shown.action.onInvoke} data-alert-action="">{shown.action.label}</Button>
                 ) : null}
                 {shown.link ? (
                   <Button asChild variant="outline" size="xs">
