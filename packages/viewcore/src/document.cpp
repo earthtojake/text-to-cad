@@ -569,8 +569,18 @@ class Walker {
   Document& doc;
   // A STEP's names as the file means them (step_name); an xbf's as the engine wrote them.
   bool step = false;
-  // What a part's geometry is made, for a STEP (Reading::remake): its key and bytes are of that.
-  std::function<TopoDS_Shape(const TopoDS_Shape&)> remake, apart;
+  // A STEP's parts are keyed by the file and their labels (Reading::keyed): `keyed` and the label's entry.
+  std::string keyed;
+  std::map<int, std::string> label_entries;  // each part's label entry, for that
+
+  // serve._read_foreign's keys: by the part's geometry key, `keyed` and the entry of the last part of that geometry
+  // (a dict by geometry key), so parts of one geometry share one key, as they share their answers.
+  void step_keys() {
+    if (keyed.empty()) return;
+    std::map<std::string, std::string> by_geometry;
+    for (auto& part : doc.parts) by_geometry[part->key] = keyed + label_entries[part->index];
+    for (auto& part : doc.parts) part->key = by_geometry[part->key];
+  }
   std::string named(const TDF_Label& label) const { return step ? step_name(label_name(label)) : label_name(label); }
   std::map<std::string, int> by_entry;
   std::map<int, std::string> claims;
@@ -636,6 +646,7 @@ class Walker {
     if (found == by_entry.end()) {
       index = by_entry[entry] = (int)doc.parts.size();
       doc.parts.push_back(make_part(index, label, shape, step));
+      if (!keyed.empty()) label_entries[index] = entry;
       if (auto claim = label_text(label, KEY_GUID)) claims[index] = *claim;
     } else {
       index = found->second;
@@ -654,29 +665,6 @@ class Walker {
     node.keys.emplace_back("prototype", integer_value(index));
     node.keys.emplace_back("instance", integer_value((long long)doc.instances.size() - 1));
     return node;
-  }
-
-  // As the engine's conversion keys and writes each part (export.tree.tree_of, document.to_xcaf): the shape it holds
-  // for the part's key (Source.from_loaded's shapes, by key: the last part of that geometry's) remade for each part,
-  // claimed by the key of that live shape (written and read once: mesh.shape_bytes); a part whose remade shape an
-  // earlier part's label already holds is written as a copy of its topology (document._apart). What the engine then
-  // serves is each part read back from that writing, its key checked against its claim (checked_keys).
-  void remade() {
-    if (!remake) return;
-    std::map<std::string, TopoDS_Shape> by_key;
-    for (auto& part : doc.parts) by_key[part->key] = part->shape;
-    std::set<const TopoDS_TShape*> labelled;
-    std::vector<TopoDS_Shape> kept;  // what keeps those TShapes alive
-    for (auto& part : doc.parts) {
-      TopoDS_Shape made = remake(by_key[part->key]);
-      const bool held = !labelled.insert(made.TShape().get()).second;
-      kept.push_back(made);
-      const std::string live = shape_bytes(read_shape(write_shape(made)));
-      claims[part->index] = blake2b_hex(live.data(), live.size());
-      part->shape = read_shape(write_shape(held && apart ? apart(made) : made));
-      part->bytes = shape_bytes(part->shape);
-      part->key = blake2b_hex(part->bytes.data(), part->bytes.size());
-    }
   }
 
   // document._checked_keys: a part keeps the key its file names only where every part naming it makes it again.
@@ -747,8 +735,7 @@ std::unique_ptr<Document> read_document(const occ::handle<TDocStd_Document>& xdo
   const std::string stem = given_stem.empty() ? "document" : given_stem;
   Walker walker(*doc);
   walker.step = reading.step;
-  walker.remake = reading.remake;
-  walker.apart = reading.apart;
+  if (!reading.keyed.empty()) walker.keyed = reading.keyed;
   occ::handle<XCAFDoc_ShapeTool> shapes = XCAFDoc_DocumentTool::ShapeTool(xdoc->Main());
   NCollection_Sequence<TDF_Label> free;
   shapes->GetFreeShapes(free);
@@ -772,8 +759,8 @@ std::unique_ptr<Document> read_document(const occ::handle<TDocStd_Document>& xdo
     list.items = std::move(roots);
     doc->tree.keys.emplace_back("children", std::move(list));
   }
-  walker.remade();
   walker.checked_keys();
+  walker.step_keys();
   const TDF_Label main = xdoc->Main();
   // The document's records on its main label: the closure, the animations (by name, as from_record keeps them:
   // a later row of a name in the first one's place), the parameters (parameters.recorded: each its _RECORDED
