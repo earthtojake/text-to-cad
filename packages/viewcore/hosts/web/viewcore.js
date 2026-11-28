@@ -187,14 +187,30 @@ export class Core {
 
   fail(what) { throw new ViewCoreError(`${what}: ${this.lastError() || "unknown error"}`); }
 
+  /**
+   * Run `call` in the instance, unless it trapped before: an instance a trap left (`trapped`) is never entered again,
+   * not even to free what it was given; its memory and stack are as the trap found them.
+   */
+  enter(call) {
+    if (this.trapped) throw new ViewCoreError("this view core instance faulted before: it runs nothing more");
+    try {
+      return call();
+    } catch (error) {
+      if (isFault(error)) this.trapped = true;
+      throw error;
+    }
+  }
+
   /** Call a vc_* function that returns a core buffer (args, then the out-length pointer); copy it out and free it. */
   result(name, ...args) {
-    const ptr = this.x[name](...args, this.lenPtr) >>> 0;
-    if (!ptr) this.fail(name);
-    const n = new DataView(this.memory.buffer).getUint32(this.lenPtr, true);
-    const out = new Uint8Array(this.memory.buffer, ptr, n).slice(); // own buffer
-    this.x.vc_free(ptr);
-    return out;
+    return this.enter(() => {
+      const ptr = this.x[name](...args, this.lenPtr) >>> 0;
+      if (!ptr) this.fail(name);
+      const n = new DataView(this.memory.buffer).getUint32(this.lenPtr, true);
+      const out = new Uint8Array(this.memory.buffer, ptr, n).slice(); // own buffer
+      this.x.vc_free(ptr);
+      return out;
+    });
   }
 
   /** Open an .xbf's bytes; `stem` names the document where its file does not (the file's stem). */
@@ -211,17 +227,17 @@ export class Core {
     const name = new TextEncoder().encode(String(stem || ""));
     const n = bytes.length;
     if (n + name.length > MAX_GIVEN) throw new ViewCoreError(`the document is ${n} bytes, more than the core can be given`);
-    const ptr = this.x.vc_alloc(n + name.length) >>> 0;
-    if (!ptr && n) this.fail("vc_alloc");
-    let h;
-    try {
+    const h = this.enter(() => {
+      const ptr = this.x.vc_alloc(n + name.length) >>> 0;
+      if (!ptr && n) this.fail("vc_alloc");
       const into = new Uint8Array(this.memory.buffer, ptr, n + name.length);
       into.set(bytes);
       into.set(name, n);
-      h = this.x[fn](ptr, n, ptr + n, name.length);
-    } finally {
+      // Freed only where the read returned: a trap inside it leaves the instance as it is (`enter`).
+      const opened = this.x[fn](ptr, n, ptr + n, name.length);
       this.x.vc_free(ptr);
-    }
+      return opened;
+    });
     if (!h) this.fail(fn);
     return new Doc(this, h);
   }

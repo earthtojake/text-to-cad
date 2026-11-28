@@ -171,7 +171,7 @@ test("the loader opens each model by its document id once and bakes it, reading 
 });
 
 test("a model let go and wanted again is loaded again: a part deleted and put back stands on its body", async () => {
-  // An empty document, as the engine answers a STEP's .xbf and the core reads it.
+  // An empty document, as the core reads a STEP with nothing in it.
   const served = document => engine({ structure: { version: "1", prototypes: [], instances: [] }, partOf: () => null, doc: document }).served;
   const parts = createBoardParts(THREE, { thickness: 1.6 });
   const opened = [];

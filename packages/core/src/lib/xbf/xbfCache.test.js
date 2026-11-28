@@ -4,7 +4,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { createXbfCache } from "./xbfCache.js";
+import { XBF_MEMORY_BUDGET_BYTES, createXbfCache, xbfMemoryBytes } from "./xbfCache.js";
 
 const bytes = size => new ArrayBuffer(size);
 
@@ -47,5 +47,25 @@ test("a store that refuses to open is a cache in memory, never an error", async 
   const failing = { open() { const asked = {}; setTimeout(() => { asked.error = new Error("quota"); asked.onerror?.(); }, 0); return asked; } };
   const other = createXbfCache({ core: "c", indexedDB: failing });
   assert.equal(await other.store(), "memory");
-  assert.equal(await other.get("mesh", "a"), undefined);
+  // The page's memory is one: the same core's answer is read by another cache of it, never by another core's.
+  assert.equal((await other.get("mesh", "a"))?.byteLength, 4);
+  assert.equal(await createXbfCache({ core: "d", indexedDB: failing }).get("mesh", "a"), undefined);
+  cache.close();
+});
+
+test("the page's memory is one budget for every cache it makes, and a cache closed lets its own entries go alone", async () => {
+  const before = xbfMemoryBytes();
+  const caches = Array.from({ length: 4 }, (_, at) => createXbfCache({ core: `page-wide-${at}`, indexedDB: null }));
+  // Each cache puts two thirds of the budget: together they hold the budget at most, however many there are.
+  const share = Math.floor(XBF_MEMORY_BUDGET_BYTES / 3);
+  for (const cache of caches) await cache.put("mesh", "big", new ArrayBuffer(share));
+  assert.ok(xbfMemoryBytes() <= XBF_MEMORY_BUDGET_BYTES, `${xbfMemoryBytes()} bytes held, under the page's ${XBF_MEMORY_BUDGET_BYTES}`);
+  assert.equal(await caches[0].get("mesh", "big"), undefined, "the oldest-used went first, whichever cache held it");
+  assert.ok(await caches[3].get("mesh", "big") instanceof ArrayBuffer);
+  const held = xbfMemoryBytes();
+  caches[3].close();
+  assert.equal(xbfMemoryBytes(), held - share, "its own entries alone");
+  assert.ok(await caches[2].get("mesh", "big") instanceof ArrayBuffer, "another cache's stay");
+  for (const cache of caches) cache.close();
+  assert.ok(xbfMemoryBytes() <= before, "nothing of theirs is left");
 });
