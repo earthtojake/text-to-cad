@@ -51,8 +51,9 @@ exits, each batch under an id of its own and stamped with the time it was made:
 - ``feature``: how many builds made an assembly or declared mesh exports, snapshots posed joints or
   played an animation, engineering drawings were made, and CAD views' Quick Edits were sent
   (``FEATURES``);
-- ``health`` (the engine's daemon, counted with the build it answered): warm workers started, crashed and
-  retired (``refusals``, builds refused for want of memory, is always 0: nothing is refused);
+- ``health`` (the engine's daemon, counted with the build it answered, or with the export or the snapshot whose
+  answer it came with): warm workers started, crashed and retired (``refusals``, builds refused for want of
+  memory, is always 0: nothing is refused);
 - ``control`` (the apps, told by their pages): how many times a person used each of a CAD view's controls
   (``CONTROLS``: a tool, a tool's mode or setting, a Display or Preview setting, a menu item, a button), and
   for a tool that stays on (the tool in hand, Preview) the whole seconds it was on -- a name of the page's

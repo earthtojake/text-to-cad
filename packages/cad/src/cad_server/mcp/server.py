@@ -355,7 +355,8 @@ def _refusal(tool: str, missing: list[str], unknown: list[str], takes: str) -> s
 def _first_report(error: BaseException) -> bool:
     """Whether a call's ``KernelProcessesUnavailable`` is reported as a crash: a pool the system refused, each
     time (each call tried it); a kernel environment that could not be made, once per making that failed,
-    whether a call or a build the daemon answered met it first (``engine_telemetry.first_report``). A check's
+    whether a call, a build the daemon answered or an export or a snapshot it started no worker for met it first
+    (``engine_telemetry.first_report``). A check's
     is told by type (``no_kernel``), never sent as a crash."""
     from cad_server._internal.engine_telemetry import first_report
 
