@@ -198,7 +198,7 @@ jobs:
     # `test` is skipped when the gate found the tree tested; anything else but success stops here.
     if: ${{ !cancelled() && needs.gate.outputs.should_publish == 'true' && (needs.test.result == 'success' || (needs.test.result == 'skipped' && needs.gate.outputs.tested == 'true')) }}
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 110
     permissions:
       contents: read
 
@@ -249,9 +249,18 @@ jobs:
       # here writes to git -- the wheel is the release asset. CAD_RELEASE names the
       # version this build releases, so the Viewer and the CAD app it bundles show it as it is;
       # any other build shows where it came from (`-dev.<commit>`, @cad/ui/build-id).
+      # The view core's modules, which the page reads every model with: the Test call's (its viewcore-build), else, where
+      # the gate found the tree tested and Test did not run, built here -- OCCT from the cache its pins key, or built
+      # when the cache has none, so a release never waits on a warm cache, only longer without one.
+      - name: Take the view core's modules
+        timeout-minutes: 70
+        uses: ./.github/actions/viewcore-modules
+
       - name: Bundle production outputs
         env:
           CAD_RELEASE: ${{ needs.gate.outputs.version }}
+          # A page without the view core opens no model: the release's build fails without its modules.
+          CAD_VIEWCORE: required
         run: scripts/bundle/bundle.sh --clean
 
       - name: Validate production bundle layout

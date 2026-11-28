@@ -47,7 +47,11 @@ PACKAGES_SUITE = "tests/python/packages"
 POLICY_SUITE = "tests/python/global"
 SKILL_SUITES = "tests/python/skills"
 FLAGS = ("core_js", "web_ui", "web_client", "web_viewer", "mcp", "docs", "packaging", "kicad", "fea", "bpy", "floor",
-         "routing", "installer", "viewcore")
+         "routing", "installer", "viewcore", "viewcore_build")
+# The jobs that take the view core's modules (test.yml's viewcore-modules action): the view core's check, the
+# wheel's (packaging), the bundled viewer's (web_viewer) and the installers' rehearsals (installer), which build
+# wheels. Wherever one runs, viewcore_build builds the modules first.
+VIEWCORE_CONSUMERS = ("viewcore", "packaging", "web_viewer", "installer")
 # How many jobs the packages' suites are split over when they run whole (CAD_TEST_SHARD); a
 # narrowed selection runs in one. Windows starts every process slower, so it takes one more.
 SHARDS = {"linux": 2, "windows": 3}
@@ -419,6 +423,9 @@ def outputs(chosen: Select, paths: Iterable[str] = ()) -> dict[str, str]:
     heavy_policy = _heavy(_narrow(chosen.policy, POLICY_SUITE), POLICY_SUITE)
     heavy_skills = _heavy(_narrow(chosen.skills, SKILL_SUITES), SKILL_SUITES)
     result = {flag: flag in chosen.flags for flag in FLAGS}
+    # The view core's modules are built once for the run wherever a job takes them (VIEWCORE_CONSUMERS): every
+    # build of the viewer's page and every wheel, which carry them, and the view core's own check.
+    result["viewcore_build"] = any(result[flag] for flag in VIEWCORE_CONSUMERS)
     result.update({
         "packages": bool(packages),
         "packages_tests": " ".join(packages),

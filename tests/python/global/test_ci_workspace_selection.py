@@ -63,7 +63,19 @@ def jobs_for(*paths: str) -> set[str]:
 
 
 def jobs_on(*flags: str) -> set[str]:
+    """The jobs on these flags, and the view core's module build wherever one of them takes its modules."""
+    if set(flags) & set(selector.VIEWCORE_CONSUMERS):
+        flags = (*flags, "viewcore_build")
     return {job for job in GATED if condition(job) in flags}
+
+
+# The jobs that call a workflow whose jobs take the view core's modules.
+CALLS_TAKING_MODULES = {job for job, body in JOBS.items()
+                        if (found := re.search(r"(?m)^    uses: \./(\.github/workflows/[\w-]+\.yml)$", body))
+                        and "./.github/actions/viewcore-modules" in (REPO_ROOT / found[1]).read_text(encoding="utf-8")}
+# The jobs that take the view core's modules from the run (`.github/actions/viewcore-modules`), but the one that
+# builds them for it.
+MODULE_TAKERS = {job for job, body in JOBS.items() if "./.github/actions/viewcore-modules" in body} - {"viewcore-build"}
 
 
 def a_test_in(folder: str) -> str:
@@ -222,11 +234,36 @@ class TheWorkflowFollowsTheSelector(unittest.TestCase):
         started = set()
         for job in GATED:
             with self.subTest(job=job):
-                self.assertRegex(JOBS[job], r"(?m)^    needs: changes$")
+                # The selection first; a job that takes the view core's modules, or calls a workflow that does, the
+                # job that builds them for the run too.
+                needs = r"\[changes, viewcore-build\]" if job in MODULE_TAKERS | CALLS_TAKING_MODULES else "changes"
+                self.assertRegex(JOBS[job], rf"(?m)^    needs: {needs}$")
                 self.assertEqual(len(re.findall(r"(?m)^    if: ", JOBS[job])), 1)
                 self.assertIn(condition(job), flags)
                 started.add(condition(job))
         self.assertEqual(started, set(selector.FLAGS) | {"packages", "skills"})
+
+    def test_every_job_that_builds_the_page_takes_the_view_cores_modules_and_requires_them(self):
+        # The page reads every model, .xbf and STEP, with the view core: a build of it or a wheel without the
+        # modules is a broken product. Every job that bundles the page takes the run's modules first and builds the
+        # page under CAD_VIEWCORE=required, which fails without them; each consumer's flag builds them for the run.
+        texts = {"test.yml": WORKFLOW, **{name: (WORKFLOWS / name).read_text(encoding="utf-8")
+                                         for name in (*REHEARSALS, "release-publish.yml", "deploy-share.yml")}}
+        for name, text in texts.items():
+            steps = re.split(r"(?m)^      - name: ", text)
+            for at, step in enumerate(steps):
+                if "scripts/bundle/bundle.sh --clean" in step or "npm run build -w @cad/web" in step:
+                    with self.subTest(workflow=name, step=step.splitlines()[0]):
+                        self.assertIn("CAD_VIEWCORE: required", step)
+                        self.assertTrue(any("./.github/actions/viewcore-modules" in before for before in steps[:at]))
+        for job in MODULE_TAKERS | CALLS_TAKING_MODULES:
+            with self.subTest(job=job):
+                self.assertIn(condition(job), selector.VIEWCORE_CONSUMERS)
+        self.assertEqual(condition("viewcore-build"), "viewcore_build")
+        for flag in selector.VIEWCORE_CONSUMERS:
+            with self.subTest(flag=flag):
+                outputs = selector.outputs(selector.select(flags=[flag]))
+                self.assertIn(outputs["viewcore_build"], (True, "true"))
 
     def test_no_step_runs_on_a_flag(self):
         # A green job ran all of itself. A step may wait on a list being there to run (a runner
