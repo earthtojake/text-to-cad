@@ -56,11 +56,12 @@ and assets, so the app does not scan another package's source.
   The root dependency checker prevents app-to-app and package-to-app imports.
   The backend is not here: its code, its tests and its laws live with the server
   (`cad_server`, in the `cad` distribution).
-- **Document boundary**: everything renders from the file. A model, an `.xbf` and a STEP
-  render from their `.xbf` -- a STEP's the one the engine converts it to -- read through the viewer
+- **Document boundary**: everything renders from the file. A model and an `.xbf` render from their `.xbf`, a
+  STEP from its own bytes, each read through the viewer
   (`POST /api/v1/documents`, then `GET /api/v1/documents/<kind>/<id>/source`, [docs/backend.md](docs/backend.md))
   and read in the page by the view core (`@cad/core`'s `lib/xbf/viewCore.js`: the WebAssembly module
-  `packages/viewcore` builds, beside the page in `viewcore/`, `scripts/viewcoreAssets.mjs`), which derives the
+  `packages/viewcore` builds, beside the page in `viewcore/`, `scripts/viewcoreAssets.mjs`; a STEP by its step
+  module, every other document by the lean one), which derives the
   structure (names, colours, materials, the mechanism) and one buffer per part -- and every other
   format from its own bytes or what the server resolved from them. The viewer never
   reads model source and never triggers a source build: a build of a document a
@@ -234,8 +235,9 @@ ids): they change with the build, so the service computes them from the `index.h
   the page's (the view core's, in Workers): the browser keeps them in IndexedDB by what they were derived from
   (a part by its geometry key, a structure by its `.xbf`'s digest), under 512 MB, oldest-used first out, so
   reopening a document, in this tab or another, meshes nothing again; a browser that keeps no site data keeps
-  them for the page's life. The engine holds a STEP it converted to an `.xbf` by its bytes, under its memory
-  budget (a quarter of the machine's memory by default, `CAD_ENGINE_MEMORY_MB`).
+  them for the page's life. The engine keeps what it read of a STEP (its refs and exports are the engine's) by its
+  bytes, under its memory budget (a quarter of the machine's memory by default, `CAD_ENGINE_MEMORY_MB`); the page
+  reads the STEP's bytes itself.
   Inactive WebGL scenes are released, and a file's view (its camera, Display
   settings and pose) is kept for the file on screen, which a refresh brings
   back; a file left is set aside for the page and given back when it is shown again.

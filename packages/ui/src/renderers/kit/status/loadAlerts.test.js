@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildFailedAlert, failureAlert } from "./loadAlerts.js";
+import { buildFailedAlert, failureAlert, unreadVersionAlert } from "./loadAlerts.js";
 
 test("a failed build is said over the model on screen: what was raised, the traceback in the details", () => {
   const failed = { model: "demo.py::demo", progress: { kind: "build", stage: "body", job: "demo.py::demo", outputs: [], detail: "base", done: 0, total: null, elapsedMs: 9 },
@@ -62,4 +62,26 @@ test("a browser that cannot run the view core, or a model too large for it, says
   const large = failureAlert("plant.step", "plant.step is too large for this browser to read (900.0 MB of STEP)", { kind: "view-core-too-large" });
   assert.equal(large.title, "The model is too large for this browser");
   assert.deepEqual([large.reportable, large.reload], [false, true]);
+});
+
+test("a document the view core trapped on, or whose Worker stopped, is that document's alert, offers a reload and is not permanent", () => {
+  const trapped = failureAlert("bad.xbf", "bad.xbf could not be read: the viewer's CAD reader failed on it (unreachable).", { kind: "view-core-unreadable" });
+  assert.equal(trapped.title, "The model could not be read");
+  assert.match(trapped.message, /Other open models are unaffected/);
+  assert.equal(trapped.reload, true);
+  assert.notEqual(trapped.title, "This browser can’t show the model", "a trap is not the browser being unable");
+  const stopped = failureAlert("slow.step", "slow.step could not be read: the viewer's CAD reader stopped (no answer in 64 s).", { kind: "view-core-stopped" });
+  assert.equal(stopped.title, "Reading the model stopped");
+  assert.equal(stopped.reason, "slow.step could not be read: the viewer's CAD reader stopped (no answer in 64 s).");
+  assert.deepEqual([stopped.reload, stopped.reportable], [true, undefined]);
+});
+
+test("a later version that could not be read is said over the version on screen, never blocking it", () => {
+  const error = Object.assign(new Error("gear cannot be read in this page: the viewer's CAD reader faulted on it (unreachable)"), { code: "view-core-unreadable" });
+  const alert = unreadVersionAlert("gear.step", { version: "17-2048", error });
+  assert.equal(alert.title, "Couldn’t read the latest version");
+  assert.match(alert.message, /still viewing the previous version/);
+  assert.equal(alert.blocking, false);
+  assert.match(alert.details, /Version: 17-2048/);
+  assert.match(alert.details, /Code: view-core-unreadable/);
 });

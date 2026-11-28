@@ -1,66 +1,80 @@
 // The page's view core over Workers that speak the module's web host protocol (`packages/viewcore/hosts/web/worker.js`):
-// here a stand-in that answers each op from a document's "parts", and can be told to fault, so the pool's scheduling,
-// its sharing of documents, its recovery and its refusals are pinned without the module (the browser suite runs it).
+// here stand-ins holding one document each, as the real one does, that can be told to refuse, trap, hang or die, so
+// the pool's rules are pinned without the module (the browser suite runs it): one document per instance, a failure
+// costing its document alone, nothing reopened or retried for it, a deadline on every request.
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import test from "node:test";
 
-import { VIEW_CORE_ABI, VIEW_CORE_TOO_LARGE, VIEW_CORE_UNAVAILABLE, probeViewCore, createViewCore, defaultViewCoreWorkers } from "./viewCore.js";
+import { VIEW_CORE_ABI, VIEW_CORE_STOPPED, VIEW_CORE_TOO_LARGE, VIEW_CORE_UNAVAILABLE, VIEW_CORE_UNREADABLE,
+  createViewCore, deadlineOf, defaultViewCoreWorkers, probeViewCore } from "./viewCore.js";
 
 // The smallest module there is: a header, no sections. It compiles; nothing here instantiates it.
 const EMPTY_MODULE = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]);
+const encode = text => new TextEncoder().encode(text);
+const text = bytes => new TextDecoder().decode(bytes);
 
-/** Workers of the host's protocol, all their messages in `log` as `[worker, op, ...]`; `faults` makes an op fault once. */
-function fakeWorkers({ abi = VIEW_CORE_ABI, faults = [], delayMs = 1 } = {}) {
+/**
+ * Workers of the host's protocol: each holds at most one document, answers one request at a time, and logs every
+ * message as `[worker, op, ...]` in `log`. `behave(message, worker)` may answer `"refuse"`, `"trap"`, `"malformed"`
+ * (an answer that is not JSON), `"hang"` or `"die"` for a request.
+ */
+function fakeWorkers({ abi = VIEW_CORE_ABI, behave = () => null, delayMs = 1 } = {}) {
   const log = [];
   const workers = [];
-  let next = 0;
   class FakeWorker {
     constructor() {
-      this.at = next++;
-      this.docs = new Map();
+      this.at = workers.length;
+      this.doc = null;
       this.ended = false;
+      this.queue = Promise.resolve();
       workers.push(this);
       setTimeout(() => this.onmessage?.({ data: { ready: true } }), 0);
     }
     postMessage(message) {
-      const { id, op } = message;
-      log.push([this.at, op, ...(op === "mesh" ? [message.part] : [])]);
-      const reply = (data) => setTimeout(() => { if (!this.ended) this.onmessage?.({ data: { id, ...data } }); }, delayMs);
-      if (op === "init") return reply({ ok: true, result: { abi, memoryBytes: 16 << 20 } });
-      if (op === "open") {
-        const doc = this.docs.size + 1 + 100 * this.at;
-        this.docs.set(doc, new TextDecoder().decode(message.bytes));
-        return reply({ ok: true, result: { doc } });
-      }
-      if (op === "close") { this.docs.delete(message.doc); return reply({ ok: true, result: null }); }
-      if (op === "memory") return reply({ ok: true, result: { memoryBytes: 16 << 20 } });
-      if (!this.docs.has(message.doc)) return reply({ ok: false, error: `no such doc ${message.doc}`, gone: true });
-      const fault = faults.findIndex(found => found(message, this));
-      if (fault >= 0) {
-        faults.splice(fault, 1);
-        // The module started again: every document it held is gone.
-        this.docs.clear();
-        return reply({ ok: false, error: "the view core faulted (unreachable)", fault: true });
-      }
-      const name = this.docs.get(message.doc);
-      if (op === "mesh") return reply({ ok: true, result: new TextEncoder().encode(`${name}#${message.part}`), ms: 2 });
-      if (op === "structureBytes") return reply({ ok: true, result: new TextEncoder().encode(JSON.stringify({ name })) });
-      if (op === "fact") return reply({ ok: true, result: { kind: message.kind, ordinal: message.ordinal, of: name } });
-      return reply({ ok: false, error: `unknown op ${op}` });
+      log.push([this.at, message.op, ...(message.op === "mesh" ? [message.part] : []), ...(message.op === "open" ? [text(message.bytes)] : [])]);
+      this.queue = this.queue.then(() => new Promise(resolve => setTimeout(resolve, delayMs))).then(() => {
+        if (this.ended) return;
+        const reply = data => this.onmessage?.({ data: { id: message.id, ...data } });
+        const { op } = message;
+        if (op === "init") return reply({ ok: true, result: { abi, capabilities: ["step"], memoryBytes: 16 << 20 } });
+        const how = behave(message, this);
+        if (how === "hang") return new Promise(() => {});
+        if (how === "die") { this.onerror?.({ message: "the browser ended it" }); return undefined; }
+        if (op === "open") {
+          if (this.doc !== null) return reply({ ok: false, error: "this worker holds a document already" });
+          if (how === "trap") return reply({ ok: false, error: "memory access out of bounds", fault: true });
+          this.doc = text(message.bytes);
+          return reply({ ok: true, result: { doc: 1 } });
+        }
+        if (op === "close") { this.doc = null; return reply({ ok: true, result: null }); }
+        if (op === "memory") return reply({ ok: true, result: { memoryBytes: this.doc === null ? 0 : 16 << 20 } });
+        if (this.doc === null) return reply({ ok: false, error: "no document is open in this worker", gone: true });
+        if (how === "trap") { this.doc = null; return reply({ ok: false, error: "unreachable", fault: true }); }
+        if (how === "refuse") return reply({ ok: false, error: "the core refuses it" });
+        if (how === "malformed") return reply({ ok: false, error: "its answer to fact is not JSON (Unexpected token 'N')", malformed: true });
+        if (op === "mesh") return reply({ ok: true, result: encode(`${this.doc}#${message.part}`), ms: 2 });
+        if (op === "structureBytes") return reply({ ok: true, result: encode(JSON.stringify({ name: this.doc })) });
+        if (op === "fact") return reply({ ok: true, result: { kind: message.kind, ordinal: message.ordinal, of: this.doc } });
+        return reply({ ok: false, error: `unknown op ${op}` });
+      });
     }
     terminate() { this.ended = true; log.push([this.at, "terminate"]); }
   }
-  return { createWorker: () => new FakeWorker(), log, workers };
+  /** What each Worker holds now, by index (null for none, `ended` for one ended). */
+  const holding = () => workers.map(worker => (worker.ended ? "ended" : worker.doc));
+  return { createWorker: () => new FakeWorker(), log, workers, holding };
 }
 
-const load = async () => ({ id: "c0ffee", wasm: async () => EMPTY_MODULE });
+const load = async () => ({ wasm: async () => EMPTY_MODULE });
 // Node starts no Worker from a blob URL: the policy probe is the browser suite's.
 const allowed = async () => null;
-const text = bytes => new TextDecoder().decode(bytes);
 const until = async (condition, ms = 10_000) => {
   for (const end = Date.now() + ms; !condition() && Date.now() < end;) await new Promise(resolve => setTimeout(resolve, 2));
   assert.ok(condition(), "the condition was met in time");
 };
+const core = options => createViewCore({ probe: allowed, load, idleMs: 20, ...options });
+const opens = log => log.filter(([, op]) => op === "open").map(([, , name]) => name);
 
 test("a device's Workers: one fewer than its cores, at most four, one where it says it has 2 GB or less", () => {
   assert.equal(defaultViewCoreWorkers({ hardwareConcurrency: 8, deviceMemory: 8 }), 4);
@@ -70,147 +84,208 @@ test("a device's Workers: one fewer than its cores, at most four, one where it s
   assert.equal(defaultViewCoreWorkers({}), 1, "a device that says nothing: two cores");
 });
 
-test("a document is opened once, its parts meshed by as many Workers as wait, and a Worker only meshing lets it go", async () => {
-  const { createWorker, log } = fakeWorkers();
-  const core = createViewCore({ probe: allowed, load, workers: 3, createWorker, idleMs: 20 });
-  assert.equal(await core.id(), "c0ffee", "named by its manifest before its module is fetched");
-  const bytes = new TextEncoder().encode("doc-a");
-  const [one, two] = await Promise.all([core.open(bytes, { digest: "a", stem: "a" }), core.open(bytes, { digest: "a", stem: "a" })]);
-  assert.equal(log.filter(([, op]) => op === "open").length, 1, "two readers of the same bytes: one document");
-  assert.equal(text(await one.structureBytes()), JSON.stringify({ name: "doc-a" }));
-  const parts = Array.from({ length: 12 }, (_, at) => at);
-  const meshes = await Promise.all(parts.map(part => one.mesh(part)));
-  assert.deepEqual(meshes.map(buffer => text(buffer)), parts.map(part => `doc-a#${part}`));
-  assert.ok(meshes.every(buffer => buffer instanceof ArrayBuffer), "each an ArrayBuffer of its own");
-  const meshedBy = new Set(log.filter(([, op]) => op === "mesh").map(([worker]) => worker));
-  assert.deepEqual([...meshedBy].sort(), [0, 1, 2], "spread over the Workers asked for");
-  assert.equal(core.stats.peakWorkers, 3);
-  // Idle, the Workers that only meshed end; the first keeps the document its readers hold.
-  await until(() => core.workers === 1);
-  assert.deepEqual(log.filter(([, op]) => op === "close").map(([worker]) => worker).sort(), [1, 2], "each let its copy go");
-  assert.deepEqual(log.filter(([, op]) => op === "terminate").map(([worker]) => worker).sort(), [1, 2]);
-  // A pick is the first Worker's.
-  assert.deepEqual(await two.fact(3, "edge", 7), { kind: "edge", ordinal: 7, of: "doc-a" });
+test("a request's deadline grows with the document: a STEP's read most, an export's writing too", () => {
+  assert.equal(deadlineOf("open", 0), 30_000);
+  assert.equal(deadlineOf("open", 10 * 2 ** 20), 50_000);
+  assert.equal(deadlineOf("open", 10 * 2 ** 20, "step"), 70_000);
+  assert.equal(deadlineOf("mesh", 10 * 2 ** 20), 40_000);
+  assert.equal(deadlineOf("exportBytes", 10 * 2 ** 20), 110_000);
+});
+
+test("the cache is named by the bytes the module was fetched as, not by what a manifest says of them", async () => {
+  const view = createViewCore({ probe: allowed, createWorker: fakeWorkers().createWorker,
+    load: async () => ({ id: "what-a-manifest-said", wasm: async () => EMPTY_MODULE }) });
+  assert.equal(await view.id(), createHash("sha256").update(EMPTY_MODULE).digest("hex"));
+  view.dispose();
+});
+
+test("each document its own Worker and instance; a large one's parts spread to helpers, which let their copies go", async () => {
+  const { createWorker, log, holding } = fakeWorkers();
+  const view = core({ workers: 3, createWorker });
+  const [one, two] = await Promise.all([view.open(encode("A"), { digest: "a" }), view.open(encode("A"), { digest: "a" })]);
+  const other = await view.open(encode("B"), { digest: "b" });
+  assert.deepEqual(opens(log), ["A", "B"], "two readers of the same bytes: one document; another document: another Worker");
+  assert.deepEqual(holding(), ["A", "B"]);
+  const meshes = await Promise.all(Array.from({ length: 12 }, (_, part) => one.mesh(part)));
+  assert.deepEqual(meshes.map(buffer => text(buffer)), Array.from({ length: 12 }, (_, part) => `A#${part}`));
+  assert.deepEqual(new Set(log.filter(([, op]) => op === "mesh").map(([worker]) => worker)).size, 3, "the home and two helpers");
+  assert.deepEqual(opens(log), ["A", "B", "A", "A"], "each helper reads its own copy");
+  await until(() => holding().filter(held => held === "A").length === 1);
+  assert.deepEqual(await two.fact(3, "edge", 7), { kind: "edge", ordinal: 7, of: "A" }, "a pick is the home's");
   one.release();
-  assert.equal(log.filter(([worker, op]) => op === "close" && worker === 0).length, 0, "one reader still holds it");
   two.release();
-  await until(() => log.some(([worker, op]) => op === "close" && worker === 0));
-  await until(() => core.workers === 0);
-  core.dispose();
+  other.release();
+  await until(() => view.workers === 0);
+  assert.equal(view.documents, 0);
+  view.dispose();
 });
 
-test("a few parts are meshed where the document is open: no Worker is started to open it again for them", async () => {
+test("a few parts are meshed where the document is: no helper opens it again for them; a STEP never spreads", async () => {
   const { createWorker, log } = fakeWorkers();
-  const core = createViewCore({ probe: allowed, load, workers: 4, createWorker, idleMs: 1000 });
-  const opened = await core.open(new TextEncoder().encode("doc-b"), { digest: "b" });
-  await Promise.all([0, 1, 2].map(part => opened.mesh(part)));
-  assert.deepEqual(new Set(log.filter(([, op]) => op === "mesh").map(([worker]) => worker)), new Set([0]));
-  assert.equal(core.stats.workersStarted, 1);
-  opened.release();
-  core.dispose();
+  const view = core({ workers: 4, createWorker });
+  const small = await view.open(encode("small"), { digest: "s" });
+  await Promise.all([0, 1, 2].map(part => small.mesh(part)));
+  const step = await view.open(encode("plant"), { digest: "p", format: "step" });
+  await Promise.all(Array.from({ length: 12 }, (_, part) => step.mesh(part)));
+  assert.deepEqual(opens(log), ["small", "plant"]);
+  small.release();
+  step.release();
+  view.dispose();
 });
 
-test("small documents are homed one to a Worker, each opened once: a board's many models are not held in every Worker", async () => {
+test("a board's many small models: each opened once, in a Worker of its own, let go once read", async () => {
   const { createWorker, log } = fakeWorkers();
-  const core = createViewCore({ probe: allowed, load, workers: 3, createWorker, idleMs: 20 });
-  const models = await Promise.all(Array.from({ length: 6 }, (_, at) => core.open(new TextEncoder().encode(`model-${at}`), { digest: `m${at}`, format: "step" })));
+  const view = core({ workers: 3, createWorker });
+  const models = await Promise.all(Array.from({ length: 6 }, (_, at) => view.open(encode(`model-${at}`), { digest: `m${at}`, format: "step" })));
   await Promise.all(models.map(model => Promise.all([0, 1].map(part => model.mesh(part)))));
-  const opens = log.filter(([, op]) => op === "open");
-  assert.equal(opens.length, 6, "each model opened once, in one Worker");
-  assert.deepEqual([...new Set(opens.map(([worker]) => worker))].sort(), [0, 1, 2], "spread over the Workers");
+  assert.equal(opens(log).length, 6);
   for (const model of models) model.release();
-  await until(() => core.workers === 0);
-  assert.equal(log.filter(([, op]) => op === "close").length, 6);
-  core.dispose();
+  await until(() => log.filter(([, op]) => op === "close").length === 6);
+  await until(() => view.workers === 0);
+  view.dispose();
 });
 
-test("a STEP is meshed where it was read, however many of its parts wait: reading it again costs more than meshing", async () => {
-  const { createWorker, log } = fakeWorkers();
-  const core = createViewCore({ probe: allowed, load, workers: 4, createWorker });
-  const opened = await core.open(new TextEncoder().encode("plant"), { digest: "p", format: "step" });
-  await Promise.all(Array.from({ length: 12 }, (_, part) => opened.mesh(part)));
-  assert.equal(log.filter(([, op]) => op === "open").length, 1);
-  assert.deepEqual(new Set(log.filter(([, op]) => op === "mesh").map(([worker]) => worker)), new Set([0]));
+test("an answer that is not JSON (a NaN the core wrote) refuses the document, said as such, and never as a SyntaxError", async () => {
+  const { createWorker, holding } = fakeWorkers({ behave: (message, worker) => (message.op === "fact" && worker.doc === "A" ? "malformed" : null) });
+  const view = core({ workers: 1, createWorker });
+  const a = await view.open(encode("A"), { digest: "a", stem: "gear v1.5" });
+  const b = await view.open(encode("B"), { digest: "b" });
+  await assert.rejects(a.fact(0, "face", 1), error => error.code === VIEW_CORE_UNREADABLE && !(error instanceof SyntaxError)
+    && /gear v1\.5 cannot be read in this page: the viewer's CAD reader answered what is not a document's/.test(error.message));
+  await assert.rejects(a.mesh(0), error => error.code === VIEW_CORE_UNREADABLE);
+  assert.equal(text(await b.mesh(0)), "B#0", "the other document untouched");
+  await until(() => !holding().includes("A"));
+  a.release();
+  b.release();
+  view.dispose();
+});
+
+test("a trap in one of two documents refuses that one alone; the other is untouched and nothing is opened again", async () => {
+  let trapped = false;
+  const { createWorker, log, holding } = fakeWorkers({ behave: (message, worker) => (message.op === "mesh" && worker.doc === "A" && !trapped && (trapped = true) ? "trap" : null) });
+  const view = core({ workers: 1, createWorker });
+  const a = await view.open(encode("A"), { digest: "a", stem: "bracket" });
+  const b = await view.open(encode("B"), { digest: "b" });
+  await assert.rejects(a.mesh(0), error => error.code === VIEW_CORE_UNREADABLE && /bracket cannot be read in this page/.test(error.message));
+  await assert.rejects(a.fact(0, "face", 1), error => error.code === VIEW_CORE_UNREADABLE, "refused from then on, never asked again");
+  assert.equal(text(await b.mesh(1)), "B#1");
+  assert.deepEqual(await b.fact(0, "face", 2), { kind: "face", ordinal: 2, of: "B" });
+  assert.deepEqual(opens(log), ["A", "B"], "nothing opened again");
+  await assert.rejects(view.open(encode("A"), { digest: "a", stem: "bracket" }), error => error.code === VIEW_CORE_UNREADABLE,
+    "while a reader holds it, it stays refused");
+  a.release();
+  assert.deepEqual(holding().filter(held => held !== null), ["B"]);
+  b.release();
+  view.dispose();
+});
+
+test("a part refused while others wait, its document let go: no Worker holds it again, the other document untouched", async () => {
+  const { createWorker, log, holding } = fakeWorkers({ behave: message => (message.op === "mesh" && message.part === 0 ? "refuse" : null) });
+  const view = core({ workers: 1, createWorker });
+  const b = await view.open(encode("B"), { digest: "b" });
+  const a = await view.open(encode("A"), { digest: "a" });
+  const jobs = [0, 1, 2, 3, 4, 5].map(part => a.mesh(part));
+  // As the loader does: let the document go at the first failure, with its other parts still waiting.
+  await Promise.all(jobs).catch(() => a.release());
+  await Promise.allSettled(jobs);
+  await until(() => !holding().includes("A"));
+  await new Promise(resolve => setTimeout(resolve, 50));
+  assert.deepEqual(holding().filter(held => typeof held === "string" && held !== "ended"), ["B"]);
+  assert.deepEqual(opens(log), ["B", "A"], "A opened once, never again");
+  assert.equal(text(await b.mesh(0).catch(() => encode("refused"))), "refused", "B's own parts are its own");
+  assert.equal(text(await b.mesh(1)), "B#1");
+  b.release();
+  view.dispose();
+});
+
+test("a fault answered after another document's open costs the faulting one alone, and leaks no copy", async () => {
+  let faulted = false;
+  const { createWorker, log, holding } = fakeWorkers({ delayMs: 5, behave: (message, worker) => (message.op === "mesh" && worker.doc === "A" && !faulted && (faulted = true) ? "trap" : null) });
+  const view = core({ workers: 1, createWorker });
+  const a = await view.open(encode("A"), { digest: "a" });
+  const job = a.mesh(0);
+  const opening = view.open(encode("B"), { digest: "b" });
+  await assert.rejects(job, error => error.code === VIEW_CORE_UNREADABLE);
+  const b = await opening;
+  assert.deepEqual(await b.fact(0, "face", 1), { kind: "face", ordinal: 1, of: "B" });
+  assert.deepEqual(opens(log), ["A", "B"]);
+  assert.equal(holding().filter(held => held === "B").length, 1, "one copy of B");
+  assert.equal(holding().includes("A"), false);
+  a.release();
+  b.release();
+  view.dispose();
+});
+
+test("a Worker that never answers is ended at its deadline: its document is refused as stopped, the others go on", async () => {
+  const { createWorker, log, workers } = fakeWorkers({ behave: (message, worker) => (message.op === "mesh" && worker.doc === "slow" ? "hang" : null) });
+  const view = core({ workers: 1, createWorker, deadline: (op) => (op === "mesh" ? 100 : 5_000) });
+  const slow = await view.open(encode("slow"), { digest: "s", stem: "plant.step" });
+  const quick = await view.open(encode("quick"), { digest: "q" });
+  await assert.rejects(slow.mesh(0), error => error.code === VIEW_CORE_STOPPED
+    && /plant\.step could not be read: the viewer's CAD reader stopped \(it did not answer within 0 s\)\. Opening it again reads it afresh\./.test(error.message));
+  assert.equal(workers[0].ended, true, "its Worker ended");
+  assert.equal(text(await quick.mesh(2)), "quick#2");
+  slow.release();
+  // Opened afresh when the view asks again: a new instance in a new Worker.
+  const again = await view.open(encode("slow"), { digest: "s", stem: "plant.step" });
+  assert.deepEqual(opens(log), ["slow", "quick", "slow"]);
+  again.release();
+  quick.release();
+  view.dispose();
+});
+
+test("a Worker the browser ends is said as stopped, not as a browser that cannot run the core", async () => {
+  const { createWorker } = fakeWorkers({ behave: message => (message.op === "mesh" ? "die" : null) });
+  const view = core({ workers: 1, createWorker });
+  const opened = await view.open(encode("A"), { digest: "a" });
+  await assert.rejects(opened.mesh(0), error => error.code === VIEW_CORE_STOPPED && /its Worker stopped \(the browser ended it\)/.test(error.message));
   opened.release();
-  core.dispose();
+  view.dispose();
 });
 
-test("a STEP larger than the device's memory lets the core read is refused before it is read, saying so", async () => {
-  const { createWorker, log } = fakeWorkers();
-  const core = createViewCore({ probe: allowed, load, createWorker });
+test("a STEP larger than the device's memory lets the core read is refused before it is read; one that runs it out is said so", async () => {
+  const { createWorker, log } = fakeWorkers({ behave: message => (message.op === "open" && text(message.bytes) === "big" ? "trap" : null) });
+  const view = core({ createWorker });
   const huge = new Uint8Array(1); Object.defineProperty(huge, "byteLength", { value: 2 ** 30 });
-  await assert.rejects(core.open(huge, { digest: "h", stem: "plant.step", format: "step" }),
+  await assert.rejects(view.open(huge, { digest: "h", stem: "plant.step", format: "step" }),
     error => error.code === VIEW_CORE_TOO_LARGE && /plant\.step is too large for this browser to read \(1024\.0 MB of STEP\)/.test(error.message));
   assert.equal(log.some(([, op]) => op === "open"), false);
-  core.dispose();
-});
-
-test("a Worker whose module faulted opens the document again and is asked once more; a second fault is the document's", async () => {
-  const faults = [message => message.op === "mesh" && message.part === 2];
-  const { createWorker, log } = fakeWorkers({ faults });
-  const core = createViewCore({ probe: allowed, load, workers: 1, createWorker });
-  const opened = await core.open(new TextEncoder().encode("doc-c"), { digest: "c", stem: "bracket" });
-  assert.equal(text(await opened.mesh(2)), "doc-c#2", "answered after the document was opened again");
-  assert.equal(log.filter(([, op]) => op === "open").length, 2);
-  assert.equal(core.stats.recovered, 1);
-  // A request that faults the module every time: refused, saying the document cannot be read here, never looped on.
-  faults.push(message => message.op === "fact", message => message.op === "fact");
-  await assert.rejects(opened.fact(0, "face", 1), error => error.unreadable === true
-    && /bracket cannot be read in this page: the viewer's CAD reader faulted on it again/.test(error.message));
-  // And the next request opens it again, as a fresh start.
-  assert.deepEqual(await opened.fact(0, "face", 1), { kind: "face", ordinal: 1, of: "doc-c" });
-  opened.release();
-  core.dispose();
-});
-
-test("a document a Worker no longer holds is opened there again, once however many calls heard it", async () => {
-  const { createWorker, log, workers } = fakeWorkers();
-  const core = createViewCore({ probe: allowed, load, workers: 1, createWorker });
-  const opened = await core.open(new TextEncoder().encode("doc-d"), { digest: "d" });
-  workers[0].docs.clear();
-  const answers = await Promise.all([opened.fact(0, "face", 1), opened.fact(0, "face", 2), opened.mesh(0)]);
-  assert.deepEqual(answers.slice(0, 2).map(found => found.ordinal), [1, 2]);
-  assert.equal(log.filter(([, op]) => op === "open").length, 2, "opened again once");
-  opened.release();
-  core.dispose();
+  await assert.rejects(view.open(encode("big"), { digest: "b", stem: "big.xbf" }), error => error.code === VIEW_CORE_UNREADABLE);
+  view.dispose();
 });
 
 test("a page that cannot run the core has every call refused with one error saying why", async () => {
   const lost = createViewCore({ probe: allowed, load: async () => { throw new Error("404"); }, createWorker: fakeWorkers().createWorker });
   await assert.rejects(lost.open(new Uint8Array([1]), { digest: "x" }),
-    error => error.code === VIEW_CORE_UNAVAILABLE && /cannot run the viewer's CAD reader: its module could not be found \(404\)/.test(error.message));
-  assert.equal((await lost.unavailable())?.code, VIEW_CORE_UNAVAILABLE);
-  const garbled = createViewCore({ probe: allowed, load: async () => ({ id: "x", wasm: async () => new Uint8Array([1, 2, 3]) }), createWorker: fakeWorkers().createWorker });
+    error => error.code === VIEW_CORE_UNAVAILABLE && /cannot run the viewer's CAD reader: its module could not be fetched \(404\)/.test(error.message));
+  const garbled = createViewCore({ probe: allowed, load: async () => ({ wasm: async () => new Uint8Array([1, 2, 3]) }), createWorker: fakeWorkers().createWorker });
   await assert.rejects(garbled.open(new Uint8Array([1]), { digest: "x" }), error => error.code === VIEW_CORE_UNAVAILABLE && /did not compile/.test(error.message));
-  const other = createViewCore({ probe: allowed, load, createWorker: fakeWorkers({ abi: VIEW_CORE_ABI + 1 }).createWorker });
+  const other = core({ createWorker: fakeWorkers({ abi: VIEW_CORE_ABI + 1 }).createWorker });
   await assert.rejects(other.open(new Uint8Array([1]), { digest: "x" }),
     error => error.code === VIEW_CORE_UNAVAILABLE && new RegExp(`ABI ${VIEW_CORE_ABI + 1}, this page ${VIEW_CORE_ABI}`).test(error.message));
-  for (const core of [lost, garbled, other]) core.dispose();
-});
-
-test("a Worker that does not start (a page whose policy refuses it) refuses what was asked of it", async () => {
   class Refused {
     constructor() { setTimeout(() => this.onerror?.({ message: "refused by the page's policy", preventDefault() {} }), 0); }
     postMessage() {}
     terminate() {}
   }
-  const core = createViewCore({ probe: allowed, load, createWorker: () => new Refused() });
-  await assert.rejects(core.open(new Uint8Array([1]), { digest: "x" }),
-    error => error.code === VIEW_CORE_UNAVAILABLE && /its Worker stopped \(refused by the page's policy\)/.test(error.message));
-  core.dispose();
+  const unstarted = core({ createWorker: () => new Refused() });
+  await assert.rejects(unstarted.open(new Uint8Array([1]), { digest: "x" }),
+    error => error.code === VIEW_CORE_UNAVAILABLE && /its Worker did not start \(refused by the page's policy\)/.test(error.message));
+  for (const view of [lost, garbled, other, unstarted]) view.dispose();
 });
 
 test("a page whose policy refuses WebAssembly or a Worker is told so before any module is fetched", async () => {
   let fetched = 0;
-  const counting = async () => ({ id: "x", wasm: async () => { fetched += 1; return EMPTY_MODULE; } });
+  const counting = async () => ({ wasm: async () => { fetched += 1; return EMPTY_MODULE; } });
   const refusing = { compile: async () => { throw new Error("Refused to compile or instantiate WebAssembly module because 'wasm-unsafe-eval' is not allowed"); } };
   assert.deepEqual(await probeViewCore({ WebAssembly: refusing, Worker: class {} }),
     { blocked: "wasm", detail: "Refused to compile or instantiate WebAssembly module because 'wasm-unsafe-eval' is not allowed" });
   class Refused { constructor() { throw new DOMException("refused by worker-src", "SecurityError"); } }
   assert.equal((await probeViewCore({ WebAssembly, Worker: Refused })).blocked, "worker");
-  const core = createViewCore({ load: counting, createWorker: fakeWorkers().createWorker, probe: () => probeViewCore({ WebAssembly: refusing }) });
-  await assert.rejects(core.open(new Uint8Array([1]), { digest: "x" }), error => error.code === VIEW_CORE_UNAVAILABLE && error.blocked === "wasm"
+  const view = createViewCore({ load: counting, createWorker: fakeWorkers().createWorker, probe: () => probeViewCore({ WebAssembly: refusing }) });
+  assert.equal((await view.blocked())?.blocked, "wasm");
+  await assert.rejects(view.open(new Uint8Array([1]), { digest: "x" }), error => error.code === VIEW_CORE_UNAVAILABLE && error.blocked === "wasm"
     && /this page does not allow WebAssembly to run/.test(error.message));
   assert.equal(fetched, 0, "not a byte of the module fetched");
-  core.dispose();
+  view.dispose();
 });

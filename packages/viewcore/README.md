@@ -55,21 +55,23 @@ Measured on the fixtures' STEPs and a large robot's (249 parts, 363 instances, 2
 Bad input is refused in one line and leaves the module usable: bytes that are no STEP, a STEP cut short or damaged,
 one naming another file. A STEP past 640 MB is refused before it is read, since its read takes about five times its
 size and a module holds at most 4 GiB; one that runs the module out of memory regardless traps, and the worker says
-it ran out of memory and starts the module afresh. Measured in a Chromium Worker: the robot (24 MB) opens in 5 s at
+it ran out of memory, its instance gone with the document. Measured in a Chromium Worker: the robot (24 MB) opens in 5 s at
 124 MB of memory; padded to 250 MB, in 12 s at 1.16 GB; to 500 MB, in 21 s at 2.3 GB; at 900 MB it ran the module out
 of memory (now refused before). The reader's working memory is let go when the document is open: meshing every part
-of the robot after it grew nothing. A WebAssembly memory never shrinks, so a worker starts a fresh instance after a
-refused read with no document held, and when its last document closes, where the memory passed 256 MB.
+of the robot after it grew nothing. A WebAssembly memory never shrinks, and a document's bytes may be anyone's, so a
+worker reads each document in an instance of its own, made from the compiled module when it opens and let go, memory
+and all, when it closes.
 
 ## In the page
 
 `hosts/web/worker.js` runs a module in a Worker (`hosts/web/viewcore.js`: the loader and the few WASI calls it
 imports). The page compiles the module once and hands it to each worker. Bad input is refused before it reaches the
 module: a part or an ordinal that is no 32-bit whole number, a kind that is no face, edge or vertex, a document past
-4 GiB; the core refuses an ordinal or a part out of range, and an `.xbf` OCCT cannot read, in one line. A call the
-module traps on (OCCT reading out of bounds) is refused, and the worker starts a fresh instance from the compiled
-module; the page's client opens the document there again and asks once more, and calls a document that faults twice
-unreadable.
+4 GiB; the core refuses an ordinal or a part out of range, and an `.xbf` OCCT cannot read, in one line. A worker
+holds one document, in its own instance: a call the module traps on (OCCT reading out of bounds) costs that document
+alone, whose instance is never entered again, and the page's client refuses the document from then on without
+opening it again or asking twice (`packages/core`'s `lib/xbf/viewCore.js` says the policy, and its deadlines for a
+worker that stops answering).
 
 Both modules use WebAssembly's exceptions in their first, widely supported encoding (not exnref), bulk memory,
 sign extension, non-trapping float-to-int conversion and JavaScript's BigInt for 64-bit integers, and nothing newer:

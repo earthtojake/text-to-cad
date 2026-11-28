@@ -4,8 +4,8 @@ What the viewport does in the background between "a file was selected" and
 "the picture has settled": how a document arrives, and how it follows a
 model that is being rebuilt while you watch.
 
-A STEP and an `.xbf` open in the engine document renderer (`renderers/xbf`): their `.xbf` (a STEP's the one the
-engine converts it to) read from the engine that serves them and read in the page by the view core. A triangle mesh (STL, 3MF) and a
+A STEP and an `.xbf` open in the engine document renderer (`renderers/xbf`): their file's own bytes (an `.xbf`, or
+the STEP itself) read from the engine that serves them and read in the page by the view core (a STEP by its step module). A triangle mesh (STL, 3MF) and a
 GLB are drawn as they are: their renderers load the file whole, parse it once per revision
 (an STL in a worker) and keep the decode cached, so reopening one fetches and parses nothing
 (see [Mesh renderer](cad-renderer.md#mesh-renderer)).

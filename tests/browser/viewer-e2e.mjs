@@ -18,7 +18,7 @@ const { chromium } = createRequire(path.join(REPO, "packages/core/package.json")
 const { PNG } = createRequire(path.join(REPO, "apps/web/package.json"))("pngjs");
 
 function parseArgs(argv) {
-  const args = { url: "", dir: "", out: "", only: "", share: "", shareAgain: "", shareBoard: "", shareSchematic: "", plate: "", prompt: "" };
+  const args = { url: "", dir: "", out: "", only: "", share: "", shareAgain: "", shareBoard: "", shareSchematic: "", shareStep: "", names: "", plate: "", prompt: "" };
   for (let i = 0; i < argv.length; i += 1) {
     const flag = argv[i];
     if (flag === "--url") args.url = argv[++i] || "";
@@ -28,6 +28,10 @@ function parseArgs(argv) {
     else if (flag === "--share-again") args.shareAgain = argv[++i] || "";
     else if (flag === "--share-board") args.shareBoard = argv[++i] || "";
     else if (flag === "--share-schematic") args.shareSchematic = argv[++i] || "";
+    // A STEP shared (the names gate's two-root one), and what the engine names each of the names gate's STEPs: its
+    // root (`cad inspect`) and its GLB's (`cad export`).
+    else if (flag === "--share-step") args.shareStep = argv[++i] || "";
+    else if (flag === "--names") args.names = argv[++i] || "";
     // The share fixture's model, by its document id, for the prompt gate on the engine's page; and the file the
     // prompt gate writes the prompt it copied to, for the share gate to compare the shared page's with.
     else if (flag === "--plate") args.plate = argv[++i] || "";
@@ -51,7 +55,7 @@ const fixtures = [
   // navbar's Display button, and Projection in Display's card; `sections` are the view's panel's tabs it must
   // have (what there is to read of the file, whatever the tool: a mesh's bodies, a drawing's layers).
   { format: "stl", file: "smoke.stl", parts: false, tools: ["Select", "Draw", "Clip"], sections: ["Model"], threeD: true },
-  // A STEP: converted by the engine to an .xbf, read by the view core in the page, drawn as an engine document is.
+  // A STEP: its own bytes, read by the view core's step module in the page, drawn as an engine document is.
   { format: "step", file: "assembly.step", parts: true, kernel: true, tools: ["Select", "Draw", "Measure", "Clip"], sections: ["Model"], threeD: true },
   // A drawing is line work, not shaded surfaces: its outline covers a fraction of what a solid does.
   { format: "dxf", file: "smoke.dxf", parts: false, tools: ["Select", "Draw", "Measure"], sections: ["Layers"], threeD: false, minCoverage: 0.003 },
@@ -178,6 +182,7 @@ async function newPage() {
     errors.push(`console: ${message.text()}${source}`);
   });
   await page.addInitScript(MODEL_BOUNDS_SCRIPT);
+  await page.addInitScript(MEASURE_SCRIPT);
   // Keep one bounded diagnostic snapshot per gate. It is written before the
   // owned context closes, so a thrown assertion still leaves its actual UI and
   // renderer state available instead of only a locator timeout.
@@ -267,6 +272,9 @@ function painted(page) {
 }
 
 /** The staged model's bounds, from the stage its renderer publishes (`__cadStage`). */
+// The page publishes what it did to show a kernel document (`window.__cadXbfLoad`: what it read, meshed and took from
+// the browser's cache, and its core) only to a harness that asks, as it records its performance measures.
+const MEASURE_SCRIPT = () => { window.__cadgenPerf = true; };
 const MODEL_BOUNDS_SCRIPT = () => {
   window.__cadModelBounds = () => {
     const stage = window.__cadStage?.();
@@ -326,6 +334,7 @@ async function formatGate() {
         await kernelReadGate(fixture, context, page, routes);
         page = await context.newPage();
         await page.addInitScript(MODEL_BOUNDS_SCRIPT);
+        await page.addInitScript(MEASURE_SCRIPT);
         page.on("pageerror", (error) => errors.push(`page: ${error.message || error}`));
       }
       const canvas = await openFile(page, fixture.file);
@@ -402,6 +411,7 @@ async function kernelReadGate(fixture, context, page, routes) {
   await page.close();
   const again = await context.newPage();
   await again.addInitScript(MODEL_BOUNDS_SCRIPT);
+  await again.addInitScript(MEASURE_SCRIPT);
   try {
     await openFile(again, fixture.file);
     const load = await again.evaluate(async () => {
@@ -1112,6 +1122,122 @@ async function kicadShares() {
  * Workers, what the CAD app asks a host for, it draws. (The engine's page needs `connect-src 'self'` here, where the
  * CAD app's requests travel through its host instead.)
  */
+// A file's document is named as the engine names it (`Path(file).stem`, once, by the page as by the engine): a STEP whose
+// products name nothing has its root named by its file's stem, the tree of one with two free shapes too (its roots
+// stem1 and stem2), and a name with dots keeps them. What the engine said of each (`--names`: `cad inspect`'s root) is
+// what the page's tree names it.
+async function namesGate() {
+  const named = JSON.parse(fs.readFileSync(args.names, "utf8"));
+  const { context, page } = await newPage();
+  try {
+    for (const { file, root } of named) {
+      await openFile(page, file);
+      await page.waitForFunction(() => typeof window.__cadXbfLoad?.name === "string", null, { timeout: 60_000 });
+      const name = await page.evaluate(() => window.__cadXbfLoad.name);
+      if (name !== root) failures.push(`names: ${file}'s tree is named ${JSON.stringify(name)} in the page, ${JSON.stringify(root)} by cad inspect`);
+    }
+  } finally {
+    await context.close();
+  }
+}
+
+/** A GLB's scene name, its root nodes' names and their children's: what an export names a document by. */
+function glbNames(bytes) {
+  if (bytes.length < 20 || bytes.toString("latin1", 0, 4) !== "glTF" || bytes.readUInt32LE(4) !== 2 || bytes.readUInt32LE(8) !== bytes.length
+    || bytes.toString("latin1", 16, 20) !== "JSON") return null;
+  const gltf = JSON.parse(bytes.toString("utf8", 20, 20 + bytes.readUInt32LE(12)));
+  const scene = gltf.scenes[gltf.scene ?? 0];
+  return { scene: scene.name ?? null, roots: scene.nodes.map((at) => gltf.nodes[at].name ?? null),
+    children: scene.nodes.map((at) => (gltf.nodes[at].children || []).map((child) => gltf.nodes[child].name ?? null)) };
+}
+
+// A STEP shared (`cad share`), opened with no engine from the share service under its content security policy: its own
+// bytes read by the view core's step module in the page, a face picked, each of its four exports made in the page and
+// checked by its bytes (a STEP, a binary STL, a 3MF's package, a GLB named as `cad export`'s is), Download files; and
+// the page reads the document once, its view and its exports alike.
+async function stepShareGate() {
+  const shared = JSON.parse(fs.readFileSync(args.shareStep, "utf8"));
+  if (shared.ok !== true || typeof shared.view !== "string") fail(`--share-step names no share the command made: ${args.shareStep}`);
+  const engine = JSON.parse(fs.readFileSync(args.names, "utf8")).find(({ file }) => path.basename(file) === shared.document?.name);
+  if (!engine) fail(`--names says nothing of the shared STEP ${JSON.stringify(shared.document?.name)}`);
+  const link = new URL(shared.view);
+  const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
+  const errors = [];
+  await context.route("**/*", (route) => (new URL(route.request().url()).origin === link.origin ? route.continue() : route.abort("blockedbyclient")));
+  const page = await context.newPage();
+  page.setDefaultTimeout(60_000);
+  page.on("pageerror", (error) => errors.push(`page: ${error.message || error}`));
+  page.on("console", (message) => { if (message.type() === "error") errors.push(`console: ${message.text()}`); });
+  await page.addInitScript(MODEL_BOUNDS_SCRIPT);
+  await page.addInitScript(MEASURE_SCRIPT);
+  await page.addInitScript(CSP_VIOLATIONS_SCRIPT);
+  try {
+    const answer = await page.goto(link.href, { waitUntil: "domcontentloaded" });
+    const policy = answer?.headers()["content-security-policy"] || "";
+    await page.locator('[data-slot="cad-file-view"] [aria-busy="false"]').first().waitFor({ timeout: 120_000 });
+    await page.waitForFunction(() => {
+      const bounds = window.__cadModelBounds?.();
+      return Array.isArray(bounds?.min) && bounds.min.some((value, axis) => Number(bounds.max[axis]) - Number(value) > 0);
+    }, null, { timeout: 120_000 });
+    await painted(page);
+    const drawn = coverage(PNG.sync.read(await page.locator("canvas").first().screenshot()));
+    if (drawn < 0.02) failures.push(`step-share: no foreground model region (${drawn.toFixed(4)})`);
+    results.push({ format: "step-share", coverage: drawn });
+    if (!/(?:^|;\s*)connect-src 'self'/.test(policy)) failures.push(`step-share: the page's policy is not the service's: ${JSON.stringify(policy)}`);
+    const name = await page.evaluate(() => window.__cadXbfLoad?.name);
+    if (name !== engine.root) failures.push(`step-share: the tree is named ${JSON.stringify(name)}, ${JSON.stringify(engine.root)} by cad inspect`);
+    // A face picked shows its facts, measured by the step module in the page.
+    const canvas = page.locator("canvas").first();
+    const box = await canvas.boundingBox();
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+    const chip = page.locator("button", { hasText: /face \d+/ }).first();
+    await chip.waitFor();
+    await chip.click();
+    await page.getByText(/[\d,.]+ mm²/).first().waitFor();
+    await page.keyboard.press("Escape");
+    // Its four exports, made in the page by the step module, each checked by its bytes.
+    const check = {
+      step: bytes => bytes.toString("latin1", 0, 13) === "ISO-10303-21;",
+      stl: bytes => bytes.length >= 134 && bytes.length === 84 + 50 * bytes.readUInt32LE(80),
+      threemf: bytes => bytes.toString("latin1", 0, 2) === "PK" && bytes.includes(Buffer.from("3D/3dmodel.model")),
+      glb: bytes => JSON.stringify(glbNames(bytes)) === JSON.stringify(engine.glb),
+    };
+    for (const format of Object.keys(check)) {
+      await page.getByTestId("file-actions").click();
+      await page.locator("[data-export-menu]").click();
+      await page.locator(`[data-export-format="${format}"]`).waitFor({ timeout: 30_000 });
+      if (format === "step") {
+        const offered = await page.locator("[data-export-format]").evaluateAll(found => found.map(item => item.getAttribute("data-export-format")));
+        if (JSON.stringify(offered) !== JSON.stringify(["step", "stl", "threemf", "glb"])) failures.push(`step-share: Export offers ${JSON.stringify(offered)}`);
+      }
+      const [download] = await Promise.all([page.waitForEvent("download", { timeout: 120_000 }), page.locator(`[data-export-format="${format}"]`).click()]);
+      const bytes = fs.readFileSync(await download.path());
+      if (!check[format](bytes)) {
+        failures.push(`step-share: the ${format} export (${JSON.stringify(download.suggestedFilename())}, ${bytes.length} bytes) is not one`
+          + (format === "glb" ? `: names ${JSON.stringify(glbNames(bytes))}, cad export's ${JSON.stringify(engine.glb)}` : ""));
+      }
+      await page.locator('[role="menu"]').first().waitFor({ state: "detached", timeout: 30_000 }).catch(() => page.keyboard.press("Escape"));
+    }
+    // The view and every export read the one document: it was opened once, under the one name.
+    const opened = await page.evaluate(() => window.__cadXbfLoad?.core?.stats?.opened);
+    if (opened !== 1) failures.push(`step-share: the view and its exports opened the document ${opened} times, not once`);
+    await page.getByTestId("file-actions").click();
+    const files = page.locator("[data-share-files]");
+    await files.waitFor({ timeout: 30_000 });
+    const [saved] = await Promise.all([page.waitForEvent("download", { timeout: 30_000 }), files.click()]);
+    const zipped = fs.readFileSync(await saved.path());
+    if (zipped.toString("latin1", 0, 2) !== "PK" || !zipped.includes(Buffer.from(shared.document.name))) {
+      failures.push(`step-share: Download files saved ${JSON.stringify(saved.suggestedFilename())}, which holds no ${shared.document.name}`);
+    }
+    const violations = await page.evaluate(() => window.__cspViolations || []);
+    if (violations.length) failures.push(`step-share: the page broke its policy: ${JSON.stringify(violations.slice(0, 3))}`);
+    if (errors.length) failures.push(`step-share: ${errors.slice(0, 3).join("; ")}`);
+    console.log(`  step-share: ${shared.document.name} drawn, picked, exported (step, stl, threemf, glb), opened ${opened}x`);
+  } finally {
+    await context.close();
+  }
+}
+
 async function framePolicyGate() {
   const defaults = "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
     + "font-src 'self' data:; media-src 'self' data:; connect-src 'self' data: blob:";
@@ -1152,12 +1278,15 @@ const gates = [
   ["frame", framePolicyGate, "url"],
   ["camera", modeCameraGate, "url"],
   ["prompt", promptGate, "plate"],
+  ["names", namesGate, ["url", "names"]],
   ["share", shareGate, "share"],
+  ["step-share", stepShareGate, ["shareStep", "names"]],
 ];
 
 if (args.only && !gates.some(([name]) => name === args.only)) fail(`unknown --only gate: ${args.only} (${gates.map(([name]) => name).join(", ")})`);
-const selected = gates.filter(([name, , needs]) => (!args.only || name === args.only) && args[needs]);
-if (!selected.length) fail(`the ${args.only} gate needs --${gates.find(([name]) => name === args.only)[2]}`);
+const given = needs => [].concat(needs).every(key => args[key]);
+const selected = gates.filter(([name, , needs]) => (!args.only || name === args.only) && given(needs));
+if (!selected.length) fail(`the ${args.only} gate needs ${[].concat(gates.find(([name]) => name === args.only)[2]).map(key => `--${key.replace(/[A-Z]/g, c => `-${c.toLowerCase()}`)}`).join(" and ")}`);
 try {
   for (const [name, gate] of selected) {
     const startedAt = Date.now();

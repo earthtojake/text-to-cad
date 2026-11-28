@@ -57,13 +57,21 @@ export function failureAlert(fileRef, error, failure, compile = false, t = engli
     recovery: t("alert.service.recovery"),
     reload: true
   };
-  // The page reads a model, an .xbf or a STEP itself, by the view core (WebAssembly in a Worker): a browser that
+  // The page reads a kernel document itself, by the view core (WebAssembly in a Worker): a browser that
   // cannot run it, or a document larger than it has memory for, is the person's to act on, never an issue to report.
   if (kind === "view-core-unavailable" || kind === "view-core-too-large") {
     const name = kind === "view-core-unavailable" ? "viewCore" : "tooLarge";
     return { ...common, summary: t(`alert.${name}.summary`), title: t(`alert.${name}.title`),
       message: t(`alert.${name}.message`, { file: fileRef }), reason: detail, recovery: t(`alert.${name}.recovery`),
       reportable: false, reload: kind === "view-core-too-large" };
+  }
+  // The view core failed on this document alone (it trapped on its bytes, or its Worker stopped: a deadline passed, or
+  // the Worker ended): the document is refused, every other one stays as it is, and opening it again reads it afresh.
+  if (kind === "view-core-unreadable" || kind === "view-core-stopped") {
+    const name = kind === "view-core-unreadable" ? "coreUnreadable" : "coreStopped";
+    return { ...common, summary: t(`alert.${name}.summary`), title: t(`alert.${name}.title`),
+      message: t(`alert.${name}.message`, { file: fileRef }), reason: detail, recovery: t(`alert.${name}.recovery`),
+      reload: true };
   }
   // The engine may not read the file (`code: "unreadable"`), so nothing is known about its contents:
   // on Windows, another program holding it, or saving, syncing or scanning it, or an account that
@@ -130,6 +138,23 @@ export function buildFailedAlert(fileRef, failed, hasModel, t = english) {
     recovery: t(failed?.reportable === true ? "alert.build.recoveryInternal" : "alert.build.recovery"),
     ...(failed?.reportable === false ? { reportable: false } : {}),
     ...(hasModel ? { blocking: false } : {})
+  };
+}
+
+/**
+ * A later version of the file that could not be read in the page (`unread`: its version and the error), said over the
+ * version on screen, which stays: the view updates by itself when a newer one reads.
+ */
+export function unreadVersionAlert(fileRef, unread, t = english) {
+  const error = unread?.error;
+  const reason = String(error?.message || error || "").trim();
+  const details = [`File: ${fileRef}`, unread?.version && `Version: ${unread.version}`, "Operation: reading the latest version",
+    error?.code && `Code: ${error.code}`, reason].filter(Boolean).join("\n");
+  return {
+    severity: "error", kind: "unread-version", details, reason,
+    summary: t("alert.unreadVersion.summary"), title: t("alert.unreadVersion.title"),
+    message: t("alert.unreadVersion.message", { file: fileRef }), recovery: t("alert.unreadVersion.recovery"),
+    blocking: false
   };
 }
 
