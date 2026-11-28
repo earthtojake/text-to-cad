@@ -5,6 +5,7 @@ read through the call a card's host carries back (``cad_http``) as any viewer ro
 from __future__ import annotations
 
 import base64
+import gzip
 import os
 import re
 import tempfile
@@ -57,7 +58,7 @@ class ShellTest(unittest.TestCase):
         build = Path(self.page) / "viewer"
         (build / "viewcore").mkdir(parents=True)
         (build / "index.html").write_text("<!doctype html>", encoding="utf-8")
-        module = bytes(range(256)) * (5 * 1024 * 1024 // 256 + 3)
+        module = bytes(range(256)) * (5 * 1024 * 1024 // 256 + 3)  # repetitive: it compresses, as a module does
         (build / "viewcore" / "viewcore.wasm").write_bytes(module)
         (build / "viewcore" / "manifest.json").write_bytes(b'{"wasm":"viewcore.wasm"}')
         with mock.patch.dict(os.environ, {"CAD_VIEWER_DIST": str(build)}):
@@ -76,7 +77,10 @@ class ShellTest(unittest.TestCase):
                 self.assertEqual(part["headers"]["content-range"], f"bytes {offset}-{last}/{len(module)}")
                 etag = etag or part["headers"]["etag"]
                 self.assertEqual(part["headers"]["etag"], etag, "every part of one file")
-                parts.append(base64.b64decode(part["body"]))
+                body = base64.b64decode(part["body"])
+                parts.append(gzip.decompress(body) if part.get("encoding") == "gzip" else body)
+                self.assertEqual(part.get("encoding"), "gzip", "a module travels gzipped")
+                self.assertLess(len(body), (last - offset + 1) // 2)
                 offset = last + 1
             self.assertEqual(len(parts), 2)
             self.assertEqual(b"".join(parts), module)

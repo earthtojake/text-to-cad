@@ -1508,13 +1508,14 @@ class TunnelBoundTest(_Session):
 class TunnelBodyTest(unittest.TestCase):
     """A large JSON body crosses the host's channel gzipped and says so; nothing else changes."""
 
-    def test_only_a_large_json_body_travels_gzipped(self) -> None:
+    def test_a_large_json_body_travels_gzipped_and_another_where_gzip_saves_a_tenth(self) -> None:
         import gzip
 
         from cad_server.mcp.tunnel import GZIP_JSON_MIN_BYTES, ViewerTunnel
 
         catalog = {"entries": [{"file": f"/parts/part-{index}.step", "hash": f"{index:064x}"} for index in range(200)]}
-        binary = bytes(range(256)) * 256
+        binary = os.urandom(65536)  # a mesh's floats, an image: gzip saves nothing
+        source = bytes(range(256)) * 256  # an .xbf, a module: it does
 
         class Routes:
             def handle(self, request, response) -> None:
@@ -1522,6 +1523,8 @@ class TunnelBodyTest(unittest.TestCase):
                     response.send_json(200, catalog)
                 elif request.path == "/api/v1/documents/abc/version":
                     response.send_json(200, {"version": "1-1"})
+                elif request.path.endswith("/source"):
+                    response.send_bytes(200, source, "application/octet-stream")
                 else:
                     response.send_bytes(200, binary, "application/octet-stream")
 
@@ -1543,6 +1546,10 @@ class TunnelBodyTest(unittest.TestCase):
             reply = call(path, method)
             self.assertNotIn("encoding", reply)
             self.assertEqual(base64.b64decode(reply["body"]), body)
+        packed = call("/api/v1/documents/xbf/abc/source")
+        self.assertEqual(packed["encoding"], "gzip")
+        self.assertEqual(gzip.decompress(base64.b64decode(packed["body"])), source)
+        self.assertEqual(int(packed["headers"]["content-length"]), len(source), "the headers describe the inflated body")
 
     def test_a_long_bodys_later_parts_are_cut_from_it_not_produced_again(self) -> None:
         from cad_server.mcp.tunnel import MAX_REPLY_BYTES, ViewerTunnel
