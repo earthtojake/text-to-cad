@@ -57,6 +57,14 @@ export function failureAlert(fileRef, error, failure, compile = false, t = engli
     recovery: t("alert.service.recovery"),
     reload: true
   };
+  // The page reads a model, an .xbf or a STEP itself, by the view core (WebAssembly in a Worker): a browser that
+  // cannot run it, or a document larger than it has memory for, is the person's to act on, never an issue to report.
+  if (kind === "view-core-unavailable" || kind === "view-core-too-large") {
+    const name = kind === "view-core-unavailable" ? "viewCore" : "tooLarge";
+    return { ...common, summary: t(`alert.${name}.summary`), title: t(`alert.${name}.title`),
+      message: t(`alert.${name}.message`, { file: fileRef }), reason: detail, recovery: t(`alert.${name}.recovery`),
+      reportable: false, reload: kind === "view-core-too-large" };
+  }
   // The engine may not read the file (`code: "unreadable"`), so nothing is known about its contents:
   // on Windows, another program holding it, or saving, syncing or scanning it, or an account that
   // may not read it. The person's to free, and no issue of CAD's to report.
