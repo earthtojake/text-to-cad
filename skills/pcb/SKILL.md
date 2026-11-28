@@ -51,9 +51,11 @@ board (its copper pours are refilled on a copy first) run KiCad's own `kicad-cli
   tables do (`${KICAD10_SYMBOL_DIR}/Device.kicad_sym`) is read from the KiCad the person installed;
   with none installed, ERC warns `lib_symbol_issues` and DRC `lib_footprint_issues`. A project that
   carries its libraries (`${KIPRJMOD}`) needs no KiCad installed.
-- **An edit needs a local socket.** A shell sandbox that refuses sockets (an agent app's default) stops
-  an edit at once, saying so: run the script outside the sandbox. Inspecting, DRC, exports and
-  snapshots run inside it.
+- **An edit needs a local socket.** It runs KiCad's edit server on a Unix socket in a private folder
+  in the temporary folder (`TMPDIR`; a named pipe on Windows), and reaches no network host. A shell
+  sandbox that refuses local sockets (an agent app's default) stops an edit at once, saying so: ask
+  the person to approve that one `cad run`, through the app's own approval prompt, for that socket
+  alone. Inspecting, DRC, exports and snapshots run inside the sandbox.
 - **A KiCad the person installed is never run.** Where the fetched one does not run on a computer,
   `CAD_KICAD_CLI` names another `kicad-cli` (KiCad 9 or newer; a nightly's for an edit).
 - **`CAD_KICAD_REFILL=0` in the server's environment turns the refill off**: showing a board then
