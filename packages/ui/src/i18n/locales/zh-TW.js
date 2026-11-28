@@ -892,6 +892,8 @@ export default {
   "alert.request.status": "為「{file}」{operation}時，伺服器傳回了 HTTP {status}。",
   "alert.request.unexpected": "為「{file}」{operation}時，伺服器傳回了非預期的回應。",
   "alert.request.recovery": "重新載入以重試。如果問題持續，請在檢視器的終端機輸出中查找「詳細資料」中顯示的請求。",
+  "alert.frameBlocked.title": "此處無法執行 3D 核心",
+  "alert.frameBlocked.message": "此應用程式的框架不允許檢視器的 3D 核心 (WebAssembly) 執行，因此無法在此繪製該模型；在瀏覽器中可照常開啟。",
   "alert.viewCore.summary": "瀏覽器無法讀取模型",
   "alert.viewCore.title": "此瀏覽器無法顯示該模型",
   "alert.viewCore.message": "「{file}」在頁面中讀取，需要 Worker 中的 WebAssembly。",

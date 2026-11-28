@@ -215,6 +215,9 @@ export async function loadXbfDocument(served, { previous = null, cache, signal, 
     : (served.look ? served.look({ signal }) : fetchXbfLook(where.base, { fetch: fetchImpl, signal }));
   // Read beside the document; a failure of it is reported once the structure is in.
   looked.catch(() => {});
+  // A page whose policy refuses the core is told so before the document's bytes are fetched.
+  const refused = await core.blocked?.();
+  if (refused) throw refused;
   const kept = await (cache === undefined ? cacheOf(core) : cache);
   onProgress?.({ phase: "read", done: 0, total: 0 });
   const source = await (served.read ? served.read({ signal }) : readEngineXbf(where.url, { fetch: fetchImpl, signal }));

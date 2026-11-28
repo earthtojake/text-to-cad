@@ -891,6 +891,8 @@ export default {
   "alert.request.status": "「{file}」の{operation}中に、サーバーが HTTP {status} を返しました。",
   "alert.request.unexpected": "「{file}」の{operation}中に、サーバーが予期しない応答を返しました。",
   "alert.request.recovery": "再読み込みしてもう一度お試しください。解決しない場合は、「詳細」に示したリクエストについてビューアーのターミナル出力を確認してください。",
+  "alert.frameBlocked.title": "ここでは 3D カーネルを実行できません",
+  "alert.frameBlocked.message": "このアプリのフレームではビューアーの 3D カーネル (WebAssembly) を実行できないため、ここではモデルを表示できません。ブラウザーでは通常どおり開きます。",
   "alert.viewCore.summary": "ブラウザーでモデルを読み込めません",
   "alert.viewCore.title": "このブラウザーではモデルを表示できません",
   "alert.viewCore.message": "“{file}”はページ内で読み込まれるため、Worker 内の WebAssembly が必要です。",

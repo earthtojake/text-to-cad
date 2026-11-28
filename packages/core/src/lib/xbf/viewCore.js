@@ -62,6 +62,43 @@ export function defaultViewCoreWorkers(device = globalThis.navigator) {
   return Math.max(1, Math.min(4, cores - 1));
 }
 
+// The smallest module there is (a header, no sections), and a Worker that only says it started: what the page's
+// policy is asked with before any module is fetched.
+const PROBE_MODULE = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]);
+const PROBE_WORKER = "postMessage(1);";
+const PROBE_MS = 5000;
+
+/**
+ * Whether this page may run the view core: null, or what its policy refuses (`blocked`: `wasm`, compiling
+ * WebAssembly; `worker`, starting a module Worker from a blob, as the CAD app's build starts every Worker), with
+ * the browser's words (`detail`). Asked once, cheaply (an 8-byte module, a one-line Worker), before a module's
+ * megabytes are fetched: a frame whose policy lacks `'wasm-unsafe-eval'` (an MCP Apps host's default) refuses the
+ * first. A Worker refused with WebAssembly allowed is as good as refused: the core run on the page's own thread
+ * would hold a large model's view still for seconds.
+ */
+export async function probeViewCore({ WebAssembly: wasm = globalThis.WebAssembly, Worker: WorkerImpl = globalThis.Worker } = {}) {
+  if (typeof wasm?.compile !== "function") return { blocked: "wasm", detail: "it has no WebAssembly." };
+  try { await wasm.compile(PROBE_MODULE); } catch (error) { return { blocked: "wasm", detail: String(error?.message || error) }; }
+  if (typeof WorkerImpl !== "function") return { blocked: "worker", detail: "it runs no Workers." };
+  let url = null;
+  let worker = null;
+  try {
+    url = URL.createObjectURL(new Blob([PROBE_WORKER], { type: "text/javascript" }));
+    worker = new WorkerImpl(url, { type: "module" });
+    const started = await new Promise((resolve) => {
+      const timer = setTimeout(() => resolve("it did not start"), PROBE_MS);
+      worker.onmessage = () => { clearTimeout(timer); resolve(""); };
+      worker.onerror = (event) => { clearTimeout(timer); event?.preventDefault?.(); resolve(event?.message || "it could not start"); };
+    });
+    return started ? { blocked: "worker", detail: started } : null;
+  } catch (error) {
+    return { blocked: "worker", detail: String(error?.message || error) };
+  } finally {
+    worker?.terminate();
+    if (url) URL.revokeObjectURL(url);
+  }
+}
+
 /** A Worker of the module's web host: bundled by the page's build (the CAD app's makes it a blob worker). */
 const startWorker = () => new Worker(new URL("../../../../viewcore/hosts/web/worker.js", import.meta.url), { type: "module" });
 
@@ -84,9 +121,11 @@ async function compile(wasm) {
  * @param {number} [options.workers]  The most Workers meshing at once (`defaultViewCoreWorkers`).
  * @param {() => Worker} [options.createWorker]  A Worker of the module's web host.
  * @param {number} [options.idleMs]
+ * @param {() => Promise<{ blocked: string, detail: string } | null>} [options.probe]  What the page's policy refuses
+ *   (`probeViewCore`).
  */
 export function createViewCore({ load, workers: most = defaultViewCoreWorkers(), createWorker = startWorker,
-  idleMs = VIEW_CORE_IDLE_MS } = {}) {
+  idleMs = VIEW_CORE_IDLE_MS, probe = probeViewCore } = {}) {
   const limit = Math.max(1, Math.min(16, Math.floor(Number(most) || 1)));
   const stats = { compileMs: null, workersStarted: 0, peakWorkers: 0, meshes: 0, meshCoreMs: 0, recovered: 0, opened: 0,
     readyMs: null, openMs: null, openCoreMs: null };
@@ -107,6 +146,11 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
     if (typeof Worker !== "function" && createWorker === startWorker) return "it runs no Workers.";
     return "";
   };
+  let probed = null;
+  /** What this page's policy refuses, asked once: null, or the error every call is refused with. */
+  const refusal = () => probed || (probed = Promise.resolve(probe()).then((refused) => (refused ? Object.assign(viewCoreUnavailable(
+    refused.blocked === "wasm" ? `this page does not allow WebAssembly to run (${refused.detail}).`
+      : `this page does not allow its Worker to start (${refused.detail}).`), { blocked: refused.blocked }) : null)));
   /** What the module is (its manifest), read once. */
   const describe = () => described || (described = (async () => {
     try { return await load(); } catch (error) { throw viewCoreUnavailable(`its module could not be found (${error?.message || error}).`, error); }
@@ -115,6 +159,9 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
   const module = () => compiled || (compiled = (async () => {
     const missing = supported();
     if (missing) throw viewCoreUnavailable(missing);
+    // The page's policy, asked before a byte of the module is fetched.
+    const refused = await refusal();
+    if (refused) throw refused;
     const loaded = await describe();
     const started = now();
     let wasm;
@@ -326,6 +373,8 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
     stats,
     /** The module's build (its SHA-256, as its manifest names it): what a cache of its answers is kept under. */
     async id() { return String((await describe()).id || ""); },
+    /** Whether this page's policy refuses the core (cheap: no module fetched): null, or the error it is refused with. */
+    blocked: () => refusal(),
     /** Whether this page can run the core: null, or the error every call is refused with. */
     async unavailable() { try { await module(); return null; } catch (error) { return error; } },
     /**
