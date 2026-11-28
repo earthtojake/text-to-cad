@@ -181,9 +181,9 @@ PowerShell pipeline is still wrong there, and that is PowerShell's to set.
 by itself the newest release there is, a new major version too: it names no release and bounds none, so what the
 person's installer takes for `cad` is what is installed, never a release yanked on PyPI (which is how one is held
 back). Only a global install updates itself, one uv made (`uv tool install cad`): it is updated
-where it is, by the person's own uv (`base.find_uv`: uv's default install place, then PATH, else a one-line
-error saying how to get uv), with the person's settings and
-uv's receipt left as it is, a range a person wrote there included; one that only caps the major, as 0.11.18 and
+where it is, by the person's own uv (`base.find_uv`: uv's default install place, then PATH, then the uv that started
+the server and where other installers put it, else a one-line error saying how to get uv), with the person's settings
+and uv's receipt left as it is, a range a person wrote there included; one that only caps the major, as 0.11.18 and
 earlier wrote it (`cad<1`, `cad>=X,<1`), is replaced where it is all that keeps the newest release out (cad installed
 over uv's record in place, `uv tool install --upgrade cad`: `auto_update.capped`). A cad pipx or pip
 installed is updated the way it was installed, and `cad update` says so. One a person pinned (`uv tool install

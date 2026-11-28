@@ -454,12 +454,13 @@ class ServerSwitchesTest(Case):
 
 
 class FindUvTest(Case):
-    """The one uv cad runs everywhere (``base.find_uv``): where uv's installer puts it first, then PATH."""
+    """The one uv cad runs everywhere (``base.find_uv``): where uv's installer puts it first, then PATH, then the uv
+    that started cad and where other installers put it."""
 
-    def find(self, environ, windows=False):
+    def find(self, environ, windows=False, beside=()):
         from cad_server._internal import base
 
-        return base.find_uv(environ, windows=windows)
+        return base.find_uv(environ, windows=windows, beside=beside)
 
     def test_the_installers_folders_first_then_path(self) -> None:
         # On Windows ``shutil.which`` names the file with PATHEXT's case (``uv.EXE``): the same file.
@@ -467,6 +468,7 @@ class FindUvTest(Case):
         home = self.tmp / "home"
         for folder, environ in ((home / ".local" / "bin", {}),
                                 (self.tmp / "xdg", {"XDG_BIN_HOME": str(self.tmp / "xdg")}),
+                                (self.tmp / "data" / "bin", {"XDG_DATA_HOME": str(self.tmp / "data" / "share")}),
                                 (self.tmp / "own", {"UV_INSTALL_DIR": str(self.tmp / "own")}),
                                 (self.tmp / "own" / "bin", {"UV_INSTALL_DIR": str(self.tmp / "own")})):
             with self.subTest(folder=folder):
@@ -485,6 +487,7 @@ class FindUvTest(Case):
             self.find({"PATH": "", "HOME": str(self.tmp / "nowhere")})
         self.assertEqual(refused.exception.cause, "uv")
         self.assertIn("install uv", str(refused.exception))
+        self.assertIn(auto_update.UV_INSTALL, str(refused.exception), "uv's own install command")
         self.assertIn("install command", str(refused.exception))
         self.assertNotIn("\n", str(refused.exception))
         with mock.patch.object(base, "find_uv", side_effect=base.Refused("none", "uv")):
@@ -498,6 +501,62 @@ class FindUvTest(Case):
         (profile / ".local" / "bin" / "uv.exe").write_text("", encoding="utf-8")
         self.assertEqual(self.find({"PATH": "", "USERPROFILE": str(profile), "HOME": "/nowhere"}, windows=True),
                          str(profile / ".local" / "bin" / "uv.exe"))
+
+    def test_where_neither_has_one_the_uv_that_started_cad_then_other_installers_folders(self) -> None:
+        """A server an app started with a short PATH, or a uv another installer put: the uv that started this process
+        (``UV``, as uvx sets it), one beside this Python (``pip install uv``), Cargo's; each only after PATH's."""
+        home, scripts = self.tmp / "home", self.tmp / "scripts"
+        for found, environ in ((self.tmp / "started" / "uv", {"UV": str(self.tmp / "started" / "uv")}),
+                               (scripts / "uv", {}),
+                               (home / ".cargo" / "bin" / "uv", {}),
+                               (self.tmp / "cargo" / "bin" / "uv", {"CARGO_HOME": str(self.tmp / "cargo")})):
+            with self.subTest(found=found):
+                found.parent.mkdir(parents=True, exist_ok=True)
+                found.write_text("", encoding="utf-8")
+                environ = {"HOME": str(home), **environ}
+                self.assertEqual(self.find({**environ, "PATH": ""}, beside=(str(scripts),)), str(found))
+                after = self.find({**environ, "PATH": str(self.bin)}, beside=(str(scripts),))
+                self.assertEqual(os.path.normcase(after), os.path.normcase(str(self.uv)), "after the one on PATH")
+                found.unlink()
+
+    def test_beside_is_this_python_s_scripts_folder_then_homebrew_s_off_windows(self) -> None:
+        from cad_server._internal import base
+
+        scripts, brew = self.tmp / "scripts", self.tmp / "brew"
+        scripts.mkdir()
+        brew.mkdir()
+        environ = {"PATH": "", "HOME": str(self.tmp / "nowhere"), "USERPROFILE": str(self.tmp / "nowhere")}
+        with mock.patch.object(base.sysconfig, "get_path", return_value=str(scripts)), \
+                mock.patch.object(base, "HOMEBREW", (str(brew),)):
+            (brew / "uv").write_text("", encoding="utf-8")
+            self.assertEqual(base.find_uv(environ, windows=False), str(brew / "uv"), "Homebrew's")
+            (scripts / "uv").write_text("", encoding="utf-8")
+            self.assertEqual(base.find_uv(environ, windows=False), str(scripts / "uv"), "this Python's before it")
+            (brew / "uv.exe").write_text("", encoding="utf-8")
+            with self.assertRaises(base.Refused):
+                base.find_uv(environ, windows=True)  # no Homebrew on Windows
+            (scripts / "uv.exe").write_text("", encoding="utf-8")
+            self.assertEqual(base.find_uv(environ, windows=True), str(scripts / "uv.exe"))
+
+    def test_on_windows_winget_s_links_scoop_s_shims_and_cargo_s_and_never_a_batch_file_named_by_uv(self) -> None:
+        from cad_server._internal import base
+
+        profile = self.tmp / "profile"
+        environ = {"PATH": "", "USERPROFILE": str(profile), "HOME": "/nowhere"}
+        for found, more in ((profile / "AppData" / "Local" / "Microsoft" / "WinGet" / "Links" / "uv.exe", {}),
+                            (self.tmp / "local" / "Microsoft" / "WinGet" / "Links" / "uv.exe",
+                             {"LOCALAPPDATA": str(self.tmp / "local")}),
+                            (profile / "scoop" / "shims" / "uv.exe", {}),
+                            (self.tmp / "scoop" / "shims" / "uv.exe", {"SCOOP": str(self.tmp / "scoop")}),
+                            (profile / ".cargo" / "bin" / "uv.exe", {})):
+            with self.subTest(found=found):
+                found.parent.mkdir(parents=True, exist_ok=True)
+                found.write_text("", encoding="utf-8")
+                self.assertEqual(self.find({**environ, **more}, windows=True), str(found))
+                found.unlink()
+        (self.tmp / "uv.cmd").write_text("", encoding="utf-8")
+        with self.assertRaises(base.Refused):
+            self.find({**environ, "UV": str(self.tmp / "uv.cmd")}, windows=True)
 
     def test_on_windows_a_batch_file_is_never_run_and_a_real_exe_on_path_is(self) -> None:
         """Windows runs a ``.cmd`` or ``.bat`` through cmd.exe, which reads the ``<`` and ``>`` of ``cad>=X,<N`` as

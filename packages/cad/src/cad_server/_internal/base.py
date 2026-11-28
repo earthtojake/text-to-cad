@@ -59,6 +59,7 @@ import re
 import shutil
 import subprocess
 import sys
+import sysconfig
 import threading
 import time
 from dataclasses import dataclass, field
@@ -586,24 +587,47 @@ TOLD: contextvars.ContextVar[Callable[[str], None]] = contextvars.ContextVar("ca
 # --- making it -------------------------------------------------------------------------------------
 
 
-def find_uv(environ: dict[str, str] | None = None, windows: bool = os.name == "nt") -> str:
+# Homebrew's folders for uv (``brew install uv``: Apple silicon, Intel macs, Linux), where ``find_uv`` looks once
+# neither uv's installer's folders nor ``PATH`` hold one: an agent app opened from the Dock hands its server
+# macOS's short ``PATH``, without them.
+HOMEBREW = ("/opt/homebrew/bin", "/usr/local/bin", "/home/linuxbrew/.linuxbrew/bin")
+
+
+def find_uv(environ: dict[str, str] | None = None, windows: bool = os.name == "nt",
+            beside: tuple[str, ...] | None = None) -> str:
     """The person's uv, the one uv cad is run with everywhere (the environments made here, ``cad run``, cad's own
     update, the global install from uv's cache): where uv's own installer puts it first -- ``UV_INSTALL_DIR`` and its
-    ``bin``, ``XDG_BIN_HOME``, ``~/.local/bin`` (on Windows ``%USERPROFILE%\\.local\\bin\\uv.exe``) --, then ``uv`` on
-    ``PATH``, on Windows its ``uv.exe`` alone: Windows runs a batch file (a ``.cmd`` shim) through cmd.exe, which reads
-    the ``<`` and ``>`` of a requirement such as ``cad>=X,<N`` as redirections, so one found only as a batch file is not
-    found. ``Refused`` in one line, naming the fix, where there is none."""
+    ``bin``, ``XDG_BIN_HOME``, ``XDG_DATA_HOME/../bin``, ``~/.local/bin`` (on Windows
+    ``%USERPROFILE%\\.local\\bin\\uv.exe``) --, then ``uv`` on ``PATH``. Where neither has one (a server an app started
+    with a short ``PATH``, a uv another installer put elsewhere), then the uv that started this process (``UV``, which
+    uv sets for what it runs: ``uvx``, ``uv tool run``, ``uv run``), and where other installers put it: ``beside`` (this
+    Python's scripts folder, where ``pip install uv`` beside cad puts it, then off Windows Homebrew's, ``HOMEBREW``;
+    None: those), Cargo's (``CARGO_HOME``'s ``bin``, else ``~/.cargo/bin``: ``cargo install uv``, and uv's installer
+    before 0.5), and on Windows WinGet's links and Scoop's shims. cad carries no uv: each is one the person installed.
+    On Windows a ``uv.exe`` alone: Windows runs a batch file (a ``.cmd`` shim) through cmd.exe, which reads the ``<``
+    and ``>`` of a requirement such as ``cad>=X,<N`` as redirections, so one found only as a batch file is not found.
+    ``Refused`` in one line, naming uv's install command, where there is none."""
     environ = os.environ if environ is None else environ
     name = "uv.exe" if windows else "uv"
     home = Path(environ.get("USERPROFILE" if windows else "HOME") or Path.home())
-    install = environ.get("UV_INSTALL_DIR")
-    folders = [install, install and str(Path(install) / "bin"), environ.get("XDG_BIN_HOME"), str(home / ".local" / "bin")]
+    install, data = environ.get("UV_INSTALL_DIR"), environ.get("XDG_DATA_HOME")
+    folders = [install, install and str(Path(install) / "bin"), environ.get("XDG_BIN_HOME"),
+               data and str(Path(data).parent / "bin"), str(home / ".local" / "bin")]
+    others = [*(beside if beside is not None else (sysconfig.get_path("scripts"), *(() if windows else HOMEBREW))),
+              str(Path(environ.get("CARGO_HOME") or home / ".cargo") / "bin")]
+    if windows:
+        local = Path(environ.get("LOCALAPPDATA") or home / "AppData" / "Local")
+        others += [str(local / "Microsoft" / "WinGet" / "Links"),
+                   str(Path(environ.get("SCOOP") or home / "scoop") / "shims")]
     for found in (*(str(Path(folder) / name) for folder in folders if folder),
-                  shutil.which(name, path=environ.get("PATH"))):
+                  shutil.which(name, path=environ.get("PATH")), environ.get("UV"),
+                  *(str(Path(folder) / name) for folder in others if folder)):
         if found and os.path.isfile(found) and (not windows or found.lower().endswith(".exe")):
             return found
-    raise Refused("uv is not found: install uv (https://docs.astral.sh/uv/), or install cad again with its install "
-                  "command, which installs uv", "uv")
+    from cad_server._internal.auto_update import UV_INSTALL
+
+    raise Refused(f"uv is not found on PATH or where uv's installers put it: install uv (`{UV_INSTALL}`), or install "
+                  "cad again with its install command, which installs uv", "uv")
 
 
 @dataclass(frozen=True)
