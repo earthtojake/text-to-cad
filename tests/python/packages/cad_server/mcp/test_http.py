@@ -374,6 +374,49 @@ class HttpSessionsTest(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stderr)
 
 
+class ViewerUrlTest(unittest.TestCase):
+    """An engine started with ``CAD_VIEWER_URL``: the page the CAD app's tools give is at that address, with no link."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory(prefix='mcp-viewer-url-')
+        cls.addClassCleanup(cls.tmp.cleanup)
+        cls.root = Path(cls.tmp.name)
+        page = cls.root / 'page'
+        page.mkdir()
+        for name in ('index.html', 'shell.html'):
+            (page / name).write_text('<!doctype html><title>test app</title>', encoding='utf-8')
+        cls.env = engine_daemon.watched({**os.environ, 'CAD_ENGINE_DIR': str(cls.root / 'engine'),
+                   'CAD_STATE_DIR': str(cls.root / 'state'), 'CAD_ENGINE_MESH': 'inline',
+                   'CAD_VIEWER_DIST': str(page), 'CI': '', 'CAD_UPDATE_CHECK': '0',
+                   'CAD_VIEWER_URL': 'https://cad.example.com/cad-viewer'}, cls.addClassCleanup)
+        changed = patch.dict(os.environ, cls.env)
+        changed.start()
+        cls.addClassCleanup(changed.stop)
+        cls.addClassCleanup(HttpSessionsTest.stop_engine.__func__, cls)
+
+    def test_cad_show_gives_the_page_at_the_viewer_url_with_no_link(self):
+        headers = {'Content-Type': 'application/json', 'Accept': 'application/json, text/event-stream'}
+
+        def post(message, **more):
+            status, replied, body = call('POST', '/mcp', json.dumps(message).encode('utf-8'), {**headers, **more})
+            self.assertEqual(status, 200, body)
+            return {name.lower(): value for name, value in replied.items()}, json.loads(body)['result']
+
+        replied, _ = post({'jsonrpc': '2.0', 'id': 1, 'method': 'initialize', 'params': INIT})
+        session = {'Mcp-Session-Id': replied['mcp-session-id'], 'MCP-Protocol-Version': '2025-11-25'}
+        self.addCleanup(call, 'DELETE', '/mcp', headers=session)
+        model = self.root / 'part.stl'
+        model.write_bytes(b'solid part\nendsolid part\n')
+        _, shown = post({'jsonrpc': '2.0', 'id': 2, 'method': 'tools/call',
+                         'params': {'name': 'cad_show', 'arguments': {'source': str(model.resolve())},
+                                    '_meta': HEADLESS}}, **session)
+        text = shown['content'][0]['text']
+        self.assertRegex(text, r"^part\.stl's page is https://cad\.example\.com/cad-viewer/[0-9a-f-]{36}; nothing was "
+                               r"opened, as this client opens no browser\.\n")
+        self.assertNotIn('token', text)
+
+
 if __name__ == '__main__':
     unittest.main()
 

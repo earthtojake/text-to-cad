@@ -15,7 +15,7 @@ the last column says which page holds each.
 | Page | What it covers | Named in it |
 | --- | --- | --- |
 | [Models](docs/models.md) | What a model is and what its script declares: the file decorators and `@xbf`, the handle a call returns, `@memo`, materials, joints and mechanism states, posed copies |  |
-| [Architecture](docs/architecture.md) | One server per computer and what it owns; document ids; the HTTP listener and its token; how a release starts, joins or replaces the server; the version feed and cad's own update | A link outlives its engine; Starting and updating |
+| [Architecture](docs/architecture.md) | One server per computer and what it owns; document ids; the HTTP listener and its token; how a release starts, joins or replaces the server; the version feed and cad's own update | A link outlives its engine; Starting and updating; A page's address behind a proxy |
 | [Running a model](docs/running-a-model.md) | Where a model runs: the base environment, `cad run` as `uv run` with cad pinned, the environment of each set of integrations, the worker contract | The base; What an environment holds; One per distinct set, never changed once made; Its releases; An integration built for one Python; What cannot be done is said in one line; A Python of the script's own |
 | [Layout](docs/layout.md) | The modules of the engine, one line each |  |
 | [CLI](docs/cli.md) | Every command and its arguments; help; consent for a command that destroys; the failure contract and its reasons | Help; Consent; The failure contract |

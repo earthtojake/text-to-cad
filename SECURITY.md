@@ -37,7 +37,7 @@ credentials, all made from one token:
   it as a Bearer header.
 - **A link** is what every URL text-to-cad prints or opens carries (`cad_show`'s,
   `cad viewer`'s, a build's `view:` line, the page it opens in your
-  browser): `?token=` with an expiry and the token's signature of it. It works
+  browser; none behind a proxy of your own, below): `?token=` with an expiry and the token's signature of it. It works
   until you rotate the token (`cad server --rotate-token`, which ends every link
   and every session at once), as a Jupyter server's URL token does; the token is
   kept in cad's data folder and survives restarts, reboots and updates, and so do
@@ -78,6 +78,21 @@ when it restarts. Behind the credentials:
   only a page already holding the link can; no credentials header is ever sent,
   so the session cookie never rides a cross-origin read. A link in a URL, the
   cookie, your own token and `/mcp` get no CORS headers.
+
+**Behind a proxy of your own** (a container, a remote IDE: a deployment where the person is never on the
+server's machine), `CAD_VIEWER_URL` in the server's environment names the address your proxy serves the
+viewer at, an http or https origin with an optional path (`https://cad.example.com/cad-viewer`; a query,
+a fragment or a user name is refused when the server starts to serve). Every page address text-to-cad
+then prints or opens is at that address and carries **no link**: a build's `view:` line, `cad viewer`
+(and its `--json`, which then names no `token`), `cad_show`'s and a CAD app card's page. So nothing
+handed to a person, a chat or a log is a credential, and your proxy must supply one: it admits the
+person by its own login and sends the server the token (`engines/token`; read it per request, and a
+rotation needs no restart) as a Bearer header, on loopback. The setting changes nothing else: the server listens
+where it did, the token is the same, and it admits the same credentials; only `cad viewer --api-only
+--json` prints the token, as before. Whatever your proxy forwards, whoever it admits can do what a link
+can, so let through only what you mean to offer. A page's own **Copy link** and the link it keeps in its
+address are still made from the page's origin and `GET /api/v1/local/link`: a proxy that forwards that
+route hands its caller a link.
 
 **The credentials are the boundary.** Whoever holds the token, a link, or a session cookie can read any CAD file on your machine by its path, list
 folders, export, and use every Viewer action. So keep links private: treat a
