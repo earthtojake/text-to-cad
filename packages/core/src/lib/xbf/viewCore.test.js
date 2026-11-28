@@ -122,6 +122,17 @@ test("small documents are homed one to a Worker, each opened once: a board's man
   core.dispose();
 });
 
+test("a STEP is meshed where it was read, however many of its parts wait: reading it again costs more than meshing", async () => {
+  const { createWorker, log } = fakeWorkers();
+  const core = createViewCore({ load, workers: 4, createWorker });
+  const opened = await core.open(new TextEncoder().encode("plant"), { digest: "p", format: "step" });
+  await Promise.all(Array.from({ length: 12 }, (_, part) => opened.mesh(part)));
+  assert.equal(log.filter(([, op]) => op === "open").length, 1);
+  assert.deepEqual(new Set(log.filter(([, op]) => op === "mesh").map(([worker]) => worker)), new Set([0]));
+  opened.release();
+  core.dispose();
+});
+
 test("a STEP larger than the device's memory lets the core read is refused before it is read, saying so", async () => {
   const { createWorker, log } = fakeWorkers();
   const core = createViewCore({ load, createWorker });

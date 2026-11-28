@@ -2,23 +2,23 @@
 # The view core held to cad's engine (packages/viewcore): fixture models (packages/viewcore/tools/fixtures) built by
 # this checkout's engine in a folder of their own, with a server of their own, then read three ways -- by the engine
 # (bench/reference.py, and `cad export` to STEP, STL, 3MF and GLB), by the core's native build (tools/smoke.py) and by
-# its WebAssembly module under Node (tools/dump.mjs) -- and compared (tools/compare.py): the native build to the
-# engine byte for byte, exports too, and the module to the native build within the parity bar, its STEP byte for
-# byte. The module and the native library are built first (packages/viewcore/README.md says how; CI's viewcore job
-# builds both).
+# its two WebAssembly modules under Node (tools/dump.mjs: the lean one and the step one) -- and compared
+# (tools/compare.py): the native build to the engine byte for byte, exports too, and each module to the native build
+# within the parity bar, the step module's STEP byte for byte. The modules and the native library are built first
+# (packages/viewcore/README.md says how; CI's viewcore job builds them).
 #
-#   scripts/test/test-viewcore.sh MODULE.wasm NATIVE.so
+#   scripts/test/test-viewcore.sh LEAN.wasm STEP.wasm NATIVE.so
 set -euo pipefail
 
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 cd "$REPO_ROOT"
 
-if [ "$#" -ne 2 ]; then
-  echo "usage: scripts/test/test-viewcore.sh MODULE.wasm NATIVE.so" >&2
+if [ "$#" -ne 3 ]; then
+  echo "usage: scripts/test/test-viewcore.sh LEAN.wasm STEP.wasm NATIVE.so" >&2
   exit 2
 fi
-MODULE=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
-NATIVE=$(cd "$(dirname "$2")" && pwd)/$(basename "$2")
+absolute() { echo "$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"; }
+LEAN=$(absolute "$1") STEP=$(absolute "$2") NATIVE=$(absolute "$3")
 CORE=packages/viewcore
 
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/viewcore-parity-XXXXXX")
@@ -55,10 +55,13 @@ done
 echo "==> the native build's"
 "$PYTHON_BIN" "$CORE/tools/smoke.py" --native "$NATIVE" --exports "$WORK/native" "${files[@]}"
 
-echo "==> the module's, under Node"
-node "$CORE/tools/dump.mjs" --wasm "$MODULE" --exports "$WORK/module" "${files[@]}"
+echo "==> the modules', under Node"
+node "$CORE/tools/dump.mjs" --wasm "$LEAN" --exports "$WORK/lean" "${files[@]}"
+node "$CORE/tools/dump.mjs" --wasm "$STEP" --exports "$WORK/step" "${files[@]}"
 
 echo "==> the native build against the engine, byte for byte"
 "$PYTHON_BIN" "$CORE/tools/compare.py" --exact "$WORK/engine" "$WORK/native"
-echo "==> the module against the native build"
-"$PYTHON_BIN" "$CORE/tools/compare.py" "$WORK/native" "$WORK/module"
+echo "==> the lean module against the native build"
+"$PYTHON_BIN" "$CORE/tools/compare.py" "$WORK/native" "$WORK/lean"
+echo "==> the step module against the native build"
+"$PYTHON_BIN" "$CORE/tools/compare.py" "$WORK/native" "$WORK/step"

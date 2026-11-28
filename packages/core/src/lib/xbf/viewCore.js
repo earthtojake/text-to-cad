@@ -128,6 +128,8 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
     const lane = { worker, pending: new Map(), docs: new Map(), meshing: 0, ended: false, timer: null, index: lanes.length };
     let loaded;
     lane.loaded = new Promise((resolve, reject) => { loaded = { resolve, reject }; });
+    // A Worker can fail before anything waits on it: its failure is said to whoever asks it next.
+    lane.loaded.catch(() => {});
     worker.onmessage = (event) => {
       const data = event.data;
       if (data?.ready === true) { loaded.resolve(); return; }
@@ -262,7 +264,8 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
   /**
    * The next waiting part to the next free Worker: its document's home, or a Worker that already holds the document,
    * else another (opening the document there) only while that document has `SPREAD_QUEUE` parts waiting, so a small
-   * document is never opened twice to mesh it.
+   * document is never opened twice to mesh it, and never a STEP (measured on a 22.9 MB STEP of 245 parts: read once
+   * and meshed in one Worker, 8.7 s and 193 MB; read again in three, 15.9 s and 193 MB in each).
    */
   function pump() {
     for (let at = 0; at < queue.length;) {
@@ -271,7 +274,8 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
       const free = lanes.filter(lane => !lane.ended && lane.meshing === 0);
       const waiting = queue.filter(other => other.entry === job.entry).length;
       let lane = free.find(each => each === home(job.entry)) || free.find(each => each.docs.has(job.entry.key));
-      if (!lane && waiting >= SPREAD_QUEUE) lane = free[0] || (lanes.length < limit ? workerState() : null);
+      // A STEP is never opened twice: reading it again (seconds, and its memory once more) costs more than its parts.
+      if (!lane && waiting >= SPREAD_QUEUE && job.entry.format !== "step") lane = free[0] || (lanes.length < limit ? workerState() : null);
       if (!lane) { at += 1; continue; }
       queue.splice(at, 1);
       lane.meshing += 1;

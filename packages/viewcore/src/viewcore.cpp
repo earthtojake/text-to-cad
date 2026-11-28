@@ -87,6 +87,12 @@ extern "C" {
 
 uint32_t vc_abi_version(void) { return VC_ABI_VERSION; }
 
+#if defined(VC_STEP)
+uint32_t vc_capabilities(void) { return VC_CAN_WRITE_STEP; }
+#else
+uint32_t vc_capabilities(void) { return 0; }
+#endif
+
 const char* vc_occt_version(void) { return OCC_VERSION_COMPLETE; }
 
 const char* vc_last_error(void) { return last_error.c_str(); }
@@ -173,9 +179,11 @@ uint8_t* vc_measure(int32_t doc, int32_t index, uint32_t* out_len) {
   });
 }
 
+#if defined(VC_STEP)
 uint8_t* vc_step(int32_t doc, uint32_t* out_len) {
   return guarded<uint8_t*>(nullptr, [&] { return result(vc::step_bytes(document(doc)), out_len); });
 }
+#endif
 
 uint8_t* vc_stl(int32_t doc, uint32_t* out_len) {
   return guarded<uint8_t*>(nullptr, [&] { return result(vc::stl_bytes(document(doc)), out_len); });
