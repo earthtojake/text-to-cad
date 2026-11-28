@@ -1,13 +1,12 @@
-// A kernel document -- a model's `.xbf`, a bare `.xbf`, a STEP the engine converted to one -- read in the page: its
-// `.xbf` bytes, then everything the viewer draws and asks of it derived from them by the view core in this page
+// A kernel document -- a model's `.xbf`, a bare `.xbf`, a STEP -- read in the page: its file's bytes (a STEP's read
+// by the core's step module, every other's by its lean one), then everything the viewer draws and asks of it derived from them by the view core in this page
 // (`viewCore.js`): its structure (prototypes with their names, geometry keys, colours and element names by ordinal;
 // instances with world matrices; the tree; the mechanism; the parameters) and one XBM2 buffer per prototype, read
 // as views over the core's bytes (`xbm.js`), and, when a person asks, an element's facts and a part's groups. The
 // viewer's xbf renderer and the parity bench's headless stage both load through here, so they draw the same bytes.
 //
 // Where the bytes come from is the caller's (`served`, a CAD client's `engineDocument` answer): an engine's
-// document is its `<url>/source` (a STEP's the `.xbf` the engine's reader made of it, a preview's the previewed
-// document's), read with the fetch its client sends every request with (the CAD app's goes over its tunnel, a
+// document is its `<url>/source` (a STEP's the file itself, a preview's the previewed document's `.xbf`), read with the fetch its client sends every request with (the CAD app's goes over its tunnel, a
 // range at a time); a share's is the file its packs hold (`served.read`). Nothing else of the document is asked of
 // an engine but its version: the next one is waited on (`waitForXbfVersion`), and the version's answer says what
 // only a live engine knows of the document -- whether each parameter can be written back (`parameters`).
@@ -241,12 +240,14 @@ export async function loadXbfDocument(served, { previous = null, cache, signal, 
   const sourceMs = performance.now() - started;
   const digest = await xbfDigest(bytes);
   const stem = served.name || "";
+  // A STEP is read as its own bytes, by the core's step module (the client hands a STEP's document that core).
+  const format = served.kind === "step" ? "step" : "xbf";
   // The core holds the document from now until it is released: a pick asks it, so it is opened at once, beside
   // whatever the cache already holds.
   let opened = null;
   let handle = null;
   let letGo = false;
-  const open = () => opened || (opened = core.open(bytes, { digest, stem }).then((found) => {
+  const open = () => opened || (opened = core.open(bytes, { digest, stem, format }).then((found) => {
     // A document let go before the core had it open lets the core's go the moment it is.
     if (letGo) { found.release(); throw new DOMException("The document was let go.", "AbortError"); }
     return (handle = found);
@@ -257,7 +258,7 @@ export async function loadXbfDocument(served, { previous = null, cache, signal, 
     letGo = true;
     if (handle) handle.release();
   };
-  const structureId = `${digest}:${stem}`;
+  const structureId = `${format}:${digest}:${stem}`;
   let structureCached = false;
   let first;
   let structureBytes = await kept?.get("structure", structureId).catch(() => undefined);
