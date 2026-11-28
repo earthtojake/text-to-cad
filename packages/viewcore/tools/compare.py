@@ -11,8 +11,8 @@ each byte-identical. The module and the native build run two builds of OCCT whos
 last bits, so a mesh can hold the same triangles in another order and a length differ in its last digit. --libm is
 for a STEP read by two builds whose C maths libraries differ (the module's and the engine's or the native build's):
 OCCT's STEP transfer computes a value now and then (an angle through acos, atan2) that two libraries round apart in
-its last bit, so a part's shape bytes, and with them its key, may differ; they are counted, not failed, and
-everything else is held as without it (the structure exactly, but for those keys). The tolerances are the prototype's parity bar:
+its last bit, so a part's shape bytes may differ; they are counted, not failed, and everything else is held: the
+structure exactly (keys, names, placements), meshes, tables and measures within the parity bar. The tolerances are the prototype's parity bar:
 structure equal (matrices within 1e-9); shape bytes identical; XBM2 face table ordinals and order equal and index
 counts reported, edge table identical, edge points and vertices within 1e-5, header deflections equal; elements and
 groups equal but floats within 1e-6 relative (1e-9 absolute near zero); measures' floats within 1e-9 relative.
@@ -128,11 +128,6 @@ def same_export(format: str, a: bytes, b: bytes, exact: bool) -> str:
 def compare(ref: Path, out: Path, exact: bool = False, libm: bool = False) -> dict:
     report = {"model": ref.name}
     sa, sb = json.loads((ref / "structure.json").read_bytes()), json.loads((out / "structure.json").read_bytes())
-    if libm:
-        keys = [(a["key"], b["key"]) for a, b in zip(sa["prototypes"], sb["prototypes"])]
-        report["keys_apart"] = sum(a != b for a, b in keys)
-        for one, other in zip(sa["prototypes"], sb["prototypes"]):
-            other["key"] = one["key"]
     found = diff(sa, sb, 0, 0, ordered=False) if libm else diff(sa, sb, 1e-12, 1e-9, ordered=False)
     report["structure"] = "ok" if not found else found
     shape, meshes, elements, measures = [], [], [], []
@@ -151,6 +146,8 @@ def compare(ref: Path, out: Path, exact: bool = False, libm: bool = False) -> di
         if found:
             measures.append((part.name, found))
     report["shape_bytes"] = "identical" if not shape else f"differ in parts {shape[:10]}"
+    if libm:
+        report["shape_bytes_apart"] = len(shape)
     bad = [m for m in meshes if not m[1]]
     triangulated = [m for m in meshes if "identical" not in m[2]]
     report["mesh"] = {"parts": len(meshes), "failing": bad[:5], "other_triangles": len(triangulated),
