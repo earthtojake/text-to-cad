@@ -695,12 +695,19 @@ def _installation_gone(error: BaseException) -> bool:
     return not all(os.path.isfile(path) for path in needed)
 
 
+# What a write says when the stream's other end has gone: a pipe closed (``BrokenPipeError``), a socket's connection
+# reset or aborted, or timed out (``TimeoutError``, macOS). Any other OSError is a stream's only when it fails again.
+_GONE = (ConnectionError, TimeoutError)
+
+
 def failed_output(error: BaseException) -> Any:
     """The process's own stream, ``sys.stdout`` or ``sys.stderr``, whose write raised ``error``, or None: flushing it
     fails the same way (an ``OSError`` of the same type and errno: what it could not write is still in its buffer),
-    or -- a ``BrokenPipeError`` from a write too large for the buffer leaves nothing to flush -- its descriptor reports
-    no reader (POLLERR on Linux, POLLHUP on macOS). Windows has no ``poll``, and says a closed pipe or console is a
-    plain ``OSError`` (EINVAL), not ``BrokenPipeError``: there only the flush tells. A stream that would block
+    or -- for an error a reader gone gives (``_GONE``: a pipe closed, a connection reset or timed out) -- the stream is
+    gone now: its flush says the pipe is broken (a socket says why once, ETIMEDOUT or ECONNRESET, and EPIPE ever
+    after), or, where a write too large for the buffer left nothing to flush (Python before 3.14), its descriptor
+    reports no reader (POLLERR on Linux, POLLHUP on macOS). Windows has no ``poll``, and says a closed pipe or console
+    is a plain ``OSError`` (EINVAL), not ``BrokenPipeError``: there only the flush tells. A stream that would block
     (``BlockingIOError``) is still there, and is no failure of its own."""
     if not isinstance(error, OSError) or isinstance(error, (BlockingIOError, InterruptedError)):
         return None
@@ -711,9 +718,11 @@ def failed_output(error: BaseException) -> Any:
         except OSError as again:
             if type(again) is type(error) and again.errno == error.errno:
                 return stream
+            if isinstance(error, _GONE) and isinstance(again, BrokenPipeError):
+                return stream
         except (AttributeError, ValueError):  # not a stream, or one already closed
             pass
-    if not isinstance(error, BrokenPipeError):
+    if not isinstance(error, _GONE):
         return None
     for stream in streams:
         try:

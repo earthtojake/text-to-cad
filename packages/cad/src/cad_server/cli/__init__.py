@@ -228,14 +228,15 @@ def main(argv: list[str] | None = None) -> int:
 def _output_failed(error: OSError, stream: object, prog: str) -> int:
     """A write to this command's own output failed (``cad_server.analytics.failed_output``): never a crash, so no
     traceback and no crash report. Its reader closed it (``cad ... | head``: EPIPE, or EINVAL, as Windows says a
-    closed pipe or console): stopped quietly, as a CLI does on SIGPIPE, with the status a shell gives ``yes | head``.
+    closed pipe or console; a socket's reader reset it, ECONNRESET): stopped quietly, as a CLI does on SIGPIPE, with
+    the status a shell gives ``yes | head``.
     Any other failure of stdout (a full disk, a write that timed out) is said in one line on stderr, where that still
     takes it. Both streams then go to the null device: Python flushes them again as it exits, and would print that
     flush's own error."""
     import errno
     import signal
 
-    closed = error.errno in (errno.EPIPE, errno.EINVAL)
+    closed = isinstance(error, ConnectionError) or error.errno in (errno.EPIPE, errno.EINVAL)
     if not closed and stream is sys.stdout and sys.stderr is not None:
         try:
             print(f"{prog}: could not write its output: {error.strerror or error}", file=sys.stderr, flush=True)

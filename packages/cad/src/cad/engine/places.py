@@ -287,7 +287,7 @@ def engine_dir() -> Path:
 
 def make_engine_dir() -> Path:
     """The engine folder (``engine_dir``) made where it is not, this user's alone (mode 700). ``PermissionError``
-    when the system refuses."""
+    when the system refuses, or an ``OSError`` of EROFS where its parent is mounted read-only."""
     folder = engine_dir()
     folder.mkdir(parents=True, exist_ok=True, mode=0o700)
     return folder
