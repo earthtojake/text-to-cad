@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
+import { isDocumentId } from "@cad/core/lib/cadRefs.js";
 import { isAbortError } from "@cad/core/lib/renderAssetClient.js";
 import { loadXbfDocument, readXbfSource, waitForXbfVersion } from "@cad/core/lib/xbf/xbfDocument.js";
 import { createXbfScene } from "@cad/core/lib/xbf/xbfScene.js";
@@ -34,7 +35,8 @@ const pause = (ms, signal) => new Promise((resolve, reject) => {
  * The viewer's server says where the document is (`client.engineDocument`, through the viewer, with the client's
  * fetch and the page's view core); the page reads its `.xbf` and derives its structure and every part's buffer in
  * the browser (`loadXbfDocument`) and builds the scene (`createXbfScene`, the builder a snapshot calls too).
- * Then it waits on the engine for the next version (`waitForXbfVersion`), about once a second: a
+ * Each version read of a file (not a model) is counted for its Recents row (`changeRecents`'s `count`: its
+ * part occurrences, of the version its bytes are). Then it waits on the engine for the next version (`waitForXbfVersion`), about once a second: a
  * build that rewrites the document, or a STEP written again, answers at once, and the new version
  * is read with the old one as `previous`, so only the parts the edit changed are meshed and every
  * other part keeps its buffer and the geometry already uploaded. The new scene replaces the old when
@@ -117,8 +119,9 @@ export function useXbfScene({ client, file, preview = null }) {
       for (;;) {
         const document = await loadXbfDocument(served, {
           previous, signal,
-          onProgress: ({ phase, done, total }) => {
-            if (!previous && phase === "geometry") setState(current => ({ ...current, progress: { phase: "geometry", label: "Loading parts", done, total, determinate: true } }));
+          onProgress: ({ phase, done, total, frame }) => {
+            if (phase === "import") imported(frame);
+            else if (!previous && phase === "geometry") setState(current => ({ ...current, progress: { phase: "geometry", label: "Loading parts", done, total, determinate: true } }));
           }
         });
         if (signal.aborted) { document.release(); return; }
@@ -128,6 +131,12 @@ export function useXbfScene({ client, file, preview = null }) {
           ms: Math.round(performance.now() - noticed)
         };
         adopt(scene, document);
+        // A file's Recents row says how many part occurrences it holds: the page counted them, of the bytes it read
+        // (their version), and says so; the engine reads no file to count it. A model's row is its run's.
+        if (!isDocumentId(file) && typeof client.changeRecents === "function") {
+          void client.changeRecents({ action: "count", path: file, parts: document.structure.instances.length, version: document.version })
+            .catch(() => {});
+        }
         // A preview on screen stays there: the document's new version is drawn once it is let go.
         const drawn = shown.current.scene;
         setState(current => ({ scene: drawn || scene, document, drawn: drawn ? shown.current.document : document, revision: document.version, busy: false, progress: null, error: null,

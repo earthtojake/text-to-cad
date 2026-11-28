@@ -18,7 +18,7 @@ import { isKitScene } from "../viewer/sceneContract.js";
 import { SCENE_COLORS } from "../viewportTheme.js";
 import { applySceneRig, renderWithSceneRig, sceneRigFor } from "../viewer/sceneRig.js";
 import { createXbfCache } from "./xbfCache.js";
-import { loadXbfDocument, placeXbfFacts, waitForXbfVersion, xbfDocumentSource, xbfLiveStructure } from "./xbfDocument.js";
+import { loadXbfDocument, readXbfSource, placeXbfFacts, waitForXbfVersion, xbfDocumentSource, xbfLiveStructure } from "./xbfDocument.js";
 import { ENGINE_ENVIRONMENT, engine as served } from "./__fixtures__/served.js";
 import { ENGINE_LOOK } from "./look.generated.js";
 import { parseXbfLook, xbfLookRig, xbfLookSurface, xbfLookXrayRig, xbfLookXraySurface } from "./xbfLook.js";
@@ -1002,4 +1002,21 @@ test("a selected occurrence is outlined as wide as a picked face, with edges on 
   assert.ok(selected.children[0].material.color.equals(blue));
   scene.dispose();
   document.release();
+});
+
+test("a STEP's .xbf is asked for again while the engine converts it, each frame of its import handed on", async () => {
+  const frame = { kind: "import", stage: "collect", job: "a.step", outputs: [], detail: "", done: 3, total: 9, elapsedMs: 900 };
+  const answers = [Response.json({ state: "reading", retryMs: 0 }, { status: 202 }),
+    Response.json({ state: "reading", retryMs: 0, building: frame }, { status: 202 }),
+    new Response(new Uint8Array([1, 2, 3]), { headers: { etag: '"7-3"' } })];
+  const asked = [];
+  const fetch = async (url) => { asked.push(url); return answers.shift(); };
+  const heard = [];
+  const found = await readXbfSource("http://127.0.0.1:9/api/v1/documents/step/a1", { fetch, onImport: event => heard.push(event) });
+  assert.deepEqual([[...found.bytes], found.version], [[1, 2, 3], "7-3"], "the version, unquoted, as the version route spells it");
+  assert.deepEqual(heard, [frame]);
+  assert.deepEqual(asked, Array(3).fill("http://127.0.0.1:9/api/v1/documents/step/a1/source"));
+  const refusing = async () => Response.json({ error: "the reader could not read it" }, { status: 422 });
+  await assert.rejects(readXbfSource("http://127.0.0.1:9/api/v1/documents/step/a1", { fetch: refusing }),
+    error => error.status === 422 && /the engine answered 422 \(the reader could not read it\)/.test(error.message));
 });
