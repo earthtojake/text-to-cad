@@ -216,19 +216,17 @@ CHANGING_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 _ROUTES_HINT = "the engine's routes are under /api/v1; GET /api/v1/server says what this engine reads"
 _FUNNEL_HINTS = {400: "fix the request as the error says", 404: "check the path or id", 413: "send less",
                  500: "this is a bug in the CAD server: report it with the error"}
-# A part's elements, as their routes name them and as the engine's reads do.
-_ELEMENTS = {"faces": "face", "edges": "edge", "vertices": "vertex"}
-_ENGINE_ROUTES = ("structure, parts/<key> (/faces|edges|vertices/<ordinal>, /elements, /groups, /volume), measure, "
-                  "kinematics, POST pose, POST mesh")
+# A kernel document's: its bytes as an .xbf's, which its page reads and derives everything it shows from.
+_ENGINE_ROUTES = "source (the document as an .xbf's bytes)"
 # A model's own: its parameters set in its script, and a look at other values of them (a preview), for one built
-# from code; its source, for its .xbf opened from disk.
-_MODEL_ROUTES = _ENGINE_ROUTES + ", POST parameters, POST preview (built from code), source (its .xbf)"
-# What a preview (``<id>~preview-<token>``, the engine's ``parameters.Previewing``) is read at: what a page draws
-# and measures of it, nothing else.
-_PREVIEW_ROUTES = "source, structure, parts/<key> (/faces|edges|vertices/<ordinal>, /elements, /groups, /volume), measure"
+# from code.
+_MODEL_ROUTES = _ENGINE_ROUTES + ", POST parameters, POST preview (built from code)"
+# What a preview (``<id>~preview-<token>``, the engine's ``parameters.Previewing``) is read at: its bytes, which its
+# page draws and measures, nothing else.
+_PREVIEW_ROUTES = "source"
 PREVIEW_MARK = "~preview-"
 # What each kind's collection answers, by how its document type is viewed (``cad.registry``).
-_VIEW_ROUTES = {"document": _ENGINE_ROUTES + ", source", "drawing": "drawing, source",
+_VIEW_ROUTES = {"document": _ENGINE_ROUTES, "drawing": "drawing, source",
                 "robot": "structure, parts/<digest>, source", "mesh": "source", "plot": "plot, models, source"}
 # The status a refused change of a model's parameters is answered with, by its ``code``
 # (``cad.engine.parameters.CODES``): 400 for a request that names what the model has not or gives a value it
@@ -839,10 +837,9 @@ class CadApp:
     def _open(self, request, response) -> None:
         """``POST /api/v1/documents``: a file opened as a document -- ``{"path"}``, its absolute path
         -- or a model the engine holds made served -- ``{"id"}`` -- answered ``201 {"id", "kind",
-        "api"}``. An ``.xbf`` or a STEP is read by the engine first, off the request (``documents.py``):
-        while it reads, ``202`` with the same body, its ``state`` ``reading``, the last frame of its
-        import (``building``) and when to ask again (``retryMs``, and ``Retry-After``); one it may not
-        read, ``403`` with ``code`` ``unreadable``."""
+        "api"}``. The engine reads nothing of an ``.xbf`` or a STEP for it: its page reads the file (``source``).
+        A model the engine holds is served off the request (``documents.py``): while it is, ``202`` with the same
+        body, its ``state`` ``reading`` and when to ask again (``retryMs``, and ``Retry-After``)."""
         self._limit(request, 8192)
         payload = json.loads(request.body() or b"{}")
         if type(payload) is not dict or len(payload) != 1 or not set(payload) <= {"path", "id"}:
@@ -914,7 +911,7 @@ class CadApp:
     # --- a kind's documents: /api/v1/documents/<kind>/<id>/... --------------------------
 
     def kind_of(self, ident) -> str | None:
-        """The kind of the document ``ident`` names (a pose's id, ``<id>~<digest>``, its document's):
+        """The kind of the document ``ident`` names (a preview's id, ``<id>~preview-<token>``, its document's):
         a file's by its extension (a model's ``.xbf``, ``xbf``), a model's the engine holds ``xbf``; None for
         no document."""
         base = str(ident or "").split("~", 1)[0]
@@ -942,7 +939,7 @@ class CadApp:
         if actual != current_kind(kind):
             raise ApiError(404, f"{ident} is a {actual}", f"read it at {document_api(actual, ident)}")
         kind = actual  # an alias (``model``) answers as the kind it names: the same bodies
-        # A pose's id (``<id>~<digest>``) reads its document's file: a model's its .xbf.
+        # A preview's id (``<id>~preview-<token>``) names its document's file: a model's its .xbf.
         path = self._file_of(ident.split("~", 1)[0])
         if rest == ["source"] and kind in ENGINE_KINDS:
             return self._methods(request, {"GET": lambda: self._engine_source(request, response, kind, ident, path)})
@@ -965,12 +962,11 @@ class CadApp:
         raise ApiError(404, f"no route {request.path}", f"a {kind}'s routes are {_KIND_ROUTES[kind]}")
 
     def _engine_source(self, request, response, kind, ident, path) -> None:
-        """``GET .../source`` of a kernel document: its ``.xbf``'s bytes, which its page reads itself -- a model's or
-        an ``.xbf``'s file, a STEP's conversion (the engine converts it once, off the request: while it does, ``202``
-        as ``POST /api/v1/documents`` answers, with the import's last frame), a preview's document as the worker
-        that built it serialised it. Every answer names the version its bytes are, as the version route spells
-        it, in its ``etag`` (quoted), on a 200 and on each part of a ranged read (``Range``): a page that waited
-        for a version and reads other bytes reads again once the version moves."""
+        """``GET .../source`` of a kernel document: its bytes, which its page reads itself -- a model's or an
+        ``.xbf``'s file, a STEP's file, a preview's document as an ``.xbf``'s bytes, which the worker that built it
+        serialised. Every answer names the version its bytes are, as the version route spells it, in its ``etag``
+        (quoted), on a 200 and on each part of a ranged read (``Range``): a page that waited for a version and reads
+        other bytes reads again once the version moves. Nothing is read by the engine for it."""
         headers = RAW_FILE_HEADERS
         if PREVIEW_MARK in ident:
             data, version = self._preview_source(ident)
@@ -978,27 +974,24 @@ class CadApp:
         if path is None:
             self.envelope(ident.split("~", 1)[0])  # its 404, the engine's reason
             raise ApiError(404, f"no document {ident}", _ROUTES_HINT)
-        if kind == XBF:
-            try:
-                stat_result = os.stat(path)
-            except (OSError, ValueError):
-                stat_result = None
-            if stat_result is None or not stat.S_ISREG(stat_result.st_mode):
-                raise ApiError(404, f"No file at {path}", "the file was moved or deleted: open it from where it is now")
-            base = ident.split("~", 1)[0]
-            return response.stream_file(path, stat_result, "application/octet-stream", headers,
-                                        etag_of=lambda found: f'"{self._source_version(base, found)}"')
-        status, body = self.engine_documents.response(path)
-        if status == 202:
-            retry = max(1, -(-int(body.get("retryMs") or 0) // 1000))
-            return send_json(response, 202, {"id": ident, "kind": kind, "api": document_api(kind, ident), **body},
-                             [("retry-after", retry)])
-        if status != 200:
-            raise ApiError(status, str(body.get("error") or "the engine would not convert it"),
-                           body.get("hint") or "check that the file is whole, then open it again",
-                           **{key: body[key] for key in ("code",) if key in body})
-        data, version = self._step_source(body["doc"])
-        response.send_bytes(200, data, "application/octet-stream", headers, etag=f'"{version}"')
+        try:
+            stat_result = os.stat(path)
+        except (OSError, ValueError):
+            stat_result = None
+        if stat_result is None or not stat.S_ISREG(stat_result.st_mode):
+            raise ApiError(404, f"No file at {path}", "the file was moved or deleted: open it from where it is now")
+        base = ident.split("~", 1)[0]
+        try:
+            response.stream_file(path, stat_result, content_type_for_path(path), headers,
+                                 etag_of=lambda found: f'"{self._source_version(base, found)}"')
+        except PermissionError as error:
+            # A file another program holds, or this account may not read: the person's to free, said with what to do.
+            from .documents import _unreadable
+
+            refused = _unreadable(path, error)
+            if refused is None:
+                raise
+            raise ApiError(refused[0], refused[1]["error"], refused[1]["hint"], code=refused[1]["code"]) from None
 
     def _source_version(self, ident, found) -> str:
         """The version of the bytes of document ``ident``'s file in the state ``found`` (its ``stat``): the file's
@@ -1010,42 +1003,17 @@ class CadApp:
         raise ApiError(404, "documents are served by the installation's engine",
                        "open the document in the CAD Viewer: `cad viewer <file>`")
 
-    def _step_source(self, ident) -> tuple[bytes, str]:
-        """A STEP's conversion and its version: the engine's (``serve.Server.convert``)."""
-        raise ApiError(404, "documents are served by the installation's engine",
-                       "open the document in the CAD Viewer: `cad viewer <file>`")
-
     def _engine_route(self, request, response, kind, ident, rest) -> None:
-        """A model's (live, or its ``.xbf``) or a STEP's read, answered by the engine that serves it
-        (``cad/engine/serve.py``'s routes, in process: ``_relay``); a model alone has its parameters set and
-        previewed, which the engine refuses while no live worker holds it (``no_worker``)."""
-        doc = f"/api/doc/{ident}"
-        query = request.query
-        if PREVIEW_MARK in ident and not (rest in (["structure"], ["measure"]) or (len(rest) >= 2 and rest[0] == "parts")):
+        """A model's own requests of the engine: its parameters set and previewed (a model built from code), which
+        the engine refuses while no live worker holds it (``no_worker``). A kernel document's page reads its bytes
+        (``source``, ``_engine_source``) and derives everything it shows from them: the engine answers nothing else
+        of it."""
+        if PREVIEW_MARK in ident:
             raise ApiError(404, f"no route {request.path}", f"a preview's routes are {_PREVIEW_ROUTES}")
-        if rest == ["structure"]:
-            return self._methods(request, {"GET": lambda: self._relay(request, response, doc, query)})
-        if rest == ["kinematics"]:
-            return self._methods(request, {"GET": lambda: self._kinematics(request, response, doc)})
-        if rest == ["measure"]:
-            return self._methods(request, {"GET": lambda: self._relay(request, response, f"{doc}/volumes", query)})
-        if rest == ["pose"]:
-            return self._methods(request, {"POST": lambda: self._pose(request, response, kind, doc)})
-        if rest == ["mesh"]:
-            return self._methods(request, {"POST": lambda: self._relay(request, response, f"{doc}/mesh", query)})
         if rest == ["parameters"] and kind == XBF:
             return self._methods(request, {"POST": lambda: self._parameters(request, response, ident)})
         if rest == ["preview"] and kind == XBF:
             return self._methods(request, {"POST": lambda: self._preview(request, response, ident)})
-        if len(rest) >= 2 and rest[0] == "parts" and rest[1]:
-            part = f"{doc}/part/{rest[1]}"
-            if len(rest) == 2:
-                return self._methods(request, {"GET": lambda: self._relay(request, response, part, query)})
-            if len(rest) == 3 and rest[2] in ("groups", "elements", "volume"):
-                return self._methods(request, {"GET": lambda: self._relay(request, response, f"{part}/{rest[2]}")})
-            if len(rest) == 4 and rest[2] in _ELEMENTS and rest[3].isascii() and rest[3].isdigit():
-                return self._methods(request, {"GET": lambda: self._relay(
-                    request, response, f"{part}/{_ELEMENTS[rest[2]]}/{rest[3]}")})
         raise ApiError(404, f"no route {request.path}", f"a {kind}'s routes are {_KIND_ROUTES[kind]}")
 
     def _parameters(self, request, response, ident) -> None:
@@ -1067,7 +1035,7 @@ class CadApp:
         the model at those values, built in its worker and held for that page alone (``preview_parameters``: the
         engine's ``parameters.Previewing``), never written to its script or its document. Answered ``200`` with
         ``{"id", "preview": {"id", "version", "basis", "values", "seconds", "memo"}}`` -- the preview's own id, read
-        at ``/api/v1/documents/model/<that id>/structure`` and its parts' routes --, ``{"id", "preview": null}``
+        as an ``.xbf``'s bytes at ``/api/v1/documents/model/<that id>/source`` --, ``{"id", "preview": null}``
         for values that are the document's (the page's previews let go: Reset, a Save that landed), or ``{"id",
         "superseded": true}`` for a request a newer one replaced before it built. Refused as ``parameters`` is,
         by the same ``code``s and statuses. The request names parameters, numbers and the page's own token alone:
@@ -1112,10 +1080,9 @@ class CadApp:
         raise ApiError(404, "documents are served by the installation's engine",
                        "open the document in the CAD Viewer: `cad viewer <file>`")
 
-    def _read(self, request, route: str, query=(), prefetch=True) -> tuple[int, str, dict, bytes]:
-        """The engine's answer to one of its document reads (``route``: ``/api/doc/<id>...``,
-        ``/api/v1/look...``): ``(status, content type, headers, body)``; ``prefetch``: a structure read
-        starts meshing its parts, which a page reads next. Documents are the engine's: an
+    def _read(self, request, route: str, query=()) -> tuple[int, str, dict, bytes]:
+        """The engine's answer to one of its reads a page waits on (``route``: ``/api/doc/<id>/version``,
+        ``/api/v1/look...``): ``(status, content type, headers, body)``. Documents are the engine's: an
         application with none under it serves none."""
         raise ApiError(404, "documents are served by the installation's engine",
                        "open the document in the viewer: `cad viewer <file>`")
@@ -1137,28 +1104,6 @@ class CadApp:
                 found["hint"] = _FUNNEL_HINTS.get(status, _ROUTES_HINT)
                 body = json.dumps(found, separators=(",", ":")).encode("utf-8")
         response.send_bytes(status, body, content_type, list(headers.items()))
-
-    def _kinematics(self, request, response, doc) -> None:
-        """``GET .../kinematics``: the document's mechanism (``mechanism.block``), which its structure
-        carries; 404 for a document with no joints."""
-        answer = self._read(request, doc, prefetch=False)
-        if answer[0] != 200:
-            return self._send_read(response, answer)
-        block = json.loads(answer[3]).get("kinematics")
-        if block is None:
-            raise ApiError(404, "the document has no joints", "a model's joints are its assembly's mates")
-        send_json(response, 200, block)
-
-    def _pose(self, request, response, kind, doc) -> None:
-        """``POST .../pose`` with ``{"pose": NAME | {joint: value}}``: the document served at that pose
-        under an id of its own, answered with that id, where it is read (``api``) and the values it
-        stands at."""
-        answer = self._read(request, f"{doc}/pose")
-        if answer[0] != 200:
-            return self._send_read(response, answer)
-        found = json.loads(answer[3])
-        found.pop("url", None)
-        send_json(response, 200, {**found, "api": document_api(kind, found["id"])})
 
     def _stream(self, response, path) -> None:
         """A file's bytes, as data (``RAW_FILE_HEADERS``); 404 once it is gone."""

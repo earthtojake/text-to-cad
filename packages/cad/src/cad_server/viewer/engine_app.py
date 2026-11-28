@@ -136,18 +136,16 @@ class DocumentResponse:
     """Adapt the engine's socket-shaped writer to the application's response, in process: one of the
     engine's own document reads (``route``: ``/api/doc/<id>...``, ``/api/v1/look...``, which
     ``cad/engine/serve.py`` answers), asked for an ``/api/v1`` route. ``page``: the request is the
-    browser page's (the engine's own app), not an MCP view's tunnel; ``prefetch``: a structure read
-    starts meshing the parts a page asks for next."""
-    def __init__(self, request, route, query=(), page=False, prefetch=True):
+    browser page's (the engine's own app), not an MCP view's tunnel."""
+    def __init__(self, request, route, query=(), page=False):
         self.page = page
-        self.prefetch = prefetch
         self.command = request.method
         self.path = route
         query = list(query)
         if query:
             self.path += '?' + urlencode(query)
         self.headers = request.headers
-        self.rfile = io.BytesIO(request.body() if request.method == 'POST' else b'')
+        self.rfile = io.BytesIO()
         self.wfile = io.BytesIO()
         self.status = 200
         self.response_headers = {}
@@ -162,11 +160,11 @@ class DocumentResponse:
         pass
 
 
-def document_read(server, request, route, query=(), page=False, prefetch=True):
+def document_read(server, request, route, query=(), page=False):
     """The engine's answer to its read ``route``: ``(status, content type, headers, body)``. Its own
     headers go with it but for CORS: application reads are same-origin, authenticated MCP, or a
     card's link-bearing read, which the engine's gate alone allows (``EngineApp._card``)."""
-    handler = DocumentResponse(request, route, query, page, prefetch)
+    handler = DocumentResponse(request, route, query, page)
     server.route(handler, request.method)
     headers = {**dict(RAW_FILE_HEADERS), **{key: value for key, value in handler.response_headers.items()
                if key not in ('content-type', 'content-length', 'connection', 'cache-control')
@@ -219,8 +217,8 @@ class ViewerApp(CadApp):
             return True
         return super()._holds_model(ident)
 
-    def _read(self, request, route, query=(), prefetch=True):
-        return document_read(self.server, request, route, query, self.page, prefetch)
+    def _read(self, request, route, query=()):
+        return document_read(self.server, request, route, query, self.page)
 
     def _source_version(self, ident, found):
         return self.server.source_version(ident, found)
@@ -232,9 +230,6 @@ class ViewerApp(CadApp):
             if type(error).__name__ != "NotHeld":  # the engine's, for a preview it does not hold
                 raise
             raise ApiError(404, str(error), "preview the values again") from None
-
-    def _step_source(self, ident):
-        return self.server.convert(ident)
 
     def handle(self, request, response):
         self.server.touch()
@@ -427,6 +422,13 @@ class EngineApp:
 
         return write(self.default_app(), path, folder, release=release)
 
+    def kernel_view(self, path):
+        """What a share shows of the kernel document at ``path``, from what the one page's app answers a page
+        (``bundle.kernel_view``; ``cad share``'s step): the document named."""
+        from .bundle import kernel_view
+
+        return kernel_view(self.default_app(), path)
+
     def sessions(self):
         page = [] if self._default is None else [{'kind': 'viewer', 'start': self._default.start}]
         return page + ([] if self._mcp is None else self._mcp.listing())
@@ -549,12 +551,14 @@ class EngineApp:
             response.also = (*response.also, self._session_cookie())
         if request.path == '/mcp' and self.session_factory is not None:
             return self.mcp().handle(request, response)
-        if request.method == 'GET' and is_id(request.path[1:]) and self.server.holds(request.path[1:]):
-            self._warm()  # a build's view link opened: its meshing pool starts as the page loads
+        if request.method == 'GET' and is_id(request.path[1:]) and \
+                os.path.splitext(self.server.file_of(request.path[1:]) or '')[1].lower() in ('.step', '.stp'):
+            self._warm()  # a STEP's page opened: the reader its inspection or snapshot needs starts meanwhile
         return self.default_app().handle(request, response)
 
     def _warm(self):
-        """The processes a page's document waits on started (``server.warm``) on a thread of their own, never in
+        """The process a STEP's next inspection or snapshot waits on (``server.warm``: its reader; the page reads the
+        file itself) started on a thread of its own, never in
         the request that loads the page: their start waits for the CAD kernel's environment where it is not made
         yet (a model built in an environment of its own: another integration, a script's own requirements, a uv
         project or setting), and the server makes it then -- seconds from uv's cache, minutes where it downloads --

@@ -9,11 +9,10 @@ the engine holds had when it was a type of its own (0.11's pages read ``document
 ``xbf``'s (``ALIASES``): its collection, its routes and its exports, for the programs that say it. What each
 kind's collection answers:
 
-* ``xbf``, ``step``: the engine's document -- ``structure``, ``parts/<key>`` (and each
-  part's ``faces``/``edges``/``vertices/<ordinal>``, ``elements``, ``groups``, ``volume``), ``measure``,
-  ``kinematics``, ``POST pose``, ``POST mesh``; a model built from code also ``POST parameters`` (its
-  parameters set in its script, ``http_app.CadApp._parameters``) and ``POST preview``; a file (a STEP, a
-  model's ``.xbf``) also its ``source``.
+* ``xbf``, ``step``: the engine's document -- its ``source``, the document's own bytes (a model's or an ``.xbf``'s
+  file, a STEP's, a preview's ``.xbf``), which its page reads and derives everything it shows from; a model built from
+  code also ``POST parameters`` (its parameters set in its script, ``http_app.CadApp._parameters``) and ``POST
+  preview``.
 * ``dxf``: ``drawing`` (the 2D payload), ``source``.
 * ``kicad_pcb``: ``plot`` (the board's geometry per layer, and its index), ``models`` (its 3D models table),
   ``source``.
@@ -41,7 +40,7 @@ KINDS = tuple(named for entry in DOCUMENT_TYPES.values()
               for named in (entry.wire, *(alias for alias, wire in KIND_ALIASES.items() if wire == entry.wire)))
 # A file's format, as Open in names a file it offers (``export:<format>``) and the apps it takes: a file's kind.
 FORMATS = FILE_KINDS
-# The documents the engine itself serves: their structure, parts and version are its reads.
+# The kernel documents: their page reads their bytes (``source``) and waits on their version, the engine's.
 ENGINE_KINDS = frozenset(entry.wire for entry in DOCUMENT_TYPES.values() if entry.view == "document")
 # A model's document: built from code and held, or its .xbf opened from disk.
 XBF = DOCUMENT_TYPES["xbf"].wire

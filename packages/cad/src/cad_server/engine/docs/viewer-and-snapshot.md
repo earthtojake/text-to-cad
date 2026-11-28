@@ -3,11 +3,12 @@
 A page of [the engine's documentation](../README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
 
 The viewer and its document reads share the daemon's HTTP listener. The page
-reads its document's kind's routes (`/api/v1/documents/<kind>/<id>/structure`, `parts/<key>`) and
-waits on `/api/v1/documents/<id>/version`; dispatch calls the engine's own reads directly, in process
-(`/api/doc/<id>...`, `serve.py`'s, which binds no listener of its own: the engine's reads are served
-only through the daemon's).
-XBF/STEP loading, the DXF pane's drawing (`drawing_payload.py`) and geometry facts run in child processes. A launcher starts or reuses the
+reads a kernel document's bytes (`/api/v1/documents/<kind>/<id>/source`: an `.xbf`'s or a STEP's file, a preview's
+`.xbf`) and derives what it draws from them in the browser with the view core (`packages/viewcore`), and
+waits on `/api/v1/documents/<id>/version`, which dispatch asks of the engine directly, in process
+(`/api/doc/<id>/version`, `serve.py`'s, which binds no listener of its own: the engine's reads are served
+only through the daemon's). Opening a document for a page reads nothing of it in the engine.
+The engine's own XBF/STEP reads (an inspection's, a snapshot's), the DXF pane's drawing (`drawing_payload.py`) and geometry facts run in child processes. A launcher starts or reuses the
 engine's one page, prints its authenticated URL -- a file's page, `/<id>`, for each file it names,
 else the home's -- and exits. A library server made without the daemon's listener (a render
 process's) binds nothing and is read in process.

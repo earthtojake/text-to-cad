@@ -450,9 +450,12 @@ class LifetimeDaemonTest(unittest.TestCase):
         self.assertIn("documents", live + retired)
 
     def page(self, ident: str) -> tuple[int, dict]:
+        """What a page shows of document ``ident``: read from its bytes, as a page reads them."""
+        from tests.python.support.store_fixtures import shown
+
         serving = self.ask({"op": "status"})["serving"]
         token = self.ask({"op": "http"}).get("token", "")
-        return get(f"{serving['url']}/api/v1/documents/model/{ident}/structure", token)
+        return shown(f"{serving['url']}/api/v1/documents/model/{ident}", token)
 
     def test_a_held_document_exports_by_id_with_no_worker_of_its_script(self) -> None:
         ident = self.built("bracket")

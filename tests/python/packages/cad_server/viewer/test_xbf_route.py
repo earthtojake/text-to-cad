@@ -1,10 +1,9 @@
 """An engine document opened (``POST /api/v1/documents``) against a real launched viewer and an
-engine daemon of this test's own: an ``.xbf`` and a STEP are served by the cadgen engine -- the
-route asks the engine's daemon, which reads a STEP in a reader process of its own -- and the page
-reads them through its kind's routes (``/api/v1/documents/<kind>/<id>/...``), never from the
-engine's own vocabulary: what the CAD app's tunnel carries too. A STEP's names, colours and
-materials are the engine's reading of it, and the same STEP opened again (or touched) is not
-parsed again while the daemon lives. A request that names no engine document is refused in words.
+engine daemon of this test's own: the page reads an ``.xbf``'s and a STEP's bytes through its kind's routes
+(``/api/v1/documents/<kind>/<id>/source``), never from the engine's own vocabulary, and the engine reads nothing
+for it: what the CAD app's tunnel carries too, a range at a time. The engine's own reads of a STEP (``cad
+inspect``'s) parse it in a reader process of its own, its names, colours and materials, and the same STEP read
+again (or touched) is not parsed again while the daemon lives. A request that names no engine document is refused in words.
 
 The models are written into a fresh temporary folder and built there; nothing reads the sample
 corpus.
@@ -167,7 +166,8 @@ try:
         answered, data = ask(path, body)
         assert answered == status, (path, answered, data)
         return data
-    # Every document route a page reads, of an xbf and of a STEP, opened as the page opens them.
+    # Every document route a page reads, of an xbf and of a STEP, opened as the page opens them: its bytes (a
+    # STEP's converted by a reader process) and its version; the reads a page made of the engine once are gone.
     for document_path in sys.argv[1:]:
         while True:
             status, data = ask('/api/v1/documents', json.dumps({'path': document_path}).encode())
@@ -176,16 +176,17 @@ try:
                 break
         assert status == 201, opened
         api = opened['api']
-        document = json.loads(get(api+'/structure'))
-        part = api+'/parts/'+document['prototypes'][0]['key']
-        for tail in ('', '/faces/1', '/edges/1', '/vertices/1', '/groups', '/volume'):
-            get(part+tail)
-        get(api+'/measure')
-        get(api+'/kinematics', status=404)  # no joints
-        get('/api/v1/documents/'+opened['id']+'/version?after='+quote(document['version'])+'&wait=0')
-        get(api+'/mesh', b'')
-        get(api+'/pose', b'{"pose":{}}', status=400)
-        get(api+'/source')
+        while True:
+            status, data = ask(api+'/source')
+            if status != 202:
+                break
+        assert status == 200 and len(data) > 1000, (status, data[:200])
+        version = json.loads(get('/api/v1/documents/'+opened['id']+'/version?wait=0'))['version']
+        get('/api/v1/documents/'+opened['id']+'/version?after='+quote(version)+'&wait=0')
+        for gone in ('/structure', '/parts/k', '/parts/k/faces/1', '/parts/k/groups', '/measure', '/kinematics'):
+            get(api+gone, status=404)
+        for gone in ('/mesh', '/pose'):
+            get(api+gone, b'{}', status=404)
     get('/api/v1/server')
     assert not any(n == 'OCP' or n.startswith('OCP.') or n == 'build123d'
                    or n.startswith('build123d.') for n in sys.modules), sorted(sys.modules)
@@ -233,11 +234,6 @@ finally:
         status, answer = self.answer(path)
         self.assertEqual(status, 201, answer)
         return answer
-
-    def structure(self, served: dict) -> dict:
-        status, structure = self.get(served["api"] + "/structure")
-        self.assertEqual(status, 200, structure)
-        return structure
 
     def held(self, path: Path) -> bool:
         status, answer = self.get(f"/api/v1/documents?path={quote(str(path), safe='')}")
@@ -293,46 +289,54 @@ finally:
         self.assertEqual((status, "model" in server["kinds"]["reads"], "xbf" in server["kinds"]["reads"],
                           server["kinds"]["exports"]["xbf"][-1], server["kinds"]["exports"]["model"][-1]),
                          (200, True, True, "original", "xbf"))
-        # The route 0.11 read a held model at, documents/model/<id>, still answers: the same bodies as the xbf's (what the meshing
-        # still running says of each part aside, which either read may meet).
+        # The route 0.11 read a held model at, documents/model/<id>, still answers: the same bodies as the xbf's.
         older = f"/api/v1/documents/model/{served['id']}"
-
-        def settled(route: str) -> tuple[int, dict]:
-            status, found = self.get(route)
-            for prototype in found.get("prototypes", ()):
-                for said in ("unmeshed", "unmeshedCheck"):
-                    prototype.pop(said, None)
-            return status, found
-
-        self.assertEqual(settled(older + "/structure"), settled(served["api"] + "/structure"))
         self.assertEqual(self.request(older + "/source")[::2], (200, copied.read_bytes()))
-        self.assertEqual(self.request(older + "/measure")[0], 200)
         # A copied .xbf is a model's no live worker holds: its parameters are refused as any such model's are.
         status, refused = self.post(served["api"] + "/parameters", {"values": {}})
         self.assertEqual((status, refused["code"]), (409, "no_worker"))
-        # The structure, a part and the look, all under the viewer's origin: a page from it reads
-        # them as its own (the engine's loopback-only answer is never relayed to it).
-        status, headers, body = self.request(served["api"] + "/structure", {"Origin": "http://example.test"})
-        self.assertEqual(status, 200)
+        # Its bytes and the look, under the viewer's origin: a page from it reads them as its own (the engine's
+        # loopback-only answer is never relayed to it). What a page once asked the engine of a kernel document --
+        # its structure, a part's mesh, its facts, groups and table, its measures, its mechanism, a pose, a mesh run
+        # -- the page derives from those bytes: the engine answers none of it.
+        status, headers, body = self.request(served["api"] + "/source", {"Origin": "http://example.test"})
+        self.assertEqual((status, body, headers["content-type"]), (200, copied.read_bytes(), "application/octet-stream"))
         self.assertFalse([name for name in headers if name.startswith("access-control")], headers)
-        structure = json.loads(body)
-        self.assertEqual((structure["name"], len(structure["prototypes"])), ("block", 1))
-        status, headers, part = self.request(f"{served['api']}/parts/{quote(structure['prototypes'][0]['key'], safe='')}")
-        self.assertEqual((status, part[:4], headers["content-type"]), (200, b"XBM2", "application/octet-stream"))
+        for gone in ("structure", "parts/k", "parts/k/faces/1", "parts/k/groups", "parts/k/elements", "parts/k/volume",
+                     "measure", "kinematics"):
+            status, refused = self.get(f"{served['api']}/{gone}")
+            self.assertEqual((status, refused["hint"]), (404, "a xbf's routes are source (the document as an .xbf's "
+                                                              "bytes), POST parameters, POST preview (built from code)"))
+        for gone in ("mesh", "pose"):
+            self.assertEqual(self.post(f"{served['api']}/{gone}", {})[0], 404)
         status, look = self.get("/api/v1/look")
         self.assertEqual((status, look["environment"]["url"]), (200, "/api/v1/look/environment"))
         status, _, image = self.request("/api/v1/look/environment")
         self.assertEqual((status, image[:10]), (200, b"#?RADIANCE"))
         # Under another kind, the same id is a 404 naming its own.
-        status, refused = self.get(f"/api/v1/documents/step/{served['id']}/structure")
+        status, refused = self.get(f"/api/v1/documents/step/{served['id']}/source")
         self.assertEqual((status, refused["error"]), (404, f"{served['id']} is a xbf"))
         # Asked again, the same document.
         self.assertEqual(self.open(copied), served)
 
+    def inspected(self, ident: str) -> dict:
+        """The engine's own read of document ``ident``, as `cad inspect` asks it through the door."""
+        from cad.engine.client import request
+
+        read = request({"op": "read", "route": f"/api/doc/{ident}", "fresh": True})
+        self.assertEqual(read["status"], 200, read)
+        return json.loads(read["body"])
+
     def test_a_step_is_read_by_the_engine_with_its_names_colours_and_materials(self) -> None:
         entry = catalog_entry(str(self.step))
         self.assertEqual((entry["kind"], entry["bytes"]), ("step", self.step.stat().st_size))
-        structure = self.structure(self.open(self.step))
+        served = self.open(self.step)
+        # A page reads the file itself, which the engine read nothing of to open it.
+        status, headers, data = self.request(served["api"] + "/source")
+        stat = self.step.stat()
+        self.assertEqual((status, data, headers["etag"], headers["content-type"]),
+                         (200, self.step.read_bytes(), f'"{stat.st_mtime_ns}-{stat.st_size}"', "application/step"))
+        structure = self.inspected(served["id"])
         by_name = {prototype["name"]: prototype for prototype in structure["prototypes"]}
         self.assertEqual(set(by_name), {"plate", "peg"})
         # The plate's Color(0.8, 0.1, 0.1), sRGB, held linear.
@@ -344,37 +348,21 @@ finally:
         self.assertNotIn(structure["read"]["process"], (0, self.daemon_pid()))
 
     def test_a_step_opened_again_or_touched_is_not_parsed_again(self) -> None:
-        from cad.engine import document
-        from cad.engine.client import request
-
         copy = self.base / "again.step"
         shutil.copyfile(self.step, copy)
         self.assertFalse(self.held(copy), "the engine is asked, and asked for nothing")
         served = self.open(copy)
-        self.assertTrue(self.held(copy), "opened, its conversion is held")
-        # Its bytes are the engine's conversion of it, an .xbf's: what `cad export` writes of it, named by the
-        # STEP's version.
+        self.assertFalse(self.held(copy), "opened for a page, it is read by nothing: its page reads the file")
         status, headers, data = self.request(served["api"] + "/source")
         stat = copy.stat()
         first = f"{stat.st_mtime_ns}-{stat.st_size}"
-        self.assertEqual((status, headers["etag"], headers["content-type"]), (200, f'"{first}"', "application/octet-stream"))
-        from cad.engine import export
-
-        exported = self.base / "again-exported.xbf"
-        export.translate(export.Source.read(copy), "xbf", exported)  # `cad export again.step again-exported.xbf`
-        self.assertEqual(data, exported.read_bytes())
-        self.assertEqual({p.name for p in document.Loaded(exported).prototypes}, {"plate", "peg"})
-
-        def inspected() -> dict:  # the engine's own read of it, as `cad inspect` asks: never the STEP again
-            read = request({"op": "read", "route": f"/api/doc/{served['id']}", "fresh": True})
-            self.assertEqual(read["status"], 200, read)
-            return json.loads(read["body"])
-
-        read = inspected()["read"]
-        # Opened again: the same document, the same conversion.
+        self.assertEqual((status, headers["etag"], data), (200, f'"{first}"', copy.read_bytes()))
+        read = self.inspected(served["id"])["read"]
+        self.assertTrue(self.held(copy), "read by the engine's own read of it")
+        # Opened again: the same document, the same read.
         self.assertEqual(self.open(copy), served)
-        self.assertEqual(self.request(served["api"] + "/source")[2], data)
-        # Touched: a new version of the same bytes, converted by nothing -- the conversion is held by the bytes.
+        self.assertEqual(self.inspected(served["id"])["read"], read)
+        # Touched: a new version of the same bytes, parsed by nothing -- the read is held by the bytes.
         later = time.time_ns() + 5_000_000_000
         os.utime(copy, ns=(later, later))
         deadline = time.monotonic() + 120
@@ -384,11 +372,9 @@ finally:
             if answer["version"] != first:
                 break
             self.assertLess(time.monotonic(), deadline, "the engine never noticed the file was written again")
-        stat = copy.stat()
-        self.assertEqual(answer["version"], f"{stat.st_mtime_ns}-{stat.st_size}")
         status, headers, again = self.request(served["api"] + "/source")
         self.assertEqual((status, headers["etag"], again), (200, f'"{answer["version"]}"', data))
-        self.assertEqual(inspected()["read"], read, "the same bytes are not parsed again")
+        self.assertEqual(self.inspected(served["id"])["read"], read, "the same bytes are not parsed again")
 
     def test_a_row_says_how_many_parts_its_document_holds_once_the_engine_knows(self) -> None:
         # A model's, from its build: one part, and a pair of two.
@@ -576,22 +562,17 @@ finally:
             self.assertLess(time.monotonic(), deadline)
         self.assertEqual(status, 201, body)
         url = json.loads(body)["api"]
-        # Its bytes, the conversion, a range at a time as the page asks for them through the tunnel, every part
+        # Its bytes, the file's, a range at a time as the page asks for them through the tunnel, every part
         # named by the version its page waits on.
         stat = copy.stat()
         version = f'"{stat.st_mtime_ns}-{stat.st_size}"'
         status, headers, whole = ask(url + "/source")
-        self.assertEqual((status, headers["etag"], len(whole) > 1000), (200, version, True))
+        self.assertEqual((status, headers["etag"], whole), (200, version, copy.read_bytes()))
         status, headers, first = ask(url + "/source", headers={"range": "bytes=0-999"})
         self.assertEqual((status, headers["etag"], headers["content-range"], first), (206, version, f"bytes 0-999/{len(whole)}", whole[:1000]))
         status, headers, rest = ask(url + "/source", headers={"range": f"bytes=1000-{len(whole) - 1}", "if-range": version})
         self.assertEqual((status, headers["etag"], first + rest), (206, version, whole))
-        status, body = get(url + "/structure")
-        self.assertEqual(status, 200)
-        structure = json.loads(body)
-        self.assertEqual({prototype["name"] for prototype in structure["prototypes"]}, {"plate", "peg"})
-        status, body = get(f"{url}/parts/{quote(structure['prototypes'][0]['key'], safe='')}")
-        self.assertEqual((status, body[:4]), (200, b"XBM2"))
+        self.assertEqual(get(url + "/structure")[0], 404, "a page derives its structure from those bytes")
 
     def test_a_request_that_names_no_engine_document_is_refused_in_words(self) -> None:
         (self.base / "part.stl").write_text("solid t\nendsolid t\n", encoding="utf-8")
@@ -606,10 +587,15 @@ finally:
         stl = self.post("/api/v1/documents", {"path": str(self.base / "part.stl")})[1]
         status, body = self.get(f"/api/v1/documents/xbf/{stl['id']}/structure")
         self.assertEqual((status, body["error"]), (404, f"{stl['id']} is a stl"))
-        # A file the engine cannot read: refused in the engine's words, once it has tried.
-        status, body = self.answer(self.base / "garbage.step")
-        self.assertEqual(status, 400, body)
-        self.assertIn("garbage.step", body["error"])
+        # A file the engine cannot read: its page reads the bytes and says so; the engine's own read of it refuses it
+        # in its words.
+        from cad.engine.client import request
+
+        garbage = self.open(self.base / "garbage.step")
+        self.assertEqual(self.request(garbage["api"] + "/source")[::2], (200, b"not a step file\n"))
+        read = request({"op": "read", "route": f"/api/doc/{garbage['id']}", "fresh": True})
+        self.assertEqual(read["status"], 400, read)
+        self.assertIn("garbage.step", json.loads(read["body"])["error"])
 
     def test_a_step_the_engine_may_not_read_says_so_and_is_read_once_it_may(self) -> None:
         held = self.base / "held.step"
@@ -622,14 +608,18 @@ finally:
             pass
         else:
             self.skipTest("this account reads a file whatever its mode")
-        # What Windows says of a file another program holds: the person's to free, said with what to do.
-        status, body = self.answer(held)
+        # What Windows says of a file another program holds: the person's to free, said with what to do, as its
+        # page reads its bytes (the open reads nothing).
+        api = self.open(held)["api"]
+        status, _headers, body = self.request(api + "/source")
+        body = json.loads(body)
         self.assertEqual((status, body.get("code")), (403, "unreadable"), body)
         self.assertEqual(body["error"], f"{held} cannot be read: permission denied")
         self.assertIn("another program may have it open", body["hint"])
-        # Let go: read on the next open, the refusal not held against it.
+        # Let go: read on the next read, the refusal not held against it.
         held.chmod(0o644)
-        self.assertEqual(self.structure(self.open(held))["path"], str(held))
+        status, _headers, data = self.request(api + "/source")
+        self.assertEqual((status, data), (200, held.read_bytes()))
 
     # --- helpers ---------------------------------------------------------------------------
 

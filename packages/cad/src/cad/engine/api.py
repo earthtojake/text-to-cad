@@ -694,7 +694,8 @@ def bundle(path: Any, folder: Any) -> dict[str, Any]:
     bundle**) -- into ``folder``, by the running server, which writes it from the answers it gives that page, over
     the bundle the folder holds: what was done (``{"path", "document", "files", "bytes", "written", "removed"}``).
     ``cad share``'s step: only a server writes one. A model's ``.xbf`` is the model a live worker holds, else the
-    file, the same document."""
+    file, the same document. A kernel document (a model's, an ``.xbf``'s, a STEP's) has none, since its page reads
+    its file: nothing is written, and the answer is ``{"document"}``, the document as its page names it."""
     from cad.engine.export import ExportRefused
     from cad.registry import type_of
 

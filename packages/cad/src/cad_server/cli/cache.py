@@ -5,7 +5,8 @@ else ``~/.cache/cad``): the CAD kernel environment and the environments ``cad ru
 and set of integrations, ``cad_server._internal.base``), the engine's bytecode, hulls, MJCF assets, integrations'
 homes and kept interference measurements (``OWN``), and what the engine derived of each document (``documents/<id>/``:
 the file's note and picture, a KiCad board's plots, kept checks, a shared file's view bundle and where its share's
-files are). The records, Recents and settings in the state folder stay, and anything else in the folder, which may be
+files are). A model, an ``.xbf`` and a STEP have no view bundle: their page reads the ``.xbf`` itself, and so does
+their share, so the bundle an earlier release wrote of one is a leftover (``views``). The records, Recents and settings in the state folder stay, and anything else in the folder, which may be
 another program's.
 
 - ``dir``: the cache folder.
@@ -14,17 +15,18 @@ another program's.
   ``releases.root``) but the one ``installations/current`` names, which those releases' server lines still start; a
   document's folder whose file is gone (its note names the file, ``library.Notes``), and one whose note names none (a
   note an earlier build wrote) or that has none, once nothing in it has been written for ``UNUSED_DAYS``
-  (``documents``); and the meshes kept by the geometry they are of, the least recently used first, past
-  ``MESH_BYTES`` (``meshes``); and, where no update is underway (``_tidy``), on Windows each ``cad.exe`` cad's update
+  (``documents``); and the view bundle an earlier release wrote of a model, an ``.xbf`` or a STEP (``views``); the parts'
+  convex hulls, the least recently used first, past
+  ``HULL_BYTES`` (``hulls``); and, where no update is underway (``_tidy``), on Windows each ``cad.exe`` cad's update
   moved aside in uv's bin folder and could not remove then, and cad's own entries in uv's cache (``uv cache clean
   cad``: each past release stays unpacked there; nothing of another package is touched).
-- ``clean``: all of the cache but the documents' folders (``OWN``), and what ``prune`` removes of it; refused while a
-  server runs, which runs from it.
+- ``clean``: all of the cache but the documents' folders (``OWN``), and what ``prune`` removes of it, those leftover
+  view bundles among them; refused while a server runs, which runs from it.
 
 Neither asks first: each says what it removed, and the disk that freed (``freed``); ``prune --json`` says it as one
 document, what it removed and freed by kind (``KINDS``) and what it kept and why. Neither removes what is in use:
 a folder a process runs from is kept, and said (``base.unused``), and so is a document's folder a share of its
-file is being made in, whose share holds its lock the while (``sharing.held``), with its view bundle's meshes. Nothing
+file is being made in, whose share holds its lock the while (``sharing.held``), with its view bundle. Nothing
 else of the cache is held open by a running engine (a hull is read whole, and a note, a picture and a kept check are
 written whole), so ``prune`` runs beside a server rather than being refused. Nothing else of cad deletes a past
 release's folders or environments but its
@@ -52,40 +54,40 @@ COMMANDS = ("dir", "prune", "clean")
 #: folder held (the file's count and picture, kept checks, a board's plots, a share's view) is made again as the file
 #: is next opened, built, checked or shared, and the note it writes then names it.
 UNUSED_DAYS = 30
-#: The most disk the meshes kept by the geometry they are of may take: each shared file's part meshes in its view
-#: bundle (``documents/<id>/view/``) and each part's convex hulls (``hulls/``). A gibibyte is about what the CAD
-#: kernel's own environment takes, so the meshes never cost more than the kernel does: room for the part meshes of a
-#: dozen large shared assemblies, or the hulls of thousands of parts. Past it the meshes used longest ago (read or
-#: written: ``places.used``) go first, each made again when it is next needed -- a part's mesh by the engine in seconds
-#: as its file is shared again, its hulls by CoACD in minutes, once.
-MESH_BYTES = 2**30
+#: The most disk the parts' convex hulls (``hulls/``) may take. A gibibyte is about what the CAD kernel's own
+#: environment takes, so the hulls never cost more than the kernel does: room for the hulls of thousands of parts.
+#: Past it the hulls used longest ago (read or written: ``places.used``) go first, each made again by CoACD, in
+#: minutes, when it is next needed.
+HULL_BYTES = 2**30
 # What cad keeps in its cache folder, each made again on demand (the module): ``documents/`` is its documents', and stays.
 OWN = ("base", "pycache", "hulls", "mjcf", "homes", "interference")
 #: What ``prune`` removes, by kind, as its ``--json`` document names each: the environments made for another release,
 #: the release folders of 0.11.11 and earlier, a document's folder whose file is gone, one whose note names no file
-#: unwritten for ``UNUSED_DAYS``, and the meshes kept by geometry past ``MESH_BYTES``.
-KINDS = ("environments", "releases", "gone", "unused", "meshes", "aside")
+#: unwritten for ``UNUSED_DAYS``, a kernel document's view bundle an earlier release wrote (``views``), the hulls past
+#: ``HULL_BYTES``, and on Windows each ``cad.exe`` cad's update moved aside (``_tidy``). What came of uv's cache is its own key, ``uv``: ``cleaned``, ``busy`` or ``linked``
+#: (``auto_update.tidy_cache``), or null where nothing was asked of it or uv failed.
+KINDS = ("environments", "releases", "gone", "unused", "views", "hulls", "aside")
 
 
 def build_parser(prog: str = DEFAULT_PROG):
     from cad_server._internal.cli_parser import parser as command_parser
 
     parser = command_parser(prog, description="cad's cache: what cad makes again when it needs it (environments, "
-                                              "bytecode, meshes it derived). Never your documents or settings.")
+                                              "bytecode, hulls it derived). Never your documents or settings.")
     commands = parser.add_subparsers(dest="command", metavar="{" + ",".join(COMMANDS) + "}", required=True)
     commands.add_parser("dir", help="print where cad's cache is", description="Print where cad's cache is.")
     prune = commands.add_parser(
         "prune", help="remove what no file and no release of cad needs",
         description="Remove what no file and no release of cad needs: environments made for other releases; the "
                     "release folders of 0.11.11 and earlier; the cache's folder of a file that is gone, and of a file "
-                    f"no note names once unused for {UNUSED_DAYS} days; and, past {size(MESH_BYTES)}, the meshes cad "
-                    "keeps by geometry (shared files' part meshes, parts' hulls) used longest ago: about what the CAD "
-                    "kernel takes, each made again when next needed. What is in use stays: an environment a process "
+                    f"no note names once unused for {UNUSED_DAYS} days; the view an earlier release kept of a shared "
+                    f"model, .xbf or STEP, which nothing reads now; and, past {size(HULL_BYTES)}, the parts' hulls "
+                    "used longest ago: about what the CAD kernel takes, each made again when next needed. What is in use stays: an environment a process "
                     "runs from, a file's folder while it is being shared.")
     prune.add_argument("--json", action="store_true",
-                       help="one JSON document: by kind (environments, releases, gone, unused, meshes) the paths "
-                            "removed and the bytes freed, the bytes freed in all, and each path kept, of which kind, "
-                            "and why")
+                       help="one JSON document: by kind (environments, releases, gone, unused, views, hulls, aside) the "
+                            "paths removed and the bytes freed, the bytes freed in all, what came of uv's cache "
+                            "(cleaned, busy, linked or null), and each path kept, of which kind, and why")
     commands.add_parser("clean", help="remove all of cad's cache; cad makes it again as it needs it",
                         description="Remove all of cad's cache, and what prune removes; cad makes it again as it needs "
                                     "it. Refused while the cad server runs.")
@@ -196,56 +198,50 @@ def _disk(found: os.stat_result) -> int:
     return found.st_size if blocks is None else blocks * 512
 
 
-def meshes(leaving: Iterable[Path] = ()) -> tuple[list[tuple[Path, int]], int]:
-    """The meshes ``prune`` removes, each with the disk it takes, the least recently used first, and the disk all the
-    meshes take: of the meshes kept by the geometry they are of (``MESH_BYTES``) -- each view bundle's part meshes
-    (``parts/<key>/<tessellation>.xbm``) and each part's hulls (``hulls/<digest>.npz``) -- the ones used longest ago
-    (the later of a mesh's last read and last write: ``places.used``) past the cap, once ``leaving`` (documents'
-    folders ``prune`` removes) are gone."""
+def views(leaving: Iterable[Path] = ()) -> list[tuple[Path, str, str]]:
+    """The view bundles ``prune`` and ``clean`` remove, each with what it is and its kind (``views``): of a model, an
+    ``.xbf`` or a STEP, as its manifest says (``sharing.KERNEL``), which an earlier release wrote as it shared the file
+    and nothing reads now -- its page reads the ``.xbf`` itself, and so does its share -- in a document's folder
+    ``prune`` does not remove whole (``leaving``)."""
+    from cad_server import sharing
     from cad_server.engine.library import DOCUMENTS
-    from cad_server.sharing import VIEW
 
-    root = folder()
     gone = {os.path.normcase(str(path)) for path in leaving}
-    held: list[tuple[float, str, Path, int]] = []
-
-    def hold(path: Path) -> None:
-        with contextlib.suppress(OSError):
-            found = os.lstat(path)
-            held.append((max(found.st_atime, found.st_mtime), str(path), path, _disk(found)))
-
-    for document in _folders(root / DOCUMENTS):
-        if os.path.normcase(str(document)) in gone:
+    found: list[tuple[Path, str, str]] = []
+    for document in _folders(folder() / DOCUMENTS):
+        view = document / sharing.VIEW
+        if os.path.normcase(str(document)) in gone or not view.is_dir():
             continue
-        for parent, _folders_here, files in os.walk(document / VIEW):
-            if Path(parent).parent.name == "parts":  # a part's folder, parts/<key>/
-                for name in files:
-                    if name.endswith(".xbm"):
-                        hold(Path(parent) / name)
+        try:
+            told = json.loads((view / sharing.MANIFEST).read_text(encoding="utf-8"))
+        except (OSError, UnicodeDecodeError, ValueError):
+            continue  # no bundle's: another's, or one being written
+        kind = (told.get("document") or {}).get("kind") if isinstance(told, dict) else None
+        if kind in sharing.KERNEL:
+            found.append((view, f"the view an earlier release kept of a shared {kind}, which nothing reads now",
+                          "views"))
+    return found
+
+
+def hulls() -> tuple[list[tuple[Path, int]], int]:
+    """The hulls ``prune`` removes, each with the disk it takes, the least recently used first, and the disk all the
+    hulls take: of each part's hulls (``hulls/<digest>.npz``) the ones used longest ago (the later of a hull's last read
+    and last write: ``places.used``) past ``HULL_BYTES``."""
+    held: list[tuple[float, str, Path, int]] = []
     with contextlib.suppress(OSError):
-        for entry in os.scandir(root / "hulls"):
+        for entry in os.scandir(folder() / "hulls"):
             if entry.name.endswith(".npz") and entry.is_file(follow_symlinks=False):
-                hold(Path(entry.path))
+                with contextlib.suppress(OSError):
+                    found = os.lstat(entry.path)
+                    held.append((max(found.st_atime, found.st_mtime), entry.path, Path(entry.path), _disk(found)))
     total = sum(disk for _when, _name, _path, disk in held)
     over, left = [], total
     for _when, _name, path, disk in sorted(held):
-        if left <= MESH_BYTES:
+        if left <= HULL_BYTES:
             break
         over.append((path, disk))
         left -= disk
     return over, total
-
-
-def _document_of(path: Path) -> Path | None:
-    """The document's folder of the cache that ``path`` is in, or None for a path in none."""
-    from cad_server.engine.library import DOCUMENTS
-
-    root = folder() / DOCUMENTS
-    try:
-        inside = Path(path).relative_to(root)
-    except ValueError:
-        return None
-    return root / inside.parts[0] if len(inside.parts) > 1 else None
 
 
 def _drop_document(found: Path, what: str) -> None:
@@ -263,39 +259,26 @@ def _drop_document(found: Path, what: str) -> None:
     # The lock goes with the folder as it is let go: it holds none of a share's files now.
 
 
-def _drop_meshes(going: list[tuple[Path, int]]) -> tuple[list[tuple[Path, int]], list[tuple[Path, str, str]]]:
-    """``going``'s meshes removed, a view bundle's under its file's share's lock (``sharing.held``), which keeps those
-    of a file being shared: the meshes removed, each with the disk it took, and what was kept, with why."""
+def _drop_view(found: Path, what: str) -> None:
+    """A document's view bundle removed, whole, under the lock a share of its file holds (``sharing.held``):
+    ``sharing.Busy`` while a share of it is being made, which keeps it."""
     from cad_server import sharing
+    from cad_server._internal import base
 
+    with sharing.held(found.parent):
+        base._remove(found, what)
+
+
+def _drop_hulls(going: list[tuple[Path, int]]) -> list[tuple[Path, int]]:
+    """``going``'s hulls removed: each removed, with the disk it took."""
     removed: list[tuple[Path, int]] = []
-    kept: list[tuple[Path, str, str]] = []
-    by_folder: dict[Path | None, list[tuple[Path, int]]] = {}
     for path, disk in going:
-        by_folder.setdefault(_document_of(path), []).append((path, disk))
-
-    def drop(meshes_here: list[tuple[Path, int]]) -> None:
-        for path, disk in meshes_here:
-            try:
-                path.unlink()
-            except OSError:
-                continue  # gone meanwhile, or held open where the system keeps an open file (Windows): it frees nothing
-            removed.append((path, disk))
-            with contextlib.suppress(OSError):
-                path.parent.rmdir()  # its part's folder, where it held no other file
-
-    for document, meshes_here in by_folder.items():
-        if document is None:
-            drop(meshes_here)
-            continue
         try:
-            with sharing.held(document):
-                drop(meshes_here)
-        except sharing.Busy:
-            kept.append((document, "a share of its file is being made", "meshes"))
-        except FileNotFoundError:
-            continue  # its folder went meanwhile
-    return removed, kept
+            path.unlink()
+        except OSError:
+            continue  # gone meanwhile, or held open where the system keeps an open file (Windows): it frees nothing
+        removed.append((path, disk))
+    return removed
 
 
 def freed(paths: Iterable[Path]) -> int:
@@ -368,7 +351,7 @@ def _tidy(say) -> tuple[list[Path], str | None]:
 def _remove(going: list[tuple[Path, str, str]], kept: list[tuple[Path, str, str]],
             over: list[tuple[Path, int]] | None = None, *, tidy: bool = False,
             said: bool = True) -> tuple[int, dict[str, Any]]:
-    """``going`` removed, each said, then ``over``'s meshes, said in one line, and ``kept`` said; ``tidy``: then what
+    """``going`` removed, each said, then ``over``'s hulls, said in one line, and ``kept`` said; ``tidy``: then what
     cad's update moved aside and cad's releases in uv's cache (``_tidy``); then what that freed. A document's folder a
     share of its file is being made in is kept, and said. Its exit status, 1 where one could not be removed, and what
     it did as ``prune --json`` answers it: by kind (``KINDS``) the paths removed and the disk that freed, the disk
@@ -393,6 +376,8 @@ def _remove(going: list[tuple[Path, str, str]], kept: list[tuple[Path, str, str]
         try:
             if path.parent == folder() / DOCUMENTS:
                 _drop_document(path, what)
+            elif kind == "views":
+                _drop_view(path, what)
             else:
                 base._remove(path, what)
         except sharing.Busy:
@@ -413,17 +398,15 @@ def _remove(going: list[tuple[Path, str, str]], kept: list[tuple[Path, str, str]
     if over:
         used = {path: max(found.st_atime, found.st_mtime) for path, found in
                 ((path, _stat(path)) for path, _disk in over) if found is not None}
-        dropped, held = _drop_meshes(over)
-        kept += held
+        dropped = _drop_hulls(over)
         if dropped:
             disk = sum(taken for _path, taken in dropped)
-            removed["meshes"] += [path for path, _taken in dropped]
-            space["meshes"] += disk
+            removed["hulls"] += [path for path, _taken in dropped]
+            space["hulls"] += disk
             when = [used[path] for path, _taken in dropped if path in used]
             last = time.strftime("%Y-%m-%d", time.localtime(max(when))) if when else "long ago"
-            say(f"removed {len(dropped)} {'mesh' if len(dropped) == 1 else 'meshes'} last used {last} or before "
-                f"({size(disk)}): the meshes cad keeps by geometry are held to {size(MESH_BYTES)}, the least recently "
-                "used going first")
+            say(f"removed {len(dropped)} {'hull' if len(dropped) == 1 else 'hulls'} last used {last} or before "
+                f"({size(disk)}): the parts' hulls are held to {size(HULL_BYTES)}, the least recently used going first")
     for path, why, _kind in kept:
         say(f"kept {path}: {why}")
     aside, came = _tidy(say) if tidy else ([], None)
@@ -470,7 +453,7 @@ def _clean() -> int:
     def outside(entries: list[tuple[Path, str, str]]) -> list[tuple[Path, str, str]]:
         return [entry for entry in entries if not releases.inside(entry[0], envs)]
 
-    code, _answer = _remove(going + outside(pruned), kept + outside(also))
+    code, _answer = _remove(going + outside(pruned) + views(), kept + outside(also))
     with contextlib.suppress(OSError):
         for lock in envs.glob("*.lock"):  # each removed environment's lock beside it
             if not (envs / lock.stem).exists():
@@ -488,7 +471,8 @@ def main(argv: Sequence[str] | None = None, *, prog: str = DEFAULT_PROG) -> int:
     if args.command == "prune":
         going, kept = prunable()
         gone = documents()
-        code, answer = _remove(going + gone, kept, meshes(path for path, _what, _kind in gone)[0], tidy=True, said=not args.json)
+        code, answer = _remove(going + gone + views(path for path, _what, _kind in gone), kept, hulls()[0], tidy=True,
+                               said=not args.json)
         if args.json:
             _say(json.dumps(answer, separators=(",", ":")))
         return code

@@ -1,7 +1,7 @@
 """A model at other values of its parameters, for one page (``cad_server.engine.parameters.Previewing``): built in
 the model's warm worker with nothing written -- not its script, not its document, its version, its record or the
 engine's cache, not the worker's last run that ``set`` builds again -- held for the page that asked under an id of
-its own, read at the document's read routes alone, and let go when the page's values are the document's again,
+its own, read as the document's bytes (its ``source``, an ``.xbf``'s) alone, and let go when the page's values are the document's again,
 when the document has a new version, or once nobody reads it. Refused by ``set``'s codes. Per document one
 preview builds and the newest waits; a run of the script comes first."""
 
@@ -95,12 +95,19 @@ class PreviewCase(unittest.TestCase):
         return said["preview"]
 
     def size(self, ident: str) -> list[float]:
-        """The z of every part of document (or preview) ``ident``, from its parts' facts."""
-        status, structure = self.call("GET", f"model/{ident}/structure")
-        self.assertEqual(status, 200, structure)
-        status, facts = self.call("GET", f"model/{ident}/measure")
-        self.assertEqual(status, 200, facts)
-        return sorted(round(row["box"]["max"][2] - row["box"]["min"][2], 6) for row in facts.values())
+        """The z of every part of document (or preview) ``ident``, from its bytes as its page reads them."""
+        from cad.engine.mesh import measured, shape_bytes
+
+        return sorted(round(box["max"][2] - box["min"][2], 6) for box in
+                      (measured(shape_bytes(part.shape, read=True))["box"] for part in self.read(ident).prototypes))
+
+    def read(self, ident: str):
+        """Document (or preview) ``ident`` as its page reads it: its bytes (``source``), read into a document."""
+        from cad.engine import document
+
+        status, _headers, data = self.bytes(f"model/{ident}/source")
+        self.assertEqual(status, 200, data[:200])
+        return document.Loaded(Path("read.xbf"), document.read_bytes(data))
 
     def bytes(self, route: str) -> tuple[int, dict, bytes]:
         """A raw read of ``route`` (under ``/api/v1/documents/``): its status, headers (lower-case) and body."""
@@ -130,8 +137,7 @@ class PreviewTest(PreviewCase):
         self.assertEqual((shown["values"], shown["basis"]), ({"wall": 3.25}, version), "only what differs is previewed")
         self.assertTrue(shown["id"].startswith(f"{self.ident}~preview-"))
         self.assertEqual(self.size(shown["id"]), [3.25], "the preview's geometry is the model at those values")
-        status, structure = self.call("GET", f"model/{shown['id']}/structure")
-        self.assertEqual({row["name"]: row["value"] for row in structure["parameters"]}["wall"], 3.25)
+        self.assertEqual({row["name"]: row["value"] for row in self.read(shown["id"]).parameters}["wall"], 3.25)
         # Nothing else saw it: the script, the document, its version, its parameters, every other read.
         self.assertEqual(self.script.read_bytes(), before)
         self.assertEqual(self.version(), version)
@@ -146,7 +152,7 @@ class PreviewTest(PreviewCase):
         answer = save(self.ident, wall=2.5)
         self.assertEqual([(row["from"], row["to"]) for row in answer["written"]], [(2.0, 2.5)])
         self.assertEqual(self.script.read_bytes(), before.replace(b'"wall", 2.0', b'"wall", 2.5'))
-        self.assertEqual(self.call("GET", f"model/{shown['id']}/structure")[0], 404, "a new version lets it go")
+        self.assertEqual(self.bytes(f"model/{shown['id']}/source")[0], 404, "a new version lets it go")
 
     def test_a_page_reads_a_preview_as_an_xbf_and_hears_what_it_may_change_with_the_version(self) -> None:
         from cad.engine import document
@@ -186,7 +192,7 @@ class PreviewTest(PreviewCase):
         # The document's own values again: nothing built, the page's previews let go.
         status, said = self.preview({"wall": 2.0})
         self.assertEqual((status, said), (200, {"id": self.ident, "preview": None}))
-        self.assertEqual(self.call("GET", f"model/{again['id']}/structure")[0], 404)
+        self.assertEqual(self.bytes(f"model/{again['id']}/source")[0], 404)
 
     def test_a_body_keyed_by_its_module_s_bytes_is_built_at_the_values_asked(self) -> None:
         self.assertEqual(self.size(self.plate), [2.0])
