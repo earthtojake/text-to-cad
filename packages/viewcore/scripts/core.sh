@@ -10,8 +10,8 @@
 # OCCT with (it crashes asked for exnref), the same defines (no signal conversion), no threads, no SIMD. The linked module is a standalone
 # reactor, PURE_WASI so that it imports WASI alone (src/wasi_only.cpp answers the few non-WASI calls OCCT's linked
 # code names), exporting every vc_* function and its memory; Binaryen then translates its exceptions to the standard
-# exnref encoding, which wasmtime and current browsers load. Binaryen is given the module's features by name: with
-# -all it would also write proposals' encodings (compact imports) that wasmtime does not parse. zlib (the 3MF's deflate)
+# exnref encoding, which Node and current browsers load. Binaryen is given the module's features by name: with
+# -all it would also write proposals' encodings (compact imports) that engines do not parse yet. zlib (the 3MF's deflate)
 # is Emscripten's port, which Emscripten downloads; where it cannot, ZLIB_SRC=DIR names a checkout of
 # github.com/madler/zlib (the port's tag, v1.4 for Emscripten 7.0.1), whose sources are compiled here instead.
 set -euo pipefail

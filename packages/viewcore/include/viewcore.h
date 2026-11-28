@@ -1,10 +1,10 @@
-/* viewcore.h: the view core's C ABI, version 1 (prototype).
+/* viewcore.h: the view core's C ABI, version 2 (VC_ABI_VERSION; prototype). A host refuses a module of another.
  *
  * One WebAssembly module (wasm32, standalone: it imports WASI alone) that reads a model's .xbf and answers what
  * the viewer reads of it, by cad's own rules. The rules are cad's Python, which stays the reference until this
  * replaces it: packages/cad/src/cad/engine/mesh.py (shape bytes, meshing, the XBM2 buffer, element facts, groups,
  * measures), mesh_format.py (the buffer's layout), document.py (reading an .xbf: parts, keys, names, placements),
- * kernel/bounds.py (boxes). The same file runs in a page (a Worker) and in the engine (wasmtime).
+ * kernel/bounds.py (boxes). It runs in a page (a Worker); the engine keeps its own native kernel.
  *
  * Memory. The host hands the core bytes in a buffer it takes with vc_alloc and gives back with vc_free. Every
  * result is a buffer the core allocated: the pointer is returned, its length written to *out_len, and the host

@@ -4,7 +4,7 @@
 //                      [--files DIR] NAME_OR_FILE.xbf [...]
 //
 // Per model one fresh page + Worker (cold). Writes OUT_DIR/<stem>/ in reference.py's layout (the bytes the core
-// returned, so compare.py can check browser vs wasmtime byte for byte) plus timing.json, and prints one JSON line
+// returned, so compare.py can check browser vs Node byte for byte) plus timing.json, and prints one JSON line
 // per model. Timings are measured in the page around Worker round trips (transfers included) unless named *_core_*,
 // which are the Worker's own time inside the call.
 import http from "node:http";

@@ -10,6 +10,27 @@
 
 export class ViewCoreError extends Error {}
 
+/**
+ * Whether `error` is the module faulting (a WebAssembly trap: memory out of bounds, unreachable, the stack
+ * overflowed) rather than refusing: the instance's memory and its stack pointer are left as the trap found them, so
+ * it must not run again. Core.renew() starts a fresh one from the same compiled module.
+ */
+export function isFault(error) {
+  return error instanceof WebAssembly.RuntimeError || (error instanceof RangeError && /call stack/i.test(error.message));
+}
+
+/** The C ABI this host speaks (include/viewcore.h's VC_ABI_VERSION): a module of another is refused as it loads. */
+export const ABI = 2;
+
+// The most bytes one call hands the core: its sizes are 32-bit and its memory at most 4 GiB.
+const MAX_GIVEN = 2 ** 32 - 1;
+
+// An int32 the core is given (an ordinal, a part's place): a whole number in range, never one ToInt32 would wrap.
+function int32(value, what) {
+  if (!Number.isInteger(value) || value < -(2 ** 31) || value >= 2 ** 31) throw new ViewCoreError(`${what} is not a 32-bit whole number: ${value}`);
+  return value;
+}
+
 const KINDS = { face: 0, edge: 1, vertex: 2 };
 const ERRNO = { SUCCESS: 0, BADF: 8, INVAL: 28, NOSYS: 52 };
 
@@ -112,9 +133,12 @@ export class Core {
     const instance = await WebAssembly.instantiate(module, imports);
     memory = instance.exports.memory;
     const core = new Core(instance, memory);
+    core.module = module;
+    core.opts = opts;
     if (instance.exports._initialize) instance.exports._initialize();
     core.instantiateMs = performance.now() - t0;
-    if (core.x.vc_abi_version() !== 2) throw new ViewCoreError("unsupported ABI version " + core.x.vc_abi_version());
+    const abi = core.x.vc_abi_version();
+    if (abi !== ABI) throw new ViewCoreError(`the view core module speaks ABI ${abi}; this host speaks ABI ${ABI}: rebuild the module`);
     return core;
   }
 
@@ -123,9 +147,24 @@ export class Core {
     this.x = instance.exports;
     this.memory = memory;
     this.module = null;
+    this.opts = {};
+    this.generation = 0; // a Doc opened in another generation is gone with the instance it lived in
     this.compileMs = 0;
     this.instantiateMs = 0;
     this.lenPtr = this.x.vc_alloc(4) >>> 0; // out-length cell, reused
+  }
+
+  /**
+   * A fresh instance of the same compiled module in place of this one, after a fault (isFault): its memory, its
+   * documents and parts are let go, and a Doc opened before refuses from now on.
+   */
+  async renew() {
+    const fresh = await Core.instantiate(this.module, this.opts);
+    this.instance = fresh.instance;
+    this.x = fresh.x;
+    this.memory = fresh.memory;
+    this.lenPtr = fresh.lenPtr;
+    this.generation += 1;
   }
 
   get memoryBytes() { return this.memory.buffer.byteLength; }
@@ -157,6 +196,7 @@ export class Core {
     const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
     const name = new TextEncoder().encode(String(stem || ""));
     const n = bytes.length;
+    if (n + name.length > MAX_GIVEN) throw new ViewCoreError(`the document is ${n} bytes, more than the core can be given`);
     const ptr = this.x.vc_alloc(n + name.length) >>> 0;
     if (!ptr && n) this.fail("vc_alloc");
     let h;
@@ -179,26 +219,37 @@ const json = (u8) => JSON.parse(new TextDecoder().decode(u8));
 export const EXPORTS = Object.freeze({ step: "vc_step", stl: "vc_stl", threemf: "vc_3mf", glb: "vc_glb" });
 
 export class Doc {
-  constructor(core, handle) { this.core = core; this.handle = handle; }
-  structureBytes() { return this.core.result("vc_structure", this.handle); }
+  constructor(core, handle) { this.core = core; this.handle = handle; this.generation = core.generation; }
+  /** The handle, where the document still lives (not closed, not let go with a faulted instance). */
+  get h() {
+    if (!this.handle) throw new ViewCoreError("the document is closed");
+    if (this.generation !== this.core.generation) throw new ViewCoreError("the document was let go when the core faulted: open it again");
+    return this.handle;
+  }
+  structureBytes() { return this.core.result("vc_structure", this.h); }
   structure() { return json(this.structureBytes()); }
-  shapeBytes(part) { return this.core.result("vc_shape_bytes", this.handle, part); }
-  mesh(part) { return this.core.result("vc_mesh", this.handle, part); }
+  shapeBytes(part) { return this.core.result("vc_shape_bytes", this.h, int32(part, "a part")); }
+  mesh(part) { return this.core.result("vc_mesh", this.h, int32(part, "a part")); }
   factBytes(part, kind, ordinal) {
-    return this.core.result("vc_fact", this.handle, part, typeof kind === "string" ? KINDS[kind] : kind, ordinal);
+    const code = typeof kind === "string" ? KINDS[kind] : kind;
+    if (code !== 0 && code !== 1 && code !== 2) throw new ViewCoreError(`no kind ${kind}: face, edge or vertex`);
+    return this.core.result("vc_fact", this.h, int32(part, "a part"), code, int32(ordinal, "an ordinal"));
   }
   fact(part, kind, ordinal) { return json(this.factBytes(part, kind, ordinal)); }
-  groupsBytes(part) { return this.core.result("vc_groups", this.handle, part); }
+  groupsBytes(part) { return this.core.result("vc_groups", this.h, int32(part, "a part")); }
   groups(part) { return json(this.groupsBytes(part)); }
-  elementsBytes(part) { return this.core.result("vc_elements", this.handle, part); }
+  elementsBytes(part) { return this.core.result("vc_elements", this.h, int32(part, "a part")); }
   elements(part) { return json(this.elementsBytes(part)); }
-  measureBytes(part) { return this.core.result("vc_measure", this.handle, part); }
+  measureBytes(part) { return this.core.result("vc_measure", this.h, int32(part, "a part")); }
   measure(part) { return json(this.measureBytes(part)); }
   /** The whole document as a file, as `cad export` writes it: `format` one of EXPORTS' keys. */
   exportBytes(format) {
     const fn = EXPORTS[format];
     if (!fn) throw new ViewCoreError(`the core exports no ${format}`);
-    return this.core.result(fn, this.handle);
+    return this.core.result(fn, this.h);
   }
-  close() { if (this.handle) { this.core.x.vc_close(this.handle); this.handle = 0; } }
+  close() {
+    if (this.handle && this.generation === this.core.generation) this.core.x.vc_close(this.handle);
+    this.handle = 0;
+  }
 }

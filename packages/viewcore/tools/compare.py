@@ -1,8 +1,14 @@
 """Quick parity check of the core's answers (tools/smoke.py's folder) against cad's (bench/reference.py's folder).
 
-    python tools/compare.py REF_DIR OUT_DIR [MODEL ...]
+    python tools/compare.py [--exact] REF_DIR OUT_DIR [MODEL ...]
 
-Per model, one line per check, with the first differences found. The tolerances are the prototype's parity bar:
+Per model, one line (JSON) of its checks, with the first differences found; the exit status is 1 where any check
+fails. --exact holds every part's files byte-identical and the structure equal as JSON, key order aside: the native
+build against cad's engine, which run the same OCCT. Where both folders hold a model's exports (exports/:
+tools/smoke.py's and tools/dump.mjs's --exports), the STEP must be byte-identical, and the meshed ones the same
+shape: an STL and a GLB of the same length, a 3MF of the same entries and as many vertices and triangles; with --exact,
+each byte-identical. The module and the native build run two builds of OCCT whose float arithmetic differs in its
+last bits, so a mesh can hold the same triangles in another order and a length differ in its last digit. The tolerances are the prototype's parity bar:
 structure equal (matrices within 1e-9); shape bytes identical; XBM2 face table ordinals and order equal and index
 counts reported, edge table identical, edge points and vertices within 1e-5, header deflections equal; elements and
 groups equal but floats within 1e-6 relative (1e-9 absolute near zero); measures' floats within 1e-9 relative.
@@ -11,10 +17,12 @@ sorted; the engine's material_json writes them in its own order). Standard libra
 """
 from __future__ import annotations
 
+import io
 import json
 import math
 import struct
 import sys
+import zipfile
 from array import array
 from pathlib import Path
 
@@ -97,7 +105,23 @@ def compare_mesh(ref: bytes, out: bytes) -> tuple[bool, str]:
     return ok, "; ".join(notes)
 
 
-def compare(ref: Path, out: Path) -> dict:
+def same_export(format: str, a: bytes, b: bytes, exact: bool) -> str:
+    """"identical", "same shape" (a meshed export whose bytes differ as its mesh's order does), or "differ"."""
+    if a == b:
+        return "identical"
+    if exact or format == "step":
+        return "differ"
+    if format in ("stl", "glb"):
+        return "same shape" if len(a) == len(b) else "differ"
+    def shape(data: bytes) -> tuple:
+        archive = zipfile.ZipFile(io.BytesIO(data))
+        model = archive.read("3D/3dmodel.model")
+        return sorted(archive.namelist()), model.count(b"<vertex "), model.count(b"<triangle ")
+
+    return "same shape" if shape(a) == shape(b) else "differ"
+
+
+def compare(ref: Path, out: Path, exact: bool = False) -> dict:
     report = {"model": ref.name}
     sa, sb = json.loads((ref / "structure.json").read_bytes()), json.loads((out / "structure.json").read_bytes())
     found = diff(sa, sb, 1e-12, 1e-9, ordered=False)
@@ -124,11 +148,35 @@ def compare(ref: Path, out: Path) -> dict:
                       "notes": [m for m in triangulated if "index counts differ" in m[2]][:5]}
     report["elements_groups"] = "ok" if not elements else elements[:5]
     report["measure"] = "ok" if not measures else measures[:5]
+    if exact:
+        names = tuple(f"parts/{part.name}/{name}" for part in (ref / "parts").iterdir()
+                      for name in ("shape.bin", "mesh.xbm", "elements.json", "groups.json", "measure.json"))
+        differ = [name for name in names if (ref / name).read_bytes() != (out / name).read_bytes()]
+        if sa != sb:
+            differ.append("structure.json")
+        report["bytes"] = "identical" if not differ else f"differ: {sorted(differ)[:6]} ({len(differ)} files)"
+    if (ref / "exports").is_dir() and (out / "exports").is_dir():
+        report["exports"] = {path.name: same_export(path.name, path.read_bytes(), (out / "exports" / path.name).read_bytes(),
+                                                    exact) for path in sorted((ref / "exports").iterdir())}
+    report["ok"] = (report["structure"] == "ok" and report["shape_bytes"] == "identical" and not bad
+                    and report["elements_groups"] == "ok" and report["measure"] == "ok"
+                    and report.get("bytes", "identical") == "identical"
+                    and all(v != "differ" for v in report.get("exports", {}).values()))
     return report
 
 
 if __name__ == "__main__":
-    ref_root, out_root = Path(sys.argv[1]), Path(sys.argv[2])
-    names = sys.argv[3:] or sorted(p.name for p in out_root.iterdir() if (p / "structure.json").exists())
+    argv = sys.argv[1:]
+    exact = "--exact" in argv
+    argv = [arg for arg in argv if arg != "--exact"]
+    ref_root, out_root = Path(argv[0]), Path(argv[1])
+    names = argv[2:] or sorted(p.name for p in out_root.iterdir() if (p / "structure.json").exists())
+    failed = []
     for name in names:
-        print(json.dumps(compare(ref_root / name, out_root / name)), flush=True)
+        report = compare(ref_root / name, out_root / name, exact)
+        print(json.dumps(report), flush=True)
+        if not report["ok"]:
+            failed.append(name)
+    if failed:
+        print(f"{len(failed)} of {len(names)} models differ: {', '.join(failed)}", file=sys.stderr)
+    sys.exit(1 if failed else 0)

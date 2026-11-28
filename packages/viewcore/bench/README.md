@@ -7,16 +7,13 @@ Parts sharing a key are computed once and their files copied. Sample inputs: `.x
 **reference.py** runs cad's own engine (native, one thread) and writes the reference outputs. With cad's environment:
 `.venv/bin/python packages/viewcore/bench/reference.py OUT_DIR a.xbf b.xbf ...`
 
-**dump_core.py** runs the core under wasmtime (`hosts/wasmtime/viewcore.py`) and writes the same layout, with the core's
-bytes as they came, plus `timing.json`: compile, instantiate, open, structure, shape_bytes, mesh, elements, groups,
-measure (seconds, summed over unique parts), and the median / p95 latency of ~100 seeded random `vc_fact` picks.
-Needs a Python with `wasmtime`: `python dump_core.py OUT_DIR [--wasm PATH] [--picks N] [--cache FILE] a.xbf ...`.
-Each file gets a fresh instance, so memory and timing are per model.
+The core's own answers in that layout: the native build's by `tools/smoke.py --native`, the module's under Node by
+`tools/dump.mjs` (a fresh instance per file, so memory and timing are per model).
 
 **compare.py** compares two such folders per model: `.venv/bin/python compare.py LEFT_DIR RIGHT_DIR [--json OUT] [--models a,b]`
 (cad's Python, for numpy). It prints a table per aspect (structure, shape bytes and keys, mesh header / face and edge
 tables / areas / points, elements, groups, measure, byte-identical counts) and writes `compare.json` (default beside
-RIGHT_DIR's contents). Use it for reference vs core and for wasmtime vs browser. Comparing a folder with itself reports
+RIGHT_DIR's contents). Use it for reference vs core and for Node vs browser. Comparing a folder with itself reports
 everything identical.
 
 **web_bench.mjs** drives headless Chromium (Playwright, no install step) with a local server: per model a fresh page and a
@@ -30,5 +27,6 @@ times in juno / centrifugal_impeller were unchanged at 4x), so it only throttles
 
 **sizes.mjs** prints `viewcore.wasm` raw, gzip -9 and brotli quality 11 sizes: `node sizes.mjs [PATH]`.
 
-Hosts: `hosts/wasmtime/viewcore.py` (`Core`, `Doc`, `Pool`) and `hosts/web/viewcore.js` + `worker.js` (protocol documented in
-the worker's header). The module uses standard (exnref) WebAssembly exceptions: wasmtime needs `Config.wasm_exceptions`.
+Hosts: `hosts/web/viewcore.js` + `worker.js` (protocol documented in the worker's header), and `hosts/node/viewcore.mjs`,
+the same loader reading the module from a file. The module uses standard (exnref) WebAssembly exceptions: Node 22 or
+later, and current browsers.
