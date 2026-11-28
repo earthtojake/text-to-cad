@@ -454,12 +454,13 @@ class ServerSwitchesTest(Case):
 
 
 class FindUvTest(Case):
-    """The one uv cad runs everywhere (``base.find_uv``): where uv's installer puts it first, then PATH."""
+    """The one uv cad runs everywhere (``base.find_uv``): where uv's installer puts it first, then PATH, then the uv
+    that started cad and where other installers put it."""
 
-    def find(self, environ, windows=False):
+    def find(self, environ, windows=False, beside=()):
         from cad_server._internal import base
 
-        return base.find_uv(environ, windows=windows)
+        return base.find_uv(environ, windows=windows, beside=beside)
 
     def test_the_installers_folders_first_then_path(self) -> None:
         # On Windows ``shutil.which`` names the file with PATHEXT's case (``uv.EXE``): the same file.
@@ -467,6 +468,7 @@ class FindUvTest(Case):
         home = self.tmp / "home"
         for folder, environ in ((home / ".local" / "bin", {}),
                                 (self.tmp / "xdg", {"XDG_BIN_HOME": str(self.tmp / "xdg")}),
+                                (self.tmp / "data" / "bin", {"XDG_DATA_HOME": str(self.tmp / "data" / "share")}),
                                 (self.tmp / "own", {"UV_INSTALL_DIR": str(self.tmp / "own")}),
                                 (self.tmp / "own" / "bin", {"UV_INSTALL_DIR": str(self.tmp / "own")})):
             with self.subTest(folder=folder):
@@ -485,6 +487,7 @@ class FindUvTest(Case):
             self.find({"PATH": "", "HOME": str(self.tmp / "nowhere")})
         self.assertEqual(refused.exception.cause, "uv")
         self.assertIn("install uv", str(refused.exception))
+        self.assertIn(auto_update.UV_INSTALL, str(refused.exception), "uv's own install command")
         self.assertIn("install command", str(refused.exception))
         self.assertNotIn("\n", str(refused.exception))
         with mock.patch.object(base, "find_uv", side_effect=base.Refused("none", "uv")):
@@ -498,6 +501,62 @@ class FindUvTest(Case):
         (profile / ".local" / "bin" / "uv.exe").write_text("", encoding="utf-8")
         self.assertEqual(self.find({"PATH": "", "USERPROFILE": str(profile), "HOME": "/nowhere"}, windows=True),
                          str(profile / ".local" / "bin" / "uv.exe"))
+
+    def test_where_neither_has_one_the_uv_that_started_cad_then_other_installers_folders(self) -> None:
+        """A server an app started with a short PATH, or a uv another installer put: the uv that started this process
+        (``UV``, as uvx sets it), one beside this Python (``pip install uv``), Cargo's; each only after PATH's."""
+        home, scripts = self.tmp / "home", self.tmp / "scripts"
+        for found, environ in ((self.tmp / "started" / "uv", {"UV": str(self.tmp / "started" / "uv")}),
+                               (scripts / "uv", {}),
+                               (home / ".cargo" / "bin" / "uv", {}),
+                               (self.tmp / "cargo" / "bin" / "uv", {"CARGO_HOME": str(self.tmp / "cargo")})):
+            with self.subTest(found=found):
+                found.parent.mkdir(parents=True, exist_ok=True)
+                found.write_text("", encoding="utf-8")
+                environ = {"HOME": str(home), **environ}
+                self.assertEqual(self.find({**environ, "PATH": ""}, beside=(str(scripts),)), str(found))
+                after = self.find({**environ, "PATH": str(self.bin)}, beside=(str(scripts),))
+                self.assertEqual(os.path.normcase(after), os.path.normcase(str(self.uv)), "after the one on PATH")
+                found.unlink()
+
+    def test_beside_is_this_python_s_scripts_folder_then_homebrew_s_off_windows(self) -> None:
+        from cad_server._internal import base
+
+        scripts, brew = self.tmp / "scripts", self.tmp / "brew"
+        scripts.mkdir()
+        brew.mkdir()
+        environ = {"PATH": "", "HOME": str(self.tmp / "nowhere"), "USERPROFILE": str(self.tmp / "nowhere")}
+        with mock.patch.object(base.sysconfig, "get_path", return_value=str(scripts)), \
+                mock.patch.object(base, "HOMEBREW", (str(brew),)):
+            (brew / "uv").write_text("", encoding="utf-8")
+            self.assertEqual(base.find_uv(environ, windows=False), str(brew / "uv"), "Homebrew's")
+            (scripts / "uv").write_text("", encoding="utf-8")
+            self.assertEqual(base.find_uv(environ, windows=False), str(scripts / "uv"), "this Python's before it")
+            (brew / "uv.exe").write_text("", encoding="utf-8")
+            with self.assertRaises(base.Refused):
+                base.find_uv(environ, windows=True)  # no Homebrew on Windows
+            (scripts / "uv.exe").write_text("", encoding="utf-8")
+            self.assertEqual(base.find_uv(environ, windows=True), str(scripts / "uv.exe"))
+
+    def test_on_windows_winget_s_links_scoop_s_shims_and_cargo_s_and_never_a_batch_file_named_by_uv(self) -> None:
+        from cad_server._internal import base
+
+        profile = self.tmp / "profile"
+        environ = {"PATH": "", "USERPROFILE": str(profile), "HOME": "/nowhere"}
+        for found, more in ((profile / "AppData" / "Local" / "Microsoft" / "WinGet" / "Links" / "uv.exe", {}),
+                            (self.tmp / "local" / "Microsoft" / "WinGet" / "Links" / "uv.exe",
+                             {"LOCALAPPDATA": str(self.tmp / "local")}),
+                            (profile / "scoop" / "shims" / "uv.exe", {}),
+                            (self.tmp / "scoop" / "shims" / "uv.exe", {"SCOOP": str(self.tmp / "scoop")}),
+                            (profile / ".cargo" / "bin" / "uv.exe", {})):
+            with self.subTest(found=found):
+                found.parent.mkdir(parents=True, exist_ok=True)
+                found.write_text("", encoding="utf-8")
+                self.assertEqual(self.find({**environ, **more}, windows=True), str(found))
+                found.unlink()
+        (self.tmp / "uv.cmd").write_text("", encoding="utf-8")
+        with self.assertRaises(base.Refused):
+            self.find({**environ, "UV": str(self.tmp / "uv.cmd")}, windows=True)
 
     def test_on_windows_a_batch_file_is_never_run_and_a_real_exe_on_path_is(self) -> None:
         """Windows runs a ``.cmd`` or ``.bat`` through cmd.exe, which reads the ``<`` and ``>`` of ``cad>=X,<N`` as
@@ -3611,7 +3670,8 @@ class UpdateCountTest(Case):
         self.catch_up._change(lambda found: {**found, "release": "0.2.0", "at": time.time(), "tries": 1,
                                              "outcome": "underway"})
         self.assertIs(auto_update.event(record), auto_update.WAIT)
-        with mock.patch("cad_server.analytics.update") as counted:
+        with mock.patch("cad_server.analytics.update") as counted, \
+                mock.patch.object(cad_server, "__version__", "0.2.0"):  # a server of the release it installed
             self.assertFalse(auto_update.report(), "waits for it")
         counted.assert_not_called()
         for outcome in ("ok", "failed"):
@@ -3638,7 +3698,8 @@ class UpdateCountTest(Case):
         with mock.patch("cad_server.analytics.update") as counted, \
                 mock.patch.object(auto_update.subprocess, "Popen"), \
                 mock.patch.object(sys, "_base_executable", str(self.tmp / "python3"), create=True):
-            self.assertFalse(auto_update.report(), "the server's own count waits for it")
+            with mock.patch.object(cad_server, "__version__", "0.2.0"):  # a server of the release it installed
+                self.assertFalse(auto_update.report(), "the server's own count waits for it")
             counted.assert_not_called()
             self.assertTrue(auto_update.trigger("0.2.1", automatic=False))
         counted.assert_called_once_with(earlier="0.1.0", outcome="installed", reason=None, tries=1, installer="uv",
@@ -3688,6 +3749,27 @@ class UpdateCountTest(Case):
         counted.assert_not_called()
         (self.state / auto_update.RECORD).unlink()
         self.assertFalse(auto_update.report(), "no attempt")
+
+    def test_an_update_that_installed_a_newer_cad_is_counted_by_a_server_of_that_release_alone(self) -> None:
+        """The count says the version that counted it (``analytics.source``): one of the release left -- a second
+        server of it on the same state folder that the update did not stop -- or of any other would say the update
+        arrived where it did not. Such a server leaves it for the new release's; an outcome that installed nothing
+        newer is the release before's to count, which runs again."""
+        self.ended()  # 0.1.0 to 0.2.0; this process is 0.1.0's
+        with mock.patch("cad_server.analytics.update") as counted:
+            self.assertFalse(auto_update.report(), "the release left")
+            with mock.patch.object(cad_server, "__version__", "0.1.5"):
+                self.assertFalse(auto_update.report(), "another release")
+            counted.assert_not_called()
+            self.assertFalse(auto_update.last().get("reported"), "left for the release it installed")
+            with mock.patch.object(cad_server, "__version__", "0.2.0"):
+                self.assertTrue(auto_update.report())
+        counted.assert_called_once_with(earlier="0.1.0", outcome="installed", reason=None, tries=1, installer="uv",
+                                        asked=False, plugin="none", cause=None)
+        self.ended(outcome="failed", detail="uv said no", restored=True)
+        with mock.patch("cad_server.analytics.update") as counted:
+            self.assertTrue(auto_update.report(), "the release before runs again: its own count")
+        counted.assert_called_once()
 
     def test_a_new_attempt_counts_the_one_before_it_replaces(self) -> None:
         self.ended(outcome="failed", detail="uv said no", release="0.2.0")

@@ -546,6 +546,29 @@ class CommandCrashTest(unittest.TestCase):
         self.assertEqual(done.returncode, 1)
         self.assertIn(b"BrokenPipeError", done.stderr)
 
+    @unittest.skipIf(sys.platform == "win32", "a socket is no child's stdout on Windows")
+    def test_a_command_whose_output_is_a_socket_its_reader_reset_stops_quietly_and_reports_nothing(self) -> None:
+        import socket
+        import struct
+        import subprocess
+
+        # A host reading the command's output on a socket that it reset (or whose connection timed out): the
+        # write says why once (ECONNRESET, ETIMEDOUT) and the flush after it EPIPE; a write larger than the buffer
+        # leaves nothing to flush where Python is older than 3.14. Either way the output is gone: no traceback.
+        with socket.create_server(("127.0.0.1", 0)) as listener:
+            output = socket.create_connection(listener.getsockname())
+            self.addCleanup(output.close)
+            reader, _ = listener.accept()
+        reader.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+        reader.close()  # a reset, not a close
+        code = ("import sys\nfrom cad_server import analytics, cli\n"
+                "analytics.report = lambda *a, **k: sys.stderr.write('reported\\n')\n"
+                "cli._run = lambda *a: print('x' * 1_000_000) or 0\n"
+                "sys.exit(cli.main(['telemetry', 'status']))\n")
+        done = subprocess.run([sys.executable, "-c", code], stdout=output.fileno(), stderr=subprocess.PIPE,
+                              env={**os.environ, "CAD_TELEMETRY": "0"}, timeout=60)
+        self.assertEqual((done.returncode, done.stderr), (141, b""))
+
     def test_a_command_whose_output_fails_as_windows_says_it_stops_quietly_and_reports_nothing(self) -> None:
         import signal
 

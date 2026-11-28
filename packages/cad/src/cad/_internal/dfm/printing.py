@@ -21,6 +21,7 @@ settings: ``--printer``), else a typical machine of the technology's, assumed an
 from __future__ import annotations
 
 import json
+import math
 import zipfile
 from pathlib import Path
 from typing import Any
@@ -468,9 +469,14 @@ def machine_volume(resolved: dict[str, Any]) -> dict[str, Any]:
     largest the same page lists (``LARGEST_VOLUMES``)."""
     if resolved.get("build_volume") is not None:
         printer = resolved.get("printer")
-        origin = "given" if not isinstance(printer, dict) or "build_volume" not in printer["supplied"] else (
-            f"printer {printer['name']} ({printer['file']}, bed bounding box)")
-        return {"volume_mm": list(build_volume(resolved["build_volume"])), "origin": origin}
+        machine: dict[str, Any] = {"volume_mm": list(build_volume(resolved["build_volume"])), "origin": "given"}
+        if isinstance(printer, dict) and "build_volume" in printer["supplied"]:
+            radius = printer.get("bed_radius_mm")
+            boundary = "bed bounding box" if radius is None else f"round bed, diameter {round(2 * radius, 2):g} mm"
+            machine["origin"] = f"printer {printer['name']} ({printer['file']}, {boundary})"
+            if radius is not None:
+                machine["bed_radius_mm"] = radius
+        return machine
     volume, source = BUILD_VOLUMES[resolved["technology"]]
     return {"volume_mm": [float(value) for value in volume], "origin": f"assumed ({SOURCES[source].url})",
             "largest_mm": [float(value) for value in LARGEST_VOLUMES[resolved["technology"]]]}
@@ -515,7 +521,7 @@ PROJECT_SETTINGS = "Metadata/project_settings.config"
 
 def printer_settings(path: str | Path) -> dict[str, Any]:
     """What ``--printer`` names of a printer, read once: ``name``, ``file``, ``volume_mm`` (the bed polygon's
-    bounding box by ``printable_height``) and ``nozzle`` (the first extruder's, or None where the file gives
+    bounding box by ``printable_height``), ``bed_radius_mm`` for a circle, and ``nozzle`` (the first extruder's, or None where the file gives
     none). The file is a 3MF a slicer saved (OrcaSlicer, Bambu Studio: ``PROJECT_SETTINGS``) or a JSON of a
     printer's complete settings (an exported machine preset, or the project settings themselves).
     ``ArgumentRefused`` naming the file for one that is none of these or lacks the bed or the height."""
@@ -551,7 +557,47 @@ def printer_settings(path: str | Path) -> dict[str, Any]:
         raise ArgumentRefused(f"--printer {file}: nozzle_diameter is a length in millimetres, not "
                               f"{settings['nozzle_diameter']!r}") from None
     name = next((str(settings[key]) for key in ("printer_settings_id", "name") if settings.get(key)), file.name)
-    return {"name": name, "file": str(file), "volume_mm": list(volume), "nozzle": nozzle}
+    printer: dict[str, Any] = {"name": name, "file": str(file), "volume_mm": list(volume), "nozzle": nozzle}
+    radius = _round_bed_radius(points)
+    if radius is not None:
+        printer.update(bed_radius_mm=radius, volume_mm=[2 * radius, 2 * radius, height])
+    return printer
+
+
+def _round_bed_radius(points: list[tuple[float, ...]]) -> float | None:
+    """A slicer's circular outline: dense, ordered points around one full circle."""
+    if points[0] == points[-1]:
+        points = points[:-1]
+    if len(points) < 8 or any(not math.isfinite(value) for point in points for value in point):
+        return None
+    # The centre that fits every point best (least squares, about their mean), the radius their mean distance
+    # from it: a preset's points are rounded (OrcaSlicer's to 6 significant figures), and any few of them
+    # alone read a bed a hair small or large.
+    mx, my = sum(x for x, _ in points) / len(points), sum(y for _, y in points) / len(points)
+    relative = [(px - mx, py - my) for px, py in points]
+    suu, svv, suv = (sum(u * u for u, _ in relative), sum(v * v for _, v in relative),
+                     sum(u * v for u, v in relative))
+    su, sv = (sum(u * (u * u + v * v) for u, v in relative) / 2, sum(v * (u * u + v * v) for u, v in relative) / 2)
+    determinant = suu * svv - suv * suv
+    if determinant <= 0:
+        return None
+    cx, cy = (su * svv - sv * suv) / determinant, (sv * suu - su * suv) / determinant
+    centred = [(u - cx, v - cy) for u, v in relative]
+    fitted = sum(math.hypot(*point) for point in centred) / len(centred)
+    # OrcaSlicer permits 0.005 mm radial rounding and up to 3 mm of chord sagitta. The radius is the nearest
+    # 0.01 mm where the outline is that circle by the same rule, so a bed drawn 260 mm across reads 260.
+    radius = next((value for value in (round(fitted, 2), fitted)
+                   if all(abs(math.hypot(*point) - value) <= 0.005 for point in centred)), None)
+    if radius is None:
+        return None
+    angles = [math.atan2(py, px) for px, py in centred]
+    turns = [math.remainder(b - a, math.tau) for a, b in zip(angles, angles[1:] + angles[:1])]
+    total = sum(turns)
+    if abs(abs(total) - math.tau) > 1e-6 or any(turn * total <= 0 for turn in turns):
+        return None
+    if any(abs(turn) > math.pi / 4 or radius * (1 - math.cos(turn / 2)) > 3 for turn in turns):
+        return None
+    return radius
 
 
 def _printer_file(file: Path) -> dict[str, Any]:
@@ -597,6 +643,8 @@ def apply_printer(resolved: dict[str, Any], printer: dict[str, Any]) -> None:
         resolved["nozzle"] = printer["nozzle"]
         supplied.append("nozzle")
     resolved["printer"] = {"name": printer["name"], "file": printer["file"], "supplied": supplied}
+    if "build_volume" in supplied and "bed_radius_mm" in printer:
+        resolved["printer"]["bed_radius_mm"] = printer["bed_radius_mm"]
 
 
 def build_volume(text: str) -> tuple[float, float, float]:

@@ -328,8 +328,9 @@ class OutsidePackageTest(unittest.TestCase):
 
     def test_a_hand_off_starts_the_command_by_the_go_between_and_leaves_nothing(self) -> None:
         schtasks, kernel = Schtasks(self, between=True), Kernel()
-        given = {"Path": "caller-path", "CAD_ENGINE_DIR": "e", "uv_cache_dir": "u", "PYTHONPATH": "src",
-                 "https_proxy": "h", "SSL_CERT_FILE": "c", "OPENAI_API_KEY": "sk-never-written", "A": "1"}
+        given = {"Path": "caller-path", "UV": "the-uv-that-ran-cad", "CAD_ENGINE_DIR": "e", "uv_cache_dir": "u",
+                 "PYTHONPATH": "src", "https_proxy": "h", "SSL_CERT_FILE": "c", "OPENAI_API_KEY": "sk-never-written",
+                 "A": "1"}
         own = {"PERSONS_OWN": "theirs", "PYTHONDONTWRITEBYTECODE": "1", "PATH": "default-path"}
         with mock.patch.dict(os.environ, own), \
                 mock.patch.object(handoff.subprocess, "Popen", side_effect=[OSError(5, "no breakaway"), Child(4321)]) \

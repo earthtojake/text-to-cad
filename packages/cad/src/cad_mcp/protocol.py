@@ -2,7 +2,8 @@
 ``RpcError`` the server's own, ``cad_server.mcp.protocol``).
 
 One reader thread parses messages. Requests the host sends run on daemon threads, a
-bounded number at once, so the process ends with its host even mid-call, and a slow request (a model's bytes, a picture) never blocks the others; ``initialize`` and ``ping``
+bounded number at once, so the process ends with its host even mid-call, and a slow request (a model's bytes, a picture) never blocks the others;
+one the system gives no thread is answered with an error, and the reader goes on; ``initialize`` and ``ping``
 run on the reader so a handshake is never queued behind work. Every outgoing
 message is one line written under one lock. This side only answers: it sends no
 requests of its own, so a response that arrives is ignored; the one message it
@@ -121,8 +122,16 @@ class Connection:
         else:
             self._submit(request_id, method, params)
 
-    def _submit(self, *job: Any) -> None:
-        threading.Thread(target=self._work, args=job, name="cad-mcp", daemon=True).start()
+    def _submit(self, request_id: Any, method: str, params: dict[str, Any]) -> None:
+        try:
+            threading.Thread(target=self._work, args=(request_id, method, params), name="cad-mcp", daemon=True).start()
+        except RuntimeError as error:
+            # The system gives this process no thread now ("can't start new thread": its memory, or the memory or
+            # thread count it is allowed, spent). That request is answered so, and the next is served as ever:
+            # the reader never dies of it.
+            LOG.error("request %s not started: %s", method, error)
+            self._send({"jsonrpc": "2.0", "id": request_id,
+                        "error": {"code": INTERNAL_ERROR, "message": f"{type(error).__name__}: {error}"}})
 
     def _work(self, *job: Any) -> None:
         with self._slots:
