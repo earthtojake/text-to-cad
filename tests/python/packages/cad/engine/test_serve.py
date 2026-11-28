@@ -1,8 +1,8 @@
-"""Serving a document: its structure, one plain buffer per part in the wire format, the
-same buffer whichever way it is meshed, a document read again after another process
+"""Serving a document to the engine's own reads: its structure, one plain buffer per part in the wire format (a
+snapshot's), the same buffer whichever way it is meshed, a document read again after another process
 rebuilt it, a model's declared xbf served as a file following its bytes alone, and the cap on
 the buffers held; an inspection's read, which meshes nothing; each part's facts, measured once by
-its key, in batches, on the pool's queue for facts; and each part's whole table, made once by its key."""
+its key, in batches, on the pool's queue for facts; and a page's, which reads its version alone, with nothing read."""
 
 from __future__ import annotations
 
@@ -74,11 +74,13 @@ class ServeTest(unittest.TestCase):
         return json.loads(self.get(f"/api/doc/{self.ident}"))
 
     def test_a_part_is_one_plain_buffer_with_face_and_edge_ranges(self) -> None:
+        # What a snapshot draws: each part's mesh, as the engine's mesher makes it (``mesh_all``).
         structure = self.structure()
         self.assertEqual([i["path"] for i in structure["instances"]], ["rack/post", "rack/right", "rack/part2"])
         self.assertEqual(len(structure["prototypes"]), 2, "the post placed twice is one prototype")
         post = structure["prototypes"][structure["instances"][0]["prototype"]]
-        data = self.get(f"/api/doc/{self.ident}/part/{post['key']}")
+        self.server.mesh_all(self.server.document(self.ident), None)
+        data = self.server.cache.get(post["key"])
         self.assertEqual(data[:4], b"XBM2")
         part = mesh.Mesh.from_bytes(data)
         self.assertEqual(part.positions.dtype, np.float32)
@@ -129,16 +131,35 @@ class ServeTest(unittest.TestCase):
         self.assertEqual(answered, [404])
 
     def test_inline_and_processes_mesh_the_same_buffers(self) -> None:
+        doc = self.server.document(self.ident)
         keys = [p["key"] for p in self.structure()["prototypes"]]
-        first = json.loads(self.get(f"/api/doc/{self.ident}/mesh?mode=inline&drop=1", "POST"))
+        first = self.server.mesh_all(doc, "inline")
         self.assertEqual(first["meshed"], 2)
         inline = {key: self.server.cache.get(key) for key in keys}
-        again = json.loads(self.get(f"/api/doc/{self.ident}/mesh?mode=processes&drop=1", "POST"))
+        self.server.cache.drop(doc.shapes)
+        again = self.server.mesh_all(doc, "processes")
         self.assertEqual((again["meshed"], again["mode"]), (2, "processes"))
         for key in keys:
             self.assertEqual(self.server.cache.get(key), inline[key])
-        held = json.loads(self.get(f"/api/doc/{self.ident}/mesh", "POST"))
-        self.assertEqual(held["meshed"], 0, "a part held is not meshed again")
+        self.assertEqual(self.server.mesh_all(doc, None)["meshed"], 0, "a part held is not meshed again")
+
+    def test_a_page_s_reads_are_gone_and_its_version_reads_nothing(self) -> None:
+        # A page reads a document's bytes itself: the engine answers it no structure-derived read, no pose and no
+        # mesh run -- what its own clients read through the door (``read``) is all there is.
+        key = self.structure()["prototypes"][0]["key"]
+        for path, method in ((f"/api/doc/{self.ident}/part/{key}", "GET"), (f"/api/doc/{self.ident}/part/{key}/groups", "GET"),
+                             (f"/api/doc/{self.ident}/part/{key}/elements", "GET"),
+                             (f"/api/doc/{self.ident}/part/{key}/volume", "GET"), (f"/api/doc/{self.ident}/mesh", "POST"),
+                             (f"/api/doc/{self.ident}/pose", "POST")):
+            with self.subTest(path=path), self.assertRaises(urllib.error.HTTPError) as refused:
+                self.get(path, method)
+            self.assertEqual(refused.exception.code, 405 if method == "POST" else 404)
+        fresh = Server(mesh_mode="inline")
+        self.addCleanup(fresh.stop)
+        ident = fresh.add(self.folder / "XBF/rack.xbf")
+        stat = (self.folder / "XBF/rack.xbf").stat()
+        self.assertEqual(fresh.wait(ident, None, 0), f"{stat.st_mtime_ns}-{stat.st_size}")
+        self.assertEqual((fresh.served, fresh.holds_read(ident)), ({}, False), "known by its id, read by no one")
 
     def test_a_served_document_is_read_again_after_a_rebuild(self) -> None:
         before = self.structure()
@@ -289,7 +310,7 @@ class ServedStepTest(unittest.TestCase):
         touched = self.server.document(ident, fresh=True)
         self.assertNotEqual(touched.version, served.version)
         self.assertEqual(self.server.wait(ident, served.version, 60), touched.version)
-        self.assertEqual(touched.structure["read"], served.structure["read"], "the same bytes: not converted again")
+        self.assertEqual(touched.structure["read"], served.structure["read"], "the same bytes: not parsed again")
         self.assertEqual(sorted(touched.shapes), sorted(served.shapes), "its parts' keys are the bytes'")
         # Other bytes are read again, in a reader of their own.
         self.step.write_bytes(self.step.read_bytes() + b"\n")
@@ -297,7 +318,7 @@ class ServedStepTest(unittest.TestCase):
         self.assertNotEqual(rewritten.structure["read"]["process"], served.structure["read"]["process"])
 
     def test_a_steps_import_says_its_stages_while_it_runs_and_nothing_once_it_is_in(self) -> None:
-        from cad.engine import document, serve
+        from cad.engine import serve
         from cad.engine.addresses import document_id
 
         ident = document_id(self.step)
@@ -315,7 +336,7 @@ class ServedStepTest(unittest.TestCase):
         listener.start()
         try:
             self.assertEqual(self.server.add(self.step), ident)
-            self.server.convert(ident)  # what a page's open of it asks (``viewer.documents``)
+            self.server.document(ident)  # an inspection's read of it
         finally:
             done.set()
             listener.join()
@@ -331,9 +352,8 @@ class ServedStepTest(unittest.TestCase):
         self.assertGreaterEqual(after["progress"], 2, "each stage, and the end, moved the count")
         # The reader counts the parts it collects (the counts the server turns into frames).
         counts = self.folder / "counts.json"
-        serve._read_foreign(str(self.step), "0" * 40, str(counts))
-        parts = len(document.Loaded(self.step).prototypes)
-        self.assertEqual(json.loads(counts.read_text(encoding="utf-8")), {"done": parts, "total": parts})
+        read = serve._read_foreign(str(self.step), "0" * 40, str(counts))
+        self.assertEqual(json.loads(counts.read_text(encoding="utf-8")), {"done": len(read["shapes"]), "total": len(read["shapes"])})
         self.assertEqual(serve._import_counts(str(self.folder / "none.json")), None)
 
     def test_a_step_that_will_not_read_keeps_the_version_served_until_it_changes(self) -> None:
@@ -448,12 +468,13 @@ class NamedKeyTest(unittest.TestCase):
                 return answer.read()
 
         other = server.add(named)
-        for prototype in json.loads(get(f"/api/doc/{other}"))["prototypes"]:
-            get(f"/api/doc/{other}/part/{prototype['key']}")  # the stranger's meshes and facts held first
-            get(f"/api/doc/{other}/part/{prototype['key']}/volume")
+        server.mesh_all(server.document(other), None)  # the stranger's meshes and facts held first
+        json.loads(get(f"/api/doc/{other}/volumes"))
         mine = server.add(users)
-        self.assertEqual(get(f"/api/doc/{mine}/part/{keys[0]}"), mesh.mesh_shape(mesh.shape_bytes(own.wrapped)).to_bytes())
-        self.assertAlmostEqual(json.loads(get(f"/api/doc/{mine}/part/{keys[0]}/volume"))["volume"], 1000.0, places=6)
+        server.mesh_all(server.document(mine), None)
+        self.assertEqual(server.cache.get(keys[0]), mesh.mesh_shape(mesh.shape_bytes(own.wrapped)).to_bytes())
+        self.assertAlmostEqual(json.loads(get(f"/api/doc/{mine}/volumes?keys={keys[0]}"))[keys[0]]["volume"], 1000.0,
+                               places=6)
 
 
 PLATE = "a0000000-0000-5000-8000-0000000000aa"
@@ -511,21 +532,20 @@ class InspectionReadTest(unittest.TestCase):
         self.assertEqual(status, 200, body)
         return json.loads(body)
 
-    def test_an_inspection_s_structure_meshes_nothing_where_a_page_s_meshes_every_part(self) -> None:
+    def test_an_inspection_s_structure_meshes_nothing_and_no_read_does(self) -> None:
         registered(self.server, {"k1": b"one", "k2": b"two"})
         with mock.patch.object(self.server, "_submit") as meshing:
             self.assertEqual([p["key"] for p in self.read("")["prototypes"]], ["k1", "k2"])
             self.assertEqual(sorted(self.read("/volumes")), ["k1", "k2"])
-            meshing.assert_not_called()
             with urllib.request.urlopen(f"{self.server.url}/api/doc/{PLATE}", timeout=60) as page:
                 self.assertEqual(page.status, 200)
-        self.assertEqual(sorted(call.args[0] for call in meshing.call_args_list), ["k1", "k2"], "pages still prefetch")
+            meshing.assert_not_called()  # a page meshes in itself: no read sends a part to the engine's mesher
 
     def test_a_part_is_measured_once_by_its_key_and_an_edit_measures_only_the_new_one(self) -> None:
         registered(self.server, {"k1": b"one", "k2": b"three"})
         self.assertEqual(self.read("/volumes"), {"k1": kernel_facts(b"one"), "k2": kernel_facts(b"three")})
         self.assertEqual(self.read("/volumes?keys=k2"), {"k2": kernel_facts(b"three")})
-        self.assertEqual(self.read("/part/k1/volume"), kernel_facts(b"one"))
+        self.assertEqual(self.read("/volumes?keys=k1"), {"k1": kernel_facts(b"one")})
         self.assertEqual(self.kernel.call_count, 2, "each part measured once, however often it is asked")
         registered(self.server, {"k1": b"one", "k3": b"seven"}, version=2)  # the next build: k2 became k3
         self.assertEqual(sorted(self.read("/volumes")), ["k1", "k3"])
@@ -557,7 +577,7 @@ class InspectionReadTest(unittest.TestCase):
         # A program calls its models one after another: what its builds made is read once the worker
         # settles (the daemon's word), never between two of its builds.
         registered(self.server, {"k1": b"one"})
-        self.read("/part/k1/volume")  # inspected: its facts asked for
+        self.read("/volumes?keys=k1")  # inspected: its facts asked for
         asked = registered(self.server, {"k1": b"one", "k2": b"three"}, version=2)
         settled = threading.Event()
         later = self.server.measure_later([PLATE], settled=settled.is_set)
@@ -654,124 +674,6 @@ class PoolFactsTest(unittest.TestCase):
         self.assertEqual([[key for key, _data in batch] for batch in serve._batches(parts, 2)], [["a"], ["b", "c", "d"]])
         light = [(f"p{at}", b"x" * 100) for at in range(30)]
         self.assertEqual(len(serve._batches(light, 8)), 1, "a light document is one job")
-
-
-def kernel_table(data: bytes) -> dict:
-    """What the kernel's table of a part (``mesh.Topology.elements``) stands in for here: one made of its bytes alone."""
-    return {"faces": {"1": {"kind": "face", "ordinal": 1, "area": float(len(data))}}, "edges": {}, "vertices": {},
-            "groups": {"faces": {"1": 1}, "edges": {}}}
-
-
-def answered(table: dict) -> bytes:
-    """A table as its route answers it."""
-    return json.dumps(table, separators=(",", ":")).encode()
-
-
-class PartTableTest(unittest.TestCase):
-    """A part's whole table (``.../elements``, what a view bundle holds of it) is made once by its geometry key and
-    kept under the budget: every version that holds the part answers it, and an edit makes only the new part's. On
-    the daemon's pool each is one job of the facts queue however many ask, tables asked at once are made at once,
-    and one the kernel refuses is every asker's error and made again when next asked."""
-
-    def test_a_part_s_table_is_made_once_by_its_key_and_held_under_the_budget(self) -> None:
-        server = Server(mesh_mode="inline", http_factory=listener)
-        server.start()
-        self.addCleanup(server.stop)
-        made: list[bytes] = []
-        measured: list[bytes] = []
-
-        class Kernel:  # ``mesh.Topology``, standing in: each table and measure it makes counted
-            def __init__(self, data: bytes) -> None:
-                self.data = data
-
-            def elements(self, unmeshed=()) -> dict:
-                made.append(self.data)
-                return kernel_table(self.data)
-
-            def measured(self) -> dict:
-                measured.append(self.data)
-                return kernel_facts(self.data)
-
-        mock.patch("cad.engine.mesh.Topology", Kernel).start()
-        self.addCleanup(mock.patch.stopall)
-
-        def table(key: str) -> bytes:
-            status, body = server.read(f"/api/doc/{PLATE}/part/{key}/elements")
-            self.assertEqual(status, 200, body)
-            return body
-
-        registered(server, {"k1": b"one", "k2": b"three"})
-        self.assertEqual([table(key) for key in ("k1", "k2", "k1")],
-                         [answered(kernel_table(data)) for data in (b"one", b"three", b"one")])
-        self.assertEqual(made, [b"one", b"three"], "each part's table made once, however often it is asked")
-        # A table measures its part from the same topology, where no one has: a view bundle's measures after it
-        # are held already.
-        status, body = server.read(f"/api/doc/{PLATE}/volumes")
-        self.assertEqual((status, json.loads(body)), (200, {"k1": kernel_facts(b"one"), "k2": kernel_facts(b"three")}))
-        self.assertEqual(measured, [b"one", b"three"], "measured with its table, and not again")
-        registered(server, {"k1": b"one", "k3": b"seven"}, version=2)  # the next build: k2 became k3
-        self.assertEqual(table("k3"), answered(kernel_table(b"seven")))
-        table("k1")
-        self.assertEqual(made, [b"one", b"three", b"seven"], "an edit makes the new part's alone")
-        self.assertEqual(measured, [b"one", b"three", b"seven"])
-        self.assertEqual(server.memory()["facts"], sum(2 * len(serve._held(key)) + len(answered(kernel_table(data)))
-                                                       + len(answered(kernel_facts(data))) for key, data in
-                                                       (("k1", b"one"), ("k2", b"three"), ("k3", b"seven"))),
-                         "held under the budget, the tables and the measures made with them, as the JSON they answer")
-        server.trim(0)
-        self.assertEqual((server.tables.size, server.tables.get("k1")), (0, None), "and evicted under it")
-        self.assertEqual(table("k1"), answered(kernel_table(b"one")))
-        self.assertEqual(made[-1], b"one", "made again when asked")
-
-    def test_on_the_pool_a_table_is_one_job_and_tables_asked_at_once_are_made_at_once(self) -> None:
-        server = Server(isolated=True)
-        self.addCleanup(server.stop)
-        jobs: list[tuple] = []
-        changed = threading.Condition()
-
-        def run(fn, *args, priority):
-            future: concurrent.futures.Future = concurrent.futures.Future()
-            with changed:
-                jobs.append((fn, args, priority, future))
-                changed.notify_all()
-            return future
-
-        def jobs_by(count: int) -> list[tuple]:
-            with changed:
-                self.assertTrue(changed.wait_for(lambda: len(jobs) >= count, timeout=30), jobs)
-                return list(jobs)
-
-        mock.patch.object(server.mesher, "run", side_effect=run).start()
-        self.addCleanup(mock.patch.stopall)
-        registered(server, {"k1": b"one", "k2": b"three"})
-        doc = server.document(PLATE)
-
-        def ask(key: str) -> bytes | Exception:
-            try:
-                return server.table(doc, key)
-            except RuntimeError as refused:
-                return refused
-
-        with concurrent.futures.ThreadPoolExecutor(3) as askers:
-            asked = [askers.submit(ask, key) for key in ("k1", "k1", "k2")]
-            # Both parts' tables are under way at once, each one job in the facts queue.
-            one, two = sorted(jobs_by(2), key=lambda job: job[1])
-            self.assertEqual([(fn, args, priority) for fn, args, priority, _future in (one, two)],
-                             [(serve._table, ("k1", b"one", (), True), FACT), (serve._table, ("k2", b"three", (), True), FACT)])
-            one[3].set_result((answered(kernel_table(b"one")), kernel_facts(b"one")))
-            two[3].set_exception(RuntimeError("the kernel refused the part"))
-            answers = [found.result(30) for found in asked]
-            self.assertEqual(answers[:2], [answered(kernel_table(b"one"))] * 2)
-            self.assertEqual(str(answers[2]), "the kernel refused the part")
-            self.assertEqual(server.table(doc, "k1"), answered(kernel_table(b"one")))
-            self.assertEqual(len(jobs), 2, "a table held is asked of no one")
-            self.assertEqual(server.measure(doc, ["k1"]), {"k1": kernel_facts(b"one")})
-            self.assertEqual(len(jobs), 2, "the part was measured with its table: no job measures it")
-            again = askers.submit(ask, "k2")
-            # The refused part's measure was let go with its table: it is asked again with it.
-            self.assertEqual(jobs_by(3)[2][1], ("k2", b"three", (), True))
-            jobs_by(3)[2][3].set_result((answered(kernel_table(b"three")), kernel_facts(b"three")))
-            self.assertEqual(again.result(30), answered(kernel_table(b"three")), "a refused part is asked again")
 
 
 class PoolQueueTest(unittest.TestCase):

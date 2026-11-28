@@ -844,6 +844,27 @@ class ShareTest(unittest.TestCase):
         (project / ".git").mkdir()  # a checkout's root: the project's files are the ones under it
         return workspace, project
 
+    def test_a_step_shares_the_file_itself_which_its_view_names(self) -> None:
+        import build123d as bd
+
+        step = self.base / "bracket.step"
+        bd.export_step(bd.Box(10, 6, 4) - bd.Cylinder(1, 10), str(step))
+        found = self.shared(target="bracket.step")
+        manifest = self.service.shares[found["id"]]["manifest"]
+        # The file itself, and its view: a manifest naming it and the file, its page's to read -- the same bytes, one
+        # member of a pack named twice. Nothing converted, nothing derived, no bundle in the cache.
+        self.assertEqual((sorted(manifest["files"]), sorted(manifest["view"])),
+                         (["bracket.step"], ["document.step", "manifest.json"]))
+        self.assertEqual(manifest["view"]["document.step"], manifest["files"]["bracket.step"])
+        self.assertEqual(self.service.read(found["id"], "document.step"), step.read_bytes())
+        shown = json.loads(self.service.read(found["id"], "manifest.json"))
+        self.assertEqual((shown["document"]["id"], shown["document"]["kind"], shown["files"]["document.step"]["type"]),
+                         (self.unplaced(found), "step", "application/step"))
+        self.assertFalse((self.folder("bracket.step") / "view").exists())
+        said = self.cad("bracket.step").stdout.splitlines()
+        self.assertRegex(said[0], r"^Shared bracket\.step, a STEP: the file itself and its view \(the STEP itself, "
+                                  r"which the viewer reads\); nothing changed")
+
     def test_a_model_shares_its_xbf_and_the_files_that_built_it_and_imports_back_into_a_folder(self) -> None:
         from cad.engine.ids import file_id
 
@@ -862,11 +883,22 @@ class ShareTest(unittest.TestCase):
                                             **previous._platform()})
         for path in expected:
             self.assertEqual(self.service.read(found["id"], path, "files"), (project / path).read_bytes(), path)
-        # Its view names the model by the share's id for it, in its manifest and its structure, never by this
-        # computer's (its .xbf's path's digest), nor any folder of this computer.
+        # Its view is its .xbf, which its page reads, and a manifest naming it: no bundle, nothing derived of it. Its
+        # .xbf is the same bytes its files hold, one member of a pack named twice, so nothing more travels. The view
+        # names the model by the share's id for it, never by this computer's (its .xbf's path's digest), nor any
+        # folder of this computer.
         named = self.unplaced(found)
-        self.assertEqual({name: json.loads(self.service.read(found["id"], "structure.json"))[name]
-                          for name in ("path", "id")}, {"path": named, "id": named})
+        self.assertEqual(sorted(manifest["view"]), ["document.xbf", "manifest.json"])
+        self.assertEqual(manifest["view"]["document.xbf"], manifest["files"]["plate.xbf"])
+        self.assertEqual(self.service.read(found["id"], "document.xbf"), xbf.read_bytes())
+        from cad_server import sharing
+        from cad_server.viewer import bundle
+
+        shown = json.loads(self.service.read(found["id"], "manifest.json"))
+        self.assertEqual(sharing.VIEW_FORMAT, bundle.FORMAT, "a view's manifest is of the view bundle's layout")
+        self.assertEqual((shown["format"], shown["document"]["id"], shown["document"]["kind"], list(shown["files"])),
+                         (bundle.FORMAT, named, "xbf", ["document.xbf"]))
+        self.assertFalse((self.folder("workspace/plate/plate.xbf") / "view").exists(), "no bundle in the cache")
         stock = str(workspace / "stock.json")
         self.assertEqual(found["files"], {"count": 5, "bytes": sum(len((project / path).read_bytes())
                                                                    for path in expected),
@@ -879,22 +911,17 @@ class ShareTest(unittest.TestCase):
         # holds the model and its .xbf is what the engine reads, by its path and by its id alike.
         said = self.cad(ident, cwd=project).stdout.splitlines()
         self.assertRegex(said[0], r"^Shared plate(\.xbf)?, a model: its \.xbf and the 4 files that made it and its view "
-                                  r"\(1 part as meshes, with their names and measurements\); nothing changed")
+                                  r"\(its \.xbf, which the viewer reads\); nothing changed")
         self.assertEqual(said[1], f"Its files, from {project}: {', '.join(expected)}")
         self.assertEqual(said[2], f"Left out, outside the project: {stock}")
         self.assertEqual(said[4], f"Files:   {found['zip']}")
-        parts = [path for path in self.service.shares[found["id"]]["manifest"]["view"] if path.startswith("parts/")]
-        bundle = self.folder("workspace/plate/plate.xbf") / "view"
-        stamps = {path: (bundle / path).stat().st_mtime_ns for path in parts}
         self.restart()
         for target in ("plate.xbf", ident):
             with self.subTest(target=target):
                 after = self.shared(target=target, cwd=project)
                 self.assertEqual((after["id"], after["again"], after["document"]["path"]), (found["id"], True, str(xbf)))
                 self.assertEqual(sorted(self.service.shares[found["id"]]["manifest"]["files"]), expected)
-        # The bundle written over the one the share made, its parts' files, named by their geometry, kept as they were.
-        self.assertTrue(parts)
-        self.assertEqual({path: (bundle / path).stat().st_mtime_ns for path in parts}, stamps)
+        self.assertEqual(sorted(self.service.shares[found["id"]]["manifest"]["view"]), ["document.xbf", "manifest.json"])
 
         # Imported by its view link on this computer, which shared it: where its files are said, nothing downloaded, and
         # the folder named not written.

@@ -295,16 +295,6 @@ def _unreached(page: str | None) -> str:
             "render it headless with `cad snapshot`.")
 
 
-def _unavailable(error: BaseException) -> str:
-    """The text for a call that failed because the engine could not start its kernel processes: the
-    engine's words, then, on Windows when the loader refused a native module, the hint naming it
-    (``native_load_hint``)."""
-    from cad_server._internal.kernel_load_hint import native_load_hint
-
-    hint = native_load_hint(error.__cause__ or str(error))
-    return f"{error}\n{' '.join(hint)}" if hint else str(error)
-
-
 def file_uri_path(value: Any) -> str | None:
     """The path a ``file:`` URI names (``file:///C:/x`` names ``/C:/x``), else None."""
     if not isinstance(value, str) or not value.startswith("file:"):
@@ -351,18 +341,6 @@ def _first_report(error: BaseException) -> bool:
     return first_report(error)
 
 
-def _reads_with_kernel(model: str) -> bool:
-    """Whether the view of ``model`` (an absolute path, or a document id) is read by the engine's kernel
-    processes -- a model's document, an xbf, a STEP, a robot's -- whose pool a launch warms (``Server.warm``). A
-    mesh (STL, GLB, 3MF), which the page parses itself, a DXF or a KiCad file is read by none: its launch starts
-    no pool, and so neither waits for the kernel environment to be made nor fails where the machine cannot start
-    one (``KernelProcessesUnavailable``, which once failed the launch of a view that needed no kernel)."""
-    from cad_server.viewer.kinds import ENGINE_KINDS, ROBOT_KINDS, file_kind
-
-    kind = file_kind(model)
-    return kind is None or kind in ENGINE_KINDS or kind in ROBOT_KINDS
-
-
 def _data(structured: dict[str, Any]) -> dict[str, Any]:
     """A result only the page reads."""
     return {"content": [], "structuredContent": structured}
@@ -370,7 +348,7 @@ def _data(structured: dict[str, Any]) -> dict[str, Any]:
 
 class Server:
     def __init__(self, *, page: AppPage | None = None, library=None, tunnel=None, viewer_url=None, browser_opener=None,
-                 sidebar_views=None, analytics=None, sync_document=lambda path: None, warm=lambda: None,
+                 sidebar_views=None, analytics=None, sync_document=lambda path: None,
                  in_browser=lambda model: False, browser_opened=lambda model: None, engine_origin: str | None = None,
                  app_token: str | None = None) -> None:
         self.page = page or AppPage()
@@ -380,7 +358,6 @@ class Server:
         # reads the engine directly with its launch's link (``_reach``).
         self._engine_origin = engine_origin
         self.sync_document = sync_document
-        self.warm = warm  # the engine's meshing pool, started when a view is launched (``Server.warm``)
         self.views = ViewRegistry()
         # The library its views read and write (``cad_server.engine.library``); None: the state folder's.
         self.library = library
@@ -704,7 +681,9 @@ class Server:
             reason = "no_kernel"
             if _first_report(error):
                 self.analytics.crashed(error, "tool", tool=name)
-            return _text(_unavailable(error), error=True)
+            from cad_server._internal.kernel_load_hint import unavailable
+
+            return _text(unavailable(error), error=True)
         finally:
             self.analytics.called(name, ok, reason)
             if name not in ("cad_sync", "cad_http"):
@@ -760,8 +739,6 @@ class Server:
         if surface:
             launch["surface"] = surface
         self._model = model
-        if _reads_with_kernel(model):
-            self.warm()  # the view's first document meshes on a pool already starting
         return _stamped(launch)
 
     def _home(self, *, surface: str | None = None) -> dict[str, Any]:
@@ -1044,8 +1021,6 @@ class Server:
             raise ToolFailed(f"This app cannot show CAD views, and CAD's server gave no browser page ({failure}). Run "
                              f"`cad viewer --host 127.0.0.1 --json {model}` and open the url it prints.",
                              "no_viewer") from failure
-        if _reads_with_kernel(model):
-            self.warm()  # the browser page's first document meshes on a pool already starting
         name = os.path.basename(model)
         cannot = f"No browser can be opened from here ({{reason}}); {name}'s page is {link}."
         peer = self._peer_browser

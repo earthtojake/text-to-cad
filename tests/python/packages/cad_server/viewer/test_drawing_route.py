@@ -400,7 +400,8 @@ class ItDrawsInAKernelProcess(unittest.TestCase):
 
 
 class NoKernelProcess(unittest.TestCase):
-    """Where no kernel process can start, the DXF pane says so as a STEP's open does, and holds no answer."""
+    """Where no kernel process can start, the DXF pane says so and holds no answer; a STEP's open needs none (its page
+    reads the file itself)."""
 
     def setUp(self) -> None:
         self.base = Path(tempfile.mkdtemp())
@@ -409,7 +410,7 @@ class NoKernelProcess(unittest.TestCase):
         self.step = self.base / "part.step"
         self.step.write_text("ISO-10303-21;\nEND-ISO-10303-21;\n", encoding="utf-8")
 
-    def test_the_drawing_and_a_step_are_answered_alike_and_the_next_request_tries_again(self) -> None:
+    def test_the_drawing_says_so_a_step_opens_and_the_next_request_tries_again(self) -> None:
         class Refused(Exception):
             cause = "uv"
 
@@ -423,8 +424,8 @@ class NoKernelProcess(unittest.TestCase):
             step = EngineDocuments(server=Server(), hold_seconds=30).response(str(self.step))
             drawing = renders.response(str(self.drawing))
         said = "the server has no CAD kernel environment: uv could not install the kernel's packages"
-        self.assertEqual(step, (400, {"error": said}))
-        self.assertEqual(drawing, step)
+        self.assertEqual(drawing, (400, {"error": said}))
+        self.assertEqual(step[0], 200, "a STEP's open starts no kernel process")
         self.assertEqual([type(error).__name__ for error in crashes], ["KernelProcessesUnavailable"])
         self.assertEqual(renders.response(str(self.drawing))[0], 200, "a refused kernel is tried again, never held")
 

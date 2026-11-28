@@ -104,8 +104,8 @@ its operations and what writes it.
 makes an edit cost what it changed, documents and their exports, kinematics and configuration sequences,
 materials, references to geometry, snapshots drawn by OCCT; the viewer (`cad viewer [FILE]`: a
 launcher for the engine’s one page, every document at `/<id>`, every file read by its absolute path, a folder opened
-as a project); a file shared for anyone with its link to open and to download (`cad share`: its view bundle, the code
-and the files that made it, and a model's `.xbf`, uploaded to the share service; `cad import`: a share's files
+as a project); a file shared for anyone with its link to open and to download (`cad share`: its view -- a model's `.xbf` or the
+file itself, else a view bundle --, the code and the files that made it, uploaded to the share service; `cad import`: a share's files
 written into a folder); CAD beside an agent's chat (`cad mcp`: a stateless stdio peer of the engine’s
 HTTP MCP endpoint, with tools and the app page owned by the engine); the URDF and SRDF checks; a MuJoCo model's
 check (`cad.mujoco.check`: an MJCF compiled by MuJoCo's own compiler, what collides as what, its contact excludes); a 3D
@@ -184,7 +184,8 @@ renumbers the list and every citation in the same change.
    the user's own, the same whatever release runs: state (settings and the library (the project folders, and the
    files a person opened, starred, built, shared or imported); never geometry or source),
    cache (the views it derived of a document, keyed by its bytes, a file's count and picture, valid for the file
-   as it is, a shared file's last view and where the service keeps its files, bytecode and the environments it
+   as it is, a shared file's last view bundle (none of a model, an `.xbf` or a STEP, whose page reads the file
+   itself) and where the service keeps its files, bytecode and the environments it
    installs, every one regenerable; never a copy of a model's `.xbf`) and the engine's folder
    (its door and lock). The code stays the only source of truth: a document is what its last run made,
    and nothing reruns (the server's **Folders**; `cad.engine.places`).

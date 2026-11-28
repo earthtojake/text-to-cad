@@ -101,6 +101,13 @@ LOCK = "share.lock"
 MANIFEST = "manifest.json"
 # Left out of every share: the picture a page last kept, which may be of an earlier version of the document.
 LEFT_OUT = frozenset({"thumbnail.png"})
+# The kinds whose page reads the document's own file itself (an .xbf, a STEP): no bundle is made of one, and its
+# share's view is its manifest and that file, ``document`` and its suffix (``kernel_files``): the shared file's own
+# bytes, which its files hold too, one member of a pack named twice, so nothing more travels.
+KERNEL = frozenset({"xbf", "step"})
+DOCUMENT = "document"
+# The layout that view's manifest is of: a view bundle's (``viewer.bundle.FORMAT``, which a page reads alike).
+VIEW_FORMAT = "view-bundle/1"
 # Where a pack is closed: half the most a pack may be by the service's default (``MAX_PACK_BYTES``, 8 MiB).
 PACK_BYTES = 4 * 1024 * 1024
 # How many packs are uploaded at a time.
@@ -450,11 +457,39 @@ def view_files(folder: Path, share: Share | None = None) -> list[File]:
 def bundle(path: str, folder: Path) -> dict[str, Any]:
     """The view bundle of the file at ``path`` (canonical) written into ``folder`` by the running server, from what it
     answers the file's page (``api.bundle``, the engine's **View bundle**), over the one it holds there: its
-    manifest. A model's ``.xbf`` is the model a live worker holds, else the file: the same document."""
+    manifest. A model's ``.xbf`` is the model a live worker holds, else the file: the same document. A kernel
+    document (``KERNEL``) has no bundle and nothing is written: its ``{"document"}``, the document as its page names
+    it, which ``kernel_files`` makes its view of."""
     from cad.engine import api
 
-    api.bundle(path, folder)
+    done = api.bundle(path, folder)
+    if isinstance(done, dict) and "files" not in done and isinstance(done.get("document"), dict):
+        return {"document": done["document"]}
     return json.loads((folder / MANIFEST).read_text(encoding="utf-8"))
+
+
+def kernel_files(view: dict[str, Any], sources: "Sources", share: Share | None = None) -> list[File]:
+    """A kernel document's view as a share holds it (``bundle``'s ``view``), in reading order (``reading``): its
+    manifest, a view bundle's (``VIEW_FORMAT``) whose ``document`` is the share's id for it
+    (``document_of``) and whose one file is the document its page reads, ``DOCUMENT`` with the shared file's suffix
+    (``document.xbf``, ``document.step``): the shared file itself (``sources.file``), the same bytes its files hold.
+    ``Unsharable`` where there is none."""
+    from cad_server import __version__
+
+    if not sources.file:
+        raise Unsharable("the document has no file to show")
+    sha256, size = _digest_of(Path(sources.file))
+    shown = File(DOCUMENT + Path(sources.file).suffix.lower(), sha256, size, Path(sources.file))
+    told = view.get("document") or {}
+    document = {"id": document_of(share) if share is not None else str(told.get("id") or ""),
+                "kind": str(told.get("kind") or ""), "name": str(told.get("name") or ""),
+                "version": str(told.get("version") or "")}
+    raw = (json.dumps({"format": VIEW_FORMAT, "document": document, "made": {"tool": "cad", "release": __version__},
+                       "files": {shown.path: {"bytes": shown.size, "sha256": shown.sha256,
+                                              "type": "application/step" if shown.path.endswith((".step", ".stp"))
+                                              else "application/octet-stream"}}},
+                      ensure_ascii=False, indent=1) + "\n").encode("utf-8")
+    return sorted([File(MANIFEST, hashlib.sha256(raw).hexdigest(), len(raw), shown.source, raw), shown], key=reading)
 
 
 # --- the files that made it --------------------------------------------------------------------------------------

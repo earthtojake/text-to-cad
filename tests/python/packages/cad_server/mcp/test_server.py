@@ -786,22 +786,21 @@ class InlineServerTest(_Session):
         self.assertEqual(tabs.handle("resources/list", {}, None)["resources"][0]["_meta"]["ui"]["csp"]["connectDomains"],
                          ["data:", "blob:"])
 
-    def test_a_mounted_view_warms_the_engine_s_meshing_pool_where_the_kernel_reads_it(self) -> None:
-        # The engine starts its pool with the first view, never with a build (law 18): a view the kernel reads.
-        # A mesh the page parses itself starts none -- it neither waits for the kernel environment to be made
-        # nor fails where the machine cannot start the pool.
-        warmed = []
-        self.server.warm = lambda: warmed.append(True)
+    def test_a_mounted_view_starts_no_kernel_process(self) -> None:
+        # A view reads its document's bytes itself, a STEP's as a model's or a mesh's: its launch starts nothing in the
+        # engine, so it neither waits for the kernel environment to be made nor fails where the machine cannot start
+        # a kernel process. What reads a STEP with the kernel (an inspection, a snapshot, an export) starts its own.
+        from cad.engine import serve
+
         step = self.workspace / "parts" / "arm.step"
         step.write_bytes(b"\0")
-        self.launch("cad_show", {"source": str(step)})
-        self.assertEqual(warmed, [True])
-        self.server.warm = lambda: self.fail("a mesh's view starts no kernel pool")
-        self.launch("cad_show", {"source": self.bracket})
+        with mock.patch.object(serve, "_process_pool", side_effect=AssertionError("a view started a kernel process")):
+            self.launch("cad_show", {"source": str(step)})
+            self.launch("cad_show", {"source": self.bracket})
 
-    def test_a_refused_kernel_pool_is_the_tool_s_error_with_its_cause_and_is_tried_again(self) -> None:
-        # Seen on Windows (0.8.0): the loader refused _multiprocessing.pyd, the pool could not be built
-        # and cad_show was an opaque internal error. Now it is the call's error, in the loader's words.
+    def test_a_tool_that_meets_refused_kernel_processes_answers_with_their_cause_and_is_tried_again(self) -> None:
+        # Seen on Windows (0.8.0): the loader refused _multiprocessing.pyd, the pool could not be built and the tool
+        # was an opaque internal error. Whatever tool meets it, it is the call's error, in the loader's words.
         from cad_server._internal import kernel_load_hint
         from cad.engine import serve
 
@@ -812,12 +811,13 @@ class InlineServerTest(_Session):
             built.append(True)
             raise ImportError(refused, name="_multiprocessing")
 
-        mesher = serve.Mesher("processes", workers=1)
-        self.addCleanup(mesher.stop)
-        self.server.warm = mesher.processes
-        step = self.workspace / "parts" / "arm.step"  # a view the kernel reads
+        def show(*_args, **_kwargs):  # a tool that starts kernel processes: a pool built afresh each call
+            serve._process_pool(1)
+
+        step = self.workspace / "parts" / "arm.step"
         step.write_bytes(b"\0")
         with mock.patch.object(serve.concurrent.futures, "ProcessPoolExecutor", pool), \
+                mock.patch.object(type(self.server), "_tool_cad_show", show), \
                 mock.patch.object(self.server.analytics, "crashed") as crashed, \
                 mock.patch.object(self.server.analytics, "called") as called, \
                 mock.patch.object(kernel_load_hint, "sys", mock.Mock(platform="win32")):
@@ -830,9 +830,6 @@ class InlineServerTest(_Session):
         self.assertIn("3077", text)
         self.assertTrue(second["isError"])
         self.assertEqual(len(built), 2, "the second call builds the pool again, never replays the first failure")
-        # Telemetry counts each as a failed call for the machine's reason (no_kernel; through 0.11.9 "other"), and
-        # each refused pool as its crash -- each call tried it -- by type, frames and cause alone: never the
-        # loader's words.
         from cad_server import analytics
 
         self.assertEqual(called.call_args_list, [mock.call("cad_show", False, "no_kernel")] * 2)

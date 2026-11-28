@@ -36,70 +36,51 @@ carries `x-cad-viewer`, the gate a cross-site form cannot pass (403 without it).
 | `POST /api/v1/local/open` | `{"id", "target", "app"}`: one of those targets in one of its apps, or `"default"` (the system's own handler), started detached and never through a shell (a KiCad by its board or schematic editor, as the file's extension says; Blender on its own `.blend` as any app, and on any other file with the package's import script, `--python`, and the file as the one argument after `--`): 204; 400 for a target the id lacks, an app not found for its kind, a KiCad that `refuses` the file or `"default"` on a file whose `default` is false, whatever the request says, and for an app that could not be started (`{"error", "hint"}`: a program missing on the person's computer); 404 for an id or a file not there. Only the server's own paths and apps are opened |
 
 A kind's routes: `xbf` (a model the engine holds, or its `.xbf` opened from disk) and `step` --
-`structure`, `parts/<key>` (and its `faces|edges|vertices/<ordinal>`, `elements`, `groups`, `volume`), `measure`,
-`kinematics`, `POST pose`, `POST mesh`, a model built from code's `POST parameters` and `POST preview`
-(**Parameters**) and `source`; `model`, the kind 0.11 named a model the engine held by, answers
-as `xbf`'s, the same routes and bodies, and is still listed in `GET /api/v1/server`'s `reads` and `exports`
-(an `.xbf` opened from disk exports the file itself as `original`), and `?kind=model` lists every `xbf`; `dxf` -- `drawing`, `source`; `kicad_pcb` -- `plot` (the
-board's geometry per layer and its index, read from the file on each request: `viewer/plots.py`),
-`source`; `kicad_sch` -- `plot` (every sheet of the hierarchy a page, and the schematic's index;
-`?sheet=<path>` that sheet's page alone, `index=0` without the index; the hierarchy parsed once per
-revision of its files, `viewer/plots.py`'s `SchematicAnswers`), `source`; `urdf`, `srdf` --
-`structure`, `parts/<digest>`, `source`; `stl`, `glb`, `3mf` -- `source`. Each engine read is
-`serve.py`'s own, asked in process (`viewer/engine_app.py`): `structure` is its `/api/doc/<id>`,
-`parts/<key>` its `/part/<key>`, `measure` its `/volumes` -- the vocabulary the door's `read` speaks
-too (`cad inspect`), never served over the engine's HTTP listener. The look is `serve.py`'s at the
-API's own paths (`/api/v1/look`, `/api/v1/look/environment`), the ones its record names, which the
-daemon's listener serves as they are.
+`source`, the document's own bytes, which its page reads and derives everything it shows from (its structure,
+meshes, element facts, measures, mechanism: the view core, a WebAssembly build of the kernel), and a model built from code's
+`POST parameters` and `POST preview` (**Parameters**); `model`, the kind 0.11 named a model the engine held by,
+answers as `xbf`'s, the same routes and bodies, and is still listed in `GET /api/v1/server`'s `reads` and `exports`
+(an `.xbf` opened from disk exports the file itself as `original`), and `?kind=model` lists every `xbf`. The reads a
+page made of the engine for a kernel document before -- `structure`, `parts/<key>` and everything under it,
+`measure`, `kinematics`, `POST pose`, `POST mesh` -- are gone, a 404 naming the kind's routes; the engine's own
+vocabulary keeps the reads its own clients make through the door (`cad inspect`, a snapshot). `dxf` --
+`drawing`, `source`; `kicad_pcb` -- `plot` (the
+board's geometry per layer and its index, read from the file on each request: `viewer/plots.py`), `models` (each
+3D model its footprints name, by the document id of the STEP or `.xbf` this computer has for it, which its page
+reads at that document's `source`), `drc`, `source`; `kicad_sch` -- `plot` (every sheet of the hierarchy a page, and
+the schematic's index; `?sheet=<path>` that sheet's page alone, `index=0` without the index; the hierarchy parsed
+once per revision of its files, `viewer/plots.py`'s `SchematicAnswers`), `source`; `urdf`, `srdf` --
+`structure`, `parts/<digest>`, `source`; `stl`, `glb`, `3mf` -- `source`. The version a page waits on is
+`serve.py`'s own, asked in process (`viewer/engine_app.py`: its `/api/doc/<id>/version`), never served over the
+engine's HTTP listener. The look is `serve.py`'s at the API's own paths (`/api/v1/look`,
+`/api/v1/look/environment`), the ones its record names, which the daemon's listener serves as they are.
 
-`GET /api/v1/documents/<kind>/<id>/structure` returns the structure as JSON: prototypes (key, name,
-colour, `faceNames`, `edgeNames`, `vertexNames`, `faceColors` by ordinal, `material` and
-`faceMaterials` by ordinal -- each every field of the `Material`, named in camelCase
-(`youngModulus`, `transmissionColor`, ...), its colour the base colour it is drawn in, SI
--- `untextured` where a material carries texture maps the renderers leave out (**Materials**), and
-once meshed `unmeshed`/`unmeshedCheck`), instances (prototype, path, a 4x4 world matrix,
-colour), the tree, the document's version, and for an assembly with joints `kinematics` (also its
-own route, `.../kinematics`): the
-links (name, the instances each moves, its frame as built), the pairs (label, type, the two
-links, the two frames as 4x4 matrices in their links' frames, limits and units per value), the
-ground link, `asBuilt` and `configurations` (name → joint → value: a number, or a list for a
-cylindrical or spherical pair), `couplings` (name → `{range, terms}`), `motions` (name →
-`{duration, ease, keys}`, each key `{t, configuration}` or `{t, values}`), `loop` (the pairs
-closing a loop, or null) and the build's `warnings`. A page poses the instances from it: each link's
-placement at the values over its placement as built, applied to its instances.
-`POST .../pose` (`{"pose": NAME | {joint: value}}`) answers the id of the
-document served at that pose, where it is read (`api`), and its `kinematics.pose` the values it stands at.
-The structure's `parameters` is the list the document records, always there (`[]` for none), each
-parameter served with `writable`, `reason` and `source` (**Parameters**); a model's own `POST
-.../parameters` sets them.
 `GET /api/v1/look` is the look the regular display modes are drawn in (**The viewer and the
 snapshot**), the same for every document; `GET /api/v1/look/environment` is its environment, the
 Radiance image `render/studio.hdr`.
 `GET /api/v1/documents/<id>/version?after=V&wait=S` answers as soon as the version is not
 `V` (or after `S` seconds, at most 60): the page waits on it, so a model's new build,
-or a file's new bytes, reaches it at once. Nothing is read for it: a file's version is its state
-(`mtime_ns-size`), a live model's its generation, a STEP's the state of the file its conversion was made
-of. Beside `version`, `building`, `failed` and `progress` it answers what only the live worker that
-built a model's document knows, of that version: `parameters`, each parameter by `name` with
-`writable`, `reason` and `source` (**Parameters**), or null where no live worker built it (a file's,
-a model's read from its `.xbf`: every parameter its document records is then read-only, `no_worker`).
+or a file's new bytes, reaches it at once. Nothing is read for it: a file's version (an `.xbf`'s, a STEP's) is its
+state (`mtime_ns-size`), a live model's its generation. Beside `version`, `building`, `failed` and `progress` it
+answers what only the live worker that built a model's document knows, of that version: `parameters`, each
+parameter by `name` with `writable`, `reason` and `source` (**Parameters**), or null where no live worker built it
+(a file's, a model's read from its `.xbf`: every parameter its document records is then read-only, `no_worker`).
+This is the one live fact a page reads of a kernel document beside its bytes; what made an element (`made_by`) is
+an inspection's alone.
 
-`GET .../source` of an `xbf` or a `step` is the document as an `.xbf`'s bytes, which the page reads
-itself: a model's or an `.xbf`'s file; a STEP's conversion, made once by the engine's reader process
-as `cad export x.step x.xbf` writes it (while it runs, `202` as `POST /api/v1/documents` answers, with
-the import's last frame and `Retry-After`); a preview's (`<id>~preview-<token>`) document as the worker
-that built it serialised it. Its `etag` is the version its bytes are, quoted, as the version route
-spells it -- a live model's generation only while its `.xbf` is the one its run left -- so a page that
-waited for a version and reads other bytes reads again once the version moves. Through the CAD app's
-tunnel the page reads it a range at a time (`Range`, each part `206` with `content-range` and the same
-`etag`, the later ones naming it in `if-range`: `cad_server/mcp/tunnel.py`, 4 MiB a part); over HTTP a
-range is ignored and the whole file answers.
+`GET .../source` of an `xbf` or a `step` is the document's bytes, which the page reads itself: a model's or an
+`.xbf`'s file, a STEP's file, a preview's (`<id>~preview-<token>`) document as an `.xbf`'s bytes, as the worker that
+built it serialised it. The engine reads nothing for it, and opening the document for a page (`POST
+/api/v1/documents`) reads nothing either. Its `etag` is the version its bytes are, quoted, as the version route
+spells it -- a live model's generation only while its `.xbf` is the one its run left -- so a page that waited for a
+version and reads other bytes reads again once the version moves; a file this account may not read is `403` with
+`code` `unreadable`. Through the CAD app's tunnel the page reads it a range at a time (`Range`, each part `206`
+with `content-range` and the same `etag`, the later ones naming it in `if-range`: `cad_server/mcp/tunnel.py`, 4 MiB
+a part, what one host message carries with room to spare); over HTTP a range is ignored and the whole file answers.
 
-`GET .../parts/<key>` returns one part's buffer. A client reads it
-with typed-array views, without parsing. It is sent immutable, so a page asks
-for it with the structure's `tessellation` (`?tessellation=0.25-28.5`, the
-mesh constants by name) and never draws a buffer an engine made at others. The header grew from 64 to 80 bytes in
-`XBM2` (the vertex table's count and offset did not fit). The 80-byte
+The `XBM2` buffer is one part's tessellation as the engine's mesher makes it, what a snapshot draws (**The
+viewer and the snapshot**; `mesh.Mesh.to_bytes`). A client reads it with typed-array views, without parsing. The
+header grew from 64 to 80 bytes in `XBM2` (the vertex table's count and offset did not fit). The 80-byte
 little-endian header is:
 
 | Bytes | Field |
@@ -120,13 +101,3 @@ vertex of the part. Ordinals are the part's `TopExp.MapShapes` ordinals, the
 same ones its element names use. Selecting a face reads a range of the index
 buffer, an edge a range of the polyline buffer, a vertex a row of the vertex
 table.
-
-`GET .../parts/<key>/elements` is the part's whole table, `{"faces", "edges", "vertices", "groups"}`:
-every element's facts by its ordinal, each what `faces|edges|vertices/<ordinal>` answers of the part's
-geometry -- without the two things those add of the document, a face's `meshed` and a model's `made_by`
--- and `groups`' answer. A page asks for one element at a time; the table is what a view bundle holds of
-a part (**View bundle**), where no engine answers.
-
-`POST .../mesh?mode=inline|processes[&drop=1]` meshes every part not
-held yet (with `drop=1`, every part again), in parallel, and returns the time it
-took, the bytes, the triangles and the unmeshed faces.

@@ -115,7 +115,7 @@ cad viewer [FILE|FOLDER ...] [--json] [--no-open]
                                              a project, or the home (The viewer and the snapshot)
 cad server start [--port N] [--foreground] | stop [--json] | status [--json]; cad server --rotate-token [--yes]
 cad share FILE [--yes] [--json]              one file shared, by its canonical path: a model by its .xbf (its
-                                             view bundle, its .xbf and the files its build closure names: its
+                                             .xbf, its view, and the files its build closure names: its
                                              script, modules and the files it read), any other file with its
                                              view; uploaded by this process for anyone with its link to open and
                                              download, 7 days from its last share; a closure file changed since
@@ -313,8 +313,7 @@ status 1, no traceback; caught, nothing said. Builds run in the daemon's warm wo
 `.xbf`, which has no size to set.
 `CAD_ENGINE_DEFAULT_PORT` stands in for 3245 as the default port (`daemon.default_port`): the
 tests' seam, so a suite holds or frees a default of its own and never touches the machine's 3245.
-`CAD_ENGINE_MEMO=0` turns memo hits off. `CAD_VIEWER_WARM=0` keeps `cad viewer`
-from warming the engine at its launch (**The viewer and the snapshot**). `CAD_ENGINE_MESH=processes|inline`
+`CAD_ENGINE_MEMO=0` turns memo hits off. `CAD_ENGINE_MESH=processes|inline`
 picks how parts are meshed. The default, `processes`, uses a warm pool of
 processes started with the first page or view, each handed one part's shape as bytes,
 largest first, a large part meshed with the kernel's face parallelism too.

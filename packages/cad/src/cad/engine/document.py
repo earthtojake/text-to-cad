@@ -54,6 +54,7 @@ import functools
 import json
 import math
 import hashlib
+import os
 import re
 import threading
 from collections import OrderedDict
@@ -1282,6 +1283,17 @@ def _whole(named: str, size: int, read: Callable[[int, int], bytes]) -> None:
             raise cut
 
 
+def refuse_unwhole(path: Path | str) -> None:
+    """Refuse (``NoXbf``) the file at ``path`` where it is no ``.xbf`` cad wrote, from its header and its last bytes
+    alone (``_whole``), as a read of it refuses it first: no kernel reads it."""
+    with open(path, "rb") as handle:
+        def read(at: int, count: int) -> bytes:
+            handle.seek(at)
+            return handle.read(count)
+
+        _whole(str(path), os.fstat(handle.fileno()).st_size, read)
+
+
 def relabel(data: bytes, texts: dict[str, str]) -> bytes:
     """An xbf's bytes with each ASCII string of its main label named here by GUID holding the text
     given: those attributes' bytes made again where they are, the sizes of the two labels that
@@ -1774,12 +1786,7 @@ def _read(path: Path) -> Any:
             # a body it still cannot read it says so of, or raises: either is the same refusal.
             from OCP.PCDM import PCDM_ReaderStatus
 
-            with open(path, "rb") as handle:
-                def read(at: int, count: int) -> bytes:
-                    handle.seek(at)
-                    return handle.read(count)
-
-                _whole(str(path), path.stat().st_size, read)
+            refuse_unwhole(path)
             driver = BinXCAFDrivers_DocumentRetrievalDriver()
             try:
                 driver.Read(TCollection_ExtendedString(str(path), True), doc, _application(), None,

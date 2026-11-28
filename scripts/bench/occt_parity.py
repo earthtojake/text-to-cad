@@ -5,8 +5,8 @@ A manual measurement, never run in CI; what it writes goes under an ignored fold
 (``tmp/bench/occt-parity`` by default). Each document is drawn in every mode and camera
 asked for, twice: by OCCT's raster (``python -m cad.engine.render.occt``'s ``Scene``, the
 reference: ``engine/render/look.py`` is its look) and by the snapshot page the viewer's
-code draws (the snapshot page, the xbf family of ``headlessScene.js``, built and driven here), both from
-the engine daemon's meshes, at one size. Per picture pair it reports:
+code draws (the snapshot page, the xbf family of ``headlessScene.js``, built and driven here): OCCT's from the
+engine's mesher (``render/meshes.py``), the page's from the document as a page reads it, at one size. Per picture pair it reports:
 
 - ``iou``: the silhouettes' intersection over union (a pixel is the model's where it is not the
   backdrop);
@@ -35,8 +35,8 @@ It writes each picture, ``metrics.json`` (``hue`` beside the rows) and a contact
         --out tmp/bench/occt-parity/after
 
 ``--only chromium`` keeps the OCCT pictures already in ``--out`` (the reference does not move
-while the viewer is tuned); ``--modes`` and ``--cameras`` narrow the set. The daemon serves and
-meshes each document (``CAD_ENGINE_DIR`` chooses which daemon); macOS only, as the
+while the viewer is tuned); ``--modes`` and ``--cameras`` narrow the set. The daemon serves each
+document to the page (``CAD_ENGINE_DIR`` chooses which daemon); macOS only, as the
 prototype's GL context is.
 """
 
@@ -205,10 +205,10 @@ def delta_map(left: np.ndarray, right: np.ndarray, scale: float = 20.0) -> np.nd
 
 def draw_occt(doc: Path, folder: Path, modes: list[str], cameras: list[str], size: tuple[int, int],
               preview: bool = False) -> None:
-    from cad.engine.render.meshes import from_daemon
+    from cad.engine.render.meshes import engine_meshes
     from cad.engine.render.occt import Scene
 
-    structure, buffers, _ = from_daemon(doc)
+    structure, buffers, _ = engine_meshes(doc)
     scene = Scene(doc, buffers, size=size, structure=structure)
     for mode in modes:
         scene.show({"mode": mode})
@@ -267,7 +267,7 @@ def _runtime() -> Path:
 
 
 def _served(doc: Path) -> tuple[str, str]:
-    """The document's API URL on the engine daemon, which serves its ``.xbf`` (the page's view core meshes it), and
+    """The document's API URL on the engine daemon, which serves its bytes (the page's view core meshes them), and
     the token its requests carry."""
     from urllib.parse import urlparse
 

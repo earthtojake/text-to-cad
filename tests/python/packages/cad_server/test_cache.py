@@ -208,70 +208,77 @@ class CacheTest(unittest.TestCase):
                          str(self.root / "work" / "here.stl"), "a note names its file")
         self.assertEqual(_run("prune"), (0, "nothing removed\n", ""))
 
-    def test_a_files_folder_being_shared_is_kept_with_its_meshes_and_said(self) -> None:
-        """A share of the file holds its folder's lock while it is made (``sharing.held``): prune leaves the folder,
-        and its view bundle's meshes, as they are, and says so, rather than refuse to run beside a server."""
+    def view(self, folder: Path, kind: str, files: dict[str, bytes] | None = None) -> Path:
+        """A view bundle of a ``kind`` in the document's folder ``folder``, as an earlier release's ``cad share`` wrote
+        it: its manifest, and ``files`` (a model's part meshes, say)."""
+        view = folder / "view"
+        for path, data in (files or {}).items():
+            (view / path).parent.mkdir(parents=True, exist_ok=True)
+            (view / path).write_bytes(data)
+        view.mkdir(parents=True, exist_ok=True)
+        (view / "manifest.json").write_text(json.dumps({"format": "view-bundle/1", "document": {"kind": kind},
+                                                        "files": {path: {} for path in files or {}}}), encoding="utf-8")
+        return view
+
+    def test_a_kernel_documents_view_an_earlier_release_kept_is_a_leftover(self) -> None:
+        """A model, an ``.xbf`` and a STEP have no view bundle now (their page reads the file, and so does their share):
+        one an earlier release wrote goes, by ``prune`` and by ``clean``, its document's folder kept. Any other kind's
+        view stays, the base of its next share; and so does a kernel one whose share holds its folder's lock now."""
         from cad_server import sharing
 
-        gone = self.note("gone.stl", gone=True)
-        shared = self.note("shared.step")
-        mesh = shared / "view" / "parts" / "k" / "t.xbm"
-        mesh.parent.mkdir(parents=True)
-        mesh.write_bytes(b"m" * 8192)
-        with mock.patch.object(cache, "MESH_BYTES", 0), sharing.held(gone), sharing.held(shared):
+        model, step, stl, busy = (self.note(name) for name in ("model.xbf", "part.step", "part.stl", "busy.xbf"))
+        leftovers = [self.view(model, "xbf", {"parts/k/0.25-28.5.xbm": b"m" * 8192, "structure.json": b"{}"}),
+                     self.view(step, "step", {"parts/k/elements.json": b"{}"})]
+        kept, held = self.view(stl, "stl", {"source.stl": b"solid"}), self.view(busy, "xbf")
+        with sharing.held(busy):
             code, out, err = _run("prune")
         self.assertEqual((code, err), (0, ""))
-        self.assertEqual(sorted(out.splitlines()), sorted([f"kept {gone}: a share of its file is being made",
-                                                          f"kept {shared}: a share of its file is being made",
-                                                          "nothing removed"]))
-        self.assertTrue(gone.is_dir() and mesh.is_file())
+        for view in leftovers:
+            self.assertIn(f"removed {view} (the view an earlier release kept of a shared ", out)
+            self.assertFalse(view.exists())
+            self.assertTrue((view.parent / "note.json").is_file(), "the document's folder stays")
+        self.assertIn(f"kept {held}: a share of its file is being made", out)
+        self.assertTrue(kept.is_dir() and held.is_dir())
+        self.assertEqual(_run("prune", "--json")[1].count('"views":{"paths":["'), 1, "the one let go of")
+        self.assertFalse(held.exists())
+        again = self.view(model, "xbf", {"structure.json": b"{}"})
+        with mock.patch("cad.engine.client.connect", return_value=None):  # no server runs
+            self.assertEqual(_run("clean")[0], 0)
+        self.assertFalse(again.exists())
+        self.assertTrue(kept.is_dir())
 
-    def test_prune_holds_the_meshes_to_their_cap_the_least_recently_used_first(self) -> None:
-        """The meshes kept by geometry -- a view bundle's part meshes, a part's hulls -- are held to ``MESH_BYTES``: past
-        it the ones used longest ago go, used meaning read as well as written (``places.used``: a read sets a file's
-        access time, its modification time kept, which a bundle's writer and a hull's reader each do)."""
+    def test_prune_holds_the_hulls_to_their_cap_the_least_recently_used_first(self) -> None:
+        """The parts' hulls are held to ``HULL_BYTES``: past it the ones used longest ago go, used meaning read as well
+        as written (``places.used``: a read sets a file's access time, its modification time kept, which a hull's reader
+        does)."""
         import numpy as np
 
         from cad.engine import hulls, places
-        from cad_server.viewer import bundle
 
-        shared = self.note("shared.step")
-        old, read, new = (shared / "view" / "parts" / key / "t.xbm" for key in ("old", "read", "new"))
-        hull = self.cache / "hulls" / ("a" * 64 + ".npz")
-        hull.parent.mkdir(parents=True)
-        hulls._write(hull, [(np.zeros((4, 3), dtype=np.float32), np.zeros((2, 3), dtype=np.uint32))])
-        for path in (old, read, new):
-            path.parent.mkdir(parents=True)
-            path.write_bytes(b"m" * 8192)
-        for path, days in ((old, 9), (read, 8), (hull, 7), (new, 1)):
+        old, read, new = (self.cache / "hulls" / (letter * 64 + ".npz") for letter in "abc")
+        old.parent.mkdir(parents=True)
+        for path, days in ((old, 9), (read, 8), (new, 1)):
+            hulls._write(path, [(np.zeros((4, 3), dtype=np.float32), np.zeros((2, 3), dtype=np.uint32))])
             when = time.time() - days * 86400
             os.utime(path, (when, when))
         written = read.stat().st_mtime_ns
-        # Read since it was written: a bundle written again keeps it as it is, and its access time says it was used.
-        entry = {"sha256": bundle._digest(read.read_bytes()), "bytes": 8192}
-        writer = bundle._Bundle(None, shared / "view", shared / "stage", {"format": bundle.FORMAT, "made": {
-            "release": "r", "facts": bundle.FACTS_VERSION}, "files": {"parts/read/t.xbm": entry}}, "r", [])
-        self.assertTrue(writer.holds("parts/read/t.xbm"))
-        self.assertEqual(read.stat().st_mtime_ns, written, "a read changes no modification time")
-        self.assertGreater(read.stat().st_atime, time.time() - 60, "a read is a use")
-        hull_written = hull.stat().st_mtime_ns
-        self.assertIsNotNone(hulls._read(hull))
-        self.assertEqual((hull.stat().st_mtime_ns, hull.stat().st_atime > time.time() - 60), (hull_written, True))
+        self.assertIsNotNone(hulls._read(read))  # read since it was written: its access time says it was used
+        self.assertEqual((read.stat().st_mtime_ns, read.stat().st_atime > time.time() - 60), (written, True))
         places.used(self.root / "nowhere")  # a file gone meanwhile keeps nothing from going on
-        disk = {path: cache._disk(os.lstat(path)) for path in (old, read, hull, new)}  # as this system allots it
-        self.assertEqual(cache.meshes()[1], sum(disk.values()), "every mesh counted")
-        cap = disk[read] + disk[hull]  # room for the two used last
-        with mock.patch.object(cache, "MESH_BYTES", cap):
-            over, _held = cache.meshes()
+        disk = {path: cache._disk(os.lstat(path)) for path in (old, read, new)}  # as this system allots it
+        self.assertEqual(cache.hulls()[1], sum(disk.values()), "every hull counted")
+        cap = disk[read] + disk[new]  # room for the two used last
+        with mock.patch.object(cache, "HULL_BYTES", cap):
+            over, _held = cache.hulls()
             code, out, err = _run("prune")
-        self.assertEqual([path for path, _disk in over], [old, new], "used longest ago first: the old, then the new")
+        self.assertEqual([path for path, _disk in over], [old], "used longest ago first")
         self.assertEqual((code, err), (0, ""))
-        self.assertTrue(out.startswith("removed 2 meshes last used "), out)
-        freed, held = re.escape(cache.size(disk[old] + disk[new])), re.escape(cache.size(cap))
-        self.assertRegex(out, rf"\({freed}\): the meshes cad keeps by geometry are held to {held}, the least recently "
-                              rf"used going first\n2 removed, {freed} freed\n$")
-        self.assertFalse(old.exists() or new.exists() or old.parent.exists())
-        self.assertTrue(read.is_file() and hull.is_file())
+        self.assertTrue(out.startswith("removed 1 hull last used "), out)
+        freed, held = re.escape(cache.size(disk[old])), re.escape(cache.size(cap))
+        self.assertRegex(out, rf"\({freed}\): the parts' hulls are held to {held}, the least recently used going "
+                              rf"first\n1 removed, {freed} freed\n$")
+        self.assertFalse(old.exists())
+        self.assertTrue(read.is_file() and new.is_file())
 
     def test_prune_json_answers_in_one_document_by_kind_what_it_removed_and_freed_and_what_it_kept(self) -> None:
         """``prune --json``: one document and nothing else -- by kind (``KINDS``) the paths removed and the disk that
@@ -292,12 +299,13 @@ class CacheTest(unittest.TestCase):
         (unused / "checks" / "a.json").write_text("{}", encoding="utf-8")
         self.aged(unused, cache.UNUSED_DAYS + 1)
         here = self.note("here.step")
-        mesh = here / "view" / "parts" / "k" / "t.xbm"
-        mesh.parent.mkdir(parents=True)
-        mesh.write_bytes(b"m" * 8192)
-        disk = cache._disk(os.lstat(mesh))
+        view = self.view(here, "step", {"parts/k/t.xbm": b"m" * 8192})
+        hull = self.cache / "hulls" / ("a" * 64 + ".npz")
+        hull.parent.mkdir(parents=True)
+        hull.write_bytes(b"h" * 8192)
+        disk = cache._disk(os.lstat(hull))
         with mock.patch.object(releases, "running", side_effect=lambda path, **_: Path(path) == running), \
-                mock.patch.object(cache, "MESH_BYTES", 0), sharing.held(shared), \
+                mock.patch.object(cache, "HULL_BYTES", 0), sharing.held(shared), \
                 mock.patch.object(auto_update, "tidy", side_effect=[[moved], []]), \
                 mock.patch.object(auto_update, "tidy_cache", side_effect=[auto_update.CLEANED, None]):
             code, out, err = _run("prune", "--json")
@@ -309,10 +317,10 @@ class CacheTest(unittest.TestCase):
         self.assertTrue(answer["ok"])
         self.assertEqual({kind: found["paths"] for kind, found in answer["removed"].items()}, {
             "environments": [str(theirs)], "releases": [str(old)], "gone": [str(gone)], "unused": [str(unused)],
-            "meshes": [str(mesh)], "aside": [moved]})
+            "views": [str(view)], "hulls": [str(hull)], "aside": [moved]})
         self.assertEqual(answer["uv"], "cleaned", "what came of uv's cache")
         self.assertGreaterEqual(answer["removed"]["environments"]["freed"], 2 * 1024 * 1024)
-        self.assertEqual(answer["removed"]["meshes"]["freed"], disk)
+        self.assertEqual(answer["removed"]["hulls"]["freed"], disk)
         self.assertTrue(all(found["freed"] > 0 for kind, found in answer["removed"].items() if kind != "aside"),
                         answer)
         self.assertEqual(answer["freed"], sum(found["freed"] for found in answer["removed"].values()))
@@ -321,7 +329,7 @@ class CacheTest(unittest.TestCase):
                 {"path": str(running), "kind": "releases", "why": "a process runs from it"},
                 {"path": str(shared), "kind": "gone", "why": "a share of its file is being made"}]
         self.assertEqual(answer["kept"], kept)
-        self.assertFalse(any(path.exists() for path in (theirs, old, gone, unused, mesh)))
+        self.assertFalse(any(path.exists() for path in (theirs, old, gone, unused, view, hull)))
         self.assertTrue(all(path.exists() for path in (mine, current, running, shared, here)))
         self.assertEqual((again[0], again[2]), (0, ""))
         self.assertEqual(json.loads(again[1]), {

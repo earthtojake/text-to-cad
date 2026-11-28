@@ -117,9 +117,10 @@ class ViewerExportHttpTest(unittest.TestCase):
                 with response:
                     return response.status, response.headers, response.read()
 
-            _, _, data = http('/api/v1/documents/model/' + doc + '/structure')
-            structure = json.loads(data)
-            source = {'doc': doc, 'revision': structure['version']}
+            # The version the page shows, which it waits on: the engine reads nothing for it, and reads the document
+            # when the export runs.
+            _, _, data = http('/api/v1/documents/' + doc + '/version?wait=0')
+            source = {'doc': doc, 'revision': json.loads(data)['version']}
             # Nothing is inspected first: the session's epoch is one read, behind its credential.
             self.assertEqual(http('/api/v1/exports', headers={'Authorization': ''})[0], 403)
             code, _, data = http('/api/v1/exports')

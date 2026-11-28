@@ -83,7 +83,6 @@ export function viewCoreAssetsPlugin(repoRoot) {
       }
       if (!JSON.parse(files["manifest.json"]).modules.step) {
         this.warn(`no step module of the view core is built (${viewCoreModulePath(repoRoot, VIEW_CORE_MODULES.step)}): this build's page opens no STEP`);
-        return;
       }
       for (const [name, source] of Object.entries(files)) this.emitFile({ type: "asset", fileName: `viewcore/${name}`, source });
     },
