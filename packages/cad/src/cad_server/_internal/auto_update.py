@@ -73,8 +73,8 @@ worker switches releases (``switching``) a ``cad`` command that finds no server 
 worker silent for ``LOST_SECONDS`` is taken for lost; should it wake, it writes no outcome over another attempt's
 record.
 
-**Counted** (``report``), once per attempt that ended, by the server that runs after it (and by a trigger, before a new
-attempt takes the record's place): one ``update``
+**Counted** (``report``), once per attempt that ended, by the server that runs after it -- one that installed a newer
+cad, by a server of that release alone -- (and by a trigger, before a new attempt takes the record's place): one ``update``
 event (``analytics.update``): the release before, how it ended (``installed``, ``current``, ``failed``, ``restored``
 where the release before runs again, or ``lost``), which step failed (``upgrade``: the release could not be
 installed, did not run, or its server did not start; ``older``: it installed a release it may not end on; ``put_back``: and the
@@ -1358,7 +1358,11 @@ def report() -> bool:
     """The last attempt counted (see the module), once: where it ended and is not ``reported`` yet, and nothing it
     waits for is underway (``event``; a new attempt about to take its place in the record counts it as it stands,
     ``_claim``), the record marked ``reported`` under the state folder's lock, then the event kept for the sender
-    (``analytics.update``, under the rules every count goes by). Whether it was counted now; never raises."""
+    (``analytics.update``, under the rules every count goes by). One that installed a newer cad is counted only by a
+    process of that release: the event says the version that counted it (``analytics.source``), and a server of the
+    release left -- a second one on the same state folder, which the update did not stop -- or of any other would
+    say it arrived where it did not; it leaves it for the new release's. Whether it was counted now; never
+    raises."""
     try:
         from cad_server._internal.file_lock import state
 
@@ -1369,6 +1373,8 @@ def report() -> bool:
             found = last()
             if found is None or found.get("reported"):
                 return False
+            if found.get("outcome") == "installed" and found.get("release") != _version():
+                return False  # the new release's to count
             counted = event(found)
             if not isinstance(counted, dict):
                 return False

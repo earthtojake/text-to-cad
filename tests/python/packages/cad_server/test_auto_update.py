@@ -3611,7 +3611,8 @@ class UpdateCountTest(Case):
         self.catch_up._change(lambda found: {**found, "release": "0.2.0", "at": time.time(), "tries": 1,
                                              "outcome": "underway"})
         self.assertIs(auto_update.event(record), auto_update.WAIT)
-        with mock.patch("cad_server.analytics.update") as counted:
+        with mock.patch("cad_server.analytics.update") as counted, \
+                mock.patch.object(cad_server, "__version__", "0.2.0"):  # a server of the release it installed
             self.assertFalse(auto_update.report(), "waits for it")
         counted.assert_not_called()
         for outcome in ("ok", "failed"):
@@ -3638,7 +3639,8 @@ class UpdateCountTest(Case):
         with mock.patch("cad_server.analytics.update") as counted, \
                 mock.patch.object(auto_update.subprocess, "Popen"), \
                 mock.patch.object(sys, "_base_executable", str(self.tmp / "python3"), create=True):
-            self.assertFalse(auto_update.report(), "the server's own count waits for it")
+            with mock.patch.object(cad_server, "__version__", "0.2.0"):  # a server of the release it installed
+                self.assertFalse(auto_update.report(), "the server's own count waits for it")
             counted.assert_not_called()
             self.assertTrue(auto_update.trigger("0.2.1", automatic=False))
         counted.assert_called_once_with(earlier="0.1.0", outcome="installed", reason=None, tries=1, installer="uv",
@@ -3688,6 +3690,27 @@ class UpdateCountTest(Case):
         counted.assert_not_called()
         (self.state / auto_update.RECORD).unlink()
         self.assertFalse(auto_update.report(), "no attempt")
+
+    def test_an_update_that_installed_a_newer_cad_is_counted_by_a_server_of_that_release_alone(self) -> None:
+        """The count says the version that counted it (``analytics.source``): one of the release left -- a second
+        server of it on the same state folder that the update did not stop -- or of any other would say the update
+        arrived where it did not. Such a server leaves it for the new release's; an outcome that installed nothing
+        newer is the release before's to count, which runs again."""
+        self.ended()  # 0.1.0 to 0.2.0; this process is 0.1.0's
+        with mock.patch("cad_server.analytics.update") as counted:
+            self.assertFalse(auto_update.report(), "the release left")
+            with mock.patch.object(cad_server, "__version__", "0.1.5"):
+                self.assertFalse(auto_update.report(), "another release")
+            counted.assert_not_called()
+            self.assertFalse(auto_update.last().get("reported"), "left for the release it installed")
+            with mock.patch.object(cad_server, "__version__", "0.2.0"):
+                self.assertTrue(auto_update.report())
+        counted.assert_called_once_with(earlier="0.1.0", outcome="installed", reason=None, tries=1, installer="uv",
+                                        asked=False, plugin="none", cause=None)
+        self.ended(outcome="failed", detail="uv said no", restored=True)
+        with mock.patch("cad_server.analytics.update") as counted:
+            self.assertTrue(auto_update.report(), "the release before runs again: its own count")
+        counted.assert_called_once()
 
     def test_a_new_attempt_counts_the_one_before_it_replaces(self) -> None:
         self.ended(outcome="failed", detail="uv said no", release="0.2.0")

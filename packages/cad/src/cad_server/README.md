@@ -315,7 +315,8 @@ the server's run of `cad plugin install` for a newer cad went) and marks the rec
 worker has been silent for 20 minutes (an hour, for a record of a release before the beat) is counted `lost`. An
 automatic update due that cannot begin is counted `blocked`, with its cause, once for each release the feed calls
 for (`auto-update-blocked.json` in the data folder). Never uv's words, a path or a setting's value. A failed
-update is counted by the next server of the old cad, a successful one by the new cad's; a new attempt counts the
+update is counted by the next server of the old cad, a successful one by the new cad's (a server of any other
+release, a second one of the old cad the update did not stop among them, leaves it); a new attempt counts the
 one before it first, whatever begins it, as it stands where its `cad plugin install` run is still underway.
 
 `cad update` asks the server that runs (`{"op": "update"}`, which an agent's sandboxed shell may send with no
