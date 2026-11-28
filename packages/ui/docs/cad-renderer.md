@@ -281,8 +281,8 @@ The board's parts stand on it (`@cad/core/lib/board3d/boardParts.js`, placed by 
 board's models table (`board/useBoardModels.js`, `GET …/kicad_pcb/<id>/models`, asked on every revision
 and when the window takes the focus back, in 2D too, for a part's card's fact and the Parts' No 3D
 model block) names each model a STEP by its document id; the 3D view opens each by that id
-(`client.engineDocument`), four at a time, reads it (`loadXbfDocument`, no look, no version wait: the
-engine may let it go), bakes it into ONE geometry with a material per colour, and shares it with every
+(`client.engineDocument`), four at a time, reads it (`loadXbfDocument`: the STEP's own bytes, read by the view
+core's step module, each model homed on one of its Workers and let go once baked; no look, no version wait), bakes it into ONE geometry with a material per colour, and shares it with every
 placement of it, at the placement's own opacity (KiCad's per-model `opacity`: see-through below 1); a placement is diffed by reference on every revision (a moved part a matrix, a model
 held never asked for again), and a model no placement uses is released, and loaded again if a
 placement wants it back (a part deleted and put back, a model hidden and shown). A named model that is missing
@@ -740,16 +740,16 @@ every part is pickable at once, and with Parts and Faces or Edges ticked a part'
 (its menu's Expand), the part (or the collapsed assembly holding it) elsewhere. The tree is the
 engine's (`xbfTree.js`): the document's wrapper is no row, and sibling parts of one prototype
 sharing a name's stem fold, as a STEP's repeated components do. The view's menu's Select tangent faces
-and Select tangent edges add the engine's groups of the part to the selection (`GET …/part/<key>/groups`), and a chip's card reads the
-engine's facts of the element, measured on the exact shape. The Joints tab's rows are the mechanism's
+and Select tangent edges add the kernel's groups of the part to the selection (the drawn document's `groups`, the
+view core's), and a chip's card reads the kernel's facts of the element, measured on the exact shape (its `facts`). The Joints tab's rows are the mechanism's
 pairs (core's `lib/xbf/xbfKinematics.js`), a geared pair written through its gear, and its knobs are Select's as
 a STEP's are (`xbfJointHandles.js`). A pair the engine could not keep a value for is said in the
 tab, under the rows.
 
-A document its client serves as `final` (a view bundle's, [the host's side](viewer-host.md#a-view-bundles-host))
+A document its client serves as `final` (a share's, [the host's side](viewer-host.md#a-shared-documents-host))
 is read once and waits on no next version: there is no engine to build one. Everything else is the same: its
-structure, parts, look and mechanism are the document's, and a chip's facts and Select tangent faces' groups are
-asked of the same routes, which its client answers from each part's one table.
+structure, parts, look and mechanism are derived from its file by the view core, and a chip's facts and Select
+tangent faces' groups are asked of the core as on the engine's page.
 
 A document with motions plays them from the shell's routine transport, named by its runtime's
 `noun`, over `useXbfMotion.js`: the top of its Joints tab (`kit/tools/playbar/AnimationSection.jsx`'s
@@ -1011,14 +1011,14 @@ timeout and the same error text.
 Each prepared CAD document owns a render session, with its own abort signal and worker
 leases. The client owns the origin-bound resource provider. Disposing a session aborts its
 reads; disposing the client aborts its provider requests. There is no page-wide mutable
-cache provider. An engine document's meshes are the engine's own: the browser reads them
-and never writes one.
+cache provider. A kernel document's meshes are the view core's, in the page, by the engine's rule and
+tessellation; the browser keeps them by geometry key (`@cad/core`'s `lib/xbf/xbfCache.js`) and never writes a file.
 
 On mount, immutable mesh and complete robot state are read synchronously from
 the existing bounded decoded caches. Reopening a warm file can therefore show
 those assets on its first render while file-owned controls restore their own
 camera and pose. An engine document's parts are held by the versions that hold them: a new
-version fetches only the parts it has not held. A replacement service or changed backend
+version meshes only the parts it has not held, and reads from the browser's cache the ones it held before. A replacement service or changed backend
 identity starts a new resource generation, preventing URL cache reuse across changed
 credentials or origins. A native GLB scene and its animation mixer are never cached:
 they are mutable state with one owner, the GLB renderer's mounted scene.
@@ -1124,8 +1124,8 @@ a funnel). A press takes an entity whole, as a STEP's Measure did
 vertex, else the edge, else the face, of any part, open in the tree or not, kept to what is ticked (none ticked: the free point);
 Shift takes the point on the model as it is. What it is comes from the document
 (`@cad/core/lib/xbf/xbfMeasure.js`): a face's surface read off its mesh, an edge's
-polyline; an edge's length along a curve and a face's area, beside the pointer, are the engine's
-facts of it (`GET …/part/<key>/edge|face/<n>`), asked for when the pointer first rests on it.
+polyline; an edge's length along a curve and a face's area, beside the pointer, are the kernel's
+facts of it (the drawn document's `facts`, the view core's in the page), asked for when the pointer first rests on it.
 A pair reads what the two make (`@cad/core/lib/viewer/measureEntities.js`), drawn as
 every measurement is. Completed rulers are chips in its sub-toolbar while it is the tool
 (`kit/tools/measure/measurementChips.jsx`'s `MeasurementsBar`, Quick Edit's chips, their card
@@ -1143,8 +1143,8 @@ or a box takes the face or edge it lands on, never more. Over a face, or while f
 the menu offers Select tangent faces; over an edge, or while edges are selected, Select tangent edges
 (`xbfMenus.js`'s `xbfTangentSources`, `kit/shell/viewMenu.js`'s `tangentGroup`). Running one adds to
 the selection the tangent chain of the face or edge pressed and of each one of its kind selected
-(`xbf/xbfSelectionFilter.js`'s `tangentChain`, `withTangentChains`): the engine's groups, read off the
-part's shape (`GET …/part/<key>/groups`, asked for once per part when an action first needs it: faces
+(`xbf/xbfSelectionFilter.js`'s `tangentChain`, `withTangentChains`): the kernel's groups, read off the
+part's shape (the drawn document's `groups`, the view core's, kept in the browser by geometry key; asked for once per part when an action first needs it: faces
 joined across tangent edges, edges that continue one another at a shared vertex), the members of the
 same group in the same instance. Selection never crosses instances. A plain click on a chain that is,
 exactly, what is selected lets it go, as a plain click on the one face or edge selected does
