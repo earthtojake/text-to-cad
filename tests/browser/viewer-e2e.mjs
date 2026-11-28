@@ -51,14 +51,14 @@ const fixtures = [
   // navbar's Display button, and Projection in Display's card; `sections` are the view's panel's tabs it must
   // have (what there is to read of the file, whatever the tool: a mesh's bodies, a drawing's layers).
   { format: "stl", file: "smoke.stl", parts: false, tools: ["Select", "Draw", "Clip"], sections: ["Model"], threeD: true },
-  // A STEP: read by the engine, drawn as an engine document is.
-  { format: "step", file: "assembly.step", parts: true, tools: ["Select", "Draw", "Measure", "Clip"], sections: ["Model"], threeD: true },
+  // A STEP: converted by the engine to an .xbf, read by the view core in the page, drawn as an engine document is.
+  { format: "step", file: "assembly.step", parts: true, kernel: true, tools: ["Select", "Draw", "Measure", "Clip"], sections: ["Model"], threeD: true },
   // A drawing is line work, not shaded surfaces: its outline covers a fraction of what a solid does.
   { format: "dxf", file: "smoke.dxf", parts: false, tools: ["Select", "Draw", "Measure"], sections: ["Layers"], threeD: false, minCoverage: 0.003 },
   { format: "urdf", file: "smoke.urdf", parts: false, tools: ["Select", "Draw", "Measure", "Clip"], sections: ["Links"], threeD: true },
-  // A cadgen engine document: served by the engine, read by the page from it, and picked,
+  // A cadgen engine document: its .xbf served by the engine, read by the view core in the page, and picked,
   // measured and laid out as a STEP's is, with a STEP's pick menus on Select's and Measure's chevrons.
-  { format: "xbf", file: "smoke.xbf", parts: true,
+  { format: "xbf", file: "smoke.xbf", parts: true, kernel: true,
     tools: ["Select", "Filter: everything", "Draw", "Measure", "Measure filter: everything", "Clip"], sections: ["Model"], threeD: true },
 ];
 // Small enough that software WebGL and the PNG encode stay cheap on CI, large enough for the
@@ -312,8 +312,15 @@ async function formatGate() {
   const presentTree = ["Expand all", "Collapse all"];
   for (const fixture of fixtures) {
     const { context, page, errors } = await newPage();
+    // What the page asks of a kernel document: its .xbf and its version, nothing the engine derives from it.
+    const routes = new Set();
+    page.on("request", (request) => {
+      const found = /\/api\/v1\/documents\/(?:xbf|step)\/[^/]+\/([^?]+)/.exec(new URL(request.url()).pathname);
+      if (found) routes.add(found[1]);
+    });
     try {
       const canvas = await openFile(page, fixture.file);
+      if (fixture.kernel) await kernelReadGate(fixture, context, page, routes);
       // The test's device is a new person's: no dialog over the file (What's new is an updated device's).
       const dialogs = await page.getByRole("dialog").allInnerTexts();
       if (dialogs.length) failures.push(`${fixture.format}: a dialog over a new device's file: ${dialogs[0].split("\n")[0]}`);
@@ -369,6 +376,35 @@ async function formatGate() {
     } finally {
       await context.close();
     }
+  }
+}
+
+/**
+ * A kernel document is read in the page: the engine is asked for its `.xbf` alone (`source`), the view core meshes
+ * every part the first time, and the same document opened again in another page of the browser meshes nothing: its
+ * structure and parts are the browser's cache's (IndexedDB), and a pick is still the core's.
+ */
+async function kernelReadGate(fixture, context, page, routes) {
+  const asked = [...routes].filter((route) => route !== "source");
+  if (asked.length) failures.push(`${fixture.format}: the page asked the engine for ${asked.join(", ")}: it reads the .xbf alone`);
+  if (!routes.has("source")) failures.push(`${fixture.format}: the page never read the document's .xbf`);
+  const first = await page.evaluate(() => { const l = window.__cadXbfLoad; return l && { derived: l.derived.length, cached: l.cached.length }; });
+  if (!first?.derived) failures.push(`${fixture.format}: the first open meshed nothing (${JSON.stringify(first)})`);
+  const again = await context.newPage();
+  await again.addInitScript(MODEL_BOUNDS_SCRIPT);
+  try {
+    await openFile(again, fixture.file);
+    const load = await again.evaluate(async () => {
+      const l = window.__cadXbfLoad;
+      const databases = await indexedDB.databases();
+      return { derived: l.derived.length, cached: l.cached.length, structureCached: l.structureCached, meshes: l.core.stats.meshes,
+        store: databases.some((database) => database.name === "cad-view-cache") };
+    });
+    if (load.derived || load.meshes || !load.structureCached || load.cached !== first?.derived || !load.store) {
+      failures.push(`${fixture.format}: opened again, it was not read from the browser's cache: ${JSON.stringify(load)}`);
+    }
+  } finally {
+    await again.close();
   }
 }
 
