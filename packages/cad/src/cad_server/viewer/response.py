@@ -224,6 +224,8 @@ class Response:
             ("cache-control", "no-store"),
             ("content-length", len(data)),
         ]
+        if status == 200 and etag:
+            headers.append(("etag", etag))  # the whole body named as each of its parts would be
         if content_type:
             headers.append(("content-type", content_type))
         headers.extend(extra_headers)
@@ -247,7 +249,7 @@ class Response:
         self._begin(status, [*extra_headers, ("content-length", 0)])
 
     def stream_file(self, file_path, stat_result: os.stat_result, content_type: str = "",
-                    extra_headers: Iterable[tuple[str, Any]] = ()) -> None:
+                    extra_headers: Iterable[tuple[str, Any]] = (), etag_of=None) -> None:
         """200 (206 for a range: read from where it starts), chunked, never buffered whole.
 
         A 500MB GLB must not become 500MB of RSS, and 200 concurrent asset GETs
@@ -255,7 +257,8 @@ class Response:
         and calling fstat on that handle answers existence and content-length
         up front, so the status line is always
         correct. A part's ``etag`` is the file's inode, size and time: a rewrite
-        changes it.
+        changes it. ``etag_of``, where given, names the opened file's bytes instead
+        (its ``etag`` from that ``fstat``: a document's version), on a 200 too.
         """
         with open(file_path, "rb") as handle:
             # Routing may have statted an inode replaced atomically before open.
@@ -268,8 +271,11 @@ class Response:
                 ("content-length", last - first + 1),
             ]
             if span:
-                headers += [("content-range", f"bytes {first}-{last}/{stat_result.st_size}"),
-                            ("etag", f'"{stat_result.st_ino:x}-{stat_result.st_size:x}-{stat_result.st_mtime_ns:x}"')]
+                headers.append(("content-range", f"bytes {first}-{last}/{stat_result.st_size}"))
+            if etag_of is not None:
+                headers.append(("etag", etag_of(stat_result)))
+            elif span:
+                headers.append(("etag", f'"{stat_result.st_ino:x}-{stat_result.st_size:x}-{stat_result.st_mtime_ns:x}"'))
             if content_type:
                 headers.append(("content-type", content_type))
             headers.extend(extra_headers)

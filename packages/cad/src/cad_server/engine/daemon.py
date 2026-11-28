@@ -1074,6 +1074,7 @@ class Daemon:
                 self.server.pressed = lambda: self.supervisor.shed(True)
                 self.server.forget = self.models.forget
                 self.server.model_held = self.models.held
+                self.server.model_written = lambda ident: (self.models.row(ident) or {}).get("written")
                 # A model's parameters as its live worker recorded them, and their ``set`` (``parameters``).
                 self.server.parameters = self.models.live
                 self.server.set_parameters = self.setting.set
@@ -1602,11 +1603,15 @@ class Daemon:
             try:
                 if not is_id(named):
                     ident = server.add(Path(named))
+                    if request.get("read", True):  # a page's open reads nothing (``viewer.documents``); else read now
+                        server.document(ident)
                 elif self.models.held(named) is not None:
                     server, ident = self.models.serve(named)
                 else:
                     found, _payload = self.document(named)  # a file this engine knows by its id, or refused
                     ident = server.add(Path(found["path"]))
+                    if request.get("read", True):
+                        server.document(ident)
             except Exception as error:  # noqa: BLE001
                 from cad.engine.document import NoXbf
                 from cad.engine.serve import NotHeld

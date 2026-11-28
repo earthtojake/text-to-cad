@@ -4,6 +4,8 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 
+import crypto from "node:crypto";
+
 import { VIEW_CORE_LICENCES, viewCoreAssets } from "./viewcoreAssets.mjs";
 
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../../..");
@@ -17,8 +19,6 @@ function checkout(t, { wasm = true, licences = true } = {}) {
     fs.writeFileSync(path.join(root, at), bytes);
   };
   if (wasm) put("packages/viewcore/dist/viewcore.wasm", Buffer.from([0, 97, 115, 109]));
-  put("packages/viewcore/hosts/web/viewcore.js", "export {};\n");
-  put("packages/viewcore/hosts/web/worker.js", "export {};\n");
   if (licences) for (const name of VIEW_CORE_LICENCES) put(`packages/viewcore/licenses/${name}`, `the text of ${name}\n`);
   return root;
 }
@@ -28,13 +28,18 @@ test("the module ships with OCCT's licence texts and a notice naming them", (t) 
   for (const name of VIEW_CORE_LICENCES) assert.equal(files[name].toString(), `the text of ${name}\n`);
   const notice = files["NOTICE.txt"].toString();
   for (const name of [...VIEW_CORE_LICENCES, "Open CASCADE", "V8_0_1"]) assert.match(notice, new RegExp(name));
+  // The manifest the page reads first: the module by its name beside it, and its SHA-256, which names the page's
+  // cache of what the module derives.
   const manifest = JSON.parse(files["manifest.json"].toString());
-  assert.deepEqual(manifest.licences, VIEW_CORE_LICENCES.map(name => `/viewcore/${name}`));
+  assert.deepEqual(manifest, { wasm: "viewcore.wasm", sha256: crypto.createHash("sha256").update(Buffer.from([0, 97, 115, 109])).digest("hex"),
+    bytes: 4, notice: "NOTICE.txt", licences: VIEW_CORE_LICENCES });
+  assert.deepEqual(Object.keys(files).sort(), ["NOTICE.txt", ...VIEW_CORE_LICENCES, "manifest.json", "viewcore.wasm"].sort(),
+    "the module's Worker is the page's own script, bundled with it");
 });
 
-test("no module, nothing shipped; a module without its licence texts is no build", (t) => {
+test("no module, nothing shipped, unless the build must ship it; a module without its licence texts is no build", (t) => {
   assert.equal(viewCoreAssets(checkout(t, { wasm: false }), {}), null);
-  assert.equal(viewCoreAssets(checkout(t), { CAD_VIEWCORE: "0" }), null);
+  assert.throws(() => viewCoreAssets(checkout(t, { wasm: false }), { CAD_VIEWCORE: "required" }), /must ship the view core/);
   assert.throws(() => viewCoreAssets(checkout(t, { licences: false }), {}), /ENOENT/);
 });
 

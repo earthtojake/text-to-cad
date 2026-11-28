@@ -23,7 +23,7 @@ from cad.engine.ids import is_id
 
 from .documents import EngineDocuments
 from .scanner import to_posix_path
-from .http_app import CadApp, RAW_FILE_HEADERS, host_is_allowed
+from .http_app import ApiError, CadApp, RAW_FILE_HEADERS, host_is_allowed
 from .projects import Projects, locate
 
 
@@ -221,6 +221,20 @@ class ViewerApp(CadApp):
 
     def _read(self, request, route, query=(), prefetch=True):
         return document_read(self.server, request, route, query, self.page, prefetch)
+
+    def _source_version(self, ident, found):
+        return self.server.source_version(ident, found)
+
+    def _preview_source(self, ident):
+        try:
+            return self.server.preview_source(ident)
+        except ValueError as error:
+            if type(error).__name__ != "NotHeld":  # the engine's, for a preview it does not hold
+                raise
+            raise ApiError(404, str(error), "preview the values again") from None
+
+    def _step_source(self, ident):
+        return self.server.convert(ident)
 
     def handle(self, request, response):
         self.server.touch()
