@@ -88,17 +88,17 @@ def get(url: str, token: str) -> tuple[int, dict]:
 def shown(url: str, token: str) -> tuple[int, dict]:
     """What a page shows of the kernel document whose API is at ``url``: its status, and the structure it reads in
     the document's bytes (``<api>/source``, an ``.xbf``'s), with the build closure they hold and the version their
-    ``etag`` names -- or the refusal."""
+    ``x-cad-version`` names -- or the refusal."""
     from cad.engine import document
 
     request = urllib.request.Request(f"{url}/source", headers={"Authorization": "Bearer " + token})
     try:
         with urllib.request.urlopen(request, timeout=60) as response:  # noqa: S310
-            data, etag = response.read(), response.headers.get("etag") or ""
+            data, version = response.read(), response.headers.get("x-cad-version") or ""
     except urllib.error.HTTPError as error:
         return error.code, json.loads(error.read())
     loaded = document.Loaded(Path("shown.xbf"), document.read_bytes(data))
-    return 200, {**loaded.structure(), "closure": loaded.closure, "version": etag.strip('"')}
+    return 200, {**loaded.structure(), "closure": loaded.closure, "version": version}
 
 
 class StoreCase(unittest.TestCase):

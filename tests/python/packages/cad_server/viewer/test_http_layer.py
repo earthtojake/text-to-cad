@@ -422,7 +422,8 @@ class Documents(HttpLayerTestCase):
             return status, json.loads(body)
 
         ident = file_id(part)
-        self.assertEqual(open_({"path": str(part)}), (201, {"id": ident, "kind": "stl", "api": f"/api/v1/documents/stl/{ident}"}))
+        self.assertEqual(open_({"path": str(part)}), (201, {"id": ident, "kind": "stl", "api": f"/api/v1/documents/stl/{ident}",
+                                                                    "name": "opened"}))
         # Known by its id from then on.
         self.assertEqual(self.fixture.request("GET", f"/api/v1/documents/{ident}")[0], 200)
         status, answer = open_({"path": str(part.with_name("gone.stl"))})
@@ -452,7 +453,7 @@ class Documents(HttpLayerTestCase):
         self.assertEqual(status, 202)
         self.assertEqual(headers["retry-after"], "2")
         self.assertEqual(json.loads(body), {"id": file_id(step), "kind": "step", "api": f"/api/v1/documents/step/{file_id(step)}",
-                                            "state": "reading", "retryMs": 1500, "building": frame})
+                                            "name": "reading", "state": "reading", "retryMs": 1500, "building": frame})
 
 
 class FolderRoutes(HttpLayerTestCase):
@@ -795,7 +796,7 @@ class Streaming(unittest.TestCase):
                 reply = ViewerTunnel().serve(method="GET", url=f"/api/v1/local/files?path={quote(str(model), safe='')}", headers={"range": "bytes=1-4"}, body=b"")
                 status, headers, body = reply["status"], reply["headers"], base64.b64decode(reply["body"])
             self.assertEqual((status, body), (206, payload[1:5]))
-            self.assertEqual(headers["etag"], f'"{stat.st_ino:x}-{stat.st_size:x}-{stat.st_mtime_ns:x}"')
+            self.assertEqual(headers["etag"], f'"{stat.st_ino:x}-{stat.st_size:x}-{stat.st_mtime_ns:x}-{stat.st_ctime_ns:x}"')
         finally:
             fixture.close()
 

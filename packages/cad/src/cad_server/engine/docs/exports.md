@@ -11,7 +11,10 @@ revision}`); no part, no pose, and nothing of the view -- selection, visibility,
 Preview -- is an input. A posed or partial file is a function in the model's code.
 
 - **A file the engine serves** (a STEP or an xbf) is read where a file's export runs, at the
-  version shown: its `mtime_ns-size`, checked again in the worker before anything is written.
+  version shown: its `mtime_ns-size` now, checked before the job and again in the worker before anything is
+  written. Nothing the engine read of it before stands in for the file: one rewritten just before the export
+  (which its page already shows, reading the bytes itself) is exported as it is now, never refused until a read
+  of it in the background lands.
 - **A held model** (by its id) is read from the worker that holds it, or from the whole
   document the server took when that worker went (**Document lifetime**), at the revision shown
   and its structure's digest; it is never built again, and one no longer held is refused.

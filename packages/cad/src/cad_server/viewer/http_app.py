@@ -44,6 +44,7 @@ from cad.registry import DOCUMENT_TYPES
 from .kinds import API, ENGINE_KINDS, EXPORTS, KINDS, ROBOT_KINDS, XBF, document_api, exports_of, file_format, file_kind
 from .kinds import kind as current_kind
 from .projects import NoFolder, Projects, Refused, locate, public
+from .response import VERSION_HEADER
 
 __all__ = [
     "ApiError",
@@ -220,8 +221,9 @@ CHANGING_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 _ROUTES_HINT = "the engine's routes are under /api/v1; GET /api/v1/server says what this engine reads"
 _FUNNEL_HINTS = {400: "fix the request as the error says", 404: "check the path or id", 413: "send less",
                  500: "this is a bug in the CAD server: report it with the error"}
-# A kernel document's: its bytes as an .xbf's, which its page reads and derives everything it shows from.
-_ENGINE_ROUTES = "source (the document as an .xbf's bytes)"
+# A kernel document's: its file's bytes (an .xbf's, a STEP's), which its page reads and derives everything it
+# shows from.
+_ENGINE_ROUTES = "source (the document's file: an .xbf's or a STEP's bytes)"
 # A model's own: its parameters set in its script, and a look at other values of them (a preview), for one built
 # from code.
 _MODEL_ROUTES = _ENGINE_ROUTES + ", POST parameters, POST preview (built from code)"
@@ -825,7 +827,7 @@ class CadApp:
             found = {"name": node_basename(row["file"]), "version": str(row.get("hash") or ""), "state": "live",
                      "source": {"type": "file", "path": row["file"], "present": _is_file(row["file"])}, "producers": []}
         if kind in ENGINE_KINDS:
-            # Held: read and served now (``serve.Server.listing``), a STEP's conversion held, or a live model's,
+            # Held: read and served now (``serve.Server.listing``: an .xbf's or a STEP's read), or a live model's,
             # registered; a file only known by its id is not (``serve.Server.holds_read``).
             server = self.engine_documents.server
             found["held"] = server is not None and server.holds_read(ident)
@@ -836,7 +838,8 @@ class CadApp:
     def _open(self, request, response) -> None:
         """``POST /api/v1/documents``: a file opened as a document -- ``{"path"}``, its absolute path
         -- or a model the engine holds made served -- ``{"id"}`` -- answered ``201 {"id", "kind",
-        "api"}``. The engine reads nothing of an ``.xbf`` or a STEP for it: its page reads the file (``source``).
+        "api", "name"}``, ``name`` the name the engine gives a document its file names none of (``_fallback_name``).
+        The engine reads nothing of an ``.xbf`` or a STEP for it: its page reads the file (``source``).
         A model the engine holds is served off the request (``documents.py``): while it is, ``202`` with the same
         body, its ``state`` ``reading`` and when to ask again (``retryMs``, and ``Retry-After``)."""
         self._limit(request, 8192)
@@ -865,7 +868,8 @@ class CadApp:
             status, body = self.engine_documents.response(target)
             if status == 202:
                 retry = max(1, -(-int(body.get("retryMs") or 0) // 1000))
-                return send_json(response, 202, {"id": ident, "kind": kind, "api": document_api(kind, ident), **body},
+                return send_json(response, 202, {"id": ident, "kind": kind, "api": document_api(kind, ident),
+                                                 "name": self._fallback_name(target), **body},
                                  [("retry-after", retry)])
             if status != 200:
                 # A file the engine may not read names its own remedy and ``code`` (``documents._unreadable``).
@@ -873,7 +877,23 @@ class CadApp:
                                body.get("hint") or "check that the file is whole, then open it again",
                                **{key: body[key] for key in ("code",) if key in body})
             ident = body["doc"]
-        send_json(response, 201, {"id": ident, "kind": kind, "api": document_api(kind, ident)})
+        send_json(response, 201, {"id": ident, "kind": kind, "api": document_api(kind, ident),
+                                  "name": self._fallback_name(target)})
+
+    @staticmethod
+    def _fallback_name(target: str) -> str:
+        """The name the engine gives a document, or a root of one, that its file names none of: the stem of its file
+        (an ``.xbf``'s, a STEP's: ``Path.stem``, as ``document.Loaded`` names it), or for a model opened by its id,
+        its ``.xbf``'s stem, else its function's name. A file of several roots is named by it, and each unnamed root
+        by it with its place among them from 1 (``plate2``); one root named nothing is named by it."""
+        if is_id(target):
+            from .model_catalog import held
+
+            source = (held(target) or {}).get("source") or {}
+            xbf = source.get("xbf")
+            return os.path.splitext(re.split(r"[\\/]", xbf)[-1])[0] if isinstance(xbf, str) and xbf \
+                else str(source.get("name") or "")
+        return os.path.splitext(node_basename(target))[0]
 
     def _patch_documents(self, request, response) -> None:
         """``PATCH /api/v1/documents``: a change to Recents (``_change_recents``), answered with Recents
@@ -963,13 +983,17 @@ class CadApp:
     def _engine_source(self, request, response, kind, ident, path) -> None:
         """``GET .../source`` of a kernel document: its bytes, which its page reads itself -- a model's or an
         ``.xbf``'s file, a STEP's file, a preview's document as an ``.xbf``'s bytes, which the worker that built it
-        serialised. Every answer names the version its bytes are, as the version route spells it, in its ``etag``
-        (quoted), on a 200 and on each part of a ranged read (``Range``): a page that waited for a version and reads
-        other bytes reads again once the version moves. Nothing is read by the engine for it."""
+        serialised. Every answer names the version its bytes are, as the version route spells it, in
+        ``x-cad-version`` (``VERSION_HEADER``): a page that waited for a version and reads other bytes reads again
+        once the version moves. Its ``etag``, on a 200 and on each part of a ranged read (``Range``), names the bytes
+        themselves (a file's ``file_etag``, a preview's token, which is its alone): a file replaced with the same
+        time and size is the same version but other bytes, which a ranged read never joins to the first's parts.
+        Nothing is read by the engine for it."""
         headers = RAW_FILE_HEADERS
         if PREVIEW_MARK in ident:
             data, version = self._preview_source(ident)
-            return response.send_bytes(200, data, "application/octet-stream", headers, etag=f'"{version}"')
+            return response.send_bytes(200, data, "application/octet-stream", (*headers, (VERSION_HEADER, version)),
+                                       etag=f'"{version}"')
         if path is None:
             self.envelope(ident.split("~", 1)[0])  # its 404, the engine's reason
             raise ApiError(404, f"no document {ident}", _ROUTES_HINT)
@@ -982,7 +1006,7 @@ class CadApp:
         base = ident.split("~", 1)[0]
         try:
             response.stream_file(path, stat_result, content_type_for_path(path), headers,
-                                 etag_of=lambda found: f'"{self._source_version(base, found)}"')
+                                 version_of=lambda found: self._source_version(base, found))
         except PermissionError as error:
             # A file another program holds, or this account may not read: the person's to free, said with what to do.
             from .documents import _unreadable
@@ -1421,7 +1445,7 @@ class CadApp:
         elif action == "count":
             parts, version = payload.get("parts"), payload.get("version")
             if type(parts) is not int or parts < 0 or not isinstance(version, str) or not version:
-                raise ValueError("a count is {action: \"count\", path, parts: a whole number, version: its bytes' etag}")
+                raise ValueError("a count is {action: \"count\", path, parts: a whole number, version: the x-cad-version of the bytes it read}")
             from cad_server.engine.state import file_version
 
             if version.strip('"') == file_version(path):  # a count of other bytes than the file's now is no note of it
