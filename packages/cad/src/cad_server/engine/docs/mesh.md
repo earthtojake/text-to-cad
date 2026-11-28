@@ -80,7 +80,7 @@ circle's radius and sweep); `.../vertex/<ordinal>` its position;
 `mesh.Topology.groups` how a pick of one face or edge grows, as a STEP's selector table
 says: each face's tangent group (faces joined across tangent edges of one
 solid) and each edge's chain (edges that run on through a shared vertex) -- the reference the view core's table is
-held to (`packages/viewcore/bench`). An element of a model's document also answers `made_by`: the element's name, the feature that made
+held to. An element of a model's document also answers `made_by`: the element's name, the feature that made
 it (its name's last step), that feature's operation, the function, file and line
 of its call, and, for a name that folds its derivation, the derivation spelled
 out. It comes from the trace of the worker that built the document, asked over

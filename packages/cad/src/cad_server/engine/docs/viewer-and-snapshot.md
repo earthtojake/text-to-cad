@@ -4,7 +4,7 @@ A page of [the engine's documentation](../README.md). A name in bold in parenthe
 
 The viewer and its document reads share the daemon's HTTP listener. The page
 reads a kernel document's bytes (`/api/v1/documents/<kind>/<id>/source`: an `.xbf`'s or a STEP's file, a preview's
-`.xbf`) and derives what it draws from them in the browser with the view core (`packages/viewcore`), and
+`.xbf`) and derives what it draws from them in the browser with the view core (a WebAssembly build of the kernel), and
 waits on `/api/v1/documents/<id>/version`, which dispatch asks of the engine directly, in process
 (`/api/doc/<id>/version`, `serve.py`'s, which binds no listener of its own: the engine's reads are served
 only through the daemon's). Opening a document for a page reads nothing of it in the engine.
