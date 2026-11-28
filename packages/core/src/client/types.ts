@@ -216,12 +216,23 @@ export interface CadDrawingPayload {
  * kind, its kind's API URL (`/api/v1/documents/<kind>/<id>`, on the client's origin), and the fetch
  * every read of it is made with (the client's own: the CAD app's travels over its tunnel).
  */
+/**
+ * A kernel document as a client serves it (`engineDocument`): where it is (`url`, its API URL), the view core that
+ * reads it in the page (`core`: the step module's for a STEP), and the name it is read under (`name`). An engine's
+ * document's bytes are its `<url>/source`, read with `fetch`; a document with no engine behind it (a share's) gives
+ * its own `read` and `look`.
+ */
 export interface CadEngineDocument {
   doc: string;
   kind: string;
   url: string;
-  fetch: typeof fetch;
-  /** The document as it stood, with no engine to wait on for a next version (a view bundle's): the page reads it once. */
+  fetch?: typeof fetch;
+  core: import('../lib/xbf/viewCore.js').ViewCore;
+  name?: string;
+  read?(options?: { signal?: AbortSignal }): Promise<{ bytes: Uint8Array; version: string; live?: unknown }>;
+  look?(options?: { signal?: AbortSignal }): Promise<unknown>;
+  lookKey?: string;
+  /** The document as it stood, with no engine to wait on for a next version (a share's): the page reads it once. */
   final?: boolean;
 }
 /**
@@ -487,7 +498,10 @@ export interface CadViewBundleClient extends CadWorkspaceService {
   readonly manifest: ViewBundleManifest;
   /** What the viewer shows it by: a model's id, a file's `/<name>`. */
   readonly file: string;
-  engineDocument(file: string, options?: CadRequestOptions): Promise<CadEngineDocument>;
+  /** A kernel document's (a model's, an `.xbf`'s, a STEP's) alone: its file, read by the view core in the page. */
+  engineDocument?(file: string, options?: CadRequestOptions): Promise<CadEngineDocument>;
+  /** A kernel document's exports, made in the page by the view core. */
+  exports?: ExportService & { formats: readonly string[] };
 }
 export interface CadClientOptions {
   resources?: CadResourceProvider;
@@ -534,6 +548,8 @@ export interface ExportJob {
   fetched?: boolean;
 }
 export interface ExportService {
+  /** The formats it makes, where it makes only some (a page's own, with no engine): the viewer offers no other. */
+  formats?: readonly string[];
   /** The session's epoch, which a request names so that a server restarted since refuses it. */
   epoch(signal?: AbortSignal): Promise<string>;
   create(request: ExportRequest, signal?: AbortSignal): Promise<ExportJob>;
