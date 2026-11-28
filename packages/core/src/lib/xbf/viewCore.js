@@ -23,8 +23,16 @@ export const VIEW_CORE_IDLE_MS = 15_000;
 /** The ABI this page speaks (`packages/viewcore/include/viewcore.h`'s VC_ABI_VERSION). */
 export const VIEW_CORE_ABI = 2;
 
-// How many parts must be waiting before another Worker is started to mesh them.
+// How many of a document's parts must be waiting before another Worker opens it to mesh them.
 const SPREAD_QUEUE = 4;
+/** A document too large for this browser's memory: its error's `code`. */
+export const VIEW_CORE_TOO_LARGE = "view-core-too-large";
+// How much memory reading a STEP takes, as a multiple of its size (measured: 22.9 MiB read at a 147 MB peak).
+export const STEP_MEMORY_FACTOR = 7;
+// The most memory one Worker's module may take: wasm32's 4 GiB, and no more than half what the device says it has.
+const memoryLimit = (device = globalThis.navigator) => Math.min(4 * 2 ** 30, (Number(device?.deviceMemory) || 8) * 2 ** 30 / 2);
+// A module that ran out of memory says so in its own words (a failed allocation, a growth refused).
+const outOfMemory = error => /out of memory|bad_alloc|Cannot enlarge memory|could not allocate|Aborted\(OOM\)/i.test(String(error?.message || error));
 const KIND = Object.freeze({ face: "face", edge: "edge", vertex: "vertex" });
 
 const now = () => (typeof performance === "undefined" ? Date.now() : performance.now());
@@ -143,6 +151,7 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
       const abi = init.result?.abi;
       if (abi !== undefined && abi !== VIEW_CORE_ABI) throw viewCoreUnavailable(`its module speaks ABI ${abi}, this page ${VIEW_CORE_ABI}.`);
       lane.memoryBytes = init.result?.memoryBytes ?? null;
+      lane.capabilities = Array.isArray(init.result?.capabilities) ? init.result.capabilities : null;
       return lane;
     })();
     lane.ready.catch(() => {});
@@ -176,6 +185,11 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
   const unreadable = (entry, cause, how) => Object.assign(new Error(`${entry.stem || "This document"} cannot be read in this page: `
     + `the viewer's CAD reader faulted on it ${how} (${cause?.message || cause})`), { unreadable: true, fault: true, cause });
 
+  /** A document larger than this browser's memory lets the core read: said as such, with its size. */
+  const tooLarge = (entry, cause) => Object.assign(new Error(`${entry.stem || "This document"} is too large for this browser to read `
+    + `(${(entry.bytes.byteLength / 2 ** 20).toFixed(1)} MB${entry.format === "step" ? " of STEP" : ""}): the viewer's CAD reader ran out of memory.`),
+  { code: VIEW_CORE_TOO_LARGE, cause });
+
   /** The document `entry` open on `lane`: its id there, opened (from a copy of its bytes) where it is not. */
   function openOn(lane, entry) {
     let held = lane.docs.get(entry.key);
@@ -183,10 +197,14 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
       held = lane.ready.then(async () => {
         const copy = entry.bytes.slice();
         try {
-          const opened = await send(lane, { op: "open", bytes: copy, stem: entry.stem }, [copy.buffer]);
+          if (entry.format === "step" && lane.capabilities && !lane.capabilities.includes("step")) {
+            throw viewCoreUnavailable("its module reads no STEP (this page loaded the one without it).");
+          }
+          const opened = await send(lane, { op: "open", bytes: copy, stem: entry.stem, format: entry.format }, [copy.buffer]);
           stats.opened += 1;
           return opened.result.doc;
         } catch (error) {
+          if (outOfMemory(error)) throw tooLarge(entry, error);
           throw error?.fault ? unreadable(entry, error, "as it was opened") : error;
         }
       });
@@ -217,28 +235,45 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
     }
   }
 
-  const primary = () => lanes[0] || workerState();
+  /**
+   * The Worker a document is homed on, where it stays open while a reader holds it and where everything but meshing
+   * is asked: the one that holds the fewest documents, a new one while there are fewer than `limit` and every one
+   * holds some (so a board's many small models are spread over the Workers, one copy of each).
+   */
+  function home(entry) {
+    if (entry.home && !entry.home.ended) return entry.home;
+    const held = lane => [...lane.docs.keys()].filter(key => documents.has(key)).length;
+    let lane = lanes.filter(each => !each.ended).sort((a, b) => held(a) - held(b))[0];
+    if (!lane || (held(lane) > 0 && lanes.length < limit)) lane = workerState();
+    entry.home = lane;
+    return lane;
+  }
 
   function idle(lane) {
     clearTimeout(lane.timer);
     lane.timer = setTimeout(() => {
-      if (lane.ended || lane.pending.size) return;
-      const holds = [...lane.docs.keys()].some(key => documents.has(key));
-      // The first Worker keeps what readers hold; any other lets go of what it held for meshing, and ends.
-      if (lane === lanes[0] && holds) return;
+      if (lane.ended || lane.pending.size || lane.meshing) return;
+      // A Worker keeps what readers hold; one that holds nothing a reader holds lets it go, and ends.
+      if ([...documents.values()].some(entry => entry.home === lane)) return;
       end(lane);
     }, idleMs);
   }
 
+  /**
+   * The next waiting part to the next free Worker: its document's home, or a Worker that already holds the document,
+   * else another (opening the document there) only while that document has `SPREAD_QUEUE` parts waiting, so a small
+   * document is never opened twice to mesh it.
+   */
   function pump() {
-    while (queue.length) {
-      let lane = lanes.find(candidate => !candidate.ended && candidate.meshing === 0);
-      // Another Worker only while parts wait in numbers: it opens the document again before it meshes any, which a
-      // few parts (a rebuild's) would wait longer for than for the Worker that holds it.
-      if (!lane && lanes.length < limit && queue.length >= SPREAD_QUEUE) lane = workerState();
-      if (!lane) return;
-      const job = queue.shift();
-      if (job.signal?.aborted) { job.reject(abortError()); continue; }
+    for (let at = 0; at < queue.length;) {
+      const job = queue[at];
+      if (job.signal?.aborted) { queue.splice(at, 1); job.reject(abortError()); continue; }
+      const free = lanes.filter(lane => !lane.ended && lane.meshing === 0);
+      const waiting = queue.filter(other => other.entry === job.entry).length;
+      let lane = free.find(each => each === home(job.entry)) || free.find(each => each.docs.has(job.entry.key));
+      if (!lane && waiting >= SPREAD_QUEUE) lane = free[0] || (lanes.length < limit ? workerState() : null);
+      if (!lane) { at += 1; continue; }
+      queue.splice(at, 1);
       lane.meshing += 1;
       clearTimeout(lane.timer);
       call(lane, job.entry, "mesh", { part: job.part }).then((reply) => {
@@ -247,21 +282,27 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
         job.resolve(reply.result);
       }, job.reject).finally(() => {
         lane.meshing -= 1;
-        if (!queue.length) for (const each of lanes) if (each.meshing === 0) idle(each);
+        // A Worker that meshed for a document homed elsewhere lets it go once none of its parts wait.
+        if (lane !== job.entry.home && !queue.some(other => other.entry === job.entry)) letGo(lane, job.entry);
+        if (lane.meshing === 0) idle(lane);
         pump();
       });
     }
+  }
+
+  function letGo(lane, entry) {
+    const held = lane.docs.get(entry.key);
+    if (!held) return;
+    lane.docs.delete(entry.key);
+    held.then(doc => send(lane, { op: "close", doc }), () => {}).catch(() => {});
   }
 
   function release(entry) {
     entry.refs -= 1;
     if (entry.refs > 0) return;
     documents.delete(entry.key);
-    for (const lane of lanes) {
-      const held = lane.docs.get(entry.key);
-      if (!held) continue;
-      lane.docs.delete(entry.key);
-      held.then(doc => send(lane, { op: "close", doc }), () => {}).catch(() => {});
+    for (const lane of [...lanes]) {
+      letGo(lane, entry);
       idle(lane);
     }
   }
@@ -273,27 +314,29 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
     /** Whether this page can run the core: null, or the error every call is refused with. */
     async unavailable() { try { await module(); return null; } catch (error) { return error; } },
     /**
-     * Open a document by its `.xbf` bytes (kept for as long as a reader holds it: a Worker opens its own copy).
-     * `digest` is their SHA-256 (the reader has it); `stem` names the document where its file does not.
+     * Open a document by its bytes (kept for as long as a reader holds it: a Worker opens its own copy): an `.xbf`, or
+     * with `format: "step"` a STEP file (the step module's). `digest` is their SHA-256 (the reader has it); `stem`
+     * names the document where its file does not. A STEP whose reading would take more memory than the device has
+     * (about `STEP_MEMORY_FACTOR` times its size) is refused before it is read, saying so.
      */
-    async open(bytes, { digest, stem = "" } = {}) {
+    async open(bytes, { digest, stem = "", format = "xbf" } = {}) {
       if (disposed) throw abortError();
-      const key = `${digest}\u0000${stem}`;
+      const key = `${format}\u0000${digest}\u0000${stem}`;
       let entry = documents.get(key);
       if (!entry) {
-        entry = { key, bytes: bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes), stem, refs: 0 };
+        entry = { key, bytes: bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes), stem, format, refs: 0, home: null };
+        if (format === "step" && entry.bytes.byteLength * STEP_MEMORY_FACTOR > memoryLimit()) throw tooLarge(entry);
         documents.set(key, entry);
       }
       entry.refs += 1;
-      const lane = primary();
       try {
-        await openOn(lane, entry);
+        await openOn(home(entry), entry);
       } catch (error) {
         release(entry);
         throw error;
       }
       let released = false;
-      const first = op => async (args) => (await call(primary(), entry, op, args)).result;
+      const first = op => async (args) => (await call(home(entry), entry, op, args)).result;
       return {
         handle: nextHandle++,
         /** The document's structure (the core's: `vc_structure`), parsed. */
