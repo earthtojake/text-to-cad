@@ -614,7 +614,9 @@ A store's copy (`claude-plugin`, `codex-plugin` and the ZIP) is delivered and up
 Every copy holds `main`'s skills byte for byte, so the same Setup block, which installs cad by uv's
 line, `uv tool install cad`. No copy names our install script or pipes a download to a shell
 (`plugin_zip.text_errors` and `plugin_branch.PIPE_TO_SHELL` fail the build): the directory flags
-`curl ... | sh` as an install-time risk. No skill pre-approves a tool (`allowed-tools`), which the
+`curl ... | sh` as an install-time risk. Nor does one tell anyone to switch a sandbox off or widen it
+whole (`plugin_zip.SANDBOX_OFF`), which the directory refuses: a step names the folder, host or socket it
+needs. No skill pre-approves a tool (`allowed-tools`), which the
 directory refuses too; no manifest of ours declares a hook; no copy names a store in its commands.
 
 What each built copy changes from `main`'s text, each change a strict substitution that fails the
