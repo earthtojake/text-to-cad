@@ -1,7 +1,8 @@
 // The view core beside the viewer's page: `viewcore/` in the build -- its two modules (packages/viewcore/dist/, built
 // by packages/viewcore/scripts/core.sh, never committed): `viewcore.wasm`, the lean one every `.xbf` is read by, and
 // `viewcore-step.wasm`, the same with OCCT's STEP toolkit, which reads a STEP and writes one -- and a manifest naming
-// each and its SHA-256, which the page reads before it reads a kernel document (`@cad/core`'s `createViewCoreAt`; the module's Worker is bundled
+// each, by a name holding its digest (`viewcore.<16 hex>.wasm`, so it is served as immutable) and its SHA-256, which
+// the page reads (never from a cache) before it reads a kernel document (`@cad/core`'s `createViewCoreAt`; the module's Worker is bundled
 // with the page's scripts). Every server of the page serves it from there: the engine's viewer, the share service
 // (which copies this build) and, through its tunnel, the CAD app. The module links Open CASCADE Technology, so its
 // licence goes with it: the notice, the GNU LGPL 2.1 and the Open CASCADE exception (packages/viewcore/licenses),
@@ -49,8 +50,13 @@ export function viewCoreAssets(repoRoot, env = process.env) {
       if (env.CAD_VIEWCORE === "required") throw new Error(`${at} is not built, and this build must ship the view core: run packages/viewcore/scripts/core.sh`);
       continue;
     }
-    const module = files[name] = fs.readFileSync(at);
-    modules[variant] = { wasm: name, sha256: crypto.createHash("sha256").update(module).digest("hex"), bytes: module.byteLength };
+    const module = fs.readFileSync(at);
+    const sha256 = crypto.createHash("sha256").update(module).digest("hex");
+    // Named by its content (`viewcore.<digest>.wasm`): a server sends it as immutable, so a browser keeps it, and the
+    // code it compiled from it, across visits, and a new build is a new name.
+    const file = name.replace(/\.wasm$/, `.${sha256.slice(0, 16)}.wasm`);
+    files[file] = module;
+    modules[variant] = { wasm: file, sha256, bytes: module.byteLength };
   }
   // The module is shipped with its licence or not at all: a texts' file gone is the build's failure.
   for (const name of VIEW_CORE_LICENCES) files[name] = fs.readFileSync(path.join(repoRoot, "packages/viewcore/licenses", name));

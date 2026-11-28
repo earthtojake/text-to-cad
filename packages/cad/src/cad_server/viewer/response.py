@@ -249,7 +249,7 @@ class Response:
         self._begin(status, [*extra_headers, ("content-length", 0)])
 
     def stream_file(self, file_path, stat_result: os.stat_result, content_type: str = "",
-                    extra_headers: Iterable[tuple[str, Any]] = (), etag_of=None) -> None:
+                    extra_headers: Iterable[tuple[str, Any]] = (), etag_of=None, cache_control: str = "no-store") -> None:
         """200 (206 for a range: read from where it starts), chunked, never buffered whole.
 
         A 500MB GLB must not become 500MB of RSS, and 200 concurrent asset GETs
@@ -258,7 +258,8 @@ class Response:
         up front, so the status line is always
         correct. A part's ``etag`` is the file's inode, size and time: a rewrite
         changes it. ``etag_of``, where given, names the opened file's bytes instead
-        (its ``etag`` from that ``fstat``: a document's version), on a 200 too.
+        (its ``etag`` from that ``fstat``: a document's version), on a 200 too. ``cache_control`` is ``no-store``
+        but for a file named by its content, which never changes (the view core's modules: immutable).
         """
         with open(file_path, "rb") as handle:
             # Routing may have statted an inode replaced atomically before open.
@@ -267,7 +268,7 @@ class Response:
             span = self._span(stat_result.st_size)
             first, last = span or (0, stat_result.st_size - 1)
             headers: list[tuple[str, Any]] = [
-                ("cache-control", "no-store"),
+                ("cache-control", cache_control),
                 ("content-length", last - first + 1),
             ]
             if span:

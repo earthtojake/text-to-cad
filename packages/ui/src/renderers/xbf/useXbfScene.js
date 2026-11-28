@@ -132,7 +132,7 @@ export function useXbfScene({ client, file, preview = null }) {
         adopt(scene, document);
         // What the page did to show it, for whoever reads the page (the browser suite, a measurement): what it read,
         // meshed and took from the browser's cache, and the core that did it (its Workers, and `memory()`).
-        globalThis.__cadXbfLoad = { version: document.version, ...document.load, core: served.core };
+        globalThis.__cadXbfLoad = { version: document.version, ...document.load, core: served.core, ready: document.ready };
         // A file's Recents row says how many part occurrences it holds: the page counted them, of the bytes it read
         // (their version), and says so; the engine reads no file to count it. A model's row is its run's.
         if (!isDocumentId(file) && typeof client.changeRecents === "function") {

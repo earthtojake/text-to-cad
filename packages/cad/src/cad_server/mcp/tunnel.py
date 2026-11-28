@@ -13,8 +13,11 @@ A body travels base64 inside the host's JSON, and a JSON body of more than
 ``GZIP_JSON_MIN_BYTES`` travels gzipped as well, flagged ``encoding: "gzip"``: the
 page inflates it before the client sees it, and the headers describe the inflated
 body. A large model's descriptor is 1.43 MB of base64 as it is and 0.28 MB gzipped,
-for about 5 ms of level-1 compression. Binary bodies (display meshes) barely
-shrink, so they travel as they are.
+for about 5 ms of level-1 compression. Any other body travels gzipped where that saves
+a tenth of it (``GZIP_SAVING``): the view core's module and a model's ``.xbf`` shrink to
+about two fifths, at about 30 ms a part; a mesh, an image or an archive does not, and
+travels as it is. A part of a long body is compressed on its own, its range the
+inflated body's.
 
 A reply is one message on the host's channel, and a host reads that channel with
 a ceiling on one message: past it, the connection closes, and its shim connection and
@@ -76,6 +79,8 @@ CATALOG_REVISION_SECONDS = 0.75
 # A JSON body above this size travels gzipped (the module docstring); one below it gains too
 # little to be worth the page's inflating it.
 GZIP_JSON_MIN_BYTES = 4 * 1024
+# A body other than JSON travels gzipped only where it comes to this share of itself, or less.
+GZIP_SAVING = 0.9
 # The most body one reply carries (the module docstring): its base64, and so the message, is under
 # 5.6 MB. The MCP TypeScript SDK's stdio reader takes 10 MiB a message unless a host sets more
 # (Claude Code reads 16 MiB, Claude Desktop sets 32 MiB). The page's `TUNNEL_REPLY_MAX_BYTES`.
@@ -99,6 +104,13 @@ def _result(status: int, headers: dict[str, str], body: bytes) -> dict[str, Any]
     if media_type == "application/json" and len(body) > GZIP_JSON_MIN_BYTES:
         body = gzip.compress(body, compresslevel=1, mtime=0)
         reply["encoding"] = "gzip"
+    elif len(body) > GZIP_JSON_MIN_BYTES and "content-encoding" not in headers:
+        # Any other body travels gzipped where that saves a tenth of it: the view core's module (6.2 MB to 2.7) and a
+        # model's .xbf (10 MB to 3.6) do; a mesh, an image, an archive does not, and travels as it is.
+        packed = gzip.compress(body, compresslevel=1, mtime=0)
+        if len(packed) <= len(body) * GZIP_SAVING:
+            body = packed
+            reply["encoding"] = "gzip"
     if len(body) > MAX_REPLY_BYTES:
         # Sent, it would close the host's connection (the module docstring).
         return _result(502, {"content-type": "application/json; charset=utf-8"},
