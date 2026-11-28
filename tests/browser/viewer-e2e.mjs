@@ -1210,11 +1210,16 @@ async function stepShareGate() {
     if (!/(?:^|;\s*)connect-src 'self'/.test(policy)) failures.push(`step-share: the page's policy is not the service's: ${JSON.stringify(policy)}`);
     const name = await page.evaluate(() => window.__cadXbfLoad?.name);
     if (name !== engine.root) failures.push(`step-share: the tree is named ${JSON.stringify(name)}, ${JSON.stringify(engine.root)} by cad inspect`);
-    // A face picked shows its facts, measured by the step module in the page.
+    // A face picked shows its facts, measured by the step module in the page. Two bodies side by side leave the
+    // middle of the view empty: the first point across it that lands on one is the pick.
     const canvas = page.locator("canvas").first();
     const box = await canvas.boundingBox();
-    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
     const chip = page.locator("button", { hasText: /face \d+/ }).first();
+    for (const across of [0.5, 0.35, 0.65, 0.25, 0.75, 0.15, 0.85]) {
+      await page.mouse.click(box.x + box.width * across, box.y + box.height / 2);
+      if (await chip.waitFor({ timeout: 3000 }).then(() => true, () => false)) break;
+    }
+    if (diagnosticDir) await page.screenshot({ path: path.join(diagnosticDir, "diagnostic-step-share-pick.png") }).catch(() => {});
     await chip.waitFor();
     await chip.click();
     await page.getByText(/[\d,.]+ mm²/).first().waitFor();
