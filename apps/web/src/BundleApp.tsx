@@ -8,6 +8,7 @@ import { browserClipboard, browserClipboardSupportsImages } from './host/clipboa
 import { createWebPromptContext } from './host/promptContext';
 import { browserLanguage } from './host/browserLanguage.js';
 import { useViewerLinks } from './host/viewerLinks.js';
+import { createBrowserDownloads } from './host/downloads';
 import { applyColorSchemeToDocument } from './client/ui/colorScheme.js';
 import { useTabAppearance } from './App';
 
@@ -21,7 +22,8 @@ const NOWHERE = () => {};
  * viewer with no library (no home, no Recents, no explorer, no link to another file) and only the host's
  * ports that need no engine: the clipboard (Quick Edit's Copy), this build's links, the tab's appearance and
  * the person's language, kept in this browser (`host/browserLanguage.js`). Everything the engine answered
- * is left out where the viewer reads it: the client has no exports, no parameters to save or preview, no board's 3D
+ * is left out where the viewer reads it: the client has no parameters to save or preview (a model's are read only), no
+ * exports but a kernel document's, which the view core makes in the page (STEP, STL, 3MF, GLB and the file), no board's 3D
  * models table (a board is drawn in 2D) and no next version, and the host no file actions, no folders to name files
  * from, no Telemetry and no What's new. A Quick Edit carries its snapshot packet as on any page (the page makes it). A
  * prompt from the page names the document by the share's link, not as the view does (`promptSubject`): the host's.
@@ -45,10 +47,13 @@ export default function BundleApp({ client, tabStore, language: chosenLanguage =
   const { locale, language } = useLanguage(kept, { preferred: navigator.languages ?? [navigator.language], initial: chosenLanguage });
   useEffect(() => { document.documentElement.lang = locale; }, [locale]);
   sayRef.current = translator(locale);
+  // A kernel document's exports are made in the page (the client's `exports`), and saved as any download; none is
+  // under way across a reload: a file made in the page is gone with it.
+  const downloads = useMemo(() => (client.exports ? createBrowserDownloads({ storage: { getItem: () => null, setItem: () => {}, removeItem: () => {} } }) : undefined), [client]);
   const host = useMemo<Omit<ViewerHost, 'navigation'>>(() => ({
-    files, clipboard: browserClipboard, promptContext, links, promptSubject, sharedFiles,
+    files, clipboard: browserClipboard, promptContext, links, promptSubject, sharedFiles, ...(downloads ? { downloads } : {}),
     environment: { colorScheme: appearance.colorScheme, locale, platform: keyboardPlatform() },
-  }), [files, promptContext, links, promptSubject, sharedFiles, appearance.colorScheme, locale]);
+  }), [files, promptContext, links, promptSubject, sharedFiles, downloads, appearance.colorScheme, locale]);
   return <div className="fixed inset-0 flex flex-col overflow-hidden">
     <div className="isolate min-h-0 flex-1">
       <CadViewer client={client} host={host} tabStore={tabStore} live={live} file={client.file} name={name} onShow={NOWHERE}

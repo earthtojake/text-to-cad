@@ -113,7 +113,7 @@ export async function readEngineXbf(url, { fetch: fetchImpl = globalThis.fetch, 
   const source = await readXbfSource(url, { fetch: fetchImpl, signal, onImport });
   const answer = await waitForXbfVersion(url, "", { wait: 0, fetch: fetchImpl, signal });
   const version = source.version || answer.version;
-  return { ...source, version, live: answer.version === version ? { parameters: answer.parameters } : null };
+  return { ...source, version, live: { parameters: answer.version === version ? answer.parameters : null } };
 }
 
 const hex = bytes => Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, "0")).join("");
@@ -168,8 +168,9 @@ function cacheOf(core) {
 /**
  * What a live engine knows of a document that its file does not, put on the core's structure: for each parameter,
  * whether the engine can write it back into the model's script (`writable`, else `reason`) and the file that
- * declares it (`source`). A document no engine stands behind (a share's, a file read where no engine built it) has
- * no parameter it can write: each is read-only, `no_worker`, as the engine says of a model no worker holds.
+ * declares it (`source`). A document its engine holds no live worker of (a file's, a model read from its `.xbf`) has
+ * no parameter it can write: each is read-only, `no_worker`, as the engine says. A document no engine stands behind
+ * at all (`live` none: a share's) is read-only for want of one: `unavailable`, this page cannot save.
  */
 export function xbfLiveStructure(structure, live = null, version = "") {
   const found = { ...structure, version };
@@ -179,7 +180,7 @@ export function xbfLiveStructure(structure, live = null, version = "") {
     found.parameters = structure.parameters.map(row => {
       const said = rows[row?.name];
       const writable = said?.writable === true;
-      return { ...row, writable, reason: writable ? null : (typeof said?.reason === "string" && said.reason) || "no_worker",
+      return { ...row, writable, reason: writable ? null : (typeof said?.reason === "string" && said.reason) || (live ? "no_worker" : "unavailable"),
         source: typeof said?.source === "string" && said.source ? said.source : null };
     });
   }
