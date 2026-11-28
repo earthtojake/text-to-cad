@@ -116,8 +116,9 @@ cad run kicad-cli project downgrade --dry-run --target 10.0 board.kicad_pro   # 
 ```
 
 Most of its commands write only their `-o` (it may leave a `.kicad_prl` beside a board it reads).
-These rewrite the source: `pcb upgrade`, `sch upgrade`, `fp upgrade` and `sym upgrade` without `-o`,
-and `pcb drc --refill-zones --save-board`.
+These write over the person's source file, so run them only when the person asked for that change:
+`pcb upgrade`, `sch upgrade`, `fp upgrade` and `sym upgrade` without `-o`, and
+`pcb drc --refill-zones --save-board`.
 
 ## Check each change
 
