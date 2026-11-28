@@ -214,6 +214,11 @@ def check_manifest(package: Package) -> None:
     if not (isinstance(manifest.get("version"), str) and SEMVER.fullmatch(manifest["version"])):
         errors.append("plugin_version_not_semver: `version` must use semantic versioning, such as 1.0.0")
     text("description", manifest.get("description"), 1024, "plugin_description")
+    keywords = manifest.get("keywords", [])
+    if not (isinstance(keywords, list) and all(isinstance(item, str) and item.strip() for item in keywords)):
+        errors.append("plugin_keywords_wrong_type: `keywords` must be a list of terms")
+    elif len(keywords) > 25:
+        errors.append(f"plugin_keywords_too_many: `keywords` has {len(keywords)}; public submission allows 25")
     author = manifest.get("author") if isinstance(manifest.get("author"), dict) else {}
     text("author.name", author.get("name"), 120, "plugin_author_name")
 

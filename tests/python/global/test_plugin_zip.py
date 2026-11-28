@@ -146,6 +146,9 @@ class PluginZipTests(unittest.TestCase):
             # The portal refuses a subtitle over 30 characters (main's, until this check).
             change = {"interface": {**manifest["interface"], "shortDescription": "Design physical products with AI."}}
             self.assertTrue(any("plugin_short_description_too_long" in error for error in build({**manifest, **change})))
+            # Public submission takes at most 25 keywords.
+            many = {"keywords": [f"term{index}" for index in range(26)]}
+            self.assertTrue(any("plugin_keywords_too_many" in error for error in build({**manifest, **many})))
 
 
 if __name__ == "__main__":
