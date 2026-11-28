@@ -1017,6 +1017,48 @@ class PrinterFileTest(unittest.TestCase):
         disk = bd.Cylinder(96, 10, align=A)
         self.assertTrue(check(disk, "disk", printer=preset).measurements["build_volume"]["fits"])
 
+    # OrcaSlicer's FLSun machine presets: a circle of 72 points, 5 degrees apart, each to 6 significant figures.
+    FLSUN = {"FLSun Q5": (100, 200), "FLSun QQ-S Pro": (130, 360), "FLSun S1": (160, 430),
+             "FLSun SR": (135, 330), "FLSun T1": (130, 330), "FLSun V400": (150, 410)}
+
+    def flsun(self, name: str) -> Path:
+        radius, height = self.FLSUN[name]
+        outline = [f"{radius * math.cos(math.radians(angle)):.6g}x{radius * math.sin(math.radians(angle)):.6g}"
+                   for angle in range(5, 365, 5)]
+        return self.preset({"printable_area": outline, "printable_height": str(height), "nozzle_diameter": ["0.4"],
+                            "printer_settings_id": f"{name} 0.4 nozzle"}, f"{name}.json")
+
+    def test_a_round_bed_of_rounded_points_reads_the_diameter_it_was_drawn(self) -> None:
+        for name, (radius, height) in self.FLSUN.items():
+            with self.subTest(printer=name):
+                path = self.flsun(name)
+                resolved = manufacturing.options("stl", "printing", {"printer": path})
+                self.assertEqual(resolved["printer"]["bed_radius_mm"], radius)
+                self.assertEqual(resolved["build_volume"], f"{2 * radius}x{2 * radius}x{height}")
+                machine = rules.machine_volume(resolved)
+                self.assertEqual(machine["origin"], f"printer {name} 0.4 nozzle ({path}, round bed, diameter "
+                                                    f"{2 * radius} mm)")
+                fit = mo.build_fit(np.zeros(3), np.array([10.0, 10.0, 10.0]), machine)
+                self.assertEqual(fit["volume_mm"], [2 * radius, 2 * radius, height])
+
+    def test_a_disk_as_wide_as_the_round_bed_fits_it_and_one_wider_does_not(self) -> None:
+        preset = self.flsun("FLSun QQ-S Pro")
+        for diameter, fits in ((260, True), (260.1, False)):
+            with self.subTest(diameter=diameter):
+                fit = check(bd.Cylinder(diameter / 2, 10, align=A), "disk", printer=preset).measurements[
+                    "build_volume"]
+                self.assertEqual(fit["fits"], fits, fit)
+                self.assertEqual(fit["fill_ratio"] <= 1.0, fits, fit)
+
+    def test_a_round_bed_of_unrounded_points_reads_exactly_and_off_the_grid_to_0_01_mm(self) -> None:
+        for radius, read in ((112.5, 112.5), (100.123, 100.12)):
+            outline = [f"{20 + radius * math.cos(math.radians(angle))!r}x"
+                       f"{-30 + radius * math.sin(math.radians(angle))!r}" for angle in range(0, 360, 5)]
+            with self.subTest(radius=radius):
+                printer = rules.printer_settings(self.preset({**self.SETTINGS, "printable_area": outline}))
+                self.assertEqual(printer["bed_radius_mm"], read)
+                self.assertEqual(printer["volume_mm"], [2 * read, 2 * read, 250.0])
+
     def test_over_the_printer_s_volume_is_an_error_naming_the_printer(self) -> None:
         path = self.threemf(self.SETTINGS)
         long_bar = bd.Box(500, 20, 10, align=A)

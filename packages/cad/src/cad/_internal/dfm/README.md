@@ -1537,7 +1537,10 @@ the options go on to the engine unresolved), and `resolved` carries plain values
 `printable_area` by `printable_height` as `build_volume`, the first `nozzle_diameter` as `nozzle` -- each only where its own option is
 not given -- and `printer` as `{name, file, supplied}`, the name `printer_settings_id`, else `name`, else the file's.
 For a circular `printable_area`, `printer` also carries `bed_radius_mm` when the preset supplies the build
-volume. Fit uses the smallest enclosing circle of the model's projection at each tested orientation,
+volume: the mean distance of its points from the centre that fits them all (least squares), to the nearest
+0.01 mm where every point is as close to that circle as OrcaSlicer's own test asks (0.005 mm), so a preset's
+points rounded to 6 significant figures read the diameter it was drawn. Fit uses the smallest enclosing
+circle of the model's projection at each tested orientation,
 compared to the bed radius, and the model's height compared to `printable_height`. This applies to
 the best fit, as-drawn fit and orientation candidates for both geometry paths. Other bed shapes
 still use their bounding box, and excluded zones are not considered. `volume_origin` names the printer,

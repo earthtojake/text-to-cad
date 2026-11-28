@@ -1612,8 +1612,8 @@ def build_fit(lo: np.ndarray, hi: np.ndarray, machine: dict[str, Any], points: n
                    "largest_fill_ratio": round(most, JUDGED), "fits_largest": bool(most <= 1.0)}
     said_volume = [float(v) for v in volume]
     if bed_radius is not None:
-        # A fitted circle can carry noise from rounded preset points; keep that out of the report only.
-        said_volume[:2] = [round(2 * bed_radius, 3)] * 2
+        # The bed's diameter as its outline was read (``printing._round_bed_radius``), to 0.01 mm.
+        said_volume[:2] = [round(2 * bed_radius, 2)] * 2
     return {**largest, "volume_mm": said_volume, "volume_origin": machine["origin"],
             "bbox_mm": [round(float(v), 4) for v in box], "tight_box_mm": [round(v, 4) for v in lying["box_mm"]],
             "fill_ratio": round(lying["fill_ratio"], JUDGED), "fits": bool(lying["fill_ratio"] <= 1.0),

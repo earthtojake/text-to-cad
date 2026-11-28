@@ -472,7 +472,7 @@ def machine_volume(resolved: dict[str, Any]) -> dict[str, Any]:
         machine: dict[str, Any] = {"volume_mm": list(build_volume(resolved["build_volume"])), "origin": "given"}
         if isinstance(printer, dict) and "build_volume" in printer["supplied"]:
             radius = printer.get("bed_radius_mm")
-            boundary = "bed bounding box" if radius is None else f"round bed, diameter {2 * radius:g} mm"
+            boundary = "bed bounding box" if radius is None else f"round bed, diameter {round(2 * radius, 2):g} mm"
             machine["origin"] = f"printer {printer['name']} ({printer['file']}, {boundary})"
             if radius is not None:
                 machine["bed_radius_mm"] = radius
@@ -570,20 +570,25 @@ def _round_bed_radius(points: list[tuple[float, ...]]) -> float | None:
         points = points[:-1]
     if len(points) < 8 or any(not math.isfinite(value) for point in points for value in point):
         return None
-    # Pick three well-spaced points so exported coordinate rounding does not distort the radius.
-    x, y = points[0]
-    relative = [(px - x, py - y) for px, py in points]
-    ux, uy = max(relative, key=lambda p: math.hypot(*p))
-    vx, vy = max(relative, key=lambda p: abs(ux * p[1] - uy * p[0]))
-    twice_area = 2 * (ux * vy - uy * vx)
-    if twice_area == 0:
+    # The centre that fits every point best (least squares, about their mean), the radius their mean distance
+    # from it: a preset's points are rounded (OrcaSlicer's to 6 significant figures), and any few of them
+    # alone read a bed a hair small or large.
+    mx, my = sum(x for x, _ in points) / len(points), sum(y for _, y in points) / len(points)
+    relative = [(px - mx, py - my) for px, py in points]
+    suu, svv, suv = (sum(u * u for u, _ in relative), sum(v * v for _, v in relative),
+                     sum(u * v for u, v in relative))
+    su, sv = (sum(u * (u * u + v * v) for u, v in relative) / 2, sum(v * (u * u + v * v) for u, v in relative) / 2)
+    determinant = suu * svv - suv * suv
+    if determinant <= 0:
         return None
-    uu, vv = ux * ux + uy * uy, vx * vx + vy * vy
-    cx, cy = (uu * vy - vv * uy) / twice_area, (ux * vv - vx * uu) / twice_area
-    radius = math.hypot(cx, cy)
-    centred = [(px - cx, py - cy) for px, py in relative]
-    # OrcaSlicer permits 0.005 mm radial rounding and up to 3 mm of chord sagitta.
-    if any(abs(math.hypot(*point) - radius) > 0.005 for point in centred):
+    cx, cy = (su * svv - sv * suv) / determinant, (sv * suu - su * suv) / determinant
+    centred = [(u - cx, v - cy) for u, v in relative]
+    fitted = sum(math.hypot(*point) for point in centred) / len(centred)
+    # OrcaSlicer permits 0.005 mm radial rounding and up to 3 mm of chord sagitta. The radius is the nearest
+    # 0.01 mm where the outline is that circle by the same rule, so a bed drawn 260 mm across reads 260.
+    radius = next((value for value in (round(fitted, 2), fitted)
+                   if all(abs(math.hypot(*point) - value) <= 0.005 for point in centred)), None)
+    if radius is None:
         return None
     angles = [math.atan2(py, px) for px, py in centred]
     turns = [math.remainder(b - a, math.tau) for a, b in zip(angles, angles[1:] + angles[:1])]
