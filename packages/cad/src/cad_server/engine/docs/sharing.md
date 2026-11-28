@@ -4,8 +4,9 @@ A page of [the engine's documentation](../README.md). A name in bold in parenthe
 
 `cad share` puts a file on the web for anyone with its link to open in the hosted viewer, and to download the files
 that made it, with no sign-in. A share is of one file, named by its canonical path, and is two things under one id:
-the view, the file's view bundle (**View bundle**: what its page reads), and its files: the file itself and, of a
-model, the files that made it, at the paths they have in the project. A model is shared by its `.xbf`, its document
+the view, what its page reads -- a model's, an `.xbf`'s or a STEP's file itself, any other file's view bundle (**View
+bundle**) -- and its files: the file itself and, of a model, the files that made it, at the paths they have in the
+project. A model is shared by its `.xbf`, its document
 (**Document lifetime**). `cad import` writes a share's files into a folder, a model's `.xbf` among them, so the model is
 there at once with nothing run; the share's link then names that copy wherever cad takes a document.
 
@@ -27,8 +28,9 @@ file, and shares to a link of its own.
 
 ## What goes, where, for how long
 
-- **What.** Its files (**The files that made it**, below) and its view: a model's or a STEP's parts as meshes,
-  with their names, measurements and joints; an STL's, a GLB's or a 3MF's mesh; a DXF's drawing as the viewer draws
+- **What.** Its files (**The files that made it**, below) and its view: a model's or an `.xbf`'s `.xbf`, a STEP's
+  file, which the hosted viewer reads as the viewer does (the same bytes as its files hold: nothing more travels); an
+  STL's, a GLB's or a 3MF's mesh; a DXF's drawing as the viewer draws
   it; a URDF's or an SRDF's links, joints and mesh files; a KiCad board's layers as KiCad draws them, in 2D, its
   pours KiCad's refill (its 3D is a GLB of its own, `cad export BOARD board.glb`, shared as a file of its own); a
   KiCad schematic's sheets. The picture a page kept (`thumbnail.png`) is left out of the view: it may be of an
@@ -121,8 +123,10 @@ it would make a later command in that folder, `git status` among them, run what 
    line, waits for it 60 seconds at most, then is refused in one.
 3. The running server writes the bundle into the file's folder in cad's cache (`{"op": "bundle"}`, `api.bundle`),
    over the one it wrote there last: only what that bundle lacks is asked of the engine, so sharing a file again costs
-   what changed. A model made again meanwhile has its files read again.
-4. The command takes the bundle's files as its `manifest.json` lists them, packs the files the share lacks, the view's
+   what changed. Of a model, an `.xbf` or a STEP it writes nothing and names the document, as its page names it
+   (refusing an `.xbf` that is no document cad wrote); the command makes its view itself, a manifest and the file
+   (`sharing.kernel_files`, **The view**). A model made again meanwhile has its files read again.
+4. The command takes the view's files (a bundle's as its `manifest.json` lists them), packs the files the share lacks, the view's
    and its own, and uploads the packs and then the share's manifest in its own process, never through the server or a
    worker, so an agent app's sandbox sees the connection and its network rules apply. Proxies are taken from the
    environment, as `urllib` takes them. A connection that cannot be made, or an answer that is not the service's (a
@@ -235,7 +239,8 @@ In the shared file's own folder of cad's cache, `documents/<id>/` (**The store**
 file:
 
 - `view/`: its view bundle as last shared, made only when the file is shared and written over at each share, the base
-  the next share reuses.
+  the next share reuses; none of a model, an `.xbf` or a STEP, whose view is its file (one an earlier release wrote
+  is a leftover, which `cad cache prune` removes).
 - `stored.json`: where each file of the share's last commit lives, the view's and its own, by the SHA-256 of its
   bytes, `{"share": "<hex SHA-256 of the share id>", "files": {"<sha256>": [["<pack id>", <offset>, <length>],
   ...]}}`: the share named by a hash of its id, never the id. One of another share, or one that cannot be read, is
@@ -250,8 +255,8 @@ library's.
 ## What it prints
 
 The view link, the files' link (`Files:`), the delete link, the expiry and one line of what travelled: the
-file's name and kind, its files and its view (`its .xbf and the 12 files that made it and its view (245 parts as
-meshes, ...)`, `the file itself and its view`), the files and bytes uploaded this time, the view's and its own, and,
+file's name and kind, its files and its view (`its .xbf and the 12 files that made it and its view (its .xbf, which
+the viewer reads)`, `the file itself and its view`), the files and bytes uploaded this time, the view's and its own, and,
 sharing it again, the share's whole size (`2 files changed, 67.4 KiB uploaded (4.0 MiB in all)`, or `nothing changed,
 nothing uploaded (4.0 MiB in all)`); then the folder its files go from and each file's path there, as its zip holds
 them (`Its files, from /home/me/arm: arm.py, arm.xbf, lib/joint.py`), a line for each kind of file left out (`Left
@@ -281,7 +286,11 @@ The view link is `<origin>/<id>`, the files' link `<origin>/<id>.zip`, the delet
 `<origin>/<id>#delete=<delete secret>`. The origin is `https://cad.fun`; `CAD_SHARE_URL`, an http or https origin,
 names another (a test's stand-in, a local run of the service), as `CAD_API_URL` names another receiver of telemetry.
 
-**The view.** The bundle's `manifest.json`, and every file it lists but `thumbnail.png`, by its path in the
+**The view.** Of a model, an `.xbf` or a STEP: a `manifest.json` of the view bundle's layout (**View bundle**,
+`view-bundle/1`) whose `document` names the document (its `kind` `xbf` or `step`) and whose one file is the
+document a page reads, `document.xbf` or `document.step`: the shared file itself, the same bytes as its entry among
+the files, so the share's manifest says which file is the document to show and nothing more travels. Of any other
+file: the bundle's `manifest.json`, and every file it lists but `thumbnail.png`, by its path in the
 bundle: relative, `/` separated, with no empty, `.` or `..` segment, at most 1024 bytes; each a regular file inside
 the bundle with the bytes its manifest says, or nothing is sent. The view names its document by the share's own id
 for it (`sharing.document_of`, made from the share's id, the same in every commit of the share, so a page keeps what it
@@ -292,8 +301,8 @@ made it, by their paths under the files' root, the same rules. 200,000 files at 
 
 **The packs.** Each file the share lacks (whose bytes `stored.json` does not hold for this share) as one gzip
 member (RFC 1952: level 6, mtime 0, no file name), back to back in packs: the view's in the order a page reads them
--- `manifest.json`, `structure.json`, `names/...`, the other files at the bundle's root, the meshes (`parts/...`,
-`meshes/...`), each part's `elements.json`, then the rest -- then its files, by their paths. Files of the same bytes
+-- `manifest.json`, `structure.json`, the other files at the bundle's root, the meshes (`parts/...`, `meshes/...`), then
+the rest -- then its files, by their paths. Files of the same bytes
 are one member, named twice (a mesh file's and the view's copy of it, two empty modules). A pack is closed at 4 MiB,
 and a member that does not fit the room left goes on into the next, so a file of any size (a large `.xbf`) is the
 ranges of as many packs as it needs. A pack's id is the lowercase hex SHA-256 of its bytes.

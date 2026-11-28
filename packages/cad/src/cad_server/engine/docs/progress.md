@@ -112,7 +112,7 @@ words as its `stage`, and a status asked `after` wakes with each. An export's or
 request's, never its document's build: no page is woken by them (`Daemon.progressed`).
 
 **The page's route.** `GET /api/v1/documents/<id>/version?after=V&progress=N&wait=S` answers
-`{"version", "building", "failed", "progress"}` once the version is not `V`, or the
+`{"version", "building", "failed", "progress", "parameters"}` once the version is not `V`, or the
 count `progress` is not `N`, or after `S` seconds (60 at most); without `progress=` it waits on
 the version alone. `building` is the last frame of the build of the model's document now, null when
 none is; `failed` is the last build of it that failed, `{"model", "error", "progress"}` -- its
@@ -120,17 +120,15 @@ error, and its last frame -- null once another begins or one succeeds; `progress
 moves whenever either does. A page sends back the last answer's `progress`, so each frame and the
 build's end wake it, and nothing polls. The page says the frame's stage in its language by its key,
 with its count (the bundled viewer's `kit/status`). A file names no model, so a run sends its page
-nothing; what a file's `building` says is its own **import**: a STEP a page first opens is read in a
-reader process (**The server**), and while that runs the server says where it is on the same channel
-(`Server.importing`): frames of kind `import`, `read` while the reader parses the file (its detail
-`<name> (<size>)`), then `collect` with `done` of `total` as the parts' shapes are collected (the
+nothing; what a file's `building` says is its own **import**: a STEP the engine's own reads (an inspection, a
+snapshot) first read is parsed in a reader process (**The server**), and while that runs the server says where it is
+on the same channel (`Server.importing`): frames of kind `import`, `read` while the reader parses the file (its
+detail `<name> (<size>)`), then `collect` with `done` of `total` as the parts' shapes are collected (the
 reader writes its counts to a file the server reads every quarter second while it waits),
-`building` null once the document is in, or `failed` with the reader's error. The viewer's
-open (`POST /api/v1/documents`) answers `202 {"id", "kind", "api", "state": "reading", "retryMs",
-"building"}` with the last frame, and `Retry-After`, while the import
-runs, held up to two seconds or until the frame moves, so the page's loading line says each stage as
-it comes ("Collecting parts 120/628").
+`building` null once the document is in, or `failed` with the reader's error. A page reads a STEP itself, as it
+reads an `.xbf`, so its open reads nothing and waits on no import. (`parameters` is the live worker's word on the
+model's parameters at that version, **Parameters**.)
 A file's version is its modification time and size: the server
 looks at them each time the file is asked for and at least twice a second while a page waits on
-it, and reads the file again when they changed -- whatever program wrote it, a model's run writing
+it, and the page reads the file again when they changed -- whatever program wrote it, a model's run writing
 the xbf it declares among them: no run sends a file's page anything (**Document lifetime**).

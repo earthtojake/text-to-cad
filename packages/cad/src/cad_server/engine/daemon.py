@@ -1653,8 +1653,8 @@ class Daemon:
         elif op == "draw":
             self.draw(request, send)
         elif op == "warm":
-            # The viewer at its launch: the server, its meshing processes and a STEP reader started
-            # while nobody waits, so a page's first document waits on none of them.
+            # The viewer at its launch: the server and a STEP reader started while nobody waits, so neither a page
+            # nor a STEP's first inspection waits on them (a page reads every document's bytes itself).
             self.serve(request).warm()
             send({"ok": True})
         elif op == "status":
@@ -1696,8 +1696,10 @@ class Daemon:
         """``{"op": "bundle", "path", "folder"}`` (``api.bundle``, ``cad share``'s step): the view bundle of the CAD
         file at ``path`` (a model's ``.xbf`` is the model a live worker holds, else the file) written into ``folder``
         by the page's own application, from what it answers a page (its ``bundle``: ``viewer/bundle.py``).
-        Answered ``{"done": {...}}``: the folder, its document and what was written; a refusal as its type
-        (``refused``), anything else ``failed`` in its words."""
+        Answered ``{"done": {...}}``: the folder, its document and what was written. A kernel document has no
+        bundle (its page reads its file): its answer is ``{"done": {"document"}}``, the document named
+        (``bundle.kernel_view``), nothing written, and an ``.xbf`` that is no document cad wrote is refused. A refusal as its type (``refused``), anything else ``failed``
+        in its words."""
         path, folder = request.get("path"), request.get("folder")
         if not (isinstance(path, str) and os.path.isabs(path) and isinstance(folder, str) and os.path.isabs(folder)):
             send(refused(ValueError("bundle takes a file's path and a folder, each absolute")))
@@ -1708,7 +1710,19 @@ class Daemon:
                 send({"failed": "this engine has no application host"})
                 return
             began = time.monotonic()
-            done = application.bundle(path, folder, version())
+            from cad.registry import type_of
+
+            found = type_of(Path(path))
+            if found is not None and found.view == "document":
+                # A kernel document has no bundle: its page reads its file (``bundle.kernel_view``). An .xbf is
+                # checked to be one, as a read of it would refuse it, without reading it.
+                done = application.kernel_view(path)
+                if done["document"]["kind"] == "xbf":
+                    from cad.engine.document import refuse_unwhole
+
+                    refuse_unwhole(path)
+            else:
+                done = application.bundle(path, folder, version())
         except ValueError as error:
             send(refused(error))
         except (OSError, RuntimeError) as error:

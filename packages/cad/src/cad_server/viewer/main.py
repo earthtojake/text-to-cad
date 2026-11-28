@@ -142,8 +142,7 @@ def main(argv=None, *, prog=DEFAULT_PROG):
             reason = (answer or {}).get('reason')
             raise Failure(str((answer or {}).get('failed', 'engine did not answer')),
                           reason if reason in REASONS else 'failed')
-        # The meshing pool starts with the first page, not with the engine (every build starts
-        # that): started now, it warms while the browser opens. CAD_VIEWER_WARM=0 skips it.
+        # The server's listener and a STEP reader, started now, while the browser opens. CAD_VIEWER_WARM=0 skips it.
         if os.environ.get('CAD_VIEWER_WARM', '').strip() != '0':
             request({'op': 'warm'})
     except (OSError, ValueError, Failure) as error:

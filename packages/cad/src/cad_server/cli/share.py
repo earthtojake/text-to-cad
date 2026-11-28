@@ -3,13 +3,15 @@ made it, with no sign-in, for 7 days after its last share (``cad_server.sharing`
 
 - ``cad share FILE [--yes]``: FILE a CAD file the viewer opens (a document id the engine names a file by, and a
   share's link the file this computer's copy of it is, are taken too), turned at once into the file's canonical path,
-  which the share is of. A model is shared by its ``.xbf``: what goes is its view, the ``.xbf`` itself and the files of the build
+  which the share is of. A model is shared by its ``.xbf``: what goes is the ``.xbf`` itself and the files of the build
   closure it holds -- its script, the modules of its project the build imported and the files it read
-  (``sharing.model_sources``) --; a file document's view and the file itself, with a robot description's mesh files
-  and a KiCad board's or schematic's project -- its project file, its local libraries, a board's 3D models, a
-  schematic's sheets (``sharing.file_sources``). The running
-  server writes the view bundle into the file's folder in cad's cache, over the one it wrote there last, from what it
-  answers the file's page. This process uploads the files the share lacks, in packs, and commits the share
+  (``sharing.model_sources``) --, and its view, the ``.xbf``, which the hosted viewer reads as a page does; a file
+  document's view and the file itself, with a robot description's mesh files and a KiCad board's or schematic's
+  project -- its project file, its local libraries, a board's 3D models, a schematic's sheets
+  (``sharing.file_sources``). A model's, an ``.xbf``'s and a STEP's view is the file, which its page reads and the share
+  holds once (``sharing.kernel_files``). For any other file the
+  running server writes the view bundle into the file's folder in cad's cache, over the one it wrote there last, from
+  what it answers the file's page. This process uploads the files the share lacks, in packs, and commits the share
   (``sharing.send``) -- never the server, so an agent app's sandbox sees the connection and its network rules apply. A
   model whose files are not what its ``.xbf`` was made from -- a file its build read whose bytes are not the ones its
   closure holds the digest of, its script or a module modified after the ``.xbf`` was written (or its last run here, a
@@ -59,8 +61,8 @@ DESCRIPTION = (
     "a CAD file the viewer opens; a model is shared by its .xbf. What goes is the file, the files "
     "that made it -- a model's script, the modules of its project that it imports and the files it reads, as its .xbf "
     "records them (run it again after an edit); a robot description's mesh files; a KiCad board's or schematic's "
-    "project file, local libraries, 3D models and sheets -- and its view: its shapes as meshes with their names, "
-    "measurements and joints, a board's layers in 2D (its 3D is a GLB of its own: `cad export BOARD board.glb`, "
+    "project file, local libraries, 3D models and sheets -- and its view: a model's or an .xbf's .xbf, a STEP's file "
+    "(the hosted viewer reads either as the viewer does), a board's layers in 2D (its 3D is a GLB of its own: `cad export BOARD board.glb`, "
     "then share that), a schematic's sheets. Never an installed library, nor a file outside its project (the folder "
     "the viewer has as a project, or its checkout; never the home folder), which it names as it leaves it out; it says "
     "the folder its files go from and each one's path there. Sharing it again keeps the link "
@@ -194,7 +196,8 @@ def _goes(kind: str, sources: Any) -> str:
         files = f"the file itself with {count - 1} file{'s' if count != 2 else ''} it draws from beside it"
     else:
         files = "the file itself"
-    view = ("its shapes as meshes, with their names, measurements and joints" if kind in ("xbf", "step") else
+    view = ("the model's .xbf, which the viewer reads" if kind == "xbf" else
+            "the STEP itself, which the viewer reads" if kind == "step" else
             "its drawing" if kind == "dxf" else "its links, joints and meshes" if kind in ("urdf", "srdf") else
             "its layers as KiCad draws them, in 2D" if kind == "kicad_pcb" else
             "its sheets as KiCad draws them" if kind == "kicad_sch" else "the mesh as the viewer draws it")
@@ -337,7 +340,7 @@ def _share(target: str, *, yes: bool, as_json: bool, prog: str, words: list[str]
                   "a new share", file=sys.stderr, flush=True)
         earlier = sharing.recorded(rows, service, path)
         try:
-            manifest = sharing.bundle(path, folder / sharing.VIEW)
+            manifest = sharing.bundle(path, folder / sharing.VIEW)  # a kernel document's: its view, nothing written
         except (ValueError, RuntimeError, OSError) as error:
             # The engine's refusal or failure of the bundle (``ExportRefused``, ``NotHeld``, ``EngineError``), said by
             # the failure contract in its words: a refusal is of the file given (one that does not read, an .xbf that
@@ -348,7 +351,7 @@ def _share(target: str, *, yes: bool, as_json: bool, prog: str, words: list[str]
         if made is not None and _made(path) != made:
             sources, made = _sources(path, kind)  # built again meanwhile: the files of the model its view shows
         share = sharing.share_of(earlier) if earlier is not None else sharing.Share.new(service)
-        found = _view(folder, share)
+        found = _view(folder, share, kind, manifest, sources)
         shown = manifest.get("document") or {}
         document = {"id": ident, "kind": str(shown.get("kind") or kind),
                     "name": str(shown.get("name") or os.path.basename(path)), "path": path}
@@ -361,7 +364,7 @@ def _share(target: str, *, yes: bool, as_json: bool, prog: str, words: list[str]
             if refusal.status != 403:
                 raise _refused(refusal) from None
             share = sharing.Share.new(service)  # that id is no longer this computer's to write: a new share, whole
-            found = _view(folder, share)
+            found = _view(folder, share, kind, manifest, sources)
             try:
                 sent = _sent(share, found, sources, title, None, prog)
             except sharing.Refused as again:
@@ -404,16 +407,19 @@ def _share(target: str, *, yes: bool, as_json: bool, prog: str, words: list[str]
     return 0
 
 
-def _view(folder: Path, share: Any) -> list[Any]:
-    """The view bundle's files in the file's folder of cad's cache, as ``share`` holds them (``sharing.view_files``:
-    its document named by the share, never by this computer's id of it, a digest of its path), or the failure."""
+def _view(folder: Path, share: Any, kind: str, view: dict[str, Any], sources: Any) -> list[Any]:
+    """The view's files, as ``share`` holds them, its document named by the share, never by this computer's id of
+    it, a digest of its path: a kernel document's, its ``.xbf`` (``sharing.kernel_files``); any other's, the view
+    bundle's files in the file's folder of cad's cache (``sharing.view_files``); or the failure."""
     from cad_server import sharing
     from cad_server._internal.cli_errors import Failure
 
     try:
+        if kind in sharing.KERNEL:
+            return sharing.kernel_files(view, sources, share)
         return sharing.view_files(folder / sharing.VIEW, share)
     except (sharing.Unsharable, OSError) as error:
-        raise Failure(f"the view bundle cannot be shared: {error}") from None
+        raise Failure(f"the view cannot be shared: {error}") from None
 
 
 # Why a file that made a document was left out of its share, in a line's words.
@@ -511,9 +517,8 @@ def _refused(refusal: Any) -> Any:
 
 def _what(kind: str, paths: list[str], sources: Any) -> dict[str, Any]:
     """What the share holds, in words (``what``): the files that made it (``sources``), and its view, from its
-    files' paths, with its parts (``parts``: a model's or a STEP's parts, a robot's mesh files; None for a mesh's, a
-    drawing's, a board's or a schematic's view)."""
-    parts = sorted({path.split("/")[1] for path in paths if path.startswith("parts/") and path.count("/") >= 2})
+    files' paths, with its parts (``parts``: a robot's mesh files; None for a model's, an ``.xbf``'s or a STEP's view,
+    its ``.xbf``, whose parts its page counts, and for a mesh's, a drawing's, a board's or a schematic's)."""
     meshes = [path for path in paths if path.startswith("meshes/") or (path.startswith("parts/")
                                                                        and path.count("/") == 1)]
     count = len(sources.files)
@@ -538,10 +543,10 @@ def _what(kind: str, paths: list[str], sources: Any) -> dict[str, Any]:
     elif kind in ("urdf", "srdf"):
         view = f"its view (its links and joints, with {len(meshes)} mesh file{'s' if len(meshes) != 1 else ''})"
         counted = len(meshes)
+    elif kind == "step":
+        view, counted = "its view (the STEP itself, which the viewer reads)", None
     else:
-        view = (f"its view ({len(parts)} part{'s' if len(parts) != 1 else ''} as meshes, with their names and "
-                f"measurements{' and its joints' if 'kinematics.json' in paths else ''})")
-        counted = len(parts)
+        view, counted = "its view (its .xbf, which the viewer reads)", None
     return {"what": f"{files} and {view}", "parts": counted}
 
 

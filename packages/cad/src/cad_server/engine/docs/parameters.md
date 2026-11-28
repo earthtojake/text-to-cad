@@ -73,9 +73,11 @@ the worker's to say: `Models.live` answers them only while the worker that recor
 supervisor and of the generation asked; a worker retired or gone (`prune`) takes them with it, and a build
 that records others replaces them.
 
-**What the page reads.** `serve.Server.structure` adds `parameters` to every structure it serves, `[]` for a
-document that records none, through `parameters.served`: each recorded parameter with `writable`, `reason`
-and `source`. `writable` is true only for a model's document whose live worker recorded a span for the value
+**What the page reads.** The page reads the parameters a document records in its `.xbf` itself, and hears what only
+the live worker knows of them with the document's version (`GET /api/v1/documents/<id>/version`'s `parameters`,
+`serve.Server.live_parameters`: each by `name`, with `writable`, `reason` and `source`, of the version it answers;
+null where no live worker built it). An inspection's structure carries the same (`serve.Server.structure`: the
+document's `parameters`, `[]` for none, through `parameters.served`). `writable` is true only for a model's document whose live worker recorded a span for the value
 the document holds; else `reason` is one of
 `no_worker` (no live worker recorded where it is: a model's `.xbf` no worker holds, an exported or a copied one
 among them; the script must run again), `shared` or `expression` (no
@@ -176,7 +178,7 @@ page reads what it makes). It writes nothing, and does in order:
    reason, and says nothing of it before a preview or a set reads it.
 5. The worker that recorded the rows, under a lease of the preview's own (no other worker: one started afresh
    holds neither the rows nor the memo, `no_worker`), is sent `{"op": "preview", "script", "name", "values",
-   "digest", "known"}` with the last run's working folder and environment (`worker.py`, `build.preview`). It loads
+   "digest"}` with the last run's working folder and environment (`worker.py`, `build.preview`). It loads
    the script as a build does but inside `parameters.recording` given the values: each declaration of those names
    in the model's own script returns the value asked, not its default, and records it as its value; a load whose
    declarations are not where the run recorded them, or not of its digest, is `script_changed`
@@ -188,20 +190,19 @@ page reads what it makes). It writes nothing, and does in order:
    they are and must not replay another value's run. Nothing a build keeps is touched: no declared file is
    written, no document is kept (`_WRITTEN`, `_BUILT`, the provenance `made_by` answers), no closure is made,
    nothing is taken from an `.xbf`, and the worker's last run (`ran`, which `set` builds
-   again) is not changed; no progress frame is sent, so no page shows a build. It answers the structure and the
-   shape bytes of each part whose key the daemon does not hold already (`known`: the document's and the page's
-   last previews'), as `result` answers a held model.
+   again) is not changed; no progress frame is sent, so no page shows a build. It answers the structure, and the
+   previewed document as an `.xbf`'s bytes, made as a build makes its own (`document.to_xcaf`, `to_bytes`), which the
+   page reads: about 0.4 s and 10 MB of bytes for a document of 249 parts.
 6. A model that fails at those values is `build_failed` with the build's words as `detail`; the page keeps the
    last preview that built. Else the preview is held in the server's memory under an id of its own,
    `<id>~preview-<token>` (`serve.Server.keep_preview`), and answered `{"id", "preview": {"id", "version",
    "basis", "values", "seconds", "memo"}}` -- `basis` the document version it was built against, `memo` the
    build's hits and misses.
 
-A preview is read at the document's read routes under its id, and at those alone
-(`serve.Server._preview_route`): its structure, its parts' buffers (meshed by geometry key in the one mesh cache,
-so a part the values did not change is never meshed again and the page fetches only the parts whose keys it has
-not held: `xbfDocument.js`), a part's groups, an element's facts, the parts' facts. It has no envelope, no
-version to wait on, no pose, no kinematics, no mesh run, no export, no thumbnail and no Recents row
+A preview is read as its bytes under its id, and that alone (`GET .../<id>~preview-<token>/source`,
+`serve.Server.preview_source`, its `etag` the preview's version): the page derives what it draws from them, as it
+does a document's, and meshes again only the parts whose geometry keys it has not held. It has no envelope, no
+version to wait on, no export, no thumbnail and no Recents row
 (`http_app.PREVIEW_MARK`); only the page that asked is told its id. It is never the document: the document's
 structure, version, record, `.xbf` and every verb of it are as they were. A page holds two at most (the one
 drawn and the next), the server those of eight pages; a page's are let go by its next preview, by values equal to
