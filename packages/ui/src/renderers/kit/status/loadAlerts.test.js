@@ -52,3 +52,14 @@ test("a file the engine may not read says so, with what to do, and asks for no r
   const other = failureAlert("/m/plate.step", "bad", { ...failure, status: 400, detail: "bad", payload: { error: "bad" } });
   assert.deepEqual([other.title, other.reportable], ["The viewer couldn’t complete the request", undefined]);
 });
+
+test("a browser that cannot run the view core, or a model too large for it, says so with what to do, and asks for no report", () => {
+  const cannot = failureAlert("plate.step", "This browser cannot run the viewer's CAD reader: it has no WebAssembly.", { kind: "view-core-unavailable" });
+  assert.equal(cannot.title, "This browser can’t show the model");
+  assert.match(cannot.recovery, /Chrome or Edge 95, Firefox 114, Safari 15\.2/);
+  assert.equal(cannot.reason, "This browser cannot run the viewer's CAD reader: it has no WebAssembly.");
+  assert.deepEqual([cannot.reportable, cannot.reload], [false, false], "the same browser cannot do better on a retry");
+  const large = failureAlert("plant.step", "plant.step is too large for this browser to read (900.0 MB of STEP)", { kind: "view-core-too-large" });
+  assert.equal(large.title, "The model is too large for this browser");
+  assert.deepEqual([large.reportable, large.reload], [false, true]);
+});
