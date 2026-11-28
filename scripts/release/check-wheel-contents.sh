@@ -131,11 +131,9 @@ REQUIRED=(
   "cad_server/_runtime/viewer/index.html"
   # Each page's third-party notice, written by its build: the wheel redistributes what they inline.
   "cad_server/_runtime/viewer/THIRD_PARTY_LICENSES.txt"
-  # The view core, which the page reads every model, .xbf and STEP, with: its two modules, the manifest the page
-  # reads them by, and OCCT's licence texts and the notice that go wherever the modules go. A wheel without them is
-  # a viewer that opens no model.
-  "cad_server/_runtime/viewer/viewcore/viewcore.wasm"
-  "cad_server/_runtime/viewer/viewcore/viewcore-step.wasm"
+  # The view core, which the page reads every model, .xbf and STEP, with: the manifest the page reads its two
+  # modules by (each named by its content; held below), and OCCT's licence texts and the notice that go wherever the
+  # modules go. A wheel without them is a viewer that opens no model.
   "cad_server/_runtime/viewer/viewcore/manifest.json"
   "cad_server/_runtime/viewer/viewcore/NOTICE.txt"
   "cad_server/_runtime/viewer/viewcore/LICENSE_LGPL_21.txt"
@@ -300,15 +298,24 @@ fi
 
 "$PYTHON_BIN" "$SCRIPT_DIR/wheel_contents.py" verify "$wheel" "$REPO_ROOT/packages/cad"
 
-# The view core's modules as the wheel carries them, loaded as the page loads them: each of the ABI the page's host
-# speaks, the lean one reading no STEP, the step one reading and writing it (packages/viewcore/tools/modules.mjs).
+# The view core's modules as the wheel carries them: both of them the manifest names, each the bytes its SHA-256 says,
+# loaded as the page loads them -- the ABI the page's host speaks, the lean one reading no STEP, the step one reading
+# and writing it (packages/viewcore/tools/modules.mjs).
 modules="$BUILD_SCRATCH/viewcore"
 mkdir -p "$modules"
 "$PYTHON_BIN" -c "
-import sys, zipfile
+import hashlib, json, sys, zipfile
+folder = 'cad_server/_runtime/viewer/viewcore/'
 with zipfile.ZipFile(sys.argv[1]) as zf:
-    for name in ('viewcore.wasm', 'viewcore-step.wasm'):
-        open(f'{sys.argv[2]}/{name}', 'wb').write(zf.read(f'cad_server/_runtime/viewer/viewcore/{name}'))
+    manifest = json.loads(zf.read(folder + 'manifest.json'))
+    for variant, name in (('lean', 'viewcore.wasm'), ('step', 'viewcore-step.wasm')):
+        entry = (manifest.get('modules') or {}).get(variant)
+        if not entry:
+            sys.exit(f'the cad wheel\'s view core manifest names no {variant} module ({name})')
+        data = zf.read(folder + entry['wasm'])
+        if hashlib.sha256(data).hexdigest() != entry['sha256'] or len(data) != entry['bytes']:
+            sys.exit(f'the cad wheel\'s {entry[\"wasm\"]} is not the module its manifest names')
+        open(f'{sys.argv[2]}/{name}', 'wb').write(data)
 " "$wheel" "$modules"
 node "$REPO_ROOT/packages/viewcore/tools/modules.mjs" "$modules/viewcore.wasm" "$modules/viewcore-step.wasm" || {
   echo "The cad wheel's view core modules are not the ones its page loads (above): rebuild them with" >&2
