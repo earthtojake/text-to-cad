@@ -894,6 +894,8 @@ export default {
   "alert.request.status": "“{file}”의 {operation} 중 서버가 HTTP {status}을(를) 반환했습니다.",
   "alert.request.unexpected": "“{file}”의 {operation} 중 서버가 예기치 않은 응답을 반환했습니다.",
   "alert.request.recovery": "새로 고쳐 다시 시도하세요. 계속되면 뷰어의 터미널 출력에서 세부 정보에 표시된 요청을 확인하세요.",
+  "alert.frameBlocked.title": "여기서는 3D 커널을 실행할 수 없습니다",
+  "alert.frameBlocked.message": "이 앱의 프레임은 뷰어의 3D 커널(WebAssembly) 실행을 허용하지 않아 여기서는 모델을 그릴 수 없습니다. 브라우저에서는 평소처럼 열립니다.",
   "alert.viewCore.summary": "브라우저에서 모델을 읽을 수 없음",
   "alert.viewCore.title": "이 브라우저에서는 모델을 표시할 수 없습니다",
   "alert.viewCore.message": "“{file}”은(는) 페이지 안에서 읽으므로 Worker의 WebAssembly가 필요합니다.",

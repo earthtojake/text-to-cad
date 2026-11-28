@@ -837,6 +837,8 @@ export default {
   "alert.request.status": "The server returned HTTP {status} while {operation} for “{file}”.",
   "alert.request.unexpected": "The server returned an unexpected response while {operation} for “{file}”.",
   "alert.request.recovery": "Reload to try again. If this continues, check the viewer’s terminal output for the request shown in Details.",
+  "alert.frameBlocked.title": "The 3D kernel can’t run here",
+  "alert.frameBlocked.message": "This app’s frame doesn’t allow the viewer’s 3D kernel (WebAssembly) to run, so this model can’t be drawn here; in your browser it opens as usual.",
   "alert.viewCore.summary": "Browser cannot read models",
   "alert.viewCore.title": "This browser can’t show the model",
   "alert.viewCore.message": "“{file}” is read in the page, which needs WebAssembly in a Worker.",
