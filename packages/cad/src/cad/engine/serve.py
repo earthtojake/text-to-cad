@@ -51,27 +51,30 @@ moves a file's version: whatever program wrote the file -- a model's run writing
 declares among them -- nothing is sent of it, and a file names no model. A part whose geometry
 key the new version shares with the old keeps its tessellation (one cache, by key).
 
-**A STEP is read in a reader process, held by its bytes.** OCCT's XCAF reader works in many
+**A STEP is converted in a reader process, held by its bytes.** OCCT's XCAF reader works in many
 times the memory of what it makes and its allocator keeps most of it, so the server never
 parses a ``.step``/``.stp`` itself: a reader process of its own does (``_read_foreign``, one
-read per process, the next one started and warm meanwhile) and answers the structure and each
-part's shape bytes, which are all the server keeps. Reads asked while one is under way (a board's
+read per process, the next one started and warm meanwhile) and converts it into an ``.xbf``'s bytes,
+as ``cad export x.step x.xbf`` writes one of it (every part keyed by its geometry), which are all the
+server keeps of it. Those bytes are what its page reads (``convert``, the ``source`` its page asks
+for), and what the engine's own reads of it (an inspection, a snapshot: ``document``) read, in a
+reader process: the STEP itself is parsed once. Reads asked while one is under way (a board's
 part models, many small files at once) are read beside it, by at most ``READERS - 1`` helper
 processes, each of which reads up to ``HELPER_READS`` files before it goes (a warm reader parses a
 small file in a tenth of the time a fresh one takes to start): only files of at most
 ``HELPER_BYTES`` (what a parse leaves in a helper's memory stays small), never under memory
 pressure, and the helpers go once no read has been under way for ``HELPERS_LINGER`` seconds; a
-larger file waits for the one reader, as every read did before. The read is held by the file's bytes
-(``FOREIGN_HELD`` of them): the same bytes served again -- the file touched, copied, or put
-back -- are not parsed again while the server lives, and their parts' keys (and so their
-meshes) are the same. A STEP is read outside the server's lock, so every other document is
-served meanwhile; one rewritten while it is served is read again in the background, and the
-page keeps the old version until the new one is in. Its structure says how long the parse
-took and which process made it (``read``). While a page's first open of a STEP runs, its import
-says where it is on the build's own channel (``importing``, read by ``build_of`` and the
+larger file waits for the one reader, as every read did before. The conversion is held by the
+file's bytes (``FOREIGN_HELD`` of them, under the memory budget): the same bytes served again -- the
+file touched, copied, or put back -- are not parsed again while the server lives. A STEP is
+converted outside the server's lock, so every other document is served meanwhile; one rewritten
+while a page shows it is converted again in the background, and the page keeps the old version until
+the new one is in (``version_of``). Its structure, as the engine reads it, says how long the
+conversion took and which process made it (``read``). While a page's first open of a STEP runs, its
+import says where it is on the build's own channel (``importing``, read by ``build_of`` and the
 version route): progress events of kind ``import`` (``progress.py``) -- ``read`` while the reader
 parses the file, its detail the file and its size, then ``collect`` with ``done`` of ``total`` as
-the parts' shapes are collected (the reader writes its counts to a file the server reads while it
+the parts are collected (the reader writes its counts to a file the server reads while it
 waits) -- and nothing once the document is in, or what failed.
 
 Meshing runs off the request's thread (``Mesher``): by default on a pool of processes
@@ -956,32 +959,37 @@ def _import_counts(path: str | None) -> dict[str, int] | None:
 
 
 def _read_foreign(path: str, digest: str, progress: str | None = None) -> dict[str, Any]:
-    """A STEP read into a document in a reader process (the module docstring): its structure,
-    each part's shape bytes by a key made from the file's bytes (``digest``) and the part's label,
-    whether the document is named by the file's stem (several free shapes), the seconds the read
-    took and the process that made it. A reader process's job. ``progress``: where it says how
-    many parts it has collected (``_ImportProgress``)."""
-    from OCP.collections import Sequence_TDF_Label
-    from OCP.XCAFDoc import XCAFDoc_DocumentTool
-
-    from cad.engine.document import Loaded
+    """A STEP converted into an ``.xbf``'s bytes in a reader process (the module docstring), as ``cad export``
+    writes one of it (``export.tree``: every part keyed by its geometry, as a build keys it): those bytes, how
+    many part occurrences it holds, the seconds the conversion took and the process that made it. A reader
+    process's job. ``digest``, the file's bytes digested, is what the server holds the answer by. ``progress``:
+    where it says how many parts it has collected (``_ImportProgress``)."""
+    from cad.engine import document
+    from cad.engine.export import Source
+    from cad.engine.export.tree import tree_of
 
     started = time.perf_counter()
-    loaded = Loaded(Path(path))
+    loaded = document.Loaded(Path(path))
     report = _ImportProgress(progress)
-    prototypes = loaded.prototypes
-    report.say(0, len(prototypes))
-    keys = {p.key: f"step-{digest[:20]}-{p.entry}" for p in prototypes}
-    structure = loaded.structure()
-    structure["prototypes"] = [{**prototype, "key": keys[prototype["key"]]} for prototype in structure["prototypes"]]
-    shapes: dict[str, bytes] = {}
-    for index, p in enumerate(prototypes, 1):
-        shapes[keys[p.key]] = shape_bytes(p.shape, read=True)
-        report.say(index, len(prototypes), final=index == len(prototypes))
-    free = Sequence_TDF_Label()
-    XCAFDoc_DocumentTool.ShapeTool_s(loaded.doc.Main()).GetFreeShapes(free)
-    return {"structure": structure, "shapes": shapes, "stem": free.Length() != 1,
+    total = len(loaded.prototypes)
+    report.say(0, total)
+    tree = tree_of(Source.from_loaded(loaded).view(),
+                   made=lambda done: report.say(done, total))
+    report.say(total, total, final=True)
+    data = document.to_bytes(document.to_xcaf(tree), [part.shape for part in tree.parts])
+    return {"xbf": data, "digest": digest, "parts": len(loaded.instances),
             "seconds": round(time.perf_counter() - started, 4), "process": os.getpid()}
+
+
+def _read_xbf_bytes(data: bytes, name: str) -> tuple:
+    """An ``.xbf``'s bytes read into a document (``document.read_bytes``), named ``name``: its structure and each
+    part's shape bytes and name. A reader process's job: a STEP's conversion (``_read_foreign``) read for the
+    engine's own reads of it (an inspection, a snapshot)."""
+    from cad.engine.document import Loaded, read_bytes
+
+    loaded = Loaded(Path(f"{name}.xbf"), read_bytes(data, f"{name}.xbf"))
+    return (loaded.structure(), {p.key: shape_bytes(p.shape, read=True) for p in loaded.prototypes},
+            {p.key: p.name for p in loaded.prototypes})
 
 
 def _megabytes(size: int) -> str:
@@ -1145,6 +1153,10 @@ class Server:
         # None for a server of its own (a test's), whose documents no daemon built.
         self.parameters: Callable[[str, Any], dict[str, Any] | None] = lambda _ident, _version: None
         self.set_parameters: Callable[[str, Any], dict[str, Any]] | None = None
+        # The version (``mtime_ns-size``) of the ``.xbf`` a live model's run left (the daemon's ``models.Models``
+        # row's ``written``), else None: the bytes of a model's document are its ``.xbf``'s at its generation
+        # only while they are those (``source``).
+        self.model_written: Callable[[str], str | None] = lambda _ident: None
         # A page's look at a model at other values of its parameters (the daemon's ``parameters.Previewing``),
         # None for a server of its own; and the previews it made, each held here for the page that asked
         # (``keep_preview``), by an id of its own (``<id>~preview-<token>``) that no listing, no version and no
@@ -1154,6 +1166,7 @@ class Server:
         # asks it; ``False``: begun nothing, where one waits to begin), None for a server of its own (a test's).
         self.update: Callable[[bool], dict[str, Any]] | None = None
         self.previews: dict[str, Served] = {}
+        self.preview_xbf: dict[str, bytes] = {}
         self.preview_reads: dict[str, float] = {}
         if budget is not None:
             self.cache.cap = None
@@ -1186,6 +1199,9 @@ class Server:
         # STEP reads (the module docstring): held by the file's bytes, each read once however
         # many ask for it at a time, by a reader process started on the first.
         self.foreign: "OrderedDict[str, dict[str, Any]]" = OrderedDict()
+        # Per STEP a page opened (its id), the file state and digest of the conversion it was last given
+        # (``convert``): its version until a conversion of the file as it is now is in.
+        self.converted: dict[str, tuple[tuple, str]] = {}
         self.foreign_reads: dict[str, concurrent.futures.Future] = {}
         self.foreign_lock = threading.Lock()
         self.reader: concurrent.futures.ProcessPoolExecutor | None = None
@@ -1272,7 +1288,9 @@ class Server:
     # --- documents -------------------------------------------------------------------
 
     def add(self, path: Path) -> str:
-        """Serve the document at ``path`` (or a live model's id): its id."""
+        """The document at ``path`` (or a live model's id) known by its id from now on: its id. Nothing is read
+        for it: a read of the engine's own (``document``: an inspection's, a snapshot's, an export's) reads it
+        then, and a page reads the file's bytes (``source``)."""
         path = document_key(path)
         ident = document_id(path)
         if isinstance(path, str):
@@ -1280,27 +1298,27 @@ class Server:
                 raise ValueError(f"no document {path} is held")
             return ident
         self.remember(path)
-        if ident in self.model_loaders:
-            return ident  # a model's .xbf while a worker holds the model: the model, live
+        return ident
+
+    def _load(self, ident: str, path: Path) -> None:
+        """The file at ``path`` read and served as document ``ident``, unless it is served already. A STEP is
+        read outside the lock (its conversion is long, ``_foreign``), every other document served meanwhile;
+        two first reads of one file share its one conversion."""
         if path.suffix.lower() in FOREIGN:
-            # Read outside the lock: a STEP's read is long, and every other document is served
-            # meanwhile. Two first opens of one file share its one read (``_foreign``).
             with self.load_lock:
                 if ident in self.served:
-                    return ident
+                    return
             served = self._read(ident, path)  # a document that cannot be read is the caller's error
             with self.load_lock:
                 if ident not in self.served:
                     self.served[ident] = served
                     self.used[ident] = next(self.uses)
-            self._grown(ident)
-            return ident
-        with self.load_lock:
-            if ident not in self.served:
-                self.served[ident] = self._read(ident, path)  # a document that cannot be read is the caller's error
-                self.used[ident] = next(self.uses)
+        else:
+            with self.load_lock:
+                if ident not in self.served:
+                    self.served[ident] = self._read(ident, path)  # a document that cannot be read is the caller's error
+                    self.used[ident] = next(self.uses)
         self._grown(ident)
-        return ident
 
     def put(self, path: Path | str, structure: dict[str, Any], shapes: dict[str, Any], *, grow: bool = True) -> str:
         """Serve a document held in memory (a build's, which a worker draws), at ``path`` (a
@@ -1317,19 +1335,25 @@ class Server:
             self._grown(ident)
         return ident
 
-    def keep_preview(self, ident: str, structure: dict[str, Any], shapes: dict[str, bytes]) -> None:
+    def keep_preview(self, ident: str, structure: dict[str, Any], shapes: dict[str, bytes],
+                     xbf: bytes | None = None) -> None:
         """A preview of a model at other values (``parameters.Previewing``), held for the page that asked
-        under its own id: its structure and its parts' shape bytes, never the model's document, its
-        version or its record; its parts meshed by their keys as every part is (``MeshCache``)."""
+        under its own id: its structure and its parts' shape bytes, and its document as an ``.xbf``'s bytes
+        (``xbf``, which the worker that built it serialised: what its page reads, ``preview_source``), never
+        the model's document, its version or its record; its parts meshed by their keys as every part is
+        (``MeshCache``)."""
         with self.load_lock:
             self.previews[ident] = Served(ident, ident, structure, None, dict(shapes),
                                           {p["key"]: p["name"] for p in structure["prototypes"]})
+            if xbf is not None:
+                self.preview_xbf[ident] = xbf
 
     def drop_previews(self, idents: Any) -> None:
         """Previews let go (``parameters.Previewing``): what a page reads of them from now on is not found."""
         with self.load_lock:
             for ident in idents:
                 self.previews.pop(ident, None)
+                self.preview_xbf.pop(ident, None)
                 self.preview_reads.pop(ident, None)
                 self.inspected.discard(ident)  # measured once (``measure``): nothing measures it again
 
@@ -1356,6 +1380,16 @@ class Server:
         """Whether a document of this id is served, or registered to be (a live model's), or is a
         file this server read once, read again when asked (``document``)."""
         return ident in self.served or ident in self.model_loaders or ident in self.files
+
+    def holds_read(self, ident: str) -> bool:
+        """Whether this server holds a read of document ``ident`` now: served, a live model's (registered), or a
+        STEP whose conversion it holds; asked without starting one."""
+        with self.load_lock:
+            if ident in self.served or ident in self.model_loaders:
+                return True
+        with self.foreign_lock:
+            held = self.converted.get(ident)
+            return held is not None and held[1] in self.foreign
 
     def path_of(self, ident: str) -> Path | str:
         """The path of a file served, or the id of a model served or registered."""
@@ -1421,17 +1455,22 @@ class Server:
         among them) and the budget's."""
         with self.load_lock:
             documents = sum(doc.size for doc in self.served.values())
-        return {"budget": self.budget, "documents": documents, "meshes": self.cache.size,
-                "facts": self.facts.size + self.tables.size, "evictions": self.evictions}
+        return {"budget": self.budget, "documents": documents, "conversions": self._conversions(),
+                "meshes": self.cache.size, "facts": self.facts.size + self.tables.size, "evictions": self.evictions}
+
+    def _conversions(self) -> int:
+        """The bytes of the STEP conversions held (``_foreign``)."""
+        with self.foreign_lock:
+            return sum(len(read["xbf"]) for read in self.foreign.values())
 
     # --- the memory budget -------------------------------------------------------------
 
     def holding(self) -> int:
-        """The bytes held under the budget: every served document's, every tessellation's and every
-        part's facts' and table's."""
+        """The bytes held under the budget: every served document's, every STEP conversion's, every
+        tessellation's and every part's facts' and table's."""
         with self.load_lock:
             documents = sum(doc.size for doc in self.served.values())
-        return documents + self.cache.size + self.facts.size + self.tables.size
+        return documents + self._conversions() + self.cache.size + self.facts.size + self.tables.size
 
     def _grown(self, spare: str | None = None) -> None:
         """Something was put: past the budget, what is held is evicted (``trim``), never ``spare``
@@ -1442,10 +1481,10 @@ class Server:
     def trim(self, target: int, spare: str | None = None) -> list[str]:
         """Evict from memory until what is held is ``target`` bytes or less (the engine's **Document
         lifetime**): tessellations first, least recently used first, then the parts' tables and facts,
-        then documents, least recently used first -- never a document a page watches, nor its
-        tessellations, tables or facts, nor ``spare``. Every
-        document is read again from where it is kept (a file from its file, a model's from its worker,
-        or its ``.xbf`` once no worker holds it). The ids evicted."""
+        then documents, least recently used first, then STEP conversions, least recently used first --
+        never a document a page watches, nor its tessellations, tables, facts or conversion, nor ``spare``.
+        Every document is read again from where it is kept (a file from its file, a model's from its worker,
+        or its ``.xbf`` once no worker holds it; a STEP converted again). The ids evicted."""
         evicted: list[str] = []
         with self.trim_lock:
             watched = self.watched()
@@ -1473,10 +1512,14 @@ class Server:
                     self.evictions += 1
                     total -= doc.size
                     evicted.append(ident)
-                if evicted:
-                    # A STEP read is held by its bytes for the documents served of it: theirs go with them.
-                    with self.foreign_lock:
-                        self.foreign.clear()
+            with self.foreign_lock:
+                shown = {self.converted[ident][1] for ident in (*watched, *([spare] if spare else []))
+                         if ident in self.converted}
+                for digest in list(self.foreign):
+                    if total <= target:
+                        break
+                    if digest not in shown:
+                        total -= len(self.foreign.pop(digest)["xbf"])
         if evicted:
             self._changed()
         return evicted
@@ -1499,15 +1542,23 @@ class Server:
                       {p.key: p.shape for p in loaded.prototypes}, {p.key: p.name for p in loaded.prototypes})
 
     def _read_step(self, ident: str, path: Path) -> Served:
-        """A STEP served: its read (``_foreign``), named and versioned as this file."""
+        """A STEP served for the engine's own reads (an inspection, a snapshot, an export's check): its
+        conversion (``_foreign``: the one a page reads as the STEP's bytes, ``source``) read as the ``.xbf`` it
+        is, in a reader process -- the STEP itself is never parsed again for it -- named and versioned as this
+        file."""
         read, stat = self._foreign(path, ident)
-        structure = {**read["structure"], "path": str(path), "version": f"{stat[0]}-{stat[1]}",
+        if self.isolated:
+            try:
+                structure, shapes, names = self._readers().submit(_read_xbf_bytes, read["xbf"], path.stem).result()
+            except concurrent.futures.BrokenExecutor:  # the reader died mid-read
+                with self.foreign_lock:
+                    self.reader = None
+                raise ValueError(f"the reader exited reading {path.name}") from None
+        else:
+            structure, shapes, names = _read_xbf_bytes(read["xbf"], path.stem)
+        structure = {**structure, "path": str(path), "version": f"{stat[0]}-{stat[1]}",
                      "read": {"seconds": read["seconds"], "process": read["process"]}}
-        if read["stem"]:  # several free shapes: the document is named by its file
-            structure["name"] = path.stem
-            structure["tree"] = {**structure["tree"], "name": path.stem}
-        return Served(ident, path, structure, stat, dict(read["shapes"]),
-                      {prototype["key"]: prototype["name"] for prototype in structure["prototypes"]})
+        return Served(ident, path, structure, stat, shapes, names)
 
     def _readers(self) -> concurrent.futures.ProcessPoolExecutor:
         """The reader processes: one at a time, each gone after its read (with what the parse
@@ -1692,7 +1743,7 @@ class Server:
                     self._grown(ident)
             return doc
         if ident not in self.served and ident in self.files:
-            self.add(Path(self.files[ident]))  # an evicted file, read again: reading runs no code
+            self._load(ident, Path(self.files[ident]))  # a file first read, or evicted and read again: reading runs no code
         with self.load_lock:
             if ident not in self.served and ident in self.files:  # evicted again meanwhile, by another's trim
                 self.served[ident] = self._read(ident, Path(self.files[ident]))
@@ -1727,6 +1778,121 @@ class Server:
         self._changed()
         self._grown(ident)
         return doc
+
+    # --- what a page reads: a document's bytes and its version ------------------------------
+
+    def convert(self, ident: str) -> tuple[bytes, str]:
+        """The STEP of id ``ident`` as an ``.xbf``'s bytes (``_foreign``: held by the file's bytes, else converted by
+        a reader process, its import heard on the document's build channel) and the version they are of, its file
+        state then (``mtime_ns-size``): what its page reads (``source``), the version it is shown at from then on
+        (``version_of``) until a conversion of the file as it is then is in."""
+        path = self.file_of(ident)
+        if path is None or Path(path).suffix.lower() not in FOREIGN:
+            raise NotHeld(f"no STEP {ident} is held")
+        read, stat = self._foreign(Path(path), ident)
+        with self.foreign_lock:
+            changed = self.converted.get(ident) != (stat, read["digest"])
+            self.converted[ident] = (stat, read["digest"])
+        if changed:
+            self._changed()
+        self._grown(ident)
+        return read["xbf"], f"{stat[0]}-{stat[1]}"
+
+    def _reconvert(self, ident: str, stat: tuple) -> None:
+        """A STEP a page shows whose file changed, converted again off the request (``convert``): its page,
+        waiting on the version, hears the new one once it is in. A file that cannot be read as it stands (a
+        writer midway, garbage) is tried again once it changes."""
+        try:
+            self.convert(ident)
+        except Exception:  # noqa: BLE001 - the page keeps the version it has
+            with self.load_lock:
+                self.unreadable[ident] = stat
+        else:
+            with self.load_lock:
+                self.unreadable.pop(ident, None)
+        finally:
+            with self.load_lock:
+                self.rereading.discard(ident)
+
+    def version_of(self, ident: str) -> str:
+        """The version of document ``ident`` as its page is shown it, with nothing read: a live model's its
+        generation (asked of no worker); a STEP's the file state of the conversion it was given (``convert``),
+        a newer one converted in the background once its file changes (one served for the engine's own reads
+        alone, its document's, ``document``); any other file's its state now
+        (``mtime_ns-size``, a read of it would say the same); a document held in memory alone (a build's, drawn)
+        its own. ``NotHeld`` for an id that names nothing."""
+        if ident in self.model_loaders:
+            self.model_held(ident)
+        with self.load_lock:
+            loader = self.model_loaders.get(ident)
+            if loader is not None:
+                return str(loader[2])
+            path = self.files.get(ident)
+            doc = self.served.get(ident)
+        if path is None:
+            if doc is None:
+                raise NotHeld(f"no document {ident} is held")
+            return doc.version
+        stat = _stat(Path(path))
+        if Path(path).suffix.lower() in FOREIGN:
+            with self.foreign_lock:
+                held = self.converted.get(ident)
+            if held is None and doc is not None:
+                return self.document(ident).version  # served for the engine's own reads alone: read again as they are
+            if stat is not None and (held is None or held[0] != stat):
+                with self.load_lock:
+                    start = ident not in self.rereading and self.unreadable.get(ident, ()) != stat
+                    if start:
+                        self.rereading.add(ident)
+                if start:
+                    threading.Thread(target=self._reconvert, args=(ident, stat), name="cad-step-convert",
+                                     daemon=True).start()
+            shown = held[0] if held is not None else stat
+            return f"{shown[0]}-{shown[1]}" if shown is not None else ""
+        if stat is None:
+            raise NotHeld(f"no document {ident} is held")
+        return f"{stat[0]}-{stat[1]}"
+
+    def source_version(self, ident: str, stat: os.stat_result) -> str:
+        """The version of the bytes of document ``ident``'s file in the state ``stat`` (the opened file's): a live
+        model's generation while they are the ``.xbf`` its run left (``model_written``), else that file state
+        (``mtime_ns-size``): bytes another process wrote since, or a build writes now, are no generation's yet."""
+        found = f"{stat.st_mtime_ns}-{stat.st_size}"
+        with self.load_lock:
+            loader = self.model_loaders.get(ident)
+        if loader is not None and self.model_written(ident) == found:
+            return str(loader[2])
+        return found
+
+    def preview_source(self, ident: str) -> tuple[bytes, str]:
+        """A preview's document as an ``.xbf``'s bytes (the worker that built it serialised it,
+        ``keep_preview``) and its version; ``NotHeld`` for one let go, or never made."""
+        with self.load_lock:
+            data = self.preview_xbf.get(ident)
+            doc = self.previews.get(ident)
+            if data is not None:
+                self.preview_reads[ident] = time.monotonic()
+        if data is None or doc is None:
+            raise NotHeld("no such preview: the page's values were saved, reset, or changed since")
+        return data, doc.version
+
+    def live_parameters(self, ident: str, version: str) -> list[dict[str, Any]] | None:
+        """What only the live worker that built model document ``ident`` at ``version`` knows of its parameters,
+        each by name: whether the page may change it (``writable``), why not (``reason``) and the file that
+        spells it (``source``) -- ``parameters.served`` of that worker's rows; None where no live worker built
+        that version (every parameter the document records is then read-only, ``no_worker``)."""
+        if ident not in self.model_loaders:
+            return None
+        from cad.engine import parameters
+
+        try:
+            live = self.parameters(ident, version)
+        except Exception:  # noqa: BLE001 - what no worker can say is said not writable, never a failed read
+            live = None
+        if not live or not isinstance(live.get("rows"), list):
+            return None
+        return [{key: row[key] for key in ("name", "writable", "reason", "source")}
+                for row in parameters.served(live["rows"], live=live)]
 
     def _reread(self, ident: str, doc: Served, stat: tuple) -> None:
         """A served STEP whose file changed, read again and put in place of ``doc``: the page
@@ -1840,9 +2006,10 @@ class Server:
             return dict(self.builds.get(ident) or {"building": None, "failed": None, "progress": 0})
 
     def wait(self, ident: str, after: str | None, seconds: float, progress: int | None = None, *,
-             page: bool = False) -> Served:
-        """The document once its version is not ``after``, or its build's ``progress`` count is
-        not ``progress`` (when given), or after ``seconds``. ``page``: a browser page asks."""
+             page: bool = False) -> str:
+        """The document's version (``version_of``: nothing is read for it) once it is not ``after``, or its
+        build's ``progress`` count is not ``progress`` (when given), or after ``seconds``. ``page``: a browser
+        page asks."""
         with self.watch_lock:
             self.watchers[ident] = self.watchers.get(ident, 0) + 1
             self.synced[ident] = time.monotonic()
@@ -1905,15 +2072,15 @@ class Server:
             self.synced = {ident: at for ident, at in self.synced.items() if now - at < LIVE}
             return set(self.watchers) | self.synced.keys()
 
-    def _wait(self, ident: str, after: str | None, seconds: float, progress: int | None) -> Served:
+    def _wait(self, ident: str, after: str | None, seconds: float, progress: int | None) -> str:
         deadline = time.monotonic() + seconds
         while True:
             generation = self.generation
-            doc = self.document(ident)
+            version = self.version_of(ident)
             left = deadline - time.monotonic()
-            if after is None or doc.version != after or left <= 0 or (
+            if after is None or version != after or left <= 0 or (
                     progress is not None and self.build_of(ident)["progress"] != progress):
-                return doc
+                return version
             with self.changed:
                 # Woken by a document put in place or a build's progress; the file is looked at twice a second.
                 self.changed.wait_for(lambda: self.generation != generation, timeout=min(left, 0.5))
@@ -2238,15 +2405,17 @@ class Server:
                     seconds = min(max(seconds, 0.0), WAIT_LIMIT)
                     given = (query.get("progress") or [""])[0]
                     try:
-                        doc = self.wait(ident, after, seconds, int(given) if given.isdigit() else None,
-                                        page=bool(getattr(handler, "page", False)))
+                        version = self.wait(ident, after, seconds, int(given) if given.isdigit() else None,
+                                            page=bool(getattr(handler, "page", False)))
                     except KeyError:
                         if self.holds(ident):
                             raise
                         # Forgotten while the page waited (the home's Remove): not held, as every read of it is now.
                         raise NotHeld(f"no document {ident} is held") from None
                     build = self.build_of(ident)
-                    return self.json(handler, {"version": doc.version, **build})
+                    # What the page cannot read in the document's bytes: its parameters' live facts, of this version.
+                    return self.json(handler, {"version": version, **build,
+                                               "parameters": self.live_parameters(ident, version)})
                 doc = self.document(ident, fresh=getattr(handler, "fresh", False))
                 version = getattr(handler, "version", None)
                 if version is not None and version != doc.version:

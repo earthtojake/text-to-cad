@@ -466,7 +466,7 @@ class ConnectedPoolTest(unittest.TestCase):
         ident = server.put(_address("a"), {"version": "one", "prototypes": []}, {})
         worker = daemon.supervisor.lease("worker", "a.py", {})
         daemon.builders[ident] = worker
-        with mock.patch.object(server, "document", side_effect=ValueError("unreadable")):
+        with mock.patch.object(server, "version_of", side_effect=ValueError("unreadable")):
             with self.assertRaisesRegex(ValueError, "unreadable"):
                 server.wait(ident, "one", 60)
         self.assertFalse(server.watchers)

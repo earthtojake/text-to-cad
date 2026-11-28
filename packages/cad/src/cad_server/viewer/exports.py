@@ -152,12 +152,16 @@ class ExportJobs(Jobs):
 
         if Path(spec["doc"]).suffix.lower() in MESHES or kicad_kinds(spec) is not None:
             return self._mesh_source(spec)
-        with self.server.load_lock:
-            doc = self.server.served.get(spec["doc"])
-            if doc is None or doc.version != spec["revision"]:
-                raise ExportError("The source changed. Open Export again to use the displayed revision.", 409)
-            path, digest = str(doc.path), doc.structure.get("exportRevision")
-            label = str(doc.structure.get("name") or "")
+        # The document as the engine reads it now (a page reads its bytes itself, so the engine may hold none of it
+        # yet): a model's asked of its worker, a file read.
+        try:
+            doc = self.server.document(spec["doc"])
+        except (KeyError, ValueError, OSError):
+            doc = None
+        if doc is None or doc.version != spec["revision"]:
+            raise ExportError("The source changed. Open Export again to use the displayed revision.", 409)
+        path, digest = str(doc.path), doc.structure.get("exportRevision")
+        label = str(doc.structure.get("name") or "")
         from cad.engine.ids import is_id
 
         if is_id(path):

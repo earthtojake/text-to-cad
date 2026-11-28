@@ -102,6 +102,17 @@ class PreviewCase(unittest.TestCase):
         self.assertEqual(status, 200, facts)
         return sorted(round(row["box"]["max"][2] - row["box"]["min"][2], 6) for row in facts.values())
 
+    def bytes(self, route: str) -> tuple[int, dict, bytes]:
+        """A raw read of ``route`` (under ``/api/v1/documents/``): its status, headers (lower-case) and body."""
+        request = urllib.request.Request(f"{self.serving['url']}/api/v1/documents/{route}",
+                                         headers={"Authorization": f"Bearer {self.token}"})
+        try:
+            with urllib.request.urlopen(request, timeout=120) as response:  # noqa: S310 - a loopback test
+                return response.status, {k.lower(): v for k, v in response.getheaders()}, response.read()
+        except urllib.error.HTTPError as error:
+            with error:
+                return error.code, {k.lower(): v for k, v in error.headers.items()}, error.read()
+
     def version(self, ident: str | None = None) -> str:
         return client.request({"op": "model_info", "id": ident or self.ident}, start=False)["model"]["version"]
 
@@ -136,6 +147,34 @@ class PreviewTest(PreviewCase):
         self.assertEqual([(row["from"], row["to"]) for row in answer["written"]], [(2.0, 2.5)])
         self.assertEqual(self.script.read_bytes(), before.replace(b'"wall", 2.0', b'"wall", 2.5'))
         self.assertEqual(self.call("GET", f"model/{shown['id']}/structure")[0], 404, "a new version lets it go")
+
+    def test_a_page_reads_a_preview_as_an_xbf_and_hears_what_it_may_change_with_the_version(self) -> None:
+        from cad.engine import document
+
+        # The live facts the document's bytes cannot hold, with its version: which parameter the page may change,
+        # why not, and the file that spells it -- the live worker's word, of this version.
+        status, answer = self.call("GET", f"{self.ident}/version?wait=0")
+        self.assertEqual((status, answer["version"]), (200, self.version()))
+        self.assertEqual({row["name"]: (row["writable"], row["reason"], row["source"]) for row in answer["parameters"]},
+                         {"wall": (True, None, "bracket.py"), "holes": (True, None, "bracket.py"),
+                          "pitch": (False, "shared", "spec.py")})
+        status, _headers, data = self.bytes(f"model/{self.ident}/source")
+        recorded = document.Loaded(Path("bracket.xbf"), document.read_bytes(data)).parameters
+        self.assertEqual(sorted(row["name"] for row in recorded), sorted(row["name"] for row in answer["parameters"]))
+        # A preview: the model at those values, as the worker that built it serialised it, named by its version.
+        shown = self.shown({"wall": 3.25})
+        status, headers, data = self.bytes(f"model/{shown['id']}/source")
+        self.assertEqual((status, headers["etag"]), (200, f'"{shown["version"]}"'))
+        read = document.Loaded(Path("preview.xbf"), document.read_bytes(data))
+        self.assertEqual({row["name"]: row["value"] for row in read.parameters}["wall"], 3.25)
+        from cad.engine.mesh import measured, shape_bytes
+
+        [prototype] = read.prototypes
+        box = measured(shape_bytes(prototype.shape, read=True))["box"]
+        self.assertAlmostEqual(box["max"][2] - box["min"][2], 3.25, places=6)
+        # Gone with the preview: a new version lets it go.
+        save(self.ident, wall=2.5)
+        self.assertEqual(self.bytes(f"model/{shown['id']}/source")[0], 404)
 
     def test_a_value_tried_before_is_the_memo_s(self) -> None:
         first = self.shown({"wall": 3.0})
@@ -233,7 +272,7 @@ class LatestWinsTest(unittest.TestCase):
         self.worker_proc = leased
         self.held: dict[str, object] = {}
         server = types.SimpleNamespace(
-            preview_shapes=lambda _ident, _held=(): {}, keep_preview=lambda ident, _s, _h: self.held.__setitem__(ident, 1),
+            preview_shapes=lambda _ident, _held=(): {}, keep_preview=lambda ident, *_kept: self.held.__setitem__(ident, 1),
             drop_previews=lambda idents: [self.held.pop(ident, None) for ident in idents], preview_read=lambda _i: 0.0)
         models = types.SimpleNamespace(live=lambda _ident: {"rows": [row], "worker": self.worker, "name": "m",
                                                             "script": str(script)},
