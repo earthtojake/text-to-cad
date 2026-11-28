@@ -15,7 +15,7 @@ around it are few, and each stands in the same place for every file.
 
 | Region | Holds | Never holds | Why |
 |---|---|---|---|
-| **Navbar**, across the top | Left: the logo (the way home), the panel toggle, Back and Forward (the CAD app), the project's name, the file's name and its ⋯. Right: a put-away alert, Display, Preview, the host's actions | Tools, a switch for one file type, the camera, a list of documents, the person's settings | One bar, the same over every file and the home, so each control is where the person last found it |
+| **Navbar**, across the top | Left: the logo (the way home), the panel toggle, Back and Forward (the CAD app), the project's name, the file's name and its ⋯. Right: a put-away alert, Display, Preview, the host's actions, the update button | Tools, a switch for one file type, the camera, a list of documents, the person's settings | One bar, the same over every file and the home, so each control is where the person last found it |
 | **Panel**, at the left | Over a file: its structure (Model, Links, Parts, Nets, Layers), then what the file declares (Params, Joints, Animation), and one search over its trees. Over the home: its places. At its foot on both: the app's links (GitHub, Discord, X, Send feedback) and Settings | Tools, how the picture is drawn, what is selected; over a file, other documents | It is where the page on screen is read: a file's structure and its own settings, the home's places. One panel, behaving one way on both pages, leaves the rest of the view to the model or the place. The app's own links and settings have one place, its foot, the same on the home and over a document |
 | **Tool strip**, top centre of the view | The file's own tools, and under it the row of the tool in hand | View controls (Display, Preview, projection, zoom), a tool the file cannot use | Tools are used most, so they stay in reach, in the same place and order in every file |
 | **The corner**, top right of the view | Camera navigation only: the cube on a 3D view, one "100%" zoom menu on a flat view | Display settings, tools, +/− buttons, a Home button | The corner is where the picture is looked at from. A setting or a tool there would mix moving the camera with changing the picture |
@@ -97,8 +97,29 @@ chrome that floats over the picture. The home is the navbar over the library: it
   click shows it in this view, and ⌘ or Ctrl and a click, a middle click or the link's own menu open it in a new tab. It
   truncates as the row narrows down to 80px; under that, and always on a phone, it is a control-sized folder tile named
   by the project (its name in a hint), so the way to the project is never lost, and the file's name keeps its width.
-- **Right**, from the inside out: a put-away alert's icon (red for an error, amber for a warning), Display, Preview,
-  then the host's actions (the CAD app's Full size).
+- **The file's name gives way next**: where the row is still short, it truncates, down to nothing on the narrowest
+  phone, never its ⋯ or a control at the right (a put-away alert's icon, Display, Preview, the update button), which
+  keep their room at every width from 320px. Why: the name is in the page's title too, and a control that cannot be
+  pressed is lost.
+- **Right**, from the inside out: a put-away alert's icon (red for an error, amber for a warning; a file's first,
+  then a failed update's), Display, Preview, the host's actions (the CAD app's Full size), then, outermost, the update
+  button. Over the home: a failed update's put-away icon, then the update button, after the home's own controls (the
+  search and Import), so the update button is always the navbar's top-right corner.
+- **The update button** (`@cad/ui/update`), over every file and over the home, always the navbar's rightmost control:
+  a 24px brand-blue icon and nothing else, in one look, automatic updates on or off; none where cad cannot
+  update itself, and none on a shared file's page (cad.fun), which no cad serves. While a global install of cad is
+  behind a newer release of its own major, as 0.11.1 had it, a download arrow, its tooltip "Update": a click updates cad in place and restarts onto it in one step, the icon a ring that fills
+  a stage at a time (asked, the update underway, the server gone while it restarts), each step eased, then a spinner.
+  The page then reloads into the new release once nothing on it is unsaved, and nothing opens: one click, no popover, no prompt. An
+  automatic update underway shows the same. The page reads the server again once a minute while it is seen, and as it
+  is shown again, so the button changes by itself, and never while it is hidden. Why: it is the one thing the chrome
+  asks a person to act on, so it is always in the same corner; cad updates only when the person asks
+  or as the server next starts, never in the background and never by how busy the server is, so no page, seen or
+  hidden, can hold an update off. A failed update, automatic or
+  not, is the viewer's alert card, the one every error is said in ([the alert card](#loading-and-status-screens)), and
+  the button shows as it is offered; the card's Try again is its click. Why: automatic updates fail on some
+  computers, and this is where the person learns why and what to do; nothing is blocked, and an error looks like every
+  other error.
 - The first glyph is always the logo's drawn mark, 16px in, on the page's gutter and the panel's 16px line (the row's
   8px, the tile's 6px and the artwork's 2px). The toggle follows edge to edge, its icon 42px in, off the panel's line.
   Why: the line is held by the mark, the one glyph on every page; an offset to bring the toggle onto it would move the
@@ -117,7 +138,9 @@ chrome that floats over the picture. The home is the navbar over the library: it
 - **The ⋯ file menu**, from the document itself outwards: Copy path, Copy link; where it opens: Open in new tab (from
   an app's frame, Open in browser, left out where Open in's Browser already is it), Open in ▸ (Browser, the file
   manager, the source's apps, each export's apps, then Default app unless the host says the OS's own handler is not
-  offered for the source: never for a script or a KiCad file); what is made of it: the host's items, Export ▸; last,
+  offered for the source: never for a script or a KiCad file); what is made of it: the host's items, Export ▸, and on
+  a shared file's page (cad.fun) alone Download files, the share's zip of the files that made it, which anyone with the
+  link may download (on a page cad serves the files are the person's own, so it is never there); last,
   after a rule, other documents and its project: Search documents with ⌘K (Ctrl+K) at the right (where the host has a
   library), then Previous in project and Next in project with `[` and `]` at the right (a folder of more than one
   document; each off at its end), or, for a document in no project, Import its folder as a project
@@ -126,9 +149,13 @@ chrome that floats over the picture. The home is the navbar over the library: it
 - **Moving between documents** is the navbar's and the keys', never a tab in the panel: the project's name goes to its
   page on the home, at the document's folder; `[` and `]` step through the documents of that folder, in the order its page
   lists them (passing a file no page opens), stopping at its ends; and the search (⌘K) reaches the whole project and every document the library knows
-  ([Search](#search)). Why: a tab of documents pushes the model's own tree aside on every document of a project, to
+  ([Search](#search)). The order is the one the folder's page listed as the person came to its documents (the page they
+  opened one from, else the folder as first read), held while they stay among them, until they go home or to a
+  document of another folder. Why: a tab of documents pushes the model's own tree aside on every document of a project, to
   offer what a key or the search does without taking room; and the documents beside one are those of its folder, as
-  a file manager's are.
+  a file manager's are. Why held: opening a document moves it to the front under Last activity, the default order, so
+  an order taken again at each step put the one just opened first, and the keys went back and forth between two
+  documents.
 
 #### Search
 
@@ -555,7 +582,10 @@ The bar where a person writes a note to their agent about what is on screen (`Qu
   copies it. Why one chip: a chip per kind crowded the note and said no more than a count.
 - **The keyboard**: on a desktop the note takes it after the person's own pick in the view (within 1.5s of their
   press) or their first ink stroke; never for an agent's selection, and never on a phone, where it would raise the
-  keyboard. Escape in a written note gives the focus back to the view; in an empty note it also does the viewer's.
+  keyboard. Until the person writes in the note or presses in it, `[` and `]` there are still the view's (the folder's
+  previous and next document); after that, a bracket is typed. Why: a pick lends the keyboard, and the person who has
+  not taken it up is still moving through the folder. Escape in a written note gives the focus back to the view; in an
+  empty note it also does the viewer's.
 - **What goes**: the note, the file's path, the references one a line, and a snapshot of the view and any views with
   ink, made only when Copy, Queue or Send is pressed. Params' saved values add a line ([Parameters](#parameters)).
 
@@ -623,6 +653,9 @@ The bar where a person writes a note to their agent about what is on screen (`Qu
   the opening tilt (or the last 3D camera) on the same side. **Leaving** restores 2D's own window. Each mode keeps its
   own last view; only the side carries over. The home's picture of a board is the flat board. Its Preview:
   [Camera, animation and Preview](#camera-animation-and-preview).
+- **A shared board is 2D alone**: the card has no Mode, 3 does nothing, and there is no Preview and no 3D models row;
+  a view left in 3D opens in 2D. Why: a share shows a board in 2D, and its 3D is a GLB of its own, shared as a file of
+  its own.
 
 ## The panel's tabs
 
@@ -767,6 +800,18 @@ model…"), or "Couldn't update view" with Retry. It never blocks anything. On a
 a tracker, and Details with a copy button. A card the model survives (a failed update, a warning) has an X; it then
 stays away while that alert stands, and its icon, first of the navbar's right-hand controls, brings it back.
 
+- **A failed update of cad** is the same card wherever the update button is: over a file, and over the home, centred
+  under the navbar as a view's card is over the view. Red, "Couldn't update to 0.12.3", the cause in plain words and
+  what to do; "Try again" in Retry's place, which is the button's click; Details holds `cad update`, the way on in a
+  terminal, and the path of the update's log as a comment line, so the copy pastes and runs. Report Issue only where
+  the cause is cad's own fault (the update's helper could not start, raised, went silent, or met a uv failure cad
+  does not recognize, or the new release did not run or start); a cause that is the person's to fix (a file in use, the
+  network, the disk, uv's settings) says what to do instead. Where the cause is a reinstall (an older Python, no uv, an install that cannot switch), the sentence names the command of whoever made the install: `uv tool install --force cad`, or `pipx install --force cad` where pipx did. It blocks nothing: its X, or Escape, puts it away behind its icon, for every page
+  and through a reload, until another attempt begins or fails anew. Why: the cause is said where every error is, and
+  an issue is asked for only where we must fix something.
+- **One card at a time.** A file's own card wins: a failed update's waits behind it, shown once the file's is put
+  away, and not over a file that would not open, whose page says why.
+
 **Status screens** (`EmptyState.jsx`) cover every state with nothing to show: a file that is not there, one that will
 not open, CAD not running, a replaced link, a server that does not answer.
 
@@ -774,7 +819,14 @@ not open, CAD not running, a replaced link, a server that does not answer.
   one small outline button 12px under that (`StatusAction`). No icon, no tinted tile, no colour for the tone, in the
   app's theme. Why: the words say how serious it is, and a page state has no picture to take a Background from.
 - A file that will not open shows under the navbar ("File does not exist" with its path, "Could not open that file"
-  with the reason), with Go home where the host has a home. "CAD is not running" covers the whole page, and the page
+  with the reason), with Go home where the host has a home. A document's id that names nothing here says "This
+  document is not known", never the engine's words.
+- **A file deleted or moved while it is on screen is gone at once**, whatever its kind (a model's `.xbf`, an STL, a
+  STEP): at the catalog's next read of it (two seconds) the view gives way to the same "File does not exist" with its
+  path, the project's name still before the file's (the way back to its folder), and no Report Issue: nothing of
+  cad's failed. Put back at that path (a model's script run again), it opens again by itself. Why: a document is its
+  file, so its page says what became of the file, in the one place it says so for a file that will not open, and not
+  as a fault of the view's. "CAD is not running" covers the whole page, and the page
   under it is inert, so no tools or panel show.
 
 ## Selection and gestures
@@ -840,7 +892,18 @@ a schematic. On a STEP or .xbf, Measure carries one too.
 - **One tool in hand,** and only it lit (the pressed fill, its glyph in brand blue, no tooltip). Pressing it again
   does nothing. A tool goes down when another is taken up, or with Escape, which goes back to Select.
 - **Select** is every file's default, and every open starts in it: the tool in hand is never kept. A pick in a panel
-  tree takes Select up before it acts. Select has no row under the strip.
+  tree takes Select up before it acts. Select has no row under the strip, but on a phone (a STEP or .xbf), while
+  something is hidden or isolated: an eye crossed out and the count ("2 hidden"), Undo while the last hide can be undone
+  (the parts come back, picked again), and Show all; then Exit isolate (Exit all isolates for several). Why: a phone's
+  panel is a sheet over the model, so a part hidden from the bar over it comes back without opening the sheet; a
+  desktop's panel says what is hidden beside the model.
+- **The bar over a pick.** On a STEP or .xbf assembly, the parts Select has picked get a small bar just above them
+  (below where there is no room above), following them as the camera or an Explode moves them, kept clear of the strip
+  and of Quick Edit, and gone while they are off the view: Isolate (pressed while they are isolated: a press then leaves
+  isolation) and Hide, nothing else: the rest stays in the view's menu. Isolate from the bar keeps the pick, so the bar
+  stays. Why: the two things a person does to a part there and then, at the part, rather than in a menu they must know
+  to long-press for or in a panel that covers the model on a phone (where the panel is a sheet over it). As the bar over picked ink ([Draw](#draw)) is for
+  ink.
 - **Measure** is the ruler.
   - On a STEP or .xbf it takes whole things, as its filter allows: a vertex within 10px of an edge's end, else the
     edge, else the face; with nothing ticked, or Shift held, a free point. A hover lights what a press would take. A
@@ -984,7 +1047,7 @@ A file shown in a page of its own takes the keyboard where nothing else has it, 
   goes back to the document just left, where there is one ([The home](#the-home)), after any open menu or dialog has
   spent it, and never from the search field.
 - **Escape** undoes the innermost thing first: the search, an open menu or dropdown, the Display card, the panel's
-  search or its peek; then Preview; then the view's own steps, one a press and in the same order in every view: picked
+  search or its peek, a failed update's card; then Preview; then the view's own steps, one a press and in the same order in every view: picked
   ink, a box being drawn or a measurement under way, the tool in hand going back to Select (its effect kept), the
   measurements picked, then the selection, then (in a view that isolates) the isolation. Why: Escape leaves the tool first, as in design tools, and the
   selection, which feeds Quick Edit's chips, survives it. The pinned panel never closes on Escape. Quick Edit's note has its own Enter and Escape ([Quick Edit](#quick-edit)).

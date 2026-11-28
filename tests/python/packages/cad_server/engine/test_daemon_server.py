@@ -266,6 +266,45 @@ class EngineFolderTest(unittest.TestCase):
                                  r"\(taking the lock in the engine's folder .+: Permission denied\); .+ "
                                  r"run this command outside it, or with the sandbox's permission\n$")
 
+    @unittest.skipIf(os.name == "nt", "a dead daemon's door is a POSIX FIFO")
+    def test_a_folder_on_a_read_only_file_system_is_denied_in_one_line_by_start_status_and_stop(self) -> None:
+        import errno
+        import io
+        from unittest import mock
+
+        from cad.engine import client, places
+        from cad_server.engine import cli
+
+        # A sandbox that binds the engine's folder read-only (Codex's on Linux) says EROFS, not EACCES: the system's
+        # refusal all the same, whether the folder is still to be made or there, its note or its lock to write.
+        inside = str(self.engine)
+
+        def read_only(call):
+            def refused(path, *args, **kwargs):
+                if os.fspath(path).startswith(inside):
+                    raise OSError(errno.EROFS, "Read-only file system", os.fspath(path))
+                return call(path, *args, **kwargs)
+            return refused
+
+        denied = r"the system denies the cad server's engine \({}: Read-only file system\); .+ sandbox's permission$"
+        with mock.patch.object(client, "_spawn", side_effect=AssertionError("a daemon was started")):
+            with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": str(self.engine / "engine")}), \
+                    mock.patch.object(os, "mkdir", side_effect=read_only(os.mkdir)):
+                with self.assertRaisesRegex(ConnectionError, "^" + denied.format("making the engine's folder")):
+                    client.start()
+            with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": inside}), \
+                    mock.patch.object(os, "unlink", side_effect=read_only(os.unlink)):
+                with self.assertRaisesRegex(ConnectionError, "^" + denied.format("writing in the engine's folder")):
+                    client.start()
+        with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": inside}):
+            os.mkfifo(places.door_path(), 0o600)  # a dead daemon's door: status sweeps it, taking the lock
+            with mock.patch.object(places, "_opened", side_effect=read_only(places._opened)):
+                for verb in ("status", "stop"):
+                    with mock.patch("sys.stderr", new_callable=io.StringIO) as said, mock.patch("sys.stdout"):
+                        self.assertEqual(cli.run(verb, []), 1)
+                    self.assertRegex(said.getvalue(), rf"^cad {verb}: " + denied.format(
+                        "taking the lock in the engine's folder .+").removesuffix("$") + "\n$")
+
 
 @unittest.skipIf(os.name == "nt", "the per-user folders are POSIX's")
 class DefaultEngineFolderTest(unittest.TestCase):
@@ -912,6 +951,21 @@ class SweepTest(unittest.TestCase):
         self.assertEqual(cad("stop")[0], 2, "the short form runs nothing")
         self.assertEqual(cad("server", "status"), (0, f"{NOT_RUNNING}\n", ""))
 
+    def test_a_start_s_wait_takes_a_door_gone_for_the_server_gone_whoever_holds_the_lock(self) -> None:
+        """What a start waits for once it told an older server to stop (``client.wait_gone`` with ``leave``): its door
+        gone is it gone, by the wait's end, though the lock is held still -- by its last moments, or by a server
+        another start began, which takes the lock before its door opens. A stop's wait, which leaves nothing running,
+        waits for the lock too."""
+        from cad.engine import client, places
+
+        gone = places.Endpoint(self.state / "x.door", self.state / "x.lock")  # no door: nothing answers there
+        held = places.lock(gone.lock)  # as a server holds it while it starts, its door not open yet
+        self.addCleanup(held.close)
+        self.assertTrue(client.wait_gone(0.2, endpoint=gone, leave="0.0.1"))
+        self.assertFalse(client.wait_gone(0.2, endpoint=gone))
+        held.close()
+        self.assertTrue(client.wait_gone(0.2, endpoint=gone), "nothing answers and nobody holds the lock: gone")
+
     def test_a_start_replaces_a_server_of_another_release_and_starts_at_once_end_with_one(self) -> None:
         """A server of another release refuses a ``cad`` command in one line, never a person's own Python;
         ``cad server start`` stops it at once and starts its own, which keeps the release it started as and the one
@@ -963,23 +1017,95 @@ class SweepTest(unittest.TestCase):
 
 class TendTest(unittest.TestCase):
     def test_every_server_reads_the_version_feed_and_looks_after_the_hand_over_as_it_tends_itself(self) -> None:
-        # The "newer version" line is said from the feed the server reads (``updates.refresh``), whoever runs it; and
-        # cad's own update is asked with what is in flight and what has run (``auto_update.tend``).
+        # The "newer version" line is said from the feed the server reads (``updates.refresh``), whoever runs it; cad's
+        # own update is never a tending's (``auto_update.restart`` is the server's start's, and a person's ask).
         from cad.engine.previous import version
         from cad_server import updates
         from cad_server._internal import auto_update
         from cad_server.engine import daemon
 
-        engine = mock.Mock(address=None, door=None, draining=False, worked=5.0, began=5.0)
+        engine = mock.Mock(address=None, door=None, draining=False, worked=5.0, began=5.0, last=5.0)
         engine.stopping.is_set.return_value = False
         engine.working.return_value = False
         with mock.patch.object(updates, "refresh") as refresh, mock.patch.object(daemon, "_send_counts"), \
-                mock.patch.object(auto_update, "tend", return_value=False) as tended:
+                mock.patch.object(auto_update, "restart") as restart, mock.patch.object(auto_update, "trigger") as trigger:
             daemon.Daemon.tend(engine)
         refresh.assert_called_once_with()
-        self.assertEqual(tended.call_args.kwargs["working"], False)
-        self.assertEqual(tended.call_args.kwargs["ran"], False, "nothing has run since the server started")
+        restart.assert_not_called(), trigger.assert_not_called()
         self.assertEqual(engine.handover.tend.call_args.args[0], version(), "the bridge's, named by this release")
+        self.assertIs(engine.bridge.tend.call_args.kwargs["quiet"], True, "nothing has run since the server started")
+        engine.caught_up.assert_called_once_with()
+
+    def test_a_busy_server_looks_after_what_follows_an_update_and_the_bridge_waits(self) -> None:
+        """Work in flight and a command a moment ago, as an agent at work keeps a server: the feed is read and what
+        follows an update is looked after (``caught_up``) all the same; only the bridge's part waits for a quiet
+        moment (``setup.QUIET_SECONDS``)."""
+        from cad_server import updates
+        from cad_server.cli import setup
+        from cad_server.engine import daemon
+
+        now = time.monotonic()
+        for working, worked in ((True, now - 3600.0), (False, now - 1.0), (True, now)):
+            with self.subTest(working=working, since=now - worked):
+                engine = mock.Mock(address=None, door=None, draining=False, worked=worked, began=now - 7200.0,
+                                   last=now)
+                engine.stopping.is_set.return_value = False
+                engine.working.return_value = working
+                with mock.patch.object(updates, "refresh") as refresh, mock.patch.object(daemon, "_send_counts"):
+                    daemon.Daemon.tend(engine)
+                refresh.assert_called_once_with()
+                engine.caught_up.assert_called_once_with()
+                engine.handover.tend.assert_called_once()
+                self.assertIs(engine.bridge.tend.call_args.kwargs["quiet"], False, "the bridge waits")
+        engine = mock.Mock(address=None, door=None, draining=False, worked=now - setup.QUIET_SECONDS - 1,
+                           began=now - 7200.0, last=now)
+        engine.stopping.is_set.return_value = False
+        engine.working.return_value = False
+        with mock.patch.object(updates, "refresh"), mock.patch.object(daemon, "_send_counts"):
+            daemon.Daemon.tend(engine)
+        self.assertIs(engine.bridge.tend.call_args.kwargs["quiet"], True, "a page's asking since is no command")
+
+    def test_a_server_that_stops_looks_after_nothing_of_the_update(self) -> None:
+        from cad_server import updates
+        from cad_server.engine import daemon
+
+        engine = mock.Mock(address=None, door=None, draining=True)
+        engine.stopping.is_set.return_value = False
+        with mock.patch.object(updates, "refresh") as refresh, mock.patch.object(daemon, "_send_counts"):
+            daemon.Daemon.tend(engine)
+        self.assertEqual((refresh.call_count, engine.caught_up.call_count), (0, 0))
+
+
+class DrainTest(unittest.TestCase):
+    def test_the_switch_s_drain_waits_for_what_is_in_flight_then_stops(self) -> None:
+        """The drain the switch of 0.11.11 and earlier asks for (``Daemon.drain``, ``{"op": "stop", "drain": true}``):
+        what is in flight gets to finish -- the door closed once it is idle --, then the switch's ``then`` and the stop.
+        cad's own update now stops a server at once."""
+        import threading
+        import types
+
+        from cad_server.engine.daemon import Daemon
+
+        busy, looked, asked = threading.Event(), threading.Event(), [0]
+        busy.set()
+        done: list[str] = []
+
+        def working() -> bool:
+            asked[0] += 1
+            if asked[0] >= 5:
+                looked.set()
+            return busy.is_set()
+
+        engine = types.SimpleNamespace(busy_lock=threading.Lock(), draining=False, stopping=threading.Event(),
+                                       working=working, door=mock.Mock(), listener=None, checks=mock.Mock())
+        engine.door.close.side_effect = lambda: done.append("door")
+        Daemon.drain(engine, then=lambda: done.append("then"))
+        self.assertTrue(engine.draining)
+        self.assertTrue(looked.wait(10), "it looks again and again while a build is in flight")
+        self.assertEqual((engine.stopping.is_set(), done), (False, []), "a build in flight: not stopped")
+        busy.clear()
+        self.assertTrue(engine.stopping.wait(10), "stopped once it ended")
+        self.assertEqual(done, ["door", "then"])
 
 
 class OwnFilesTest(unittest.TestCase):

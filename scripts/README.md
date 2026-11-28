@@ -12,7 +12,7 @@ step; nothing else belongs here (one-off helpers go in `tmp/`).
 | Build it and assert it is complete | `scripts/bundle/bundle.sh --check` |
 | Run code tests | `scripts/test/test.sh` |
 | Run docs checks | `scripts/test/test-docs.sh` |
-| Regenerate every file made from the code (the docs site's references and registry, @cad/core's types), or check them | `scripts/generated/regenerate.py`, `scripts/generated/regenerate.py --check` |
+| Regenerate every file made from the code (the docs site's references and registry, @cad/core's types and look), or check them | `scripts/generated/regenerate.py`, `scripts/generated/regenerate.py --check` |
 | Check the release version and every stamp of it | `scripts/release/check-version.sh` |
 | Check the shipping contract | `scripts/github-workflows/check-builds.sh` |
 | Install this checkout into the agent apps to test it, and go back | `scripts/install/dev_install.py`, `scripts/install/dev_install.py --release` |
@@ -122,13 +122,16 @@ where those files ship, so these scripts are what produces them.
   brings a release. Called by `test.yml` and `release-publish.yml`.
 - `rehearse-update.py [ROUTE ...] [--old RELEASE]` — rehearses cad's updates on private computers (each its
   own home, state, engine, cache and `cad` command folders), with real uv and real servers. `self`: cad, a uv
-  tool, updating itself (idle, typed with `cad update` with and without a server running, at a server's
-  start, switched off, past a release
-  whose server cannot start, back from one uv cannot install, inside its major with a higher major out and
-  across it only by `cad update --major`, by pipx), and the new cad's server running `cad plugin
-  install` once, as its own run under a deadline, where `cad plugin update auto` is on and cad got newer, by
-  itself or by a typed `cad update`, never after a failed update; that run installs the plugin with cad's own
-  code, so it is read from cad's record of it, and the install command's count stays 0.
+  tool, updating itself in place with the computer's own uv (`uv tool upgrade`, no pin written in uv's receipt):
+  at the server's next start once the feed as last read names a newer release, by the viewer's button and by a
+  typed `cad update` (PyPI out of reach too, with and without a server running), never in the background however
+  busy the server, nor with automatic updates off; back by itself from a release whose server cannot start, then
+  held back; untouched by a release uv cannot install; through a source file held open and an upgrade stopped past
+  its `RECORD` (the worker's repair); while three callers run `cad` every 50 ms (on Windows every failure inside the
+  switch, fast, never a cad half replaced); never against a person's own pin; to a new major version as to any release; after its worker was stopped midway; from 0.11.18's own update in place; the new cad's server running
+  `cad plugin install` once where `cad plugin update auto` is on (read from cad's record of it: the install
+  command's count stays 0); and the install command repairing a cad that does not start while a process runs from
+  its environment (`install-repair`).
   `bridge`: a computer on a shipped release (0.11.11, or `--old`'s) arriving at this build by its updater,
   its automatic update, its typed `cad update`, the install command and the uv line, this build's server
   running the install command once where the computer had it (counted: the command hands the apps to the cad
@@ -203,8 +206,8 @@ where those files ship, so these scripts are what produces them.
   branch; otherwise the bump must come from a branch of this repository (never a
   fork) and pass both the target's version and the latest tag, and a patch, which
   breaks nothing, may not add a migration guide, though it may correct one already
-  there (a minor may carry one: it installs itself on every computer of its major,
-  `release-tags.sh`'s `version_installs_itself`). Called by `test.yml` (`static`); see `docs/contributing/releases.md`,
+  there (a release that bumps the breaking part may carry one: it installs itself on every computer
+  all the same). Called by `test.yml` (`static`); see `docs/contributing/releases.md`,
   "Which number a release bumps".
 - `pypi_release.py --project NAME --version X.Y.Z --built DIR --upload DIR --released DIR`
   (or `--wait`) — what a release uploads to PyPI of one of its four projects
@@ -244,7 +247,8 @@ where those files ship, so these scripts are what produces them.
   `LICENSE` and every file the manifest names, with the MCP config as the root
   `.mcp.json`) and checks it against the portal's documented package rules. Its skills are the
   repository's as they are: each Setup block installs cad by uv's one line, `uv tool install cad`, the
-  same in every copy, and a file that names our install script fails the build (`text_errors`). The same
+  same in every copy, and a file that names our install script or switches a sandbox off fails the build
+  (`text_errors`). The same
   build is the `codex` copy `plugin_branch.py` commits.
   Called by `release-publish.yml`; tested by
   `tests/python/global/test_plugin_zip.py`.
@@ -258,7 +262,7 @@ where those files ship, so these scripts are what produces them.
   server and no hooks, every file one of the types claude.ai's directory accepts from an
   unverified organization (any other fails `--check`). Every copy carries main's skills byte
   for byte, so the same Setup block, which installs cad by uv's line; no copy names our
-  install script or holds a download piped to a shell
+  install script, switches a sandbox off or holds a download piped to a shell
   (`plugin_zip.text_errors`, `PIPE_TO_SHELL`). Its README, like `latest`'s, installs cad by
   uv's line rather than the install script, and it leaves out the manifest's four listing
   links; each substitution fails `--check` when what it replaces is not there exactly once
@@ -273,9 +277,7 @@ where those files ship, so these scripts are what produces them.
   commit is the manual fallback.
 - `release-tags.sh` — sourced helpers for tag spelling (`v0.5.0`, and the bare
   `0.4.x` releases before 0.5.0) and for comparing versions, Semantic Versioning's
-  among them: the part a release bumps, the breaking part, and whether a computer on an earlier
-  release installs it by itself (`version_installs_itself`: a later release of the same major, which
-  a test holds to that rule). Sourced by
+  among them: the part a release bumps and the breaking part. Sourced by
   `bump-version.sh`, `check-pr-version.sh`, `publish-github-release.sh`,
   `release-publish.yml`.
 - `unavailable-versions.txt` — the versions no release can take (the PyPI project `cad`'s
@@ -335,10 +337,10 @@ where those files ship, so these scripts are what produces them.
 - `install.py` — the installer itself, the standard library alone, carrying no version and taking no
   options, and knowing no agent app: it gets the computer a cad that works and is current, then hands over to
   it. It installs cad as a uv tool, PyPI's newest, only where no cad is installed (one that does not start is
-  installed again; a cad installed with pipx is a global cad too, installed again with pipx where it does not
-  start), and puts cad's folder on the PATH with uv's own `uv tool update-shell` (unless `UV_NO_MODIFY_PATH`
+  installed again; a `cad` pipx put in uv's bin folder stops it in one line that says `pipx uninstall cad`: cad is
+  a uv tool, and uv installs no second cad over another's), and puts cad's folder on the PATH with uv's own `uv tool update-shell` (unless `UV_NO_MODIFY_PATH`
   is set). Where a person ran it and cad was here already, that cad's own `cad update` brings it up to date,
-  inside its major, never failing the run, its output captured and said in one line (two on a pipe); where
+  never failing the run, its output captured and said in one line (two on a pipe); where
   cad ran it (0.11.12 and 0.11.13 do, and the bridge from earlier releases), cad is left as it is. Then `<cad> plugin install` puts the plugin into each agent app
   (cad's table of apps, `cad_server/plugin`, with the terminal's logo and live line); a cad with no such
   command, or none at all, gets the newest release's by `uv tool run cad@latest plugin install`. Last, that
@@ -384,11 +386,13 @@ this edit still BUILD? It no longer has anything to say about the index.
 `generated/regenerate.py [--check]` — every committed file generated from the code, made again from this
 checkout's sources: the docs site's command and library references (`apps/docs/src/lib/docs/cli-reference.generated.json`,
 `library-reference.generated.json`) and its copy of the registry (`registry.generated.json`), and @cad/core's
-table of document types (`packages/core/src/lib/documentTypes.generated.js`), each by its source's own module
+table of document types (`packages/core/src/lib/documentTypes.generated.js`) and copy of the engine's look
+(`packages/core/src/lib/xbf/look.generated.js`), each by its source's own module
 (`python -m cad_server._internal.cli_reference --docs`, `cad._internal.reference --docs`, `cad.registry --docs`,
-`cad.registry --js`), in the Python the test runners take. `--check` writes nothing and names each stale file
-(exit 1). Run by hand after changing a command, a public name of the library or the registry, which the tests
-that hold each file to its source ask for; tested by `tests/python/global/test_regenerate.py`.
+`cad.registry --js`, `cad.engine.render.look`'s `as_js`), in the Python the test runners take. `--check` writes
+nothing and names each stale file (exit 1). Run by hand after changing a command, a public name of the library, the
+registry or the look, which the tests that hold each file to its source ask for; tested by
+`tests/python/global/test_regenerate.py`.
 
 `brand/` — `export-logos.mjs` exports app and plugin icons from the committed SVGs.
 Run by hand when the brand changes; ordinary builds use the committed files. See

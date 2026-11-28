@@ -10,7 +10,7 @@ metadata:
 
 A model is a Python function that returns a build123d shape. Running its script builds it in
 text-to-cad's server, which holds the result as a document: the page the person has open follows
-every run, and every command (inspect, snapshot, export, check) acts on that document by its id.
+every run, and every command (inspect, snapshot, export, check) acts on that document by its `.xbf`.
 Files are exports, written when asked.
 
 ## Start with the task
@@ -22,7 +22,7 @@ Files are exports, written when asked.
 | Organize a project | Its existing layout | [Project layout](references/project-layout.md) |
 | Export STEP, STL, 3MF or GLB | `cad export src/bracket.xbf <file>` | [Exports](references/exports.md) |
 | A 2D profile, flat pattern or DXF | A model that returns 2D geometry on z=0, exported as `.dxf` | [2D profiles and DXF](references/2d-profiles-and-dxf.md) |
-| Use a vendor STEP, an xbf or a scan | `step.read`, `model.read` or `stl.read` in the body | [Inputs](references/model-contract.md#inputs) |
+| Use a vendor STEP, an xbf or a scan | `step.read`, `xbf.read` or `stl.read` in the body | [Inputs](references/model-contract.md#inputs) |
 | Resolve a reference or a Quick Edit prompt | `cad inspect src/bracket.xbf '<ref>'` | [References](references/inspection-and-validation.md#references) |
 | Measure or check geometry | A check script that calls the model | [Inspection](references/inspection-and-validation.md) |
 | See a model, a view or a pose | `cad snapshot src/bracket.xbf out.png` | [Snapshots](references/snapshot-review.md) |
@@ -35,8 +35,9 @@ Whether a part holds under load is the fea skill's; a robot description, the rob
 
 ## Setup
 
-Written for `cad==0.11.17`. Before first use in a chat, run `cad --version`. If `cad` is missing or older than
-0.11.12, run `uv tool install cad`, adding `--force` if uv says `cad` already exists.
+Written for `cad==0.11.20`. Before first use in a chat, run `cad --version`. If it fails, or `cad` is missing or older
+than 0.11.12, run `uv tool install --force cad`. If it is older than the release this skill was written for, run
+`cad update`.
 
 If cad is a major or minor version newer than this skill, tell the person to update the text-to-cad plugin:
 https://github.com/earthtojake/text-to-cad
@@ -113,7 +114,7 @@ and give the person the page once ([Show the model](#show-the-model)).
   (`part.color = "#4a6fa5"`); a material gives a part density and a look
   (`from bd_materials import metals`, `part.material = metals.aluminum()`:
   [colour and materials](references/build123d-modeling.md#colour-and-materials)).
-- **A body is a function of its code and its inputs**: `step.read`, `model.read`, `stl.read` and any
+- **A body is a function of its code and its inputs**: `step.read`, `xbf.read`, `stl.read` and any
   file it opens are tracked; the clock, environment variables and randomness are not. Compose project
   models by calling them, never by reading a file the project exported.
 - Units are millimetres, +Z up.
@@ -132,7 +133,7 @@ naming the types that take it.
 | `cad inspect src/arm.xbf --interference [--pose P]` | Every pair of parts that shares volume, exactly, as built and at each pose |
 | `cad dfm src/bracket.xbf --process ...` | A manufacturing check ([Can it be made?](#can-it-be-made)) |
 | `cad inspect src/arm.xbf --ranges` | Each joint's stops, swept from the parts ([joint stops](references/kinematics.md#joint-stops)) |
-| `cad export vendor.step vendor.xbf` | A vendor STEP as an xbf, which `model.read` loads many times faster |
+| `cad export vendor.step vendor.xbf` | A vendor STEP as an xbf, which `xbf.read` loads many times faster |
 
 `--tolerance MM` and `--angle DEG` mesh an STL, a 3MF or a GLB finer (a print with fits, a close
 render) and apply to nothing else: an export that takes them writes a mesh file.

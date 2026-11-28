@@ -104,7 +104,7 @@ class ServeTest(unittest.TestCase):
         self.assertEqual(waited.call_args.args[2], 0.0, "a negative wait waits not at all")
 
     def test_a_version_wait_on_a_model_deleted_meanwhile_ends_not_found(self) -> None:
-        # A page waits on a model's next version; `cad delete` forgets the model: the wait ends 404,
+        # A page waits on a model's next version; its file gone, the server forgets the model: the wait ends 404,
         # as every read of it does now, never as the server's own failure.
         held = self.server.document(self.ident)
         model = "a0000000-0000-5000-8000-00000000000d"
@@ -340,6 +340,30 @@ class ServedStepTest(unittest.TestCase):
         self.assertIs(self.server.document(ident), served, "the page keeps the version it has")
         self.assertNotIn(ident, self.server.rereading, "and nothing reads the file again until it changes")
 
+    def test_an_inspection_reads_the_rewritten_step_and_checks_the_facts_version(self) -> None:
+        import build123d as bd
+
+        ident = self.server.add(self.step)
+        route = f"/api/doc/{ident}"
+        status, body = self.server.read(route, fresh=True)
+        self.assertEqual(status, 200)
+        before = json.loads(body)
+        changed = self.folder / "changed.step"
+        self.assertTrue(bd.export_step(bd.Box(25, 18, 16), str(changed)))
+        changed.replace(self.step)
+
+        status, body = self.server.read(route, fresh=True)
+        self.assertEqual(status, 200, body)
+        after = json.loads(body)
+        self.assertNotEqual(after["version"], before["version"])
+        status, body = self.server.read(route + "/volumes", fresh=True, version=before["version"])
+        self.assertEqual(status, 409)
+        self.assertIn("changed during inspection", json.loads(body)["error"])
+        status, body = self.server.read(route + "/volumes", fresh=True, version=after["version"])
+        self.assertEqual(status, 200, body)
+        (part,) = json.loads(body).values()
+        self.assertEqual([hi - lo for lo, hi in zip(part["box"]["min"], part["box"]["max"])], [25, 18, 16])
+
 
 class ServerUrlTest(unittest.TestCase):
     def test_a_wildcard_bind_reports_a_loopback_url_and_keeps_its_bind(self) -> None:
@@ -454,7 +478,7 @@ def kernel_facts(data: bytes) -> dict:
 
 
 class InspectionReadTest(unittest.TestCase):
-    """What ``cad <type> inspect`` reads through the engine's door (``Server.read``): a structure that
+    """What ``cad inspect`` reads through the engine's door (``Server.read``): a structure that
     sends no part to the mesher, and each part's facts measured once by its geometry key -- an edit
     measures only the parts whose key is new. Measuring is lazy: a build of a document no inspection
     measured reads and measures nothing; once one has, each later build's new parts are measured

@@ -129,8 +129,22 @@ class LauncherTest(unittest.TestCase):
         (work / 'STL' / 'tag.stl').write_bytes(b'solid t\nendsolid t\n')
         launched = self.launch('work')
         [project] = launched['projects']
-        self.assertEqual((project['name'], project['made'], launched['url'], launched['documents']),
-                         ('work', True, launched['home'], []))
+        # Its page is the home at the project (`?project=<id>`, which the client reads), not the home itself, and the
+        # link signs it as it signs any page.
+        page = f"{launched['apiUrl']}/?project={project['id']}&token={launched['token']}"
+        self.assertEqual((project['name'], project['made'], launched['url'], project['url'], launched['documents']),
+                         ('work', True, page, page, []))
+        self.assertNotEqual(launched['url'], launched['home'])
+        status, _, body = self.get(launched, page[len(launched['apiUrl']):], token=False)
+        self.assertEqual((status, body), (200, b'<html>viewer</html>'))
+        # Without --json, the same page is the line printed, after each file's.
+        done = subprocess.run([sys.executable, '-m', 'cad_server.viewer', '--no-open', '--dist', str(self.dist),
+                               'work', 'work/STL/tag.stl'], env=self.env, cwd=self.root, capture_output=True, text=True,
+                              timeout=60)
+        self.assertEqual(done.returncode, 0, done.stderr)
+        [file_page, project_page] = done.stdout.splitlines()
+        self.assertRegex(file_page, r'^http://127\.0\.0\.1:\d+/[0-9a-f-]{36}\?token=')
+        self.assertEqual(project_page, page)
         status, _, body = self.get(launched, '/api/v1/projects')
         [listed] = json.loads(body)['projects']
         self.assertEqual((status, listed['id'], listed['name']), (200, project['id'], 'work'))
@@ -318,6 +332,30 @@ class LauncherTest(unittest.TestCase):
             reply.read()
         finally:
             conn.close()
+
+    @unittest.skipIf(os.name == 'nt', 'Windows never deletes the folder a process runs in')
+    def test_a_launch_from_a_folder_deleted_under_it_opens_home_and_reads_no_relative_file(self):
+        # A shell left in a folder removed under it: the page's explorer starts at home, and a relative FILE is
+        # one that is not there, said in the contract's one document -- never a traceback.
+        gone = self.root / 'gone'
+        gone.mkdir()
+        launcher = [sys.executable, '-m', 'cad_server.viewer', '--json', '--dist', str(self.dist)]
+
+        def launch(*args):
+            return subprocess.run(['sh', '-c', 'cd "$0" && rmdir "$0" && exec "$@"', str(gone), *launcher, *args],
+                                  env=self.env, capture_output=True, text=True, timeout=60)
+
+        done = launch()
+        self.assertEqual(done.returncode, 0, done.stderr)
+        launched = json.loads(done.stdout)
+        status, _, data = self.get(launched, '/api/v1/server')
+        self.assertEqual((status, os.path.realpath(json.loads(data)['start'])),
+                         (200, os.path.realpath(os.path.expanduser('~'))))
+        gone.mkdir()
+        done = launch('part.step')
+        self.assertEqual((done.returncode, json.loads(done.stdout)), (2, {
+            'ok': False, 'error': 'no such file: part.step (the current folder no longer exists)',
+            'reason': 'not_found'}), done.stderr)
 
     def test_api_only_needs_no_built_client(self):
         done = subprocess.run([sys.executable, '-m', 'cad_server.viewer', '--api-only', '--json'],

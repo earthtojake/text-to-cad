@@ -16,8 +16,9 @@ build123d integration), so a script names only its own packages, at the top of t
 
 - `cad run` makes that environment once and keeps it for the runs after. What cannot be
   installed beside cad is refused in one line with uv's reason: change the requirement it
-  names, or, where the network is needed once, run it outside a sandbox or with its
-  permission.
+  names, or, where it needs the network once, ask the person to let that install reach the
+  package index: `pypi.org` and `files.pythonhosted.org` (or the index the script or project
+  names), and uv's Python downloads (`releases.astral.sh`) where it fetches a Python.
 - A header may name `cad[...]` to choose cad's integrations itself (`"cad[build123d]"`),
   never a version of cad: a script that pins cad to another release is refused.
 - For a one-off, `cad run --with pandas src/plate.py`. A local folder or wheel works too,

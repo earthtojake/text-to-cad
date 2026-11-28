@@ -77,20 +77,22 @@ export const CONTROLS = Object.freeze(/** @type {const} */ ([
   'menu_hide', 'menu_reveal', 'menu_expand', 'menu_collapse', 'menu_expand_all', 'menu_collapse_all', 'menu_zoom_fit',
   'menu_zoom_selection',
   'menu_select_tangent_faces', 'menu_select_tangent_edges',
+  // Select's bar over picked parts, and the row of what is hidden or isolated under the strip.
+  'selection_bar_isolate', 'selection_bar_hide', 'hidden_undo', 'hidden_show_all', 'hidden_exit_isolate',
   // The view itself: a double-click's Look at and isolate, the view cube, F's fit.
   'look_at', 'isolate', 'view_cube', 'view_cube_drag', 'fit',
   // Quick Edit's Copy, Queue and Send.
   'quick_edit_copy', 'quick_edit_queue', 'quick_edit_send',
   // Quick Edit's bar coming, and put away by its X: whether it is in the way.
   'quick_edit_shown', 'quick_edit_dismissed', 'board_side', 'board_dimension',
-  // The navbar, its file menu (Open in new tab, a standalone document's Import its folder as a project, Previous and
-  // Next in project, which [ and ] count too), the project's name before the document's, the logo (`home`: the way home) and the app menu. The name
+  // The navbar, its file menu (Open in new tab, a standalone document's Import its folder as a project, a shared
+  // document's Download files, Previous and Next in project, which [ and ] count too), the project's name before the document's, the logo (`home`: the way home) and the app menu. The name
   // menu's Models and Files (the explorer), gone since projects replaced them (`models` ... `explorer_filter`): no
   // view sends them now, but older releases do. Then the search of every document: opened, a document picked from
   // it, and one opened beside the view.
   'navbar_back', 'navbar_forward', 'models', 'models_open', 'models_filter',
   'explorer', 'explorer_filter', 'file_copy_path', 'file_copy_link', 'file_reveal', 'file_open_app', 'home',
-  'file_import_folder', 'file_open_beside', 'project_crumb', 'project_previous', 'project_next',
+  'file_import_folder', 'file_open_beside', 'file_download_files', 'project_crumb', 'project_previous', 'project_next',
   'search_open', 'search_pick', 'search_new_tab',
   'theme_system', 'theme_light', 'theme_dark', 'language', 'feedback',
   // Export, by format.

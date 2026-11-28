@@ -2,8 +2,8 @@
 ordinary Python scripts call decorated models explicitly.
 
     cad run SCRIPT.py                                the models the script explicitly calls
-    cad export SRC DST [--tolerance MM] [--angle DEG] [--zero STATE] [--json]   (the options: a model's, an
-        xbf's, a STEP's)
+    cad export SRC DST [--as KIND] [--tolerance MM] [--angle DEG] [--zero STATE] [--json]   (the options: a
+        model's, an xbf's, a STEP's)
     cad snapshot SRC OUT.png [--display MODE|exploded=A|JSON] [--camera PRESET|az:el|JSON|authored] [--grid]
         [--preview] [--pose NAME|NAME@SECONDS|JSON] [--annotation FILE|JSON|-] [--measurements FILE] [--width N]
         [--height N] [--size-profile P] [--json]
@@ -51,7 +51,8 @@ def _source_help(document_type: str | None, generic: str) -> str:
 
     entry = DOCUMENT_TYPES[document_type]
     if entry.held:
-        return "the .xbf file a model is saved as, read as the file it is, never as the model the engine holds"
+        return ("the .xbf file a model is saved as: the build the engine holds while the file is the one that build "
+                "wrote, else the file as it is")
     return f"the {' or '.join(entry.extensions)} file"
 
 
@@ -77,19 +78,27 @@ def _export_arguments(export: argparse.ArgumentParser, document_type: str | None
                        "kinds") + _LINKED)
     if hasattr(export, "checks"):
         export.checks.append(_one_destination)
-    export.usage = ("%(prog)s SRC DST [--json]" if _meshes(document_type)
-                    else "%(prog)s SRC DST [--tolerance MM] [--angle DEG] [--zero STATE] [--json]")
+    export.usage = ("%(prog)s SRC DST [--as KIND] [--json]" if _meshes(document_type)
+                    else "%(prog)s SRC DST [--as KIND] [--tolerance MM] [--angle DEG] [--zero STATE] [--json]")
+    from cad._internal.verbs import MODEL_KINDS
+
     if _meshes(document_type):
         export.add_argument("destinations", nargs="+", metavar="DST",
-                            help="one of the other mesh kinds (.glb, .stl, .3mf), holding what its format carries")
+                            help="one of the other mesh kinds (.glb, .stl, .3mf), holding what its format carries: "
+                                 "one file, named (never a folder)")
+        export.add_argument("--as", dest="as_", choices=tuple(MODEL_KINDS), metavar="KIND",
+                            help="the kind DST is (glb, stl, 3mf): DST says it, and the two must agree")
         export.add_argument("--json", action="store_true", help="print what was written as JSON")
         return
     export.add_argument("destinations", nargs="+", metavar="DST",
-                        help="the file to write, its format by its suffix: .step, .glb, .stl, .3mf, .dxf (of a planar "
-                             "document), .xbf (a copy of the document, never over its own file), .xml (MJCF, its "
-                             "meshes in assets/ beside it) or .urdf (its meshes in meshes/ beside it): the document "
-                             "as its code built it, checked (a DXF's drawing too) before it is written: a refused "
-                             "export writes nothing")
+                        help="the file to write, its format by its suffix: .step (or .stp), .glb, .stl, .3mf, .dxf (of "
+                             "a planar document), .xbf (a copy of the document, never over its own file), .xml (MJCF, "
+                             "its meshes in assets/ beside it) or .urdf (its meshes in meshes/ beside it): one file, "
+                             "named (never a folder), the document as its code built it, checked (a DXF's drawing "
+                             "too) before it is written: a refused export writes nothing")
+    export.add_argument("--as", dest="as_", choices=tuple(MODEL_KINDS), metavar="KIND",
+                        help="the kind DST is (step, glb, stl, 3mf, dxf, xbf, mjcf, urdf): DST says it, and the two "
+                             "must agree")
     from cad.engine.export import MAX_ANGLE, MIN_ANGLE, MIN_TOLERANCE
 
     export.add_argument("--tolerance", type=float, metavar="MM",
@@ -410,16 +419,50 @@ def _snapshot_job(args: argparse.Namespace, prog: str) -> int:
 def linked(text: str | None, *, ref: bool = False) -> str | None:
     """``text`` -- a document's name, or with ``ref`` a ref's -- with the share's link it starts with in the name of
     this computer's copy of that share (``sharing.local``), a ``#<selector>`` after it kept; refused in one line where
-    this computer has none (``not_found``, with the command that makes one). Any other text, and None, as it is."""
+    this computer has none (``not_found``, with the command that makes one). So with the link to a page of this
+    server, the ``view:`` of a run, its document's id (``_own_page``). Any other text, and None, as it is."""
     if text is None:
         return None
     from cad_server import sharing
     from cad_server._internal.cli_errors import Failure
 
     try:
-        return sharing.local(str(text), ref=ref)
+        named = sharing.local(str(text), ref=ref)
     except sharing.NoCopy as missing:
         raise Failure(str(missing), "not_found", next=missing.next) from None
+    return named if named != str(text) else _own_page(named)
+
+
+def _own_page(text: str) -> str:
+    """``text`` as the id it names where it is a link to a page of THIS server -- ``http://127.0.0.1:<port>/<id>?token=...``,
+    the ``view:`` a run prints -- with a ``#<selector>`` kept; any other text, and any other link, as it is. The link's
+    token is never read, kept or said: the id is what is taken, and the server says whether it holds a document by it.
+    The server is asked its address only of a link of this computer's loopback with a document's id for its path, and
+    never started for one: with none running, the link is no page of it."""
+    from urllib.parse import urlsplit
+
+    from cad.engine.ids import is_id
+
+    head, hashed, selector = text.strip().partition("#")
+    try:
+        parts = urlsplit(head)
+        port = parts.port
+    except ValueError:
+        return text
+    ident = parts.path.strip("/")
+    if parts.scheme not in ("http", "https") or parts.hostname not in ("127.0.0.1", "localhost", "::1") or port is None \
+            or not is_id(ident):
+        return text
+    from cad.engine.client import request
+
+    try:
+        answer = request({"op": "http"}, start=False)
+    except OSError:  # no server answering, or one of another release: no page of it, and the verb says which
+        return text
+    served = urlsplit(str((answer or {}).get("url") or ""))
+    if (served.scheme, served.port) != (parts.scheme, port):
+        return text
+    return f"{ident}#{selector}" if hashed else ident
 
 
 def _linked_inputs(found: Any) -> Any:
@@ -575,11 +618,14 @@ def _export(args: argparse.Namespace, prog: str) -> int:
     """``cad export SRC DST``: an ``.xbf``, a ``.step``, a document id or a mesh file written
     to its destination (``api.export`` refuses any other source); with ``--json``, what was written
     as one JSON object."""
+    from cad._internal.verbs import one_file
     from cad.engine import api
     from cad.engine.addresses import key
     from cad.engine.export import ExportRefused
 
     try:
+        for destination in args.destinations:
+            one_file(destination, getattr(args, "as_", None))
         written = api.export(args.source, *args.destinations, tolerance=getattr(args, "tolerance", None),
                              angle=getattr(args, "angle", None), zero=getattr(args, "zero", None),
                              log=lambda text: print(text, file=sys.stderr))

@@ -91,3 +91,117 @@ test('an engine document (a STEP\'s renderer) has its Model tab from the first f
     assert.deepEqual(errors, []);
   }
 });
+
+// A pick puts the keyboard in Quick Edit's note, for the person to write about it; until they do, `[` and `]` still
+// step to the folder's previous and next document, as they do anywhere in the view. Once they have written in the note,
+// or pressed in it themselves, a bracket is what they type.
+test('after a pick, [ and ] still step through the folder until the person writes in the note or presses in it', async (t) => {
+  const harness = await serveXbfHarness(t);
+  const { page, pane, errors } = await harness.open({ project: true });
+  const controller = 'window.cadHarness.a.controller';
+  await page.waitForFunction(`${controller}?.readState().loading === false`);
+  // Straight down, the camera set from outside: the plate's top (z = 2) at (5, 6), where a press picks it.
+  await page.evaluate(`${controller}.setCamera(${JSON.stringify({ position: [0, 0, 100], target: [0, 0, 0], up: [0, 1, 0], orthographicHalfHeight: 20, projection: 'orthographic' })})`);
+  const box = await pane.locator('canvas').first().boundingBox();
+  const plate = { x: box.x + box.width / 2 + 5 * box.height / 40, y: box.y + box.height / 2 - 6 * box.height / 40 };
+  const note = pane.locator('[data-quick-edit-note]');
+  const noteFocused = () => page.waitForFunction(() => document.activeElement?.matches('[data-quick-edit-note]'));
+  const opened = () => page.evaluate(() => window.cadHarness.opened.slice());
+  // A press on the plate, nothing selected before it.
+  const pick = async () => {
+    await page.mouse.move(plate.x, plate.y);
+    await page.mouse.click(plate.x, plate.y);
+    await page.waitForFunction(`${controller}.readState().selection.length === 1`);
+    await noteFocused();
+  };
+
+  // The pick takes the keyboard into the note; ] and [ are still the folder's, and nothing is written.
+  await pick();
+  await page.keyboard.press(']');
+  await page.keyboard.press('[');
+  assert.deepEqual([await opened(), await note.textContent()], [['/models/after.step', '/models/before.step'], '']);
+  // Once the person writes, a bracket is theirs.
+  await page.keyboard.type('Round [it]');
+  assert.deepEqual([await opened(), await note.textContent()], [['/models/after.step', '/models/before.step'], 'Round [it]']);
+
+  // A press in the note is the person's too, empty or not: after a pick, a press in it and a bracket is typed.
+  await page.keyboard.press('ControlOrMeta+KeyA');
+  await page.keyboard.press('Backspace');
+  // Escape in the emptied note is the view's too: the selection goes, and the next press picks afresh.
+  await page.keyboard.press('Escape');
+  await page.waitForFunction(`${controller}.readState().selection.length === 0`);
+  await pick();
+  await note.click();
+  await page.keyboard.type('[');
+  assert.deepEqual([await opened(), await note.textContent()], [['/models/after.step', '/models/before.step'], '[']);
+  assert.deepEqual(errors, []);
+});
+
+// A part picked in an assembly gets a bar just above it (`SelectionActionBar.jsx`): Isolate and Hide. Isolate keeps the
+// pick, its button pressed, and a second press leaves isolation; Hide takes the part away. A desktop has no row under
+// the strip for it: its panel says what is hidden.
+const opened = page => page.waitForFunction(() => {
+  try { return window.cadHarness.a.controller?.readState().loading === false; } catch { return false; }
+});
+const barControls = bar => bar.locator('button, [role=separator]').evaluateAll(elements => elements
+  .map(element => (element.getAttribute('role') === 'separator' ? '|' : element.getAttribute('aria-label'))));
+
+test('a part picked in an assembly has a bar over it: Isolate keeps it and toggles, Hide takes it away; a desktop has no row', async (t) => {
+  const harness = await serveXbfHarness(t);
+  const { page, pane, errors } = await harness.open();
+  await opened(page);
+  await pane.locator('[data-navbar-panel="left"]').first().waitFor();
+  if (await pane.locator('[data-navbar-panel="left"][aria-expanded="false"]').count()) await pane.getByRole('button', { name: 'Show panel', exact: true }).click();
+  const bar = pane.getByRole('toolbar', { name: 'Selection actions', exact: true });
+  assert.equal(await bar.count(), 0, 'no bar while nothing is picked');
+  await pane.getByRole('button', { name: 'Select plate', exact: true }).click();
+  await bar.waitFor();
+  assert.deepEqual(await barControls(bar), ['Isolate', 'Hide']);
+  // Above the part, inside the view, clear of the strip.
+  const [placed, canvas, strip] = await Promise.all([bar.boundingBox(), pane.locator('[data-cad-canvas] canvas').first().boundingBox(),
+    pane.locator('[data-cad-toolbar="tools"]').first().boundingBox()]);
+  assert.ok(placed.y >= strip.y + strip.height && placed.y + placed.height <= canvas.y + canvas.height, JSON.stringify({ placed, canvas, strip }));
+
+  await bar.getByRole('button', { name: 'Isolate', exact: true }).click();
+  await bar.getByRole('button', { name: 'Exit isolate', exact: true }).click();
+  await bar.getByRole('button', { name: 'Isolate', exact: true }).waitFor();
+  await bar.getByRole('button', { name: 'Hide', exact: true }).click();
+  await bar.waitFor({ state: 'detached' });
+  assert.ok((await pane.locator('[aria-label="Modeling tree"] button[aria-label]').evaluateAll(buttons => buttons.map(button => button.getAttribute('aria-label'))))
+    .includes('Reveal plate'), 'the tree says it is hidden');
+  assert.equal(await pane.locator('[data-visibility-row]').count(), 0, 'no row under the strip on a desktop');
+  assert.deepEqual(errors, []);
+});
+
+// On a phone the panel is a sheet over the model, so Select's row under the strip says what is hidden or isolated and
+// brings it back: "1 hidden" with Undo (the part back, picked again, its bar with it) and Show all; Exit isolate.
+test('on a phone, Select\'s row under the strip says what the bar hid, with Undo, and isolation with its exit', async (t) => {
+  const harness = await serveXbfHarness(t);
+  const { page, pane, errors } = await harness.open({ width: 390 });
+  await opened(page);
+  const toggle = pane.locator('[data-navbar-panel="left"]').first();
+  const bar = pane.getByRole('toolbar', { name: 'Selection actions', exact: true });
+  const row = pane.locator('[data-visibility-row]');
+  // Picked from the sheet, which stays open for more picks; shut, the model and its bar are in sight.
+  await toggle.click();
+  await page.locator('[data-panel-sheet]').getByRole('button', { name: 'Select plate', exact: true }).click();
+  await toggle.click();
+  await page.locator('[data-panel-sheet]').waitFor({ state: 'detached' });
+  await bar.waitFor();
+  assert.equal(await row.count(), 0, 'no row while nothing is hidden');
+
+  await bar.getByRole('button', { name: 'Hide', exact: true }).click();
+  await bar.waitFor({ state: 'detached' });
+  await row.waitFor();
+  assert.match(await row.textContent(), /1 hidden/);
+  assert.deepEqual(await row.locator('button').evaluateAll(buttons => buttons.map(button => button.textContent)), ['Undo', 'Show all']);
+  await row.getByRole('button', { name: 'Undo', exact: true }).click();
+  await row.waitFor({ state: 'detached' });
+  await bar.waitFor();
+
+  await bar.getByRole('button', { name: 'Isolate', exact: true }).click();
+  await row.getByRole('button', { name: 'Exit isolate', exact: true }).click();
+  await row.waitFor({ state: 'detached' });
+  await bar.getByRole('button', { name: 'Isolate', exact: true }).waitFor();
+  assert.deepEqual(errors, []);
+});

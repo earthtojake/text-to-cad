@@ -9,7 +9,8 @@ kernel processes (the standby, the documents worker, the meshing and reading poo
 exists (``Making.made``), never before.
 
 - **What it is**: ``cad[build123d]`` at the server's release -- or the source tree, or the wheel, it was
-  installed from (``Installation.requirement``) -- on the server's own Python, unless that is a line newer than the
+  installed from (``Installation.requirement``) --, made with the person's uv (``find_uv``), on the server's own
+  Python, unless that is a line newer than the
   one this release runs on (``cad_server._internal.launch.PYTHON``): ``uv tool install cad`` takes whatever Python
   uv finds that meets ``requires-python``, which has no upper bound, and the kernel's wheels come for a new line
   months after it. Then it is made on ``PYTHON``, a Python uv manages, fetched on first need
@@ -28,6 +29,9 @@ exists (``Making.made``), never before.
 - **One maker**: a lock beside it, so a process that finds another making it waits for it.
 - **The network** waits on nothing it need not: uv is asked ``--offline`` first, from its cache, and
   online only for what the cache does not hold, said in a line before it starts.
+- **A cooldown keeps nothing of cad's own out**: where a cutoff of the person's uv settings (``exclude-newer``) leaves
+  out cad's release itself -- the one this computer runs already -- uv is asked again with it lifted for cad alone
+  (``LIFT``), every other package still under it.
 - **Made on first need**, never ahead of it: nothing makes it at install or at the server's start. Every need
   goes to the server's one making (``MAKING``, ``Making.follow``): the start of a kernel process (``kernel``: a
   build's worker, a view or an operation that reads a STEP or an xbf or meshes one), and a command's ask over the
@@ -55,6 +59,7 @@ import re
 import shutil
 import subprocess
 import sys
+import sysconfig
 import threading
 import time
 from dataclasses import dataclass, field
@@ -65,7 +70,8 @@ from cad.engine import places
 
 __all__ = ["BASE", "EXTRA", "FIND_LINKS_ENV", "MAKING", "PASSING", "RETRY", "RETRY_SECONDS", "Environment",
            "Installation", "MARKER", "Making", "Recipe", "Refused", "Remembered", "SCHEMA", "TOLD", "complete", "ensure",
-           "failure", "find_uv", "folder", "halt", "interpreter", "kernel", "kernel_python", "make", "marked", "where"]
+           "failure", "find_uv", "folder", "halt", "interpreter", "kernel", "kernel_python", "make", "marked", "others",
+           "release_of", "tidy", "unused", "where"]
 
 # The bases' folder in the cache folder, and the marker that makes one complete, written last: the one a
 # process in the base reads its installation from (``places.home``).
@@ -293,6 +299,63 @@ def marked(env: Path) -> dict[str, Any] | None:
     if isinstance(marker, dict) and marker.get("schema") == SCHEMA and marker.get("key") == env.name:
         return marker
     return None
+
+
+def release_of(env: Path) -> str | None:
+    """The release the environment at ``env`` was made for, as its marker names it (``marked``: its ``inputs``); None
+    where none does -- one being made, whose marker is written last, among them."""
+    marker = marked(env)
+    inputs = marker.get("inputs") if marker is not None else None
+    release = inputs.get("release") if isinstance(inputs, dict) else None
+    return release if isinstance(release, str) else None
+
+
+def others() -> list[tuple[Path, str]]:
+    """The environments in ``folder`` made for another release than this one (``release_of``: the base and ``cad
+    run``'s alike), each with what it is in words: what ``cad cache prune`` removes of them, and what the store's
+    tidying removes by itself (``tidy``). Never this release's, whatever set of integrations it holds."""
+    from cad.engine.previous import version
+
+    try:
+        found = sorted(Path(entry.path) for entry in os.scandir(folder()) if entry.is_dir(follow_symlinks=False))
+    except OSError:
+        return []
+    mine = version()
+    return [(env, f"an environment of cad {release}") for env in found
+            if (release := release_of(env)) is not None and release != mine]
+
+
+def unused(found: list[tuple[Path, str]], kept: list[tuple[Path, str]]):
+    """``found`` parted into what may go and what stays, ``kept`` added to: a folder a process runs from stays, with
+    why (``releases.running``, this process and those that started it aside). ``(going, kept)``."""
+    from cad_server._internal.releases import running
+
+    going = []
+    for path, what in found:
+        if running(path, asking=os.getpid()):
+            kept.append((path, "a process runs from it"))
+        else:
+            going.append((path, what))
+    return going, kept
+
+
+def tidy() -> list[Path]:
+    """The environments of other releases (``others``) removed by themselves, as ``cad cache prune`` removes them
+    (``unused``: never one a process runs from), quietly: what the store's tidying does beside the store
+    (``cad_server.engine.daemon.Daemon.caught_up``, never while cad's update is underway). One that cannot be
+    removed stays, for the next tidying. The removed; never raises."""
+    removed = []
+    try:
+        going, _kept = unused(others(), [])
+        for env, what in going:
+            try:
+                _remove(env, what)
+            except Refused:
+                continue
+            removed.append(env)
+    except Exception:  # noqa: BLE001 - a tidying never fails what asked for it
+        pass
+    return removed
 
 
 def _found(env: Path, marker: dict[str, Any]) -> Environment:
@@ -524,19 +587,47 @@ TOLD: contextvars.ContextVar[Callable[[str], None]] = contextvars.ContextVar("ca
 # --- making it -------------------------------------------------------------------------------------
 
 
-def find_uv() -> str:
-    """uv: the one on ``PATH``, else the one cadgen's ``uv`` dependency carries."""
-    found = shutil.which("uv")
-    if found:
-        return found
-    try:
-        from uv import find_uv_bin
+# Homebrew's folders for uv (``brew install uv``: Apple silicon, Intel macs, Linux), where ``find_uv`` looks once
+# neither uv's installer's folders nor ``PATH`` hold one: an agent app opened from the Dock hands its server
+# macOS's short ``PATH``, without them.
+HOMEBREW = ("/opt/homebrew/bin", "/usr/local/bin", "/home/linuxbrew/.linuxbrew/bin")
 
-        return find_uv_bin()
-    except (ImportError, FileNotFoundError):
-        pass
-    raise Refused("the server makes its environments with uv, and finds none: cad depends on the uv package, which "
-                  "carries it, and this installation of cad lacks it", "uv")
+
+def find_uv(environ: dict[str, str] | None = None, windows: bool = os.name == "nt",
+            beside: tuple[str, ...] | None = None) -> str:
+    """The person's uv, the one uv cad is run with everywhere (the environments made here, ``cad run``, cad's own
+    update, the global install from uv's cache): where uv's own installer puts it first -- ``UV_INSTALL_DIR`` and its
+    ``bin``, ``XDG_BIN_HOME``, ``XDG_DATA_HOME/../bin``, ``~/.local/bin`` (on Windows
+    ``%USERPROFILE%\\.local\\bin\\uv.exe``) --, then ``uv`` on ``PATH``. Where neither has one (a server an app started
+    with a short ``PATH``, a uv another installer put elsewhere), then the uv that started this process (``UV``, which
+    uv sets for what it runs: ``uvx``, ``uv tool run``, ``uv run``), and where other installers put it: ``beside`` (this
+    Python's scripts folder, where ``pip install uv`` beside cad puts it, then off Windows Homebrew's, ``HOMEBREW``;
+    None: those), Cargo's (``CARGO_HOME``'s ``bin``, else ``~/.cargo/bin``: ``cargo install uv``, and uv's installer
+    before 0.5), and on Windows WinGet's links and Scoop's shims. cad carries no uv: each is one the person installed.
+    On Windows a ``uv.exe`` alone: Windows runs a batch file (a ``.cmd`` shim) through cmd.exe, which reads the ``<``
+    and ``>`` of a requirement such as ``cad>=X,<N`` as redirections, so one found only as a batch file is not found.
+    ``Refused`` in one line, naming uv's install command, where there is none."""
+    environ = os.environ if environ is None else environ
+    name = "uv.exe" if windows else "uv"
+    home = Path(environ.get("USERPROFILE" if windows else "HOME") or Path.home())
+    install, data = environ.get("UV_INSTALL_DIR"), environ.get("XDG_DATA_HOME")
+    folders = [install, install and str(Path(install) / "bin"), environ.get("XDG_BIN_HOME"),
+               data and str(Path(data).parent / "bin"), str(home / ".local" / "bin")]
+    others = [*(beside if beside is not None else (sysconfig.get_path("scripts"), *(() if windows else HOMEBREW))),
+              str(Path(environ.get("CARGO_HOME") or home / ".cargo") / "bin")]
+    if windows:
+        local = Path(environ.get("LOCALAPPDATA") or home / "AppData" / "Local")
+        others += [str(local / "Microsoft" / "WinGet" / "Links"),
+                   str(Path(environ.get("SCOOP") or home / "scoop") / "shims")]
+    for found in (*(str(Path(folder) / name) for folder in folders if folder),
+                  shutil.which(name, path=environ.get("PATH")), environ.get("UV"),
+                  *(str(Path(folder) / name) for folder in others if folder)):
+        if found and os.path.isfile(found) and (not windows or found.lower().endswith(".exe")):
+            return found
+    from cad_server._internal.auto_update import UV_INSTALL
+
+    raise Refused(f"uv is not found on PATH or where uv's installers put it: install uv (`{UV_INSTALL}`), or install "
+                  "cad again with its install command, which installs uv", "uv")
 
 
 @dataclass(frozen=True)
@@ -704,16 +795,26 @@ def _install(install: list[str], folder: Path, recipe: Recipe,
              told: Callable[[str], None]) -> tuple[subprocess.CompletedProcess, list[str]]:
     """``uv pip install`` as ``install`` says it: from uv's cache first, ``--offline``, and from the network
     only for what it does not hold, said in a line first -- unless the recipe's own options say ``--offline``.
-    Its result, and the command that gave it."""
+    Its result, and the command that gave it. Where a cutoff of uv's settings keeps out cad's own release
+    (``exclude-newer``, ``_cut_off``), every step after is asked with the cutoff lifted for cad alone (``LIFT``)."""
     environment = recipe.environment
+
+    def asked(step: list[str], *offline: str) -> subprocess.CompletedProcess:
+        nonlocal install
+        result = _uv([*step, *offline], folder, environment)
+        if result.returncode != 0 and _cut_off(result) and not set(LIFT) <= set(step):
+            install = step = [*step, *LIFT]
+            result = _uv([*step, *offline], folder, environment)
+        return result
+
     if "--offline" in recipe.options:
-        return _uv(install, folder, environment), install
-    result = _uv([*install, "--offline"], folder, environment)
+        return asked(install), install
+    result = asked(install, "--offline")
     if result.returncode == 0:
         return result, install
     # uv's cache did not hold all of it: from the network, once.
     told(recipe.downloading)
-    result = _uv(install, folder, environment)
+    result = asked(install)
     if result.returncode != 0 and recipe.source is None and _unlisted(result, recipe.release):
         # uv reads an index page it cached (ten minutes, PyPI's): one from before the release was listed says
         # there is none. Asked again, that page alone fetched anew.
@@ -807,6 +908,27 @@ def halt() -> None:
             pass
 
 
+# What uv says where a cutoff of its settings -- ``exclude-newer``, a cooldown on new uploads, in a person's uv.toml or
+# ``UV_EXCLUDE_NEWER`` -- left a package out: ``hint: `cad` was filtered by `exclude-newer` to only include packages
+# uploaded before ...``. Every uv that says it takes ``--exclude-newer-package <name>=false``.
+CUT_OFF = re.compile(r"`([A-Za-z0-9][A-Za-z0-9._-]*)` was filtered by `exclude-newer`")
+# The cutoff lifted for cad alone: the release a making pins is this computer's own, which the server line (``uvx
+# --no-config``, no uv.toml read) or cad's own update already installed, so no cutoff keeps it out of an environment;
+# every other package stays under it.
+LIFT = ("--exclude-newer-package", f"{LIBRARY}=false")
+
+
+def _cut_off(done: subprocess.CompletedProcess) -> bool:
+    """Whether uv says a cutoff of its settings (``CUT_OFF``) left cad itself out."""
+    return LIBRARY in CUT_OFF.findall(done.stderr or done.stdout or "")
+
+
+def _hint(said: str) -> str | None:
+    """uv's hint that a cutoff of its settings left a package out (``CUT_OFF``), as uv says it; else None."""
+    return next((line.strip().removeprefix("hint:").strip() for line in said.splitlines()
+                 if line.strip().startswith("hint:") and CUT_OFF.search(line)), None)
+
+
 def _unlisted(done: subprocess.CompletedProcess, release: str) -> bool:
     """Whether uv found no ``cad==<release>`` (or the server's) on its index."""
     said = " ".join((done.stderr or done.stdout or "").split())
@@ -898,9 +1020,9 @@ def _failure(step: list[str], said: str, recipe: Recipe, code: int | None = None
     """Why uv could not make an environment (``recipe``'s), in one line of cadgen's that says what to do, and
     its cause (``Refused.cause``): a signal that ended it (``code``, its exit status: it gave no reason, and the
     last line it printed is none: ``killed``); a file the system denies it (a sandbox's: ``denied``); the
-    network it needs once (``network``); a Python it cannot use (``python``); a release no index it reads has,
-    or requirements it cannot resolve (``resolve``); else uv's own words (``resolve`` where its resolver
-    explained them, else ``install``)."""
+    network it needs once (``network``); a Python it cannot use (``python``); a package a cutoff of uv's settings
+    holds back (``exclude-newer``, with uv's hint), a release no index it reads has, or requirements it cannot
+    resolve (``resolve``); else uv's own words (``resolve`` where its resolver explained them, else ``install``)."""
     explained = _explained(said)
     words = explained or _last(said)
     what = recipe.what
@@ -920,6 +1042,9 @@ def _failure(step: list[str], said: str, recipe: Recipe, code: int | None = None
         return f"{what} needs the network once: {_last(said)}", "network"
     if step[1] == "venv":
         return f"uv cannot make {what} on {recipe.python}: {words}", "python"
+    hint = _hint(said)
+    if hint is not None:  # a cooldown of the person's: cad's own release lifted from it (``LIFT``), not what cad needs
+        return f"a cutoff of uv's settings (exclude-newer) holds back what {what} needs: {hint} (uv: {words})", "resolve"
     release = recipe.release
     if recipe.source is None and any(f"no version of {name}=={release}" in explained
                                      for name in (LIBRARY, f"{LIBRARY}[{EXTRA}]", SERVER)):

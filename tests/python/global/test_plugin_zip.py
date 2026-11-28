@@ -54,7 +54,7 @@ class PluginZipTests(unittest.TestCase):
         self.assertIn(".codex-plugin/", members)
         self.assertEqual(changed, [])
         for name in (name for name in skills if name.endswith("/SKILL.md")):
-            self.assertIn("run `uv tool install cad`", skills[name], name)
+            self.assertIn("run `uv tool install --force cad`", skills[name], name)
             self.assertNotIn(plugin_zip.INSTALL_SCRIPT, skills[name], name)
         # Everything tracked under the plugin's roots ships, `.codex-plugin/` icons included,
         # plus exactly the files the archived manifest points at; nothing else from the repo.
@@ -78,6 +78,21 @@ class PluginZipTests(unittest.TestCase):
             with self.subTest(skill=name):
                 self.assertTrue(0 < length <= 1024, f"{name}'s description is {length} characters")
         self.assertLess(checked["fea"], 600)
+
+    def test_guidance_that_switches_a_sandbox_off_is_found(self):
+        # claude.ai's directory refuses a plugin whose documentation runs it with the sandbox off or widened whole.
+        found = ["run the script outside the sandbox", "run it outside a\n  sandbox", "outside the shell's sandbox",
+                 "an agent app's unsandboxed run", "codex --sandbox danger-full-access",
+                 "claude --dangerously-skip-permissions", "codex --yolo", "chromium --no-sandbox",
+                 '"defaultMode": "bypassPermissions"', "network_access = true", "disable the sandbox",
+                 "turn off the sandbox", "sandbox: off", 'sandbox_mode = "none"']
+        left = ["Inspecting, DRC, exports and snapshots run inside the sandbox.",
+                "A shell sandbox that refuses local sockets stops an edit", "a joint outside its range",
+                "a sandboxed shell reaches the server", "It needs network access to fetch the three source files."]
+        for text in found:
+            self.assertTrue(plugin_zip.SANDBOX_OFF.search(text), text)
+        for text in left:
+            self.assertIsNone(plugin_zip.SANDBOX_OFF.search(text), text)
 
     def test_mcp_config_moves_to_the_root_and_refused_values_fail(self):
         manifest = {
@@ -111,9 +126,11 @@ class PluginZipTests(unittest.TestCase):
                 self.assertNotIn("codex.mcp.json", archive.namelist())
                 self.assertEqual(archive.read("skills/demo/SKILL.md").decode("utf-8"), block)
 
-            # Our install script named anywhere, in a skill or beside it, or a file that is not UTF-8 fails the package.
+            # Our install script named anywhere, in a skill or beside it, guidance that switches a sandbox off, or a
+            # file that is not UTF-8 fails the package.
             for name, text in (("SKILL.md", block + "Or, on Windows: irm https://www.texttocad.dev/install.ps1 | iex\n"),
                                ("notes.md", "Or run curl -fsSL https://texttocad.dev/install.sh | sh"),
+                               ("SKILL.md", block + "If the sandbox refuses it, run the script outside the sandbox.\n"),
                                ("notes.md", "caf\u00e9")):
                 with self.subTest(name=name, text=text[-30:]):
                     path = root / "skills/demo" / name
@@ -129,6 +146,9 @@ class PluginZipTests(unittest.TestCase):
             # The portal refuses a subtitle over 30 characters (main's, until this check).
             change = {"interface": {**manifest["interface"], "shortDescription": "Design physical products with AI."}}
             self.assertTrue(any("plugin_short_description_too_long" in error for error in build({**manifest, **change})))
+            # Public submission takes at most 25 keywords.
+            many = {"keywords": [f"term{index}" for index in range(26)]}
+            self.assertTrue(any("plugin_keywords_too_many" in error for error in build({**manifest, **many})))
 
 
 if __name__ == "__main__":

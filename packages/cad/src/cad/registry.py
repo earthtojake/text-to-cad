@@ -377,8 +377,9 @@ _TYPES = (
         "kicad_pcb", "KiCad PCB", "a KiCad printed circuit board, read with the .kicad_pro beside it", (".kicad_pcb",),
         "text/plain; charset=utf-8", "plot",
         ("board outline", "layers", "footprints", "pads", "nets", "tracks", "vias", "zones", "design rules"),
-        (Operation("export", "write its fabrication and 3D outputs with KiCad into a folder: gerbers, drill, pos, bom, "
-                             "step, glb, odb, ipc2581, pdf or dxf", "kicad"),
+        (Operation("export", "write its fabrication and 3D outputs with KiCad: a .step, .glb, .dxf (its outline), .xml "
+                             "(IPC-2581) or .csv (--as pos or bom); its gerbers, drill, odb or pdf into a folder or a "
+                             ".zip, --as naming which", "kicad"),
          Operation("snapshot", "draw it flat, as the viewer's board view does, into a PNG"),
          Operation("inspect", "what the board holds: its format, thickness, size, layers, parts and nets")),
         reader=True,
@@ -388,7 +389,8 @@ _TYPES = (
         "kicad_sch", "KiCad schematic", "a KiCad schematic, read with every sheet of its project's hierarchy",
         (".kicad_sch",), "text/plain; charset=utf-8", "plot",
         ("sheets", "symbols", "pins", "fields", "wires", "buses", "labels", "junctions", "no-connects", "nets"),
-        (Operation("export", "write it with KiCad: a pdf, an svg per sheet, the netlist or a BOM, into a folder", "kicad"),
+        (Operation("export", "write it with KiCad: a .pdf of every sheet, its .net netlist or a .csv BOM; an SVG a "
+                             "sheet into a folder or a .zip", "kicad"),
          Operation("snapshot", "draw one sheet flat, as KiCad's schematic editor shows it, into a PNG"),
          Operation("inspect", "what the schematic holds: its sheets, parts and nets; with a ref, what that names")),
         reader=True,
@@ -467,7 +469,7 @@ INTEGRATIONS: Mapping[str, Integration] = MappingProxyType({
         "trimesh", "trimesh, the triangle-mesh library: a mesh's manufacturing check measures it with trimesh for "
                    "3D printing -- its walls, overhangs and support; every other process is judged on exact "
                    "geometry", extra="trimesh", process="in-process",
-        modules=("trimesh",), distributions=("trimesh", "rtree", "scipy", "networkx"), identity=("trimesh",),
+        modules=("trimesh",), distributions=("trimesh", "rtree", "scipy", "networkx", "shapely"), identity=("trimesh",),
         holds="trimesh", download_mb=40),
     "mujoco": Integration(
         "mujoco", "MuJoCo, the physics engine, as its headless core (mujoco-core: the compiler and the bindings, no "
@@ -526,11 +528,11 @@ INTEGRATIONS: Mapping[str, Integration] = MappingProxyType({
         # PyPI's wheels with what they need: 262 MB on macOS arm64, 356 on Windows x86-64, 429 on Linux x86-64.
         holds="Blender as a Python module", download_mb=430),
     "orcaslicer": Integration(
-        "orcaslicer", "OrcaSlicer, the slicer, whose command line slices only with complete presets: `cad orcaslicer "
-                      "presets machine` lists the presets a person can select, from their own OrcaSlicer folders and "
-                      "the app's profiles, and `cad orcaslicer complete` writes a printer, a process and filaments "
-                      "complete, every parent merged in and the printer named as compatible, for OrcaSlicer's own "
-                      "command line to slice with",
+        "orcaslicer", "OrcaSlicer, the slicer, whose command line slices only with complete presets: "
+                      "`cad.orcaslicer.presets(\"machine\")` lists the presets a person can select, from their own "
+                      "OrcaSlicer folders and the app's profiles, and `cad.orcaslicer.complete(...)` writes a printer, "
+                      "a process and filaments complete, every parent merged in and the printer named as compatible, "
+                      "for OrcaSlicer's own command line to slice with",
         # The person's own OrcaSlicer: our code never runs it (so no probe), and reads and writes its presets, JSON
         # files, with the standard library alone (so no extra), in the process that calls it.
         extra=None, process="in-process",

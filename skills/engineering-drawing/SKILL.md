@@ -26,8 +26,9 @@ flat pattern is a toolpath, not a document: that is the cad skill's.
 
 ## Setup
 
-Written for `cad==0.11.17`. Before first use in a chat, run `cad --version`. If `cad` is missing or older than
-0.11.12, run `uv tool install cad`, adding `--force` if uv says `cad` already exists.
+Written for `cad==0.11.20`. Before first use in a chat, run `cad --version`. If it fails, or `cad` is missing or older
+than 0.11.12, run `uv tool install --force cad`. If it is older than the release this skill was written for, run
+`cad update`.
 
 If cad is a major or minor version newer than this skill, tell the person to update the text-to-cad plugin:
 https://github.com/earthtojake/text-to-cad
@@ -63,7 +64,7 @@ cad run enclosure_drawing.py
 ```
 
 1. **Get the part.** Call the model and take its `.shape`; for a part with no model, read its file
-   (`step.read`, `model.read`, the path anchored on `Path(__file__).parent`). Any build123d shape works.
+   (`step.read`, `xbf.read`, the path anchored on `Path(__file__).parent`). Any build123d shape works.
 2. **Import the model's facts** (hole pitch, overall size, wall) instead of retyping them, so moving a
    feature moves its dimension.
 3. **Place views.** `sheet.three_views(part, iso=True)` returns four views: top, front and right in

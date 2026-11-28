@@ -16,9 +16,9 @@ uv tool install cad
 ```
 
 It runs on Python 3.11 and newer. `cad server start` starts the server; cad then updates itself to each
-new release of its major version (`cad update auto off` stops that); `cad update` updates it now; a new
-major version installs only with `cad update --major`; `cad doctor` reports what is installed. `cad-server`, `cad-mcp` and `cadgen` are empty aliases of this
-distribution, kept so older installs keep working.
+new release (`cad update auto off` stops that); `cad update` updates it now; `cad doctor` reports what is
+installed. `cad-server`, `cad-mcp` and `cadgen`
+are empty aliases of this distribution, kept so older installs keep working.
 
 A **document** is what a person reviews: one instance of a **document type** (below), either a file read on
 its own or one built from code -- a model, built by the engine. Documents exist so that a person can review the
@@ -256,9 +256,9 @@ renumbers the list and every citation in the same change.
     who only ran `uv tool install cad`. Naming a bundled thing passes; a repository path, script or
     workflow does not.
 14. **Compatibility, by who pays for a break.** *The package.* A change is judged by who absorbs it
-    and whether they can. cad installs by itself every newer release of the major it is on, and never
-    a higher major (`cad update --major`); below 1.0 a break bumps the minor, so a breaking release
-    arrives by itself with its migration guide. Four tiers, which hold within a major as across one:
+    and whether they can. cad installs by itself every newer release, a new major version too; below
+    1.0 a break bumps the minor. So a breaking release arrives by itself, with its migration guide.
+    Four tiers, which hold within a major as across one:
 
     - **Tier 1, what an agent reads each session**: the skills, the commands' verbs and flags, the CAD
       tools' arguments. A command or an option the skills used is replaced, not kept: its old spelling
@@ -275,7 +275,7 @@ renumbers the list and every citation in the same change.
     - **Tier 3, a person's data**: documents, the state folder's library, settings. A release
       reads what the previous shipped release wrote, writes the current form and migrates on first
       touch, once. Opening, viewing or exporting a saved document never needs its source or a rebuild
-      because cad was upgraded (the engine's **Build closure**).
+      because cad was updated (the engine's **Build closure**).
     - **Tier 4, protocols where two releases meet while both run**: the door, the HTTP API, the CAD
       app's server and page, the version feed, the installation records, the analytics schemas, the
       worker contract. Each is numbered or frozen in a golden, so a break is never silent: a change
@@ -326,15 +326,17 @@ renumbers the list and every citation in the same change.
     page asks: its Save of a model's parameters (law 30), and its preview of values before it saves them.
     And one reads a model's files outside a run and builds nothing: `cad share` reads them in its own
     process, never the engine's, to send them as the build closure its `.xbf` holds names them, and refuses
-    any that changed since that `.xbf` was written (or since the model's last run in the engine, where that
-    is later: a run that takes the `.xbf` whole writes nothing), naming the run that makes them the model's
-    again. A file document is the disk by definition and is read again when its bytes change. A project's page
+    any that are not what that `.xbf` was made from -- a file the build read whose bytes are not the ones the
+    closure holds the digest of, whatever its time, and its script or a module modified since that `.xbf` was
+    written (or since the model's last run in the engine, where that is later: a run that takes the `.xbf` whole
+    writes nothing) -- naming the run that makes them the model's again. A file document is the disk by definition and is read again when its bytes change. A project's page
     lists its folder, which is the disk's too, and reads no file of it.
     *Pressure-test*: build a model, then edit its script, its modules and the files its bodies read
     without running it: every page, command and tool answers as before the edit, and no process of the
     engine has opened a file of the model's code since its run, but a page's Save and preview, which
     read the script and refuse since it changed (`script_changed`), and `cad share` of its `.xbf`, which
-    refuses the files that changed, naming `cad run SCRIPT`.
+    refuses the files that changed (a file the bodies read by its bytes, even with its time put back), naming
+    `cad run SCRIPT`.
 22. **One table names every document type and integration.** *The package.* The registry
     (`cad.registry`) is the single source for every layer: each type's id, extensions, MIME type, view,
     content and operations, with the integration each needs; each integration's name, extra, process
@@ -365,7 +367,7 @@ renumbers the list and every citation in the same change.
     writes one), `inspect` (`--interference`, `--ranges`), `snapshot`, `dfm` and `fea`, each meaning one thing;
     a tool's own operation on its files is `cad <integration> <operation> <file>` (`cad kicad drc`, `cad
     mujoco check`). `xbf` is a model, in the library and the command alike, by its handle or its `.xbf`, which
-    is its document: live while the engine holds its build, else read as the file it is (it names no
+    is its document: live while the engine holds the build that wrote it, else read as the file it is (it names no
     `made_by` then: law 7). One type, one word, everywhere. One result shape per verb: a check returns
     findings, each with a severity, a code and a location (`cad.results.CheckResult`), and `export` says the
     files it wrote. A new verb must be code-free, frequently needed and meaningful across types. A name is a
@@ -429,9 +431,12 @@ inside out, a solid's faces pointing inward), materials,
 joints, couplings (name, kind, ratio, joints), states, sequences, animations, parameters (each its value, range and
 unit, where it is declared, and whether the viewer's Save can write it) and declared files -- then its build closure (`--json`:
 both as data; `--query structure`, the same with nothing measured: no bounds, volume or masses;
-`--query closure`, and `cad.inspect()` with no reference, the closure alone);
-with a reference it returns geometry facts. No form meshes a part, and a part's volume and box
+`--query closure`, and `cad.inspect()` with no reference, the closure alone).
+For an XBF file, the summary and structure include that same saved closure.
+With a reference it returns geometry facts. No form meshes a part, and a part's volume and box
 are measured once and kept by its geometry, in memory alone.
+An inspection of a changed STEP waits for the new file to be read. If it changes between
+reading the structure and measuring it, inspect it again.
 `query="build"` (`--query build`) returns saved-file metadata and closure or live
 build metadata. File metadata does not imply a live worker.
 
@@ -525,7 +530,7 @@ src/cad/
                          #   runner `cad run` starts a program by (program: the program's
                          #   folder last on its path), the lazy kernel (lazy_kernel: `import
                          #   build123d` binds, the kernel loads on first use;
-                         #   cad-lazy-kernel.pth, at the root of site-packages, installs it
+                         #   cad.pth, at the root of site-packages, installs it
                          #   at interpreter start), the font guard (font_scan; check_fonts, the
                          #   font that breaks `import build123d`), what the library counts
                          #   (counts), the checks' findings and XML helpers, atomic replace,
@@ -534,6 +539,8 @@ src/cad/
                          #   study file, the mesh, the solve, the checks and the files it writes)
 src/cadgen/              # the deprecated import alias: every name and every module of it is cad's
                          #   own (law 14's earlier name)
+cad.pth                  # at the wheel's root: the lazy kernel (setup.py puts it there)
+cad.start                # the same step for Python 3.15 and later, which ignore cad.pth's imports (PEP 829)
 ```
 
 The server and the transport say their own shapes and commands in their own READMEs,
@@ -548,8 +555,9 @@ and a script run with `cad run` import them without the CAD kernel; the flat ren
 `src/cad/engine/render/board.py`, which imports Pillow only when it draws. `cad.kicad_pcb` is
 the document type: `kicad_pcb.read` exposes the inspection index, `inside` the even-odd test a check measures
 with, and `cad inspect` the board in one look. KiCad owns authoring, DRC (`cad.kicad.drc`, `cad kicad drc
-BOARD`) and the fabrication, assembly and 3D exports (`cad.export(board, out, to=kind)`, `cad export BOARD DIR
---to gerbers|drill|pos|bom|step|glb|odb|ipc2581|pdf|dxf`), the `kicad`
+BOARD`) and the fabrication, assembly and 3D exports (`cad.export(board, dst, as_=kind)`, `cad export BOARD DST
+[--as KIND]`: a `.step`, `.glb`, `.dxf`, `.xml` or `.csv` (`--as pos|bom`) at the file named, and `--as
+gerbers|drill|odb|pdf` into a folder or a `.zip`), the `kicad`
 integration's, run by kicode's `kicad-cli` (`cad[kicad]`; a person's own KiCad is never run). A script
 run with `cad run` that calls them gets the extra; the command runs them in the extra's environment. An
 exported STEP enters the ordinary foreign-file path. A board's GLB holds its copper, mask and silkscreen
@@ -568,8 +576,8 @@ ERC (`cad.kicad.erc`, `cad kicad erc SCHEMATIC`; beside KiCad's findings the che
 and each wire end that lies on a wire's span with no junction, which KiCad joins and its ERC passes:
 `pin_on_wire_span`, `wire_end_on_wire_span`, warnings whose `items` name the pin or wire and the wire; a pin
 whose one connection is a wire's span is KiCad's own straight run through a pin, not one) and the exports
-(`cad.export(schematic, out, to=kind)`, `cad export SCHEMATIC DIR --to pdf|svg|netlist|bom`), the `kicad`
-integration's, run where the board's are.
+(`cad.export(schematic, dst)`, `cad export SCHEMATIC DST`: a `.pdf`, a `.net` or a `.csv`, or its SVGs into a
+folder or a `.zip`), the `kicad` integration's, run where the board's are.
 
 A board or a schematic is changed in place through KiCad's IPC API by an edit of it, a `with` block:
 `with kicad_pcb.edit("board.kicad_pcb") as board:` or `with kicad_sch.edit("design.kicad_sch") as schematic:`

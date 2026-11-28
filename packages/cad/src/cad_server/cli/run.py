@@ -5,7 +5,7 @@ It takes ``uv run``'s options and behaves as ``uv run`` does: a script's PEP 723
 its ``dependencies`` and ``requires-python``), ``--with`` (repeated, or a comma-separated list),
 ``--with-editable``, ``--with-requirements``, ``-m``, ``--python``, the indexes and find-links, a uv project
 around the working folder (or ``--project``, ``--no-project``), ``--directory``. An option it does not handle
-itself is handed straight to the uv cad-server ships (``uv.find_uv_bin``), which judges it, so ``cad run``
+itself is handed straight to uv (``base.find_uv``: the person's), which judges it, so ``cad run``
 never drifts from uv; an option of uv's that takes a value is read from uv's own list (``VALUED``), and any
 is taken as ``--option=value`` too.
 
@@ -543,11 +543,17 @@ def main(argv: list[str] | None = None) -> int:
         said(f"{plan.target} is no command of its environment: run a script, -m MODULE or -c CODE")
         return 2
     sys.stdout.flush()
-    if os.name == "nt":  # no exec on Windows: a child, and its exit code
-        import subprocess
+    return _start(command)
 
-        return subprocess.call(command)
+
+def _start(command: list[str]) -> int:
+    """Run ``command`` in this process's place (a child on Windows, which has no exec, and its exit code).
+    A command that cannot start is said in one line and exits 1, on every platform."""
     try:
+        if os.name == "nt":
+            import subprocess
+
+            return subprocess.call(command)
         os.execv(command[0], command)
     except OSError as error:
         print(f"{PROG}: cannot run {command[0]}: {error.strerror or error}", file=sys.stderr, flush=True)

@@ -279,7 +279,7 @@ export function filterModels<Model extends LibraryModel>(items: readonly Model[]
 }
 
 const message = (failure: unknown) => failure instanceof Error ? failure.message : String(failure);
-/** How often the home reads its list (and a project's page its folder) again while it is up. */
+/** How often the home reads its list (and a project's page its folder) again while it is up and seen. */
 const LIST_MS = 2_000;
 /** How long typing rests before a project's page asks its host to search below the folder on screen. */
 const SEARCH_WAIT_MS = 150;
@@ -466,6 +466,11 @@ export interface LibraryOrigin {
   id?: string | null;
   name: string;
 }
+/**
+ * The documents a project's folder's page lists, in the order it lists them (`ModelLibrary`'s `onListed`): the project,
+ * the folder below its root (`""` its root) and each document's path.
+ */
+export interface LibraryListing { project: string; path: string; documents: readonly string[] }
 /** A folder's read on a project's page: the folder and the words it was asked with, and what came of it. */
 interface FolderRead<Model extends LibraryModel> { at: string; words: string; folder: LibraryFolder<Model> | null; failed: boolean }
 
@@ -528,7 +533,7 @@ interface FolderRead<Model extends LibraryModel> { at: string; words: string; fo
  * library takes no other open until the host has opened it or failed to.
  */
 export function ModelLibrary<Model extends LibraryModel>({ library, layout = "grid", onLayoutChange, sort = "activity", onSortChange, fileActions,
-  place: placed, onPlaceChange, onPlaceShown, from = null, onBack, navigation, panel = null, onPanelChange }: {
+  place: placed, onPlaceChange, onPlaceShown, onListed, from = null, onBack, navigation, panel = null, onPanelChange }: {
   library: ModelLibrarySource<Model>;
   /** What the host can do with a file on disk (Copy path, Reveal): each file's menu offers it, and each project's. */
   fileActions?: FileActions;
@@ -544,6 +549,11 @@ export function ModelLibrary<Model extends LibraryModel>({ library, layout = "gr
   onPlaceChange?(place: HomeLocation): void;
   /** The place on screen by its name, as the person reads it ("Recents", a project's folder's name): what a host titles its page with. */
   onPlaceShown?(name: string): void;
+  /**
+   * The documents the place on screen lists, in its order, as they change: a project's folder's (none while a search
+   * replaces them), and null for any other place. What `[` and `]` step through once a document of it is opened.
+   */
+  onListed?(listing: LibraryListing | null): void;
   /** The document the person just left for this place: ringed, with the way back to it. */
   from?: LibraryOrigin | null;
   onBack?(): void;
@@ -588,11 +598,11 @@ export function ModelLibrary<Model extends LibraryModel>({ library, layout = "gr
   const refresh = useCallback(() => Promise.all([current.current.list(), readProjects()]).then(([next]) => {
     setItems(previous => previous && JSON.stringify(previous) === JSON.stringify(next) ? previous : next);
   }), [readProjects]);
-  // Read on mount, again every couple of seconds while the home is up (a model rebuilt meanwhile has its picture
-  // and its count again), and when the page is shown.
+  // Read on mount, again every couple of seconds while the home is up and seen (a model rebuilt meanwhile has its
+  // picture and its count again), and when the page is shown. A hidden home asks nothing: it has nothing to show.
   useEffect(() => {
     void refresh().catch(failure => { setItems([]); setError(message(failure)); });
-    const again = () => { void refresh().catch(() => {}); };
+    const again = () => { if (document.visibilityState !== "hidden") void refresh().catch(() => {}); };
     const timer = setInterval(again, LIST_MS);
     document.addEventListener("visibilitychange", again);
     return () => { clearInterval(timer); document.removeEventListener("visibilitychange", again); };
@@ -620,9 +630,11 @@ export function ModelLibrary<Model extends LibraryModel>({ library, layout = "gr
     askFolder.current = ask;
     const first = words ? setTimeout(ask, SEARCH_WAIT_MS) : null;
     if (!words) ask();
-    const timer = setInterval(ask, LIST_MS);
-    document.addEventListener("visibilitychange", ask);
-    return () => { live = false; if (first) clearTimeout(first); clearInterval(timer); document.removeEventListener("visibilitychange", ask); };
+    // Read again only while the page is seen, as the list is.
+    const again = () => { if (document.visibilityState !== "hidden") ask(); };
+    const timer = setInterval(again, LIST_MS);
+    document.addEventListener("visibilitychange", again);
+    return () => { live = false; if (first) clearTimeout(first); clearInterval(timer); document.removeEventListener("visibilitychange", again); };
   }, [folderAt, words]);
   const folderRead = read && read.at === folderAt ? read : null;
   const load = useCallback((item: Model) => {
@@ -741,6 +753,14 @@ export function ModelLibrary<Model extends LibraryModel>({ library, layout = "gr
   const folders = listing && !searching ? listing.folders : [];
   const inPlace = place.view === "project" ? listing?.documents ?? [] : place.view === "pinned" ? pinned : all;
   const ordered = sortDocuments(inPlace, sort, locale);
+  // The folder's documents as its page lists them, for the host: the order `[` and `]` take once one is opened. A
+  // search's answer is not the folder's, and leaves the last one said.
+  const listedOrder = place.view === "project" && listing && !query.trim()
+    ? JSON.stringify({ project: place.project, path: folderPath, documents: ordered.filter(item => isDocument(item)).map(item => item.path) })
+    : place.view === "project" ? "" : "null";
+  const listedTo = useRef(onListed);
+  listedTo.current = onListed;
+  useEffect(() => { if (listedOrder) listedTo.current?.(JSON.parse(listedOrder) as LibraryListing | null); }, [listedOrder]);
   // On a project's page by the path below its folder, as the host's answer is, so the listing narrowed meanwhile is the answer's.
   const matching = filterModels(ordered, query, shownProject?.root);
   // A project's top page leads with what was opened or built below its top folder (`recentBelow`), as Drive's Home leads

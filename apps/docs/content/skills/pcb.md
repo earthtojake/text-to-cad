@@ -10,11 +10,11 @@ There is no separate text-to-cad board model. The skill edits the native files i
 ## What it makes
 
 - Your project's own files, changed in place.
-- Fabrication files in the folder you choose: Gerbers, Excellon drill files, a placement CSV, a BOM CSV, ODB++, IPC-2581, PDFs, and a DXF of the outline and holes. The BOM comes from the schematic, so a change goes in its fields and the BOM is exported again.
+- Fabrication files where you choose, the file you name or a folder or a `.zip` of several: Gerbers, Excellon drill files, a placement CSV, a BOM CSV, ODB++, IPC-2581, PDFs, and a DXF of the outline and holes. The BOM comes from the schematic, so a change goes in its fields and the BOM is exported again.
 - A STEP or GLB of the board and its parts, for enclosure design. A part without a 3D model is named in the result and left out. The GLB also holds copper, mask and silkscreen.
 - A pre-order review of the board, with each finding marked pass, fail, review or unverified.
 
-In the [viewer](/docs/viewer), a board shows in 2D and 3D with layers, selection, Measure and annotations, and a schematic shows one sheet at a time with a parts, nets and hierarchy panel.
+In the [viewer](/docs/viewer), a board shows in 2D and 3D with layers, selection, Measure and annotations, and a schematic shows one sheet at a time with a parts, nets and hierarchy panel. A board shared with `cad share` shows in 2D; for its 3D, your agent exports the board's GLB and shares that.
 
 ## How it works
 
@@ -55,16 +55,17 @@ Before you order, the board is reviewed against the fab's capability page for yo
 Exports come from the revision that was checked, and only the files you asked for:
 
 ```bash
-cad export board.kicad_pcb fab/gerbers --to gerbers
+cad export board.kicad_pcb fab/gerbers/ --as gerbers
+cad export board.kicad_pcb board.step
 ```
 
-The `--to` kinds are `gerbers`, `drill`, `pos`, `bom`, `step`, `glb`, `odb`, `ipc2581`, `pdf` and `dxf`. A schematic exports `pdf`, `svg`, `netlist` and `bom` with `cad export`.
+The destination says what is written. A file is written by its suffix: `.step`, `.glb`, `.dxf` (the outline), `.xml` (IPC-2581) or `.csv` (`--as pos` for the placement, `--as bom` for the BOM). The Gerbers, the drill files, the ODB++ and the PDF are several files each, so they go into a folder (a path ending in `/`) or a `.zip`, and `--as gerbers`, `drill`, `odb` or `pdf` says which. A schematic exports a `.pdf` of every sheet, its `.net` netlist, a `.csv` BOM, or its SVGs into a folder or a `.zip`.
 
 ## What it needs
 
 - Nothing to install for reading, viewing or taking snapshots of a board or schematic: text-to-cad reads the files itself. Showing a board or taking its snapshot does start the download below.
 - DRC, ERC, every export and every edit run KiCad's command line through the `kicad` integration (`cad[kicad]`), installed the first time a board command needs it: about 100 MB to download and 340 MB on disk, once. It runs headless and never opens the KiCad app. A KiCad you installed yourself is never run.
-- Edits start a local KiCad server on a socket. A sandbox that refuses sockets, as Codex's default does, stops the edit, and the script has to run outside the sandbox. Checks, exports and snapshots run inside it.
+- Edits start a local KiCad server on a Unix socket in a private temporary folder (a named pipe on Windows); it reaches no network host. A sandbox that refuses local sockets, as Codex's default does, stops the edit, and your agent asks you to approve that one run for that socket. Checks, exports and snapshots run inside the sandbox.
 
 ## Ask for it
 

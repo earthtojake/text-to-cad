@@ -25,8 +25,8 @@ const FILE_ACTION_CONTROLS = Object.freeze({ "copy-path": "file_copy_path", "cop
 /**
  * The row above a file and above the host's home, in every host: the same row whatever is open, so a
  * person finds each control in the same place. Over the home it has only the logo, the panel's toggle,
- * Back and Forward and the host's actions. Preview hides it, drawing its own bar in its place, and a
- * compact view (a small inline view) has none.
+ * Back and Forward, the home's own controls, the host's actions and its update button. Preview hides it, drawing its
+ * own bar in its place, and a compact view (a small inline view) has none.
  *
  * Left, in this order: the text-to-cad logo (the C mark, over the home and over a document alike), always first, so the
  * way home stands in one place on every page: where the host has a home (`onHome`) a link to it (Recents; a real link
@@ -52,7 +52,8 @@ const FILE_ACTION_CONTROLS = Object.freeze({ "copy-path": "file_copy_path", "cop
  * Right, only what a host or a file adds, in this order: the file's own actions (the viewer's
  * one: a dismissed alert's icon, which brings its card back); the view's own controls, Display (the plain cube) then,
  * where the view has it, Preview, which the view on screen portals into the row's view slot (`../navbarSlots.js`);
- * last, outermost, the host's own actions (`actions`: the CAD app's Full size, inline).
+ * the host's own actions (`actions`: the CAD app's Full size, inline); last, outermost, the host's update button
+ * while its install is behind or an update is underway or failed (`update`, the blue `UpdateButton` from `@cad/ui/update`).
  * The colour scheme is the app menu's.
  *
  * Nothing here is drawn for its own sake: a control appears only where it does something.
@@ -193,11 +194,14 @@ function FileMenu({ platform, capabilities, sourceMissing = false, apps = null, 
 /**
  * The open document's name, with no glyph: until the host knows it, a file's path's last segment; a document named by
  * its id is never named by the id, its name's place empty until its name is known. After a project's name (`after`) it
- * keeps its width, up to 65% of the row's, and the project's name gives way instead.
+ * keeps its width, up to 65% of the row's, and the project's name gives way first (`ProjectCrumb`); then, the project
+ * a tile, the name truncates, down to nothing, so its ⋯ and the row's right-hand controls always keep their room. Its
+ * padding is the text's, inside the part that gives way.
  */
 function FileName({ path, name: given, after = false }) {
   const name = given || (isDocumentId(path) ? "" : path.split("/").pop() || path);
-  return <span className={cn("flex min-w-0 items-center gap-1", after && "max-w-[65%] shrink-0", "px-[calc(var(--cad-pad)-4px)]")} data-file-name=""><span className="truncate">{name}</span></span>;
+  return <span className={cn("flex min-w-0 items-center gap-1 overflow-hidden", after && "max-w-[65%]")} data-file-name="">
+    <span className="truncate px-[calc(var(--cad-pad)-4px)]">{name}</span></span>;
 }
 
 /** The least room the project's name keeps as text: under it (and on a phone) it is the folder tile instead. */
@@ -258,7 +262,8 @@ function ProjectCrumb({ project }) {
       className={cn(NAV_ITEM_CLASS, "w-control justify-center text-muted-foreground")}><Folder className="size-4" aria-hidden="true" /></Element></TooltipHint>
     : <Element {...own} onClick={onClick} className={cn(NAV_ITEM_CLASS, "min-w-0 shrink text-muted-foreground", "px-[calc(var(--cad-pad)-4px)]")}>
       <span className="truncate">{project.name}</span></Element>;
-  return <span ref={wrapper} className={cn("relative flex min-w-0 items-center", tile ? "shrink-0" : "shrink")} data-navbar-project="">
+  // As text it gives way first: its share of what the row lacks is a thousand times the document's name's.
+  return <span ref={wrapper} className={cn("relative flex min-w-0 items-center", tile ? "shrink-0" : "shrink-[1000]")} data-navbar-project="">
     {control}
     <span className="shrink-0 text-muted-foreground" aria-hidden="true">/</span>
     {/* The whole name as the text would draw it, out of sight: what the tile weighs the room against (a desktop's). */}
@@ -322,6 +327,7 @@ function PanelToggleButton({ toggle }) {
  *   project; in none, Import its folder as a project.
  * @param {import("react").ReactNode} [props.trailing] The file's actions.
  * @param {import("react").ReactNode} [props.actions] The host's own controls at the right end (the CAD app's Full size).
+ * @param {import("react").ReactNode} [props.update] The host's update button, last among the controls (outermost).
  * @param {{ right(element: HTMLElement | null): void } | null} [props.homeSlots]
  *   Over the home: where its controls go (`../navbarSlots.js`), a slot at the row's right end. The home's place says
  *   where the person is in its own title, so the row holds no name of the home's.
@@ -331,7 +337,7 @@ function PanelToggleButton({ toggle }) {
  *   (`../navbarSlots.js`'s `NavbarViewSlotContext`).
  * @param {string} [props.className]
  */
-export function ViewerNavbar({ onHome: goHome, homeHref = null, menu = null, history = null, file = null, name, project = null, fileMenu = null, trailing = null, actions = null, panels = null, homeSlots = null, viewSlot = null, className }) {
+export function ViewerNavbar({ onHome: goHome, homeHref = null, menu = null, history = null, file = null, name, project = null, fileMenu = null, trailing = null, actions = null, update = null, panels = null, homeSlots = null, viewSlot = null, className }) {
   const { t } = useI18n();
   const usage = useControlUsage();
   const onHome = goHome ? () => { usage.used("home"); goHome(); } : goHome;
@@ -373,6 +379,7 @@ export function ViewerNavbar({ onHome: goHome, homeHref = null, menu = null, his
             in by the view on screen (`../navbarSlots.js`); before the host's actions. */}
         {file && viewSlot ? <div ref={viewSlot} className="flex shrink-0 items-center gap-0.5 empty:hidden" data-navbar-view="" /> : null}
         {actions}
+        {update}
       </div>
     </header>
   );

@@ -1,8 +1,9 @@
 """``cad <verb> FILE``: the verbs on a file -- ``export``, ``inspect``, ``snapshot``, ``dfm`` and ``fea`` -- each
 running what the file's type does for it (``cad.registry.VERBS``, ``operation_for``), the type by the file's suffix.
 
-``cad export SRC DST`` writes one file, like ``cp``, its format by DST's suffix (a KiCad file's outputs into the
-folder DST, ``--to`` naming which); ``cad inspect FILE [REF]`` says what a document holds, a robot description's
+``cad export SRC DST [--as KIND]`` writes what DST says, like ``cp``: a file, its format by its suffix, or of a KiCad
+file a folder or a ``.zip`` too, ``--as`` naming the kind where DST cannot; ``cad inspect FILE [REF]`` says what a
+document holds, a robot description's
 conformance check (``--strict``, ``--packages``, ``--urdf``), and with ``--interference`` or ``--ranges`` a B-rep's
 interference check or its joint stops; ``cad snapshot FILE OUT.png`` draws it; ``cad dfm FILE`` checks that a part
 can be made; ``cad fea FILE`` is a B-rep's stress study. A model's document id is an ``xbf``'s source as its
@@ -12,12 +13,13 @@ options are its own, and its runner (``cad_server.cli.document_types.OPERATIONS`
 as its program's.
 
 ``cad <verb> --help`` says every type's options (``build_parser``, the reference's too); ``cad <verb> FILE --help``
-the file's type's alone.
+the file's type's alone, an ``inspect`` of a B-rep with each mode's options (``_type_help``).
 """
 
 from __future__ import annotations
 
 import argparse
+import copy
 import os
 import sys
 from collections.abc import Callable
@@ -30,8 +32,8 @@ VERBS = ("export", "inspect", "snapshot", "dfm", "fea")
 
 #: What each verb does, in a line (``cad --help``, the reference).
 SUMMARIES = {
-    "export": "write a file to another, one destination, its format by its suffix (a KiCad file's outputs into a "
-              "folder, --to KIND)",
+    "export": "write a file to one destination, what DST says: a file by its suffix, or of a KiCad file a folder or a "
+              ".zip too (--as KIND where DST cannot say it)",
     "inspect": "what a document holds, or a ref in it; a robot description's conformance check; --interference: which "
                "parts share volume; --ranges: each joint's stops",
     "snapshot": "draw a file as the viewer does, into a PNG",
@@ -42,8 +44,7 @@ SUMMARIES = {
 
 #: Each verb's forms, a line each, as its usage says them.
 USAGES = {
-    "export": ("cad export SRC DST [--tolerance MM] [--angle DEG] [--zero STATE] [--json]",
-               "cad export BOARD|SCHEMATIC DIR --to KIND [--json]"),
+    "export": ("cad export SRC DST [--as KIND] [--tolerance MM] [--angle DEG] [--zero STATE] [--json]",),
     "inspect": ("cad inspect FILE [REF] [--query Q] [--json]",
                 "cad inspect FILE --interference [--pose POSE]... [--fit A B]... [--min-volume MM3] [--json]",
                 "cad inspect FILE --ranges [--step STEP] [--clearance MM] [--joint NAME]... [--verbose] [--json]",
@@ -77,6 +78,46 @@ def _files_said(verb: str, mode: str | None = None) -> str:
     return f"{', '.join(suffixes[:-1])} or {suffixes[-1]}" if len(suffixes) > 1 else suffixes[0]
 
 
+def _source_said(verb: str) -> str:
+    """What ``cad <verb>`` takes as its source, said in its help with no file named (``build_parser``): every file it
+    takes, by its suffix, not the first type's alone (a model's .xbf), and what else its types' sources are."""
+    from cad_server.engine.cli import _LINKED
+
+    files = _files_said(verb)
+    if verb == "fea":
+        return (f"the part or the assembly: a {files} file, a model's .xbf read as the file it is; in Python, the "
+                "handle a model's call returns too")
+    if verb == "dfm":
+        return (f"the file to check, its type by its suffix: {files}, a model's .xbf checked as the file it is; in "
+                "Python, the handle a model's call returns too")
+    job = "; with --job, drawn in place of every job's input" if verb == "snapshot" else ""
+    return (f"the file, its type by its suffix: {files}, a model's .xbf the build the engine holds while the file is "
+            f"the one that build wrote, else the file as it is{_LINKED}{job}")
+
+
+def _export_said(action: argparse.Action) -> argparse.Action:
+    """``cad export``'s DST and ``--as`` as its help says them with no file named (``build_parser``): every type's
+    destinations and kinds, not a model's alone (the first type's); else the action as it is."""
+    from cad._internal.verbs import MODEL_KINDS
+    from cad.kicad._export import EXPORTS as BOARD
+    from cad.kicad._schematic import EXPORTS as SCHEMATIC
+
+    if action.dest not in ("destinations", "as_"):
+        return action
+    action = copy.copy(action)
+    if action.dest == "as_":
+        action.choices = tuple(dict.fromkeys((*MODEL_KINDS, *BOARD, *SCHEMATIC)))
+        action.help = ("the kind written, where DST cannot say it: a board's gerbers, drill, odb or pdf into a folder "
+                       "or a .zip, its pos or bom into a .csv; given where DST says it, the two must agree")
+    else:
+        action.help = ("where to write it, a file by its suffix: .step (or .stp), .glb, .stl, .3mf, .dxf, .xbf, .xml "
+                       "(MJCF; a board's IPC-2581) or .urdf, a board's .csv (its placement or BOM), a schematic's .pdf, "
+                       ".net or .csv; or of a KiCad file a folder (ending in /, or one that is there: made when "
+                       "missing) or a .zip, of the files KiCad writes. An output of one file is named as that file, "
+                       "never a folder: no name is made up, and a refused export writes nothing")
+    return action
+
+
 # --- what a command line names ------------------------------------------------------------------------------
 
 def _takes_values(verb: str) -> dict[str, int]:
@@ -90,20 +131,27 @@ def _takes_values(verb: str) -> dict[str, int]:
     return found
 
 
-def _source(verb: str, argv: list[str]) -> str | None:
-    """The command line's first positional word, its source: past each option and the words it takes."""
+def _source_at(verb: str, argv: list[str]) -> int | None:
+    """Where in the command line its first positional word, its source, stands: past each option and the words it
+    takes."""
     takes = _takes_values(verb)
     index = 0
     while index < len(argv):
         token = argv[index]
         if token == "--":
-            return argv[index + 1] if index + 1 < len(argv) else None
+            return index + 1 if index + 1 < len(argv) else None
         if token.startswith("-") and token != "-":
             flag, equals, _value = token.partition("=")
             index += 1 + (0 if equals else takes.get(flag, 0))
             continue
-        return token
+        return index
     return None
+
+
+def _source(verb: str, argv: list[str]) -> str | None:
+    """The command line's first positional word, its source."""
+    at = _source_at(verb, argv)
+    return None if at is None else argv[at]
 
 
 def _mode(verb: str, argv: list[str]) -> str | None:
@@ -135,6 +183,19 @@ def _type_of(verb: str, source: str) -> str:
 
         raise Failure(f"{source} is a model's script, not a document: `cad run {shlex.quote(script)}` builds its models, "
                       f"writes each one's .xbf and prints each one's id, which cad {verb} takes", "wrong_type")
+    if named.lower().startswith(("http://", "https://")):
+        # A link that ``linked`` left as it was: no share's, and no page of this server's. Said by where it points,
+        # never by its query: a page's link carries the server's token.
+        from urllib.parse import urlsplit
+
+        try:
+            where = urlsplit(named)
+            shown = f"{where.scheme}://{where.netloc.rpartition('@')[2]}{where.path}"
+        except ValueError:
+            shown = named.partition("?")[0]
+        raise Failure(f"{shown} is a web link, not a file cad {verb} takes: it takes {_files_said(verb)}, a model's id, "
+                      "a share's link (https://cad.fun/<id>) or a page of this server's own (a run's view: link)",
+                      "wrong_type")
     suffix = Path(named).suffix
     found = by_extension(suffix) if suffix else None
     if found is None:
@@ -187,6 +248,30 @@ def _type_parser(verb: str, document_type: str, operation: str, prog: str) -> ar
     return type_parser(document_type, operation, prog)
 
 
+def _type_help(verb: str, document_type: str, operation: str, prog: str) -> argparse.ArgumentParser | None:
+    """What ``cad <verb> FILE --help`` says of a file's type: its operation's parser with the options of each mode the
+    type also has for the verb (``cad inspect FILE --interference``, ``--ranges``), each in a group of its own, and
+    those modes' forms in its usage; None for a type with no mode, whose parser says all it takes."""
+    from cad.registry import MODES, operation_for
+
+    modes = [mode for mode in MODES if verb == "inspect" and operation_for(verb, document_type, mode) is not None]
+    if not modes:
+        return None
+    parser = _type_parser(verb, document_type, operation, prog)
+    flags = {flag for action in parser._actions for flag in action.option_strings}  # noqa: SLF001
+    usage = [USAGES[verb][0]]
+    for mode in modes:
+        taking = _type_parser(verb, document_type, MODES[mode], prog)
+        group = parser.add_argument_group(f"with --{mode}", taking.description)
+        for action in taking._actions:  # noqa: SLF001 - argparse exposes no public view
+            if action.option_strings and not flags & set(action.option_strings):
+                flags.update(action.option_strings)
+                group._add_action(action)  # noqa: SLF001
+        usage += [form for form in USAGES[verb] if f"--{mode}" in form]
+    parser.usage = "\n       ".join(usage).replace(f"cad {verb}", "%(prog)s")
+    return parser
+
+
 def _parsers(verb: str, prog: str | None = None) -> list[argparse.ArgumentParser]:
     """Every parser a type's runner of ``cad <verb>`` reads its command line by, in the table's order."""
     from cad.registry import DOCUMENT_TYPES, MODES, operation_for
@@ -221,12 +306,15 @@ def build_parser(verb: str, argv: list[str] | None = None, *, prog: str | None =
         for action in parser._actions:  # noqa: SLF001 - argparse exposes no public view
             if not action.option_strings:
                 if index == 0:  # the positionals of the first type that has the verb: its source, and what follows
-                    union._add_action(action)  # noqa: SLF001 - the type's own action, shared
+                    if not union._get_positional_actions():  # noqa: SLF001 - its source, of every file the verb takes
+                        action = copy.copy(action)
+                        action.help = _source_said(verb)
+                    union._add_action(_export_said(action) if verb == "export" else action)  # noqa: SLF001
                 continue
             if flags & set(action.option_strings):
                 continue
             flags.update(action.option_strings)
-            union._add_action(action)  # noqa: SLF001
+            union._add_action(_export_said(action) if verb == "export" else action)  # noqa: SLF001 - shared, or a copy
     return union
 
 
@@ -246,9 +334,16 @@ def dispatch(verb: str, argv: list[str], prog: str | None = None) -> int:
     """``cad <verb> ...``: its source's type's runner, the command line handed to it whole."""
     from cad_server._internal.cli_errors import Failure, wants_json, write
     from cad_server.cli.document_types import pull_value
+    from cad_server.engine.cli import linked
 
     prog = prog or f"cad {verb}"
     argv = pull_value(list(argv)) if verb == "dfm" else list(argv)
+    if verb == "export":  # a spelling it had (``--to KIND``): answered with the one it has now, nothing run
+        from cad_server.cli import _hint
+
+        hint = _hint(["export", *argv])
+        if hint is not None:
+            return write(Failure(hint, "usage"), prog=prog, as_json=wants_json(argv))
     asked = {"-h", "--help"} & set(argv[: argv.index("--") if "--" in argv else len(argv)])
     if asked and _source(verb, argv) is None:
         return _help(verb, prog)
@@ -259,7 +354,17 @@ def dispatch(verb: str, argv: list[str], prog: str | None = None) -> int:
 
         return answered(VERBS["snapshot"][2], parser_for("snapshot", prog).parse_args(argv), prog)
     try:
-        document_type, operation, _mode = resolve(verb, argv)
+        # The source as it is resolved (a share's link, a page of this server's: the file or the id it names), for
+        # every runner to read alike: a generated parser reads its source as a path, which would mangle a link.
+        at = _source_at(verb, argv)
+        if at is not None and (named := str(linked(argv[at]))) != argv[at]:
+            argv = [*argv[:at], named, *argv[at + 1:]]
+        document_type, operation, mode = resolve(verb, argv)
     except Failure as failure:
         return write(failure, prog=prog, as_json=wants_json(argv))
+    if asked and mode is None:
+        said = _type_help(verb, document_type, operation, prog)
+        if said is not None:
+            sys.stdout.write(said.format_help())
+            return 0
     return _runner(verb, document_type, operation)(argv, prog)

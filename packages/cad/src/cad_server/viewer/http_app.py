@@ -297,6 +297,7 @@ class CadApp:
 
         from .drawings import DrawingRenders
         from .plots import BoardAnswers
+        from .reveal import available as reveal_available
 
         # The drawing route's renders, off the request and one per drawing (``drawings.py``).
         self.drawings = DrawingRenders(on_crash=lambda error: self._crashed(error, bugs_only=True))
@@ -308,9 +309,11 @@ class CadApp:
         self._exports = None
         self.start = to_posix_path(os.path.abspath(start if start is not None else _working_folder()))
         # Whether this computer has a chooser for the home's Import (``POST /api/v1/local/pick``), and whether
-        # one chooser takes a file or a folder there (a Mac's: ``{"any": true}``), so Import is one button.
+        # one chooser takes a file or a folder there (a Mac's: ``{"any": true}``), so Import is one button; and
+        # whether it has a file manager Reveal can open (``reveal.available``).
         self.pick = available()
         self.pick_any = self.pick and takes_either()
+        self.reveal = reveal_available()
         self.host = host
         self.port = port
         # dist_dir is compared as a string prefix, so resolve it ONCE here and
@@ -370,6 +373,8 @@ class CadApp:
             # The folder of the most recent launch, its relative files' folder. Not a boundary.
             "start": self.start,
             "pick": self.pick,
+            # Whether this computer has a file manager Reveal can open: the page offers it only where it does.
+            "reveal": self.reveal,
             # Whether that chooser takes a file or a folder in one (a Mac's): the home's Import is one button.
             "pickAny": self.pick_any,
             "port": self.port,
@@ -517,7 +522,11 @@ class CadApp:
         an ordinary static server: serve the file if the bundle has it,
         otherwise fall back to index.html — EXCEPT under ``/assets/``, where a
         miss must be a 404 rather than HTML, or a stale hashed bundle reference
-        turns into an ES-module parse error instead of a readable status.
+        turns into an ES-module parse error instead of a readable status, and
+        at an address below the root (``/a/b``, ``/<id>/``): the page reads its
+        scripts at ``./assets/`` (the build's base is relative, so the share
+        service and the CAD app can serve it from roots of their own), which from
+        there is a folder that does not exist, and the page would be blank.
         """
         if not self.dist_dir:
             # No built client. Answering here rather than joining against an
@@ -543,6 +552,9 @@ class CadApp:
             return
         if request_path.startswith("/assets/"):
             response.send_plain(404, "Not found")
+            return
+        if "/" in pathname[1:]:
+            response.send_plain(404, "Not found: the viewer's pages are / and /<document id>")
             return
         index_html = os.path.join(self.dist_dir, "index.html")
         if not self._serve_file(response, index_html, content_type_for_static_asset(index_html)):
@@ -598,7 +610,7 @@ class CadApp:
                 from cad_server._internal.launch import reinstall_command
 
                 send_json(response, 404, {"error": "this install has no CAD app build",
-                                          "hint": f"install this version again: `{reinstall_command()}`"})
+                                          "hint": f"install cad again: `{reinstall_command()}`"})
             else:
                 response.send_bytes(200, code, "text/javascript; charset=utf-8")
             return
@@ -757,13 +769,20 @@ class CadApp:
         return self._envelope(*self._known(ident))
 
     def _known(self, ident) -> tuple[dict, dict | None]:
-        """``_catalog`` of the document of id ``ident``; 404 for an id no document has (``envelope``)."""
+        """``_catalog`` of the document of id ``ident``; 404 for an id no document has (``envelope``), with the
+        ``path`` of the file it named where this server knows it (``_named``): a page says that file is gone."""
         if not is_id(ident):
             raise ApiError(404, f"{ident} is not a document id", "a document's id is the one its page, /<id>, names")
         catalog, model = self._catalog(None, ident)
         if not catalog["entries"]:
-            raise ApiError(404, catalog["missing"], "run the model's script again, or open the file from where it is now")
+            named = self._named(ident)
+            raise ApiError(404, catalog["missing"], "run the model's script again, or open the file from where it is now",
+                           **({"path": to_posix_path(named)} if named else {}))
         return catalog, model
+
+    def _named(self, ident) -> str | None:
+        """The file document ``ident`` was, there or not: the one this app was named for it, else its library entry's."""
+        return self.file_of(ident) or (self.library.read()["files"].get(ident) or {}).get("path") or None
 
     def _envelope(self, catalog: dict, model: dict | None) -> dict:
         """A document as every page reads it first: its ``id`` and ``kind``, its ``name``, its
@@ -785,7 +804,8 @@ class CadApp:
             source = model.get("source") or {}
             state = str(model.get("state") or "held")
             kind = XBF
-            found = {"name": str(source.get("name") or row.get("name") or ""),
+            # Named by its .xbf's file name, as its row is and as the same document read from that file is.
+            found = {"name": str(row.get("name") or source.get("name") or ""),
                      "version": str(model.get("version") if model.get("version") is not None else row.get("hash") or ""),
                      "state": state,
                      # `/`-separated, as a file's path is (its row's ``file``), whichever way its id was found.
@@ -812,7 +832,8 @@ class CadApp:
         -- or a model the engine holds made served -- ``{"id"}`` -- answered ``201 {"id", "kind",
         "api"}``. An ``.xbf`` or a STEP is read by the engine first, off the request (``documents.py``):
         while it reads, ``202`` with the same body, its ``state`` ``reading``, the last frame of its
-        import (``building``) and when to ask again (``retryMs``, and ``Retry-After``)."""
+        import (``building``) and when to ask again (``retryMs``, and ``Retry-After``); one it may not
+        read, ``403`` with ``code`` ``unreadable``."""
         self._limit(request, 8192)
         payload = json.loads(request.body() or b"{}")
         if type(payload) is not dict or len(payload) != 1 or not set(payload) <= {"path", "id"}:
@@ -842,8 +863,10 @@ class CadApp:
                 return send_json(response, 202, {"id": ident, "kind": kind, "api": document_api(kind, ident), **body},
                                  [("retry-after", retry)])
             if status != 200:
+                # A file the engine may not read names its own remedy and ``code`` (``documents._unreadable``).
                 raise ApiError(status, str(body.get("error") or "the engine would not serve it"),
-                               "check that the file is whole, then open it again")
+                               body.get("hint") or "check that the file is whole, then open it again",
+                               **{key: body[key] for key in ("code",) if key in body})
             ident = body["doc"]
             if "path" in payload:
                 self._counted(ident)
@@ -1178,7 +1201,8 @@ class CadApp:
 
     def _local(self, request, response, rest) -> None:
         """``/api/v1/local``: what a local engine does on this computer -- a folder's entries, files by path,
-        Reveal, Open in, the clipboard, Import's chooser, the page's link, the page's activity."""
+        Reveal, Open in, the clipboard, Import's chooser, the page's link, the page's activity, cad's update (the update
+        button)."""
         if rest == ["folder"]:
             return self._methods(request, {"GET": lambda: self._handle_folder(response, request.query)})
         if rest == ["files"]:
@@ -1197,10 +1221,12 @@ class CadApp:
             return self._methods(request, {"GET": lambda: send_json(response, 200, self.issue_link())})
         if rest == ["activity"] and self.analytics is not None:
             return self._methods(request, {"POST": lambda: self._activity(request, response)})
+        if rest == ["update"]:
+            return self._methods(request, {"POST": lambda: send_json(response, *self._update(request))})
         raise ApiError(404, f"no route {request.path}", _ROUTES_HINT)
 
     def _reveal(self, request, response) -> None:
-        from .reveal import reveal_path
+        from .reveal import CannotReveal, reveal_path
 
         self._limit(request, 8192)
         payload = json.loads(request.body())
@@ -1208,6 +1234,10 @@ class CadApp:
             raise ValueError("Reveal requires a path")
         try:
             reveal_path(payload["path"])
+        except CannotReveal:
+            # Not the file's fault: there is nothing here to show it in (`reveal` in /api/v1/server says so).
+            raise ApiError(501, "No file manager can be opened on this computer.",
+                           "copy the file's path and open its folder another way") from None
         except FileNotFoundError:
             raise ApiError(404, "That file is no longer there.", "open it from where it is now") from None
         response.send_empty(204)
@@ -1493,11 +1523,52 @@ class CadApp:
                 **({"saved": bool(changed.get("saved"))} if changed is not None else {})}
 
     def _version(self) -> dict:
-        """The release this engine runs, which a page compares with its own to reload into a new one, and the token
-        of this start of it (``instance``)."""
-        from cad_server import __version__
+        """The release this engine runs, which a page compares with its own to reload into a new one, the token
+        of this start of it (``instance``), what the update button shows (``cadUpdate``: ``auto_update.button``,
+        null where cad cannot update itself), and the project's notices for this cad, each a card until the person
+        dismisses it (``cadNotices``: ``notices.for_viewer``, ``[{id, text, url?}]``, ``[]`` where there is none)."""
+        from cad_server import __version__, notices
+        from cad_server._internal import auto_update
 
-        return {"release": __version__, "instance": INSTANCE}
+        return {"release": __version__, "instance": INSTANCE, "cadUpdate": auto_update.button(),
+                "cadNotices": notices.for_viewer()}
+
+    def _update(self, request) -> tuple[int, dict]:
+        """``POST /api/v1/local/update``: the update button. ``{}``: a person's update of cad, as ``cad update`` asks it
+        of the engine (``Daemon.update``: PyPI asked now, the attempt underway joined, else begun at once, never past
+        this cad's major; ``asked`` in its record, so it spends none of the automatic tries),
+        answered ``202`` with ``GET /api/v1/server``'s ``release``, ``instance`` and ``cadUpdate``. ``{"dismiss": at}``:
+        the failure of the attempt begun at ``at`` put away (``auto_update.dismiss``), answered ``200`` the same way.
+        Refused (409, its ``cause`` where it is one of ``auto_update.SAID``: ``no_installer``, with what
+        to do as its ``hint``, ``auto_update.advice``) where cad cannot update itself, or where no engine serves this page (a test's server of its own). Behind every check a route that changes something has."""
+        from cad_server import updates
+        from cad_server._internal import auto_update
+
+        self._limit(request, 1024)
+        payload = json.loads(request.body() or b"{}")
+        if type(payload) is not dict or not set(payload) <= {"dismiss"} or (
+                "dismiss" in payload and (type(payload["dismiss"]) not in (int, float))):
+            raise ValueError('an update is {} (update cad now) or {"dismiss": <the attempt\'s at>}')
+        if "dismiss" in payload:
+            auto_update.dismiss(payload["dismiss"])
+            return 200, self._version()
+        hint = "run `cad update` in a terminal"
+        ask = getattr(getattr(self, "server", None), "update", None)
+        if not callable(ask):
+            raise ApiError(409, "no engine serves this page: nothing to update", hint)
+        found = auto_update.global_install()
+        if found is None:
+            raise ApiError(409, auto_update.NOT_THE_TOOL, hint)
+        if not updates.checking():
+            raise ApiError(409, auto_update.CHECK_OFF, hint)
+        blocked = auto_update.blocked(found)
+        if blocked is not None:
+            said = auto_update.in_words(blocked)
+            raise ApiError(409, said, auto_update.advice(blocked), cause=blocked, said=said)
+        answer = ask(True)
+        if "failed" in answer:
+            raise ApiError(409, str(answer["failed"]), hint)
+        return 202, self._version()
 
     def _report_activity(self, payload: dict) -> None:
         """What the page did: a person touched it (``touched``), a Quick Edit was sent (``quickEdit``), used its

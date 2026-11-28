@@ -772,6 +772,11 @@ async function promptGate() {
       failures.push(`prompt: the copied prompt does not carry its snapshot inline: ${JSON.stringify(prompt)}`);
     }
     if (args.prompt) fs.writeFileSync(args.prompt, prompt);
+    // The engine's page offers no Download files: the files are the person's own.
+    await page.getByTestId("file-actions").click();
+    await page.getByRole("menu").waitFor();
+    if (await page.locator("[data-share-files]").count()) failures.push("prompt: Download files in the engine page's file menu");
+    await page.keyboard.press("Escape");
   } finally {
     await context.close();
   }
@@ -870,7 +875,20 @@ async function shareGate() {
     if (!/(?:^|;\s*)connect-src 'self'/.test(view.policy) || /'unsafe-inline'/.test(scripts)) {
       failures.push(`share: the page's content security policy is not the service's: ${JSON.stringify(view.policy)}`);
     }
-    if (await view.getByTestId("file-actions").count()) failures.push("share: a file menu over a shared model");
+    // Its ⋯ holds one item, Download files: the share's zip of the files that made it, which the service sends as an
+    // attachment, so the browser saves it and the page stays where it is.
+    await view.getByTestId("file-actions").click();
+    const download = view.locator("[data-share-files]");
+    await download.waitFor({ timeout: 30_000 });
+    const items = await view.getByRole("menuitem").allTextContents();
+    if (await download.getAttribute("href") !== `${origin}/${id}.zip` || items.length !== 1 || items[0] !== "Download files") {
+      failures.push(`share: the file menu is ${JSON.stringify(items)}, not Download files of the share's zip`);
+    }
+    const [saved] = await Promise.all([view.waitForEvent("download", { timeout: 30_000 }), download.click()]);
+    const zipped = fs.readFileSync(await saved.path());
+    if (zipped.subarray(0, 2).toString("latin1") !== "PK" || !saved.suggestedFilename().endsWith(".zip") || view.url() !== `${origin}/${id}`) {
+      failures.push(`share: Download files saved ${JSON.stringify(saved.suggestedFilename())} and left the page at ${view.url().replaceAll(id, "<id>")}`);
+    }
     // A prompt copied from the shared view names the share's link, never this computer's model, and tells the
     // agent how to get the files that made it.
     await view.locator("[data-quick-edit-note]").click();
@@ -977,14 +995,14 @@ async function shareGate() {
   if (args.shareBoard || args.shareSchematic) await kicadShares();
 }
 
-// The board's view settings, the navbar's Display: its card's Mode is 2D or 3D.
+// The board's view settings, the navbar's Display: its card's Side, and on the engine's page its Mode, 2D or 3D.
 const DISPLAY = "[data-navbar-view-controls] [data-display-settings]";
 
 async function kicadShares() {
   // A KiCad board and schematic shared as the model is (`--share-board`, `--share-schematic`: what `cad share --json`
-  // printed), opened from the share service with no engine: the board drawn on its canvas, and in 3D its LED standing
-  // on the STEP its project holds -- a bundle of its own in the board's, read by the model's id -- and its resistor,
-  // whose model is nowhere, a block; the schematic's root sheet, then the sheet the Hierarchy shows, read on its own.
+  // printed), opened from the share service with no engine: the board drawn on its canvas in 2D alone, though its LED
+  // stands on a STEP its project holds (a share shows a board in 2D: its 3D is a GLB of its own); the schematic's root
+  // sheet, then the sheet the Hierarchy shows, read on its own.
   const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
   const asked = [];
   context.on("request", (request) => asked.push(new URL(request.url()).pathname));
@@ -1004,13 +1022,22 @@ async function kicadShares() {
       await page.goto(shared.view, { waitUntil: "domcontentloaded" });
       if (what === "board") {
         await page.locator('[data-board-surface] [aria-busy="false"][data-board-settled="true"]').first().waitFor();
+        // Display's card has the board's Side and no Mode, and the navbar no Preview.
         const card = page.locator("[data-display-settings-card]");
         await page.locator(DISPLAY).click();
-        await card.locator('[data-settings-select="dimension"]').click();
-        await page.getByRole("menu").locator('[data-board-dimension-option="3d"]').click();
+        await card.locator('[data-settings-select="side"]').waitFor();
+        if (await card.locator('[data-settings-select="dimension"]').count()) failures.push("share: the shared board's Display offers 2D/3D");
         await card.getByRole("button", { name: "Close display settings", exact: true }).click();
-        // The LED's model read from the share, baked and placed: one body, one model; the resistor's, a block.
-        await page.locator('[data-board-3d][data-board-bodies="1"][data-board-models="1"][data-board-blocks="1"]').waitFor();
+        await card.waitFor({ state: "detached" });
+        if (await page.locator("[data-navbar-view-controls]").getByRole("button", { name: "Preview", exact: true }).count()) {
+          failures.push("share: the shared board offers Preview");
+        }
+        // 3, which draws a board in 3D on the engine's page, does nothing here: ⇧F after it turns the board over, in 2D.
+        await page.locator("[data-board-surface] canvas[role=img]").click();
+        await page.keyboard.press("3");
+        await page.keyboard.press("Shift+F");
+        await page.locator(`${DISPLAY}[data-view-side="bottom"]`).waitFor();
+        if (await page.locator("[data-board-3d]").count()) failures.push("share: 3 drew the shared board in 3D");
       } else {
         await page.locator('[data-schematic-sheet="/"]').waitFor();
         await page.locator('[data-schematic-surface] [aria-busy="false"][data-board-settled="true"]').first().waitFor();

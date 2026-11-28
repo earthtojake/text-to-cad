@@ -24,8 +24,8 @@ download returns its original bytes (`original`), including an `xbf/8` file conv
 memory for viewing. Use
 `cad export old.xbf upgraded.xbf` to save that conversion to a different path
 (**Document compatibility**). DXF is offered where the page draws it flat on z=0; a mesh
-file offers the other two mesh kinds and nothing else. A KiCad board offers KiCad's files of it, each `cad export
-BOARD DIR --to <kind>` (Gerbers, Drill, Position, BOM, STEP, GLB, ODB++, IPC-2581, PDF, DXF), run by the job on its
+file offers the other two mesh kinds and nothing else. A KiCad board offers KiCad's files of it, the kinds `cad
+export BOARD DST --as <kind>` writes (Gerbers, Drill, Position, BOM, STEP, GLB, ODB++, IPC-2581, PDF, DXF), run by the job on its
 own thread in the environment of `cad[kicad]` (made on first need), from the board at the bytes shown
 (the catalog's hash, checked before; its `mtime_ns-size`, after): one file downloads as it is, a folder
 of them (the Gerbers, the drill files, the PDF's two pages) as `<board>-<kind>.zip`. A job the writer refuses (a DXF
@@ -257,7 +257,7 @@ The xbf is saved first, then each derived file. Nothing of them is sent to a pag
 a declared file follows that file's bytes (**Document lifetime**).
 
 **Functions** (`api`, behind the library's verbs, `cad.export`, `cad.snapshot` and `cad.inspect`; `serve`,
-`status`, `stop`, `delete` and `server` only the CLI calls): one per command, each through the daemon. No function builds source text;
+`status` and `stop` only the CLI calls): one per command, each through the daemon. No function builds source text;
 a shape made elsewhere is saved, never built (`cad.save(shape, "plate.xbf")`, **Shapes handed over**).
 `export(source, *destinations)` a list of `Written`; `check(source, check)` a manufacturing check's report,
 measured in the engine's checks processes (**Document types and integrations**); `snapshot(source, out, ...)` a `Drawn`, and `snapshot(job=PACKET, ...)` (with `source` in place of the packet's input, as `--job PACKET SRC`) a list of them, one verb with two input shapes, anything else refused as Python refuses a call; `inspect(doc)` what

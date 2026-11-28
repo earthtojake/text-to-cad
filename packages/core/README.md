@@ -249,9 +249,14 @@ answers the catalog (the one document: a model by its id, a file by `/<name>`), 
 (its API URL under `http://view-bundle.invalid`, answered by a fetch of its own that maps each route
 to its file: one element's facts and a part's groups out of the part's one `elements.json`; served
 `final`, so nothing waits on a next version), a drawing, a robot and the resources their loaders
-read, and a KiCad board's plot and 3D models table (each model the table names by its document id a bundle of its
-own, `documents/<id>/`, which `engineDocument(id)` opens as any) and a schematic's plot a sheet at a time (the
-hierarchy's index, held once in `schematic.json`, put back unless `index: false`). The structure it answers is the
+read, and a KiCad board's plot (its 2D alone: no `boardModels`, so its view has no 3D) and a schematic's a sheet at
+a time (the hierarchy's index, held once in `schematic.json`, put back unless `index: false`). The look an engine
+document is drawn in is no file of a bundle, being the same for every document of a release: the service answers
+`/api/v1/look` with the record core holds (`lib/xbf/look.generated.js`, which `scripts/generated/regenerate.py` makes
+from the engine's) and `/api/v1/look/environment` with the image its host's build holds, handed to it as
+`environment` (`openViewBundle(source, { environment })`, `openShare(id, service, { environment })`: a function of a
+request's options to the image's bytes); with none, an engine document's look has no image and the document does not
+open. The structure it answers is the
 engine's: where the bundle keeps the mechanism in
 `kinematics.json` alone and each prototype's element names in a file named by their content
 (`names/<sha256>.json`, which the prototype names as `names`), both are put back, each names file
@@ -333,7 +338,7 @@ acknowledged outcomes: `PromptContextPort.deliver` hands a context to its destin
 person's message (`sent`); this package never submits a prompt or knows a session.
 
 A Quick Edit's snapshot packet is the page's, the same code for every host (`prompt/snapshotPacket.js`):
-`snapshotPacket({ input, type, views, annotation, references })` is what `cad <type> snapshot --job` draws
+`snapshotPacket({ input, type, views, annotation, references })` is what `cad snapshot --job` draws
 again — a job per view (its `camera`, and its `display`, `kinematics`, `jointValues`, `animation` and
 `selection` where it has them; a 3D view's `output` framing, a drawing's none; its picture by its `label`
 and size, never a path), a board's `references`, the ink, and the parts hidden and isolated where it was
@@ -344,7 +349,7 @@ address as `File:` names it, so the same views and ink on a local and a shared p
 in it alone. `snapshotPacketText` is the packet as a message carries it, inline and whole: compact JSON in ASCII
 alone, with no character a single-quoted argument ends at (an apostrophe is written `\u0027`, and every character
 that is not ASCII its escape too, PowerShell's typographic quotes, U+2018 to U+201B, among them), so `--job
-'<packet>'` pastes as one argument in bash and PowerShell alike, and `'<packet>' | cad <type> snapshot --job -`
+'<packet>'` pastes as one argument in bash and PowerShell alike, and `'<packet>' | cad snapshot --job -`
 carries it whole where Windows PowerShell 5.1, which takes the double quotes out of a program's arguments, pipes
 ASCII by default.
 

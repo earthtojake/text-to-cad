@@ -720,7 +720,13 @@ def _called(source: Any, daemon: bool) -> Any:
     export or the snapshot reads that document by its handle. Any other source as it is."""
     from cad.engine.model import Model
 
-    return source() if daemon and isinstance(source, Model) else source
+    if not (daemon and isinstance(source, Model)):
+        return source
+    called = source()
+    heard = getattr(_HEARD, "facts", None)
+    if heard is not None:
+        heard.pop("worker", None)  # its build's, which its answer counts: the verb's worker is the one it runs in
+    return called
 
 
 def _exported(order: dict[str, Any], spec: dict[str, Any], shown: Callable[[str], None], daemon: bool,
@@ -1131,12 +1137,14 @@ def _inspected(source: Any, ref: str | None, query: str | None, progress: Callab
     if ref is not None:
         refs.parse(ref)  # refuse invalid refs before serving
     ident = _ask({"op": "serve", "path": str(path)})["doc"]
+    version = None
 
     def get(route: str, counted: Callable[[int, int, str], None] | None = None) -> Any:
         # Read through the engine's door, never its loopback port: a sandboxed shell has the one.
         # ``counted``: a read of the parts' facts hears each part's as the engine has it (``Server.measure``).
         heard = None if counted is None else (lambda said: counted(said["done"], said["total"], said["key"]))
-        read = _ask({"op": "read", "route": f"/api/doc/{ident}{route}", **({"progress": True} if heard else {})},
+        read = _ask({"op": "read", "route": f"/api/doc/{ident}{route}", "fresh": True,
+                     **({"version": version} if version is not None else {}), **({"progress": True} if heard else {})},
                     on_progress=heard)
         if 200 <= read["status"] < 300:
             return json.loads(read["body"])
@@ -1147,9 +1155,16 @@ def _inspected(source: Any, ref: str | None, query: str | None, progress: Callab
         raise refs.RefError(said or f"HTTP {read['status']}")
 
     structure = get("")
+    if Path(str(structure.get("path", ""))).suffix.lower() in (".step", ".stp"):
+        version = structure["version"]  # the rest of this inspection must describe the same STEP
     if query in ("summary", "structure"):
+        closure = structure.get("closure")
+        if isinstance(path, Path) and path.suffix.lower() == ".xbf":
+            from cad.engine import previous
+
+            closure = previous.of(path)
         return {"summary": _summary(structure, path, get, ident, progress, measured=query == "summary"),
-                "closure": structure.get("closure")}
+                "closure": closure}
     if ref is None:
         if not structure.get("closure"):
             raise EngineError(f"{source} holds no build closure")
@@ -1421,7 +1436,8 @@ def stop() -> bool:
 #     models    each model a build reported, or the one an export or a snapshot of a script built first:
 #               {ok, cached (its xbf taken whole: ``cache.used``), children (models it called), parts,
 #               files (the kinds it wrote or kept)}
-#     worker    the warm worker's part: {fresh (started for it; None when no answer said), retired (over
+#     worker    the warm worker's part: {fresh (started for it -- an export's or a snapshot's, the one it ran
+#               in, never a model's it called first; None when no answer said), retired (over
 #               its memory cap after it), died (its exit status, when it died under the work; else None)}
 #     error     why it failed, or None: {type (the error's class, ``module.Name`` or a builtin's name; None
 #               when no error says), frames ([{file, line, function}], innermost last), engine (raised in

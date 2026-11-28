@@ -10,12 +10,19 @@ the server's (``server``: ``start``, ``stop``, ``status``), the CAD app an agent
 installation's (``requirement``, ``setup``, ``doctor``, ``cache``, ``telemetry``, ``update``, whose ``update auto`` is
 cad's own switch, and ``plugin``). ``cad --help`` lists them all but ``_UNLISTED``'s.
 
-A spelling the command had (``cad xbf export``, ``cad urdf validate``, ``cad kicad_pcb drc``, bare ``cad server``) runs
-nothing: it is answered in one line with the spelling it has now, exit 2 (``_hint``, one table:
-``_RENAMED``, ``_BARE`` and ``_OPERATIONS_NOW``).
+A spelling the command had (``cad xbf export``, ``cad urdf validate``, ``cad kicad_pcb drc``, bare ``cad server``,
+``cad export BOARD DIR --to KIND``) runs nothing: it is answered in one line with the spelling it has now, exit 2
+(``_hint``, one table: ``_RENAMED``, ``_BARE``, ``_OPERATIONS_NOW`` and ``_KICAD_EXPORT``).
 
 A command that reaches the server holds it to its own release (``cad.engine.client.RELEASE``): one of another
-release is refused in one line. The server's own commands are not held to it (``_ANY_RELEASE``).
+release is refused in one line, but one that finds none, or an older one, while cad's own update switches releases
+waits for the next (``client.SWITCHING``). The server's own commands are not held to it (``_ANY_RELEASE``). Every
+command's client launches no server while cad's own update switches away from its release (``client.LEAVING``).
+
+A command whose words a person reads says, once, what CAD sends by default (``_tell``), and, after its own output and
+at most once a day, that this cad has stayed behind a release though it updates itself (``_behind``), and
+each of the project's notices for this cad (``_notices``, ``cad_server.notices``): each one line on stderr, never in a
+command's output.
 
 Every command is also reachable as ``python -m <module>``; this is the friendly front door, not a
 second implementation. A command's parser lives in its own module and owns its arguments, so the
@@ -44,7 +51,7 @@ from cad.registry import ALIASES, DOCUMENT_TYPES, INTEGRATIONS
 # device's engine makes for it): no command takes its place.
 _COMMANDS: dict[str, tuple[str, str]] = {
     # The verbs on a file, its type by its suffix (``cad_server.cli.verbs``).
-    "export": ("cad_server.cli.export", "write a file to another, one destination, its format by its suffix"),
+    "export": ("cad_server.cli.export", "write a file to DST: a file by its suffix, a folder or a .zip"),
     "inspect": ("cad_server.cli.inspect_", "what a document holds; a robot description's check; --interference, "
                                             "--ranges"),
     "snapshot": ("cad_server.cli.snapshot", "draw a file as the viewer does, into a PNG"),
@@ -62,7 +69,8 @@ _COMMANDS: dict[str, tuple[str, str]] = {
     # The installation: the requirement a Python of a program's own installs this device's cad by.
     "requirement": ("cad_server.cli.requirement", "print the exact cad requirement for a Python of a program's own"),
     "doctor": ("cad_server.cli.doctor", "report this cad, its folders, its kernel and the server; it changes nothing"),
-    "cache": ("cad_server.cli.cache", "cad's cache: dir, prune (what this release cannot use), clean (all of it)"),
+    "cache": ("cad_server.cli.cache", "cad's cache: dir, prune (what no file and no release needs), clean "
+                                    "(all of it)"),
     # BRIDGE-ONLY, never listed: what the updaters of 0.10.0 to 0.11.11 run of the release they bring
     # (``cad_server.cli.setup``).
     "setup": ("cad_server.cli.setup", "the bridge from releases 0.10.0 to 0.11.11"),
@@ -74,8 +82,8 @@ _COMMANDS: dict[str, tuple[str, str]] = {
     "import": ("cad_server.cli.import_", "write a shared file's files into a folder and add it to the library, "
                                          "running nothing"),
     "telemetry": ("cad_server.cli.telemetry", "show or change the usage stats and crash reports CAD sends: status, on, off"),
-    "update": ("cad_server.cli.update", "update cad now to the newest release of its major version (`--major`: of "
-                                     "all); `update auto`: whether it does so itself"),
+    "update": ("cad_server.cli.update", "update cad now to the newest release; "
+                                     "`update auto`: whether it does so itself"),
     "plugin": ("cad_server.cli.plugin", "the plugin in your agent apps: `install` puts it in or updates it; "
                                         "`update auto`: whether cad's updates update it too"),
 }
@@ -101,6 +109,9 @@ _RENAMED: dict[str, str] = {"status": "cad server status", "stop": "cad server s
 # releases 0.10.0 to 0.11.11 told a person to run outside an agent's sandbox (``cad_server.cli.server`` asks it).
 _BARE: dict[str, tuple[str, frozenset[str]]] = {
     "server": ("cad server start", frozenset({"start", "stop", "status", "--rotate-token", "-h", "--help"}))}
+# The commands the command had and has none in the place of (the migration guide): answered as any unknown command is,
+# with no command named, for none is what they did (``_unknown``).
+_REMOVED = frozenset({"serve", "delete"})
 # A document type's operations as the command spelled them (``cad <type> <operation>``, ``cad model <operation>``),
 # each with the verb that does it now.
 _OPERATIONS_NOW: dict[str, str] = {
@@ -108,6 +119,9 @@ _OPERATIONS_NOW: dict[str, str] = {
     "dfm": "cad dfm FILE", "interference": "cad inspect FILE --interference", "ranges": "cad inspect FILE --ranges",
     "solve": "cad fea FILE", "validate": "cad inspect FILE", "drc": "cad kicad drc BOARD",
     "erc": "cad kicad erc SCHEMATIC"}
+# A KiCad file's export as the command spelled it (``cad kicad_pcb export``, then ``cad export FILE DIR --to KIND``),
+# and as it is now: the destination says what is written, ``--as`` naming it where the destination cannot.
+_KICAD_EXPORT = "cad export FILE DST --as KIND"
 
 _USAGE_HEAD = ("usage: cad <verb> FILE [args...] | cad <integration> <operation> FILE [args...]\n"
                "       | cad <command> [args...]\n\n")
@@ -205,6 +219,8 @@ def _hint(argv: list[str]) -> str | None:
     """The one line that answers a spelling the command had, naming the one it has now (``cad export``: ``cad
     export SRC DST``), or None for a command line that is no such spelling."""
     word = argv[0]
+    if word == "export" and any(token == "--to" or token.startswith("--to=") for token in argv[1:]):
+        return f"'cad export FILE DIR --to KIND' is '{_KICAD_EXPORT}' now; 'cad export --help' says its options"
     if word in _BARE and not _BARE[word][1] & set(argv[1:]):
         return f"'cad {word}' alone is '{_BARE[word][0]}' now; 'cad {word} --help' says its forms"
     if word in _RENAMED:
@@ -213,7 +229,7 @@ def _hint(argv: list[str]) -> str | None:
         operation = argv[1] if len(argv) > 1 else ""
         now = _OPERATIONS_NOW.get(operation)
         if word in ("kicad_pcb", "kicad_sch") and operation == "export":
-            now = "cad export FILE DIR --to KIND"
+            now = _KICAD_EXPORT
         if now is not None:
             verb = " ".join(now.split()[1:3]) if now.startswith("cad kicad") else now.split()[1]
             return f"'cad {word} {operation}' is '{now}' now; 'cad {verb} --help' says its options"
@@ -262,12 +278,13 @@ def main(argv: list[str] | None = None) -> int:
         if sys.stdout is not None:
             sys.stdout.flush()  # here, not as Python exits, where a closed pipe could only be complained about
         return code
-    except BrokenPipeError:
-        from cad_server.analytics import stdout_closed
+    except OSError as error:
+        from cad_server.analytics import failed_output
 
-        if not stdout_closed():
-            raise  # another pipe it wrote to (a child's stdin): a failure like any other
-        return _output_closed()
+        stream = failed_output(error)
+        if stream is None:
+            raise  # not its own output (a child's stdin, a file): a failure like any other
+        return _output_failed(error, stream, "cad")
     except KeyboardInterrupt:
         # Ctrl-C: said in a word, never as a traceback, and the status a shell gives an interrupt
         # (``cad_server._internal.cli_errors``: ``canceled``, 130). A build it waited for goes on in the
@@ -277,24 +294,34 @@ def main(argv: list[str] | None = None) -> int:
         return write(Failure("canceled", "canceled"), prog="cad", as_json=wants_json(argv))
 
 
-def _output_closed() -> int:
-    """Whatever read this command's output closed it (``cad ... | head``): stop quietly, as a CLI does
-    on SIGPIPE -- no traceback, no crash report (``cad_server.analytics.stdout_closed``), nothing more written. Both
-    streams go to the null device first: Python flushes them again as it exits, and would print that
-    flush's own BrokenPipeError."""
+def _output_failed(error: OSError, stream: object, prog: str) -> int:
+    """A write to this command's own output failed (``cad_server.analytics.failed_output``): never a crash, so no
+    traceback and no crash report. Its reader closed it (``cad ... | head``: EPIPE, or EINVAL, as Windows says a
+    closed pipe or console; a socket's reader reset it, ECONNRESET): stopped quietly, as a CLI does on SIGPIPE, with
+    the status a shell gives ``yes | head``.
+    Any other failure of stdout (a full disk, a write that timed out) is said in one line on stderr, where that still
+    takes it. Both streams then go to the null device: Python flushes them again as it exits, and would print that
+    flush's own error."""
+    import errno
+    import signal
+
+    closed = isinstance(error, ConnectionError) or error.errno in (errno.EPIPE, errno.EINVAL)
+    if not closed and stream is sys.stdout and sys.stderr is not None:
+        try:
+            print(f"{prog}: could not write its output: {error.strerror or error}", file=sys.stderr, flush=True)
+        except (OSError, ValueError):
+            pass
     try:
         devnull = os.open(os.devnull, os.O_WRONLY)
     except OSError:
         return 1
-    for stream in (sys.stdout, sys.stderr):
+    for each in (sys.stdout, sys.stderr):
         try:
-            os.dup2(devnull, stream.fileno())
+            os.dup2(devnull, each.fileno())
         except (AttributeError, OSError, ValueError):  # not a real file: nothing of the process's to quiet
             pass
     os.close(devnull)
-    import signal
-
-    return 128 + signal.SIGPIPE if hasattr(signal, "SIGPIPE") else 1  # what a shell reports for `yes | head`
+    return 128 + signal.SIGPIPE if closed and hasattr(signal, "SIGPIPE") else 1
 
 
 def _main(argv: list[str]) -> int:
@@ -303,7 +330,7 @@ def _main(argv: list[str]) -> int:
     if not argv or argv[0] in {"-h", "--help"}:
         sys.stdout.write(_usage())
         return 0
-    if argv[0] == "help":  # `cad help step export` is `cad export --help`, at any depth
+    if argv[0] == "help":  # `cad help export` is `cad export --help`, at any depth (`cad help kicad drc`)
         return _main([*argv[1:], "--help"]) if argv[1:] else _main([])
 
     if argv[0] in {"-V", "--version"}:
@@ -329,33 +356,55 @@ def _main(argv: list[str]) -> int:
     # nothing is sent by default until it is said.
     from cad_server._internal.cli_errors import wants_json
 
-    if command not in _UNTOLD and not helping and not wants_json(rest):
+    told = command not in _UNTOLD and not helping and not wants_json(rest)
+    if told:
         _tell()
-    if command not in _ANY_RELEASE:
-        from cad_server._internal.attach import when
+    from cad_server._internal.attach import when
 
-        when("cad.engine.client", _hold_to_release)  # as the client is imported, if it is: a command imports no more
+    when("cad.engine.client", _stand_by)  # as the client is imported, if it is: a command imports no more
+    if command not in _ANY_RELEASE:
+        when("cad.engine.client", _hold_to_release)
+    behind = told and command not in _UNSAID_BEHIND
     try:
         code = _run(command, entry[0], rest)
-    except BrokenPipeError as error:
-        from cad_server.analytics import stdout_closed
-
-        if not stdout_closed():  # its output's reader left: `main` stops quietly; any other pipe is a failure
-            _report(error)
+    except SystemExit:  # a command that ends by SystemExit (its usage refused) ran all the same
+        if behind:
+            _behind()
+            _notices()
         raise
     except Exception as error:
+        from cad_server.analytics import failed_output
+
+        stream = failed_output(error)
+        if stream is not None:  # a write to its own output failed (its reader gone, a disk full): no crash
+            return _output_failed(error, stream, f"cad {command}")
         _report(error)
         if command == "run" or not wants_json(rest):  # `run`'s words are its program's: never its own --json
             raise  # its traceback the person's
         return _crashed(command, rest, error)
+    if behind:
+        _behind()
+        _notices()
     return code
 
 
+def _stand_by(client) -> None:
+    """This command's client launches no server while cad's own update switches away from this release
+    (``cad.engine.client.LEAVING``: ``auto_update.leaving``): the next server is the update's to start. Every
+    command's, the server's own too (``cad server start``, ``cad mcp``), which are the ones that start one."""
+    from cad_server._internal.auto_update import leaving
+
+    client.LEAVING = leaving
+
+
 def _hold_to_release(client) -> None:
-    """This command's client holds the server it reaches to this release (``cad.engine.client.RELEASE``)."""
+    """This command's client holds the server it reaches to this release (``cad.engine.client.RELEASE``), and waits
+    for the next where cad's own update is switching releases (``client.SWITCHING``: ``auto_update.switching``)."""
     from cad.engine.previous import version
+    from cad_server._internal.auto_update import switching
 
     client.RELEASE = version()
+    client.SWITCHING = switching
 
 
 def _unknown(word: str, rest: list[str]) -> int:
@@ -368,7 +417,10 @@ def _unknown(word: str, rest: list[str]) -> int:
     hint = _hint([word, *rest])
     if hint is not None:
         return write(Failure(hint, "usage"), prog="cad", as_json=wants_json(rest))
-    close = suggest(word, [*(name for name in _COMMANDS if name not in _UNLISTED), *INTEGRATION_COMMANDS])
+    # Never a command whose bare form is itself an earlier spelling (``_BARE``), which runs nothing, and none for a
+    # removed command (``_REMOVED``): a name a person typed on purpose is not a typo of another.
+    close = None if word in _REMOVED else suggest(
+        word, [*(name for name in _COMMANDS if name not in _UNLISTED and name not in _BARE), *INTEGRATION_COMMANDS])
     words = (f"unknown command {word!r}" + (f" (did you mean {close!r}?)" if close else "")
              + "; 'cad --help' lists the commands")
     return write(Failure(words, "usage"), prog="cad", as_json=wants_json(rest))
@@ -411,6 +463,10 @@ _ANY_RELEASE = frozenset({"server", "mcp", "doctor", "cache", "update", "plugin"
 _UNTOLD = frozenset({"server", "mcp", "telemetry", "setup", "plugin", "run", "requirement"})
 # Commands that only report, and so write nothing a command's run writes (``_tell``).
 _READ_ONLY = frozenset({"doctor"})
+# Commands that never say this cad has stayed behind (``_behind``), nor a notice (``_notices``), beside those never
+# told (``_UNTOLD``): `update`, which updates it, and `doctor`, which says both in its report; `server` and `mcp`,
+# whose output a program reads; and `setup`, which no person reads.
+_UNSAID_BEHIND = frozenset({"update", "doctor", "mcp", "server", "setup"})
 
 
 def _asks_help(command: str, rest: list[str]) -> bool:
@@ -434,6 +490,58 @@ def _tell() -> None:
     except Exception:  # noqa: BLE001 - the notice never fails the command it rides on
         return
     notify()
+
+
+def _output_gone() -> bool:
+    """Whether this command's own output has lost its reader: flushing it fails as ``main`` would see a write fail
+    (``cad_server.analytics.failed_output``)."""
+    if sys.stdout is None:
+        return False
+    try:
+        sys.stdout.flush()
+    except OSError as error:
+        from cad_server.analytics import failed_output
+
+        return failed_output(error) is not None
+    except ValueError:  # closed by the command itself: nothing more is written to it
+        return False
+    return False
+
+
+def _behind() -> None:
+    """Say, at most once a day and after the command's own output, that this cad has stayed behind a release
+    though it updates itself (``auto_update.notice``): one line on stderr, the command line's counterpart of
+    the viewer's update button. Never where the command's output has lost its reader (``main`` then stops quietly), and
+    never a failure of the command it follows."""
+    try:
+        from cad_server._internal.auto_update import notice
+
+        if _output_gone():  # its output first, flushed; a reader gone is ``main``'s to handle
+            return
+        line = notice()
+        if line:
+            sys.stderr.write(line + "\n")
+            sys.stderr.flush()
+    except Exception:  # noqa: BLE001 - the line never fails the command it follows
+        return
+
+
+def _notices() -> None:
+    """Say, after the command's own output, each of the project's notices for this cad that no command said within a
+    day (``cad_server.notices.lines``), whatever automatic updates are set to: one line on stderr each. Under
+    ``_behind``'s rules: never where the command's output has lost its reader, and never a failure of the command it
+    follows."""
+    try:
+        from cad_server.notices import lines
+
+        if _output_gone():
+            return
+        said = lines()
+        if said:
+            sys.stderr.write("".join(line + "\n" for line in said))
+            sys.stderr.flush()
+    except Exception:  # noqa: BLE001 - the line never fails the command it follows
+        return
 
 
 def _run(command: str, module_name: str, rest: list[str]) -> int:

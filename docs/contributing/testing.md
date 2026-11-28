@@ -198,7 +198,7 @@ In the table, the packages are `packages/cad`, `packages/aliases` and `scripts/b
 | integration | `kicad` | the packages; its suite | `test-kicad.sh`, in the environment of `cad[kicad]` |
 | integration | `blender` | the packages; its suite | `test-blender.sh`, in the environment `cad run` makes for bpy; a test that skips there fails the run |
 | integration | `packaging` | what ships in a wheel (the packages, the UI, `apps/web`, `apps/mcp`); the scripts that build and check it | The bundle from clean, its layout, the wheels' contents and the installed commands |
-| integration | `viewer-e2e` | the packages; the UI; `apps/web`; `tests/browser`; the share service's Worker and runner | The bundle's viewer through the real backend: the launch smoke test, then the format, camera and prompt gates in Chromium, then, with the engine stopped, a model `cad share` shared by its `.xbf`, then shared again unchanged by its id (the same link, no file sent again) and imported (`cad import` writes the script that built it and its `.xbf`, byte for byte, from the service's zip, as another computer; on this one it says where the files are), opened from the share service's own Worker (`apps/share/serve.mjs`) with a face's facts and read-only parameters and nothing asked of an engine, where a prompt copied from the view is the one the engine's page copies for the same model (the prompt gate's: its snapshot inline, no file), its address the share's link; and a KiCad board (drawn as saved: no KiCad is fetched) and schematic shared the same way, the board opened in 3D on the body of its project's STEP, the schematic's second sheet from its Hierarchy |
+| integration | `viewer-e2e` | the packages; the UI; `apps/web`; `tests/browser`; the share service's Worker and runner | The bundle's viewer through the real backend: the launch smoke test, then the format, camera and prompt gates in Chromium, then, with the engine stopped, a model `cad share` shared by its `.xbf`, then shared again unchanged by its id (the same link, no file sent again) and imported (`cad import` writes the script that built it and its `.xbf`, byte for byte, from the service's zip, as another computer; on this one it says where the files are), opened from the share service's own Worker (`apps/share/serve.mjs`) with a face's facts and read-only parameters and nothing asked of an engine, where a prompt copied from the view is the one the engine's page copies for the same model (the prompt gate's: its snapshot inline, no file), its address the share's link; and a KiCad board (drawn as saved: no KiCad is fetched) and schematic shared the same way, the board drawn in 2D alone (its Display has no Mode, 3 opens nothing and there is no Preview), the schematic's second sheet from its Hierarchy |
 | release | `packages (Python 3.11 floor I/2)`, `install (Linux)`, `install (Windows)`, `real install`, `update rehearsal (<system> I/2)` | a full run; a change to the thing itself | [The release tier](#the-release-tier) |
 | gate | `CI` | anything | [The one required check](#the-gate) |
 
@@ -255,13 +255,20 @@ its pull request. The tier holds:
   computer makes, unattended or by the install command, on Linux, macOS and Windows. On private
   computers it installs the real releases 0.11.11, 0.11.0 and 0.10.4 from PyPI (and 0.10.0, on
   Windows) and brings each to this tree's build by the route it takes (where the new server runs the
-  install command once, that command hands the apps to the cad it installed); then cad's own update,
-  automatic and typed, inside its major and across one only by `cad update --major`; and after an
-  update, the new server's one `cad plugin install`, read from cad's record of it. One more route
-  starts on the real 0.11.13 (`plugin-update`, on shard 1/2 of each system): its own `cad plugin
-  update` runs this tree's install command, which finds no `cad plugin install` there and has the
-  newest release's do the work (`uv tool run ... cad@latest plugin install`: this tree's), then turns
-  the switch on by 0.11.13's own command. `--help` lists the routes.
+  install command once, that command hands the apps to the cad it installed); then cad's own update
+  in place with uv, at the server's next start, by the viewer's button or by a typed `cad update`
+  (PyPI reachable or not), to a new major version as to any release, never against a
+  person's own pin, and never in the background, nor with automatic updates off; back by itself from a
+  release whose server does not start, and then held back; untouched by a release uv cannot install;
+  through a file held open and an upgrade stopped past its `RECORD`, which the worker repairs; with `cad`
+  called every 50 ms (on Windows every failure inside the switch, fast, never a cad half replaced), after
+  its worker was stopped midway, and from 0.11.18's own update in place; after an update, the new
+  server's one `cad plugin install`, read from cad's record of it; and the install command repairing a
+  cad that does not start while a process runs from its environment.
+  One more route starts on the real 0.11.13 (`plugin-update`, on shard 1/2 of each system): its own
+  `cad plugin update` runs this tree's install command, which finds no `cad plugin install` there and
+  has the newest release's do the work (`uv tool run ... cad@latest plugin install`: this tree's), then
+  turns the switch on by 0.11.13's own command. `--help` lists the routes.
 
 The last three start on one selector flag, `installer`: a change under `scripts/install`, to the
 three workflows, to the two scripts or `scripts/test/real_computer.py`, or to a server module the

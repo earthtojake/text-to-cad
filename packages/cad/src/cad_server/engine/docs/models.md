@@ -32,7 +32,7 @@ returns a `Document` (`api.Document`) -- `.id`, `.url` (its page), `.name`, `.sh
 result, transferred into the caller and the kernel loaded on first access, never before),
 `.export(*paths)` and `.snapshot(out, **picture_options)`, which are `export(handle, ...)` and
 `snapshot(handle, ...)`; an export the program's own code makes says each file it wrote, a line each,
-as `cad <type> export` does. The decorated function stays the function and its id (`arm.id`);
+as `cad export` does. The decorated function stays the function and its id (`arm.id`);
 `arm.build(verify=, profile=)` is the debug seam, a `Report`. Inside another model's body a call
 builds the child document as before and returns its handle too, whose `.shape` is the result in
 that process: a body composes `peg().shape`, and a child called for its files alone stays a bare
@@ -60,7 +60,7 @@ A program that holds a shape -- a script with no model, a REPL, a notebook -- sa
 the engine, exportable, and returned as a handle whose `.shape` is the shape passed.
 
 `import build123d as bd` binds at once: the library makes the import of `build123d` and `OCP` lazy
-(its `cad-lazy-kernel.pth`, run at interpreter start in the environment the library is
+(its `cad.pth`, run at interpreter start in the environment the library is
 installed in, and `import cad` in a checkout), so the kernel loads on the first attribute anything
 reads from it -- in the worker, for a build the daemon runs, and never in a run of the script
 the engine finds current. `from build123d import Box` reads the name, and loads the kernel at
