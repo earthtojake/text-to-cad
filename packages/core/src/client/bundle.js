@@ -1,8 +1,8 @@
 // A view bundle as the viewer's CAD service: the answers a page reads of one document, written ahead
 // of time as files in one folder (a share's view, which `cad share` has the server write; the engine's
 // documentation, "View bundle", gives the layout and the manifest), answered here with no engine behind the page.
-// A kernel document (a model, an `.xbf`, a STEP) has no view bundle: its `.xbf` is read in the page by the view
-// core (`share.js` opens a share of one); a bundle is every other kind's.
+// A kernel document's bundle (a model's, an `.xbf`'s, a STEP's) is its file alone (`document.xbf`, `document.step`),
+// which the page reads by the view core as the engine's page does, with no engine behind it.
 //
 // The bundle is read through one small abstraction, its source: the bytes of a path of the bundle
 // (`read(path)`). A share's is `share.js`'s; the files held in the page, by path (`viewBundleMemorySource`), are
@@ -11,16 +11,19 @@
 //
 // The service answers what the viewer's renderers ask of a CAD client, from the bundle alone:
 //
-// - the catalog, which is the bundle's one document: a file by its own name (`/<name>`: the bundle holds the
-//   file's name and no path of the computer it was made on);
+// - the catalog, which is the bundle's one document: a model by its id, a file by its own name (`/<name>`: the
+//   bundle holds the file's name and no path of the computer it was made on);
+// - a kernel document's file (`engineDocument`: its bytes, `read`, its look the page's own, `final`: no next version
+//   to wait on), the view cores that read it (`viewCore`: the lean module, and the step module for a STEP), and its
+//   exports made by them in the page (`exports`: a STEP, an STL, a 3MF, a GLB and the file itself);
 // - a drawing's (`drawing`), a robot's (`robot`) and a mesh file's bytes, through the service's
 //   resources, which read bundle paths (a mesh file's `source.<ext>`, a robot's `parts/<digest>.glb`
 //   and `meshes/<sha256>.<format>`, as its structure names them);
 // - a KiCad board's plot (`plotPayload`: `plot.json`), and a schematic's a sheet at a time (`sheets/<path>.json`), the
 //   hierarchy's index (`schematic.json`) put back where the page asks for it.
 //
-// Whatever needs an engine is no method here, so the viewer leaves out what calls it: exports, a version to wait
-// on, the library, the projects, the person's settings and everything under `/api/v1/local`. A board's 3D models
+// Whatever needs an engine is no method here, so the viewer leaves out what calls it: saving or previewing
+// parameters (a kernel document's are read only), a version to wait on, another kind's exports, the library, the projects, the person's settings and everything under `/api/v1/local`. A board's 3D models
 // table (`boardModels`) is no method either, so a board's view offers no 3D: a share shows a board in 2D, and its 3D
 // is a GLB of its own, shared as a file of its own. A path the manifest does not list is answered 404, and a file
 // whose size is not what the manifest says fails loudly.
@@ -28,6 +31,10 @@
 import { retainGlbMeshWorker } from '../lib/render/glbMeshWorkerClient.js';
 import { retainStlMeshWorker } from '../lib/render/stlMeshWorkerClient.js';
 import { scopeCadResources } from './resources.js';
+import { createViewCoreAt } from './client.js';
+import { createViewCoreExports } from './viewcore.js';
+import { ENGINE_LOOK } from '../lib/xbf/look.generated.js';
+import { xbfLookOf } from '../lib/xbf/xbfLook.js';
 
 /** The one layout this reader reads: a manifest of another `format` is refused whole. */
 export const VIEW_BUNDLE_FORMAT = 'view-bundle/1';
@@ -35,8 +42,10 @@ export const VIEW_BUNDLE_MANIFEST = 'manifest.json';
 /** The origin a bundle's files are named under (its resources' URLs): a name no network has. */
 export const VIEW_BUNDLE_ORIGIN = 'http://view-bundle.invalid';
 
-// Every kind a manifest may name (the API's), and the renderer's: a kernel document has no view bundle.
-const KINDS = new Set(['stl', 'glb', '3mf', 'dxf', 'urdf', 'srdf', 'kicad_pcb', 'kicad_sch']);
+// The kernel documents a bundle holds as their file alone, and that file's path in it.
+const KERNEL_FILES = Object.freeze({ xbf: 'document.xbf', step: 'document.step' });
+// Every kind a manifest may name (the API's), and the renderer's.
+const KINDS = new Set([...Object.keys(KERNEL_FILES), 'stl', 'glb', '3mf', 'dxf', 'urdf', 'srdf', 'kicad_pcb', 'kicad_sch']);
 const decoder = new TextDecoder();
 
 function abortError() {
@@ -113,11 +122,12 @@ export function readViewBundleManifest(value) {
 
 /**
  * Open the bundle `source` holds: its manifest read and checked, then the service that answers the viewer
- * from it (`createViewBundleClient`).
+ * from it (`createViewBundleClient`, which takes `environment` and `viewCore`).
  * @param {import('./types.js').ViewBundleSource} source
- * @param {{ signal?: AbortSignal }} [options]
+ * @param {{ signal?: AbortSignal, environment?: import('./types.js').ViewBundleEnvironment | null,
+ *   viewCore?: ((variant: 'lean' | 'step') => object) | null }} [options]
  */
-export async function openViewBundle(source, { signal } = {}) {
+export async function openViewBundle(source, { signal, environment = null, viewCore = null } = {}) {
   let text;
   try {
     text = decoder.decode(await source.read(VIEW_BUNDLE_MANIFEST, { signal }));
@@ -127,12 +137,15 @@ export async function openViewBundle(source, { signal } = {}) {
   }
   let parsed;
   try { parsed = JSON.parse(text); } catch { throw new Error('This is no view bundle: its manifest.json is not JSON.'); }
-  return createViewBundleClient(source, readViewBundleManifest(parsed));
+  return createViewBundleClient(source, readViewBundleManifest(parsed), { environment, viewCore });
 }
 
-/** The catalog's row of a bundle's document, as an envelope's `entry` gives it to a page: a file by its own name. */
+/** The catalog's row of a bundle's document, as an envelope's `entry` gives it to a page. */
 function entryOf(manifest) {
   const { id, kind, name, version } = manifest.document;
+  // A model has no file: it is named by its id, as a page names it. A file is named by its own name, which
+  // is what the bundle keeps of where it was.
+  if (kind === 'xbf') return { id, file: id, name, sourcePath: null, kind: 'xbf', sourceFormat: 'model', url: '', hash: `model:${version}`, bytes: 0 };
   const source = Object.keys(manifest.files).find(path => /^source\.[^/]+$/.test(path));
   return { id, file: `/${name}`, name, kind, hash: version,
     ...(source ? { url: source, bytes: manifest.files[source].bytes } : {}) };
@@ -140,12 +153,16 @@ function entryOf(manifest) {
 
 /**
  * The viewer's CAD service over one view bundle (`manifest`, already read: `openViewBundle` reads it). Disposing
- * it disposes `source` too, where the source has something to let go of.
+ * it disposes `source` too, where the source has something to let go of. A kernel document's is read by the view
+ * cores `viewCore` gives (by module: `lean`, `step`), by default ones of this page's origin's (`createViewCoreAt`),
+ * and drawn in the look the page's build holds: this build's record of it and `environment`, its image's bytes.
  * @param {import('./types.js').ViewBundleSource} source
  * @param {import('./types.js').ViewBundleManifest} manifest
+ * @param {{ environment?: import('./types.js').ViewBundleEnvironment | null,
+ *   viewCore?: ((variant: 'lean' | 'step') => object) | null }} [options]
  * @returns {import('./types.js').CadViewBundleClient}
  */
-export function createViewBundleClient(source, manifest) {
+export function createViewBundleClient(source, manifest, { environment = null, viewCore = null } = {}) {
   const document = manifest.document;
   const entry = entryOf(manifest);
   const files = manifest.files;
@@ -167,6 +184,19 @@ export function createViewBundleClient(source, manifest) {
     return bytes;
   }
   const readJson = async (path, options) => JSON.parse(decoder.decode(await read(path, options)));
+
+  // ---- a kernel document: its file, read by the view core in the page ------------------------------------------
+  const kernelFile = KERNEL_FILES[document.kind] || null;
+  const cores = {};
+  const coreOf = variant => cores[variant] || (cores[variant] = viewCore ? viewCore(variant) : createViewCoreAt({ variant }));
+  let fileBytes = null;
+  const readFile = ({ signal } = {}) => fileBytes || (fileBytes = read(kernelFile, { signal }).then(bytes => ({ bytes: new Uint8Array(bytes), version: document.version }),
+    (error) => { fileBytes = null; throw error; }));
+  const look = async ({ signal } = {}) => {
+    if (typeof environment !== 'function') throw new Error("This page holds no copy of the look's environment image.");
+    return xbfLookOf(ENGINE_LOOK, await environment({ signal }));
+  };
+  const exports = kernelFile ? createViewCoreExports({ coreOf, read: readFile, stem: document.name, format: document.kind }) : undefined;
 
   // ---- resources: what a renderer's loaders read (a mesh file, a robot's meshes) -------------------------
   /** The bundle's path a resource URL names: a path in the bundle, or one under the bundle's origin. */
@@ -217,6 +247,16 @@ export function createViewBundleClient(source, manifest) {
     refresh: async () => catalog,
     async resolveEntry(path) { return own(path, entry); },
     entryOf: path => (names(path) ? entry : null),
+    ...(kernelFile ? {
+      exports,
+      async engineDocument(file) {
+        await own(file, null);
+        // The document as it was shared: read once, no engine to wait on for a next version of it.
+        return { doc: document.id, kind: document.kind, name: document.name.replace(/\.[^.]+$/, ''),
+          url: `${VIEW_BUNDLE_ORIGIN}/api/v1/documents/${document.kind}/${encodeURIComponent(document.id)}`,
+          core: coreOf(document.kind === 'step' ? 'step' : 'lean'), read: readFile, look, lookKey: 'page', final: true };
+      },
+    } : {}),
     async drawing(file, { signal } = {}) {
       await own(file, null);
       return readJson('drawing.json', { signal });
@@ -257,6 +297,8 @@ export function createViewBundleClient(source, manifest) {
       disposed = true;
       lifetime.abort();
       for (const session of [...sessions]) session.dispose();
+      exports?.dispose();
+      for (const core of Object.values(cores)) core.dispose();
       source.dispose?.();
     },
   };
