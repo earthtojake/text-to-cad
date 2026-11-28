@@ -2,7 +2,7 @@
 bench/reference.py's layout: what tools/compare.py holds against cad's engine, and the module's answers
 (tools/dump.mjs) against.
 
-    python tools/smoke.py --native libviewcore.so [--picks 100] [--exports] OUT_DIR FILE.xbf [...]
+    python tools/smoke.py --native libviewcore.so [--picks 100] [--exports] OUT_DIR FILE.xbf|FILE.step [...]
 
 Per document, in OUT_DIR/<file stem>/: structure.json, timing.json, parts/<index>/{key, shape.bin, mesh.xbm,
 elements.json, groups.json, measure.json}, and with --exports exports/{step,stl,threemf,glb}. Parts sharing a key hold
@@ -60,18 +60,19 @@ class NativeCore:
         self.lib.vc_free(self.ctypes.c_void_p(at))
         return data
 
-    def open(self, data: bytes, stem: str = "") -> int:
+    def open(self, data: bytes, stem: str = "", step: bool = False) -> int:
         name = stem.encode()
-        handle = self.lib.vc_open_xbf(data, len(data), name, len(name))
+        opener = "vc_open_step" if step else "vc_open_xbf"
+        handle = getattr(self.lib, opener)(data, len(data), name, len(name))
         if not handle:
-            raise RuntimeError(f"vc_open_xbf: {self.error()}")
+            raise RuntimeError(f"{opener}: {self.error()}")
         return handle
 
 
 def dump(core, path: Path, out: Path, picks: int, exports: bool = False) -> dict:
     timing = {"compile_s": core.compile_s, "instantiate_s": core.instantiate_s}
     data = path.read_bytes()
-    t = time.perf_counter(); doc = core.open(data, path.stem); timing["open_s"] = time.perf_counter() - t
+    t = time.perf_counter(); doc = core.open(data, path.stem, path.suffix.lower() in (".step", ".stp")); timing["open_s"] = time.perf_counter() - t
     t = time.perf_counter(); structure = core.result("vc_structure", doc); timing["structure_s"] = time.perf_counter() - t
     out.mkdir(parents=True, exist_ok=True)
     (out / "structure.json").write_bytes(structure)

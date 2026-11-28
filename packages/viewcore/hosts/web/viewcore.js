@@ -198,7 +198,15 @@ export class Core {
   }
 
   /** Open an .xbf's bytes; `stem` names the document where its file does not (the file's stem). */
-  openXbf(data, stem = "") {
+  openXbf(data, stem = "") { return this.open("vc_open_xbf", data, stem); }
+
+  /** Open a STEP's bytes, as cad's engine reads the file (the step module alone: `can.readStep`). */
+  openStep(data, stem = "") {
+    if (!this.can.readStep) throw new ViewCoreError("this view core module reads no STEP: the step module does (viewcore-step.wasm)");
+    return this.open("vc_open_step", data, stem);
+  }
+
+  open(fn, data, stem) {
     const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
     const name = new TextEncoder().encode(String(stem || ""));
     const n = bytes.length;
@@ -210,11 +218,11 @@ export class Core {
       const into = new Uint8Array(this.memory.buffer, ptr, n + name.length);
       into.set(bytes);
       into.set(name, n);
-      h = this.x.vc_open_xbf(ptr, n, ptr + n, name.length);
+      h = this.x[fn](ptr, n, ptr + n, name.length);
     } finally {
       this.x.vc_free(ptr);
     }
-    if (!h) this.fail("vc_open_xbf");
+    if (!h) this.fail(fn);
     return new Doc(this, h);
   }
 }

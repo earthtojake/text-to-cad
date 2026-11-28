@@ -1,7 +1,8 @@
 // Run the view core module under Node on .xbf files and write what it answers, in bench/reference.py's layout, as
 // tools/smoke.py writes the native build's: so tools/compare.py holds the module against the native build.
 //
-//   node tools/dump.mjs [--wasm dist/viewcore.wasm] [--picks 100] [--exports] OUT_DIR FILE.xbf [...]
+//   node tools/dump.mjs [--wasm dist/viewcore.wasm] [--picks 100] [--exports] OUT_DIR FILE.xbf|FILE.step [...]
+//   (a STEP is the step module's: --wasm dist/viewcore-step.wasm)
 //
 // Per document, in OUT_DIR/<file stem>/: structure.json, timing.json, parts/<index>/{key, shape.bin, mesh.xbm,
 // elements.json, groups.json, measure.json}, and with --exports exports/{stl,threemf,glb} and, from the step module,
@@ -57,7 +58,7 @@ for (const file of files) {
   const core = await Core.instantiate(module, { log: (_fd, line) => process.stderr.write(`[core] ${line}\n`) });
   timing.instantiate_s = (performance.now() - t) / 1000;
   t = performance.now();
-  const doc = core.openXbf(readFileSync(path), stem);
+  const doc = /\.(step|stp)$/i.test(path) ? core.openStep(readFileSync(path), stem) : core.openXbf(readFileSync(path), stem);
   timing.open_s = (performance.now() - t) / 1000;
   t = performance.now();
   const structure = doc.structureBytes();
