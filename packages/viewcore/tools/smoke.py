@@ -1,12 +1,14 @@
-"""Run the view core on .xbf files under wasmtime and write what it answers, in bench/reference.py's layout.
+"""Run the native build of the view core (tools/native.sh) on .xbf files and write what it answers, in
+bench/reference.py's layout: what tools/compare.py holds against cad's engine, and the module's answers
+(tools/dump.mjs) against.
 
-    python tools/smoke.py [--wasm dist/viewcore.wasm | --native libviewcore.so] [--picks 100] OUT_DIR FILE.xbf [...]
+    python tools/smoke.py --native libviewcore.so [--picks 100] [--exports] OUT_DIR FILE.xbf [...]
 
 Per document, in OUT_DIR/<file stem>/: structure.json, timing.json, parts/<index>/{key, shape.bin, mesh.xbm,
-elements.json, groups.json, measure.json}. Parts sharing a key hold the same files, as the reference's do. timing.json
-holds seconds per stage (module compile and instantiate, open, structure, then shape bytes, mesh, elements and measure
-summed over the distinct keys), vc_fact's median latency over random picks (all, a part's first, later ones) and the
-instance's memory at the end. One thread, one instance per document.
+elements.json, groups.json, measure.json}, and with --exports exports/{step,stl,threemf,glb}. Parts sharing a key hold
+the same files, as the reference's do. timing.json holds seconds per stage (open, structure, then shape bytes, mesh,
+elements and measure summed over the distinct keys, each export) and vc_fact's median latency over random picks (all,
+a part's first, later ones). One thread.
 """
 from __future__ import annotations
 
@@ -19,60 +21,9 @@ import sys
 import time
 from pathlib import Path
 
-import wasmtime
-
 HERE = Path(__file__).resolve().parent.parent
-
-
-class Core:
-    def __init__(self, wasm: Path):
-        t = time.perf_counter()
-        config = wasmtime.Config()
-        config.wasm_exceptions = True
-        self.engine = wasmtime.Engine(config)
-        module = wasmtime.Module.from_file(self.engine, str(wasm))
-        self.compile_s = time.perf_counter() - t
-        t = time.perf_counter()
-        linker = wasmtime.Linker(self.engine)
-        linker.define_wasi()
-        self.store = wasmtime.Store(self.engine)
-        wasi = wasmtime.WasiConfig()
-        wasi.inherit_stdout()
-        wasi.inherit_stderr()
-        self.store.set_wasi(wasi)
-        self.instance = linker.instantiate(self.store, module)
-        self.exports = self.instance.exports(self.store)
-        self.exports["_initialize"](self.store)
-        self.memory = self.exports["memory"]
-        self.instantiate_s = time.perf_counter() - t
-        self.out_len = self.call("vc_alloc", 4)
-
-    def call(self, name, *args):
-        return self.exports[name](self.store, *args)
-
-    def error(self) -> str:
-        at = self.call("vc_last_error")
-        data = self.memory.read(self.store, at, at + 4096)
-        return bytes(data[: data.index(0)]).decode()
-
-    def result(self, name, *args) -> bytes:
-        at = self.call(name, *args, self.out_len)
-        if not at:
-            raise RuntimeError(f"{name}{args}: {self.error()}")
-        size = struct.unpack("<I", bytes(self.memory.read(self.store, self.out_len, self.out_len + 4)))[0]
-        data = bytes(self.memory.read(self.store, at, at + size))
-        self.call("vc_free", at)
-        return data
-
-    def open(self, data: bytes, stem: str = "") -> int:
-        name = stem.encode()
-        at = self.call("vc_alloc", len(data) + len(name))
-        self.memory.write(self.store, data + name, at)
-        handle = self.call("vc_open_xbf", at, len(data), at + len(data), len(name))
-        self.call("vc_free", at)
-        if not handle:
-            raise RuntimeError(f"vc_open_xbf: {self.error()}")
-        return handle
+# The exports the core writes, by the viewer's format name (hosts/web/viewcore.js's EXPORTS).
+EXPORTS = {"step": "vc_step", "stl": "vc_stl", "threemf": "vc_3mf", "glb": "vc_glb"}
 
 
 class NativeCore:
@@ -87,7 +38,8 @@ class NativeCore:
         self.compile_s, self.instantiate_s = 0.0, time.perf_counter() - t
         self.ctypes = ctypes
         u32p = ctypes.POINTER(ctypes.c_uint32)
-        for name in ("vc_structure", "vc_shape_bytes", "vc_mesh", "vc_fact", "vc_groups", "vc_elements", "vc_measure"):
+        for name in ("vc_structure", "vc_shape_bytes", "vc_mesh", "vc_fact", "vc_groups", "vc_elements", "vc_measure",
+                     *EXPORTS.values()):
             getattr(self.lib, name).restype = ctypes.c_void_p
         self.lib.vc_last_error.restype = ctypes.c_char_p
         self.lib.vc_free.argtypes = [ctypes.c_void_p]
@@ -116,7 +68,7 @@ class NativeCore:
         return handle
 
 
-def dump(core, path: Path, out: Path, picks: int) -> dict:
+def dump(core, path: Path, out: Path, picks: int, exports: bool = False) -> dict:
     timing = {"compile_s": core.compile_s, "instantiate_s": core.instantiate_s}
     data = path.read_bytes()
     t = time.perf_counter(); doc = core.open(data, path.stem); timing["open_s"] = time.perf_counter() - t
@@ -161,9 +113,12 @@ def dump(core, path: Path, out: Path, picks: int) -> dict:
         timing["fact_cold_median_s"] = statistics.median(cold)
     if warm:
         timing["fact_warm_median_s"] = statistics.median(warm)
+    if exports:
+        (out / "exports").mkdir(exist_ok=True)
+        for format, name in EXPORTS.items():
+            t = time.perf_counter(); body = core.result(name, doc); timing[f"{format}_s"] = time.perf_counter() - t
+            (out / "exports" / format).write_bytes(body)
     core.call("vc_close", doc)
-    if isinstance(core, Core):  # the instance's linear memory at its peak (wasm memory never shrinks)
-        timing["memory_mb"] = core.memory.data_len(core.store) / 2**20
     timing = {k: round(v, 6) for k, v in timing.items()}
     timing.update(parts=len(prototypes), keys=len(done), instances=len(json.loads(structure)["instances"]))
     (out / "timing.json").write_text(json.dumps(timing))
@@ -172,12 +127,12 @@ def dump(core, path: Path, out: Path, picks: int) -> dict:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
-    parser.add_argument("--wasm", type=Path, default=HERE / "dist" / "viewcore.wasm")
-    parser.add_argument("--native", type=Path, help="a native build of the core (tools/native.sh) instead")
+    parser.add_argument("--native", type=Path, required=True, help="a native build of the core (tools/native.sh)")
     parser.add_argument("--picks", type=int, default=100)
+    parser.add_argument("--exports", action="store_true", help="also write the document's four exports")
     parser.add_argument("out", type=Path)
     parser.add_argument("files", type=Path, nargs="+")
     args = parser.parse_args()
     for name in args.files:
-        core = NativeCore(args.native) if args.native else Core(args.wasm)  # a fresh instance per document, so each one's timings start cold
-        print(json.dumps(dump(core, name.resolve(), args.out / name.stem, args.picks)), flush=True)
+        core = NativeCore(args.native)
+        print(json.dumps(dump(core, name.resolve(), args.out / name.stem, args.picks, args.exports)), flush=True)
