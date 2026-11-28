@@ -2,9 +2,8 @@
 // answers of it -- its parts, keys, names, colours, materials, instances and element ordinals, which `cad inspect
 // FILE.step REF` resolves. document._read's STEP reader (names, colours, materials, the file's element names), its
 // refusal of a file naming another, its corrections (correct_step_densities, forget_step_attributes) and its looks
-// (step_style.read_visual_styles); then document.Loaded's walk with the file's names (step_name) and each part's
-// geometry as the engine's conversion makes it (serve._read_foreign: export.tree.tree_of, a part of a STEP cad did not
-// write made direct, document.direct, and keyed by that geometry, document.geometry_key).
+// (step_style.read_visual_styles); then document.Loaded's walk with the file's names (step_name), each part keyed as
+// serve._read_foreign keys it: step-<the file's digest>-<the part's label entry>.
 #include <algorithm>
 #include <array>
 #include <cctype>
@@ -20,7 +19,6 @@
 #include <string_view>
 #include <vector>
 
-#include <BRepBuilderAPI_Copy.hxx>
 #include <IFSelect_ReturnStatus.hxx>
 #include <Interface_EntityIterator.hxx>
 #include <Interface_InterfaceModel.hxx>
@@ -32,7 +30,6 @@
 #include <STEPConstruct.hxx>
 #include <STEPConstruct_Styles.hxx>
 #include <STEPControl_Reader.hxx>
-#include <ShapeCustom.hxx>
 #include <Standard_Failure.hxx>
 #include <StepBasic_DocumentFile.hxx>
 #include <StepData_UndefinedEntity.hxx>
@@ -64,6 +61,7 @@
 #include <XSControl_TransferReader.hxx>
 #include <XSControl_WorkSession.hxx>
 
+#include "blake2b.hpp"
 #include "core.hpp"
 
 namespace vc {
@@ -355,28 +353,6 @@ void read_visual_styles(STEPCAFControl_Reader& reader, const occ::handle<TDocStd
   }
 }
 
-// document.direct: every face on a direct (right-handed) surface, as the STEP writer makes them; ordinals are kept.
-// The modifier clears the Checked flag of the faces it visits: the read shape keeps its own (document.unchecked).
-TopoDS_Shape direct(const TopoDS_Shape& shape) {
-  ShapeMap mapped;
-  TopExp::MapShapes(shape, mapped);
-  std::vector<std::pair<occ::handle<TopoDS_TShape>, bool>> checked;
-  for (int at = 1; at <= mapped.Extent(); ++at) checked.emplace_back(mapped.FindKey(at).TShape(), mapped.FindKey(at).TShape()->Checked());
-  TopoDS_Shape found = ShapeCustom::DirectFaces(shape);
-  for (auto& [tshape, flag] : checked) tshape->Checked(flag);
-  return found.IsNull() ? shape : found;
-}
-
-// document._apart: the shape's topology made again over the same geometry, its ordinals kept, every Checked flag
-// cleared.
-TopoDS_Shape apart(const TopoDS_Shape& shape) {
-  TopoDS_Shape made = BRepBuilderAPI_Copy(shape, false, false).Shape();
-  ShapeMap mapped;
-  TopExp::MapShapes(made, mapped);
-  for (int at = 1; at <= mapped.Extent(); ++at) mapped.FindKey(at).TShape()->Checked(false);
-  return made;
-}
-
 }  // namespace
 
 std::unique_ptr<Document> open_step(const uint8_t* data, size_t size, const std::string& stem) {
@@ -398,10 +374,11 @@ std::unique_ptr<Document> open_step(const uint8_t* data, size_t size, const std:
     forget_step_attributes(xdoc, text);
     read_visual_styles(reader, xdoc);
   }
+  // serve._read_foreign: each part keyed by the file's bytes (serve._digest, blake2b of 20 bytes, its first 20 hex
+  // digits) and the part's label entry, so a part's key names this file's part, whatever its geometry.
   Reading reading;
   reading.step = true;
-  reading.remake = direct;
-  reading.apart = apart;
+  reading.keyed = "step-" + blake2b_hex(data, size, 20).substr(0, 20) + "-";
   return read_document(xdoc, stem, reading);
 }
 

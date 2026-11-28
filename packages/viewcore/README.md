@@ -36,26 +36,21 @@ refuses a module of another (`hosts/web/viewcore.js`), and asks a module what it
 `vc_open_step` (the worker's `open` with `format: "step"`) reads a STEP's bytes as the engine reads the file
 (`document._read`'s STEP reader, with names, colours and materials; a STEP naming another file refused; the densities
 OCCT reads without their mass unit's prefix corrected; a CAD tool's user-defined attributes forgotten as materials;
-the file's reflectance restored as PBR looks) and serves it (its conversion: each part's faces made direct and the
-part keyed by that geometry, a copy of a part's topology another part holds keyed with it, `document._checked_keys`),
-so the structure, keys, names, colours, materials, tree, instances and element ordinals are the engine's for the same
-file, and a reference the page shows resolves in `cad inspect FILE.step REF` (a reference names occurrences and
-elements, never keys). Measured on the fixtures and a large robot (249 parts, 363 instances, 24 MB of STEP):
+the file's reflectance restored as PBR looks) and serves it (`serve._read_foreign`, `_read_step`: `document.Loaded`'s
+walk with the file's names, each part keyed `step-<the file's digest>-<its label's entry>`, parts of one geometry
+sharing the last one's), so the structure, keys, names, colours, materials, tree, instances, placements and element
+ordinals are the engine's for the same file, and a reference the page shows resolves in `cad inspect FILE.step REF`.
+Measured on the fixtures' STEPs and a large robot's (249 parts, 363 instances, 24 MB):
 
 - The core built natively (`tools/native.sh`, on the kernel cad's wheel carries) answers the engine byte for byte:
-  structure, every part's shape bytes, mesh, table, groups and measure, and the four exports of the STEP.
-- But for the placements of a nested assembly: the engine's conversion recomputes each component's placement in its
-  assembly's frame with numpy (`export/tree.py`: `np.linalg.inv(parent) @ world`), whose last bits are the BLAS
-  kernel's, so they differ between machines -- on one machine the robot's served placements differ in 295 of 363
-  instances between OpenBLAS's default kernel and its Prescott one. The core composes OCCT's own locations; it is
-  within 1.2e-13 of the engine's placements, not bit for bit. A flat assembly's placements are equal.
-- The modules hold the same structure, names, materials, tree, instance paths and element ordinals as the native
-  build exactly, and its placements bit for bit. A part's geometry can differ in a last bit: OCCT's STEP transfer
-  calls the C maths library (an angle through `acos`, `atan2`), and the module's (Emscripten's musl) rounds some
-  inputs apart from the engine's (glibc): near the robot's value, 80 of 401 consecutive doubles. Where it does, the
-  part's shape bytes, and its key, differ: 1 part of 1 in one fixture, 1 of 3 in another, 40 of 249 in the robot,
-  whose one measure then differs by 1e-7 mm. The page's caches are keyed by the module's own keys, so this costs
-  nothing but a cache line; `cad inspect` resolves by names and ordinals, which are equal.
+  the structure, every part's shape bytes, mesh, table, groups and measure, and the STEP's four exports.
+- The step module's structure is the engine's exactly, keys and placements too, and its element tables have the
+  engine's ordinals and names. A part's geometry can differ in a last bit: OCCT's STEP transfer calls the C maths
+  library (an angle through `acos`, `atan2`), and the module's (Emscripten's musl) rounds some inputs apart from the
+  engine's (glibc): near one value of a fixture, 80 of 401 consecutive doubles. Where it does, the part's shape bytes
+  differ, and its mesh and facts within the parity bar: 1 part of 3 in one fixture, the single part of another, 40
+  of the robot's 245 geometries, one of whose boxes then differs by 1e-7 mm. Keys name the file and the label, not
+  the geometry, so they are equal regardless.
 
 Bad input is refused in one line and leaves the module usable: bytes that are no STEP, a STEP cut short or damaged,
 one naming another file. A STEP past 640 MB is refused before it is read, since its read takes about five times its
@@ -137,8 +132,8 @@ footprint names) with this checkout's engine, exports each to STEP with it, then
 byte for byte for every `.xbf` and STEP (structure, shape bytes, meshes, tables, groups, measures and the four exports)
 and each module to the native build: the step module's STEP export byte for byte, the rest within the parity bar
 (`tools/compare.py`), since the two builds of OCCT differ in the last bits of their floats, so a mesh can hold the same
-triangles in another order; a STEP read by the step module across the C maths libraries (`--libm`: its keys counted,
-everything else held). CI's `viewcore` job runs it, OCCT's build cached by Emscripten's release, OCCT's tag and
+triangles in another order; a STEP read by the step module across the C maths libraries (`--libm`: a part's geometry
+moved a last bit counted, everything else held). CI's `viewcore` job runs it, OCCT's build cached by Emscripten's release, OCCT's tag and
 `scripts/occt.sh`.
 
 ## Licence

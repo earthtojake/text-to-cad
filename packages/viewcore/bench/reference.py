@@ -2,8 +2,10 @@
 
     python reference.py OUT_DIR FILE.xbf|FILE.step [...]   (with cad's environment: `uv run python ...` in the repo)
 
-A STEP is read as the engine serves one (serve._read_step): its conversion (serve._read_foreign) read as the .xbf
-it is, named by the file's stem, its structure without where the file is and with no closure (a STEP holds none).
+A STEP is read as the engine serves one (serve._read_step: its read, serve._read_foreign, each part keyed by the
+file's digest and the part's label, the document named by the file's stem where it has several roots), its structure
+without where the file is and with no closure (a STEP holds none), each part's answers made from the shape bytes
+the read serves.
 
 Per document, in OUT_DIR/<file stem>/:
   structure.json            what the core's vc_structure answers, as the engine has it (viewcore.h): document.Loaded's
@@ -33,41 +35,53 @@ def served(loaded, path: Path) -> dict:
     return found
 
 
+def step_read(path: Path) -> tuple[dict, list[tuple[int, str, bytes]]]:
+    """A STEP as the engine serves it (serve._read_step): its structure as the core answers it, and each prototype's
+    index, key and shape bytes."""
+    from cad.engine.mesh_format import TESSELLATION
+    from cad.engine.serve import _digest, _read_foreign
+
+    read = _read_foreign(str(path), _digest(path))
+    structure = dict(read["structure"])
+    if read["stem"]:  # several free shapes: the document is named by its file
+        structure["name"] = path.stem
+        structure["tree"] = {**structure["tree"], "name": path.stem}
+    found = {"name": structure["name"], "units": structure["units"], "tessellation": TESSELLATION}
+    found.update((key, value) for key, value in structure.items() if key not in ("name", "units", "path", "version"))
+    found["closure"] = None
+    return found, [(p["index"], p["key"], read["shapes"][p["key"]]) for p in structure["prototypes"]]
+
+
 def dump(path: Path, out: Path) -> dict:
-    from cad.engine.document import Loaded, read_bytes
+    from cad.engine.document import Loaded
     from cad.engine.mesh import Topology, mesh_shape, shape_bytes
 
     timing = {}
     t = time.perf_counter()
     step = path.suffix.lower() in (".step", ".stp")
     if step:
-        from cad.engine.serve import _read_foreign
-
-        converted = Path(f"{path.stem}.xbf")
-        loaded = Loaded(converted, read_bytes(_read_foreign(str(path), "reference")["xbf"], converted.name))
+        found, parts = step_read(path)
     else:
         loaded = Loaded(path)
-    structure = loaded.structure()
+        found = served(loaded, path)
+        parts = [(p.index, p.key, None) for p in loaded.prototypes]
+        shapes = {p.index: p.shape for p in loaded.prototypes}
     timing["read_s"] = time.perf_counter() - t
     out.mkdir(parents=True, exist_ok=True)
-    found = served(loaded, path)
-    if step:
-        found["closure"] = None
     (out / "structure.json").write_text(json.dumps(found, separators=(",", ":"), ensure_ascii=False))
     done: dict[str, Path] = {}
     stages = {"shape_bytes_s": 0.0, "mesh_s": 0.0, "elements_s": 0.0, "measure_s": 0.0}
-    for prototype in loaded.prototypes:
-        folder = out / "parts" / str(prototype.index)
+    for index, key, given in parts:
+        folder = out / "parts" / str(index)
         folder.mkdir(parents=True, exist_ok=True)
-        (folder / "key").write_text(prototype.key)
-        if prototype.key in done:  # same geometry: same answers
+        (folder / "key").write_text(key)
+        if key in done:  # same geometry: same answers
             for name in ("shape.bin", "mesh.xbm", "elements.json", "groups.json", "measure.json"):
-                (folder / name).write_bytes((done[prototype.key] / name).read_bytes())
+                (folder / name).write_bytes((done[key] / name).read_bytes())
             continue
-        t = time.perf_counter(); data = shape_bytes(prototype.shape, read=True); stages["shape_bytes_s"] += time.perf_counter() - t
-        # A part's key is its bytes' digest, but where the document named a key its parts do not all make (a STEP's
-        # conversion keys a copy of another part's topology as the original's: document._checked_keys).
-        assert step or hashlib.blake2b(data, digest_size=16).hexdigest() == prototype.key, "key is not blake2b of the shape bytes"
+        t = time.perf_counter(); data = given if step else shape_bytes(shapes[index], read=True); stages["shape_bytes_s"] += time.perf_counter() - t
+        # A model's key is its part's bytes' digest; a STEP's names the file and the part's label.
+        assert step or hashlib.blake2b(data, digest_size=16).hexdigest() == key, "key is not blake2b of the shape bytes"
         (folder / "shape.bin").write_bytes(data)
         t = time.perf_counter(); body = mesh_shape(data, parallel=False).to_bytes(); stages["mesh_s"] += time.perf_counter() - t
         (folder / "mesh.xbm").write_bytes(body)
@@ -77,10 +91,10 @@ def dump(path: Path, out: Path) -> dict:
         # As the engine measures a part after its table: from the table's topology (the same answer as measured()).
         t = time.perf_counter(); facts = topology.measured(); stages["measure_s"] += time.perf_counter() - t
         (folder / "measure.json").write_text(json.dumps(facts, separators=(",", ":")))
-        done[prototype.key] = folder
+        done[key] = folder
     timing.update(stages)
     timing = {k: round(v, 4) for k, v in timing.items()}
-    timing.update(parts=len(loaded.prototypes), keys=len(done), instances=len(structure["instances"]))
+    timing.update(parts=len(parts), keys=len(done), instances=len(found["instances"]))
     (out / "timing.json").write_text(json.dumps(timing))
     return {"file": path.name, **timing}
 
