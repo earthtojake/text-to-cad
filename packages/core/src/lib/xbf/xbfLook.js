@@ -169,6 +169,15 @@ export function parseXbfLook(json) {
 }
 
 /**
+ * The look of a page with no engine behind it (a share's): `json` the record this build holds of the engine's
+ * (`look.generated.js`), its environment image the bytes the page's build holds of it (`image`, an ArrayBuffer).
+ */
+export function xbfLookOf(json, image) {
+  const look = parseXbfLook(json);
+  return Object.freeze({ ...look, environment: Object.freeze({ ...look.environment, image: decodeRadiance(image) }) });
+}
+
+/**
  * The look of the engine read under `base` (its origin, or the page's:
  * `xbfDocument.js`'s `xbfDocumentSource`): `GET <base>/api/v1/look`, parsed, and its environment image
  * read and decoded (`environment.image`).

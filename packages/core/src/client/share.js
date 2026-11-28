@@ -328,7 +328,7 @@ function viewBundleShareSource(view, { key, pack: fetchPack }) {
  * @param {{ signal?: AbortSignal, environment?: import('./types.js').ViewBundleEnvironment | null }} [options]
  * @returns {Promise<import('./types.js').CadViewBundleClient>}
  */
-export async function openShare(id, service, { signal, environment = null } = {}) {
+export async function openShare(id, service, { signal, environment = null, viewCore = null } = {}) {
   if (!SHARE_ID_PATTERN.test(String(id))) throw damaged('it names no share.');
   checkSignal(signal);
   const key = await crypto.subtle.importKey('raw', await deriveShareBits(id, 'key'), 'AES-GCM', false, ['decrypt']);
@@ -339,7 +339,7 @@ export async function openShare(id, service, { signal, environment = null } = {}
   try { parsed = JSON.parse(text.decode(plain)); } catch (error) { throw damaged("the share's manifest is not JSON.", error); }
   const source = viewBundleShareSource(readShareManifest(parsed).view, { key, pack: (pack, options) => service.pack(pack, options) });
   try {
-    return await openViewBundle(source, { signal, environment });
+    return await openViewBundle(source, { signal, environment, viewCore });
   } catch (error) {
     source.dispose?.();
     // The source's own failures say what they are; whatever else stops the bundle opening is the bundle's.

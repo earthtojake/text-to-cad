@@ -3,8 +3,8 @@
 // real backend and bundle, the camera holds across modes, and a saved revision re-fits a
 // camera nobody has touched and keeps one the person took; and a model `cad share` shared opens, with no
 // engine running, from the share service itself, run locally, under its content security policy: on
-// screen, a face's facts from its table, read-only parameters, nothing asked of an engine. CI runs all of it;
-// there is no local-only set. Fixture and process lifecycle belong to
+// screen, its .xbf read by the view core in the page, a face's facts, read-only parameters, its exports made
+// in the page, nothing asked of an engine. CI runs all of it; there is no local-only set. Fixture and process lifecycle belong to
 // scripts/test/test-viewer-browser.sh.
 
 import fs from "node:fs";
@@ -911,15 +911,30 @@ async function shareGate() {
     if (!/(?:^|;\s*)connect-src 'self'/.test(view.policy) || /'unsafe-inline'/.test(scripts)) {
       failures.push(`share: the page's content security policy is not the service's: ${JSON.stringify(view.policy)}`);
     }
-    // Its ⋯ holds one item, Download files: the share's zip of the files that made it, which the service sends as an
-    // attachment, so the browser saves it and the page stays where it is.
+    // Its ⋯ holds Export, made in the page by the view core with no engine (STEP, STL, 3MF, GLB and the .xbf itself),
+    // and Download files: the share's zip of the files that made it, which the service sends as an attachment, so
+    // the browser saves it and the page stays where it is.
     await view.getByTestId("file-actions").click();
     const download = view.locator("[data-share-files]");
     await download.waitFor({ timeout: 30_000 });
     const items = await view.getByRole("menuitem").allTextContents();
-    if (await download.getAttribute("href") !== `${origin}/${id}.zip` || items.length !== 1 || items[0] !== "Download files") {
-      failures.push(`share: the file menu is ${JSON.stringify(items)}, not Download files of the share's zip`);
+    if (await download.getAttribute("href") !== `${origin}/${id}.zip` || JSON.stringify(items) !== JSON.stringify(["Export", "Download files"])) {
+      failures.push(`share: the file menu is ${JSON.stringify(items)}, not Export and Download files of the share's zip`);
     }
+    await view.locator("[data-export-menu]").click();
+    await view.locator("[data-export-format]").first().waitFor({ timeout: 30_000 });
+    const offered = await view.locator("[data-export-format]").evaluateAll(found => found.map(item => item.getAttribute("data-export-format")));
+    if (JSON.stringify(offered) !== JSON.stringify(["step", "stl", "threemf", "glb", "xbf"])) failures.push(`share: Export offers ${JSON.stringify(offered)}`);
+    const [stl] = await Promise.all([view.waitForEvent("download", { timeout: 60_000 }), view.locator('[data-export-format="stl"]').click()]);
+    const stlBytes = fs.readFileSync(await stl.path());
+    // A binary STL: its header, its triangle count, 50 bytes a triangle.
+    if (!stl.suggestedFilename().endsWith(".stl") || stlBytes.length < 134 || stlBytes.length !== 84 + 50 * stlBytes.readUInt32LE(80)) {
+      failures.push(`share: the STL export is ${JSON.stringify(stl.suggestedFilename())}, ${stlBytes.length} bytes, no binary STL`);
+    }
+    // The menu again, once the export's has gone.
+    await view.locator('[role="menu"]').first().waitFor({ state: "detached", timeout: 30_000 }).catch(() => view.keyboard.press("Escape"));
+    await view.getByTestId("file-actions").click();
+    await download.waitFor({ timeout: 30_000 });
     const [saved] = await Promise.all([view.waitForEvent("download", { timeout: 30_000 }), download.click()]);
     const zipped = fs.readFileSync(await saved.path());
     if (zipped.subarray(0, 2).toString("latin1") !== "PK" || !saved.suggestedFilename().endsWith(".zip") || view.url() !== `${origin}/${id}`) {
@@ -954,7 +969,7 @@ async function shareGate() {
     if (!packs.length || packs.some(pack => pack.status !== 200 || !/\bimmutable\b/.test(pack.cache))) {
       failures.push(`share: the model's packs were answered ${JSON.stringify(packs)}`);
     }
-    // A face picked shows its facts, measured on the exact shape where it was shared: the part's table.
+    // A face picked shows its facts, measured on the exact shape by the view core in the page.
     const canvas = view.locator("canvas").first();
     const box = await canvas.boundingBox();
     await view.mouse.click(box.x + box.width / 2, box.y + box.height / 2);

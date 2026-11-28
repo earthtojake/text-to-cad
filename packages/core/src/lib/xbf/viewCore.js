@@ -16,12 +16,14 @@
 // A browser that cannot run it -- no WebAssembly, no module Workers, a page whose policy refuses either, a module of
 // another ABI -- has every call refused with one error (`VIEW_CORE_UNAVAILABLE`), which the view says as it is.
 
+/** @typedef {ReturnType<typeof createViewCore>} ViewCore */
+
 /** A page that cannot run the view core: its error's `code`. */
 export const VIEW_CORE_UNAVAILABLE = "view-core-unavailable";
 /** How long a Worker that holds nothing, or only documents nothing reads, is kept before it ends. */
 export const VIEW_CORE_IDLE_MS = 15_000;
 /** The ABI this page speaks (`packages/viewcore/include/viewcore.h`'s VC_ABI_VERSION). */
-export const VIEW_CORE_ABI = 2;
+export const VIEW_CORE_ABI = 3;
 
 // How many of a document's parts must be waiting before another Worker opens it to mesh them.
 const SPREAD_QUEUE = 4;
