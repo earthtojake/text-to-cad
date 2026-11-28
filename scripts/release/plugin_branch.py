@@ -28,7 +28,8 @@ each setup block installs cad by uv's one line, `uv tool install --force cad`, a
 how a person installs the plugins; a store updates its own copy. No manifest of ours declares a hook.
 
 No copy names our install script or holds a download piped to a shell (`plugin_zip.text_errors`,
-`PIPE_TO_SHELL`): claude.ai's directory flags one as an install-time risk. In `latest` and the directory's copy
+`PIPE_TO_SHELL`): claude.ai's directory flags one as an install-time risk. Nor does one tell anyone to switch a
+sandbox off or widen it whole (`plugin_zip.SANDBOX_OFF`), which the directory refuses. In `latest` and the directory's copy
 the README installs by uv's line (`UV_INSTALL`, which the skills give with `--force`) in place of the Quickstart's two one-liners and the
 paragraph after them (`by_uv`, a strict substitution that fails the build when what it replaces is not there
 exactly once). main's README keeps its Quickstart. The directory's copy differs once more: its manifest leaves
@@ -239,8 +240,8 @@ def unlisted(tree: dict[str, tuple[str, bytes]], keys: tuple[str, ...]) -> tuple
 
 
 def published_errors(tree: dict[str, tuple[str, bytes]]) -> list[str]:
-    """What no copy may hold, each of them checked the same: a text file that is not UTF-8 or names our install
-    script (`plugin_zip.text_errors`), and a download piped to a shell (`pipes_to_shell`)."""
+    """What no copy may hold, each of them checked the same: a text file that is not UTF-8, names our install
+    script or switches a sandbox off (`plugin_zip.text_errors`), and a download piped to a shell (`pipes_to_shell`)."""
     return plugin_zip.text_errors({path: data for path, (_mode, data) in tree.items()}) + pipes_to_shell(tree)
 
 
