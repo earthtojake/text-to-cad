@@ -287,7 +287,8 @@ names once, kept while the share is open, opens it, joins the ranges, gunzips th
 and checks the size and the SHA-256. Every pack of the view is fetched ahead as soon as the manifest is
 read, the ones holding `manifest.json` and `structure.json` first, `SHARE_PREFETCH` (6) at a time, and a
 read's packs go ahead of the rest; a pack only `files` names is never fetched. Then the bundle opens with
-`openViewBundle`, and disposing its service stops what the share still fetches. It fails with one of three codes:
+`openViewBundle` (a kernel document's: its one file, `document.xbf` or `document.step`, read by the view core in the
+page, which makes its exports too), and disposing its service stops what the share still fetches. It fails with one of three codes:
 `SHARE_DAMAGED`, a manifest that does not open or is not one, or a file not as it says;
 `SHARE_UNAVAILABLE`, a pack the service did not give (the next read asks again); and
 `SHARE_UNSUPPORTED`, a bundle this viewer does not open. A failure of `manifest()` (a share the service
