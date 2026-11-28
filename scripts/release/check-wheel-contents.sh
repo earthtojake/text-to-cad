@@ -131,6 +131,15 @@ REQUIRED=(
   "cad_server/_runtime/viewer/index.html"
   # Each page's third-party notice, written by its build: the wheel redistributes what they inline.
   "cad_server/_runtime/viewer/THIRD_PARTY_LICENSES.txt"
+  # The view core, which the page reads every model, .xbf and STEP, with: its two modules, the manifest the page
+  # reads them by, and OCCT's licence texts and the notice that go wherever the modules go. A wheel without them is
+  # a viewer that opens no model.
+  "cad_server/_runtime/viewer/viewcore/viewcore.wasm"
+  "cad_server/_runtime/viewer/viewcore/viewcore-step.wasm"
+  "cad_server/_runtime/viewer/viewcore/manifest.json"
+  "cad_server/_runtime/viewer/viewcore/NOTICE.txt"
+  "cad_server/_runtime/viewer/viewcore/LICENSE_LGPL_21.txt"
+  "cad_server/_runtime/viewer/viewcore/OCCT_LGPL_EXCEPTION.txt"
   # CAD in an agent host: the server's MCP endpoint and the one page it serves.
   "cad_server/mcp/server.py"
   "cad_server/mcp/tunnel.py"
@@ -290,6 +299,22 @@ if [ "$shipped_runtime" != "$expected_runtime" ]; then
 fi
 
 "$PYTHON_BIN" "$SCRIPT_DIR/wheel_contents.py" verify "$wheel" "$REPO_ROOT/packages/cad"
+
+# The view core's modules as the wheel carries them, loaded as the page loads them: each of the ABI the page's host
+# speaks, the lean one reading no STEP, the step one reading and writing it (packages/viewcore/tools/modules.mjs).
+modules="$BUILD_SCRATCH/viewcore"
+mkdir -p "$modules"
+"$PYTHON_BIN" -c "
+import sys, zipfile
+with zipfile.ZipFile(sys.argv[1]) as zf:
+    for name in ('viewcore.wasm', 'viewcore-step.wasm'):
+        open(f'{sys.argv[2]}/{name}', 'wb').write(zf.read(f'cad_server/_runtime/viewer/viewcore/{name}'))
+" "$wheel" "$modules"
+node "$REPO_ROOT/packages/viewcore/tools/modules.mjs" "$modules/viewcore.wasm" "$modules/viewcore-step.wasm" || {
+  echo "The cad wheel's view core modules are not the ones its page loads (above): rebuild them with" >&2
+  echo "packages/viewcore/scripts/core.sh, then the bundle." >&2
+  exit 1
+}
 echo "The four wheels carry their own packages (the aliases none, only cad at the release), each the same built from its sdist; cad's carries its runtime ($runtime_count entries under cad_server/_runtime)."
 if [ "$KEEP_WHEEL" != "1" ]; then
   rm -rf "$OUT_DIR"

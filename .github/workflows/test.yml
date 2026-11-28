@@ -86,6 +86,7 @@ jobs:
       fea: ${{ steps.select.outputs.fea }}
       bpy: ${{ steps.select.outputs.bpy }}
       viewcore: ${{ steps.select.outputs.viewcore }}
+      viewcore_build: ${{ steps.select.outputs.viewcore_build }}
       floor: ${{ steps.select.outputs.floor }}
       installer: ${{ steps.select.outputs.installer }}
       packages: ${{ steps.select.outputs.packages }}
@@ -372,7 +373,7 @@ jobs:
   # Before a release ships (a full run), and on a change to the installers themselves.
   install-linux:
     name: install (Linux)
-    needs: changes
+    needs: [changes, viewcore-build]
     if: needs.changes.outputs.installer == 'true'
     uses: ./.github/workflows/install-linux.yml
     with:
@@ -380,7 +381,7 @@ jobs:
 
   install-windows:
     name: install (Windows)
-    needs: changes
+    needs: [changes, viewcore-build]
     if: needs.changes.outputs.installer == 'true'
     uses: ./.github/workflows/install-windows.yml
     with:
@@ -393,7 +394,7 @@ jobs:
   # Windows the slowest. With the rehearsals: a full run, nightly, and a change to the installers.
   real-install:
     name: real install
-    needs: changes
+    needs: [changes, viewcore-build]
     if: needs.changes.outputs.installer == 'true'
     uses: ./.github/workflows/real-install.yml
     with:
@@ -810,20 +811,58 @@ jobs:
       - name: Run documentation checks
         run: scripts/test/test-docs.sh
 
-  # The view core (packages/viewcore): OCCT compiled to WebAssembly, the core linked on it into the page's two modules
-  # (the lean one and the step one) and built natively on the kernel cad's wheel carries, both held to this checkout's engine on fixture models the
-  # runner builds (scripts/test/test-viewcore.sh). OCCT's WebAssembly build is 15 to 30 minutes on four cores, so it is
-  # cached by what makes it: Emscripten's release, OCCT's tag and scripts/occt.sh; a pin's change pays it once. The
-  # core's two links (about a minute together), its native build (one) and the parity run every time.
-  viewcore:
-    name: viewcore
+  # The view core's two WebAssembly modules (packages/viewcore), built once for the run and handed to every job that
+  # builds the viewer's page or packages it (`viewcore-modules`, the action that takes them, or builds them where a
+  # run holds none): the page reads every model, .xbf and STEP, with them. OCCT's WebAssembly build is 15 to 30
+  # minutes on four cores, so it is cached by what makes it: Emscripten's release, OCCT's tag and scripts/occt.sh; a
+  # pin's change pays it once, and a cold cache costs this job that build, never a missing module. The core's two
+  # links take about a minute.
+  viewcore-build:
+    name: viewcore (modules)
     needs: changes
-    if: needs.changes.outputs.viewcore == 'true'
+    if: needs.changes.outputs.viewcore_build == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 90
-    env:
-      EMSDK_VERSION: "7.0.1"
-      OCCT_TAG: V8_0_1
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ inputs.ref }}
+
+      - name: Set up dependencies
+        timeout-minutes: 10
+        uses: ./.github/actions/setup-deps
+        with:
+          python: "false"
+          playwright: "false"
+          npm: none
+
+      - name: Build the modules
+        timeout-minutes: 70
+        uses: ./.github/actions/viewcore-modules
+        with:
+          build: "true"
+
+      - name: Hand the modules to the run
+        uses: actions/upload-artifact@v7
+        with:
+          name: viewcore-modules
+          path: |
+            packages/viewcore/dist/viewcore.wasm
+            packages/viewcore/dist/viewcore-step.wasm
+          if-no-files-found: error
+          retention-days: 7
+
+  # The view core held to this checkout's engine (scripts/test/test-viewcore.sh): the run's modules, and the core built
+  # natively on the kernel cad's wheel carries (on OCCT's WebAssembly build's headers), on fixture models the runner
+  # builds, as .xbf and as STEP. About three minutes once the modules are built.
+  viewcore:
+    name: viewcore
+    needs: [changes, viewcore-build]
+    if: needs.changes.outputs.viewcore == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     steps:
       - name: Check out repository
@@ -839,39 +878,15 @@ jobs:
           npm: none
           apt: zlib1g-dev
 
-      - name: Set up Emscripten
+      - name: Take the modules and OCCT's headers
+        timeout-minutes: 15
+        uses: ./.github/actions/viewcore-modules
+        with:
+          occt: "true"
+
+      - name: Build the core natively
         timeout-minutes: 10
         run: |
-          git clone --depth 1 --branch "$EMSDK_VERSION" https://github.com/emscripten-core/emsdk.git "$RUNNER_TEMP/emsdk"
-          "$RUNNER_TEMP/emsdk/emsdk" install "$EMSDK_VERSION"
-          "$RUNNER_TEMP/emsdk/emsdk" activate "$EMSDK_VERSION"
-
-      - name: Restore OCCT for WebAssembly
-        id: occt
-        uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/occt-wasm
-          key: viewcore-occt-${{ env.EMSDK_VERSION }}-${{ env.OCCT_TAG }}-${{ hashFiles('packages/viewcore/scripts/occt.sh') }}
-
-      - name: Build OCCT for WebAssembly
-        if: steps.occt.outputs.cache-hit != 'true'
-        timeout-minutes: 60
-        run: |
-          git clone --depth 1 --branch "$OCCT_TAG" https://github.com/Open-Cascade-SAS/OCCT.git "$RUNNER_TEMP/occt-src"
-          packages/viewcore/scripts/occt.sh "$RUNNER_TEMP/emsdk" "$RUNNER_TEMP/occt-src" "$RUNNER_TEMP/occt-build" "$RUNNER_TEMP/occt-wasm"
-
-      # Saved as soon as it is built, so a parity that fails does not cost the next run the build.
-      - name: Save OCCT for WebAssembly
-        if: steps.occt.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: ${{ runner.temp }}/occt-wasm
-          key: ${{ steps.occt.outputs.cache-primary-key }}
-
-      - name: Build the core's two modules and its native library
-        timeout-minutes: 15
-        run: |
-          packages/viewcore/scripts/core.sh "$RUNNER_TEMP/emsdk" "$RUNNER_TEMP/occt-wasm"
           libs=$(python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')/cadquery_ocp_novtk.libs
           packages/viewcore/tools/native.sh "$RUNNER_TEMP/occt-wasm/include/opencascade" "$libs" "$RUNNER_TEMP/viewcore.so"
 
@@ -888,7 +903,7 @@ jobs:
   # Properties of the tree, not of an operating system, so Linux only.
   packaging:
     name: packaging
-    needs: changes
+    needs: [changes, viewcore-build]
     if: needs.changes.outputs.packaging == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -906,7 +921,14 @@ jobs:
           playwright: "false"
           npm: packages/core packages/ui apps/web apps/mcp
 
+      - name: Take the view core's modules
+        timeout-minutes: 20
+        uses: ./.github/actions/viewcore-modules
+
+      # A page without the view core opens no model: a build that must ship it fails without its modules.
       - name: Bundle production outputs from clean
+        env:
+          CAD_VIEWCORE: required
         run: scripts/bundle/bundle.sh --clean
 
       - name: Check production bundle layout
@@ -935,7 +957,7 @@ jobs:
   # `packaging`: an artifact would put this job behind that one for longer than the bundle takes.
   viewer-e2e:
     name: viewer-e2e
-    needs: changes
+    needs: [changes, viewcore-build]
     if: needs.changes.outputs.web_viewer == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -955,7 +977,13 @@ jobs:
           # drive npm Playwright's.
           ui-browser: "true"
 
+      - name: Take the view core's modules
+        timeout-minutes: 20
+        uses: ./.github/actions/viewcore-modules
+
       - name: Bundle production outputs from clean
+        env:
+          CAD_VIEWCORE: required
         run: scripts/bundle/bundle.sh --clean
 
       - name: Launch the bundled viewer through the backend
@@ -1005,6 +1033,7 @@ jobs:
       - js-mcp
       - docs
       - packaging
+      - viewcore-build
       - viewcore
       - viewer-e2e
     if: always()
