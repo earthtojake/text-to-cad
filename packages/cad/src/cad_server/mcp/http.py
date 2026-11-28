@@ -115,7 +115,7 @@ class Sessions:
         token = token if isinstance(token, str) and 32 <= len(token) <= 256 else None
         server = Server(page=page, tunnel=ViewerTunnel(app=app), analytics=analytics, app_token=token,
                         sidebar_views=SidebarViews(self.sidebar), viewer_url=viewer_url,
-                        sync_document=self.engine.server.sync, warm=self.engine.server.warm,
+                        sync_document=self.engine.server.sync,
                         in_browser=self.engine.server.in_page, browser_opened=self.engine.server.page_opening,
                         engine_origin=self.engine.server.url)
         result = server.handle('initialize', params, RequestContext(None, {}))
