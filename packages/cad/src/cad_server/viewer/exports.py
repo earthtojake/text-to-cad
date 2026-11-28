@@ -152,10 +152,23 @@ class ExportJobs(Jobs):
 
         if Path(spec["doc"]).suffix.lower() in MESHES or kicad_kinds(spec) is not None:
             return self._mesh_source(spec)
-        # The document as the engine reads it now (a page reads its bytes itself, so the engine may hold none of it
-        # yet): a model's asked of its worker, a file read.
+        # A file's (an .xbf's, a STEP's) is exported from the file as it is now, which the page shows (it reads the
+        # bytes itself): its version now must be the one shown, and the export's worker reads it, refusing bytes
+        # that change after this check (``expected``). Nothing the engine read of it before, nor a read of it still
+        # running in the background, stands in for the file.
+        ident = spec["doc"]
         try:
-            doc = self.server.document(spec["doc"])
+            version = self.server.version_of(ident)
+        except (KeyError, ValueError, OSError):
+            version = None
+        path = None if ident in self.server.model_loaders else self.server.file_of(ident)
+        if path is not None:
+            if version != spec["revision"]:
+                raise ExportError("The source changed. Open Export again to use the displayed revision.", 409)
+            return {"path": path}, {"version": version}, Path(path).stem
+        # A model's, asked of its worker; a document held in memory alone, as held.
+        try:
+            doc = self.server.document(ident)
         except (KeyError, ValueError, OSError):
             doc = None
         if doc is None or doc.version != spec["revision"]:
