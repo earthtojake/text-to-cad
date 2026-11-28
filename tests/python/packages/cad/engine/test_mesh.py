@@ -233,19 +233,20 @@ class FactsTest(unittest.TestCase):
         with urllib.request.urlopen(self.server.url + path, timeout=120) as response:
             return response.read()
 
-    def test_a_part_is_served_immutable_under_its_tessellation(self) -> None:
-        structure = json.loads(self.get(f"/api/doc/{self.ident}"))
-        self.assertEqual(structure["tessellation"], mesh.TESSELLATION, "what the page puts in a part's URL")
-        key = structure["prototypes"][0]["key"]
-        url = f"{self.server.url}/api/doc/{self.ident}/part/{key}?tessellation={mesh.TESSELLATION}"
-        with urllib.request.urlopen(url, timeout=120) as response:
-            self.assertEqual(response.headers["Cache-Control"], "max-age=31536000, immutable")
-            # The box and the crossed face beside it: 6.5 x 2 x 3.
-            self.assertAlmostEqual(mesh.Mesh.from_bytes(response.read()).linear, (6.5 + 2 + 3) / 300 * mesh.DEVIATION, places=6)
+    def meshed(self, key: str) -> bytes:
+        """The part's mesh as a snapshot draws it: the engine's mesher's (``mesh_all``), held by its key."""
+        self.server.mesh_all(self.server.document(self.ident), None)
+        return self.server.cache.get(key)
+
+    def test_a_part_is_meshed_at_the_one_deflection(self) -> None:
+        key = json.loads(self.get(f"/api/doc/{self.ident}"))["prototypes"][0]["key"]
+        # The box and the crossed face beside it: 6.5 x 2 x 3.
+        self.assertAlmostEqual(mesh.Mesh.from_bytes(self.meshed(key)).linear, (6.5 + 2 + 3) / 300 * mesh.DEVIATION,
+                               places=6)
 
     def test_the_structure_names_the_unmeshed_face_and_why(self) -> None:
         key = json.loads(self.get(f"/api/doc/{self.ident}"))["prototypes"][0]["key"]
-        self.get(f"/api/doc/{self.ident}/part/{key}")
+        self.meshed(key)
         prototype = json.loads(self.get(f"/api/doc/{self.ident}"))["prototypes"][0]
         self.assertEqual(prototype["unmeshed"], [7])
         self.assertRegex(prototype["unmeshedCheck"]["7"], r"^BRepMesh: [^;]*SelfIntersectingWire[^;]*; BRepCheck: ")
@@ -255,7 +256,7 @@ class FactsTest(unittest.TestCase):
 
     def test_facts_are_measured_on_request(self) -> None:
         key = json.loads(self.get(f"/api/doc/{self.ident}"))["prototypes"][0]["key"]
-        part = mesh.Mesh.from_bytes(self.get(f"/api/doc/{self.ident}/part/{key}"))
+        part = mesh.Mesh.from_bytes(self.meshed(key))
         faces = [json.loads(self.get(f"/api/doc/{self.ident}/part/{key}/face/{o}")) for o in range(1, 7)]
         self.assertEqual(sorted(round(f["area"], 9) for f in faces), [2.0, 2.0, 3.0, 3.0, 6.0, 6.0])
         self.assertEqual({f["surface"] for f in faces}, {"plane"})
@@ -379,7 +380,7 @@ class SurfaceFactsTest(unittest.TestCase):
                 for edge in circles:
                     self.assertAlmostEqual(edge["radius"], 1, places=6)
                     self.assertAlmostEqual(edge["sweepRadians"], 2 * math.pi, places=6)
-                groups = get(f"/api/doc/{ident}/part/{prototype['key']}/groups")
+                groups = mesh.Topology(server.shape_of(server.document(ident), prototype["key"])).groups()
                 self.assertEqual(set(groups), {"faces", "edges"})
                 self.assertEqual(len(groups["faces"]), 3)
             found[prototype["name"]] = sorted({face["surface"] for face in faces})

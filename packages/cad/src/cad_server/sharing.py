@@ -106,6 +106,8 @@ LEFT_OUT = frozenset({"thumbnail.png"})
 # bytes, which its files hold too, one member of a pack named twice, so nothing more travels.
 KERNEL = frozenset({"xbf", "step"})
 DOCUMENT = "document"
+# The layout that view's manifest is of: a view bundle's (``viewer.bundle.FORMAT``, which a page reads alike).
+VIEW_FORMAT = "view-bundle/1"
 # Where a pack is closed: half the most a pack may be by the service's default (``MAX_PACK_BYTES``, 8 MiB).
 PACK_BYTES = 4 * 1024 * 1024
 # How many packs are uploaded at a time.
@@ -468,12 +470,11 @@ def bundle(path: str, folder: Path) -> dict[str, Any]:
 
 def kernel_files(view: dict[str, Any], sources: "Sources", share: Share | None = None) -> list[File]:
     """A kernel document's view as a share holds it (``bundle``'s ``view``), in reading order (``reading``): its
-    manifest, a view bundle's (``viewer.bundle.FORMAT``) whose ``document`` is the share's id for it
+    manifest, a view bundle's (``VIEW_FORMAT``) whose ``document`` is the share's id for it
     (``document_of``) and whose one file is the document its page reads, ``DOCUMENT`` with the shared file's suffix
     (``document.xbf``, ``document.step``): the shared file itself (``sources.file``), the same bytes its files hold.
     ``Unsharable`` where there is none."""
     from cad_server import __version__
-    from cad_server.viewer.bundle import FORMAT
 
     if not sources.file:
         raise Unsharable("the document has no file to show")
@@ -483,7 +484,7 @@ def kernel_files(view: dict[str, Any], sources: "Sources", share: Share | None =
     document = {"id": document_of(share) if share is not None else str(told.get("id") or ""),
                 "kind": str(told.get("kind") or ""), "name": str(told.get("name") or ""),
                 "version": str(told.get("version") or "")}
-    raw = (json.dumps({"format": FORMAT, "document": document, "made": {"tool": "cad", "release": __version__},
+    raw = (json.dumps({"format": VIEW_FORMAT, "document": document, "made": {"tool": "cad", "release": __version__},
                        "files": {shown.path: {"bytes": shown.size, "sha256": shown.sha256,
                                               "type": "application/step" if shown.path.endswith((".step", ".stp"))
                                               else "application/octet-stream"}}},

@@ -225,8 +225,10 @@ if __name__ == "__main__":
 
 
 def _served(url: str, ident: str) -> dict:
-    """The document a page serves (its envelope's ``api``, ``/api/v1/documents/<kind>/<id>``: its
-    ``structure``), with the token its URL carries."""
+    """The document a page serves (its envelope's ``api``, ``/api/v1/documents/<kind>/<id>``: the structure it reads in
+    its bytes, ``source``), with the token its URL carries."""
+    from tests.python.support.store_fixtures import shown
+
     page, _, query = url.partition("?")
     base = page.rsplit("/", 1)[0]
     token = dict(part.split("=", 1) for part in query.split("&") if "=" in part).get("token", "")
@@ -236,7 +238,9 @@ def _served(url: str, ident: str) -> dict:
         with urllib.request.urlopen(request, timeout=60) as response:  # noqa: S310 - the engine's own server
             return json.loads(response.read())
 
-    return read(read(f"/api/v1/documents/{ident}")["api"] + "/structure")
+    status, found = shown(base + read(f"/api/v1/documents/{ident}")["api"], token)
+    assert status == 200, found
+    return found
 
 
 def _glb_json(path: Path) -> dict:

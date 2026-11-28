@@ -891,9 +891,13 @@ class ShareTest(unittest.TestCase):
         self.assertEqual(sorted(manifest["view"]), ["document.xbf", "manifest.json"])
         self.assertEqual(manifest["view"]["document.xbf"], manifest["files"]["plate.xbf"])
         self.assertEqual(self.service.read(found["id"], "document.xbf"), xbf.read_bytes())
+        from cad_server import sharing
+        from cad_server.viewer import bundle
+
         shown = json.loads(self.service.read(found["id"], "manifest.json"))
+        self.assertEqual(sharing.VIEW_FORMAT, bundle.FORMAT, "a view's manifest is of the view bundle's layout")
         self.assertEqual((shown["format"], shown["document"]["id"], shown["document"]["kind"], list(shown["files"])),
-                         ("view-bundle/1", named, "xbf", ["document.xbf"]))
+                         (bundle.FORMAT, named, "xbf", ["document.xbf"]))
         self.assertFalse((self.folder("workspace/plate/plate.xbf") / "view").exists(), "no bundle in the cache")
         stock = str(workspace / "stock.json")
         self.assertEqual(found["files"], {"count": 5, "bytes": sum(len((project / path).read_bytes())
