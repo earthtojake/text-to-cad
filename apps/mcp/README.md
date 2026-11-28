@@ -385,6 +385,13 @@ the launch's `_meta` first (`host/capability.ts`).
   did. The server produces such a body once: each later part names it
   (`if-range: <etag>`) and is cut from the body the first part kept, never by
   running the route again.
+- **The view core comes through the call too.** A model, an `.xbf` and a STEP are read in the page by the view
+  core, a WebAssembly module in Workers (`@cad/core`'s `lib/xbf/viewCore.js`): its manifest and module are the
+  engine's (`GET /viewcore/manifest.json`, `/viewcore/viewcore.wasm`, and `viewcore-step.wasm` for a STEP, from
+  the viewer's build), read through `cad_http` a range at a time as any long body (the lean module is 6.4 MB, two
+  parts), compiled in the page and handed to the Workers, which the build inlines as blob modules as it does every
+  other. The document's file comes the same way (`…/source`). Where the host's frame refuses WebAssembly or blob
+  Workers, the view says this browser cannot show the model, in the core's words.
 - **A shell the host keeps; the app the engine runs.** The resource a host fetches,
   and may keep as long as it likes, is a small shell (`dist/shell.html`: `src/shell.ts`,
   `host/shell.ts`, built by `vite.shell.config.mjs`), named by the engine's release and
