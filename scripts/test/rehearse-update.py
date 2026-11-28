@@ -458,12 +458,21 @@ class Box:
             return status, {"body": data[:200].decode("utf-8", "replace")}
 
     def read(self, name: str) -> dict:
-        """A JSON file of the state folder (the data folder of 0.11.11 and of a uv tool's cad alike), or {}."""
-        try:
-            found = json.loads((self.state / name).read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            return {}
-        return found if isinstance(found, dict) else {}
+        """A JSON file of the state folder (the data folder of 0.11.11 and of a uv tool's cad alike), or {}. A file
+        that is there and does not read is read again for a moment: cad replaces its records whole, and on Windows
+        a read that meets the replacement is refused, which is no empty record."""
+        path, deadline = self.state / name, time.monotonic() + 5.0
+        while True:
+            try:
+                found = json.loads(path.read_text(encoding="utf-8"))
+            except FileNotFoundError:
+                return {}
+            except (OSError, ValueError):
+                if time.monotonic() > deadline:
+                    return {}
+                time.sleep(0.05)
+                continue
+            return found if isinstance(found, dict) else {}
 
     def read_old(self, name: str) -> dict:
         """A JSON file of the shipped release's state folder, or {}."""
