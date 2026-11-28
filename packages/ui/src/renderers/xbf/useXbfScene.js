@@ -131,6 +131,9 @@ export function useXbfScene({ client, file, preview = null }) {
           ms: Math.round(performance.now() - noticed)
         };
         adopt(scene, document);
+        // What the page did to show it, for whoever reads the page (the browser suite, a measurement): what it read,
+        // meshed and took from the browser's cache, and the core that did it (its Workers, and `memory()`).
+        globalThis.__cadXbfLoad = { version: document.version, ...document.load, core: served.core };
         // A file's Recents row says how many part occurrences it holds: the page counted them, of the bytes it read
         // (their version), and says so; the engine reads no file to count it. A model's row is its run's.
         if (!isDocumentId(file) && typeof client.changeRecents === "function") {
@@ -211,6 +214,7 @@ export function useXbfScene({ client, file, preview = null }) {
       const scene = createXbfScene(THREE, document);
       // The preview it replaces goes, as an old version does; the document's own stays held for Reset.
       show(preview, scene, document);
+      globalThis.__cadXbfLoad = { version: document.version, preview: true, ...document.load, core: servedRef.current?.core };
       setState(current => ({ ...current, scene, drawn: document, previewing: preview, sceneRevision: document.version, previewError: null }));
     })().catch((error) => {
       if (signal.aborted || isAbortError(error)) return;
