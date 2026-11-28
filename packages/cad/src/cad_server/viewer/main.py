@@ -59,13 +59,28 @@ def unopened(name, start):
     return None
 
 
+def _here():
+    """The folder this process runs in, or None once it has been deleted (a shell left in a folder removed under it):
+    then a launch's relative FILE is read from nowhere, and the page's explorer starts at home."""
+    try:
+        return os.getcwd()
+    except FileNotFoundError:
+        return None
+
+
 def _files_opened(parsed):
-    """The check of a launch's FILEs before the engine is asked (``unopened``), each read from this folder."""
+    """The check of a launch's FILEs before the engine is asked (``unopened``), each read from this folder; a
+    relative one where that folder has been deleted is not there (``not_found``), said so."""
     from cad.engine.ids import is_id
     from cad_server._internal.cli_errors import Failure
 
+    here = _here()
     for name in parsed.files:
-        refused = None if is_id(name) else unopened(name, os.getcwd())
+        if is_id(name):
+            continue
+        if here is None and not os.path.isabs(os.path.expanduser(name)):
+            raise Failure(f'no such file: {name} (the current folder no longer exists)', 'not_found')
+        refused = unopened(name, here or os.sep)
         if refused is not None:
             raise Failure(refused[1], refused[0])
 
@@ -99,7 +114,7 @@ def parse_args(argv=None, *, prog=DEFAULT_PROG):
 def main(argv=None, *, prog=DEFAULT_PROG):
     from cad.engine.client import request
     options = parse_args(argv, prog=prog)
-    options['start'] = os.getcwd()
+    options['start'] = _here()  # None: the engine's launch starts the explorer at home
     if not options['api_only']:
         options['dist'] = resolve_dist_dir(options['dist'])
         if not options['dist']:
