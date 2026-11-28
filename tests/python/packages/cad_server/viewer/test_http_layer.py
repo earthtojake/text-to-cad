@@ -346,7 +346,7 @@ class Documents(HttpLayerTestCase):
 
         with mock.patch("cad_server.viewer.model_catalog.request", side_effect=lambda ask, start: answers[ask["op"]]), \
                 mock.patch.object(app, "_file_of", return_value=None), \
-                mock.patch.object(app.engine_documents, "server", mock.Mock(served={ident: object()}, model_loaders={})):
+                mock.patch.object(app.engine_documents, "server", mock.Mock(holds_read=lambda held: held == ident)):
             # The row's hash is the build the engine holds: a rebuild is a new revision of the row.
             status, found = envelope()
             self.assertEqual(status, 200)

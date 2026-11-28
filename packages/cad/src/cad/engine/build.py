@@ -698,7 +698,7 @@ def _build(script: Path, functions: list[str] | None = None, *, log: Callable[[s
 
 
 def preview(script: Path, name: str, values: dict[str, Any], *, cwd: Path | None = None, digest: str | None = None,
-            known: Any = ()) -> tuple[dict[str, Any], bytes]:
+            known: Any = (), whole: bool = False) -> tuple[dict[str, Any], bytes]:
     """Model ``name`` of ``script`` at other values of the parameters its script declares (``values``, which the
     daemon checked against its last run's declarations): a page's preview. The script is loaded as a build
     loads it, but with ``param`` returning those values in place of the defaults (``parameters.recording``'s
@@ -709,8 +709,10 @@ def preview(script: Path, name: str, values: dict[str, Any], *, cwd: Path | None
     is kept for a run (``_LOAD`` is dropped, as any fresh load drops it), no closure is made and nothing is
     taken from an ``.xbf``; the report is the answer alone. Answered as ``result`` answers a held
     model: ``{"ok", "structure", "shapes": [[key, size]], "timings", "memo"}`` with the bytes of each part
-    whose key is not in ``known`` (the parts the daemon holds already), in order -- or ``{"ok": false,
-    "error", ...}``, the model's own error at those values, and no bytes."""
+    whose key is not in ``known`` (the parts the daemon holds already), in order, and with ``whole`` the
+    previewed document as an ``.xbf``'s bytes after them (``xbf``: their size), which its page reads -- made as
+    a build makes its own (``document.to_xcaf``, ``to_bytes``), never written -- or ``{"ok": false, "error",
+    ...}``, the model's own error at those values, and no bytes."""
     from cad.engine import document, parameters, reader
     from cad.engine.export import structure_of
     from cad.engine.kernel import determinism, memo
@@ -762,9 +764,16 @@ def preview(script: Path, name: str, values: dict[str, Any], *, cwd: Path | None
             made = shape_bytes(part.shape)
             shapes.append([part.key, len(made)])
             data.append(made)
+        answer: dict[str, Any] = {}
+        if whole:
+            clock = time.perf_counter()
+            made = document.to_bytes(document.to_xcaf(tree), [part.shape for part in tree.parts])
+            report["timings"]["xbf"] = round(time.perf_counter() - clock, 4)
+            answer["xbf"] = len(made)
+            data.append(made)
         report["timings"]["total"] = round(time.perf_counter() - started, 4)
         return {"ok": True, "model": f"{shown}::{model.name}", "structure": structure, "shapes": shapes,
-                "timings": report["timings"], "memo": dict(run.tally)}, b"".join(data)
+                "timings": report["timings"], "memo": dict(run.tally), **answer}, b"".join(data)
 
 
 def _keep_load(load: _Load | None, reports: list[dict[str, Any]], context: Any) -> None:

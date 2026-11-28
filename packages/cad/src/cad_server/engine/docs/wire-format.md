@@ -24,7 +24,7 @@ carries `x-cad-viewer`, the gate a cross-site form cannot pass (403 without it).
 | `GET /api/v1/look`, `/api/v1/look/environment` | the regular modes' look, and its Radiance image |
 | `GET /api/v1/documents`, `/api/v1/documents/<kind>` | Recents (of one kind): `{"documents": [row]}`, the library's files that are there now, pinned first, then by last activity. Each row is one file's: `id`, `kind` (by its extension: an `.xbf` is an `xbf`), `record` (always `file`), `api`, `path`, `name`, `folder`, `namespace`, `opened` and `created` (the library's; null where it has none), `updated` and `size` (the file's own), `pinned`, `missing` (always false: a file that is gone is not listed), `thumbnail` and `pictured` (its picture's token and time; null with none of the file as it is now), `parts` (how many part occurrences its document holds, the count `cad inspect` gives as `parts.occurrences`, where the cache's note says for the file as it is now; null where it does not, and nothing is read to count them) and `project` (the id of the project it is in, null for none); a project's folder's rows (`GET /api/v1/projects/<id>`) are the same; `?kind=`, `?q=`, `?limit=`; `?path=` one file's envelope, known by its id from then on |
 | `POST /api/v1/documents` | a file opened (`{"path"}`) or a held model served (`{"id"}`): `201 {"id", "kind", "api"}`, or `202` (and `Retry-After`) while the engine reads it |
-| `PATCH /api/v1/documents` | a change to the library (`{"action", "path", "png"?}`, `path` a file's absolute path or its document's id), answered with Recents: `open` (its entry, opened now, made where it had none), `pin`, `unpin` (a pin makes the entry), `remove` (the file forgotten: its entry and what the engine holds of it; no file changes, and the cache's note of it stays), `thumbnail` (`png`, base64, kept as the cache's picture of any CAD file that is there; it makes no entry); 400 for another action, or a `path` that is no CAD file there |
+| `PATCH /api/v1/documents` | a change to the library (`{"action", "path", "png"?}`, `path` a file's absolute path or its document's id), answered with Recents: `open` (its entry, opened now, made where it had none), `pin`, `unpin` (a pin makes the entry), `remove` (the file forgotten: its entry and what the engine holds of it; no file changes, and the cache's note of it stays), `thumbnail` (`png`, base64, kept as the cache's picture of any CAD file that is there; it makes no entry), `count` (`parts`, how many part occurrences the page read in the file, and `version`, the `etag` of the bytes it read: kept as the cache's note of the file while it is that version, the row's `parts`; a count of other bytes is no note and is dropped, and the engine reads nothing to count a file); 400 for another action, or a `path` that is no CAD file there |
 | `GET /api/v1/documents/<id>` | the envelope -- `id`, `kind`, `name`, `version`, `state`, `source` (a model's script while a live worker holds it, else a file's path -- a model's `.xbf` --, either `/`-separated on every system, with `present`: whether that file is there now), `producers`, `api`, `exports`, the row (`entry`, with the project it is in, `project`: `{"id", "name", "root", "folder"}` or null, `folder` the folder of it the document is in, below its root) and its digest (`revision`), `held` for a document the engine serves; 404 `{"error": "no document <id> is held", "hint"}` for an id that names nothing, with `path`, the file it was, where the server knows it |
 | `GET /api/v1/documents/<id>/version`, `.../thumbnail` | its version, waited on (**Progress**); its picture, the PNG the page kept, as it kept it (a `?v=` the page adds is ignored: it keeps an older picture out of a cache) |
 | `POST /api/v1/documents/<id>/exports` | an export of it, its job (202); `GET /api/v1/exports[/<job>[/file]]` the session's epoch, a job, its file |
@@ -38,7 +38,7 @@ carries `x-cad-viewer`, the gate a cross-site form cannot pass (403 without it).
 A kind's routes: `xbf` (a model the engine holds, or its `.xbf` opened from disk) and `step` --
 `structure`, `parts/<key>` (and its `faces|edges|vertices/<ordinal>`, `elements`, `groups`, `volume`), `measure`,
 `kinematics`, `POST pose`, `POST mesh`, a model built from code's `POST parameters` and `POST preview`
-(**Parameters**) and a file's `source`; `model`, the kind 0.11 named a model the engine held by, answers
+(**Parameters**) and `source`; `model`, the kind 0.11 named a model the engine held by, answers
 as `xbf`'s, the same routes and bodies, and is still listed in `GET /api/v1/server`'s `reads` and `exports`
 (an `.xbf` opened from disk exports the file itself as `original`), and `?kind=model` lists every `xbf`; `dxf` -- `drawing`, `source`; `kicad_pcb` -- `plot` (the
 board's geometry per layer and its index, made from the file and kept by its bytes: `viewer/plots.py`), `models`
@@ -77,7 +77,23 @@ snapshot**), the same for every document; `GET /api/v1/look/environment` is its 
 Radiance image `render/studio.hdr`.
 `GET /api/v1/documents/<id>/version?after=V&wait=S` answers as soon as the version is not
 `V` (or after `S` seconds, at most 60): the page waits on it, so a model's new build,
-or a file's new bytes, reaches it at once.
+or a file's new bytes, reaches it at once. Nothing is read for it: a file's version is its state
+(`mtime_ns-size`), a live model's its generation, a STEP's the state of the file its conversion was made
+of. Beside `version`, `building`, `failed` and `progress` it answers what only the live worker that
+built a model's document knows, of that version: `parameters`, each parameter by `name` with
+`writable`, `reason` and `source` (**Parameters**), or null where no live worker built it (a file's,
+a model's read from its `.xbf`: every parameter its document records is then read-only, `no_worker`).
+
+`GET .../source` of an `xbf` or a `step` is the document as an `.xbf`'s bytes, which the page reads
+itself: a model's or an `.xbf`'s file; a STEP's conversion, made once by the engine's reader process
+as `cad export x.step x.xbf` writes it (while it runs, `202` as `POST /api/v1/documents` answers, with
+the import's last frame and `Retry-After`); a preview's (`<id>~preview-<token>`) document as the worker
+that built it serialised it. Its `etag` is the version its bytes are, quoted, as the version route
+spells it -- a live model's generation only while its `.xbf` is the one its run left -- so a page that
+waited for a version and reads other bytes reads again once the version moves. Through the CAD app's
+tunnel the page reads it a range at a time (`Range`, each part `206` with `content-range` and the same
+`etag`, the later ones naming it in `if-range`: `cad_server/mcp/tunnel.py`, 4 MiB a part); over HTTP a
+range is ignored and the whole file answers.
 
 `GET .../parts/<key>` returns one part's buffer. A client reads it
 with typed-array views, without parsing. It is sent immutable, so a page asks

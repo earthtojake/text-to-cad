@@ -711,7 +711,7 @@ def _preview(request: dict[str, Any]) -> tuple[dict[str, Any], bytes]:
     try:
         return engine_build.preview(Path(request["script"]), str(request["name"]), values,
                                     cwd=Path(cwd) if cwd else None, digest=request.get("digest"),
-                                    known=request.get("known") or ())
+                                    known=request.get("known") or (), whole=request.get("whole") is True)
     except ParameterRefused as refused:
         return {"ok": False, "code": refused.code, "error": str(refused), "hint": refused.hint}, b""
 
