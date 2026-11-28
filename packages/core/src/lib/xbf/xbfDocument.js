@@ -26,8 +26,10 @@ import { readXbmPart, xbmUnmeshedFaces } from "./xbm.js";
 const DOC_PATH = /^((.*)\/api\/v1\/documents\/([a-z0-9]+)\/([^/?#]+))\/?$/;
 // How long a version request waits on the engine for a new version, in seconds (the engine caps it at 60).
 export const XBF_VERSION_WAIT_SECONDS = 25;
-// How many derived parts are written to the cache at once.
-const CACHE_BATCH = 32;
+// Derived parts are written to the cache as they come: a write as soon as this many wait, or this long after the
+// first of them, so a page closed soon after it drew a document has kept nearly all of it.
+const CACHE_BATCH = 8;
+const CACHE_WAIT_MS = 100;
 
 /**
  * Where a served document is read: its kind's API URL -- on the engine's own port,
@@ -181,6 +183,7 @@ export function xbfLiveStructure(structure, live = null, version = "") {
  *   What the kernel measures of one element of a part (`placeXbfFacts` places them).
  * @property {(key: string) => Promise<{ faces: Record<string, number>, edges: Record<string, number> }>} groups
  * @property {(format: string) => Promise<Uint8Array>} exportBytes  The document as a STEP, an STL, a 3MF or a GLB.
+ * @property {() => Promise<void>} ready  Settles once the core holds the document (a pick needs it).
  * @property {{ derived: string[], cached: string[], kept: string[], fetched: string[], sourceMs: number,
  *   structureMs: number, partsMs: number, bytes: number, structureCached: boolean }} load
  *   `derived`: the parts the core meshed; `cached`: read from the browser's cache; `kept`: held by `previous`;
@@ -303,7 +306,8 @@ export async function loadXbfDocument(served, { previous = null, cache, signal, 
     if (missing.length) {
       const meshing = first || await open();
       const writes = [];
-      const flush = () => { if (writes.length) kept?.putMany("mesh", writes.splice(0)); };
+      let timer = null;
+      const flush = () => { clearTimeout(timer); timer = null; if (writes.length) kept?.putMany("mesh", writes.splice(0)); };
       await Promise.all(missing.map(async (key) => {
         const buffer = await meshing.mesh(indexOf.get(key), { signal });
         parts.set(key, createPart(key, buffer).retain());
@@ -312,6 +316,7 @@ export async function loadXbfDocument(served, { previous = null, cache, signal, 
         done += 1;
         writes.push([meshId(key), buffer]);
         if (writes.length >= CACHE_BATCH) flush();
+        else timer ??= setTimeout(flush, CACHE_WAIT_MS);
         progress();
       }));
       flush();
@@ -364,6 +369,8 @@ export async function loadXbfDocument(served, { previous = null, cache, signal, 
       return found;
     },
     async exportBytes(format) { return (await open()).exportBytes(format); },
+    /** Once the core holds the document: what a first pick waits for. */
+    ready: () => open().then(() => undefined),
     release() {
       if (released) return;
       released = true;

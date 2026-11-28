@@ -31,9 +31,10 @@ test("the module ships with OCCT's licence texts and a notice naming them", (t) 
   // The manifest the page reads first: the module by its name beside it, and its SHA-256, which names the page's
   // cache of what the module derives.
   const manifest = JSON.parse(files["manifest.json"].toString());
-  const lean = { wasm: "viewcore.wasm", sha256: crypto.createHash("sha256").update(Buffer.from([0, 97, 115, 109])).digest("hex"), bytes: 4 };
+  const sha256 = crypto.createHash("sha256").update(Buffer.from([0, 97, 115, 109])).digest("hex");
+  const lean = { wasm: `viewcore.${sha256.slice(0, 16)}.wasm`, sha256, bytes: 4 };
   assert.deepEqual(manifest, { modules: { lean }, notice: "NOTICE.txt", licences: VIEW_CORE_LICENCES }, "no step module built: none named");
-  assert.deepEqual(Object.keys(files).sort(), ["NOTICE.txt", ...VIEW_CORE_LICENCES, "manifest.json", "viewcore.wasm"].sort(),
+  assert.deepEqual(Object.keys(files).sort(), ["NOTICE.txt", ...VIEW_CORE_LICENCES, "manifest.json", lean.wasm].sort(),
     "the module's Worker is the page's own script, bundled with it");
 });
 
@@ -42,7 +43,7 @@ test("the step module beside the lean one, where it is built, each by its digest
   fs.writeFileSync(path.join(root, "packages/viewcore/dist/viewcore-step.wasm"), Buffer.from([0, 97, 115, 109, 1]));
   const { modules } = JSON.parse(viewCoreAssets(root, {})["manifest.json"].toString());
   assert.deepEqual(Object.keys(modules).sort(), ["lean", "step"]);
-  assert.equal(modules.step.wasm, "viewcore-step.wasm");
+  assert.match(modules.step.wasm, /^viewcore-step\.[0-9a-f]{16}\.wasm$/, "named by its digest");
   assert.notEqual(modules.step.sha256, modules.lean.sha256);
   assert.throws(() => viewCoreAssets(checkout(t), { CAD_VIEWCORE: "required" }), /viewcore-step\.wasm is not built/);
 });

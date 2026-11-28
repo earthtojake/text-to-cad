@@ -505,6 +505,8 @@ export interface CadViewBundleClient extends CadWorkspaceService {
 }
 export interface CadClientOptions {
   resources?: CadResourceProvider;
+  /** Keep the view core's module in the browser's store: a client whose fetch the browser's HTTP cache does not see. */
+  keepViewCore?: boolean;
   origin?: string;
   fetch?: typeof globalThis.fetch;
   pollIntervalMs?: number;

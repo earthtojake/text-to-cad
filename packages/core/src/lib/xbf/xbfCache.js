@@ -13,6 +13,8 @@
 // error of the document's.
 
 const DATABASE = "cad-view-cache";
+// The record that holds how many bytes the entries hold: in no index, so no eviction ever takes it.
+const TOTAL = "\u0000total";
 const STORE = "entries";
 const VERSION = 1;
 /** What the browser's store holds at most before the oldest-used entries go. */
@@ -116,34 +118,17 @@ export function createXbfCache({ core, indexedDB = globalThis.indexedDB ?? null,
   }
 
   let writing = Promise.resolve();
-  let stored = null;
-  /** What the store holds, counted once a page (then kept as it writes and evicts). */
-  async function storedBytes(found) {
-    if (stored !== null) return stored;
-    const transaction = found.transaction(STORE, "readonly");
-    let total = 0;
-    await new Promise((resolve, reject) => {
-      const cursor = transaction.objectStore(STORE).openCursor();
-      cursor.onsuccess = () => {
-        const at = cursor.result;
-        if (!at) { resolve(); return; }
-        total += at.value.size || 0;
-        at.continue();
-      };
-      cursor.onerror = () => reject(cursor.error);
-    });
-    stored = total;
-    return total;
-  }
   function writeStored(entries) {
     // One write at a time, in order: the count of what the store holds is kept by them.
     writing = writing.then(async () => {
       const found = await opening();
       if (!found) return;
       try {
-        let total = await storedBytes(found);
         const transaction = found.transaction(STORE, "readwrite");
         const store = transaction.objectStore(STORE);
+        // What the store holds, kept in one record beside the entries and changed in the same transaction as them,
+        // so a write never reads the entries to count them, and two tabs never count apart.
+        let total = (await request(store.get(TOTAL)))?.total || 0;
         const at = now();
         for (const { key, value, size } of entries) {
           const before = await request(store.get(key));
@@ -165,12 +150,11 @@ export function createXbfCache({ core, indexedDB = globalThis.indexedDB ?? null,
             cursor.onerror = () => reject(cursor.error);
           });
         }
+        store.put({ key: TOTAL, total });
         await finished(transaction);
-        stored = total;
         stats.writes += entries.length;
       } catch {
-        // A store that refuses a write (its quota) is a store that holds less: the next count is made afresh.
-        stored = null;
+        // A store that refuses a write (its quota) holds what it held: the write is a miss, never an error.
       }
     });
     return writing;

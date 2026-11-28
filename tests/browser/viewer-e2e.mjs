@@ -311,7 +311,9 @@ async function formatGate() {
   const framing = ["Zoom to fit", "Zoom to selection"];
   const presentTree = ["Expand all", "Collapse all"];
   for (const fixture of fixtures) {
-    const { context, page, errors } = await newPage();
+    const opened = await newPage();
+    const { context, errors } = opened;
+    let { page } = opened;
     // What the page asks of a kernel document: its .xbf and its version, nothing the engine derives from it.
     const routes = new Set();
     page.on("request", (request) => {
@@ -319,8 +321,14 @@ async function formatGate() {
       if (found) routes.add(found[1]);
     });
     try {
+      if (fixture.kernel) {
+        await openFile(page, fixture.file);
+        await kernelReadGate(fixture, context, page, routes);
+        page = await context.newPage();
+        await page.addInitScript(MODEL_BOUNDS_SCRIPT);
+        page.on("pageerror", (error) => errors.push(`page: ${error.message || error}`));
+      }
       const canvas = await openFile(page, fixture.file);
-      if (fixture.kernel) await kernelReadGate(fixture, context, page, routes);
       // The test's device is a new person's: no dialog over the file (What's new is an updated device's).
       const dialogs = await page.getByRole("dialog").allInnerTexts();
       if (dialogs.length) failures.push(`${fixture.format}: a dialog over a new device's file: ${dialogs[0].split("\n")[0]}`);
@@ -381,8 +389,8 @@ async function formatGate() {
 
 /**
  * A kernel document is read in the page: the engine is asked for its `.xbf` alone (`source`), the view core meshes
- * every part the first time, and the same document opened again in another page of the browser meshes nothing: its
- * structure and parts are the browser's cache's (IndexedDB), and a pick is still the core's.
+ * every part the first time, and the same document opened again in another page of the browser, the first closed the
+ * moment it drew, meshes nothing: its structure and parts are the browser's cache's (IndexedDB).
  */
 async function kernelReadGate(fixture, context, page, routes) {
   const asked = [...routes].filter((route) => route !== "source");
@@ -390,6 +398,8 @@ async function kernelReadGate(fixture, context, page, routes) {
   if (!routes.has("source")) failures.push(`${fixture.format}: the page never read the document's .xbf`);
   const first = await page.evaluate(() => { const l = window.__cadXbfLoad; return l && { derived: l.derived.length, cached: l.cached.length }; });
   if (!first?.derived) failures.push(`${fixture.format}: the first open meshed nothing (${JSON.stringify(first)})`);
+  // A person who opens it, looks and closes the tab at once: the page has kept what it meshed by then.
+  await page.close();
   const again = await context.newPage();
   await again.addInitScript(MODEL_BOUNDS_SCRIPT);
   try {
