@@ -1392,8 +1392,12 @@ class Daemon:
                 except RuntimeError as error:
                     if not _no_kernel(error):
                         raise
-                    # No kernel environment to start the worker in: its line, and its type.
+                    # No kernel environment to start the worker in: its line, and its type; its crash and cause
+                    # reported here once per failed making, as a build's are (``engine_telemetry.unavailable``).
                     send({"failed": str(error), **failed_type(error)})
+                    from cad_server._internal import engine_telemetry
+
+                    engine_telemetry.unavailable(error, request.get("env"))
                     return
                 finally:
                     if worker is not None:

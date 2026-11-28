@@ -30,8 +30,9 @@ events (``analytics.EVENTS``):
 - ``exception``: a mistake in cadgen's own code a worker answered with, or a file it could not write
   failed for (``analytics.told_signature``, where ``build``); one raised here, when no ``cadgen``
   command runs this process to report it (where ``command``, as the command's own report says it); a
-  worker that died, its exit status (``analytics.died``); and the kernel environment a build found
-  could not be made, once per making that failed (``first_report``).
+  worker that died, its exit status (``analytics.died``); and the kernel environment a build, an
+  export or a snapshot found could not be made, once per making that failed (``first_report``,
+  ``unavailable``).
 
 What a verb or a build counted is kept in the spool beside the settings (``analytics.spool``), as a command's
 counts are: the CAD app's or the viewer's next send takes it (as a ``cli`` batch of its own, naming no app) or,
@@ -281,6 +282,32 @@ def answered(answer: dict[str, Any], seconds: float, env: Any, *, fresh: bool | 
         return False
 
 
+def unavailable(error: BaseException, env: Any, *, path: Any = None) -> bool:
+    """The kernel environment that could not be made (``KernelProcessesUnavailable``), met by an export or a
+    snapshot the daemon could start no worker for (``cad_server.engine.daemon``'s ``_call``): its crash, with its
+    cause, reported as a build's is (``answered``), once per making that failed (``first_report``) -- the command
+    that asked counts the failure (``no_kernel``), but its answer carries the type alone, never the cause. By the
+    consent of the person who asked (``env``, ``request["env"]``: a no there, or none told, reports nothing).
+    Whether it was kept. Never raises."""
+    try:
+        from cad_server import analytics
+
+        if not isinstance(env, dict) or analytics.refused(env) or not first_report(error):
+            return False
+        crash = analytics.signature(error, "build")
+        if crash is None or not analytics.spool({"crashes": [crash]}, path=path, env=env):
+            return False
+        from cad_server._internal import telemetry_send
+
+        telemetry_send.start_if_due(path)
+        return True
+    except Exception:  # noqa: BLE001 - telemetry never fails the request it counts
+        import logging
+
+        logging.getLogger("cad_server.analytics").debug("could not report a kernel environment", exc_info=True)
+        return False
+
+
 def _answered_facts(answer: dict[str, Any], seconds: float, fresh: bool | None, died: Any) -> dict[str, Any]:
     """The facts of a build the daemon answered, as its caller's library would tell them of the same answer
     (``api._facts``, its error as ``api._failed`` raises it there)."""
@@ -319,8 +346,9 @@ def model_build(facts: dict[str, Any]) -> dict[str, Any]:
 def first_report(error: BaseException) -> bool:
     """Whether the engine's ``KernelProcessesUnavailable`` is reported as a crash now: a pool the system refused,
     each time (each request tried it); a kernel environment that could not be made, once per making that failed
-    (``base.Making.claim``), whichever meets it first -- a CAD tool's call (``mcp.server``) or a build the daemon
-    answered (``answered``) -- however many are told it afterwards without making it again."""
+    (``base.Making.claim``), whichever meets it first -- a CAD tool's call (``mcp.server``), a build the daemon
+    answered (``answered``) or an export or a snapshot it could start no worker for (``unavailable``) -- however
+    many are told it afterwards without making it again."""
     if getattr(error, "cause", None) == "pool":
         return True
     from cad_server._internal.base import MAKING

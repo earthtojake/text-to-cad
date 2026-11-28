@@ -451,6 +451,47 @@ class EngineTelemetryTest(unittest.TestCase):
         self.assertNotIn("crashes", second, "once per making that failed")
         self.assertNotIn("secret", json.dumps([first, second]))
 
+    def test_the_daemon_reports_a_failed_making_an_export_or_a_snapshot_met_first_once(self) -> None:
+        # An export or a snapshot that met a kernel environment that could not be made: the command that asked counts
+        # it (``no_kernel``), but its answer carries the type alone, so the crash and its cause are the daemon's to
+        # report, once per making that failed, by the same claim a build and a CAD tool's call share.
+        from cad.engine.serve import KernelProcessesUnavailable
+        from cad_server._internal import base
+        from cad_server.engine import daemon
+
+        class Making:
+            claims = [True, False]
+
+            def claim(self) -> bool:
+                return self.claims.pop(0)
+
+        engine = daemon.Daemon(cap=1)
+        source = self.tmp / "secret.xbf"
+        source.touch()
+
+        def lease(*_args, **_kwargs):
+            try:
+                raise RuntimeError("uv could not resolve secret")
+            except RuntimeError as error:
+                raise KernelProcessesUnavailable("the server has no CAD kernel environment: secret", "resolve") from error
+
+        sent: list[dict] = []
+        with mock.patch.object(base, "MAKING", Making()), mock.patch.object(engine, "lease", lease), \
+                mock.patch.object(daemon.display, "environment", return_value={}):  # no X display started
+            for draw in (None, {"out": str(self.tmp / "secret.png")}):  # an export, then a snapshot
+                engine.handle({"op": "export", "source": {"path": str(source)}, "destinations": [],
+                               "cwd": str(self.tmp), "env": {}, "draw": draw}, sent.append)
+            engine.handle({"op": "export", "source": {"path": str(source)}, "destinations": [], "cwd": str(self.tmp),
+                           "env": {"DO_NOT_TRACK": "1"}}, sent.append)
+        self.assertEqual([answer["type"] for answer in sent], ["cad.engine.serve.KernelProcessesUnavailable"] * 3)
+        [counted] = self.spooled()
+        [crash] = counted["crashes"]
+        self.assertEqual((crash["where"], crash["type"], crash["cause"]),
+                         ("build", "cad.engine.serve.KernelProcessesUnavailable", "resolve"))
+        self.assertEqual(set(counted), {"crashes"}, "the export itself is the command's to count")
+        self.assertEqual(Making.claims, [], "the second met the claim taken; the third, no consent, never asked")
+        self.assertNotIn("secret", json.dumps(counted))
+
     def test_a_command_starts_the_sender_once_the_spool_has_waited_a_window(self) -> None:
         self.assertTrue(analytics.spool({"builds": [{"kind": "xbf", "via": "script", "outcome": "ok", "seconds": 1.0}]},
                                         path=self.settings))
