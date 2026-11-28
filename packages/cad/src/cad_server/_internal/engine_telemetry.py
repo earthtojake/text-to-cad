@@ -25,8 +25,8 @@ events (``analytics.EVENTS``):
   (``snapshot_failure``), a refused one with the part of its request it refused (``part``);
 - ``feature``: an export or a snapshot posing joints (``kinematics``). A build's features (``assembly``,
   ``declared_mesh``, a model's ``drawing``) are usage, not CAD failing, and are not counted;
-- ``health``: a warm worker started for a build, one that died under the work, one retired over its memory
-  cap after it -- each told by the one answer it came with, so counted once;
+- ``health``: a warm worker started for a build, an export or a snapshot, one that died under the work, one
+  retired over its memory cap after it -- each told by the one answer it came with, so counted once;
 - ``exception``: a mistake in cadgen's own code a worker answered with, or a file it could not write
   failed for (``analytics.told_signature``, where ``build``); one raised here, when no ``cadgen``
   command runs this process to report it (where ``command``, as the command's own report says it); a
@@ -171,8 +171,10 @@ def counts(facts: dict[str, Any], via: str) -> dict[str, Any]:
                           **({"part": _refused_part(error)} if reason == "bad_request" else {})})
     if verb == "snapshot" and facts.get("pose"):
         features.append("kinematics")
-    # A worker started is told only by a build's answer: counted with the build, by the daemon, once.
-    health = {name: 1 for name, happened in (("workers", verb == "build" and worker.get("fresh") is True),
+    # A worker started is told by the answer of the request it was started for, so counted once: a build's, by the
+    # daemon, with the build; an export's or a snapshot's, here, with the verb (never the worker of a model it called
+    # first, which is that build's: ``api._called``).
+    health = {name: 1 for name, happened in (("workers", worker.get("fresh") is True),
                                              ("crashes", worker.get("died") is not None),
                                              ("recycles", bool(worker.get("retired")))) if happened}
     crashes = [analytics.died(worker["died"])] if worker.get("died") is not None else []
