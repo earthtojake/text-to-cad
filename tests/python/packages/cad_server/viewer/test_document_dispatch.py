@@ -18,11 +18,13 @@ class DocumentDispatchTest(unittest.TestCase):
     def test_exact_read_routes_and_methods(self):
         server = Server.__new__(Server)
         server.three = None
-        server.poses, server.served, server.model_loaders = {}, {}, {}
+        server.served, server.model_loaders, server.files = {}, {}, {}
         server.listing = lambda: []
+        # Every read is a GET: the engine's own vocabulary changes nothing (a page's mesh run and pose are gone).
         for path, method, expected in (('/api/docs', 'POST', 405), ('/api/docs/extra', 'GET', 404),
                                         ('/api/docs/', 'GET', 404), ('/api//docs', 'GET', 404),
-                                        ('/api/docs', 'GET', 200), ('/api/doc/absent/mesh', 'GET', 405)):
+                                        ('/api/docs', 'GET', 200), ('/api/doc/absent/mesh', 'POST', 405),
+                                        ('/api/doc/absent/mesh', 'GET', 404)):
             with self.subTest(path=path, method=method):
                 handler = DocumentResponse(request(path, method), path)
                 server.route(handler, method)

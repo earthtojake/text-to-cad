@@ -18,11 +18,12 @@ import tempfile
 import textwrap
 import time
 import unittest
+import urllib.request
 from pathlib import Path
 from unittest import mock
 
 from tests.python.support import daemon_fixtures, engine_daemon
-from tests.python.support.daemon_fixtures import MODEL, SRC, get, get_json
+from tests.python.support.daemon_fixtures import MODEL, SRC, get_json
 from tests.python.support.http_listener import listener
 
 PLUG = """
@@ -1348,7 +1349,7 @@ class DaemonServerTest(daemon_fixtures.DaemonCase):
 
     def test_a_served_xbf_is_its_model_and_follows_its_runs(self) -> None:
         """A model's .xbf opened by its path is the model, live while its worker holds the build: the page's id is the
-        model's, a run that changes it moves the page to the build's new generation, and its parts are the build's."""
+        model's, a run that changes it moves the page to the build's new generation, and its bytes are the build's."""
         self.script = self.folder / "pair.py"
         self.script.write_text(textwrap.dedent(PAIR.format(size=10)), encoding="utf-8")
         self.assertEqual(self.run_script("pair.py").returncode, 0)
@@ -1359,23 +1360,32 @@ class DaemonServerTest(daemon_fixtures.DaemonCase):
         base, query = f"{url.scheme}://{url.netloc}", parse_qs(url.query)
         ident, token = url.path.strip("/"), query["token"][0]
         api = f"{base}/api/v1/documents/xbf/{ident}"
-        before = get_json(f"{api}/structure", token)
-        for prototype in before["prototypes"]:  # the page has every part
-            self.assertEqual(get(f"{api}/parts/{prototype['key']}", token)[:4], b"XBM2")
+
+        def shown() -> tuple[str, dict]:
+            """The version and the parts' keys by name a page reads in the document's bytes (``source``)."""
+            from cad.engine import document
+
+            request = urllib.request.Request(f"{api}/source", headers={"Authorization": "Bearer " + token})
+            with urllib.request.urlopen(request, timeout=120) as response:
+                data, etag = response.read(), response.headers["etag"]
+            loaded = document.Loaded(Path("pair.xbf"), document.read_bytes(data))
+            return etag.strip('"'), {p.name: p.key for p in loaded.prototypes}
+
+        version, before = shown()
+        self.assertEqual(version, get_json(f"{base}/api/v1/documents/{ident}/version?wait=0", token)["version"])
         self.script.write_text(textwrap.dedent(PAIR.format(size=12)), encoding="utf-8")
         ran = self.run_script("pair.py")
         self.assertEqual(ran.returncode, 0, ran.stderr)
-        answer = get_json(f"{base}/api/v1/documents/{ident}/version?after={before['version']}&wait=60", token)
+        answer = get_json(f"{base}/api/v1/documents/{ident}/version?after={version}&wait=60", token)
         from cad.engine.ids import file_id
 
         self.assertEqual(ident, file_id(self.folder / "XBF/pair.xbf"), "the model's id, its .xbf's")
         stat = (self.folder / "XBF/pair.xbf").stat()
         self.assertNotEqual(answer["version"], f"{stat.st_mtime_ns}-{stat.st_size}", "the build's generation, not a file's")
-        after = get_json(f"{api}/structure", token)
-        keys = lambda s: {p["name"]: p["key"] for p in s["prototypes"]}  # noqa: E731
-        self.assertNotEqual(keys(after)["block"], keys(before)["block"])
-        self.assertEqual(keys(after)["peg"], keys(before)["peg"])
-        self.assertEqual(get(f"{api}/parts/{keys(after)['block']}", token)[:4], b"XBM2")
+        now, after = shown()
+        self.assertEqual(now, answer["version"], "its bytes, named by that generation")
+        self.assertNotEqual(after["block"], before["block"])
+        self.assertEqual(after["peg"], before["peg"])
 
     def test_the_viewer_hears_the_build_before_a_derived_file_is_written(self) -> None:
         # An STL writer held until the test lets it go, put in place in the worker by the model's own module.

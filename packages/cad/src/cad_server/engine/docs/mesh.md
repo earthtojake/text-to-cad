@@ -10,8 +10,11 @@ with the kernel's face parallelism on, through `IMeshTools_Parameters` with
 `EnableControlSurfaceDeflectionAllSurfaces` set (analytic faces held to the
 deflection; every other knob stays at its default). `BRepMesh_IncrementalMesh`
 is used as it is: no check before it, no second pass, no finer retry, no other
-tessellator. A face it leaves without triangles is left out and named: the
-part's structure lists it under `unmeshed` (ordinals) with a verdict under
+tessellator. This is the engine's mesh, which a snapshot and a mesh export draw; a page meshes a kernel document
+itself, in the browser, with the view core's build of the same mesher and the same constants (**Wire format**), so
+the two agree to within a few triangles of a large part, and no buffer of the engine's is a page's. A face it leaves
+without triangles is left out and named: the part's structure, as the engine's own reads answer it once a snapshot
+meshed it, lists it under `unmeshed` (ordinals) with a verdict under
 `unmeshedCheck` -- the mesher's own status first (`GetStatusFlags` of the
 part's mesh), then `BRepCheck_Analyzer`'s on that face ("BRepMesh:
 SelfIntersectingWire; BRepCheck: valid") -- and the rest of the part is drawn.
@@ -67,17 +70,17 @@ the measurement. This avoids OCCT 8's spline-grid
 refinement missing symmetric extrema (`BRepBndLib.AddOptimal`); analytic surfaces and
 shapes without faces still use `AddOptimal`. A failed distance measurement is an error.
 
-What the kernel measures of an element is asked for, never extracted ahead:
-`GET /api/v1/documents/<kind>/<id>/parts/<key>/faces/<ordinal>` (`serve.py`'s
-`/api/doc/<id>/part/<key>/face/<ordinal>`, as `cad inspect` asks it through the door) is its
+What the kernel measures of an element is asked for, never extracted ahead (a page measures it in the browser):
+`serve.py`'s `/api/doc/<id>/part/<key>/face/<ordinal>`, as `cad inspect` asks it through the door, is its
 area, centroid, surface type, exact bounding box and `BRepCheck` verdict (and a round face's radii), and
 whether the part's tessellation has it (`meshed`: null while the part is not meshed --
 an inspection meshes nothing);
 `.../edge/<ordinal>` its length, curve type, class, faces and endpoints (and a
 circle's radius and sweep); `.../vertex/<ordinal>` its position;
-`.../groups` how a pick of one face or edge grows, as a STEP's selector table
+`mesh.Topology.groups` how a pick of one face or edge grows, as a STEP's selector table
 says: each face's tangent group (faces joined across tangent edges of one
-solid) and each edge's chain (edges that run on through a shared vertex). An element of a model's document also answers `made_by`: the element's name, the feature that made
+solid) and each edge's chain (edges that run on through a shared vertex) -- the reference the view core's table is
+held to (`packages/viewcore/bench`). An element of a model's document also answers `made_by`: the element's name, the feature that made
 it (its name's last step), that feature's operation, the function, file and line
 of its call, and, for a name that folds its derivation, the derivation spelled
 out. It comes from the trace of the worker that built the document, asked over
@@ -121,13 +124,9 @@ key beside its tessellation (`serve.FactCache`), under the same memory budget an
 tessellations (**Document lifetime**), and written nowhere: a memo of them beside the document or
 in the cache folder would be a derived file (law 2).
 They are measured once, whichever document or version holds the part, so an edit measures only
-the parts whose key it changed. (A part's face table -- each face's, edge's and vertex's facts and how a
-pick grows, `mesh.Part.elements`, which a view bundle holds whole -- is kept the same way, by the same key, in
-`Server.tables`: made once on the pool, whichever document asks, written nowhere, and evicted between the
-tessellations and the facts.) `GET /api/v1/documents/<kind>/<id>/measure` (`?keys=K,...` for some;
-the engine's `/api/doc/<id>/volumes`) answers every part's at once, and `.../parts/<key>/volume`
-one part's: the parts no one measured yet go to the pool together, in batches of about a megabyte of shape bytes (`serve.FACT_BYTES`: a light document is one
-job, a heavy one spread over the pool a page warmed, else over two processes at most,
+the parts whose key it changed. The engine's `/api/doc/<id>/volumes` (`?keys=K,...` for some) answers every part's
+at once: the parts no one measured yet go to the pool together, in batches of about a megabyte of shape bytes (`serve.FACT_BYTES`: a light document is one
+job, a heavy one spread over the pool where a snapshot started it, else over two processes at most,
 `serve.FACT_PROCESSES_COLD`, so an inspection with no page open starts no more), each in the pool's
 queue for facts, which a free process takes before any mesh waiting (**The engine server and its
 workers**). A summary that finds a part's facts missing waits for them: no figure is guessed. Its

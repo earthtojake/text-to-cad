@@ -352,15 +352,15 @@ def _first_report(error: BaseException) -> bool:
 
 
 def _reads_with_kernel(model: str) -> bool:
-    """Whether the view of ``model`` (an absolute path, or a document id) is read by the engine's kernel
-    processes -- a model's document, an xbf, a STEP, a robot's -- whose pool a launch warms (``Server.warm``). A
-    mesh (STL, GLB, 3MF), which the page parses itself, a DXF or a KiCad file is read by none: its launch starts
-    no pool, and so neither waits for the kernel environment to be made nor fails where the machine cannot start
-    one (``KernelProcessesUnavailable``, which once failed the launch of a view that needed no kernel)."""
-    from cad_server.viewer.kinds import ENGINE_KINDS, ROBOT_KINDS, file_kind
+    """Whether the view of ``model`` (an absolute path, or a document id) is a STEP's, whose launch warms the reader
+    (``Server.warm``) that an inspection or a snapshot of it reads it with: its page reads the file itself, as every
+    other document's does -- a model's or an ``.xbf``'s, a mesh, a DXF, a KiCad file -- so no other launch starts a
+    process, and so neither waits for the kernel environment
+    to be made nor fails where the machine cannot start one (``KernelProcessesUnavailable``, which once failed the
+    launch of a view that needed no kernel)."""
+    from cad_server.viewer.kinds import file_kind
 
-    kind = file_kind(model)
-    return kind is None or kind in ENGINE_KINDS or kind in ROBOT_KINDS
+    return file_kind(model) == "step"
 
 
 def _data(structured: dict[str, Any]) -> dict[str, Any]:
@@ -380,7 +380,7 @@ class Server:
         # reads the engine directly with its launch's link (``_reach``).
         self._engine_origin = engine_origin
         self.sync_document = sync_document
-        self.warm = warm  # the engine's meshing pool, started when a view is launched (``Server.warm``)
+        self.warm = warm  # the engine's STEP reader, started when a STEP's view is launched (``Server.warm``)
         self.views = ViewRegistry()
         # The library its views read and write (``cad_server.engine.library``); None: the state folder's.
         self.library = library
@@ -761,7 +761,7 @@ class Server:
             launch["surface"] = surface
         self._model = model
         if _reads_with_kernel(model):
-            self.warm()  # the view's first document meshes on a pool already starting
+            self.warm()  # a STEP's reader, for its inspection or snapshot, starts while the view loads
         return _stamped(launch)
 
     def _home(self, *, surface: str | None = None) -> dict[str, Any]:
@@ -1045,7 +1045,7 @@ class Server:
                              f"`cad viewer --host 127.0.0.1 --json {model}` and open the url it prints.",
                              "no_viewer") from failure
         if _reads_with_kernel(model):
-            self.warm()  # the browser page's first document meshes on a pool already starting
+            self.warm()  # a STEP's reader, for its inspection or snapshot, starts while the page loads
         name = os.path.basename(model)
         cannot = f"No browser can be opened from here ({{reason}}); {name}'s page is {link}."
         peer = self._peer_browser

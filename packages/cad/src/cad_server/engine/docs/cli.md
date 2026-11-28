@@ -115,7 +115,7 @@ cad viewer [FILE|FOLDER ...] [--json] [--no-open]
                                              a project, or the home (The viewer and the snapshot)
 cad server start [--port N] [--foreground] | stop [--json] | status [--json]; cad server --rotate-token [--yes]
 cad share FILE [--yes] [--json]              one file shared, by its canonical path: a model by its .xbf (its
-                                             view bundle, its .xbf and the files its build closure names: its
+                                             .xbf, its view, and the files its build closure names: its
                                              script, modules and the files it read), any other file with its
                                              view; uploaded by this process for anyone with its link to open and
                                              download, 7 days from its last share; a closure file changed since

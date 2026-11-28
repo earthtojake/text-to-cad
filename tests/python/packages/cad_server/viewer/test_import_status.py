@@ -14,7 +14,7 @@ from cad_server.viewer.documents import EngineDocuments
 
 
 class _ImportingEngine:
-    """An engine whose STEP conversion runs until released, saying its import's frames meanwhile (``build_of``)."""
+    """An engine whose ``add`` runs until released, saying its import's frames meanwhile (``build_of``)."""
 
     def __init__(self) -> None:
         self.release = threading.Event()
@@ -23,12 +23,8 @@ class _ImportingEngine:
         self.then: dict | None = None
 
     def add(self, path: Path) -> str:
-        return "doc-1"  # known by its id: nothing read
-
-    def convert(self, ident: str) -> tuple[bytes, str]:
-        """A STEP's conversion, which its page's open asks for: runs until released."""
         assert self.release.wait(30), "the test never released the import"
-        return b"", "0-0"
+        return "doc-1"
 
     def holds(self, ident: str) -> bool:
         return False

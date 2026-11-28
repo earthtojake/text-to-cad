@@ -20,8 +20,6 @@ import textwrap
 import time
 import unittest
 from typing import Any
-import urllib.error
-import urllib.request
 from pathlib import Path
 
 import numpy as np
@@ -29,7 +27,6 @@ import numpy as np
 from cad.engine import build as engine_build
 from cad.engine import document, mechanism
 from cad.engine.serve import Server
-from tests.python.support.http_listener import listener
 from tests.python.support import opengl
 
 HINGE = """
@@ -338,61 +335,27 @@ class HingeTest(_Folder):
         self.assertEqual(raised["pose"], {"values": {"elbow": 90.0}, "configuration": "raised"})
         self.assertNotEqual((self.folder / "rest.png").read_bytes(), (self.folder / "raised.png").read_bytes())
 
-    def test_a_document_is_served_at_a_pose_and_a_bad_pose_is_refused(self) -> None:
+    def test_a_document_is_posed_by_its_mechanism_and_a_bad_pose_is_refused(self) -> None:
+        # What a snapshot at a pose draws (``mechanism.posed_structure``, of the structure the engine serves its
+        # own reads): the instances where the mechanism places them, and a pose that names a joint wrong refused.
+        from cad.engine.mechanism import KinematicsError, posed_structure
+
         self.hinge()
-        server = Server(mesh_mode="inline", http_factory=listener)
-        server.start()
+        server = Server(mesh_mode="inline")
         self.addCleanup(server.stop)
         ident = server.add(self.folder / "XBF/hinge.xbf")
-
-        def call(path: str, body: dict | None = None) -> dict:
-            data = None if body is None else json.dumps(body).encode()
-            request = urllib.request.Request(server.url + path, data=data, method="GET" if data is None else "POST")
-            with urllib.request.urlopen(request, timeout=60) as answer:
-                return json.loads(answer.read())
-
-        plain = call(f"/api/doc/{ident}")
+        status, body = server.read(f"/api/doc/{ident}")
+        self.assertEqual(status, 200, body)
+        plain = json.loads(body)
         self.assertEqual(plain["kinematics"]["asBuilt"], {"elbow": 30.0})
-        answer = call(f"/api/doc/{ident}/pose", {"pose": {"elbow": 90}})
-        self.assertEqual((answer["values"], answer["configuration"]), ({"elbow": 90.0}, None))
-        posed = call(f"/api/doc/{answer['id']}")
+        posed = posed_structure(plain, {"elbow": 90})
         self.assertEqual(posed["instances"][0]["matrix"], plain["instances"][0]["matrix"])
         arm = np.array(posed["instances"][1]["matrix"]).reshape(4, 4).T
         np.testing.assert_allclose((arm @ np.array([120.0, 10.0, 10.0, 1.0]))[:3], _arm_tip(90), atol=1e-9)
         self.assertEqual(posed["kinematics"]["pose"], {"values": {"elbow": 90.0}, "configuration": None})
-        with self.assertRaises(urllib.error.HTTPError) as refused:
-            call(f"/api/doc/{ident}/pose", {"pose": {"elbw": 1}})
-        self.assertEqual(refused.exception.code, 400)
-        self.assertIn("'elbw'", json.loads(refused.exception.read())["error"])
-
-    def test_a_pose_body_is_bounded_and_the_engine_keeps_only_its_latest_poses(self) -> None:
-        from unittest import mock
-
-        from cad.engine import serve
-
-        self.hinge()
-        server = Server(mesh_mode="inline", http_factory=listener)
-        server.start()
-        self.addCleanup(server.stop)
-        ident = server.add(self.folder / "XBF/hinge.xbf")
-
-        def call(path: str, body: bytes | None = None) -> dict:
-            request = urllib.request.Request(server.url + path, data=body, method="GET" if body is None else "POST")
-            with urllib.request.urlopen(request, timeout=60) as answer:
-                return json.loads(answer.read())
-
-        with self.assertRaises(urllib.error.HTTPError) as refused:
-            call(f"/api/doc/{ident}/pose", b'{"pose": {"elbow": 90}, "pad": "' + b"x" * serve.POSE_BODY_LIMIT + b'"}')
-        self.assertEqual(refused.exception.code, 400)
-        self.assertIn("at most", json.loads(refused.exception.read())["error"])
-        with mock.patch.object(serve, "POSES_HELD", 2):
-            made = [call(f"/api/doc/{ident}/pose", json.dumps({"pose": {"elbow": angle}}).encode())["id"]
-                    for angle in (40, 60, 90)]
-            self.assertEqual(list(server.poses), made[1:])
-            self.assertEqual(call(f"/api/doc/{made[2]}")["kinematics"]["pose"]["values"], {"elbow": 90.0})
-            with self.assertRaises(urllib.error.HTTPError) as gone:
-                call(f"/api/doc/{made[0]}")
-            self.assertEqual(gone.exception.code, 404)
+        with self.assertRaises(KinematicsError) as refused:
+            posed_structure(plain, {"elbw": 1})
+        self.assertIn("'elbw'", str(refused.exception))
 
 
 class RangeTest(_Folder):

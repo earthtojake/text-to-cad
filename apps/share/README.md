@@ -1,7 +1,8 @@
 # Share
 
-`cad.fun`: where a shared model lives. A share is two things under one id: its **view**, the
-document's view bundle, which a browser draws, and **the files that made it**: a model's `.xbf`, its
+`cad.fun`: where a shared model lives. A share is two things under one id: its **view**, what a
+browser reads to draw the document -- a model's, an `.xbf`'s or a STEP's file itself (`document.xbf`,
+`document.step`, with a manifest naming it), any other document's view bundle -- and **the files that made it**: a model's `.xbf`, its
 script, the modules its build imported and the files it read, or a file document's file with what it draws
 from (a robot description's meshes; a KiCad board's or schematic's project). `cad share` uploads
 the files of both that its share does not hold yet, in packs, then commits a manifest that says
@@ -140,7 +141,7 @@ Another method on a route is `405` with `Allow`; any other `/v1` path is `404`.
 }
 ```
 
-`view` is every file of the bundle by its path, and `files` every file that made it by its path
+`view` is every file of the view by its path (always its `manifest.json`), and `files` every file that made it by its path
 from the files' root, a model's `.xbf` among them (the command decides which; the service takes them
 as given). In both,
 `sha256` and `bytes` are the file's own bytes, uncompressed, and `at` the ranges of packs,

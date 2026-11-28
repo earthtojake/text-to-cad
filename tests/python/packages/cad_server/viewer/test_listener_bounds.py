@@ -105,14 +105,15 @@ class GateOrderTest(unittest.TestCase):
         self.assertEqual(app.active_requests, 0)
         self.assertGreaterEqual(server.touch.call_count, 1)
 
-    def test_a_build_s_page_is_served_while_its_kernel_processes_still_start(self) -> None:
-        # A model built in an environment of its own leaves the CAD kernel's unmade, and the page's warm of its
-        # processes waits while uv makes it: the page is answered at once all the same, never after that wait, and
-        # loaded again meanwhile it starts no second warm. Once that one ends, a page load warms again.
+    def test_a_step_s_page_is_served_while_its_reader_still_starts(self) -> None:
+        # A model built in an environment of its own leaves the CAD kernel's unmade, and a STEP's page's warm of its
+        # reader waits while uv makes it: the page is answered at once all the same, never after that wait, and
+        # loaded again meanwhile it starts no second warm. Once that one ends, a page load warms again. Any other
+        # document's page reads its file itself: its load warms nothing.
         app, server = self.engine()
         warms, made = [], threading.Event()
         self.addCleanup(made.set)
-        server.holds = lambda _ident: True
+        server.file_of = lambda _ident: "/models/part.step"
         server.warm = lambda: (warms.append(True), made.wait(30))
         ident = "31eaed41-89d6-5b23-ada5-2f249f1ebb9d"
         request = types.SimpleNamespace(header=lambda name, default="": {"host": "127.0.0.1:4242"}.get(name, default),
@@ -138,6 +139,11 @@ class GateOrderTest(unittest.TestCase):
                 self.assertTrue(until(lambda: not app._warming), "the warm ends with the making")
                 load(1)
                 self.assertTrue(until(lambda: len(warms) == 2), "a later load warms again")
+                made.set()
+                self.assertTrue(until(lambda: not app._warming))
+                server.file_of = lambda _ident: "/models/part.xbf"
+                load(1)
+                self.assertEqual(len(warms), 2, "an .xbf's page warms nothing: it reads the file itself")
             finally:
                 made.set()
                 loading.join(10)  # a load still waiting ends under the patch
