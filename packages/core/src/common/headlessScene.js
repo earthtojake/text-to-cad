@@ -24,6 +24,7 @@ import { buildMeshScene } from "../lib/render/meshScene.js";
 import { loadRobot } from "../lib/urdf/loadRobot.js";
 import { createRobotScene } from "../lib/urdf/robotScene.js";
 import { isKitScene, sceneFramingBounds } from "../lib/viewer/sceneContract.js";
+import { createViewCoreAt } from "../client/client.js";
 import { loadXbfDocument } from "../lib/xbf/xbfDocument.js";
 import { createXbfScene } from "../lib/xbf/xbfScene.js";
 import { resolveSceneSurfaceLook } from "./sceneSettings.js";
@@ -98,11 +99,13 @@ const ROBOT_FAMILY = Object.freeze({
   release: () => {}
 });
 
+// The view core of this page: its module beside the page (`viewcore/`), as the viewer's.
+let headlessCore = null;
 const XBF_FAMILY = Object.freeze({
   name: "xbf",
-  // The document the xbf renderer loads (`useXbfScene`): its structure and part buffers, read
-  // from the engine that serves it (`resolved.url`, the document's API URL).
-  load: job => loadXbfDocument(jobUrl(job)),
+  // The document the xbf renderer loads (`useXbfScene`): its `.xbf`, read from the engine that serves it
+  // (`resolved.url`, the document's API URL), and its structure and part buffers derived by the view core.
+  load: job => loadXbfDocument({ url: jobUrl(job), core: headlessCore || (headlessCore = createViewCoreAt({ origin: globalThis.location?.origin || "" })) }),
   build: (THREE, document) => createXbfScene(THREE, document),
   release: document => document.release()
 });

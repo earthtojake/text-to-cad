@@ -20,7 +20,7 @@ it('a preview is drawn in the document\'s place, read beside its parts, and the 
   const fetch = vi.fn((_url: string, { signal }: { signal: AbortSignal }) => new Promise<Response>((_resolve, reject) => {
     signal.addEventListener('abort', () => reject(signal.reason), { once: true });
   }));
-  const served = { url: 'https://cad.test/api/v1/documents/xbf/one', fetch };
+  const served = { url: 'https://cad.test/api/v1/documents/xbf/one', fetch, core: { id: 'core' } };
   const client = { engineDocument: vi.fn().mockResolvedValue(served) };
   const part = (key: string) => ({ key, retain: vi.fn(), release: vi.fn() });
   const read = (version: string, keys: string[]) => ({
@@ -38,9 +38,11 @@ it('a preview is drawn in the document\'s place, read beside its parts, and the 
 
   hook.rerender({ preview: '/preview/1' });
   await vi.waitFor(() => expect(hook.result.current.scene).toMatchObject({ of: 'p1' }));
-  // Read as a version is: the document's parts and look to keep, the document's fetch.
-  const [url, options] = vi.mocked(loadXbfDocument).mock.calls[1] as [string, any];
-  expect([url, [...options.previous.parts.keys()], options.previous.look, options.fetch]).toEqual(['/preview/1', ['plate', 'rib'], { looked: true }, fetch]);
+  // Read as a version is, its .xbf the preview's (`<url>/source`): the document's parts and look to keep, the
+  // document's core to read it, and no version of its own to wait on.
+  const [answer, options] = vi.mocked(loadXbfDocument).mock.calls[1] as [any, any];
+  expect([answer.url, answer.final, typeof answer.read, answer.core, [...options.previous.parts.keys()], options.previous.look])
+    .toEqual(['/preview/1', true, 'function', served.core, ['plate', 'rib'], { looked: true }]);
   // Never the document: its document, revision and readiness are as they were; what is drawn is the preview.
   expect(hook.result.current).toMatchObject({ document: base, revision: 'v1', busy: false, previewing: '/preview/1', sceneRevision: 'p1' });
 

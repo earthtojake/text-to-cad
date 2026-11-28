@@ -6,7 +6,35 @@ import { retainStlMeshWorker } from '../lib/render/stlMeshWorkerClient.js';
 import { applyViewerOriginToEntries, normalizeViewerOrigin, viewerOriginUrl } from './origin.js';
 import { isDocumentId } from '../lib/cadRefs.js';
 import { createHttpCadResourceProvider, scopeCadResources } from './resources.js';
+import { createViewCore } from '../lib/xbf/viewCore.js';
 export * from './origin.js';
+
+/**
+ * Where the view core's module is, beside the page every server of the viewer serves (the engine's, the share
+ * service's, and the CAD app's through its tunnel): a manifest naming the module's file and its SHA-256, and the
+ * module. The viewer's build puts them there (`apps/web/scripts/viewcoreAssets.mjs`).
+ */
+export const VIEW_CORE_PATH = '/viewcore/';
+
+/**
+ * The page's view core over `fetchImpl`, whose module is read under `origin` (`VIEW_CORE_PATH`): its manifest when
+ * the first document opens, its module when the core is first asked something.
+ * @param {{ origin?: string, fetch?: typeof fetch, workers?: number }} options
+ */
+export function createViewCoreAt({ origin = '', fetch: fetchImpl = globalThis.fetch, workers } = {}) {
+  const at = path => viewerOriginUrl(normalizeViewerOrigin(origin), `${VIEW_CORE_PATH}${path}`);
+  return createViewCore({
+    ...(workers ? { workers } : {}),
+    async load() {
+      const response = await fetchImpl(at('manifest.json'), { cache: 'no-store' });
+      if (!response.ok) throw new Error(`${VIEW_CORE_PATH}manifest.json answered ${response.status}: this build packages no view core`);
+      const manifest = await response.json();
+      if (typeof manifest?.wasm !== 'string' || typeof manifest?.sha256 !== 'string') throw new Error(`${VIEW_CORE_PATH}manifest.json names no module`);
+      // The module's own name (its digest in it): a browser's cache keeps it, and its compiled code, by it.
+      return { id: manifest.sha256, wasm: () => fetchImpl(at(manifest.wasm)) };
+    },
+  });
+}
 
 /**
  * @param {string} path
@@ -96,9 +124,13 @@ const folderOf = (reply) => ({ project: reply?.project, path: typeof reply?.path
  * @param {import("./types.js").CadClientOptions} options
  * @returns {import("./types.js").CadClient}
  */
-export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fetch, pollIntervalMs = 2000, shouldPoll = () => true, resources: resourceProvider } = {}) {
+export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fetch, pollIntervalMs = 2000, shouldPoll = () => true, resources: resourceProvider,
+  viewCore = null } = {}) {
   origin = normalizeViewerOrigin(origin);
   let disposed = false;
+  // The view core every kernel document of this client is read by (made on the first one), its module beside the page.
+  let core = viewCore;
+  const coreOf = () => core || (core = createViewCoreAt({ origin, fetch: fetchImpl }));
   const resourceLifetime = new AbortController();
   const resources = scopeCadResources(resourceProvider || createHttpCadResourceProvider({ origin, fetch: fetchImpl }), resourceLifetime.signal);
   let snapshot = { entries: [], revision: 0, hydrated: false, refreshing: false, error: '', engineGone: false, engineRefused: false, catalogRevision: '' };
@@ -548,7 +580,10 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
       for (;;) {
         const reply = await request(`${API}/documents`, { method: 'POST', headers: JSON_POST, signal, operation: 'engine-document',
           body: isDocumentId(file) ? { id: file } : { path: file }, timeoutMs: 10_000, idempotent: true });
-        if (reply?.state !== 'reading') return { doc: reply.id, kind: reply.kind, url: viewerOriginUrl(origin, reply.api), fetch: fetchImpl };
+        if (reply?.state !== 'reading') {
+          return { doc: reply.id, kind: reply.kind, name: typeof reply.name === 'string' ? reply.name : '', url: viewerOriginUrl(origin, reply.api),
+            fetch: fetchImpl, core: coreOf() };
+        }
         if (reply.building && typeof reply.building === 'object' && typeof onProgress === 'function') onProgress(reply.building);
         await pause(Math.min(Math.max(Number(reply.retryMs) || 0, 0), ENGINE_RETRY_MAX_MS), signal);
         if (disposed) throw abortError();
@@ -632,6 +667,7 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
       for (const session of [...sessions]) session.dispose();
       pendingRefreshes.clear();
       listeners.clear();
+      if (core && core !== viewCore) core.dispose();
     }
   };
   return client;

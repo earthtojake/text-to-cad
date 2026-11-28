@@ -8,6 +8,7 @@ import { chromium } from 'playwright';
 import { PNG } from 'pngjs';
 import { fitPlotTransform, layoutPlot, pageToScreen } from '@cad/core/lib/plot2d/plot.js';
 import { boardPalette } from '@cad/core/lib/plot2d/theme.js';
+import { fixtureXbf } from '@cad/core/lib/xbf/__fixtures__/served.js';
 
 // A board's one load path, in a real browser: the COMMITTED payload (`__fixtures__/README.md`: the
 // test board as the engine draws it from its file), served as `GET /api/v1/documents/kicad_pcb/<id>/plot` serves it, painted from
@@ -15,7 +16,8 @@ import { boardPalette } from '@cad/core/lib/plot2d/theme.js';
 // tab offers and what it hands over are the jsdom suite's (`BoardRenderer.test.tsx`).
 const BOARD = JSON.parse(await readFile(new URL('./__fixtures__/board.plot.json', import.meta.url), 'utf8'));
 // A part's 3D model, as the engine serves a STEP it read: core's bracket (`lib/xbf/__fixtures__/bracket`, a 40 x 20 x 4
-// plate and two pegs), its structure and its two part buffers, under `/api/v1/documents/step/bracket`.
+// plate and two pegs), its `.xbf` under `/api/v1/documents/step/bracket/source` (a stand-in, which the harness's
+// stand-in core reads: `harness/index.tsx`) and its two part buffers under `/fixtures/`.
 const BRACKET = new URL('../../../../core/src/lib/xbf/__fixtures__/bracket/', import.meta.url);
 // The bracket's document id, as the models table names a STEP it resolved (a document id is a uuid).
 const BRACKET_ID = 'b4ac0e70-0000-4000-8000-000000000001';
@@ -44,11 +46,15 @@ before(async () => {
       });
       return;
     }
-    if (url.pathname.endsWith('/api/v1/documents/step/bracket/structure')) {
-      readFile(new URL('structure.json', BRACKET)).then(bytes => { response.setHeader('Content-Type', 'application/json'); response.end(bytes); });
+    if (url.pathname.endsWith('/api/v1/documents/step/bracket/source')) {
+      readFile(new URL('structure.json', BRACKET)).then(bytes => {
+        response.setHeader('Content-Type', 'application/octet-stream');
+        response.setHeader('ETag', '"1"');
+        response.end(Buffer.from(fixtureXbf(JSON.parse(bytes))));
+      });
       return;
     }
-    const part = /\/api\/v1\/documents\/step\/bracket\/parts\/([0-9a-f]+)$/.exec(url.pathname);
+    const part = /^\/fixtures\/([0-9a-f]+)\.xbm$/.exec(url.pathname);
     if (part) {
       readFile(new URL(`${part[1]}.xbm`, BRACKET)).then(bytes => { response.setHeader('Content-Type', 'application/octet-stream'); response.end(bytes); });
       return;

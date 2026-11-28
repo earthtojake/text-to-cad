@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { createCadClient, openViewBundle, viewBundleMemorySource } from '@cad/core/client';
+import { fakeCore, fixtureXbf } from '@cad/core/lib/xbf/__fixtures__/served.js';
 import { APP_THEME_COLORS } from '@cad/core/lib/appTheme.js';
 import { pageToScreen, screenToPage } from '@cad/core/lib/plot2d/plot.js';
 import { FileViewer } from '../../../dist/file-viewer/index.js';
@@ -136,7 +137,10 @@ async function open(name = 'blinky.kicad_pcb', { strict = false, locale = "en", 
     // A model the models table names, opened by its document id, and its (empty) structure.
     const opened = init?.method === 'POST' ? JSON.parse(String(init.body || '{}')).id : null;
     if (url.pathname.endsWith('/api/v1/documents') && opened) return json({ id: opened, kind: 'step', api: `/api/v1/documents/step/${opened}` }, 201);
-    if (url.pathname.includes('/api/v1/documents/step/') && url.pathname.endsWith('/structure')) return json({ prototypes: [], instances: [] });
+    // A model's STEP, as the engine answers it: its .xbf (here a stand-in the stand-in core reads, an empty document).
+    if (url.pathname.includes('/api/v1/documents/step/') && url.pathname.endsWith('/source')) {
+      return new Response(fixtureXbf({ version: '1', prototypes: [], instances: [] }), { headers: { etag: '"1"' } });
+    }
     if (url.pathname.endsWith('/api/v1/documents') && init?.method === 'POST') {
       return json({ id: 'board', kind: 'kicad_pcb', api: '/api/v1/documents/kicad_pcb/board' }, 201);
     }
@@ -148,7 +152,8 @@ async function open(name = 'blinky.kicad_pcb', { strict = false, locale = "en", 
     if (models && url.pathname.endsWith('/api/v1/documents/kicad_pcb/board/models')) return json({ models });
     return new Response('', { status: 404 });
   });
-  const client = shared ? await sharedBoard(name) : createCadClient({ origin: 'http://viewer.test/one', pollIntervalMs: 0, fetch: fetch as typeof globalThis.fetch });
+  const client = shared ? await sharedBoard(name) : createCadClient({ origin: 'http://viewer.test/one', pollIntervalMs: 0, fetch: fetch as typeof globalThis.fetch,
+    viewCore: fakeCore({ partOf: () => null }) });
   await client.refresh();
   let controller: any = null;
   const live = { bind(next: unknown) { controller = next; return () => { controller = null; }; } };
@@ -1577,7 +1582,7 @@ it("in 3D each part's model is opened once by its document id, and a revision of
   await opened(pane);
   switchDimension(pane);
   const reads = (end: string) => fetch.mock.calls.filter(([input]) => new URL(String(input)).pathname.endsWith(end)).length;
-  await waitFor(() => expect(reads(`/step/${id}/structure`)).toBe(1));
+  await waitFor(() => expect(reads(`/step/${id}/source`)).toBe(1));
   const plots = reads('/kicad_pcb/board/plot');
   await view.saved();
   await waitFor(() => expect(reads('/kicad_pcb/board/plot')).toBeGreaterThan(plots));
@@ -1585,7 +1590,7 @@ it("in 3D each part's model is opened once by its document id, and a revision of
   await waitFor(() => expect(pane.querySelector('[data-board-surface] [aria-busy="false"]')).not.toBeNull());
   // The revision's board in 3D holds the model, placed, and asked for nothing more.
   await waitFor(() => expect(pane.querySelector('[data-board-3d][data-board-models="1"][data-board-models-waiting="0"]')).not.toBeNull());
-  expect(reads(`/step/${id}/structure`)).toBe(1);
+  expect(reads(`/step/${id}/source`)).toBe(1);
   dispose();
 });
 

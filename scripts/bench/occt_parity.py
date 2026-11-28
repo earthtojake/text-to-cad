@@ -267,8 +267,8 @@ def _runtime() -> Path:
 
 
 def _served(doc: Path) -> tuple[str, str]:
-    """The document's API URL on the engine daemon, which serves it, and the token its requests carry: the page
-    reads its bytes and meshes them itself."""
+    """The document's API URL on the engine daemon, which serves its ``.xbf`` (the page's view core meshes it), and
+    the token its requests carry."""
     from urllib.parse import urlparse
 
     from cad.engine.client import request
@@ -289,14 +289,21 @@ def _page(job: dict[str, Any], size: tuple[int, int], token: str) -> dict[str, A
     from playwright.sync_api import sync_playwright
 
     runtime = _runtime()
+    root = Path(__file__).resolve().parents[2]
     files = {"/render.html": runtime / "render.html", "/snapshot-render.js": runtime / "snapshot-render.js"}
+    # The view core beside the page, as the viewer's build puts it (`apps/web/dist/viewcore`), and its Worker, which
+    # the page's bundle names beside its own path.
+    for name in ("manifest.json", "viewcore.wasm"):
+        files[f"/viewcore/{name}"] = root / "apps" / "web" / "dist" / "viewcore" / name
+    for name in ("worker.js", "viewcore.js"):
+        files[f"/viewcore/hosts/web/{name}"] = root / "packages" / "viewcore" / "hosts" / "web" / name
 
     def route(handle: Any) -> None:
         found = files.get(urlparse(handle.request.url).path)
         if found is None:
             handle.fulfill(status=404, content_type="text/plain", body="not found")
             return
-        kind = "text/html" if found.suffix == ".html" else "text/javascript"
+        kind = {".html": "text/html", ".wasm": "application/wasm", ".json": "application/json"}.get(found.suffix, "text/javascript")
         handle.fulfill(status=200, content_type=kind, body=found.read_bytes(), headers={"cache-control": "no-store"})
 
     def engine(handle: Any) -> None:
