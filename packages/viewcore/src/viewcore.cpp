@@ -267,7 +267,12 @@ uint8_t* vc_elements(int32_t doc, int32_t index, uint32_t* out_len) {
   return guarded<uint8_t*>(nullptr, [&] {
     VC_SCOPE(elements_rest);
     return with_topology(doc, index, out_len,
-                         [](vc::Topology& t, vc::Json& out, vc::Part& p) { t.elements(out, p.unmeshed); });
+                         [](vc::Topology& t, vc::Json& out, vc::Part& p) {
+                           // The faces its mesh leaves without triangles are marked: a part not meshed yet, or let go
+                           // since (let_go), is meshed first, so the table never depends on what was asked before.
+                           vc::part_mesh(p);
+                           t.elements(out, p.unmeshed);
+                         });
   });
 }
 

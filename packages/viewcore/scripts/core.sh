@@ -69,7 +69,7 @@ LIBS=(TKBinXCAF TKXCAF TKService TKBin TKBinL TKCAF TKLCAF TKCDF TKMesh TKShHeal
 LINK_ZLIB=(-sUSE_ZLIB=1)
 [ -n "${ZLIB_SRC:-}" ] && LINK_ZLIB=("$OBJ"/zlib/*.o)
 em++ -O2 -fwasm-exceptions "${LINK_ZLIB[@]}" -sSTANDALONE_WASM -sPURE_WASI --no-entry -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=4GB \
-  -sSTACK_SIZE=8MB -sEXPORTED_FUNCTIONS="$EXPORTS" -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=memalign,--wrap=aligned_alloc,--wrap=posix_memalign,--wrap=free,--wrap=__cxa_allocate_exception \
+  -sSTACK_SIZE=8MB -sEXPORTED_FUNCTIONS="$EXPORTS" -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=memalign,--wrap=aligned_alloc,--wrap=posix_memalign,--wrap=free,--wrap=__cxa_allocate_exception,--wrap=sbrk \
   "$OBJ"/*.o -L"$OCCT/lib" "${LIBS[@]/#/-l}" -o "$OUT/$NAME.linked.wasm"
 FEATURES=(--enable-exception-handling --enable-reference-types --enable-bulk-memory --enable-bulk-memory-opt
           --enable-sign-ext --enable-nontrapping-float-to-int --enable-mutable-globals --enable-multivalue
