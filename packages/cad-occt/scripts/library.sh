@@ -73,10 +73,11 @@ case "$PLATFORM" in
     sed 's/^/_/' <<<"$FUNCTIONS" >"$OBJ/exports.txt"
     EXPORT=(-Wl,-exported_symbols_list,"$OBJ/exports.txt" -Wl,-dead_strip -Wl,-x) ;;
   windows)
-    # The Windows libraries OCCT's TKernel and TKService name (their EXTERNLIB): every one a part of Windows.
+    # The Windows libraries OCCT's TKernel and TKService name (their EXTERNLIB), and COM and the Windows Imaging
+    # Component, which TKService's image class reaches: every one a part of Windows.
     { echo "EXPORTS"; echo "$FUNCTIONS"; } >"$OBJ/exports.def"
     EXPORT=("$OBJ/exports.def" -Wl,--exclude-all-symbols -static-libstdc++ -static-libgcc -static -s
-            -ladvapi32 -lgdi32 -luser32 -lwsock32 -lpsapi -lwinmm) ;;
+            -ladvapi32 -lgdi32 -luser32 -lwsock32 -lpsapi -lwinmm -lole32 -lwindowscodecs -luuid) ;;
 esac
 # OCCT's toolkits in one group (GNU ld reads an archive once; Apple's linker needs no group).
 ARCHIVES=("${LIBS[@]/#/-l}")
