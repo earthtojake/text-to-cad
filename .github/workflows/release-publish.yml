@@ -250,30 +250,29 @@ jobs:
       # here writes to git -- the wheel is the release asset. CAD_RELEASE names the
       # version this build releases, so the Viewer and the CAD app it bundles show it as it is;
       # any other build shows where it came from (`-dev.<commit>`, @cad/ui/build-id).
-      # The view core's modules, which the page reads every model with: the Test call's (its cad-occt-build), else, where
+      # The view core's module, which the page reads every model with: the Test call's (its cad-occt-build), else, where
       # the gate found the tree tested and Test did not run, built here -- OCCT from the cache its pins key, or built
       # when the cache has none, so a release never waits on a warm cache, only longer without one.
-      - name: Take the view core's modules
+      - name: Take the view core's module
         timeout-minutes: 70
         uses: ./.github/actions/cad-occt-modules
         with:
           occt: "true"
 
-      # The modules this release ships, whichever way they came (the Test call's, or linked above where the gate found
-      # the tree tested in an earlier run), held to the engine as test.yml's cad-occt job holds them: the parity, the
+      # The module this release ships, whichever way it came (the Test call's, or linked above where the gate found
+      # the tree tested in an earlier run), held to the engine as test.yml's cad-occt job holds it: the parity, the
       # bars and the damaged files (scripts/test/test-cad-occt.sh), on these bytes, before anything is published.
       - name: Hold the shipped view core to the engine
         timeout-minutes: 35
         run: |
           libs=$(python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')/cadquery_ocp_novtk.libs
           packages/cad-occt/tools/native.sh "$RUNNER_TEMP/occt-wasm/include/opencascade" "$libs" "$RUNNER_TEMP/cad-occt-engine.so"
-          scripts/test/test-cad-occt.sh packages/cad-occt/dist/cad-occt.wasm packages/cad-occt/dist/cad-occt-step.wasm \
-            "$RUNNER_TEMP/cad-occt-engine.so"
+          scripts/test/test-cad-occt.sh packages/cad-occt/dist/cad-occt.wasm "$RUNNER_TEMP/cad-occt-engine.so"
 
       - name: Bundle production outputs
         env:
           CAD_RELEASE: ${{ needs.gate.outputs.version }}
-          # A page without the view core opens no model: the release's build fails without its modules.
+          # A page without the view core opens no model: the release's build fails without its module.
           CAD_VIEWCORE: required
         run: scripts/bundle/bundle.sh --clean
 

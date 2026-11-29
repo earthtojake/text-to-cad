@@ -291,10 +291,12 @@ def _page(job: dict[str, Any], size: tuple[int, int], token: str) -> dict[str, A
     runtime = _runtime()
     root = Path(__file__).resolve().parents[2]
     files = {"/render.html": runtime / "render.html", "/snapshot-render.js": runtime / "snapshot-render.js"}
-    # The view core beside the page, as the viewer's build puts it (`apps/web/dist/cad-occt`), and its Worker, which
-    # the page's bundle names beside its own path.
-    for name in ("manifest.json", "cad-occt.wasm"):
-        files[f"/cad-occt/{name}"] = root / "apps" / "web" / "dist" / "cad-occt" / name
+    # The view core beside the page, as the viewer's build puts it (`apps/web/dist/cad-occt`: its manifest and the
+    # module it names), and its Worker, which the page's bundle names beside its own path.
+    built = root / "apps" / "web" / "dist" / "cad-occt"
+    module = json.loads((built / "manifest.json").read_text())["module"]["wasm"]
+    for name in ("manifest.json", module):
+        files[f"/cad-occt/{name}"] = built / name
     for name in ("worker.js", "viewcore.js"):
         files[f"/cad-occt/hosts/web/{name}"] = root / "packages" / "cad-occt" / "hosts" / "web" / name
 

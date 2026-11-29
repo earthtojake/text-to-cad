@@ -838,23 +838,21 @@ jobs:
           playwright: "false"
           npm: none
 
-      - name: Build the modules
+      - name: Build the module
         timeout-minutes: 70
         uses: ./.github/actions/cad-occt-modules
         with:
           build: "true"
 
-      - name: Hand the modules to the run
+      - name: Hand the module to the run
         uses: actions/upload-artifact@v7
         with:
           name: cad-occt-modules
-          path: |
-            packages/cad-occt/dist/cad-occt.wasm
-            packages/cad-occt/dist/cad-occt-step.wasm
+          path: packages/cad-occt/dist/cad-occt.wasm
           if-no-files-found: error
           retention-days: 7
 
-  # cad-occt held to this checkout's engine (scripts/test/test-cad-occt.sh): the run's modules, the core built natively
+  # cad-occt held to this checkout's engine (scripts/test/test-cad-occt.sh): the run's module, the core built natively
   # on the kernel cad's wheel carries (on OCCT's WebAssembly build's headers), and the package's wheel with its own
   # native library (OCCT built natively and statically, cached by the runner and its pins as the WebAssembly build is),
   # on fixture models the runner builds, as .xbf and as STEP: the wheel installed fresh, its unit tests, the parity,
@@ -881,7 +879,7 @@ jobs:
           npm: none
           apt: zlib1g-dev ninja-build
 
-      - name: Take the modules, OCCT's headers and OCCT built natively
+      - name: Take the module, OCCT's headers and OCCT built natively
         timeout-minutes: 75
         uses: ./.github/actions/cad-occt-modules
         with:
@@ -903,8 +901,8 @@ jobs:
       - name: Hold cad-occt to the engine
         timeout-minutes: 40
         run: |
-          scripts/test/test-cad-occt.sh packages/cad-occt/dist/cad-occt.wasm packages/cad-occt/dist/cad-occt-step.wasm \
-            "$RUNNER_TEMP/cad-occt-engine.so" "$RUNNER_TEMP"/cad-occt-wheels/cad_occt-*-linux_*.whl
+          scripts/test/test-cad-occt.sh packages/cad-occt/dist/cad-occt.wasm "$RUNNER_TEMP/cad-occt-engine.so" \
+            "$RUNNER_TEMP"/cad-occt-wheels/cad_occt-*-linux_*.whl
 
   # ---- integration: what ships, and the viewer it serves -----------------------------------------
 
@@ -931,11 +929,11 @@ jobs:
           playwright: "false"
           npm: packages/core packages/ui apps/web apps/mcp
 
-      - name: Take the view core's modules
+      - name: Take the view core's module
         timeout-minutes: 20
         uses: ./.github/actions/cad-occt-modules
 
-      # A page without the view core opens no model: a build that must ship it fails without its modules.
+      # A page without the view core opens no model: a build that must ship it fails without its module.
       - name: Bundle production outputs from clean
         env:
           CAD_VIEWCORE: required
@@ -987,7 +985,7 @@ jobs:
           # drive npm Playwright's.
           ui-browser: "true"
 
-      - name: Take the view core's modules
+      - name: Take the view core's module
         timeout-minutes: 20
         uses: ./.github/actions/cad-occt-modules
 
