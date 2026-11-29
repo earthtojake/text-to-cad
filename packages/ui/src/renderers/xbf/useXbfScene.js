@@ -65,7 +65,7 @@ const pause = (ms, signal) => new Promise((resolve, reject) => {
  * the one after it, which it reads as ever (the version that failed is not read again). A first read's failure is
  * the view's `error`.
  *
- * A document whose source has no `next` (a share's: the document as it stood, with no engine
+ * A document whose source has no `next` (a share's, a file's in hand: the document as it stood, with no engine
  * behind it) is read once, and nothing waits on a next version of it.
  *
  * A model's preview (`preview`: what the client answered a page's look at other values of its parameters
@@ -233,7 +233,7 @@ export function useXbfScene({ client, file, preview = null }) {
           previous = document;
           unread = null;
         }
-        // A document as it stood (a share's) has nothing to wait on: this version is its only one.
+        // A document as it stood (a share's, a file's in hand) has nothing to wait on: this version is its only one.
         if (typeof served.next !== "function") return;
         // The version waited past: the one that could not be read where one could not, else the one on screen.
         const after = unread?.version || previous.version;

@@ -27,8 +27,8 @@ change, `next`, the wait for the version after one. This is all the page knows o
 engine's client opens it (`POST /api/v1/documents`; 202 while the engine still converts a large STEP, asked again
 after the server's `retryMs`) and reads its file at its kind's API (`/api/v1/documents/<kind>/<id>/source`, its
 version the answer's `x-cad-version`; through the CAD app's tunnel a range at a time) and what the engine knows live
-of that version (its version answer's `parameters`). A share's client reads the file its packs hold, and has no
-`next`. The view core in the page
+of that version (its version answer's `parameters`). A share's client reads the file its packs hold, and a file in
+the page's hands (`openKernelFile`) its own bytes; neither has `next`. The view core in the page
 (`lib/xbf/viewCore.js`, a WebAssembly module of OCCT in Workers) derives the structure (prototypes with their
 names, geometry keys, colours and element names by ordinal; instances with world matrices; the tree; the
 mechanism; the parameters) and one XBM2 buffer per prototype, its parts spread over the core's Workers

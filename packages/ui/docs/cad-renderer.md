@@ -746,8 +746,8 @@ pairs (core's `lib/xbf/xbfKinematics.js`), a geared pair written through its gea
 a STEP's are (`xbfJointHandles.js`). A pair the engine could not keep a value for is said in the
 tab, under the rows.
 
-A document whose source has no `next` (a share's, [the host's side](viewer-host.md#a-shared-documents-host))
-is read once and waits on no next version: there is no engine to build one. Everything else is the same: its
+A document whose source has no `next` (a share's, [the host's side](viewer-host.md#a-shared-documents-host), or a
+file's in the page's hands) is read once and waits on no next version: there is no engine to build one. Everything else is the same: its
 structure, parts, look and mechanism are derived from its file by the view core, and a chip's facts and Select
 tangent faces' groups are asked of the core as on the engine's page.
 
