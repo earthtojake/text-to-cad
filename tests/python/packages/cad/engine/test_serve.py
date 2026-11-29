@@ -352,7 +352,7 @@ class ServedStepTest(unittest.TestCase):
         self.assertGreaterEqual(after["progress"], 2, "each stage, and the end, moved the count")
         # The reader counts the parts it collects (the counts the server turns into frames).
         counts = self.folder / "counts.json"
-        read = serve._read_foreign(str(self.step), "0" * 40, str(counts))
+        read = serve._read_foreign(str(self.step), serve._digest(self.step), str(counts))
         self.assertEqual(json.loads(counts.read_text(encoding="utf-8")), {"done": len(read["shapes"]), "total": len(read["shapes"])})
         self.assertEqual(serve._import_counts(str(self.folder / "none.json")), None)
 
