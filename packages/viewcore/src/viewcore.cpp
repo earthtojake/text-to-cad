@@ -56,9 +56,27 @@ std::string out_of_memory() {
   return "out of memory";
 }
 
-// Runs one call; any exception becomes `fallback` with the last error said.
+// What every part holds that can be made again from its shape bytes: its mesh buffer and its topology (the host
+// keeps the answers it was given). Let go of all at once; the count of what was let go.
+size_t let_go() {
+  size_t freed = 0;
+  for (auto& [handle, doc] : documents) {
+    for (auto& p : doc->parts) {
+      if (p->topology) { p->topology.reset(); ++freed; }
+      if (p->meshed) {
+        std::string().swap(p->mesh);
+        p->unmeshed.clear();
+        p->meshed = false;
+        ++freed;
+      }
+    }
+  }
+  return freed;
+}
+
+// One attempt at a call; any exception becomes `fallback` with the last error said.
 template <typename T, typename F>
-T guarded(T fallback, F&& call) {
+T attempt(T fallback, F& call) {
   try {
     last_error.clear();
     vc::new_call();
@@ -75,9 +93,20 @@ T guarded(T fallback, F&& call) {
     last_error = "unknown error";
   }
   // OCCT rethrows a failed allocation as its own failure, naming where: the cause is what the host can act on.
-  if (vc::budget_refused() && last_error.rfind("out of budget", 0) != 0) last_error = out_of_memory() + " (" + last_error.substr(0, last_error.find('\n')) + ")";
+  if (vc::budget_refused() && last_error.rfind("out of budget", 0) != 0)
+    last_error = out_of_memory() + " (" + last_error.substr(0, last_error.find('\n')) + ")";
   if (last_error.empty()) last_error = "error";
   return fallback;
+}
+
+// Runs one call. One refused for the budget lets go of every part's mesh and topology (let_go: what the host was
+// already given, made again when asked) and runs once more, so a call is refused only where what it needs itself
+// does not fit, not for what earlier calls left held.
+template <typename T, typename F>
+T guarded(T fallback, F&& call) {
+  T answer = attempt(fallback, call);
+  if (answer == fallback && vc::budget_refused() && let_go()) answer = attempt(fallback, call);
+  return answer;
 }
 
 // The part's topology kept for its picks and, under VC_SHARED_PART (the default), its whole table, groups and measures.

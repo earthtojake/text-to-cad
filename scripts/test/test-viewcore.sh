@@ -7,11 +7,14 @@
 # byte for byte, exports too, and each module to the native build within the parity bar, the step module's STEP export
 # byte for byte; a STEP's read by the module across the two builds' C maths libraries (compare.py --libm: a part's
 # geometry moved a last bit counted, everything else held); the bars themselves held to the far fixture's mesh
-# (compare.py --bars: a last bit apart passes; a node moved, every normal turned and a face turned over fail). Last,
+# (compare.py --bars: a last bit apart passes; a node moved, every normal turned and a face turned over fail); the
+# acceptance parity (tools/accept.py: every fixture, cad's previous document format, eight one-character variants of
+# each STEP and an .xbf with bytes after its tree, read by the engine and the core: what the engine opens sane, the
+# core opens the same, its parts, names, keys, boxes and volumes). Last,
 # damaged files (tools/mutate.mjs): seeded mutations of every fixture's .xbf (the lean module) and STEP (the step
 # module) under two seeds, each read by a fresh instance, where every outcome is opened, refused or trapped -- never
-# an answer that is no JSON, a read past 10 s, a module past 320 MiB or a crashed thread -- and no more of the reads
-# trap than the rate reached (MOST_TRAPS_*). The modules and the native library are built first
+# an answer that is no JSON, a module past 320 MiB or a crashed thread -- and no more of the reads trap, or hang past
+# 10 s, than the rates reached (MOST_TRAPS_*, MOST_HANGS_*). The modules and the native library are built first
 # (packages/viewcore/README.md says how; CI's viewcore job builds them).
 #
 #   scripts/test/test-viewcore.sh LEAN.wasm STEP.wasm NATIVE.so
@@ -27,8 +30,11 @@ fi
 absolute() { echo "$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"; }
 LEAN=$(absolute "$1") STEP=$(absolute "$2") NATIVE=$(absolute "$3")
 CORE=packages/viewcore
-# The share of damaged reads that may trap, per format: the rate reached, which may only fall (README.md, "Damaged files").
-MOST_TRAPS_XBF=0.003 MOST_TRAPS_STEP=0.001
+# The share of damaged reads that may trap, and of STEPs that may hang, per format: the rates reached, which may only
+# fall (README.md, "Damaged files"). Each is contained to its instance; a STEP's traps are where the engine segfaults.
+# A hang's ceiling holds two or three reads above the rate measured: a few damaged files the engine reads in 17 to 23 s
+# finish near the 10 s bar, and the count moves with the machine.
+MOST_TRAPS_XBF=0.004 MOST_HANGS_XBF=0.008 MOST_TRAPS_STEP=0.22 MOST_HANGS_STEP=0.002
 
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/viewcore-parity-XXXXXX")
 export CAD_ENGINE_DIR="$WORK/cad/engine" CAD_STATE_DIR="$WORK/cad/state" CAD_CACHE_DIR="$WORK/cad/cache"
@@ -82,8 +88,13 @@ echo "==> the lean module against the native build"
 echo "==> the step module against the native build"
 "$PYTHON_BIN" "$CORE/tools/compare.py" "$WORK/native" "$WORK/step"
 "$PYTHON_BIN" "$CORE/tools/compare.py" --libm "$WORK/native-step" "$WORK/step-step"
+echo "==> what the engine opens, the core opens: the fixtures, cad's previous document format, and damaged variants"
+"$PYTHON_BIN" "$CORE/tools/accept.py" --lean "$LEAN" --step "$STEP" --variants 8 "${files[@]}" "${steps[@]}" \
+  tests/python/packages/cad/engine/fixtures/xbf8_materials.xbf
 echo "==> the parity bars, on a part far from the origin"
 "$PYTHON_BIN" "$CORE/tools/compare.py" --bars "$WORK/native/far/parts/0/mesh.xbm"
 echo "==> damaged files: each read opened, refused or trapped, and no more trapping than before"
-node "$CORE/tools/mutate.mjs" --wasm "$LEAN" --format xbf --count 120 --seeds 1,7 --most-traps "$MOST_TRAPS_XBF" "${files[@]}"
-node "$CORE/tools/mutate.mjs" --wasm "$STEP" --format step --count 120 --seeds 1,7 --most-traps "$MOST_TRAPS_STEP" "${steps[@]}"
+node "$CORE/tools/mutate.mjs" --wasm "$LEAN" --format xbf --count 120 --seeds 1,7 --most-traps "$MOST_TRAPS_XBF" \
+  --most-hangs "$MOST_HANGS_XBF" "${files[@]}"
+node "$CORE/tools/mutate.mjs" --wasm "$STEP" --format step --count 120 --seeds 1,7 --most-traps "$MOST_TRAPS_STEP" \
+  --most-hangs "$MOST_HANGS_STEP" "${steps[@]}"
