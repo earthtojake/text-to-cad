@@ -9,7 +9,9 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <istream>
 #include <set>
+#include <streambuf>
 #include <string>
 #include <vector>
 
@@ -23,6 +25,7 @@
 #include <TopoDS_Shape.hxx>
 #include <TDF_Label.hxx>
 #include <TCollection_ExtendedString.hxx>
+#include <Standard_Transient.hxx>
 #include <TDocStd_Document.hxx>
 
 #include "json.hpp"
@@ -143,6 +146,32 @@ struct Document {
 
 // `stem` names the document where its file does not (Python's path.stem): an unnamed root, several roots.
 std::unique_ptr<Document> open_xbf(const uint8_t* data, size_t size, const std::string& stem);
+
+// The file's bytes as a stream, read where they lie: a document is not copied again for its reader.
+struct Bytes : std::streambuf {
+  Bytes(const char* data, size_t size) { char* at = const_cast<char*>(data); setg(at, at, at + size); }
+ protected:
+  pos_type seekoff(off_type off, std::ios_base::seekdir dir, std::ios_base::openmode) override {
+    char* to = dir == std::ios_base::beg ? eback() + off : dir == std::ios_base::cur ? gptr() + off : egptr() + off;
+    if (to < eback() || to > egptr()) return pos_type(off_type(-1));
+    setg(eback(), to, egptr());
+    return pos_type(to - eback());
+  }
+  pos_type seekpos(pos_type at, std::ios_base::openmode mode) override { return seekoff(off_type(at), std::ios_base::beg, mode); }
+};
+// allocation.cpp: the most any one allocation may take (the WebAssembly build's; none natively): what a read of a
+// damaged file allocates past it is refused. A scope narrows it while it lasts.
+void limit_allocations(size_t bound);
+struct AllocationLimit {
+  explicit AllocationLimit(size_t bound);
+  ~AllocationLimit();
+  size_t held = 0;
+};
+
+// OCCT's console messages off (document.cpp): a host prints what the module writes.
+void quiet_messages();
+// What a read that failed leaves (document.cpp): kept, never destroyed.
+std::vector<occ::handle<Standard_Transient>>& failed_reads();
 
 // How a document read into XCAF is walked: a STEP's names as its file means them (document.step_name), and each
 // part keyed as the engine keys a STEP's (serve._read_foreign): `keyed`, then the part's label entry.
