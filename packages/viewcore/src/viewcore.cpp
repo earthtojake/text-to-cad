@@ -10,6 +10,7 @@
 #include <string>
 
 #include <Standard_Failure.hxx>
+#include <Standard_OutOfMemory.hxx>
 #include <Standard_Version.hxx>
 
 #include "../include/viewcore.h"
@@ -45,12 +46,27 @@ vc::Part& part(int32_t doc, int32_t index) {
   return *d.parts[index];
 }
 
+// A failed allocation's refusal. Past the instance's budget (vc_set_memory_budget, narrowed by the read) it starts
+// "out of budget:", a fixed first word the host tests to say the document is too large for the device; otherwise
+// (the module's own 4 GiB) "out of memory".
+std::string out_of_memory() {
+  const size_t budget = vc::memory_budget();
+  if (budget && vc::budget_refused())
+    return "out of budget: the document needs more than its budget of " + std::to_string(budget >> 20) + " MB";
+  return "out of memory";
+}
+
 // Runs one call; any exception becomes `fallback` with the last error said.
 template <typename T, typename F>
 T guarded(T fallback, F&& call) {
   try {
     last_error.clear();
+    vc::new_call();
     return call();
+  } catch (const Standard_OutOfMemory&) {
+    last_error = out_of_memory();
+  } catch (const std::bad_alloc&) {
+    last_error = out_of_memory();
   } catch (const Standard_Failure& failure) {
     last_error = std::string(failure.ExceptionType()) + ": " + failure.what();
   } catch (const std::exception& error) {
@@ -58,6 +74,8 @@ T guarded(T fallback, F&& call) {
   } catch (...) {
     last_error = "unknown error";
   }
+  // OCCT rethrows a failed allocation as its own failure, naming where: the cause is what the host can act on.
+  if (vc::budget_refused() && last_error.rfind("out of budget", 0) != 0) last_error = out_of_memory() + " (" + last_error.substr(0, last_error.find('\n')) + ")";
   if (last_error.empty()) last_error = "error";
   return fallback;
 }
@@ -98,9 +116,43 @@ const char* vc_occt_version(void) { return OCC_VERSION_COMPLETE; }
 
 const char* vc_last_error(void) { return last_error.c_str(); }
 
-void* vc_alloc(uint32_t size) { return std::malloc(size ? size : 1); }
+void* vc_alloc(uint32_t size) {
+  // The allocator throws where it refuses (allocation.cpp): to the host, as NULL.
+  vc::new_call();
+  try {
+    return std::malloc(size ? size : 1);
+  } catch (...) {
+    last_error = out_of_memory();
+    return nullptr;
+  }
+}
 
 void vc_free(void* ptr) { std::free(ptr); }
+
+void vc_set_memory_budget(uint64_t bytes) {
+  vc::set_host_budget(size_t(std::min<uint64_t>(bytes, uint64_t(SIZE_MAX))));
+}
+
+uint8_t* vc_memory(uint32_t* out_len) {
+  return guarded<uint8_t*>(nullptr, [&] {
+    std::string out = "{\"budget\":" + std::to_string(vc::memory_budget()) + ",\"live\":" +
+                      std::to_string(vc::live_bytes()) + ",\"peak\":" + std::to_string(vc::peak_bytes()) + "}";
+    return result(out, out_len);
+  });
+}
+
+namespace {
+// What a read may hold live, by its input's size: a floor every small honest document stays far under (the 27
+// measured peak at 13 MB or less, every part meshed, tabled, grouped, measured and exported), and a multiple of the
+// size past the largest honest reads measured, about 1.8 and 2.2 times theirs (README.md, "Memory": the robot's .xbf
+// peaks at 13.2 times its size, its STEP at 7.4 times). The instance's budget is the smaller of this and the host's.
+constexpr uint64_t READ_FLOOR = uint64_t(256) << 20;
+constexpr uint64_t XBF_TIMES = 24, STEP_TIMES = 16;
+size_t read_budget(uint32_t size, uint64_t times) {
+  const uint64_t bytes = READ_FLOOR + uint64_t(size) * times;
+  return size_t(std::min<uint64_t>(bytes, uint64_t(SIZE_MAX)));
+}
+}  // namespace
 
 int32_t vc_open_xbf(const uint8_t* data, uint32_t size, const char* stem, uint32_t stem_len) {
   return guarded<int32_t>(0, [&] {
@@ -109,6 +161,7 @@ int32_t vc_open_xbf(const uint8_t* data, uint32_t size, const char* stem, uint32
     // A read allocates what its file's counts say: no one piece past 64 times the file (256 MB at least), so a count
     // a damaged file made huge is refused, not grown into.
     vc::AllocationLimit bound(std::max<size_t>(size_t(256) << 20, size_t(std::min<uint64_t>(uint64_t(size) * 64, uint64_t(1) << 30))));
+    vc::allow_read(read_budget(size, XBF_TIMES));
     auto doc = vc::open_xbf(data, size, stem && stem_len ? std::string(stem, stem_len) : std::string());
     int32_t handle = next_handle++;
     documents[handle] = std::move(doc);
@@ -127,6 +180,7 @@ int32_t vc_open_step(const uint8_t* data, uint32_t size, const char* stem, uint3
       throw std::length_error("the STEP is " + std::to_string(size >> 20) + " MB: more than the view core reads (" +
                               std::to_string(MAX_STEP >> 20) + " MB at most) without running out of memory");
     vc::AllocationLimit bound(std::max<size_t>(size_t(256) << 20, size_t(std::min<uint64_t>(uint64_t(size) * 8, uint64_t(1) << 30))));
+    vc::allow_read(read_budget(size, STEP_TIMES));
     auto doc = vc::open_step(data, size, stem && stem_len ? std::string(stem, stem_len) : std::string());
     int32_t handle = next_handle++;
     documents[handle] = std::move(doc);

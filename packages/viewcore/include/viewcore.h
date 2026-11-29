@@ -43,6 +43,21 @@ const char *vc_last_error(void);
 void *vc_alloc(uint32_t size);
 void vc_free(void *ptr);
 
+/* The instance's memory budget: the most heap, in bytes, that everything it holds may take at once (live bytes,
+ * counted at each block's usable size, not one allocation), 0 for none (the default: the module's 4 GiB). The host
+ * calls it once, after instantiating and before vc_alloc of a document's bytes, with what it lets one instance use;
+ * calling it again replaces the number. Each open narrows it by the read's input (README.md, "Memory": 256 MiB plus
+ * 24 times an .xbf's size, 16 times a STEP's), so the budget in effect is the smaller of the host's and the largest
+ * read's so far, and a small file never has the host's whole. Past it, the call answers NULL or 0 and vc_last_error()
+ * starts "out of budget:" (a fixed first word, unlike every other refusal's: the document is too large for this
+ * budget), the instance usable after; where the refusal meets code that may not throw, the module traps instead,
+ * contained to the instance. vc_alloc past it answers NULL, its error starting the same way. Added in ABI 3: a host
+ * calls it where the module exports it (an earlier build of ABI 3 does not). */
+void vc_set_memory_budget(uint64_t bytes);
+/* The instance's memory, JSON: {"budget": the bytes in effect (0 for none), "live": the heap bytes held now, "peak":
+ * the most held at once since it started}. */
+uint8_t *vc_memory(uint32_t *out_len);
+
 /* Read an .xbf (BinXCAF) from memory: a handle > 0, or 0. `stem` (UTF-8, `stem_len` bytes; NULL or empty for
  * "document") is what document.Loaded names the document by where its file does not: the file's stem, for an
  * unnamed root or a file of several roots. */

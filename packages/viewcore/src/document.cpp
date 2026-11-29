@@ -9,7 +9,14 @@
 #include <sstream>
 #include <stdexcept>
 
+#include <BRepTools.hxx>
+#include <BRep_Tool.hxx>
 #include <BinTools.hxx>
+#include <Geom2d_Curve.hxx>
+#include <Geom_Curve.hxx>
+#include <Geom_Surface.hxx>
+#include <TopExp_Explorer.hxx>
+#include <TopoDS.hxx>
 #include <BinXCAFDrivers.hxx>
 #include <BinXCAFDrivers_DocumentRetrievalDriver.hxx>
 #include <TDocStd_Application.hxx>
@@ -93,10 +100,92 @@ std::string shape_bytes(const TopoDS_Shape& shape) {
   }
 }
 
+namespace {
+
+bool finite(const gp_XYZ& p) { return std::isfinite(p.X()) && std::isfinite(p.Y()) && std::isfinite(p.Z()); }
+bool finite(const gp_XY& p) { return std::isfinite(p.X()) && std::isfinite(p.Y()); }
+// A parameter at which to evaluate within [first, last]: its ends and middle where they are finite numbers, else 0.
+double at(double first, double last, int which) {
+  const bool a = std::isfinite(first), b = std::isfinite(last);
+  if (a && b) return which == 0 ? first : which == 1 ? last : 0.5 * (first + last);
+  return a ? first : b ? last : 0.0;
+}
+
+// Whether [first, last] on a periodic curve or surface spans more than its period: one turn is the most any edge or
+// face of a solid takes (a full circle, a whole cylinder), a range of many is a number the damage changed (2 pi read
+// as 32 pi), which BRepMesh then triangulates sixteen times over itself for minutes.
+bool past_period(bool periodic, double period, double first, double last) {
+  return periodic && std::isfinite(period) && period > 0 && last - first > period * (1 + 1e-9) + 1e-9;
+}
+
+}  // namespace
+
+// What OCCT reads a damaged number into and then works on without end: a point, a direction or a pole that is not a
+// finite number makes every evaluation of its curve or surface NaN, and BRepMesh then discretizes and triangulates for
+// minutes (an edge split for ever, a Delaunay front that never closes) while its bounds still read as finite. So
+// every vertex, every edge's curve and pcurves and every face's surface is evaluated at its ends and middle, and
+// every tolerance read, before anything is computed of the part; one that is not a finite number refuses the part, and
+// so does a range that runs more than once around a periodic curve or surface. A shape cad wrote is neither, so this
+// refuses nothing it reads.
+void refuse_unfinite(const TopoDS_Shape& shape) {
+  const auto refuse = [](const char* what) {
+    throw std::runtime_error(std::string("the part's geometry is damaged: ") + what + " is not a finite number");
+  };
+  const auto refuse_turns = [](const char* what) {
+    throw std::runtime_error(std::string("the part's geometry is damaged: ") + what +
+                             " goes more than once around its periodic geometry");
+  };
+  for (TopExp_Explorer it(shape, TopAbs_VERTEX); it.More(); it.Next()) {
+    const TopoDS_Vertex& vertex = TopoDS::Vertex(it.Current());
+    if (!finite(BRep_Tool::Pnt(vertex).XYZ())) refuse("a vertex");
+    if (!std::isfinite(BRep_Tool::Tolerance(vertex))) refuse("a vertex's tolerance");
+  }
+  for (TopExp_Explorer it(shape, TopAbs_EDGE); it.More(); it.Next()) {
+    const TopoDS_Edge& edge = TopoDS::Edge(it.Current());
+    if (!std::isfinite(BRep_Tool::Tolerance(edge))) refuse("an edge's tolerance");
+    double first = 0, last = 0;
+    TopLoc_Location location;
+    occ::handle<Geom_Curve> curve = BRep_Tool::Curve(edge, location, first, last);
+    if (curve.IsNull()) continue;
+    if (std::isnan(first) || std::isnan(last)) refuse("an edge's range");
+    for (int which = 0; which < 3; ++which)
+      if (!finite(curve->Value(at(first, last, which)).XYZ())) refuse("an edge's curve");
+    if (past_period(curve->IsPeriodic(), curve->IsPeriodic() ? curve->Period() : 0, first, last))
+      refuse_turns("an edge's range");
+  }
+  for (TopExp_Explorer it(shape, TopAbs_FACE); it.More(); it.Next()) {
+    const TopoDS_Face& face = TopoDS::Face(it.Current());
+    if (!std::isfinite(BRep_Tool::Tolerance(face))) refuse("a face's tolerance");
+    TopLoc_Location location;
+    occ::handle<Geom_Surface> surface = BRep_Tool::Surface(face, location);
+    if (surface.IsNull()) continue;
+    for (TopExp_Explorer edges(face, TopAbs_EDGE); edges.More(); edges.Next()) {
+      double first = 0, last = 0;
+      occ::handle<Geom2d_Curve> pcurve = BRep_Tool::CurveOnSurface(TopoDS::Edge(edges.Current()), face, first, last);
+      if (pcurve.IsNull()) continue;
+      if (std::isnan(first) || std::isnan(last)) refuse("an edge's range on a face");
+      for (int which = 0; which < 3; ++which)
+        if (!finite(pcurve->Value(at(first, last, which)).XY())) refuse("an edge's curve on a face");
+      if (past_period(pcurve->IsPeriodic(), pcurve->IsPeriodic() ? pcurve->Period() : 0, first, last))
+        refuse_turns("an edge's range on a face");
+    }
+    double u1 = 0, u2 = 0, v1 = 0, v2 = 0;
+    BRepTools::UVBounds(face, u1, u2, v1, v2);
+    if (std::isnan(u1) || std::isnan(u2) || std::isnan(v1) || std::isnan(v2)) refuse("a face's bounds");
+    for (int i = 0; i < 3; ++i)
+      for (int j = 0; j < 3; ++j)
+        if (!finite(surface->Value(at(u1, u2, i), at(v1, v2, j)).XYZ())) refuse("a face's surface");
+    if (past_period(surface->IsUPeriodic(), surface->IsUPeriodic() ? surface->UPeriod() : 0, u1, u2) ||
+        past_period(surface->IsVPeriodic(), surface->IsVPeriodic() ? surface->VPeriod() : 0, v1, v2))
+      refuse_turns("a face's range");
+  }
+}
+
 TopoDS_Shape read_shape(const std::string& data) {
   std::istringstream stream(data, std::ios::in | std::ios::binary);
   TopoDS_Shape shape;
   BinTools::Read(shape, stream);
+  refuse_unfinite(shape);
   return shape;
 }
 
@@ -744,41 +833,82 @@ void refuse_unwhole(const uint8_t* data, size_t size) {
   const int64_t info = i32(11), info_end = i32(15), comments_end = i32(23);
   const int64_t root = comments_end + 32;
   if (!(0 < info && info <= info_end && info_end <= comments_end) || root + 12 + 4 > (int64_t)size) throw cut;
+  // The header's sections as OCCT's reader walks them (FSD_BinaryFile::ReadCompleteInfo): it reads the info section
+  // (a count, then strings, each a length and that many bytes, or two bytes a character), then loops until its
+  // position reaches the data's end, reading the section that starts where it stands -- and reads nothing, for ever,
+  // where none does. So the info's strings must end where the comments begin, the comments (a count of strings) where
+  // they end, and the file hold no other section, as every .xbf cad writes is laid out.
+  {
+    const std::runtime_error header("cannot read the xbf: it is damaged (its header's sections do not meet)");
+    if (size < 7 + 13 * 4) throw cut;
+    int32_t fields[13];
+    for (int k = 0; k < 13; ++k) fields[k] = i32(7 + 4 * k);
+    const int64_t begin_comment = fields[3], end_comment = fields[4], end_data = fields[12];
+    for (int k = 5; k <= 11; ++k)
+      if (fields[k] != -1) throw header;
+    if (fields[1] != 7 || info_end != begin_comment || end_data != end_comment || end_comment > (int64_t)size)
+      throw header;
+    int64_t p = 7 + 13 * 4;
+    // A string: its length (never below 0) and its bytes, inside `limit`.
+    auto skip = [&](int64_t width, int64_t limit) {
+      if (p + 4 > limit) throw header;
+      const int32_t count = i32(p);
+      if (count < 0 || p + 4 + width * (int64_t)count > limit) throw header;
+      p += 4 + width * count;
+    };
+    p += 4;  // the number of objects
+    for (int64_t width : {1, 1, 1, 1, 2, 1, 2}) skip(width, info_end);
+    if (p + 4 > info_end) throw header;
+    int32_t lines = i32(p);
+    p += 4;
+    if (lines < 0 || lines > (info_end - p) / 4) throw header;
+    for (int32_t k = 0; k < lines; ++k) skip(1, info_end);
+    if (p != info_end) throw header;
+    if (p + 4 > end_comment) throw header;
+    int32_t comments = i32(p);
+    p += 4;
+    if (comments < 0 || comments > (end_comment - p) / 4) throw header;
+    for (int32_t k = 0; k < comments; ++k) skip(2, end_comment);
+    if (p != end_comment) throw header;
+  }
   if (std::memcmp(data + comments_end, toc_end, 32) == 0) {
     uint64_t declared;
     std::memcpy(&declared, data + root + 4, 8);
     if (i32(root) != 0 || declared > (uint64_t)size || root + 4 + (int64_t)declared > (int64_t)size ||
         root + 4 + (int64_t)declared < 4 || i32(root + 4 + declared - 4) != -2)
       throw cut;
-    // And every label within it, as the reader will walk them: a label's tag, its size (to its end), its attributes
-    // (a type, an id, a size and that many bytes; -1 after the last), its children, -2 at its end, each ending inside
-    // the label that holds it. A size that runs past its label (a field a damaged file made huge, which the reader
-    // would allocate before it found the file short) refuses the file. An attribute written as a stream (a size
-    // below 0, its end found only by reading it) leaves the rest to the reader.
+    // And every label within it, as the reader will walk them, to the file's last byte: a label's tag, its size (to
+    // its end), its attributes, its children, -2 at its end, each ending inside the label that holds it. An
+    // attribute is a type, an id, a size and that many bytes, -1 after the last; one written as a stream (its id
+    // below 0: BinObjMgt_Persistent's direct writing, a part's shapes among them) has after those bytes the stream's
+    // own size (8 bytes, counting itself) and the stream. A size that runs past what holds it, a negative one, or a
+    // tree that ends before the file does refuses the file; what is inside an attribute's bytes or a stream (a
+    // shape's numbers and counts) is the reader's to read (README.md, "Damaged files").
     const std::runtime_error damaged("cannot read the xbf: it is damaged (a size in it runs past what holds it)");
+    auto u64 = [&](int64_t where) { uint64_t v; std::memcpy(&v, data + where, 8); return v; };
     std::vector<int64_t> ends;
     int64_t at = root;
-    int64_t depth_guard = 0;
     while (true) {
-      if (++depth_guard > 50000000) throw damaged;
       if (at + 12 > (int64_t)size) throw damaged;
-      uint64_t span;
-      std::memcpy(&span, data + at + 4, 8);
-      const int64_t end = at + 4 + (int64_t)std::min<uint64_t>(span, (uint64_t)size);
-      if (span > (uint64_t)size || end > (int64_t)size || end < at + 16 || (!ends.empty() && end > ends.back()))
-        throw damaged;
+      const uint64_t span = u64(at + 4);
+      if (span > (uint64_t)size) throw damaged;
+      const int64_t end = at + 4 + (int64_t)span;
+      if (end > (int64_t)size || end < at + 16 || (!ends.empty() && end > ends.back())) throw damaged;
       int64_t p = at + 12;
-      bool streamed = false;
       while (true) {
         if (p + 4 > end) throw damaged;
         if (i32(p) == -1) { p += 4; break; }
         if (p + 12 > end) throw damaged;
-        const int32_t length = i32(p + 8);
-        if (length < 0) { streamed = true; break; }
-        if (p + 12 + (int64_t)length > end) throw damaged;
+        const int32_t id = i32(p + 4), length = i32(p + 8);
+        if (length < 0 || p + 12 + (int64_t)length > end) throw damaged;
         p += 12 + length;
+        if (id < 0) {
+          if (p + 8 > end) throw damaged;
+          const uint64_t stream = u64(p);
+          if (stream < 8 || stream > (uint64_t)(end - p)) throw damaged;
+          p += (int64_t)stream;
+        }
       }
-      if (streamed) return;
       ends.push_back(end);
       at = p;
       // Children until the label's end marker; then the label that held it goes on.
@@ -787,9 +917,10 @@ void refuse_unwhole(const uint8_t* data, size_t size) {
         ends.pop_back();
         at += 4;
       }
-      if (ends.empty()) return;
+      if (ends.empty()) break;
       if (at >= ends.back()) throw damaged;
     }
+    if (at != (int64_t)size) throw damaged;
   }
 }
 

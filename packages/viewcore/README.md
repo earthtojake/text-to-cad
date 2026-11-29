@@ -29,7 +29,9 @@ and the writers in `export/` are the reference. `include/viewcore.h` is the ABI 
 refuses a module of another (`hosts/web/viewcore.js`), and asks a module what its build does beyond every build's
 (`vc_capabilities`: `VC_CAN_WRITE_STEP`, `VC_CAN_READ_STEP`; the host's `core.can`, the worker's `init` answer's
 `capabilities`, `"step"` and `"step-export"`), so a page picks a module or refuses in one line. A declaration marked
-`step` in the header is the step module's alone.
+`step` in the header is the step module's alone. `vc_set_memory_budget` and `vc_memory` (below, "Memory") were added
+within ABI 3, as functions a host calls where the module exports them: a host of ABI 3 runs a module built before
+them (which holds no budget) or after.
 
 ## A STEP
 
@@ -61,37 +63,80 @@ grew nothing. A WebAssembly memory never shrinks, and a document's bytes may be 
 document in an instance of its own, made from the compiled module when it opens and let go, memory and all, when it
 closes.
 
-An `.xbf` is read where it lies in the module's memory, held once (it was three times: the host's copy, a string and
-a stream's): the robot's (9.7 MB) opens at 55 MB of memory, from 16 MB at the start, so at that ratio an `.xbf` of
-about 1 GB is the largest a module's 4 GiB opens; a larger one runs the module out of memory and traps.
+## Memory
+
+An instance holds a memory budget: the most heap everything it holds may take at once, counted at each allocation's
+usable size as blocks are made and freed (`src/allocation.cpp`), not one allocation at a time. Two numbers set it,
+and the smaller is in effect:
+
+- **The host's**, given once after the instance is made: `vc_set_memory_budget(bytes)` (`include/viewcore.h`, a u64;
+  0 or never called for none). The page gives each instance a quarter of the device's memory, between 256 MB and
+  2 GB (1 GB where the device says nothing).
+- **The read's**, from its input's size: **256 MiB plus 24 times an `.xbf`'s size, or 16 times a STEP's**, so a small
+  file never has the host's whole. Calibrated on every honest file measured, each read whole (open, every part's
+  mesh, table, groups and measure, every export): the 27 small ones (the 13 `.xbf` and 14 STEPs of cad's samples, up
+  to 0.9 MB) peak at 13 MB or less, under a twentieth of the floor; the robot's `.xbf` (9.7 MB) peaks at 128 MB, 13.2
+  times its size, against a budget of 490 MB; its STEP (23 MB) at 170 MB, 7.4 times, against 622 MB; a 500 MB STEP
+  at 4.6 times (2.3 GB, measured in a Chromium Worker). None of these is refused.
+
+Past the budget, the allocation throws (never answers NULL: OCCT's STEP lexer, in C, writes through a NULL, which in
+WebAssembly lands in the module's own memory), and the call is refused in one line starting **`out of budget:`**, a
+fixed first word no other refusal starts with, so the host can say the document is too large for this device; the
+instance stays usable (measured: the robot refused at 20, 40 and 64 MB, then another `.xbf` and a STEP opened and
+meshed in the same instance). Where the refusal meets code that may not throw, the module traps, contained to the
+instance. What a refusal's unwinding allocates passes the budget by at most 16 MiB, and the exception object itself
+always. `vc_memory` answers the budget, the live and the peak bytes.
+
+An `.xbf` is read where it lies in the module's memory, held once. A WebAssembly memory never shrinks, so an
+instance's memory is its largest read's; the robot's `.xbf` leaves it at 150 MB, its STEP at 251 MB.
 
 ## Damaged files
 
-What the core does with a damaged file, or one made to hurt, is measured by `tools/mutate.mjs`, which CI runs
-(`scripts/test/test-viewcore.sh`): 120 seeded mutations each of three fixtures' `.xbf` and STEP (bits flipped, the
-file cut short, 32-bit fields made huge, a STEP's numbers changed), each read whole (open, structure, every part's
-mesh, table, groups and measure, the exports) by a fresh instance. Every read ends in one of three ways:
+What the core checks before OCCT reads a byte of an `.xbf` (`refuse_unwhole`, `src/document.cpp`), each refusing the
+file in one line:
 
-- **Refused**, in one line, and the instance is still usable: bytes that are no `.xbf`, one cut short, or one whose
-  sizes run past what holds them (the engine's `_whole` check, then the label tree walked, before OCCT reads a byte);
-  a read OCCT fails (what it half read is kept, never destroyed: destroying it is what trapped); a single allocation
-  past 64 times the file's size (a STEP's 8 times; at least 256 MB, at most 1 GiB), which is a count the file made
-  huge; a part whose bounds are not finite numbers, before BRepMesh meshes it for ever; a placement that is not a
-  finite number (the engine serves it as NaN; no answer here is ever other than JSON); a STEP past 640 MB. A measure
-  that is not a finite number is written `null`.
-- **Opened**, with whatever the damage left: a flipped bit in a coordinate is another shape, served as read.
-- **Trapped**: OCCT reading what the file broke, past a check it does not make, mostly a STEP's transfer following a
-  reference the damage left null. OCCT is built with its range and null checks on (`scripts/occt.sh`), which makes
-  some of these refusals and costs the robot's open, meshes and tables 0 to 9 % (two runs of three) and the modules
-  0.4 and 0.9 MB raw, 0.03 and 0.08 MB brotli. Of the seeded reads, 2 of 360 `.xbf` (0.6 %) and 85 of 360 STEP
-  (24 %) trap, 58 of those 85 STEPs whose numbers were changed. cad's engine reading the same STEPs natively crashes
-  its process (5 of 5 tried).
+- the engine's `_whole` check: the BinOcaf magic and byte order, the header's offsets, the tree's last bytes;
+- the header's sections as OCCT's reader walks them: the info section's strings end where the comments start, the
+  comments where they end, and no other section is there (OCCT's reader loops for ever on a header that does not
+  meet);
+- the whole label tree, to the file's last byte: every label's size, every attribute's type, id and size, every
+  attribute written as a stream (a part's shapes are) by the stream's own size, every label's end marker, each
+  ending inside what holds it.
+
+What is **not** checked before the read: what lies inside an attribute's bytes or a stream, which is where a part's
+geometry is (its points, curves, surfaces, counts and indices). That is OCCT's reader's to read, bounded by the
+budget and the allocation bound (no one allocation past 64 times the file, at least 256 MB, at most 1 GiB), and
+then checked, part by part, before anything is computed of it (`refuse_unfinite`, `src/document.cpp`): every vertex,
+every edge's curve and pcurves and every face's surface evaluated at its ends and middle and every tolerance read,
+any that is not a finite number refusing the part, and so does a range that goes more than once around a periodic
+curve or surface. Both were measured making BRepMesh run for minutes: a NaN axis (64 s and 1.3 GB on a 29 kB file
+before), and a cylinder's range of 2 pi read as 32 pi.
+
+A STEP is parsed by OCCT, then checked before its transfer (`refuse_damaged_geometry`, `src/step_read.cpp`): an
+entity of geometry or topology that OCCT read with an error (a parameter that is no number, or a reference to the
+wrong kind of entity) refuses the file, and so does a conic or elementary surface whose size is no positive length.
+Measured: an ellipse's axis damaged into no number made the transfer's wire fixing intersect it with a line for
+ever. The STEPs measured have no such entity; their only entities read with an error are rendering styles, which
+are left to the reader.
+
+What else is refused: a read OCCT fails (what it half read is kept, never destroyed: destroying it is what
+trapped); a placement that is not a finite number (the engine serves it as NaN; no answer here is ever other than
+JSON); a STEP past 640 MB; and a measure that is not a finite number is written `null`.
+
+`tools/mutate.mjs` measures the rest, and CI runs it (`scripts/test/test-viewcore.sh`): 120 seeded mutations, under
+two seeds, of every fixture's `.xbf` and STEP (six of each: bits flipped, the file cut short, 32-bit fields made
+huge, a STEP's numbers changed), each read whole by a fresh instance. Every read is **opened** (a flipped bit in a
+coordinate is another shape, served as read), **refused** in one line, or **trapped**; it is never an answer that
+is no JSON, a read past 10 s, a module past 320 MiB (the floor of the budget, its unwinding's reserve and the
+module's own 16 MiB) or a thread that crashed, and no more of the reads trap than now (`MOST_TRAPS_XBF` 0.003,
+`MOST_TRAPS_STEP` 0.001 in the runner: they may only fall). Measured: of 1440 `.xbf` reads 212 open, 1225 are
+refused and 3 trap (0.2 %); of 1440 STEP reads 23 open, 1417 are refused and none traps (before the checks above,
+306 trapped, 21 %, and 512 opened, many with geometry OCCT had not read whole). The same gate on the previous build failed:
+eight `.xbf` reads past 10 s and a STEP's. OCCT is built with its range and null checks on (`scripts/occt.sh`).
 
 A trap costs the instance and every document it holds: its memory may be half written, so nothing more may be asked
 of it. Each document has an instance of its own, so a trap loses that document and nothing else (the page refuses
-it from then on: "In the page"), and an instance costs about 4 ms and 16 MB to make from the compiled module. CI fails on any
-answer that is no JSON, a read past 60 s or a module past 1 GiB, and where more of the reads trap than now
-(`MOST_TRAPS_XBF`, `MOST_TRAPS_STEP` in the runner: they may only fall).
+it from then on: "In the page"), and an instance costs about 4 ms and 16 MB to make from the compiled module.
 
 ## In the page
 
@@ -131,9 +176,9 @@ since `XCAFApp_Application` registers a presentation driver that links AIS, PrsD
 | TKShHealing | In both, the wire analysis BRepMesh asks for; in the step module, the STEP writer's shape processing too |
 | TKXSBase, TKDESTEP | The step module alone: OCCT's STEP reader and writer |
 
-STEP is half the code: the lean module is 6.8 MB raw and 1.99 MB brotli (no TKDESTEP or TKXSBase, of TKShHealing only
+STEP is half the code: the lean module is 6.8 MB raw and 2.00 MB brotli (no TKDESTEP or TKXSBase, of TKShHealing only
 the wire analysis BRepMesh asks for, no STEP symbol), the step module 13.3 MB and 3.02 MB (its reading 0.4 MB raw and
-0.08 MB brotli of it), OCCT's checks included.
+0.08 MB brotli of it), OCCT's checks included. The wheel that carries both is 12.6 MB, 34.7 MiB installed.
 
 ## Layout
 
@@ -161,20 +206,27 @@ tools/native.sh OCCT_DIR/include/opencascade WHEEL_LIBS OUT.so   # the core on t
 `WHEEL_LIBS` is the folder of OCCT libraries in cad's environment (`cadquery_ocp_novtk.libs` under its
 site-packages). `scripts/test/test-viewcore.sh` builds the fixture models (`tools/fixtures/`: parameters, frames,
 painted faces and materials; a mechanism with repeated parts; a single solid; a component of the kind a board's
-footprint names) with this checkout's engine, exports each to STEP with it, then holds the native build to the engine
+footprint names; a part whose geometry lies 2.4 m from the origin; a bladed impeller) with this checkout's engine, exports each to STEP with it, then holds the native build to the engine
 byte for byte for every `.xbf` and STEP (structure, shape bytes, meshes, tables, groups, measures and the four exports)
 and each module to the native build: the step module's STEP export byte for byte, the rest within the parity bar
 (`tools/compare.py`), since the two builds of OCCT differ in the last bits of their floats, so a mesh can hold the same
-triangles in another order or, now and then, a node more or less inside a face. The bar, per face where the
-triangles are not the same bytes: its outline (edges used once) within 1e-5 mm, its area within 1e-5 of itself
-(1e-6 the worst measured), its triangle count within 1 % or two triangles, every node within 1e-5 mm of the other's
-but those the count lets differ; per part, its nodes' bounds within 1e-5 mm and the volume they enclose within 1e-5;
-an STL, 3MF or GLB parsed and held per mesh to its triangle count, bounds and area. Measured: the modules' faces on
-the fixtures are the native build's exactly, and of the robot's 3137 faces 3136 are the engine's exactly and one holds
+triangles in another order or, now and then, a node more or less inside a face. The bar: a position within 1e-6 of
+its magnitude, at least 1e-5 mm (a float32's last bit is 1.2e-7 of a value, 1.5e-5 mm at 128 mm, so an absolute bar
+would fail a large part's last bit); a normal within 1e-4 rad of the other's at the same node (2.1e-8 the worst
+measured, the robot's included). Per face where the triangles are not the same bytes: its outline (edges used once)
+the same, its area within 1e-5 of itself (1e-6 the worst measured), its triangle count within 1 % or two triangles,
+every node matched by one of the other's but those the count lets differ, and its orientation: how many of its
+triangles wind with its nodes' normals, the same within that count (a face turned over winds against them all, which
+a part's volume would not show in an open shell). Per part, its nodes' bounds, and the volume they enclose (taken
+about the part's middle) within 1e-5; an STL, 3MF or GLB parsed and held per mesh to its triangle count, bounds and
+area. `compare.py --bars` holds the bar itself to the far fixture's mesh: a coordinate a last bit apart passes; a node
+moved 0.01 mm, every normal set to (0, 0, 1) and a face turned over each fail. Measured: the modules' faces on the
+fixtures are the native build's exactly, and of the robot's 3137 faces 3136 are the engine's exactly and one holds
 two triangles more inside the same outline, its area 1e-6 apart. A STEP read by the step module is held across the C
 maths libraries (`--libm`: a part's geometry moved a last bit counted, everything else held). Last, the damaged
 files above. CI's `viewcore` job runs it, OCCT's build cached by Emscripten's release, OCCT's tag and
-`scripts/occt.sh`.
+`scripts/occt.sh`; a release's publish job runs it again on the very modules it ships, whether they came from the
+release's own Test run or were linked there because an earlier run had tested the tree.
 
 ## Licence
 

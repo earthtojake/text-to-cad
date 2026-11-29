@@ -1,7 +1,7 @@
 // The view core given damaged files: a fixed, seeded set of mutations of each file, each read by a fresh instance of
 // the module in a thread of its own, and every outcome held to what may happen and what may not.
 //
-//   node tools/mutate.mjs --wasm MODULE.wasm --format xbf|step [--count N] [--seed S] [--most-traps RATE] FILE...
+//   node tools/mutate.mjs --wasm MODULE.wasm --format xbf|step [--count N] [--seeds S,S...] [--most-traps RATE] FILE...
 //
 // Mutations, in turn, of each file: bits flipped (one to eight), the file cut short, four 32-bit fields made huge
 // (0x7fffffff), and for a STEP its numbers changed now and then (one in fifty given another of up to nine digits).
@@ -14,14 +14,20 @@
 //   invalid  an answer that is no JSON
 //   hang     a read past DEADLINE_SECONDS
 //   memory   a module past MEMORY_CAP
-// The exit status is 1 on any of those three, or where more than --most-traps of the reads trapped (the rate reached
-// so far: it may only fall). One line of counts per file and mode, then the totals.
+//   crashed  the thread itself failed (a JavaScript error, Node out of memory): no outcome the page can hold
+// The bars are a small fixture's: each read here takes well under a second and a few tens of MB honestly, and the
+// module refuses past its own budget (256 MiB for a small file, README.md "Memory"), so a read past 10 s or a module
+// past 320 MiB (the budget, the reserve its unwinding may take and the module's own 16 MiB) is a damaged file the core
+// let run. The exit status is 1 on any of those four, or where more than --most-traps of the reads trapped (the rate
+// reached so far: it may only fall). One line of counts per file, seed and mode, then the totals.
 import { readFileSync } from "node:fs";
 import { basename } from "node:path";
 import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
 
-const DEADLINE_SECONDS = 60;
-const MEMORY_CAP = 1024 * 2 ** 20;
+const DEADLINE_SECONDS = 10;
+const MEMORY_CAP = 320 * 2 ** 20;
+const OUTCOMES = ["ok", "refused", "trapped", "invalid", "hang", "memory", "crashed"];
+const WRONG = ["invalid", "hang", "memory", "crashed"];
 
 if (!isMainThread) {
   const { Core, isFault } = await import("../hosts/web/viewcore.js");
@@ -50,26 +56,31 @@ if (!isMainThread) {
   const args = process.argv.slice(2);
   const option = (name, fallback) => { const at = args.indexOf(name); return at < 0 ? fallback : args.splice(at, 2)[1]; };
   const wasm = option("--wasm"), format = option("--format"), count = Number(option("--count", 60));
-  const seed = Number(option("--seed", 1)), mostTraps = Number(option("--most-traps", 1));
+  const seeds = String(option("--seeds", option("--seed", "1"))).split(",").map(Number);
+  const mostTraps = Number(option("--most-traps", 1));
   if (!wasm || !["xbf", "step"].includes(format) || !args.length) {
-    console.error("usage: node tools/mutate.mjs --wasm MODULE.wasm --format xbf|step [--count N] [--seed S] [--most-traps RATE] FILE...");
+    console.error("usage: node tools/mutate.mjs --wasm MODULE.wasm --format xbf|step [--count N] [--seeds S,S...] [--most-traps RATE] FILE...");
     process.exit(2);
   }
   const module = new WebAssembly.Module(readFileSync(wasm));
   const modes = format === "step" ? ["flip", "cut", "huge", "digits"] : ["flip", "cut", "huge"];
   const run = (bytes) => new Promise((resolve) => {
-    const worker = new Worker(new URL(import.meta.url), { workerData: { module, bytes, format } });
+    // The thread's own JavaScript heap bounded, so Node running out of memory is this read's crash, not the run's.
+    const worker = new Worker(new URL(import.meta.url), { workerData: { module, bytes, format },
+      resourceLimits: { maxOldGenerationSizeMb: 256 } });
     const timer = setTimeout(() => { worker.terminate(); resolve({ outcome: "hang", detail: `past ${DEADLINE_SECONDS} s` }); },
       DEADLINE_SECONDS * 1000);
     worker.once("message", (found) => { clearTimeout(timer); worker.terminate(); resolve(found); });
-    worker.once("error", (error) => { clearTimeout(timer); resolve({ outcome: "trapped", detail: String(error?.message || error) }); });
+    worker.once("error", (error) => { clearTimeout(timer); resolve({ outcome: "crashed", detail: String(error?.message || error) }); });
+    worker.once("exit", (code) => { clearTimeout(timer); resolve({ outcome: "crashed", detail: `the thread exited (${code})` }); });
   });
-  const totals = { ok: 0, refused: 0, trapped: 0, invalid: 0, hang: 0, memory: 0 };
+  const tally = () => Object.fromEntries(OUTCOMES.map((name) => [name, 0]));
+  const totals = tally();
   const wrong = [];
-  for (const file of args) {
+  for (const file of args) for (const seed of seeds) {
     const original = new Uint8Array(readFileSync(file));
     for (const mode of modes) {
-      const counts = { ok: 0, refused: 0, trapped: 0, invalid: 0, hang: 0, memory: 0 };
+      const counts = tally();
       for (let n = 0; n < Math.ceil(count / modes.length); n += 1) {
         // A 31-bit linear congruential generator per mutation: the same file and seed give the same bytes anywhere.
         let state = (seed * 7919 + n * 104729 + modes.indexOf(mode) * 15485863) & 0x7fffffff;
@@ -91,9 +102,9 @@ if (!isMainThread) {
         const found = await run(bytes);
         counts[found.outcome] += 1;
         totals[found.outcome] += 1;
-        if (["invalid", "hang", "memory"].includes(found.outcome)) wrong.push(`${basename(file)} ${mode} ${n}: ${found.outcome} (${found.detail})`);
+        if (WRONG.includes(found.outcome)) wrong.push(`${basename(file)} seed ${seed} ${mode} ${n}: ${found.outcome} (${found.detail})`);
       }
-      console.log(`${basename(file)} ${mode}: ${JSON.stringify(counts)}`);
+      console.log(`${basename(file)} seed ${seed} ${mode}: ${JSON.stringify(counts)}`);
     }
   }
   const reads = Object.values(totals).reduce((a, b) => a + b, 0);
