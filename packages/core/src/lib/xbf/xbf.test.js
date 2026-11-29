@@ -1105,3 +1105,9 @@ test("a version whose facts the engine answered for another (a build landed betw
   assert.deepEqual([first.structure.parameters[0].writable, first.structure.parameters[0].reason], [false, "unavailable"]);
   v1.release(); v2.release(); first.release();
 });
+
+test("a fact the core gives as null is left null where its instance places the rest, never NaN", () => {
+  const moved = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 10, 0, 0, 1];
+  const placed = placeXbfFacts({ kind: "face", area: 4, centroid: null, box: null, position: [1, 2, 3], endpoints: [null, [0, 0, 0]] }, moved);
+  assert.deepEqual(placed, { kind: "face", area: 4, centroid: null, box: null, position: [11, 2, 3], endpoints: [null, [10, 0, 0]] });
+});

@@ -195,10 +195,25 @@ function abandonable(promise, signal) {
   });
 }
 
-/** The file `path` whose gzip member is `ranges`, joined: exactly `size` bytes, or SHARE_DAMAGED. */
+// The most a gzip member inflates to: deflate's best is 1032 to 1 (258 bytes from each 2-bit code), plus a member's own
+// framing. A size the manifest claims past that of the bytes the packs hold for it is a lie, never allocated.
+const GZIP_MOST_RATIO = 1032;
+const GZIP_SLACK_BYTES = 1024;
+/** The most one shared file may be, however it is packed: the largest document the page's reader can hold. */
+export const SHARE_FILE_MAX_BYTES = 2 ** 31;
+
+/**
+ * The file `path` whose gzip member is `ranges`, joined: exactly `size` bytes, or SHARE_DAMAGED. The size the manifest
+ * claims is held to what the ranges can inflate to before anything is kept, and the inflated bytes are kept as they
+ * come, never in a buffer of the claimed size: a stream that passes the claim stops there.
+ */
 async function gunzip(ranges, size, path, signal) {
+  const packed = ranges.reduce((sum, range) => sum + range.byteLength, 0);
+  if (size > SHARE_FILE_MAX_BYTES || size > packed * GZIP_MOST_RATIO + GZIP_SLACK_BYTES) {
+    throw damaged(`${path} is said to be ${size} bytes, more than its ${packed} packed bytes can hold.`);
+  }
   const reader = new Blob(ranges).stream().pipeThrough(new DecompressionStream('gzip')).getReader();
-  const file = new Uint8Array(size);
+  const chunks = [];
   let at = 0;
   try {
     for (;;) {
@@ -206,7 +221,7 @@ async function gunzip(ranges, size, path, signal) {
       const { done, value } = await reader.read();
       if (done) break;
       if (value.byteLength > size - at) throw damaged(`${path} holds more than the ${size} bytes the share's manifest says.`);
-      file.set(value, at);
+      chunks.push(value);
       at += value.byteLength;
     }
   } catch (error) {
@@ -215,6 +230,10 @@ async function gunzip(ranges, size, path, signal) {
     throw damaged(`${path} is no whole gzip member.`, error);
   }
   if (at !== size) throw damaged(`${path} is ${at} bytes; the share's manifest says ${size}.`);
+  if (chunks.length === 1 && chunks[0].byteOffset === 0 && chunks[0].byteLength === chunks[0].buffer.byteLength) return chunks[0];
+  const file = new Uint8Array(size);
+  let into = 0;
+  for (const chunk of chunks) { file.set(chunk, into); into += chunk.byteLength; }
   return file;
 }
 

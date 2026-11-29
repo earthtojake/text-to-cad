@@ -142,12 +142,14 @@ test("a kernel document is named once, by the engine's rule: its view and its ex
   // A model's manifest name is its own (the engine wrote it as one): a name with dots keeps them.
   const structure = { version: 'v1', prototypes: [], instances: [] };
   const files = { 'document.xbf': fixtureXbf(structure) };
-  for (const [kind, name, file, stem] of [['xbf', 'gear v1.5', 'document.xbf', 'gear v1.5'], ['step', 'gear v1.5.step', 'document.step', 'gear v1.5']]) {
+  // A bare .xbf shared is named by its file's name, a model by its own, a STEP by its file's: each read under the stem.
+  for (const [kind, name, file, stem] of [['xbf', 'gear v1.5', 'document.xbf', 'gear v1.5'], ['xbf', 'plate.xbf', 'document.xbf', 'plate'],
+    ['xbf', 'gear v1.5.xbf', 'document.xbf', 'gear v1.5'], ['step', 'gear v1.5.step', 'document.step', 'gear v1.5']]) {
     const core = fakeCore({ partOf: () => null });
     const held = kind === 'xbf' ? files : { 'document.step': fixtureXbf(structure) };
     const client = await openViewBundle(viewBundleMemorySource({ ...held, 'manifest.json': manifestOf(held, { id: ID, kind, name, version: 'v1' }) }),
       { environment, viewCore: () => core });
-    const served = await client.engineDocument(kind === 'xbf' ? ID : `/${name}`);
+    const served = await client.engineDocument(client.file);
     assert.equal(served.name, stem, `${kind} ${name}: read under its stem`);
     const document = await loadXbfDocument(served, { cache: null });
     globalThis.URL.createObjectURL ??= () => 'blob:test';

@@ -198,8 +198,9 @@ export function createViewBundleClient(source, manifest, { environment = null, v
     return xbfLookOf(ENGINE_LOOK, await environment({ signal }));
   };
   // The name the document is read under, by the engine's rule, once (its exports and its view read it under the one
-  // name, so they share one reading): a model's manifest name is its own; a file's is its file's stem.
-  const stem = document.kind === 'xbf' ? document.name : xbfStem(document.name);
+  // name, so they share one reading): its file's stem. A manifest names a file by its file's name (`plate.xbf`,
+  // `pair.step`) and a model by its own (`gear v1.5`, which may hold dots): only a kernel file's suffix is its file's.
+  const stem = /\.(xbf|step|stp)$/i.test(document.name) ? xbfStem(document.name) : document.name;
   const exports = kernelFile ? createViewCoreExports({ coreOf, read: readFile, stem, format: document.kind }) : undefined;
 
   // ---- resources: what a renderer's loaders read (a mesh file, a robot's meshes) -------------------------
