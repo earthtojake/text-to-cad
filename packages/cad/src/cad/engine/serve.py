@@ -855,12 +855,15 @@ def shape_bytes(shape, **kwargs):
 
 def _unread(path: Path, error: Exception) -> ValueError:
     """cad-occt's refusal of a file (``cad_occt.Refused``, its core's one line) as the server says it, in the words
-    the engine's own reader said it in (``document.NoXbf``, ``document._read``): what a page and ``cad inspect`` show."""
+    and the type the engine's own reader said it in (``document.NoXbf``, a refusal of the caller's input, its module
+    the standard library's alone; ``document._read``): what a page and ``cad inspect`` show."""
     said = str(error)
     if said.startswith("cannot read the xbf: "):
+        from cad.engine.document import NoXbf
+
         rest = said.removeprefix("cannot read the xbf: ")
-        return ValueError(f"{path} is no .xbf cad wrote: "
-                          + (f"it is cut short or damaged ({rest})" if rest.startswith("PCDM_RS_") else rest))
+        return NoXbf(f"{path} is no .xbf cad wrote: "
+                     + (f"it is cut short or damaged ({rest})" if rest.startswith("PCDM_RS_") else rest))
     if said.startswith("cannot read the STEP: "):
         return ValueError(f"cannot read {path}")
     if said.startswith("the STEP names another file"):
