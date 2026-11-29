@@ -1,7 +1,9 @@
 """cad_occt, the package as a wheel installs it, against its native library: every call, refusals, threads.
 
 Run by scripts/test/test-cad-occt.sh with the installed wheel on the path. The fixtures are built here, in a folder
-of their own, by this checkout's engine (two of the core's fixture models, each as .xbf and as STEP).
+of their own, by this checkout's engine (two of the core's fixture models, each as .xbf and as STEP), or, where
+CAD_OCCT_FIXTURES names a folder, read from it (MODEL.xbf and MODEL.step, as packages/cad-occt/tools/fixtures.sh
+writes them): a platform with no engine of its own tests its wheel on Linux's (.github/workflows/cad-occt.yml).
 """
 from __future__ import annotations
 
@@ -39,6 +41,11 @@ class CadOcct(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.work = Path(tempfile.mkdtemp(prefix="cad-occt-test-"))
+        given = os.environ.get("CAD_OCCT_FIXTURES")
+        if given:
+            cls.files = {(model, format): (Path(given) / f"{model}.{format}").read_bytes()
+                         for model in MODELS for format in ("xbf", "step")}
+            return
         env = {**os.environ, "CAD_ENGINE_DIR": str(cls.work / "cad/engine"), "CAD_STATE_DIR": str(cls.work / "cad/state"),
                "CAD_CACHE_DIR": str(cls.work / "cad/cache"), "CAD_UPDATE_CHECK": "0"}
 
