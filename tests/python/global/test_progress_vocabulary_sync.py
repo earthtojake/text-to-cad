@@ -35,7 +35,7 @@ class TheVocabularyIsOneInEveryLanguage(unittest.TestCase):
         self.assertEqual(list(vocabulary), ["build", "import", "export", "snapshot", "inspect-measure"])
         wanted = {f"progress.{kind}.{stage}" for kind, found in vocabulary.items() for stage in found}
         locales = sorted(LOCALES.glob("*.js"))
-        self.assertEqual([path.name for path in locales], ["en.js", "ja.js", "ko.js", "zh-CN.js", "zh-TW.js"])
+        self.assertEqual([path.name for path in locales], ["en.js", "ja.js", "ko.js", "tr.js", "zh-CN.js", "zh-TW.js"])
         for path in locales:
             found = dict(KEY.findall(path.read_text(encoding="utf-8")))
             self.assertEqual(set(found), wanted, f"{path.name}'s progress keys are the engine's stages, no more and no less")

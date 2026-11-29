@@ -275,6 +275,7 @@ export default {
   "language.zh-TW": "繁體中文",
   "language.ja": "日本語",
   "language.ko": "한국어",
+  "language.tr": "Türkçe",
 
 
   // The navbar's project name, and the file menu's Open in new tab and its project's items.

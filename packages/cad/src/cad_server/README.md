@@ -125,7 +125,8 @@ cad_server/
   names none (an earlier build's) once nothing in it was written for 30 days, and, past 1 GiB, the meshes cad
   keeps by geometry (a shared file's part meshes, a part's hulls) used longest ago -- and, where no update is
   underway, cad's own releases in uv's cache (`uv cache clean cad`; nothing of another package) and on Windows
-  each `cad.exe` an update moved aside and could not remove then, each said, with what it freed (`--json`: one
+  each `cad.exe` an update moved aside, in uv's bin folder or the environment's `Scripts`, and could not remove
+  then, each said, with what it freed (`--json`: one
   document, by kind -- `environments`, `releases`, `gone`, `unused`, `meshes`, `aside` -- the paths removed and
   the bytes freed, the bytes freed in all, what came of uv's cache, `uv`, and each path kept, of which kind, and
   why); `clean` removes all of the cache, refused while the server runs. `prune` runs beside a server: it keeps
@@ -282,8 +283,10 @@ was. In order:
 1. **Switch** (the record's `phase` is `switching`: a server of the release being left starts none, `leaving`). On
    Windows inside an app package: refused, cause `packaged`. The server that answers is stopped at once, as `cad server
    stop` stops it; a `cad` command it cuts short says cad updated itself while it ran. On Windows, uv's bin `cad.exe` is
-   moved aside, then every other process of the environment stopped but those it spares, until none is left (by the
-   Win32 API, else PowerShell's `Get-CimInstance Win32_Process`).
+   moved aside, and the environment's own `Scripts\cad.exe` too: a command it spares may run it (the MCP transport
+   starts the server by it), and Windows lets a running program be renamed, never deleted, which uv must do; then
+   every other process of the environment stopped but those it spares, until none is left (by the Win32 API, else
+   PowerShell's `Get-CimInstance Win32_Process`).
    Then `uv tool upgrade cad`: the newest release uv
    takes; the moment it returns a bin `cad` is back.
 2. **Check**: `cad server start` where a server ran or one is wanted, which must leave a server of the release, else

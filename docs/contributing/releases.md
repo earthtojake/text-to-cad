@@ -330,7 +330,7 @@ The steps, for whoever ships one:
 1. **Choose the bump**, by [Which number a release bumps](#which-number-a-release-bumps). If the
    request for a release names none, ask, and do not assume one.
 2. **Add the What's new entry**, if the release has significant user-facing features: its minor
-   version's line in `packages/ui/src/whats-new/notes.js` and its words in all five locale files.
+   version's line in `packages/ui/src/whats-new/notes.js` and its words in all six locale files.
    User-facing features only, at most three items, each a bold title and one or two sentences: it is
    the dialog the viewer and the CAD app's tabs show once after an update, and `notes.test.mjs`
    holds the shape. A release with nothing a person would notice adds none.

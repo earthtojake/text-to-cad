@@ -105,7 +105,8 @@ own files before the files, so one held file leaves an install no later run can 
 that started before an update and imported a module after it ran two releases at once. So the update,
 by a worker uv runs from the new release in its cache (`uv tool run --isolated --from "cad==X"`), so the
 newest code does it and none of it runs from the environment it replaces: stops the server;
-on Windows moves uv's bin `cad.exe` aside (a new `cad` then fails at once, rather than hold the files) and
+on Windows moves uv's bin `cad.exe` aside (a new `cad` then fails at once, rather than hold the files), and
+the environment's own `Scripts\cad.exe` (which a command it spares may run, and uv must delete), and
 stops every other process of the environment; runs uv, which downloads and prepares the release before it
 changes anything, so a failed download leaves cad as it was; puts `cad.exe` back; checks that the release
 runs; and, where it does not, goes back to the release before by the same safe upgrade. Where no cad

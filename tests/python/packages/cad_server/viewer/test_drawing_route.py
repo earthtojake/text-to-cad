@@ -365,6 +365,19 @@ class ItDrawsInAKernelProcess(unittest.TestCase):
                 self.assertEqual(status, 200, body)
                 self.assertEqual(body, drawn(str(path), path.read_bytes()))
 
+    def test_a_drawing_ezdxf_cannot_draw_is_answered_in_its_one_line_and_is_no_crash(self) -> None:
+        def flattened(document, modelspace) -> None:  # a block placed at x scale 0: ezdxf divides by zero
+            document.blocks.new("PART").add_circle((0, 0), 1)
+            modelspace.add_blockref("PART", (10, 10)).dxf.unprotected_set("xscale", 0)
+
+        crashes = []
+        renders = DrawingRenders(hold_seconds=60, on_crash=crashes.append)
+        self.addCleanup(renders.close)
+        status, body = renders.response(str(write_drawing(self.base / "flattened.dxf", flattened)))
+        self.assertEqual(status, 400, body)
+        self.assertRegex(body["error"], r"INSERT #\w+ .*program that made it")
+        self.assertEqual(crashes, [], "the drawing's to fix, not a bug of ours")
+
     def test_the_servers_process_never_imports_ezdxf(self) -> None:
         import subprocess
         import sys

@@ -264,6 +264,7 @@ export default {
   "language.zh-TW": "繁體中文",
   "language.ja": "日本語",
   "language.ko": "한국어",
+  "language.tr": "Türkçe",
 
 
   "project.importFolder": "將其資料夾匯入為專案…",

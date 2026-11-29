@@ -10,13 +10,14 @@
 import en from "./locales/en.js";
 import ja from "./locales/ja.js";
 import ko from "./locales/ko.js";
+import tr from "./locales/tr.js";
 import zhCN from "./locales/zh-CN.js";
 import zhTW from "./locales/zh-TW.js";
 import { DEFAULT_LOCALE, LOCALES, localeForTag, resolveLocale } from "./locale.js";
 
 export { DEFAULT_LOCALE, LOCALES, localeForTag, resolveLocale };
 
-const TABLES = { "en": en, "zh-CN": zhCN, "zh-TW": zhTW, "ja": ja, "ko": ko };
+const TABLES = { "en": en, "zh-CN": zhCN, "zh-TW": zhTW, "ja": ja, "ko": ko, "tr": tr };
 
 /** A locale this viewer speaks: exact, else case-insensitive, else undefined. */
 export function normalizeLocale(locale) {
