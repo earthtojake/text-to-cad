@@ -117,7 +117,8 @@ export async function readEngineXbf(url, { fetch: fetchImpl = globalThis.fetch, 
     const named = !source.version || !answer.version || answer.version === source.version;
     if (named || reads >= SOURCE_READS) {
       const version = source.version || answer.version;
-      return { ...source, version, live: { parameters: answer.version === version ? answer.parameters : null }, reads };
+      // (`stale`: the facts were of another version, so none are taken.)
+      return { ...source, version, live: answer.version === version ? { parameters: answer.parameters } : { parameters: null, stale: true }, reads };
     }
   }
 }
@@ -227,7 +228,7 @@ export function xbfLiveStructure(structure, live = null, version = "") {
     found.parameters = structure.parameters.map(row => {
       const said = rows[row?.name];
       const writable = said?.writable === true;
-      return { ...row, writable, reason: writable ? null : (typeof said?.reason === "string" && said.reason) || (live ? "no_worker" : "unavailable"),
+      return { ...row, writable, reason: writable ? null : (typeof said?.reason === "string" && said.reason) || (live && !live.stale ? "no_worker" : "unavailable"),
         source: typeof said?.source === "string" && said.source ? said.source : null };
     });
   }
@@ -338,7 +339,13 @@ export async function loadXbfDocument(served, { previous = null, cache, signal, 
     kept?.put("structure", structureId, structureBytes);
   }
   if (signal?.aborted) { letCoreGo(); throw signal.reason ?? new DOMException("aborted", "AbortError"); }
-  const structure = xbfLiveStructure(parsed, source.live, String(source.version || digest));
+  // What the engine knows live of the parameters is of the version its answer named: where that was not this one (a
+  // build landed between the two answers), the version before's word on each parameter stands until the next
+  // version's answer, rather than every row turning read-only for that while.
+  const carried = source.live?.stale && Array.isArray(previous?.structure?.parameters)
+    ? { parameters: previous.structure.parameters.map(({ name, writable, reason, source: file }) => ({ name, writable, reason, source: file })) }
+    : source.live;
+  const structure = xbfLiveStructure(parsed, carried, String(source.version || digest));
   const structureMs = performance.now() - started;
 
   const parts = new Map();
