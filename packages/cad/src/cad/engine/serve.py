@@ -45,7 +45,8 @@ key the new version shares with the old keeps its tessellation (one cache, by ke
 
 **A STEP is read in a reader process, held by its bytes.** OCCT's XCAF reader works in many
 times the memory of what it makes and its allocator keeps most of it, so the server never
-parses a ``.step``/``.stp`` itself: a reader process of its own does (``_read_foreign``, one
+parses a ``.step``/``.stp`` itself: a reader process of its own does (``_read_foreign``, cad-occt's read of the
+file's bytes, as every read of a pool's process is: the section below the pools; one
 read per process, the next one started and warm meanwhile) and answers the structure and each
 part's shape bytes, which are all the server keeps. Reads asked while one is under way (a board's
 part models, many small files at once) are read beside it, by at most ``READERS - 1`` helper
@@ -70,11 +71,12 @@ waits) -- and nothing once the document is in, or what failed.
 Meshing runs off the request's thread (``Mesher``), for a snapshot (``mesh_all``) and a part's
 ``unmeshed`` faces: by default on a pool of processes started as an inspection's facts or a snapshot need
 them (never by a build alone, nor by a page, which meshes in itself), and kept warm, each handed one part's
-shape bytes; or ``inline`` (``CAD_ENGINE_MESH=inline``), one part after another on one
-thread, each spread over the kernel's own threads. A document's parts go to the pool largest
-first, by their shape bytes (of face count, bounding diagonal and bytes, the bytes
-predicted a part's mesh time best), and a part of ``PARALLEL_BYTES`` or more is meshed
-with the kernel's face parallelism inside its pool process. The pool takes its jobs from two queues
+shape bytes, which it meshes with cad-occt (``_meshed``); or ``inline`` (``CAD_ENGINE_MESH=inline``, a kernel
+process's own server), one part after another on one thread, each spread over the kernel's own threads. A
+document's parts go to the pool largest first, by their shape bytes (of face count, bounding diagonal and bytes, the
+bytes predicted a part's mesh time best), each meshed on one thread of its process: a whole document's wall is set
+by its largest part, which the kernel's face parallelism, measured, moved within the noise. The pool takes its jobs
+from two queues
 (``Mesher.run``): facts (inspection measurements, picked elements, and an inspected document's measurement
 after its next build) before every mesh still waiting.
 """
@@ -103,17 +105,11 @@ from urllib.parse import parse_qs, unquote, urlparse
 from cad.engine.atomic_replace import replace_atomic
 from cad.engine.render.look import LOOK
 
-__all__ = ["FactCache", "MeshCache", "NotHeld", "PARALLEL_BYTES", "Pressure", "Served", "Server", "memory_budget"]
+__all__ = ["FactCache", "MeshCache", "NotHeld", "Pressure", "Served", "Server", "memory_budget"]
 
 from cad.engine.addresses import document_id, key as document_key
 from cad.engine.ids import canonical, file_id, is_id
 
-# A part whose shape bytes reach this is meshed with the kernel's face parallelism inside
-# its pool process: measured one part at a time on two large documents, parts above it
-# meshed 1.1-1.5x faster with it and parts below it no faster, some slower. (A whole
-# document on the pool moved within the noise of a loaded machine either way: what sets
-# its wall is its largest part, often one face the kernel cannot split.)
-PARALLEL_BYTES = 500_000
 # How long a version request waits for a new version at most, in seconds.
 WAIT_LIMIT = 60.0
 # A page remains connected between successive version reads, including a suspended poll.
