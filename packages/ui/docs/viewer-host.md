@@ -292,7 +292,7 @@ a tool the document cannot use is absent, never drawn disabled:
   document.
 - **No home, Recents, projects, Open, Open in, Reveal, Copy path or Copy link**: no `library`, a file source
   that only reads its one document (`createCadFileSource`), no `projectFolder` to step through, and no
-  `fileActions` but the share's Download files.
+  `fileActions` but a shared file document's Download files.
 - **Quick Edit** keeps Copy alone (the clipboard is the destination; no composer, no `send`), and carries its
   snapshot packet as every page does (the page makes it); with no `promptFiles`, its message names its file by
   the host's `promptSubject` (below).
@@ -324,17 +324,18 @@ which entry (a drop, a picker, an address) opens one is the host's to decide.
 ## A shared document's host
 
 A shared document is a view bundle a share service keeps, sealed, for anyone with its link, which is the
-share's address alone (a kernel document's: its file), beside the files that made it (a model's `.xbf`, its code and the files its build read; a
-file document's file), which `cad import <link>` gets. Its host is the view bundle's host above, unchanged: the web's
+share's address alone (a kernel document's: its file), beside its files, the file and its assets, never code (a
+model's `.xbf` alone; a file document's file and what it draws from), which `cad import <link>` gets. Its host is the view bundle's host above, unchanged: the web's
 share mode (`/<id>`, [apps/web](../../../apps/web/README.md#a-shared-view-bundle)) opens it with
 `openShare(id, service)` (`@cad/core/client`), which reads the share's manifest from the page's own origin, then
 each file of the view from the packs it lies in, fetched once each and kept by the browser (never a pack only the
-files that made it lie in), and hands them to `openViewBundle` as a lazy source, and shows that service.
+share's files lie in), and hands them to `openViewBundle` as a lazy source, and shows that service.
 Everything a bundle's view keeps and leaves out stays as it is. What the share adds lives in the host alone:
 its prompts' subject (`promptSubject`): the share's link, `<origin>/<id>`, for the model, so a prompt says
 `File: <origin>/<id>`, each reference `<origin>/<id>#<selectors>` (which Copy Reference and a chip copy too) and its
 snapshot packet's `input` the link, and nothing else of it differs from the engine's page's for the same views,
-selection, ink and words; the share's status screens (gone, damaged, a format it does not read, a
+selection, ink and words; a file document's Download files, the share's zip of the file and its assets
+(`sharedFiles`: a kernel document's share holds its file alone, which its exports offer as it is); the share's status screens (gone, damaged, a format it does not read, a
 failure with Retry) and its delete page (`/<id>#delete=<secret>`). The delete secret never reaches the viewer: no
 port, URL, storage or log carries it.
 

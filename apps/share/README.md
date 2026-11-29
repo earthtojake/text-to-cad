@@ -2,18 +2,19 @@
 
 `cad.fun`: where a shared model lives. A share is two things under one id: its **view**, what a
 browser reads to draw the document -- a model's, an `.xbf`'s or a STEP's file itself (`document.xbf`,
-`document.step`, with a manifest naming it), any other document's view bundle -- and **the files that made it**: a model's `.xbf`, its
-script, the modules its build imported and the files it read, or a file document's file with what it draws
-from (a robot description's meshes; a KiCad board's or schematic's project). `cad share` uploads
-the files of both that its share does not hold yet, in packs, then commits a manifest that says
+`document.step`, with a manifest naming it), any other document's view bundle -- and **its files**: the
+file and the assets its viewing reads, never code -- a model's `.xbf` alone, or a file document's file with
+what it draws from (a robot description's meshes; a KiCad board's or schematic's design files). `cad share`
+uploads the files of both that its share does not hold yet, in packs, then commits a manifest that says
 where each file lies, so a share costs what changed. Anyone with the link (`https://cad.fun/<id>`)
-opens it in the hosted viewer, with no sign-in, and downloads the files that made it as a zip
-(`https://cad.fun/<id>.zip`). A share expires 7 days after its last commit. The service is a
+opens it in the hosted viewer, with no sign-in, and downloads its files as a zip
+(`https://cad.fun/<id>.zip`; the page offers it for a file document, and a model's, an `.xbf`'s or a STEP's
+file itself through its exports). A share expires 7 days after its last commit. The service is a
 Cloudflare Worker of its own (`cad-share`) over an R2 bucket (`cad-shares`), serving the viewer's
 built client as its static assets.
 
 **PURPOSE** — keep a share, sealed, for 7 days; hand its bytes to whoever has its link; and serve
-the page that opens it and the zip of the files that made it. Its routes, statuses, headers and
+the page that opens it and the zip of its files. Its routes, statuses, headers and
 formats (`cad-share/2`) are a contract with every released `cad share` and `cad import` and with the
 page: they never break.
 
@@ -129,26 +130,26 @@ Another method on a route is `405` with `Allow`; any other `/v1` path is `404`.
 {
   "format": "cad-share/2",
   "name": "juno",
-  "entry": "juno.py",
-  "made": { "cad": "0.11.17", "build123d": "0.13.0", "python": "3.13.18", "system": "Linux", "arch": "x86_64" },
+  "entry": null,
+  "made": null,
   "view": {
-    "manifest.json": { "sha256": "<64 hex>", "bytes": 1234, "at": [["<pack id>", 0, 456]] }
+    "manifest.json": { "sha256": "<64 hex>", "bytes": 312, "at": [["<pack id>", 0, 240]] },
+    "document.xbf": { "sha256": "<64 hex>", "bytes": 98304, "at": [["<pack id>", 240, 61410]] }
   },
   "files": {
-    "juno.py": { "sha256": "<64 hex>", "bytes": 5120, "at": [["<pack id>", 456, 1800]] },
-    "juno.xbf": { "sha256": "<64 hex>", "bytes": 98304, "at": [["<pack id>", 2256, 61410]] }
+    "juno.xbf": { "sha256": "<64 hex>", "bytes": 98304, "at": [["<pack id>", 240, 61410]] }
   }
 }
 ```
 
-`view` is every file of the view by its path (always its `manifest.json`), and `files` every file that made it by its path
-from the files' root, a model's `.xbf` among them (the command decides which; the service takes them
-as given). In both,
+`view` is every file of the view by its path (always its `manifest.json`), and `files` every file of the
+share by its path from the files' root: the file and its assets (the command decides which, and holds no
+code; the service takes them as given). In both,
 `sha256` and `bytes` are the file's own bytes, uncompressed, and `at` the ranges of packs,
 `[pack id, offset, length]` into a pack's bytes before sealing, whose bytes, joined in order, are
 the file's gzip member; two entries of the same content may name the same ranges. `name` is the
 document's, `entry` the path in `files` of the script that builds a model, and `made` what built
-it, each value text; a file document's `entry` and `made` are `null`. A commit refuses (`400`) a
+it, each value text, or `null`: `cad share` names neither, since it uploads no code. A commit refuses (`400`) a
 manifest that is not:
 
 - a JSON object, in UTF-8, of `format` (`"cad-share/2"`), `name`, `entry`, `made`, `view` and
@@ -182,7 +183,7 @@ what a pack holds: a file's size and SHA-256 are for the page to check.
 
 ## The files' zip
 
-**`GET /<id>.zip`** (and `HEAD`), `<id>` a share's id: the files that made it, as a zip, made from
+**`GET /<id>.zip`** (and `HEAD`), `<id>` a share's id: its files, as a zip, made from
 the stored members as it is sent. The page links to it; `cad import` downloads it.
 
 | Status | `error` | When |
@@ -194,7 +195,8 @@ the stored members as it is sent. The page links to it; `cad import` downloads i
 
 - **The name**: the manifest's `name` made safe, letters, digits, `.`, `-` and `_` kept and every
   other character `_`, no `.` at either end, at most 100 characters, `share` where nothing is left.
-  It names the file and the zip's one folder: `juno.zip` holds `juno/juno.py`, `juno/lib/head.py`.
+  It names the file and the zip's one folder: `arm.urdf.zip` holds `arm.urdf/arm.urdf`,
+  `arm.urdf/meshes/base.stl`.
 - **`Cad-Share-Entry: <entry>`**, and **`Cad-Share-Made: <name>=<value>, ...`** in the manifest's
   order. Each path, name and value is percent-encoded UTF-8: every byte but letters, digits and
   `-._~/+` is `%XX`, so `juno.py` and `0.13.0` travel as they are, any text can travel, and `,` and
@@ -303,7 +305,7 @@ This is encryption at rest under a key only the link holds: someone who reads th
 neither open a share nor tell which link it belongs to, its name being a one-way function of the
 id. It is not encryption on the author's computer: the service seals, so whoever runs the Worker
 could, by changing its code, keep ids from then on. Anyone with the view link can open the share
-and download the files that made it; anyone with the delete link (or the author's write secret) can
+and download its files; anyone with the delete link (or the author's write secret) can
 delete it.
 
 ## Set-up, once
