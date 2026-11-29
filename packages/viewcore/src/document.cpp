@@ -9,7 +9,9 @@
 #include <sstream>
 #include <stdexcept>
 
+#include <BRepBndLib.hxx>
 #include <BRepTools.hxx>
+#include <Bnd_Box.hxx>
 #include <BRep_Tool.hxx>
 #include <BinTools.hxx>
 #include <Geom2d_Curve.hxx>
@@ -100,92 +102,28 @@ std::string shape_bytes(const TopoDS_Shape& shape) {
   }
 }
 
-namespace {
+// The largest coordinate a STEP's transferred part may reach, in mm (1000 km): past about 4.5e8 a double's spacing
+// passes OCCT's own confusion tolerance (1e-7 mm), so no geometry there can meet the tolerances OCCT's algorithms
+// assume. No part measured comes near (the largest honest one, a robot, spans 2 m); a damaged one that reaches
+// 1e100 mm, which the engine serves as such, does. A geometry's own numbers are not judged: a NaN in a curve the
+// engine reads, measures and meshes around is read here as there (README.md, "Damaged files").
+constexpr double SANE = 1e9;
 
-bool finite(const gp_XYZ& p) { return std::isfinite(p.X()) && std::isfinite(p.Y()) && std::isfinite(p.Z()); }
-bool finite(const gp_XY& p) { return std::isfinite(p.X()) && std::isfinite(p.Y()); }
-// A parameter at which to evaluate within [first, last]: its ends and middle where they are finite numbers, else 0.
-double at(double first, double last, int which) {
-  const bool a = std::isfinite(first), b = std::isfinite(last);
-  if (a && b) return which == 0 ? first : which == 1 ? last : 0.5 * (first + last);
-  return a ? first : b ? last : 0.0;
-}
-
-// Whether [first, last] on a periodic curve or surface spans more than its period: one turn is the most any edge or
-// face of a solid takes (a full circle, a whole cylinder), a range of many is a number the damage changed (2 pi read
-// as 32 pi), which BRepMesh then triangulates sixteen times over itself for minutes.
-bool past_period(bool periodic, double period, double first, double last) {
-  return periodic && std::isfinite(period) && period > 0 && last - first > period * (1 + 1e-9) + 1e-9;
-}
-
-}  // namespace
-
-// What OCCT reads a damaged number into and then works on without end: a point, a direction or a pole that is not a
-// finite number makes every evaluation of its curve or surface NaN, and BRepMesh then discretizes and triangulates for
-// minutes (an edge split for ever, a Delaunay front that never closes) while its bounds still read as finite. So
-// every vertex, every edge's curve and pcurves and every face's surface is evaluated at its ends and middle, and
-// every tolerance read, before anything is computed of the part; one that is not a finite number refuses the part, and
-// so does a range that runs more than once around a periodic curve or surface. A shape cad wrote is neither, so this
-// refuses nothing it reads.
-void refuse_unfinite(const TopoDS_Shape& shape) {
-  const auto refuse = [](const char* what) {
-    throw std::runtime_error(std::string("the part's geometry is damaged: ") + what + " is not a finite number");
-  };
-  const auto refuse_turns = [](const char* what) {
-    throw std::runtime_error(std::string("the part's geometry is damaged: ") + what +
-                             " goes more than once around its periodic geometry");
-  };
-  for (TopExp_Explorer it(shape, TopAbs_VERTEX); it.More(); it.Next()) {
-    const TopoDS_Vertex& vertex = TopoDS::Vertex(it.Current());
-    if (!finite(BRep_Tool::Pnt(vertex).XYZ())) refuse("a vertex");
-    if (!std::isfinite(BRep_Tool::Tolerance(vertex))) refuse("a vertex's tolerance");
-  }
-  for (TopExp_Explorer it(shape, TopAbs_EDGE); it.More(); it.Next()) {
-    const TopoDS_Edge& edge = TopoDS::Edge(it.Current());
-    if (!std::isfinite(BRep_Tool::Tolerance(edge))) refuse("an edge's tolerance");
-    double first = 0, last = 0;
-    TopLoc_Location location;
-    occ::handle<Geom_Curve> curve = BRep_Tool::Curve(edge, location, first, last);
-    if (curve.IsNull()) continue;
-    if (std::isnan(first) || std::isnan(last)) refuse("an edge's range");
-    for (int which = 0; which < 3; ++which)
-      if (!finite(curve->Value(at(first, last, which)).XYZ())) refuse("an edge's curve");
-    if (past_period(curve->IsPeriodic(), curve->IsPeriodic() ? curve->Period() : 0, first, last))
-      refuse_turns("an edge's range");
-  }
-  for (TopExp_Explorer it(shape, TopAbs_FACE); it.More(); it.Next()) {
-    const TopoDS_Face& face = TopoDS::Face(it.Current());
-    if (!std::isfinite(BRep_Tool::Tolerance(face))) refuse("a face's tolerance");
-    TopLoc_Location location;
-    occ::handle<Geom_Surface> surface = BRep_Tool::Surface(face, location);
-    if (surface.IsNull()) continue;
-    for (TopExp_Explorer edges(face, TopAbs_EDGE); edges.More(); edges.Next()) {
-      double first = 0, last = 0;
-      occ::handle<Geom2d_Curve> pcurve = BRep_Tool::CurveOnSurface(TopoDS::Edge(edges.Current()), face, first, last);
-      if (pcurve.IsNull()) continue;
-      if (std::isnan(first) || std::isnan(last)) refuse("an edge's range on a face");
-      for (int which = 0; which < 3; ++which)
-        if (!finite(pcurve->Value(at(first, last, which)).XY())) refuse("an edge's curve on a face");
-      if (past_period(pcurve->IsPeriodic(), pcurve->IsPeriodic() ? pcurve->Period() : 0, first, last))
-        refuse_turns("an edge's range on a face");
-    }
-    double u1 = 0, u2 = 0, v1 = 0, v2 = 0;
-    BRepTools::UVBounds(face, u1, u2, v1, v2);
-    if (std::isnan(u1) || std::isnan(u2) || std::isnan(v1) || std::isnan(v2)) refuse("a face's bounds");
-    for (int i = 0; i < 3; ++i)
-      for (int j = 0; j < 3; ++j)
-        if (!finite(surface->Value(at(u1, u2, i), at(v1, v2, j)).XYZ())) refuse("a face's surface");
-    if (past_period(surface->IsUPeriodic(), surface->IsUPeriodic() ? surface->UPeriod() : 0, u1, u2) ||
-        past_period(surface->IsVPeriodic(), surface->IsVPeriodic() ? surface->VPeriod() : 0, v1, v2))
-      refuse_turns("a face's range");
-  }
+void refuse_insane(const TopoDS_Shape& shape) {
+  Bnd_Box box;
+  BRepBndLib::Add(shape, box, false);
+  if (box.IsVoid()) return;
+  double b[6];
+  box.Get(b[0], b[1], b[2], b[3], b[4], b[5]);
+  for (double v : b)
+    if (!std::isfinite(v) || std::abs(v) > SANE || box.IsOpen())
+      throw std::runtime_error("the STEP is damaged: a part it makes reaches past 1000 km");
 }
 
 TopoDS_Shape read_shape(const std::string& data) {
   std::istringstream stream(data, std::ios::in | std::ios::binary);
   TopoDS_Shape shape;
   BinTools::Read(shape, stream);
-  refuse_unfinite(shape);
   return shape;
 }
 
@@ -578,6 +516,10 @@ std::unique_ptr<Part> make_part(int index, const TDF_Label& label, const TopoDS_
   auto part = std::make_unique<Part>();
   part->index = index;
   part->shape = shape.Located(TopLoc_Location());
+  // A STEP's transfer is judged by what came out of it, as the engine's measure of it would: a part whose box (its
+  // faces', and its edges' and vertices' where it has none) is no finite number within SANE is garbage the engine
+  // serves as such, so the file is refused.
+  if (step) refuse_insane(part->shape);
   part->bytes = shape_bytes(part->shape);
   part->key = blake2b_hex(part->bytes.data(), part->bytes.size());
   part->color = label_color(label);
@@ -877,50 +819,9 @@ void refuse_unwhole(const uint8_t* data, size_t size) {
     if (i32(root) != 0 || declared > (uint64_t)size || root + 4 + (int64_t)declared > (int64_t)size ||
         root + 4 + (int64_t)declared < 4 || i32(root + 4 + declared - 4) != -2)
       throw cut;
-    // And every label within it, as the reader will walk them, to the file's last byte: a label's tag, its size (to
-    // its end), its attributes, its children, -2 at its end, each ending inside the label that holds it. An
-    // attribute is a type, an id, a size and that many bytes, -1 after the last; one written as a stream (its id
-    // below 0: BinObjMgt_Persistent's direct writing, a part's shapes among them) has after those bytes the stream's
-    // own size (8 bytes, counting itself) and the stream. A size that runs past what holds it, a negative one, or a
-    // tree that ends before the file does refuses the file; what is inside an attribute's bytes or a stream (a
-    // shape's numbers and counts) is the reader's to read (README.md, "Damaged files").
-    const std::runtime_error damaged("cannot read the xbf: it is damaged (a size in it runs past what holds it)");
-    auto u64 = [&](int64_t where) { uint64_t v; std::memcpy(&v, data + where, 8); return v; };
-    std::vector<int64_t> ends;
-    int64_t at = root;
-    while (true) {
-      if (at + 12 > (int64_t)size) throw damaged;
-      const uint64_t span = u64(at + 4);
-      if (span > (uint64_t)size) throw damaged;
-      const int64_t end = at + 4 + (int64_t)span;
-      if (end > (int64_t)size || end < at + 16 || (!ends.empty() && end > ends.back())) throw damaged;
-      int64_t p = at + 12;
-      while (true) {
-        if (p + 4 > end) throw damaged;
-        if (i32(p) == -1) { p += 4; break; }
-        if (p + 12 > end) throw damaged;
-        const int32_t id = i32(p + 4), length = i32(p + 8);
-        if (length < 0 || p + 12 + (int64_t)length > end) throw damaged;
-        p += 12 + length;
-        if (id < 0) {
-          if (p + 8 > end) throw damaged;
-          const uint64_t stream = u64(p);
-          if (stream < 8 || stream > (uint64_t)(end - p)) throw damaged;
-          p += (int64_t)stream;
-        }
-      }
-      ends.push_back(end);
-      at = p;
-      // Children until the label's end marker; then the label that held it goes on.
-      while (!ends.empty() && at + 4 <= ends.back() && i32(at) == -2) {
-        if (at + 4 != ends.back()) throw damaged;
-        ends.pop_back();
-        at += 4;
-      }
-      if (ends.empty()) break;
-      if (at >= ends.back()) throw damaged;
-    }
-    if (at != (int64_t)size) throw damaged;
+    // Inside the tree, nothing more: OCCT's reader takes sizes this would refuse (measured: of 720 damaged .xbf,
+    // 33 a walk of every label's and attribute's size refused, the engine opened whole), and what a damaged size
+    // makes it allocate is held to the budget. Bytes after the tree, which the reader never reads, are let be.
   }
 }
 
@@ -1004,7 +905,17 @@ std::unique_ptr<Document> read_document(const occ::handle<TDocStd_Document>& xdo
   // The document's records on its main label: the closure, the animations (by name, as from_record keeps them:
   // a later row of a name in the first one's place), the parameters (parameters.recorded: each its _RECORDED
   // fields, a row with no string name left out; text that is no list is none).
-  if (auto text = label_text(main, CLOSURE_GUID); text && !text->empty()) doc->closure = Value::parse(*text);
+  // The closure as serve._closed serves it (previous._head): JSON of a closure schema, else none -- a closure that no
+  // longer reads (a damaged file's) is none, and the document opens, as the engine's does.
+  if (auto text = label_text(main, CLOSURE_GUID); text && !text->empty()) {
+    try {
+      Value closure = Value::parse(*text);
+      const Value* schema = closure.get("schema");
+      if (schema && schema->kind == Value::STRING && schema->text.rfind("cadgen.engine closure/", 0) == 0)
+        doc->closure = closure;
+    } catch (const std::exception&) {
+    }
+  }
   for (const auto& [occurrence, location] : walker.locals) doc->locals[occurrence] = matrix_of(location);
   if (auto text = label_text(main, ANIMATIONS_GUID); text && !text->empty()) {
     doc->animations_record = *text;
