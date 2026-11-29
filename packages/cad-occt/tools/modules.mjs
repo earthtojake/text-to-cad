@@ -1,9 +1,9 @@
 // The view core's modules checked as the page loads them: each one compiles, instantiates under the page's own host
 // (hosts/web/viewcore.js, which refuses a module of another ABI) and does what its build does -- the lean module
-// (viewcore.wasm) reads no STEP and writes none, the step module (viewcore-step.wasm) both. What packaging gates on:
+// (cad-occt.wasm) reads no STEP and writes none, the step module (cad-occt-step.wasm) both. What packaging gates on:
 // a wheel, a page's build, a release that ships them.
 //
-//   node tools/modules.mjs LEAN.wasm STEP.wasm     (each by its file name: viewcore.wasm, viewcore-step.wasm)
+//   node tools/modules.mjs LEAN.wasm STEP.wasm     (each by its file name: cad-occt.wasm, cad-occt-step.wasm)
 //
 // One line per module, its ABI, what it can do, its size and SHA-256; the exit status is 1 where one is not what
 // its name says.
@@ -14,8 +14,8 @@ import { basename } from "node:path";
 import { ABI, Core } from "../hosts/web/viewcore.js";
 
 const EXPECTED = {
-  "viewcore.wasm": { writeStep: false, readStep: false },
-  "viewcore-step.wasm": { writeStep: true, readStep: true },
+  "cad-occt.wasm": { writeStep: false, readStep: false },
+  "cad-occt-step.wasm": { writeStep: true, readStep: true },
 };
 const files = process.argv.slice(2);
 if (!files.length) {

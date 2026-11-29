@@ -1,6 +1,6 @@
 // Benchmark the view core in headless Chromium: a Worker running hosts/web/viewcore.js, driven from a page.
 //
-//   node web_bench.mjs OUT_DIR [--wasm dist/viewcore.wasm] [--throttle 4] [--picks 100] [--headed] [--browser PATH]
+//   node web_bench.mjs OUT_DIR [--wasm dist/cad-occt.wasm] [--throttle 4] [--picks 100] [--headed] [--browser PATH]
 //                      [--files DIR] NAME_OR_FILE.xbf [...]
 //
 // Per model one fresh page + Worker (cold). Writes OUT_DIR/<stem>/ in reference.py's layout (the bytes the core
@@ -20,7 +20,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const PKG = path.resolve(HERE, "..");
 
 const args = process.argv.slice(2);
-const opt = { wasm: path.join(PKG, "dist", "viewcore.wasm"), throttle: 1, picks: 100, headed: false, files: path.join(PKG, "tmp", "files") };
+const opt = { wasm: path.join(PKG, "dist", "cad-occt.wasm"), throttle: 1, picks: 100, headed: false, files: path.join(PKG, "tmp", "files") };
 const pos = [];
 for (let i = 0; i < args.length; i++) {
   const a = args[i];
@@ -36,7 +36,7 @@ if (pos.length < 2) { console.error("usage: node web_bench.mjs OUT_DIR [options]
 const outDir = path.resolve(pos[0]);
 const models = pos.slice(1).map((n) => (n.endsWith(".xbf") ? path.resolve(n) : path.join(opt.files, n + ".xbf")));
 
-const PAGE = `<!doctype html><meta charset=utf-8><title>viewcore bench</title><script type="module">
+const PAGE = `<!doctype html><meta charset=utf-8><title>cad-occt bench</title><script type="module">
 const post = (p, body) => fetch("/out/" + p, { method: "POST", body });
 function rng(seed) { return () => { seed |= 0; seed = (seed + 0x6D2B79F5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const now = () => performance.now() / 1000;
@@ -136,7 +136,7 @@ const server = http.createServer((req, res) => {
     return;
   }
   if (url.pathname === "/") return send(200, "text/html", PAGE);
-  if (url.pathname === "/viewcore.wasm") return send(200, "application/wasm", fs.readFileSync(opt.wasm));
+  if (url.pathname === "/cad-occt.wasm") return send(200, "application/wasm", fs.readFileSync(opt.wasm));
   if (url.pathname.startsWith("/hosts/web/")) {
     const f = path.join(PKG, "hosts", "web", path.basename(url.pathname));
     if (fs.existsSync(f)) return send(200, "text/javascript", fs.readFileSync(f));
@@ -182,7 +182,7 @@ for (const model of models) {
   const timer = setInterval(() => { const r = rendererRssKb(); peakSum = Math.max(peakSum, r.sum); peakMax = Math.max(peakMax, r.max); }, 50);
   let result;
   try {
-    result = await page.evaluate(([m, x, w, p]) => window.runBench(m, x, w, p), [stem, `${base}/xbf/${path.basename(model)}`, `${base}/viewcore.wasm`, opt.picks]);
+    result = await page.evaluate(([m, x, w, p]) => window.runBench(m, x, w, p), [stem, `${base}/xbf/${path.basename(model)}`, `${base}/cad-occt.wasm`, opt.picks]);
   } catch (e) {
     result = { error: String(e.message || e) };
   }

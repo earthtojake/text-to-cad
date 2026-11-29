@@ -25,7 +25,7 @@ if (!existsSync(join(from, "index.html"))) {
 }
 rmSync(to, { recursive: true, force: true });
 cpSync(from, to, { recursive: true, filter: (source) => !source.endsWith(".map") });
-// The view core's modules are named by their content (`viewcore.<16 hex>.wasm`): served without the Worker, they are
+// The view core's modules are named by their content (`cad-occt.<16 hex>.wasm`): served without the Worker, they are
 // marked immutable here, so a browser keeps a module, and the code it compiled from it, for good.
-writeFileSync(join(to, "_headers"), "/*\n  X-Robots-Tag: noindex, nofollow\n/viewcore/*.wasm\n  Cache-Control: public, max-age=31536000, immutable\n");
+writeFileSync(join(to, "_headers"), "/*\n  X-Robots-Tag: noindex, nofollow\n/cad-occt/*.wasm\n  Cache-Control: public, max-age=31536000, immutable\n");
 console.log(`Copied the viewer into ${to}`);

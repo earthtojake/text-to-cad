@@ -1,10 +1,10 @@
-// viewcore.wasm sizes: raw, gzip -9, brotli (quality 11).   node sizes.mjs [path/to/viewcore.wasm]
+// cad-occt.wasm sizes: raw, gzip -9, brotli (quality 11).   node sizes.mjs [path/to/cad-occt.wasm]
 import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
 import { fileURLToPath } from "node:url";
 
-const file = process.argv[2] || path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "dist", "viewcore.wasm");
+const file = process.argv[2] || path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "dist", "cad-occt.wasm");
 const raw = fs.readFileSync(file);
 const gz = zlib.gzipSync(raw, { level: 9 });
 const br = zlib.brotliCompressSync(raw, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: 11, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: raw.length, [zlib.constants.BROTLI_PARAM_LGWIN]: 24 } });

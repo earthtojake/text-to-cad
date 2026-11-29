@@ -36,9 +36,9 @@ const assetsDir = mkdtempSync(join(tmpdir(), "share-assets-"));
 writeFileSync(join(assetsDir, "index.html"), INDEX);
 mkdirSync(join(assetsDir, "assets"));
 writeFileSync(join(assetsDir, "assets", "app.js"), "export {};\n");
-mkdirSync(join(assetsDir, "viewcore"));
-writeFileSync(join(assetsDir, "viewcore", "viewcore.0123456789abcdef.wasm"), Buffer.from([0, 97, 115, 109]));
-writeFileSync(join(assetsDir, "viewcore", "manifest.json"), "{}");
+mkdirSync(join(assetsDir, "cad-occt"));
+writeFileSync(join(assetsDir, "cad-occt", "cad-occt.0123456789abcdef.wasm"), Buffer.from([0, 97, 115, 109]));
+writeFileSync(join(assetsDir, "cad-occt", "manifest.json"), "{}");
 after(() => rmSync(assetsDir, { recursive: true, force: true }));
 
 const b64url = (bytes) => Buffer.from(bytes).toString("base64url");
@@ -1512,10 +1512,10 @@ describe("the pages", () => {
 
 test("a view core module, named by its content, is sent immutable; its manifest and the page's scripts are not", async () => {
   const { call } = service();
-  const module = await call("GET", "/viewcore/viewcore.0123456789abcdef.wasm");
+  const module = await call("GET", "/cad-occt/cad-occt.0123456789abcdef.wasm");
   assert.equal(module.status, 200);
   assert.equal(module.headers.get("Cache-Control"), "public, max-age=31536000, immutable");
-  for (const path of ["/viewcore/manifest.json", "/assets/app.js"]) {
+  for (const path of ["/cad-occt/manifest.json", "/assets/app.js"]) {
     const answer = await call("GET", path);
     assert.notEqual(answer.headers.get("Cache-Control"), "public, max-age=31536000, immutable", path);
   }

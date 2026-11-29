@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The view core held to cad's engine (packages/viewcore): fixture models (packages/viewcore/tools/fixtures) built by
+# The view core held to cad's engine (packages/cad-occt): fixture models (packages/cad-occt/tools/fixtures) built by
 # this checkout's engine in a folder of their own, with a server of their own, and each exported to STEP by it too;
 # then every .xbf and STEP read three ways -- by the engine (bench/reference.py, and `cad export` to STEP, STL, 3MF and
 # GLB), by the core's native build (tools/smoke.py) and by its two WebAssembly modules under Node (tools/dump.mjs: the
@@ -16,21 +16,21 @@
 # by a fresh instance, where every outcome is opened, refused or trapped -- never
 # an answer that is no JSON, a module past 320 MiB or a crashed thread -- and no more of the reads trap, or hang past
 # 10 s, than the rates reached (MOST_*, SAMPLE_*). The modules and the native library are built first
-# (packages/viewcore/README.md says how; CI's viewcore job builds them).
+# (packages/cad-occt/README.md says how; CI's cad-occt job builds them).
 #
-#   scripts/test/test-viewcore.sh LEAN.wasm STEP.wasm NATIVE.so
+#   scripts/test/test-cad-occt.sh LEAN.wasm STEP.wasm NATIVE.so
 set -euo pipefail
 
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 cd "$REPO_ROOT"
 
 if [ "$#" -ne 3 ]; then
-  echo "usage: scripts/test/test-viewcore.sh LEAN.wasm STEP.wasm NATIVE.so" >&2
+  echo "usage: scripts/test/test-cad-occt.sh LEAN.wasm STEP.wasm NATIVE.so" >&2
   exit 2
 fi
 absolute() { echo "$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"; }
 LEAN=$(absolute "$1") STEP=$(absolute "$2") NATIVE=$(absolute "$3")
-CORE=packages/viewcore
+CORE=packages/cad-occt
 # The share of damaged reads that may trap, and that may hang, per format: the rates reached on these fixtures and
 # seeds, which may only fall (README.md, "Damaged files"). They detect a regression on this corpus; they are no bound
 # on what any other file does. Each is contained to its instance; a STEP's traps are where the engine segfaults.
@@ -43,7 +43,7 @@ SAMPLE_TRAPS_XBF=0.010 SAMPLE_HANGS_XBF=0.025 SAMPLE_TRAPS_STEP=0.27 SAMPLE_HANG
 # cad's sample parts among the fixtures (tools/fixtures), mutated under their own seeds.
 SAMPLES=(gusset_plate flywheel_disk keyed_shaft_hub pulley_wheel hinged_box_showcase radial_engine_cylinder)
 
-WORK=$(mktemp -d "${TMPDIR:-/tmp}/viewcore-parity-XXXXXX")
+WORK=$(mktemp -d "${TMPDIR:-/tmp}/cad-occt-parity-XXXXXX")
 export CAD_ENGINE_DIR="$WORK/cad/engine" CAD_STATE_DIR="$WORK/cad/state" CAD_CACHE_DIR="$WORK/cad/cache"
 export CAD_UPDATE_CHECK=0 PYTHONPATH="$REPO_ROOT/${PACKAGE_SOURCES[0]}${PYTHONPATH:+:$PYTHONPATH}"
 cad() { "$PYTHON_BIN" -m cad_server.cli "$@"; }

@@ -3,8 +3,8 @@
 # Usage: core.sh EMSDK_DIR OCCT_INSTALL_DIR [BUILD [DEFINE...]]
 #   EMSDK_DIR         an activated emsdk (the prototype used Emscripten 7.0.1)
 #   OCCT_INSTALL_DIR  what scripts/occt.sh installed (include/opencascade, lib/libTK*.a)
-#   BUILD             lean (dist/viewcore.wasm: an .xbf read, everything the page shows, STL, 3MF and GLB; no STEP
-#                     toolkit), step (dist/viewcore-step.wasm: lean's and a STEP opened and written), or all (the
+#   BUILD             lean (dist/cad-occt.wasm: an .xbf read, everything the page shows, STL, 3MF and GLB; no STEP
+#                     toolkit), step (dist/cad-occt-step.wasm: lean's and a STEP opened and written), or all (the
 #                     default: both). VC_NAME=NAME names the module dist/NAME.wasm instead (tools/variants.sh).
 #   DEFINE...         measurement builds only (src/profile.hpp): -DVC_PROFILE, which also exports vc_profile, and the
 #                     variants' switches (-DVC_SHARED_PART, -DVC_NO_CHECK, ...). None is in the default build.
@@ -25,8 +25,8 @@ case "$BUILD" in
   all)
     "$0" "$EMSDK_DIR" "$OCCT" lean ${DEFINES[@]+"${DEFINES[@]}"}
     exec "$0" "$EMSDK_DIR" "$OCCT" step ${DEFINES[@]+"${DEFINES[@]}"} ;;
-  lean) NAME=${VC_NAME:-viewcore} ;;
-  step) NAME=${VC_NAME:-viewcore-step}; DEFINES+=(-DVC_STEP) ;;
+  lean) NAME=${VC_NAME:-cad-occt} ;;
+  step) NAME=${VC_NAME:-cad-occt-step}; DEFINES+=(-DVC_STEP) ;;
   *) echo "core.sh: BUILD is lean, step or all, not $BUILD" >&2; exit 2 ;;
 esac
 source "$EMSDK_DIR/emsdk_env.sh" >/dev/null 2>&1

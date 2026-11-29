@@ -1,6 +1,6 @@
 """The acceptance parity: what cad's engine opens, the view core opens, the same.
 
-    python tools/accept.py --lean viewcore.wasm --step viewcore-step.wasm [--variants N] [--jobs J] [--seconds S] [--list PATHS] [--cache DIR] FILE...
+    python tools/accept.py --lean cad-occt.wasm --step cad-occt-step.wasm [--variants N] [--jobs J] [--seconds S] [--list PATHS] [--cache DIR] FILE...
 
 The page has no engine to fall back on, so a file the engine opens and the core refuses is a regression. Each file
 (and, with --variants, N deterministic one-character variants of each STEP -- a comma dropped or doubled, a digit
@@ -177,7 +177,7 @@ def main(argv: list[str]) -> int:
     if "--lean" not in opts or "--step" not in opts or not argv:
         print(__doc__.strip().splitlines()[2], file=sys.stderr)
         return 2
-    with tempfile.TemporaryDirectory(prefix="viewcore-accept-") as scratch:
+    with tempfile.TemporaryDirectory(prefix="cad-occt-accept-") as scratch:
         files = [Path(f) for f in argv]
         count = int(opts.get("--variants", 0))
         if count:

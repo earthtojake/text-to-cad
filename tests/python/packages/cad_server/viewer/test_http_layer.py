@@ -48,9 +48,9 @@ class ServerFixture:
             Path(self.dist, "assets", "app.js").write_bytes(b"export const x = 1;\n")
             Path(self.dist, "favicon.ico").write_bytes(b"\x00\x00\x01\x00")
             Path(self.dist, "weird.xyz").write_text("unknown extension", encoding="utf-8")
-            os.makedirs(os.path.join(self.dist, "viewcore"))
-            Path(self.dist, "viewcore", "viewcore.0123456789abcdef.wasm").write_bytes(b"\x00asm\x01\x00\x00\x00")
-            Path(self.dist, "viewcore", "manifest.json").write_bytes(b"{}")
+            os.makedirs(os.path.join(self.dist, "cad-occt"))
+            Path(self.dist, "cad-occt", "cad-occt.0123456789abcdef.wasm").write_bytes(b"\x00asm\x01\x00\x00\x00")
+            Path(self.dist, "cad-occt", "manifest.json").write_bytes(b"{}")
         self.app = create_cad_app(host=host, port=0, dist_dir=self.dist, start=self.root)
         self.server = handler_module.serve(self.app, host, 0)
         self.port = self.server.server_address[1]
@@ -133,11 +133,11 @@ class HostGate(HttpLayerTestCase):
         self.assertEqual(headers["cache-control"], "no-store")
 
     def test_a_view_core_module_named_by_its_content_is_sent_immutable_and_nothing_else_is(self):
-        status, headers, body = self.fixture.request("GET", "/viewcore/viewcore.0123456789abcdef.wasm")
+        status, headers, body = self.fixture.request("GET", "/cad-occt/cad-occt.0123456789abcdef.wasm")
         self.assertEqual((status, body), (200, b"\x00asm\x01\x00\x00\x00"))
         self.assertEqual(headers["content-type"], "application/wasm")
         self.assertEqual(headers["cache-control"], "public, max-age=31536000, immutable")
-        for path in ("/viewcore/manifest.json", "/assets/app.js"):
+        for path in ("/cad-occt/manifest.json", "/assets/app.js"):
             _, plain, _ = self.fixture.request("GET", path)
             self.assertEqual(plain["cache-control"], "no-store", path)
 

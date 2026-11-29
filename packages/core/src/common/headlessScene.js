@@ -102,7 +102,7 @@ const ROBOT_FAMILY = Object.freeze({
   release: () => {}
 });
 
-// The view core of this page: its module beside the page (`viewcore/`), as the viewer's.
+// The view core of this page: its module beside the page (`cad-occt/`), as the viewer's.
 let headlessCore = null;
 // The look, by the engine that serves the job's document: the viewer's record of it (`ENGINE_LOOK`) and its environment
 // image, which this page's build does not hold, read from that engine (`GET /api/v1/look/environment`) once.

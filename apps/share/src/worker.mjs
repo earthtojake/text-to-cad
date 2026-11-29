@@ -62,7 +62,7 @@ const CSP = {
 };
 
 // A static file named by its content, which never changes under its name: the view core's modules.
-const CONTENT_NAMED = /^\/viewcore\/[A-Za-z0-9_-]+\.[0-9a-f]{16}\.wasm$/;
+const CONTENT_NAMED = /^\/cad-occt\/[A-Za-z0-9_-]+\.[0-9a-f]{16}\.wasm$/;
 
 export default {
   fetch(request, env, ctx) {

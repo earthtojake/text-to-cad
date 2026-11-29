@@ -170,7 +170,7 @@ where those files ship, so these scripts are what produces them.
   verifies reuse, the engine serving a tiny test-owned STEP and the bundled client
   drawing it. Called by `test.yml`'s `viewer-e2e` job.
 - `viewer-damaged-xbf.mjs` — a damaged copy of an engine document that the view core traps on as it opens it
-  (seeded mutations, as `packages/viewcore/tools/mutate.mjs` makes them), for the browser gates' failures gate.
+  (seeded mutations, as `packages/cad-occt/tools/mutate.mjs` makes them), for the browser gates' failures gate.
 - `test-viewer-browser.sh` — creates tiny inputs and owns its temporary project,
   engine daemon and viewer. Requires a bundled viewer and npm Playwright Chromium
   (`npx --no-install playwright install chromium`). Runs the format and camera
