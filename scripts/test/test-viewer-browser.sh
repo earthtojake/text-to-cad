@@ -435,7 +435,7 @@ NAMED
 (cd "$project" && "$PYTHON" -m cad_server.viewer --json) >"$log"
 url="$("$PYTHON" -c 'import json,sys; print(json.load(open(sys.argv[1]))["apiUrl"])' "$log")"
 export VIEWER_TEST_TOKEN="$("$PYTHON" -c 'import json,sys; print(json.load(open(sys.argv[1]))["token"])' "$log")"
-e2e_args=(--dir "$project" --url "$url" --plate "$plate_id" --prompt "$project/prompt-local.txt" --names "$project/names.json")
+e2e_args=(--dir "$project" --url "$url" --plate "$plate_id" --prompt "$project/prompt-local.txt" --names "$project/names.json" --python "$PYTHON")
 # (An empty array expanded under `set -u` is an error in the bash macOS ships, hence the `+`.)
 shared_args=(--prompt "$project/prompt-local.txt" ${share_args[@]+"${share_args[@]}"})
 [ -n "$out_dir" ] && e2e_args+=(--out "$out_dir") && shared_args+=(--out "$out_dir")

@@ -11,6 +11,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { randomBytes } from "node:crypto";
+import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -18,7 +19,7 @@ const { chromium } = createRequire(path.join(REPO, "packages/core/package.json")
 const { PNG } = createRequire(path.join(REPO, "apps/web/package.json"))("pngjs");
 
 function parseArgs(argv) {
-  const args = { url: "", dir: "", out: "", only: "", share: "", shareAgain: "", shareBoard: "", shareSchematic: "", shareStep: "", names: "", plate: "", prompt: "" };
+  const args = { url: "", dir: "", out: "", only: "", share: "", shareAgain: "", shareBoard: "", shareSchematic: "", shareStep: "", names: "", python: "", plate: "", prompt: "" };
   for (let i = 0; i < argv.length; i += 1) {
     const flag = argv[i];
     if (flag === "--url") args.url = argv[++i] || "";
@@ -32,6 +33,8 @@ function parseArgs(argv) {
     // root (`cad inspect`) and its GLB's (`cad export`).
     else if (flag === "--share-step") args.shareStep = argv[++i] || "";
     else if (flag === "--names") args.names = argv[++i] || "";
+    // The interpreter that runs this checkout's `cad` (the runner's), for the references gate's `cad inspect`.
+    else if (flag === "--python") args.python = argv[++i] || "";
     // The share fixture's model, by its document id, for the prompt gate on the engine's page; and the file the
     // prompt gate writes the prompt it copied to, for the share gate to compare the shared page's with.
     else if (flag === "--plate") args.plate = argv[++i] || "";
@@ -1141,6 +1144,104 @@ async function namesGate() {
   }
 }
 
+/**
+ * A face picked in the page, as a person picks one: Select's filter with Parts unticked (an assembly's press would take a
+ * part whole), then a press across the view until one lands; its chip's name and the area its card shows.
+ */
+async function pickFace(page, points = [[0.5, 0.5], [0.4, 0.5], [0.6, 0.5], [0.5, 0.4], [0.3, 0.5], [0.7, 0.5], [0.5, 0.6]]) {
+  // (A single part's filter offers no Parts: its press takes a face already.)
+  await page.locator("[data-select-filter-trigger]").click();
+  await page.locator("[data-select-filter-row]").click();
+  const parts = page.locator('[data-select-filter="parts"]');
+  if (await parts.waitFor({ timeout: 3000 }).then(() => true, () => false)) await parts.click();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await page.locator("[role=menu]").first().waitFor({ state: "detached" });
+  const box = await page.locator("canvas").first().boundingBox();
+  // The pick's chip in the prompt: a named part's face is its part's name and the face's ordinal; a lone part's, the face.
+  const chip = page.locator("button", { has: page.locator("[data-chip-name]") }).or(page.locator("button", { hasText: /face \d+/ })).first();
+  const card = page.getByText(/[\d,.]+ mm²/).first();
+  // A press that lands on an edge takes the edge (its card a length): the next point is pressed, which replaces it.
+  for (const [across, down] of points) {
+    await page.mouse.click(box.x + box.width * across, box.y + box.height * down);
+    if (!(await chip.waitFor({ timeout: 3000 }).then(() => true, () => false))) continue;
+    const named = chip.locator("[data-chip-name]");
+    const part = (await named.count()) ? (await named.innerText()).trim() : null;
+    await chip.click();
+    if (await card.waitFor({ timeout: 5000 }).then(() => true, () => false)) {
+      const area = Number((await card.innerText()).replace(/[^\d.]/g, ""));
+      await page.keyboard.press("Escape");
+      return { area, part };
+    }
+    await page.keyboard.press("Escape");
+  }
+  return null;
+}
+
+// A Quick Edit's reference is the contract between the page and the agent: a face picked in the page, copied, names the
+// same face to `cad inspect FILE REF` -- the same kind, the same area as the page measured -- for a model (by its id), a
+// bare `.xbf` and a STEP whose part is placed twice (the reference names the occurrence picked).
+async function referencesGate() {
+  const base = args.url.replace(/\/$/, "");
+  // The STEP's part is placed twice, side by side: a face picked on each side names its own occurrence.
+  const left = [0.45, 0.4, 0.35, 0.3, 0.25, 0.2].map(across => [across, 0.5]);
+  const right = [0.55, 0.6, 0.65, 0.7, 0.75, 0.8].map(across => [across, 0.5]);
+  const occurrences = [];
+  for (const { what, file, points } of [{ what: "model", file: args.plate }, { what: ".xbf", file: "smoke.xbf" },
+    { what: "repeated STEP, left", file: "assembly.step", points: left }, { what: "repeated STEP, right", file: "assembly.step", points: right }]) {
+    const { context, page } = await newPage();
+    try {
+      await page.addInitScript(CLIPBOARD_SCRIPT);
+      if (what === "model") {
+        await page.goto(`${base}/${file}`, { waitUntil: "domcontentloaded" });
+        await page.locator('[data-slot="cad-file-view"] [aria-busy="false"]').first().waitFor({ timeout: 120_000 });
+        await page.waitForFunction(() => {
+          const bounds = window.__cadModelBounds?.();
+          return Array.isArray(bounds?.min) && bounds.min.some((value, axis) => Number(bounds.max[axis]) - Number(value) > 0);
+        }, null, { timeout: 120_000 });
+        await painted(page);
+      } else {
+        await openFile(page, file);
+      }
+      const picked = await pickFace(page, points);
+      if (!picked) {
+        if (diagnosticDir) await page.screenshot({ path: path.join(diagnosticDir, `diagnostic-refs-${what.replace(/\W+/g, "-")}.png`) }).catch(() => {});
+        failures.push(`refs: no face of the ${what} could be picked`);
+        continue;
+      }
+      await page.locator('[data-quick-edit-action="copy"]').click();
+      await page.waitForFunction(() => window.__copied.length > 0, null, { timeout: 30_000 });
+      const prompt = await page.evaluate(() => window.__copied.at(-1));
+      const named = /^File: (.*)$/m.exec(prompt)?.[1] || "";
+      const target = named.startsWith('"') ? JSON.parse(named) : named;
+      const refs = (/References:\n([\s\S]*?)\n(?:Snapshot JSON|$)/.exec(prompt)?.[1] || "").split("\n").filter(Boolean);
+      if (!target || refs.length !== 1) { failures.push(`refs: the ${what}'s copied prompt names ${JSON.stringify({ target, refs })}`); continue; }
+      let answer;
+      try {
+        answer = JSON.parse(execFileSync(args.python, ["-m", "cad_server.cli", "inspect", target, refs[0], "--json"], { cwd: root, encoding: "utf8", timeout: 120_000 }));
+      } catch (error) {
+        failures.push(`refs: cad inspect did not resolve the ${what}'s reference ${JSON.stringify(refs[0])}: ${String(error.stdout || error.message).slice(0, 300)}`);
+        continue;
+      }
+      // A face its document names is referred to by its name, any other by its ordinal.
+      const ordinal = /face (\d+)$/.test(refs[0]) ? Number(/face (\d+)$/.exec(refs[0])[1]) : answer.ordinal;
+      // The occurrence too: the part the page's chip names is the one the engine's path ends at.
+      const occurrence = String(answer.path || "").split("/").at(-1);
+      if (answer.kind !== "face" || answer.ordinal !== ordinal || (picked.part !== null && occurrence !== picked.part)
+        || !(Math.abs(answer.area - picked.area) <= 0.01 * Math.max(1, answer.area))) {
+        failures.push(`refs: the ${what}'s reference ${JSON.stringify(refs[0])} is, to cad inspect, ${JSON.stringify({ kind: answer.kind, ordinal: answer.ordinal, area: answer.area, path: answer.path })}; the page picked face ${ordinal} of ${picked.part}, ${picked.area} mm²`);
+      }
+      if (file === "assembly.step") occurrences.push(String(answer.path || "").split("/").slice(0, -1).join("/"));
+      console.log(`  refs: ${what}: ${refs[0].replace(root, "<project>")} -> ${answer.path} face ${answer.ordinal}, ${answer.area} mm² (page ${picked.area})`);
+    } finally {
+      await context.close();
+    }
+  }
+  if (occurrences.length !== 2 || occurrences[0] === occurrences[1]) {
+    failures.push(`refs: the repeated STEP's two picks name ${JSON.stringify(occurrences)}, not one occurrence each`);
+  }
+}
+
 /** A GLB's scene name, its root nodes' names and their children's: what an export names a document by. */
 function glbNames(bytes) {
   if (bytes.length < 20 || bytes.toString("latin1", 0, 4) !== "glTF" || bytes.readUInt32LE(4) !== 2 || bytes.readUInt32LE(8) !== bytes.length
@@ -1295,6 +1396,7 @@ const gates = [
   ["camera", modeCameraGate, "url"],
   ["prompt", promptGate, "plate"],
   ["names", namesGate, ["url", "names"]],
+  ["refs", referencesGate, ["url", "plate", "python"]],
   ["share", shareGate, "share"],
   ["step-share", stepShareGate, ["shareStep", "names"]],
 ];
