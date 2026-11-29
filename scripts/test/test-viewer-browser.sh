@@ -354,6 +354,9 @@ then
   exit 1
 fi
 
+# The failures gate's own copy of the engine document, which it writes again (a later version) while it is open.
+mkdir -p "$project/.fail" && cp "$project/smoke.xbf" "$project/.fail/late.xbf"
+
 # The share gate's model: one part whose width is a parameter, built by the engine into its .xbf beside its script, in
 # a dot-directory a project's page skips. A share carries the .xbf and the files that made it.
 mkdir -p "$project/.share"
