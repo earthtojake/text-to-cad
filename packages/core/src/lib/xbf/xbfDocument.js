@@ -300,7 +300,7 @@ export async function loadXbfDocument(served, { previous = null, cache, signal, 
   let opened = null;
   let handle = null;
   let letGo = false;
-  const open = () => opened || (opened = core.open(bytes, { digest, stem, format }).then((found) => {
+  const open = () => opened || (opened = core.open(bytes, { digest, stem, format, signal }).then((found) => {
     // A document let go before the core had it open lets the core's go the moment it is.
     if (letGo) { found.release(); throw new DOMException("The document was let go.", "AbortError"); }
     return (handle = found);
@@ -461,6 +461,13 @@ export async function loadXbfDocument(served, { previous = null, cache, signal, 
       return found;
     },
     async exportBytes(format) { return (await open()).exportBytes(format); },
+    /** `listener(error)` if the page's reader of this document fails (its bytes trapped it, it stopped twice). */
+    onCoreFailure(listener) {
+      let stop = () => {};
+      let gone = false;
+      open().then((found) => { if (!gone) stop = found.onFail?.(listener) || stop; }, () => {});
+      return () => { gone = true; stop(); };
+    },
     /** Once the core holds the document: what a first pick waits for. */
     ready: () => open().then(() => undefined),
     release() {

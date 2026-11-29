@@ -1,10 +1,24 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { isDocumentId } from "@cad/core/lib/cadRefs.js";
 import { isAbortError } from "@cad/core/lib/renderAssetClient.js";
 import { perfEnabled } from "@cad/core/lib/viewer/perfMarks.js";
 import { loadXbfDocument, readXbfSource, waitForXbfVersion } from "@cad/core/lib/xbf/xbfDocument.js";
 import { createXbfScene } from "@cad/core/lib/xbf/xbfScene.js";
+import { VIEW_CORE_STOPPED, VIEW_CORE_TOO_LARGE, VIEW_CORE_UNAVAILABLE, VIEW_CORE_UNREADABLE } from "@cad/core/lib/xbf/viewCore.js";
+
+/** A read the person stopped (the loading line's Stop): its error's `code`. */
+export const READ_STOPPED = "view-core-cancelled";
+// How long a first read runs before the loading line says how long it has, and offers Stop.
+const LONG_READ_MS = 10_000;
+
+/**
+ * Whether a read's failure is final for the bytes it read: the core trapped on them or answered what is no document's
+ * (`VIEW_CORE_UNREADABLE`), they need more memory than this device lets the reader take (`VIEW_CORE_TOO_LARGE`), or
+ * this page cannot run the reader at all (`VIEW_CORE_UNAVAILABLE`). Anything else -- the reader stopped (a deadline,
+ * its Worker lost), the bytes did not arrive, the engine answered an error -- may read on another try.
+ */
+export const finalForBytes = error => [VIEW_CORE_UNREADABLE, VIEW_CORE_TOO_LARGE, VIEW_CORE_UNAVAILABLE].includes(error?.code);
 
 const SERVING = Object.freeze({ phase: "read", label: "Opening document", done: 0, total: 0, determinate: false });
 
@@ -82,7 +96,11 @@ export const goneFromEngine = error => Number(error?.status) === 404;
 
 export function useXbfScene({ client, file, preview = null }) {
   const [state, setState] = useState({ scene: null, document: null, drawn: null, revision: "", busy: true, progress: openingProgress(file), error: null, empty: false, update: null,
-    building: null, failed: null, previewing: null, sceneRevision: "", previewError: null, unread: null });
+    building: null, failed: null, previewing: null, sceneRevision: "", previewError: null, unread: null, coreFailed: null });
+  // Each Retry reads the document afresh (the effect again, the scene on screen kept meanwhile).
+  const [attempt, setAttempt] = useState(0);
+  const retry = useCallback(() => setAttempt(at => at + 1), []);
+
   const held = useRef({ scene: null, document: null });
   // The preview drawn in the document's place, while there is one: its URL, scene and document.
   const shown = useRef({ url: null, scene: null, document: null });
@@ -106,10 +124,30 @@ export function useXbfScene({ client, file, preview = null }) {
     if (!file) return undefined;
     const controller = new AbortController();
     const { signal } = controller;
-    setState(current => ({ ...current, busy: true, progress: current.scene ? current.progress : openingProgress(file), error: null, building: null, failed: null, unread: null }));
+    setState(current => ({ ...current, busy: true, progress: current.scene ? current.progress : openingProgress(file), error: null, building: null, failed: null, unread: null,
+      coreFailed: null }));
+    // A first read that runs long says how long, and offers to stop it: the reader's Worker is ended (`viewCore.js`), the
+    // page stays as it is, and the person may leave or Retry.
+    const started = performance.now();
+    const stop = () => {
+      controller.abort();
+      setState(current => ({ ...current, busy: false, progress: null,
+        error: Object.assign(new Error(`You stopped reading ${String(file).split(/[\\/]/).pop()}.`), { code: READ_STOPPED }) }));
+    };
+    const ticker = setInterval(() => {
+      if (held.current.scene || signal.aborted) { clearInterval(ticker); return; }
+      const ms = performance.now() - started;
+      if (ms < LONG_READ_MS) return;
+      setState(current => (current.scene || !current.busy ? current : {
+        ...current, progress: { ...(current.progress || openingProgress(file)), elapsedMs: Math.round(ms),
+          detail: `${Math.round(ms / 1000)} s`, stop } }));
+    }, 1000);
+    signal.addEventListener("abort", () => clearInterval(ticker), { once: true });
     // The engine's word on its import of the file, while the page has nothing on screen: each frame
     // is the loading line (a STEP's reader parsing it, then its parts collected, counted).
     const imported = frame => { if (!held.current.scene) setState(current => ({ ...current, progress: frame })); };
+    let unlisten = () => {};
+    signal.addEventListener("abort", () => unlisten(), { once: true });
     (async () => {
       if (typeof client?.engineDocument !== "function") {
         throw new Error("This viewer cannot open an engine document: its host serves no engine.");
@@ -126,6 +164,8 @@ export function useXbfScene({ client, file, preview = null }) {
       // next wait is answered by the one after it.
       let heard = null;
       let unread = null;
+      // The version read again once already, for a failure that was no word on its bytes.
+      let retriedVersion = null;
       for (;;) {
         let read = heard;
         let document;
@@ -142,6 +182,12 @@ export function useXbfScene({ client, file, preview = null }) {
           // good scene stays, the page says the new version could not be read, and it waits on for the next. A
           // first read's failure, one the engine no longer holds (404) and an abort are the view's, as ever.
           if (!previous || signal.aborted || isAbortError(error) || goneFromEngine(error)) throw error;
+          // A failure that is no word on the bytes (the reader stopped, the bytes did not arrive) reads them once more.
+          if (!finalForBytes(error) && read !== retriedVersion) {
+            retriedVersion = read;
+            await pause(RETRY_MS, signal);
+            continue;
+          }
           unread = { version: read || "", error };
           setState(current => ({ ...current, busy: false, unread }));
           // A version the page never learnt the name of is not asked after at once: the engine would answer it again.
@@ -155,6 +201,10 @@ export function useXbfScene({ client, file, preview = null }) {
             ms: Math.round(performance.now() - noticed)
           };
           adopt(scene, document);
+          clearInterval(ticker);
+          // The reader of the document on screen failing later (a pick it trapped on, stopped twice) is said, with Retry.
+          unlisten();
+          unlisten = document.onCoreFailure?.(error => !signal.aborted && setState(current => ({ ...current, coreFailed: error }))) || (() => {});
           // What the page did to show it, for a harness that asks (`__cadgenPerf`, as it asks for the performance
           // measures: the browser suite, a measurement), never otherwise: what it read, meshed and took from the
           // browser's cache, its tree's name, and the core that did it (its Workers, and `memory()`).
@@ -221,7 +271,7 @@ export function useXbfScene({ client, file, preview = null }) {
       setState(current => ({ ...current, busy: false, progress: null, error }));
     });
     return () => controller.abort();
-  }, [client, file]);
+  }, [client, file, attempt]);
 
   // ---- a preview of other values of the model's parameters, drawn in the document's place ----------------
   const ready = state.document !== null;
@@ -259,5 +309,5 @@ export function useXbfScene({ client, file, preview = null }) {
     });
     return () => controller.abort();
   }, [preview, ready]);
-  return state;
+  return { ...state, retry };
 }

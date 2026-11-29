@@ -174,6 +174,20 @@ export class Core {
   }
 
   get memoryBytes() { return this.memory.buffer.byteLength; }
+
+  /**
+   * The most memory this instance may take (bytes), set before it reads a document: a module that exports
+   * `vc_set_memory_budget` refuses, by its own error, to grow past it (a document too large for this device); one that
+   * does not is held to it by the host, which says an instance that ran out of memory at or past it ran out of budget.
+   * Returns whether the module enforces it itself.
+   */
+  setBudget(bytes) {
+    this.budget = Math.max(0, Math.floor(Number(bytes) || 0));
+    const set = this.x.vc_set_memory_budget;
+    if (typeof set !== "function" || !this.budget) return false;
+    set(BigInt.asUintN(64, BigInt(this.budget)));
+    return true;
+  }
   get occtVersion() { return this.cstr(this.x.vc_occt_version() >>> 0); }
   lastError() { return this.cstr(this.x.vc_last_error() >>> 0); }
 
