@@ -23,13 +23,19 @@
 // take, it waits for one to be let go. What makes a reopen cheap stays where it is: the bytes here, the structure and
 // meshes in the browser's cache, the geometry on screen; only the core's own reading of the file is done again.
 //
-// FAILURE. Every request has a deadline scaled to the document's size (`deadlineOf`); past it the Worker is ended.
-// A trap, an out-of-memory, a deadline passed or a Worker the browser ended costs that document alone: it is refused
-// from then on with what happened (`VIEW_CORE_UNREADABLE`, `VIEW_CORE_TOO_LARGE`, `VIEW_CORE_STOPPED`), its queued
-// parts are refused, its Workers let it go, and no other document is touched, reopened or asked again. Nothing is
-// retried here: a document refused for a Worker that stopped (not for its bytes) is opened afresh when the view asks
-// again (its Retry, a reload), which reads it in a new instance. A refusal the core answers (a part it would not
-// mesh, an ordinal it does not have) refuses that request alone.
+// FAILURE. A Worker is handed one request at a time, and each request's deadline counts from when it is posted: the
+// work it asks for, never the time it waited in line. A deadline grows with the document's size to a ceiling no size
+// moves (`DEADLINE_CEILING`); past it the Worker is ended. Each instance is told the most memory it may take
+// (`viewCoreBudget`, from the device).
+//   Final for the bytes, refused while anything holds that reading: a trap or an answer that is no document's
+//   (`VIEW_CORE_UNREADABLE`), more memory than this device lets the reader take (`VIEW_CORE_TOO_LARGE`).
+//   Not final: a Worker that stopped (a deadline passed, the browser ended it) is no word on the bytes, so it is
+//   forgiven once -- the document is read again in a fresh instance and what was asked is asked again there; a second
+//   stop refuses it (`VIEW_CORE_STOPPED`).
+//   A refusal the core answers (a part it would not mesh, an ordinal it does not have) refuses that request alone.
+// A failure costs that document alone: its queued parts are refused, its Workers let it go, and no other document is
+// touched. A failed document is dropped from those open, so opening it again (a Retry, a reload) reads it afresh. A
+// reader that gives up while the document is read (Stop, the view closed) ends its Worker.
 //
 // A browser that cannot run it -- no WebAssembly, no module Workers, a page whose policy refuses either (asked
 // before any of the module is fetched: `probeViewCore`), a module of another ABI -- has every call refused with one
