@@ -602,9 +602,9 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
         const reply = await request(`${API}/documents`, { method: 'POST', headers: JSON_POST, signal, operation: 'engine-document',
           body: isDocumentId(file) ? { id: file } : { path: file }, timeoutMs: 10_000, idempotent: true });
         if (reply?.state !== 'reading') {
-          // The name it is read under: the engine's (`stem`) where it says one, else, for a file, the engine's rule
-          // applied to its path (`xbfStem`: a STEP's roots are named by it); a model names its own roots.
-          const stem = typeof reply.stem === 'string' ? reply.stem : isDocumentId(file) ? '' : xbfStem(file);
+          // The name it is read under: the engine's (its open answer's `name`, its stem rule's), else, for a file, that
+          // rule applied to its path here (`xbfStem`: a STEP's unnamed roots are named by it); a model names its own.
+          const stem = typeof reply.name === 'string' && reply.name ? reply.name : isDocumentId(file) ? '' : xbfStem(file);
           return { doc: reply.id, kind: reply.kind, name: stem, url: viewerOriginUrl(origin, reply.api),
             fetch: fetchImpl, core: coreOf(reply.kind === 'step' ? 'step' : 'lean') };
         }

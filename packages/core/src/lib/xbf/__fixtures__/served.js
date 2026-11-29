@@ -73,7 +73,7 @@ export function engine({ structure, partOf, parts = {}, version = null, base = "
       // At once for a version other than the one asked after (the page's first ask, `after=`), with what it knows live.
       return new Response(JSON.stringify({ ...(version || { version: structure.version }), ...(live ? { parameters: live } : {}) }));
     }
-    if (address === `${url}/source`) return new Response(bytes, { headers: { etag: `"${structure.version}"` } });
+    if (address === `${url}/source`) return new Response(bytes, { headers: { "x-cad-version": structure.version, etag: `"${doc}-bytes"` } });
     return new Response(JSON.stringify({ error: "not found" }), { status: 404 });
   };
   const viewCore = core || fakeCore({ partOf: key => parts[key] || partOf(key) });
