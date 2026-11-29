@@ -103,7 +103,7 @@ the daemon's. A new service's large outputs go by path, a file on disk its calle
 answers in frames; today's children keep their bulk in frames as they always have (a document's xbf for a
 check, a version's meshes sent to a render process, a picture). Not services: the build's
 STEP reader (the worker's own child for one build), the meshing and reading pools (the library's,
-which run with no daemon too) and the processes that outlive the engine (the telemetry sender, a new release's
+which run with no daemon too, **The pools**) and the processes that outlive the engine (the telemetry sender, a new release's
 setup an update runs). A known limit: the meshing and reading pools' memory, and the STEP reader's
 and its helpers', count toward neither cap (12 processes and 3.2 GB measured with the meshing pool started on a 10-core
 machine, below; 2.3 GB parsing a 354 MB STEP).
@@ -132,6 +132,20 @@ launch, not a page's load, not opening a document -- and so a page never waits f
 environment it does not need. With no inspection and no snapshot, the daemon's only children are the worker and the standby, however many pages are open.
 Measured (before the standby) on a 24-part model (5 shapes) on a 10-core machine: 1 child and 0.5 GB with no pool,
 against 12 and 3.2 GB when the pool started with the server.
+
+**The pools.** What the engine reads of a kernel file -- an `.xbf`'s or a STEP's structure and each part's shape
+bytes, a part's mesh and the faces it leaves without triangles, an element's facts, a part's measures -- is
+answered by cad-occt (`cad_occt`, the distribution cad requires): one C++ implementation on OCCT, the one the
+viewer's page runs too, loaded as a native library. It is loaded in the pools' processes alone, never in the
+daemon's: the reader (one read a process, the next started meanwhile), its helpers (small files beside it) and the
+meshing pool, each process importing `cad_occt` and no kernel, so one starts in about 0.1 s at 25 MB (measured on a
+4-core Linux machine; one that loaded the kernel took 0.7 s and 287 MB) and holds the parts it was last asked the
+facts of open, 32 at most. A damaged file can end such a process natively, inside OCCT, as the kernel could: its
+pool reports the read as failed (`the reader exited reading ...`), starts the next process afresh and serves every
+other document. Each answer crosses as plain data; cad-occt's refusal of a file is said in the engine's own words.
+The pools run in the base's environment (**Running a model**), which holds cad-occt as cad does. A worker meshing a
+document it draws itself, in its own thread (`inline`), meshes with the kernel it holds, the same mesher by the
+same rule, byte for byte.
 
 The pool takes its jobs from two queues and is handed one job per process at a time
 (`Mesher.run`): facts (an inspection's measurements, picked elements, and an inspected

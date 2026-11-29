@@ -315,6 +315,16 @@ A mention of the release must never reach anything an installer tracks before Py
 whoever updated in between would get a server that cannot start. That is why the install commands
 follow `latest` ([The install branches](#the-install-branches)), and why it moves last.
 
+**cad-occt goes first.** cad requires `cad-occt` (`packages/cad-occt`), pinned to exactly its tree's
+`packages/cad-occt/VERSION` (a policy test holds the pin to that file), and cad-occt is released apart, by its own
+workflow, `cad-occt wheels` (`.github/workflows/cad-occt.yml`), never by `Publish Release`. So a cad release whose
+pin PyPI does not hold yet would install nowhere: `Publish Release`'s gate refuses it before anything irreversible,
+unless PyPI holds that cad-occt with a wheel for each of the five platforms cad installs on (Linux x86_64 and aarch64,
+macOS arm64 and x86_64, Windows amd64). The order: the pull request that bumps cad-occt's `VERSION` moves cad's pin
+with it (one change, the policy test), cad-occt's workflow publishes that version from `main`, and only then does a
+cad release that carries the pin merge. A cad release that leaves cad-occt's `VERSION` alone needs nothing of it but
+the gate's check. Its publish job installs cad's wheels with that cad-occt from PyPI.
+
 The steps, for whoever ships one:
 
 1. **Choose the bump**, by [Which number a release bumps](#which-number-a-release-bumps). If the
@@ -395,7 +405,8 @@ On the merge commit, in this order (the workflow's comments say why each step is
    `v0.5.0` and the bare `0.4.28` before it, and it compares versions, not tag strings. On `main` the
    install branches' deploy key and the PostHog secrets must be set
    ([Repository settings](#repository-settings)), so a release that could not finish stops before
-   the PyPI upload.
+   the PyPI upload; and PyPI must hold the `cad-occt` cad pins, with its five platforms' wheels
+   ([Shipping a release](#shipping-a-release)).
 2. **Tested?** `scripts/github-workflows/tested_tree.py` looks for the record of a successful `Test`
    run of this repository (never a fork's) that ran every job on exactly this tree
    ([a tree is tested once](testing.md#a-tree-is-tested-once)): the pull request's own, since `main`

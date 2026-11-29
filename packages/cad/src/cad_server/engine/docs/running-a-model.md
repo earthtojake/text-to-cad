@@ -201,7 +201,8 @@ no Python and hears neither.
 
 Every other process of the engine's that loads the kernel runs the base's Python (`places.kernel`,
 which the distribution makes as `places.KERNEL`): a model's worker but one in its script's own Python,
-the documents worker, the standby, the render processes, and the meshing and reading pools, whose spawned
+the documents worker, the standby, the render processes, and the meshing and reading pools (which load cad-occt's
+library, the base's as cad requires it, and no kernel: **The pools**), whose spawned
 processes start on the base's own import path, which the marker records (`serve._spawn_in`). **It is made on
 first need**, by the server, for any cad of its release: a release just installed, or a base that was removed. The engine starts and
 serves with none made -- pages, the home, `status` -- and `cad doctor` reports

@@ -7,11 +7,17 @@ Technology (OCCT), one source built two ways, and its own distribution, `cad-occ
   itself, an `.xbf` or a STEP, and answer what the viewer reads of it: its structure, each part's mesh, an element's
   facts, a part's groups and measures, and the document written as a STEP, an STL, a 3MF or a GLB.
 - **The native library** (`libcad_occt.so`, `libcad_occt.dylib`, `cad_occt.dll`): the same sources and the same
-  functions, with OCCT linked in statically, exporting the ABI's functions alone. The Python package `cad_occt` loads it with ctypes. cad's
-  engine does not call it yet: it stays on cad's native Python and the kernel its wheel carries.
+  functions, with OCCT linked in statically, exporting the ABI's functions alone. The Python package `cad_occt` loads it with ctypes:
+  cad's engine reads kernel files through it.
 
 Status: a prototype on a branch. The viewer reads kernel documents through the module
-(`packages/core/src/lib/xbf/viewCore.js`); the `cad` wheel bundles it as before and does not import `cad_occt`.
+(`packages/core/src/lib/xbf/viewCore.js`); the `cad` wheel bundles it as before. cad requires `cad-occt`, pinned to
+exactly this `VERSION`, and its server answers what it reads of an `.xbf` or a STEP through `cad_occt`: a document's
+structure and parts, a part's mesh and unmeshed faces, an element's facts and a part's measures, each in a process of
+its pools that imports `cad_occt` and no kernel (`packages/cad/src/cad/engine/serve.py`'s `_read_document`,
+`_read_foreign`, `_meshed`, `_topology_fact`, `_measured`). In development it is installed from the tree (a `uv`
+workspace member), and finds the library `scripts/library.sh` built into `dist/`; without one, its first read is
+refused in one line naming that script.
 
 ## The version
 
@@ -30,24 +36,30 @@ part's whole table, a part's measures, and the whole document exported as `cad e
 writer, then cad's settling of its bytes), STL, 3MF and GLB (`src/exports.cpp`, `src/step.cpp`, `src/glb.cpp`). A DXF
 is still the engine's.
 
-Only what the browser must compute belongs here. In cad's Python, as now: building and rebuilding models (build123d),
-writing the `.xbf`, the server and its caches, sharing, the command line, `cad inspect` and every check, every
-integration (KiCad, MuJoCo, FEA, DFM), and the stills.
+What the browser must compute, and what cad's server reads of a kernel file, belongs here. In cad's Python, as now:
+building and rebuilding models (build123d), writing the `.xbf`, the server and its caches, sharing, the command line,
+every check, every integration (KiCad, MuJoCo, FEA, DFM), the exports `cad export` writes, and the stills; a model's
+worker and a render process read and mesh with the kernel they hold.
 
 The rules are cad's: `packages/cad/src/cad/engine/mesh.py`, `mesh_format.py`, `document.py`, `mechanism.py` (read and
-block), `kernel/bounds.py`, `step_style.py`, `serve.py`'s STEP read (`_read_step`, `_read_foreign`), `export/tree.py`
-and the writers in `export/` are the reference. `include/viewcore.h` is the ABI (version 4, the module's and the native library's alike): a
-host refuses a module of another (`hosts/web/viewcore.js`), and the package a library of another
-(`python/cad_occt`). Every build exports every function the header declares.
+block), `kernel/bounds.py`, `step_style.py`, `export/tree.py` and the writers in `export/` are the reference; of what
+the server no longer computes in Python, the engine's reads as its Python made them (`bench/reference.py`'s `document`
+and `foreign`) and a part's facts (`bench/facts.py`, once `mesh.Topology`) are kept here as the reference, and cad's
+own test of its reads holds the server's answers through `cad_occt` to them byte for byte
+(`tests/python/packages/cad/engine/test_reads.py`). `include/viewcore.h` is the ABI (version 4, the module's and the
+native library's alike): a host refuses a module of another (`hosts/web/viewcore.js`), and the package a library of
+another (`python/cad_occt`), or one that lacks a function the header declares. A function added keeps the number
+(`vc_open_shape` and `vc_unmeshed` were); a change to what one takes or answers bumps it. Every build exports every
+function the header declares.
 
 ## A STEP
 
 `vc_open_step` (the worker's `open` with `format: "step"`) reads a STEP's bytes as the engine reads the file
 (`document._read`'s STEP reader, with names, colours and materials; a STEP naming another file refused; the densities
 OCCT reads without their mass unit's prefix corrected; a CAD tool's user-defined attributes forgotten as materials;
-the file's reflectance restored as PBR looks) and serves it (`serve._read_foreign`, `_read_step`: `document.Loaded`'s
-walk with the file's names, each part keyed `step-<the file's digest>-<its label's entry>`, parts of one geometry
-sharing the last one's), so the structure, keys, names, colours, materials, tree, instances, placements and element
+the file's reflectance restored as PBR looks) and served it before it read it for the engine (`bench/reference.py`'s
+`foreign`: `document.Loaded`'s walk with the file's names, each part keyed `step-<the file's digest>-<its label's
+entry>`, parts of one geometry sharing the last one's, a file of several roots named by its stem), so the structure, keys, names, colours, materials, tree, instances, placements and element
 ordinals are the engine's for the same file, and a reference the page shows resolves in `cad inspect FILE.step REF`.
 Measured on the fixtures' STEPs and a large robot's (249 parts, 363 instances, 24 MB):
 
@@ -232,11 +244,11 @@ checks. Against the exnref encoding the legacy one is 6 % smaller (12.0 MB again
 `scripts/occt-native.sh` builds OCCT natively with the module's configuration (`scripts/occt-config.sh`: the same
 toolkits, OCCT's checks on, no signal conversion), as static libraries of position-independent code with every symbol
 hidden, floating-point contraction off and no window system (no X11, OpenGL, GLES or Direct3D). `scripts/library.sh`
-links the core's sources into one shared library that exports the ABI's 21 functions alone
+links the core's sources into one shared library that exports the ABI's 23 functions alone
 (`VC_API`, and each platform's linker list): OCCT, the C++ runtime (linked statically) and everything else are local
 to it, so it lives in a process that loads another OCCT, as cad's engine does. On Linux it needs only the C library,
 its maths library and zlib. Measured on Linux x86-64 (GCC 13): OCCT's native build takes about 20 minutes on four
-cores, the library's link under a minute; the library is 29.9 MB stripped, and `nm -D` lists the 21 `vc_*`
+cores, the library's link under a minute; the library is 29.9 MB stripped, and `nm -D` lists the 23 `vc_*`
 functions and no other.
 
 The library is called from several threads at once (ctypes lets go of the GIL), so the ABI's state is per thread or
@@ -258,7 +270,8 @@ cad_occt.__version__, cad_occt.OCCT_VERSION, cad_occt.ABI   # "8.0.1.1", "8.0.1"
 cad_occt.library()        # the native library's path, None in the wheel of the module alone
 cad_occt.modules()        # the folder of the page's module, manifest.json (the module's file, SHA-256 and size), licences
 doc = cad_occt.open(data, format="xbf" | "step", stem="")      # raises cad_occt.Refused(the core's line)
-doc.structure(); doc.shape_bytes(i); doc.mesh(i); doc.fact(i, "face" | "edge" | "vertex", ordinal)
+part = cad_occt.open_shape(doc.shape_bytes(i))   # one part's shape bytes by themselves: part 0, no structure, no export
+doc.structure(); doc.shape_bytes(i); doc.mesh(i); doc.unmeshed(i); doc.fact(i, "face" | "edge" | "vertex", ordinal)
 doc.groups(i); doc.elements(i); doc.measure(i); doc.export("step" | "stl" | "3mf" | "glb"); doc.close()   # or with
 ```
 
