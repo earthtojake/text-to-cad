@@ -52,8 +52,9 @@ cad_server/
                          #   a command has said so, never after a no
   settings.py            # the person's settings: settings.json in the data folder
   sharing.py             # `cad share`'s and `cad import`'s client of the share service: a share's names and links,
-                         #   a shared file's files (a model's .xbf and its closure's), the cad-share/2 packs of the
-                         #   files a share lacks, the service's API (urllib, in the command's own process), a
+                         #   a shared file's files (the file and its assets, by one closed list per kind, never code;
+                         #   a model's .xbf alone), the cad-share/2 packs of the files a share lacks, the
+                         #   service's API (urllib, in the command's own process), a
                          #   share's zip written into a folder, a share's link as the name of this computer's copy
                          #   of it, and what is kept: the agreement, the setting, each share and import in its
                          #   file's entry of the library, and what a share keeps in its file's folder of the cache
@@ -176,8 +177,9 @@ cad_server/
 - **`cad telemetry [status|on|off]`**: the person's answer about usage stats and crash reports.
 - **`cad share FILE [--yes]`**: one file (a CAD file the viewer opens, turned into its canonical path; a model by
   its `.xbf`, a script refused) shared for anyone with its link to open in the
-  hosted viewer and to download its files (a model's `.xbf` and the script, modules and files it read, from the build
-  closure the `.xbf` holds, none changed since it was made; a file's file), for 7 days after its last share: a model's,
+  hosted viewer and to download its files (the file and the assets its viewing reads, never code: a model's `.xbf`
+  alone, said where its code changed since its last run; a robot's meshes; a KiCad project's design files), for 7
+  days after its last share: a model's,
   an `.xbf`'s or a STEP's view is the file itself, which the hosted viewer reads, and for any other file the
   server writes its view bundle into the file's folder in the cache, over the one it wrote there last; the command
   uploads the files the share lacks itself, so an agent app's sandbox sees the connection, and sharing it again sends
@@ -187,9 +189,9 @@ cad_server/
   delete FILE|LINK`**: a share deleted, asked first. The agreement, the setting, a share in its file's entry of
   the library and the cache's folders are written by the server that runs, as every change of the library is, else
   by the command (the engine's **Sharing**). **`cad import LINK [FOLDER]`**: a share's files downloaded by the command
-  itself into a folder, every entry kept inside it, a model's `.xbf` among them, and the file the share is of added to
-  the library with the link it came from; it runs nothing and makes no project, and prints the commands that show it
-  and build it. Of a share this computer made, it downloads nothing and says where its files are. A share's link
+  itself into a folder, every entry kept inside it, a model's `.xbf` alone, and the file the share is of added to
+  the library with the link it came from; it runs nothing and makes no project, and prints the command that shows
+  it. Of a share this computer made, it downloads nothing and says where its file is. A share's link
   names this computer's copy of it wherever cad takes a document, as the library holds them: the file it shared,
   else the file its import wrote.
 
