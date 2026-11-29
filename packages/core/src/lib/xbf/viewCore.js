@@ -15,8 +15,10 @@
 // parts are done; a home, when the last reader lets the document go. A Worker with no document ends after `IDLE_MS`.
 //
 // BOUNDED. The page holds at most `defaultViewCoreInstances()` instances (so Workers) at once, chosen from the device's
-// memory. A document open but idle -- no request for `VIEW_CORE_PARK_MS` (a STEP, whose read costs most, for
-// `VIEW_CORE_STEP_PARK_MS`) -- gives its instance back (it is parked) and keeps its bytes; its next request opens it
+// memory. A document open but idle -- no request for `VIEW_CORE_PARK_MS` -- gives its instance back (it is parked) and
+// keeps its bytes, where reading it again is cheap (an `.xbf` of up to 20 MB); one that costs seconds to read again (a
+// STEP, a larger `.xbf`) stays open while the page is shown, and parks once the page is hidden and it has been idle for
+// `VIEW_CORE_STEP_PARK_MS`, or under the cap's pressure (below). Its next request opens it
 // again in an instance of its own (`state` says `reopening` meanwhile, for a view to say so). A document that needs an
 // instance when every one is held takes the one of the document used longest ago with nothing in flight, which is
 // parked for it; the document asked of now is never the one taken, nor one whose request is running. With none to
@@ -59,16 +61,15 @@ export const VIEW_CORE_IDLE_MS = 15_000;
 export const VIEW_CORE_PARK_MS = 30_000;
 /** The same for a STEP, whose read in the core costs seconds where an `.xbf`'s costs a fraction of one. */
 export const VIEW_CORE_STEP_PARK_MS = 120_000;
+// The largest `.xbf` parked by idleness while the page is shown: it opens at about 0.05 s a MB, so a second at most.
+const CHEAP_REOPEN_BYTES = 20 * 2 ** 20;
 /** The ABI this page speaks (`packages/viewcore/include/viewcore.h`'s VC_ABI_VERSION). */
 export const VIEW_CORE_ABI = 3;
 // How many of a document's parts must be waiting before a helper Worker opens a copy of it to mesh them.
 const SPREAD_QUEUE = 4;
-// The least memory reading a STEP takes, as a multiple of its size, by the module's own calibration (the robot's
-// 23 MB STEP peaks at 7.4 times, a 500 MB one at 4.6): a STEP is refused before it is read only where even that passes
-// the budget, so no honest file the module would read is refused by the page first; the module refuses the rest.
-export const STEP_MEMORY_FACTOR = 4;
-// The most memory one Worker's module may take: wasm32's 4 GiB, and no more than half what the device says it has.
-const memoryLimit = (device = globalThis.navigator) => Math.min(4 * 2 ** 30, (Number(device?.deviceMemory) || 8) * 2 ** 30 / 2);
+// A document is refused before it is read only where its bytes alone pass the budget: how much more its reading takes
+// is the module's to know (its own budget refuses it, at once where it can tell), never a page-side guess that might
+// refuse a file that would have fit.
 const KIND = Object.freeze({ face: "face", edge: "edge", vertex: "vertex" });
 const MB = 2 ** 20;
 
@@ -92,20 +93,28 @@ export function deadlineOf(op, bytes, format = "xbf") {
 export const DEADLINE_CEILING = Object.freeze({ open: 5 * 60_000, step: 10 * 60_000, export: 10 * 60_000, other: 2 * 60_000 });
 
 /**
- * The most memory one instance of the module may take, by what the device says of its memory: a quarter of it, at
- * least 256 MB and at most 2 GB (4 GB where it says nothing: 1 GB). A document whose reading would pass it is refused
- * as too large for this device -- before it is read where its size says so (a STEP, at `STEP_MEMORY_FACTOR` times its
- * size), else when the module refuses to grow past it -- rather than taking the tab with it on a phone.
+ * The most memory one instance of the module may take, so that a document too large for the device is refused by the
+ * module (`out of budget:`) rather than taking the tab with it:
+ * - a device that says its memory (Chrome, Edge: `deviceMemory`, 0.25 to 8, 8 meaning 8 GB or more): a quarter of it,
+ *   256 MB to 3 GB, and 3 GB for a desktop that says 8 (it may have far more);
+ * - one that says nothing (Firefox, Safari): by the one thing it does say, its pointer, as the repo tells a phone or
+ *   tablet (`(pointer: coarse)`) from a desktop: 512 MB on a phone or tablet, 3 GB on a desktop;
+ * at most 3 GB on any, under wasm32's 4 GiB with room for the module's own.
  * @param {{ deviceMemory?: number } | undefined} device
  */
-export function viewCoreBudget(device = globalThis.navigator) {
+export function viewCoreBudget(device = globalThis.navigator, coarse = coarsePointer()) {
   // A harness that asks (`__cadgenPerf`, as for the performance measures) may set it lower (`__cadViewCoreBudget`,
   // bytes): how a browser test meets a document too large for its device without one of hundreds of megabytes.
   const asked = Number(globalThis.__cadViewCoreBudget);
   if (perfEnabled() && Number.isFinite(asked) && asked > 0) return asked;
-  const memory = Number(device?.deviceMemory) || 4;
-  return Math.max(256 * MB, Math.min(2 * 1024 * MB, Math.floor(memory * 1024 * MB / 4)));
+  const memory = Number(device?.deviceMemory);
+  if (!(memory > 0)) return coarse ? 512 * MB : BUDGET_MOST;
+  if (memory >= 8 && !coarse) return BUDGET_MOST;
+  return Math.max(256 * MB, Math.min(BUDGET_MOST, Math.floor(memory * 1024 * MB / 4)));
 }
+const BUDGET_MOST = 3 * 1024 * MB;
+/** Whether the page's primary pointer is a finger (a phone's, a tablet's), as the repo tells them from a desktop. */
+const coarsePointer = () => typeof globalThis.matchMedia === "function" && globalThis.matchMedia("(pointer: coarse)").matches;
 
 const now = () => (typeof performance === "undefined" ? Date.now() : performance.now());
 const abortError = () => new DOMException("The operation was aborted.", "AbortError");
@@ -430,6 +439,13 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
     return entry.homing;
   }
 
+  const hidden = () => globalThis.document?.visibilityState === "hidden";
+  /** Whether reading `entry` again costs about a second or less: an `.xbf` of up to `CHEAP_REOPEN_BYTES` (a STEP never). */
+  const cheapToReopen = entry => entry.format !== "step" && entry.bytes.byteLength <= CHEAP_REOPEN_BYTES;
+  // The page hidden (another tab, a minimised window): every document then parks once idle, however costly to reopen.
+  const onVisibility = () => { for (const entry of documents.values()) if (entry.home && quiet(entry)) touch(entry); };
+  globalThis.document?.addEventListener?.("visibilitychange", onVisibility);
+
   /** The document's instance(s) let go while its bytes stay: its next request opens it again. */
   function park(entry) {
     clearTimeout(entry.timer);
@@ -444,7 +460,9 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
     entry.used = now();
     clearTimeout(entry.timer);
     if (!quiet(entry) || !entry.home) return;
-    entry.timer = setTimeout(() => park(entry), parkMs(entry.format));
+    // Idle alone parks a document only where reading it again is cheap (`cheapToReopen`): one that costs seconds stays
+    // open while the page is shown, given back under the cap's pressure or once the page is hidden.
+    if (cheapToReopen(entry) || hidden()) entry.timer = setTimeout(() => park(entry), parkMs(entry.format));
     // A document that waits for an instance may take this one now that nothing of it is in flight.
     if (waiters.length) wake();
   }
@@ -474,6 +492,13 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
     + `(${(entry.bytes.byteLength / MB).toFixed(1)} MB${entry.format === "step" ? " of STEP" : ""}): reading it needs more memory than `
     + `the viewer's CAD reader may take here (${Math.round(budget / MB)} MB)${cause?.message ? `: ${cause.message}` : ""}.`),
   { code: VIEW_CORE_TOO_LARGE, ...(cause ? { cause } : {}) });
+
+  /** A request (not the document) past the budget: what it asked for is too large for this device. */
+  const REQUEST_WORDS = { exportBytes: "Writing it as a file", mesh: "Meshing one of its parts", groupsBytes: "Reading one of its parts' faces",
+    elementsBytes: "Reading one of its parts' elements", measureBytes: "Measuring one of its parts", factBytes: "Measuring what was picked", fact: "Measuring what was picked" };
+  const requestTooLarge = (entry, op, cause) => Object.assign(new Error(`${REQUEST_WORDS[op] || "This request"} of ${entry.stem || "this document"} `
+    + `needs more memory than the viewer's CAD reader may take on this device (${Math.round(budget / MB)} MB): ${cause.message}. The model on screen stays.`),
+  { code: VIEW_CORE_TOO_LARGE, request: op, cause });
 
   /** The document is refused from now on (a trap, its Worker stopped): its parts waiting refused, its Workers let it go. */
   function fail(entry, error) {
@@ -525,7 +550,18 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
     clearTimeout(entry.timer);
     try {
       await openOn(lane, entry);
-      return await send(lane, { op, ...args }, [], deadline(op, entry.bytes.byteLength, entry.format));
+      try {
+        return await send(lane, { op, ...args }, [], deadline(op, entry.bytes.byteLength, entry.format));
+      } catch (error) {
+        // A request past the budget (an export, a part's table) refuses that request alone, said as its own: the
+        // document stays. Where the module trapped meeting it, its instance went with it: the document is read
+        // again on its next request, as one parked is.
+        if (error?.budget && !lane.ended) {
+          if (error.fault && entry.home === lane) { entry.parked = true; letGo(lane, entry); }
+          throw requestTooLarge(entry, op, error);
+        }
+        throw error;
+      }
     } catch (error) {
       if (error?.code === VIEW_CORE_UNAVAILABLE) throw error;
       // The one stop forgiven (`end`): asked again in a fresh instance, the document read there afresh.
@@ -608,8 +644,8 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
     /**
      * Open a document by its bytes (kept while a reader holds it: each Worker reads its own copy): an `.xbf`, or with
      * `format: "step"` a STEP (the step module's). `digest` is their SHA-256 (the reader has it); `stem` names the
-     * document where its file does not. A STEP whose reading would take more memory than the device has (about
-     * `STEP_MEMORY_FACTOR` times its size) is refused before it is read.
+     * document where its file does not. One whose bytes alone pass the budget is refused before it is read; the module
+     * refuses the rest past the budget as it reads (`out of budget:`).
      */
     async open(bytes, { digest, stem = "", format = "xbf", signal } = {}) {
       if (disposed || signal?.aborted) throw abortError();
@@ -618,7 +654,7 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
       if (!entry) {
         entry = { key, bytes: bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes), stem, format, refs: 0,
           home: null, helpers: new Set(), failed: null, used: now(), timer: null, parked: false, homing: null, forgiven: undefined, listeners: new Set() };
-        if (format === "step" && entry.bytes.byteLength * STEP_MEMORY_FACTOR > Math.min(budget, memoryLimit())) throw tooLarge(entry);
+        if (entry.bytes.byteLength >= budget) throw tooLarge(entry);
         documents.set(key, entry);
       }
       if (entry.failed) throw entry.failed;
@@ -688,6 +724,7 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
       disposed = true;
       for (const job of queue.splice(0)) job.reject(abortError());
       for (const entry of documents.values()) clearTimeout(entry.timer);
+      globalThis.document?.removeEventListener?.("visibilitychange", onVisibility);
       for (const lane of [...lanes]) end(lane);
       documents.clear();
       wake();
