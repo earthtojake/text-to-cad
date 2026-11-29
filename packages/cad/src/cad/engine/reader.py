@@ -66,18 +66,19 @@ def _rgba(quantity: Any) -> list[float]:
     return [rgb.Red(), rgb.Green(), rgb.Blue(), quantity.Alpha()]
 
 
-def describe(doc: Any, step: bool) -> tuple[dict[str, Any], list[Any], list[Any]]:
+def describe(doc: Any, step: bool, name: str = "") -> tuple[dict[str, Any], list[Any], list[Any]]:
     """An XCAF document as data (see the module), the shapes its parts are, and the locations
     its components are placed at. ``step``: a STEP's names decoded as the file means them,
     and a part's colour, where its label has none, its shape's or its largest coloured
     face's (as build123d's importer takes it), a face coloured by the solid or shell holding
     it; an xbf's names as the engine wrote them, its colours its labels', its painted faces
-    and face materials carried."""
+    and face materials carried; ``name``, its file's, for an xbf of another format, which is refused
+    (``document.check_format``)."""
     import unicodedata
 
     from cad.engine.document import check_format
 
-    check_format(doc)
+    check_format(doc, name)
 
     from OCP.Bnd import Bnd_Box
     from OCP.BRepBndLib import BRepBndLib
@@ -564,7 +565,7 @@ def read_xbf(path: Any) -> Any:
     if not path.is_file():
         raise FileNotFoundError(f"no document {path}")
     doc = _read(path)
-    header, shapes, locations = describe(doc, step=False)
+    header, shapes, locations = describe(doc, step=False, name=path.name)
     return assemble(header, shapes, locations)
 
 

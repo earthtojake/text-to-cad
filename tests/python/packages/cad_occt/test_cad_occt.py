@@ -143,6 +143,9 @@ class CadOcct(unittest.TestCase):
             "cut short": lambda: cad_occt.open(xbf[: len(xbf) // 2]),
             "another file": lambda: cad_occt.open(b"no document at all"),
             "the reader refused it": lambda: cad_occt.open(b"ISO-10303-21;\nHEADER;\n", format="step"),
+            # A document cad wrote in another format, as cad 0.8.0 saved it.
+            "it was written in xbf/8 by cadgen 0.8.0, and this cad reads xbf/9 alone: ": lambda: cad_occt.open(
+                (REPO / "tests/python/packages/cad/engine/fixtures/xbf8_materials.xbf").read_bytes()),
         }
         for said, call in cases.items():
             with self.subTest(said=said), self.assertRaisesRegex(cad_occt.Refused, said) as refused:

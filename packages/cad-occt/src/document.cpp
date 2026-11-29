@@ -164,6 +164,10 @@ const char* CLOSURE_GUID = "2f6c9d1e-8a43-4b7e-b5d0-7e1a3c9f4b62";
 const char* ANIMATIONS_GUID = "196117b9-7763-467d-8c37-7f838602e8a5";
 const char* DECLARATIONS_GUID = "8d3b6f2a-4c71-4e9b-a5d8-1f0c7e2b9a64";
 const char* PARAMETERS_GUID = "5b0e7c93-2f4d-4a68-9d31-c6a8e04f7b25";
+// document.WRITER_GUID: what wrote a document, on its main label ("cadgen.engine xbf/9 (cadgen 0.12.0)").
+const char* WRITER_GUID = "c49e4620-5730-422f-808f-c1e84d7bd163";
+// previous.FORMAT: the one format of cad's documents read. It moves with the engine's, in the same change.
+const int FORMAT = 9;
 // document.DECLARED: what a part declares beside its frames, in the structure's order.
 const char* DECLARED[] = {"body", "drives", "mass", "pointMasses", "free", "link"};
 // parameters._RECORDED: what a recorded parameter says.
@@ -310,6 +314,37 @@ std::optional<std::string> label_text(const TDF_Label& label, const char* guid) 
   occ::handle<TDataStd_AsciiString> found;
   if (label.FindAttribute(Standard_GUID(guid), found)) return std::string(found->Get().ToCString());
   return std::nullopt;
+}
+
+// document.check_format: a document cad wrote in another format than FORMAT, an earlier one or a later one, is refused
+// in document.unsupported's words (serve._unread puts the file's name before them, as the engine's reader does); one
+// another program wrote (no writer record, or another's) is read as it is.
+void refuse_other_format(const TDF_Label& main) {
+  std::optional<std::string> writer = label_text(main, WRITER_GUID);
+  static const std::string head = "cadgen.engine xbf/", by = " (cadgen ";
+  if (!writer || writer->rfind(head, 0) != 0) return;
+  size_t end = head.size();
+  while (end < writer->size() && std::isdigit((unsigned char)(*writer)[end])) ++end;
+  if (end == head.size() || writer->compare(end, by.size(), by) != 0) return;
+  const std::string digits = writer->substr(head.size(), end - head.size());
+  const std::string version = "xbf/" + digits, current = "xbf/" + std::to_string(FORMAT);
+  if (version == current) return;
+  // Later or earlier by number, whatever its digits (int(), as the engine compares them).
+  std::string number = digits.substr(std::min(digits.find_first_not_of('0'), digits.size()));
+  const std::string ours = std::to_string(FORMAT);
+  const bool later = number.size() != ours.size() ? number.size() > ours.size() : number > ours;
+  std::string release;
+  if (size_t close = writer->find(')', end + by.size()); close != std::string::npos)
+    release = " by cadgen " + writer->substr(end + by.size(), close - end - by.size());
+  std::string remedy;
+  if (later) {
+    remedy = "update cad (`cad update`) to read it";
+  } else {
+    remedy = "run its model's script again to write it in " + current;
+    if (version == "xbf/8") remedy += ", or convert the file with cad 0.11 (`cad xbf export OLD.xbf NEW.xbf`)";
+  }
+  throw std::runtime_error("cannot read the xbf: it was written in " + version + release + ", and this cad reads " +
+                           current + " alone: " + remedy);
 }
 
 // document._label_color: linear RGBA, surface colour first, each channel rounded to 6 places.
@@ -906,6 +941,7 @@ std::unique_ptr<Document> open_xbf(const uint8_t* data, size_t size, const std::
     kept.pop_back();  // read whole: the reader goes as it would, and the document is the caller's
     kept.pop_back();
   }
+  refuse_other_format(xdoc->Main());
   return read_document(xdoc, given_stem, Reading());
 }
 

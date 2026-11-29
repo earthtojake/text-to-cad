@@ -1,6 +1,7 @@
 """The acceptance parity: what cad's engine opens, the view core opens, the same.
 
-    python tools/accept.py --wasm cad-occt.wasm [--variants N] [--jobs J] [--seconds S] [--list PATHS] [--cache DIR] FILE...
+    python tools/accept.py --wasm cad-occt.wasm [--variants N] [--jobs J] [--seconds S] [--list PATHS] [--cache DIR]
+                           [--refuse FILE]... FILE...
 
 The page has no engine to fall back on, so a file the engine opens and the core refuses is a regression. Each file
 (and, with --variants, N deterministic one-character variants of each STEP -- a comma dropped or doubled, a digit
@@ -14,8 +15,11 @@ under ENGINE_SECONDS, and by the core (tools/accept.mjs). Per file:
     trapping or stopping agrees, and so does its opening it into the same; its opening it sane is counted apart
     ("the core opens what the engine does not"), not failed, and so is a part the engine's read leaves empty (no box,
     no volume) that the core's holds whole.
+And each --refuse FILE, a document cad wrote in another format than the one it reads: the engine and the core must
+both refuse it, in the same words (``document.unsupported``'s, after the file's name: "... was written in xbf/8 by
+cadgen 0.8.0, and this cad reads xbf/9 alone: ..."), "refused alike".
 One line per file, then a table; the exit status is 1 where the core refused, or answered otherwise than the engine,
-a file the engine opens sane. Standard library only (the engine's read runs in cad's environment, as this does).
+a file the engine opens sane, or where a --refuse file is not refused alike. Standard library only (the engine's read runs in cad's environment, as this does).
 """
 from __future__ import annotations
 
@@ -167,6 +171,12 @@ def main(argv: list[str]) -> int:
             row = {"outcome": "refused", "error": f"{type(error).__name__}: {error}"[:300]}
         print(json.dumps(row), flush=True)
         return 0
+    refuse = []
+    while "--refuse" in argv:
+        at = argv.index("--refuse")
+        refuse.append(argv[at + 1])
+        del argv[at:at + 2]
+    argv += refuse
     opts = {}
     for name in ("--wasm", "--variants", "--jobs", "--seconds", "--list", "--cache"):
         if name in argv:
@@ -199,11 +209,19 @@ def main(argv: list[str]) -> int:
                                "--deadline", str(opts.get("--seconds", ENGINE_SECONDS)), *map(str, files)],
                               capture_output=True, encoding="utf-8", errors="replace", check=False)
         core_rows = {row["file"]: row for row in map(json.loads, done.stdout.splitlines())}
-        tally = {"agree": 0, "false refusal": 0, "differ": 0, "the core opens what the engine does not": 0}
+        tally = {"agree": 0, "false refusal": 0, "differ": 0, "the core opens what the engine does not": 0,
+                 "refused alike": 0, "not refused alike": 0}
         wrong = []
         for path, eng in zip(files, engine_rows):
             core = core_rows.get(str(path), {"outcome": "crashed", "error": "no answer"})
-            if sane(eng):
+            if str(path) in refuse:
+                said = [(row.get("error") or "").partition(" was written in " if row is eng else
+                                                           "it was written in ")[2] for row in (eng, core)]
+                alike = (eng.get("outcome") == "refused" and core.get("outcome") == "refused" and said[0]
+                         and said[0] == said[1] and eng["error"].startswith("DocumentCompatibilityError: "))
+                found = [] if alike else [f"the engine {eng.get('outcome')}, the core {core.get('outcome')}"]
+                verdict = "refused alike" if alike else "not refused alike"
+            elif sane(eng):
                 found = differences(eng, core)
                 verdict = ("agree" if not found else "false refusal" if core.get("outcome") != "ok"
                            else "the core opens what the engine does not" if all("empty in the engine" in f for f in found)
@@ -216,7 +234,7 @@ def main(argv: list[str]) -> int:
                               "core": core.get("outcome"), "verdict": verdict, **({"why": found} if found else {}),
                               **({"engine_error": eng["error"]} if eng.get("error") else {}),
                               **({"core_error": core["error"]} if core.get("error") else {})}), flush=True)
-            if verdict in ("false refusal", "differ"):
+            if verdict in ("false refusal", "differ", "not refused alike"):
                 wrong.append(path.name)
         print(f"{len(files)} files: " + ", ".join(f"{name} {n}" for name, n in tally.items()))
         if wrong:

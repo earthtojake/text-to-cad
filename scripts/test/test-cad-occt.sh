@@ -7,10 +7,10 @@
 # native build within the parity bar, its STEP export byte for byte; a STEP's read by the module across the two
 # builds' C maths libraries (compare.py --libm: a part's geometry moved a last bit counted, everything else held);
 # the bars themselves held to the far fixture's mesh (compare.py --bars: a last bit apart passes; a node moved, every
-# normal turned and a face turned over fail); the acceptance parity (tools/accept.py: every fixture, cad's previous
-# document format, eight one-character variants of each STEP and an .xbf with bytes after its tree, read by the
-# engine and the core: what the engine opens sane, the core opens the same, its parts, names, keys, boxes and
-# volumes). Last, damaged files (tools/mutate.mjs): seeded mutations of every fixture's .xbf and STEP, the fixtures
+# normal turned and a face turned over fail); the acceptance parity (tools/accept.py: every fixture, eight
+# one-character variants of each STEP and an .xbf with bytes after its tree, read by the engine and the core: what the
+# engine opens sane, the core opens the same, its parts, names, keys, boxes and volumes; and an .xbf of cad's earlier
+# format, xbf/8, which both refuse in the same words). Last, damaged files (tools/mutate.mjs): seeded mutations of every fixture's .xbf and STEP, the fixtures
 # made for the core under seeds 1 and 7 and cad's sample parts under seeds 3 and 11, each read by a fresh instance,
 # where every outcome is opened, refused or trapped -- never an answer that is no JSON, a module past 320 MiB or a
 # crashed thread -- and no more of the reads trap, or hang past 10 s, than the rates reached (MOST_*, SAMPLE_*). And
@@ -126,9 +126,9 @@ if [ -n "$WHEEL" ]; then
   "$PYTHON_BIN" "$CORE/tools/compare.py" "$WORK/native" "$WORK/library"
   "$PYTHON_BIN" "$CORE/tools/compare.py" --libm "$WORK/native-step" "$WORK/library-step"
 fi
-echo "==> what the engine opens, the core opens: the fixtures, cad's previous document format, and damaged variants"
+echo "==> what the engine opens, the core opens: the fixtures and damaged variants; an earlier format both refuse"
 "$PYTHON_BIN" "$CORE/tools/accept.py" --wasm "$MODULE" --variants 8 "${files[@]}" "${steps[@]}" \
-  tests/python/packages/cad/engine/fixtures/xbf8_materials.xbf
+  --refuse tests/python/packages/cad/engine/fixtures/xbf8_materials.xbf
 echo "==> the parity bars, on a part far from the origin"
 "$PYTHON_BIN" "$CORE/tools/compare.py" --bars "$WORK/native/far/parts/0/mesh.xbm"
 echo "==> damaged files: each read opened, refused, trapped or stopped, and no more of either than before"

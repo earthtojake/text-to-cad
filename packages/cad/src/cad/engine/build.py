@@ -1058,7 +1058,7 @@ def held_source(payload: bytes, name: str, origin: dict[str, Any] | None = None)
     (``name``). The source has no path: it is no file. The last few read are kept (``_HELD``)."""
     import hashlib
 
-    from cad.engine.document_migrations import DocumentCompatibilityError
+    from cad.engine.document import DocumentCompatibilityError
 
     key = (hashlib.blake2b(payload, digest_size=20).hexdigest(), name,
            json.dumps(origin, sort_keys=True, separators=(",", ":")))
@@ -1068,10 +1068,8 @@ def held_source(payload: bytes, name: str, origin: dict[str, Any] | None = None)
         held_reads += 1
         try:
             found = _read_held(payload, name, (origin or {}).get("path"))
-            found.origin = origin
         except DocumentCompatibilityError:
-            # Unsupported or failed conversions leave the saved snapshot recoverable. Only
-            # unreadable binary data takes the cache-eviction path below.
+            # A document of another format is refused as it is; only unreadable bytes take the cache-eviction path.
             raise
         except Exception as error:  # noqa: BLE001 - bytes that do not read are said so, by their type
             from cad.engine import document, previous
@@ -1079,10 +1077,9 @@ def held_source(payload: bytes, name: str, origin: dict[str, Any] | None = None)
             writer, _closure = previous._head(payload[:previous._HEAD_BYTES])
             version = document.written_format(writer)
             if version is not None and version != previous.FORMAT:
-                # The binary reader can fail before the format converter is reached. A
-                # historical/future snapshot is still recoverable; do not call it corrupt.
-                raise DocumentCompatibilityError(
-                    f"cannot read saved {version}: {error}; the original document is preserved") from error
+                # The binary reader can fail before the format is checked: a document of another format is refused
+                # for its format, never called damaged.
+                raise DocumentCompatibilityError(document.unsupported(f"{name}.xbf", writer)) from error
             raise Unreadable(str(error)) from error
     _HELD[key] = found  # the most recent last
     while len(_HELD) > _HELD_KEPT:
@@ -1103,7 +1100,7 @@ def _read_held(payload: bytes, name: str, path: str | None = None) -> Any:
                          xcaf=loaded.doc, world=lambda occurrence: loaded.worlds.get(occurrence),
                          local=lambda occurrence: loaded.locals.get(occurrence),
                          mechanism=loaded.mechanism, foreign=False, path=None, animations=loaded.animations,
-                         migration=loaded.migration, loaded=loaded)
+                         loaded=loaded)
 
 
 def _statuses(run: Any, name: str) -> dict[str, str]:

@@ -1255,6 +1255,12 @@ class NoXbf(ValueError):
     and in place of what that reader raises or reports of a body it cannot read."""
 
 
+class DocumentCompatibilityError(ValueError):
+    """A document cad wrote in a format other than the one this engine reads (``previous.FORMAT``): refused in
+    ``unsupported``'s words, by this reader and by cad-occt's alike. Its module is the standard library's alone, as
+    ``NoXbf``'s is: a reader process raises it and imports no kernel."""
+
+
 def _whole(named: str, size: int, read: Callable[[int, int], bytes]) -> None:
     """Refuse (``NoXbf``) what is no ``.xbf`` cad wrote, from its header and its last bytes alone (``read(at,
     count)``, ``size`` bytes in all): no BinOcaf magic and byte order is another file; a header whose sections end
@@ -1468,7 +1474,7 @@ class Loaded:
         else:  # read already, from bytes (``read_bytes``): ``path`` names it, and no file is there
             self.version = (0, 0)
             self.doc = doc
-        self.migration = check_format(self.doc)
+        check_format(self.doc, self.path.name)
         self.writer = _label_text(self.doc.Main(), WRITER_GUID)  # None for a file this engine did not write
         self.prototypes: list[Prototype] = []
         self.instances: list[Instance] = []
@@ -1763,12 +1769,14 @@ def _animations_listed(resolved: Any) -> list[dict[str, Any]]:
     return [{"name": item.name, "duration": item.duration} for item in (resolved or {}).values()]
 
 
-def check_format(doc: Any) -> dict[str, Any] | None:
-    """Read supported persisted formats in the current representation, in memory only."""
-    from cad.engine.document_migrations import upgrade
+def check_format(doc: Any, name: str) -> None:
+    """Refuse (``DocumentCompatibilityError``) a document cad wrote in another format than ``previous.FORMAT``,
+    an earlier one or a later one; one another program wrote (no writer record) reads as it is."""
+    from cad.engine.previous import FORMAT
 
-    with _XCAF_LOCK:
-        return upgrade(doc)
+    writer = _label_text(doc.Main(), WRITER_GUID)
+    if written_format(writer) not in (None, FORMAT):
+        raise DocumentCompatibilityError(unsupported(name, writer))
 
 
 def _read(path: Path) -> Any:
@@ -2015,6 +2023,29 @@ def written_format(writer: str | None) -> str | None:
 
     found = re.match(r"cadgen\.engine (xbf/[0-9]+) \(cadgen ", writer or "")
     return found.group(1) if found else None
+
+
+def unsupported(name: str, writer: str | None) -> str:
+    """The one line a document cad wrote in another format is refused in, ``name`` its file's: the format found,
+    the release that wrote it, the format read, and what the person can do. cad-occt's reader says it in the same
+    words (its ``src/document.cpp``, ``refuse_other_format``), which ``serve._unread`` puts after the same name. A
+    format before this one is written anew by its model's script; ``xbf/8``, the one before ``xbf/9``, is also
+    converted without its script by cad 0.11's ``cad xbf export``, the last release that read it. A later format
+    is a later release's."""
+    import re
+
+    from cad.engine.previous import FORMAT as current
+
+    version = written_format(writer) or "another format"
+    release = re.search(r" \(cadgen ([^)]*)\)", writer or "")
+    by = f" by cadgen {release.group(1)}" if release else ""
+    if version != "another format" and int(version.split("/")[1]) > int(current.split("/")[1]):
+        remedy = "update cad (`cad update`) to read it"
+    else:
+        remedy = f"run its model's script again to write it in {current}"
+        if version == "xbf/8":
+            remedy += ", or convert the file with cad 0.11 (`cad xbf export OLD.xbf NEW.xbf`)"
+    return f"{name} was written in {version}{by}, and this cad reads {current} alone: {remedy}"
 
 
 def _label_text(label: Any, guid: str) -> str | None:
