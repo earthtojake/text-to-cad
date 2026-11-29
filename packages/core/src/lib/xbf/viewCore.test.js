@@ -406,15 +406,17 @@ test("an instance's memory budget follows the device; a document past it is too 
   };
   const view = core({ workers: 1, createWorker, budget: 512 * MB });
   // A file whose bytes alone pass the budget is refused before it is read; any other is the module's to refuse.
-  const big = new Uint8Array(1); Object.defineProperty(big, "byteLength", { value: 600 * MB });
+  const big = new Uint8Array(1); Object.defineProperty(big, "byteLength", { value: 120 * MB });
   await assert.rejects(view.open(big, { digest: "s", stem: "pump.step", format: "step" }),
     error => error.code === VIEW_CORE_TOO_LARGE && /too large for this device/.test(error.message) && /\(512 MB\)/.test(error.message));
-  const fits = new Uint8Array(1); Object.defineProperty(fits, "byteLength", { value: 150 * MB });
+  const fits = new Uint8Array(1); Object.defineProperty(fits, "byteLength", { value: 100 * MB });
   const honest = await view.open(fits, { digest: "f", stem: "honest.step", format: "step" });
   honest.release();
+  // 4.5 times its size is the least a read takes (the module's own measure): 100 MB reads under 512 MB, close to it.
+  assert.deepEqual([view.nearBudget(100 * MB), view.nearBudget(40 * MB), view.budget], [true, false, 512 * MB]);
   // A request past it (here a part's mesh) is refused alone, in its own words; the document stays and answers.
   const doc = await view.open(encode("A"), { digest: "a", stem: "pump" });
-  await assert.rejects(doc.mesh(0), error => error.code === VIEW_CORE_TOO_LARGE && error.request === "mesh" && /The model on screen stays/.test(error.message));
+  await assert.rejects(doc.mesh(0), error => error.code === VIEW_CORE_TOO_LARGE && error.request === "mesh" && /^Meshing one of its parts of pump needs more memory/.test(error.message));
   assert.deepEqual(await doc.fact(0, "face", 1), { kind: "face", ordinal: 1, of: "A" });
   assert.equal(doc.state, "open");
   assert.equal(view.stats.failed, 0);
