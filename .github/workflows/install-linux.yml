@@ -61,13 +61,13 @@ jobs:
           npm: packages/core packages/ui apps/web apps/mcp
           playwright: "false"
 
-      # The view core's modules: the calling run's (test.yml's cad-occt-build), else built here (a dispatch of this
+      # The view core's module: the calling run's (test.yml's cad-occt-build), else built here (a dispatch of this
       # workflow alone; a cold OCCT cache costs its build).
-      - name: Take the view core's modules
+      - name: Take the view core's module
         timeout-minutes: 70
         uses: ./.github/actions/cad-occt-modules
 
-      # A page without the view core opens no model: the wheel's build fails without its modules.
+      # A page without the view core opens no model: the wheel's build fails without its module.
       - name: Bundle production outputs from clean
         env:
           CAD_VIEWCORE: required

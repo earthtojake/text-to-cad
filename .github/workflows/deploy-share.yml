@@ -61,9 +61,9 @@ jobs:
       - name: Build the shared packages
         run: npm run build:packages
 
-      # The view core's modules, which the shared page reads every model with: built here (a dispatch holds none of
+      # The view core's module, which the shared page reads every model with: built here (a dispatch holds none of
       # another run's), OCCT from the cache its pins key, or built when the cache has none.
-      - name: Build the view core's modules
+      - name: Build the view core's module
         timeout-minutes: 70
         uses: ./.github/actions/cad-occt-modules
 

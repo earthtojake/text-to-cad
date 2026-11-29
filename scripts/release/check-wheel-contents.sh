@@ -298,27 +298,24 @@ fi
 
 "$PYTHON_BIN" "$SCRIPT_DIR/wheel_contents.py" verify "$wheel" "$REPO_ROOT/packages/cad"
 
-# The view core's modules as the wheel carries them: both of them the manifest names, each the bytes its SHA-256 says,
-# loaded as the page loads them -- the ABI the page's host speaks, the lean one reading no STEP, the step one reading
-# and writing it (packages/cad-occt/tools/modules.mjs).
+# The view core's module as the wheel carries it: the one the manifest names, the bytes its SHA-256 says, loaded as
+# the page loads it -- the ABI the page's host speaks, every function it declares (packages/cad-occt/tools/modules.mjs).
 modules="$BUILD_SCRATCH/cad-occt"
 mkdir -p "$modules"
 "$PYTHON_BIN" -c "
 import hashlib, json, sys, zipfile
 folder = 'cad_server/_runtime/viewer/cad-occt/'
 with zipfile.ZipFile(sys.argv[1]) as zf:
-    manifest = json.loads(zf.read(folder + 'manifest.json'))
-    for variant, name in (('lean', 'cad-occt.wasm'), ('step', 'cad-occt-step.wasm')):
-        entry = (manifest.get('modules') or {}).get(variant)
-        if not entry:
-            sys.exit(f'the cad wheel\'s view core manifest names no {variant} module ({name})')
-        data = zf.read(folder + entry['wasm'])
-        if hashlib.sha256(data).hexdigest() != entry['sha256'] or len(data) != entry['bytes']:
-            sys.exit(f'the cad wheel\'s {entry[\"wasm\"]} is not the module its manifest names')
-        open(f'{sys.argv[2]}/{name}', 'wb').write(data)
+    entry = json.loads(zf.read(folder + 'manifest.json')).get('module')
+    if not entry:
+        sys.exit('the cad wheel\'s view core manifest names no module (cad-occt.wasm)')
+    data = zf.read(folder + entry['wasm'])
+    if hashlib.sha256(data).hexdigest() != entry['sha256'] or len(data) != entry['bytes']:
+        sys.exit(f'the cad wheel\'s {entry[\"wasm\"]} is not the module its manifest names')
+    open(f'{sys.argv[2]}/cad-occt.wasm', 'wb').write(data)
 " "$wheel" "$modules"
-node "$REPO_ROOT/packages/cad-occt/tools/modules.mjs" "$modules/cad-occt.wasm" "$modules/cad-occt-step.wasm" || {
-  echo "The cad wheel's view core modules are not the ones its page loads (above): rebuild them with" >&2
+node "$REPO_ROOT/packages/cad-occt/tools/modules.mjs" "$modules/cad-occt.wasm" || {
+  echo "The cad wheel's view core module is not the one its page loads (above): rebuild it with" >&2
   echo "packages/cad-occt/scripts/core.sh, then the bundle." >&2
   exit 1
 }
