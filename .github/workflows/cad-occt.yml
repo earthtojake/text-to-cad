@@ -187,7 +187,7 @@ jobs:
             shell: msys2 {0}
     runs-on: ${{ matrix.runner }}
     container: ${{ matrix.container }}
-    # OCCT's native build is 20 to 45 minutes on four cores, when its cache is cold.
+    # OCCT's native build is 18 (macOS arm64) to 36 (Windows) minutes when its cache is cold.
     timeout-minutes: 150
     defaults:
       run:
