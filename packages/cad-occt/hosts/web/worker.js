@@ -20,12 +20,13 @@
 //          `budgeted`: whether one is set; `module`: the WebAssembly.Module the page compiled once, for every worker)
 //   open   { bytes: Uint8Array, stem?, format?, budget? }  -> { doc: 1 }   (bytes transferred in; budget: this
 //          document's share of the Worker's budget, at most it; stem: the name the document
-//          goes by where its file names none; format "step" for a STEP's bytes). Refused while a
-//          document is open here.
+//          goes by where its file names none; format "step" for a STEP's bytes, "dxf" for a DXF's, a drawing that
+//          answers drawing alone). Refused while a document is open here.
 //   structureBytes|shapeBytes|mesh|groupsBytes|elementsBytes|measureBytes  { part } -> Uint8Array
 //   factBytes { part, kind, ordinal } -> Uint8Array
 //   structure|groups|elements|measure|fact -> parsed JSON (same args as the *Bytes forms)
 //   exportBytes { format }               -> Uint8Array: the document as a file (format: step, stl, threemf, glb)
+//   drawingBytes|drawing {}              -> a DXF's drawing (include/viewcore.h, vc_drawing): its JSON's bytes, parsed
 //   close  {}                            the document and its instance let go (its memory with it)
 //   memory {}                            -> { memoryBytes }: the instance's, 0 with none
 // `ms` is the time the worker spent in the call. Once its handler is set the worker says so, once: { ready: true }
@@ -41,8 +42,8 @@ let budget = 0;
 let core = null;
 let doc = null;
 
-const BINARY = new Set(["exportBytes", "structureBytes", "shapeBytes", "mesh", "groupsBytes", "elementsBytes", "measureBytes", "factBytes"]);
-const JSONOPS = new Set(["structure", "groups", "elements", "measure", "fact"]);
+const BINARY = new Set(["exportBytes", "structureBytes", "shapeBytes", "mesh", "groupsBytes", "elementsBytes", "measureBytes", "factBytes", "drawingBytes"]);
+const JSONOPS = new Set(["structure", "groups", "elements", "measure", "fact", "drawing"]);
 
 const gone = () => Object.assign(new Error("no document is open in this worker"), { gone: true });
 
@@ -65,7 +66,8 @@ async function handle(m) {
       // This document's share of the budget, where the page splits it among the instances that read the document.
       core.setBudget(Number(m.budget) > 0 ? Math.min(Number(m.budget), budget || Infinity) : budget);
       core.used = true;
-      doc = m.format === "step" ? core.openStep(m.bytes, m.stem) : core.openXbf(m.bytes, m.stem);
+      doc = m.format === "step" ? core.openStep(m.bytes, m.stem) : m.format === "dxf" ? core.openDxf(m.bytes)
+        : core.openXbf(m.bytes, m.stem);
       return { doc: 1 };
     }
     case "close": {
@@ -78,7 +80,7 @@ async function handle(m) {
     default: {
       if (!doc) throw gone();
       if (BINARY.has(m.op) || JSONOPS.has(m.op)) {
-        const args = m.op === "structure" || m.op === "structureBytes" ? [] :
+        const args = m.op === "structure" || m.op === "structureBytes" || m.op === "drawing" || m.op === "drawingBytes" ? [] :
           m.op === "fact" || m.op === "factBytes" ? [m.part, m.kind, m.ordinal] :
           m.op === "exportBytes" ? [m.format] : [m.part];
         if (!JSONOPS.has(m.op)) return doc[m.op](...args);

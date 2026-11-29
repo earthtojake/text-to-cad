@@ -1,4 +1,4 @@
-"""cad-occt: what is read from a kernel file (an .xbf, a STEP), answered by one C++ core on OCCT.
+"""cad-occt: what is read from a kernel file (an .xbf, a STEP) or a drawing (a DXF), answered by one C++ core on OCCT.
 
 The same source is built twice: natively, as the library this package loads with ctypes (``open``), and into two
 WebAssembly modules a page runs (``modules``). Bytes in, bytes out: a document's structure and a part's facts are
@@ -11,6 +11,8 @@ JSON, its mesh an XBM2 buffer, its exports the files themselves; nothing here pa
         data = doc.shape_bytes(0)
     with cad_occt.open_shape(data) as part:   # a part's shape bytes, by themselves
         facts = part.measure(0)
+    with cad_occt.open(data, format="dxf") as drawing:
+        payload = drawing.drawing()           # the drawing flattened, JSON (include/viewcore.h, vc_drawing)
 
 A call the core refuses raises ``Refused`` with the core's one line. Calls on different documents may run at once,
 from any threads (ctypes lets go of the GIL); calls on one document run one after another.
@@ -36,7 +38,7 @@ _NAMES = {"linux": "libcad_occt.so", "darwin": "libcad_occt.dylib", "win32": "ca
 _KINDS = {"face": 0, "edge": 1, "vertex": 2}
 _EXPORTS = {"step": "vc_step", "stl": "vc_stl", "3mf": "vc_3mf", "glb": "vc_glb"}
 _PARTS = ("vc_shape_bytes", "vc_mesh", "vc_unmeshed", "vc_groups", "vc_elements", "vc_measure")
-_ANSWERS = ("vc_structure", *_PARTS, "vc_fact", *_EXPORTS.values())
+_ANSWERS = ("vc_structure", *_PARTS, "vc_fact", *_EXPORTS.values(), "vc_drawing")
 # A checkout of the package (an editable install, ``uv sync``'s): the built files are where its scripts leave them.
 _TREE = _HERE.parents[1] if (_HERE.parents[1] / "include" / "viewcore.h").is_file() else None
 
@@ -75,7 +77,7 @@ def _core() -> ctypes.CDLL:
     lib.vc_abi_version.restype = ctypes.c_uint32
     if lib.vc_abi_version() != ABI:
         raise Refused(f"{found.name} speaks ABI {lib.vc_abi_version()}; this package speaks ABI {ABI}")
-    lacking = [name for name in ("vc_open_shape", *_ANSWERS) if not hasattr(lib, name)]
+    lacking = [name for name in ("vc_open_shape", "vc_open_dxf", *_ANSWERS) if not hasattr(lib, name)]
     if lacking:
         raise Refused(f"{found} lacks {', '.join(lacking)}, which ABI {ABI} declares: it was built from an earlier "
                       "core (scripts/library.sh builds it again)")
@@ -86,15 +88,16 @@ def _core() -> ctypes.CDLL:
     for name in ("vc_open_xbf", "vc_open_step"):
         getattr(lib, name).argtypes = [ctypes.c_char_p, ctypes.c_uint32, ctypes.c_char_p, ctypes.c_uint32]
         getattr(lib, name).restype = ctypes.c_int32
-    lib.vc_open_shape.argtypes = [ctypes.c_char_p, ctypes.c_uint32]
-    lib.vc_open_shape.restype = ctypes.c_int32
+    for name in ("vc_open_shape", "vc_open_dxf"):
+        getattr(lib, name).argtypes = [ctypes.c_char_p, ctypes.c_uint32]
+        getattr(lib, name).restype = ctypes.c_int32
     for name in _ANSWERS:
         getattr(lib, name).restype = ctypes.c_void_p
     lib.vc_structure.argtypes = [ctypes.c_int32, u32p]
     for name in _PARTS:
         getattr(lib, name).argtypes = [ctypes.c_int32, ctypes.c_int32, u32p]
     lib.vc_fact.argtypes = [ctypes.c_int32, ctypes.c_int32, ctypes.c_int32, ctypes.c_int32, u32p]
-    for name in _EXPORTS.values():
+    for name in (*_EXPORTS.values(), "vc_drawing"):
         getattr(lib, name).argtypes = [ctypes.c_int32, u32p]
     _loaded = lib
     return lib
@@ -112,16 +115,20 @@ def _int32(value: int, what: str) -> int:
 
 
 def open(data: bytes, format: str = "xbf", stem: str = "") -> Document:  # noqa: A001 - the package's verb
-    """A document read from a file's bytes: an .xbf (``format="xbf"``) or a STEP (``"step"``). ``stem`` names the
-    document where its file does not (the file's stem)."""
-    if format not in ("xbf", "step"):
-        raise ValueError(f"no format {format!r}: xbf or step")
+    """A document read from a file's bytes: an .xbf (``format="xbf"``) or a STEP (``"step"``); or a DXF
+    (``"dxf"``), a drawing that answers ``drawing`` alone. ``stem`` names a document where its file does not (the
+    file's stem); a drawing takes none."""
+    if format not in ("xbf", "step", "dxf"):
+        raise ValueError(f"no format {format!r}: xbf, step or dxf")
     data = bytes(data)
     if len(data) >= 2**32:
         raise Refused(f"the document is {len(data)} bytes, more than the core can be given")
     lib = _core()
     name = stem.encode("utf-8")
-    handle = getattr(lib, f"vc_open_{format}")(data, len(data), name, len(name))
+    if format == "dxf":
+        handle = lib.vc_open_dxf(data, len(data))
+    else:
+        handle = getattr(lib, f"vc_open_{format}")(data, len(data), name, len(name))
     if not handle:
         raise _refused(lib, f"vc_open_{format}")
     return Document(lib, handle)
@@ -194,6 +201,11 @@ class Document:
     def measure(self, part: int) -> bytes:
         """A part measured as a whole, JSON."""
         return self._answer("vc_measure", _int32(part, "a part"))
+
+    def drawing(self) -> bytes:
+        """A DXF's drawing, JSON: its modelspace flattened (include/viewcore.h, vc_drawing). A document of any other
+        format refuses it."""
+        return self._answer("vc_drawing")
 
     def export(self, format: str) -> bytes:
         """The whole document as a file, as ``cad export`` writes it: step, stl, 3mf or glb."""
