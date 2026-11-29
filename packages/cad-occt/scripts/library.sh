@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Link the core natively, with OCCT inside, into one shared library: the step build (everything both modules answer,
-# and a STEP read and written), which cad_occt loads (python/cad_occt).
+# Link the core natively, with OCCT inside, into one shared library: everything the module answers, which cad_occt
+# loads (python/cad_occt).
 # Usage: library.sh OCCT_INSTALL_DIR [OUT]
 #   OCCT_INSTALL_DIR  what scripts/occt-native.sh installed (include/opencascade, lib/libTK*.a), of the release
 #                     VERSION names
@@ -47,7 +47,7 @@ fi
 # header's VC_API exports the ABI (__declspec(dllexport) on Windows, default visibility elsewhere), and everything
 # else is hidden.
 CXXFLAGS=(-std=c++17 -O2 -ffp-contract=off -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -DOCCT_NO_PLUGINS
-          -DOCCT_STATIC_BUILD -DVC_BUILDING_LIBRARY -DVC_STEP ${ZLIB[@]+"${ZLIB[@]}"} ${SYSTEM[@]+"${SYSTEM[@]}"}
+          -DOCCT_STATIC_BUILD -DVC_BUILDING_LIBRARY ${ZLIB[@]+"${ZLIB[@]}"} ${SYSTEM[@]+"${SYSTEM[@]}"}
           -I"$OCCT/include/opencascade" -Wall -Wno-deprecated-declarations)
 # Every source but the WebAssembly build's own (src/wasi_only.cpp).
 SOURCES=($(ls "$HERE"/src/*.cpp | grep -v '/wasi_only\.cpp$'))
@@ -59,7 +59,7 @@ for pid in "${pids[@]}"; do wait "$pid"; done
 
 # The ABI's functions, by the header, as core.sh exports them; each platform's linker told to export those alone.
 FUNCTIONS=$(grep -o 'vc_[a-z0-9_]*(' "$HERE/include/viewcore.h" | tr -d '(' | sort -u)
-LIBS=("${OCCT_STEP_TOOLKITS[@]}")
+LIBS=("${OCCT_TOOLKITS[@]}")
 case "$PLATFORM" in
   linux)
     # OCCT's TKernel opens shared libraries (dl) and makes threads; glibc before 2.34 holds both apart from libc.
