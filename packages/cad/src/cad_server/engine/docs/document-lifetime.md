@@ -154,10 +154,8 @@ model while a live worker holds it and the file is the one its run left (`serve.
 file's, the page reads the file again when its bytes change (**The page's route**), and it names no model -- no
 `made_by`, no worker kept warm.
 
-An `xbf/8` `.xbf` is converted in memory when read (**Document compatibility**). Viewing, inspection, snapshots,
-imports and exports require no model source or execution. The file's bytes remain unchanged;
-loading a conversion rewrites nothing. Unsupported or failed format conversion preserves those bytes
-and reports a clear error. Explicitly running the model still compares the current build key and rebuilds
+An `.xbf` cad wrote in another format than the current one is refused in one line, and its bytes are kept as they
+are (**Document compatibility**). Explicitly running the model still compares the current build key and rebuilds
 where it differs. A file or bytes that are no `.xbf` cad wrote are refused before OCCT's reader is handed them,
 since that reader ends its process on such input rather than report it (`document.NoXbf`, `document._whole`): no
 BinOcaf header is another file; a header, or a root label whose declared size, that does not end where the file

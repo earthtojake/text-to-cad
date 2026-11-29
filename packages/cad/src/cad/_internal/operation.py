@@ -33,6 +33,7 @@ REASONS: dict[tuple[str, str], str] = {
     ("cad.engine.serve", "NotHeld"): "not_found",
     ("cad.engine.snapshot", "NoSuchFile"): "not_found",
     ("cad.engine.document", "NoXbf"): "invalid_argument",
+    ("cad.engine.document", "DocumentCompatibilityError"): "invalid_argument",
 }
 
 

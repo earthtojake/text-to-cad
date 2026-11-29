@@ -1613,11 +1613,11 @@ class Daemon:
                     if request.get("read", True):
                         server.document(ident)
             except Exception as error:  # noqa: BLE001
-                from cad.engine.document import NoXbf
+                from cad.engine.document import DocumentCompatibilityError, NoXbf
                 from cad.engine.serve import NotHeld
 
-                # A document id the engine does not hold, and an .xbf that is no document cad wrote, are refusals,
-                # which the caller raises as their type. A read with no kernel process to read in (a STEP's reader,
+                # A document id the engine does not hold, an .xbf that is no document cad wrote and one of another
+                # format are refusals, which the caller raises as their type. A read with no kernel process to read in (a STEP's reader,
                 # an isolated read's) is its one line and its type, with the loader's blocker named where it is one,
                 # its crash reported as an export's is (``engine_telemetry.unavailable``).
                 if _no_kernel(error):
@@ -1627,7 +1627,7 @@ class Daemon:
                     engine_telemetry.unavailable(error, request.get("env"))
                     send({"failed": unavailable(error), **failed_type(error)})
                     return
-                send(refused(error) if isinstance(error, (NotHeld, NoXbf)) else
+                send(refused(error) if isinstance(error, (NotHeld, NoXbf, DocumentCompatibilityError)) else
                      {"failed": f"cannot serve {named}: {error}"})
                 return
             app = getattr(server.http, "app", None)
@@ -1796,7 +1796,7 @@ class Daemon:
         caller as it draws, a snapshot's progress frames (``progress.py``: ``scene`` while the
         document is served, meshed and held by its render process, ``draw`` while the frame is drawn),
         as a build's frames go to its caller."""
-        from cad.engine.document import NoXbf
+        from cad.engine.document import DocumentCompatibilityError, NoXbf
         from cad.engine.progress import Progress
         from cad_server.engine.renders import Refused, Renders, answer_png
 
@@ -1814,7 +1814,8 @@ class Daemon:
             except Refused as error:
                 send({"refused": str(error), **({"part": error.part} if error.part else {})})
                 return
-            except NoXbf as error:  # an .xbf that is no document cad wrote: its source refused, as any bad input
+            except (NoXbf, DocumentCompatibilityError) as error:  # an .xbf that is no document cad wrote, or one of
+                # another format: its source refused, as any bad input
                 send({"refused": str(error), "part": "source"})
                 return
             except Exception as error:  # noqa: BLE001 - a picture that could not be drawn is the answer

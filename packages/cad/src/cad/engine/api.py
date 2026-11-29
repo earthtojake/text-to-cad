@@ -1466,7 +1466,7 @@ _TRACEBACK = "Traceback (most recent call last):"
 # The engine's refusals, by module and name: a verb that raised one has imported its module already.
 _REFUSALS = (("cad.engine.build", "BuildError"), ("cad.engine.export", "ExportRefused"),
              ("cad.engine.snapshot", "SnapshotRefused"),
-             ("cad.engine.document_migrations", "DocumentCompatibilityError"))
+             ("cad.engine.document", "DocumentCompatibilityError"))
 
 _Verb = TypeVar("_Verb", bound=Callable[..., Any])
 
