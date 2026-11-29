@@ -32,14 +32,6 @@
 #include <STEPControl_Reader.hxx>
 #include <Standard_Failure.hxx>
 #include <StepBasic_DocumentFile.hxx>
-#include <StepGeom_Circle.hxx>
-#include <StepGeom_ConicalSurface.hxx>
-#include <StepGeom_CylindricalSurface.hxx>
-#include <StepGeom_Ellipse.hxx>
-#include <StepGeom_Hyperbola.hxx>
-#include <StepGeom_Parabola.hxx>
-#include <StepGeom_SphericalSurface.hxx>
-#include <StepGeom_ToroidalSurface.hxx>
 #include <StepData_UndefinedEntity.hxx>
 #include <StepVisual_Colour.hxx>
 #include <StepVisual_PresentationStyleAssignment.hxx>
@@ -112,49 +104,6 @@ void refuse_external_files(STEPCAFControl_Reader& reader) {
   occ::handle<Interface_InterfaceModel> model = reader.ChangeReader().Model();
   if (!model.IsNull() && model->Entities().NbTyped(STANDARD_TYPE(StepBasic_DocumentFile)))
     throw std::runtime_error("the STEP names another file to read (an external reference); its own geometry only is read");
-}
-
-// Geometry the file does not hold whole refuses it before its transfer, which would work on what OCCT made of it: an
-// entity of geometry or topology (StepGeom_*, StepShape_*) OCCT read with an error (a parameter that is no number,
-// or of another type: what it holds is a default or nothing), and a conic or an elementary surface whose size is no
-// positive length (the schema's positive_length_measure; a cone's radius at its placement may be 0). Measured: an
-// ellipse's minor axis damaged into no number left an ellipse whose intersection with a line in the transfer's wire
-// fixing (IntCurve_IntConicConic) never ended. The STEPs measured (cad's, the fixtures', a robot's) have none: their
-// only entities read with an error are rendering styles, which this leaves to the reader.
-void refuse_damaged_geometry(STEPCAFControl_Reader& reader) {
-  occ::handle<Interface_InterfaceModel> model = reader.ChangeReader().Model();
-  if (model.IsNull()) return;
-  const auto length = [](double value) { return std::isfinite(value) && value > 0; };
-  const auto refuse = [](const char* what) {
-    throw std::runtime_error(std::string("cannot read the STEP: it is damaged (") + what + " is no positive length)");
-  };
-  for (int i = 1; i <= model->NbEntities(); ++i) {
-    const occ::handle<Standard_Transient>& item = model->Value(i);
-    if (model->IsErrorEntity(i)) {
-      const std::string type = item->DynamicType()->Name();
-      if (type.rfind("StepGeom_", 0) == 0 || type.rfind("StepShape_", 0) == 0)
-        throw std::runtime_error("cannot read the STEP: it is damaged (entity " + std::to_string(i) + ", a " +
-                                 type.substr(type.find('_') + 1) + ", does not read whole)");
-    }
-    if (auto circle = occ::down_cast<StepGeom_Circle>(item)) {
-      if (!length(circle->Radius())) refuse("a circle's radius");
-    } else if (auto ellipse = occ::down_cast<StepGeom_Ellipse>(item)) {
-      if (!length(ellipse->SemiAxis1()) || !length(ellipse->SemiAxis2())) refuse("an ellipse's axis");
-    } else if (auto hyperbola = occ::down_cast<StepGeom_Hyperbola>(item)) {
-      if (!length(hyperbola->SemiAxis()) || !length(hyperbola->SemiImagAxis())) refuse("a hyperbola's axis");
-    } else if (auto parabola = occ::down_cast<StepGeom_Parabola>(item)) {
-      if (!length(parabola->FocalDist())) refuse("a parabola's focal distance");
-    } else if (auto cylinder = occ::down_cast<StepGeom_CylindricalSurface>(item)) {
-      if (!length(cylinder->Radius())) refuse("a cylinder's radius");
-    } else if (auto cone = occ::down_cast<StepGeom_ConicalSurface>(item)) {
-      if (!std::isfinite(cone->Radius()) || cone->Radius() < 0 || !std::isfinite(cone->SemiAngle()))
-        refuse("a cone's radius");
-    } else if (auto sphere = occ::down_cast<StepGeom_SphericalSurface>(item)) {
-      if (!length(sphere->Radius())) refuse("a sphere's radius");
-    } else if (auto torus = occ::down_cast<StepGeom_ToroidalSurface>(item)) {
-      if (!length(torus->MajorRadius()) || !length(torus->MinorRadius())) refuse("a torus's radius");
-    }
-  }
 }
 
 // The material tool's materials, each label and its XCAFDoc_Material.
@@ -422,7 +371,6 @@ std::unique_ptr<Document> open_step(const uint8_t* data, size_t size, const std:
     std::istream stream(&bytes);
     if (reader.ReadStream("document.step", stream) != IFSelect_RetDone) throw std::runtime_error("cannot read the STEP: the reader refused it (no STEP, or one cut short or damaged)");
     refuse_external_files(reader);
-    refuse_damaged_geometry(reader);
     if (!reader.Transfer(xdoc)) throw std::runtime_error("cannot read the STEP: it holds nothing to transfer");
     correct_step_densities(xdoc, text);
     forget_step_attributes(xdoc, text);

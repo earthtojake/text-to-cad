@@ -17,7 +17,8 @@ length differ in its last digit. --libm is for a STEP read by two builds whose C
 module's and the engine's or the native build's): OCCT's STEP transfer computes a value now and then (an angle
 through acos, atan2) that two libraries round apart in its last bit, so a part's shape bytes may differ; they are
 counted, not failed, and everything else is held as above, the structure exactly. The structure is compared whatever
-the order of an object's keys. Standard library only.
+the order of an object's keys. A number that is NaN never passes any bar: every comparison here is one NaN fails,
+and an angle with a NaN normal is pi. Standard library only.
 """
 from __future__ import annotations
 
@@ -111,6 +112,10 @@ def _normal(m: dict, node: int) -> tuple[float, float, float]:
 
 
 def _angle(u, v) -> float:
+    """The angle between two normals; pi where either is no finite vector (a NaN never passes: min() and max()
+    would hand NaN on as their other argument)."""
+    if not all(math.isfinite(x) for x in (*u, *v)):
+        return math.pi
     dot = sum(a * b for a, b in zip(u, v))
     nu, nv = math.sqrt(sum(a * a for a in u)), math.sqrt(sum(b * b for b in v))
     if nu == 0 or nv == 0:
@@ -302,6 +307,12 @@ def check_bars(data: bytes) -> list[str]:
         for n in range(counts[0]):
             struct.pack_into("<3f", m, offsets[1] + 12 * n, 0.0, 0.0, 1.0)
 
+    def normal_nan(m, offsets, counts):
+        struct.pack_into("<f", m, offsets[1], float("nan"))
+
+    def point_nan(m, offsets, counts):
+        struct.pack_into("<f", m, node_at(m, offsets, far_node(offsets, counts)), float("nan"))
+
     def turned_over(m, offsets, counts):
         faces = mesh(data)["faces"]
         first, count = faces[1], faces[2]
@@ -313,7 +324,8 @@ def check_bars(data: bytes) -> list[str]:
     largest = max(abs(x) for x in mesh(data)["positions"])
     wrong = [] if largest >= 128 else [f"the part reaches {largest:g} mm: a large part (past 128 mm) is wanted"]
     for name, edit, passes in (("one last bit", ulp, True), ("a node moved 0.01 mm", moved, False),
-                               ("every normal (0, 0, 1)", normals_up, False), ("a face turned over", turned_over, False)):
+                               ("every normal (0, 0, 1)", normals_up, False), ("a normal NaN", normal_nan, False),
+                               ("a position NaN", point_nan, False), ("a face turned over", turned_over, False)):
         ok, note = compare_mesh(data, changed(edit))
         if ok != passes:
             wrong.append(f"{name}: {'passes' if ok else 'fails'} ({note})")
