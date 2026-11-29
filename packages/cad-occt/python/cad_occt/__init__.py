@@ -26,7 +26,7 @@ __version__ = metadata.version("cad-occt")
 # The package's version is OCCT's release, then this package's build on it.
 OCCT_VERSION = ".".join(__version__.split(".")[:3])
 # The C ABI this package speaks (include/viewcore.h's VC_ABI_VERSION): a library of another is refused.
-ABI = 3
+ABI = 4
 
 _HERE = Path(__file__).resolve().parent
 _NAMES = {"linux": "libcad_occt.so", "darwin": "libcad_occt.dylib", "win32": "cad_occt.dll"}
@@ -47,8 +47,8 @@ def library() -> Path | None:
 
 
 def modules() -> Path:
-    """The folder of the page's two WebAssembly modules (cad-occt.wasm, cad-occt-step.wasm), their manifest
-    (manifest.json: each module's file, SHA-256 and size) and OCCT's licence texts, for whoever serves the page."""
+    """The folder of the page's WebAssembly module (cad-occt.wasm), its manifest (manifest.json: the module's file,
+    SHA-256 and size) and OCCT's licence texts, for whoever serves the page."""
     return _HERE / "modules"
 
 

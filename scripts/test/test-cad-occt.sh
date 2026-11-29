@@ -1,40 +1,39 @@
 #!/usr/bin/env bash
-# cad-occt held to cad's engine (packages/cad-occt): fixture models (packages/cad-occt/tools/fixtures) built by
-# this checkout's engine in a folder of their own, with a server of their own, and each exported to STEP by it too;
-# then every .xbf and STEP read three ways -- by the engine (bench/reference.py, and `cad export` to STEP, STL, 3MF and
-# GLB), by the core's native build (tools/smoke.py) and by its two WebAssembly modules under Node (tools/dump.mjs: the
-# lean one reads the .xbf files, the step one both) -- and compared (tools/compare.py): the native build to the engine
-# byte for byte, exports too, and each module to the native build within the parity bar, the step module's STEP export
-# byte for byte; a STEP's read by the module across the two builds' C maths libraries (compare.py --libm: a part's
-# geometry moved a last bit counted, everything else held); the bars themselves held to the far fixture's mesh
-# (compare.py --bars: a last bit apart passes; a node moved, every normal turned and a face turned over fail); the
-# acceptance parity (tools/accept.py: every fixture, cad's previous document format, eight one-character variants of
-# each STEP and an .xbf with bytes after its tree, read by the engine and the core: what the engine opens sane, the
-# core opens the same, its parts, names, keys, boxes and volumes). Last,
-# damaged files (tools/mutate.mjs): seeded mutations of every fixture's .xbf (the lean module) and STEP (the step
-# module), the fixtures made for the core under seeds 1 and 7 and cad's sample parts under seeds 3 and 11, each read
-# by a fresh instance, where every outcome is opened, refused or trapped -- never
-# an answer that is no JSON, a module past 320 MiB or a crashed thread -- and no more of the reads trap, or hang past
-# 10 s, than the rates reached (MOST_*, SAMPLE_*). And the package as it ships: its wheel installed into a fresh
-# environment, which answers a document there; its own unit tests (tests/python/packages/cad_occt) against the
-# library it installed; and that library held to the native build as the modules are, by the same bars. The modules,
-# the native build on the engine's kernel (tools/native.sh) and the wheel (scripts/wheel.sh, the library inside) are
-# built first (packages/cad-occt/README.md says how; CI's cad-occt job builds them). Without WHEEL, the modules alone
-# are held (a cad release's publish job, which ships them and not the package).
+# cad-occt held to cad's engine (packages/cad-occt): fixture models (packages/cad-occt/tools/fixtures) built by this
+# checkout's engine in a folder of their own, with a server of their own, and each exported to STEP by it too; then
+# every .xbf and STEP read three ways -- by the engine (bench/reference.py, and `cad export` to STEP, STL, 3MF and
+# GLB), by the core's native build (tools/smoke.py) and by its WebAssembly module under Node (tools/dump.mjs) -- and
+# compared (tools/compare.py): the native build to the engine byte for byte, exports too, and the module to the
+# native build within the parity bar, its STEP export byte for byte; a STEP's read by the module across the two
+# builds' C maths libraries (compare.py --libm: a part's geometry moved a last bit counted, everything else held);
+# the bars themselves held to the far fixture's mesh (compare.py --bars: a last bit apart passes; a node moved, every
+# normal turned and a face turned over fail); the acceptance parity (tools/accept.py: every fixture, cad's previous
+# document format, eight one-character variants of each STEP and an .xbf with bytes after its tree, read by the
+# engine and the core: what the engine opens sane, the core opens the same, its parts, names, keys, boxes and
+# volumes). Last, damaged files (tools/mutate.mjs): seeded mutations of every fixture's .xbf and STEP, the fixtures
+# made for the core under seeds 1 and 7 and cad's sample parts under seeds 3 and 11, each read by a fresh instance,
+# where every outcome is opened, refused or trapped -- never an answer that is no JSON, a module past 320 MiB or a
+# crashed thread -- and no more of the reads trap, or hang past 10 s, than the rates reached (MOST_*, SAMPLE_*). And
+# the package as it ships: its wheel installed into a fresh environment, which answers a document there; its own unit
+# tests (tests/python/packages/cad_occt) against the library it installed; and that library held to the native build
+# as the module is, by the same bars. The module, the native build on the engine's kernel (tools/native.sh) and the
+# wheel (scripts/wheel.sh, the library inside) are built first (packages/cad-occt/README.md says how; CI's cad-occt
+# job builds them). Without WHEEL, the module alone is held (a cad release's publish job, which ships it and not the
+# package).
 #
-#   scripts/test/test-cad-occt.sh LEAN.wasm STEP.wasm NATIVE.so [WHEEL]
+#   scripts/test/test-cad-occt.sh MODULE.wasm NATIVE.so [WHEEL]
 set -euo pipefail
 
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 cd "$REPO_ROOT"
 
-if [ "$#" -ne 3 ] && [ "$#" -ne 4 ]; then
-  echo "usage: scripts/test/test-cad-occt.sh LEAN.wasm STEP.wasm NATIVE.so [WHEEL]" >&2
+if [ "$#" -ne 2 ] && [ "$#" -ne 3 ]; then
+  echo "usage: scripts/test/test-cad-occt.sh MODULE.wasm NATIVE.so [WHEEL]" >&2
   exit 2
 fi
 absolute() { echo "$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"; }
-LEAN=$(absolute "$1") STEP=$(absolute "$2") NATIVE=$(absolute "$3") WHEEL=
-[ "$#" -eq 4 ] && WHEEL=$(absolute "$4")
+MODULE=$(absolute "$1") NATIVE=$(absolute "$2") WHEEL=
+[ "$#" -eq 3 ] && WHEEL=$(absolute "$3")
 CORE=packages/cad-occt
 # The share of damaged reads that may trap, and that may hang, per format: the rates reached on these fixtures and
 # seeds, which may only fall (README.md, "Damaged files"). They detect a regression on this corpus; they are no bound
@@ -112,26 +111,23 @@ if [ -n "$WHEEL" ]; then
   "$PYTHON_BIN" "$CORE/tools/smoke.py" --native "$LIBRARY" --exports "$WORK/library-step" "${steps[@]}"
 fi
 
-echo "==> the modules', under Node"
-node "$CORE/tools/dump.mjs" --wasm "$LEAN" --exports "$WORK/lean" "${files[@]}"
-node "$CORE/tools/dump.mjs" --wasm "$STEP" --exports "$WORK/step" "${files[@]}"
-node "$CORE/tools/dump.mjs" --wasm "$STEP" --exports "$WORK/step-step" "${steps[@]}"
+echo "==> the module's, under Node"
+node "$CORE/tools/dump.mjs" --wasm "$MODULE" --exports "$WORK/module" "${files[@]}"
+node "$CORE/tools/dump.mjs" --wasm "$MODULE" --exports "$WORK/module-step" "${steps[@]}"
 
 echo "==> the native build against the engine, byte for byte"
 "$PYTHON_BIN" "$CORE/tools/compare.py" --exact "$WORK/engine" "$WORK/native"
 "$PYTHON_BIN" "$CORE/tools/compare.py" --exact "$WORK/engine-step" "$WORK/native-step"
-echo "==> the lean module against the native build"
-"$PYTHON_BIN" "$CORE/tools/compare.py" "$WORK/native" "$WORK/lean"
-echo "==> the step module against the native build"
-"$PYTHON_BIN" "$CORE/tools/compare.py" "$WORK/native" "$WORK/step"
-"$PYTHON_BIN" "$CORE/tools/compare.py" --libm "$WORK/native-step" "$WORK/step-step"
+echo "==> the module against the native build"
+"$PYTHON_BIN" "$CORE/tools/compare.py" "$WORK/native" "$WORK/module"
+"$PYTHON_BIN" "$CORE/tools/compare.py" --libm "$WORK/native-step" "$WORK/module-step"
 if [ -n "$WHEEL" ]; then
-  echo "==> the package's library against the native build, by the modules' bars"
+  echo "==> the package's library against the native build, by the module's bars"
   "$PYTHON_BIN" "$CORE/tools/compare.py" "$WORK/native" "$WORK/library"
   "$PYTHON_BIN" "$CORE/tools/compare.py" --libm "$WORK/native-step" "$WORK/library-step"
 fi
 echo "==> what the engine opens, the core opens: the fixtures, cad's previous document format, and damaged variants"
-"$PYTHON_BIN" "$CORE/tools/accept.py" --lean "$LEAN" --step "$STEP" --variants 8 "${files[@]}" "${steps[@]}" \
+"$PYTHON_BIN" "$CORE/tools/accept.py" --wasm "$MODULE" --variants 8 "${files[@]}" "${steps[@]}" \
   tests/python/packages/cad/engine/fixtures/xbf8_materials.xbf
 echo "==> the parity bars, on a part far from the origin"
 "$PYTHON_BIN" "$CORE/tools/compare.py" --bars "$WORK/native/far/parts/0/mesh.xbm"
@@ -145,7 +141,7 @@ done
 mutate() {
   node "$CORE/tools/mutate.mjs" --wasm "$1" --format "$2" --count "$3" --seeds "$4" --most-traps "$5" --most-hangs "$6" "${@:7}"
 }
-mutate "$LEAN" xbf 120 1,7 "$MOST_TRAPS_XBF" "$MOST_HANGS_XBF" "${own_x[@]}"
-mutate "$LEAN" xbf 60 3,11 "$SAMPLE_TRAPS_XBF" "$SAMPLE_HANGS_XBF" "${samples_x[@]}"
-mutate "$STEP" step 120 1,7 "$MOST_TRAPS_STEP" "$MOST_HANGS_STEP" "${own_s[@]}"
-mutate "$STEP" step 60 3,11 "$SAMPLE_TRAPS_STEP" "$SAMPLE_HANGS_STEP" "${samples_s[@]}"
+mutate "$MODULE" xbf 120 1,7 "$MOST_TRAPS_XBF" "$MOST_HANGS_XBF" "${own_x[@]}"
+mutate "$MODULE" xbf 60 3,11 "$SAMPLE_TRAPS_XBF" "$SAMPLE_HANGS_XBF" "${samples_x[@]}"
+mutate "$MODULE" step 120 1,7 "$MOST_TRAPS_STEP" "$MOST_HANGS_STEP" "${own_s[@]}"
+mutate "$MODULE" step 60 3,11 "$SAMPLE_TRAPS_STEP" "$SAMPLE_HANGS_STEP" "${samples_s[@]}"

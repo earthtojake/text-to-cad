@@ -1,34 +1,26 @@
 #!/usr/bin/env bash
-# Compile the view core and link it with OCCT's static libraries into its two modules (prototype recipe).
-# Usage: core.sh EMSDK_DIR OCCT_INSTALL_DIR [BUILD [DEFINE...]]
+# Compile the view core and link it with OCCT's static libraries into its module, dist/cad-occt.wasm: an .xbf or a
+# STEP read, everything the page shows, and the STEP, STL, 3MF and GLB written (prototype recipe).
+# Usage: core.sh EMSDK_DIR OCCT_INSTALL_DIR [DEFINE...]
 #   EMSDK_DIR         an activated emsdk (the prototype used Emscripten 7.0.1)
 #   OCCT_INSTALL_DIR  what scripts/occt.sh installed (include/opencascade, lib/libTK*.a)
-#   BUILD             lean (dist/cad-occt.wasm: an .xbf read, everything the page shows, STL, 3MF and GLB; no STEP
-#                     toolkit), step (dist/cad-occt-step.wasm: lean's and a STEP opened and written), or all (the
-#                     default: both). VC_NAME=NAME names the module dist/NAME.wasm instead (tools/variants.sh).
 #   DEFINE...         measurement builds only (src/profile.hpp): -DVC_PROFILE, which also exports vc_profile, and the
 #                     variants' switches (-DVC_SHARED_PART, -DVC_NO_CHECK, ...). None is in the default build.
+#                     VC_NAME=NAME names such a module dist/NAME.wasm instead (tools/variants.sh).
 # The flags are OCCT's own (occt.sh): wasm exceptions in the legacy encoding (Emscripten 7's LLVM compiles OCCT with
 # them; it crashes asked for exnref), which every browser that runs WebAssembly exceptions loads, the same defines
 # (no signal conversion), no threads, no SIMD. The linked module is a standalone reactor, PURE_WASI so that it imports
 # WASI alone (src/wasi_only.cpp answers the few non-WASI calls OCCT's linked code names), exporting every vc_*
-# function of its build and its memory; Binaryen then optimizes it, given the module's features by name (README.md,
+# function and its memory; Binaryen then optimizes it, given the module's features by name (README.md,
 # "In the page", says which browsers they ask for): with -all it would also write proposals' encodings that engines
 # do not parse. zlib (the 3MF's deflate) is Emscripten's port, which Emscripten downloads; where it cannot,
 # ZLIB_SRC=DIR names a checkout of github.com/madler/zlib (the port's tag, v1.4 for Emscripten 7.0.1), whose sources
 # are compiled here instead.
 set -euo pipefail
-EMSDK_DIR=$1 OCCT=$2 BUILD=${3:-all}
-DEFINES=("${@:4}")
+EMSDK_DIR=$1 OCCT=$2
+DEFINES=("${@:3}")
 HERE=$(cd "$(dirname "$0")/.." && pwd)
-case "$BUILD" in
-  all)
-    "$0" "$EMSDK_DIR" "$OCCT" lean ${DEFINES[@]+"${DEFINES[@]}"}
-    exec "$0" "$EMSDK_DIR" "$OCCT" step ${DEFINES[@]+"${DEFINES[@]}"} ;;
-  lean) NAME=${VC_NAME:-cad-occt} ;;
-  step) NAME=${VC_NAME:-cad-occt-step}; DEFINES+=(-DVC_STEP) ;;
-  *) echo "core.sh: BUILD is lean, step or all, not $BUILD" >&2; exit 2 ;;
-esac
+NAME=${VC_NAME:-cad-occt}
 source "$EMSDK_DIR/emsdk_env.sh" >/dev/null 2>&1
 "$HERE/scripts/version.sh" --check "$OCCT"
 OUT="$HERE/dist"
@@ -47,24 +39,17 @@ fi
 CXXFLAGS=(-std=c++17 -O2 -ffp-contract=off -fwasm-exceptions -include mutex -DOCCT_NO_PLUGINS -DVC_ALLOCATION_LIMIT "${ZLIB[@]}"
           -I"$OCCT/include/opencascade" -Wall -Wno-deprecated-declarations ${DEFINES[@]+"${DEFINES[@]}"})
 pids=()
-# The STEP sources (src/step*.cpp) are the step build's alone.
-SOURCES=("$HERE"/src/*.cpp)
-[ "$BUILD" = lean ] && SOURCES=($(ls "$HERE"/src/*.cpp | grep -v '/step[^/]*\.cpp$'))
-for source in "${SOURCES[@]}"; do
+for source in "$HERE"/src/*.cpp; do
   em++ "${CXXFLAGS[@]}" -c "$source" -o "$OBJ/$(basename "$source" .cpp).o" & pids+=($!)
 done
 for pid in "${pids[@]}"; do wait "$pid"; done
 
-# The ABI's functions (include/viewcore.h): a declaration marked /* step */ is the step build's alone.
-DECLARED=$(cat "$HERE/include/viewcore.h")
-[ "$BUILD" = lean ] && DECLARED=$(grep -v '/\* step \*/' "$HERE/include/viewcore.h")
-EXPORTS=$(grep -o 'vc_[a-z0-9_]*(' <<<"$DECLARED" | tr -d '(' | sort -u | sed 's/^/_/' | paste -sd, -)
+# The ABI's functions (include/viewcore.h).
+EXPORTS=$(grep -o 'vc_[a-z0-9_]*(' "$HERE/include/viewcore.h" | tr -d '(' | sort -u | sed 's/^/_/' | paste -sd, -)
 case " ${DEFINES[*]-} " in *" -DVC_PROFILE "*) EXPORTS="$EXPORTS,_vc_profile" ;; esac
-# The toolkits (scripts/occt-config.sh): in the lean build no STEP, TKDESTEP and TKXSBase being the step build's (of
-# TKShHealing the lean module holds the wire analysis BRepMesh asks for).
+# The toolkits (scripts/occt-config.sh).
 source "$HERE/scripts/occt-config.sh"
 LIBS=("${OCCT_TOOLKITS[@]}")
-[ "$BUILD" = step ] && LIBS=("${OCCT_STEP_TOOLKITS[@]}")
 LINK_ZLIB=(-sUSE_ZLIB=1)
 [ -n "${ZLIB_SRC:-}" ] && LINK_ZLIB=("$OBJ"/zlib/*.o)
 em++ -O2 -fwasm-exceptions "${LINK_ZLIB[@]}" -sSTANDALONE_WASM -sPURE_WASI --no-entry -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=4GB \

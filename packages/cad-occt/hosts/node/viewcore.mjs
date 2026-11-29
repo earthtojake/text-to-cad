@@ -20,8 +20,6 @@ export const NODE_MAJOR = 22;
 
 /** Where the build puts the module (scripts/core.sh). */
 export const DEFAULT_WASM = fileURLToPath(new URL("../../dist/cad-occt.wasm", import.meta.url));
-/** And the step build's (`scripts/core.sh step`): the lean module's and a STEP opened and written. */
-export const STEP_WASM = fileURLToPath(new URL("../../dist/cad-occt-step.wasm", import.meta.url));
 
 /** The core loaded from `path`; its log lines (the module's stdout and stderr) go to `log(fd, line)`, stderr by default. */
 export async function loadCore(path = DEFAULT_WASM, { log = (_fd, line) => process.stderr.write(`[core] ${line}\n`) } = {}) {

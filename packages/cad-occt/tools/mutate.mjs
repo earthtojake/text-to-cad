@@ -7,7 +7,7 @@
 // Mutations, in turn, of each file: bits flipped (one to eight), the file cut short, four 32-bit fields made huge
 // (0x7fffffff), and for a STEP its numbers changed now and then (one in fifty given another of up to nine digits).
 // Each read opens the document and asks for its structure, then of every part its mesh, table, groups and measure, then
-// the exports its module writes. An outcome is one of:
+// the four exports. An outcome is one of:
 //   ok       it opened and every answer read as JSON
 //   refused  the module said why in one line
 //   trapped  the module trapped (OCCT reading what the file broke); the page lets that instance go
@@ -47,7 +47,7 @@ if (!isMainThread) {
       doc.groups(part);
       doc.measure(part);
     }
-    for (const kind of ["stl", "glb", "threemf", ...(core.can.writeStep ? ["step"] : [])]) doc.exportBytes(kind);
+    for (const kind of ["stl", "glb", "threemf", "step"]) doc.exportBytes(kind);
   } catch (error) {
     if (error instanceof SyntaxError) { outcome = "invalid"; detail = error.message; }
     else if (isFault(error)) { outcome = "trapped"; detail = error.message; }
