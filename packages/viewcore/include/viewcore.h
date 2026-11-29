@@ -95,7 +95,8 @@ uint8_t *vc_fact(int32_t doc, int32_t part, int32_t kind, int32_t ordinal, uint3
 /* A part's groups, JSON: mesh.Topology(bytes).groups() (each face's tangent group, each edge's chain). */
 uint8_t *vc_groups(int32_t doc, int32_t part, uint32_t *out_len);
 
-/* A part's whole table, JSON: mesh.Topology(bytes).elements(). What a view bundle holds; a page asks per pick. */
+/* A part's whole table, JSON: mesh.Topology(bytes).elements(), its faces the mesh leaves without triangles marked
+ * (the part is meshed for it where it is not). What a view bundle holds; a page asks per pick. */
 uint8_t *vc_elements(int32_t doc, int32_t part, uint32_t *out_len);
 
 /* A part measured as a whole, JSON: mesh.measured(bytes). */

@@ -27,6 +27,7 @@ void* __real_aligned_alloc(size_t alignment, size_t size);
 int __real_posix_memalign(void** out, size_t alignment, size_t size);
 void __real_free(void* ptr);
 void* __real___cxa_allocate_exception(size_t size) noexcept;
+void* __real_sbrk(intptr_t increment);
 }
 
 namespace {
@@ -66,6 +67,23 @@ void allow(size_t size, size_t freed = 0) {
   throw std::bad_alloc();
 }
 
+// The instance's linear memory held to the host's budget itself, not only its live bytes: what a fragmented heap
+// leaves free between blocks still counts against the device. The heap grows only through sbrk (dlmalloc's), which
+// refuses past the host's number (a refusal's unwinding, and the exception it throws, up to UNWIND_RESERVE past it);
+// the allocator then answers that refusal as any other (`out of budget:`, after let_go and one more try).
+void* refuse_growth() {
+  errno = ENOMEM;
+  return reinterpret_cast<void*>(-1);
+}
+
+// What the real allocator answered NULL to (the heap could not grow): refused as the budget refuses, unless it is
+// the exception being made (exempt), which takes NULL and terminates, contained to the instance.
+void* given(void* ptr) {
+  if (ptr || exempt) return ptr;
+  unwinding = true;
+  throw std::bad_alloc();
+}
+
 void held(void* ptr) {
   if (!ptr) return;
   live += malloc_usable_size(ptr);
@@ -80,16 +98,24 @@ void released(void* ptr) {
 }  // namespace
 
 extern "C" {
+void* __wrap_sbrk(intptr_t increment) {
+  if (host_budget && increment > 0) {
+    const uintptr_t top = reinterpret_cast<uintptr_t>(__real_sbrk(0)) + (uintptr_t)increment;
+    const uintptr_t most = host_budget + ((unwinding || exempt) ? UNWIND_RESERVE : 0);
+    if (top > most) return refuse_growth();
+  }
+  return __real_sbrk(increment);
+}
 void* __wrap_malloc(size_t size) {
   allow(size);
-  void* ptr = __real_malloc(size);
+  void* ptr = given(__real_malloc(size));
   held(ptr);
   return ptr;
 }
 void* __wrap_calloc(size_t count, size_t size) {
   if (size && count > SIZE_MAX / size) throw std::bad_alloc();
   allow(count * size);
-  void* ptr = __real_calloc(count, size);
+  void* ptr = given(__real_calloc(count, size));
   held(ptr);
   return ptr;
 }
@@ -97,27 +123,31 @@ void* __wrap_realloc(void* ptr, size_t size) {
   const size_t before = ptr ? malloc_usable_size(ptr) : 0;
   allow(size, before);
   void* moved = __real_realloc(ptr, size);
-  if (!moved && size) return nullptr;  // the old block stands, counted as it was
+  if (!moved && size) given(nullptr);  // the old block stands, counted as it was
   live = before < live ? live - before : 0;
   held(moved);
   return moved;
 }
 void* __wrap_memalign(size_t alignment, size_t size) {
   allow(size);
-  void* ptr = __real_memalign(alignment, size);
+  void* ptr = given(__real_memalign(alignment, size));
   held(ptr);
   return ptr;
 }
 void* __wrap_aligned_alloc(size_t alignment, size_t size) {
   allow(size);
-  void* ptr = __real_aligned_alloc(alignment, size);
+  void* ptr = given(__real_aligned_alloc(alignment, size));
   held(ptr);
   return ptr;
 }
 int __wrap_posix_memalign(void** out, size_t alignment, size_t size) {
   allow(size);
   const int failed = __real_posix_memalign(out, alignment, size);
-  if (!failed) held(*out);
+  if (failed) {
+    given(nullptr);
+    return failed;
+  }
+  held(*out);
   return failed;
 }
 void* __wrap___cxa_allocate_exception(size_t size) noexcept {

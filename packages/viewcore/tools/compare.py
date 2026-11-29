@@ -8,7 +8,8 @@ build against cad's engine, which run the same OCCT. Without it, the parity bar:
 1e-9); shape bytes identical; each mesh's header, face ordinals and edge table identical, edge points and vertices
 within POINT, and where its triangles are not the same bytes, each face's triangles held to the bars below (an
 interior laid otherwise is allowed, nothing else); elements and groups equal but floats within 1e-6 relative (1e-9
-absolute near zero); measures' floats within 1e-9 relative. Where both folders hold a model's exports (exports/:
+absolute near zero); measures' floats within 1e-9 relative, a measure's box within the positional bar. Where
+both folders hold a model's exports (exports/:
 tools/smoke.py's and tools/dump.mjs's --exports; the lean module's hold no STEP), the STEP must be byte-identical and
 each meshed one the same shape (same_export: its meshes parsed and held to the same bars); with --exact, each
 byte-identical. The module and the native build run two builds of OCCT whose float arithmetic differs in its last
@@ -429,8 +430,20 @@ def compare(ref: Path, out: Path, exact: bool = False, libm: bool = False) -> di
             found = diff(json.loads((part / name).read_bytes()), json.loads((other / name).read_bytes()), 1e-6, 1e-9)
             if found:
                 elements.append((part.name, name, found))
-        found = diff(json.loads((part / "measure.json").read_bytes()), json.loads((other / "measure.json").read_bytes()),
-                     1e-9, 1e-12)
+        # A measure's numbers within 1e-9 of themselves, but its box within the positional bar: a box is the union of
+        # its faces', which OCCT widens by a tolerance (1e-7 mm) where it bounds a curve by its poles, and two builds
+        # a last bit apart can widen one edge and not the other (measured: a flywheel's top, 12.0000001 and 12.0).
+        ma, mb = json.loads((part / "measure.json").read_bytes()), json.loads((other / "measure.json").read_bytes())
+        box_a = ma.pop("box", None) if isinstance(ma, dict) else None
+        box_b = mb.pop("box", None) if isinstance(mb, dict) else None
+        found = diff(ma, mb, 1e-9, 1e-12)
+        if (box_a is None) != (box_b is None):
+            found.append(f"/box: {box_a} != {box_b}")
+        elif box_a is not None:
+            corners_a = [*box_a.get("min", []), *box_a.get("max", [])]
+            corners_b = [*box_b.get("min", []), *box_b.get("max", [])]
+            if len(corners_a) != len(corners_b) or not _close_points(corners_a, corners_b):
+                found.append(f"/box: {box_a} != {box_b}")
         if found:
             measures.append((part.name, found))
     report["shape_bytes"] = "identical" if not shape else f"differ in parts {shape[:10]}"
