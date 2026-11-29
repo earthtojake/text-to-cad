@@ -424,8 +424,9 @@ test('an engine document is read through this server, with the client\'s fetch, 
   const served = await client.engineDocument('/m/a.step', { onProgress: frame => heard.push(frame) });
   // Read under the client's origin and with its fetch: the CAD app's travels over its tunnel. Its `.xbf` is read
   // by the client's view core, whose module is beside the page under the same origin.
-  const { core, ...where } = served;
-  assert.deepEqual(where, { doc: 'abc123', kind: 'step', name: 'a', url: 'http://cad.invalid/api/v1/documents/step/abc123', fetch });
+  const { core, read, next, ...where } = served;
+  assert.deepEqual(where, { doc: 'abc123', kind: 'step', name: 'a' });
+  assert.deepEqual([typeof read, typeof next], ['function', 'function'], 'its bytes and its next version, the engine\'s');
   // Named by the bytes it fetched (never by what the manifest says of them): the step module's, by the client's fetch.
   const stepModule = Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('module /viewcore/viewcore-step.wasm'))).toString('hex');
   assert.equal(await core.id(), stepModule, "a STEP's core is the step module's, its manifest read with the client's fetch under its origin");
@@ -782,8 +783,11 @@ test("a model's preview is one guarded POST of names, numbers and the page's tok
   t.after(() => client.dispose());
   const shown = await client.previewModelParameters(id, { wall: 3 }, { page: 'page-1' });
   assert.deepEqual(calls, [[`/api/v1/documents/xbf/${id}/preview`, 'POST', '1', { values: { wall: 3 }, page: 'page-1' }]]);
-  assert.equal(shown.preview.url, `http://one.test/api/v1/documents/xbf/${encodeURIComponent(held)}`, 'read as a document is');
   assert.equal(shown.preview.version, '0123456789abcdef');
+  // Its bytes, read as a document's are, at the preview's own id.
+  calls.length = 0;
+  await shown.preview.read();
+  assert.deepEqual(calls, [[`/api/v1/documents/xbf/${encodeURIComponent(held)}/source`, 'GET', null, null]], 'read as a document is');
   // The document's own values (`{}` too: Reset) let the page's previews go; a request a newer one replaced is said so.
   answer = { id, preview: null };
   assert.deepEqual(await client.previewModelParameters(id, {}, { page: 'page-1' }), { id, preview: null });

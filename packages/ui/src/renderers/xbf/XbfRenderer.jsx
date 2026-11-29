@@ -142,7 +142,7 @@ function XbfSurface({ view, data }) {
   const host = useViewerHost();
   const document = useWorkspaceDocument({ view, data });
   // A preview of other values of the model's parameters, drawn in the document's place while the
-  // Parameters tab holds drafts (`useXbfParameters`'s `onPreview`): its URL, else null.
+  // Parameters tab holds drafts (`useXbfParameters`'s `onPreview`): the client's preview (its id, its bytes' read), else null.
   const [parameterPreview, setParameterPreview] = useState(null);
   const loaded = useXbfScene({ client: document.client, file: view.file.path, preview: parameterPreview });
   // A document the engine no longer holds is opened again, once, the catalog asked again first (it

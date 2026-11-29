@@ -1,6 +1,6 @@
 import { StrictMode, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createCrashReporter, openShare, readShareAddress } from '@cad/core/client';
+import { createCrashReporter, openShare, provideXbfLookEnvironment, readShareAddress } from '@cad/core/client';
 import { createTabStore } from '@cad/ui/tab-store';
 import { I18nProvider, resolveLocale } from '@cad/ui/i18n';
 import { createWebCadClient } from './host/cadClient.js';
@@ -10,7 +10,8 @@ import { browserLanguage } from './host/browserLanguage.js';
 import App from './App';
 import BundleApp from './BundleApp';
 import { ShareDelete, ShareFailed } from './SharePage';
-import { lookEnvironment, shareFilesUrl, sharePromptSubject, shareService } from './host/share.js';
+import { lookEnvironment } from './host/look.js';
+import { shareFilesUrl, sharePromptSubject, shareService } from './host/share.js';
 import { readDocumentId } from './client/workbench/fileParam.js';
 import { StartingView } from './StartingView';
 import { sessionTabRecord } from './persistence/tabRecord';
@@ -30,6 +31,10 @@ document.title = 'text-to-cad';
 // A chunk of the build this page was served, gone from the server since (a new release, a rebuilt bundle):
 // the page reloads into the build the server has now, rather than a view saying it could not display.
 const stopStaleBuild = reloadOnStaleBuild();
+
+// A kernel document's regular modes are drawn in the page's own look, its environment image this build's own file, on
+// every page this build serves (`host/look.js`): no engine is asked for it.
+provideXbfLookEnvironment(lookEnvironment);
 
 // The page is the engine's, or a shared view bundle's (a share service's `/<id>`, or its delete page,
 // `/<id>#delete=<secret>`): chosen here, once.
@@ -85,7 +90,7 @@ function startEngine(element: HTMLElement) {
 /**
  * A shared view bundle's page, as a share service serves it at `/<id>`: the view reads the share's manifest and
  * its view's packs from this page's own origin (`shareService`), opens them with the key its id gives
- * (`openShare`, with the look's environment image this build holds: `lookEnvironment`) and shows the bundle
+ * (`openShare`) and shows the bundle
  * (`BundleApp`), its prompts naming the model by the share's link
  * (`sharePromptSubject`), its ⋯ offering the files that made it (`shareFilesUrl`); the delete link (`#delete=<secret>`) is
  * the page that deletes it (`ShareDelete`). The secret is read from the address once, here, and is never written
@@ -110,7 +115,7 @@ function startShare(element: HTMLElement, address: NonNullable<ReturnType<typeof
     const open = async () => {
       page(<div aria-hidden="true" data-boot-navbar="" />);
       try {
-        client = await openShare(id, shareService(id), { signal: controller.signal, environment: lookEnvironment });
+        client = await openShare(id, shareService(id), { signal: controller.signal });
       } catch (error) {
         if (!controller.signal.aborted) page(<ShareFailed error={error} locale={locale} onRetry={() => void open()} />);
         return;

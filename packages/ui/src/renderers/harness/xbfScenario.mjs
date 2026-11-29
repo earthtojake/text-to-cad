@@ -3,7 +3,6 @@ import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { createServer } from 'node:http';
-import { ENGINE_LOOK } from '@cad/core/lib/xbf/look.generated.js';
 import { fixtureXbf } from '@cad/core/lib/xbf/__fixtures__/served.js';
 import { harnessBundle } from './bundle.mjs';
 import { chromium } from 'playwright';
@@ -14,14 +13,11 @@ import { chromium } from 'playwright';
 // (`cad_server/viewer/http_app.py`): `GET /api/v1/documents?path=` its envelope, `POST /api/v1/documents`
 // where the page reads the document, and its `.xbf` under `/api/v1/documents/xbf/bracket/source` -- a
 // stand-in the harness's stand-in core reads its structure from, its parts from `/fixtures/<key>.xbm`
-// (`harness/index.tsx`) -- with the version a page waits on, and the engine's look (@cad/core's copy of it,
-// `look.generated.js`) with an environment image of one texel.
+// (`harness/index.tsx`) -- with the version a page waits on. The look is the page's own (`harness/index.tsx`
+// provides its environment image, of one texel): no engine is asked for it.
 const FIXTURES = join(dirname(createRequire(import.meta.url).resolve('@cad/core/lib/xbf/xbfDocument.js')), '__fixtures__');
 const STRUCTURE = readFileSync(join(FIXTURES, 'bracket', 'structure.json'));
 const VERSION = JSON.parse(STRUCTURE).version;
-const LOOK = JSON.stringify(ENGINE_LOOK);
-// 1 x 1, radiance 1 (RGBE 255, 255, 255, e 128), as `xbf.test.js` serves it.
-const ENVIRONMENT = Buffer.concat([Buffer.from('#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 1 +X 1\n'), Buffer.from([255, 255, 255, 128])]);
 const FILE = 'bracket.xbf';
 const DOC = '/api/v1/documents/xbf/bracket';
 
@@ -88,8 +84,6 @@ export async function serveXbfHarness(t, { transmission = false } = {}) {
         return;
       }
       if (rest === '/api/v1/server') { json(response, { app: 'cad-viewer' }); return; }
-      if (rest === '/api/v1/look') { json(response, LOOK); return; }
-      if (rest === '/api/v1/look/environment') { binary(response, ENVIRONMENT); return; }
       if (rest === `${DOC}/source`) {
         const answer = () => {
           response.setHeader('Content-Type', 'application/octet-stream');

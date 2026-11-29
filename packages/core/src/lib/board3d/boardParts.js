@@ -30,7 +30,7 @@
 import { boardOverlayColors } from "../board2d/boardOverlay.js";
 import { BOARD_THICKNESS_MM } from "./boardFrame.js";
 import { modelMatrix } from "./partPlacement.js";
-import { loadXbfDocument, readXbfSource } from "../xbf/xbfDocument.js";
+import { loadXbfDocument } from "../xbf/xbfDocument.js";
 import { scheduleRuntimeRaycastBvh } from "../viewer/raycastBvh.js";
 
 // What stands for the engine's look (`xbfLook.js`) when a document is read for its triangles alone.
@@ -416,7 +416,7 @@ export function createBoardParts(THREE, { thickness = BOARD_THICKNESS_MM, theme 
  * A failure is `onFailed(key, message)`. No version is waited on: the engine may let the model go; the page has its triangles.
  *
  * @param {typeof import("three")} THREE
- * @param {{ open(document: string, options: { signal: AbortSignal }): Promise<{ url: string, fetch?: typeof fetch, core: object }>,
+ * @param {{ open(document: string, options: { signal: AbortSignal }): Promise<import("../../client/types.js").CadEngineDocument>,
  *   onModel(key: string, baked: ReturnType<typeof bakeModel>): void, onFailed(key: string, message: string): void,
  *   concurrency?: number }} options
  */
@@ -433,10 +433,10 @@ export function createModelLoader(THREE, { open, onModel, onFailed, concurrency 
       const started = performance.now();
       (async () => {
         const served = await open(item.document, { signal: controller.signal });
-        // The board's bodies wear their own materials: the engine's look of its display modes is not read; and a
-        // model is its triangles, so nothing of what the engine knows live of it either (its version's answer).
-        const document = await loadXbfDocument({ ...served, look: async () => NO_LOOK,
-          read: ({ signal }) => readXbfSource(served.url, { fetch: served.fetch, signal }) }, { signal: controller.signal });
+        // The board's bodies wear their own materials: the look of the display modes is not read; and a model is its
+        // triangles, so nothing of what the engine knows live of it either (its bytes alone: `live: false`).
+        const document = await loadXbfDocument({ ...served, read: ({ signal }) => served.read({ signal, live: false }) },
+          { signal: controller.signal, look: async () => NO_LOOK });
         try {
           if (controller.signal.aborted) return;
           const baked = bakeModel(THREE, document);

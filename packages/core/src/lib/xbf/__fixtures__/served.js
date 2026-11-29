@@ -1,15 +1,16 @@
 // A kernel document as a page is served it, for tests and the renderers' harness: an engine's fetch answering its
-// `.xbf` (`<url>/source`, its version as the answer's etag), its version (with what the engine knows live) and its
-// look; and a view core that answers from fixture files -- the structure as the core writes it, and one XBM2 buffer
+// `.xbf` (`<url>/source`, its version as the answer's etag) and its version (with what the engine knows live), and
+// the source a client makes over it (`engineKernelDocument`); and a view core that answers from fixture files -- the structure as the core writes it, and one XBM2 buffer
 // per prototype -- standing in for the WebAssembly module, which no unit test loads (the browser suite runs the real
 // one). The stand-in's "`.xbf`" is the structure's JSON after `xbf:` (`fixtureXbf`): what it opens is what it answers.
-import { ENGINE_LOOK } from "../look.generated.js";
+import { engineKernelDocument } from "../../../client/engineDocument.js";
 
 /** A stand-in `.xbf` of `structure`: what `fakeCore` reads it back as. */
 export const fixtureXbf = structure => new TextEncoder().encode(`xbf:${JSON.stringify(structure)}`);
 const structureOf = bytes => JSON.parse(new TextDecoder().decode(bytes).slice("xbf:".length));
 
-// The look's environment image: 1 x 1, radiance 1 (RGBE 255, 255, 255, e 128).
+// The look's environment image: 1 x 1, radiance 1 (RGBE 255, 255, 255, e 128), as a test's page provides it
+// (`provideXbfLookEnvironment`).
 export const ENGINE_ENVIRONMENT = new Uint8Array([...new TextEncoder().encode("#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 1 +X 1\n"),
   255, 255, 255, 128]).buffer;
 
@@ -67,8 +68,6 @@ export function engine({ structure, partOf, parts = {}, version = null, base = "
   const bytes = fixtureXbf(structure);
   const fetch = async (address) => {
     asked.push(address);
-    if (address === `${base}/api/v1/look`) return new Response(JSON.stringify(ENGINE_LOOK));
-    if (address === `${base}/api/v1/look/environment`) return new Response(ENGINE_ENVIRONMENT);
     if (address.startsWith(`${base}/api/v1/documents/${doc}/version`)) {
       // At once for a version other than the one asked after (the page's first ask, `after=`), with what it knows live.
       return new Response(JSON.stringify({ ...(version || { version: structure.version }), ...(live ? { parameters: live } : {}) }));
@@ -77,5 +76,5 @@ export function engine({ structure, partOf, parts = {}, version = null, base = "
     return new Response(JSON.stringify({ error: "not found" }), { status: 404 });
   };
   const viewCore = core || fakeCore({ partOf: key => parts[key] || partOf(key) });
-  return { fetch, asked, core: viewCore, served: { doc, kind: "xbf", url, fetch, name: doc, core: viewCore } };
+  return { fetch, asked, url, core: viewCore, served: engineKernelDocument({ url, fetch, name: doc, core: viewCore }) };
 }

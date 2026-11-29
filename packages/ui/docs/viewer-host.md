@@ -280,15 +280,16 @@ a tool the document cannot use is absent, never drawn disabled:
 
 - **Parameters** are read only ("This view can't save"): no engine stands behind the page, and the service has no
   `setModelParameters` or `previewModelParameters`.
-- **No next version**: its kernel document is `final`, so the view reads it once and waits on nothing.
+- **No next version**: its kernel document's source has no `next`, so the view reads it once and waits on nothing.
 - **Export is the page's own**: a kernel document's service makes its STEP, STL, 3MF, GLB and the file itself with
   the view core (`exports`, its `formats` the only ones offered), and the host saves them as any download
   (`downloads`); any other kind's bundle has no Export.
 - **A board in 2D alone**: the service has no `boardModels`, so a board's view has no Mode, no 3D and no Preview
   (a share's 3D is a GLB of its own, shared as a file of its own).
-- **The look is the page's own**: no bundle holds the look a kernel document is drawn in, a constant of the release.
-  The service makes it from @cad/core's record and the environment image the host's build holds, which the host
-  hands it (`openViewBundle(source, { environment })`); a host that hands none shows no kernel document.
+- **The look is the page's own**, as on every host: no bundle holds the look a kernel document is drawn in, a
+  constant of the release. The page draws it from @cad/core's record and the environment image the host's build
+  holds, which the host provides once (`provideXbfLookEnvironment`); a host that provides none shows no kernel
+  document.
 - **No home, Recents, projects, Open, Open in, Reveal, Copy path or Copy link**: no `library`, a file source
   that only reads its one document (`createCadFileSource`), no `projectFolder` to step through, and no
   `fileActions` but the share's Download files.

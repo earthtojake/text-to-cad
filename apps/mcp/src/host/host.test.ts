@@ -1,6 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { encodeBase64 } from '@cad/core/client';
-import { readEngineXbf } from '@cad/core/lib/xbf/xbfDocument.js';
+import { encodeBase64, engineKernelDocument } from '@cad/core/client';
 import { createPromptContext, referencePart } from '@cad/core/prompt';
 import { createBridge, HostError, type ToolResult } from './bridge';
 import { frameClipboard } from './clipboard';
@@ -355,7 +354,8 @@ describe('a document rewritten while the CAD app reads it in parts', () => {
         } } };
       },
     }, 'app-capability');
-    const read = await readEngineXbf(`${TUNNEL_ORIGIN}/api/v1/documents/xbf/doc`, { fetch: createTunnelFetch(server) });
+    const source = engineKernelDocument({ url: `${TUNNEL_ORIGIN}/api/v1/documents/xbf/doc`, fetch: createTunnelFetch(server), core: {} as never });
+    const read = await source.read() as Awaited<ReturnType<typeof source.read>> & { reads: number };
     expect([read.version, read.bytes.length, read.reads]).toEqual(['v2', bodies.v2.length, 2]);
     expect(same(read.bytes, bodies.v2)).toBe(true);
   }, PARTS_SECONDS * 1000);

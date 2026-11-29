@@ -160,18 +160,19 @@ A STEP (`.step`, `.stp`) and an `.xbf` open in the engine document renderer
 of them (`cad_server.viewer.documents`). `POST /api/v1/documents` with `{"path": <abs>}` (or
 `{"id"}`) acquires the file, or the document of that id as the engine holds it (never built), in
 the already-running engine and answers `201 {id, kind, api}`, where `api` is
-`/api/v1/documents/<kind>/<id>` on this same origin. The engine reads a file once and
-holds it. XBF and STEP reads run in child processes; their kernel objects never
+`/api/v1/documents/<kind>/<id>` on this same origin. The page never asks the engine for its reading of a kernel
+document: it reads the file's own bytes (`<api>/source`) and their version (`/api/v1/documents/<id>/version`) and
+derives everything it draws in the page. The engine reads a file once and holds it for what it does itself (its
+exports, snapshots, `cad inspect`). XBF and STEP reads run in child processes; their kernel objects never
 enter the HTTP process. A request waits at most two seconds before returning
 `202 {"id", "kind", "api", "state": "reading", "retryMs": 0, "building"}` with `Retry-After`. The
 envelope's `held` answers whether the engine holds it, without starting a read; the home
 pictures a STEP only when it is held.
 
-A kind's routes (`/api/v1/documents/<kind>/<id>/structure`, `parts/<key>` and its
-`faces|edges|vertices/<ordinal>`, `groups` and `volume`, `measure`, `kinematics`, `pose`, `mesh`),
-`/api/v1/look` and its `environment`, and `/api/v1/documents/<id>/version` dispatch directly to
-the engine's own document reads, in process: structure, one buffer per part, element facts,
-groups, volume, look, environment image and version wait. There is no network relay or separate viewer port.
+A kernel document's routes (`/api/v1/documents/<kind>/<id>/source`, and a model's `parameters` and `preview`),
+`/api/v1/look` and its `environment` (which no page reads: a page draws in the look its build holds), and
+`/api/v1/documents/<id>/version` dispatch directly to the engine's own reads, in process: the file's bytes, the
+look, its environment image and the version wait. There is no network relay or separate viewer port.
 The web page uses bounded version waits; the MCP page asks with `wait=0` so a
 version check occupies no host call slot while waiting for an edit. The same
 router handles reads tunneled through `cad_http`, in process. Document buffers
@@ -182,8 +183,9 @@ The wire format is the engine's **Wire format** page
 The browser host constructs a `CadClient` from `@cad/core/client` and
 injects it into the viewer renderers. Catalog subscriptions share the client's
 two-second poll and stop when its last subscriber leaves. The client's
-`engineDocument(file)` answers the document's API URL on the client's origin and the
-fetch every read of it is made with (the CAD app's goes over its tunnel).
+`engineDocument(file)` answers the document's source (`CadEngineDocument`): its bytes' `read` and its next version's
+`next`, each made at the document's API URL on the client's origin with the client's fetch (the CAD app's goes over
+its tunnel).
 
 ## HTTP routes
 
@@ -197,7 +199,7 @@ document of another kind is a 404 naming the right one (`"<id> is a step"`).
 |---|---|
 | `GET /api/v1/server` | Server identity: `app` (`cad-viewer`), `release` (the release the engine runs), `identityToken`, `platform` (which file manager Reveal opens), `user`, `home` (the person's home folder: a page says a path in it from `~`, and it is no project), `start` (the folder of the most recent launch, which its relative files and folders are read from), `pick` (whether the home offers Import: the machine has a chooser), `reveal` (whether the file menus offer Reveal: the machine has a file manager to open, false on a Linux without `xdg-open` or a session's bus), `pickAny` (whether one chooser there takes a file or a folder, a Mac's: the home's Import is then one button), `port`, `pid`; `instance`, a random token of this start of the engine (a page that reconnects to another reloads); `kinds` (`reads`, the document kinds, and `exports`, each kind's formats); and `cadUpdate`, what the update button shows (`auto_update.button`): null where cad cannot update itself (no global install, `CAD_UPDATE_CHECK=0`), else `{version, latest, state}` -- `latest` the newer release of its own major the feed names, or null; `state` `idle`, `ready` (a release is installed beside this one and only the server's restart onto it is left: `ready` names it), `waiting` (a person's update waits for the work in flight), `working` (an attempt underway: its `at`, `asked`) or `failed` (its `at`, `cause`, `said`, `installer`, `log` -- the update's log on this computer, where there is one -- and `dismissed` once the person put it away); and `cadNotices`, the project's notices for this cad (`cad_server/notices.py`), `[{id, text, url?}]`, `[]` where there is none, each shown as the alert card until dismissed in this browser. |
 | `GET`/`PUT /api/v1/settings` | The person's settings, one for every CAD view: `{language: {locale}, telemetry: {share, reason, policy}}` (`cad_server/language.py`; whether usage stats are sent, and why: nothing asks). PUT takes part of it, `{language: {locale}}` (null is Automatic), `{telemetry: {share}}` (the app menu's toggle; `saved` says whether it was kept), and answers the whole; it takes what GET answers, the read-only `reason` and `policy` ignored, so a page puts back what it read with one value changed. `telemetry` is null on a server that keeps no usage stats. |
-| `GET /api/v1/look`, `/api/v1/look/environment` | The look the regular display modes are drawn in, and its Radiance image. |
+| `GET /api/v1/look`, `/api/v1/look/environment` | The look the regular display modes are drawn in, and its Radiance image (a page draws by its build's own copy of both). |
 | `GET /api/v1/documents` | The library every CAD view shares, `{documents}`, one row a file: pinned first, then by last activity; each row with `opened` (when a page last opened it) and `updated` (the file's time on disk), its document's `id`, `kind` and `api`, `record` (always `file`), `thumbnail` (its picture's token, null with none for the file as it is) and `parts`, and the id of the project it is in (`project`, null for a standalone one). `?kind=`, `?q=` (in its name or path), `?limit=`; `?path=<abs>` one file's envelope (above). `GET /api/v1/documents/<kind>` is that kind's rows. |
 | `POST /api/v1/documents` | `{path}` (or `{id}`): a file opened as a document (above). |
 | `PATCH /api/v1/documents` | `{action, path, png?}`, `path` a file's absolute path or a document's id: `open` (a CAD file on screen, counted for analytics), `pin`, `unpin` (the home's Star and Unstar), `remove` (the file's library entry forgotten, the file untouched; no page sends it now), `thumbnail` (the picture of the file on screen); answers the library as it now is. |

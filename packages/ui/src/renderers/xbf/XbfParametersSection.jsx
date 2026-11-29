@@ -111,7 +111,7 @@ function failureOf(error) {
  * to answer, by document): a fast model's newest drafts go as each answer arrives, so the model follows a
  * slider as it rebuilds; a slow model's go only once meant (`commit`) or at rest for SETTLED_MS. While a request
  * is out, nothing is said. An answer is
- * handed to the view to draw (`onPreview(url)`: the scene's `preview`), the camera where it is. Drafts
+ * handed to the view to draw (`onPreview(preview)`: the scene's `preview`), the camera where it is. Drafts
  * equal to the document (Reset, a Save that landed) let the preview go (`onPreview(null)`, and the
  * engine is told). A model building already (`busy`) is asked again; a preview refused is kept as the reason
  * Save is off (`error`, `during: "preview"`) and the view keeps the last one that built. A refusal that no worker
@@ -139,7 +139,7 @@ function failureOf(error) {
  *
  * @param {{ client: { setModelParameters?: Function, previewModelParameters?: Function } | null,
  *   document: { structure?: object, source?: { kind?: string, doc?: string } } | null,
- *   onPreview?: (url: string | null) => void, onEdit?: (() => void) | null }} options
+ *   onPreview?: (preview: { id: string, read: Function } | null) => void, onEdit?: (() => void) | null }} options
  */
 export function useXbfParameters({ client, document, onPreview = null, onEdit = null }) {
   const structure = document?.structure || null;
@@ -165,12 +165,12 @@ export function useXbfParameters({ client, document, onPreview = null, onEdit = 
   // meant (`settled`: let go, stepped, typed, or at rest), when they last moved, and the wait for them to rest.
   const asked = useRef({ held: "{}", out: false, busy: 0, timer: null, round: 0,
     estimates: new Map(), settled: false, movedAt: 0, rest: null, restFor: "" });
-  // What the view was last told to draw: told again only when it changes.
+  // What the view was last told to draw (a preview, by its id): told again only when it changes.
   const told = useRef(null);
-  const draw = useCallback(url => {
-    if (told.current === url) return;
-    told.current = url;
-    live.current.onPreview?.(url);
+  const draw = useCallback(preview => {
+    if ((told.current?.id ?? null) === (preview?.id ?? null)) return;
+    told.current = preview;
+    live.current.onPreview?.(preview);
   }, []);
   const stopResting = () => {
     const flight = asked.current;
@@ -226,7 +226,7 @@ export function useXbfParameters({ client, document, onPreview = null, onEdit = 
       // Drawn unless a Reset, a save or another model came since, or the drafts went back to the document's.
       const drafted = Object.keys(changedParameters(live.current.parameters, live.current.state.drafts)).length > 0;
       if (round === asked.current.round && mounted.current && !answer?.superseded) {
-        if (answer?.preview?.url && drafted) draw(answer.preview.url);
+        if (answer?.preview?.id && drafted) draw(answer.preview);
         else if (!drafted) draw(null);
         setState(current => (current.error?.during === "preview" ? { ...current, error: null } : current));
       }

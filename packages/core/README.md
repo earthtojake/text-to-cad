@@ -129,6 +129,7 @@ protocol relationship never imports Python or discovers an interpreter.
 ```
 src/
   client/          # CAD service/resource contracts, HTTP adapter and worker tickets,
+                   #   engineDocument.js: an engine's kernel document's source,
                    #   bundle.js: the same service over a view bundle, with no engine,
                    #   share.js: a share opened by its link, viewcore.js: a kernel
                    #   document's exports made in the page (a share's)
@@ -240,18 +241,19 @@ inside, where it is), `removeProject(id)` forgets one, and `pick({ folder, start
 folder, opening in `start`. A row names the project it is in by its id (`project`); an entry names it in full, with
 the folder the document is in below the project's root (`project.folder`).
 
-`CadWorkspaceService` exposes a scoped `resources` provider and, where its host serves
-the engine, where the page reads a kernel document
-(`engineDocument`: an `.xbf`, a STEP or a model, opened with `POST /api/v1/documents`, its `.xbf` read at its kind's
-API, `GET /api/v1/documents/<kind>/<id>/source`, with the client's own fetch, and its version waited on there), with
-the view core that reads it (`core`). The core is one per client (`createViewCoreAt`): its module is beside the page
+`CadWorkspaceService` exposes a scoped `resources` provider and, where it has a kernel document, that document's
+source (`engineDocument` answers a `CadEngineDocument`): its id and kind, the name it is read under, the view core
+that reads it (`core`), its bytes (`read`: the bytes, the version they are, and what only a live engine knows of that
+version), and, only where it can change, the wait for its next version (`next`). It is the one thing the page knows of
+where a kernel document comes from: the page parses no URL and makes no request for one. An engine's client opens it
+with `POST /api/v1/documents` and reads it at its kind's API (`client/engineDocument.js`: `GET
+/api/v1/documents/<kind>/<id>/source` with the client's own fetch, its next version waited on at the version route);
+a share's has no `next`. The core is one per client (`createViewCoreAt`): its module is beside the page
 (`/viewcore/manifest.json`, naming `viewcore.wasm` and its SHA-256, which the viewer's build puts there), read with
 the client's fetch, so the CAD app reads it through its tunnel a range at a time. Its HTTP adapter owns the protocol; renderers
 consume domain results and resource tickets.
 
-A kernel document is read in the page (`loadXbfDocument`): its `.xbf`'s bytes and their version (the `source`
-answer's `etag`), and what the engine knows live of that version (its version answer's `parameters`); then the
-view core derives its structure and each part's XBM2 buffer, a part once per geometry key across versions,
+A kernel document is read in the page (`loadXbfDocument`): its source's `read`, then the view core derives its structure and each part's XBM2 buffer, a part once per geometry key across versions,
 previews and documents. What the core derives is kept in the browser (`lib/xbf/xbfCache.js`): in IndexedDB, one
 database, its entries named by the core's build and by what they were derived from -- a part's buffer by its
 geometry key and tessellation, its groups by its geometry key, a structure by the `.xbf`'s SHA-256 -- and let go
@@ -265,14 +267,18 @@ device of 2 GB or less), each of which lets the document go when its parts are d
 (`VIEW_CORE_UNAVAILABLE`). See [workspace services and resource
 transport](docs/workspace-resources.md) for worker transfer, nested dependencies,
 cache generations and the standalone static-HTTP default. No client reads model
-source or starts a source build.
+source or starts a source build. Its regular modes are drawn in the page's own look, the same for every host
+(`xbfPageLook`, `lib/xbf/xbfLook.js`): this build's record of the engine's (`look.generated.js`, pinned to it by cad's
+tests) and the environment image the page's build holds, which the host provides once
+(`provideXbfLookEnvironment(read)`); no engine is asked for it.
 
 `openViewBundle(source)` (`client/bundle.js`) is the same service over a view bundle (a share's view of a
-document of any kind but a kernel one, which `cad share` has the server write): the answers a page reads of one
+document, which `cad share` has the server write): the answers a page reads of one
 document, as files, read with no engine behind the page from a `ViewBundleSource` -- a share's (`openShare`), or
 `viewBundleMemorySource(files)`, the files held in the page -- each the bytes of a path of the bundle; a source's `dispose`, where it has one, goes with the
-service's. It checks the manifest (`view-bundle/1`; a file not its listed size fails; a kernel kind is refused),
-and answers the catalog (the one document, a file by `/<name>`), a drawing, a robot and the resources their loaders
+service's. It checks the manifest (`view-bundle/1`; a file not its listed size fails),
+and answers the catalog (the one document, a file by `/<name>`), a kernel document's source and its exports made in
+the page by the view core, a drawing, a robot and the resources their loaders
 read, and a KiCad board's plot (its 2D alone: no `boardModels`, so its view has no 3D) and a schematic's a sheet at
 a time (the hierarchy's index, held once in `schematic.json`, put back unless `index: false`).
 What needs an engine it leaves out ([workspace resources](docs/workspace-resources.md)).
