@@ -5,9 +5,10 @@
 #   OCCT_SRC   OCCT's source at tag V8_0_1 (git clone --depth 1 --branch V8_0_1 https://github.com/Open-Cascade-SAS/OCCT.git)
 # Every module is off but FoundationClasses; the two toolkits named pull in their dependencies (OCCT's CMake
 # resolves them). WebAssembly exceptions, compiled in the legacy encoding: Emscripten 7.0.1's LLVM crashes
-# (WebAssemblyCFGStackify addNestedTryTable) on BRepCheck_Analyzer.cxx when asked for the standard (exnref) one,
-# so the core's link turns the module into exnref afterwards (Binaryen's wasm-opt --translate-to-exnref), which
-# Node and current browsers load; no threads; no FreeType, RapidJSON, Draco, TBB, FreeImage, OpenVR, FFmpeg, VTK, Tcl/Tk or jemalloc: OCCT alone
+# (WebAssemblyCFGStackify addNestedTryTable) on BRepCheck_Analyzer.cxx when asked for the standard (exnref) one;
+# OCCT's range and null checks on (BUILD_RELEASE_DISABLE_EXCEPTIONS=OFF: a release build's default leaves them out),
+# so that much of what a damaged file breaks is thrown and refused rather than read past (README.md, "Damaged
+# files"); no threads; no FreeType, RapidJSON, Draco, TBB, FreeImage, OpenVR, FFmpeg, VTK, Tcl/Tk or jemalloc: OCCT alone
 # (LGPL 2.1 with the Open CASCADE exception), no other licence enters.
 set -euo pipefail
 EMSDK_DIR=$1 OCCT_SRC=$2 BUILD_DIR=$3 INSTALL_DIR=$4
@@ -28,6 +29,6 @@ emcmake cmake -S "$OCCT_SRC" -B "$BUILD_DIR" -G "Unix Makefiles" \
   -DBUILD_MODULE_Draw=OFF -DBUILD_ADDITIONAL_TOOLKITS="TKBinXCAF TKDESTEP" \
   -DUSE_FREETYPE=OFF -DUSE_RAPIDJSON=OFF -DUSE_DRACO=OFF -DUSE_TBB=OFF -DUSE_FREEIMAGE=OFF -DUSE_OPENVR=OFF \
   -DUSE_FFMPEG=OFF -DUSE_VTK=OFF -DUSE_TK=OFF -DUSE_EIGEN=OFF -DUSE_JEMALLOC=OFF \
-  -DBUILD_DOC_Overview=OFF -DBUILD_GTEST=OFF
+  -DBUILD_DOC_Overview=OFF -DBUILD_GTEST=OFF -DBUILD_RELEASE_DISABLE_EXCEPTIONS=OFF
 make -C "$BUILD_DIR" -j"$(nproc)"
 make -C "$BUILD_DIR" install

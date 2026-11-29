@@ -86,10 +86,6 @@ size_t ifind(std::string_view text, std::string_view needle, size_t from) {
   return std::string_view::npos;
 }
 
-// The file's bytes as a stream, read where they lie: a large STEP is not copied again for its reader.
-struct Bytes : std::streambuf {
-  Bytes(const char* data, size_t size) { char* at = const_cast<char*>(data); setg(at, at, at + size); }
-};
 
 // Python's float(text) of a STEP parameter: the whole text a number (spaces around it allowed), else none.
 bool as_float(const char* text, double& value) {
@@ -357,9 +353,15 @@ void read_visual_styles(STEPCAFControl_Reader& reader, const occ::handle<TDocStd
 
 std::unique_ptr<Document> open_step(const uint8_t* data, size_t size, const std::string& stem) {
   const std::string_view text(reinterpret_cast<const char*>(data), size);
+  quiet_messages();
   occ::handle<TDocStd_Document> xdoc = new TDocStd_Document(TCollection_ExtendedString("BinXCAF"));
+  // A read that fails leaves its half-made document and its reader undestroyed (failed_reads): their destructors can
+  // throw on what a damaged file left them, which would end the module.
+  auto& kept = failed_reads();
+  kept.push_back(xdoc);
+  auto* held = new STEPCAFControl_Reader();
   {
-    STEPCAFControl_Reader reader;
+    STEPCAFControl_Reader& reader = *held;
     reader.SetNameMode(true);
     reader.SetColorMode(true);
     reader.SetMatMode(true);
@@ -374,6 +376,8 @@ std::unique_ptr<Document> open_step(const uint8_t* data, size_t size, const std:
     forget_step_attributes(xdoc, text);
     read_visual_styles(reader, xdoc);
   }
+  delete held;  // read whole: the reader goes, and the document is the walk's
+  kept.pop_back();
   // serve._read_foreign: each part keyed by the file's bytes (serve._digest, blake2b of 20 bytes, its first 20 hex
   // digits) and the part's label entry, so a part's key names this file's part, whatever its geometry.
   Reading reading;

@@ -52,14 +52,44 @@ Measured on the fixtures' STEPs and a large robot's (249 parts, 363 instances, 2
   of the robot's 245 geometries, one of whose boxes then differs by 1e-7 mm. Keys name the file and the label, not
   the geometry, so they are equal regardless.
 
-Bad input is refused in one line and leaves the module usable: bytes that are no STEP, a STEP cut short or damaged,
-one naming another file. A STEP past 640 MB is refused before it is read, since its read takes about five times its
-size and a module holds at most 4 GiB; one that runs the module out of memory regardless traps, and the worker says
-it ran out of memory and starts the module afresh. Measured in a Chromium Worker: the robot (24 MB) opens in 5 s at
-124 MB of memory; padded to 250 MB, in 12 s at 1.16 GB; to 500 MB, in 21 s at 2.3 GB; at 900 MB it ran the module out
-of memory (now refused before). The reader's working memory is let go when the document is open: meshing every part
-of the robot after it grew nothing. A WebAssembly memory never shrinks, so a worker starts a fresh instance after a
-refused read with no document held, and when its last document closes, where the memory passed 256 MB.
+Bad input is refused in one line, or traps (below, "Damaged files"). A STEP past 640 MB is refused before it is read,
+since its read takes about five times its size and a module holds at most 4 GiB; one that runs the module out of
+memory regardless traps. Measured in a Chromium Worker: the robot (24 MB) opens in 5 s at 124 MB of memory; padded to
+250 MB, in 12 s at 1.16 GB; to 500 MB, in 21 s at 2.3 GB; at 900 MB it ran the module out of memory (now refused
+before). The reader's working memory is let go when the document is open: meshing every part of the robot after it
+grew nothing. A WebAssembly memory never shrinks, so a module's memory is its largest document's read.
+
+An `.xbf` is read where it lies in the module's memory, held once (it was three times: the host's copy, a string and
+a stream's): the robot's (9.7 MB) opens at 55 MB of memory, from 16 MB at the start, so at that ratio an `.xbf` of
+about 1 GB is the largest a module's 4 GiB opens; a larger one runs the module out of memory and traps.
+
+## Damaged files
+
+What the core does with a damaged file, or one made to hurt, is measured by `tools/mutate.mjs`, which CI runs
+(`scripts/test/test-viewcore.sh`): 120 seeded mutations each of three fixtures' `.xbf` and STEP (bits flipped, the
+file cut short, 32-bit fields made huge, a STEP's numbers changed), each read whole (open, structure, every part's
+mesh, table, groups and measure, the exports) by a fresh instance. Every read ends in one of three ways:
+
+- **Refused**, in one line, and the instance is still usable: bytes that are no `.xbf`, one cut short, or one whose
+  sizes run past what holds them (the engine's `_whole` check, then the label tree walked, before OCCT reads a byte);
+  a read OCCT fails (what it half read is kept, never destroyed: destroying it is what trapped); a single allocation
+  past 64 times the file's size (a STEP's 8 times; at least 256 MB, at most 1 GiB), which is a count the file made
+  huge; a part whose bounds are not finite numbers, before BRepMesh meshes it for ever; a placement that is not a
+  finite number (the engine serves it as NaN; no answer here is ever other than JSON); a STEP past 640 MB. A measure
+  that is not a finite number is written `null`.
+- **Opened**, with whatever the damage left: a flipped bit in a coordinate is another shape, served as read.
+- **Trapped**: OCCT reading what the file broke, past a check it does not make, mostly a STEP's transfer following a
+  reference the damage left null. OCCT is built with its range and null checks on (`scripts/occt.sh`), which makes
+  some of these refusals and costs the robot's open, meshes and tables 0 to 9 % (two runs of three) and the modules
+  0.4 and 0.9 MB raw, 0.03 and 0.08 MB brotli. Of the seeded reads, 2 of 360 `.xbf` (0.6 %) and 85 of 360 STEP
+  (24 %) trap, 58 of those 85 STEPs whose numbers were changed. cad's engine reading the same STEPs natively crashes
+  its process (5 of 5 tried).
+
+A trap costs the instance and every document it holds: its memory may be half written, so nothing more may be asked
+of it. A fresh instance from the compiled module takes about 4 ms and 16 MB before its document is opened again, so a
+page that gives each document an instance of its own loses that document's read and nothing else. CI fails on any
+answer that is no JSON, a read past 60 s or a module past 1 GiB, and where more of the reads trap than now
+(`MOST_TRAPS_XBF`, `MOST_TRAPS_STEP` in the runner: they may only fall).
 
 ## In the page
 
@@ -98,9 +128,9 @@ since `XCAFApp_Application` registers a presentation driver that links AIS, PrsD
 | TKShHealing | In both, the wire analysis BRepMesh asks for; in the step module, the STEP writer's shape processing too |
 | TKXSBase, TKDESTEP | The step module alone: OCCT's STEP reader and writer |
 
-STEP is half the code: the lean module is 6.4 MB raw and 1.97 MB brotli (no TKDESTEP or TKXSBase, of TKShHealing only
-the wire analysis BRepMesh asks for, no STEP symbol), the step module 12.4 MB and 2.95 MB (its reading 0.4 MB raw and
-0.08 MB brotli of it).
+STEP is half the code: the lean module is 6.8 MB raw and 1.99 MB brotli (no TKDESTEP or TKXSBase, of TKShHealing only
+the wire analysis BRepMesh asks for, no STEP symbol), the step module 13.3 MB and 3.02 MB (its reading 0.4 MB raw and
+0.08 MB brotli of it), OCCT's checks included.
 
 ## Layout
 
@@ -132,8 +162,15 @@ footprint names) with this checkout's engine, exports each to STEP with it, then
 byte for byte for every `.xbf` and STEP (structure, shape bytes, meshes, tables, groups, measures and the four exports)
 and each module to the native build: the step module's STEP export byte for byte, the rest within the parity bar
 (`tools/compare.py`), since the two builds of OCCT differ in the last bits of their floats, so a mesh can hold the same
-triangles in another order; a STEP read by the step module across the C maths libraries (`--libm`: a part's geometry
-moved a last bit counted, everything else held). CI's `viewcore` job runs it, OCCT's build cached by Emscripten's release, OCCT's tag and
+triangles in another order or, now and then, a node more or less inside a face. The bar, per face where the
+triangles are not the same bytes: its outline (edges used once) within 1e-5 mm, its area within 1e-5 of itself
+(1e-6 the worst measured), its triangle count within 1 % or two triangles, every node within 1e-5 mm of the other's
+but those the count lets differ; per part, its nodes' bounds within 1e-5 mm and the volume they enclose within 1e-5;
+an STL, 3MF or GLB parsed and held per mesh to its triangle count, bounds and area. Measured: the modules' faces on
+the fixtures are the native build's exactly, and of the robot's 3137 faces 3136 are the engine's exactly and one holds
+two triangles more inside the same outline, its area 1e-6 apart. A STEP read by the step module is held across the C
+maths libraries (`--libm`: a part's geometry moved a last bit counted, everything else held). Last, the damaged
+files above. CI's `viewcore` job runs it, OCCT's build cached by Emscripten's release, OCCT's tag and
 `scripts/occt.sh`.
 
 ## Licence

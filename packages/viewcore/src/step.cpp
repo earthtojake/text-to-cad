@@ -80,13 +80,7 @@ std::string entry(const TDF_Label& label) {
 }
 
 // The kernel's translators report to its default messenger, which prints: no printer.
-void quiet() {
-  static bool done = false;
-  if (done) return;
-  occ::handle<Message_Messenger> messenger = Message::DefaultMessenger();
-  messenger->ChangePrinters().Clear();
-  done = true;
-}
+void quiet() { quiet_messages(); }
 
 // step._usages_apart: each usage of a prototype that another usage of it at the same placement datum would be
 // confused with is given a datum of its own (the same transformation) while the writer transfers the document,
