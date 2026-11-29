@@ -1,0 +1,155 @@
+name: cad-occt's native library
+description: >-
+  cad-occt's native library in packages/cad-occt/dist (libcad_occt.so, libcad_occt.dylib, cad_occt.dll), which cad's
+  engine reads every .xbf and STEP through: cad requires cad-occt, and the development environment installs it from
+  the tree, where it finds the library its scripts built. On Linux this run's (the cad-occt-library-linux artifact
+  test.yml's cad-occt-build job uploads) where the run has it, else linked here; on macOS and Windows linked here.
+  Linked from OCCT built natively and statically for the runner (scripts/occt-native.sh), restored from the cache its
+  pins key -- on macOS and Windows the one the cad-occt wheels workflow (cad-occt.yml) fills for the wheel's platform,
+  on Linux the one test.yml's cad-occt-build fills. Only a job that asks (`build-occt`) builds OCCT where that cache
+  holds none; any other is refused in one line saying which run fills it, rather than spend its time on the build.
+
+# OCCT's native build is 20 to 45 minutes on four cores when its cache is cold, the link a minute or two: a caller bounds
+# the step with a `timeout-minutes` of its own (a composite's steps take none).
+
+inputs:
+  build:
+    description: Link the library here even where the run holds it (the job that uploads it).
+    default: "false"
+  build-occt:
+    description: Build OCCT natively here, and cache it, where the cache holds none (the job that fills it).
+    default: "false"
+
+runs:
+  using: composite
+  steps:
+    - name: Take this run's library
+      id: take
+      if: inputs.build != 'true' && runner.os == 'Linux'
+      continue-on-error: true
+      uses: actions/download-artifact@v8
+      with:
+        name: cad-occt-library-linux
+        path: packages/cad-occt/dist
+
+    - name: Plan the library
+      id: plan
+      shell: bash
+      env:
+        BUILD: ${{ inputs.build }}
+        TAKEN: ${{ steps.take.outcome }}
+      run: |
+        source packages/cad-occt/scripts/occt-config.sh
+        arch=$(uname -m)
+        # The cache of OCCT built natively, by the platform it was built for: on macOS and Windows the wheel's tag, as
+        # the cad-occt wheels workflow keys it, on Linux the runner's system and architecture, as cad-occt-modules does.
+        case "$RUNNER_OS" in
+          Linux) library=libcad_occt.so platform="$RUNNER_OS-$RUNNER_ARCH" ;;
+          macOS) library=libcad_occt.dylib platform="macosx_${MACOS_DEPLOYMENT_TARGET//./_}_$arch" ;;
+          Windows) library=cad_occt.dll platform=win_amd64 ;;
+        esac
+        link=true
+        if [ "$BUILD" != true ] && [ "$TAKEN" = success ] && [ -f "packages/cad-occt/dist/$library" ]; then link=false; fi
+        dir=$RUNNER_TEMP
+        if command -v cygpath >/dev/null; then dir=$(cygpath -m "$RUNNER_TEMP"); fi
+        {
+          echo "link=$link"
+          echo "library=$library"
+          echo "platform=$platform"
+          echo "dir=$dir"
+          # The OCCT tag every build fetches: the release packages/cad-occt/VERSION names.
+          echo "tag=$(packages/cad-occt/scripts/version.sh --tag)"
+        } >>"$GITHUB_OUTPUT"
+
+    # GCC, CMake, Ninja and Git of MSYS2's UCRT64 environment: OCCT and the library built with MinGW-w64, every runtime
+    # linked statically, as the cad-occt wheels workflow builds Windows' wheel.
+    - name: Set up MinGW-w64
+      if: steps.plan.outputs.link == 'true' && runner.os == 'Windows'
+      uses: msys2/setup-msys2@v2
+      with:
+        msystem: UCRT64
+        update: false
+        install: >-
+          git
+          mingw-w64-ucrt-x86_64-gcc
+          mingw-w64-ucrt-x86_64-cmake
+          mingw-w64-ucrt-x86_64-ninja
+
+    - name: Restore OCCT built natively
+      id: occt
+      if: steps.plan.outputs.link == 'true'
+      uses: actions/cache/restore@v4
+      with:
+        path: ${{ runner.temp }}/occt-native
+        key: cad-occt-native-${{ steps.plan.outputs.platform }}-${{ steps.plan.outputs.tag }}-${{ hashFiles('packages/cad-occt/scripts/occt-native.sh', 'packages/cad-occt/scripts/occt-config.sh') }}
+
+    - name: Refuse a cache that holds no OCCT
+      if: steps.plan.outputs.link == 'true' && steps.occt.outputs.cache-hit != 'true' && inputs.build-occt != 'true'
+      shell: bash
+      env:
+        KEY: ${{ steps.occt.outputs.cache-primary-key }}
+      run: |
+        if [ "$RUNNER_OS" = Linux ]; then filler="test.yml's cad-occt-build job"; else filler="the cad-occt wheels workflow (cad-occt.yml)"; fi
+        echo "::error::no OCCT built natively is cached as $KEY, which cad-occt's library links: $filler builds and caches it"
+        exit 1
+
+    - name: Build OCCT natively
+      if: steps.plan.outputs.link == 'true' && steps.occt.outputs.cache-hit != 'true' && runner.os != 'Windows'
+      shell: bash
+      env:
+        DIR: ${{ steps.plan.outputs.dir }}
+        OCCT_TAG: ${{ steps.plan.outputs.tag }}
+      run: |
+        [ -d "$DIR/occt-src" ] || git clone --quiet --depth 1 --branch "$OCCT_TAG" https://github.com/Open-Cascade-SAS/OCCT.git "$DIR/occt-src"
+        packages/cad-occt/scripts/occt-native.sh "$DIR/occt-src" "$DIR/occt-native-build" "$DIR/occt-native"
+        rm -rf "$DIR/occt-native-build"
+
+    - name: Build OCCT natively (MinGW-w64)
+      if: steps.plan.outputs.link == 'true' && steps.occt.outputs.cache-hit != 'true' && runner.os == 'Windows'
+      shell: msys2 {0}
+      env:
+        DIR: ${{ steps.plan.outputs.dir }}
+        OCCT_TAG: ${{ steps.plan.outputs.tag }}
+        CC: gcc
+        CXX: g++
+      run: |
+        [ -d "$DIR/occt-src" ] || git clone --quiet --depth 1 --branch "$OCCT_TAG" https://github.com/Open-Cascade-SAS/OCCT.git "$DIR/occt-src"
+        packages/cad-occt/scripts/occt-native.sh "$DIR/occt-src" "$DIR/occt-native-build" "$DIR/occt-native"
+        rm -rf "$DIR/occt-native-build"
+
+    # Saved as soon as it is built, so a later step that fails does not cost the next run the build.
+    - name: Save OCCT built natively
+      if: steps.plan.outputs.link == 'true' && steps.occt.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v4
+      with:
+        path: ${{ runner.temp }}/occt-native
+        key: ${{ steps.occt.outputs.cache-primary-key }}
+
+    # zlib compiled in (the 3MF's deflate), at the tag the wheels' libraries and the module link (cad-occt.yml's ZLIB_TAG).
+    - name: Link the library
+      if: steps.plan.outputs.link == 'true' && runner.os != 'Windows'
+      shell: bash
+      env:
+        DIR: ${{ steps.plan.outputs.dir }}
+      run: |
+        [ -d "$DIR/zlib" ] || git clone --quiet --depth 1 --branch v1.4 https://github.com/madler/zlib.git "$DIR/zlib"
+        ZLIB_SRC="$DIR/zlib" packages/cad-occt/scripts/library.sh "$DIR/occt-native"
+
+    - name: Link the library (MinGW-w64)
+      if: steps.plan.outputs.link == 'true' && runner.os == 'Windows'
+      shell: msys2 {0}
+      env:
+        DIR: ${{ steps.plan.outputs.dir }}
+        CC: gcc
+        CXX: g++
+      run: |
+        [ -d "$DIR/zlib" ] || git clone --quiet --depth 1 --branch v1.4 https://github.com/madler/zlib.git "$DIR/zlib"
+        ZLIB_SRC="$DIR/zlib" packages/cad-occt/scripts/library.sh "$DIR/occt-native"
+
+    - name: Check the library
+      shell: bash
+      env:
+        LIBRARY: ${{ steps.plan.outputs.library }}
+      run: |
+        [ -f "packages/cad-occt/dist/$LIBRARY" ] || { echo "::error::packages/cad-occt/dist holds no $LIBRARY"; exit 1; }
+        ls -l "packages/cad-occt/dist/$LIBRARY"

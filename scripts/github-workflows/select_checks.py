@@ -48,10 +48,13 @@ POLICY_SUITE = "tests/python/global"
 SKILL_SUITES = "tests/python/skills"
 FLAGS = ("core_js", "web_ui", "web_client", "web_viewer", "mcp", "docs", "packaging", "kicad", "fea", "bpy", "floor",
          "installer", "cad_occt", "cad_occt_build")
-# The jobs that take the view core's module (test.yml's cad-occt-modules action): the view core's check, the
-# wheel's (packaging), the bundled viewer's (web_viewer) and the installers' rehearsals (installer), which build
-# wheels. Wherever one runs, cad_occt_build builds the module first.
-CAD_OCCT_CONSUMERS = ("cad_occt", "packaging", "web_viewer", "installer")
+# The jobs that take what test.yml's cad-occt-build makes for the run: the view core's module (the cad-occt-modules
+# action) -- the view core's check, the wheel's (packaging), the bundled viewer's (web_viewer) and the installers'
+# rehearsals (installer), which build wheels -- and cad-occt's native library for Linux (the cad-occt-library
+# action), which every job that reads a kernel file through cad's engine takes: the packages' suites (packages, and
+# on the floor), the integrations' (fea, bpy, kicad) and the skills'. Wherever one runs, cad_occt_build runs first.
+CAD_OCCT_CONSUMERS = ("cad_occt", "packaging", "web_viewer", "installer", "packages", "floor", "fea", "bpy", "kicad",
+                      "skills")
 # How many jobs the packages' suites are split over when they run whole (CAD_TEST_SHARD); a
 # narrowed selection runs in one. Windows starts every process slower, so it takes one more.
 SHARDS = {"linux": 2, "windows": 3}
@@ -424,9 +427,6 @@ def outputs(chosen: Select, paths: Iterable[str] = ()) -> dict[str, str]:
     heavy_policy = _heavy(_narrow(chosen.policy, POLICY_SUITE), POLICY_SUITE)
     heavy_skills = _heavy(_narrow(chosen.skills, SKILL_SUITES), SKILL_SUITES)
     result = {flag: flag in chosen.flags for flag in FLAGS}
-    # The view core's modules are built once for the run wherever a job takes them (CAD_OCCT_CONSUMERS): every
-    # build of the viewer's page and every wheel, which carry them, and the view core's own check.
-    result["cad_occt_build"] = any(result[flag] for flag in CAD_OCCT_CONSUMERS)
     result.update({
         "packages": bool(packages),
         "packages_tests": " ".join(packages),
@@ -438,6 +438,10 @@ def outputs(chosen: Select, paths: Iterable[str] = ()) -> dict[str, str]:
         "skills_tests": " ".join(heavy_skills),
         "full": chosen.full,
     })
+    # The view core's modules and cad-occt's Linux library are made once for the run wherever a job takes them
+    # (CAD_OCCT_CONSUMERS): every build of the viewer's page and every wheel, which carry the modules, the view core's
+    # own check, and every job that reads a kernel file.
+    result["cad_occt_build"] = any(result[flag] for flag in CAD_OCCT_CONSUMERS)
     return {key: (("true" if value else "false") if isinstance(value, bool) else value) for key, value in result.items()}
 
 
