@@ -25,7 +25,10 @@ SYSTEM=()
 case "$(uname -s)" in
   Linux) PLATFORM=linux NAME=libcad_occt.so SYSTEM=(-pthread) ;;
   Darwin) PLATFORM=macos NAME=libcad_occt.dylib SYSTEM=(-mmacosx-version-min="$MACOS_DEPLOYMENT_TARGET") ;;
-  MINGW*|UCRT64*|CLANG64*|MSYS*|CYGWIN*) PLATFORM=windows NAME=cad_occt.dll SYSTEM=(-Wa,-mbig-obj) ;;
+  # Windows: MinGW's math.h defines M_PI, which OCCT's headers use, under -std=c++17 only where asked; no min and max
+  # macros, as OCCT's own build has none.
+  MINGW*|UCRT64*|CLANG64*|MSYS*|CYGWIN*)
+    PLATFORM=windows NAME=cad_occt.dll SYSTEM=(-Wa,-mbig-obj -D_USE_MATH_DEFINES -DNOMINMAX) ;;
   *) echo "library.sh: no recipe for $(uname -s)" >&2; exit 2 ;;
 esac
 OUT=${2:-$HERE/dist/$NAME}
