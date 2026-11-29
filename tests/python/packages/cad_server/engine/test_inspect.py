@@ -273,7 +273,15 @@ class SummaryTextTest(unittest.TestCase):
         import build123d as bd
 
         from cad.engine.api import _summary
-        from cad.engine.mesh import measured, shape_bytes
+        import json
+
+        import cad_occt
+
+        from cad.engine.mesh import shape_bytes
+
+        def measured(data: bytes) -> dict:  # a part's measures as the server asks them, of cad-occt
+            with cad_occt.open_shape(data) as part:
+                return json.loads(part.measure(0))
         from cad_server.engine.cli import summary_text
 
         facts = {"right": measured(shape_bytes(bd.Box(10, 10, 10).wrapped)),
