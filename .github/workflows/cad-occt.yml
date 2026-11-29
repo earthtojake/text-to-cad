@@ -502,7 +502,9 @@ jobs:
             echo "## cad-occt $(packages/cad-occt/scripts/version.sh) wheels"
             echo
             python packages/cad-occt/tools/wheelcheck.py summary tmp/ci/targets --reference "$REFERENCE"
-          } >>"$GITHUB_STEP_SUMMARY"
+          } >tmp/ci/summary.md
+          cat tmp/ci/summary.md
+          cat tmp/ci/summary.md >>"$GITHUB_STEP_SUMMARY"
 
   # The upload alone, by hand: a manual run of this workflow on main whose `publish` input is the typed confirmation,
   # in the `release` environment (deployments from main alone), the one job here that may mint a token PyPI takes.
