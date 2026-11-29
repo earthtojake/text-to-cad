@@ -7,8 +7,8 @@ work on it -- of a board, its project file, its custom rules, its project's foot
 model files its footprints name in the project (a VRML name with the STEP beside it, which the viewer's 3D draws); of
 a schematic, every sheet of its hierarchy, its project file and its project's symbol libraries -- each at its path
 under the files' root, which a checkout's root caps; never a file of the folder that neither names (a note, the
-person's local settings, a sheet no sheet draws), nor a library of KiCad's. A file outside the root, and one named and
-gone, is left out and said. Its view is the one the engine wrote into the file's folder of cad's cache: the board's
+person's local settings, a sheet no sheet draws), nor a library of KiCad's, nor code (a script among a library's
+footprints). A file outside the root, one named and gone, and one of no design file's kind, is left out and said. Its view is the one the engine wrote into the file's folder of cad's cache: the board's
 plot alone, in 2D, whatever models its project holds; a schematic's sheets, a page each, and its hierarchy's index. An import writes every file byte for byte, and says which is the file the share is of: the board, or
 the root of the hierarchy, whichever of its sheets was shared, since its root draws the same pages.
 
@@ -94,6 +94,9 @@ class KiCadShare(unittest.TestCase):
         for name in ("R_0603", "LED_0603"):
             (cls.board / "lib" / "blinky.pretty" / f"{name}.kicad_mod").write_text(f'(footprint "{name}")\n',
                                                                                   encoding="utf-8")
+        # A script that made the footprints, in their library's folder: no design file, and no share holds it.
+        (cls.board / "lib" / "blinky.pretty" / "make_footprints.py").write_text("print('R_0603, LED_0603')\n",
+                                                                               encoding="utf-8")
         (cls.board / "lib" / "blinky.kicad_sym").write_text(
             '(kicad_symbol_lib (version 20241209) (generator "kicad_symbol_editor"))\n', encoding="utf-8")
         # What a share leaves: a note, the person's own settings of the project.
@@ -166,10 +169,12 @@ class KiCadShare(unittest.TestCase):
                     "models/led.step", "models/lens.step", "models/lens.wrl", "sym-lib-table"]
         self.assertEqual((manifest["name"], manifest["entry"], manifest["made"], sorted(manifest["files"])),
                          ("blinky.kicad_pcb", None, None, expected))
-        # The model beside the checkout's root is outside it, and the one named and gone is gone: each said.
+        # The model beside the checkout's root is outside it, the one named and gone is gone, and the script among the
+        # footprints is no design file: each said.
         left = {(row["path"], row["reason"]) for row in found["files"]["left_out"]}
         self.assertEqual(left, {(str(self.base / "workspace" / "vendor" / "res.step"), "outside"),
-                                (str(self.board / "models" / "gone.step"), "gone")})
+                                (str(self.board / "models" / "gone.step"), "gone"),
+                                (str(self.board / "lib" / "blinky.pretty" / "make_footprints.py"), "kind")})
         self.assertEqual((found["document"]["kind"], found["files"]["file"], found["files"]["count"]),
                          ("kicad_pcb", "blinky.kicad_pcb", len(expected)))
         # Its view is the bundle the engine wrote, but the picture a page kept: the board's plot alone, in 2D, though
@@ -182,8 +187,7 @@ class KiCadShare(unittest.TestCase):
         self.unplaced(found)
 
         imported, folder = self.imported(found["view"])
-        self.assertEqual((imported["file"], imported["entry"], imported["files"]["count"]), ("blinky.kicad_pcb", None,
-                                                                                        len(expected)))
+        self.assertEqual((imported["file"], imported["files"]["count"]), ("blinky.kicad_pcb", len(expected)))
         self.assertEqual(imported["next"], [f"cad viewer {folder / 'blinky.kicad_pcb'}"])
         self.same_files(folder, self.board, expected)
 
