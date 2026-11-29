@@ -67,9 +67,13 @@ const CHEAP_REOPEN_BYTES = 20 * 2 ** 20;
 export const VIEW_CORE_ABI = 3;
 // How many of a document's parts must be waiting before a helper Worker opens a copy of it to mesh them.
 const SPREAD_QUEUE = 4;
-// A document is refused before it is read only where its bytes alone pass the budget: how much more its reading takes
-// is the module's to know (its own budget refuses it, at once where it can tell), never a page-side guess that might
-// refuse a file that would have fit.
+// A document is refused before it is read only where even the least its reading takes passes the budget: by the
+// module's own measure (its README, "Memory"), a STEP's open peaks at 4.6 to 8.7 times its size and an `.xbf`'s at 4.4
+// to 5.0, so 4.5 times never refuses a file that would fit; the module refuses the rest as it reads.
+export const OPEN_MEMORY_FACTOR = 4.5;
+// A read whose least need is more than this share of the budget runs close to the device's memory: the module then
+// lets go of what it can make again and tries again rather than refusing, so it may take minutes, and is said so.
+export const NEAR_BUDGET_SHARE = 0.5;
 const KIND = Object.freeze({ face: "face", edge: "edge", vertex: "vertex" });
 const MB = 2 ** 20;
 
@@ -497,7 +501,7 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
   const REQUEST_WORDS = { exportBytes: "Writing it as a file", mesh: "Meshing one of its parts", groupsBytes: "Reading one of its parts' faces",
     elementsBytes: "Reading one of its parts' elements", measureBytes: "Measuring one of its parts", factBytes: "Measuring what was picked", fact: "Measuring what was picked" };
   const requestTooLarge = (entry, op, cause) => Object.assign(new Error(`${REQUEST_WORDS[op] || "This request"} of ${entry.stem || "this document"} `
-    + `needs more memory than the viewer's CAD reader may take on this device (${Math.round(budget / MB)} MB): ${cause.message}. The model on screen stays.`),
+    + `needs more memory than the viewer's CAD reader may take on this device (${Math.round(budget / MB)} MB): ${cause.message}.`),
   { code: VIEW_CORE_TOO_LARGE, request: op, cause });
 
   /** The document is refused from now on (a trap, its Worker stopped): its parts waiting refused, its Workers let it go. */
@@ -556,7 +560,7 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
         // A request past the budget (an export, a part's table) refuses that request alone, said as its own: the
         // document stays. Where the module trapped meeting it, its instance went with it: the document is read
         // again on its next request, as one parked is.
-        if (error?.budget && !lane.ended) {
+        if (error?.budget && !lane.ended && op !== "structureBytes" && op !== "memory") {
           if (error.fault && entry.home === lane) { entry.parked = true; letGo(lane, entry); }
           throw requestTooLarge(entry, op, error);
         }
@@ -644,8 +648,8 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
     /**
      * Open a document by its bytes (kept while a reader holds it: each Worker reads its own copy): an `.xbf`, or with
      * `format: "step"` a STEP (the step module's). `digest` is their SHA-256 (the reader has it); `stem` names the
-     * document where its file does not. One whose bytes alone pass the budget is refused before it is read; the module
-     * refuses the rest past the budget as it reads (`out of budget:`).
+     * document where its file does not. One whose least need (`OPEN_MEMORY_FACTOR` times its size) passes the budget is
+     * refused before it is read; the module refuses the rest past the budget as it reads (`out of budget:`).
      */
     async open(bytes, { digest, stem = "", format = "xbf", signal } = {}) {
       if (disposed || signal?.aborted) throw abortError();
@@ -654,7 +658,7 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
       if (!entry) {
         entry = { key, bytes: bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes), stem, format, refs: 0,
           home: null, helpers: new Set(), failed: null, used: now(), timer: null, parked: false, homing: null, forgiven: undefined, listeners: new Set() };
-        if (entry.bytes.byteLength >= budget) throw tooLarge(entry);
+        if (entry.bytes.byteLength * OPEN_MEMORY_FACTOR > budget) throw tooLarge(entry);
         documents.set(key, entry);
       }
       if (entry.failed) throw entry.failed;
@@ -713,6 +717,10 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
     async memory() {
       return Promise.all([...lanes].map(lane => lane.ready.then(() => send(lane, { op: "memory" })).then(reply => reply.result.memoryBytes, () => null)));
     },
+    /** The most memory one instance may take (bytes): what a reader says a read near it by. */
+    get budget() { return budget; },
+    /** Whether reading `bytes` bytes runs close to the budget (slower: the module makes room as it goes). */
+    nearBudget: bytes => bytes * OPEN_MEMORY_FACTOR > budget * NEAR_BUDGET_SHARE,
     /** The most instances (Workers) the page holds at once. */
     get instances() { return cap; },
     /** How many Workers there are now. */

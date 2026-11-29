@@ -129,6 +129,8 @@ export function useXbfScene({ client, file, preview = null }) {
     // A first read that runs long says how long, and offers to stop it: the reader's Worker is ended (`viewCore.js`), the
     // page stays as it is, and the person may leave or Retry.
     const started = performance.now();
+    // Whether the document read now runs close to this device's memory (slower, and said so).
+    let near = false;
     const stop = () => {
       controller.abort();
       setState(current => ({ ...current, busy: false, progress: null,
@@ -140,7 +142,7 @@ export function useXbfScene({ client, file, preview = null }) {
       if (ms < LONG_READ_MS) return;
       setState(current => (current.scene || !current.busy ? current : {
         ...current, progress: { ...(current.progress || openingProgress(file)), elapsedMs: Math.round(ms),
-          detail: `${Math.round(ms / 1000)} s`, stop } }));
+          detail: `${Math.round(ms / 1000)} s`, nearMemory: near, stop } }));
     }, 1000);
     signal.addEventListener("abort", () => clearInterval(ticker), { once: true });
     // The engine's word on its import of the file, while the page has nothing on screen: each frame
@@ -172,7 +174,7 @@ export function useXbfScene({ client, file, preview = null }) {
         try {
           document = await loadXbfDocument(served, {
             previous, signal,
-            onRead: ({ version }) => { read = version || read; },
+            onRead: ({ version, bytes }) => { read = version || read; near = Boolean(served.core?.nearBudget?.(bytes)); },
             onProgress: ({ phase, done, total }) => {
               if (!previous && phase === "geometry") setState(current => ({ ...current, progress: { phase: "geometry", label: "Loading parts", done, total, determinate: true } }));
             }

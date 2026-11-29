@@ -24,6 +24,7 @@ export default function LoadingIndicator({ progress, operationKey = "" }) {
     <LoadingStep label={label} counts={progress?.counts || ""} percent={progress?.percent ?? null} paused={waiting} data-viewer-loading="true">
       {waiting ? <div aria-live="off">{t("loading.waitingForResponse")}</div> : null}
       {long && progress?.detail ? <TooltipHint content={progress.detail}><div className="truncate">{progress.detail}</div></TooltipHint> : null}
+      {long && progress?.nearMemory ? <div className="max-w-64 text-balance" data-viewer-loading-near="">{t("loading.nearMemory")}</div> : null}
       {long && typeof progress?.stop === "function" ? <Button type="button" variant="outline" size="xs" className="pointer-events-auto mt-2"
         onClick={progress.stop} data-viewer-loading-stop="">{t("loading.stop")}</Button> : null}
     </LoadingStep>

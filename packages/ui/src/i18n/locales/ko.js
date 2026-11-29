@@ -906,6 +906,7 @@ export default {
   "alert.tooLarge.message": "“{file}”은(는) 이 기기가 페이지의 읽기에 허용하는 메모리보다 더 많이 필요합니다.",
   "alert.tooLarge.recovery": "다른 탭을 닫고 다시 시도하거나, 메모리가 더 많은 컴퓨터에서 여세요.",
   "loading.stop": "중지",
+  "loading.nearMemory": "이 기기의 메모리 한도에 가까워 공간을 확보하면서 읽으므로 몇 분 걸릴 수 있습니다.",
   "alert.cancelled.summary": "읽기 중지됨",
   "alert.cancelled.title": "모델 읽기를 중지했습니다",
   "alert.cancelled.message": "“{file}”을(를) 읽지 않았습니다: 중지했습니다.",
