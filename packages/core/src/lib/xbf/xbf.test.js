@@ -258,7 +258,7 @@ test("a file written while it is read is read again: the bytes taken are the one
     ? new Response("x", { headers: { "x-cad-version": String((n += 1)), etag: `"1-2-${n}-${n}"` } })
     : new Response(JSON.stringify({ version: String(n + 1) })));
   const taken = await readEngineXbf(url, { fetch: churning });
-  assert.deepEqual([taken.reads, taken.version, taken.live.parameters], [3, "3", null]);
+  assert.deepEqual([taken.reads, taken.version, taken.live], [3, "3", { parameters: null, stale: true }]);
   // An engine's refusal is its answer, never read again.
   let asked = 0;
   await assert.rejects(readEngineXbf(url, { fetch: async () => { asked += 1; return new Response("{}", { status: 404 }); } }), error => error.status === 404);
@@ -1088,4 +1088,20 @@ test("a selected occurrence is outlined as wide as a picked face, with edges on 
   assert.ok(selected.children[0].material.color.equals(blue));
   scene.dispose();
   document.release();
+});
+
+test("a version whose facts the engine answered for another (a build landed between) keeps the version before's word on each parameter", async () => {
+  const structure = { ...STRUCTURE, parameters: [{ name: "width", value: 40, kind: "float" }] };
+  const live = [{ name: "width", writable: true, source: "plate.py" }];
+  const v1 = await loadXbfDocument(engine({ structure, live }).served, { cache: null });
+  assert.equal(v1.structure.parameters[0].writable, true);
+  // v2's bytes read, but each time the engine's version answer is already a newer one's.
+  const rebuilt = { ...structure, version: "2-2" };
+  const v2 = await loadXbfDocument(engine({ structure: rebuilt, live, version: { version: "3-3" } }).served, { previous: v1, cache: null });
+  assert.deepEqual([v2.version, v2.structure.parameters[0].writable, v2.structure.parameters[0].reason], ["2-2", true, null],
+    "no row turns read-only for the while");
+  // With no version before to carry (a first read), it is read only until the next answer, as it says.
+  const first = await loadXbfDocument(engine({ structure: rebuilt, live, version: { version: "3-3" } }).served, { cache: null });
+  assert.deepEqual([first.structure.parameters[0].writable, first.structure.parameters[0].reason], [false, "unavailable"]);
+  v1.release(); v2.release(); first.release();
 });
