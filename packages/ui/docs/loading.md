@@ -8,7 +8,10 @@ A STEP and an `.xbf` open in the engine document renderer (`renderers/xbf`): the
 the STEP itself), from wherever the client has them, read in the page by the view core. A triangle mesh (STL, 3MF) and a
 GLB are drawn as they are: their renderers load the file whole, parse it once per revision
 (an STL in a worker) and keep the decode cached, so reopening one fetches and parses nothing
-(see [Mesh renderer](cad-renderer.md#mesh-renderer)).
+(see [Mesh renderer](cad-renderer.md#mesh-renderer)). A robot description (URDF, SRDF) is drawn from what its client
+resolved of it, the robot payload: an engine's client reads it at its kind's `structure` route, a share's from its
+`structure.json`, and the local-files host resolves it in the page from the description and the files it names
+(`@cad/core`'s `lib/urdf/robotDescription.js`, the engine's resolver ported and held to it by one fixture).
 
 The observable promises are in [the web app README](../../../apps/web/README.md#the-laws-that-bind-the-app);
 this file is the mechanism behind them. None of it may change **exact**
@@ -28,7 +31,8 @@ engine's client opens it (`POST /api/v1/documents`; 202 while the engine still c
 after the server's `retryMs`) and reads its file at its kind's API (`/api/v1/documents/<kind>/<id>/source`, its
 version the answer's `x-cad-version`; through the CAD app's tunnel a range at a time) and what the engine knows live
 of that version (its version answer's `parameters`). A share's client reads the file its packs hold, and a file in
-the page's hands (`openKernelFile`) its own bytes; neither has `next`. The view core in the page
+the page's hands (the local-files host, `openLocalDocument`, or `openKernelFile` for one kernel file) its own bytes;
+neither has `next`. The view core in the page
 (`lib/xbf/viewCore.js`, a WebAssembly module of OCCT in Workers) derives the structure (prototypes with their
 names, geometry keys, colours and element names by ordinal; instances with world matrices; the tree; the
 mechanism; the parameters) and one XBM2 buffer per prototype, its parts spread over the core's Workers

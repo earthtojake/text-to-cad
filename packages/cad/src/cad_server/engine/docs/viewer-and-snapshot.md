@@ -241,7 +241,9 @@ per file (read again when a file it read changes) or with `daemon=False` in this
   `robot_payload.py`) and the stills (`formats/robot.py`) are two views of that read, each
   translating shapes and units and deciding what it can draw; where the two have always read a
   detail differently, each consumer's `Dialect` keeps its own (its words for a refusal, among
-  them). The stills place the links by forward kinematics held to a golden its own code made
+  them). The viewer's page has a second implementation of the payload, for a description it opens with no engine
+  behind it: a fixture of descriptions and the payloads `robot_payload.py` resolves them to, which a test here holds
+  current, holds the two to each other. The stills place the links by forward kinematics held to a golden its own code made
   (mimic joints and four-bar linkages followed, the linkage solved as `fourBarCoupling.js` solves
   it) where the viewer opens the robot -- every control at zero, an SRDF's `home`
   group state over that. `--pose` names an SRDF group state (`group/name`, or a name one group
