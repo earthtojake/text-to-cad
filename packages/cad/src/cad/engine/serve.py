@@ -597,13 +597,40 @@ def _prepared(name: str) -> dict[str, Any]:
 
 
 def _timed(shape: Any, parallel: bool) -> tuple[bytes, dict[int, str], float]:
-    """One part meshed (a shape, or its ``mesh.shape_bytes``): its buffer, its unmeshed
-    faces, and the seconds it took. A pool process's job."""
+    """One part meshed (a shape, or its ``mesh.shape_bytes``) by the kernel in this process: its buffer, its unmeshed
+    faces, and the seconds it took. ``inline`` meshing's, in a kernel process's own thread; a pool's process meshes
+    with cad-occt (``_meshed``)."""
     from cad.engine.mesh import mesh_shape
 
     started = time.perf_counter()
     found = mesh_shape(shape, parallel=parallel)
     return found.to_bytes(), found.unmeshed, time.perf_counter() - started
+
+
+# --- what a pool's process answers: cad-occt -------------------------------------------------
+#
+# A pool's process -- the reader, its helpers, the meshing pool -- answers through cad-occt (``cad_occt``), the one
+# implementation of what is read from a kernel file, which the viewer's page runs too: a document's read, a part's
+# mesh, an element's facts and a part's measures, each from bytes. It imports cad-occt and no kernel; the server
+# never loads cad-occt's library itself (law 3), so a file whose read ends a process natively (OCCT on damaged
+# bytes) costs that process alone, which its pool reports. Every answer is plain data, with cad-occt's refusals
+# made the server's own (``_unread``, ``_element``): no object of cad-occt's crosses into the server.
+
+
+def _meshed(data: bytes) -> tuple[bytes, dict[int, str], float]:
+    """One part meshed from its shape bytes by cad-occt: its buffer (``mesh_format``'s XBM2), the faces it left
+    without triangles with what is said of each (``mesh.Mesh.unmeshed``), and the seconds it took. A pool process's
+    job."""
+    import cad_occt
+
+    started = time.perf_counter()
+    try:
+        with cad_occt.open_shape(data) as part:
+            buffer = part.mesh(0)
+            unmeshed = {int(ordinal): said for ordinal, said in json.loads(part.unmeshed(0)).items()}
+    except cad_occt.Refused as error:
+        raise RuntimeError(str(error)) from None
+    return buffer, unmeshed, time.perf_counter() - started
 
 
 def exit_with_parent() -> None:
@@ -623,9 +650,16 @@ def exit_with_parent() -> None:
     threading.Thread(target=watch, name="cad-parent-watch", daemon=True).start()
 
 
+def _helper_ready() -> None:
+    """A pool process's start (reading, meshing): it exits with its parent (``exit_with_parent``) and imports
+    cad-occt, so its first job waits on nothing."""
+    exit_with_parent()
+    import cad_occt  # noqa: F401
+
+
 def _ready() -> bool:
-    """A pool process's first job: import the kernel, so the first part waits on nothing."""
-    import cad.engine.mesh  # noqa: F401
+    """A meshing process's first job, every process of a warm pool started at once: cad-occt imported."""
+    import cad_occt  # noqa: F401
 
     return True
 
@@ -674,7 +708,7 @@ class Mesher:
                 self._processes.shutdown(wait=False, cancel_futures=True)  # a child died; rebuild on next use
                 self._processes = None
             if self._processes is None:
-                self._processes = _process_pool(self.workers, initializer=exit_with_parent)
+                self._processes = _process_pool(self.workers, initializer=_helper_ready)
                 self._warm = False
             if warm and not self._warm:
                 self._warm = True
@@ -693,7 +727,7 @@ class Mesher:
         faces and the seconds it took. On the pool, after every fact waiting (``MESH``)."""
         if (mode or self.mode) == "processes":
             self.processes()
-            return self.run(_timed, data, len(data) >= PARALLEL_BYTES, priority=MESH)
+            return self.run(_meshed, data, priority=MESH)
         return self._inline.submit(_timed, data, True)
 
     def run(self, fn: Callable, *args: Any, priority: int = FACT) -> concurrent.futures.Future:
@@ -771,8 +805,11 @@ def _triangles(data: bytes) -> int:
     return HEADER.unpack_from(data)[3] // 3
 
 
-# Kernel jobs return only serializable values. Daemon request threads never own kernel objects.
-_TOPOLOGIES: OrderedDict = OrderedDict()
+# Kernel jobs return only serializable values. Daemon request threads never own kernel objects. The parts a pool
+# process holds open in cad-occt, by key, the most recent last (``_part``): a part's picks and its measures share
+# one read of its bytes.
+_PARTS: OrderedDict = OrderedDict()
+PARTS_HELD = 32
 
 
 def shape_bytes(shape, **kwargs):
@@ -781,25 +818,82 @@ def shape_bytes(shape, **kwargs):
     return encode(shape, **kwargs)
 
 
-def _read_document(path: str) -> tuple:
-    from cad.engine.document import Loaded
+def _unread(path: Path, error: Exception) -> ValueError:
+    """cad-occt's refusal of a file (``cad_occt.Refused``, its core's one line) as the server says it, in the words
+    the engine's own reader said it in (``document.NoXbf``, ``document._read``): what a page and ``cad inspect`` show."""
+    said = str(error)
+    if said.startswith("cannot read the xbf: "):
+        rest = said.removeprefix("cannot read the xbf: ")
+        return ValueError(f"{path} is no .xbf cad wrote: "
+                          + (f"it is cut short or damaged ({rest})" if rest.startswith("PCDM_RS_") else rest))
+    if said.startswith("cannot read the STEP: "):
+        return ValueError(f"cannot read {path}")
+    if said.startswith("the STEP names another file"):
+        return ValueError(f"cannot read {path.name}: it names another file to read (an external reference); the "
+                          "engine reads a STEP's own geometry only")
+    return ValueError(f"cannot read {path}: {said}")
 
-    loaded = Loaded(Path(path))
-    return (loaded.structure(), loaded.version,
-            {p.key: shape_bytes(p.shape, read=True) for p in loaded.prototypes},
-            {p.key: p.name for p in loaded.prototypes})
+
+def _as_loaded(found: dict[str, Any], path: Path, version: tuple[int, int]) -> dict[str, Any]:
+    """cad-occt's structure of a file (``vc_structure``) as ``document.Loaded.structure()`` writes it: its name, where
+    the file lives and the state read (``path``, ``version``) and its units first, then the rest in the core's order,
+    which is the engine's; without the tessellation (the server's own, ``mesh_format.TESSELLATION``) and without the
+    build closure, which the server reads from an ``.xbf``'s head (``_closed``)."""
+    structure = {"name": found["name"], "path": str(path), "version": f"{version[0]}-{version[1]}",
+                 "units": found["units"]}
+    structure.update((key, value) for key, value in found.items()
+                     if key not in ("name", "units", "tessellation", "closure"))
+    return structure
+
+
+def _read_document(path: str) -> tuple:
+    """An ``.xbf`` read by cad-occt: its structure (``_as_loaded``), its version (the file's state, as it was when its
+    bytes were read), each part's shape bytes by key, and each key's name. A reader process's job."""
+    import cad_occt
+
+    where = Path(path).resolve()
+    stat = where.stat()
+    data = where.read_bytes()
+    shapes: dict[str, bytes] = {}
+    names: dict[str, str] = {}
+    try:
+        with cad_occt.open(data, format="xbf", stem=where.stem) as doc:
+            found = json.loads(doc.structure())
+            for prototype in found["prototypes"]:
+                shapes[prototype["key"]] = doc.shape_bytes(prototype["index"])
+                names[prototype["key"]] = prototype["name"]
+    except cad_occt.Refused as error:
+        raise _unread(where, error) from None
+    version = (stat.st_mtime_ns, stat.st_size)
+    return _as_loaded(found, where, version), version, shapes, names
+
+
+def _part(key: str, data: bytes) -> Any:
+    """Part ``key`` opened in cad-occt from its shape bytes, held for the next fact of it (``PARTS_HELD`` at most)."""
+    import cad_occt
+
+    found = _PARTS.get(key)
+    if found is None:
+        found = _PARTS[key] = cad_occt.open_shape(data)
+    _PARTS.move_to_end(key)
+    while len(_PARTS) > PARTS_HELD:
+        _PARTS.popitem(last=False)[1].close()
+    return found
 
 
 def _topology_fact(key: str, data: bytes, method: str, args: tuple) -> Any:
-    from cad.engine.mesh import Topology
+    """What cad-occt measures of a part from its shape bytes: one element's facts (``method`` face, edge or vertex,
+    ``args`` its ordinal) or the part's as a whole (``measured``), as plain data. An ordinal past the part's elements
+    is a ``KeyError`` saying so; another refusal a ``RuntimeError``. A pool process's job."""
+    import cad_occt
 
-    found = _TOPOLOGIES.get(key)
-    if found is None:
-        found = _TOPOLOGIES[key] = Topology(data)
-    _TOPOLOGIES.move_to_end(key)
-    while len(_TOPOLOGIES) > 32:
-        _TOPOLOGIES.popitem(last=False)
-    return getattr(found, method)(*args)
+    try:
+        part = _part(key, data)
+        answer = part.measure(0) if method == "measured" else part.fact(0, method, *args)
+    except cad_occt.Refused as error:
+        said = str(error)
+        raise (KeyError(said) if said.startswith("the part has no ") else RuntimeError(said)) from None
+    return json.loads(answer)
 
 
 def _held(key: str) -> str:
@@ -811,8 +905,8 @@ def _held(key: str) -> str:
 
 
 class _RemoteTopology:
-    """A part's ``mesh.Topology`` in a pool process: each element's facts asked a job in the pool's ``FACT``
-    queue, ahead of every mesh waiting."""
+    """A part's elements in a pool process: each element's facts asked a job in the pool's ``FACT`` queue
+    (``_topology_fact``), ahead of every mesh waiting."""
 
     def __init__(self, mesher: "Mesher", key: str, data: bytes) -> None:
         self.mesher, self.key, self.data = mesher, key, data
@@ -824,20 +918,13 @@ class _RemoteTopology:
 
 
 def _measured(batch: list[tuple[str, bytes]]) -> list[tuple[str, dict[str, Any]]]:
-    """A batch of parts, each measured as a whole from its shape bytes (``mesh.measured``): a pool
-    process's job, one per batch of a document's parts (``Server.measure``). A part whose topology the
-    process holds (its picks', its table's) is measured from it, its faces' boxes made once."""
+    """A batch of parts, each measured as a whole from its shape bytes by cad-occt (``vc_measure``): a pool
+    process's job, one per batch of a document's parts (``Server.measure``). A part the process holds open (its
+    picks') is measured from that read, its faces' boxes made once."""
     return [(key, _topology_fact(key, data, "measured", ())) for key, data in batch]
 
 
 # --- a STEP's reader process ----------------------------------------------------------------
-
-
-def _reader_ready() -> None:
-    """A reader process's start: the kernel and the reader imported, so its read waits on nothing."""
-    exit_with_parent()
-    import cad.engine.document  # noqa: F401
-    import cad.engine.mesh  # noqa: F401
 
 
 # How often a reader says how many parts it has collected, and how often the server looks.
@@ -886,31 +973,33 @@ def _import_counts(path: str | None) -> dict[str, int] | None:
 
 
 def _read_foreign(path: str, digest: str, progress: str | None = None) -> dict[str, Any]:
-    """A STEP read into a document in a reader process (the module docstring): its structure,
-    each part's shape bytes by a key made from the file's bytes (``digest``) and the part's label,
-    whether the document is named by the file's stem (several free shapes), the seconds the read
-    took and the process that made it. A reader process's job. ``progress``: where it says how
-    many parts it has collected (``_ImportProgress``)."""
-    from OCP.collections import Sequence_TDF_Label
-    from OCP.XCAFDoc import XCAFDoc_DocumentTool
-
-    from cad.engine.document import Loaded
+    """A STEP read into a document by cad-occt in a reader process (the module docstring): its structure
+    (``_as_loaded``), named by the file's stem where its file names it by none (several free shapes), each part's
+    shape bytes by a key made from the file's bytes and the part's label (``step-<digest>-<entry>``: cad-occt keys
+    each part so from the bytes it read, which must be the bytes ``digest`` was made of), the seconds the read took
+    and the process that made it. A reader process's job. ``progress``: where it says how many parts it has
+    collected (``_ImportProgress``)."""
+    import cad_occt
 
     started = time.perf_counter()
-    loaded = Loaded(Path(path))
+    where = Path(path).resolve()
+    stat = where.stat()
+    data = where.read_bytes()
     report = _ImportProgress(progress)
-    prototypes = loaded.prototypes
-    report.say(0, len(prototypes))
-    keys = {p.key: f"step-{digest[:20]}-{p.entry}" for p in prototypes}
-    structure = loaded.structure()
-    structure["prototypes"] = [{**prototype, "key": keys[prototype["key"]]} for prototype in structure["prototypes"]]
     shapes: dict[str, bytes] = {}
-    for index, p in enumerate(prototypes, 1):
-        shapes[keys[p.key]] = shape_bytes(p.shape, read=True)
-        report.say(index, len(prototypes), final=index == len(prototypes))
-    free = Sequence_TDF_Label()
-    XCAFDoc_DocumentTool.ShapeTool_s(loaded.doc.Main()).GetFreeShapes(free)
-    return {"structure": structure, "shapes": shapes, "stem": free.Length() != 1,
+    try:
+        with cad_occt.open(data, format="step", stem=where.stem) as doc:
+            found = json.loads(doc.structure())
+            prototypes = found["prototypes"]
+            report.say(0, len(prototypes))
+            for index, prototype in enumerate(prototypes, 1):
+                shapes[prototype["key"]] = doc.shape_bytes(prototype["index"])
+                report.say(index, len(prototypes), final=index == len(prototypes))
+    except cad_occt.Refused as error:
+        raise _unread(where, error) from None
+    if any(not key.startswith(f"step-{digest[:20]}-") for key in shapes):
+        raise ValueError(f"{where} changed while it was read; read it again")
+    return {"structure": _as_loaded(found, where, (stat.st_mtime_ns, stat.st_size)), "shapes": shapes,
             "seconds": round(time.perf_counter() - started, 4), "process": os.getpid()}
 
 
@@ -1416,9 +1505,6 @@ class Server:
         read, stat = self._foreign(path, ident)
         structure = {**read["structure"], "path": str(path), "version": f"{stat[0]}-{stat[1]}",
                      "read": {"seconds": read["seconds"], "process": read["process"]}}
-        if read["stem"]:  # several free shapes: the document is named by its file
-            structure["name"] = path.stem
-            structure["tree"] = {**structure["tree"], "name": path.stem}
         return Served(ident, path, structure, stat, dict(read["shapes"]),
                       {prototype["key"]: prototype["name"] for prototype in structure["prototypes"]})
 
@@ -1430,7 +1516,7 @@ class Server:
                 self.reader.shutdown(wait=False, cancel_futures=True)  # a child died; it serves no one now
                 self.reader = None
             if self.reader is None:
-                self.reader = _process_pool(1, initializer=_reader_ready, max_tasks_per_child=1)
+                self.reader = _process_pool(1, initializer=_helper_ready, max_tasks_per_child=1)
             return self.reader
 
     def _helpers(self) -> concurrent.futures.ProcessPoolExecutor:
@@ -1441,7 +1527,7 @@ class Server:
                 self.helpers.shutdown(wait=False, cancel_futures=True)
                 self.helpers = None
             if self.helpers is None:
-                self.helpers = _process_pool(max(1, READERS - 1), initializer=_reader_ready,
+                self.helpers = _process_pool(max(1, READERS - 1), initializer=_helper_ready,
                                              max_tasks_per_child=HELPER_READS)
             return self.helpers
 
