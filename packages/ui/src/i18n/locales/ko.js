@@ -817,6 +817,7 @@ export default {
   "part.part": "부품",
   "part.size": "크기",
   "part.type": "유형",
+  "part.measuring": "측정 중",
   "part.sizeHint": "XYZ 경계 상자 크기",
   "part.volume": "부피",
   "part.volumeHint": "메시 부피 근사값",

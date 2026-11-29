@@ -756,6 +756,7 @@ export default {
   "part.part": "Part",
   "part.size": "Size",
   "part.type": "Type",
+  "part.measuring": "Measuring",
   "part.sizeHint": "XYZ bounding size",
   "part.volume": "Volume",
   "part.volumeHint": "Approximate mesh volume",

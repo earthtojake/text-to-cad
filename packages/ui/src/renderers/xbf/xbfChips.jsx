@@ -155,7 +155,10 @@ export function xbfDescriber({ scene, tree, facts = new Map(), t = english }) {
       tip: measured[0] ? `${formatNumber(measured[0][1])} ${measured[0][2]}` : "",
       facts: [{ label: t("part.part"), value: name },
         ...(typeof type === "string" && type ? [{ label: t("part.type"), value: type }] : []),
-        ...measured.map(([label, value, unit]) => ({ label, value: unit === "mm²" ? xbfAreaText(value) : unit === "mm" ? xbfLengthText(value) : `${formatNumber(value)} ${unit}` }))] };
+        ...measured.map(([label, value, unit]) => ({ label, value: unit === "mm²" ? xbfAreaText(value) : unit === "mm" ? xbfLengthText(value) : `${formatNumber(value)} ${unit}` })),
+        // While the page's reader answers (it may be reading the file again: a document idle a while gives its reader
+        // back), the card says so rather than standing empty.
+        ...(facts.get(id) == null ? [{ label: t("part.measuring"), value: "…" }] : [])] };
   };
 }
 
@@ -177,7 +180,8 @@ export function useXbfElementFacts({ document, version, scene, elementIds }) {
       if (!element) continue;
       document.facts(element.key, element.kind, element.ordinal)
         .then(facts => !controller.signal.aborted && setHeld(current => ({ version, facts: new Map(current.version === version ? current.facts : []).set(id, facts) })),
-          () => {});
+          // A refusal leaves the element without measures, never waiting on them.
+          () => !controller.signal.aborted && setHeld(current => ({ version, facts: new Map(current.version === version ? current.facts : []).set(id, {}) })));
     }
     if (held.version !== version) setHeld({ version, facts: new Map() });
     return () => controller.abort();
