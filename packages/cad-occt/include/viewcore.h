@@ -1,6 +1,7 @@
 /* viewcore.h: the view core's C ABI, version 4 (VC_ABI_VERSION; prototype). A host refuses a module of another.
  *
- * The core that reads a model's .xbf or a STEP and answers what the viewer reads of it, by cad's own rules: built
+ * The core that reads a model's .xbf, a STEP or a drawing (a DXF) and answers what the viewer reads of it, by cad's
+ * own rules: built
  * into one WebAssembly module (wasm32, standalone: it imports WASI alone) and into one native
  * shared library (scripts/library.sh) that exports these functions alone. The rules are cad's Python, the reference:
  * packages/cad/src/cad/engine/mesh.py (shape bytes, meshing, the XBM2 buffer), mesh_format.py (the buffer's layout),
@@ -82,6 +83,13 @@ VC_API int32_t vc_open_step(const uint8_t *data, uint32_t size, const char *stem
  * vc_shape_bytes, vc_mesh, vc_unmeshed, vc_fact, vc_groups, vc_elements and vc_measure; it has no structure and no
  * exports, which it refuses. */
 VC_API int32_t vc_open_shape(const uint8_t *data, uint32_t size);
+/* Read a DXF (ASCII or binary, R12 to R2018) from memory and draw its modelspace: a handle > 0, or 0. The drawing is
+ * made when it opens, so what refuses it refuses the open: a file whose structure does not read (no group code where
+ * one must be, a section cut short, no ENTITIES section), a coordinate that is no finite number or past 1e12 drawing
+ * units, a drawing past what is bounded (more than 1 000 000 entities placed, a block's members once per place, or
+ * 8 000 000 coordinates, or a hatch of more than 2 000 000 pattern lines). The handle answers vc_drawing and
+ * vc_close alone; every other call refuses it in one line. */
+VC_API int32_t vc_open_dxf(const uint8_t *data, uint32_t size);
 VC_API void vc_close(int32_t doc);
 
 /* The document's structure, JSON, as document.Loaded.structure() writes it, with the build closure its file holds
@@ -138,6 +146,48 @@ VC_API uint8_t *vc_3mf(int32_t doc, uint32_t *out_len);
 /* The document's GLB, export/glb.py's: a mesh per part, its looks as glTF materials, the assembly as nodes, every
  * configuration sequence and animation as a glTF animation. */
 VC_API uint8_t *vc_glb(int32_t doc, uint32_t *out_len);
+
+/* DRAWING. A DXF's modelspace flattened for a 2D view, JSON (schema 4): what the viewer's DXF pane and cad's stills
+ * draw, the same on every machine. A handle of any other document refuses it.
+ *
+ *   {"schemaVersion": 4,
+ *    "units": {"insunits": $INSUNITS, "name": its name ("Millimeters"), "toMillimetres": millimetres a unit, null
+ *              for none (unitless, or no length)},
+ *    "bounds": [minX, minY, maxX, maxY] of every number below as written (a curve's controls and a string's box
+ *              included), null for a drawing that draws nothing,
+ *    "layers": [{"name", "color", "entities"}...]: each layer something drew on, in the order first drawn on; its
+ *              own colour; how many entities drew on it,
+ *    "entities": [{"handle", "type", "layer", "block"?, "center"?, "radius"?}...]: each entity that drew, in the
+ *              order first drawn: its handle (the file's id for it), its kind, its own layer, an INSERT's block, a
+ *              CIRCLE's or an ARC's centre ([x, y]) and radius,
+ *    "fonts": [{"family", "weight", "italic"}...]: the faces strings are set in,
+ *    "primitives": [...]: what is drawn, in order,
+ *    "skipped": {what: count}: what the drawing holds and is not drawn, by what it is (an entity kind, or what of
+ *              it: "MULTILEADER of a block the file does not define"), and each entity whose codes do not read
+ *              ("LINE (unreadable: ...)"): nothing is left out unsaid}
+ *
+ * A primitive is {"type", "layer", "color", "entity", ...}: the layer it draws on (an entity of a block on layer 0
+ * draws on its insert's), its colour ("#rrggbb", or null for the default pen, ACI 7: whatever contrasts with the
+ * paper), the handle of the modelspace entity that drew it (an INSERT's for all its block draws, a DIMENSION's for
+ * its picture; a modelspace insert's attribute its own). Its geometry, in drawing units, y up:
+ *   "point"           "geometry": [x, y], a point drawn as a dot
+ *   "lines"           "geometry": [[x0, y0, x1, y1]...], segments (a dashed line's dashes; a hatch's pattern lines;
+ *                     a clipped stroke's pieces); a segment of no length is a dot
+ *   "path"            "geometry": [["M", x, y], ["L", x, y], ["C", x1, y1, x2, y2, x, y], ["Z"]...], stroked
+ *   "filled-paths"    "geometry": [path...], rings filled together, even-odd
+ *   "filled-polygon"  "geometry": [[x, y]...], one ring filled
+ *   "text"            "text", "font" (an index into "fonts"), "height" (its cap height), "width" (its advance at
+ *                     that height, by the metrics the core carries), "transform" [a, b, c, d, e, f]: from the
+ *                     string's own space (its baseline's left end at the origin, y up, x along it) to the drawing:
+ *                     x' = a x + c y + e, y' = b x + d y + f (width factor, oblique, rotation, mirroring and
+ *                     placement in it). A string is one line, no line breaks. Its box is x from 0 to width, y from
+ *                     -0.2853 of the height (DejaVu Sans's descender) to the height.
+ * Who draws a string sets it in its font at its cap height and stretches it along its baseline to its `width`, so
+ * the layout made here holds in any face. Strokes are hairlines (a DXF's lineweights are not drawn); fills go under
+ * strings and strokes. Numbers are rounded: coordinates to 4 decimals, a transform's a to d to 6, a whole number
+ * written whole, no -0. Schema 4 is schema 3 (cad.engine.drawing_payload's) with "skipped" added and the text
+ * metrics the core's; a later field is added, never changed. */
+VC_API uint8_t *vc_drawing(int32_t doc, uint32_t *out_len);
 
 #ifdef __cplusplus
 }
