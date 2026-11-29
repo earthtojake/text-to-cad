@@ -227,7 +227,7 @@ export interface CadVersionAnswer {
 /**
  * A kernel document (a model's `.xbf`, an `.xbf`, a STEP) as a client serves it (`engineDocument`): the one thing the
  * page knows of where it comes from. Its id and kind, the name it is read under (`name`), the view core that reads it
- * in the page (`core`: the step module's for a STEP), its bytes (`read`), and, only where the document can change (an
+ * in the page (`core`), its bytes (`read`), and, only where the document can change (an
  * engine's), the wait for its next version (`next`). Without `next` the document is final: it is read once.
  */
 export interface CadEngineDocument {

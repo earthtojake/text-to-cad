@@ -273,7 +273,7 @@ down: a host shows it with no engine behind the page, through `openViewBundle(so
 the second implementation of `CadWorkspaceService`, whose source is a share's packs or the files held in the
 page. The view is `CadViewer` with no `library`: one document and nothing else. A kernel document's bundle (a
 model's, an `.xbf`'s, a STEP's) is its file alone, which the service hands the view core in the page
-(`engineDocument`'s `read`, the step module's for a STEP), so every tool works as over an engine (the display
+(`engineDocument`'s `read`), so every tool works as over an engine (the display
 styles, Explode, Clip, Select and selection by name, Measure and its exact values, the joints, poses and motions,
 Draw and Preview). What needs an engine is left out where it is read, by the capability each already rests on, so
 a tool the document cannot use is absent, never drawn disabled:

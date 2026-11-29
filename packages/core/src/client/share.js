@@ -361,7 +361,7 @@ function viewBundleShareSource(view, { key, pack: fetchPack }) {
  * `service.manifest` as it is. Disposing the service stops the share's fetches and lets its packs go.
  * @param {string} id
  * @param {import('./types.js').ShareService} service
- * @param {{ signal?: AbortSignal, viewCore?: ((variant: 'lean' | 'step') => object) | null }} [options]
+ * @param {{ signal?: AbortSignal, viewCore?: (() => object) | null }} [options]
  * @returns {Promise<import('./types.js').CadViewBundleClient>}
  */
 export async function openShare(id, service, { signal, viewCore = null } = {}) {

@@ -58,7 +58,7 @@ function memoryStore(budget) {
 }
 
 // The page's memory of what every core derived: one store under one budget for the page as a whole, however many
-// cores (a lean and a step module, a board's) and caches it makes, each entry named by its core (`<core>/...`).
+// cores (a client's, a board's) and caches it makes, each entry named by its core (`<core>/...`).
 let pageMemory = null;
 const sharedMemory = () => pageMemory || (pageMemory = memoryStore(XBF_MEMORY_BUDGET_BYTES));
 /** How many bytes the page's memory of derived answers holds now (every cache's that shares it). */

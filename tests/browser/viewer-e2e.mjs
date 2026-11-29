@@ -60,7 +60,7 @@ const fixtures = [
   // navbar's Display button, and Projection in Display's card; `sections` are the view's panel's tabs it must
   // have (what there is to read of the file, whatever the tool: a mesh's bodies, a drawing's layers).
   { format: "stl", file: "smoke.stl", parts: false, tools: ["Select", "Draw", "Clip"], sections: ["Model"], threeD: true },
-  // A STEP: its own bytes, read by the view core's step module in the page, drawn as an engine document is.
+  // A STEP: its own bytes, read by the view core in the page, drawn as an engine document is.
   { format: "step", file: "assembly.step", parts: true, kernel: true, tools: ["Select", "Draw", "Measure", "Clip"], sections: ["Model"], threeD: true },
   // A drawing is line work, not shaded surfaces: its outline covers a fraction of what a solid does.
   { format: "dxf", file: "smoke.dxf", parts: false, tools: ["Select", "Draw", "Measure"], sections: ["Layers"], threeD: false, minCoverage: 0.003 },
@@ -1576,7 +1576,7 @@ function glbNames(bytes) {
 }
 
 // A STEP shared (`cad share`), opened with no engine from the share service under its content security policy: its own
-// bytes read by the view core's step module in the page, a face picked, each of its four exports made in the page and
+// bytes read by the view core in the page, a face picked, each of its four exports made in the page and
 // checked by its bytes (a STEP, a binary STL, a 3MF's package, a GLB named as `cad export`'s is), Download files; and
 // the page reads the document once, its view and its exports alike.
 async function stepShareGate() {
@@ -1621,7 +1621,7 @@ async function kernelShare(file) {
     if (!(await pickFace(page, [0.5, 0.4, 0.6, 0.35, 0.65, 0.3, 0.7, 0.25, 0.75].map(across => [across, 0.5])))) {
       failures.push(`step-share: ${shared.document.name}: no face of ${shared.document.name} could be picked`);
     }
-    // Its four exports, made in the page by the step module, each checked by its bytes.
+    // Its four exports, made in the page by the view core, each checked by its bytes.
     const check = {
       step: bytes => bytes.toString("latin1", 0, 13) === "ISO-10303-21;",
       stl: bytes => bytes.length >= 134 && bytes.length === 84 + 50 * bytes.readUInt32LE(80),

@@ -16,32 +16,32 @@ import { engineKernelDocument, readXbfSource } from './engineDocument.js';
 export * from './origin.js';
 
 /**
- * Where the view core's modules are, beside the page every server of the viewer serves (the engine's, the share
- * service's, and the CAD app's through its tunnel): a manifest naming each module's file and its SHA-256 -- `lean`,
- * which reads an `.xbf` and writes an STL, a 3MF and a GLB, and `step`, the same and a STEP's reading and writing --
- * and the modules. The viewer's build puts them there (`apps/web/scripts/viewcoreAssets.mjs`).
+ * Where the view core's module is, beside the page every server of the viewer serves (the engine's, the share
+ * service's, and the CAD app's through its tunnel): a manifest naming the module's file and its SHA-256 (`module`),
+ * and the module, which reads an `.xbf` or a STEP and writes a STEP, an STL, a 3MF and a GLB. The viewer's build puts
+ * them there (`apps/web/scripts/viewcoreAssets.mjs`).
  */
 export const VIEW_CORE_PATH = '/cad-occt/';
 
 const hexOf = buffer => Array.from(new Uint8Array(buffer), byte => byte.toString(16).padStart(2, '0')).join('');
 
 /**
- * The page's view core of module `variant` (`lean`, or `step`) over `fetchImpl`, read under `origin`
+ * The page's view core over `fetchImpl`, read under `origin`
  * (`VIEW_CORE_PATH`): the manifest when the first document opens, the module when the core is first asked something.
  * `keep`: the module's bytes are kept in the browser's store (`lib/xbf/xbfCache.js`), for a page whose fetch the
  * browser's HTTP cache does not see (the CAD app's, through its tunnel); a page that fetches it itself leaves that to
  * the browser, which keeps the module, and the code it compiled from it, by its immutable name.
- * @param {{ origin?: string, fetch?: typeof fetch, workers?: number, variant?: 'lean' | 'step', keep?: boolean }} options
+ * @param {{ origin?: string, fetch?: typeof fetch, workers?: number, keep?: boolean }} options
  */
-export function createViewCoreAt({ origin = '', fetch: fetchImpl = globalThis.fetch, workers, variant = 'lean', keep = false } = {}) {
+export function createViewCoreAt({ origin = '', fetch: fetchImpl = globalThis.fetch, workers, keep = false } = {}) {
   const at = path => viewerOriginUrl(normalizeViewerOrigin(origin), `${VIEW_CORE_PATH}${path}`);
   return createViewCore({
     ...(workers ? { workers } : {}),
     async load() {
       const response = await fetchImpl(at('manifest.json'), { cache: 'no-store' });
       if (!response.ok) throw new Error(`${VIEW_CORE_PATH}manifest.json answered ${response.status}: this build packages no view core`);
-      const module = (await response.json())?.modules?.[variant];
-      if (typeof module?.wasm !== 'string' || typeof module?.sha256 !== 'string') throw new Error(`this build packages no ${variant} module of the view core`);
+      const module = (await response.json())?.module;
+      if (typeof module?.wasm !== 'string' || typeof module?.sha256 !== 'string') throw new Error('this build packages no view core module');
       // The module's digest names its build: a cache of what it derives is kept under it.
       const fetched = () => fetchImpl(at(module.wasm));
       if (!keep) return { id: module.sha256, wasm: fetched };
@@ -152,10 +152,9 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
   viewCore = null, keepViewCore = false } = {}) {
   origin = normalizeViewerOrigin(origin);
   let disposed = false;
-  // The view cores a kernel document of this client is read by (each made on its first document), their modules beside
-  // the page: the lean one, and the step one for a STEP alone (a module half again as large).
-  const cores = { lean: viewCore, step: viewCore };
-  const coreOf = (variant) => cores[variant] || (cores[variant] = createViewCoreAt({ origin, fetch: fetchImpl, variant, keep: keepViewCore }));
+  // The view core every kernel document of this client is read by (made on its first document), its module beside the page.
+  let core = viewCore;
+  const coreOf = () => core || (core = createViewCoreAt({ origin, fetch: fetchImpl, keep: keepViewCore }));
   const resourceLifetime = new AbortController();
   const resources = scopeCadResources(resourceProvider || createHttpCadResourceProvider({ origin, fetch: fetchImpl }), resourceLifetime.signal);
   let snapshot = { entries: [], revision: 0, hydrated: false, refreshing: false, error: '', engineGone: false, engineRefused: false, catalogRevision: '' };
@@ -632,7 +631,7 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
           // rule applied to its path here (`xbfStem`: a STEP's unnamed roots are named by it); a model names its own.
           const stem = typeof reply.name === 'string' && reply.name ? reply.name : isDocumentId(file) ? '' : xbfStem(file);
           return engineKernelDocument({ url: viewerOriginUrl(origin, reply.api), fetch: fetchImpl, doc: reply.id, kind: reply.kind,
-            name: stem, core: coreOf(reply.kind === 'step' ? 'step' : 'lean') });
+            name: stem, core: coreOf() });
         }
         if (reply.building && typeof reply.building === 'object' && typeof onProgress === 'function') onProgress(reply.building);
         await pause(Math.min(Math.max(Number(reply.retryMs) || 0, 0), ENGINE_RETRY_MAX_MS), signal);
@@ -717,7 +716,7 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
       for (const session of [...sessions]) session.dispose();
       pendingRefreshes.clear();
       listeners.clear();
-      for (const made of new Set(Object.values(cores))) if (made && made !== viewCore) made.dispose();
+      if (core && core !== viewCore) core.dispose();
     }
   };
   return client;

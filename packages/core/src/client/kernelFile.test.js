@@ -12,9 +12,9 @@ const STRUCTURE = { version: 'v1', prototypes: [], instances: [], parameters: [{
 
 test("a kernel file in hand is its own catalog of one, read once by the view core, its version its bytes' digest", async () => {
   const bytes = fixtureXbf(STRUCTURE);
-  const cores = { lean: fakeCore({ partOf: () => null, id: 'lean' }), step: fakeCore({ partOf: () => null, id: 'step' }) };
-  const asked = [];
-  const client = await openKernelFile({ name: '/parts/plate.xbf', bytes, viewCore: variant => { asked.push(variant); return cores[variant]; } });
+  const core = fakeCore({ partOf: () => null });
+  let made = 0;
+  const client = await openKernelFile({ name: '/parts/plate.xbf', bytes, viewCore: () => { made += 1; return core; } });
   const digest = await xbfDigest(bytes);
   assert.equal(client.file, '/plate.xbf', 'named by its own name, never a path');
   const entry = await client.resolveEntry('/plate.xbf');
@@ -22,7 +22,7 @@ test("a kernel file in hand is its own catalog of one, read once by the view cor
   assert.deepEqual(client.getSnapshot().entries, [entry]);
   await assert.rejects(client.resolveEntry('/other.xbf'), error => error.code === 'cad-file-missing');
   const served = await client.engineDocument('/plate.xbf');
-  assert.deepEqual([served.kind, served.name, served.next, served.core], ['xbf', 'plate', undefined, cores.lean], 'final: no next version');
+  assert.deepEqual([served.kind, served.name, served.next, served.core], ['xbf', 'plate', undefined, core], 'final: no next version');
   const document = await loadXbfDocument(served, { cache: null });
   assert.equal(document.version, digest);
   assert.deepEqual(document.structure.parameters.map(({ writable, reason }) => [writable, reason]), [[false, 'unavailable']], 'read only');
@@ -34,14 +34,14 @@ test("a kernel file in hand is its own catalog of one, read once by the view cor
   globalThis.URL.createObjectURL ??= () => 'blob:test';
   const job = await client.exports.create({ requestId: 'r', epoch: '', source: { doc: entry.id }, format: 'step' });
   assert.equal(job.state, 'ready');
-  assert.deepEqual(asked, ['lean', 'step']);
+  assert.equal(made, 1, 'one core reads it and writes its exports');
   document.release();
   client.dispose();
   // The bytes taken are its own: what the caller does with its array after changes nothing.
   bytes.fill(0);
 });
 
-test("a STEP is opened from a Blob or a read of its bytes, by the step module; a file of another kind is refused", async () => {
+test("a STEP is opened from a Blob or a read of its bytes; a file of another kind is refused", async () => {
   const step = new TextEncoder().encode('ISO-10303-21;');
   const core = fakeCore({ partOf: () => null });
   for (const given of [{ blob: new Blob([step]) }, { read: async () => step.buffer.slice(0) }]) {

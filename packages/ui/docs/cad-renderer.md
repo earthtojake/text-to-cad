@@ -281,7 +281,7 @@ board's models table (`board/useBoardModels.js`, `GET …/kicad_pcb/<id>/models`
 and when the window takes the focus back, in 2D too, for a part's card's fact and the Parts' No 3D
 model block) names each model a STEP by its document id; the 3D view opens each by that id
 (`client.engineDocument`), four at a time, reads it (`loadXbfDocument`: the STEP's own bytes, read by the view
-core's step module, each model homed on one of its Workers and let go once baked; no look, no version wait), bakes it into ONE geometry with a material per colour, and shares it with every
+core, each model homed on one of its Workers and let go once baked; no look, no version wait), bakes it into ONE geometry with a material per colour, and shares it with every
 placement of it, at the placement's own opacity (KiCad's per-model `opacity`: see-through below 1); a placement is diffed by reference on every revision (a moved part a matrix, a model
 held never asked for again), and a model no placement uses is released, and loaded again if a
 placement wants it back (a part deleted and put back, a model hidden and shown). A named model that is missing
