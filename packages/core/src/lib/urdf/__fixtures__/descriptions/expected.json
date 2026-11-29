@@ -1,0 +1,4480 @@
+{
+ "kinds.urdf": {
+  "payload": {
+   "schemaVersion": 2,
+   "kind": "urdf",
+   "name": "kinds",
+   "root": "footprint",
+   "articulation": {
+    "schemaVersion": 2,
+    "controls": [
+     {
+      "id": "yaw",
+      "label": "yaw",
+      "unit": "deg",
+      "min": null,
+      "max": null,
+      "default": 0.0
+     },
+     {
+      "id": "pitch",
+      "label": "pitch",
+      "unit": "deg",
+      "min": -68.754935415699,
+      "max": 120.0,
+      "default": 0.0
+     },
+     {
+      "id": "roll",
+      "label": "roll",
+      "unit": "deg",
+      "min": -179.999847960504,
+      "max": 179.999847960504,
+      "default": 0.0
+     },
+     {
+      "id": "slide",
+      "label": "slide",
+      "unit": "m",
+      "min": -0.05,
+      "max": 0.15,
+      "default": 0.0
+     }
+    ],
+    "joints": [
+     {
+      "id": "mount",
+      "parent": null,
+      "kind": "fixed"
+     },
+     {
+      "id": "yaw",
+      "parent": "mount",
+      "kind": "revolute",
+      "origin": [
+       0.5,
+       -0.25,
+       0.1
+      ],
+      "axis": [
+       0.0,
+       0.0,
+       1.0
+      ],
+      "turn": {
+       "bias": 0.0,
+       "terms": [
+        [
+         "yaw",
+         1.0
+        ]
+       ]
+      }
+     },
+     {
+      "id": "pitch",
+      "parent": "yaw",
+      "kind": "revolute",
+      "origin": [
+       0.5,
+       -0.23,
+       0.25
+      ],
+      "axis": [
+       -0.384997120546,
+       -0.013947516276,
+       0.922812377443
+      ],
+      "turn": {
+       "bias": 0.0,
+       "terms": [
+        [
+         "pitch",
+         1.0
+        ]
+       ]
+      }
+     },
+     {
+      "id": "roll",
+      "parent": "pitch",
+      "kind": "revolute",
+      "origin": [
+       0.677821759379,
+       0.119377019009,
+       0.329467732318
+      ],
+      "axis": [
+       0.444554398448,
+       0.873442547522,
+       0.198669330795
+      ],
+      "turn": {
+       "bias": 0.0,
+       "terms": [
+        [
+         "roll",
+         1.0
+        ]
+       ]
+      }
+     },
+     {
+      "id": "slide",
+      "parent": "mount",
+      "kind": "slider",
+      "origin": [
+       0.4,
+       -0.15,
+       0.1
+      ],
+      "axis": [
+       0.707106781187,
+       0.707106781187,
+       0.0
+      ],
+      "travel": {
+       "bias": 0.0,
+       "terms": [
+        [
+         "slide",
+         1.0
+        ]
+       ]
+      }
+     },
+     {
+      "id": "follow",
+      "parent": "slide",
+      "kind": "revolute",
+      "origin": [
+       0.4,
+       -0.15,
+       0.15
+      ],
+      "axis": [
+       1.0,
+       0.0,
+       0.0
+      ],
+      "turn": {
+       "bias": 5.729577951308,
+       "terms": [
+        [
+         "slide",
+         572.957795130823
+        ]
+       ]
+      }
+     },
+     {
+      "id": "follow_again",
+      "parent": "follow",
+      "kind": "slider",
+      "origin": [
+       0.4,
+       -0.15,
+       0.25
+      ],
+      "axis": [
+       0.0,
+       0.0,
+       1.0
+      ],
+      "travel": {
+       "bias": -0.05,
+       "terms": [
+        [
+         "slide",
+         -5.0
+        ]
+       ]
+      }
+     }
+    ],
+    "carries": {
+     "mount": [
+      "base"
+     ],
+     "yaw": [
+      "turret"
+     ],
+     "pitch": [
+      "arm"
+     ],
+     "roll": [
+      "wrist"
+     ],
+     "slide": [
+      "slider"
+     ],
+     "follow": [
+      "follower"
+     ],
+     "follow_again": [
+      "second"
+     ]
+    },
+    "handles": [
+     {
+      "id": "yaw",
+      "joint": "yaw",
+      "dof": "turn",
+      "control": "yaw",
+      "weight": 1.0,
+      "label": "yaw",
+      "unit": "deg",
+      "min": null,
+      "max": null
+     },
+     {
+      "id": "pitch",
+      "joint": "pitch",
+      "dof": "turn",
+      "control": "pitch",
+      "weight": 1.0,
+      "label": "pitch",
+      "unit": "deg",
+      "min": -68.754935415699,
+      "max": 120.0
+     },
+     {
+      "id": "roll",
+      "joint": "roll",
+      "dof": "turn",
+      "control": "roll",
+      "weight": 1.0,
+      "label": "roll",
+      "unit": "deg",
+      "min": -179.999847960504,
+      "max": 179.999847960504
+     },
+     {
+      "id": "slide",
+      "joint": "slide",
+      "dof": "travel",
+      "control": "slide",
+      "weight": 1.0,
+      "label": "slide",
+      "unit": "m",
+      "min": -0.05,
+      "max": 0.15
+     },
+     {
+      "id": "follow",
+      "joint": "follow",
+      "dof": "turn",
+      "control": "slide",
+      "weight": 572.957795130823,
+      "label": "follow",
+      "unit": "deg",
+      "min": -114.591559026165,
+      "max": 114.591559026165
+     },
+     {
+      "id": "follow_again",
+      "joint": "follow_again",
+      "dof": "travel",
+      "control": "slide",
+      "weight": -5.0,
+      "label": "follow_again",
+      "unit": "m",
+      "min": -1.0,
+      "max": 1.0
+     }
+    ],
+    "poses": {},
+    "opening": {
+     "yaw": 0.0,
+     "pitch": 0.0,
+     "roll": 0.0,
+     "slide": 0.0
+    }
+   },
+   "links": [
+    {
+     "name": "footprint",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [],
+     "collisions": [],
+     "inertial": null
+    },
+    {
+     "name": "base",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.5,
+      0.0,
+      1.0,
+      0.0,
+      -0.25,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "plinth",
+       "type": "box",
+       "filename": "",
+       "size": [
+        0.4,
+        0.3,
+        0.1
+       ],
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.05
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "#999ea6",
+       "materialName": "steel"
+      },
+      {
+       "name": "",
+       "type": "cylinder",
+       "filename": "",
+       "radius": 0.03,
+       "length": 0.08,
+       "origin": {
+        "xyz": [
+         0.1,
+         0.0,
+         0.12
+        ],
+        "rpy": [
+         0.0,
+         1.5707963267948966,
+         0.0
+        ]
+       },
+       "color": "#ff0055",
+       "materialName": "paint"
+      }
+     ],
+     "collisions": [
+      {
+       "name": "",
+       "type": "box",
+       "filename": "",
+       "size": [
+        0.4,
+        0.3,
+        0.1
+       ],
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.05
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "name": "pad",
+       "type": "sphere",
+       "filename": "",
+       "radius": 0.02,
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       }
+      }
+     ],
+     "inertial": {
+      "mass": 2.5,
+      "origin": {
+       "xyz": [
+        0.0,
+        0.0,
+        0.05
+       ],
+       "rpy": [
+        0.0,
+        0.0,
+        0.0
+       ]
+      },
+      "inertia": {
+       "ixx": 0.02,
+       "ixy": 0.0,
+       "ixz": 0.0,
+       "iyy": 0.02,
+       "iyz": 0.0,
+       "izz": 0.03
+      }
+     }
+    },
+    {
+     "name": "turret",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.5,
+      0.0,
+      1.0,
+      0.0,
+      -0.25,
+      0.0,
+      0.0,
+      1.0,
+      0.1,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "mesh",
+       "filename": "meshes/turret.stl",
+       "scale": [
+        0.001,
+        0.001,
+        0.001
+       ],
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": "unknown_name",
+       "path": "meshes/turret.stl"
+      }
+     ],
+     "collisions": [],
+     "inertial": {
+      "mass": 1.0,
+      "origin": {
+       "xyz": [
+        0.0,
+        0.0,
+        0.0
+       ],
+       "rpy": [
+        0.0,
+        0.0,
+        0.0
+       ]
+      },
+      "inertia": {
+       "ixx": 0.01,
+       "ixy": 0.001,
+       "ixz": 0.0,
+       "iyy": 0.01,
+       "iyz": 0.0,
+       "izz": 0.01
+      }
+     }
+    },
+    {
+     "name": "arm",
+     "placement": [
+      0.444554398448,
+      -0.878033902378,
+      0.177279026102,
+      0.5,
+      0.873442547522,
+      0.381013427539,
+      -0.303194465999,
+      -0.23,
+      0.198669330795,
+      0.289629477626,
+      0.936293363584,
+      0.25,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "mesh",
+       "filename": "meshes/arm.glb",
+       "scale": null,
+       "origin": {
+        "xyz": [
+         0.2,
+         0.0,
+         0.0
+        ],
+        "rpy": [
+         0.1,
+         0.2,
+         0.3
+        ]
+       },
+       "color": "#1a66e6",
+       "materialName": "inline",
+       "path": "meshes/arm.glb"
+      },
+      {
+       "name": "arm_cover",
+       "type": "mesh",
+       "filename": "file:meshes/odd%20name.3mf",
+       "scale": [
+        0.001,
+        0.002,
+        0.001
+       ],
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": "",
+       "path": "meshes/odd name.3mf"
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    },
+    {
+     "name": "wrist",
+     "placement": [
+      0.444554398448,
+      -0.878033902378,
+      0.177279026102,
+      0.677821759379,
+      0.873442547522,
+      0.381013427539,
+      -0.303194465999,
+      0.119377019009,
+      0.198669330795,
+      0.289629477626,
+      0.936293363584,
+      0.329467732318,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "sphere",
+       "filename": "",
+       "radius": 0.025,
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": "bad"
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    },
+    {
+     "name": "slider",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.4,
+      0.0,
+      1.0,
+      0.0,
+      -0.15,
+      0.0,
+      0.0,
+      1.0,
+      0.1,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "box",
+       "filename": "",
+       "size": [
+        0.05,
+        0.05,
+        0.05
+       ],
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": ""
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    },
+    {
+     "name": "follower",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.4,
+      0.0,
+      1.0,
+      0.0,
+      -0.15,
+      0.0,
+      0.0,
+      1.0,
+      0.15,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "cylinder",
+       "filename": "",
+       "radius": 0.01,
+       "length": 0.1,
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": ""
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    },
+    {
+     "name": "second",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.4,
+      0.0,
+      1.0,
+      0.0,
+      -0.15,
+      0.0,
+      0.0,
+      1.0,
+      0.25,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "box",
+       "filename": "",
+       "size": [
+        0.01,
+        0.02,
+        0.03
+       ],
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": ""
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    }
+   ],
+   "joints": [
+    {
+     "name": "mount",
+     "type": "fixed",
+     "parent": "footprint",
+     "child": "base",
+     "axis": null,
+     "origin": {
+      "xyz": [
+       0.5,
+       -0.25,
+       0.0
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       0.0
+      ]
+     },
+     "limit": null,
+     "mimic": null,
+     "fourBar": null
+    },
+    {
+     "name": "yaw",
+     "type": "continuous",
+     "parent": "base",
+     "child": "turret",
+     "axis": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "origin": {
+      "xyz": [
+       0.0,
+       0.0,
+       0.1
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       0.0
+      ]
+     },
+     "limit": {
+      "effort": 5.0,
+      "velocity": 2.0
+     },
+     "mimic": null,
+     "fourBar": null
+    },
+    {
+     "name": "pitch",
+     "type": "revolute",
+     "parent": "turret",
+     "child": "arm",
+     "axis": [
+      0.0,
+      0.6,
+      0.8
+     ],
+     "origin": {
+      "xyz": [
+       0.0,
+       0.02,
+       0.15
+      ],
+      "rpy": [
+       0.3,
+       -0.2,
+       1.1
+      ]
+     },
+     "limit": {
+      "lower": -1.2,
+      "upper": 2.0943951023931953,
+      "effort": 10.0,
+      "velocity": 1.5
+     },
+     "mimic": null,
+     "fourBar": null
+    },
+    {
+     "name": "roll",
+     "type": "revolute",
+     "parent": "arm",
+     "child": "wrist",
+     "axis": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "origin": {
+      "xyz": [
+       0.4,
+       0.0,
+       0.0
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       0.0
+      ]
+     },
+     "limit": {
+      "lower": -3.14159,
+      "upper": 3.14159,
+      "effort": 1.0,
+      "velocity": 1.0
+     },
+     "mimic": null,
+     "fourBar": null
+    },
+    {
+     "name": "slide",
+     "type": "prismatic",
+     "parent": "base",
+     "child": "slider",
+     "axis": [
+      1.0,
+      1.0,
+      0.0
+     ],
+     "origin": {
+      "xyz": [
+       -0.1,
+       0.1,
+       0.1
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       0.0
+      ]
+     },
+     "limit": {
+      "lower": -0.05,
+      "upper": 0.15,
+      "effort": 20.0,
+      "velocity": 0.2
+     },
+     "mimic": null,
+     "fourBar": null
+    },
+    {
+     "name": "follow",
+     "type": "revolute",
+     "parent": "slider",
+     "child": "follower",
+     "axis": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "origin": {
+      "xyz": [
+       0.0,
+       0.0,
+       0.05
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       0.0
+      ]
+     },
+     "limit": {
+      "lower": -2.0,
+      "upper": 2.0,
+      "effort": 1.0,
+      "velocity": 1.0
+     },
+     "mimic": {
+      "joint": "slide",
+      "multiplier": 10.0,
+      "offset": 0.1
+     },
+     "fourBar": null
+    },
+    {
+     "name": "follow_again",
+     "type": "prismatic",
+     "parent": "follower",
+     "child": "second",
+     "axis": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "origin": {
+      "xyz": [
+       0.0,
+       0.0,
+       0.1
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       0.0
+      ]
+     },
+     "limit": {
+      "lower": -1.0,
+      "upper": 1.0,
+      "effort": 1.0,
+      "velocity": 1.0
+     },
+     "mimic": {
+      "joint": "follow",
+      "multiplier": -0.5,
+      "offset": 0.0
+     },
+     "fourBar": null
+    }
+   ],
+   "visuals": [
+    {
+     "id": "base:v1",
+     "link": "base",
+     "label": "plinth",
+     "placement": [
+      0.001,
+      0.0,
+      0.0,
+      0.5,
+      0.0,
+      0.001,
+      0.0,
+      -0.25,
+      0.0,
+      0.0,
+      0.001,
+      0.05,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "#999ea6",
+     "mesh": {
+      "format": "glb",
+      "object": "78217a0d106935005b76370533c0acccb0477c4ff22170048ac866996531b664"
+     }
+    },
+    {
+     "id": "base:v2",
+     "link": "base",
+     "label": "cylinder",
+     "placement": [
+      0.0,
+      0.0,
+      0.001,
+      0.6,
+      0.0,
+      0.001,
+      0.0,
+      -0.25,
+      -0.001,
+      0.0,
+      0.0,
+      0.12,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "#ff0055",
+     "mesh": {
+      "format": "glb",
+      "object": "71ea76fd6e974d0f04381cb31c78ce079af6b1d0172555878d7c4c3080076af7"
+     }
+    },
+    {
+     "id": "turret:v1",
+     "link": "turret",
+     "label": "turret.stl",
+     "placement": [
+      0.001,
+      0.0,
+      0.0,
+      0.5,
+      0.0,
+      0.001,
+      0.0,
+      -0.25,
+      0.0,
+      0.0,
+      0.001,
+      0.1,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "stl",
+      "path": "meshes/turret.stl"
+     }
+    },
+    {
+     "id": "arm:v1",
+     "link": "arm",
+     "label": "arm.glb",
+     "placement": [
+      0.000126708927,
+      -0.000944723138,
+      0.000302395504,
+      0.58891087969,
+      0.000988386622,
+      9.4464807e-05,
+      -0.000119030606,
+      -0.055311490496,
+      8.3885234e-05,
+      0.000313965912,
+      0.000945721245,
+      0.289733866159,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "#1a66e6",
+     "mesh": {
+      "format": "glb",
+      "path": "meshes/arm.glb"
+     }
+    },
+    {
+     "id": "arm:v2",
+     "link": "arm",
+     "label": "arm_cover",
+     "placement": [
+      0.000444554398,
+      -0.001756067805,
+      0.000177279026,
+      0.5,
+      0.000873442548,
+      0.000762026855,
+      -0.000303194466,
+      -0.23,
+      0.000198669331,
+      0.000579258955,
+      0.000936293364,
+      0.25,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "3mf",
+      "path": "meshes/odd name.3mf"
+     }
+    },
+    {
+     "id": "wrist:v1",
+     "link": "wrist",
+     "label": "sphere",
+     "placement": [
+      0.000444554398,
+      -0.000878033902,
+      0.000177279026,
+      0.677821759379,
+      0.000873442548,
+      0.000381013428,
+      -0.000303194466,
+      0.119377019009,
+      0.000198669331,
+      0.000289629478,
+      0.000936293364,
+      0.329467732318,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "glb",
+      "object": "053b3ae9975d135f4bff26acf4d5ac2928cb3d590891635e275ffaa8b3ff084d"
+     }
+    },
+    {
+     "id": "slider:v1",
+     "link": "slider",
+     "label": "box",
+     "placement": [
+      0.001,
+      0.0,
+      0.0,
+      0.4,
+      0.0,
+      0.001,
+      0.0,
+      -0.15,
+      0.0,
+      0.0,
+      0.001,
+      0.1,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "glb",
+      "object": "f4fe0778919b11357cd2fb9185d1fe3c5922392019ddbdf1cff6f8f5176fbf0f"
+     }
+    },
+    {
+     "id": "follower:v1",
+     "link": "follower",
+     "label": "cylinder",
+     "placement": [
+      0.001,
+      0.0,
+      0.0,
+      0.4,
+      0.0,
+      0.001,
+      0.0,
+      -0.15,
+      0.0,
+      0.0,
+      0.001,
+      0.15,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "glb",
+      "object": "5191c356f4e76a4ddf8b2f2274375b7f20c9585e0a9db2b9922da58b399aa610"
+     }
+    },
+    {
+     "id": "second:v1",
+     "link": "second",
+     "label": "box",
+     "placement": [
+      0.001,
+      0.0,
+      0.0,
+      0.4,
+      0.0,
+      0.001,
+      0.0,
+      -0.15,
+      0.0,
+      0.0,
+      0.001,
+      0.25,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "glb",
+      "object": "944b57e687f696f37db9491db46ab26c7e3823a74ba4aa3769fe576eccecc87b"
+     }
+    }
+   ],
+   "srdf": null,
+   "sdf": null
+  }
+ },
+ "kinds.srdf": {
+  "payload": {
+   "schemaVersion": 2,
+   "kind": "srdf",
+   "name": "kinds",
+   "root": "footprint",
+   "articulation": {
+    "schemaVersion": 2,
+    "controls": [
+     {
+      "id": "yaw",
+      "label": "yaw",
+      "unit": "deg",
+      "min": null,
+      "max": null,
+      "default": 0.0
+     },
+     {
+      "id": "pitch",
+      "label": "pitch",
+      "unit": "deg",
+      "min": -68.754935415699,
+      "max": 120.0,
+      "default": 0.0
+     },
+     {
+      "id": "roll",
+      "label": "roll",
+      "unit": "deg",
+      "min": -179.999847960504,
+      "max": 179.999847960504,
+      "default": 0.0
+     },
+     {
+      "id": "slide",
+      "label": "slide",
+      "unit": "m",
+      "min": -0.05,
+      "max": 0.15,
+      "default": 0.0
+     }
+    ],
+    "joints": [
+     {
+      "id": "mount",
+      "parent": null,
+      "kind": "fixed"
+     },
+     {
+      "id": "yaw",
+      "parent": "mount",
+      "kind": "revolute",
+      "origin": [
+       0.5,
+       -0.25,
+       0.1
+      ],
+      "axis": [
+       0.0,
+       0.0,
+       1.0
+      ],
+      "turn": {
+       "bias": 0.0,
+       "terms": [
+        [
+         "yaw",
+         1.0
+        ]
+       ]
+      }
+     },
+     {
+      "id": "pitch",
+      "parent": "yaw",
+      "kind": "revolute",
+      "origin": [
+       0.5,
+       -0.23,
+       0.25
+      ],
+      "axis": [
+       -0.384997120546,
+       -0.013947516276,
+       0.922812377443
+      ],
+      "turn": {
+       "bias": 0.0,
+       "terms": [
+        [
+         "pitch",
+         1.0
+        ]
+       ]
+      }
+     },
+     {
+      "id": "roll",
+      "parent": "pitch",
+      "kind": "revolute",
+      "origin": [
+       0.677821759379,
+       0.119377019009,
+       0.329467732318
+      ],
+      "axis": [
+       0.444554398448,
+       0.873442547522,
+       0.198669330795
+      ],
+      "turn": {
+       "bias": 0.0,
+       "terms": [
+        [
+         "roll",
+         1.0
+        ]
+       ]
+      }
+     },
+     {
+      "id": "slide",
+      "parent": "mount",
+      "kind": "slider",
+      "origin": [
+       0.4,
+       -0.15,
+       0.1
+      ],
+      "axis": [
+       0.707106781187,
+       0.707106781187,
+       0.0
+      ],
+      "travel": {
+       "bias": 0.0,
+       "terms": [
+        [
+         "slide",
+         1.0
+        ]
+       ]
+      }
+     },
+     {
+      "id": "follow",
+      "parent": "slide",
+      "kind": "revolute",
+      "origin": [
+       0.4,
+       -0.15,
+       0.15
+      ],
+      "axis": [
+       1.0,
+       0.0,
+       0.0
+      ],
+      "turn": {
+       "bias": 5.729577951308,
+       "terms": [
+        [
+         "slide",
+         572.957795130823
+        ]
+       ]
+      }
+     },
+     {
+      "id": "follow_again",
+      "parent": "follow",
+      "kind": "slider",
+      "origin": [
+       0.4,
+       -0.15,
+       0.25
+      ],
+      "axis": [
+       0.0,
+       0.0,
+       1.0
+      ],
+      "travel": {
+       "bias": -0.05,
+       "terms": [
+        [
+         "slide",
+         -5.0
+        ]
+       ]
+      }
+     }
+    ],
+    "carries": {
+     "mount": [
+      "base"
+     ],
+     "yaw": [
+      "turret"
+     ],
+     "pitch": [
+      "arm"
+     ],
+     "roll": [
+      "wrist"
+     ],
+     "slide": [
+      "slider"
+     ],
+     "follow": [
+      "follower"
+     ],
+     "follow_again": [
+      "second"
+     ]
+    },
+    "handles": [
+     {
+      "id": "yaw",
+      "joint": "yaw",
+      "dof": "turn",
+      "control": "yaw",
+      "weight": 1.0,
+      "label": "yaw",
+      "unit": "deg",
+      "min": null,
+      "max": null
+     },
+     {
+      "id": "pitch",
+      "joint": "pitch",
+      "dof": "turn",
+      "control": "pitch",
+      "weight": 1.0,
+      "label": "pitch",
+      "unit": "deg",
+      "min": -68.754935415699,
+      "max": 120.0
+     },
+     {
+      "id": "roll",
+      "joint": "roll",
+      "dof": "turn",
+      "control": "roll",
+      "weight": 1.0,
+      "label": "roll",
+      "unit": "deg",
+      "min": -179.999847960504,
+      "max": 179.999847960504
+     },
+     {
+      "id": "slide",
+      "joint": "slide",
+      "dof": "travel",
+      "control": "slide",
+      "weight": 1.0,
+      "label": "slide",
+      "unit": "m",
+      "min": -0.05,
+      "max": 0.15
+     },
+     {
+      "id": "follow",
+      "joint": "follow",
+      "dof": "turn",
+      "control": "slide",
+      "weight": 572.957795130823,
+      "label": "follow",
+      "unit": "deg",
+      "min": -114.591559026165,
+      "max": 114.591559026165
+     },
+     {
+      "id": "follow_again",
+      "joint": "follow_again",
+      "dof": "travel",
+      "control": "slide",
+      "weight": -5.0,
+      "label": "follow_again",
+      "unit": "m",
+      "min": -1.0,
+      "max": 1.0
+     }
+    ],
+    "poses": {
+     "arm/home": {
+      "yaw": 28.647889756541,
+      "pitch": -14.323944878271
+     },
+     "rail/out": {
+      "slide": 0.12
+     },
+     "everything/Home": {
+      "roll": 57.295779513082,
+      "slide": -0.05
+     }
+    },
+    "opening": {
+     "yaw": 28.647889756541,
+     "pitch": -14.323944878271,
+     "roll": 57.295779513082,
+     "slide": -0.05
+    }
+   },
+   "links": [
+    {
+     "name": "footprint",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [],
+     "collisions": [],
+     "inertial": null
+    },
+    {
+     "name": "base",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.5,
+      0.0,
+      1.0,
+      0.0,
+      -0.25,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "plinth",
+       "type": "box",
+       "filename": "",
+       "size": [
+        0.4,
+        0.3,
+        0.1
+       ],
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.05
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "#999ea6",
+       "materialName": "steel"
+      },
+      {
+       "name": "",
+       "type": "cylinder",
+       "filename": "",
+       "radius": 0.03,
+       "length": 0.08,
+       "origin": {
+        "xyz": [
+         0.1,
+         0.0,
+         0.12
+        ],
+        "rpy": [
+         0.0,
+         1.5707963267948966,
+         0.0
+        ]
+       },
+       "color": "#ff0055",
+       "materialName": "paint"
+      }
+     ],
+     "collisions": [
+      {
+       "name": "",
+       "type": "box",
+       "filename": "",
+       "size": [
+        0.4,
+        0.3,
+        0.1
+       ],
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.05
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       }
+      },
+      {
+       "name": "pad",
+       "type": "sphere",
+       "filename": "",
+       "radius": 0.02,
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       }
+      }
+     ],
+     "inertial": {
+      "mass": 2.5,
+      "origin": {
+       "xyz": [
+        0.0,
+        0.0,
+        0.05
+       ],
+       "rpy": [
+        0.0,
+        0.0,
+        0.0
+       ]
+      },
+      "inertia": {
+       "ixx": 0.02,
+       "ixy": 0.0,
+       "ixz": 0.0,
+       "iyy": 0.02,
+       "iyz": 0.0,
+       "izz": 0.03
+      }
+     }
+    },
+    {
+     "name": "turret",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.5,
+      0.0,
+      1.0,
+      0.0,
+      -0.25,
+      0.0,
+      0.0,
+      1.0,
+      0.1,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "mesh",
+       "filename": "meshes/turret.stl",
+       "scale": [
+        0.001,
+        0.001,
+        0.001
+       ],
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": "unknown_name",
+       "path": "meshes/turret.stl"
+      }
+     ],
+     "collisions": [],
+     "inertial": {
+      "mass": 1.0,
+      "origin": {
+       "xyz": [
+        0.0,
+        0.0,
+        0.0
+       ],
+       "rpy": [
+        0.0,
+        0.0,
+        0.0
+       ]
+      },
+      "inertia": {
+       "ixx": 0.01,
+       "ixy": 0.001,
+       "ixz": 0.0,
+       "iyy": 0.01,
+       "iyz": 0.0,
+       "izz": 0.01
+      }
+     }
+    },
+    {
+     "name": "arm",
+     "placement": [
+      0.444554398448,
+      -0.878033902378,
+      0.177279026102,
+      0.5,
+      0.873442547522,
+      0.381013427539,
+      -0.303194465999,
+      -0.23,
+      0.198669330795,
+      0.289629477626,
+      0.936293363584,
+      0.25,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "mesh",
+       "filename": "meshes/arm.glb",
+       "scale": null,
+       "origin": {
+        "xyz": [
+         0.2,
+         0.0,
+         0.0
+        ],
+        "rpy": [
+         0.1,
+         0.2,
+         0.3
+        ]
+       },
+       "color": "#1a66e6",
+       "materialName": "inline",
+       "path": "meshes/arm.glb"
+      },
+      {
+       "name": "arm_cover",
+       "type": "mesh",
+       "filename": "file:meshes/odd%20name.3mf",
+       "scale": [
+        0.001,
+        0.002,
+        0.001
+       ],
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": "",
+       "path": "meshes/odd name.3mf"
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    },
+    {
+     "name": "wrist",
+     "placement": [
+      0.444554398448,
+      -0.878033902378,
+      0.177279026102,
+      0.677821759379,
+      0.873442547522,
+      0.381013427539,
+      -0.303194465999,
+      0.119377019009,
+      0.198669330795,
+      0.289629477626,
+      0.936293363584,
+      0.329467732318,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "sphere",
+       "filename": "",
+       "radius": 0.025,
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": "bad"
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    },
+    {
+     "name": "slider",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.4,
+      0.0,
+      1.0,
+      0.0,
+      -0.15,
+      0.0,
+      0.0,
+      1.0,
+      0.1,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "box",
+       "filename": "",
+       "size": [
+        0.05,
+        0.05,
+        0.05
+       ],
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": ""
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    },
+    {
+     "name": "follower",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.4,
+      0.0,
+      1.0,
+      0.0,
+      -0.15,
+      0.0,
+      0.0,
+      1.0,
+      0.15,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "cylinder",
+       "filename": "",
+       "radius": 0.01,
+       "length": 0.1,
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": ""
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    },
+    {
+     "name": "second",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.4,
+      0.0,
+      1.0,
+      0.0,
+      -0.15,
+      0.0,
+      0.0,
+      1.0,
+      0.25,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "box",
+       "filename": "",
+       "size": [
+        0.01,
+        0.02,
+        0.03
+       ],
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": ""
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    }
+   ],
+   "joints": [
+    {
+     "name": "mount",
+     "type": "fixed",
+     "parent": "footprint",
+     "child": "base",
+     "axis": null,
+     "origin": {
+      "xyz": [
+       0.5,
+       -0.25,
+       0.0
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       0.0
+      ]
+     },
+     "limit": null,
+     "mimic": null,
+     "fourBar": null
+    },
+    {
+     "name": "yaw",
+     "type": "continuous",
+     "parent": "base",
+     "child": "turret",
+     "axis": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "origin": {
+      "xyz": [
+       0.0,
+       0.0,
+       0.1
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       0.0
+      ]
+     },
+     "limit": {
+      "effort": 5.0,
+      "velocity": 2.0
+     },
+     "mimic": null,
+     "fourBar": null
+    },
+    {
+     "name": "pitch",
+     "type": "revolute",
+     "parent": "turret",
+     "child": "arm",
+     "axis": [
+      0.0,
+      0.6,
+      0.8
+     ],
+     "origin": {
+      "xyz": [
+       0.0,
+       0.02,
+       0.15
+      ],
+      "rpy": [
+       0.3,
+       -0.2,
+       1.1
+      ]
+     },
+     "limit": {
+      "lower": -1.2,
+      "upper": 2.0943951023931953,
+      "effort": 10.0,
+      "velocity": 1.5
+     },
+     "mimic": null,
+     "fourBar": null
+    },
+    {
+     "name": "roll",
+     "type": "revolute",
+     "parent": "arm",
+     "child": "wrist",
+     "axis": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "origin": {
+      "xyz": [
+       0.4,
+       0.0,
+       0.0
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       0.0
+      ]
+     },
+     "limit": {
+      "lower": -3.14159,
+      "upper": 3.14159,
+      "effort": 1.0,
+      "velocity": 1.0
+     },
+     "mimic": null,
+     "fourBar": null
+    },
+    {
+     "name": "slide",
+     "type": "prismatic",
+     "parent": "base",
+     "child": "slider",
+     "axis": [
+      1.0,
+      1.0,
+      0.0
+     ],
+     "origin": {
+      "xyz": [
+       -0.1,
+       0.1,
+       0.1
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       0.0
+      ]
+     },
+     "limit": {
+      "lower": -0.05,
+      "upper": 0.15,
+      "effort": 20.0,
+      "velocity": 0.2
+     },
+     "mimic": null,
+     "fourBar": null
+    },
+    {
+     "name": "follow",
+     "type": "revolute",
+     "parent": "slider",
+     "child": "follower",
+     "axis": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "origin": {
+      "xyz": [
+       0.0,
+       0.0,
+       0.05
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       0.0
+      ]
+     },
+     "limit": {
+      "lower": -2.0,
+      "upper": 2.0,
+      "effort": 1.0,
+      "velocity": 1.0
+     },
+     "mimic": {
+      "joint": "slide",
+      "multiplier": 10.0,
+      "offset": 0.1
+     },
+     "fourBar": null
+    },
+    {
+     "name": "follow_again",
+     "type": "prismatic",
+     "parent": "follower",
+     "child": "second",
+     "axis": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "origin": {
+      "xyz": [
+       0.0,
+       0.0,
+       0.1
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       0.0
+      ]
+     },
+     "limit": {
+      "lower": -1.0,
+      "upper": 1.0,
+      "effort": 1.0,
+      "velocity": 1.0
+     },
+     "mimic": {
+      "joint": "follow",
+      "multiplier": -0.5,
+      "offset": 0.0
+     },
+     "fourBar": null
+    }
+   ],
+   "visuals": [
+    {
+     "id": "base:v1",
+     "link": "base",
+     "label": "plinth",
+     "placement": [
+      0.001,
+      0.0,
+      0.0,
+      0.5,
+      0.0,
+      0.001,
+      0.0,
+      -0.25,
+      0.0,
+      0.0,
+      0.001,
+      0.05,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "#999ea6",
+     "mesh": {
+      "format": "glb",
+      "object": "78217a0d106935005b76370533c0acccb0477c4ff22170048ac866996531b664"
+     }
+    },
+    {
+     "id": "base:v2",
+     "link": "base",
+     "label": "cylinder",
+     "placement": [
+      0.0,
+      0.0,
+      0.001,
+      0.6,
+      0.0,
+      0.001,
+      0.0,
+      -0.25,
+      -0.001,
+      0.0,
+      0.0,
+      0.12,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "#ff0055",
+     "mesh": {
+      "format": "glb",
+      "object": "71ea76fd6e974d0f04381cb31c78ce079af6b1d0172555878d7c4c3080076af7"
+     }
+    },
+    {
+     "id": "turret:v1",
+     "link": "turret",
+     "label": "turret.stl",
+     "placement": [
+      0.001,
+      0.0,
+      0.0,
+      0.5,
+      0.0,
+      0.001,
+      0.0,
+      -0.25,
+      0.0,
+      0.0,
+      0.001,
+      0.1,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "stl",
+      "path": "meshes/turret.stl"
+     }
+    },
+    {
+     "id": "arm:v1",
+     "link": "arm",
+     "label": "arm.glb",
+     "placement": [
+      0.000126708927,
+      -0.000944723138,
+      0.000302395504,
+      0.58891087969,
+      0.000988386622,
+      9.4464807e-05,
+      -0.000119030606,
+      -0.055311490496,
+      8.3885234e-05,
+      0.000313965912,
+      0.000945721245,
+      0.289733866159,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "#1a66e6",
+     "mesh": {
+      "format": "glb",
+      "path": "meshes/arm.glb"
+     }
+    },
+    {
+     "id": "arm:v2",
+     "link": "arm",
+     "label": "arm_cover",
+     "placement": [
+      0.000444554398,
+      -0.001756067805,
+      0.000177279026,
+      0.5,
+      0.000873442548,
+      0.000762026855,
+      -0.000303194466,
+      -0.23,
+      0.000198669331,
+      0.000579258955,
+      0.000936293364,
+      0.25,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "3mf",
+      "path": "meshes/odd name.3mf"
+     }
+    },
+    {
+     "id": "wrist:v1",
+     "link": "wrist",
+     "label": "sphere",
+     "placement": [
+      0.000444554398,
+      -0.000878033902,
+      0.000177279026,
+      0.677821759379,
+      0.000873442548,
+      0.000381013428,
+      -0.000303194466,
+      0.119377019009,
+      0.000198669331,
+      0.000289629478,
+      0.000936293364,
+      0.329467732318,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "glb",
+      "object": "053b3ae9975d135f4bff26acf4d5ac2928cb3d590891635e275ffaa8b3ff084d"
+     }
+    },
+    {
+     "id": "slider:v1",
+     "link": "slider",
+     "label": "box",
+     "placement": [
+      0.001,
+      0.0,
+      0.0,
+      0.4,
+      0.0,
+      0.001,
+      0.0,
+      -0.15,
+      0.0,
+      0.0,
+      0.001,
+      0.1,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "glb",
+      "object": "f4fe0778919b11357cd2fb9185d1fe3c5922392019ddbdf1cff6f8f5176fbf0f"
+     }
+    },
+    {
+     "id": "follower:v1",
+     "link": "follower",
+     "label": "cylinder",
+     "placement": [
+      0.001,
+      0.0,
+      0.0,
+      0.4,
+      0.0,
+      0.001,
+      0.0,
+      -0.15,
+      0.0,
+      0.0,
+      0.001,
+      0.15,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "glb",
+      "object": "5191c356f4e76a4ddf8b2f2274375b7f20c9585e0a9db2b9922da58b399aa610"
+     }
+    },
+    {
+     "id": "second:v1",
+     "link": "second",
+     "label": "box",
+     "placement": [
+      0.001,
+      0.0,
+      0.0,
+      0.4,
+      0.0,
+      0.001,
+      0.0,
+      -0.15,
+      0.0,
+      0.0,
+      0.001,
+      0.25,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "glb",
+      "object": "944b57e687f696f37db9491db46ab26c7e3823a74ba4aa3769fe576eccecc87b"
+     }
+    }
+   ],
+   "srdf": {
+    "planningGroups": [
+     {
+      "name": "arm",
+      "jointNames": [],
+      "linkNames": [],
+      "chains": [
+       {
+        "baseLink": "base",
+        "tipLink": "wrist"
+       }
+      ],
+      "subgroups": []
+     },
+     {
+      "name": "rail",
+      "jointNames": [
+       "slide"
+      ],
+      "linkNames": [],
+      "chains": [],
+      "subgroups": []
+     },
+     {
+      "name": "hand",
+      "jointNames": [],
+      "linkNames": [
+       "second"
+      ],
+      "chains": [],
+      "subgroups": []
+     },
+     {
+      "name": "everything",
+      "jointNames": [],
+      "linkNames": [],
+      "chains": [],
+      "subgroups": [
+       "arm",
+       "rail"
+      ]
+     }
+    ],
+    "endEffectors": [
+     {
+      "name": "tool",
+      "parentLink": "follower",
+      "group": "hand",
+      "parentGroup": "",
+      "link": "second"
+     }
+    ],
+    "groupStates": [
+     {
+      "id": "arm/home",
+      "name": "home",
+      "group": "arm"
+     },
+     {
+      "id": "rail/out",
+      "name": "out",
+      "group": "rail"
+     },
+     {
+      "id": "everything/Home",
+      "name": "Home",
+      "group": "everything"
+     }
+    ],
+    "disabledCollisionPairs": [
+     {
+      "link1": "base",
+      "link2": "turret",
+      "reason": "Adjacent",
+      "source": "adjacent"
+     },
+     {
+      "link1": "arm",
+      "link2": "slider",
+      "reason": "Never",
+      "source": "sampled"
+     },
+     {
+      "link1": "wrist",
+      "link2": "second",
+      "reason": "checked by hand",
+      "source": "manual"
+     }
+    ],
+    "groupsByLink": {
+     "arm": [
+      "arm",
+      "everything"
+     ],
+     "turret": [
+      "arm",
+      "everything"
+     ],
+     "wrist": [
+      "arm",
+      "everything"
+     ],
+     "slider": [
+      "rail",
+      "everything"
+     ],
+     "second": [
+      "hand"
+     ]
+    }
+   },
+   "sdf": null
+  }
+ },
+ "linkage.urdf": {
+  "payload": {
+   "schemaVersion": 2,
+   "kind": "urdf",
+   "name": "linkage",
+   "root": "ground",
+   "articulation": {
+    "schemaVersion": 2,
+    "controls": [
+     {
+      "id": "output_joint",
+      "label": "output_joint",
+      "unit": "deg",
+      "min": -28.647889756541,
+      "max": 28.647889756541,
+      "default": 0.0
+     }
+    ],
+    "joints": [
+     {
+      "id": "output_joint",
+      "parent": null,
+      "kind": "revolute",
+      "origin": [
+       0.2,
+       0.0,
+       0.0
+      ],
+      "axis": [
+       0.0,
+       0.0,
+       1.0
+      ],
+      "turn": {
+       "bias": 0.0,
+       "terms": [
+        [
+         "output_joint",
+         1.0
+        ]
+       ]
+      }
+     },
+     {
+      "id": "input_joint",
+      "parent": null,
+      "kind": "revolute",
+      "origin": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "axis": [
+       0.0,
+       0.0,
+       1.0
+      ],
+      "turn": {
+       "bias": 0.0,
+       "terms": [],
+       "curve": {
+        "driver": {
+         "bias": 0.0,
+         "terms": [
+          [
+           "output_joint",
+           1.0
+          ]
+         ]
+        },
+        "input": [
+         -28.647889756541,
+         -28.424078117818,
+         -28.200266479095,
+         -27.976454840372,
+         -27.752643201649,
+         -27.528831562926,
+         -27.305019924203,
+         -27.08120828548,
+         -26.857396646757,
+         -26.409773369311,
+         -25.962150091865,
+         -25.514526814419,
+         -25.066903536974,
+         -24.619280259528,
+         -24.171656982082,
+         -23.724033704636,
+         -23.27641042719,
+         -22.828787149744,
+         -22.381163872298,
+         -21.485917317406,
+         -20.590670762514,
+         -19.695424207622,
+         -18.80017765273,
+         -17.904931097838,
+         -17.009684542946,
+         -16.114437988054,
+         -15.219191433162,
+         -14.323944878271,
+         -13.428698323379,
+         -12.533451768487,
+         -11.638205213595,
+         -10.742958658703,
+         -9.847712103811,
+         -8.952465548919,
+         -8.057218994027,
+         -7.161972439135,
+         -6.266725884243,
+         -5.371479329351,
+         -4.47623277446,
+         -3.580986219568,
+         -2.685739664676,
+         -1.790493109784,
+         -0.895246554892,
+         0.0,
+         0.895246554892,
+         1.790493109784,
+         2.685739664676,
+         3.580986219568,
+         4.47623277446,
+         5.371479329351,
+         6.266725884243,
+         7.161972439135,
+         8.057218994027,
+         8.952465548919,
+         9.847712103811,
+         10.742958658703,
+         11.638205213595,
+         12.533451768487,
+         13.428698323379,
+         14.323944878271,
+         15.219191433162,
+         16.114437988054,
+         17.009684542946,
+         17.904931097838,
+         18.80017765273,
+         19.695424207622,
+         20.590670762514,
+         21.485917317406,
+         22.381163872298,
+         23.27641042719,
+         24.171656982082,
+         25.066903536974,
+         25.962150091865,
+         26.857396646757,
+         27.752643201649,
+         28.647889756541
+        ],
+        "output": [
+         -58.302478571976,
+         -57.354995325589,
+         -56.459257770832,
+         -55.606654361591,
+         -54.790698983331,
+         -54.006363011181,
+         -53.249655076617,
+         -52.517344766371,
+         -51.806774244666,
+         -50.442326625521,
+         -49.142302093049,
+         -47.896332502045,
+         -46.696493235154,
+         -45.536568126523,
+         -44.411576052777,
+         -43.31745367961,
+         -42.250835711743,
+         -41.208898369063,
+         -40.189245198134,
+         -38.208852442216,
+         -36.296269881536,
+         -34.441202607444,
+         -32.635534124056,
+         -30.872731611299,
+         -29.147444099251,
+         -27.455222250804,
+         -25.792317627176,
+         -24.155535527296,
+         -22.542124908583,
+         -20.949694573748,
+         -19.376148344299,
+         -17.819634207599,
+         -16.278503913853,
+         -14.751280500564,
+         -13.23663190873,
+         -11.733349334613,
+         -10.240329301383,
+         -8.756558680326,
+         -7.281102070522,
+         -5.813091078443,
+         -4.3517151381,
+         -2.896213587284,
+         -1.445868772603,
+         0.0,
+         1.442041818514,
+         2.880878944628,
+         4.317111121897,
+         5.751319497902,
+         7.184070233126,
+         8.615917859218,
+         10.047408441484,
+         11.479082594424,
+         12.911478394651,
+         14.345134232361,
+         15.780591640478,
+         17.218398139641,
+         18.659110137198,
+         20.103295919413,
+         21.551538778095,
+         23.004440316017,
+         24.462623979842,
+         25.926738875031,
+         27.397463924649,
+         28.875512443393,
+         30.361637210023,
+         31.856636136245,
+         33.361358648756,
+         34.876712924638,
+         36.403674149859,
+         37.943294008242,
+         39.496711656134,
+         41.065166499629,
+         42.65001317092,
+         44.252739204548,
+         45.874986051716,
+         47.518574253882
+        ]
+       }
+      }
+     },
+     {
+      "id": "pointer_joint",
+      "parent": null,
+      "kind": "revolute",
+      "origin": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "axis": [
+       0.0,
+       0.0,
+       1.0
+      ],
+      "turn": {
+       "bias": 5.729577951308,
+       "terms": [],
+       "curve": {
+        "driver": {
+         "bias": 0.0,
+         "terms": [
+          [
+           "output_joint",
+           1.0
+          ]
+         ]
+        },
+        "input": [
+         -28.647889756541,
+         -28.424078117818,
+         -28.200266479095,
+         -27.976454840372,
+         -27.752643201649,
+         -27.528831562926,
+         -27.305019924203,
+         -27.08120828548,
+         -26.857396646757,
+         -26.409773369311,
+         -25.962150091865,
+         -25.514526814419,
+         -25.066903536974,
+         -24.619280259528,
+         -24.171656982082,
+         -23.724033704636,
+         -23.27641042719,
+         -22.828787149744,
+         -22.381163872298,
+         -21.485917317406,
+         -20.590670762514,
+         -19.695424207622,
+         -18.80017765273,
+         -17.904931097838,
+         -17.009684542946,
+         -16.114437988054,
+         -15.219191433162,
+         -14.323944878271,
+         -13.428698323379,
+         -12.533451768487,
+         -11.638205213595,
+         -10.742958658703,
+         -9.847712103811,
+         -8.952465548919,
+         -8.057218994027,
+         -7.161972439135,
+         -6.266725884243,
+         -5.371479329351,
+         -4.47623277446,
+         -3.580986219568,
+         -2.685739664676,
+         -1.790493109784,
+         -0.895246554892,
+         0.0,
+         0.895246554892,
+         1.790493109784,
+         2.685739664676,
+         3.580986219568,
+         4.47623277446,
+         5.371479329351,
+         6.266725884243,
+         7.161972439135,
+         8.057218994027,
+         8.952465548919,
+         9.847712103811,
+         10.742958658703,
+         11.638205213595,
+         12.533451768487,
+         13.428698323379,
+         14.323944878271,
+         15.219191433162,
+         16.114437988054,
+         17.009684542946,
+         17.904931097838,
+         18.80017765273,
+         19.695424207622,
+         20.590670762514,
+         21.485917317406,
+         22.381163872298,
+         23.27641042719,
+         24.171656982082,
+         25.066903536974,
+         25.962150091865,
+         26.857396646757,
+         27.752643201649,
+         28.647889756541
+        ],
+        "output": [
+         -116.604957143952,
+         -114.709990651179,
+         -112.918515541664,
+         -111.213308723183,
+         -109.581397966663,
+         -108.012726022361,
+         -106.499310153234,
+         -105.034689532742,
+         -103.613548489332,
+         -100.884653251043,
+         -98.284604186097,
+         -95.792665004089,
+         -93.392986470307,
+         -91.073136253047,
+         -88.823152105555,
+         -86.63490735922,
+         -84.501671423485,
+         -82.417796738127,
+         -80.378490396267,
+         -76.417704884432,
+         -72.592539763072,
+         -68.882405214889,
+         -65.271068248112,
+         -61.745463222597,
+         -58.294888198501,
+         -54.910444501608,
+         -51.584635254352,
+         -48.311071054592,
+         -45.084249817166,
+         -41.899389147497,
+         -38.752296688598,
+         -35.639268415199,
+         -32.557007827706,
+         -29.502561001127,
+         -26.47326381746,
+         -23.466698669227,
+         -20.480658602766,
+         -17.513117360652,
+         -14.562204141043,
+         -11.626182156885,
+         -8.7034302762,
+         -5.792427174568,
+         -2.891737545206,
+         0.0,
+         2.884083637029,
+         5.761757889256,
+         8.634222243794,
+         11.502638995805,
+         14.368140466252,
+         17.231835718435,
+         20.094816882968,
+         22.958165188848,
+         25.822956789302,
+         28.690268464722,
+         31.561183280956,
+         34.436796279282,
+         37.318220274397,
+         40.206591838827,
+         43.10307755619,
+         46.008880632034,
+         48.925247959685,
+         51.853477750062,
+         54.794927849297,
+         57.751024886785,
+         60.723274420046,
+         63.713272272489,
+         66.722717297513,
+         69.753425849276,
+         72.807348299718,
+         75.886588016483,
+         78.993423312267,
+         82.130332999258,
+         85.30002634184,
+         88.505478409096,
+         91.749972103433,
+         95.037148507764
+        ]
+       }
+      }
+     }
+    ],
+    "carries": {
+     "output_joint": [
+      "rocker"
+     ],
+     "input_joint": [
+      "crank"
+     ],
+     "pointer_joint": [
+      "pointer"
+     ]
+    },
+    "handles": [
+     {
+      "id": "output_joint",
+      "joint": "output_joint",
+      "dof": "turn",
+      "control": "output_joint",
+      "weight": 1.0,
+      "label": "output_joint",
+      "unit": "deg",
+      "min": -28.647889756541,
+      "max": 28.647889756541
+     }
+    ],
+    "poses": {},
+    "opening": {
+     "output_joint": 0.0
+    }
+   },
+   "links": [
+    {
+     "name": "ground",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "box",
+       "filename": "",
+       "size": [
+        0.26,
+        0.02,
+        0.01
+       ],
+       "origin": {
+        "xyz": [
+         0.1,
+         0.0,
+         -0.01
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": ""
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    },
+    {
+     "name": "rocker",
+     "placement": [
+      0.0,
+      -1.0,
+      0.0,
+      0.2,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "rocker_arm",
+       "type": "box",
+       "filename": "",
+       "size": [
+        0.08,
+        0.015,
+        0.01
+       ],
+       "origin": {
+        "xyz": [
+         0.04,
+         0.0,
+         0.0
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": ""
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    },
+    {
+     "name": "crank",
+     "placement": [
+      0.045412675088,
+      -0.998968312281,
+      0.0,
+      0.0,
+      0.998968312281,
+      0.045412675088,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "box",
+       "filename": "",
+       "size": [
+        0.05,
+        0.015,
+        0.01
+       ],
+       "origin": {
+        "xyz": [
+         0.025,
+         0.0,
+         0.0
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": ""
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    },
+    {
+     "name": "pointer",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [],
+     "collisions": [],
+     "inertial": null
+    }
+   ],
+   "joints": [
+    {
+     "name": "output_joint",
+     "type": "revolute",
+     "parent": "ground",
+     "child": "rocker",
+     "axis": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "origin": {
+      "xyz": [
+       0.2,
+       0.0,
+       0.0
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       1.5707963267948966
+      ]
+     },
+     "limit": {
+      "lower": -0.5,
+      "upper": 0.5,
+      "effort": 1.0,
+      "velocity": 1.0
+     },
+     "mimic": null,
+     "fourBar": null
+    },
+    {
+     "name": "input_joint",
+     "type": "revolute",
+     "parent": "ground",
+     "child": "crank",
+     "axis": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "origin": {
+      "xyz": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       1.5253680280265103
+      ]
+     },
+     "limit": {
+      "lower": -1.5,
+      "upper": 1.5,
+      "effort": 1.0,
+      "velocity": 1.0
+     },
+     "mimic": null,
+     "fourBar": {
+      "driver": "output_joint",
+      "inputLength": 0.05,
+      "groundLength": 0.2,
+      "outputLength": 0.08,
+      "couplerLength": 0.2,
+      "inputZero": 1.5253680280265103,
+      "outputZero": 1.5707963267948966
+     }
+    },
+    {
+     "name": "pointer_joint",
+     "type": "revolute",
+     "parent": "ground",
+     "child": "pointer",
+     "axis": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "origin": {
+      "xyz": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       0.0
+      ]
+     },
+     "limit": {
+      "lower": -3.0,
+      "upper": 3.0,
+      "effort": 1.0,
+      "velocity": 1.0
+     },
+     "mimic": {
+      "joint": "input_joint",
+      "multiplier": 2.0,
+      "offset": 0.1
+     },
+     "fourBar": null
+    }
+   ],
+   "visuals": [
+    {
+     "id": "ground:v1",
+     "link": "ground",
+     "label": "box",
+     "placement": [
+      0.001,
+      0.0,
+      0.0,
+      0.1,
+      0.0,
+      0.001,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.001,
+      -0.01,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "glb",
+      "object": "5d2ba28a9d4a86764318a4b10ff3a313c34e39129545c269832ec2c2d514dd6f"
+     }
+    },
+    {
+     "id": "rocker:v1",
+     "link": "rocker",
+     "label": "rocker_arm",
+     "placement": [
+      0.0,
+      -0.001,
+      0.0,
+      0.2,
+      0.001,
+      0.0,
+      0.0,
+      0.04,
+      0.0,
+      0.0,
+      0.001,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "glb",
+      "object": "7f1b5cec9aee73bd11b624cf4cc8ecd8fc97feb5afc888fee026a2b259e3c1f1"
+     }
+    },
+    {
+     "id": "crank:v1",
+     "link": "crank",
+     "label": "box",
+     "placement": [
+      4.5412675e-05,
+      -0.000998968312,
+      0.0,
+      0.001135316877,
+      0.000998968312,
+      4.5412675e-05,
+      0.0,
+      0.024974207807,
+      0.0,
+      0.0,
+      0.001,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "glb",
+      "object": "4d6c13a6c007ffe828d127b2c050a93c0a19dc92bdcf829e723ec8efc7785c78"
+     }
+    }
+   ],
+   "srdf": null,
+   "sdf": null
+  }
+ },
+ "wiper.urdf": {
+  "payload": {
+   "schemaVersion": 2,
+   "kind": "urdf",
+   "name": "wiper",
+   "root": "ground",
+   "articulation": {
+    "schemaVersion": 2,
+    "controls": [
+     {
+      "id": "output_joint",
+      "label": "output_joint",
+      "unit": "deg",
+      "min": null,
+      "max": null,
+      "default": 0.0
+     }
+    ],
+    "joints": [
+     {
+      "id": "output_joint",
+      "parent": null,
+      "kind": "revolute",
+      "origin": [
+       0.2,
+       0.0,
+       0.0
+      ],
+      "axis": [
+       0.0,
+       0.0,
+       1.0
+      ],
+      "turn": {
+       "bias": 0.0,
+       "terms": [
+        [
+         "output_joint",
+         1.0
+        ]
+       ]
+      }
+     },
+     {
+      "id": "input_joint",
+      "parent": null,
+      "kind": "revolute",
+      "origin": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "axis": [
+       0.0,
+       0.0,
+       1.0
+      ],
+      "turn": {
+       "bias": 0.0,
+       "terms": [],
+       "curve": {
+        "driver": {
+         "bias": 0.0,
+         "terms": [
+          [
+           "output_joint",
+           1.0
+          ]
+         ]
+        },
+        "input": [
+         -180.0,
+         -177.1875,
+         -174.375,
+         -171.5625,
+         -168.75,
+         -165.9375,
+         -163.125,
+         -160.3125,
+         -157.5,
+         -154.6875,
+         -151.875,
+         -149.0625,
+         -146.25,
+         -143.4375,
+         -140.625,
+         -137.8125,
+         -135.0,
+         -132.1875,
+         -129.375,
+         -126.5625,
+         -123.75,
+         -120.9375,
+         -118.125,
+         -115.3125,
+         -112.5,
+         -109.6875,
+         -106.875,
+         -104.0625,
+         -101.25,
+         -98.4375,
+         -95.625,
+         -92.8125,
+         -90.0,
+         -87.1875,
+         -84.375,
+         -81.5625,
+         -78.75,
+         -75.9375,
+         -73.125,
+         -70.3125,
+         -67.5,
+         -64.6875,
+         -61.875,
+         -59.0625,
+         -56.25,
+         -53.4375,
+         -50.625,
+         -47.8125,
+         -45.0,
+         -42.1875,
+         -39.375,
+         -36.5625,
+         -33.75,
+         -30.9375,
+         -28.125,
+         -22.5,
+         -16.875,
+         -11.25,
+         -5.625,
+         0.0,
+         5.625,
+         11.25,
+         14.0625,
+         16.875,
+         19.6875,
+         22.5,
+         25.3125,
+         28.125,
+         30.9375,
+         33.75,
+         36.5625,
+         39.375,
+         42.1875,
+         45.0,
+         47.8125,
+         49.21875,
+         50.625,
+         52.03125,
+         53.4375,
+         54.84375,
+         56.25,
+         57.65625,
+         59.0625,
+         60.46875,
+         61.875,
+         63.28125,
+         64.6875,
+         66.09375,
+         67.5,
+         68.90625,
+         70.3125,
+         71.71875,
+         73.125,
+         74.53125,
+         75.9375,
+         77.34375,
+         78.75,
+         80.15625,
+         81.5625,
+         82.96875,
+         84.375,
+         85.78125,
+         87.1875,
+         88.59375,
+         90.0,
+         91.40625,
+         92.8125,
+         94.21875,
+         95.625,
+         97.03125,
+         98.4375,
+         99.84375,
+         101.25,
+         102.65625,
+         104.0625,
+         105.46875,
+         106.875,
+         108.28125,
+         109.6875,
+         112.5,
+         115.3125,
+         118.125,
+         120.9375,
+         123.75,
+         129.375,
+         135.0,
+         137.8125,
+         140.625,
+         143.4375,
+         146.25,
+         149.0625,
+         151.875,
+         154.6875,
+         157.5,
+         160.3125,
+         163.125,
+         165.9375,
+         168.75,
+         171.5625,
+         174.375,
+         177.1875,
+         180.0
+        ],
+        "output": [
+         -28.072486935853,
+         -29.46719243508,
+         -30.811013347736,
+         -32.10391936511,
+         -33.345862212166,
+         -34.536755805769,
+         -35.676458775944,
+         -36.764759129464,
+         -37.801360889204,
+         -38.785872599731,
+         -39.717797649054,
+         -40.596526417663,
+         -41.421330328279,
+         -42.191357931849,
+         -42.905633225445,
+         -43.563056453214,
+         -44.162407688616,
+         -44.702353530094,
+         -45.181457256911,
+         -45.598192780309,
+         -45.950962679726,
+         -46.238120527345,
+         -46.457997570946,
+         -46.60893366188,
+         -46.689312084015,
+         -46.697597668769,
+         -46.632377287061,
+         -46.492401515073,
+         -46.276626008168,
+         -45.98425092115,
+         -45.614756617601,
+         -45.167933944146,
+         -44.643907522371,
+         -44.043150829609,
+         -43.366492278301,
+         -42.61511202262,
+         -41.790529768261,
+         -40.894584380178,
+         -39.92940652123,
+         -38.897385872813,
+         -37.801134664834,
+         -36.643449274771,
+         -35.427271559149,
+         -34.155651383445,
+         -32.831711552451,
+         -31.458616047443,
+         -30.039542180129,
+         -28.577657000138,
+         -27.076098058831,
+         -25.537958445592,
+         -23.966275875246,
+         -22.364025513939,
+         -20.734116179661,
+         -19.079389535302,
+         -17.402621899008,
+         -13.993768616473,
+         -10.5286616385,
+         -7.027802997013,
+         -3.511442732104,
+         0.0,
+         3.485450771636,
+         6.922625989472,
+         8.615662886285,
+         10.287403816022,
+         11.934429380999,
+         13.55311134407,
+         15.139585578886,
+         16.689723909577,
+         18.199105177886,
+         19.662986072056,
+         21.07627251132,
+         22.43349271483,
+         23.728773505735,
+         24.95582191702,
+         26.10791477471,
+         26.653634175165,
+         27.177899620319,
+         27.679752644473,
+         28.158211058642,
+         28.612270647108,
+         29.040907305676,
+         29.443079665591,
+         29.817732245987,
+         30.163799175227,
+         30.480208517252,
+         30.765887232792,
+         31.0197667968,
+         31.240789482558,
+         31.427915309327,
+         31.58012963431,
+         31.69645135103,
+         31.775941635336,
+         31.817713157576,
+         31.820939655669,
+         31.784865739765,
+         31.708816775955,
+         31.5922086753,
+         31.434557396681,
+         31.235487958867,
+         30.994742750219,
+         30.712188924509,
+         30.387824679336,
+         30.02178422997,
+         29.61434131604,
+         29.165911110652,
+         28.677050440332,
+         28.148456267785,
+         27.580962436127,
+         26.975534720602,
+         26.333264279636,
+         25.655359639224,
+         24.943137381112,
+         24.198011734576,
+         23.421483292672,
+         22.615127086233,
+         21.780580252538,
+         20.919529531076,
+         20.033698806997,
+         19.124836905003,
+         17.245069495695,
+         15.294284832156,
+         13.286256688184,
+         11.23420926428,
+         9.150611045771,
+         4.934028167568,
+         0.716843537241,
+         -1.3714085507,
+         -3.437139100501,
+         -5.474786021879,
+         -7.479628408631,
+         -9.447707655275,
+         -11.375746736191,
+         -13.26107040997,
+         -15.101528322375,
+         -16.895422333248,
+         -18.641438877574,
+         -20.338586773942,
+         -21.986140597508,
+         -23.583589521801,
+         -25.130591388117,
+         -26.626931668444,
+         -28.072486935853
+        ],
+        "period": 360.0
+       }
+      }
+     }
+    ],
+    "carries": {
+     "output_joint": [
+      "crank"
+     ],
+     "input_joint": [
+      "rocker"
+     ]
+    },
+    "handles": [
+     {
+      "id": "output_joint",
+      "joint": "output_joint",
+      "dof": "turn",
+      "control": "output_joint",
+      "weight": 1.0,
+      "label": "output_joint",
+      "unit": "deg",
+      "min": null,
+      "max": null
+     }
+    ],
+    "poses": {},
+    "opening": {
+     "output_joint": 0.0
+    }
+   },
+   "links": [
+    {
+     "name": "ground",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [],
+     "collisions": [],
+     "inertial": null
+    },
+    {
+     "name": "crank",
+     "placement": [
+      0.0,
+      -1.0,
+      0.0,
+      0.2,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "box",
+       "filename": "",
+       "size": [
+        0.05,
+        0.015,
+        0.01
+       ],
+       "origin": {
+        "xyz": [
+         0.025,
+         0.0,
+         0.0
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": ""
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    },
+    {
+     "name": "rocker",
+     "placement": [
+      0.028224598334,
+      -0.999601606666,
+      0.0,
+      0.0,
+      0.999601606666,
+      0.028224598334,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "box",
+       "filename": "",
+       "size": [
+        0.08,
+        0.015,
+        0.01
+       ],
+       "origin": {
+        "xyz": [
+         0.04,
+         0.0,
+         0.0
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": ""
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    }
+   ],
+   "joints": [
+    {
+     "name": "output_joint",
+     "type": "continuous",
+     "parent": "ground",
+     "child": "crank",
+     "axis": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "origin": {
+      "xyz": [
+       0.2,
+       0.0,
+       0.0
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       1.5707963267948966
+      ]
+     },
+     "limit": null,
+     "mimic": null,
+     "fourBar": null
+    },
+    {
+     "name": "input_joint",
+     "type": "revolute",
+     "parent": "ground",
+     "child": "rocker",
+     "axis": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "origin": {
+      "xyz": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       1.5425679797000098
+      ]
+     },
+     "limit": {
+      "lower": -1.5,
+      "upper": 1.5,
+      "effort": 1.0,
+      "velocity": 1.0
+     },
+     "mimic": null,
+     "fourBar": {
+      "driver": "output_joint",
+      "inputLength": 0.08,
+      "groundLength": 0.2,
+      "outputLength": 0.05,
+      "couplerLength": 0.2,
+      "inputZero": 1.5425679797000098,
+      "outputZero": 1.5707963267948966
+     }
+    }
+   ],
+   "visuals": [
+    {
+     "id": "crank:v1",
+     "link": "crank",
+     "label": "box",
+     "placement": [
+      0.0,
+      -0.001,
+      0.0,
+      0.2,
+      0.001,
+      0.0,
+      0.0,
+      0.025,
+      0.0,
+      0.0,
+      0.001,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "glb",
+      "object": "4d6c13a6c007ffe828d127b2c050a93c0a19dc92bdcf829e723ec8efc7785c78"
+     }
+    },
+    {
+     "id": "rocker:v1",
+     "link": "rocker",
+     "label": "box",
+     "placement": [
+      2.8224598e-05,
+      -0.000999601607,
+      0.0,
+      0.001128983933,
+      0.000999601607,
+      2.8224598e-05,
+      0.0,
+      0.039984064267,
+      0.0,
+      0.0,
+      0.001,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "glb",
+      "object": "7f1b5cec9aee73bd11b624cf4cc8ecd8fc97feb5afc888fee026a2b259e3c1f1"
+     }
+    }
+   ],
+   "srdf": null,
+   "sdf": null
+  }
+ },
+ "ros/arm_pkg/urdf/arm.urdf": {
+  "payload": {
+   "schemaVersion": 2,
+   "kind": "urdf",
+   "name": "ros_arm",
+   "root": "base",
+   "articulation": {
+    "schemaVersion": 2,
+    "controls": [
+     {
+      "id": "joint",
+      "label": "joint",
+      "unit": "deg",
+      "min": -57.295779513082,
+      "max": 57.295779513082,
+      "default": 0.0
+     }
+    ],
+    "joints": [
+     {
+      "id": "joint",
+      "parent": null,
+      "kind": "revolute",
+      "origin": [
+       0.0,
+       0.0,
+       0.1
+      ],
+      "axis": [
+       0.0,
+       1.0,
+       0.0
+      ],
+      "turn": {
+       "bias": 0.0,
+       "terms": [
+        [
+         "joint",
+         1.0
+        ]
+       ]
+      }
+     }
+    ],
+    "carries": {
+     "joint": [
+      "link"
+     ]
+    },
+    "handles": [
+     {
+      "id": "joint",
+      "joint": "joint",
+      "dof": "turn",
+      "control": "joint",
+      "weight": 1.0,
+      "label": "joint",
+      "unit": "deg",
+      "min": -57.295779513082,
+      "max": 57.295779513082
+     }
+    ],
+    "poses": {},
+    "opening": {
+     "joint": 0.0
+    }
+   },
+   "links": [
+    {
+     "name": "base",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "mesh",
+       "filename": "package://arm_pkg/meshes/base.stl",
+       "scale": null,
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": "",
+       "path": "ros/arm_pkg/meshes/base.stl"
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    },
+    {
+     "name": "link",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.1,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "mesh",
+       "filename": "../meshes/link.glb",
+       "scale": null,
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": "",
+       "path": "ros/arm_pkg/meshes/link.glb"
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    }
+   ],
+   "joints": [
+    {
+     "name": "joint",
+     "type": "revolute",
+     "parent": "base",
+     "child": "link",
+     "axis": [
+      0.0,
+      1.0,
+      0.0
+     ],
+     "origin": {
+      "xyz": [
+       0.0,
+       0.0,
+       0.1
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       0.0
+      ]
+     },
+     "limit": {
+      "lower": -1.0,
+      "upper": 1.0,
+      "effort": 1.0,
+      "velocity": 1.0
+     },
+     "mimic": null,
+     "fourBar": null
+    }
+   ],
+   "visuals": [
+    {
+     "id": "base:v1",
+     "link": "base",
+     "label": "base.stl",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "stl",
+      "path": "ros/arm_pkg/meshes/base.stl"
+     }
+    },
+    {
+     "id": "link:v1",
+     "link": "link",
+     "label": "link.glb",
+     "placement": [
+      0.001,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.001,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.001,
+      0.1,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "glb",
+      "path": "ros/arm_pkg/meshes/link.glb"
+     }
+    }
+   ],
+   "srdf": null,
+   "sdf": null
+  }
+ },
+ "ros/tooling/urdf/tool.urdf": {
+  "payload": {
+   "schemaVersion": 2,
+   "kind": "urdf",
+   "name": "tool",
+   "root": "tip",
+   "articulation": {
+    "schemaVersion": 2,
+    "controls": [],
+    "joints": [],
+    "carries": {},
+    "handles": [],
+    "poses": {},
+    "opening": {}
+   },
+   "links": [
+    {
+     "name": "tip",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "mesh",
+       "filename": "package://tool_pkg/meshes/tip.3mf",
+       "scale": [
+        0.001,
+        0.001,
+        0.001
+       ],
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": "",
+       "path": "ros/tooling/meshes/tip.3mf"
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    }
+   ],
+   "joints": [],
+   "visuals": [
+    {
+     "id": "tip:v1",
+     "link": "tip",
+     "label": "tip.3mf",
+     "placement": [
+      0.001,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.001,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.001,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "3mf",
+      "path": "ros/tooling/meshes/tip.3mf"
+     }
+    }
+   ],
+   "srdf": null,
+   "sdf": null
+  }
+ },
+ "refuse_limit.urdf": {
+  "refused": "error: missing_joint_limit at /robot/joint[@name='hinge']: refuse_limit.urdf revolute joint 'hinge' requires <limit>"
+ },
+ "refuse_mimic.urdf": {
+  "refused": "error: mimic_cycle at /robot/joint[@name='one']/mimic: refuse_mimic.urdf mimic joints form a cycle involving 'one'\nerror: mimic_cycle at /robot/joint[@name='two']/mimic: refuse_mimic.urdf mimic joints form a cycle involving 'two'"
+ },
+ "refuse_meshes.urdf": {
+  "refused": "refuse_meshes.urdf link 'a' visual 1 names 'meshes/part.obj', a .obj the viewer cannot draw: export the link as one of .3mf, .glb, .stl and name that file; refuse_meshes.urdf link 'a' visual 2 names 'https://example.com/part.stl', which is not a local file: the viewer draws the meshes beside the description; copy the file next to it and name it by a relative path"
+ },
+ "refuse_missing.urdf": {
+  "refused": "error: missing_mesh_file at /robot/link[@name='a']/visual/geometry/mesh: refuse_missing.urdf references missing mesh file: 'meshes/absent.stl'"
+ },
+ "refuse_package.urdf": {
+  "refused": "refuse_package.urdf link 'a' visual 1 names 'package://nowhere/meshes/x.stl': no folder named 'nowhere', nor one holding a package.xml that names it, holds ., so its package cannot be found. Keep the description inside its package folder, or name the mesh by a path relative to the description"
+ },
+ "refuse_axis.urdf": {
+  "refused": "refuse_axis.urdf joint 'spin' axis must be nonzero"
+ },
+ "refuse_four_bar.urdf": {
+  "refused": "refuse_four_bar.urdf joint 'input_joint' tcad:four_bar declares ground_length 0.25, but its pivot and the pivot of its driver 'output_joint' are 0.2 metres apart; set ground_length to that distance, or move the joints' origins"
+ },
+ "refuse_state.srdf": {
+  "refused": "error: group_state_sets_mimic_joint at /robot/group_state[@name='bent']: group_state 'bent' cannot set mimic joint 'trail'\nerror: group_state_below_limit at /robot/group_state[@name='low']: group_state 'low' joint 'lead' is below its URDF lower limit"
+ },
+ "nobody.srdf": {
+  "refused": "nobody.srdf has no paired URDF: no .urdf in . declares <robot name='nobody'>; it holds kinds.urdf (robot 'kinds'), linkage.urdf (robot 'linkage'), refuse_axis.urdf (robot 'refuse_axis'), refuse_four_bar.urdf (robot 'refuse_four_bar'), refuse_limit.urdf (robot 'refuse_limit'), refuse_meshes.urdf (robot 'refuse_meshes') and 5 more. An SRDF renders the geometry of the same-folder .urdf whose <robot name> matches its own, and exactly one may match (check with `cad inspect nobody.srdf`)."
+ }
+}
