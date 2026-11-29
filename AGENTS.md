@@ -12,6 +12,7 @@ before a change. Keep it that short. Detail belongs in the document a row below 
 |---|---|
 | `skills/` | The product: eight agent skills, each a `SKILL.md` and its references. They ship in the plugin as they are |
 | `packages/cad/` | The one Python distribution, `cad`: the library (`src/cad`), the server and the `cad` command (`src/cad_server`, with the plugin's install in the agent apps in `plugin/`), and the stdio transport agent apps start (`src/cad_mcp`) |
+| `packages/cad-occt/` | `cad-occt`, its own distribution: the C++ core on OCCT that reads a kernel file, built into the page's WebAssembly modules and a native library the Python package `cad_occt` loads; versioned by OCCT's release (its own `VERSION`) |
 | `packages/aliases/` | The distribution's earlier names (`cad-server`, `cad-mcp`, `cadgen`): wheels of metadata that require `cad` |
 | `packages/core/`, `packages/ui/` | Shared JavaScript: `@cad/core` (no React) and `@cad/ui` (the viewer's components) |
 | `apps/web/` | The viewer's React client, which the server serves |
@@ -22,7 +23,7 @@ before a change. Keep it that short. Detail belongs in the document a row below 
 | `scripts/` | Durable repo commands, by purpose: `test/`, `bundle/`, `release/`, `install/`, `bench/` |
 | `tests/` | Every test suite, grouped by what it tests; `tests/python/global/` holds the policy tests |
 | `.claude-plugin/` and the other `.*-plugin/` folders, `codex.mcp.json`, `gemini-extension.json` | Plugin manifests: the repository root is the plugin |
-| `VERSION` | The one release version; everything else is stamped from it |
+| `VERSION` | The one release version; everything else is stamped from it, but `cad-occt`, which OCCT's release versions |
 
 ## Read before you change
 
@@ -41,6 +42,7 @@ Read the one document for what you are changing, then the link it gives you. Not
 | A test or a CI job | [Testing](docs/contributing/testing.md) |
 | Install, update or plugin distribution, an agent app's row | [Decisions](docs/contributing/decisions.md), [docs/install.md](docs/install.md); for an app, [Test In Agent Apps](CONTRIBUTING.md#test-in-agent-apps) |
 | A release, a version, the install branches | [Releases](docs/contributing/releases.md) |
+| cad-occt: the core on OCCT, its modules, its library, its wheel | [packages/cad-occt](packages/cad-occt/README.md) |
 | A script | [scripts/README.md](scripts/README.md) |
 | A sample model | [models/README.md](models/README.md) |
 | The trust boundary | [SECURITY.md](SECURITY.md) |
