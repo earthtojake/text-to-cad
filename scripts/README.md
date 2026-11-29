@@ -106,6 +106,10 @@ where those files ship, so these scripts are what produces them.
   `uv run scripts/test/test-floor.sh`), or a `PYTHON_BIN` of that line; another is refused in one line. A call that Python's standard library lacks parses there
   and fails only when it runs, so only running the suites holds the floor. Called by `test.yml`'s
   `packages (Python 3.11 floor)` job, under Xvfb, on a full run: before a release ships, and nightly.
+- `test-cad-occt.sh LEAN.wasm STEP.wasm NATIVE.so [WHEEL]` — cad-occt held to this checkout's engine on fixtures
+  it builds: its modules, the core on the engine's kernel and, given its wheel, the wheel installed fresh, its unit
+  tests (`tests/python/packages/cad_occt`) and its library (`packages/cad-occt/README.md` says how each is built).
+  Called by `test.yml`'s `cad-occt` job, and by `release-publish.yml` on the modules a release ships.
 - `test-api.sh` — `npm --prefix apps/api test`: the version feed's and the
   telemetry receiver's tests, which need no install. Called by `test.yml` (`static`, on every
   change) and `deploy-api.yml`.

@@ -197,10 +197,11 @@ RULES: tuple[Rule, ...] = (
     Rule(("packages/ui/**",), select(flags=["web_ui", "web_client", "web_viewer", "mcp", "packaging"])),
     Rule(("apps/web/**",), select(flags=["web_client", "web_viewer", "packaging"])),
     Rule(("apps/mcp/**",), select(flags=["mcp", "packaging"])),
-    # The view core (a prototype): its job builds the module and holds it to the engine, whose code the core follows
-    # (packages/cad-occt/README.md names it), so a change to that code runs it too. The viewer's build carries the
-    # module only where one is built.
-    Rule(("packages/cad-occt/**", "scripts/test/test-cad-occt.sh"), select(flags=["cad_occt"])),
+    # cad-occt (a prototype): its job builds the modules, the native library and the wheel, and holds them to the
+    # engine, whose code the core follows (packages/cad-occt/README.md names it), so a change to that code runs it too.
+    # The viewer's build carries the modules only where they are built.
+    Rule(("packages/cad-occt/**", "scripts/test/test-cad-occt.sh", "tests/python/packages/cad_occt/**"),
+         select(flags=["cad_occt"])),
     Rule(("packages/cad-occt/licenses/**",), select(flags=["web_client"])),  # the viewer's asset script ships them
     Rule(tuple(f"packages/cad/src/cad/engine/{path}" for path in (
         "mesh.py", "mesh_format.py", "document.py", "mechanism.py", "kernel/bounds.py", "export/**",

@@ -854,16 +854,18 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # The view core held to this checkout's engine (scripts/test/test-cad-occt.sh): the run's modules, and the core built
-  # natively on the kernel cad's wheel carries (on OCCT's WebAssembly build's headers), on fixture models the runner
-  # builds, as .xbf and as STEP, then the acceptance parity, the parity bars and the damaged files. About fifteen
-  # minutes once the modules are built.
+  # cad-occt held to this checkout's engine (scripts/test/test-cad-occt.sh): the run's modules, the core built natively
+  # on the kernel cad's wheel carries (on OCCT's WebAssembly build's headers), and the package's wheel with its own
+  # native library (OCCT built natively and statically, cached by the runner and its pins as the WebAssembly build is),
+  # on fixture models the runner builds, as .xbf and as STEP: the wheel installed fresh, its unit tests, the parity,
+  # the bars and the damaged files. About fifteen minutes once both OCCT builds are cached; a cold native build adds
+  # about forty.
   cad-occt:
     name: cad-occt
     needs: [changes, cad-occt-build]
     if: needs.changes.outputs.cad_occt == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    timeout-minutes: 120
 
     steps:
       - name: Check out repository
@@ -877,13 +879,14 @@ jobs:
         with:
           playwright: "false"
           npm: none
-          apt: zlib1g-dev
+          apt: zlib1g-dev ninja-build
 
-      - name: Take the modules and OCCT's headers
-        timeout-minutes: 15
+      - name: Take the modules, OCCT's headers and OCCT built natively
+        timeout-minutes: 75
         uses: ./.github/actions/cad-occt-modules
         with:
           occt: "true"
+          native: "true"
 
       - name: Build the core natively
         timeout-minutes: 10
@@ -891,11 +894,17 @@ jobs:
           libs=$(python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')/cadquery_ocp_novtk.libs
           packages/cad-occt/tools/native.sh "$RUNNER_TEMP/occt-wasm/include/opencascade" "$libs" "$RUNNER_TEMP/cad-occt-engine.so"
 
-      - name: Hold the core to the engine
-        timeout-minutes: 35
+      - name: Build the package's library and wheel
+        timeout-minutes: 10
+        run: |
+          packages/cad-occt/scripts/library.sh "$RUNNER_TEMP/occt-native"
+          packages/cad-occt/scripts/wheel.sh "$RUNNER_TEMP/cad-occt-wheels"
+
+      - name: Hold cad-occt to the engine
+        timeout-minutes: 40
         run: |
           scripts/test/test-cad-occt.sh packages/cad-occt/dist/cad-occt.wasm packages/cad-occt/dist/cad-occt-step.wasm \
-            "$RUNNER_TEMP/cad-occt-engine.so"
+            "$RUNNER_TEMP/cad-occt-engine.so" "$RUNNER_TEMP"/cad-occt-wheels/cad_occt-*-linux_*.whl
 
   # ---- integration: what ships, and the viewer it serves -----------------------------------------
 
