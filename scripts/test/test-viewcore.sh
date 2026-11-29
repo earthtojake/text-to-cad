@@ -6,7 +6,12 @@
 # lean one reads the .xbf files, the step one both) -- and compared (tools/compare.py): the native build to the engine
 # byte for byte, exports too, and each module to the native build within the parity bar, the step module's STEP export
 # byte for byte; a STEP's read by the module across the two builds' C maths libraries (compare.py --libm: a part's
-# geometry moved a last bit counted, everything else held). The modules and the native library are built first
+# geometry moved a last bit counted, everything else held); the bars themselves held to the far fixture's mesh
+# (compare.py --bars: a last bit apart passes; a node moved, every normal turned and a face turned over fail). Last,
+# damaged files (tools/mutate.mjs): seeded mutations of every fixture's .xbf (the lean module) and STEP (the step
+# module) under two seeds, each read by a fresh instance, where every outcome is opened, refused or trapped -- never
+# an answer that is no JSON, a read past 10 s, a module past 320 MiB or a crashed thread -- and no more of the reads
+# trap than the rate reached (MOST_TRAPS_*). The modules and the native library are built first
 # (packages/viewcore/README.md says how; CI's viewcore job builds them).
 #
 #   scripts/test/test-viewcore.sh LEAN.wasm STEP.wasm NATIVE.so
@@ -23,7 +28,7 @@ absolute() { echo "$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"; }
 LEAN=$(absolute "$1") STEP=$(absolute "$2") NATIVE=$(absolute "$3")
 CORE=packages/viewcore
 # The share of damaged reads that may trap, per format: the rate reached, which may only fall (README.md, "Damaged files").
-MOST_TRAPS_XBF=0.01 MOST_TRAPS_STEP=0.24
+MOST_TRAPS_XBF=0.003 MOST_TRAPS_STEP=0.001
 
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/viewcore-parity-XXXXXX")
 export CAD_ENGINE_DIR="$WORK/cad/engine" CAD_STATE_DIR="$WORK/cad/state" CAD_CACHE_DIR="$WORK/cad/cache"
@@ -77,8 +82,8 @@ echo "==> the lean module against the native build"
 echo "==> the step module against the native build"
 "$PYTHON_BIN" "$CORE/tools/compare.py" "$WORK/native" "$WORK/step"
 "$PYTHON_BIN" "$CORE/tools/compare.py" --libm "$WORK/native-step" "$WORK/step-step"
+echo "==> the parity bars, on a part far from the origin"
+"$PYTHON_BIN" "$CORE/tools/compare.py" --bars "$WORK/native/far/parts/0/mesh.xbm"
 echo "==> damaged files: each read opened, refused or trapped, and no more trapping than before"
-node "$CORE/tools/mutate.mjs" --wasm "$LEAN" --format xbf --count 120 --most-traps "$MOST_TRAPS_XBF" \
-  "$WORK"/models/{fixture,hinge,solid}.xbf
-node "$CORE/tools/mutate.mjs" --wasm "$STEP" --format step --count 120 --most-traps "$MOST_TRAPS_STEP" \
-  "$WORK"/models/{fixture,hinge,solid}.step
+node "$CORE/tools/mutate.mjs" --wasm "$LEAN" --format xbf --count 120 --seeds 1,7 --most-traps "$MOST_TRAPS_XBF" "${files[@]}"
+node "$CORE/tools/mutate.mjs" --wasm "$STEP" --format step --count 120 --seeds 1,7 --most-traps "$MOST_TRAPS_STEP" "${steps[@]}"

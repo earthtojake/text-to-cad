@@ -1,39 +1,135 @@
-// allocation.cpp: a bound on any one allocation in the module, so a damaged file's huge count is refused rather than
-// grown into. OCCT reads a count from the file and allocates that many before it finds the file short; its allocator
-// throws Standard_OutOfMemory (and C++'s operator new bad_alloc) where malloc says no, which the ABI's boundary
-// refuses in one line. The WebAssembly build links malloc, calloc and realloc through these (core.sh: --wrap); a
-// native build has the system's allocator and no bound.
+// allocation.cpp: the module's memory held to bounds, so a damaged file is refused rather than grown into. Two:
+//   - one allocation's: OCCT reads a count from the file and allocates that many before it finds the file short;
+//   - the instance's whole budget: the bytes held live by every allocation at once, which a damaged file can also
+//     grow in many allocations each under the first bound. The host sets it (vc_set_memory_budget), and each read
+//     narrows it by the input's size (viewcore.cpp's read_budget), so a small file cannot take the device's whole.
+// A refused allocation throws std::bad_alloc from the allocator itself (allow, below), which the ABI's boundary
+// refuses in one line; where it meets code that may not throw, the module traps, contained to the instance. The
+// WebAssembly build links malloc, calloc, realloc, the aligned allocations, free and the C++ exception's own
+// allocation through these (core.sh: --wrap), each block counted at its usable size; a native build has the
+// system's allocator and neither bound.
 #include <cerrno>
+#include <new>
 #include <cstddef>
 #include <cstdint>
 
 #include "core.hpp"
 
 #if defined(VC_ALLOCATION_LIMIT)
+#include <malloc.h>
+
 extern "C" {
 void* __real_malloc(size_t size);
 void* __real_calloc(size_t count, size_t size);
 void* __real_realloc(void* ptr, size_t size);
+void* __real_memalign(size_t alignment, size_t size);
+void* __real_aligned_alloc(size_t alignment, size_t size);
+int __real_posix_memalign(void** out, size_t alignment, size_t size);
+void __real_free(void* ptr);
+void* __real___cxa_allocate_exception(size_t size) noexcept;
 }
 
 namespace {
 // No answer of the core allocates a gibibyte in one piece; a read narrows it further (viewcore.cpp).
 size_t limit = size_t(1) << 30;
+// The live bytes the instance may hold: the host's budget, narrowed by what is read; 0 for none.
+size_t host_budget = 0, read_budget = 0;
+size_t live = 0, peak = 0;
 
-bool allowed(size_t size) {
-  if (size <= limit) return true;
-  errno = ENOMEM;
-  return false;
+size_t budget() {
+  if (!host_budget) return read_budget;
+  if (!read_budget) return host_budget;
+  return host_budget < read_budget ? host_budget : read_budget;
+}
+
+// Once an allocation is refused for the budget, what is thrown must still be made: C++ allocates the exception
+// itself (always: `exempt`), and OCCT's unwinding a little more. So until the call returns (vc::new_call), blocks of up
+// to UNWIND_BLOCK pass, up to UNWIND_RESERVE past the budget.
+constexpr size_t UNWIND_BLOCK = size_t(64) << 10, UNWIND_RESERVE = size_t(16) << 20;
+bool unwinding = false;
+bool exempt = false;
+
+// A refused allocation throws std::bad_alloc from the allocator itself rather than answer NULL: OCCT's STEP lexer
+// (C, StepFile) and other C code write through a NULL they are given, which in WebAssembly is no trap but a write
+// into the module's own low memory (measured: the bound above overwritten, the module then refusing every
+// allocation). Thrown, it unwinds to the ABI's boundary and is refused there in one line; where it meets a frame that
+// may not throw (a destructor), the module traps instead, contained to the instance.
+void allow(size_t size, size_t freed = 0) {
+  if (exempt) return;
+  if (size > limit) throw std::bad_alloc();
+  const size_t most = budget();
+  if (!most) return;
+  const size_t after = live - (freed < live ? freed : live) + size;
+  if (after <= most) return;
+  if (unwinding && size <= UNWIND_BLOCK && after <= most + UNWIND_RESERVE) return;
+  unwinding = true;
+  throw std::bad_alloc();
+}
+
+void held(void* ptr) {
+  if (!ptr) return;
+  live += malloc_usable_size(ptr);
+  if (live > peak) peak = live;
+}
+
+void released(void* ptr) {
+  if (!ptr) return;
+  const size_t size = malloc_usable_size(ptr);
+  live = size < live ? live - size : 0;
 }
 }  // namespace
 
 extern "C" {
-void* __wrap_malloc(size_t size) { return allowed(size) ? __real_malloc(size) : nullptr; }
-void* __wrap_calloc(size_t count, size_t size) {
-  if (size && count > SIZE_MAX / size) { errno = ENOMEM; return nullptr; }
-  return allowed(count * size) ? __real_calloc(count, size) : nullptr;
+void* __wrap_malloc(size_t size) {
+  allow(size);
+  void* ptr = __real_malloc(size);
+  held(ptr);
+  return ptr;
 }
-void* __wrap_realloc(void* ptr, size_t size) { return allowed(size) ? __real_realloc(ptr, size) : nullptr; }
+void* __wrap_calloc(size_t count, size_t size) {
+  if (size && count > SIZE_MAX / size) throw std::bad_alloc();
+  allow(count * size);
+  void* ptr = __real_calloc(count, size);
+  held(ptr);
+  return ptr;
+}
+void* __wrap_realloc(void* ptr, size_t size) {
+  const size_t before = ptr ? malloc_usable_size(ptr) : 0;
+  allow(size, before);
+  void* moved = __real_realloc(ptr, size);
+  if (!moved && size) return nullptr;  // the old block stands, counted as it was
+  live = before < live ? live - before : 0;
+  held(moved);
+  return moved;
+}
+void* __wrap_memalign(size_t alignment, size_t size) {
+  allow(size);
+  void* ptr = __real_memalign(alignment, size);
+  held(ptr);
+  return ptr;
+}
+void* __wrap_aligned_alloc(size_t alignment, size_t size) {
+  allow(size);
+  void* ptr = __real_aligned_alloc(alignment, size);
+  held(ptr);
+  return ptr;
+}
+int __wrap_posix_memalign(void** out, size_t alignment, size_t size) {
+  allow(size);
+  const int failed = __real_posix_memalign(out, alignment, size);
+  if (!failed) held(*out);
+  return failed;
+}
+void* __wrap___cxa_allocate_exception(size_t size) noexcept {
+  exempt = true;
+  void* thrown = __real___cxa_allocate_exception(size);
+  exempt = false;
+  return thrown;
+}
+void __wrap_free(void* ptr) {
+  released(ptr);
+  __real_free(ptr);
+}
 }
 #endif
 
@@ -59,6 +155,60 @@ void limit_allocations(size_t bound) {
   limit = bound;
 #else
   (void)bound;
+#endif
+}
+
+void new_call() {
+#if defined(VC_ALLOCATION_LIMIT)
+  unwinding = false;
+#endif
+}
+
+bool budget_refused() {
+#if defined(VC_ALLOCATION_LIMIT)
+  return unwinding;
+#else
+  return false;
+#endif
+}
+
+void set_host_budget(size_t bytes) {
+#if defined(VC_ALLOCATION_LIMIT)
+  host_budget = bytes;
+#else
+  (void)bytes;
+#endif
+}
+
+void allow_read(size_t bytes) {
+#if defined(VC_ALLOCATION_LIMIT)
+  if (bytes > read_budget) read_budget = bytes;
+#else
+  (void)bytes;
+#endif
+}
+
+size_t memory_budget() {
+#if defined(VC_ALLOCATION_LIMIT)
+  return budget();
+#else
+  return 0;
+#endif
+}
+
+size_t live_bytes() {
+#if defined(VC_ALLOCATION_LIMIT)
+  return live;
+#else
+  return 0;
+#endif
+}
+
+size_t peak_bytes() {
+#if defined(VC_ALLOCATION_LIMIT)
+  return peak;
+#else
+  return 0;
 #endif
 }
 

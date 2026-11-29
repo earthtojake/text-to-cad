@@ -76,18 +76,28 @@ def mesh(data: bytes) -> dict:
     nodes, indices, faces, edges, points, vertices = counts
     return {"magic": magic, "version": version, "counts": counts, "deflections": deflections,
             "faces": view(3, "I", 3 * faces), "edges": view(4, "I", 4 * edges), "points": view(5, "f", 3 * points),
-            "vertices": view(6, "f", 4 * vertices), "positions": view(0, "f", 3 * nodes), "indices": view(2, "I", indices)}
+            "vertices": view(6, "f", 4 * vertices), "positions": view(0, "f", 3 * nodes), "normals": view(1, "f", 3 * nodes),
+            "indices": view(2, "I", indices)}
 
 
 # The bars a part's triangles are held to where two builds' meshes are not byte-identical. The two builds of OCCT
 # differ in the last bits of their floats, so BRepMesh can lay a face's interior otherwise (another order, now and
-# then a node more or less) while every face's outline comes from the same edge discretization, held identical above.
-# So per face: its outline (the edges of its triangles used once) the same within POINT mm; its area within AREA of
-# itself (an interior node moved within the deflection changes it by much less; 1e-6 was the worst measured); its
-# triangle count within COUNT of itself or two triangles; every node of each within POINT of the other's nodes but
-# for as many as that count lets differ. Per part: the bounds of its nodes within POINT, and the volume its triangles
-# enclose within AREA (as a fraction of the largest).
-POINT, AREA, COUNT = 1e-5, 1e-5, 0.01
+# then a node more or less) while every face's outline comes from the same edge discretization.
+#   - A position is held within POINT_REL of its magnitude, at least POINT mm: a float32's spacing is 1.2e-7 of a
+#     value (1.5e-5 mm at 128 mm), so a last bit apart on a large part passes and a node moved a hundredth of a
+#     millimetre on it does not (tools/compare.py --bars).
+#   - A normal is held within NORMAL radians of the other's at the same node.
+#   - Per face: its outline (the edges of its triangles used once) the same; its area within AREA of itself (an
+#     interior node moved within the deflection changes it by much less; 1e-6 was the worst measured); its triangle
+#     count within COUNT of itself or two triangles; every node of each matched by one of the other's, as many as that
+#     count lets aside; its orientation: how many of its triangles wind with its nodes' normals, the same within the
+#     count (a face turned over winds against them all, which a part's volume says nothing of in an open shell).
+#   - Per part: the bounds of its nodes, and the volume its triangles enclose within AREA (of the largest).
+POINT, POINT_REL, NORMAL, AREA, COUNT = 1e-5, 1e-6, 1e-4, 1e-5, 0.01
+
+
+def _tol(p) -> float:
+    return max(POINT, POINT_REL * max(abs(x) for x in p))
 
 
 def _point(m: dict, node: int) -> tuple[float, float, float]:
@@ -95,58 +105,88 @@ def _point(m: dict, node: int) -> tuple[float, float, float]:
     return pos[3 * node], pos[3 * node + 1], pos[3 * node + 2]
 
 
+def _normal(m: dict, node: int) -> tuple[float, float, float]:
+    n = m["normals"]
+    return n[3 * node], n[3 * node + 1], n[3 * node + 2]
+
+
+def _angle(u, v) -> float:
+    dot = sum(a * b for a, b in zip(u, v))
+    nu, nv = math.sqrt(sum(a * a for a in u)), math.sqrt(sum(b * b for b in v))
+    if nu == 0 or nv == 0:
+        return 0.0 if nu == nv else math.pi
+    return math.acos(max(-1.0, min(1.0, dot / (nu * nv))))
+
+
 def _faces(m: dict) -> dict[int, dict]:
-    """Each face's triangles' count, area, nodes and outline (a part's mesh, mesh())."""
+    """Each face's triangles' count, area, nodes (point -> normal), outline and how many wind with its normals."""
     found = {}
     idx, rows = m["indices"], m["faces"]
     for at in range(0, len(rows), 3):
         ordinal, first, count = rows[at], rows[at + 1], rows[at + 2]
-        area, edges, nodes = 0.0, {}, set()
+        area, edges, nodes, winding = 0.0, {}, {}, 0
         for k in range(first, first + count, 3):
-            a, b, c = (_point(m, idx[k + j]) for j in range(3))
+            corners = [idx[k + j] for j in range(3)]
+            a, b, c = (_point(m, n) for n in corners)
             u = [b[j] - a[j] for j in range(3)]
             v = [c[j] - a[j] for j in range(3)]
-            area += 0.5 * math.sqrt((u[1] * v[2] - u[2] * v[1]) ** 2 + (u[2] * v[0] - u[0] * v[2]) ** 2
-                                    + (u[0] * v[1] - u[1] * v[0]) ** 2)
+            cross = (u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0])
+            area += 0.5 * math.sqrt(sum(x * x for x in cross))
+            normal = [sum(_normal(m, n)[j] for n in corners) for j in range(3)]
+            if sum(cross[j] * normal[j] for j in range(3)) > 0:
+                winding += 1
             for edge in ((a, b), (b, c), (c, a)):
                 key = tuple(sorted(edge))
                 edges[key] = edges.get(key, 0) + 1
-            nodes.update((a, b, c))
-        found[ordinal] = {"triangles": count // 3, "area": area, "nodes": nodes,
+            for n, p in zip(corners, (a, b, c)):
+                nodes[p] = _normal(m, n)
+        found[ordinal] = {"triangles": count // 3, "area": area, "nodes": nodes, "winding": winding,
                           "outline": {edge for edge, uses in edges.items() if uses == 1}}
     return found
 
 
-def _unmatched(points: set, others: set, tol: float) -> int:
-    """How many of ``points`` have no point of ``others`` within ``tol`` on every axis."""
-    if points == others:
-        return 0
+def _match(p, ranked: list):
+    """The point of ``ranked`` (sorted) within the bar of ``p`` on every axis, or None."""
+    tol = _tol(p)
+    at = bisect.bisect_left(ranked, (p[0] - tol,))
+    while at < len(ranked) and ranked[at][0] <= p[0] + tol:
+        if all(abs(ranked[at][j] - p[j]) <= tol for j in range(3)):
+            return ranked[at]
+        at += 1
+    return None
+
+
+def _unmatched(points, others, normals=None) -> tuple[int, int]:
+    """How many of ``points`` have no point of ``others`` within the bar, and how many matched ones have a normal
+    past NORMAL of the other's (``points`` and ``others`` as point -> normal where ``normals``)."""
     ranked = sorted(others)
-    missing = 0
+    missing = turned = 0
     for p in points:
-        at = bisect.bisect_left(ranked, (p[0] - tol,))
-        while at < len(ranked) and ranked[at][0] <= p[0] + tol:
-            if all(abs(ranked[at][j] - p[j]) <= tol for j in range(3)):
-                break
-            at += 1
-        else:
+        q = p if p in others else _match(p, ranked)
+        if q is None:
             missing += 1
-    return missing
+        elif normals and _angle(points[p], others[q]) > NORMAL:
+            turned += 1
+    return missing, turned
 
 
-def _same_outline(one: set, other: set, tol: float) -> bool:
+def _same_outline(one: set, other: set) -> bool:
     if one == other:
         return True
     if len(one) != len(other):
         return False
     ends = lambda edges: {p for edge in edges for p in edge}  # noqa: E731
-    return _unmatched(ends(one), ends(other), tol) == 0 and _unmatched(ends(other), ends(one), tol) == 0
+    return _unmatched(ends(one), ends(other))[0] == 0 and _unmatched(ends(other), ends(one))[0] == 0
 
 
 def _volume(m: dict) -> float:
+    """The volume the triangles enclose, taken about the middle of their bounds: about the origin, a part far from it
+    would weigh a crack a last bit wide (each face's nodes are its own) by its distance."""
     idx, total = m["indices"], 0.0
+    box = _bounds(_point(m, n) for n in range(m["counts"][0]))
+    middle = [(box[j] + box[j + 3]) / 2 for j in range(3)] if box else [0.0, 0.0, 0.0]
     for k in range(0, len(idx), 3):
-        a, b, c = (_point(m, idx[k + j]) for j in range(3))
+        a, b, c = ([p - o for p, o in zip(_point(m, idx[k + j]), middle)] for j in range(3))
         total += (a[0] * (b[1] * c[2] - b[2] * c[1]) - a[1] * (b[0] * c[2] - b[2] * c[0])
                   + a[2] * (b[0] * c[1] - b[1] * c[0])) / 6.0
     return total
@@ -157,6 +197,10 @@ def _bounds(points) -> list[float]:
     if not points:
         return []
     return [min(p[j] for p in points) for j in range(3)] + [max(p[j] for p in points) for j in range(3)]
+
+
+def _close_points(x, y) -> bool:
+    return all(abs(p - q) <= max(POINT, POINT_REL * max(abs(p), abs(q))) for p, q in zip(x, y))
 
 
 def compare_mesh(ref: bytes, out: bytes) -> tuple[bool, str]:
@@ -177,12 +221,15 @@ def compare_mesh(ref: bytes, out: bytes) -> tuple[bool, str]:
         if len(x) != len(y):
             ok = False
             notes.append(f"{name}: {len(x)} != {len(y)}")
-            continue
-        worst = max((abs(p - q) for p, q in zip(x, y)), default=0.0)
-        if worst > POINT:
+        elif not _close_points(x, y):
             ok = False
-            notes.append(f"{name} differ by up to {worst:g}")
-    same_triangles = a["positions"] == b["positions"] and a["indices"] == b["indices"]
+            notes.append(f"{name} differ past the bar")
+    same_triangles = a["indices"] == b["indices"] and a["positions"] == b["positions"]
+    if same_triangles and a["normals"] != b["normals"]:
+        turned = sum(1 for n in range(a["counts"][0]) if _angle(_normal(a, n), _normal(b, n)) > NORMAL)
+        if turned:
+            ok = False
+            notes.append(f"{turned} normals turned past {NORMAL} rad")
     if not same_triangles and ok:
         faces_a, faces_b = _faces(a), _faces(b)
         for ordinal, one in faces_a.items():
@@ -195,11 +242,17 @@ def compare_mesh(ref: bytes, out: bytes) -> tuple[bool, str]:
                 why.append(f"triangles {one['triangles']} != {other['triangles']}")
             if not close(one["area"], other["area"], AREA, 1e-12):
                 why.append(f"area {one['area']:.9g} != {other['area']:.9g}")
-            if not _same_outline(one["outline"], other["outline"], POINT):
+            if not _same_outline(one["outline"], other["outline"]):
                 why.append("outline differs")
-            if (_unmatched(one["nodes"], other["nodes"], POINT) > allowed
-                    or _unmatched(other["nodes"], one["nodes"], POINT) > allowed):
+            missing, turned = _unmatched(one["nodes"], other["nodes"], normals=True)
+            back, _ = _unmatched(other["nodes"], one["nodes"])
+            if missing > allowed or back > allowed:
                 why.append("nodes differ")
+            if turned:
+                why.append(f"{turned} normals turned")
+            if abs(one["winding"] - other["winding"]) > allowed:
+                why.append(f"orientation: {one['winding']} of {one['triangles']} triangles wind with the normals, "
+                           f"{other['winding']} of {other['triangles']}")
             if why:
                 ok = False
                 notes.append(f"face {ordinal}: {', '.join(why)}")
@@ -207,7 +260,7 @@ def compare_mesh(ref: bytes, out: bytes) -> tuple[bool, str]:
                     break
         nodes_a = [_point(a, n) for n in range(a["counts"][0])]
         nodes_b = [_point(b, n) for n in range(b["counts"][0])]
-        if any(abs(x - y) > POINT for x, y in zip(_bounds(nodes_a), _bounds(nodes_b))):
+        if not _close_points(_bounds(nodes_a), _bounds(nodes_b)):
             ok = False
             notes.append(f"bounds {_bounds(nodes_a)} != {_bounds(nodes_b)}")
         va, vb = _volume(a), _volume(b)
@@ -217,6 +270,54 @@ def compare_mesh(ref: bytes, out: bytes) -> tuple[bool, str]:
     notes.append(f"nodes {a['counts'][0]}/{b['counts'][0]} indices {a['counts'][1]}/{b['counts'][1]}"
                  + (" (identical)" if same_triangles else " (another triangulation, within the bars)" if ok else ""))
     return ok, "; ".join(notes)
+
+
+def check_bars(data: bytes) -> list[str]:
+    """The bars held to a real part's mesh (an XBM2 buffer, a large part's best): each change below must pass or fail
+    as named. What fails to is returned."""
+    def changed(edit) -> bytes:
+        m = bytearray(data)
+        magic, version, *rest = HEADER.unpack_from(data)
+        offsets = rest[6:13]
+        edit(m, offsets, rest[:6])
+        return bytes(m)
+
+    def node_at(m, offsets, node):  # its x
+        return offsets[0] + 12 * node
+
+    def far_node(offsets, counts):
+        pos = mesh(data)["positions"]
+        return max(range(counts[0]), key=lambda n: abs(pos[3 * n]))
+
+    def ulp(m, offsets, counts):
+        at = node_at(m, offsets, far_node(offsets, counts))
+        bits = struct.unpack_from("<I", m, at)[0]
+        struct.pack_into("<I", m, at, bits + 1)
+
+    def moved(m, offsets, counts):
+        at = node_at(m, offsets, far_node(offsets, counts))
+        struct.pack_into("<f", m, at, struct.unpack_from("<f", m, at)[0] + 0.01)
+
+    def normals_up(m, offsets, counts):
+        for n in range(counts[0]):
+            struct.pack_into("<3f", m, offsets[1] + 12 * n, 0.0, 0.0, 1.0)
+
+    def turned_over(m, offsets, counts):
+        faces = mesh(data)["faces"]
+        first, count = faces[1], faces[2]
+        for k in range(first, first + count, 3):
+            at = offsets[2] + 4 * k
+            i, j = struct.unpack_from("<2I", m, at + 4)
+            struct.pack_into("<2I", m, at + 4, j, i)
+
+    largest = max(abs(x) for x in mesh(data)["positions"])
+    wrong = [] if largest >= 128 else [f"the part reaches {largest:g} mm: a large part (past 128 mm) is wanted"]
+    for name, edit, passes in (("one last bit", ulp, True), ("a node moved 0.01 mm", moved, False),
+                               ("every normal (0, 0, 1)", normals_up, False), ("a face turned over", turned_over, False)):
+        ok, note = compare_mesh(data, changed(edit))
+        if ok != passes:
+            wrong.append(f"{name}: {'passes' if ok else 'fails'} ({note})")
+    return wrong
 
 
 def _triangles_of_export(format: str, data: bytes) -> list[tuple[str, list]]:
@@ -293,7 +394,7 @@ def same_export(format: str, a: bytes, b: bytes, exact: bool) -> str:
             return "differ"
         bx = _bounds(p for t in x for p in t)
         by = _bounds(p for t in y for p in t)
-        if len(bx) != len(by) or any(abs(p - q) > POINT * max(1.0, abs(p)) for p, q in zip(bx, by)):
+        if len(bx) != len(by) or not _close_points(bx, by):
             return "differ"
         if not close(_area(x), _area(y), AREA, 1e-12):
             return "differ"
@@ -350,6 +451,12 @@ def compare(ref: Path, out: Path, exact: bool = False, libm: bool = False) -> di
 
 if __name__ == "__main__":
     argv = sys.argv[1:]
+    if argv[:1] == ["--bars"]:
+        wrong = check_bars(Path(argv[1]).read_bytes())
+        for line in wrong:
+            print(line, file=sys.stderr)
+        print("the bars hold" if not wrong else "the bars do not hold")
+        sys.exit(1 if wrong else 0)
     exact, libm = "--exact" in argv, "--libm" in argv
     argv = [arg for arg in argv if arg not in ("--exact", "--libm")]
     ref_root, out_root = Path(argv[0]), Path(argv[1])
