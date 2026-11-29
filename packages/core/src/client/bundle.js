@@ -13,8 +13,8 @@
 //
 // - the catalog, which is the bundle's one document: a model by its id, a file by its own name (`/<name>`: the
 //   bundle holds the file's name and no path of the computer it was made on);
-// - a kernel document's file (`engineDocument`: its bytes, `read`, and no `next`: it is read once), the view cores
-//   that read it (`viewCore`: the lean module, and the step module for a STEP), and its exports made by them in the
+// - a kernel document's file (`engineDocument`: its bytes, `read`, and no `next`: it is read once), the view core
+//   that reads it (`viewCore`), and its exports made by it in the
 //   page (`exports`: a STEP, an STL, a 3MF, a GLB and the file itself);
 // - a drawing's (`drawing`), a robot's (`robot`) and a mesh file's bytes, through the service's
 //   resources, which read bundle paths (a mesh file's `source.<ext>`, a robot's `parts/<digest>.glb`
@@ -123,7 +123,7 @@ export function readViewBundleManifest(value) {
  * Open the bundle `source` holds: its manifest read and checked, then the service that answers the viewer
  * from it (`createViewBundleClient`, which takes `viewCore`).
  * @param {import('./types.js').ViewBundleSource} source
- * @param {{ signal?: AbortSignal, viewCore?: ((variant: 'lean' | 'step') => object) | null }} [options]
+ * @param {{ signal?: AbortSignal, viewCore?: (() => object) | null }} [options]
  */
 export async function openViewBundle(source, { signal, viewCore = null } = {}) {
   let text;
@@ -152,12 +152,12 @@ function entryOf(manifest) {
 /**
  * The viewer's CAD service over one view bundle (`manifest`, already read: `openViewBundle` reads it). Disposing
  * it disposes `source` too, where the source has something to let go of. A kernel document's is read by the view
- * cores `viewCore` gives (by module: `lean`, `step`), by default ones of this page's origin's (`createViewCoreAt`).
+ * core `viewCore` gives, by default one of this page's origin's (`createViewCoreAt`).
  * `entry`: the catalog's row of the document, where it is not the one a share's manifest gives (`entryOf`: a file
  * opened in the page, `kernelFile.js`, is named by its own name whatever its kind).
  * @param {import('./types.js').ViewBundleSource} source
  * @param {import('./types.js').ViewBundleManifest} manifest
- * @param {{ viewCore?: ((variant: 'lean' | 'step') => object) | null, entry?: import('./types.js').CadEntry | null }} [options]
+ * @param {{ viewCore?: (() => object) | null, entry?: import('./types.js').CadEntry | null }} [options]
  * @returns {import('./types.js').CadViewBundleClient}
  */
 export function createViewBundleClient(source, manifest, { viewCore = null, entry: row = null } = {}) {
@@ -185,8 +185,8 @@ export function createViewBundleClient(source, manifest, { viewCore = null, entr
 
   // ---- a kernel document: its file, read by the view core in the page ------------------------------------------
   const kernelFile = KERNEL_FILES[document.kind] || null;
-  const cores = {};
-  const coreOf = variant => cores[variant] || (cores[variant] = viewCore ? viewCore(variant) : createViewCoreAt({ variant }));
+  let core = null;
+  const coreOf = () => core || (core = viewCore ? viewCore() : createViewCoreAt());
   let fileBytes = null;
   const readFile = ({ signal } = {}) => fileBytes || (fileBytes = read(kernelFile, { signal }).then(bytes => ({ bytes: new Uint8Array(bytes), version: document.version }),
     (error) => { fileBytes = null; throw error; }));
@@ -194,7 +194,7 @@ export function createViewBundleClient(source, manifest, { viewCore = null, entr
   // name, so they share one reading): its file's stem. A manifest names a file by its file's name (`plate.xbf`,
   // `pair.step`) and a model by its own (`gear v1.5`, which may hold dots): only a kernel file's suffix is its file's.
   const stem = /\.(xbf|step|stp)$/i.test(document.name) ? xbfStem(document.name) : document.name;
-  const exports = kernelFile ? createViewCoreExports({ coreOf, read: readFile, stem, format: document.kind }) : undefined;
+  const exports = kernelFile ? createViewCoreExports({ viewCore: coreOf, read: readFile, stem, format: document.kind }) : undefined;
 
   // ---- resources: what a renderer's loaders read (a mesh file, a robot's meshes) -------------------------
   /** The bundle's path a resource URL names: a path in the bundle, or one under the bundle's origin. */
@@ -250,7 +250,7 @@ export function createViewBundleClient(source, manifest, { viewCore = null, entr
       async engineDocument(file) {
         await own(file, null);
         // The document as it was shared: read once (no `next`: nothing it holds changes).
-        return { doc: document.id, kind: document.kind, name: stem, core: coreOf(document.kind === 'step' ? 'step' : 'lean'), read: readFile };
+        return { doc: document.id, kind: document.kind, name: stem, core: coreOf(), read: readFile };
       },
     } : {}),
     async drawing(file, { signal } = {}) {
@@ -294,7 +294,7 @@ export function createViewBundleClient(source, manifest, { viewCore = null, entr
       lifetime.abort();
       for (const session of [...sessions]) session.dispose();
       exports?.dispose();
-      for (const core of Object.values(cores)) core.dispose();
+      core?.dispose();
       source.dispose?.();
     },
   };

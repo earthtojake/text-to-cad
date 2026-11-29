@@ -37,7 +37,7 @@ function fakeWorkers({ abi = VIEW_CORE_ABI, behave = () => null, delayMs = 1, ta
         if (this.ended) return;
         const reply = data => this.onmessage?.({ data: { id: message.id, ...data } });
         const { op } = message;
-        if (op === "init") return reply({ ok: true, result: { abi, capabilities: ["step"], memoryBytes: 16 << 20 } });
+        if (op === "init") return reply({ ok: true, result: { abi, memoryBytes: 16 << 20 } });
         const how = behave(message, this);
         if (how === "hang") return new Promise(() => {});
         if (how === "die") { this.onerror?.({ message: "the browser ended it" }); return undefined; }

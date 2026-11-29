@@ -21,8 +21,8 @@ protocol relationship never imports Python or discovers an interpreter.
 
 - **Viewer three-input law**: a client renders from the file, what the server
   resolved of it, and the bytes the engine made — never source, never a build. A
-  kernel document (a model's `.xbf`, an `.xbf`, or a STEP) is its file's bytes (a STEP's own, read by the core's
-  step module), read in the page by the view core (`lib/xbf/viewCore.js`, the WebAssembly module
+  kernel document (a model's `.xbf`, an `.xbf`, or a STEP) is its file's bytes (a STEP's own), read in the page by
+  the view core (`lib/xbf/viewCore.js`, the WebAssembly module
   `packages/cad-occt` builds): its structure and one buffer per part derived from those bytes
   (`lib/xbf/xbfDocument.js`), with its mechanism, its configurations and motions
   as definitions, and per occurrence what its appearance resolves to (material,

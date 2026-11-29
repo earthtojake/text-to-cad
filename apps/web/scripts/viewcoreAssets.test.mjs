@@ -32,20 +32,10 @@ test("the module ships with OCCT's licence texts and a notice naming them", (t) 
   // cache of what the module derives.
   const manifest = JSON.parse(files["manifest.json"].toString());
   const sha256 = crypto.createHash("sha256").update(Buffer.from([0, 97, 115, 109])).digest("hex");
-  const lean = { wasm: `viewcore.${sha256.slice(0, 16)}.wasm`, sha256, bytes: 4 };
-  assert.deepEqual(manifest, { modules: { lean }, notice: "NOTICE.txt", licences: VIEW_CORE_LICENCES }, "no step module built: none named");
-  assert.deepEqual(Object.keys(files).sort(), ["NOTICE.txt", ...VIEW_CORE_LICENCES, "manifest.json", lean.wasm].sort(),
+  const module = { wasm: `cad-occt.${sha256.slice(0, 16)}.wasm`, sha256, bytes: 4 };
+  assert.deepEqual(manifest, { module, notice: "NOTICE.txt", licences: VIEW_CORE_LICENCES }, "the module, named by its digest");
+  assert.deepEqual(Object.keys(files).sort(), ["NOTICE.txt", ...VIEW_CORE_LICENCES, "manifest.json", module.wasm].sort(),
     "the module's Worker is the page's own script, bundled with it");
-});
-
-test("the step module beside the lean one, where it is built, each by its digest", (t) => {
-  const root = checkout(t);
-  fs.writeFileSync(path.join(root, "packages/cad-occt/dist/cad-occt-step.wasm"), Buffer.from([0, 97, 115, 109, 1]));
-  const { modules } = JSON.parse(viewCoreAssets(root, {})["manifest.json"].toString());
-  assert.deepEqual(Object.keys(modules).sort(), ["lean", "step"]);
-  assert.match(modules.step.wasm, /^cad-occt-step\.[0-9a-f]{16}\.wasm$/, "named by its digest");
-  assert.notEqual(modules.step.sha256, modules.lean.sha256);
-  assert.throws(() => viewCoreAssets(checkout(t), { CAD_VIEWCORE: "required" }), /cad-occt-step\.wasm is not built/);
 });
 
 test("no module, nothing shipped, unless the build must ship it; a module without its licence texts is no build", (t) => {
