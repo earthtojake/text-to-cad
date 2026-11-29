@@ -21,7 +21,7 @@ tests, so those still run when a stamp is wrong.
 - **Making one**: [shipping](#shipping-a-release),
   [the OpenAI upload](#submitting-the-plugin-to-openai), [resuming](#resuming-and-republishing),
   [rehearsing](#rehearsing-on-build-test), [fallbacks](#local-and-manual-fallbacks),
-  [the docs site](#redeploying-the-docs-site)
+  [the docs site](#redeploying-the-docs-site), [cad-occt](#cad-occt)
 - **What it stands on**: [the install branches](#the-install-branches),
   [the version feed](#the-version-feed), [repository settings](#repository-settings)
 
@@ -583,6 +583,44 @@ no release.
 dispatch alone (`gh workflow run deploy-share.yml --ref main`). It follows no release either; its
 one-time set-up is in its [README](../../apps/share/README.md#set-up-once).
 
+## cad-occt
+
+`cad-occt` (`packages/cad-occt`) is a distribution of its own, released apart from cad and never by
+`Publish Release`. Its version is its own `VERSION`: OCCT's release, then this package's build on it from 1
+(`8.0.1.1`). A rebuild on the same OCCT bumps the build number (`8.0.1.2`); a new OCCT is its release and
+build 1 (`8.0.2.1`), and every build script then fetches that release's tag. PyPI never takes a file name
+twice, so a version once published is not published again.
+
+A release is six wheels (no sdist: building one needs OCCT and Emscripten), all from one run of
+`cad-occt wheels` (`.github/workflows/cad-occt.yml`, [Testing](testing.md#cad-occts-wheels)): Linux
+x86_64 and aarch64 (`manylinux_2_28`), macOS arm64 and x86_64 (`macosx_11_0`), Windows amd64 and the
+wheel of the page's modules alone (`py3-none-any`). Every run builds and checks them; only a manual run
+publishes. To release: merge the pull request that sets `packages/cad-occt/VERSION`, then run the
+workflow on `main` with its `publish` input typed exactly `publish cad-occt <VERSION>`:
+
+```bash
+gh workflow run cad-occt.yml --ref main -f publish="publish cad-occt 8.0.1.1"
+```
+
+Its `publish` job runs only for that: a manual run, on `main`, with the confirmation matching `VERSION`.
+It needs every other job of the run green, uploads the run's own `cad-occt-wheels` artifact (the six
+wheels it built and tested, nothing else), refuses a version PyPI already holds, and is the one job of
+the workflow that may mint a PyPI token, in the `release` environment (deployments from `main` alone),
+with `pypa/gh-action-pypi-publish` as `Publish Release` uses it.
+
+**Before the first release**, PyPI has no project `cad-occt`; it takes a pending trusted publisher
+(PyPI, Your projects, Publishing, Add a new pending publisher, GitHub):
+
+| Field | Value |
+| --- | --- |
+| PyPI Project Name | `cad-occt` |
+| Owner | `earthtojake` |
+| Repository name | `text-to-cad` |
+| Workflow name | `cad-occt.yml` |
+| Environment name | `release` |
+
+The first upload creates the project under the account that added the publisher.
+
 ## The install branches
 
 Installers clone a branch and take its tree as the plugin. On `main` that tree is the monorepo: 1 GB
@@ -728,8 +766,9 @@ What the workflows count on, in GitHub's, PyPI's and Vercel's settings and not i
   whose deployment branches are `main` alone, and the trusted publisher of each of the four projects
   on PyPI names this repository, `release-publish.yml` and that environment, so no run on another
   branch (or a workflow changed on one) can mint a token PyPI takes. A project PyPI does not have yet
-  takes a pending publisher, the same three names, before its first release. No other job asks for
-  `id-token`.
+  takes a pending publisher, the same three names, before its first release. The one other job that
+  asks for `id-token` is `cad-occt wheels`' `publish`, in the same environment, for `cad-occt` alone,
+  whose publisher names `cad-occt.yml` ([cad-occt](#cad-occt)).
 - **The install branches**, `latest`, `claude-plugin` and `codex-plugin`, have two rulesets.
   `Install branches` refuses their deletion and any force push, from anyone.
   `Install branches: release only` lets only a deploy key update them, so `Publish Release` is their
