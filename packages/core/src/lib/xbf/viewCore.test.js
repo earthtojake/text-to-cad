@@ -88,11 +88,13 @@ test("a device's Workers: one fewer than its cores, at most four, one where it s
 });
 
 test("a request's deadline grows with the document: a STEP's read most, an export's writing too", () => {
-  assert.equal(deadlineOf("open", 0), 30_000);
-  assert.equal(deadlineOf("open", 10 * 2 ** 20), 50_000);
-  assert.equal(deadlineOf("open", 10 * 2 ** 20, "step"), 70_000);
-  assert.equal(deadlineOf("mesh", 10 * 2 ** 20), 40_000);
-  assert.equal(deadlineOf("exportBytes", 10 * 2 ** 20), 110_000);
+  assert.equal(deadlineOf("open", 0), 180_000);
+  assert.equal(deadlineOf("open", 10 * 2 ** 20), 280_000);
+  assert.equal(deadlineOf("open", 10 * 2 ** 20, "step"), 380_000);
+  // A part the native engine meshes in 17 s takes the module about 36 s, a phone several times that: within 3 minutes.
+  assert.equal(deadlineOf("mesh", 0), 180_000);
+  assert.equal(deadlineOf("mesh", 10 * 2 ** 20), 280_000);
+  assert.equal(deadlineOf("exportBytes", 10 * 2 ** 20), 330_000);
 });
 
 test("the cache is named by the bytes the module was fetched as, not by what a manifest says of them", async () => {
@@ -223,7 +225,7 @@ test("a fault answered after another document's open costs the faulting one alon
   view.dispose();
 });
 
-test("a Worker that never answers is ended at its deadline and the document read again once; stopped again, it is refused as stopped, the others go on", async () => {
+test("a Worker that never answers is ended at its deadline and the document refused as stopped at once (the same bytes would run to the same deadline); the others go on", async () => {
   const { createWorker, log, workers } = fakeWorkers({ behave: (message, worker) => (message.op === "mesh" && worker.doc === "slow" ? "hang" : null) });
   const view = core({ workers: 1, createWorker, deadline: (op) => (op === "mesh" ? 100 : 5_000) });
   const slow = await view.open(encode("slow"), { digest: "s", stem: "plant.step" });
@@ -231,12 +233,12 @@ test("a Worker that never answers is ended at its deadline and the document read
   await assert.rejects(slow.mesh(0), error => error.code === VIEW_CORE_STOPPED
     && /plant\.step could not be read: the viewer's CAD reader stopped \(it did not answer within 0 s\)\. Opening it again reads it afresh\./.test(error.message));
   assert.equal(workers[0].ended, true, "its Worker ended");
-  assert.equal(view.stats.retried, 1, "asked again once, in a fresh instance, before it was refused");
+  assert.equal(view.stats.retried, 0, "a deadline is not asked again: the person's Retry is");
   assert.equal(text(await quick.mesh(2)), "quick#2");
   slow.release();
   // Opened afresh when the view asks again: a new instance in a new Worker.
   const again = await view.open(encode("slow"), { digest: "s", stem: "plant.step" });
-  assert.deepEqual(opens(log), ["slow", "quick", "slow", "slow"]);
+  assert.deepEqual(opens(log), ["slow", "quick", "slow"]);
   again.release();
   quick.release();
   view.dispose();
@@ -385,8 +387,8 @@ test("each kind of request has a ceiling no file's size moves: a hostile STEP pa
   assert.equal(deadlineOf("open", 600 * MB, "xbf"), DEADLINE_CEILING.open);
   assert.equal(deadlineOf("exportBytes", 600 * MB), DEADLINE_CEILING.export);
   assert.equal(deadlineOf("fact", 600 * MB), DEADLINE_CEILING.other);
-  assert.equal(deadlineOf("open", 10 * MB, "step"), 70_000, "an honest file still gets time by its size");
-  assert.ok(Math.max(...Object.values(DEADLINE_CEILING)) <= 10 * 60_000);
+  assert.equal(deadlineOf("open", 10 * MB, "step"), 380_000, "an honest file still gets time by its size");
+  assert.ok(Math.max(...Object.values(DEADLINE_CEILING)) <= 15 * 60_000);
 });
 
 test("an instance's memory budget follows the device; a document past it is too large for this device, a request past it is refused alone", async () => {
@@ -479,5 +481,32 @@ test("idle parks a document only where reading it again is cheap: a STEP on scre
   await new Promise(resolve => setTimeout(resolve, 80));
   assert.equal(step.state, "open", "the STEP keeps its instance while the page is shown");
   step.release(); small.release();
+  view.dispose();
+});
+
+test("a document's instances share the budget, and the page's together stay within twice it", async () => {
+  const MB = 2 ** 20;
+  const budgets = [];
+  const fake = fakeWorkers();
+  const createWorker = () => {
+    const worker = fake.createWorker();
+    const post = worker.postMessage.bind(worker);
+    worker.postMessage = (message, transfer) => { if (message.op === "open") budgets.push([text(message.bytes), message.budget]); post(message, transfer); };
+    return worker;
+  };
+  const view = core({ workers: 3, createWorker, budget: 600 * MB, instances: 24 });
+  // A large .xbf (100 MB: 500 MB the most its read takes) gets one instance and the whole budget, never helpers.
+  const big = new Uint8Array(1); Object.defineProperty(big, "byteLength", { value: 100 * MB });
+  Object.defineProperty(big, "slice", { value: () => encode("big") });
+  const large = await view.open(big, { digest: "l" });
+  await Promise.all(Array.from({ length: 8 }, (_, part) => large.mesh(part)));
+  assert.deepEqual(budgets.filter(([name]) => name === "big").map(([, b]) => b / MB), [600], "one instance, the whole budget");
+  // Small documents each counted at what the module lets their read take; past twice the budget, the oldest gives way.
+  const small = [];
+  for (const name of ["a", "b", "c", "d"]) small.push(await view.open(encode(name), { digest: name }));
+  const held = budgets.filter(([name]) => name !== "big").map(([, b]) => b);
+  assert.ok(held.every(b => b <= 256 * MB + 24), `${held.map(b => Math.round(b / MB))} MB each`);
+  assert.equal(large.state, "parked", "600 MB and four of 256 MB pass twice the budget: the one used longest ago gave way");
+  for (const doc of [large, ...small]) doc.release();
   view.dispose();
 });

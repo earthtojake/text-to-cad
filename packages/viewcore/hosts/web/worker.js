@@ -20,7 +20,8 @@
 //          `budgeted`: whether the module enforces it itself, else the host says running out at it as over budget)
 //          (`module`: the WebAssembly.Module the page compiled once, for every worker; `capabilities`: what the
 //          module's build does beyond every build's: "step" (it opens a STEP), "step-export" (it writes one))
-//   open   { bytes: Uint8Array, stem?, format? }  -> { doc: 1 }   (bytes transferred in; stem: the name the document
+//   open   { bytes: Uint8Array, stem?, format?, budget? }  -> { doc: 1 }   (bytes transferred in; budget: this
+//          document's share of the Worker's budget, at most it; stem: the name the document
 //          goes by where its file names none; format "step" for a STEP's bytes, the step module's). Refused while a
 //          document is open here.
 //   structureBytes|shapeBytes|mesh|groupsBytes|elementsBytes|measureBytes  { part } -> Uint8Array
@@ -63,7 +64,9 @@ async function handle(m) {
     case "open": {
       if (doc) throw new Error("this worker holds a document already: one document per instance");
       // A fresh instance for every document: none read here before leaves anything in it.
-      if (!core || core.used) { core = await Core.instantiate(module); core.setBudget(budget); }
+      if (!core || core.used) core = await Core.instantiate(module);
+      // This document's share of the budget, where the page splits it among the instances that read the document.
+      core.setBudget(Number(m.budget) > 0 ? Math.min(Number(m.budget), budget || Infinity) : budget);
       core.used = true;
       doc = m.format === "step" ? core.openStep(m.bytes, m.stem) : core.openXbf(m.bytes, m.stem);
       return { doc: 1 };
