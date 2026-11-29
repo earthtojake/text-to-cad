@@ -15,14 +15,13 @@ const TYPE = Object.freeze({ step: 'model/step', stl: 'model/stl', threemf: 'mod
 /**
  * The exports of one document, made in the page: each job ready when it is made, its file a blob of this page,
  * named `export<suffix>` as the engine names a job's file. A format the core does not write is refused, saying so.
- * `formats` lists what it makes, so the viewer offers nothing else.
- * The step module is loaded only for what needs it: a STEP written, or any file of a document that is a STEP.
- * @param {{ coreOf: (variant: 'lean' | 'step') => ReturnType<typeof import('../lib/xbf/viewCore.js').createViewCore>,
+ * `formats` lists what it makes, so the viewer offers nothing else. `viewCore` gives the core that writes them.
+ * @param {{ viewCore: () => ReturnType<typeof import('../lib/xbf/viewCore.js').createViewCore>,
  *   read: (options?: { signal?: AbortSignal }) => Promise<{ bytes: Uint8Array }>, stem?: string, format?: 'xbf' | 'step' }} options
  *   `read`: the document's file's bytes (an `.xbf`, or a STEP's own: `format`); `stem`, the name it is read under.
  * @returns {import('./types.js').ExportService & { formats: readonly string[], dispose(): void }}
  */
-export function createViewCoreExports({ coreOf, read, stem = '', format: kind = 'xbf' }) {
+export function createViewCoreExports({ viewCore, read, stem = '', format: kind = 'xbf' }) {
   const files = new Map();
   let next = 1;
   // The document's own file: an `.xbf`'s (`xbf`, `original`), or a STEP's, which is its STEP export too.
@@ -37,7 +36,7 @@ export function createViewCoreExports({ coreOf, read, stem = '', format: kind = 
       const { bytes } = await read({ signal });
       let made = bytes;
       if (VIEW_CORE_EXPORTS.includes(format) && !(kind === 'step' && format === 'step')) {
-        const core = coreOf(kind === 'step' || format === 'step' ? 'step' : 'lean');
+        const core = viewCore();
         try {
           const opened = await core.open(bytes, { digest: await xbfDigest(bytes), stem, format: kind });
           try { made = await opened.exportBytes(format); } finally { opened.release(); }

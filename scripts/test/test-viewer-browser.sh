@@ -358,7 +358,7 @@ fi
 mkdir -p "$project/.fail" && cp "$project/smoke.xbf" "$project/.fail/late.xbf"
 # And a damaged copy the view core traps on as it opens it (the engine only remembers an .xbf it is given: the page
 # reads its bytes), mutated as the core's own damaged-file tool mutates them, by the module the page is served.
-if ! node "$SCRIPT_DIR/viewer-damaged-xbf.mjs" "$(ls "$RUNTIME"/cad-occt/cad-occt.*.wasm | head -1)" "$project/smoke.xbf" \
+if ! node "$SCRIPT_DIR/viewer-damaged-xbf.mjs" "$(ls "$RUNTIME"/cad-occt/cad-occt.*.wasm)" "$project/smoke.xbf" \
      "$project/.fail/damaged.xbf" >"$log" 2>&1; then
   echo "FAIL: no damaged engine document for the failures gate" >&2
   sed 's/^/    /' "$log" >&2
@@ -483,7 +483,7 @@ KICAD
     fi
   done
   share_args+=(--share-board "$project/share-board.json" --share-schematic "$project/share-schematic.json")
-  # A STEP's share: its own file, read in the page by the step module, which writes its exports; the names gate's
+  # A STEP's share: its own file, read in the page by the view core, which writes its exports; the names gate's
   # two-root STEP, whose exports must name it as the engine's do.
   if ! (cd "$project" && CAD_SHARE_URL="$share_origin" "$PYTHON" -m cad_server.cli share ".names/two roots.step" --json) \
        >"$project/share-step.json" 2>"$log"; then

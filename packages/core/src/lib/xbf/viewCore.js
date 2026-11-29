@@ -1,9 +1,9 @@
 // The view core in this page: the WebAssembly module (`packages/cad-occt`, OCCT inside) that reads a document's file
-// (an `.xbf`, or a STEP with the step module) and answers what the viewer draws and asks of it -- its structure, each
+// (an `.xbf` or a STEP) and answers what the viewer draws and asks of it -- its structure, each
 // part's mesh, an element's facts, a part's groups, the document as a STEP, an STL, a 3MF or a GLB -- run in Workers
 // (the module's web host, `packages/cad-occt/hosts/web/worker.js`, and its protocol).
 //
-// One per page and module (a CAD client's): the module is fetched and compiled once (`load`), its bytes hashed (what a
+// One per page (a CAD client's): the module is fetched and compiled once (`load`), its bytes hashed (what a
 // cache of its answers is named by), and every Worker is handed the compiled module.
 //
 // ONE DOCUMENT PER INSTANCE. A Worker holds one instance of the module, and an instance one document: a document's
@@ -67,7 +67,7 @@ export const VIEW_CORE_STEP_PARK_MS = 120_000;
 // The largest `.xbf` parked by idleness while the page is shown: it opens at about 0.05 s a MB, so a second at most.
 const CHEAP_REOPEN_BYTES = 20 * 2 ** 20;
 /** The ABI this page speaks (`packages/cad-occt/include/viewcore.h`'s VC_ABI_VERSION). */
-export const VIEW_CORE_ABI = 3;
+export const VIEW_CORE_ABI = 4;
 // How many of a document's parts must be waiting before a helper Worker opens a copy of it to mesh them.
 const SPREAD_QUEUE = 4;
 // A document is refused before it is read only where even the least its reading takes passes the budget: by the
@@ -344,7 +344,6 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
       const init = await send(lane, { op: "init", module: made, budget }, [], deadline("init", 0));
       const abi = init.result?.abi;
       if (abi !== undefined && abi !== VIEW_CORE_ABI) throw viewCoreUnavailable(`its module speaks ABI ${abi}, this page ${VIEW_CORE_ABI}.`);
-      lane.capabilities = Array.isArray(init.result?.capabilities) ? init.result.capabilities : null;
       if (stats.readyMs === null) stats.readyMs = Math.round(now() - createdAt);
       return lane;
     })();
@@ -567,9 +566,6 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
   function openOn(lane, entry) {
     if (!lane.opened) {
       lane.opened = lane.ready.then(async () => {
-        if (entry.format === "step" && lane.capabilities && !lane.capabilities.includes("step")) {
-          throw viewCoreUnavailable("its module reads no STEP (this page loaded the one without it).");
-        }
         const copy = entry.bytes.slice();
         const asked = now();
         const opened = await send(lane, { op: "open", bytes: copy, stem: entry.stem, format: entry.format, budget: lane.budget || budget }, [copy.buffer],
@@ -684,7 +680,7 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
     async unavailable() { try { await module(); return null; } catch (error) { return error; } },
     /**
      * Open a document by its bytes (kept while a reader holds it: each Worker reads its own copy): an `.xbf`, or with
-     * `format: "step"` a STEP (the step module's). `digest` is their SHA-256 (the reader has it); `stem` names the
+     * `format: "step"` a STEP. `digest` is their SHA-256 (the reader has it); `stem` names the
      * document where its file does not. One whose least need (`leastOpenMemory`) passes the budget is
      * refused before it is read; the module refuses the rest past the budget as it reads (`out of budget:`).
      */

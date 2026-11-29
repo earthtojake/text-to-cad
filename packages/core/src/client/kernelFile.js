@@ -32,11 +32,11 @@ async function bytesOf({ bytes, blob, read, signal }) {
 /**
  * Open the kernel file `name` (`bracket.step`, `plate.xbf`) from its bytes (`bytes`), a `blob` (a `File`), or a
  * `read()` of them, read once here: the viewer's CAD service over it alone (`CadViewBundleClient`), named `/<name>`,
- * read by the view cores `viewCore` gives (by module: `lean`, `step`), by default ones of this page's origin's. `kind`
+ * read by the view core `viewCore` gives, by default one of this page's origin's. `kind`
  * (`step`, `xbf`) where its name's suffix does not say it.
  * @param {{ name: string, bytes?: ArrayBuffer | ArrayBufferView, blob?: Blob,
  *   read?: (options?: { signal?: AbortSignal }) => Promise<ArrayBuffer | ArrayBufferView>, kind?: 'step' | 'xbf',
- *   viewCore?: ((variant: 'lean' | 'step') => object) | null, signal?: AbortSignal }} options
+ *   viewCore?: (() => object) | null, signal?: AbortSignal }} options
  * @returns {Promise<import('./types.js').CadViewBundleClient>}
  */
 export async function openKernelFile({ name, bytes, blob, read, kind, viewCore = null, signal } = {}) {

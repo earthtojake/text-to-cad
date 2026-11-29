@@ -166,32 +166,31 @@ test("a kernel document's bundle is its file alone, read by the view core in the
   const structure = { version: 'v1', prototypes: [], instances: [], parameters: [{ name: 'width', value: 4, kind: 'float' }] };
   const file = fixtureXbf(structure);
   const files = { 'document.xbf': file };
-  const cores = { lean: fakeCore({ partOf: () => null, id: 'lean' }), step: fakeCore({ partOf: () => null, id: 'step' }) };
-  const asked = [];
+  const core = fakeCore({ partOf: () => null });
+  let made = 0;
   const { source } = countedSource({ ...files, 'manifest.json': manifestOf(files, { id: ID, kind: 'xbf', name: 'plate', version: 'v1' }) });
-  const client = await openViewBundle(source, { viewCore: variant => { asked.push(variant); return cores[variant]; } });
+  const client = await openViewBundle(source, { viewCore: () => { made += 1; return core; } });
   assert.equal(client.file, ID, 'a model is named by its id');
   const served = await client.engineDocument(ID);
-  assert.deepEqual([served.kind, served.next, served.core], ['xbf', undefined, cores.lean], 'read once: no next version to wait on');
+  assert.deepEqual([served.kind, served.next, served.core], ['xbf', undefined, core], 'read once: no next version to wait on');
   const document = await loadXbfDocument(served, { cache: null });
   assert.deepEqual(document.structure.parameters.map(({ writable, reason }) => [writable, reason]), [[false, 'unavailable']], 'read only: no engine');
   assert.ok(document.look.environment.image, "drawn in the page's own look");
-  assert.deepEqual(asked, ['lean'], 'the step module is not loaded for an .xbf');
-  // Its exports are the page's: the four the core writes and the file itself; a STEP is the step module's.
+  // Its exports are the page's: the four the core writes and the file itself.
   assert.deepEqual([...client.exports.formats], ['step', 'stl', 'threemf', 'glb', 'xbf', 'original']);
   globalThis.URL.createObjectURL ??= () => 'blob:test';
   const job = await client.exports.create({ requestId: 'r', epoch: '', source: { doc: ID }, format: 'step' });
   assert.equal(job.state, 'ready');
-  assert.deepEqual(asked, ['lean', 'step']);
-  assert.deepEqual(cores.step.asked.at(-1), ['export', 'step']);
+  assert.equal(made, 1, 'one core reads the document and writes its exports');
+  assert.deepEqual(core.asked.at(-1), ['export', 'step']);
   document.release();
   client.dispose();
-  // A STEP's bundle: its own file, read by the step module.
+  // A STEP's bundle: its own file, read by the same module.
   const step = { 'document.step': new TextEncoder().encode('ISO-10303-21;') };
   const stepClient = await openViewBundle(viewBundleMemorySource({ ...step, 'manifest.json': manifestOf(step, { id: ID, kind: 'step', name: 'pair.step', version: 'v2' }) }),
-    { viewCore: variant => cores[variant] });
+    { viewCore: () => core });
   const stepServed = await stepClient.engineDocument('/pair.step');
-  assert.deepEqual([stepServed.kind, stepServed.core, stepServed.name], ['step', cores.step, 'pair']);
+  assert.deepEqual([stepServed.kind, stepServed.core, stepServed.name], ['step', core, 'pair']);
   assert.deepEqual([...(await stepServed.read()).bytes], [...step['document.step']]);
   assert.deepEqual([...stepClient.exports.formats], ['step', 'stl', 'threemf', 'glb']);
   stepClient.dispose();

@@ -1,6 +1,5 @@
-// A kernel document -- a model's `.xbf`, a bare `.xbf`, a STEP -- read in the page: its file's bytes (a STEP's read
-// by the core's step module, every other's by its lean one), then everything the viewer draws and asks of it derived from them by the view core in this page
-// (`viewCore.js`): its structure (prototypes with their names, geometry keys, colours and element names by ordinal;
+// A kernel document -- a model's `.xbf`, a bare `.xbf`, a STEP -- read in the page: its file's bytes, then
+// everything the viewer draws and asks of it derived from them by the view core in this page (`viewCore.js`): its structure (prototypes with their names, geometry keys, colours and element names by ordinal;
 // instances with world matrices; the tree; the mechanism; the parameters) and one XBM2 buffer per prototype, read
 // as views over the core's bytes (`xbm.js`), and, when a person asks, an element's facts and a part's groups. The
 // viewer's xbf renderer and the parity bench's headless stage both load through here, so they draw the same bytes.
@@ -195,7 +194,7 @@ export async function loadXbfDocument(served, { previous = null, cache, signal, 
   const sourceMs = performance.now() - started;
   const digest = await xbfDigest(bytes);
   const stem = served.name || "";
-  // A STEP is read as its own bytes, by the core's step module (the client hands a STEP's document that core).
+  // A STEP is read as its own bytes.
   const format = served.kind === "step" ? "step" : "xbf";
   // The core holds the document from now until it is released: a pick asks it, so it is opened at once, beside
   // whatever the cache already holds.

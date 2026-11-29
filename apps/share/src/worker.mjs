@@ -61,7 +61,7 @@ const CSP = {
   "form-action": ["'none'"],
 };
 
-// A static file named by its content, which never changes under its name: the view core's modules.
+// A static file named by its content, which never changes under its name: the view core's module.
 const CONTENT_NAMED = /^\/cad-occt\/[A-Za-z0-9_-]+\.[0-9a-f]{16}\.wasm$/;
 
 export default {
@@ -1104,7 +1104,7 @@ async function asset(request, env) {
   if (isHtml(response)) return page(request, response);
   const passed = new Response(request.method === "HEAD" ? null : response.body, response);
   passed.headers.set("X-Content-Type-Options", "nosniff");
-  // The view core's modules are named by their content: a browser keeps one, and the code it compiled from it, for good.
+  // The view core's module is named by its content: a browser keeps it, and the code it compiled from it, for good.
   if (CONTENT_NAMED.test(new URL(request.url).pathname)) passed.headers.set("Cache-Control", "public, max-age=31536000, immutable");
   return passed;
 }
