@@ -1186,17 +1186,28 @@ async function stepShareGate() {
     if (!/(?:^|;\s*)connect-src 'self'/.test(policy)) failures.push(`step-share: the page's policy is not the service's: ${JSON.stringify(policy)}`);
     const name = await page.evaluate(() => window.__cadXbfLoad?.name);
     if (name !== engine.root) failures.push(`step-share: the tree is named ${JSON.stringify(name)}, ${JSON.stringify(engine.root)} by cad inspect`);
-    // A face picked shows its facts, measured by the step module in the page. Two bodies side by side leave the
-    // middle of the view empty: the first point across it that lands on one is the pick.
+    // A face picked shows its facts, measured by the step module in the page. An assembly's press takes a part whole
+    // while Parts is ticked in Select's filter: unticked, it takes the face. Two bodies side by side leave the middle
+    // of the view empty: the first point across it that lands on one is the pick.
+    await page.locator("[data-select-filter-trigger]").click();
+    await page.locator("[data-select-filter-row]").click();
+    await page.locator('[data-select-filter="parts"]').click();
+    await page.keyboard.press("Escape");
+    await page.locator("[role=menu]").first().waitFor({ state: "detached" });
     const canvas = page.locator("canvas").first();
     const box = await canvas.boundingBox();
-    const chip = page.locator("button", { hasText: /face \d+/ }).first();
+    // The pick's chip in the prompt (a named part's face is its part's name and the face's ordinal).
+    const chip = page.locator("button", { has: page.locator("[data-chip-name]") }).first();
     for (const across of [0.5, 0.35, 0.65, 0.25, 0.75, 0.15, 0.85]) {
       await page.mouse.click(box.x + box.width * across, box.y + box.height / 2);
       if (await chip.waitFor({ timeout: 3000 }).then(() => true, () => false)) break;
     }
     if (diagnosticDir) await page.screenshot({ path: path.join(diagnosticDir, "diagnostic-step-share-pick.png") }).catch(() => {});
-    await chip.waitFor();
+    if (!(await chip.isVisible())) {
+      const canvases = await page.locator("canvas").evaluateAll(found => found.map(each => [each.width, each.height]));
+      const buttons = (await page.locator("button").allInnerTexts()).filter(Boolean).slice(0, 30);
+      fail(`step-share: no face picked; canvases ${JSON.stringify(canvases)}, buttons ${JSON.stringify(buttons)}`);
+    }
     await chip.click();
     await page.getByText(/[\d,.]+ mm²/).first().waitFor();
     await page.keyboard.press("Escape");

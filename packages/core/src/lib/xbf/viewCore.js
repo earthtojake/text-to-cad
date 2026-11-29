@@ -98,8 +98,8 @@ const PROBE_MS = 5000;
  * Whether this page may run the view core: null, or what its policy refuses (`blocked`: `wasm`, compiling
  * WebAssembly; `worker`, starting a module Worker from a blob, as the CAD app's build starts every Worker), with
  * the browser's words (`detail`). Asked once, cheaply (an 8-byte module, a one-line Worker), before a module's
- * megabytes are fetched: a frame whose policy lacks `'wasm-unsafe-eval'` (an MCP Apps host's default) refuses the
- * first. A Worker refused with WebAssembly allowed is as good as refused: the core run on the page's own thread
+ * megabytes are fetched: a frame whose policy lacks `'wasm-unsafe-eval'` (as an embedding page may set it) refuses the
+ * first. It asks the browser what this page can do, and names no page that embeds it (`probe` is the caller's to replace). A Worker refused with WebAssembly allowed is as good as refused: the core run on the page's own thread
  * would hold a large model's view still for seconds.
  */
 export async function probeViewCore({ WebAssembly: wasm = globalThis.WebAssembly, Worker: WorkerImpl = globalThis.Worker } = {}) {

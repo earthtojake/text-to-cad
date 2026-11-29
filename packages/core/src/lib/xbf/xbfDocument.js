@@ -73,16 +73,18 @@ function objectOf(text) {
 }
 
 /**
- * A served document's file's bytes, as its engine answers `GET <url>/source` (an `.xbf`, or a STEP's own), and the
- * version they are of (the answer's `etag`, which names the version the engine's version route answers for them).
- * @returns {Promise<{ bytes: Uint8Array, version: string }>}
+ * A served document's file's bytes, as its engine answers `GET <url>/source` (an `.xbf`, or a STEP's own), the version
+ * they are of (its `x-cad-version`, what the engine's version route answers for them, and nothing else: the version is
+ * never read off the validator) and their validator (its `etag`, which names the bytes themselves: what a ranged read
+ * is assembled by, the CAD app's tunnel's, and what says whether they changed).
+ * @returns {Promise<{ bytes: Uint8Array, version: string, validator: string }>}
  */
 export async function readXbfSource(url, { fetch: fetchImpl = globalThis.fetch, signal } = {}) {
   const where = xbfDocumentSource(url);
   const response = await fetchImpl(`${where.url}/source`, { signal, cache: "no-store" });
   if (!response.ok) throw await failure(response, "the document's file");
-  const version = (response.headers.get("etag") || "").replace(/^W\//, "").replace(/^"|"$/g, "");
-  return { bytes: new Uint8Array(await response.arrayBuffer()), version };
+  const version = (response.headers.get("x-cad-version") || "").trim().replace(/^"|"$/g, "");
+  return { bytes: new Uint8Array(await response.arrayBuffer()), version, validator: response.headers.get("etag") || "" };
 }
 
 // How many times a document's file is read before the page takes what it read: it changed while it was read.
@@ -92,10 +94,11 @@ const SOURCE_READS = 3;
  * An engine's document as the page reads it: its bytes and their version (`readXbfSource`), and what only the engine
  * knows of that version, which its version route answers at once (`parameters`: whether each can be written back).
  *
- * The bytes are the version their answer's validator names (its `etag`, the engine's strong one: the file's as it was
- * opened) only if the file was not written while they were read: so the engine's version is asked after them, and
- * bytes it does not name (the file rewritten meanwhile, which may have torn them) are read again, as is a read the
- * transport broke off (the CAD app's tunnel ends one whose parts are of two bodies: `apps/mcp`'s `wholeOfParts`).
+ * The bytes are the version their answer names (its `x-cad-version`, the file's as it was opened) only if the file was
+ * not written while they were read: so the engine's version is asked after them, and bytes it does not name (the file
+ * rewritten meanwhile, which may have torn them) are read again, as is a read the transport broke off (the CAD app's
+ * tunnel ends one whose parts are of two bodies, by their `etag`, which names the bytes). The engine's version is its file's time and size: a replacement that keeps both keeps the version,
+ * which this cannot see (nor does the version wait wake for it).
  * After `SOURCE_READS` the last bytes are taken without the facts: the next wait answers at once with the version the
  * engine has, which is read in turn.
  * @returns {Promise<{ bytes: Uint8Array, version: string, live: { parameters: object[] | null } | null, reads: number }>}
