@@ -76,6 +76,10 @@ CALLS_TAKING_MODULES = {job for job, body in JOBS.items()
 # The jobs that take the view core's modules from the run (`.github/actions/cad-occt-modules`), but the one that
 # builds them for it.
 MODULE_TAKERS = {job for job, body in JOBS.items() if "./.github/actions/cad-occt-modules" in body} - {"cad-occt-build"}
+# The jobs that take cad-occt's native library (`.github/actions/cad-occt-library`), which the run's cad-occt-build
+# links for Linux, on a runner that may be Linux; a job on macOS or Windows alone links its own.
+LIBRARY_TAKERS = {job for job, body in JOBS.items() if "./.github/actions/cad-occt-library" in body
+                  and not re.search(r"(?m)^    runs-on: (windows|macos)-latest$", body)} - {"cad-occt-build"}
 
 
 def a_test_in(folder: str) -> str:
@@ -161,7 +165,7 @@ class EveryTestRunsInCI(unittest.TestCase):
         whole = selector.outputs(selector.EVERYTHING)
         self.assertEqual({platform: len(json.loads(whole[f"{platform}_shards"])) for platform in selector.SHARDS},
                          selector.SHARDS)
-        for job in jobs_on("packages"):
+        for job in jobs_on("packages") - {"cad-occt-build"}:
             with self.subTest(job=job):
                 self.assertRegex(JOBS[job], r"shard: \$\{\{ fromJSON\(needs\.changes\.outputs\.\w+_shards\) \}\}")
                 self.assertIn("CAD_TEST_SHARD: ${{ matrix.shard }}", JOBS[job])
@@ -237,7 +241,8 @@ class TheWorkflowFollowsTheSelector(unittest.TestCase):
             with self.subTest(job=job):
                 # The selection first; a job that takes the view core's modules, or calls a workflow that does, the
                 # job that builds them for the run too.
-                needs = r"\[changes, cad-occt-build\]" if job in MODULE_TAKERS | CALLS_TAKING_MODULES else "changes"
+                takers = MODULE_TAKERS | CALLS_TAKING_MODULES | LIBRARY_TAKERS
+                needs = r"\[changes, cad-occt-build\]" if job in takers else "changes"
                 self.assertRegex(JOBS[job], rf"(?m)^    needs: {needs}$")
                 self.assertEqual(len(re.findall(r"(?m)^    if: ", JOBS[job])), 1)
                 self.assertIn(condition(job), flags)
@@ -257,14 +262,32 @@ class TheWorkflowFollowsTheSelector(unittest.TestCase):
                     with self.subTest(workflow=name, step=step.splitlines()[0]):
                         self.assertIn("CAD_VIEWCORE: required", step)
                         self.assertTrue(any("./.github/actions/cad-occt-modules" in before for before in steps[:at]))
-        for job in MODULE_TAKERS | CALLS_TAKING_MODULES:
+        for job in MODULE_TAKERS | CALLS_TAKING_MODULES | LIBRARY_TAKERS:
             with self.subTest(job=job):
                 self.assertIn(condition(job), selector.CAD_OCCT_CONSUMERS)
         self.assertEqual(condition("cad-occt-build"), "cad_occt_build")
         for flag in selector.CAD_OCCT_CONSUMERS:
             with self.subTest(flag=flag):
-                outputs = selector.outputs(selector.select(flags=[flag]))
+                chosen = (selector.select(flags=[flag]) if flag in selector.FLAGS
+                          else selector.select(packages=[PACKAGES]) if flag == "packages" else selector.select(skills=[SKILLS]))
+                outputs = selector.outputs(chosen)
                 self.assertIn(outputs["cad_occt_build"], (True, "true"))
+
+    def test_every_job_that_installs_cad_takes_cad_occt_s_library_first(self):
+        # cad requires cad-occt, whose native library every read of a kernel file loads: a job that installs this
+        # tree's Python packages or wheels, or rehearses an install of them, takes the library before it runs anything
+        # (the cad-occt job links its own, scripts/library.sh). static installs nothing.
+        for job, body in JOBS.items():
+            installs = ("./.github/actions/setup-deps" in body and 'python: "false"' not in body) or "uv sync" in body \
+                or "rehearse-update.py" in body
+            if installs and job not in ("cad-occt",) and not re.search(r"(?m)^    uses: ", body):
+                with self.subTest(job=job):
+                    self.assertIn("./.github/actions/cad-occt-library", body)
+        self.assertNotIn("cad-occt-library", JOBS["static"])
+        self.assertIn("scripts/library.sh", JOBS["cad-occt"])
+        for name in REHEARSALS:
+            with self.subTest(workflow=name):
+                self.assertIn("./.github/actions/cad-occt-library", (WORKFLOWS / name).read_text(encoding="utf-8"))
 
     def test_no_step_runs_on_a_flag(self):
         # A green job ran all of itself. A step may wait on a list being there to run (a runner
@@ -629,7 +652,7 @@ class ChangesRunWhatCanBreak(unittest.TestCase):
             self.assertEqual(route(f"apps/docs/src/lib/docs/{copy}.generated.json")["packages_tests"],
                              f"{PACKAGES}/{test}")
         # The floor is the release tier's alone: no change to the packages selects it.
-        self.assertFalse(jobs_on("floor") & packages)
+        self.assertFalse((jobs_on("floor") & packages) - {"cad-occt-build"})
 
 
 if __name__ == "__main__":

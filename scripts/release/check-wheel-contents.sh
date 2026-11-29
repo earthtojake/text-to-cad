@@ -319,6 +319,27 @@ node "$REPO_ROOT/packages/cad-occt/tools/modules.mjs" "$modules/cad-occt.wasm" |
   echo "packages/cad-occt/scripts/core.sh, then the bundle." >&2
   exit 1
 }
+# cad requires cad-occt at exactly its tree's version (packages/cad-occt/VERSION); with the wheels kept, its wheel is
+# built beside cad's, in OUT_DIR/cad-occt, for whatever installs them (scripts/test/test-installed.sh, the rehearsals): the
+# platform's, with the native library and the module packages/cad-occt/dist holds (scripts/library.sh,
+# scripts/core.sh; scripts/wheel.sh), so a missing one fails here, in one line.
+occt_version="$(tr -d '[:space:]' < "$REPO_ROOT/packages/cad-occt/VERSION")"
+"$PYTHON_BIN" - "$wheel" "$occt_version" <<'PY' || exit 1
+import sys, zipfile
+wheel, version = sys.argv[1], sys.argv[2]
+with zipfile.ZipFile(wheel) as archive:
+    metadata = next(archive.read(name).decode() for name in archive.namelist() if name.endswith(".dist-info/METADATA"))
+pins = [line for line in metadata.splitlines() if line.replace("_", "-").lower().startswith("requires-dist: cad-occt")]
+if pins != [f"Requires-Dist: cad-occt=={version}"]:
+    sys.exit(f"the cad wheel requires {pins or 'no cad-occt'}, not cad-occt=={version} (packages/cad-occt/VERSION)")
+PY
+if [ "$KEEP_WHEEL" = "1" ]; then
+  PYTHON="$PYTHON_BIN" "$REPO_ROOT/packages/cad-occt/scripts/wheel.sh" "$OUT_DIR/cad-occt" >"$OUT_DIR/cad-occt-build.log" 2>&1 || {
+    echo "cad-occt's wheel, which cad requires, could not be built: $(tail -1 "$OUT_DIR/cad-occt-build.log")" >&2
+    exit 1
+  }
+  echo "Built $(basename "$OUT_DIR"/cad-occt/cad_occt-*.whl), the cad-occt cad requires"
+fi
 echo "The four wheels carry their own packages (the aliases none, only cad at the release), each the same built from its sdist; cad's carries its runtime ($runtime_count entries under cad_server/_runtime)."
 if [ "$KEEP_WHEEL" != "1" ]; then
   rm -rf "$OUT_DIR"

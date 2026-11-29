@@ -133,6 +133,29 @@ jobs:
             echo "Nothing to publish: version $current_version is not past $latest_tag."
           fi
 
+      # cad requires cad-occt at exactly packages/cad-occt/VERSION, which cad-occt's own workflow (cad-occt.yml)
+      # publishes, first (docs/contributing/releases.md, "cad-occt"): a release whose pin PyPI does not hold, with a
+      # wheel for each of the five platforms cad installs on, would install nowhere, so it stops here, before anything.
+      - name: Check PyPI holds the cad-occt cad requires
+        if: steps.gate.outputs.should_publish == 'true'
+        run: |
+          python3 - "$(tr -d '[:space:]' < packages/cad-occt/VERSION)" <<'PY'
+          import json, sys, urllib.error, urllib.request
+          version = sys.argv[1]
+          platforms = ("manylinux_2_28_x86_64", "manylinux_2_28_aarch64", "macosx_11_0_arm64", "macosx_11_0_x86_64",
+                       "win_amd64")
+          try:
+              with urllib.request.urlopen(f"https://pypi.org/pypi/cad-occt/{version}/json", timeout=60) as answer:
+                  files = [entry["filename"] for entry in json.load(answer)["urls"]]
+          except urllib.error.HTTPError as error:
+              sys.exit(f"::error::PyPI holds no cad-occt {version} ({error.code}), which cad requires: publish it first "
+                       "with the cad-occt wheels workflow")
+          missing = [tag for tag in platforms if not any(name.endswith(f"-py3-none-{tag}.whl") for name in files)]
+          if missing:
+              sys.exit(f"::error::PyPI's cad-occt {version} has no wheel for {', '.join(missing)}: {sorted(files)}")
+          print(f"PyPI holds cad-occt {version}: {', '.join(sorted(files))}")
+          PY
+
       # Only a deploy key may update the install branches (docs/contributing/releases.md, "Repository settings"),
       # and they are pushed after the PyPI upload: a release without the key stops here, before it.
       - name: Check the install branches' deploy key
@@ -330,16 +353,19 @@ jobs:
       # into a fresh venv with no repo on the path: the front door, the viewer verb, the shim's command
       # and the doctor all answer (0.10's doctor takes no skill folder). test-installed.sh then drives the same wheels through a
       # real build.
+      # With cad-occt, which cad requires, as PyPI holds it (the gate checked it is there).
       - name: Install the built wheels and exercise them
         run: |
+          python3 -m pip download --quiet --no-deps --only-binary :all: --dest "$RUNNER_TEMP/cad-occt" \
+            "cad-occt==$(tr -d '[:space:]' < packages/cad-occt/VERSION)"
           python3 -m venv "$RUNNER_TEMP/install-test"
           "$RUNNER_TEMP/install-test/bin/python" -m pip install --quiet --no-deps dist/cad-[0-9]*.whl \
-            dist/cad_server-*.whl dist/cad_mcp-*.whl
+            dist/cad_server-*.whl dist/cad_mcp-*.whl "$RUNNER_TEMP"/cad-occt/cad_occt-*.whl
           (cd "$RUNNER_TEMP" && "$RUNNER_TEMP/install-test/bin/cad" --help >/dev/null)
           (cd "$RUNNER_TEMP" && "$RUNNER_TEMP/install-test/bin/cad" viewer --help >/dev/null)
           (cd "$RUNNER_TEMP" && "$RUNNER_TEMP/install-test/bin/cad-mcp" --help >/dev/null)
           "$RUNNER_TEMP/install-test/bin/cad" doctor
-          scripts/test/test-installed.sh --wheels dist
+          scripts/test/test-installed.sh --wheels dist --cad-occt "$RUNNER_TEMP/cad-occt"
 
       # The paranoid half of the same question check-wheel-contents.sh answers, asked of
       # the wheel that actually ships rather than one rebuilt in scratch: the runtime is

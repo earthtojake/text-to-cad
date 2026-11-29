@@ -1,7 +1,7 @@
 """Releases of this source tree, as wheels, for the rehearsals of the install command and of cad's updates.
 
 ``release``: this source tree's library and its alias ``cad-server`` (which the updaters of 0.10.0 to 0.11.11 install a
-release by) as wheels of release ``version`` (the library's ``build123d`` extra naming nothing, and no packaged
+release by) as wheels of release ``version``, with the cad-occt wheel cad requires beside them (``cad_occt``) (the library's ``build123d`` extra naming nothing, and no packaged
 runtime: the kernel's install is uv's, and nothing here serves a page). ``forget`` takes what uv kept of such wheels
 out of its cache again. Used by ``scripts/test/rehearse-update.py`` and ``scripts/test/real-install.py``, whose private
 computers (``scripts/test/real_computer.py``) hold the state folder, flat, as cad keeps it.
@@ -85,9 +85,38 @@ def wheel(distribution: str, version: str, folder: Path, replace: dict[str, byte
 
 def release(version: str, folder: Path, replace: dict[str, bytes] | None = None) -> None:
     """Release ``version`` published to ``folder``: cad's wheel and its alias cad-server's (``replace``: as ``wheel``
-    takes it)."""
+    takes it), and in its ``cad-occt`` folder the cad-occt wheel cad requires (``cad_occt``)."""
     for distribution in DISTRIBUTIONS:
         wheel(distribution, version, folder, replace)
+    cad_occt(folder / "cad-occt")
+
+
+def cad_occt(folder: Path) -> Path:
+    """cad-occt as this source tree holds it, at its own version (``packages/cad-occt/VERSION``, which cad pins), as
+    a wheel in ``folder``: its package, with the native library its ``scripts/library.sh`` built into its ``dist/``
+    where there is one, and OCCT's licence texts. Tagged ``py3-none-any`` though it may hold this machine's library: a
+    rehearsal installs it on the machine that built it, and no index ever holds it. Without a library, its first read
+    is refused in one line, as the source tree's is."""
+    source = REPO_ROOT / "packages" / "cad-occt"
+    version = (source / "VERSION").read_text(encoding="utf-8").strip()
+    info = f"cad_occt-{version}.dist-info"
+    files = {"cad_occt/__init__.py": (source / "python" / "cad_occt" / "__init__.py").read_bytes()}
+    for name in ("libcad_occt.so", "libcad_occt.dylib", "cad_occt.dll"):
+        if (source / "dist" / name).is_file():
+            files[f"cad_occt/{name}"] = (source / "dist" / name).read_bytes()
+    for text in sorted((source / "licenses").glob("*.txt")):
+        files[f"cad_occt/licenses/{text.name}"] = text.read_bytes()
+    files[f"{info}/METADATA"] = f"Metadata-Version: 2.4\nName: cad-occt\nVersion: {version}\n".encode("utf-8")
+    files[f"{info}/WHEEL"] = b"Wheel-Version: 1.0\nGenerator: text-to-cad tests\nRoot-Is-Purelib: true\nTag: py3-none-any\n"
+    record = [f"{name},sha256={base64.urlsafe_b64encode(hashlib.sha256(data).digest()).rstrip(b'=').decode()},{len(data)}"
+              for name, data in files.items()]
+    files[f"{info}/RECORD"] = ("\n".join([*record, f"{info}/RECORD,,"]) + "\n").encode("utf-8")
+    folder.mkdir(parents=True, exist_ok=True)
+    out = folder / f"cad_occt-{version}-py3-none-any.whl"
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED, compresslevel=1) as archive:
+        for name, data in files.items():
+            archive.writestr(name, data)
+    return out
 
 
 def forget(uv_cache: Path, versions: tuple[str, ...]) -> list[str]:
