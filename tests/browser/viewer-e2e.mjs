@@ -1321,6 +1321,46 @@ async function parametersGate() {
   }
 }
 
+// A KiCad board's 3D view on the engine's page, its footprints' STEP read by the view core: one model under five
+// footprints, turned and on either side, each body where the board places it. The expected boxes are the model's
+// (an L of 3 by 2 by 0.8 mm, offset 0.2, 0.1) turned about its footprint, a back one mirrored in y under the board,
+// in the board's millimetres (x right, y up, the top face at z 0, the board 1.6 thick): what KiCad's own 3D export
+// (`cad export board.kicad_pcb board.glb`, kicad-cli) places them at, in x and y to the micrometre.
+async function boardGate() {
+  const { context, page } = await newPage();
+  try {
+    const base = args.url.replace(/\/$/, "");
+    const id = (await (await page.request.get(`${base}/api/v1/documents?path=${encodeURIComponent(path.join(root, ".boards", "chips.kicad_pcb"))}`,
+      { headers: { Connection: "close" } })).json()).documents?.[0]?.id;
+    await page.goto(`${base}/${id}`, { waitUntil: "domcontentloaded" });
+    await page.locator('[data-board-surface] [aria-busy="false"][data-board-settled="true"]').first().waitFor({ timeout: 120_000 });
+    await page.locator("[data-board-surface] canvas[role=img]").click();
+    await page.keyboard.press("3");
+    await page.locator("[data-board-3d]").first().waitFor({ timeout: 60_000 });
+    await page.waitForFunction(() => (window.__cadBoardBodies?.() || []).filter(body => /^U\d$/.test(body.ref)).length === 5, null, { timeout: 120_000 });
+    const bodies = (await page.evaluate(() => window.__cadBoardBodies())).filter(body => /^U\d$/.test(body.ref));
+    // The model's footprint of the L (x, y, board up), its corners turned about the footprint and placed.
+    const local = [[0.2, 0.1], [3.2, 0.1], [3.2, 2.1], [0.2, 2.1]];
+    const expected = { U1: [10, 8, 0, "F"], U2: [18, 8, 90, "F"], U3: [26, 8, 45, "F"], U4: [10, 20, 0, "B"], U5: [22, 20, 270, "B"] };
+    const boxOf = ([x, y, turn, side]) => {
+      const a = turn * Math.PI / 180;
+      const points = local.map(([u, v]) => [u, side === "B" ? -v : v]).map(([u, v]) => [x + u * Math.cos(a) - v * Math.sin(a), -y + u * Math.sin(a) + v * Math.cos(a)]);
+      return { min: [Math.min(...points.map(p => p[0])), Math.min(...points.map(p => p[1])), side === "B" ? -2.4 : 0],
+        max: [Math.max(...points.map(p => p[0])), Math.max(...points.map(p => p[1])), side === "B" ? -1.6 : 0.8] };
+    };
+    const keys = new Set(bodies.map(body => body.key));
+    if (keys.size !== 1) failures.push(`board: five footprints of one STEP stand on ${keys.size} models`);
+    for (const body of bodies) {
+      const want = boxOf(expected[body.ref]);
+      const off = Math.max(...[0, 1, 2].flatMap(axis => [Math.abs(body.box.min[axis] - want.min[axis]), Math.abs(body.box.max[axis] - want.max[axis])]));
+      if (!(off < 0.01)) failures.push(`board: ${body.ref} stands at ${JSON.stringify(body.box)}, not ${JSON.stringify(want)} (off by ${off.toFixed(3)} mm)`);
+    }
+    console.log(`  board: ${bodies.length} bodies of ${keys.size} model, placed as KiCad places them`);
+  } finally {
+    await context.close();
+  }
+}
+
 /** A GLB's scene name, its root nodes' names and their children's: what an export names a document by. */
 function glbNames(bytes) {
   if (bytes.length < 20 || bytes.toString("latin1", 0, 4) !== "glTF" || bytes.readUInt32LE(4) !== 2 || bytes.readUInt32LE(8) !== bytes.length
@@ -1464,6 +1504,7 @@ const gates = [
   ["names", namesGate, ["url", "names"]],
   ["refs", referencesGate, ["url", "plate", "python"]],
   ["params", parametersGate, ["url", "bar", "dir"]],
+  ["board", boardGate, ["url", "dir"]],
   ["share", shareGate, "share"],
   ["step-share", stepShareGate, ["shareStep", "names"]],
 ];

@@ -23,13 +23,19 @@
 // take, it waits for one to be let go. What makes a reopen cheap stays where it is: the bytes here, the structure and
 // meshes in the browser's cache, the geometry on screen; only the core's own reading of the file is done again.
 //
-// FAILURE. Every request has a deadline scaled to the document's size (`deadlineOf`); past it the Worker is ended.
-// A trap, an out-of-memory, a deadline passed or a Worker the browser ended costs that document alone: it is refused
-// from then on with what happened (`VIEW_CORE_UNREADABLE`, `VIEW_CORE_TOO_LARGE`, `VIEW_CORE_STOPPED`), its queued
-// parts are refused, its Workers let it go, and no other document is touched, reopened or asked again. Nothing is
-// retried here: a document refused for a Worker that stopped (not for its bytes) is opened afresh when the view asks
-// again (its Retry, a reload), which reads it in a new instance. A refusal the core answers (a part it would not
-// mesh, an ordinal it does not have) refuses that request alone.
+// FAILURE. A Worker is handed one request at a time, and each request's deadline counts from when it is posted: the
+// work it asks for, never the time it waited in line. A deadline grows with the document's size to a ceiling no size
+// moves (`DEADLINE_CEILING`); past it the Worker is ended. Each instance is told the most memory it may take
+// (`viewCoreBudget`, from the device).
+//   Final for the bytes, refused while anything holds that reading: a trap or an answer that is no document's
+//   (`VIEW_CORE_UNREADABLE`), more memory than this device lets the reader take (`VIEW_CORE_TOO_LARGE`).
+//   Not final: a Worker that stopped (a deadline passed, the browser ended it) is no word on the bytes, so it is
+//   forgiven once -- the document is read again in a fresh instance and what was asked is asked again there; a second
+//   stop refuses it (`VIEW_CORE_STOPPED`).
+//   A refusal the core answers (a part it would not mesh, an ordinal it does not have) refuses that request alone.
+// A failure costs that document alone: its queued parts are refused, its Workers let it go, and no other document is
+// touched. A failed document is dropped from those open, so opening it again (a Retry, a reload) reads it afresh. A
+// reader that gives up while the document is read (Stop, the view closed) ends its Worker.
 //
 // A browser that cannot run it -- no WebAssembly, no module Workers, a page whose policy refuses either (asked
 // before any of the module is fetched: `probeViewCore`), a module of another ABI -- has every call refused with one
@@ -71,9 +77,26 @@ const MB = 2 ** 20;
 export function deadlineOf(op, bytes, format = "xbf") {
   const size = bytes / MB;
   if (op === "init") return 60_000;
-  if (op === "open") return 30_000 + size * (format === "step" ? 4_000 : 2_000);
-  if (op === "exportBytes") return 60_000 + size * 5_000;
-  return 30_000 + size * 1_000;
+  // Each grows with the file for an honest large one, to a ceiling no file's size moves: a hostile file padded to
+  // hundreds of megabytes holds a core minutes at most, never an hour.
+  if (op === "open") return Math.min(format === "step" ? DEADLINE_CEILING.step : DEADLINE_CEILING.open, 30_000 + size * (format === "step" ? 4_000 : 2_000));
+  if (op === "exportBytes") return Math.min(DEADLINE_CEILING.export, 60_000 + size * 5_000);
+  return Math.min(DEADLINE_CEILING.other, 30_000 + size * 1_000);
+}
+
+/** The longest any request of each kind may take, whatever the file's size: reading an `.xbf`, a STEP, an export, any other. */
+export const DEADLINE_CEILING = Object.freeze({ open: 5 * 60_000, step: 10 * 60_000, export: 10 * 60_000, other: 2 * 60_000 });
+
+/**
+ * The most memory one instance of the module may take, by what the device says of its memory: a quarter of it, at
+ * least 256 MB and at most 2 GB (4 GB where it says nothing: 1 GB). A document whose reading would pass it is refused
+ * as too large for this device -- before it is read where its size says so (a STEP, at `STEP_MEMORY_FACTOR` times its
+ * size), else when the module refuses to grow past it -- rather than taking the tab with it on a phone.
+ * @param {{ deviceMemory?: number } | undefined} device
+ */
+export function viewCoreBudget(device = globalThis.navigator) {
+  const memory = Number(device?.deviceMemory) || 4;
+  return Math.max(256 * MB, Math.min(2 * 1024 * MB, Math.floor(memory * 1024 * MB / 4)));
 }
 
 const now = () => (typeof performance === "undefined" ? Date.now() : performance.now());
@@ -118,6 +141,7 @@ export function defaultViewCoreInstances(device = globalThis.navigator) {
 const PROBE_MODULE = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]);
 const PROBE_WORKER = "postMessage(1);";
 const PROBE_MS = 5000;
+const PROBE_ATTEMPTS = 3;
 
 /**
  * Whether this page may run the view core: null, or what its policy refuses (`blocked`: `wasm`, compiling
@@ -127,27 +151,34 @@ const PROBE_MS = 5000;
  * first. It asks the browser what this page can do, and names no page that embeds it (`probe` is the caller's to replace). A Worker refused with WebAssembly allowed is as good as refused: the core run on the page's own thread
  * would hold a large model's view still for seconds.
  */
-export async function probeViewCore({ WebAssembly: wasm = globalThis.WebAssembly, Worker: WorkerImpl = globalThis.Worker } = {}) {
+export async function probeViewCore({ WebAssembly: wasm = globalThis.WebAssembly, Worker: WorkerImpl = globalThis.Worker, probeMs = PROBE_MS } = {}) {
   if (typeof wasm?.compile !== "function") return { blocked: "wasm", detail: "it has no WebAssembly." };
   try { await wasm.compile(PROBE_MODULE); } catch (error) { return { blocked: "wasm", detail: String(error?.message || error) }; }
   if (typeof WorkerImpl !== "function") return { blocked: "worker", detail: "it runs no Workers." };
-  let url = null;
-  let worker = null;
-  try {
-    url = URL.createObjectURL(new Blob([PROBE_WORKER], { type: "text/javascript" }));
-    worker = new WorkerImpl(url, { type: "module" });
-    const started = await new Promise((resolve) => {
-      const timer = setTimeout(() => resolve("it did not start"), PROBE_MS);
-      worker.onmessage = () => { clearTimeout(timer); resolve(""); };
-      worker.onerror = (event) => { clearTimeout(timer); event?.preventDefault?.(); resolve(event?.message || "it could not start"); };
-    });
-    return started ? { blocked: "worker", detail: started } : null;
-  } catch (error) {
-    return { blocked: "worker", detail: String(error?.message || error) };
-  } finally {
-    worker?.terminate();
-    if (url) URL.revokeObjectURL(url);
+  // Only the policy's own answer is a refusal (an error starting the Worker, or one it raises): a Worker slow to start
+  // on a busy machine is asked again, with longer each time, and one still silent is no refusal at all -- the core's
+  // own Workers then say what becomes of them.
+  for (let attempt = 0; attempt < PROBE_ATTEMPTS; attempt += 1) {
+    let url = null;
+    let worker = null;
+    try {
+      url = URL.createObjectURL(new Blob([PROBE_WORKER], { type: "text/javascript" }));
+      worker = new WorkerImpl(url, { type: "module" });
+      const started = await new Promise((resolve) => {
+        const timer = setTimeout(() => resolve(null), probeMs * 2 ** attempt);
+        worker.onmessage = () => { clearTimeout(timer); resolve(""); };
+        worker.onerror = (event) => { clearTimeout(timer); event?.preventDefault?.(); resolve(event?.message || "it could not start"); };
+      });
+      if (started === "") return null;
+      if (started !== null) return { blocked: "worker", detail: started };
+    } catch (error) {
+      return { blocked: "worker", detail: String(error?.message || error) };
+    } finally {
+      worker?.terminate();
+      if (url) URL.revokeObjectURL(url);
+    }
   }
+  return null;
 }
 
 /** A Worker of the module's web host: bundled by the page's build (the CAD app's makes it a blob worker). */
@@ -176,14 +207,15 @@ async function compile(wasm) {
  * @param {typeof deadlineOf} [options.deadline]  A request's deadline (tests shorten it).
  * @param {number} [options.instances]  The most instances (Workers) the page holds at once (`defaultViewCoreInstances`).
  * @param {(format: string) => number} [options.parkMs]  How long a document with no request keeps its instance.
+ * @param {number} [options.budget]  The most memory one instance may take (`viewCoreBudget`), set in each at its start.
  */
 export function createViewCore({ load, workers: most = defaultViewCoreWorkers(), createWorker = startWorker,
   idleMs = VIEW_CORE_IDLE_MS, probe = probeViewCore, deadline = deadlineOf, instances = defaultViewCoreInstances(),
-  parkMs = format => (format === "step" ? VIEW_CORE_STEP_PARK_MS : VIEW_CORE_PARK_MS) } = {}) {
+  parkMs = format => (format === "step" ? VIEW_CORE_STEP_PARK_MS : VIEW_CORE_PARK_MS), budget = viewCoreBudget() } = {}) {
   const cap = Math.max(1, Math.floor(Number(instances) || 1));
   const limit = Math.max(1, Math.min(16, cap, Math.floor(Number(most) || 1)));
   const stats = { compileMs: null, workersStarted: 0, peakWorkers: 0, meshes: 0, meshCoreMs: 0, opened: 0, failed: 0,
-    parked: 0, reopened: 0, taken: 0, readyMs: null, openMs: null, openCoreMs: null };
+    parked: 0, reopened: 0, taken: 0, retried: 0, readyMs: null, openMs: null, openCoreMs: null };
   // What waits for an instance to be let go (every one held, none to take).
   let waiters = [];
   const wake = () => { const woken = waiters; waiters = []; for (const resolve of woken) resolve(); };
@@ -258,7 +290,7 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
       clearTimeout(waiting.timer);
       if (data.ok) waiting.resolve(data);
       else waiting.reject(Object.assign(new Error(data.error), { fault: data.fault === true, memory: data.memory === true, gone: data.gone === true,
-        malformed: data.malformed === true }));
+        malformed: data.malformed === true, budget: data.budget === true }));
     };
     worker.onerror = (event) => {
       event?.preventDefault?.();
@@ -272,7 +304,7 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
     lane.ready = (async () => {
       const made = await module();
       await lane.loaded;
-      const init = await send(lane, { op: "init", module: made }, [], deadline("init", 0));
+      const init = await send(lane, { op: "init", module: made, budget }, [], deadline("init", 0));
       const abi = init.result?.abi;
       if (abi !== undefined && abi !== VIEW_CORE_ABI) throw viewCoreUnavailable(`its module speaks ABI ${abi}, this page ${VIEW_CORE_ABI}.`);
       lane.capabilities = Array.isArray(init.result?.capabilities) ? init.result.capabilities : null;
@@ -285,21 +317,30 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
     return lane;
   }
 
-  /** One request to `lane`, refused past its deadline: the Worker is then ended (a request it runs cannot be stopped). */
+  /**
+   * One request to `lane`, refused past its deadline: the Worker is then ended (a request it runs cannot be stopped).
+   * A Worker answers one request at a time, so the page hands it one at a time: each is posted when the one before it
+   * is answered, and its deadline counts from then -- the work it asks for, never the time it waited in line behind
+   * another (a pick behind an export).
+   */
   function send(lane, message, transfer = [], ms = deadline(message.op, 0)) {
     if (lane.ended) return Promise.reject(lane.ended);
-    return new Promise((resolve, reject) => {
-      const id = nextRequest++;
+    const id = nextRequest++;
+    const answered = new Promise((resolve, reject) => {
       const waiting = { resolve, reject, timer: null };
       lane.pending.set(id, waiting);
-      lane.loaded.then(() => {
+      const post = () => {
         if (lane.ended || !lane.pending.has(id)) return;
         waiting.timer = setTimeout(() => {
           end(lane, Object.assign(new Error(`it did not answer within ${Math.round(ms / 1000)} s`), { stopped: true, timeout: true }));
         }, ms);
         lane.worker.postMessage({ id, ...message }, transfer);
-      }, reject);
+      };
+      lane.line = (lane.line || lane.loaded).then(post, () => reject(lane.ended || abortError()));
     });
+    // The next request is posted once this one is answered, however it ends.
+    lane.line = answered.then(() => {}, () => {});
+    return answered;
   }
 
   /** The Worker ended: what it was asked is refused with `reason`, and the document it held refused for it. */
@@ -311,8 +352,19 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
     for (const waiting of lane.pending.values()) { clearTimeout(waiting.timer); waiting.reject(reason); }
     lane.pending.clear();
     lanes.delete(lane);
-    if (lane.entry && reason.stopped) fail(lane.entry, reason);
+    const entry = lane.entry;
     lane.entry = null;
+    if (entry) {
+      if (entry.home === lane) entry.home = null;
+      entry.helpers.delete(lane);
+      // A Worker that stopped (a deadline, the browser ended it) is no word on the document's bytes: the document is
+      // read again once, in a fresh instance, and what it was asked is asked again there (`call`). A second stop is
+      // its failure.
+      if (reason.stopped) {
+        if (entry.forgiven === undefined && !entry.failed) entry.forgiven = lane;
+        else fail(entry, reason);
+      }
+    }
     wake();
   }
 
@@ -394,7 +446,7 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
   function refusalOf(entry, error) {
     const name = entry.stem || "This document";
     if (error?.code) return error;
-    if (error?.memory) return tooLarge(entry, error);
+    if (error?.memory || error?.budget) return tooLarge(entry, error);
     if (error?.fault) {
       return Object.assign(new Error(`${name} cannot be read in this page: the viewer's CAD reader faulted on it (${error.message})`),
         { code: VIEW_CORE_UNREADABLE, cause: error });
@@ -410,15 +462,18 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
     return error;
   }
   /** A document too large for this browser's memory, said as such with its size. */
-  const tooLarge = (entry, cause) => Object.assign(new Error(`${entry.stem || "This document"} is too large for this browser to read `
-    + `(${(entry.bytes.byteLength / MB).toFixed(1)} MB${entry.format === "step" ? " of STEP" : ""}): the viewer's CAD reader ran out of memory.`),
-  { code: VIEW_CORE_TOO_LARGE, ...(cause ? { cause } : {}) });
+  const tooLarge = (entry, cause) => Object.assign(new Error(`${entry.stem || "This document"} is too large for this device to read `
+    + `(${(entry.bytes.byteLength / MB).toFixed(1)} MB${entry.format === "step" ? " of STEP" : ""}): reading it needs more memory than `
+    + `the viewer's CAD reader may take here (${Math.round(budget / MB)} MB).`), { code: VIEW_CORE_TOO_LARGE, ...(cause ? { cause } : {}) });
 
   /** The document is refused from now on (a trap, its Worker stopped): its parts waiting refused, its Workers let it go. */
   function fail(entry, error) {
     if (entry.failed) return;
     entry.failed = refusalOf(entry, error);
     stats.failed += 1;
+    // The failed document is refused to whoever holds it; opened again (a Retry, a reload), it is read afresh.
+    if (documents.get(entry.key) === entry) documents.delete(entry.key);
+    for (const listener of entry.listeners) { try { listener(entry.failed); } catch { /* a reader's own */ } }
     for (const job of queue.filter(job => job.entry === entry)) { queue.splice(queue.indexOf(job), 1); job.reject(entry.failed); }
     for (const lane of [entry.home, ...entry.helpers]) if (lane) letGo(lane, entry);
   }
@@ -464,7 +519,17 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
       return await send(lane, { op, ...args }, [], deadline(op, entry.bytes.byteLength, entry.format));
     } catch (error) {
       if (error?.code === VIEW_CORE_UNAVAILABLE) throw error;
-      if (error?.fault || error?.malformed || error?.stopped || error?.gone || error?.memory || lane.ended) {
+      // The one stop forgiven (`end`): asked again in a fresh instance, the document read there afresh.
+      if (lane.ended?.stopped && entry.forgiven === lane && !entry.failed && documents.get(entry.key) === entry) {
+        stats.retried += 1;
+        lane.busy -= 1;
+        try {
+          return await call(await homeOf(entry), entry, op, args);
+        } finally {
+          lane.busy += 1;
+        }
+      }
+      if (error?.fault || error?.malformed || error?.budget || error?.stopped || error?.gone || error?.memory || lane.ended) {
         fail(entry, lane.ended || error);
         throw entry.failed;
       }
@@ -518,7 +583,7 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
     entry.refs -= 1;
     if (entry.refs > 0) return;
     clearTimeout(entry.timer);
-    documents.delete(entry.key);
+    if (documents.get(entry.key) === entry) documents.delete(entry.key);
     for (const job of queue.filter(job => job.entry === entry)) { queue.splice(queue.indexOf(job), 1); job.reject(abortError()); }
     for (const lane of [entry.home, ...entry.helpers]) if (lane) letGo(lane, entry);
   }
@@ -537,30 +602,49 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
      * document where its file does not. A STEP whose reading would take more memory than the device has (about
      * `STEP_MEMORY_FACTOR` times its size) is refused before it is read.
      */
-    async open(bytes, { digest, stem = "", format = "xbf" } = {}) {
-      if (disposed) throw abortError();
+    async open(bytes, { digest, stem = "", format = "xbf", signal } = {}) {
+      if (disposed || signal?.aborted) throw abortError();
       const key = `${format}\u0000${digest}\u0000${stem}`;
       let entry = documents.get(key);
       if (!entry) {
         entry = { key, bytes: bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes), stem, format, refs: 0,
-          home: null, helpers: new Set(), failed: null, used: now(), timer: null, parked: false, homing: null };
-        if (format === "step" && entry.bytes.byteLength * STEP_MEMORY_FACTOR > memoryLimit()) throw tooLarge(entry);
+          home: null, helpers: new Set(), failed: null, used: now(), timer: null, parked: false, homing: null, forgiven: undefined, listeners: new Set() };
+        if (format === "step" && entry.bytes.byteLength * STEP_MEMORY_FACTOR > Math.min(budget, memoryLimit())) throw tooLarge(entry);
         documents.set(key, entry);
       }
       if (entry.failed) throw entry.failed;
       entry.refs += 1;
+      // A reader that gives up while the document is read (Stop, the view closed) ends its Worker, where no other
+      // reader waits on it: a long read is never left running for nobody.
+      const giveUp = () => {
+        if (entry.refs > 1 || entry.failed) return;
+        const lane = entry.home;
+        release(entry);
+        if (lane && !lane.ended) end(lane, abortError());
+      };
+      signal?.addEventListener("abort", giveUp, { once: true });
       try {
         await call(await homeOf(entry), entry, "memory");
       } catch (error) {
+        if (signal?.aborted) throw abortError();
         release(entry);
         throw entry.failed || error;
+      } finally {
+        signal?.removeEventListener("abort", giveUp);
       }
+      if (signal?.aborted) { release(entry); throw abortError(); }
       let released = false;
       const first = op => async (args) => {
         if (released) throw abortError();
         return (await call(await homeOf(entry), entry, op, args)).result;
       };
       return {
+        /** `listener(error)` once the document fails (after its one forgiven stop); returns what stops listening. */
+        onFail(listener) {
+          if (entry.failed) { queueMicrotask(() => listener(entry.failed)); return () => {}; }
+          entry.listeners.add(listener);
+          return () => entry.listeners.delete(listener);
+        },
         /** `open`, `parked` (its instance given back: its next request opens it again), `reopening`, or `failed`. */
         get state() { return entry.failed ? "failed" : entry.homing ? "reopening" : entry.home ? "open" : "parked"; },
         /** The structure's bytes, as the core wrote them. */

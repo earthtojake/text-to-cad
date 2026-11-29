@@ -295,6 +295,24 @@ export function createBoardParts(THREE, { thickness = BOARD_THICKNESS_MM, theme 
   return {
     object3D: group,
     /**
+     * Each model body standing now, as the page places it: its part's reference, its model's key, its world matrix
+     * (column-major, the scene's, its stage's world matrices brought up to date first) and its box in the world (the
+     * baked model's box through that matrix). What a test holds the placements to, against the engine's own export.
+     */
+    placements() {
+      group.updateWorldMatrix(true, true);
+      const found = [];
+      for (const entry of placed.values()) {
+        for (const body of entry.bodies) {
+          if (!body.mesh) continue;
+          const box = body.mesh.geometry.boundingBox.clone().applyMatrix4(body.mesh.matrixWorld);
+          found.push({ ref: entry.ref, key: body.key, matrixWorld: body.mesh.matrixWorld.toArray(),
+            box: { min: box.min.toArray(), max: box.max.toArray() } });
+        }
+      }
+      return found;
+    },
+    /**
      * The board's parts (the payload's, sheet millimetres) and its models table (`GET …/models`, null
      * until it is in): placed again where they changed. Answers whether anything changed.
      */

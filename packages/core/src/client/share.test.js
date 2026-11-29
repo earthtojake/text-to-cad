@@ -370,6 +370,10 @@ test('a manifest that does not open or is not one, and a file not as it says, ar
     'fewer bytes than it says': [listed => ({ ...listed, bytes: listed.bytes + 1 }), /is \d+ bytes; the share's manifest says \d+/],
     'a range past its pack': [listed => ({ ...listed, at: [[pack, 1 << 20, 10]] }), /past the end of the pack/],
     'no gzip member': [listed => ({ ...listed, at: [[pack, 1, 40]] }), /no whole gzip member/],
+    // A size no packed bytes inflate to (gigabytes from a few dozen bytes): refused before anything is allocated.
+    'gigabytes from its few bytes': [listed => ({ ...listed, bytes: 2 ** 33 }), /more than its \d+ packed bytes can hold/],
+    'a size just past what deflate reaches': [listed => ({ ...listed, bytes: listed.at.reduce((sum, [, , length]) => sum + length, 0) * 1032 + 1025 }),
+      /more than its \d+ packed bytes can hold/],
   };
   for (const [what, [lie, said]] of Object.entries(lying)) {
     await assert.rejects(opening(await sealedAs(withFile('manifest.json', lie(share.manifest.view['manifest.json'])))),

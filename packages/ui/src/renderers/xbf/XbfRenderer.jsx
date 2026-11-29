@@ -12,7 +12,7 @@ import RendererShell from "../kit/shell/RendererShell.jsx";
 import { usePreviewState, useRendererShell } from "../kit/shell/useRendererShell.js";
 import { usePreviewScene } from "../kit/shell/usePreviewScene.js";
 import { useViewportLoadStatus } from "../kit/shell/useViewportLoadStatus.js";
-import { buildFailedAlert, noGeometryAlert, unreadVersionAlert } from "../kit/status/loadAlerts.js";
+import { buildFailedAlert, coreFailedAlert, noGeometryAlert, unreadVersionAlert } from "../kit/status/loadAlerts.js";
 import { useModelTools } from "../kit/tools/model-effects/ModelTools.jsx";
 import { useMotionExclusion } from "../kit/tools/model-effects/motionExclusion.js";
 import { useMeasureSession } from "../kit/tools/measure/useMeasureSession.js";
@@ -98,13 +98,6 @@ function pickElements(current, ids, multiSelect) {
   return multiSelect ? [...nodes, ...next] : next;
 }
 
-/**
- * The view's panel's tabs, in their order: the Model tree for any document with a part (a part file's
- * is its one row, an assembly's every part), Params (`parameters`) for a document that records any, Joints
- * (`position`) for a mechanism. None: no panel.
- * @param {{ parts: number, posable: boolean, parameters: number }} document  `parts`: the tree's rows.
- * @returns {("model" | "parameters" | "position")[]}
- */
 /** The card of a view whose frame refuses the view core: the file's picture, why, and the browser where offered. */
 function frameBlockedAlert(t, picture, openInBrowser) {
   return { severity: "error", kind: "status", title: t("alert.frameBlocked.title"), message: t("alert.frameBlocked.message"),
@@ -125,6 +118,13 @@ function useFilePicture(client, file, wanted) {
   return picture;
 }
 
+/**
+ * The view's panel's tabs, in their order: the Model tree for any document with a part (a part file's
+ * is its one row, an assembly's every part), Params (`parameters`) for a document that records any, Joints
+ * (`position`) for a mechanism. None: no panel.
+ * @param {{ parts: number, posable: boolean, parameters: number }} document  `parts`: the tree's rows.
+ * @returns {("model" | "parameters" | "position")[]}
+ */
 export function xbfPanelSections({ parts, posable, parameters }) {
   return [parts > 0 && "model", parameters > 0 && "parameters", posable && "position"].filter(Boolean);
 }
@@ -171,9 +171,11 @@ function XbfSurface({ view, data }) {
     catalogError: document.catalogError, error: goneFromEngine(loaded.error) ? null : loaded.error, modelKey: document.modelKey, hasScene: Boolean(scene), t
   }) || (loaded.failed ? buildFailedAlert(document.modelKey, loaded.failed, Boolean(scene), t) : null)
     // A later version that could not be read: the one on screen stays, and the view updates when a newer one reads.
-    || (loaded.unread && scene ? unreadVersionAlert(document.modelKey, loaded.unread, t) : null)
+    || (loaded.unread && scene ? unreadVersionAlert(document.modelKey, loaded.unread, t, loaded.retry) : null)
+    // The page's reader of the model on screen failed after it was drawn: picks have no measures until a Retry.
+    || (loaded.coreFailed && scene ? coreFailedAlert(document.modelKey, loaded.coreFailed, loaded.retry, t) : null)
     || (loaded.empty ? noGeometryAlert(document.modelKey, t) : null),
-  [document.catalogError, loaded.error, loaded.failed, loaded.unread, loaded.empty, document.modelKey, scene, t, blocked, picture, openBeside, view.file.path]);
+  [document.catalogError, loaded.error, loaded.failed, loaded.unread, loaded.coreFailed, loaded.retry, loaded.empty, document.modelKey, scene, t, blocked, picture, openBeside, view.file.path]);
   const tree = useMemo(() => presentXbfTree(scene?.structure || null), [scene?.structure]);
   // The model's two readiness moments, as a STEP's are published (`window.__cadViewerLoad`): its
   // first scene, and the whole of it -- one moment here, every part is in the first scene.

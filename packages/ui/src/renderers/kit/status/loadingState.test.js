@@ -91,3 +91,10 @@ test("a file being imported reads as importing, and a cold open's meshing as mes
     { label: "Meshing parts", detail: "", counts: "37/256", percent: 14, connectionLost: null });
   assert.equal(loadingProgress({ phase: "geometry", label: "Loading geometry", done: 37, total: 256, determinate: true }).label, "Loading geometry");
 });
+
+test("a long read in the page carries its Stop to the loading line", () => {
+  const stop = () => {};
+  assert.equal(loadingProgress({ phase: "read", detail: "42 s", stop }).stop, stop);
+  assert.equal(loadingProgress({ kind: "import", stage: "read", detail: "42 s", stop }).stop, stop);
+  assert.equal("stop" in loadingProgress({ phase: "read" }), false);
+});

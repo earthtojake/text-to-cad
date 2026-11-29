@@ -24,7 +24,7 @@ export function loadingProgress(progress, { finding = false, preparing = false }
   if (!finding && !preparing && isProgressEvent(progress)) {
     const frame = stageFraction(progress);
     return { label: progressKey(progress), detail: String(progress.detail || ""), counts: frame.counts, percent: frame.percent,
-      connectionLost: progress.connectionLost || null };
+      connectionLost: progress.connectionLost || null, ...(typeof progress.stop === "function" ? { stop: progress.stop } : {}) };
   }
   const phase = String(progress?.phase || "").toLowerCase();
   const hint = `${phase} ${progress?.label || ""}`.toLowerCase();
@@ -44,6 +44,8 @@ export function loadingProgress(progress, { finding = false, preparing = false }
   return {
     label,
     detail: String(progress?.detail || ""),
+    // A long read the person may stop (the page's own reader's), offered with how long it has run.
+    ...(typeof progress?.stop === "function" ? { stop: progress.stop } : {}),
     counts: !finding && !preparing ? frame.counts : "",
     percent: !finding && !preparing && frame.determinate ? frame.percent : null,
     connectionLost: progress?.connectionLost || null,

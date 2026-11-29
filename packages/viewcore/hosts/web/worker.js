@@ -12,9 +12,12 @@
 //   reply    { id, ok: true, result, ms }  |  { id, ok: false, error, fault?, gone?, memory? }
 //            (fault: the module trapped on the document, which is gone with its instance; memory: it ran out of
 //            memory doing so; gone: no document is open here, or it is gone; malformed: its answer about the document
-//            is not JSON, as a number it could not write, NaN or infinite, leaves it)
+//            is not JSON, as a number it could not write, NaN or infinite, leaves it; budget: it needs more memory than
+//            the budget lets an instance here take, a document too large for this device)
 // ops:
-//   init   { module } | { url }          -> { abi, capabilities, instantiateMs, memoryBytes, occt }
+//   init   { module, budget? } | { url } -> { abi, capabilities, instantiateMs, memoryBytes, occt, budgeted }
+//          (`budget`: the most memory each instance here may take, in bytes, set in every instance at its start;
+//          `budgeted`: whether the module enforces it itself, else the host says running out at it as over budget)
 //          (`module`: the WebAssembly.Module the page compiled once, for every worker; `capabilities`: what the
 //          module's build does beyond every build's: "step" (it opens a STEP), "step-export" (it writes one))
 //   open   { bytes: Uint8Array, stem?, format? }  -> { doc: 1 }   (bytes transferred in; stem: the name the document
@@ -35,6 +38,7 @@ import { Core, isFault } from "./viewcore.js";
 const OUT_OF_MEMORY_BYTES = 3.75 * 2 ** 30;
 
 let module = null;
+let budget = 0;
 let core = null;
 let doc = null;
 
@@ -50,14 +54,16 @@ async function handle(m) {
       // given the module's URL, as the core's benchmark starts one, compiles it itself.)
       core = m.module ? await Core.instantiate(m.module) : await Core.load(m.url);
       module = core.module;
+      budget = Math.max(0, Math.floor(Number(m.budget) || 0));
+      const budgeted = core.setBudget(budget);
       const capabilities = [...(core.can.readStep ? ["step"] : []), ...(core.can.writeStep ? ["step-export"] : [])];
       return { abi: core.x.vc_abi_version(), capabilities, instantiateMs: core.instantiateMs, memoryBytes: core.memoryBytes,
-               occt: core.occtVersion };
+               occt: core.occtVersion, budgeted };
     }
     case "open": {
       if (doc) throw new Error("this worker holds a document already: one document per instance");
       // A fresh instance for every document: none read here before leaves anything in it.
-      if (!core || core.used) core = await Core.instantiate(module);
+      if (!core || core.used) { core = await Core.instantiate(module); core.setBudget(budget); }
       core.used = true;
       doc = m.format === "step" ? core.openStep(m.bytes, m.stem) : core.openXbf(m.bytes, m.stem);
       return { doc: 1 };
@@ -101,6 +107,9 @@ async function answer(e) {
   } catch (err) {
     const fault = isFault(err);
     const memory = fault && core && core.memoryBytes >= OUT_OF_MEMORY_BYTES;
+    // Past the budget: the module's own refusal of it (its error names the budget), or an instance that ran out of
+    // memory at it where the module does not enforce it.
+    const overBudget = Boolean(budget) && (/budget/i.test(String(err?.message || "")) || (fault && core && core.memoryBytes >= budget * 0.95));
     if (fault) {
       // The document is gone with its instance: neither is touched again.
       doc = null;
@@ -108,7 +117,7 @@ async function answer(e) {
     }
     self.postMessage({ id: m.id, ok: false, error: String(err && err.message || err),
       ...(fault ? { fault: true } : {}), ...(memory ? { memory: true } : {}), ...(err?.gone ? { gone: true } : {}),
-      ...(err?.malformed ? { malformed: true } : {}) });
+      ...(err?.malformed ? { malformed: true } : {}), ...(overBudget ? { budget: true } : {}) });
   }
 }
 

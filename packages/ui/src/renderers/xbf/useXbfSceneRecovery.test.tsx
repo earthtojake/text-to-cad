@@ -137,7 +137,8 @@ it('says the version that could not be read while it waits, over the scene it ke
   const kept = { version: 'v1', source: { url: served.url, origin: 'https://cad.test', base: 'https://cad.test', doc: 'one', kind: 'xbf' },
     structure: { instances: [{}] }, parts: new Map(), look: {}, fetch,
     load: { fetched: [], kept: [], structureMs: 0, partsMs: 0, bytes: 0 }, release: vi.fn() };
-  const refused = Object.assign(new Error('the document\'s file: the engine answered 500'), { status: 500 });
+  // A refusal of the bytes themselves is final for them: it is said, and not read again.
+  const refused = Object.assign(new Error('one cannot be read in this page: the viewer\'s CAD reader faulted on it'), { code: 'view-core-unreadable' });
   vi.mocked(loadXbfDocument).mockReset().mockResolvedValueOnce(kept as never)
     .mockImplementationOnce((async (_served: unknown, { onRead }: { onRead: (read: { version: string }) => void }) => {
       onRead({ version: 'v2' });
@@ -150,5 +151,43 @@ it('says the version that could not be read while it waits, over the scene it ke
   // It waits on past v2, never reading it again.
   await vi.waitFor(() => expect(fetch).toHaveBeenLastCalledWith(expect.stringContaining('after=v2'), expect.anything()));
   expect(loadXbfDocument).toHaveBeenCalledTimes(2);
+  hook.unmount();
+});
+
+it('reads a version again once when its failure was no word on its bytes (the reader stopped), and draws it', async () => {
+  const fetch = vi.fn(async (url: string) => {
+    const after = new URL(url).searchParams.get('after') || '';
+    if (after === 'v1') return new Response(JSON.stringify({ version: 'v2' }));
+    return new Promise<Response>(() => {});
+  });
+  const served = { url: 'https://cad.test/api/v1/documents/xbf/one', fetch };
+  const client = { engineDocument: vi.fn().mockResolvedValue(served) };
+  const document = (version: string) => ({ version, source: { url: served.url, origin: 'https://cad.test', base: 'https://cad.test', doc: 'one', kind: 'xbf' },
+    structure: { instances: [{}] }, parts: new Map(), look: {}, fetch, load: { fetched: [], kept: [], structureMs: 0, partsMs: 0, bytes: 0 }, release: vi.fn() });
+  const stopped = Object.assign(new Error('one could not be read: the viewer\'s CAD reader stopped (it did not answer within 60 s).'), { code: 'view-core-stopped' });
+  vi.mocked(loadXbfDocument).mockReset().mockResolvedValueOnce(document('v1') as never)
+    .mockImplementationOnce((async (_served: unknown, { onRead }: { onRead: (read: { version: string }) => void }) => { onRead({ version: 'v2' }); throw stopped; }) as never)
+    .mockResolvedValueOnce(document('v2') as never);
+  const hook = renderHook(() => useXbfScene({ client, file: 'one' }));
+  await vi.waitFor(() => expect(hook.result.current.revision).toBe('v2'), { timeout: 5000 });
+  expect(hook.result.current).toMatchObject({ unread: null, error: null });
+  expect(loadXbfDocument).toHaveBeenCalledTimes(3);
+  hook.unmount();
+});
+
+it('a Retry reads the document afresh, the scene on screen kept meanwhile', async () => {
+  const fetch = vi.fn(() => new Promise<Response>(() => {}));
+  const served = { url: 'https://cad.test/api/v1/documents/xbf/one', fetch };
+  const client = { engineDocument: vi.fn().mockResolvedValue(served) };
+  const document = (version: string) => ({ version, source: { url: served.url, origin: 'https://cad.test', base: 'https://cad.test', doc: 'one', kind: 'xbf' },
+    structure: { instances: [{}] }, parts: new Map(), look: {}, fetch, load: { fetched: [], kept: [], structureMs: 0, partsMs: 0, bytes: 0 }, release: vi.fn() });
+  vi.mocked(loadXbfDocument).mockReset().mockResolvedValueOnce(document('v1') as never).mockResolvedValueOnce(document('v1') as never);
+  const hook = renderHook(() => useXbfScene({ client, file: 'one' }));
+  await vi.waitFor(() => expect(hook.result.current.revision).toBe('v1'));
+  const first = hook.result.current.scene;
+  act(() => hook.result.current.retry());
+  await vi.waitFor(() => expect(loadXbfDocument).toHaveBeenCalledTimes(2));
+  await vi.waitFor(() => expect(hook.result.current.scene).not.toBe(first));
+  expect(vi.mocked(loadXbfDocument).mock.calls[1][1]).toMatchObject({ previous: expect.objectContaining({ version: 'v1' }) });
   hook.unmount();
 });
