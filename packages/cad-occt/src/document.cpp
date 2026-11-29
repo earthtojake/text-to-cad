@@ -866,6 +866,19 @@ std::vector<occ::handle<Standard_Transient>>& failed_reads() {
   return kept;
 }
 
+std::unique_ptr<Document> open_shape(const uint8_t* data, size_t size) {
+  auto doc = std::make_unique<Document>();
+  doc->loose = true;
+  auto part = std::make_unique<Part>();
+  part->bytes.assign(reinterpret_cast<const char*>(data), size);
+  // Read once here, so bytes that are no shape are refused as they are opened, not at the first answer.
+  part->shape = read_shape(part->bytes);
+  if (part->shape.IsNull()) throw std::runtime_error("the bytes hold no shape");
+  part->key = blake2b_hex(part->bytes.data(), part->bytes.size());
+  doc->parts.push_back(std::move(part));
+  return doc;
+}
+
 std::unique_ptr<Document> open_xbf(const uint8_t* data, size_t size, const std::string& given_stem) {
   refuse_unwhole(data, size);
   occ::handle<TDocStd_Application> app = application();

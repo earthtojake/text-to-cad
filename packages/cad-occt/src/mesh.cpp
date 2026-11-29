@@ -98,7 +98,18 @@ void refuse_unbounded(const TopoDS_Shape& shape) {
     if (!std::isfinite(v) || box.IsOpen()) throw std::runtime_error("the part's geometry is damaged: its bounds are not finite");
 }
 
-std::string mesh_bytes(const std::string& data, std::set<int>* unmeshed) {
+// mesh._MESH_FLAGS: what the mesher says of the whole part (GetStatusFlags), which an unmeshed face's verdict begins
+// with: each flag's name, comma-joined, or "no status".
+static std::string mesh_status(int flags) {
+  static const std::pair<int, const char*> names[] = {{1, "Failure"}, {2, "ReMesh"}, {4, "SelfIntersectingWire"},
+                                                      {8, "UserBreak"}};
+  std::string said;
+  for (const auto& [bit, name] : names)
+    if (flags & bit) said += (said.empty() ? "" : ", ") + std::string(name);
+  return said.empty() ? "no status" : said;
+}
+
+std::string mesh_bytes(const std::string& data, std::set<int>* unmeshed, std::map<int, std::string>* verdicts) {
   TopoDS_Shape shape;
   VC_TIMED(read, shape = read_shape(data));
   double linear = 0;
@@ -112,7 +123,11 @@ std::string mesh_bytes(const std::string& data, std::set<int>* unmeshed) {
   parameters.EnableControlSurfaceDeflectionAllSurfaces = true;
   parameters.ForceFaceDeflection = false;
   refuse_unbounded(shape);
-  VC_TIMED(mesh_brepmesh, BRepMesh_IncrementalMesh mesher(shape, parameters));
+  std::string status;
+  VC_TIMED(mesh_brepmesh, {
+    BRepMesh_IncrementalMesh mesher(shape, parameters);
+    status = mesh_status(mesher.GetStatusFlags());
+  });
   VC_PHASES();
   VC_PHASE(mesh_extract);
 
@@ -128,6 +143,8 @@ std::string mesh_bytes(const std::string& data, std::set<int>* unmeshed) {
     const occ::handle<Poly_Triangulation>& triangulation = BRep_Tool::Triangulation(face, location);
     if (triangulation.IsNull() || triangulation->NbTriangles() == 0) {
       face_rows.push_back({ordinal, -1, Transform(), false});
+      // _extract: the mesher's status for the part, then the checker's verdict on the face.
+      if (verdicts) (*verdicts)[ordinal] = "BRepMesh: " + status + "; BRepCheck: " + check(face);
       continue;
     }
     const TopoDS_TShape* tshape = face.TShape().get();

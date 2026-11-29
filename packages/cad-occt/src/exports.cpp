@@ -16,8 +16,10 @@ namespace vc {
 const std::string& part_mesh(Part& part) {
   if (!part.meshed) {
     std::set<int> unmeshed;
-    part.mesh = mesh_bytes(part.bytes, &unmeshed);
+    std::map<int, std::string> verdicts;
+    part.mesh = mesh_bytes(part.bytes, &unmeshed, &verdicts);
     part.unmeshed = unmeshed;
+    part.verdicts = verdicts;
     part.meshed = true;
   }
   return part.mesh;

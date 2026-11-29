@@ -75,7 +75,7 @@ if [ -n "$WHEEL" ]; then
   "$PYTHON_BIN" -m venv "$WORK/venv"
   VENV_PYTHON="$WORK/venv/bin/python"
   [ -x "$VENV_PYTHON" ] || VENV_PYTHON="$WORK/venv/Scripts/python.exe"
-  "$VENV_PYTHON" -m pip install --quiet --no-index --disable-pip-version-check "$WHEEL"
+  env -u PYTHONPATH "$VENV_PYTHON" -m pip install --quiet --no-index --disable-pip-version-check "$WHEEL"
   (cd "$WORK" && env -u PYTHONPATH "$VENV_PYTHON" -I -c '
 import json, sys, cad_occt
 with cad_occt.open(open(sys.argv[1], "rb").read()) as doc:

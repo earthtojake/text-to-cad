@@ -74,6 +74,12 @@ uint8_t* result(const std::string& data, uint32_t* out_len) {
   return out;
 }
 
+// A document of a file: one opened from a part's shape bytes alone (vc_open_shape) has no structure and no exports.
+vc::Document& whole(vc::Document& d) {
+  if (d.loose) throw std::invalid_argument("the handle is of a part's shape bytes alone (vc_open_shape): it holds no document");
+  return d;
+}
+
 vc::Part& part(vc::Document& d, int32_t index) {
   if (index < 0 || index >= (int32_t)d.parts.size())
     throw std::out_of_range("the document has no part " + std::to_string(index) + " (it has " +
@@ -104,6 +110,7 @@ size_t let_go() {
       if (p->meshed) {
         std::string().swap(p->mesh);
         p->unmeshed.clear();
+        p->verdicts.clear();
         p->meshed = false;
         ++freed;
       }
@@ -249,6 +256,16 @@ int32_t vc_open_step(const uint8_t* data, uint32_t size, const char* stem, uint3
   });
 }
 
+int32_t vc_open_shape(const uint8_t* data, uint32_t size) {
+  return guarded<int32_t>(0, [&] {
+    if (!data || !size) throw std::invalid_argument("no data");
+    // A part's bytes are read as an .xbf holding them alone would be: the same bound on one allocation and budget.
+    vc::AllocationLimit bound(std::max<size_t>(size_t(256) << 20, size_t(std::min<uint64_t>(uint64_t(size) * 64, uint64_t(1) << 30))));
+    vc::allow_read(read_budget(size, XBF_TIMES));
+    return opened(vc::open_shape(data, size));
+  });
+}
+
 void vc_close(int32_t doc) {
   guarded<int>(0, [&] {
     std::shared_ptr<Open> entry;
@@ -266,7 +283,8 @@ void vc_close(int32_t doc) {
 }
 
 uint8_t* vc_structure(int32_t doc, uint32_t* out_len) {
-  return guarded<uint8_t*>(nullptr, [&] { return result(vc::structure(*Held(doc)), out_len); });
+  return guarded<uint8_t*>(nullptr, [&] { Held held(doc);
+    return result(vc::structure(whole(*held)), out_len); });
 }
 
 uint8_t* vc_shape_bytes(int32_t doc, int32_t index, uint32_t* out_len) {
@@ -280,6 +298,22 @@ uint8_t* vc_mesh(int32_t doc, int32_t index, uint32_t* out_len) {
     // Kept on the part: its exports read it again, and its whole table checks the faces it left unmeshed.
     Held held(doc);
     return result(vc::part_mesh(part(*held, index)), out_len);
+  });
+}
+
+uint8_t* vc_unmeshed(int32_t doc, int32_t index, uint32_t* out_len) {
+  return guarded<uint8_t*>(nullptr, [&] {
+    VC_SCOPE(mesh_rest);
+    // Of the part's one mesh: meshed first where it is not (or was let go since), so the answer never depends on
+    // what was asked before.
+    Held held(doc);
+    vc::Part& p = part(*held, index);
+    vc::part_mesh(p);
+    vc::Json out;
+    out.open();
+    for (const auto& [ordinal, said] : p.verdicts) out.key(ordinal).str(said);
+    out.close();
+    return result(out.out, out_len);
   });
 }
 
@@ -338,20 +372,23 @@ uint8_t* vc_step(int32_t doc, uint32_t* out_len) {
   return guarded<uint8_t*>(nullptr, [&] {
     Held held(doc);
     std::lock_guard<std::mutex> writing(exchange);
-    return result(vc::step_bytes(*held), out_len);
+    return result(vc::step_bytes(whole(*held)), out_len);
   });
 }
 
 uint8_t* vc_stl(int32_t doc, uint32_t* out_len) {
-  return guarded<uint8_t*>(nullptr, [&] { return result(vc::stl_bytes(*Held(doc)), out_len); });
+  return guarded<uint8_t*>(nullptr, [&] { Held held(doc);
+    return result(vc::stl_bytes(whole(*held)), out_len); });
 }
 
 uint8_t* vc_3mf(int32_t doc, uint32_t* out_len) {
-  return guarded<uint8_t*>(nullptr, [&] { return result(vc::threemf_bytes(*Held(doc)), out_len); });
+  return guarded<uint8_t*>(nullptr, [&] { Held held(doc);
+    return result(vc::threemf_bytes(whole(*held)), out_len); });
 }
 
 uint8_t* vc_glb(int32_t doc, uint32_t* out_len) {
-  return guarded<uint8_t*>(nullptr, [&] { return result(vc::glb_bytes(*Held(doc)), out_len); });
+  return guarded<uint8_t*>(nullptr, [&] { Held held(doc);
+    return result(vc::glb_bytes(whole(*held)), out_len); });
 }
 
 }  // extern "C"

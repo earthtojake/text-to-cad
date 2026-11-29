@@ -8,6 +8,9 @@ JSON, its mesh an XBM2 buffer, its exports the files themselves; nothing here pa
     with cad_occt.open(data, format="step") as doc:
         structure = doc.structure()
         mesh = doc.mesh(0)
+        data = doc.shape_bytes(0)
+    with cad_occt.open_shape(data) as part:   # a part's shape bytes, by themselves
+        facts = part.measure(0)
 
 A call the core refuses raises ``Refused`` with the core's one line. Calls on different documents may run at once,
 from any threads (ctypes lets go of the GIL); calls on one document run one after another.
@@ -20,7 +23,7 @@ import weakref
 from importlib import metadata
 from pathlib import Path
 
-__all__ = ["ABI", "OCCT_VERSION", "Document", "Refused", "library", "modules", "open"]
+__all__ = ["ABI", "OCCT_VERSION", "Document", "Refused", "library", "modules", "open", "open_shape"]
 
 __version__ = metadata.version("cad-occt")
 # The package's version is OCCT's release, then this package's build on it.
@@ -32,8 +35,10 @@ _HERE = Path(__file__).resolve().parent
 _NAMES = {"linux": "libcad_occt.so", "darwin": "libcad_occt.dylib", "win32": "cad_occt.dll"}
 _KINDS = {"face": 0, "edge": 1, "vertex": 2}
 _EXPORTS = {"step": "vc_step", "stl": "vc_stl", "3mf": "vc_3mf", "glb": "vc_glb"}
-_ANSWERS = ("vc_structure", "vc_shape_bytes", "vc_mesh", "vc_fact", "vc_groups", "vc_elements", "vc_measure",
-            *_EXPORTS.values())
+_PARTS = ("vc_shape_bytes", "vc_mesh", "vc_unmeshed", "vc_groups", "vc_elements", "vc_measure")
+_ANSWERS = ("vc_structure", *_PARTS, "vc_fact", *_EXPORTS.values())
+# A checkout of the package (an editable install, ``uv sync``'s): the built files are where its scripts leave them.
+_TREE = _HERE.parents[1] if (_HERE.parents[1] / "include" / "viewcore.h").is_file() else None
 
 
 class Refused(Exception):
@@ -41,8 +46,10 @@ class Refused(Exception):
 
 
 def library() -> Path | None:
-    """The native library this wheel carries, or None where it carries none (the wheel of the modules alone)."""
-    found = _HERE / _NAMES.get(sys.platform, _NAMES["linux"])
+    """The native library this wheel carries, or None where it carries none (the wheel of the modules alone); in a
+    checkout of the package, the one its ``scripts/library.sh`` built into ``dist/``, or None before it has."""
+    name = _NAMES.get(sys.platform, _NAMES["linux"])
+    found = _HERE / name if _TREE is None else _TREE / "dist" / name
     return found if found.is_file() else None
 
 
@@ -60,12 +67,18 @@ def _core() -> ctypes.CDLL:
     if _loaded is not None:
         return _loaded
     found = library()
+    if found is None and _TREE is not None:
+        raise Refused(f"cad-occt's native library is not built in {_TREE}: its scripts/library.sh builds it into dist/")
     if found is None:
         raise Refused(f"this cad-occt wheel carries no native library for {sys.platform}: only the page's modules")
     lib = ctypes.CDLL(str(found))
     lib.vc_abi_version.restype = ctypes.c_uint32
     if lib.vc_abi_version() != ABI:
         raise Refused(f"{found.name} speaks ABI {lib.vc_abi_version()}; this package speaks ABI {ABI}")
+    lacking = [name for name in ("vc_open_shape", *_ANSWERS) if not hasattr(lib, name)]
+    if lacking:
+        raise Refused(f"{found} lacks {', '.join(lacking)}, which ABI {ABI} declares: it was built from an earlier "
+                      "core (scripts/library.sh builds it again)")
     u32p = ctypes.POINTER(ctypes.c_uint32)
     lib.vc_last_error.restype = ctypes.c_char_p
     lib.vc_free.argtypes = [ctypes.c_void_p]
@@ -73,10 +86,12 @@ def _core() -> ctypes.CDLL:
     for name in ("vc_open_xbf", "vc_open_step"):
         getattr(lib, name).argtypes = [ctypes.c_char_p, ctypes.c_uint32, ctypes.c_char_p, ctypes.c_uint32]
         getattr(lib, name).restype = ctypes.c_int32
+    lib.vc_open_shape.argtypes = [ctypes.c_char_p, ctypes.c_uint32]
+    lib.vc_open_shape.restype = ctypes.c_int32
     for name in _ANSWERS:
         getattr(lib, name).restype = ctypes.c_void_p
     lib.vc_structure.argtypes = [ctypes.c_int32, u32p]
-    for name in ("vc_shape_bytes", "vc_mesh", "vc_groups", "vc_elements", "vc_measure"):
+    for name in _PARTS:
         getattr(lib, name).argtypes = [ctypes.c_int32, ctypes.c_int32, u32p]
     lib.vc_fact.argtypes = [ctypes.c_int32, ctypes.c_int32, ctypes.c_int32, ctypes.c_int32, u32p]
     for name in _EXPORTS.values():
@@ -112,6 +127,19 @@ def open(data: bytes, format: str = "xbf", stem: str = "") -> Document:  # noqa:
     return Document(lib, handle)
 
 
+def open_shape(data: bytes) -> Document:
+    """One part's canonical shape bytes (``Document.shape_bytes``) opened by themselves: a document of that one part,
+    index 0, which answers what a part does (its shape bytes are ``data``) and has no structure and no exports."""
+    data = bytes(data)
+    if len(data) >= 2**32:
+        raise Refused(f"the shape is {len(data)} bytes, more than the core can be given")
+    lib = _core()
+    handle = lib.vc_open_shape(data, len(data))
+    if not handle:
+        raise _refused(lib, "vc_open_shape")
+    return Document(lib, handle)
+
+
 class Document:
     """An open document: each answer the core's bytes. Closed by ``close``, by leaving a ``with``, or when let go."""
 
@@ -143,6 +171,11 @@ class Document:
     def mesh(self, part: int) -> bytes:
         """A part's mesh, an XBM2 buffer, at cad's tessellation."""
         return self._answer("vc_mesh", _int32(part, "a part"))
+
+    def unmeshed(self, part: int) -> bytes:
+        """The faces a part's mesh leaves without triangles, JSON: each ordinal (as text) with what the mesher and the
+        checker say of it; ``{}`` for none."""
+        return self._answer("vc_unmeshed", _int32(part, "a part"))
 
     def fact(self, part: int, kind: str, ordinal: int) -> bytes:
         """One element's facts, JSON: ``kind`` face, edge or vertex."""

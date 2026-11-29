@@ -426,7 +426,7 @@ def compare(ref: Path, out: Path, exact: bool = False, libm: bool = False) -> di
             shape.append(part.name)
         ok, note = compare_mesh((part / "mesh.xbm").read_bytes(), (other / "mesh.xbm").read_bytes())
         meshes.append((part.name, ok, note))
-        for name in ("elements.json", "groups.json"):
+        for name in ("elements.json", "groups.json", "unmeshed.json"):
             found = diff(json.loads((part / name).read_bytes()), json.loads((other / name).read_bytes()), 1e-6, 1e-9)
             if found:
                 elements.append((part.name, name, found))
@@ -456,7 +456,7 @@ def compare(ref: Path, out: Path, exact: bool = False, libm: bool = False) -> di
     report["measure"] = "ok" if not measures else measures[:5]
     if exact:
         names = tuple(f"parts/{part.name}/{name}" for part in (ref / "parts").iterdir()
-                      for name in ("shape.bin", "mesh.xbm", "elements.json", "groups.json", "measure.json"))
+                      for name in ("shape.bin", "mesh.xbm", "unmeshed.json", "elements.json", "groups.json", "measure.json"))
         differ = [name for name in names if (ref / name).read_bytes() != (out / name).read_bytes()]
         if sa != sb:
             differ.append("structure.json")
