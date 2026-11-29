@@ -14,6 +14,15 @@
 // STEP is never read twice: reading it costs more than its parts). A helper lets its copy go when the document's
 // parts are done; a home, when the last reader lets the document go. A Worker with no document ends after `IDLE_MS`.
 //
+// BOUNDED. The page holds at most `defaultViewCoreInstances()` instances (so Workers) at once, chosen from the device's
+// memory. A document open but idle -- no request for `VIEW_CORE_PARK_MS` (a STEP, whose read costs most, for
+// `VIEW_CORE_STEP_PARK_MS`) -- gives its instance back (it is parked) and keeps its bytes; its next request opens it
+// again in an instance of its own (`state` says `reopening` meanwhile, for a view to say so). A document that needs an
+// instance when every one is held takes the one of the document used longest ago with nothing in flight, which is
+// parked for it; the document asked of now is never the one taken, nor one whose request is running. With none to
+// take, it waits for one to be let go. What makes a reopen cheap stays where it is: the bytes here, the structure and
+// meshes in the browser's cache, the geometry on screen; only the core's own reading of the file is done again.
+//
 // FAILURE. Every request has a deadline scaled to the document's size (`deadlineOf`); past it the Worker is ended.
 // A trap, an out-of-memory, a deadline passed or a Worker the browser ended costs that document alone: it is refused
 // from then on with what happened (`VIEW_CORE_UNREADABLE`, `VIEW_CORE_TOO_LARGE`, `VIEW_CORE_STOPPED`), its queued
@@ -38,6 +47,10 @@ export const VIEW_CORE_UNREADABLE = "view-core-unreadable";
 export const VIEW_CORE_STOPPED = "view-core-stopped";
 /** How long a Worker that holds no document is kept before it ends. */
 export const VIEW_CORE_IDLE_MS = 15_000;
+/** How long a document with no request keeps its instance before it is parked (reopened on its next request). */
+export const VIEW_CORE_PARK_MS = 30_000;
+/** The same for a STEP, whose read in the core costs seconds where an `.xbf`'s costs a fraction of one. */
+export const VIEW_CORE_STEP_PARK_MS = 120_000;
 /** The ABI this page speaks (`packages/viewcore/include/viewcore.h`'s VC_ABI_VERSION). */
 export const VIEW_CORE_ABI = 3;
 // How many of a document's parts must be waiting before a helper Worker opens a copy of it to mesh them.
@@ -86,6 +99,18 @@ export function defaultViewCoreWorkers(device = globalThis.navigator) {
   const memory = Number(device?.deviceMemory) || 8;
   if (memory <= 2) return 1;
   return Math.max(1, Math.min(4, cores - 1));
+}
+
+/**
+ * How many instances of the module (one a Worker, one document each) the page holds at once, by what the device says
+ * of its memory: three a gigabyte, at least 4 and at most 24; 12 where it says nothing (taken as 4 GB). Measured: a
+ * small document's instance and Worker take about 9 MB of the page's memory (an `.xbf`) to 16 MB (a STEP), a large
+ * one its document's own size several times over; 2 GB holds 6.
+ * @param {{ deviceMemory?: number } | undefined} device
+ */
+export function defaultViewCoreInstances(device = globalThis.navigator) {
+  const memory = Number(device?.deviceMemory) || 4;
+  return Math.max(4, Math.min(24, Math.floor(memory * 3)));
 }
 
 // The smallest module there is (a header, no sections), and a Worker that only says it started: what the page's
@@ -149,12 +174,19 @@ async function compile(wasm) {
  * @param {number} [options.idleMs]
  * @param {() => Promise<{ blocked: string, detail: string } | null>} [options.probe]  What the page's policy refuses.
  * @param {typeof deadlineOf} [options.deadline]  A request's deadline (tests shorten it).
+ * @param {number} [options.instances]  The most instances (Workers) the page holds at once (`defaultViewCoreInstances`).
+ * @param {(format: string) => number} [options.parkMs]  How long a document with no request keeps its instance.
  */
 export function createViewCore({ load, workers: most = defaultViewCoreWorkers(), createWorker = startWorker,
-  idleMs = VIEW_CORE_IDLE_MS, probe = probeViewCore, deadline = deadlineOf } = {}) {
-  const limit = Math.max(1, Math.min(16, Math.floor(Number(most) || 1)));
+  idleMs = VIEW_CORE_IDLE_MS, probe = probeViewCore, deadline = deadlineOf, instances = defaultViewCoreInstances(),
+  parkMs = format => (format === "step" ? VIEW_CORE_STEP_PARK_MS : VIEW_CORE_PARK_MS) } = {}) {
+  const cap = Math.max(1, Math.floor(Number(instances) || 1));
+  const limit = Math.max(1, Math.min(16, cap, Math.floor(Number(most) || 1)));
   const stats = { compileMs: null, workersStarted: 0, peakWorkers: 0, meshes: 0, meshCoreMs: 0, opened: 0, failed: 0,
-    readyMs: null, openMs: null, openCoreMs: null };
+    parked: 0, reopened: 0, taken: 0, readyMs: null, openMs: null, openCoreMs: null };
+  // What waits for an instance to be let go (every one held, none to take).
+  let waiters = [];
+  const wake = () => { const woken = waiters; waiters = []; for (const resolve of woken) resolve(); };
   const createdAt = now();
   /** @type {Set<ReturnType<typeof startLane>>} */
   const lanes = new Set();
@@ -281,6 +313,7 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
     lanes.delete(lane);
     if (lane.entry && reason.stopped) fail(lane.entry, reason);
     lane.entry = null;
+    wake();
   }
 
   /** A Worker with no document, idle: kept `idleMs` for the next one, then ended. */
@@ -288,15 +321,72 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
     clearTimeout(lane.timer);
     if (lane.ended || lane.entry || lane.busy) return;
     lane.timer = setTimeout(() => { if (!lane.entry && !lane.busy && !lane.pending.size) end(lane); }, idleMs);
+    wake();
   }
 
-  /** A Worker for a document: one that holds none, else a new one. */
-  function takeLane(entry) {
+  /** A Worker that holds no document, else a new one while the page holds fewer than `cap`; else null. */
+  function freeLane(entry) {
     let lane = [...lanes].find(each => !each.ended && !each.entry && !each.busy);
-    if (!lane) lane = startLane();
+    if (!lane && lanes.size < cap) lane = startLane();
+    if (!lane) return null;
     clearTimeout(lane.timer);
     lane.entry = entry;
     return lane;
+  }
+
+  /** Whether a document has nothing in flight: no request running in its Workers, no part waiting. */
+  const quiet = entry => ![entry.home, ...entry.helpers].some(lane => lane && lane.busy) && !queue.some(job => job.entry === entry);
+
+  /**
+   * A Worker for `entry`: a free one, else a new one under the cap, else the one of the document used longest ago
+   * with nothing in flight (parked for it: never `entry` itself), else, once one is let go, that one.
+   */
+  async function acquireLane(entry) {
+    for (;;) {
+      if (entry.failed) throw entry.failed;
+      if (disposed) throw abortError();
+      const lane = freeLane(entry);
+      if (lane) return lane;
+      const victim = [...documents.values()].filter(other => other !== entry && other.home && !other.failed && quiet(other))
+        .sort((a, b) => a.used - b.used)[0];
+      if (victim) { stats.taken += 1; park(victim); continue; }
+      await new Promise(resolve => waiters.push(resolve));
+    }
+  }
+
+  /** `entry`'s home Worker, opening it again where it was parked. */
+  function homeOf(entry) {
+    if (entry.failed) return Promise.reject(entry.failed);
+    if (entry.home) return Promise.resolve(entry.home);
+    if (!entry.homing) {
+      const reopening = entry.parked;
+      entry.homing = acquireLane(entry).then((lane) => {
+        entry.home = lane;
+        if (reopening) stats.reopened += 1;
+        entry.parked = false;
+        return lane;
+      }).finally(() => { entry.homing = null; });
+    }
+    return entry.homing;
+  }
+
+  /** The document's instance(s) let go while its bytes stay: its next request opens it again. */
+  function park(entry) {
+    clearTimeout(entry.timer);
+    if (entry.failed || !entry.home || !quiet(entry)) return;
+    entry.parked = true;
+    stats.parked += 1;
+    for (const lane of [entry.home, ...entry.helpers]) if (lane) letGo(lane, entry);
+  }
+
+  /** A request to `entry` began (`busy`) or ended: it is the document used last, and it parks once it is idle. */
+  function touch(entry) {
+    entry.used = now();
+    clearTimeout(entry.timer);
+    if (!quiet(entry) || !entry.home) return;
+    entry.timer = setTimeout(() => park(entry), parkMs(entry.format));
+    // A document that waits for an instance may take this one now that nothing of it is in flight.
+    if (waiters.length) wake();
   }
 
   // ---- documents -------------------------------------------------------------------------------------------------
@@ -367,6 +457,8 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
   async function call(lane, entry, op, args = {}) {
     if (entry.failed) throw entry.failed;
     lane.busy += 1;
+    entry.used = now();
+    clearTimeout(entry.timer);
     try {
       await openOn(lane, entry);
       return await send(lane, { op, ...args }, [], deadline(op, entry.bytes.byteLength, entry.format));
@@ -379,6 +471,7 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
       throw error;
     } finally {
       lane.busy -= 1;
+      if (documents.get(entry.key) === entry) touch(entry);
     }
   }
 
@@ -394,11 +487,18 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
       if (job.signal?.aborted) { queue.splice(at, 1); job.reject(abortError()); continue; }
       if (entry.failed) { queue.splice(at, 1); job.reject(entry.failed); continue; }
       const mine = [entry.home, ...entry.helpers].filter(lane => lane && !lane.ended);
+      // A parked document's parts wait for its home, opened again.
+      if (!entry.home) {
+        if (!entry.homing) homeOf(entry).then(pump, (error) => { if (entry.failed || error?.code) fail(entry, error); pump(); });
+        at += 1;
+        continue;
+      }
       let lane = mine.find(each => each.busy === 0);
       const waiting = queue.filter(other => other.entry === entry).length;
+      // A helper only from a Worker free or under the cap: no other document is parked to mesh this one faster.
       if (!lane && entry.format !== "step" && waiting >= SPREAD_QUEUE && mine.length < limit) {
-        lane = takeLane(entry);
-        entry.helpers.add(lane);
+        lane = freeLane(entry);
+        if (lane) entry.helpers.add(lane);
       }
       if (!lane) { at += 1; continue; }
       queue.splice(at, 1);
@@ -417,6 +517,7 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
   function release(entry) {
     entry.refs -= 1;
     if (entry.refs > 0) return;
+    clearTimeout(entry.timer);
     documents.delete(entry.key);
     for (const job of queue.filter(job => job.entry === entry)) { queue.splice(queue.indexOf(job), 1); job.reject(abortError()); }
     for (const lane of [entry.home, ...entry.helpers]) if (lane) letGo(lane, entry);
@@ -442,25 +543,26 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
       let entry = documents.get(key);
       if (!entry) {
         entry = { key, bytes: bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes), stem, format, refs: 0,
-          home: null, helpers: new Set(), failed: null };
+          home: null, helpers: new Set(), failed: null, used: now(), timer: null, parked: false, homing: null };
         if (format === "step" && entry.bytes.byteLength * STEP_MEMORY_FACTOR > memoryLimit()) throw tooLarge(entry);
         documents.set(key, entry);
       }
       if (entry.failed) throw entry.failed;
       entry.refs += 1;
-      if (!entry.home) entry.home = takeLane(entry);
       try {
-        await call(entry.home, entry, "memory");
+        await call(await homeOf(entry), entry, "memory");
       } catch (error) {
         release(entry);
         throw entry.failed || error;
       }
       let released = false;
       const first = op => async (args) => {
-        if (!entry.home) throw entry.failed || abortError();
-        return (await call(entry.home, entry, op, args)).result;
+        if (released) throw abortError();
+        return (await call(await homeOf(entry), entry, op, args)).result;
       };
       return {
+        /** `open`, `parked` (its instance given back: its next request opens it again), `reopening`, or `failed`. */
+        get state() { return entry.failed ? "failed" : entry.homing ? "reopening" : entry.home ? "open" : "parked"; },
         /** The structure's bytes, as the core wrote them. */
         structureBytes: () => first("structureBytes")(),
         /** Part `part`'s XBM2 buffer (by its index), meshed by the next Worker of the document free. */
@@ -482,6 +584,8 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
     async memory() {
       return Promise.all([...lanes].map(lane => lane.ready.then(() => send(lane, { op: "memory" })).then(reply => reply.result.memoryBytes, () => null)));
     },
+    /** The most instances (Workers) the page holds at once. */
+    get instances() { return cap; },
     /** How many Workers there are now. */
     get workers() { return lanes.size; },
     /** How many documents are open now. */
@@ -490,8 +594,10 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
       if (disposed) return;
       disposed = true;
       for (const job of queue.splice(0)) job.reject(abortError());
+      for (const entry of documents.values()) clearTimeout(entry.timer);
       for (const lane of [...lanes]) end(lane);
       documents.clear();
+      wake();
     },
   };
 }

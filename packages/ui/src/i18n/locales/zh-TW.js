@@ -814,6 +814,7 @@ export default {
   "part.part": "零件",
   "part.size": "尺寸",
   "part.type": "類型",
+  "part.measuring": "測量中",
   "part.sizeHint": "XYZ 包圍盒尺寸",
   "part.volume": "體積",
   "part.volumeHint": "近似網格體積",
