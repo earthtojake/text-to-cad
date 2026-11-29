@@ -1257,10 +1257,17 @@ function glbNames(bytes) {
 // checked by its bytes (a STEP, a binary STL, a 3MF's package, a GLB named as `cad export`'s is), Download files; and
 // the page reads the document once, its view and its exports alike.
 async function stepShareGate() {
-  const shared = JSON.parse(fs.readFileSync(args.shareStep, "utf8"));
-  if (shared.ok !== true || typeof shared.view !== "string") fail(`--share-step names no share the command made: ${args.shareStep}`);
-  const engine = JSON.parse(fs.readFileSync(args.names, "utf8")).find(({ file }) => path.basename(file) === shared.document?.name);
-  if (!engine) fail(`--names says nothing of the shared STEP ${JSON.stringify(shared.document?.name)}`);
+  for (const file of args.shareStep.split(",").filter(Boolean)) await kernelShare(file);
+}
+
+async function kernelShare(file) {
+  const shared = JSON.parse(fs.readFileSync(file, "utf8"));
+  if (shared.ok !== true || typeof shared.view !== "string") fail(`--share-step names no share the command made: ${file}`);
+  // A STEP's share is named by its file's name, a model's by its file's stem.
+  const engine = JSON.parse(fs.readFileSync(args.names, "utf8")).find(({ file: named }) => [path.basename(named), path.basename(named, ".xbf")]
+    .includes(shared.document?.name));
+  if (!engine) fail(`--names says nothing of the shared ${JSON.stringify(shared.document?.name)}`);
+  const step = shared.document.kind === "step";
   const link = new URL(shared.view);
   const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
   const errors = [];
@@ -1282,36 +1289,15 @@ async function stepShareGate() {
     }, null, { timeout: 120_000 });
     await painted(page);
     const drawn = coverage(PNG.sync.read(await page.locator("canvas").first().screenshot()));
-    if (drawn < 0.02) failures.push(`step-share: no foreground model region (${drawn.toFixed(4)})`);
+    if (drawn < 0.02) failures.push(`step-share: ${shared.document.name}: no foreground model region (${drawn.toFixed(4)})`);
     results.push({ format: "step-share", coverage: drawn });
-    if (!/(?:^|;\s*)connect-src 'self'/.test(policy)) failures.push(`step-share: the page's policy is not the service's: ${JSON.stringify(policy)}`);
+    if (!/(?:^|;\s*)connect-src 'self'/.test(policy)) failures.push(`step-share: ${shared.document.name}: the page's policy is not the service's: ${JSON.stringify(policy)}`);
     const name = await page.evaluate(() => window.__cadXbfLoad?.name);
-    if (name !== engine.root) failures.push(`step-share: the tree is named ${JSON.stringify(name)}, ${JSON.stringify(engine.root)} by cad inspect`);
-    // A face picked shows its facts, measured by the step module in the page. An assembly's press takes a part whole
-    // while Parts is ticked in Select's filter: unticked, it takes the face. Two bodies side by side leave the middle
-    // of the view empty: the first point across it that lands on one is the pick.
-    await page.locator("[data-select-filter-trigger]").click();
-    await page.locator("[data-select-filter-row]").click();
-    await page.locator('[data-select-filter="parts"]').click();
-    await page.keyboard.press("Escape");
-    await page.locator("[role=menu]").first().waitFor({ state: "detached" });
-    const canvas = page.locator("canvas").first();
-    const box = await canvas.boundingBox();
-    // The pick's chip in the prompt (a named part's face is its part's name and the face's ordinal).
-    const chip = page.locator("button", { has: page.locator("[data-chip-name]") }).first();
-    for (const across of [0.5, 0.35, 0.65, 0.25, 0.75, 0.15, 0.85]) {
-      await page.mouse.click(box.x + box.width * across, box.y + box.height / 2);
-      if (await chip.waitFor({ timeout: 3000 }).then(() => true, () => false)) break;
+    if (name !== engine.root) failures.push(`step-share: ${shared.document.name}: the tree is named ${JSON.stringify(name)}, ${JSON.stringify(engine.root)} by cad inspect`);
+    // A face picked shows its facts, measured by the view core in the page.
+    if (!(await pickFace(page, [0.5, 0.4, 0.6, 0.35, 0.65, 0.3, 0.7, 0.25, 0.75].map(across => [across, 0.5])))) {
+      failures.push(`step-share: ${shared.document.name}: no face of ${shared.document.name} could be picked`);
     }
-    if (diagnosticDir) await page.screenshot({ path: path.join(diagnosticDir, "diagnostic-step-share-pick.png") }).catch(() => {});
-    if (!(await chip.isVisible())) {
-      const canvases = await page.locator("canvas").evaluateAll(found => found.map(each => [each.width, each.height]));
-      const buttons = (await page.locator("button").allInnerTexts()).filter(Boolean).slice(0, 30);
-      fail(`step-share: no face picked; canvases ${JSON.stringify(canvases)}, buttons ${JSON.stringify(buttons)}`);
-    }
-    await chip.click();
-    await page.getByText(/[\d,.]+ mm²/).first().waitFor();
-    await page.keyboard.press("Escape");
     // Its four exports, made in the page by the step module, each checked by its bytes.
     const check = {
       step: bytes => bytes.toString("latin1", 0, 13) === "ISO-10303-21;",
@@ -1325,30 +1311,31 @@ async function stepShareGate() {
       await page.locator(`[data-export-format="${format}"]`).waitFor({ timeout: 30_000 });
       if (format === "step") {
         const offered = await page.locator("[data-export-format]").evaluateAll(found => found.map(item => item.getAttribute("data-export-format")));
-        if (JSON.stringify(offered) !== JSON.stringify(["step", "stl", "threemf", "glb"])) failures.push(`step-share: Export offers ${JSON.stringify(offered)}`);
+        const formats = step ? ["step", "stl", "threemf", "glb"] : ["step", "stl", "threemf", "glb", "xbf"];
+        if (JSON.stringify(offered) !== JSON.stringify(formats)) failures.push(`step-share: ${shared.document.name}: Export offers ${JSON.stringify(offered)}`);
       }
       const [download] = await Promise.all([page.waitForEvent("download", { timeout: 120_000 }), page.locator(`[data-export-format="${format}"]`).click()]);
       const bytes = fs.readFileSync(await download.path());
       if (!check[format](bytes)) {
-        failures.push(`step-share: the ${format} export (${JSON.stringify(download.suggestedFilename())}, ${bytes.length} bytes) is not one`
+        failures.push(`step-share: ${shared.document.name}: the ${format} export (${JSON.stringify(download.suggestedFilename())}, ${bytes.length} bytes) is not one`
           + (format === "glb" ? `: names ${JSON.stringify(glbNames(bytes))}, cad export's ${JSON.stringify(engine.glb)}` : ""));
       }
       await page.locator('[role="menu"]').first().waitFor({ state: "detached", timeout: 30_000 }).catch(() => page.keyboard.press("Escape"));
     }
     // The view and every export read the one document: it was opened once, under the one name.
     const opened = await page.evaluate(() => window.__cadXbfLoad?.core?.stats?.opened);
-    if (opened !== 1) failures.push(`step-share: the view and its exports opened the document ${opened} times, not once`);
+    if (opened !== 1) failures.push(`step-share: ${shared.document.name}: the view and its exports opened the document ${opened} times, not once`);
     await page.getByTestId("file-actions").click();
     const files = page.locator("[data-share-files]");
     await files.waitFor({ timeout: 30_000 });
     const [saved] = await Promise.all([page.waitForEvent("download", { timeout: 30_000 }), files.click()]);
     const zipped = fs.readFileSync(await saved.path());
-    if (zipped.toString("latin1", 0, 2) !== "PK" || !zipped.includes(Buffer.from(shared.document.name))) {
-      failures.push(`step-share: Download files saved ${JSON.stringify(saved.suggestedFilename())}, which holds no ${shared.document.name}`);
+    if (zipped.toString("latin1", 0, 2) !== "PK" || !zipped.includes(Buffer.from(path.basename(engine.file)))) {
+      failures.push(`step-share: ${shared.document.name}: Download files saved ${JSON.stringify(saved.suggestedFilename())}, which holds no ${shared.document.name}`);
     }
     const violations = await page.evaluate(() => window.__cspViolations || []);
-    if (violations.length) failures.push(`step-share: the page broke its policy: ${JSON.stringify(violations.slice(0, 3))}`);
-    if (errors.length) failures.push(`step-share: ${errors.slice(0, 3).join("; ")}`);
+    if (violations.length) failures.push(`step-share: ${shared.document.name}: the page broke its policy: ${JSON.stringify(violations.slice(0, 3))}`);
+    if (errors.length) failures.push(`step-share: ${shared.document.name}: ${errors.slice(0, 3).join("; ")}`);
     console.log(`  step-share: ${shared.document.name} drawn, picked, exported (step, stl, threemf, glb), opened ${opened}x`);
   } finally {
     await context.close();

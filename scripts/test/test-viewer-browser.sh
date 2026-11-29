@@ -244,6 +244,29 @@ then
   exit 1
 fi
 
+# And a model whose file's name has dots, `gear v1.5.xbf`, built as a model script runs, in the dot-directory:
+# the page names it, its share and its exports as the engine does. Its script stays: a share carries the files that made it.
+cat > "$project/.names/gear v1.5.py" <<'GEAR'
+import build123d as bd
+from cad import xbf
+
+
+@xbf("gear v1.5.xbf")
+def gear():
+    hub = bd.Cylinder(8, 4)
+    pin = bd.Pos(12, 0, 0) * bd.Box(3, 3, 3)
+    return bd.Compound(children=[hub, pin])
+
+
+if __name__ == "__main__":
+    gear()
+GEAR
+if ! (cd "$project/.names" && "$PYTHON" "gear v1.5.py") >"$log" 2>&1 || [ ! -f "$project/.names/gear v1.5.xbf" ]; then
+  echo "FAIL: the names gate's dotted model did not build" >&2
+  sed 's/^/    /' "$log" >&2
+  exit 1
+fi
+
 # A closed 20 x 12 outline on layer OUTLINE, written by ezdxf (cadgen's DXF reader) so it is a
 # DXF the backend reads: a hand-written one lacks the subclass markers it requires.
 "$PYTHON" - "$project/smoke.dxf" <<'PY'
@@ -399,15 +422,21 @@ KICAD
     sed 's/^/    /' "$project/share-step.json" "$log" >&2
     exit 1
   fi
-  share_args+=(--share-step "$project/share-step.json" --names "$project/names.json")
+  if ! (cd "$project" && CAD_SHARE_URL="$share_origin" "$PYTHON" -m cad_server.cli share ".names/gear v1.5.xbf" --json) \
+       >"$project/share-dotted.json" 2>"$log"; then
+    echo "FAIL: cad share did not share the names gate's dotted model" >&2
+    sed 's/^/    /' "$project/share-dotted.json" "$log" >&2
+    exit 1
+  fi
+  share_args+=(--share-step "$project/share-step.json,$project/share-dotted.json" --names "$project/names.json")
 fi
 
 # What the engine names each of the names gate's STEPs: its root (`cad inspect`) and its GLB's scene, roots and their
 # children (`cad export`), which the page's tree and the share's exports must name alike.
-for named in "two roots" "gear v1.5"; do
-  if ! (cd "$project/.names" && "$PYTHON" -m cad_server.cli inspect "$named.step" --json >"$named.inspect.json" \
-          && "$PYTHON" -m cad_server.cli export "$named.step" "$named.engine.glb" --json >/dev/null) 2>"$log"; then
-    echo "FAIL: the engine did not inspect and export $named.step" >&2
+for named in "two roots.step" "gear v1.5.step" "gear v1.5.xbf"; do
+  if ! (cd "$project/.names" && "$PYTHON" -m cad_server.cli inspect "$named" --json >"$named.inspect.json" \
+          && "$PYTHON" -m cad_server.cli export "$named" "$named.engine.glb" --json >/dev/null) 2>"$log"; then
+    echo "FAIL: the engine did not inspect and export $named" >&2
     sed 's/^/    /' "$log" >&2
     exit 1
   fi
@@ -420,13 +449,13 @@ from pathlib import Path
 
 folder = Path(sys.argv[1])
 found = []
-for stem in ("two roots", "gear v1.5"):
+for stem in ("two roots.step", "gear v1.5.step", "gear v1.5.xbf"):
     glb = (folder / f"{stem}.engine.glb").read_bytes()
     length = struct.unpack_from("<I", glb, 12)[0]
     gltf = json.loads(glb[20:20 + length])
     scene = gltf["scenes"][gltf.get("scene", 0)]
     nodes = gltf["nodes"]
-    found.append({"file": f".names/{stem}.step", "root": json.loads((folder / f"{stem}.inspect.json").read_text())["summary"]["parts"]["root"],
+    found.append({"file": f".names/{stem}", "root": json.loads((folder / f"{stem}.inspect.json").read_text())["summary"]["parts"]["root"],
                   "glb": {"scene": scene.get("name"), "roots": [nodes[at].get("name") for at in scene["nodes"]],
                           "children": [[nodes[child].get("name") for child in nodes[at].get("children", [])] for at in scene["nodes"]]}})
 print(json.dumps(found))
