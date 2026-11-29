@@ -20,14 +20,14 @@ another begins), ``progress`` a count that moves whenever either does (``buildin
 page sends back to wait for the next, and ``parameters`` what only the live worker that built that version
 knows of the parameters its document records (``live_parameters``);
 ``GET /api/doc/<id>/part/<key>/face|edge|vertex/<ordinal>`` is what the kernel measures
-of that element, now (``mesh.Topology``), and, of a model's document, ``made_by``: the
+of that element, now (cad-occt's, ``_topology_fact``), and, of a model's document, ``made_by``: the
 element's name, the feature that made it, its operation, and the function, file and line of
 that feature's call, asked of the worker that built the document (``provenance``) -- never read
 from a file, so a document served cold, with no live worker that built it, answers null; a file's
 answers no ``made_by``, since a file names no model, whichever model's run wrote it;
 ``GET /api/doc/<id>/volumes[?keys=K,...]`` is every part's facts as a whole (or those named), by key -- its
 volume in cubic millimetres, what its mass is weighed from, its solids and its box in its own frame
-(``mesh.measured``) -- each measured once and kept by its geometry key (``FactCache``), a document's parts
+(cad-occt's ``vc_measure``) -- each measured once and kept by its geometry key (``FactCache``), a document's parts
 measured together in batches (``Server.measure``). The structure carries the document's mechanism as
 ``kinematics`` (``mechanism.block``). ``GET /api/v1/look`` is the look the regular display modes
 draw a document in (``render/look.py``), which a page lights and dresses its scene by, and
@@ -223,7 +223,7 @@ MEASURE_POLL = 0.1
 
 
 class FactCache:
-    """What the kernel measures of each part as a whole, by geometry key (``mesh.measured``: its volume, how many
+    """What the kernel measures of each part as a whole, by geometry key (cad-occt's ``vc_measure``: its volume, how many
     solids it has, its box in its own frame; plain numbers, ``Server.facts``). Each is made once by the pool and
     shared by every document and version that holds
     the part, as its tessellation is. Held under the daemon's one memory budget (``size``, each entry
@@ -943,19 +943,6 @@ def _held(key: str) -> str:
     return f"{key}@facts{FACTS_VERSION}"
 
 
-class _RemoteTopology:
-    """A part's elements in a pool process: each element's facts asked a job in the pool's ``FACT`` queue
-    (``_topology_fact``), ahead of every mesh waiting."""
-
-    def __init__(self, mesher: "Mesher", key: str, data: bytes) -> None:
-        self.mesher, self.key, self.data = mesher, key, data
-
-    def __getattr__(self, method: str):
-        if method not in {"face", "edge", "vertex"}:
-            raise AttributeError(method)
-        return lambda *args: self.mesher.run(_topology_fact, self.key, self.data, method, args, priority=FACT).result()
-
-
 def _measured(batch: list[tuple[str, bytes]]) -> list[tuple[str, dict[str, Any]]]:
     """A batch of parts, each measured as a whole from its shape bytes by cad-occt (``vc_measure``): a pool
     process's job, one per batch of a document's parts (``Server.measure``). A part the process holds open (its
@@ -1241,8 +1228,6 @@ class Server:
         self.paged: dict[str, float] = {}
         self.opening: dict[str, float] = {}
         self.generation = 0
-        self.topologies: "OrderedDict[str, Any]" = OrderedDict()
-        self.topology_lock = threading.Lock()
         # STEP reads (the module docstring): held by the file's bytes, each read once however
         # many ask for it at a time, by a reader process started on the first.
         self.foreign: "OrderedDict[str, dict[str, Any]]" = OrderedDict()
@@ -2022,29 +2007,19 @@ class Server:
                 # Woken by a document put in place or a build's progress; the file is looked at twice a second.
                 self.changed.wait_for(lambda: self.generation != generation, timeout=min(left, 0.5))
 
-    def topology(self, key: str, data: bytes) -> Any:
-        """A part's ``mesh.Topology``, for its facts: a few held, for the process's convenience."""
+    def element(self, key: str, data: bytes, method: str, args: tuple = ()) -> Any:
+        """What cad-occt measures of a part from its shape bytes (``_topology_fact``): in a pool process, in its
+        ``FACT`` queue ahead of every mesh waiting, for the daemon's server (no kernel work in its threads); in this
+        process for a server of its own (a render process's, a test's)."""
         if self.isolated:
-            return _RemoteTopology(self.mesher, key, data)
-        from cad.engine.mesh import Topology
-
-        with self.topology_lock:
-            found = self.topologies.get(key)
-            if found is not None:
-                self.topologies.move_to_end(key)
-                return found
-        found = Topology(data)
-        with self.topology_lock:
-            self.topologies[key] = found
-            while len(self.topologies) > 32:
-                self.topologies.popitem(last=False)
-        return found
+            return self.mesher.run(_topology_fact, key, data, method, args, priority=FACT).result()
+        return _topology_fact(key, data, method, args)
 
     # --- the parts' facts --------------------------------------------------------------
 
     def measure(self, doc: Served, keys: Any = None, *, wait: bool = True,
                 counted: Callable[[int, int, str], None] | None = None) -> dict[str, Any]:
-        """Each part's facts as a whole (``mesh.measured``: its volume, solids and box in its own
+        """Each part's facts as a whole (cad-occt's ``vc_measure``: its volume, solids and box in its own
         frame), by its key: of ``keys`` of ``doc``, else of every part it holds. From the memo by
         geometry key (``facts``); a part no one measures yet is measured now, the document's together
         in batches of about ``FACT_BYTES`` of shape bytes (``_batches``; at most ``FACT_PROCESSES_COLD``
@@ -2109,7 +2084,7 @@ class Server:
         if not self.isolated:
             for key, data in parts:
                 try:
-                    facts = self.topology(key, data).measured()  # its faces' boxes made once, with its picks'
+                    facts = self.element(key, data, "measured")  # its faces' boxes made once, with its picks'
                 except BaseException as error:  # noqa: BLE001 - the kernel's refusal is the asker's answer
                     self._measured([key], None, error)
                     continue
@@ -2328,9 +2303,8 @@ class Server:
 
     def fact(self, handler: BaseHTTPRequestHandler, doc: Served, key: str, kind: str, ordinal: int) -> None:
         """What the kernel measures of one face, edge or vertex of a part, now."""
-        topology = self.topology(key, self.shape_of(doc, key))
         try:
-            found = getattr(topology, kind)(ordinal)
+            found = self.element(key, self.shape_of(doc, key), kind, (ordinal,))
         except KeyError as error:
             return self.error(handler, 404, str(error.args[0]))
         if kind == "face":

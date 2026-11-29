@@ -1,7 +1,7 @@
 """The engine's reads answer through cad-occt what its Python answered: each of the five jobs a pool's processes run
 (``serve._read_document``, ``_read_foreign``, ``_topology_fact``, ``_measured``, ``_meshed``) held, on fixtures made
 here, to the engine's own Python read of the same bytes (``packages/cad-occt/bench/reference.py``'s ``document`` and
-``foreign``, ``mesh.mesh_shape``, ``mesh.Topology``), byte for byte: the bytes themselves (shape bytes, a mesh's
+``foreign``, ``mesh.mesh_shape``, and ``facts.Topology`` beside them, what ``mesh.Topology`` was), byte for byte: the bytes themselves (shape bytes, a mesh's
 buffer), and what the server serializes as its compact JSON (``Server.json``: a structure, a fact, a part's
 measures) compared as those bytes. One thing is held otherwise, a part's material records (``material``,
 ``faceMaterials``): cad-occt answers each as the file holds it, its keys in the file's order, where the engine's
@@ -25,11 +25,12 @@ from pathlib import Path
 
 from cad.engine import build as engine_build
 from cad.engine import serve
-from cad.engine.mesh import Topology, mesh_shape, shape_bytes
+from cad.engine.mesh import mesh_shape, shape_bytes
 
 REPO = Path(__file__).resolve().parents[5]
 sys.path.insert(0, str(REPO / "packages" / "cad-occt" / "bench"))
 import reference  # noqa: E402 - the engine's Python reads, the reference the core is held to
+from facts import Topology  # noqa: E402 - and its Python facts, likewise
 
 PLATE = """
 import build123d as bd
