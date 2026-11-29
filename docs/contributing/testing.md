@@ -334,6 +334,37 @@ fails by name, the run starts no further file or suite (`--keep-going` included)
 names the files still running. So a job that runs Python test files has a timeout of at least its
 slowest run and 11 minutes: the guard fires before the job's timeout does.
 
+### cad-occt's wheels
+
+`cad-occt wheels` (`.github/workflows/cad-occt.yml`) is a workflow of its own, outside `Test` and its gate: a push
+to any branch, or a pull request into `main`, that touches `packages/cad-occt`, `tests/python/packages/cad_occt`,
+the workflow or the modules' action runs it, and so does a manual run (a pull request from a branch of this
+repository is tested by its push's run). `main` does not require it: read its result before merging a change
+to cad-occt. Its jobs:
+
+- **Modules**: the page's WebAssembly modules, once, by `.github/actions/cad-occt-modules`; every module `dist/`
+  then holds goes into every wheel.
+- **Fixtures**: the fixture models built by this checkout's engine, each as `.xbf` and STEP
+  (`packages/cad-occt/tools/fixtures.sh`), for the platforms that have no engine.
+- **Library**, per target: OCCT built natively and statically (`occt-native.sh`, cached by the target's tag,
+  OCCT's tag and `occt-native.sh` and `occt-config.sh`: 20 to 45 minutes cold), the library linked
+  (`library.sh`, zlib compiled in), then `tools/wheelcheck.py library`: the ABI's functions exported and no
+  other symbol, and nothing needed but the system's own libraries (no C++ runtime, X11, OpenGL or fonts).
+  Linux x86_64 and aarch64 build in the `manylinux_2_28` image of their architecture, macOS arm64 and x86_64 for
+  11.0 (the library ad-hoc signed), Windows amd64 with MSYS2's MinGW-w64 (UCRT64), every runtime static.
+- **Wheel**, per target, on the runner itself: `wheel.sh` tagged for the target (`auditwheel show` agreeing on
+  Linux), installed into a fresh environment of the platform's Python, the package's unit tests run on the library
+  it installed with the Linux-made fixtures (`CAD_OCCT_FIXTURES`), and its answers to every fixture written
+  (`tools/smoke.py`).
+- **Compare and report**: every target's answers held to Linux x86_64's (`tools/wheelcheck.py compare`) by the
+  bars the modules are held to (`tools/compare.py`): an `.xbf`'s structure, keys, names and element tables equal,
+  meshes and numbers within the parity bar; a STEP's with `--libm`, its structure exact and a part's shape bytes a
+  last bit apart counted, not failed, since each platform's C maths library rounds OCCT's STEP transfer its own way.
+  The largest relative difference of any number held at the same place is reported beside the verdict. The wheel
+  of the modules alone is built and checked, the six wheels uploaded as `cad-occt-wheels`, and the run's summary
+  lists each wheel, its size, its library's size and needs, and its comparison.
+- **Publish to PyPI**: a manual run on `main` alone ([Releases](releases.md#cad-occt)).
+
 ## When a run is red
 
 Read the failing job, not the run: `CI` names the jobs that failed, and each job ran only itself.
