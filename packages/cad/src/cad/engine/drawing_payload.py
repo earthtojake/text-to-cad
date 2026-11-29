@@ -84,6 +84,7 @@ import io
 import json
 import random
 import threading
+import traceback
 from pathlib import Path
 
 __all__ = [
@@ -310,7 +311,8 @@ def _naming_frontend(context, pipeline, config):
     Every entity reaches the frontend through ``draw_entities``, the modelspace's and a block
     reference's contents alike, and is drawn before the next is taken; a block's contents and a
     dimension's parts are virtual copies, so what they draw is their INSERT's or DIMENSION's, as
-    their primitives' ``entity`` is. ``_render`` names it where ezdxf cannot draw it.
+    their primitives' ``entity`` is. Once the modelspace is drawn it is ``None`` again. ``_render``
+    names it where ezdxf cannot draw it.
     """
     global _naming_frontend_class
     if _naming_frontend_class is None:
@@ -323,23 +325,33 @@ def _naming_frontend(context, pipeline, config):
                 super().draw_entities(self._named(entities), filter_func=filter_func)
 
             def _named(self, entities):
+                outer = self.drawing
                 for entity in entities:
                     if not entity.is_virtual:
                         self.drawing = entity
                     yield entity
+                self.drawing = outer  # a block's contents drawn: its INSERT's attributes are next
 
         _naming_frontend_class = _NamingFrontend
     return _naming_frontend_class(context, pipeline, config=config)
 
 
+# What ezdxf raises drawing an entity it cannot draw: geometry with no size where it divides by one
+# (``ArithmeticError``: a block placed at scale 0, an ellipse or a hatch's elliptic edge of axis
+# ratio 0, a pattern hatch at scale 0, a spline through one point twice or whose knots coincide), and
+# codes it takes on trust (a spline of two equal fit points, ``IndexError``; an MTEXT attached at 0,
+# ``KeyError``; a POLYLINE's flags all set, ``AttributeError``; a polyface's face record that is not
+# one, ``IndexError``).
+_UNDRAWABLE = (ArithmeticError, IndexError, KeyError, AttributeError)
+
+
 def _render(document):
     """``(render context, ezdxf primitive dicts)`` for the modelspace.
 
-    An entity with no size where ezdxf divides by one -- a block placed at scale 0, an ellipse or
-    a hatch's elliptic edge of axis ratio 0, a pattern hatch at scale 0, a spline through one point
-    twice or whose knots coincide -- stops ezdxf with an ``ArithmeticError``. That is the
+    One of ``_UNDRAWABLE`` raised past this module's code while ezdxf draws an entity is the
     drawing's to fix, not a bug of ours: a ``DrawingReadError`` naming the entity
-    (``_naming_frontend``), never a drawing drawn without it (law 16).
+    (``_naming_frontend``), never a drawing drawn without it (law 16). Raised in this module's
+    hooks, or with no entity being drawn, it is ours, and goes on as it is.
     """
     from ezdxf.addons.drawing import RenderContext
     from ezdxf.addons.drawing.config import Configuration, LineweightPolicy
@@ -371,15 +383,23 @@ def _render(document):
     try:
         with _seeded_randomness():
             frontend.draw_layout(modelspace, layout_properties=layout_properties)
-    except ArithmeticError as error:
+    except _UNDRAWABLE as error:
         entity = frontend.drawing
-        named = "an entity" if entity is None else f"its {entity.dxftype()} #{entity.dxf.handle}"
+        if entity is None or _raised_here(error):
+            raise
         raise DrawingReadError(
-            f"this drawing cannot be drawn: ezdxf cannot draw {named} ({type(error).__name__}: its geometry "
-            "is degenerate, a zero axis ratio, scale or size, or knots or points that coincide); "
+            f"this drawing cannot be drawn: ezdxf cannot draw its {entity.dxftype()} #{entity.dxf.handle} "
+            f"({type(error).__name__}: it is degenerate or malformed, a zero axis ratio, scale or size, "
+            "points or knots that coincide, or a code no CAD program writes); "
             "fix or delete it in the program that made it"
         ) from None
     return context, backend.get_json_data()
+
+
+def _raised_here(error: BaseException) -> bool:
+    """Whether ``error`` was raised in this module's own code (a hook of ours ezdxf calls), not ezdxf's."""
+    *_, (frame, _line) = traceback.walk_tb(error.__traceback__)
+    return frame.f_globals.get("__name__") == __name__
 
 
 @contextlib.contextmanager
