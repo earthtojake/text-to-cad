@@ -242,8 +242,8 @@ test("a file written while it is read is read again: the bytes taken are the one
       const opened = version;
       if (reads === 1) version = "2";
       // A read the transport broke off (a tunnel part of another body) the second time.
-      if (reads === 2) return { ok: true, headers: new Headers({ etag: `"${opened}"` }), arrayBuffer: async () => { throw new TypeError("cad_http answered a part of another body"); } };
-      return new Response(`bytes of ${opened}${reads === 1 ? " (torn)" : ""}`, { headers: { etag: `"${opened}"` } });
+      if (reads === 2) return { ok: true, headers: new Headers({ "x-cad-version": opened, etag: `"bytes-${opened}"` }), arrayBuffer: async () => { throw new TypeError("cad_http answered a part of another body"); } };
+      return new Response(`bytes of ${opened}${reads === 1 ? " (torn)" : ""}`, { headers: { "x-cad-version": opened, etag: `"bytes-${opened}"` } });
     }
     return new Response(JSON.stringify({ version, parameters: [{ name: "w", writable: true }] }));
   };
@@ -255,7 +255,7 @@ test("a file written while it is read is read again: the bytes taken are the one
   // One that never settles is taken after three reads, without facts: the next wait reads the version the engine has.
   let n = 0;
   const churning = async (address) => (address.endsWith("/source")
-    ? new Response("x", { headers: { etag: `"${(n += 1)}"` } })
+    ? new Response("x", { headers: { "x-cad-version": String((n += 1)), etag: `"1-2-${n}-${n}"` } })
     : new Response(JSON.stringify({ version: String(n + 1) })));
   const taken = await readEngineXbf(url, { fetch: churning });
   assert.deepEqual([taken.reads, taken.version, taken.live.parameters], [3, "3", null]);

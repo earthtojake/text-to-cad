@@ -368,8 +368,10 @@ test('an engine document is read through this server, with the client\'s fetch, 
   const stepModule = Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('module /viewcore/viewcore-step.wasm'))).toString('hex');
   assert.equal(await core.id(), stepModule, "a STEP's core is the step module's, its manifest read with the client's fetch under its origin");
   assert.deepEqual(asked, Array(3).fill(['/api/v1/documents', 'POST', { path: '/m/a.step' }]), 'asked again while the engine reads it');
-  replies.push({ id: 'abc123', kind: 'step', api });
-  assert.equal((await client.engineDocument('/m/a.step')).core, core, 'one core for every document of a client');
+  replies.push({ id: 'abc123', kind: 'step', api, name: 'a.b' });
+  const named = await client.engineDocument('/m/a.step');
+  assert.equal(named.core, core, 'one core for every document of a client');
+  assert.equal(named.name, 'a.b', "the engine's name for it, where its open answer says one");
   asked.length = 0;
   // Each 202 that carries the import's frame hands it on; one with none says nothing.
   assert.deepEqual(heard, [importing]);
