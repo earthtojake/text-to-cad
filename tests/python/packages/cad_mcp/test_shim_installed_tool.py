@@ -40,6 +40,7 @@ class InstalledToolTest(unittest.TestCase):
         wheels = cls.root / "wheels"
         wheels.mkdir()
         machine.wheel("cad", OLDER, wheels)
+        machine.cad_occt(wheels)  # which cad requires, at its own version
         cls.uv = _uv()
         cls.tools = {"UV_TOOL_DIR": str(cls.root / "tools"), "UV_TOOL_BIN_DIR": str(cls.root / "bin"),
                      "UV_NO_MODIFY_PATH": "1"}

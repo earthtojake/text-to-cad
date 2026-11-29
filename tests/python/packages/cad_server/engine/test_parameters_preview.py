@@ -96,7 +96,15 @@ class PreviewCase(unittest.TestCase):
 
     def size(self, ident: str) -> list[float]:
         """The z of every part of document (or preview) ``ident``, from its bytes as its page reads them."""
-        from cad.engine.mesh import measured, shape_bytes
+        import json
+
+        import cad_occt
+
+        from cad.engine.mesh import shape_bytes
+
+        def measured(data: bytes) -> dict:  # a part's measures as the server asks them, of cad-occt
+            with cad_occt.open_shape(data) as part:
+                return json.loads(part.measure(0))
 
         return sorted(round(box["max"][2] - box["min"][2], 6) for box in
                       (measured(shape_bytes(part.shape, read=True))["box"] for part in self.read(ident).prototypes))
@@ -173,7 +181,15 @@ class PreviewTest(PreviewCase):
         self.assertEqual((status, headers["etag"], headers["x-cad-version"]), (200, f'"{shown["version"]}"', shown["version"]))
         read = document.Loaded(Path("preview.xbf"), document.read_bytes(data))
         self.assertEqual({row["name"]: row["value"] for row in read.parameters}["wall"], 3.25)
-        from cad.engine.mesh import measured, shape_bytes
+        import json
+
+        import cad_occt
+
+        from cad.engine.mesh import shape_bytes
+
+        def measured(data: bytes) -> dict:  # a part's measures as the server asks them, of cad-occt
+            with cad_occt.open_shape(data) as part:
+                return json.loads(part.measure(0))
 
         [prototype] = read.prototypes
         box = measured(shape_bytes(prototype.shape, read=True))["box"]
