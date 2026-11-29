@@ -43,7 +43,8 @@ on:
     inputs:
       publish:
         description: >-
-          Leave empty to build and test. To publish to PyPI (from main only), type exactly
+          Leave empty to build and test. To publish to PyPI (from main, or for the package's first publish from
+          the branch that adds it), type exactly
           "publish cad-occt VERSION", VERSION being packages/cad-occt/VERSION.
         type: string
         default: ""
@@ -515,7 +516,9 @@ jobs:
   publish:
     name: Publish to PyPI
     needs: [library, wheel, report]
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish != ''
+    if: >-
+      github.event_name == 'workflow_dispatch' && inputs.publish != ''
+      && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/claude/viewcore-prototype')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: release
