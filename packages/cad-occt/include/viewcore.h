@@ -2,10 +2,11 @@
  *
  * The core that reads a model's .xbf or a STEP and answers what the viewer reads of it, by cad's own rules: built
  * into one WebAssembly module (wasm32, standalone: it imports WASI alone) and into one native
- * shared library (scripts/library.sh) that exports these functions alone. The rules are cad's Python, which stays the reference until this
- * replaces it: packages/cad/src/cad/engine/mesh.py (shape bytes, meshing, the XBM2 buffer, element facts, groups,
- * measures), mesh_format.py (the buffer's layout), document.py (reading an .xbf: parts, keys, names, placements),
- * kernel/bounds.py (boxes). It runs in a page (a Worker); the engine keeps its own native kernel.
+ * shared library (scripts/library.sh) that exports these functions alone. The rules are cad's Python, the reference:
+ * packages/cad/src/cad/engine/mesh.py (shape bytes, meshing, the XBM2 buffer), mesh_format.py (the buffer's layout),
+ * document.py (reading an .xbf: parts, keys, names, placements), kernel/bounds.py (boxes), and, of what cad's server
+ * now asks the native library in its pools' processes, the Python it replaced, kept in bench/ (reference.py's reads,
+ * facts.py's element facts, groups and measures). It runs in a page (a Worker) and in cad's server.
  *
  * Memory. The host hands the core bytes in a buffer it takes with vc_alloc and gives back with vc_free. Every
  * result is a buffer the core allocated: the pointer is returned, its length written to *out_len, and the host

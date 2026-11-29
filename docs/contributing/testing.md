@@ -196,7 +196,7 @@ In the table, the packages are `packages/cad`, `packages/aliases` and `scripts/b
 | integration | `fea (Windows smoke)` | as `fea`, on its flag | One solve of the fea suite through the command on Windows, with the cad-ccx wheel for that platform: about 2 minutes a run, most of it installing |
 | integration | `kicad` | the packages; its suite | `test-kicad.sh`, in the environment of `cad[kicad]` |
 | integration | `blender` | the packages; its suite | `test-blender.sh`, in the environment `cad run` makes for bpy; a test that skips there fails the run |
-| integration | `cad-occt (modules)` | whatever runs `cad-occt`, `packaging`, `viewer-e2e` or the installers' rehearsals | cad-occt's two WebAssembly modules, built once for the run and uploaded (`cad-occt-modules`): OCCT for WebAssembly from the cache its pins key (Emscripten's release, the OCCT tag cad-occt's `VERSION` names, `occt.sh` and `occt-config.sh`), built when the cache has none (15 to 30 minutes on four cores), then the core's two links (about a minute). Every job that builds the viewer's page or a wheel takes them through `.github/actions/cad-occt-modules` (which builds them where a run holds none, as a dispatch of a called workflow alone, Publish Release when the tree was tested already, and the share service's deploy do) and builds the page under `CAD_VIEWCORE=required`, which fails without them |
+| integration | `cad-occt (modules)` | whatever runs `cad-occt`, `packaging`, `viewer-e2e`, the installers' rehearsals or a job that reads a kernel file (the packages' suites, the floor's, `fea`, `blender`, `kicad`, `skills`) | cad-occt's native library for Linux, linked once for the run and uploaded (`cad-occt-library-linux`), from OCCT built natively, which it restores from the cache its pins key and builds and saves when that is cold (`.github/actions/cad-occt-library`); and its two WebAssembly modules, built once for the run and uploaded (`cad-occt-modules`): OCCT for WebAssembly from the cache its pins key (Emscripten's release, the OCCT tag cad-occt's `VERSION` names, `occt.sh` and `occt-config.sh`), built when the cache has none (15 to 30 minutes on four cores), then the core's two links (about a minute). Every job that builds the viewer's page or a wheel takes them through `.github/actions/cad-occt-modules` (which builds them where a run holds none, as a dispatch of a called workflow alone, Publish Release when the tree was tested already, and the share service's deploy do) and builds the page under `CAD_VIEWCORE=required`, which fails without them |
 | integration | `cad-occt` | `packages/cad-occt`, `tests/python/packages/cad_occt`; the engine code the core follows (`mesh.py`, `mesh_format.py`, `document.py`, `mechanism.py`, `kernel/bounds.py`, `step_style.py`, `export/`) | `test-cad-occt.sh`: the run's module, the core's native build on the wheel's kernel, and cad-occt's wheel with its native library (OCCT built natively and statically, cached by the runner's system, architecture and pins; about forty minutes cold), and fixture models the engine builds, as `.xbf` and as STEP, read by all of them: the wheel installed fresh and its unit tests run on the library it installed, the native build held to the engine byte for byte, exports too, the module and the package's library to the native build |
 | integration | `packaging` | what ships in a wheel (the packages, the UI, `apps/web`, `apps/mcp`); the scripts that build and check it | The bundle from clean, its layout, the wheels' contents and the installed commands |
 | integration | `viewer-e2e` | the packages; the UI; `apps/web`; `tests/browser`; the share service's Worker and runner | The bundle's viewer through the real backend: the launch smoke test, then the format, camera and prompt gates in Chromium, then, with the engine stopped, a model `cad share` shared by its `.xbf`, then shared again unchanged by its id (the same link, no file sent again) and imported (`cad import` writes the script that built it and its `.xbf`, byte for byte, from the service's zip, as another computer; on this one it says where the files are), opened from the share service's own Worker (`apps/share/serve.mjs`) with a face's facts and read-only parameters and nothing asked of an engine, where a prompt copied from the view is the one the engine's page copies for the same model (the prompt gate's: its snapshot inline, no file), its address the share's link; and a KiCad board (drawn as saved: no KiCad is fetched) and schematic shared the same way, the board drawn in 2D alone (its Display has no Mode, 3 opens nothing and there is no Preview), the schematic's second sheet from its Hierarchy |
@@ -319,6 +319,23 @@ release ships.
 Because nothing else is required, a job is added, renamed, split or sharded with no change to branch
 protection, and no job can fail without stopping a merge. What that asks of a reviewer is in
 [Repository settings](releases.md#repository-settings).
+
+### cad-occt's library
+
+cad requires `cad-occt`, and what the engine reads of an `.xbf` or a STEP is its native library's, so a job without
+it fails at its first read, in one line naming the script that builds it. Locally, `uv sync` installs cad-occt from
+the tree, editable, and it loads what `packages/cad-occt/scripts/library.sh` built into `packages/cad-occt/dist/`
+([its README](../../packages/cad-occt/README.md#building-and-checking)). In CI, every job that installs this tree's
+Python packages or wheels, or rehearses an install of them, takes the library first,
+`.github/actions/cad-occt-library` (a policy test holds it; `static` installs nothing): on Linux the run's, which
+`cad-occt (modules)` links; on macOS and Windows linked in the job, from OCCT built natively restored from the
+cache the `cad-occt wheels` workflow fills for that platform's wheel (`cad-occt-native-<wheel tag>-<OCCT tag>-<the
+build scripts' hash>`). A job finding no such cache is refused in one line naming the run that fills it, rather than
+spend its time building OCCT. Where wheels are installed, cad-occt's goes beside cad's:
+`check-wheel-contents.sh` with the wheels kept builds it into their `cad-occt` folder, `test-installed.sh` installs it
+(`--cad-occt DIR` takes another, Publish Release's from PyPI), and the rehearsals carry it as it is
+(`real_computer.publish`; `tests/python/support/machine.py` writes one from the tree); on macOS and Windows a
+rehearsal builds its own system's cad-occt wheel first.
 
 ### Timeouts
 
