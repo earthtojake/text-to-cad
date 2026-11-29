@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildFailedAlert, failureAlert, unreadVersionAlert } from "./loadAlerts.js";
+import { buildFailedAlert, coreFailedAlert, failureAlert, unreadVersionAlert } from "./loadAlerts.js";
 
 test("a failed build is said over the model on screen: what was raised, the traceback in the details", () => {
   const failed = { model: "demo.py::demo", progress: { kind: "build", stage: "body", job: "demo.py::demo", outputs: [], detail: "base", done: 0, total: null, elapsedMs: 9 },
@@ -84,4 +84,16 @@ test("a later version that could not be read is said over the version on screen,
   assert.equal(alert.blocking, false);
   assert.match(alert.details, /Version: 17-2048/);
   assert.match(alert.details, /Code: view-core-unreadable/);
+});
+
+test("a read the person stopped asks for no report and offers Retry; a reader that failed after drawing keeps the model and offers Retry", () => {
+  const stopped = failureAlert("robot.step", "You stopped reading robot.step.", { kind: "view-core-cancelled" });
+  assert.deepEqual([stopped.title, stopped.reportable, stopped.reload, stopped.severity], ["You stopped reading the model", false, true, "warning"]);
+  let retried = 0;
+  const failed = coreFailedAlert("gear.xbf", Object.assign(new Error("gear cannot be read in this page"), { code: "view-core-unreadable" }), () => { retried += 1; });
+  assert.equal(failed.blocking, false);
+  assert.equal(failed.action.label, "Retry");
+  failed.action.onInvoke();
+  assert.equal(retried, 1);
+  assert.equal(unreadVersionAlert("gear.xbf", { version: "2", error: new Error("x") }, undefined, () => {}).action.label, "Retry");
 });
