@@ -98,13 +98,6 @@ function pickElements(current, ids, multiSelect) {
   return multiSelect ? [...nodes, ...next] : next;
 }
 
-/**
- * The view's panel's tabs, in their order: the Model tree for any document with a part (a part file's
- * is its one row, an assembly's every part), Params (`parameters`) for a document that records any, Joints
- * (`position`) for a mechanism. None: no panel.
- * @param {{ parts: number, posable: boolean, parameters: number }} document  `parts`: the tree's rows.
- * @returns {("model" | "parameters" | "position")[]}
- */
 /** The card of a view whose frame refuses the view core: the file's picture, why, and the browser where offered. */
 function frameBlockedAlert(t, picture, openInBrowser) {
   return { severity: "error", kind: "status", title: t("alert.frameBlocked.title"), message: t("alert.frameBlocked.message"),
@@ -125,6 +118,13 @@ function useFilePicture(client, file, wanted) {
   return picture;
 }
 
+/**
+ * The view's panel's tabs, in their order: the Model tree for any document with a part (a part file's
+ * is its one row, an assembly's every part), Params (`parameters`) for a document that records any, Joints
+ * (`position`) for a mechanism. None: no panel.
+ * @param {{ parts: number, posable: boolean, parameters: number }} document  `parts`: the tree's rows.
+ * @returns {("model" | "parameters" | "position")[]}
+ */
 export function xbfPanelSections({ parts, posable, parameters }) {
   return [parts > 0 && "model", parameters > 0 && "parameters", posable && "position"].filter(Boolean);
 }

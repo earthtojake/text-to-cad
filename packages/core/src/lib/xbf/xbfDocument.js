@@ -510,10 +510,12 @@ const placePoint = (m, p) => [0, 1, 2].map(row => m[row] * p[0] + m[4 + row] * p
 export function placeXbfFacts(facts, matrix) {
   if (!facts || !Array.isArray(matrix) || matrix.length !== 16) return facts;
   const placed = { ...facts };
-  if (Array.isArray(facts.centroid)) placed.centroid = placePoint(matrix, facts.centroid);
-  if (Array.isArray(facts.position)) placed.position = placePoint(matrix, facts.position);
-  if (Array.isArray(facts.endpoints)) placed.endpoints = facts.endpoints.map(point => placePoint(matrix, point));
-  if (facts.box?.min && facts.box?.max) {
+  // A fact the core gives as null (a point it has none of) stays null: only three numbers are a point to place.
+  const point = value => Array.isArray(value) && value.length === 3 && value.every(Number.isFinite);
+  if (point(facts.centroid)) placed.centroid = placePoint(matrix, facts.centroid);
+  if (point(facts.position)) placed.position = placePoint(matrix, facts.position);
+  if (Array.isArray(facts.endpoints)) placed.endpoints = facts.endpoints.map(each => (point(each) ? placePoint(matrix, each) : each));
+  if (point(facts.box?.min) && point(facts.box?.max)) {
     const corners = [];
     for (const x of [facts.box.min[0], facts.box.max[0]]) for (const y of [facts.box.min[1], facts.box.max[1]]) {
       for (const z of [facts.box.min[2], facts.box.max[2]]) corners.push(placePoint(matrix, [x, y, z]));
