@@ -21,6 +21,8 @@ class LanguageTest(unittest.TestCase):
         self.assertEqual(language.read(path=self.path), {"locale": "zh-TW"})
         self.assertEqual(json.loads(self.path.read_text(encoding="utf-8")),
                          {"analytics": {"choice": "off"}, "language": {"locale": "zh-TW"}})
+        self.assertEqual(language.change({"locale": "tr"}, path=self.path), {"locale": "tr"})
+        self.assertEqual(language.read(path=self.path), {"locale": "tr"})
         self.assertEqual(language.change({"locale": None}, path=self.path), {"locale": None})
         self.assertEqual(json.loads(self.path.read_text(encoding="utf-8")), {"analytics": {"choice": "off"}})
 

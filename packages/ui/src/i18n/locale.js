@@ -6,21 +6,21 @@
  */
 
 /** The locales the viewer ships, in a picker's list order. */
-export const LOCALES = Object.freeze(["en", "zh-CN", "zh-TW", "ja", "ko"]);
+export const LOCALES = Object.freeze(["en", "zh-CN", "zh-TW", "ja", "ko", "tr"]);
 export const DEFAULT_LOCALE = "en";
 
 /**
  * The locale a language tag (BCP 47, or a platform's `zh_TW`) reads in, or undefined. Chinese goes
  * by script, else region: Traditional (`zh-Hant`, Taiwan, Hong Kong, Macau) is `zh-TW`, and
  * Simplified (`zh-Hans`, mainland China, Singapore, or plain `zh`) is `zh-CN`; any `ja` is `ja`,
- * any `ko` is `ko`, any `en` is `en`.
+ * any `ko` is `ko`, any `tr` is `tr`, any `en` is `en`.
  * @param {unknown} tag
  */
 export function localeForTag(tag) {
   const subtags = String(tag || "").trim().replaceAll("_", "-").toLowerCase().split("-").filter(Boolean);
   const [language, ...rest] = subtags;
   if (language === "zh") return rest.includes("hant") || (!rest.includes("hans") && rest.some(part => ["tw", "hk", "mo"].includes(part))) ? "zh-TW" : "zh-CN";
-  return ["en", "ja", "ko"].includes(language) ? language : undefined;
+  return ["en", "ja", "ko", "tr"].includes(language) ? language : undefined;
 }
 
 /**

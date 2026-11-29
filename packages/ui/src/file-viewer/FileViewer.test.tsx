@@ -461,9 +461,9 @@ it('the app menu holds the person\'s language: the one in force, Automatic namin
   expect(row.textContent).toBe('言語日本語');
   expect(screen.getAllByRole('menuitemradio').map(item => item.getAttribute('aria-label'))).toEqual(['システム', 'ライト', 'ダーク']);
   await user.hover(row);
-  const options = await screen.findAllByRole('menuitemradio', { name: /自動|English|中文|日本語|한국어/ });
+  const options = await screen.findAllByRole('menuitemradio', { name: /自動|English|中文|日本語|한국어|Türkçe/ });
   expect(options.map(option => [option.textContent, option.getAttribute('aria-checked')])).toEqual([
-    ['自動（日本語）', 'true'], ['English', 'false'], ['简体中文', 'false'], ['繁體中文', 'false'], ['日本語', 'false'], ['한국어', 'false']]);
+    ['自動（日本語）', 'true'], ['English', 'false'], ['简体中文', 'false'], ['繁體中文', 'false'], ['日本語', 'false'], ['한국어', 'false'], ['Türkçe', 'false']]);
   fireEvent.click(screen.getByRole('menuitemradio', { name: '繁體中文' }));
   expect(change.mock.calls).toEqual([['zh-TW']]);
   cleanup();
