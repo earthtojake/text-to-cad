@@ -48,9 +48,9 @@ POLICY_SUITE = "tests/python/global"
 SKILL_SUITES = "tests/python/skills"
 FLAGS = ("core_js", "web_ui", "web_client", "web_viewer", "mcp", "docs", "packaging", "kicad", "fea", "bpy", "floor",
          "routing", "installer", "cad_occt", "cad_occt_build")
-# The jobs that take the view core's modules (test.yml's cad-occt-modules action): the view core's check, the
+# The jobs that take the view core's module (test.yml's cad-occt-modules action): the view core's check, the
 # wheel's (packaging), the bundled viewer's (web_viewer) and the installers' rehearsals (installer), which build
-# wheels. Wherever one runs, cad_occt_build builds the modules first.
+# wheels. Wherever one runs, cad_occt_build builds the module first.
 CAD_OCCT_CONSUMERS = ("cad_occt", "packaging", "web_viewer", "installer")
 # How many jobs the packages' suites are split over when they run whole (CAD_TEST_SHARD); a
 # narrowed selection runs in one. Windows starts every process slower, so it takes one more.
@@ -197,9 +197,9 @@ RULES: tuple[Rule, ...] = (
     Rule(("packages/ui/**",), select(flags=["web_ui", "web_client", "web_viewer", "mcp", "packaging"])),
     Rule(("apps/web/**",), select(flags=["web_client", "web_viewer", "packaging"])),
     Rule(("apps/mcp/**",), select(flags=["mcp", "packaging"])),
-    # cad-occt (a prototype): its job builds the modules, the native library and the wheel, and holds them to the
+    # cad-occt (a prototype): its job builds the module, the native library and the wheel, and holds them to the
     # engine, whose code the core follows (packages/cad-occt/README.md names it), so a change to that code runs it too.
-    # The viewer's build carries the modules only where they are built.
+    # The viewer's build carries the module only where it is built.
     Rule(("packages/cad-occt/**", "scripts/test/test-cad-occt.sh", "tests/python/packages/cad_occt/**"),
          select(flags=["cad_occt"])),
     Rule(("packages/cad-occt/licenses/**",), select(flags=["web_client"])),  # the viewer's asset script ships them
