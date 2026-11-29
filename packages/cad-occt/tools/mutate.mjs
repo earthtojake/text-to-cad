@@ -1,13 +1,13 @@
 // The view core given damaged files: a fixed, seeded set of mutations of each file, each read by a fresh instance of
 // the module in a thread of its own, and every outcome held to what may happen and what may not.
 //
-//   node tools/mutate.mjs --wasm MODULE.wasm --format xbf|step [--count N] [--seeds S,S...] [--most-traps RATE]
+//   node tools/mutate.mjs --wasm MODULE.wasm --format xbf|step|dxf [--count N] [--seeds S,S...] [--most-traps RATE]
 //                         [--most-hangs RATE] FILE...
 //
 // Mutations, in turn, of each file: bits flipped (one to eight), the file cut short, four 32-bit fields made huge
-// (0x7fffffff), and for a STEP its numbers changed now and then (one in fifty given another of up to nine digits).
-// Each read opens the document and asks for its structure, then of every part its mesh, table, groups and measure, then
-// the four exports. An outcome is one of:
+// (0x7fffffff), and for a STEP or a DXF its numbers changed now and then (one in fifty given another of up to nine
+// digits). Each read opens the document and asks for its structure, then of every part its mesh, table, groups and
+// measure, then the four exports; a DXF's, its drawing. An outcome is one of:
 //   ok       it opened and every answer read as JSON
 //   refused  the module said why in one line
 //   trapped  the module trapped (OCCT reading what the file broke); the page lets that instance go
@@ -39,15 +39,19 @@ if (!isMainThread) {
   let core = null;
   try {
     core = await Core.instantiate(module, { log() {} });
-    const doc = format === "step" ? core.openStep(bytes, "x") : core.openXbf(bytes, "x");
-    const structure = doc.structure();
-    for (let part = 0; part < structure.prototypes.length; part += 1) {
-      doc.mesh(part);
-      doc.elements(part);
-      doc.groups(part);
-      doc.measure(part);
+    if (format === "dxf") {
+      core.openDxf(bytes).drawing();  // a drawing is read whole when it opens
+    } else {
+      const doc = format === "step" ? core.openStep(bytes, "x") : core.openXbf(bytes, "x");
+      const structure = doc.structure();
+      for (let part = 0; part < structure.prototypes.length; part += 1) {
+        doc.mesh(part);
+        doc.elements(part);
+        doc.groups(part);
+        doc.measure(part);
+      }
+      for (const kind of ["stl", "glb", "threemf", "step"]) doc.exportBytes(kind);
     }
-    for (const kind of ["stl", "glb", "threemf", "step"]) doc.exportBytes(kind);
   } catch (error) {
     if (error instanceof SyntaxError) { outcome = "invalid"; detail = error.message; }
     else if (isFault(error)) { outcome = "trapped"; detail = error.message; }
@@ -61,12 +65,12 @@ if (!isMainThread) {
   const wasm = option("--wasm"), format = option("--format"), count = Number(option("--count", 60));
   const seeds = String(option("--seeds", option("--seed", "1"))).split(",").map(Number);
   const mostTraps = Number(option("--most-traps", 0)), mostHangs = Number(option("--most-hangs", 0));
-  if (!wasm || !["xbf", "step"].includes(format) || !args.length) {
-    console.error("usage: node tools/mutate.mjs --wasm MODULE.wasm --format xbf|step [--count N] [--seeds S,S...] [--most-traps RATE] FILE...");
+  if (!wasm || !["xbf", "step", "dxf"].includes(format) || !args.length) {
+    console.error("usage: node tools/mutate.mjs --wasm MODULE.wasm --format xbf|step|dxf [--count N] [--seeds S,S...] [--most-traps RATE] FILE...");
     process.exit(2);
   }
   const module = new WebAssembly.Module(readFileSync(wasm));
-  const modes = format === "step" ? ["flip", "cut", "huge", "digits"] : ["flip", "cut", "huge"];
+  const modes = format === "xbf" ? ["flip", "cut", "huge"] : ["flip", "cut", "huge", "digits"];
   const run = (bytes) => new Promise((resolve) => {
     // The thread's own JavaScript heap bounded, so Node running out of memory is this read's crash, not the run's.
     const worker = new Worker(new URL(import.meta.url), { workerData: { module, bytes, format },
