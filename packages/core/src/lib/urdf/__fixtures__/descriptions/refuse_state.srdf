@@ -1,0 +1,7 @@
+<?xml version="1.0"?>
+<!-- A group state that sets a mimic follower, and one below its joint's limit. -->
+<robot name="refuse_state">
+  <group name="all"><joint name="lead"/><joint name="trail"/></group>
+  <group_state name="bent" group="all"><joint name="trail" value="0.5"/></group_state>
+  <group_state name="low" group="all"><joint name="lead" value="-2"/></group_state>
+</robot>

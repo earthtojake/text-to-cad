@@ -1,0 +1,7 @@
+<?xml version="1.0"?>
+<!-- A description inside its ROS package, its meshes named package://arm_pkg/...: the folder of that name. -->
+<robot name="ros_arm">
+  <link name="base"><visual><geometry><mesh filename="package://arm_pkg/meshes/base.stl"/></geometry></visual></link>
+  <link name="link"><visual><geometry><mesh filename="../meshes/link.glb"/></geometry></visual></link>
+  <joint name="joint" type="revolute"><parent link="base"/><child link="link"/><origin xyz="0 0 0.1"/><axis xyz="0 1 0"/><limit lower="-1" upper="1" effort="1" velocity="1"/></joint>
+</robot>
