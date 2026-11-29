@@ -43,7 +43,7 @@ if [ -n "${ZLIB_SRC:-}" ]; then
     emcc -O2 -c "$ZLIB_SRC/$source.c" -o "$OBJ/zlib/$source.o"
   done
 fi
-CXXFLAGS=(-std=c++17 -O2 -ffp-contract=off -fwasm-exceptions -include mutex -DNo_Exception -DOCCT_NO_PLUGINS "${ZLIB[@]}"
+CXXFLAGS=(-std=c++17 -O2 -ffp-contract=off -fwasm-exceptions -include mutex -DOCCT_NO_PLUGINS -DVC_ALLOCATION_LIMIT "${ZLIB[@]}"
           -I"$OCCT/include/opencascade" -Wall -Wno-deprecated-declarations ${DEFINES[@]+"${DEFINES[@]}"})
 pids=()
 # The STEP sources (src/step*.cpp) are the step build's alone.
@@ -69,7 +69,7 @@ LIBS=(TKBinXCAF TKXCAF TKService TKBin TKBinL TKCAF TKLCAF TKCDF TKMesh TKShHeal
 LINK_ZLIB=(-sUSE_ZLIB=1)
 [ -n "${ZLIB_SRC:-}" ] && LINK_ZLIB=("$OBJ"/zlib/*.o)
 em++ -O2 -fwasm-exceptions "${LINK_ZLIB[@]}" -sSTANDALONE_WASM -sPURE_WASI --no-entry -sALLOW_MEMORY_GROWTH=1 -sMAXIMUM_MEMORY=4GB \
-  -sSTACK_SIZE=8MB -sEXPORTED_FUNCTIONS="$EXPORTS" \
+  -sSTACK_SIZE=8MB -sEXPORTED_FUNCTIONS="$EXPORTS" -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc \
   "$OBJ"/*.o -L"$OCCT/lib" "${LIBS[@]/#/-l}" -o "$OUT/$NAME.linked.wasm"
 FEATURES=(--enable-exception-handling --enable-reference-types --enable-bulk-memory --enable-bulk-memory-opt
           --enable-sign-ext --enable-nontrapping-float-to-int --enable-mutable-globals --enable-multivalue

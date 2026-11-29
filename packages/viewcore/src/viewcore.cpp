@@ -1,5 +1,6 @@
 // viewcore.cpp: the C ABI (include/viewcore.h). Every call catches what the kernel throws and answers NULL (or 0)
 // with vc_last_error set; the only state is the table of open documents and the last error.
+#include <algorithm>
 #include <cstdlib>
 #include <cstring>
 #include <map>
@@ -105,6 +106,9 @@ int32_t vc_open_xbf(const uint8_t* data, uint32_t size, const char* stem, uint32
   return guarded<int32_t>(0, [&] {
     VC_SCOPE(open_rest);
     if (!data && size) throw std::invalid_argument("no data");
+    // A read allocates what its file's counts say: no one piece past 64 times the file (256 MB at least), so a count
+    // a damaged file made huge is refused, not grown into.
+    vc::AllocationLimit bound(std::max<size_t>(size_t(256) << 20, size_t(std::min<uint64_t>(uint64_t(size) * 64, uint64_t(1) << 30))));
     auto doc = vc::open_xbf(data, size, stem && stem_len ? std::string(stem, stem_len) : std::string());
     int32_t handle = next_handle++;
     documents[handle] = std::move(doc);
@@ -122,6 +126,7 @@ int32_t vc_open_step(const uint8_t* data, uint32_t size, const char* stem, uint3
     if (size > MAX_STEP)
       throw std::length_error("the STEP is " + std::to_string(size >> 20) + " MB: more than the view core reads (" +
                               std::to_string(MAX_STEP >> 20) + " MB at most) without running out of memory");
+    vc::AllocationLimit bound(std::max<size_t>(size_t(256) << 20, size_t(std::min<uint64_t>(uint64_t(size) * 8, uint64_t(1) << 30))));
     auto doc = vc::open_step(data, size, stem && stem_len ? std::string(stem, stem_len) : std::string());
     int32_t handle = next_handle++;
     documents[handle] = std::move(doc);
