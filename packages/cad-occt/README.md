@@ -1,14 +1,26 @@
 # cad-occt (prototype)
 
-The view core: C++ on Open CASCADE Technology (OCCT), built into two WebAssembly modules of the same sources, that the
-viewer's page runs in Workers to read a kernel document itself and answer what the viewer reads of it: its structure,
-each part's mesh, an element's facts, a part's groups and measures, and the document exported. The lean module
-(`cad-occt.wasm`, the one the page loads) reads an `.xbf` and writes its STL, 3MF and GLB; the step module
-(`cad-occt-step.wasm`) is all of that, and reads a STEP and writes one besides, and the page loads it only for those.
-It runs in the page alone: the engine stays on cad's native Python and its native kernel, and nothing in a module is
-there to run it anywhere else.
+cad-occt is the one implementation of what is read from a kernel file (an `.xbf`, a STEP): C++ on Open CASCADE
+Technology (OCCT), one source built two ways, and its own distribution, `cad-occt`, versioned by OCCT's release.
 
-Status: a prototype on a branch. The viewer reads kernel documents through it (`packages/core/src/lib/xbf/viewCore.js`).
+- **The modules**: two WebAssembly modules of the same sources that the viewer's page runs in Workers, to read a
+  kernel document itself and answer what the viewer reads of it: its structure, each part's mesh, an element's facts,
+  a part's groups and measures, and the document exported. The lean module (`cad-occt.wasm`, the one the page loads)
+  reads an `.xbf` and writes its STL, 3MF and GLB; the step module (`cad-occt-step.wasm`) is all of that, and reads
+  a STEP and writes one besides, and the page loads it only for those.
+- **The native library** (`libcad_occt.so`, `libcad_occt.dylib`, `cad_occt.dll`): the step build, with OCCT linked
+  in statically, exporting the ABI's functions alone. The Python package `cad_occt` loads it with ctypes. cad's
+  engine does not call it yet: it stays on cad's native Python and the kernel its wheel carries.
+
+Status: a prototype on a branch. The viewer reads kernel documents through the modules
+(`packages/core/src/lib/xbf/viewCore.js`); the `cad` wheel bundles them as before and does not import `cad_occt`.
+
+## The version
+
+`VERSION` is the package's one version: OCCT's release, then this package's build on it, from 1 (`8.0.1.1`). The OCCT
+tag every build fetches derives from it (`scripts/version.sh --tag`: `V8_0_1`), and each build script refuses an OCCT
+source or install of another release, so bumping OCCT is bumping that one value. The repository's own `VERSION` and its
+stamping do not reach this package.
 
 ## What it does, and what stays in Python
 
@@ -20,12 +32,13 @@ part's whole table, a part's measures, and the whole document exported as `cad e
 writer, then cad's settling of its bytes), STL, 3MF and GLB (`src/exports.cpp`, `src/step.cpp`, `src/glb.cpp`). A DXF
 is still the engine's.
 
-In cad's Python, as now: building and rebuilding models (build123d), writing the `.xbf`, the server and its
-caches, sharing, the command line, every integration (KiCad, MuJoCo, FEA, DFM), and the stills.
+Only what the browser must compute belongs here. In cad's Python, as now: building and rebuilding models (build123d),
+writing the `.xbf`, the server and its caches, sharing, the command line, `cad inspect` and every check, every
+integration (KiCad, MuJoCo, FEA, DFM), and the stills.
 
 The rules are cad's: `packages/cad/src/cad/engine/mesh.py`, `mesh_format.py`, `document.py`, `mechanism.py` (read and
 block), `kernel/bounds.py`, `step_style.py`, `serve.py`'s STEP read (`_read_step`, `_read_foreign`), `export/tree.py`
-and the writers in `export/` are the reference. `include/viewcore.h` is the ABI (version 3, both modules): a host
+and the writers in `export/` are the reference. `include/viewcore.h` is the ABI (version 3, both modules and the native library): a host
 refuses a module of another (`hosts/web/viewcore.js`), and asks a module what its build does beyond every build's
 (`vc_capabilities`: `VC_CAN_WRITE_STEP`, `VC_CAN_READ_STEP`; the host's `core.can`, the worker's `init` answer's
 `capabilities`, `"step"` and `"step-export"`), so a page picks a module or refuses in one line. A declaration marked
@@ -64,6 +77,9 @@ document in an instance of its own, made from the compiled module when it opens 
 closes.
 
 ## Memory
+
+What follows is the modules': the native library has the system's allocator and no budget (`vc_set_memory_budget`
+does nothing there, and `vc_memory` answers zeros), as cad's engine natively opens what its machine's memory holds.
 
 An instance holds a memory budget: the most heap everything it holds may take at once, counted at each allocation's
 usable size as blocks are made and freed (`src/allocation.cpp`), not one allocation at a time. Two numbers set it,
@@ -216,10 +232,50 @@ module, which Firefox runs from 114, so a page that starts it as `worker.js` doe
 checks. Against the exnref encoding the legacy one is 6 % smaller (the step module 12.0 MB against 12.8 MB raw, 2.87
 against 2.96 MB brotli) and ran the robot as fast (open, mesh, tables and picks within the noise of three runs).
 
-## What the modules link
+## The native library and `cad_occt`
 
-The core's code and these toolkits of OCCT 8.0.1, linked statically, so only what the core's calls reach is in a
-module. No visualization: the document is read by a plain application with BinXCAF's drivers (`src/document.cpp`),
+`scripts/occt-native.sh` builds OCCT natively with the modules' configuration (`scripts/occt-config.sh`: the same
+toolkits, OCCT's checks on, no signal conversion), as static libraries of position-independent code with every symbol
+hidden, floating-point contraction off and no window system (no X11, OpenGL, GLES or Direct3D). `scripts/library.sh`
+links the core's sources, the step build, into one shared library that exports the ABI's 22 functions alone
+(`VC_API`, and each platform's linker list): OCCT, the C++ runtime (linked statically) and everything else are local
+to it, so it lives in a process that loads another OCCT, as cad's engine does. On Linux it needs only the C library,
+its maths library and zlib. Measured on Linux x86-64 (GCC 13): OCCT's native build takes about 20 minutes on four
+cores, the library's link under a minute; the library is 29.9 MB stripped, and `nm -D` lists the 22 `vc_*`
+functions and no other.
+
+The library is called from several threads at once (ctypes lets go of the GIL), so the ABI's state is per thread or
+per document (`src/viewcore.cpp`): `vc_last_error` is the calling thread's; each document has a lock, so calls on
+different documents run at once and calls on one take turns; a read and a STEP written also take one lock for the
+process, since OCCT's translator parameters (`Interface_Static`), its STEP controller and a failed read's kept
+objects are the process's. Only the modules' memory budget is process-wide, and a module has no threads.
+
+What a module traps on ("Damaged files": OCCT following a reference the damage left null) ends the process natively,
+as the same OCCT ends cad's engine on such files (measured on the solid fixture's `.xbf`, one byte flipped at 40 places:
+30 open and 8 are refused, one segfaults, one is refused and then aborts the process). A host reads a file it does not
+trust in a process of its own; a module's instance is that isolation in the page.
+
+The Python package (`python/cad_occt`) loads it with ctypes: no extension module, so a wheel is `py3-none-<platform>`.
+Bytes in, bytes out:
+
+```python
+cad_occt.__version__, cad_occt.OCCT_VERSION, cad_occt.ABI   # "8.0.1.1", "8.0.1", 3
+cad_occt.library()        # the native library's path, None in the wheel of the modules alone
+cad_occt.modules()        # the folder of the page's modules, manifest.json (each listed module's file, SHA-256 and size), licences
+doc = cad_occt.open(data, format="xbf" | "step", stem="")      # raises cad_occt.Refused(the core's line)
+doc.structure(); doc.shape_bytes(i); doc.mesh(i); doc.fact(i, "face" | "edge" | "vertex", ordinal)
+doc.groups(i); doc.elements(i); doc.measure(i); doc.export("step" | "stl" | "3mf" | "glb"); doc.close()   # or with
+```
+
+`scripts/wheel.sh OUT` builds the platform's wheel from `dist/` (the library, the modules with a manifest naming
+each, OCCT's licence texts beside both); `scripts/wheel.sh OUT --any` the wheel of the modules alone, for a platform
+no wheel of its own serves, where `cad_occt.open` refuses in one line. The tag is the building machine's; a Linux
+wheel to publish is built where its manylinux tag holds.
+
+## What the core links
+
+The core's code and these toolkits of OCCT 8.0.1 (`scripts/occt-config.sh`, every build's), linked statically, so
+only what the core's calls reach is in a module or the library. No visualization: the document is read by a plain application with BinXCAF's drivers (`src/document.cpp`),
 since `XCAFApp_Application` registers a presentation driver that links AIS, PrsDim, HLR and fonts (2.8 MB).
 
 | Toolkit | For |
@@ -233,34 +289,44 @@ since `XCAFApp_Application` registers a presentation driver that links AIS, PrsD
 | TKCDF, TKLCAF, TKCAF, TKBinL, TKBin | OCAF's document, labels, attributes and named shapes, and their binary drivers |
 | TKXCAF, TKBinXCAF, TKService | XCAF's shapes, colours, materials and visual materials, and reading them from an `.xbf` (TKService: the two classes a visual material holds) |
 | TKShHealing | In both, the wire analysis BRepMesh asks for; in the step module, the STEP writer's shape processing too |
-| TKXSBase, TKDESTEP | The step module alone: OCCT's STEP reader and writer |
+| TKXSBase, TKDESTEP | The step module and the native library: OCCT's STEP reader and writer |
 
 STEP is half the code: the lean module is 6.8 MB raw and 2.00 MB brotli (no TKDESTEP or TKXSBase, of TKShHealing only
 the wire analysis BRepMesh asks for, no STEP symbol), the step module 13.3 MB and 3.02 MB (its reading 0.4 MB raw and
-0.08 MB brotli of it), OCCT's checks included. The wheel that carries both is 12.6 MB, 34.7 MiB installed.
+0.08 MB brotli of it), OCCT's checks included. cad's wheel, which carries both, is 12.6 MB, 34.7 MiB installed.
 
 ## Layout
 
 | Path | What |
 |---|---|
+| `VERSION` | The package's version: OCCT's release, then its build number (`scripts/version.sh`) |
 | `include/viewcore.h` | The C ABI |
 | `src/` | The core |
-| `scripts/occt.sh` | OCCT's static libraries for WebAssembly, the subset the core links |
-| `scripts/core.sh` | The core linked into `dist/cad-occt.wasm` (lean) and `dist/cad-occt-step.wasm` (step) |
-| `hosts/web/` | Loading the module in a page, and the Worker that runs it |
+| `scripts/occt-config.sh` | OCCT's configuration and the toolkits the core links, for every build |
+| `scripts/occt.sh`, `scripts/core.sh` | OCCT for WebAssembly; the core linked into `dist/cad-occt.wasm` (lean) and `dist/cad-occt-step.wasm` (step) |
+| `scripts/occt-native.sh`, `scripts/library.sh` | OCCT natively, static; the core linked into `dist/libcad_occt.so` (`.dylib`, `cad_occt.dll`) |
+| `python/cad_occt/`, `pyproject.toml`, `setup.py`, `scripts/wheel.sh` | The Python package, its metadata, its wheel's tag, its wheel |
+| `hosts/web/` | Loading a module in a page, and the Worker that runs it |
 | `hosts/node/` | The same loader reading the module from a file, for the checks |
-| `tools/` | The core built natively (`native.sh`), what each build answers (`smoke.py` native, `dump.mjs` the module under Node), the comparison (`compare.py`), the checks' fixture models (`fixtures/`), profiling |
+| `tools/` | The core on the kernel cad's wheel carries (`native.sh`, the engine's parity bridge), what each build answers (`smoke.py` native, `dump.mjs` a module under Node), the comparison (`compare.py`), the checks' fixture models (`fixtures/`), profiling |
 | `bench/` | Reference outputs from cad's engine, the browser benchmark, sizes |
-| `licenses/` | OCCT's licence: the GNU LGPL 2.1 and the Open CASCADE exception, shipped beside the module |
+| `licenses/` | OCCT's licence: the GNU LGPL 2.1 and the Open CASCADE exception, shipped beside every binary |
 
 ## Building and checking
 
 ```bash
-scripts/occt.sh EMSDK_DIR OCCT_SRC BUILD_DIR OCCT_DIR    # Emscripten 7.0.1, OCCT at tag V8_0_1: 15 to 30 minutes on four cores
+git clone --depth 1 --branch "$(scripts/version.sh --tag)" https://github.com/Open-Cascade-SAS/OCCT.git OCCT_SRC
+scripts/occt.sh EMSDK_DIR OCCT_SRC BUILD_DIR OCCT_DIR    # Emscripten 7.0.1: 15 to 30 minutes on four cores
 scripts/core.sh EMSDK_DIR OCCT_DIR                       # dist/cad-occt.wasm and dist/cad-occt-step.wasm: about a minute
+scripts/occt-native.sh OCCT_SRC BUILD_DIR NATIVE_DIR     # about 20 minutes on four cores
+scripts/library.sh NATIVE_DIR                            # dist/libcad_occt.so: about a minute
+scripts/wheel.sh WHEELS                                  # WHEELS/cad_occt-8.0.1.1-py3-none-<platform>.whl
 tools/native.sh OCCT_DIR/include/opencascade WHEEL_LIBS OUT.so   # the core on the native kernel cad's wheel carries
-../../scripts/test/test-cad-occt.sh dist/cad-occt.wasm dist/cad-occt-step.wasm OUT.so   # the parity
+../../scripts/test/test-cad-occt.sh dist/cad-occt.wasm dist/cad-occt-step.wasm OUT.so WHEELS/cad_occt-*.whl
 ```
+
+`occt-native.sh` takes the compiler from `CC` and `CXX`, the generator from `CMAKE_GENERATOR` (Ninja where it is
+installed) and the jobs from `CMAKE_BUILD_PARALLEL_LEVEL`; `library.sh` the compiler from `CXX`.
 
 `WHEEL_LIBS` is the folder of OCCT libraries in cad's environment (`cadquery_ocp_novtk.libs` under its
 site-packages). `scripts/test/test-cad-occt.sh` builds the fixture models (`tools/fixtures/`: parameters, frames,
@@ -282,17 +348,29 @@ area. `compare.py --bars` holds the bar itself to the far fixture's mesh: a coor
 moved 0.01 mm, every normal set to (0, 0, 1) and a face turned over each fail. Measured: the modules' faces on the
 fixtures are the native build's exactly, and of the robot's 3137 faces 3136 are the engine's exactly and one holds
 two triangles more inside the same outline, its area 1e-6 apart. A STEP read by the step module is held across the C
-maths libraries (`--libm`: a part's geometry moved a last bit counted, everything else held). Last, the damaged
-files above. CI's `cad-occt` job runs it, OCCT's build cached by Emscripten's release, OCCT's tag and
-`scripts/occt.sh`; a release's publish job runs it again on the very modules it ships, whether they came from the
-release's own Test run or were linked there because an earlier run had tested the tree.
+maths libraries (`--libm`: a part's geometry moved a last bit counted, everything else held). The package is held as
+it ships: its wheel installed into a fresh environment answers a document there; its unit tests
+(`tests/python/packages/cad_occt`: every call, refusals, the damaged files the core refuses before OCCT reads them,
+threads each with its own document and on one, against one thread's answers) run on the library it installed; and that
+library is held to the native build by the modules' bars, its STEP export byte for byte. Measured on the 13 fixtures,
+each as `.xbf` and as STEP: the package's library answers byte for byte what the engine and `tools/native.sh`'s build
+answer, every part's files and the four exports, though its OCCT is built apart from the one in cad's wheel; the
+modules differ from it as from the native build (on 12 of the 13 `.xbf`, meshes and tables within the bars; of the
+STEPs, 3 parts' shape bytes by a last bit, every STEP export identical). Last, the damaged files above. CI's
+`cad-occt` job runs it, OCCT's WebAssembly build cached by Emscripten's release, OCCT's tag and its scripts, and its
+native build by the runner's system and architecture, OCCT's tag and its scripts; a release's publish job runs it
+again on the very modules it ships (without the package's wheel), whether they came from the release's own Test run or
+were linked there because an earlier run had tested the tree.
 
 ## Licence
 
-The core's code is MIT, as the repository. The module links OCCT 8.0.1, which is under the GNU LGPL 2.1 with the
-Open CASCADE exception 1.0: whatever ships the module also ships those two texts (`licenses/`, OCCT's own files at tag
+The core's code and the Python package are MIT, as the repository. Every binary links OCCT 8.0.1, which is under the
+GNU LGPL 2.1 with the Open CASCADE exception 1.0 (`MIT AND LGPL-2.1-only WITH OCCT-exception-1.0`, the wheel's
+licence): whatever ships a module or the library also ships those two texts (`licenses/`, OCCT's own files at tag
 `V8_0_1`) and a notice that it uses Open CASCADE Technology, and offers OCCT's source (tag `V8_0_1`, unchanged) with
-the build scripts here, from where the module is offered. It also links zlib (Emscripten's port, for the 3MF's
-deflate), under the zlib licence, which asks nothing of a binary. `scripts/occt.sh` changes no OCCT source. `scripts/core.sh`
-puts the texts beside the module in `dist/`; the viewer's build ships them with the notice beside it in `cad-occt/`
-(`apps/web/scripts/viewcoreAssets.mjs`), and refuses to ship the module without them.
+the build scripts here, from where the binary is offered. They also link zlib (Emscripten's port in a module, the
+system's or a checkout's in the library, for the 3MF's deflate), under the zlib licence, which asks nothing of a
+binary. No script changes OCCT's source. `scripts/core.sh` and `scripts/library.sh` put the texts beside their
+output in `dist/`; the wheel carries them beside the library, beside the modules and in its metadata; the viewer's
+build ships them with the notice beside the modules in `cad-occt/` (`apps/web/scripts/viewcoreAssets.mjs`), and
+refuses to ship a module without them.

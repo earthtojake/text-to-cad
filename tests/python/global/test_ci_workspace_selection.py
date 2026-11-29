@@ -105,6 +105,7 @@ class EveryTestRunsInCI(unittest.TestCase):
             r"^tests/python/packages/kicad/(.*/)?test_[^/]*\.py$",       # test-kicad.sh
             r"^tests/python/packages/fea/(.*/)?test_[^/]*\.py$",         # test-fea.sh
             r"^tests/python/packages/blender/(.*/)?test_[^/]*\.py$",     # test-blender.sh
+            r"^tests/python/packages/cad_occt/test_[^/]*\.py$",          # test-cad-occt.sh
             r"^tests/python/skills/[^/]+/(.*/)?test_[^/]*\.py$",         # test-python.sh skills
             r"^tests/python/global/test_[^/]*\.py$",                     # test-global.sh
             r"^tests/browser/viewer-e2e\.mjs$",                          # test-viewer-browser.sh

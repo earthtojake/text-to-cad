@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# The view core held to cad's engine (packages/cad-occt): fixture models (packages/cad-occt/tools/fixtures) built by
+# cad-occt held to cad's engine (packages/cad-occt): fixture models (packages/cad-occt/tools/fixtures) built by
 # this checkout's engine in a folder of their own, with a server of their own, and each exported to STEP by it too;
 # then every .xbf and STEP read three ways -- by the engine (bench/reference.py, and `cad export` to STEP, STL, 3MF and
 # GLB), by the core's native build (tools/smoke.py) and by its two WebAssembly modules under Node (tools/dump.mjs: the
@@ -15,21 +15,26 @@
 # module), the fixtures made for the core under seeds 1 and 7 and cad's sample parts under seeds 3 and 11, each read
 # by a fresh instance, where every outcome is opened, refused or trapped -- never
 # an answer that is no JSON, a module past 320 MiB or a crashed thread -- and no more of the reads trap, or hang past
-# 10 s, than the rates reached (MOST_*, SAMPLE_*). The modules and the native library are built first
-# (packages/cad-occt/README.md says how; CI's cad-occt job builds them).
+# 10 s, than the rates reached (MOST_*, SAMPLE_*). And the package as it ships: its wheel installed into a fresh
+# environment, which answers a document there; its own unit tests (tests/python/packages/cad_occt) against the
+# library it installed; and that library held to the native build as the modules are, by the same bars. The modules,
+# the native build on the engine's kernel (tools/native.sh) and the wheel (scripts/wheel.sh, the library inside) are
+# built first (packages/cad-occt/README.md says how; CI's cad-occt job builds them). Without WHEEL, the modules alone
+# are held (a cad release's publish job, which ships them and not the package).
 #
-#   scripts/test/test-cad-occt.sh LEAN.wasm STEP.wasm NATIVE.so
+#   scripts/test/test-cad-occt.sh LEAN.wasm STEP.wasm NATIVE.so [WHEEL]
 set -euo pipefail
 
 source "$(dirname "${BASH_SOURCE[0]}")/common.sh"
 cd "$REPO_ROOT"
 
-if [ "$#" -ne 3 ]; then
-  echo "usage: scripts/test/test-cad-occt.sh LEAN.wasm STEP.wasm NATIVE.so" >&2
+if [ "$#" -ne 3 ] && [ "$#" -ne 4 ]; then
+  echo "usage: scripts/test/test-cad-occt.sh LEAN.wasm STEP.wasm NATIVE.so [WHEEL]" >&2
   exit 2
 fi
 absolute() { echo "$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"; }
-LEAN=$(absolute "$1") STEP=$(absolute "$2") NATIVE=$(absolute "$3")
+LEAN=$(absolute "$1") STEP=$(absolute "$2") NATIVE=$(absolute "$3") WHEEL=
+[ "$#" -eq 4 ] && WHEEL=$(absolute "$4")
 CORE=packages/cad-occt
 # The share of damaged reads that may trap, and that may hang, per format: the rates reached on these fixtures and
 # seeds, which may only fall (README.md, "Damaged files"). They detect a regression on this corpus; they are no bound
@@ -66,6 +71,24 @@ for script in "$WORK"/models/*.py; do
   steps+=("${script%.py}.step")
 done
 
+if [ -n "$WHEEL" ]; then
+  echo "==> cad-occt's wheel, installed into a fresh environment"
+  "$PYTHON_BIN" -m venv "$WORK/venv"
+  VENV_PYTHON="$WORK/venv/bin/python"
+  [ -x "$VENV_PYTHON" ] || VENV_PYTHON="$WORK/venv/Scripts/python.exe"
+  "$VENV_PYTHON" -m pip install --quiet --no-index --disable-pip-version-check "$WHEEL"
+  (cd "$WORK" && env -u PYTHONPATH "$VENV_PYTHON" -I -c '
+import json, sys, cad_occt
+with cad_occt.open(open(sys.argv[1], "rb").read()) as doc:
+    parts = len(json.loads(doc.structure())["prototypes"])
+print(f"cad-occt {cad_occt.__version__} (OCCT {cad_occt.OCCT_VERSION}) answers {sys.argv[1]}: {parts} parts")
+' "${files[0]}")
+  LIBRARY=$(env -u PYTHONPATH "$VENV_PYTHON" -I -c 'import cad_occt; print(cad_occt.library())')
+  SITE=$(env -u PYTHONPATH "$VENV_PYTHON" -I -c 'import cad_occt, pathlib; print(pathlib.Path(cad_occt.__file__).parent.parent)')
+  echo "==> cad-occt's unit tests, on the library it installed"
+  PYTHONPATH="$SITE:$PYTHONPATH" "$PYTHON_BIN" -m unittest -v tests/python/packages/cad_occt/test_cad_occt.py
+fi
+
 echo "==> the engine's answers"
 "$PYTHON_BIN" "$CORE/bench/reference.py" "$WORK/engine" "${files[@]}"
 "$PYTHON_BIN" "$CORE/bench/reference.py" "$WORK/engine-step" "${steps[@]}"
@@ -83,6 +106,12 @@ echo "==> the native build's"
 "$PYTHON_BIN" "$CORE/tools/smoke.py" --native "$NATIVE" --exports "$WORK/native" "${files[@]}"
 "$PYTHON_BIN" "$CORE/tools/smoke.py" --native "$NATIVE" --exports "$WORK/native-step" "${steps[@]}"
 
+if [ -n "$WHEEL" ]; then
+  echo "==> the package's library's"
+  "$PYTHON_BIN" "$CORE/tools/smoke.py" --native "$LIBRARY" --exports "$WORK/library" "${files[@]}"
+  "$PYTHON_BIN" "$CORE/tools/smoke.py" --native "$LIBRARY" --exports "$WORK/library-step" "${steps[@]}"
+fi
+
 echo "==> the modules', under Node"
 node "$CORE/tools/dump.mjs" --wasm "$LEAN" --exports "$WORK/lean" "${files[@]}"
 node "$CORE/tools/dump.mjs" --wasm "$STEP" --exports "$WORK/step" "${files[@]}"
@@ -96,6 +125,11 @@ echo "==> the lean module against the native build"
 echo "==> the step module against the native build"
 "$PYTHON_BIN" "$CORE/tools/compare.py" "$WORK/native" "$WORK/step"
 "$PYTHON_BIN" "$CORE/tools/compare.py" --libm "$WORK/native-step" "$WORK/step-step"
+if [ -n "$WHEEL" ]; then
+  echo "==> the package's library against the native build, by the modules' bars"
+  "$PYTHON_BIN" "$CORE/tools/compare.py" "$WORK/native" "$WORK/library"
+  "$PYTHON_BIN" "$CORE/tools/compare.py" --libm "$WORK/native-step" "$WORK/library-step"
+fi
 echo "==> what the engine opens, the core opens: the fixtures, cad's previous document format, and damaged variants"
 "$PYTHON_BIN" "$CORE/tools/accept.py" --lean "$LEAN" --step "$STEP" --variants 8 "${files[@]}" "${steps[@]}" \
   tests/python/packages/cad/engine/fixtures/xbf8_materials.xbf

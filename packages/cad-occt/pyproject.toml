@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=84.2.1"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "cad-occt"
+dynamic = ["version"]
+description = "What is read from a kernel file (an .xbf, a STEP): one C++ core on OCCT, as a native library loaded with ctypes and as the WebAssembly modules a page runs."
+readme = "README.md"
+# The package's code is MIT; its binaries link Open CASCADE Technology, under the LGPL 2.1 with the Open CASCADE
+# exception 1.0, whose texts ship in the wheel.
+license = "MIT AND LGPL-2.1-only WITH OCCT-exception-1.0"
+license-files = ["LICENSE", "licenses/LICENSE_LGPL_21.txt", "licenses/OCCT_LGPL_EXCEPTION.txt"]
+authors = [{ name = "earthtojake" }]
+keywords = ["cad", "occt", "step", "xbf", "webassembly"]
+dependencies = []
+
+# VERSION: OCCT's release, then this package's build number on it (scripts/version.sh).
+[tool.setuptools.dynamic]
+version = { file = "VERSION" }
+
+[tool.setuptools]
+package-dir = { "" = "python" }
+packages = ["cad_occt"]
+
+# The built files scripts/wheel.sh puts in the package before it is built: the native library (where the wheel is a
+# platform's), the page's modules with their manifest, and OCCT's licence texts beside each.
+[tool.setuptools.package-data]
+cad_occt = ["libcad_occt.so", "libcad_occt.dylib", "cad_occt.dll", "modules/*", "licenses/*"]
