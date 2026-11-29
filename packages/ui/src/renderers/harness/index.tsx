@@ -3,7 +3,8 @@ import { useState } from 'react';
 import { FileViewer } from '@cad/ui/file-viewer';
 import type { FileSource } from '@cad/ui/file-viewer';
 import { createCadClient, createHttpPromptFiles } from '@cad/core/client';
-import { fakeCore } from '@cad/core/lib/xbf/__fixtures__/served.js';
+import { ENGINE_ENVIRONMENT, fakeCore } from '@cad/core/lib/xbf/__fixtures__/served.js';
+import { provideXbfLookEnvironment } from '@cad/core/lib/xbf/xbfLook.js';
 import { createTabStore, memoryTabRecord, useTabViewerState } from '@cad/ui/tab-store';
 import type { TabRecordStorage, TabStore } from '@cad/ui/tab-store';
 import { createBoardRenderer } from '@cad/ui/renderers/board';
@@ -23,6 +24,8 @@ import type { ViewerCommands as CadCommands } from '@cad/ui/renderers/workspace'
 import { ExportContext } from '../../../dist/export/context.js';
 import { ModelLibrary, useModelThumbnail } from '@cad/ui/library';
 import { createLiveRegistry } from '@cad/ui/host';
+// A kernel document's look is the page's own, as every host's: its environment image, here one texel, provided once.
+provideXbfLookEnvironment(async () => ENGINE_ENVIRONMENT);
 // `?file=home`: no file, the host's home (the library), as the web viewer's is, for a look at the home page.
 const showHome = new URLSearchParams(location.search).get('file') === 'home';
 const HOME_MODELS = ['bracket.step', 'hinge.step', 'blinky.kicad_pcb', 'layered.dxf', 'arm.urdf', 'pair.glb'].map((name, index) => ({

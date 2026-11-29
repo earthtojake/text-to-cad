@@ -13,9 +13,9 @@
 //
 // - the catalog, which is the bundle's one document: a model by its id, a file by its own name (`/<name>`: the
 //   bundle holds the file's name and no path of the computer it was made on);
-// - a kernel document's file (`engineDocument`: its bytes, `read`, its look the page's own, `final`: no next version
-//   to wait on), the view cores that read it (`viewCore`: the lean module, and the step module for a STEP), and its
-//   exports made by them in the page (`exports`: a STEP, an STL, a 3MF, a GLB and the file itself);
+// - a kernel document's file (`engineDocument`: its bytes, `read`, and no `next`: it is read once), the view cores
+//   that read it (`viewCore`: the lean module, and the step module for a STEP), and its exports made by them in the
+//   page (`exports`: a STEP, an STL, a 3MF, a GLB and the file itself);
 // - a drawing's (`drawing`), a robot's (`robot`) and a mesh file's bytes, through the service's
 //   resources, which read bundle paths (a mesh file's `source.<ext>`, a robot's `parts/<digest>.glb`
 //   and `meshes/<sha256>.<format>`, as its structure names them);
@@ -33,9 +33,7 @@ import { retainStlMeshWorker } from '../lib/render/stlMeshWorkerClient.js';
 import { scopeCadResources } from './resources.js';
 import { createViewCoreAt } from './client.js';
 import { createViewCoreExports } from './viewcore.js';
-import { ENGINE_LOOK } from '../lib/xbf/look.generated.js';
 import { xbfStem } from '../lib/xbf/xbfDocument.js';
-import { xbfLookOf } from '../lib/xbf/xbfLook.js';
 
 /** The one layout this reader reads: a manifest of another `format` is refused whole. */
 export const VIEW_BUNDLE_FORMAT = 'view-bundle/1';
@@ -123,12 +121,11 @@ export function readViewBundleManifest(value) {
 
 /**
  * Open the bundle `source` holds: its manifest read and checked, then the service that answers the viewer
- * from it (`createViewBundleClient`, which takes `environment` and `viewCore`).
+ * from it (`createViewBundleClient`, which takes `viewCore`).
  * @param {import('./types.js').ViewBundleSource} source
- * @param {{ signal?: AbortSignal, environment?: import('./types.js').ViewBundleEnvironment | null,
- *   viewCore?: ((variant: 'lean' | 'step') => object) | null }} [options]
+ * @param {{ signal?: AbortSignal, viewCore?: ((variant: 'lean' | 'step') => object) | null }} [options]
  */
-export async function openViewBundle(source, { signal, environment = null, viewCore = null } = {}) {
+export async function openViewBundle(source, { signal, viewCore = null } = {}) {
   let text;
   try {
     text = decoder.decode(await source.read(VIEW_BUNDLE_MANIFEST, { signal }));
@@ -138,7 +135,7 @@ export async function openViewBundle(source, { signal, environment = null, viewC
   }
   let parsed;
   try { parsed = JSON.parse(text); } catch { throw new Error('This is no view bundle: its manifest.json is not JSON.'); }
-  return createViewBundleClient(source, readViewBundleManifest(parsed), { environment, viewCore });
+  return createViewBundleClient(source, readViewBundleManifest(parsed), { viewCore });
 }
 
 /** The catalog's row of a bundle's document, as an envelope's `entry` gives it to a page. */
@@ -155,15 +152,13 @@ function entryOf(manifest) {
 /**
  * The viewer's CAD service over one view bundle (`manifest`, already read: `openViewBundle` reads it). Disposing
  * it disposes `source` too, where the source has something to let go of. A kernel document's is read by the view
- * cores `viewCore` gives (by module: `lean`, `step`), by default ones of this page's origin's (`createViewCoreAt`),
- * and drawn in the look the page's build holds: this build's record of it and `environment`, its image's bytes.
+ * cores `viewCore` gives (by module: `lean`, `step`), by default ones of this page's origin's (`createViewCoreAt`).
  * @param {import('./types.js').ViewBundleSource} source
  * @param {import('./types.js').ViewBundleManifest} manifest
- * @param {{ environment?: import('./types.js').ViewBundleEnvironment | null,
- *   viewCore?: ((variant: 'lean' | 'step') => object) | null }} [options]
+ * @param {{ viewCore?: ((variant: 'lean' | 'step') => object) | null }} [options]
  * @returns {import('./types.js').CadViewBundleClient}
  */
-export function createViewBundleClient(source, manifest, { environment = null, viewCore = null } = {}) {
+export function createViewBundleClient(source, manifest, { viewCore = null } = {}) {
   const document = manifest.document;
   const entry = entryOf(manifest);
   const files = manifest.files;
@@ -193,10 +188,6 @@ export function createViewBundleClient(source, manifest, { environment = null, v
   let fileBytes = null;
   const readFile = ({ signal } = {}) => fileBytes || (fileBytes = read(kernelFile, { signal }).then(bytes => ({ bytes: new Uint8Array(bytes), version: document.version }),
     (error) => { fileBytes = null; throw error; }));
-  const look = async ({ signal } = {}) => {
-    if (typeof environment !== 'function') throw new Error("This page holds no copy of the look's environment image.");
-    return xbfLookOf(ENGINE_LOOK, await environment({ signal }));
-  };
   // The name the document is read under, by the engine's rule, once (its exports and its view read it under the one
   // name, so they share one reading): its file's stem. A manifest names a file by its file's name (`plate.xbf`,
   // `pair.step`) and a model by its own (`gear v1.5`, which may hold dots): only a kernel file's suffix is its file's.
@@ -256,10 +247,8 @@ export function createViewBundleClient(source, manifest, { environment = null, v
       exports,
       async engineDocument(file) {
         await own(file, null);
-        // The document as it was shared: read once, no engine to wait on for a next version of it.
-        return { doc: document.id, kind: document.kind, name: stem,
-          url: `${VIEW_BUNDLE_ORIGIN}/api/v1/documents/${document.kind}/${encodeURIComponent(document.id)}`,
-          core: coreOf(document.kind === 'step' ? 'step' : 'lean'), read: readFile, look, lookKey: 'page', final: true };
+        // The document as it was shared: read once (no `next`: nothing it holds changes).
+        return { doc: document.id, kind: document.kind, name: stem, core: coreOf(document.kind === 'step' ? 'step' : 'lean'), read: readFile };
       },
     } : {}),
     async drawing(file, { signal } = {}) {

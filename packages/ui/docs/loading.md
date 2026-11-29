@@ -5,7 +5,7 @@ What the viewport does in the background between "a file was selected" and
 model that is being rebuilt while you watch.
 
 A STEP and an `.xbf` open in the engine document renderer (`renderers/xbf`): their file's own bytes (an `.xbf`, or
-the STEP itself) read from the engine that serves them and read in the page by the view core (a STEP by its step module). A triangle mesh (STL, 3MF) and a
+the STEP itself), from wherever the client has them, read in the page by the view core (a STEP by its step module). A triangle mesh (STL, 3MF) and a
 GLB are drawn as they are: their renderers load the file whole, parse it once per revision
 (an STL in a worker) and keep the decode cached, so reopening one fetches and parses nothing
 (see [Mesh renderer](cad-renderer.md#mesh-renderer)).
@@ -21,15 +21,20 @@ geometry, measurements or explicit mesh-export tolerances.
 
 ## 1. Opening a document
 
-The page asks its viewer where to read the file (`client.engineDocument`, `POST /api/v1/documents`):
-the viewer answers the document's API URL (`/api/v1/documents/<kind>/<id>`), or 202 while the engine still
-converts a large STEP, and the client asks again after the server's `retryMs`. The page then reads the document's
-`.xbf` (`…/source`, its version the answer's `etag`; through the CAD app's tunnel a range at a time) and what the
-engine knows live of that version (its version answer's `parameters`), and the view core in the page
+The page asks its client for the document's source (`client.engineDocument`, `CadEngineDocument`): `read`, its
+bytes, the version they are and what only a live engine knows of that version, and, only where the document can
+change, `next`, the wait for the version after one. This is all the page knows of where a document comes from. An
+engine's client opens it (`POST /api/v1/documents`; 202 while the engine still converts a large STEP, asked again
+after the server's `retryMs`) and reads its file at its kind's API (`/api/v1/documents/<kind>/<id>/source`, its
+version the answer's `x-cad-version`; through the CAD app's tunnel a range at a time) and what the engine knows live
+of that version (its version answer's `parameters`). A share's client reads the file its packs hold, and has no
+`next`. The view core in the page
 (`lib/xbf/viewCore.js`, a WebAssembly module of OCCT in Workers) derives the structure (prototypes with their
 names, geometry keys, colours and element names by ordinal; instances with world matrices; the tree; the
 mechanism; the parameters) and one XBM2 buffer per prototype, its parts spread over the core's Workers
-(`loadXbfDocument`, core's `lib/xbf/xbfDocument.js`), beside the engine's look. A part the browser's cache holds
+(`loadXbfDocument`, core's `lib/xbf/xbfDocument.js`), beside the page's own look (`xbfPageLook`: @cad/core's
+record of the engine's and the environment image the page's build holds, which its host provides once; no engine is
+asked for it). A part the browser's cache holds
 (by its geometry key and tessellation, `lib/xbf/xbfCache.js`) is read from it, and a structure by the `.xbf`'s
 digest: a document opened again meshes nothing. The viewport reads "Reading model", then "Loading geometry" with
 the parts in and the parts to come, and the scene is built once they are all in (`createXbfScene`).
@@ -39,9 +44,9 @@ extracted ahead.
 
 ## 2. Following an active build
 
-Once a version is on screen the page waits on the engine for the next (`waitForXbfVersion`,
-`…/version?after=&wait=`), about once a second: a build that rewrites the document, or a STEP
-written again, answers at once. The new version is read with the old one as `previous`: a
+Once a version is on screen the page waits for the next through its source (`next`; an engine's is
+`…/version?after=&wait=`), about once a second (a source with no `next` is read once): a build that rewrites the
+document, or a STEP written again, answers at once. The new version is read with the old one as `previous`: a
 part is meshed once per geometry key, so only the parts the edit changed are meshed, and
 every other part keeps its buffer and the geometry already uploaded. The new scene replaces
 the old when it is ready, so the old one stays on screen meanwhile, reported as an update --

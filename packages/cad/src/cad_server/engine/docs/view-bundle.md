@@ -45,9 +45,9 @@ engine. A bundle is one document as it stood, so its reader offers none of them.
 
 **The look, the page's own.** The look a kernel document is drawn in (`GET /api/v1/look` and its environment
 image, `GET /api/v1/look/environment`: **The viewer and the snapshot**) is a constant of the release, the same for
-every document, so no bundle holds it. A page that reads a bundle carries its own copy of both -- the record, which
-the bundled `@cad/core` holds as `lib/xbf/look.generated.js`, made from its release's, and the image, `studio.hdr`, a
-file of its own build -- and answers the look's two reads from them, reading nothing of a bundle's `look/`.
+every document, so no bundle holds it. The viewer's page carries its own copy of both, as it does on an engine's page
+-- the record, which the bundled `@cad/core` holds as `lib/xbf/look.generated.js`, made from its release's, and the
+image, `studio.hdr`, a file of its own build -- and draws by them, reading nothing of a bundle's `look/`.
 
 A `<digest>` and a sheet's `<path>` are path segments: ASCII letters,
 digits, `.`, `_` and `-` as they are, every other byte `~` and its two hex digits (a schematic's sheet `/Power/`

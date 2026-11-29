@@ -3,7 +3,7 @@ import * as THREE from "three";
 import { isDocumentId } from "@cad/core/lib/cadRefs.js";
 import { isAbortError } from "@cad/core/lib/renderAssetClient.js";
 import { perfEnabled } from "@cad/core/lib/viewer/perfMarks.js";
-import { loadXbfDocument, readXbfSource, waitForXbfVersion } from "@cad/core/lib/xbf/xbfDocument.js";
+import { loadXbfDocument } from "@cad/core/lib/xbf/xbfDocument.js";
 import { createXbfScene } from "@cad/core/lib/xbf/xbfScene.js";
 import { VIEW_CORE_STOPPED, VIEW_CORE_TOO_LARGE, VIEW_CORE_UNAVAILABLE, VIEW_CORE_UNREADABLE } from "@cad/core/lib/xbf/viewCore.js";
 
@@ -47,11 +47,12 @@ const pause = (ms, signal) => new Promise((resolve, reject) => {
 /**
  * A kernel document -- an `.xbf`, a model's, or a STEP -- as the scene on screen, kept current with the engine.
  *
- * The viewer's server says where the document is (`client.engineDocument`, through the viewer, with the client's
- * fetch and the page's view core); the page reads its `.xbf` and derives its structure and every part's buffer in
+ * The client says where the document comes from (`client.engineDocument`: its source, `CadEngineDocument`, with the
+ * page's view core); the page reads its bytes (`read`) and derives its structure and every part's buffer in
  * the browser (`loadXbfDocument`) and builds the scene (`createXbfScene`, the builder a snapshot calls too).
  * Each version read of a file (not a model) is counted for its Recents row (`changeRecents`'s `count`: its
- * part occurrences, of the version its bytes are). Then it waits on the engine for the next version (`waitForXbfVersion`), about once a second: a
+ * part occurrences, of the version its bytes are). Then it waits for the next version (the source's `next`, an
+ * engine's version route), about once a second: a
  * build that rewrites the document, or a STEP written again, answers at once, and the new version
  * is read with the old one as `previous`, so only the parts the edit changed are meshed and every
  * other part keeps its buffer and the geometry already uploaded. The new scene replaces the old when
@@ -64,11 +65,12 @@ const pause = (ms, signal) => new Promise((resolve, reject) => {
  * the one after it, which it reads as ever (the version that failed is not read again). A first read's failure is
  * the view's `error`.
  *
- * A document the client serves as `final` (a share's: the document as it stood, with no engine
+ * A document whose source has no `next` (a share's: the document as it stood, with no engine
  * behind it) is read once, and nothing waits on a next version of it.
  *
- * A model's preview (`preview`: the URL the engine answered a page's look at other values of its parameters
- * with, `client.previewModelParameters`) is drawn in the document's place as it lands: its `.xbf` read as a
+ * A model's preview (`preview`: what the client answered a page's look at other values of its parameters
+ * with, `client.previewModelParameters`'s `preview`: its id and its bytes' `read`) is drawn in the document's place
+ * as it lands: its `.xbf` read as a
  * version's is, with the document and the preview before it as `previous`, so only the parts the values changed
  * are meshed, and swapped in when it is ready, the camera where it is and nothing said of a build (none is the
  * document's). It is never the document: `document` and `revision` stay the document's (its exports, its
@@ -76,7 +78,8 @@ const pause = (ms, signal) => new Promise((resolve, reject) => {
  * null puts the document's own scene back. One that cannot be read (the engine let it go) leaves the scene
  * as it is (`previewError`).
  *
- * @param {{ client: { engineDocument?: Function }, file: string, preview?: string | null }} options
+ * @param {{ client: { engineDocument?: Function }, file: string,
+ *   preview?: { id: string, read: (options?: { signal?: AbortSignal }) => Promise<{ bytes: Uint8Array, version: string }> } | null }} options
  * @returns {{ scene: object | null, document: object | null, drawn: object | null, revision: string, busy: boolean, progress: object | null,
  *   error: unknown, empty: boolean, update: { version: string, fetched: number, kept: number, ms: number } | null,
  *   building: object | null, failed: { model?: string, error?: string, reportable?: boolean, progress?: object | null } | null,
@@ -102,9 +105,9 @@ export function useXbfScene({ client, file, preview = null }) {
   const retry = useCallback(() => setAttempt(at => at + 1), []);
 
   const held = useRef({ scene: null, document: null });
-  // The preview drawn in the document's place, while there is one: its URL, scene and document.
-  const shown = useRef({ url: null, scene: null, document: null });
-  // The client's answer for the document now (its engine, its fetch, its view core): a preview is read as it is.
+  // The preview drawn in the document's place, while there is one: its id, scene and document.
+  const shown = useRef({ id: null, scene: null, document: null });
+  // The client's answer for the document now (its source, its view core): a preview is read by the same core.
   const servedRef = useRef(null);
   const adopt = (scene, document) => {
     const previous = held.current;
@@ -113,9 +116,9 @@ export function useXbfScene({ client, file, preview = null }) {
     previous.scene?.dispose();
     previous.document?.release();
   };
-  const show = (url, scene, document) => {
+  const show = (id, scene, document) => {
     const previous = shown.current;
-    shown.current = { url, scene, document };
+    shown.current = { id, scene, document };
     previous.scene?.dispose();
     previous.document?.release();
   };
@@ -224,21 +227,21 @@ export function useXbfScene({ client, file, preview = null }) {
           const drawn = shown.current.scene;
           setState(current => ({ scene: drawn || scene, document, drawn: drawn ? shown.current.document : document, revision: document.version, busy: false, progress: null, error: null,
             empty: document.structure.instances.length === 0, update: update || held.current.update || null, ...build,
-            previewing: drawn ? shown.current.url : null, sceneRevision: drawn ? current.sceneRevision : document.version,
+            previewing: drawn ? shown.current.id : null, sceneRevision: drawn ? current.sceneRevision : document.version,
             previewError: current.previewError, unread: null }));
           held.current.update = update || held.current.update || null;
           previous = document;
           unread = null;
         }
-        // A document as it stood (a share's) has no engine to wait on: this version is its only one.
-        if (served.final) return;
+        // A document as it stood (a share's) has nothing to wait on: this version is its only one.
+        if (typeof served.next !== "function") return;
         // The version waited past: the one that could not be read where one could not, else the one on screen.
         const after = unread?.version || previous.version;
         // The next version: the engine answers when a build lands or moves, else after its wait with this one.
         for (;;) {
           try {
             const asked = performance.now();
-            const answer = await waitForXbfVersion(served.url, after, { signal, fetch: served.fetch, progress: counted });
+            const answer = await served.next(after, { signal, progress: counted });
             if (answer.progress !== null && answer.progress !== counted) {
               counted = answer.progress;
               build = { building: answer.building, failed: answer.failed };
@@ -279,7 +282,7 @@ export function useXbfScene({ client, file, preview = null }) {
   const ready = state.document !== null;
   useEffect(() => {
     if (!preview) {
-      if (!shown.current.url) return undefined;
+      if (!shown.current.id) return undefined;
       // Let go: the document's own scene again, as it is now.
       show(null, null, null);
       setState(current => ({ ...current, scene: held.current.scene, drawn: held.current.document, previewing: null,
@@ -287,7 +290,7 @@ export function useXbfScene({ client, file, preview = null }) {
       return undefined;
     }
     const base = held.current.document;
-    if (!base || shown.current.url === preview) return undefined;
+    if (!base || shown.current.id === preview.id) return undefined;
     const controller = new AbortController();
     const { signal } = controller;
     (async () => {
@@ -296,15 +299,15 @@ export function useXbfScene({ client, file, preview = null }) {
       for (const [key, part] of shown.current.document?.parts || []) if (!parts.has(key)) parts.set(key, part);
       // The preview's bytes, its engine's what it knows of each parameter as the document's (the same model's worker).
       const live = { parameters: base.structure.parameters || null };
-      const read = ({ signal: stop }) => readXbfSource(preview, { fetch: base.fetch, signal: stop }).then(found => ({ ...found, live }));
-      const document = await loadXbfDocument({ ...servedRef.current, url: preview, read, final: true }, {
-        previous: { source: base.source, structure: base.structure, look: base.look, lookKey: base.lookKey, parts }, signal });
+      const read = ({ signal: stop } = {}) => preview.read({ signal: stop }).then(found => ({ ...found, live }));
+      const { doc, kind, name, core } = servedRef.current;
+      const document = await loadXbfDocument({ doc, kind, name, core, read }, { previous: { structure: base.structure, parts }, signal });
       if (signal.aborted) { document.release(); return; }
       const scene = createXbfScene(THREE, document);
       // The preview it replaces goes, as an old version does; the document's own stays held for Reset.
-      show(preview, scene, document);
+      show(preview.id, scene, document);
       if (perfEnabled()) globalThis.__cadXbfLoad = { version: document.version, preview: true, ...document.load, core: servedRef.current?.core };
-      setState(current => ({ ...current, scene, drawn: document, previewing: preview, sceneRevision: document.version, previewError: null }));
+      setState(current => ({ ...current, scene, drawn: document, previewing: preview.id, sceneRevision: document.version, previewError: null }));
     })().catch((error) => {
       if (signal.aborted || isAbortError(error)) return;
       setState(current => ({ ...current, previewError: error }));

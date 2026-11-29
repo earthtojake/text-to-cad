@@ -193,9 +193,9 @@ engine's page, as above; the engine's ids never have a share id's form.
   A model, an `.xbf` or a STEP is its file, read from the packs and drawn by the view core in the page (the step
   module for a STEP), its parameters read only ("This view can't save"), its Export made in the page (STEP, STL,
   3MF, GLB and the file itself, saved as any download); a board is drawn in 2D alone. The
-  look a kernel document is drawn in is this build's own, never the share's: @cad/core's record of it, and its
+  look a kernel document is drawn in is this build's own, as on the engine's page: @cad/core's record of it, and its
   environment image, the engine's `studio.hdr` taken into the build as a file of its own and read from the page's
-  origin (`lookEnvironment`). What a bundle-backed view leaves out, and why, is [the host contract's](../../packages/ui/docs/viewer-host.md#a-view-bundles-host). A prompt from it (Quick Edit's, a screenshot's) names the model by
+  origin (`host/look.js`'s `lookEnvironment`, which `main.tsx` provides once for every page). What a bundle-backed view leaves out, and why, is [the host contract's](../../packages/ui/docs/viewer-host.md#a-view-bundles-host). A prompt from it (Quick Edit's, a screenshot's) names the model by
   the share's link, not by the model's id on the computer it was shared from, which means nothing to an agent on
   another: `File: <origin>/<id>`, each reference `<origin>/<id>#<selectors>` (as Copy Reference and a chip copy
   it) and its snapshot packet's `input` (`sharePromptSubject`, the host's `promptSubject`). Its Quick Edit carries

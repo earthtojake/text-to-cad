@@ -1,6 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createCrashReporter, type CadPageCrash } from '@cad/core/client';
+import { createCrashReporter, provideXbfLookEnvironment, type CadPageCrash } from '@cad/core/client';
 import { version } from '../package.json';
 import Connection from './Connection';
 import Notice, { noticeTranslator } from './Notice';
@@ -9,6 +9,7 @@ import { appCapability } from './host/capability';
 import { createChannel, declaresServerTools } from './host/channel';
 import { readPresentation } from './host/presentation';
 import { createServer, PROTOCOL, readLaunch, toolText, type Launch } from './host/server';
+import { lookEnvironment } from './host/look';
 import { createTunnelClient, createTunnelFetch } from './host/tunnel';
 import './styles.css';
 
@@ -22,6 +23,10 @@ const chunkOf = (url: string) => (globalThis as { __cadChunks?: Record<string, s
 const reportCrash = createCrashReporter(crash => sendCrash(crash), { fileOf: chunkOf });
 window.addEventListener('error', event => reportCrash(event.error));
 window.addEventListener('unhandledrejection', event => reportCrash(event.reason));
+
+// A kernel document's regular modes are drawn in the page's own look, its environment image inlined in this build
+// (`host/look.ts`): nothing is asked of the engine for it.
+provideXbfLookEnvironment(lookEnvironment);
 
 // The notices this page shows itself, before a view knows the person's language setting: in the
 // host's locale once it has said one, else the frame's browser languages.
