@@ -11,15 +11,21 @@
 # functions alone (include/viewcore.h's VC_API, and the linker's export list besides): everything else is local,
 # OCCT's (built hidden) and the C++ runtime's (linked statically) included, so it shares nothing with another OCCT
 # or C++ runtime in the same process. zlib (the 3MF's deflate) is the system's, or, with ZLIB_SRC=DIR (a checkout
-# of github.com/madler/zlib), compiled in.
+# of github.com/madler/zlib), compiled in. Each system's recipe: Linux (GCC or Clang; the C++ runtime static, so the
+# library needs the C library, its maths library and, with ZLIB_SRC, nothing else); macOS (Apple's Clang, for
+# MACOS_DEPLOYMENT_TARGET, occt-config.sh, and later; the system's libc++; ad-hoc signed last, since an unsigned
+# arm64 library does not load); Windows under MSYS2's MinGW-w64 (UCRT64: GCC with every runtime static, so the DLL
+# needs nothing but Windows' own DLLs, the UCRT among them).
 set -euo pipefail
 OCCT=$1
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 "$HERE/scripts/version.sh" --check "$OCCT"
+source "$HERE/scripts/occt-config.sh"
+SYSTEM=()
 case "$(uname -s)" in
-  Linux) PLATFORM=linux NAME=libcad_occt.so ;;
-  Darwin) PLATFORM=macos NAME=libcad_occt.dylib ;;
-  MINGW*|MSYS*|CYGWIN*) PLATFORM=windows NAME=cad_occt.dll ;;
+  Linux) PLATFORM=linux NAME=libcad_occt.so SYSTEM=(-pthread) ;;
+  Darwin) PLATFORM=macos NAME=libcad_occt.dylib SYSTEM=(-mmacosx-version-min="$MACOS_DEPLOYMENT_TARGET") ;;
+  MINGW*|UCRT64*|CLANG64*|MSYS*|CYGWIN*) PLATFORM=windows NAME=cad_occt.dll SYSTEM=(-Wa,-mbig-obj) ;;
   *) echo "library.sh: no recipe for $(uname -s)" >&2; exit 2 ;;
 esac
 OUT=${2:-$HERE/dist/$NAME}
@@ -33,7 +39,7 @@ if [ -n "${ZLIB_SRC:-}" ]; then
   ZLIB=(-I"$ZLIB_SRC") LINK_ZLIB=()
   mkdir -p "$OBJ/zlib"
   for source in adler32 crc32 deflate trees zutil; do
-    "$CC" -O2 -fPIC -fvisibility=hidden -c "$ZLIB_SRC/$source.c" -o "$OBJ/zlib/$source.o"
+    "$CC" -O2 -fPIC -fvisibility=hidden ${SYSTEM[@]+"${SYSTEM[@]}"} -c "$ZLIB_SRC/$source.c" -o "$OBJ/zlib/$source.o"
     LINK_ZLIB+=("$OBJ/zlib/$source.o")
   done
 fi
@@ -41,7 +47,8 @@ fi
 # header's VC_API exports the ABI (__declspec(dllexport) on Windows, default visibility elsewhere), and everything
 # else is hidden.
 CXXFLAGS=(-std=c++17 -O2 -ffp-contract=off -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -DOCCT_NO_PLUGINS
-          -DOCCT_STATIC_BUILD -DVC_BUILDING_LIBRARY -DVC_STEP ${ZLIB[@]+"${ZLIB[@]}"} -I"$OCCT/include/opencascade" -Wall -Wno-deprecated-declarations)
+          -DOCCT_STATIC_BUILD -DVC_BUILDING_LIBRARY -DVC_STEP ${ZLIB[@]+"${ZLIB[@]}"} ${SYSTEM[@]+"${SYSTEM[@]}"}
+          -I"$OCCT/include/opencascade" -Wall -Wno-deprecated-declarations)
 # Every source but the WebAssembly build's own (src/wasi_only.cpp).
 SOURCES=($(ls "$HERE"/src/*.cpp | grep -v '/wasi_only\.cpp$'))
 pids=()
@@ -52,23 +59,28 @@ for pid in "${pids[@]}"; do wait "$pid"; done
 
 # The ABI's functions, by the header, as core.sh exports them; each platform's linker told to export those alone.
 FUNCTIONS=$(grep -o 'vc_[a-z0-9_]*(' "$HERE/include/viewcore.h" | tr -d '(' | sort -u)
-source "$HERE/scripts/occt-config.sh"
 LIBS=("${OCCT_STEP_TOOLKITS[@]}")
 case "$PLATFORM" in
   linux)
+    # OCCT's TKernel opens shared libraries (dl) and makes threads; glibc before 2.34 holds both apart from libc.
     { echo "{ global:"; sed 's/$/;/' <<<"$FUNCTIONS"; echo "local: *; };"; } >"$OBJ/exports.map"
     EXPORT=(-Wl,--version-script="$OBJ/exports.map" -Wl,--exclude-libs,ALL -static-libstdc++ -static-libgcc
-            -Wl,--no-undefined -Wl,--gc-sections -Wl,-O1 -s) ;;
+            -Wl,--no-undefined -Wl,--gc-sections -Wl,-O1 -s -ldl) ;;
   macos)
     sed 's/^/_/' <<<"$FUNCTIONS" >"$OBJ/exports.txt"
     EXPORT=(-Wl,-exported_symbols_list,"$OBJ/exports.txt" -Wl,-dead_strip -Wl,-x) ;;
   windows)
+    # The Windows libraries OCCT's TKernel and TKService name (their EXTERNLIB): every one a part of Windows.
     { echo "EXPORTS"; echo "$FUNCTIONS"; } >"$OBJ/exports.def"
-    EXPORT=("$OBJ/exports.def" -Wl,--exclude-all-symbols -static-libstdc++ -static-libgcc -static -s) ;;
+    EXPORT=("$OBJ/exports.def" -Wl,--exclude-all-symbols -static-libstdc++ -static-libgcc -static -s
+            -ladvapi32 -lgdi32 -luser32 -lwsock32 -lpsapi -lwinmm) ;;
 esac
 # OCCT's toolkits in one group (GNU ld reads an archive once; Apple's linker needs no group).
 ARCHIVES=("${LIBS[@]/#/-l}")
 [ "$PLATFORM" != macos ] && ARCHIVES=(-Wl,--start-group "${ARCHIVES[@]}" -Wl,--end-group)
-"$CXX" -shared -fPIC "$OBJ"/*.o -L"$OCCT/lib" "${ARCHIVES[@]}" ${LINK_ZLIB[@]+"${LINK_ZLIB[@]}"} "${EXPORT[@]}" -o "$OUT"
+"$CXX" -shared -fPIC ${SYSTEM[@]+"${SYSTEM[@]}"} "$OBJ"/*.o -L"$OCCT/lib" "${ARCHIVES[@]}" ${LINK_ZLIB[@]+"${LINK_ZLIB[@]}"} \
+  "${EXPORT[@]}" -o "$OUT"
+# The last change to the file: a signature made before any other would no longer hold.
+[ "$PLATFORM" = macos ] && codesign --force --sign - "$OUT"
 cp "$HERE"/licenses/LICENSE_LGPL_21.txt "$HERE"/licenses/OCCT_LGPL_EXCEPTION.txt "$(dirname "$OUT")/"
 ls -l "$OUT"
