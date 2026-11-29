@@ -27,13 +27,16 @@
 //
 // FAILURE. A Worker is handed one request at a time, and each request's deadline counts from when it is posted: the
 // work it asks for, never the time it waited in line. A deadline grows with the document's size to a ceiling no size
-// moves (`DEADLINE_CEILING`); past it the Worker is ended. Each instance is told the most memory it may take
-// (`viewCoreBudget`, from the device).
+// moves (`DEADLINE_CEILING`); past it the Worker is ended. Each instance is told the most memory it may take: one
+// document's instances share the device's budget (`viewCoreBudget`) evenly, as many as each still has the most its read
+// takes (helpers only for an `.xbf` small enough), and all the page's together stay within twice that budget
+// (`PAGE_BUDGET_TIMES`), the document used longest ago with nothing in flight giving its instances back past it.
 //   Final for the bytes, refused while anything holds that reading: a trap or an answer that is no document's
 //   (`VIEW_CORE_UNREADABLE`), more memory than this device lets the reader take (`VIEW_CORE_TOO_LARGE`).
-//   Not final: a Worker that stopped (a deadline passed, the browser ended it) is no word on the bytes, so it is
-//   forgiven once -- the document is read again in a fresh instance and what was asked is asked again there; a second
-//   stop refuses it (`VIEW_CORE_STOPPED`).
+//   Not final, said for the person to Retry: a deadline passed (`VIEW_CORE_STOPPED`) -- never asked again by the page,
+//   as the same bytes would run to the same deadline, the person deciding with the elapsed time and Stop on screen.
+//   Forgiven once: a Worker the browser ended (lost), which may not happen again -- the document is read again in a
+//   fresh instance and what was asked is asked again there; a second loss refuses it (`VIEW_CORE_STOPPED`).
 //   A refusal the core answers (a part it would not mesh, an ordinal it does not have) refuses that request alone.
 // A failure costs that document alone: its queued parts are refused, its Workers let it go, and no other document is
 // touched. A failed document is dropped from those open, so opening it again (a Retry, a reload) reads it afresh. A
@@ -67,9 +70,19 @@ const CHEAP_REOPEN_BYTES = 20 * 2 ** 20;
 export const VIEW_CORE_ABI = 3;
 // How many of a document's parts must be waiting before a helper Worker opens a copy of it to mesh them.
 const SPREAD_QUEUE = 4;
-// A document is refused before it is read only where its bytes alone pass the budget: how much more its reading takes
-// is the module's to know (its own budget refuses it, at once where it can tell), never a page-side guess that might
-// refuse a file that would have fit.
+// A document is refused before it is read only where even the least its reading takes passes the budget: by the
+// module's own measure (its README, "Memory"), a STEP's open peaks at 4.6 to 8.7 times its size and an `.xbf`'s at 4.4
+// to 5.0, so 4.5 times never refuses a file that would fit; the module refuses the rest as it reads.
+export const OPEN_MEMORY_FACTOR = 4.5;
+// A read whose least need is more than this share of the budget runs close to the device's memory: the module then
+// lets go of what it can make again and tries again rather than refusing, so it may take minutes, and is said so.
+export const NEAR_BUDGET_SHARE = 0.5;
+// The most an `.xbf`'s read takes, as a multiple of its size (the module's measure: 4.4 to 5.0): how many instances may
+// share one document's budget and still each read it.
+const XBF_MOST_FACTOR = 5;
+// What every instance of the page together may take: twice one document's budget (on a phone, 1 GB; on a desktop that
+// says nothing of its memory, 6 GB), so two documents near the budget may be open at once and no more.
+export const PAGE_BUDGET_TIMES = 2;
 const KIND = Object.freeze({ face: "face", edge: "edge", vertex: "vertex" });
 const MB = 2 ** 20;
 
@@ -81,16 +94,18 @@ const MB = 2 ** 20;
  */
 export function deadlineOf(op, bytes, format = "xbf") {
   const size = bytes / MB;
-  if (op === "init") return 60_000;
-  // Each grows with the file for an honest large one, to a ceiling no file's size moves: a hostile file padded to
-  // hundreds of megabytes holds a core minutes at most, never an hour.
-  if (op === "open") return Math.min(format === "step" ? DEADLINE_CEILING.step : DEADLINE_CEILING.open, 30_000 + size * (format === "step" ? 4_000 : 2_000));
-  if (op === "exportBytes") return Math.min(DEADLINE_CEILING.export, 60_000 + size * 5_000);
-  return Math.min(DEADLINE_CEILING.other, 30_000 + size * 1_000);
+  if (op === "init") return 120_000;
+  // Only a real hang reaches a deadline: each is generous for an honest heavy file on a slow device (the module runs
+  // about twice as slow as the native engine on a desktop, a phone several times slower again: a part the engine meshes
+  // in 17 s took the module 36 s), grows with the file, and stops at a ceiling no file's size moves, the real bound: a
+  // hostile file holds a core minutes at most. Elapsed time and Stop are on screen meanwhile; the person may stop sooner.
+  if (op === "open") return Math.min(format === "step" ? DEADLINE_CEILING.step : DEADLINE_CEILING.open, 180_000 + size * (format === "step" ? 20_000 : 10_000));
+  if (op === "exportBytes") return Math.min(DEADLINE_CEILING.export, 180_000 + size * 15_000);
+  return Math.min(DEADLINE_CEILING.other, 180_000 + size * 10_000);
 }
 
 /** The longest any request of each kind may take, whatever the file's size: reading an `.xbf`, a STEP, an export, any other. */
-export const DEADLINE_CEILING = Object.freeze({ open: 5 * 60_000, step: 10 * 60_000, export: 10 * 60_000, other: 2 * 60_000 });
+export const DEADLINE_CEILING = Object.freeze({ open: 10 * 60_000, step: 15 * 60_000, export: 15 * 60_000, other: 10 * 60_000 });
 
 /**
  * The most memory one instance of the module may take, so that a document too large for the device is refused by the
@@ -228,7 +243,8 @@ async function compile(wasm) {
  */
 export function createViewCore({ load, workers: most = defaultViewCoreWorkers(), createWorker = startWorker,
   idleMs = VIEW_CORE_IDLE_MS, probe = probeViewCore, deadline = deadlineOf, instances = defaultViewCoreInstances(),
-  parkMs = format => (format === "step" ? VIEW_CORE_STEP_PARK_MS : VIEW_CORE_PARK_MS), budget = viewCoreBudget() } = {}) {
+  parkMs = format => (format === "step" ? VIEW_CORE_STEP_PARK_MS : VIEW_CORE_PARK_MS), budget = viewCoreBudget(),
+  pageBudget = PAGE_BUDGET_TIMES * budget } = {}) {
   const cap = Math.max(1, Math.floor(Number(instances) || 1));
   const limit = Math.max(1, Math.min(16, cap, Math.floor(Number(most) || 1)));
   const stats = { compileMs: null, workersStarted: 0, peakWorkers: 0, meshes: 0, meshCoreMs: 0, opened: 0, failed: 0,
@@ -374,11 +390,11 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
     if (entry) {
       if (entry.home === lane) entry.home = null;
       entry.helpers.delete(lane);
-      // A Worker that stopped (a deadline, the browser ended it) is no word on the document's bytes: the document is
-      // read again once, in a fresh instance, and what it was asked is asked again there (`call`). A second stop is
-      // its failure.
+      // A Worker the browser ended (lost, not timed out) is no word on the document's bytes and may not happen again:
+      // the document is read again once, in a fresh instance, and what it was asked is asked again there (`call`). A
+      // deadline passed would pass again on the same bytes: it refuses the document at once, for the person to Retry.
       if (reason.stopped) {
-        if (entry.forgiven === undefined && !entry.failed) entry.forgiven = lane;
+        if (!reason.timeout && entry.forgiven === undefined && !entry.failed) entry.forgiven = lane;
         else fail(entry, reason);
       }
     }
@@ -395,13 +411,33 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
 
   /** A Worker that holds no document, else a new one while the page holds fewer than `cap`; else null. */
   function freeLane(entry) {
+    // An instance only where the page's memory has the document's share of the budget left (`pageBudget`).
+    if (heldBudget() + shareOf(entry) > pageBudget) return null;
     let lane = [...lanes].find(each => !each.ended && !each.entry && !each.busy);
     if (!lane && lanes.size < cap) lane = startLane();
     if (!lane) return null;
     clearTimeout(lane.timer);
     lane.entry = entry;
+    lane.budget = shareOf(entry);
     return lane;
   }
+
+  /**
+   * How many instances may read `entry` at once (its home and its helpers), so that together they stay within the
+   * budget: as many as each has at least the most an `.xbf`'s read takes (`XBF_MOST_FACTOR` times its size) in an
+   * even split, up to `limit`; one for a STEP.
+   */
+  const instancesOf = entry => (entry.format === "step" ? 1
+    : Math.max(1, Math.min(limit, Math.floor(budget / (XBF_MOST_FACTOR * Math.max(1, entry.bytes.byteLength))))));
+  /**
+   * Each of `entry`'s instances' budget: the budget split evenly among as many as may read it, and no more than the module
+   * lets a read of its size take in any case (its README, "Memory": 256 MiB plus 24 times an `.xbf`'s size, 16 times a
+   * STEP's), which is what the page's memory counts it at.
+   */
+  const shareOf = entry => Math.min(Math.floor(budget / instancesOf(entry)),
+    256 * MB + (entry.format === "step" ? 16 : 24) * entry.bytes.byteLength);
+  /** What the instances live now may take together. */
+  const heldBudget = () => [...lanes].reduce((sum, lane) => sum + (lane.entry ? lane.budget || 0 : 0), 0);
 
   /** Whether a document has nothing in flight: no request running in its Workers, no part waiting. */
   const quiet = entry => ![entry.home, ...entry.helpers].some(lane => lane && lane.busy) && !queue.some(job => job.entry === entry);
@@ -416,6 +452,7 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
       if (disposed) throw abortError();
       const lane = freeLane(entry);
       if (lane) return lane;
+      // Past the cap, or the page's memory: the document used longest ago with nothing in flight gives its instances back.
       const victim = [...documents.values()].filter(other => other !== entry && other.home && !other.failed && quiet(other))
         .sort((a, b) => a.used - b.used)[0];
       if (victim) { stats.taken += 1; park(victim); continue; }
@@ -497,7 +534,7 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
   const REQUEST_WORDS = { exportBytes: "Writing it as a file", mesh: "Meshing one of its parts", groupsBytes: "Reading one of its parts' faces",
     elementsBytes: "Reading one of its parts' elements", measureBytes: "Measuring one of its parts", factBytes: "Measuring what was picked", fact: "Measuring what was picked" };
   const requestTooLarge = (entry, op, cause) => Object.assign(new Error(`${REQUEST_WORDS[op] || "This request"} of ${entry.stem || "this document"} `
-    + `needs more memory than the viewer's CAD reader may take on this device (${Math.round(budget / MB)} MB): ${cause.message}. The model on screen stays.`),
+    + `needs more memory than the viewer's CAD reader may take on this device (${Math.round(budget / MB)} MB): ${cause.message}.`),
   { code: VIEW_CORE_TOO_LARGE, request: op, cause });
 
   /** The document is refused from now on (a trap, its Worker stopped): its parts waiting refused, its Workers let it go. */
@@ -531,7 +568,7 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
         }
         const copy = entry.bytes.slice();
         const asked = now();
-        const opened = await send(lane, { op: "open", bytes: copy, stem: entry.stem, format: entry.format }, [copy.buffer],
+        const opened = await send(lane, { op: "open", bytes: copy, stem: entry.stem, format: entry.format, budget: lane.budget || budget }, [copy.buffer],
           deadline("open", entry.bytes.byteLength, entry.format));
         stats.opened += 1;
         stats.openMs = Math.round(now() - asked);
@@ -556,7 +593,7 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
         // A request past the budget (an export, a part's table) refuses that request alone, said as its own: the
         // document stays. Where the module trapped meeting it, its instance went with it: the document is read
         // again on its next request, as one parked is.
-        if (error?.budget && !lane.ended) {
+        if (error?.budget && !lane.ended && op !== "structureBytes" && op !== "memory") {
           if (error.fault && entry.home === lane) { entry.parked = true; letGo(lane, entry); }
           throw requestTooLarge(entry, op, error);
         }
@@ -606,7 +643,7 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
       let lane = mine.find(each => each.busy === 0);
       const waiting = queue.filter(other => other.entry === entry).length;
       // A helper only from a Worker free or under the cap: no other document is parked to mesh this one faster.
-      if (!lane && entry.format !== "step" && waiting >= SPREAD_QUEUE && mine.length < limit) {
+      if (!lane && entry.format !== "step" && waiting >= SPREAD_QUEUE && mine.length < instancesOf(entry)) {
         lane = freeLane(entry);
         if (lane) entry.helpers.add(lane);
       }
@@ -644,8 +681,8 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
     /**
      * Open a document by its bytes (kept while a reader holds it: each Worker reads its own copy): an `.xbf`, or with
      * `format: "step"` a STEP (the step module's). `digest` is their SHA-256 (the reader has it); `stem` names the
-     * document where its file does not. One whose bytes alone pass the budget is refused before it is read; the module
-     * refuses the rest past the budget as it reads (`out of budget:`).
+     * document where its file does not. One whose least need (`OPEN_MEMORY_FACTOR` times its size) passes the budget is
+     * refused before it is read; the module refuses the rest past the budget as it reads (`out of budget:`).
      */
     async open(bytes, { digest, stem = "", format = "xbf", signal } = {}) {
       if (disposed || signal?.aborted) throw abortError();
@@ -654,7 +691,7 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
       if (!entry) {
         entry = { key, bytes: bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes), stem, format, refs: 0,
           home: null, helpers: new Set(), failed: null, used: now(), timer: null, parked: false, homing: null, forgiven: undefined, listeners: new Set() };
-        if (entry.bytes.byteLength >= budget) throw tooLarge(entry);
+        if (entry.bytes.byteLength * OPEN_MEMORY_FACTOR > budget) throw tooLarge(entry);
         documents.set(key, entry);
       }
       if (entry.failed) throw entry.failed;
@@ -713,6 +750,10 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
     async memory() {
       return Promise.all([...lanes].map(lane => lane.ready.then(() => send(lane, { op: "memory" })).then(reply => reply.result.memoryBytes, () => null)));
     },
+    /** The most memory one instance may take (bytes): what a reader says a read near it by. */
+    get budget() { return budget; },
+    /** Whether reading `bytes` bytes runs close to the budget (slower: the module makes room as it goes). */
+    nearBudget: bytes => bytes * OPEN_MEMORY_FACTOR > budget * NEAR_BUDGET_SHARE,
     /** The most instances (Workers) the page holds at once. */
     get instances() { return cap; },
     /** How many Workers there are now. */

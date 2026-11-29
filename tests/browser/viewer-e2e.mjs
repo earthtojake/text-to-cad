@@ -1441,6 +1441,27 @@ async function failuresGate() {
     }
   }
 
+  // A read close to this device's memory (the budget, through the hook, just over what the file's least need is
+  // twice): the module works slowly there rather than refusing, so the line says why it is slow, beside Stop.
+  {
+    const { context, page } = await newPage();
+    try {
+      const size = fs.statSync(path.join(root, "smoke.xbf")).size;
+      await page.addInitScript((bytes) => { window.__cadViewCoreBudget = Math.ceil(bytes * 4.5 * 1.5); }, size);
+      let hold = true;
+      await page.route(/\/assets\/worker-[^/]*\.js$/, async (route) => { while (hold) await new Promise(resolve => setTimeout(resolve, 200)); await route.continue(); });
+      await page.goto(`${base}/${await idOf(page, "smoke.xbf")}`, { waitUntil: "domcontentloaded" });
+      await page.locator("[data-viewer-loading-stop]").waitFor({ timeout: 30_000 });
+      const near = await page.locator("[data-viewer-loading-near]").innerText().catch(() => "");
+      if (!/close to this device.s memory/i.test(near)) failures.push(`failures: a read close to the device's memory says ${JSON.stringify(near)}`);
+      await page.locator("[data-viewer-loading-stop]").click();
+      hold = false;
+      console.log(`  failures: a read close to the device's memory said "${near}" beside Stop`);
+    } finally {
+      await context.close();
+    }
+  }
+
   // A trap on a pick, then Retry.
   {
     const { context, page } = await newPage();
@@ -1493,6 +1514,52 @@ async function failuresGate() {
       }
     } finally {
       await context.close();
+    }
+  }
+
+  // A REAL damaged file (`.fail/damaged.xbf`: the runner's mutation the module traps on as it opens it), opened in the
+  // same page as a good one: the damaged one says it could not be read, Retry reads it once more and no more, and the
+  // good one, back on screen, is the same reader's, untouched and measuring. In the full Chromium, as a person's browser
+  // is: Playwright's headless shell ends the whole page on a WebAssembly memory trap, in a Worker or not, where Chromium
+  // throws it (`RuntimeError: memory access out of bounds`) to the code that ran it.
+  {
+    const full = await chromium.launch({ channel: "chromium", headless: true, args: browserFlags });
+    const context = await full.newContext({ viewport, deviceScaleFactor: 1,
+      extraHTTPHeaders: process.env.VIEWER_TEST_TOKEN ? { Authorization: `Bearer ${process.env.VIEWER_TEST_TOKEN}` } : {} });
+    const page = await context.newPage();
+    page.setDefaultTimeout(60_000);
+    page.on("crash", () => failures.push("failures: the page crashed reading a damaged file"));
+    await page.addInitScript(MODEL_BOUNDS_SCRIPT);
+    await page.addInitScript(MEASURE_SCRIPT);
+    try {
+      await openFile(page, "smoke.xbf");
+      await page.evaluate(() => { window.__goodCore = window.__cadXbfLoad.core; });
+      const damaged = await idOf(page, ".fail/damaged.xbf");
+      const reads = [];
+      page.on("request", (request) => { if (request.url().includes(damaged) && /\/source$/.test(new URL(request.url()).pathname)) reads.push(Date.now()); });
+      // Within the page (its own reader): the app follows the address as its links do.
+      await page.evaluate((id) => { history.pushState(null, "", `/${id}`); dispatchEvent(new PopStateEvent("popstate")); }, damaged);
+      await page.waitForFunction(() => /could not be read/i.test(document.querySelector('[role="alert"]')?.innerText || ""), null, { timeout: 60_000 });
+      const said = (await alert(page).innerText()).split("\n")[0];
+      if (!/The model could not be read/.test(said)) failures.push(`failures: a damaged file says ${JSON.stringify(said)}`);
+      const sameReader = await page.evaluate(() => window.__cadXbfLoad?.core === window.__goodCore || !window.__cadXbfLoad);
+      const before = reads.length;
+      await retry(page).click();
+      await page.waitForFunction(() => /could not be read/i.test(document.querySelector('[role="alert"]')?.innerText || ""), null, { timeout: 60_000 });
+      await page.waitForTimeout(10_000);
+      const after = reads.length;
+      if (after - before !== 1) failures.push(`failures: Retry of a damaged file read it ${after - before} times (it must read it once, and stop)`);
+      await page.evaluate(() => history.back());
+      await drawn(page);
+      const stats = await page.evaluate(() => ({ same: window.__cadXbfLoad?.core === window.__goodCore, failed: window.__cadXbfLoad?.core?.stats?.failed }));
+      if (!stats.same) failures.push("failures: the good document came back with another reader");
+      const measured = await pickFace(page);
+      if (!measured) failures.push("failures: after a damaged file failed, the good one measures nothing");
+      console.log(`  failures: a damaged file (a real trap) said "${said}"; Retry read it ${after - before} more time(s) and stopped; `
+        + `the good one, same reader (${sameReader}), measured ${measured?.area} mm², reader failures ${stats.failed}`);
+    } finally {
+      await context.close();
+      await full.close();
     }
   }
 

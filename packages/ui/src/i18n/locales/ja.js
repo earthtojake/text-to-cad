@@ -902,6 +902,7 @@ export default {
   "alert.tooLarge.message": "「{file}」には、このデバイスでページの読み取りに使えるメモリを超える量が必要です。",
   "alert.tooLarge.recovery": "他のタブを閉じてからもう一度お試しいただくか、メモリの多いコンピューターで開いてください。",
   "loading.stop": "停止",
+  "loading.nearMemory": "このデバイスのメモリの上限に近いため、読み取りは空きを作りながら進みます。数分かかることがあります。",
   "alert.cancelled.summary": "読み込みを停止しました",
   "alert.cancelled.title": "モデルの読み込みを停止しました",
   "alert.cancelled.message": "「{file}」は読み込まれていません: 停止されました。",
