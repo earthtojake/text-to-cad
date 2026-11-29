@@ -8,6 +8,7 @@ export { requestViewerJson, ViewerRequestError, serverErrorMessage, isEngineGone
 
 export { createHttpCadResourceProvider, cadResourceCacheKey } from './resources.js';
 export { openKernelFile } from './kernelFile.js';
+export { openLocalDocument, LOCAL_DOCUMENT_KINDS } from './localFiles.js';
 export { engineKernelDocument } from './engineDocument.js';
 export { provideXbfLookEnvironment } from '../lib/xbf/xbfLook.js';
 export { createViewBundleClient, openViewBundle, readViewBundleManifest, viewBundleMemorySource, viewBundleSegment,
