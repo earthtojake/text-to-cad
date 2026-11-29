@@ -5,7 +5,7 @@
 #   modules   the page's WebAssembly modules, once, on Linux (.github/actions/cad-occt-modules, OCCT for WebAssembly
 #             from its cache): whatever dist/ then holds, handed to the wheels.
 #   fixtures  the checks' fixture models built by this checkout's engine, each as .xbf and STEP (tools/fixtures.sh),
-#             for the platforms that have no engine.
+#             for the platforms that have no engine; the engine reads them through Linux x86_64's library.
 #   library   per target, OCCT built natively and statically (scripts/occt-native.sh), cached by the target's tag,
 #             OCCT's tag and the build scripts, and the native library linked (scripts/library.sh), zlib compiled in;
 #             its exports and what it needs checked (tools/wheelcheck.py library). Linux in the manylinux_2_28 image
@@ -99,9 +99,12 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # The engine reads every kernel file through cad-occt's library (the tree's, which the development environment
+  # installs), so the fixtures wait for Linux x86_64's: whatever became of another target's.
   fixtures:
     name: Fixtures
-    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    needs: [library]
+    if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -116,6 +119,12 @@ jobs:
         with:
           playwright: "false"
           npm: none
+
+      - name: Take Linux x86_64's library
+        uses: actions/download-artifact@v8
+        with:
+          name: cad-occt-library-${{ env.REFERENCE }}
+          path: packages/cad-occt/dist
 
       - name: Build the fixtures with this checkout's engine
         timeout-minutes: 15
