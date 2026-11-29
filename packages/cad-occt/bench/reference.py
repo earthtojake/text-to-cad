@@ -18,7 +18,7 @@ Per document, in OUT_DIR/<file stem>/:
   parts/<index>/shape.bin   mesh.shape_bytes(shape, read=True); blake2b-128 of it is the key
   parts/<index>/mesh.xbm    mesh.mesh_shape(bytes, parallel=False).to_bytes()
   parts/<index>/unmeshed.json  that mesh's unmeshed faces (Mesh.unmeshed), each ordinal as text with what is said of it
-  parts/<index>/elements.json, groups.json, measure.json   Topology(bytes).elements(), .groups(), .measured() (= mesh.measured(bytes))
+  parts/<index>/elements.json, groups.json, measure.json   facts.Topology(bytes).elements(), .groups(), .measured()
 Parts are numbered by document.Loaded.prototypes; parts sharing a key hold the same files.
 """
 import hashlib, json, os, sys, time
@@ -96,7 +96,8 @@ PART_FILES = ("shape.bin", "mesh.xbm", "unmeshed.json", "elements.json", "groups
 
 def dump(path: Path, out: Path) -> dict:
     from cad.engine.document import Loaded
-    from cad.engine.mesh import Topology, mesh_shape, shape_bytes
+    from facts import Topology  # the engine's facts as its Python measured them (bench/facts.py)
+    from cad.engine.mesh import mesh_shape, shape_bytes
 
     timing = {}
     t = time.perf_counter()

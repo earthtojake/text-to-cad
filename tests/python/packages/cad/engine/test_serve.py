@@ -514,17 +514,15 @@ class InspectionReadTest(unittest.TestCase):
         self.server = Server(mesh_mode="inline", http_factory=listener)
         self.server.start()
         self.addCleanup(self.server.stop)
-        # ``mesh.Topology``, standing in: a part measured from its topology (``Topology.measured``), each counted.
+        # cad-occt's measure, standing in (``serve._topology_fact``, in this process for a server of its own): a part
+        # measured as a whole, each counted.
         self.kernel = kernel = mock.Mock(side_effect=kernel_facts)
 
-        class Kernel:
-            def __init__(self, data: bytes) -> None:
-                self.data = data
+        def measured(_key: str, data: bytes, method: str, _args: tuple) -> dict:
+            assert method == "measured", method
+            return kernel(data)
 
-            def measured(self) -> dict:
-                return kernel(self.data)
-
-        mock.patch("cad.engine.mesh.Topology", Kernel).start()
+        mock.patch("cad.engine.serve._topology_fact", measured).start()
         self.addCleanup(mock.patch.stopall)
 
     def read(self, route: str):

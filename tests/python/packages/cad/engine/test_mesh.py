@@ -21,6 +21,14 @@ from cad.engine.serve import Server
 from tests.python.support.http_listener import listener
 
 
+def core_answer(data: bytes, answer: str, *args):
+    """What cad-occt answers of a part's shape bytes (the engine's facts, ``serve._topology_fact``'s): parsed."""
+    import cad_occt
+
+    with cad_occt.open_shape(data) as part:
+        return json.loads(getattr(part, answer)(0, *args))
+
+
 def classes(part: mesh.Mesh) -> dict[str, int]:
     found: dict[str, int] = {}
     for kind in part.edges[:, 3]:
@@ -135,7 +143,7 @@ class MeshContractTest(unittest.TestCase):
         import build123d as bd
 
         rounded = bd.fillet(bd.Box(4, 4, 4).edges().filter_by(bd.Axis.Z), 0.5)
-        groups = mesh.Topology(rounded.wrapped).groups()
+        groups = core_answer(mesh.shape_bytes(rounded.wrapped), "groups")
         faces = {}
         for face, group in groups["faces"].items():
             faces.setdefault(group, []).append(int(face))
@@ -318,7 +326,7 @@ class SurfaceFactsTest(unittest.TestCase):
                 center = (7, -11, 13)
                 expected = {"min": [c - r for c, r in zip(center, radii)],
                             "max": [c + r for c, r in zip(center, radii)]}
-                for facts in (mesh.measured(before), mesh.Topology(shape).face(1)):
+                for facts in (core_answer(before, "measure"), core_answer(before, "fact", "face", 1)):
                     for side in ("min", "max"):
                         for actual, wanted in zip(facts["box"][side], expected[side]):
                             self.assertAlmostEqual(actual, wanted, places=6)
@@ -335,7 +343,7 @@ class SurfaceFactsTest(unittest.TestCase):
         inverted = BRepBuilderAPI_MakeSolid(TopoDS.Shell(ellipsoid.shells()[0].wrapped.Reversed())).Solid()
         shape = bd.Compound([bd.Solid(inverted), bd.Line((30, 0, 0), (40, 0, 0)), bd.Vertex(-31, 0, 0)])
         before = mesh.shape_bytes(shape.wrapped)
-        bounds = mesh.measured(before)["box"]
+        bounds = core_answer(before, "measure")["box"]
         for actual, wanted in zip(bounds["min"] + bounds["max"], [-31, -10, -5, 40, 10, 5]):
             self.assertAlmostEqual(actual, wanted, places=6)
         self.assertEqual(mesh.shape_bytes(shape.wrapped), before)
@@ -380,7 +388,7 @@ class SurfaceFactsTest(unittest.TestCase):
                 for edge in circles:
                     self.assertAlmostEqual(edge["radius"], 1, places=6)
                     self.assertAlmostEqual(edge["sweepRadians"], 2 * math.pi, places=6)
-                groups = mesh.Topology(server.shape_of(server.document(ident), prototype["key"])).groups()
+                groups = core_answer(server.shape_of(server.document(ident), prototype["key"]), "groups")
                 self.assertEqual(set(groups), {"faces", "edges"})
                 self.assertEqual(len(groups["faces"]), 3)
             found[prototype["name"]] = sorted({face["surface"] for face in faces})

@@ -5,7 +5,7 @@
 The page has no engine to fall back on, so a file the engine opens and the core refuses is a regression. Each file
 (and, with --variants, N deterministic one-character variants of each STEP -- a comma dropped or doubled, a digit
 changed -- and of each .xbf one with bytes after its tree, written in a temporary folder) is read by the engine (bench/reference.py's read: an .xbf as
-document.Loaded, a STEP as serve serves it; each part measured from its shape bytes), each in a process of its own
+document.Loaded, a STEP as the engine served it in Python; each part measured from its shape bytes, bench/facts.py), each in a process of its own
 under ENGINE_SECONDS, and by the core (tools/accept.mjs). Per file:
   - the engine opens it and every part's box is finite and within SANE mm ("sane"): the core must open it with the
     same parts, names and keys, each part's box within POINT of the engine's (relative to its size, at least POINT)
@@ -43,8 +43,9 @@ def engine_one(path: Path, cache: Path | None = None) -> dict:
     geometry's digest, so the same geometry anywhere) and read back."""
     sys.path.insert(0, str(HERE.parent / "bench"))
     import reference
+    from facts import Topology  # the engine's facts as its Python measured them, the reference (bench/facts.py)
     from cad.engine.document import Loaded
-    from cad.engine.mesh import Topology, shape_bytes
+    from cad.engine.mesh import shape_bytes
 
     if path.suffix.lower() in (".step", ".stp"):
         found, parts = reference.step_read(path)
