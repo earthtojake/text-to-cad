@@ -93,8 +93,10 @@ struct Topology {
 void measured(Json& out, const std::string& data, Topology* shared = nullptr);
 
 // --- the mesh (mesh.cpp)
-// mesh.mesh_shape(data, parallel=False).to_bytes(); `unmeshed`, the faces it left without triangles.
-std::string mesh_bytes(const std::string& data, std::set<int>* unmeshed = nullptr);
+// mesh.mesh_shape(data, parallel=False).to_bytes(); `unmeshed`, the faces it left without triangles, and `verdicts`,
+// what Mesh.unmeshed says of each: the mesher's status for the part, then the checker's on the face.
+std::string mesh_bytes(const std::string& data, std::set<int>* unmeshed = nullptr,
+                       std::map<int, std::string>* verdicts = nullptr);
 
 // --- the document (document.cpp)
 struct Part {
@@ -114,6 +116,7 @@ struct Part {
   std::string bytes;  // shape_bytes(shape), made once on open (the key is its digest)
   std::unique_ptr<Topology> topology;  // made on the first pick (or whole-part answer)
   std::set<int> unmeshed;              // the faces its mesh left without triangles, once meshed
+  std::map<int, std::string> verdicts;  // and what was said of each (Mesh.unmeshed)
   std::string mesh;                    // its XBM2 buffer, once an export or vc_mesh made it (part_mesh)
   bool meshed = false;
 };
@@ -129,6 +132,7 @@ struct Instance {
 using Occurrence = std::vector<int>;
 
 struct Document {
+  bool loose = false;                  // one part's shape bytes opened by themselves (open_shape): no file around it
   occ::handle<TDocStd_Document> xcaf;  // the document as read: what an export writes from
   std::string name;  // the tree root's name (one root), else the name the host gave (the file's stem)
   Value tree;
@@ -146,6 +150,9 @@ struct Document {
 
 // `stem` names the document where its file does not (Python's path.stem): an unnamed root, several roots.
 std::unique_ptr<Document> open_xbf(const uint8_t* data, size_t size, const std::string& stem);
+// A part's canonical shape bytes opened by themselves, as the engine hands a part to a process of its own: one part
+// (index 0) whose bytes are those given, keyed by their digest; no structure, nothing to export.
+std::unique_ptr<Document> open_shape(const uint8_t* data, size_t size);
 
 // The file's bytes as a stream, read where they lie: a document is not copied again for its reader.
 struct Bytes : std::streambuf {

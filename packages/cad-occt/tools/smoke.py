@@ -5,8 +5,10 @@ bench/reference.py's layout: what tools/compare.py holds against cad's engine, a
     python tools/smoke.py --native libcad_occt.so [--picks 100] [--exports] OUT_DIR FILE.xbf|FILE.step [...]
 
 Per document, in OUT_DIR/<file stem>/: structure.json, timing.json, parts/<index>/{key, shape.bin, mesh.xbm,
-elements.json, groups.json, measure.json}, and with --exports exports/{step,stl,threemf,glb}. Parts sharing a key hold
-the same files, as the reference's do. timing.json holds seconds per stage (open, structure, then shape bytes, mesh,
+unmeshed.json, elements.json, groups.json, measure.json}, and with --exports exports/{step,stl,threemf,glb}. Parts sharing
+a key hold the same files, as the reference's do. Each part's shape bytes are opened by themselves too (vc_open_shape),
+as cad's engine hands a part to a process of its own, and must answer what the document's part does, byte for byte:
+its shape bytes, mesh, unmeshed faces, table, groups, measures and first face's facts (it exits 1 where one differs). timing.json holds seconds per stage (open, structure, then shape bytes, mesh,
 elements and measure summed over the distinct keys, each export) and vc_fact's median latency over random picks (all,
 a part's first, later ones). One thread.
 """
@@ -38,8 +40,8 @@ class NativeCore:
         self.compile_s, self.instantiate_s = 0.0, time.perf_counter() - t
         self.ctypes = ctypes
         u32p = ctypes.POINTER(ctypes.c_uint32)
-        for name in ("vc_structure", "vc_shape_bytes", "vc_mesh", "vc_fact", "vc_groups", "vc_elements", "vc_measure",
-                     *EXPORTS.values()):
+        for name in ("vc_structure", "vc_shape_bytes", "vc_mesh", "vc_unmeshed", "vc_fact", "vc_groups", "vc_elements",
+                     "vc_measure", *EXPORTS.values()):
             getattr(self.lib, name).restype = ctypes.c_void_p
         self.lib.vc_last_error.restype = ctypes.c_char_p
         self.lib.vc_free.argtypes = [ctypes.c_void_p]
@@ -60,6 +62,12 @@ class NativeCore:
         self.lib.vc_free(self.ctypes.c_void_p(at))
         return data
 
+    def open_shape(self, data: bytes) -> int:
+        handle = self.lib.vc_open_shape(data, len(data))
+        if not handle:
+            raise RuntimeError(f"vc_open_shape: {self.error()}")
+        return handle
+
     def open(self, data: bytes, stem: str = "", step: bool = False) -> int:
         name = stem.encode()
         opener = "vc_open_step" if step else "vc_open_xbf"
@@ -67,6 +75,27 @@ class NativeCore:
         if not handle:
             raise RuntimeError(f"{opener}: {self.error()}")
         return handle
+
+
+# What each part's folder holds (bench/reference.py's PART_FILES).
+PART_FILES = ("shape.bin", "mesh.xbm", "unmeshed.json", "elements.json", "groups.json", "measure.json")
+
+
+def alone(core, doc: int, index: int, folder: Path) -> None:
+    """A part's shape bytes opened by themselves (vc_open_shape) answer what the document's part does: what the
+    engine's pool processes ask of it. A difference is an error."""
+    part = core.open_shape(core.result("vc_shape_bytes", doc, index))
+    try:
+        for name, file in (("vc_shape_bytes", "shape.bin"), ("vc_mesh", "mesh.xbm"), ("vc_unmeshed", "unmeshed.json"),
+                           ("vc_elements", "elements.json"), ("vc_groups", "groups.json"), ("vc_measure", "measure.json")):
+            if core.result(name, part, 0) != (folder / file).read_bytes():
+                raise RuntimeError(f"part {index}'s shape bytes opened alone answer {name} otherwise than the document")
+        if core.result("vc_fact", part, 0, 0, 1) != core.result("vc_fact", doc, index, 0, 1):
+            raise RuntimeError(f"part {index}'s shape bytes opened alone answer vc_fact otherwise than the document")
+        if core.call("vc_structure", part, core.ctypes.byref(core.out_len)):
+            raise RuntimeError("a part's shape bytes opened alone answered a structure")
+    finally:
+        core.call("vc_close", part)
 
 
 def dump(core, path: Path, out: Path, picks: int, exports: bool = False) -> dict:
@@ -86,7 +115,7 @@ def dump(core, path: Path, out: Path, picks: int, exports: bool = False) -> dict
         folder.mkdir(parents=True, exist_ok=True)
         (folder / "key").write_text(prototype["key"])
         if prototype["key"] in done:
-            for name in ("shape.bin", "mesh.xbm", "elements.json", "groups.json", "measure.json"):
+            for name in PART_FILES:
                 (folder / name).write_bytes((done[prototype["key"]] / name).read_bytes())
             continue
         for stage, name, file in (("shape_bytes_s", "vc_shape_bytes", "shape.bin"), ("mesh_s", "vc_mesh", "mesh.xbm"),
@@ -94,6 +123,8 @@ def dump(core, path: Path, out: Path, picks: int, exports: bool = False) -> dict
             t = time.perf_counter(); body = core.result(name, doc, index); stages[stage] += time.perf_counter() - t
             (folder / file).write_bytes(body)
         (folder / "groups.json").write_bytes(core.result("vc_groups", doc, index))
+        (folder / "unmeshed.json").write_bytes(core.result("vc_unmeshed", doc, index))
+        alone(core, doc, index, folder)
         elements = json.loads((folder / "elements.json").read_bytes())
         counts.append((index, len(elements["faces"]), len(elements["edges"]), len(elements["vertices"])))
         done[prototype["key"]] = folder

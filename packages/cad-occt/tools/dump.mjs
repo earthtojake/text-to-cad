@@ -4,8 +4,10 @@
 //   node tools/dump.mjs [--wasm dist/cad-occt.wasm] [--picks 100] [--exports] OUT_DIR FILE.xbf|FILE.step [...]
 //
 // Per document, in OUT_DIR/<file stem>/: structure.json, timing.json, parts/<index>/{key, shape.bin, mesh.xbm,
-// elements.json, groups.json, measure.json}, and with --exports exports/{step,stl,threemf,glb}. Parts sharing a key
-// hold the same files. timing.json: seconds per stage (compile and instantiate, open, structure, then shape bytes,
+// unmeshed.json, elements.json, groups.json, measure.json}, and with --exports exports/{step,stl,threemf,glb}. Parts
+// sharing a key hold the same files. Each part's shape bytes are opened by themselves too (vc_open_shape) and must
+// answer what the document's part does, byte for byte (it exits 1 where one differs), as tools/smoke.py holds the
+// native build's. timing.json: seconds per stage (compile and instantiate, open, structure, then shape bytes,
 // mesh, elements and measure summed over the distinct keys, each export), vc_fact's median over seeded random picks
 // and the module's memory at the end. A fresh instance per document, one thread. Needs Node 22 or later.
 import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -67,7 +69,7 @@ for (const file of files) {
   const stages = { shape_bytes_s: 0, mesh_s: 0, elements_s: 0, measure_s: 0 };
   const done = new Map();
   const counts = [];
-  const names = ["shape.bin", "mesh.xbm", "elements.json", "groups.json", "measure.json"];
+  const names = ["shape.bin", "mesh.xbm", "unmeshed.json", "elements.json", "groups.json", "measure.json"];
   for (const { index, key } of prototypes) {
     const folder = join(out, "parts", String(index));
     mkdirSync(folder, { recursive: true });
@@ -84,6 +86,22 @@ for (const file of files) {
       writeFileSync(join(folder, name), body);
     }
     writeFileSync(join(folder, "groups.json"), doc.groupsBytes(index));
+    writeFileSync(join(folder, "unmeshed.json"), doc.unmeshedBytes(index));
+    const part = core.openShape(doc.shapeBytes(index));
+    try {
+      const same = (a, b) => Buffer.from(a).equals(Buffer.from(b));
+      for (const [call, name] of [["shapeBytes", "shape.bin"], ["mesh", "mesh.xbm"], ["unmeshedBytes", "unmeshed.json"],
+        ["elementsBytes", "elements.json"], ["groupsBytes", "groups.json"], ["measureBytes", "measure.json"]]) {
+        if (!same(part[call](0), readFileSync(join(folder, name)))) {
+          throw new Error(`part ${index}'s shape bytes opened alone answer ${call} otherwise than the document`);
+        }
+      }
+      if (!same(part.factBytes(0, 0, 1), doc.factBytes(index, 0, 1))) {
+        throw new Error(`part ${index}'s shape bytes opened alone answer a face's facts otherwise than the document`);
+      }
+    } finally {
+      part.close();
+    }
     const elements = JSON.parse(readFileSync(join(folder, "elements.json"), "utf8"));
     counts.push([index, Object.keys(elements.faces).length, Object.keys(elements.edges).length,
       Object.keys(elements.vertices).length]);
