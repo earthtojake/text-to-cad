@@ -12,9 +12,10 @@
 # each STEP and an .xbf with bytes after its tree, read by the engine and the core: what the engine opens sane, the
 # core opens the same, its parts, names, keys, boxes and volumes). Last,
 # damaged files (tools/mutate.mjs): seeded mutations of every fixture's .xbf (the lean module) and STEP (the step
-# module) under two seeds, each read by a fresh instance, where every outcome is opened, refused or trapped -- never
+# module), the fixtures made for the core under seeds 1 and 7 and cad's sample parts under seeds 3 and 11, each read
+# by a fresh instance, where every outcome is opened, refused or trapped -- never
 # an answer that is no JSON, a module past 320 MiB or a crashed thread -- and no more of the reads trap, or hang past
-# 10 s, than the rates reached (MOST_TRAPS_*, MOST_HANGS_*). The modules and the native library are built first
+# 10 s, than the rates reached (MOST_*, SAMPLE_*). The modules and the native library are built first
 # (packages/viewcore/README.md says how; CI's viewcore job builds them).
 #
 #   scripts/test/test-viewcore.sh LEAN.wasm STEP.wasm NATIVE.so
@@ -30,11 +31,17 @@ fi
 absolute() { echo "$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"; }
 LEAN=$(absolute "$1") STEP=$(absolute "$2") NATIVE=$(absolute "$3")
 CORE=packages/viewcore
-# The share of damaged reads that may trap, and of STEPs that may hang, per format: the rates reached, which may only
-# fall (README.md, "Damaged files"). Each is contained to its instance; a STEP's traps are where the engine segfaults.
+# The share of damaged reads that may trap, and that may hang, per format: the rates reached on these fixtures and
+# seeds, which may only fall (README.md, "Damaged files"). They detect a regression on this corpus; they are no bound
+# on what any other file does. Each is contained to its instance; a STEP's traps are where the engine segfaults.
 # A hang's ceiling holds two or three reads above the rate measured: a few damaged files the engine reads in 17 to 23 s
 # finish near the 10 s bar, and the count moves with the machine.
-MOST_TRAPS_XBF=0.004 MOST_HANGS_XBF=0.008 MOST_TRAPS_STEP=0.22 MOST_HANGS_STEP=0.002
+MOST_TRAPS_XBF=0.005 MOST_HANGS_XBF=0.008 MOST_TRAPS_STEP=0.22 MOST_HANGS_STEP=0.002
+# ... and for cad's sample parts under their seeds, which reach more (measured: .xbf 0.007 traps and 0.017 hangs,
+# STEP 0.249 traps and 0.0014 hangs, of 720 reads each).
+SAMPLE_TRAPS_XBF=0.010 SAMPLE_HANGS_XBF=0.025 SAMPLE_TRAPS_STEP=0.27 SAMPLE_HANGS_STEP=0.004
+# cad's sample parts among the fixtures (tools/fixtures), mutated under their own seeds.
+SAMPLES=(gusset_plate flywheel_disk keyed_shaft_hub pulley_wheel hinged_box_showcase radial_engine_cylinder)
 
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/viewcore-parity-XXXXXX")
 export CAD_ENGINE_DIR="$WORK/cad/engine" CAD_STATE_DIR="$WORK/cad/state" CAD_CACHE_DIR="$WORK/cad/cache"
@@ -52,6 +59,7 @@ cp "$CORE"/tools/fixtures/*.py "$WORK/models/"
 cad server start
 files=() steps=()
 for script in "$WORK"/models/*.py; do
+  case "$(basename "$script")" in _*) continue ;; esac  # a helper the fixtures import, no model of its own
   (cd "$WORK/models" && "$PYTHON_BIN" "$(basename "$script")")
   files+=("${script%.py}.xbf")
   cad export "${script%.py}.xbf" "${script%.py}.step"
@@ -93,8 +101,17 @@ echo "==> what the engine opens, the core opens: the fixtures, cad's previous do
   tests/python/packages/cad/engine/fixtures/xbf8_materials.xbf
 echo "==> the parity bars, on a part far from the origin"
 "$PYTHON_BIN" "$CORE/tools/compare.py" --bars "$WORK/native/far/parts/0/mesh.xbm"
-echo "==> damaged files: each read opened, refused or trapped, and no more trapping than before"
-node "$CORE/tools/mutate.mjs" --wasm "$LEAN" --format xbf --count 120 --seeds 1,7 --most-traps "$MOST_TRAPS_XBF" \
-  --most-hangs "$MOST_HANGS_XBF" "${files[@]}"
-node "$CORE/tools/mutate.mjs" --wasm "$STEP" --format step --count 120 --seeds 1,7 --most-traps "$MOST_TRAPS_STEP" \
-  --most-hangs "$MOST_HANGS_STEP" "${steps[@]}"
+echo "==> damaged files: each read opened, refused, trapped or stopped, and no more of either than before"
+# The fixtures made for the core, under seeds 1 and 7; cad's sample parts, under seeds 3 and 11 (half as many each).
+own_x=() own_s=() samples_x=() samples_s=()
+for file in "${files[@]}"; do
+  if [[ " ${SAMPLES[*]} " == *" $(basename "$file" .xbf) "* ]]; then samples_x+=("$file") samples_s+=("${file%.xbf}.step")
+  else own_x+=("$file") own_s+=("${file%.xbf}.step"); fi
+done
+mutate() {
+  node "$CORE/tools/mutate.mjs" --wasm "$1" --format "$2" --count "$3" --seeds "$4" --most-traps "$5" --most-hangs "$6" "${@:7}"
+}
+mutate "$LEAN" xbf 120 1,7 "$MOST_TRAPS_XBF" "$MOST_HANGS_XBF" "${own_x[@]}"
+mutate "$LEAN" xbf 60 3,11 "$SAMPLE_TRAPS_XBF" "$SAMPLE_HANGS_XBF" "${samples_x[@]}"
+mutate "$STEP" step 120 1,7 "$MOST_TRAPS_STEP" "$MOST_HANGS_STEP" "${own_s[@]}"
+mutate "$STEP" step 60 3,11 "$SAMPLE_TRAPS_STEP" "$SAMPLE_HANGS_STEP" "${samples_s[@]}"

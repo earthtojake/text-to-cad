@@ -377,6 +377,28 @@ double linear_to_srgb(double channel) {
 // document._f32: a value as the document keeps it, a 32-bit float, rounded as colours read back.
 double f32(double value) { return round6((double)(float)value); }
 
+// What document.material_from_json refuses, and with it the engine's read of the whole document, checked as cheaply
+// before any geometry: a record that is no object, a "type" that is none of the classes it rebuilds, no "material"
+// object or no "pbr", a field named by no identifier (no dataclass takes it: Python's TypeError), a range with no
+// "min" or "max". Each is a refusal the engine makes on the same bytes; a record the engine rebuilds passes them all.
+void refuse_unreadable_material(const Value& record) {
+  static const std::set<std::string> classes = {
+      "RangeMaterial", "SolidMaterial", "PolymerMaterial", "ArealMaterial", "MetalMaterial", "PlasticMaterial",
+      "GlassMaterial", "WoodMaterial", "PaperMaterial", "TextileMaterial", "ResinMaterial"};
+  const std::runtime_error refused("cannot read the xbf: a material record in it is damaged (the engine refuses it)");
+  if (record.kind != Value::OBJECT) throw refused;
+  const Value* type = record.get("type");
+  const Value* material = record.get("material");
+  if (!type || type->kind != Value::STRING || !classes.count(type->text)) throw refused;
+  if (!material || material->kind != Value::OBJECT || !record.get("pbr")) throw refused;
+  for (const auto& [name, item] : material->keys) {
+    bool identifier = !name.empty() && !std::isdigit((unsigned char)name[0]);
+    for (unsigned char c : name) identifier = identifier && (std::isalnum(c) || c == '_');
+    if (!identifier) throw refused;
+    if (item.kind == Value::OBJECT && (!item.get("min") || !item.get("max"))) throw refused;
+  }
+}
+
 // document._label_material: the material a label refers to (XCAF's material reference tree node). A document cad
 // wrote keeps the bd_materials record beside XCAF's subset on the material's label (_write_extra), read back as
 // material_json writes it; any other (a STEP's) is made of what XCAF holds, as the engine makes it: the physical
@@ -397,7 +419,11 @@ std::optional<Value> label_material(const TDF_Label& label) {
       TCollection_ExtendedString key("bd_materials");
       if (held.FindAttribute(TDataStd_NamedData::GetID(), data)) {
         data->LoadDeferredData();
-        if (data->HasString(key)) return Value::parse(utf8(data->GetString(key)));
+        if (data->HasString(key)) {
+          Value record = Value::parse(utf8(data->GetString(key)));
+          refuse_unreadable_material(record);
+          return record;
+        }
       }
       if (!physical->GetName().IsNull()) name = physical->GetName()->ToCString();
       double rounded = round6(physical->GetDensity() * 1000.0);
@@ -776,42 +802,49 @@ void refuse_unwhole(const uint8_t* data, size_t size) {
   const int64_t root = comments_end + 32;
   if (!(0 < info && info <= info_end && info_end <= comments_end) || root + 12 + 4 > (int64_t)size) throw cut;
   // The header's sections as OCCT's reader walks them (FSD_BinaryFile::ReadCompleteInfo): it reads the info section
-  // (a count, then strings, each a length and that many bytes, or two bytes a character), then loops until its
-  // position reaches the data's end, reading the section that starts where it stands -- and reads nothing, for ever,
-  // where none does. So the info's strings must end where the comments begin, the comments (a count of strings) where
-  // they end, and the file hold no other section, as every .xbf cad writes is laid out.
+  // (a count, then strings, each a length and that many bytes, or two a character; a length of 0 or less none), then
+  // loops until its position reaches the data's end, reading the section that starts where it stands -- and reads
+  // nothing, for ever, where none does (measured: the engine hangs past 150 s). So that position is followed as OCCT
+  // follows it, and the file refused only where it would stand short of the data's end at no section's start; a
+  // string running past the file is refused too, as OCCT's reader throws there. Fields the loop never reaches are
+  // left as they are, whatever they hold.
   {
     const std::runtime_error header("cannot read the xbf: it is damaged (its header's sections do not meet)");
     if (size < 7 + 13 * 4) throw cut;
     int32_t fields[13];
     for (int k = 0; k < 13; ++k) fields[k] = i32(7 + 4 * k);
-    const int64_t begin_comment = fields[3], end_comment = fields[4], end_data = fields[12];
-    for (int k = 5; k <= 11; ++k)
-      if (fields[k] != -1) throw header;
-    if (fields[1] != 7 || info_end != begin_comment || end_data != end_comment || end_comment > (int64_t)size)
-      throw header;
+    const int64_t begin_comment = fields[3], end_data = fields[12];
+    const int64_t starts[] = {fields[5], fields[7], fields[9], fields[11]};  // types, roots, references, data
     int64_t p = 7 + 13 * 4;
-    // A string: its length (never below 0) and its bytes, inside `limit`.
-    auto skip = [&](int64_t width, int64_t limit) {
-      if (p + 4 > limit) throw header;
-      const int32_t count = i32(p);
-      if (count < 0 || p + 4 + width * (int64_t)count > limit) throw header;
-      p += 4 + width * count;
+    auto count = [&]() -> int32_t {
+      if (p + 4 > (int64_t)size) throw cut;
+      const int32_t n = i32(p);
+      p += 4;
+      return n;
     };
-    p += 4;  // the number of objects
-    for (int64_t width : {1, 1, 1, 1, 2, 1, 2}) skip(width, info_end);
-    if (p + 4 > info_end) throw header;
-    int32_t lines = i32(p);
-    p += 4;
-    if (lines < 0 || lines > (info_end - p) / 4) throw header;
-    for (int32_t k = 0; k < lines; ++k) skip(1, info_end);
-    if (p != info_end) throw header;
-    if (p + 4 > end_comment) throw header;
-    int32_t comments = i32(p);
-    p += 4;
-    if (comments < 0 || comments > (end_comment - p) / 4) throw header;
-    for (int32_t k = 0; k < comments; ++k) skip(2, end_comment);
-    if (p != end_comment) throw header;
+    auto skip = [&](int64_t width) {
+      const int32_t n = count();
+      if (n > 0) {
+        if (p + width * (int64_t)n > (int64_t)size) throw cut;
+        p += width * n;
+      }
+    };
+    count();  // the number of objects
+    for (int64_t width : {1, 1, 1, 1, 2, 1, 2}) skip(width);
+    for (int32_t lines = count(), k = 0; k < lines; ++k) skip(1);
+    const auto section_starts_at = [&](int64_t at) {
+      for (int64_t start : starts)
+        if (start == at) return true;
+      return false;
+    };
+    if (p < end_data) {
+      if (p == begin_comment) {
+        for (int32_t comments = count(), k = 0; k < comments; ++k) skip(2);
+        if (p < end_data && !section_starts_at(p)) throw header;
+      } else if (!section_starts_at(p)) {
+        throw header;
+      }
+    }
   }
   if (std::memcmp(data + comments_end, toc_end, 32) == 0) {
     uint64_t declared;

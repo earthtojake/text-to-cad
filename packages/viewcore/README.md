@@ -87,31 +87,35 @@ meshed in the same instance). Where the refusal meets code that may not throw, t
 instance. What a refusal's unwinding allocates passes the budget by at most 16 MiB, and the exception object itself
 always. `vc_memory` answers the budget, the live and the peak bytes.
 
-A call refused for the budget first lets go of what every part holds that can be made again (its mesh buffer and its
-topology: the host keeps what it was given) and runs once more (`let_go`, `src/viewcore.cpp`), so it is refused only
-where what it needs itself does not fit. Measured on the robot's `.xbf`: at 52 MB every one of its 249 parts meshes
-and tables and its structure still answers (before, 244 meshed and then the structure was refused); an export holds
-every part's mesh at once, so the STL fits from 64 MB, the GLB from 100 MB and the 3MF past that; an export after
-its meshes were let go makes them again (the GLB at 100 MB in 35 s against 11 s with them held). `big1600.step` (a
-70 MB STEP of 1600 parts) opens, meshes every part and writes all four exports at 512 MB, slowly (5 min: its open
-86 s and its STEP export 191 s, against 31 s and 11 s at 1 GB, where nothing is let go).
+The host's number bounds the instance's linear memory itself, not only its live bytes: the heap grows only
+through `sbrk`, which refuses past it (`src/allocation.cpp`), so what fragmentation leaves free between blocks counts
+too. Only a refusal's unwinding, and the exception it throws, may take up to 16 MiB more. The read's own budget
+(above) bounds live bytes alone. Measured: `big1600.step`, a 70 MB STEP of 1600 parts, at 512 MB stays at 507 MB of
+memory (before this bound, 678 MB).
 
-**What a read needs, for a host deciding before it reads.** Opening a STEP peaks at 4.6 to 8.7 times its size
-(measured: a 500 MB one 4.6, `big1600` 4.8, the robot's 4.8, the large NIST samples 5.9 to 8.7; small files more,
-under the 256 MiB floor), an `.xbf` at 4.4 to 5.0 times. **A file whose size times 4.5 passes the budget cannot be
-opened**; one under it may still not be (up to 8.7 times for a STEP). That number never refuses a file that would
-have fit; a factor of 7 would refuse the robot's STEP at budgets it opens in. Meshing everything after the open needs
-more, but no more than one part at a time once held meshes are let go; an export needs every mesh at once.
+A call refused for the budget first lets go of what every part holds that can be made again (its mesh buffer and
+its topology: the host keeps what it was given) and runs once more (`let_go`, `src/viewcore.cpp`), so it is refused
+only where what it needs itself does not fit. An export holds every part's mesh at once. Measured on the robot's
+`.xbf`: at 100 MB its 249 parts mesh and table, its structure answers and its STL is written, while its GLB and 3MF
+do not fit; at 512 MB everything does. `big1600.step` at 512 MB opens, meshes every part and writes its GLB, STL and
+3MF; its STEP export does not fit (it does at 1 GB, in 10 s).
 
-What opens, by the budget (the open's peak at about 4.8 times a large STEP's size and 5 times an `.xbf`'s, with the
-module's own 16 MB; a STEP is refused past 640 MB in any case, and a module holds 4 GiB at most):
+**What a read needs, for a host deciding before it reads.** An instance's memory after a STEP's open is the module's
+16 MB plus 4.7 to 5.3 times the file's size (the robot's 4.7, a 70 MB STEP's 5.3); after an `.xbf`'s, 16 MB plus 4.0
+to 5.3 times. **A STEP for which 16 MB plus 4.5 times its size passes the budget cannot be opened, nor an `.xbf` for
+which 16 MB plus 4 times its size does**; one under that may still not be (up to about 5.3 times). These never refuse
+a file that would have fit; a factor of 7 would refuse the robot's STEP at budgets it opens in. Meshing everything
+after the open needs little more once held meshes are let go; an export needs every mesh at once.
 
-| Host budget | Largest STEP that opens | Largest `.xbf` that opens |
-|---|---|---|
-| 512 MB | about 100 MB | about 100 MB |
-| 1 GB | about 210 MB | about 200 MB |
-| 2 GB | about 420 MB | about 400 MB |
-| 3 GB | about 630 MB | about 610 MB |
+What opens, by the budget (16 MB plus 5.3 times the file; a STEP is refused past 640 MB in any case, and a module
+holds 4 GiB at most). Measured at its edge: `big1600.step` (70 MB) is refused at 360 MB and opens at 400 MB:
+
+| Host budget | Largest STEP or `.xbf` that opens |
+|---|---|
+| 512 MB | about 93 MB |
+| 1 GB | about 190 MB |
+| 2 GB | about 383 MB |
+| 3 GB | about 576 MB |
 
 The engine, natively, opens what its machine's memory holds; past these the page cannot.
 
@@ -128,9 +132,10 @@ deadlines. Each rule, with what the engine does on what triggers it:
 | The core refuses | Where | The engine, on the same bytes |
 |---|---|---|
 | No BinOcaf magic or byte order; a header's offsets, or the root label's end, past the file | `refuse_unwhole` | the same check (`document._whole`): refuses |
-| A header whose info and comment sections do not meet where it says (OCCT's header reader then loops for ever) | `refuse_unwhole` | hangs (past 150 s, measured) |
+| A header whose info and comment strings leave OCCT's reader short of the data's end at no section's start (it then loops for ever), or run past the file | `refuse_unwhole` | hangs (past 150 s, measured); throws, and refuses |
 | A part whose whole box is no finite number, before BRepMesh meshes it | `refuse_unbounded`, `src/mesh.cpp` | is killed for memory after 35 s (measured) |
 | A STEP whose transfer makes a part whose box is no finite number within 1000 km | `refuse_insane`, `src/document.cpp` | serves boxes of 1e100 mm (garbage, which the acceptance parity counts as such) |
+| A material record that `material_from_json` cannot rebuild: no object, a type none of its classes, no `material` or `pbr`, a field named by no identifier, a range without `min` or `max` | `refuse_unreadable_material`, `src/document.cpp` | refuses, in 0.2 s (the core, before: meshed 10 s to 264 MB, then refused for the budget) |
 | A placement that is no finite number | `read_document` | serves it as NaN, which no JSON holds |
 
 The bar of 1000 km (`SANE`, `src/document.cpp`): past about 4.5e8 mm a double's spacing passes OCCT's own confusion
@@ -168,21 +173,27 @@ Two checks run in CI (`scripts/test/test-viewcore.sh`):
   (`xbf/8`), a plain OCCT XCAF document with standard attributes cad never writes, eight one-character variants of
   each STEP and an `.xbf` with bytes after its tree, each read by the engine and the core. Where the engine opens a
   file with every part's box finite and within 1000 km, the core must open it with the same parts, names and keys,
-  each box within 1e-6 of its size and each volume within 1e-6. In CI: 79 files, all agree. Run by hand on a wider
-  corpus (807 files: 111 STEPs, 33 of them NIST's PMI samples, and 696 `.xbf` from this project's models and builds;
-  three large ones: a 70 MB STEP of 1600 parts and its `.xbf`, an 8.6 MB STEP; and 720 damaged `.xbf`, the damaged
-  files' mutations below): no false refusal and no difference. Where they disagree the core opens what the engine
-  does not (6 damaged `.xbf` the engine refuses; a damaged STEP whose part the engine's read leaves empty).
-- **The damaged files** (`tools/mutate.mjs`): 120 seeded mutations, under two seeds, of every fixture's `.xbf` and
-  STEP (bits flipped, the file cut short, 32-bit fields made huge, a STEP's numbers changed), each read whole by a
-  fresh instance. Every read is opened, refused, trapped or stopped at 10 s; never an answer that is no JSON, a
-  module past 320 MiB (the floor of the budget, its unwinding's reserve and the module's own 16 MiB) or a crashed
-  thread; and no more of the reads trap or hang than now (`MOST_TRAPS_XBF`, `MOST_TRAPS_STEP`, `MOST_HANGS_STEP` in
-  the runner: they may only fall). Measured, of 1680 reads each: `.xbf` 393 open, 1273 refused, 6 trap (0.4 %), 8
-  stop at 10 s (0.5 %); STEP 604 open, 730 refused, 345 trap (21 %), 1 stops (0.06 %). Before this round's change,
-  which judges a STEP by its transfer and not its entities, 23 of 1440 STEP reads opened and none trapped; the
-  traps it adds are where the engine segfaults, the reads it opens are the engine's. Of the stops, the engine hangs,
-  segfaults or runs out of memory on every one tried but two it reads in 17 and 23 s.
+  each box within 1e-6 of its size and each volume within 1e-6. In CI: every fixture (cad's sample parts among
+  them) and their variants, all agree. Run by hand on a wider
+  corpus (2274 files: 834 of this project's models and builds, 16 `.xbf` written by four published releases among
+  them, 111 STEPs with 33 of NIST's PMI samples, a 70 MB STEP of 1600 parts and its `.xbf`; and 1440 damaged `.xbf`,
+  the damaged files' mutations below): no false refusal. Where they disagree, the core opens what the engine does not
+  (6 damaged `.xbf` the engine refuses or crashes on; a damaged STEP whose part the engine's read leaves empty), and
+  on 2 damaged `.xbf` a part's key differs: their shapes read from bytes the damage left undefined, which the native
+  build (the engine's) and each build of the module read apart.
+- **The damaged files** (`tools/mutate.mjs`): seeded mutations of every fixture's `.xbf` and STEP (bits flipped,
+  the file cut short, 32-bit fields made huge, a STEP's numbers changed), each read whole by a fresh instance: 120
+  each of the fixtures made for the core under seeds 1 and 7, 60 each of cad's sample parts (a radial engine
+  cylinder, a gusset plate, a flywheel, a keyed hub, a pulley, a hinged box) under seeds 3 and 11. Every read is
+  opened, refused, trapped or stopped at 10 s; never an answer that is no JSON, a module past 320 MiB (the floor of
+  the budget, its unwinding's reserve and the module's own 16 MiB) or a crashed thread; and no more of the reads trap
+  or stop than now (`MOST_*` and `SAMPLE_*` in the runner: they may only fall). **The ceilings detect a regression
+  on this corpus, and nothing more: they are no bound on what another file does** (on other fixtures and seeds the
+  rates were higher). Measured, the core's fixtures (1680 reads each): `.xbf` 384 open, 1282 refused, 6 trap
+  (0.4 %), 8 stop (0.5 %); STEP 604 open, 730 refused, 345 trap (21 %), 1 stops. The sample parts (720 each): `.xbf`
+  173 open, 530 refused, 5 trap (0.7 %), 12 stop (1.7 %); STEP 281 open, 259 refused, 179 trap (25 %), 1 stops. The
+  traps are where the engine segfaults; of the stops, the engine hangs, segfaults or runs out of memory on every one
+  tried but two it reads in 17 and 23 s.
 
 OCCT is built with its range and null checks on (`scripts/occt.sh`).
 

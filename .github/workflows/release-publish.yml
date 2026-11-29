@@ -198,7 +198,7 @@ jobs:
     # `test` is skipped when the gate found the tree tested; anything else but success stops here.
     if: ${{ !cancelled() && needs.gate.outputs.should_publish == 'true' && (needs.test.result == 'success' || (needs.test.result == 'skipped' && needs.gate.outputs.tested == 'true')) }}
     runs-on: ubuntu-latest
-    timeout-minutes: 130
+    timeout-minutes: 145
     permissions:
       contents: read
 
@@ -263,7 +263,7 @@ jobs:
       # the tree tested in an earlier run), held to the engine as test.yml's viewcore job holds them: the parity, the
       # bars and the damaged files (scripts/test/test-viewcore.sh), on these bytes, before anything is published.
       - name: Hold the shipped view core to the engine
-        timeout-minutes: 20
+        timeout-minutes: 35
         run: |
           libs=$(python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')/cadquery_ocp_novtk.libs
           packages/viewcore/tools/native.sh "$RUNNER_TEMP/occt-wasm/include/opencascade" "$libs" "$RUNNER_TEMP/viewcore.so"
