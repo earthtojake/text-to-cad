@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // A damaged copy of an engine document that the view core traps on as it opens it, for the browser suite's failures
-// gate: the file's bytes mutated as `packages/viewcore/tools/mutate.mjs` mutates them (the same seeded generator: bits
+// gate: the file's bytes mutated as `packages/cad-occt/tools/mutate.mjs` mutates them (the same seeded generator: bits
 // flipped, the file cut short, 32-bit fields made huge), each candidate opened by a fresh instance of the lean module in
 // a thread of its own, the first that traps kept. Deterministic for the same file and module.
 //
@@ -10,7 +10,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
 
-const HOST = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../packages/viewcore/hosts/web/viewcore.js");
+const HOST = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../packages/cad-occt/hosts/web/viewcore.js");
 const MODES = ["flip", "cut", "huge", "numbers"];
 
 function mutate(original, mode, seed, n) {

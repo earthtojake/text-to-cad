@@ -30,7 +30,7 @@ extern "C" {
 enum { VC_FACE = 0, VC_EDGE = 1, VC_VERTEX = 2 };
 
 /* What a build can do beyond what every build does (an .xbf read and everything asked of it, its STL, 3MF and GLB):
- * the lean build (viewcore.wasm) answers 0, the step build (viewcore-step.wasm) VC_CAN_WRITE_STEP | VC_CAN_READ_STEP.
+ * the lean build (cad-occt.wasm) answers 0, the step build (cad-occt-step.wasm) VC_CAN_WRITE_STEP | VC_CAN_READ_STEP.
  * A declaration marked step below is the step build's alone: the lean module does not export it. */
 enum { VC_CAN_WRITE_STEP = 1, VC_CAN_READ_STEP = 2 };
 

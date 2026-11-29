@@ -35,7 +35,7 @@ again, which re-read the file and the store and hashed the whole body for every
 ``KEPT_BODY_SECONDS``, or to make room under ``KEPT_BODIES_MAX_BYTES``; a part
 asked for after that runs the route, as every part once did.
 
-The view core's files (``/viewcore/``: its manifest and its WebAssembly module, which reads every model, ``.xbf``
+The view core's files (``/cad-occt/``: its manifest and its WebAssembly module, which reads every model, ``.xbf``
 and STEP in the page) are served here too, from the viewer's build (``cad_server.assets.viewer_dist_dir``), where
 the web viewer serves them beside its page: the CAD app's page reads them through the call as it reads the
 API, the module a range at a time as any long body.
@@ -68,7 +68,7 @@ _API_PREFIXES = ("/api/v1/",)
 # Beside the API, the CAD app's module (``GET /app``), which a card's shell loads through its host.
 _APP_ROUTE = "/app"
 # And the view core's files, beside the viewer's page (the module docstring): a file of that folder, by its name.
-_VIEW_CORE_ROUTE = "/viewcore/"
+_VIEW_CORE_ROUTE = "/cad-occt/"
 _VIEW_CORE_FILE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
 # The routes whose effect belongs to the host: a view copies through its host's frame, never
 # through the server's clipboard. (The page's link, ``local/link``, is the card's too: its Copy link.)
@@ -213,7 +213,7 @@ class ViewerTunnel:
 
         if method not in ("GET", "HEAD"):
             return _result(405, {"allow": "GET, HEAD", "content-length": "0"}, b"")
-        folder = viewer_dist_dir() / "viewcore"
+        folder = viewer_dist_dir() / "cad-occt"
         path = folder / name
         if not _VIEW_CORE_FILE.fullmatch(name) or not path.is_file():
             return _result(404, {"content-type": "text/plain; charset=utf-8"}, b"Not found: this build packages no such view core file")

@@ -60,7 +60,7 @@ and assets, so the app does not scan another package's source.
   STEP from its own bytes, each read through the viewer
   (`POST /api/v1/documents`, then `GET /api/v1/documents/<kind>/<id>/source`, [docs/backend.md](docs/backend.md))
   and read in the page by the view core (`@cad/core`'s `lib/xbf/viewCore.js`: the WebAssembly module
-  `packages/viewcore` builds, beside the page in `viewcore/`, `scripts/viewcoreAssets.mjs`; a STEP by its step
+  `packages/cad-occt` builds, beside the page in `cad-occt/`, `scripts/viewcoreAssets.mjs`; a STEP by its step
   module, every other document by the lean one), which derives the
   structure (names, colours, materials, the mechanism) and one buffer per part -- and every other
   format from its own bytes or what the server resolved from them. The viewer never

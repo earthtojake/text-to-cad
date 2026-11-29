@@ -64,18 +64,18 @@ def jobs_for(*paths: str) -> set[str]:
 
 def jobs_on(*flags: str) -> set[str]:
     """The jobs on these flags, and the view core's module build wherever one of them takes its modules."""
-    if set(flags) & set(selector.VIEWCORE_CONSUMERS):
-        flags = (*flags, "viewcore_build")
+    if set(flags) & set(selector.CAD_OCCT_CONSUMERS):
+        flags = (*flags, "cad_occt_build")
     return {job for job in GATED if condition(job) in flags}
 
 
 # The jobs that call a workflow whose jobs take the view core's modules.
 CALLS_TAKING_MODULES = {job for job, body in JOBS.items()
                         if (found := re.search(r"(?m)^    uses: \./(\.github/workflows/[\w-]+\.yml)$", body))
-                        and "./.github/actions/viewcore-modules" in (REPO_ROOT / found[1]).read_text(encoding="utf-8")}
-# The jobs that take the view core's modules from the run (`.github/actions/viewcore-modules`), but the one that
+                        and "./.github/actions/cad-occt-modules" in (REPO_ROOT / found[1]).read_text(encoding="utf-8")}
+# The jobs that take the view core's modules from the run (`.github/actions/cad-occt-modules`), but the one that
 # builds them for it.
-MODULE_TAKERS = {job for job, body in JOBS.items() if "./.github/actions/viewcore-modules" in body} - {"viewcore-build"}
+MODULE_TAKERS = {job for job, body in JOBS.items() if "./.github/actions/cad-occt-modules" in body} - {"cad-occt-build"}
 
 
 def a_test_in(folder: str) -> str:
@@ -236,7 +236,7 @@ class TheWorkflowFollowsTheSelector(unittest.TestCase):
             with self.subTest(job=job):
                 # The selection first; a job that takes the view core's modules, or calls a workflow that does, the
                 # job that builds them for the run too.
-                needs = r"\[changes, viewcore-build\]" if job in MODULE_TAKERS | CALLS_TAKING_MODULES else "changes"
+                needs = r"\[changes, cad-occt-build\]" if job in MODULE_TAKERS | CALLS_TAKING_MODULES else "changes"
                 self.assertRegex(JOBS[job], rf"(?m)^    needs: {needs}$")
                 self.assertEqual(len(re.findall(r"(?m)^    if: ", JOBS[job])), 1)
                 self.assertIn(condition(job), flags)
@@ -255,15 +255,15 @@ class TheWorkflowFollowsTheSelector(unittest.TestCase):
                 if "scripts/bundle/bundle.sh --clean" in step or "npm run build -w @cad/web" in step:
                     with self.subTest(workflow=name, step=step.splitlines()[0]):
                         self.assertIn("CAD_VIEWCORE: required", step)
-                        self.assertTrue(any("./.github/actions/viewcore-modules" in before for before in steps[:at]))
+                        self.assertTrue(any("./.github/actions/cad-occt-modules" in before for before in steps[:at]))
         for job in MODULE_TAKERS | CALLS_TAKING_MODULES:
             with self.subTest(job=job):
-                self.assertIn(condition(job), selector.VIEWCORE_CONSUMERS)
-        self.assertEqual(condition("viewcore-build"), "viewcore_build")
-        for flag in selector.VIEWCORE_CONSUMERS:
+                self.assertIn(condition(job), selector.CAD_OCCT_CONSUMERS)
+        self.assertEqual(condition("cad-occt-build"), "cad_occt_build")
+        for flag in selector.CAD_OCCT_CONSUMERS:
             with self.subTest(flag=flag):
                 outputs = selector.outputs(selector.select(flags=[flag]))
-                self.assertIn(outputs["viewcore_build"], (True, "true"))
+                self.assertIn(outputs["cad_occt_build"], (True, "true"))
 
     def test_no_step_runs_on_a_flag(self):
         # A green job ran all of itself. A step may wait on a list being there to run (a runner

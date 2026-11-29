@@ -410,10 +410,10 @@ test('an engine document is read through this server, with the client\'s fetch, 
   const asked = [];
   const fetch = async (url, options = {}) => {
     const address = new URL(url);
-    if (address.pathname === '/viewcore/manifest.json') {
-      return Response.json({ modules: { lean: { wasm: 'viewcore.wasm', sha256: 'ab'.repeat(32) }, step: { wasm: 'viewcore-step.wasm', sha256: 'cd'.repeat(32) } } });
+    if (address.pathname === '/cad-occt/manifest.json') {
+      return Response.json({ modules: { lean: { wasm: 'cad-occt.wasm', sha256: 'ab'.repeat(32) }, step: { wasm: 'cad-occt-step.wasm', sha256: 'cd'.repeat(32) } } });
     }
-    if (address.pathname.startsWith('/viewcore/')) return new Response(`module ${address.pathname}`);
+    if (address.pathname.startsWith('/cad-occt/')) return new Response(`module ${address.pathname}`);
     asked.push([address.pathname, options.method || 'GET', options.body ? JSON.parse(options.body) : null]);
     const path = address.searchParams.get('path');
     return path ? Response.json({ documents: [{ id: 'x', held: path === '/m/a.step' }] })
@@ -428,7 +428,7 @@ test('an engine document is read through this server, with the client\'s fetch, 
   assert.deepEqual(where, { doc: 'abc123', kind: 'step', name: 'a' });
   assert.deepEqual([typeof read, typeof next], ['function', 'function'], 'its bytes and its next version, the engine\'s');
   // Named by the bytes it fetched (never by what the manifest says of them): the step module's, by the client's fetch.
-  const stepModule = Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('module /viewcore/viewcore-step.wasm'))).toString('hex');
+  const stepModule = Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('module /cad-occt/cad-occt-step.wasm'))).toString('hex');
   assert.equal(await core.id(), stepModule, "a STEP's core is the step module's, its manifest read with the client's fetch under its origin");
   assert.deepEqual(asked, Array(3).fill(['/api/v1/documents', 'POST', { path: '/m/a.step' }]), 'asked again while the engine reads it');
   replies.push({ id: 'abc123', kind: 'step', api, name: 'a.b' });

@@ -387,8 +387,8 @@ the launch's `_meta` first (`host/capability.ts`).
   running the route again.
 - **The view core comes through the call too.** A model, an `.xbf` and a STEP are read in the page by the view
   core, a WebAssembly module in Workers (`@cad/core`'s `lib/xbf/viewCore.js`): its manifest and module are the
-  engine's (`GET /viewcore/manifest.json`, then the module it names, `/viewcore/viewcore.<digest>.wasm`, or
-  `viewcore-step.<digest>.wasm` for a STEP, from the viewer's build), read through `cad_http` a range at a time as any long body (the lean module is 6.4 MB, two
+  engine's (`GET /cad-occt/manifest.json`, then the module it names, `/cad-occt/cad-occt.<digest>.wasm`, or
+  `cad-occt-step.<digest>.wasm` for a STEP, from the viewer's build), read through `cad_http` a range at a time as any long body (the lean module is 6.4 MB, two
   parts), compiled in the page and handed to the Workers, which the build inlines as blob modules as it does every
   other. The document's file comes the same way (`…/source`). The kernel needs two things of the host's frame
   policy: `script-src` with `'wasm-unsafe-eval'` (or `'unsafe-eval'`, which includes it), to compile the module, and
