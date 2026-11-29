@@ -33,9 +33,12 @@ repairs it where it fails anyway. In order (``update``):
       the environment it would replace, cause ``helper_start``.
    b. The server that answers stopped at once, as ``cad server stop`` stops it (``stop``).
    c. On Windows, the installer's bin ``cad.exe`` (``tool_command``) moved aside, so a
-      new ``cad`` fails at once rather than open the files being replaced; then every other process running from the
-      environment stopped, but those spared, and looked for again until none is left (``stop_environment``). In that
-      order: a ``cad`` launched between a sweep and the rename would hold the files being replaced.
+      new ``cad`` fails at once rather than open the files being replaced, and the environment's own
+      ``Scripts\\cad.exe`` beside it: a process spared that runs it (the starter, where something started the server
+      by the environment's own command, as the MCP transport does, ``cad_mcp.shim.installed``) holds it as its
+      program, which Windows lets be renamed and never deleted, and uv deletes it; then every other process running
+      from the environment stopped, but those spared, and looked for again until none is left (``stop_environment``).
+      In that order: a ``cad`` launched between a sweep and the rename would hold the files being replaced.
    d. The installer's upgrade to the newest release (``installing``): the release it leaves is the one installed
       (``auto_update.installed``); ``from`` itself is ``current``. uv's own failure to write the bin ``cad.exe`` (a file
       in use) leaves the environment upgraded and whole, a newer release in it than ``from``: that is checked as an
@@ -337,18 +340,22 @@ def switch(told, run, log, system=None, mark=lambda phase: None):
 
 def upgrade(told, run, argv, command, log, system=None, spare=None):
     """One run of the installer's ``argv`` (``installing``), made safe on Windows: its bin ``cad.exe`` (``command``)
-    moved aside first, so a new ``cad`` fails at once, then every process running from the environment stopped but
-    ``spare`` (the switch's, ``told["spare"]``, by default), looked for again until none is left
-    (``stop_environment``), and the moment the installer returns a bin ``cad`` there again (``command_back``, on every
-    system), before anything is checked. The installer's exit status and words, and the processes of the environment
-    the sweep left running."""
-    prefix, moved, left = Path(told["prefix"]), None, []
+    moved aside first, so a new ``cad`` fails at once, and the environment's own ``Scripts\\cad.exe``, which a spared
+    process may run and uv deletes (``own_back`` after); then every process running from the environment stopped
+    but ``spare`` (the switch's, ``told["spare"]``, by default), looked for again until none is left
+    (``stop_environment``), and the moment the installer returns the environment's own and a bin ``cad`` there again
+    (``own_back``, ``command_back``, on every system), before anything is checked. The installer's exit status and
+    words, and the processes of the environment the sweep left running."""
+    prefix, moved, own, left = Path(told["prefix"]), None, None, []
     if WINDOWS:
         moved = aside(command, log) if command is not None else None
+        own = aside(own_command(prefix, windows=True), log)
         left = stop_environment(prefix, command, (told.get("spare") or ()) if spare is None else spare, log, system)
     try:
         return (*run(argv, auto_update.UPGRADE_SECONDS), left)
     finally:
+        if own is not None:
+            own_back(own_command(prefix, windows=True), own, log)
         if command is not None:
             command_back(command, moved, prefix, log, windows=WINDOWS)
 
@@ -482,9 +489,9 @@ def own_command(prefix, windows=WINDOWS):
 
 
 def aside(command, log):
-    """``command`` (the installer's bin ``cad.exe``) renamed beside itself (``ASIDE``): Windows lets a running program
-    be renamed, never deleted. Where it was moved, or None (none there, or the rename refused: the installer then
-    meets it, and goes on)."""
+    """``command`` (the installer's bin ``cad.exe``, or the environment's own ``Scripts\\cad.exe``) renamed beside
+    itself (``ASIDE``): Windows lets a running program be renamed, never deleted. Where it was moved, or None (none
+    there, or the rename refused: the installer then meets it, and goes on)."""
     moved = command.with_name(ASIDE.format(pid=os.getpid()))
     try:
         os.replace(command, moved)
@@ -525,6 +532,28 @@ def command_back(command, moved, prefix, log, windows=WINDOWS):
             os.unlink(moved)
         except OSError:
             return moved if os.path.lexists(moved) else None
+    return None
+
+
+def own_back(own, moved, log):
+    """The environment's own ``Scripts\\cad.exe`` (``own``) after the installer ran, where it was moved aside
+    (``moved``): the one moved aside put back where the installer wrote none (it failed before, or wrote nothing:
+    the environment keeps the program it had), else removed where it can be (a spared process may run it still: the
+    server's next tidying removes it, ``auto_update.tidy``). What is left of it there, or None."""
+    if moved is None:
+        return None
+    if not os.path.lexists(own):
+        try:
+            os.replace(moved, own)
+            log.write(f"{own} put back as it was")
+            return None
+        except OSError as error:
+            log.write(f"{own} could not be put back: {type(error).__name__}: {error}")
+            return moved
+    try:
+        os.unlink(moved)
+    except OSError:
+        return moved if os.path.lexists(moved) else None
     return None
 
 
