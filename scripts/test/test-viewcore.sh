@@ -22,6 +22,8 @@ fi
 absolute() { echo "$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"; }
 LEAN=$(absolute "$1") STEP=$(absolute "$2") NATIVE=$(absolute "$3")
 CORE=packages/viewcore
+# The share of damaged reads that may trap, per format: the rate reached, which may only fall (README.md, "Damaged files").
+MOST_TRAPS_XBF=0.01 MOST_TRAPS_STEP=0.24
 
 WORK=$(mktemp -d "${TMPDIR:-/tmp}/viewcore-parity-XXXXXX")
 export CAD_ENGINE_DIR="$WORK/cad/engine" CAD_STATE_DIR="$WORK/cad/state" CAD_CACHE_DIR="$WORK/cad/cache"
@@ -75,3 +77,8 @@ echo "==> the lean module against the native build"
 echo "==> the step module against the native build"
 "$PYTHON_BIN" "$CORE/tools/compare.py" "$WORK/native" "$WORK/step"
 "$PYTHON_BIN" "$CORE/tools/compare.py" --libm "$WORK/native-step" "$WORK/step-step"
+echo "==> damaged files: each read opened, refused or trapped, and no more trapping than before"
+node "$CORE/tools/mutate.mjs" --wasm "$LEAN" --format xbf --count 120 --most-traps "$MOST_TRAPS_XBF" \
+  "$WORK"/models/{fixture,hinge,solid}.xbf
+node "$CORE/tools/mutate.mjs" --wasm "$STEP" --format step --count 120 --most-traps "$MOST_TRAPS_STEP" \
+  "$WORK"/models/{fixture,hinge,solid}.step

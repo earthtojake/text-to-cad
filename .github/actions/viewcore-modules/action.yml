@@ -30,7 +30,7 @@ runs:
       id: take
       if: inputs.build != 'true'
       continue-on-error: true
-      uses: actions/download-artifact@v7
+      uses: actions/download-artifact@v8
       with:
         name: viewcore-modules
         path: packages/viewcore/dist

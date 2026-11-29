@@ -13,6 +13,8 @@
 #include <BinXCAFDrivers.hxx>
 #include <BinXCAFDrivers_DocumentRetrievalDriver.hxx>
 #include <TDocStd_Application.hxx>
+#include <Message.hxx>
+#include <Message_Messenger.hxx>
 #include <Message_ProgressRange.hxx>
 #include <PCDM_ReadWriter.hxx>
 #include <Quantity_ColorRGBA.hxx>
@@ -697,7 +699,10 @@ class Walker {
 occ::handle<TDocStd_Application> application() {
   static occ::handle<TDocStd_Application> app;
   if (app.IsNull()) {
+    quiet_messages();
     app = new TDocStd_Application();
+    // The application's own messenger (CDM_Application makes one, with a console printer), which its readers use.
+    app->MessageDriver()->ChangePrinters().Clear();
     BinXCAFDrivers::DefineFormat(app);
   }
   return app;
@@ -705,15 +710,111 @@ occ::handle<TDocStd_Application> application() {
 
 }  // namespace
 
+// OCCT's messages to a console no one reads: each a line the host would print (a STEP's reader its load errors; the
+// binary reader, through the application's messenger, the attribute it has no driver for, XCAFDoc_MaterialTool, at
+// every read). What a document holds is the same without them: a refusal says its own reason. The material tool is
+// the label that holds the materials, no data of its own; its children, the XCAFDoc_Material attributes, have their
+// driver and are read (tools/fixtures/fixture.py's materials are the engine's, from its .xbf and its STEP alike).
+void quiet_messages() {
+  static bool done = false;
+  if (done) return;
+  Message::DefaultMessenger()->ChangePrinters().Clear();
+  done = true;
+}
+
+// document._whole: what is no .xbf cad wrote refused from its header and its last bytes alone, before OCCT reads it
+// (whose reader, given a file cut short, reads past its end): no BinOcaf magic and byte order is another file; a
+// header whose sections end past the file, or, in the layout cad writes (its shapes inline), a root label whose
+// declared size ends past the file or on no label's end, is cut short. A file of another layout is left to the reader.
+void refuse_unwhole(const uint8_t* data, size_t size) {
+  static const char magic[] = "BINFILE";
+  static const uint8_t toc_end[32] = {4, 0, 0, 0, ':', 0, 0, 0};
+  auto i32 = [&](size_t at) { int32_t v; std::memcpy(&v, data + at, 4); return v; };
+  const std::runtime_error cut("cannot read the xbf: it is cut short");
+  if (size < 11) {
+    uint8_t head[11];
+    std::memcpy(head, magic, 7);
+    const int32_t order = 0x04030201;
+    std::memcpy(head + 7, &order, 4);
+    if (std::memcmp(head, data, size) == 0) throw cut;
+  }
+  if (size < 11 || std::memcmp(data, magic, 7) != 0 || i32(7) != 0x04030201)
+    throw std::runtime_error("cannot read the xbf: it is another file");
+  if (size < 27) throw cut;
+  const int64_t info = i32(11), info_end = i32(15), comments_end = i32(23);
+  const int64_t root = comments_end + 32;
+  if (!(0 < info && info <= info_end && info_end <= comments_end) || root + 12 + 4 > (int64_t)size) throw cut;
+  if (std::memcmp(data + comments_end, toc_end, 32) == 0) {
+    uint64_t declared;
+    std::memcpy(&declared, data + root + 4, 8);
+    if (i32(root) != 0 || declared > (uint64_t)size || root + 4 + (int64_t)declared > (int64_t)size ||
+        root + 4 + (int64_t)declared < 4 || i32(root + 4 + declared - 4) != -2)
+      throw cut;
+    // And every label within it, as the reader will walk them: a label's tag, its size (to its end), its attributes
+    // (a type, an id, a size and that many bytes; -1 after the last), its children, -2 at its end, each ending inside
+    // the label that holds it. A size that runs past its label (a field a damaged file made huge, which the reader
+    // would allocate before it found the file short) refuses the file. An attribute written as a stream (a size
+    // below 0, its end found only by reading it) leaves the rest to the reader.
+    const std::runtime_error damaged("cannot read the xbf: it is damaged (a size in it runs past what holds it)");
+    std::vector<int64_t> ends;
+    int64_t at = root;
+    int64_t depth_guard = 0;
+    while (true) {
+      if (++depth_guard > 50000000) throw damaged;
+      if (at + 12 > (int64_t)size) throw damaged;
+      uint64_t span;
+      std::memcpy(&span, data + at + 4, 8);
+      const int64_t end = at + 4 + (int64_t)std::min<uint64_t>(span, (uint64_t)size);
+      if (span > (uint64_t)size || end > (int64_t)size || end < at + 16 || (!ends.empty() && end > ends.back()))
+        throw damaged;
+      int64_t p = at + 12;
+      bool streamed = false;
+      while (true) {
+        if (p + 4 > end) throw damaged;
+        if (i32(p) == -1) { p += 4; break; }
+        if (p + 12 > end) throw damaged;
+        const int32_t length = i32(p + 8);
+        if (length < 0) { streamed = true; break; }
+        if (p + 12 + (int64_t)length > end) throw damaged;
+        p += 12 + length;
+      }
+      if (streamed) return;
+      ends.push_back(end);
+      at = p;
+      // Children until the label's end marker; then the label that held it goes on.
+      while (!ends.empty() && at + 4 <= ends.back() && i32(at) == -2) {
+        if (at + 4 != ends.back()) throw damaged;
+        ends.pop_back();
+        at += 4;
+      }
+      if (ends.empty()) return;
+      if (at >= ends.back()) throw damaged;
+    }
+  }
+}
+
+// What a read that failed leaves is never destroyed: OCCT's half-made document and its reader's tables of what it
+// read can throw from their destructors, which ends the module (std::terminate). Kept here, they cost a damaged
+// file's memory until the module is let go (a page holds one document a module).
+std::vector<occ::handle<Standard_Transient>>& failed_reads() {
+  static std::vector<occ::handle<Standard_Transient>> kept;
+  return kept;
+}
+
 std::unique_ptr<Document> open_xbf(const uint8_t* data, size_t size, const std::string& given_stem) {
+  refuse_unwhole(data, size);
   occ::handle<TDocStd_Application> app = application();
   occ::handle<TDocStd_Document> xdoc = new TDocStd_Document(TCollection_ExtendedString("BinXCAF"));
   {
-    std::istringstream stream(std::string(reinterpret_cast<const char*>(data), size),
-                              std::ios::in | std::ios::binary);
+    // The bytes read where they lie: an .xbf is not copied again for its reader.
+    Bytes bytes(reinterpret_cast<const char*>(data), size);
+    std::istream stream(&bytes);
     occ::handle<Storage_Data> header;
-    PCDM_ReadWriter::FileFormat(stream, header);
     occ::handle<BinXCAFDrivers_DocumentRetrievalDriver> driver = new BinXCAFDrivers_DocumentRetrievalDriver();
+    auto& kept = failed_reads();
+    kept.push_back(xdoc);
+    kept.push_back(driver);
+    PCDM_ReadWriter::FileFormat(stream, header);
     driver->Read(stream, header, xdoc, app, occ::handle<PCDM_ReaderFilter>(), Message_ProgressRange());
     static const char* names[] = {
         "OK", "NoDriver", "UnknownFileDriver", "OpenError", "NoVersion", "NoSchema", "NoDocument",
@@ -724,6 +825,8 @@ std::unique_ptr<Document> open_xbf(const uint8_t* data, size_t size, const std::
     if (status != PCDM_RS_OK)
       throw std::runtime_error(std::string("cannot read the xbf: PCDM_RS_") +
                                (status >= 0 && status < 23 ? names[status] : std::to_string(status).c_str()));
+    kept.pop_back();  // read whole: the reader goes as it would, and the document is the caller's
+    kept.pop_back();
   }
   return read_document(xdoc, given_stem, Reading());
 }
@@ -761,6 +864,11 @@ std::unique_ptr<Document> read_document(const occ::handle<TDocStd_Document>& xdo
   }
   walker.checked_keys();
   walker.step_keys();
+  // A placement that is no finite number (a STEP's coordinate past a double's range) places nothing anywhere: the
+  // document is refused, where the engine would serve the NaN no page can read.
+  for (const Instance& instance : doc->instances)
+    for (double v : instance.matrix)
+      if (!std::isfinite(v)) throw std::runtime_error("the document places a part by a number that is not finite");
   const TDF_Label main = xdoc->Main();
   // The document's records on its main label: the closure, the animations (by name, as from_record keeps them:
   // a later row of a name in the first one's place), the parameters (parameters.recorded: each its _RECORDED

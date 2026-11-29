@@ -14,8 +14,10 @@ namespace vc {
 
 // float.__repr__: shortest round-trip digits; exponent form when the point would fall before -4 or after 16 places.
 inline void append_double(std::string& out, double value) {
-  if (std::isnan(value)) { out += "NaN"; return; }
-  if (std::isinf(value)) { out += value < 0 ? "-Infinity" : "Infinity"; return; }
+  // JSON has no token for a number that is not finite (Python's json.dumps writes NaN and Infinity, which no browser
+  // parses): it is null, a value that cannot be computed. Where a non-finite number makes the answer false (a
+  // placement), the document is refused before anything is written (document.cpp).
+  if (!std::isfinite(value)) { out += "null"; return; }
   if (value == 0) { out += std::signbit(value) ? "-0.0" : "0.0"; return; }
   char buf[64];
   auto res = std::to_chars(buf, buf + sizeof buf, value, std::chars_format::scientific);

@@ -86,6 +86,18 @@ double deflection(const TopoDS_Shape& shape) {
   return std::max(value, 1e-4);
 }
 
+// A part whose bounds are not finite numbers (a damaged file's surface or curve past any size) is refused before
+// BRepMesh sees it: its Delaunay loop never ends on such a face, and asks no progress whether to stop.
+void refuse_unbounded(const TopoDS_Shape& shape) {
+  Bnd_Box box;
+  BRepBndLib::Add(shape, box, false);
+  if (box.IsVoid()) return;
+  double b[6];
+  box.Get(b[0], b[1], b[2], b[3], b[4], b[5]);
+  for (double v : b)
+    if (!std::isfinite(v) || box.IsOpen()) throw std::runtime_error("the part's geometry is damaged: its bounds are not finite");
+}
+
 std::string mesh_bytes(const std::string& data, std::set<int>* unmeshed) {
   TopoDS_Shape shape;
   VC_TIMED(read, shape = read_shape(data));
@@ -99,6 +111,7 @@ std::string mesh_bytes(const std::string& data, std::set<int>* unmeshed) {
   parameters.InParallel = false;
   parameters.EnableControlSurfaceDeflectionAllSurfaces = true;
   parameters.ForceFaceDeflection = false;
+  refuse_unbounded(shape);
   VC_TIMED(mesh_brepmesh, BRepMesh_IncrementalMesh mesher(shape, parameters));
   VC_PHASES();
   VC_PHASE(mesh_extract);
