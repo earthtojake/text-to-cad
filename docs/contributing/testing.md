@@ -364,7 +364,7 @@ to cad-occt. Its jobs:
 - **Fixtures**: the fixture models built by this checkout's engine, each as `.xbf` and STEP
   (`packages/cad-occt/tools/fixtures.sh`), for the platforms that have no engine.
 - **Library**, per target: OCCT built natively and statically (`occt-native.sh`, cached by the target's tag,
-  OCCT's tag and `occt-native.sh` and `occt-config.sh`: 20 to 45 minutes cold), the library linked
+  OCCT's tag and `occt-native.sh` and `occt-config.sh`: 18 to 36 minutes cold, Windows the longest), the library linked
   (`library.sh`, zlib compiled in), then `tools/wheelcheck.py library`: the ABI's functions exported and no
   other symbol, and nothing needed but the system's own libraries (no C++ runtime, X11, OpenGL or fonts).
   Linux x86_64 and aarch64 build in the `manylinux_2_28` image of their architecture, macOS arm64 and x86_64 for
@@ -376,7 +376,9 @@ to cad-occt. Its jobs:
 - **Compare and report**: every target's answers held to Linux x86_64's (`tools/wheelcheck.py compare`) by the
   bars the modules are held to (`tools/compare.py`): an `.xbf`'s structure, keys, names and element tables equal,
   meshes and numbers within the parity bar; a STEP's with `--libm`, its structure exact and a part's shape bytes a
-  last bit apart counted, not failed, since each platform's C maths library rounds OCCT's STEP transfer its own way.
+  last bit apart counted, not failed, since each platform's C maths library rounds OCCT's STEP transfer its own way;
+  a STEP export byte for byte, or the same text with every number within 1e-12 of Linux's (`STEP_APART`: macOS x86_64
+  writes a coordinate of 1e-14 mm a last bit apart).
   The largest relative difference of any number held at the same place is reported beside the verdict. The wheel
   of the modules alone is built and checked, the six wheels uploaded as `cad-occt-wheels`, and the run's summary
   lists each wheel, its size, its library's size and needs, and its comparison.
