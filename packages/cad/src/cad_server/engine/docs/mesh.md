@@ -5,14 +5,18 @@ A page of [the engine's documentation](../README.md). A name in bold in parenthe
 One tolerance for everything the engine holds and draws, configurable nowhere: a linear deflection of
 `(Lx + Ly + Lz) / 300 * 0.25` of the part's own bounding box (0.25 %, half
 FreeCAD's default Deviation of 0.5 %, so a large arc's outline is not drawn
-in corners) and FreeCAD's angular deflection of 28.5 degrees, both absolute,
-with the kernel's face parallelism on, through `IMeshTools_Parameters` with
+in corners) and FreeCAD's angular deflection of 28.5 degrees, both absolute
+(the kernel's face parallelism, where a kernel process uses it, changes nothing of the mesh), through
+`IMeshTools_Parameters` with
 `EnableControlSurfaceDeflectionAllSurfaces` set (analytic faces held to the
 deflection; every other knob stays at its default). `BRepMesh_IncrementalMesh`
 is used as it is: no check before it, no second pass, no finer retry, no other
-tessellator. This is the engine's mesh, which a snapshot and a mesh export draw; a page meshes a kernel document
-itself, in the browser, with the view core's build of the same mesher and the same constants (**Wire format**), so
-the two agree to within a few triangles of a large part, and no buffer of the engine's is a page's. A face it leaves
+tessellator. This is the engine's mesh, which a snapshot and a mesh export draw. The engine's server meshes a part
+with cad-occt (`cad_occt`, **The pools**), whose native library runs this mesher by this rule on the same OCCT
+release and answers the kernel's buffer byte for byte; an export and a worker drawing a document itself mesh with the
+kernel. A page meshes a kernel document itself, in the browser, with cad-occt's WebAssembly build of the same mesher
+and the same constants (**Wire format**), so the two agree to within a few triangles of a large part, and no buffer
+of the engine's is a page's. A face it leaves
 without triangles is left out and named: the part's structure, as the engine's own reads answer it once a snapshot
 meshed it, lists it under `unmeshed` (ordinals) with a verdict under
 `unmeshedCheck` -- the mesher's own status first (`GetStatusFlags` of the
@@ -70,17 +74,17 @@ the measurement. This avoids OCCT 8's spline-grid
 refinement missing symmetric extrema (`BRepBndLib.AddOptimal`); analytic surfaces and
 shapes without faces still use `AddOptimal`. A failed distance measurement is an error.
 
-What the kernel measures of an element is asked for, never extracted ahead (a page measures it in the browser):
+What the kernel measures of an element is asked for, never extracted ahead (a page measures it in the browser), and
+answered by cad-occt from the part's shape bytes, in a pool process (**The pools**):
 `serve.py`'s `/api/doc/<id>/part/<key>/face/<ordinal>`, as `cad inspect` asks it through the door, is its
 area, centroid, surface type, exact bounding box and `BRepCheck` verdict (and a round face's radii), and
 whether the part's tessellation has it (`meshed`: null while the part is not meshed --
 an inspection meshes nothing);
 `.../edge/<ordinal>` its length, curve type, class, faces and endpoints (and a
 circle's radius and sweep); `.../vertex/<ordinal>` its position;
-`mesh.Topology.groups` how a pick of one face or edge grows, as a STEP's selector table
-says: each face's tangent group (faces joined across tangent edges of one
-solid) and each edge's chain (edges that run on through a shared vertex) -- the reference the view core's table is
-held to. An element of a model's document also answers `made_by`: the element's name, the feature that made
+a part's groups (cad-occt's `vc_groups`, which a page asks) how a pick of one face or edge grows, as a STEP's
+selector table says: each face's tangent group (faces joined across tangent edges of one
+solid) and each edge's chain (edges that run on through a shared vertex). An element of a model's document also answers `made_by`: the element's name, the feature that made
 it (its name's last step), that feature's operation, the function, file and line
 of its call, and, for a name that folds its derivation, the derivation spelled
 out. It comes from the trace of the worker that built the document, asked over
@@ -118,7 +122,7 @@ measures nothing: the lists alone.
 **What an inspection costs.** It meshes nothing: it reads the structure through the engine's door
 (`Server.read`), which sends no part to the mesher, where a page's read sends every part not held
 yet, as it is about to ask for them all. What it measures of a part as a whole -- its volume, its
-solids, how many of them are inside out (`inverted`) and its box in its own frame (`mesh.measured`)
+solids, how many of them are inside out (`inverted`) and its box in its own frame (cad-occt's `vc_measure`)
 -- are the part's facts, kept by its geometry
 key beside its tessellation (`serve.FactCache`), under the same memory budget and evicted after the
 tessellations (**Document lifetime**), and written nowhere: a memo of them beside the document or

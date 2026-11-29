@@ -19,10 +19,11 @@ viewer's DXF pane is flattened by in a drawing process) -- in the base its worke
 holds each extra's list (law 3). The application serves the built
 viewer's one page on that listener, every document at `/<id>`. Document routes run in
 process, with no network relay. Kernel reads, topology, poses and meshes run in
-reader/mesh subprocesses; even an inline-mesh request stays outside the daemon. The daemon's own
-process imports no kernel: its installation may have none (the wheel's core), and every process
-of the engine's that loads the kernel -- a model's worker, the documents worker, the standby, the
-meshing and reading pools, the DXF pane's drawing process, the render processes -- runs in an environment that has it (**Running a
+reader/mesh subprocesses, through cad-occt's library (**The pools**); even an inline-mesh request stays outside the
+daemon. The daemon's own process imports no kernel and loads no cad-occt library: its installation may have no kernel
+(the wheel's core), and every process of the engine's that loads the kernel -- a model's worker, the documents
+worker, the standby, the DXF pane's drawing process, the render processes -- or cad-occt's library -- the meshing and
+reading pools -- runs in an environment that has it (**Running a
 model**): the base, or the Python a script was run with, for that script's worker. If Python cannot
 start those processes (on Windows, a loader refusing `_multiprocessing.pyd`), they die as they start in
 a new pool as in the one before it, or the environment they run in cannot be made, the request fails with
