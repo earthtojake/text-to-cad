@@ -177,9 +177,9 @@ export class Core {
 
   /**
    * The most memory this instance may take (bytes), set before it reads a document: a module that exports
-   * `vc_set_memory_budget` refuses, by its own error, to grow past it (a document too large for this device); one that
-   * does not is held to it by the host, which says an instance that ran out of memory at or past it ran out of budget.
-   * Returns whether the module enforces it itself.
+   * `vc_set_memory_budget` refuses, by its own error (`out of budget: …`), to hold more than the smaller of it and its
+   * own rule for each read (the module's README, "Memory"); an earlier build of ABI 3 does not, and the host then says
+   * an instance that trapped at it ran out of budget. Returns whether the module enforces it itself.
    */
   setBudget(bytes) {
     this.budget = Math.max(0, Math.floor(Number(bytes) || 0));
