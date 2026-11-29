@@ -59,8 +59,8 @@ test("a browser that cannot run the view core, or a model too large for it, says
   assert.match(cannot.recovery, /Chrome or Edge 95, Firefox 114, Safari 15\.2/);
   assert.equal(cannot.reason, "This browser cannot run the viewer's CAD reader: it has no WebAssembly.");
   assert.deepEqual([cannot.reportable, cannot.reload], [false, false], "the same browser cannot do better on a retry");
-  const large = failureAlert("plant.step", "plant.step is too large for this browser to read (900.0 MB of STEP)", { kind: "view-core-too-large" });
-  assert.equal(large.title, "The model is too large for this browser");
+  const large = failureAlert("plant.step", "plant.step is too large for this device to read (900.0 MB of STEP)", { kind: "view-core-too-large" });
+  assert.equal(large.title, "The model is too large for this device");
   assert.deepEqual([large.reportable, large.reload], [false, true]);
 });
 

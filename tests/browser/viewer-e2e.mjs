@@ -1150,8 +1150,13 @@ async function namesGate() {
  * A face picked in the page, as a person picks one: Select's filter with Parts unticked (an assembly's press would take a
  * part whole), then a press across the view until one lands; its chip's name and the area its card shows.
  */
-async function pickFace(page, points = [[0.5, 0.5], [0.4, 0.5], [0.6, 0.5], [0.5, 0.4], [0.3, 0.5], [0.7, 0.5], [0.5, 0.6]]) {
+async function pickFace(page, points = [[0.5, 0.5], [0.4, 0.5], [0.6, 0.5], [0.5, 0.4], [0.3, 0.5], [0.7, 0.5], [0.5, 0.6]], { filter = true } = {}) {
   // (A single part's filter offers no Parts: its press takes a face already.)
+  if (filter) await untickParts(page);
+  return pressForFace(page, points);
+}
+
+async function untickParts(page) {
   await page.locator("[data-select-filter-trigger]").click();
   await page.locator("[data-select-filter-row]").click();
   const parts = page.locator('[data-select-filter="parts"]');
@@ -1159,6 +1164,9 @@ async function pickFace(page, points = [[0.5, 0.5], [0.4, 0.5], [0.6, 0.5], [0.5
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");
   await page.locator("[role=menu]").first().waitFor({ state: "detached" });
+}
+
+async function pressForFace(page, points) {
   const box = await page.locator("canvas").first().boundingBox();
   // The pick's chip in the prompt: a named part's face is its part's name and the face's ordinal; a lone part's, the face.
   const chip = page.locator("button", { has: page.locator("[data-chip-name]") }).or(page.locator("button", { hasText: /face \d+/ })).first();
@@ -1337,6 +1345,156 @@ async function boardGate() {
   }
 }
 
+// What a person sees when the page's reader cannot do its work, and that each way back works, in this browser:
+// - a document past this device's budget (the budget set low through the harness's hook, `__cadViewCoreBudget`, on a
+//   2 GB device) is "too large for this device", and the page lives on;
+// - a read that runs long (its reader's Worker held from starting) says how long and offers Stop after 10 s; Stop ends
+//   the Worker; Retry reads the document;
+// - a trap on a pick (the Worker's answer to it made a trap's, as the module's would be) says the model can't be
+//   measured now; Retry reads it afresh and picks measure again;
+// - a later version whose bytes do not arrive (twice: the page reads it once more by itself) says the latest version
+//   couldn't be read over the version on screen; Retry reads it.
+async function failuresGate() {
+  const base = args.url.replace(/\/$/, "");
+  const alert = page => page.getByRole("alert").first();
+  const retry = page => page.getByRole("alert").getByRole("button", { name: "Retry", exact: true }).first();
+  const drawn = page => page.waitForFunction(() => { const b = window.__cadModelBounds?.(); return Array.isArray(b?.min) && b.min.some((v, i) => b.max[i] - v > 0); }, null, { timeout: 120_000 });
+  const idOf = async (page, file) => (await (await page.request.get(`${base}/api/v1/documents?path=${encodeURIComponent(path.join(root, file))}`,
+    { headers: { Connection: "close" } })).json()).documents?.[0]?.id;
+
+  // Too large for this device.
+  {
+    const { context, page } = await newPage();
+    try {
+      await page.addInitScript(() => {
+        Object.defineProperty(navigator, "deviceMemory", { configurable: true, get: () => 2 });
+        window.__cadViewCoreBudget = 2 ** 20;
+      });
+      await page.goto(`${base}/${await idOf(page, "assembly.step")}`, { waitUntil: "domcontentloaded" });
+      await alert(page).waitFor({ timeout: 120_000 });
+      await alert(page).getByText("Details").click().catch(() => {});
+      const said = await alert(page).innerText();
+      // The module's own refusal, keyed on its first words, never a guess from memory at a trap.
+      if (!/too large for this device/i.test(said) || !/out of budget:/.test(said)) {
+        failures.push(`failures: past its budget, the page says ${JSON.stringify(said.slice(0, 400))}`);
+      }
+      if (await page.evaluate(() => 6 * 7) !== 42) failures.push("failures: the page did not live on past its budget");
+      console.log(`  failures: past the budget (1 MB through the hook, on a 2 GB device): ${said.split("\n")[0]}; ${/out of budget:[^\n]*/.exec(said)?.[0]}`);
+    } finally {
+      await context.close();
+    }
+  }
+
+  // A long read: Stop, then Retry.
+  {
+    const { context, page } = await newPage();
+    try {
+      let hold = true;
+      await page.route(/\/assets\/worker-[^/]*\.js$/, async (route) => {
+        while (hold) await new Promise(resolve => setTimeout(resolve, 200));
+        await route.continue();
+      });
+      await page.goto(`${base}/${await idOf(page, "smoke.xbf")}`, { waitUntil: "domcontentloaded" });
+      const stop = page.locator("[data-viewer-loading-stop]");
+      await stop.waitFor({ timeout: 30_000 });
+      const line = await page.locator('[data-viewer-loading="true"]').first().innerText();
+      if (!/\b1\d s\b/.test(line)) failures.push(`failures: a long read's line says ${JSON.stringify(line)}, not how long it has run`);
+      const before = page.workers().length;
+      await stop.click();
+      await alert(page).waitFor();
+      hold = false;
+      await page.waitForTimeout(1500);
+      // The reader's Worker ended: none of the page's Workers is reading (the held one never started).
+      const readers = page.workers().filter(worker => /\/assets\/worker-/.test(worker.url()));
+      if (readers.length) failures.push(`failures: Stop left ${readers.length} reader Worker(s) running (of ${before})`);
+      const said = await alert(page).innerText();
+      if (!/You stopped reading/.test(said)) failures.push(`failures: after Stop the page says ${JSON.stringify(said.slice(0, 200))}`);
+      await retry(page).click();
+      await drawn(page);
+      console.log("  failures: a long read said its time and Stop at 10 s; Stop ended its Worker; Retry drew it");
+    } finally {
+      await context.close();
+    }
+  }
+
+  // A trap on a pick, then Retry.
+  {
+    const { context, page } = await newPage();
+    try {
+      await openFile(page, "smoke.xbf");
+      for (const worker of page.workers().filter(each => /\/assets\/worker-/.test(each.url()))) {
+        await worker.evaluate(() => {
+          const post = self.postMessage.bind(self);
+          let once = true;
+          self.postMessage = (message, transfer) => post(once && message?.ok && message.result && "ordinal" in message.result
+            ? (once = false, { id: message.id, ok: false, error: "RuntimeError: unreachable", fault: true }) : message, transfer);
+        });
+      }
+      // The pick's measures are asked as it is made: the trap answers them, the card is said, and the chip changes under
+      // a press (so the pick is not waited on here).
+      page.setDefaultTimeout(8_000);
+      const trapped = await pickFace(page).catch(() => null);
+      page.setDefaultTimeout(60_000);
+      if (!trapped) {
+        await page.waitForFunction(() => /measured right now/.test(document.querySelector('[role="alert"]')?.innerText || ""), null, { timeout: 30_000 }).catch(() => {});
+        const said = await alert(page).innerText().catch(() => "");
+        if (!/can.t be measured right now/.test(said)) failures.push(`failures: a trap on a pick says ${JSON.stringify(said.slice(0, 200))}`);
+        const read = await page.evaluate(() => window.__cadXbfLoad);
+        await page.keyboard.press("Escape");
+        await page.getByRole("alert").getByRole("button", { name: "Retry", exact: true }).first().click();
+        // Read afresh: a new load record, the alert gone; then a press as before (Parts still unticked).
+        await page.waitForFunction((was) => window.__cadXbfLoad && window.__cadXbfLoad !== was && !document.querySelector('[role="alert"]'), read, { timeout: 60_000 })
+          .catch(() => page.waitForFunction(() => !document.querySelector('[role="alert"]'), null, { timeout: 30_000 }));
+        await page.waitForTimeout(2000);
+        if (diagnosticDir) await page.screenshot({ path: path.join(diagnosticDir, "diagnostic-failures-retried.png") }).catch(() => {});
+        // The face picked before the trap is still selected: a press elsewhere on the plate picks it afresh, and its
+        // card measures it (the new reader answering).
+        const box = await page.locator("canvas").first().boundingBox();
+        let again = null;
+        for (const across of [0.62, 0.38, 0.7]) {
+          await page.mouse.click(box.x + box.width * across, box.y + box.height * 0.55);
+          const chip = page.locator("button", { has: page.locator("[data-chip-name]") }).or(page.locator("button", { hasText: /face \d+/ })).first();
+          if (!(await chip.waitFor({ timeout: 4000 }).then(() => true, () => false))) continue;
+          await page.waitForTimeout(500);
+          await chip.click({ force: true }).catch(() => {});
+          const card = page.getByText(/[\d,.]+ mm²/).first();
+          if (await card.waitFor({ timeout: 8000 }).then(() => true, () => false)) { again = { area: Number((await card.innerText()).replace(/[^\d.]/g, "")) }; break; }
+          await page.keyboard.press("Escape");
+        }
+        if (diagnosticDir) await page.screenshot({ path: path.join(diagnosticDir, "diagnostic-failures-repicked.png") }).catch(() => {});
+        if (!again) failures.push("failures: after Retry a pick still measures nothing");
+        console.log(`  failures: a trap on a pick said "${said.split("\n")[0]}"; Retry measured again (${again?.area} mm²)`);
+      } else {
+        failures.push("failures: the trapped pick measured all the same");
+      }
+    } finally {
+      await context.close();
+    }
+  }
+
+  // A later version whose bytes do not arrive, then Retry.
+  {
+    const { context, page } = await newPage();
+    try {
+      await openFile(page, ".fail/late.xbf");
+      const first = await page.evaluate(() => window.__cadXbfLoad.version);
+      let refuse = true;
+      await page.route(/\/source$/, route => (refuse ? route.abort("failed") : route.continue()));
+      const file = path.join(root, ".fail", "late.xbf");
+      const later = new Date(Date.now() + 5_000);
+      fs.utimesSync(file, later, later);
+      await page.waitForFunction(() => /latest version/i.test(document.querySelector('[role="alert"]')?.innerText || ""), null, { timeout: 120_000 });
+      if (await page.evaluate(() => window.__cadXbfLoad.version) !== first) failures.push("failures: the version on screen changed though none was read");
+      refuse = false;
+      await retry(page).click();
+      await page.waitForFunction((v) => window.__cadXbfLoad?.version && window.__cadXbfLoad.version !== v, first, { timeout: 120_000 });
+      console.log("  failures: a later version that did not arrive was said over the one on screen; Retry read it");
+    } finally {
+      await context.close();
+    }
+  }
+}
+
 /** A GLB's scene name, its root nodes' names and their children's: what an export names a document by. */
 function glbNames(bytes) {
   if (bytes.length < 20 || bytes.toString("latin1", 0, 4) !== "glTF" || bytes.readUInt32LE(4) !== 2 || bytes.readUInt32LE(8) !== bytes.length
@@ -1481,6 +1639,7 @@ const gates = [
   ["refs", referencesGate, ["url", "plate", "python"]],
   ["params", parametersGate, ["url", "bar", "dir"]],
   ["board", boardGate, ["url", "dir"]],
+  ["failures", failuresGate, ["url", "dir"]],
   ["share", shareGate, "share"],
   ["step-share", stepShareGate, ["shareStep", "names"]],
 ];
