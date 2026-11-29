@@ -21,6 +21,7 @@
 import { createXbfCache } from "./xbfCache.js";
 import { fetchXbfLook } from "./xbfLook.js";
 import { readXbmPart, xbmUnmeshedFaces } from "./xbm.js";
+import { VIEW_CORE_UNREADABLE } from "./viewCore.js";
 
 // `<base>/api/v1/documents/<kind>/<id>`: a document of one of the engine's kinds (`xbf`, `step`).
 const DOC_PATH = /^((.*)\/api\/v1\/documents\/([a-z0-9]+)\/([^/?#]+))\/?$/;
@@ -72,30 +73,66 @@ function objectOf(text) {
 }
 
 /**
- * A served document's file's bytes, as its engine answers `GET <url>/source` (an `.xbf`, or a STEP's own), and the
- * version they are of (the answer's `etag`, which names the version the engine's version route answers for them).
- * @returns {Promise<{ bytes: Uint8Array, version: string }>}
+ * A served document's file's bytes, as its engine answers `GET <url>/source` (an `.xbf`, or a STEP's own), the version
+ * they are of (its `x-cad-version`, what the engine's version route answers for them, and nothing else: the version is
+ * never read off the validator) and their validator (its `etag`, which names the bytes themselves: what a ranged read
+ * is assembled by, the CAD app's tunnel's, and what says whether they changed).
+ * @returns {Promise<{ bytes: Uint8Array, version: string, validator: string }>}
  */
 export async function readXbfSource(url, { fetch: fetchImpl = globalThis.fetch, signal } = {}) {
   const where = xbfDocumentSource(url);
   const response = await fetchImpl(`${where.url}/source`, { signal, cache: "no-store" });
   if (!response.ok) throw await failure(response, "the document's file");
-  const version = (response.headers.get("etag") || "").replace(/^W\//, "").replace(/^"|"$/g, "");
-  return { bytes: new Uint8Array(await response.arrayBuffer()), version };
+  const version = (response.headers.get("x-cad-version") || "").trim().replace(/^"|"$/g, "");
+  return { bytes: new Uint8Array(await response.arrayBuffer()), version, validator: response.headers.get("etag") || "" };
 }
+
+// How many times a document's file is read before the page takes what it read: it changed while it was read.
+const SOURCE_READS = 3;
 
 /**
  * An engine's document as the page reads it: its bytes and their version (`readXbfSource`), and what only the engine
  * knows of that version, which its version route answers at once (`parameters`: whether each can be written back).
- * The facts of a version other than the bytes' (the document rebuilt between the two answers) are not taken: the
- * next wait answers at once with the new version, which is read in turn.
- * @returns {Promise<{ bytes: Uint8Array, version: string, live: { parameters: object[] | null } | null }>}
+ *
+ * The bytes are the version their answer names (its `x-cad-version`, the file's as it was opened) only if the file was
+ * not written while they were read: so the engine's version is asked after them, and bytes it does not name (the file
+ * rewritten meanwhile, which may have torn them) are read again, as is a read the transport broke off (the CAD app's
+ * tunnel ends one whose parts are of two bodies, by their `etag`, which names the bytes). The engine's version is its file's time and size: a replacement that keeps both keeps the version,
+ * which this cannot see (nor does the version wait wake for it).
+ * After `SOURCE_READS` the last bytes are taken without the facts: the next wait answers at once with the version the
+ * engine has, which is read in turn.
+ * @returns {Promise<{ bytes: Uint8Array, version: string, live: { parameters: object[] | null } | null, reads: number }>}
  */
 export async function readEngineXbf(url, { fetch: fetchImpl = globalThis.fetch, signal } = {}) {
-  const source = await readXbfSource(url, { fetch: fetchImpl, signal });
-  const answer = await waitForXbfVersion(url, "", { wait: 0, fetch: fetchImpl, signal });
-  const version = source.version || answer.version;
-  return { ...source, version, live: { parameters: answer.version === version ? answer.parameters : null } };
+  for (let reads = 1; ; reads += 1) {
+    let source;
+    try {
+      source = await readXbfSource(url, { fetch: fetchImpl, signal });
+    } catch (error) {
+      // A body the transport broke off (it is not an answer of the engine's, which has a status) is read again.
+      if (signal?.aborted || error?.status || !(error instanceof TypeError) || reads >= SOURCE_READS) throw error;
+      continue;
+    }
+    const answer = await waitForXbfVersion(url, "", { wait: 0, fetch: fetchImpl, signal });
+    const named = !source.version || !answer.version || answer.version === source.version;
+    if (named || reads >= SOURCE_READS) {
+      const version = source.version || answer.version;
+      return { ...source, version, live: { parameters: answer.version === version ? answer.parameters : null }, reads };
+    }
+  }
+}
+
+/**
+ * The name the engine gives a document's file (`Path(file).stem`): its base name without its last suffix -- what a
+ * STEP's root is named where its file names none, the tree of one with several roots, and an export of it. A name
+ * whose only dot leads it or ends it (`.part`, `plate.`) is its own stem, as Python's is. The one rule every reader of
+ * a file document applies, once, from the file's name (a share's manifest names a file by its base name, a model by
+ * its own name, which is already one).
+ */
+export function xbfStem(name) {
+  const base = String(name || "").split(/[\\/]/).pop();
+  const dot = base.lastIndexOf(".");
+  return dot <= 0 || dot === base.length - 1 ? base : base.slice(0, dot);
 }
 
 const hex = bytes => Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, "0")).join("");
@@ -134,6 +171,34 @@ function createPart(key, buffer) {
     }
   };
   return part;
+}
+
+/**
+ * A document the page could not use what the view core answered of (a structure or a part that does not read, or holds
+ * a number that is not finite): refused, as the core's own refusals are (`VIEW_CORE_UNREADABLE`), never as the parse
+ * error itself.
+ */
+function unreadable(stem, what, cause) {
+  return Object.assign(new Error(`${stem || "This document"} cannot be read in this page: the viewer's CAD reader answered `
+    + `what the page cannot use: ${what}.`), { code: VIEW_CORE_UNREADABLE, cause });
+}
+
+const finiteMatrix = matrix => matrix == null || (Array.isArray(matrix) && matrix.every(Number.isFinite));
+/**
+ * A structure's bytes read and checked: its prototypes and instances, each instance's matrix finite numbers. Null for
+ * none or, unless `strict` (the core's own answer, which then throws), for one that does not read (a cache's).
+ */
+function structureOf(bytes, strict = false) {
+  if (!bytes) { if (strict) throw new Error("it is empty"); return null; }
+  try {
+    const value = JSON.parse(new TextDecoder().decode(bytes));
+    if (!Array.isArray(value?.prototypes) || !Array.isArray(value?.instances)) throw new Error("it has no prototypes and instances");
+    if (!value.instances.every(instance => finiteMatrix(instance?.matrix))) throw new Error("an instance's placement is not finite numbers");
+    return value;
+  } catch (error) {
+    if (strict) throw error;
+    return null;
+  }
 }
 
 /** The page's cache for `core` (its module's build), made once. */
@@ -204,7 +269,7 @@ export function xbfLiveStructure(structure, live = null, version = "") {
  *   `onProgress`: `read` while the bytes come, `geometry` with the parts in and to come.
  * @returns {Promise<XbfDocument>}
  */
-export async function loadXbfDocument(served, { previous = null, cache, signal, onProgress } = {}) {
+export async function loadXbfDocument(served, { previous = null, cache, signal, onProgress, onRead } = {}) {
   const where = xbfDocumentSource(served);
   const fetchImpl = served.fetch || globalThis.fetch;
   const core = served.core;
@@ -222,6 +287,8 @@ export async function loadXbfDocument(served, { previous = null, cache, signal, 
   onProgress?.({ phase: "read", done: 0, total: 0 });
   const source = await (served.read ? served.read({ signal }) : readEngineXbf(where.url, { fetch: fetchImpl, signal }));
   const bytes = source.bytes instanceof Uint8Array ? source.bytes : new Uint8Array(source.bytes);
+  // The version read, before anything is derived of it: a reader whose read fails after this knows which one failed.
+  onRead?.({ version: String(source.version || ""), bytes: bytes.byteLength });
   const sourceMs = performance.now() - started;
   const digest = await xbfDigest(bytes);
   const stem = served.name || "";
@@ -246,22 +313,31 @@ export async function loadXbfDocument(served, { previous = null, cache, signal, 
   const structureId = `${format}:${digest}:${stem}`;
   let structureCached = false;
   let first;
-  let structureBytes = await kept?.get("structure", structureId).catch(() => undefined);
-  if (structureBytes) {
+  // What the cache held is read as the core's answer is, and one that does not read is the core's to answer again.
+  let parsed = structureOf(await kept?.get("structure", structureId).catch(() => undefined));
+  if (parsed) {
     structureCached = true;
     // Opened all the same, so the first pick does not wait for the core to start: not awaited here.
     open().catch(() => {});
   } else {
-    first = await open();
-    structureBytes = await first.structureBytes();
+    let structureBytes;
+    try {
+      first = await open();
+      structureBytes = await first.structureBytes();
+    } catch (error) {
+      letCoreGo();
+      throw error;
+    }
+    try {
+      parsed = structureOf(structureBytes, true);
+    } catch (error) {
+      letCoreGo();
+      throw unreadable(stem, `its structure is not one (${error.message})`, error);
+    }
+    // Kept only once it is read and checked: a cache never holds what the page could not use.
     kept?.put("structure", structureId, structureBytes);
   }
   if (signal?.aborted) { letCoreGo(); throw signal.reason ?? new DOMException("aborted", "AbortError"); }
-  const parsed = JSON.parse(new TextDecoder().decode(structureBytes));
-  if (!Array.isArray(parsed?.prototypes) || !Array.isArray(parsed?.instances)) {
-    letCoreGo();
-    throw new Error("the view core's structure has no prototypes and instances");
-  }
   const structure = xbfLiveStructure(parsed, source.live, String(source.version || digest));
   const structureMs = performance.now() - started;
 
@@ -313,7 +389,13 @@ export async function loadXbfDocument(served, { previous = null, cache, signal, 
       const flush = () => { clearTimeout(timer); timer = null; if (writes.length) kept?.putMany("mesh", writes.splice(0)); };
       await Promise.all(missing.map(async (key) => {
         const buffer = await meshing.mesh(indexOf.get(key), { signal });
-        parts.set(key, createPart(key, buffer).retain());
+        let part;
+        try {
+          part = createPart(key, buffer);
+        } catch (error) {
+          throw unreadable(stem, `its part ${key} is not a mesh (${error.message})`, error);
+        }
+        parts.set(key, part.retain());
         derived.push(key);
         partBytes += buffer.byteLength;
         done += 1;

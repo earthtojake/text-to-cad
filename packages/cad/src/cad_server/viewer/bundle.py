@@ -53,7 +53,7 @@ MANIFEST = "manifest.json"
 TRIES = 3
 # The longest wait between two asks of an answer still being made (a drawing, a file's read), in seconds.
 RETRY_SECONDS = 1.0
-# The kinds a page reads from their .xbf's bytes, of which no bundle is made (``kernel_view``).
+# The kinds a page reads from their file's bytes (an .xbf's, a STEP's), of which no bundle is made (``kernel_view``).
 KERNEL = frozenset(entry.wire for entry in DOCUMENT_TYPES.values() if entry.view == "document")
 _JSON = "application/json"
 _CHUNK = 1 << 20

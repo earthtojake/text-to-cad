@@ -34,6 +34,7 @@ import { scopeCadResources } from './resources.js';
 import { createViewCoreAt } from './client.js';
 import { createViewCoreExports } from './viewcore.js';
 import { ENGINE_LOOK } from '../lib/xbf/look.generated.js';
+import { xbfStem } from '../lib/xbf/xbfDocument.js';
 import { xbfLookOf } from '../lib/xbf/xbfLook.js';
 
 /** The one layout this reader reads: a manifest of another `format` is refused whole. */
@@ -196,7 +197,10 @@ export function createViewBundleClient(source, manifest, { environment = null, v
     if (typeof environment !== 'function') throw new Error("This page holds no copy of the look's environment image.");
     return xbfLookOf(ENGINE_LOOK, await environment({ signal }));
   };
-  const exports = kernelFile ? createViewCoreExports({ coreOf, read: readFile, stem: document.name, format: document.kind }) : undefined;
+  // The name the document is read under, by the engine's rule, once (its exports and its view read it under the one
+  // name, so they share one reading): a model's manifest name is its own; a file's is its file's stem.
+  const stem = document.kind === 'xbf' ? document.name : xbfStem(document.name);
+  const exports = kernelFile ? createViewCoreExports({ coreOf, read: readFile, stem, format: document.kind }) : undefined;
 
   // ---- resources: what a renderer's loaders read (a mesh file, a robot's meshes) -------------------------
   /** The bundle's path a resource URL names: a path in the bundle, or one under the bundle's origin. */
@@ -252,7 +256,7 @@ export function createViewBundleClient(source, manifest, { environment = null, v
       async engineDocument(file) {
         await own(file, null);
         // The document as it was shared: read once, no engine to wait on for a next version of it.
-        return { doc: document.id, kind: document.kind, name: document.name.replace(/\.[^.]+$/, ''),
+        return { doc: document.id, kind: document.kind, name: stem,
           url: `${VIEW_BUNDLE_ORIGIN}/api/v1/documents/${document.kind}/${encodeURIComponent(document.id)}`,
           core: coreOf(document.kind === 'step' ? 'step' : 'lean'), read: readFile, look, lookKey: 'page', final: true };
       },

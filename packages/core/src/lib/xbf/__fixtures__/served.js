@@ -13,12 +13,15 @@ const structureOf = bytes => JSON.parse(new TextDecoder().decode(bytes).slice("x
 export const ENGINE_ENVIRONMENT = new Uint8Array([...new TextEncoder().encode("#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 1 +X 1\n"),
   255, 255, 255, 128]).buffer;
 
+// Each stand-in is a build of its own (the page's memory of derived answers is one, by build): none reads another's.
+let made = 0;
+
 /**
  * A view core over stand-in `.xbf`s (`fixtureXbf`) and `partOf(key)` (a part's buffer by its geometry key, or a
  * promise of it): every call it was asked is in `asked` (`["mesh", index]`, `["fact", index, kind, ordinal]`...),
  * every document it opened in `opened`, and how many readers hold one now in `held`.
  */
-export function fakeCore({ partOf, id = "fake-core", facts = (part, kind, ordinal) => ({ kind, ordinal, area: 12.5 }),
+export function fakeCore({ partOf, id = `fake-core-${(made += 1)}`, facts = (part, kind, ordinal) => ({ kind, ordinal, area: 12.5 }),
   groups = () => ({ faces: {}, edges: {} }) }) {
   const asked = [];
   const opened = [];
@@ -70,7 +73,7 @@ export function engine({ structure, partOf, parts = {}, version = null, base = "
       // At once for a version other than the one asked after (the page's first ask, `after=`), with what it knows live.
       return new Response(JSON.stringify({ ...(version || { version: structure.version }), ...(live ? { parameters: live } : {}) }));
     }
-    if (address === `${url}/source`) return new Response(bytes, { headers: { etag: `"${structure.version}"` } });
+    if (address === `${url}/source`) return new Response(bytes, { headers: { "x-cad-version": structure.version, etag: `"${doc}-bytes"` } });
     return new Response(JSON.stringify({ error: "not found" }), { status: 404 });
   };
   const viewCore = core || fakeCore({ partOf: key => parts[key] || partOf(key) });

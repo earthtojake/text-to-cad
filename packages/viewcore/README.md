@@ -57,7 +57,9 @@ since its read takes about five times its size and a module holds at most 4 GiB;
 memory regardless traps. Measured in a Chromium Worker: the robot (24 MB) opens in 5 s at 124 MB of memory; padded to
 250 MB, in 12 s at 1.16 GB; to 500 MB, in 21 s at 2.3 GB; at 900 MB it ran the module out of memory (now refused
 before). The reader's working memory is let go when the document is open: meshing every part of the robot after it
-grew nothing. A WebAssembly memory never shrinks, so a module's memory is its largest document's read.
+grew nothing. A WebAssembly memory never shrinks, and a document's bytes may be anyone's, so a worker reads each
+document in an instance of its own, made from the compiled module when it opens and let go, memory and all, when it
+closes.
 
 An `.xbf` is read where it lies in the module's memory, held once (it was three times: the host's copy, a string and
 a stream's): the robot's (9.7 MB) opens at 55 MB of memory, from 16 MB at the start, so at that ratio an `.xbf` of
@@ -86,8 +88,8 @@ mesh, table, groups and measure, the exports) by a fresh instance. Every read en
   its process (5 of 5 tried).
 
 A trap costs the instance and every document it holds: its memory may be half written, so nothing more may be asked
-of it. A fresh instance from the compiled module takes about 4 ms and 16 MB before its document is opened again, so a
-page that gives each document an instance of its own loses that document's read and nothing else. CI fails on any
+of it. Each document has an instance of its own, so a trap loses that document and nothing else (the page refuses
+it from then on: "In the page"), and an instance costs about 4 ms and 16 MB to make from the compiled module. CI fails on any
 answer that is no JSON, a read past 60 s or a module past 1 GiB, and where more of the reads trap than now
 (`MOST_TRAPS_XBF`, `MOST_TRAPS_STEP` in the runner: they may only fall).
 
@@ -96,10 +98,11 @@ answer that is no JSON, a read past 60 s or a module past 1 GiB, and where more 
 `hosts/web/worker.js` runs a module in a Worker (`hosts/web/viewcore.js`: the loader and the few WASI calls it
 imports). The page compiles the module once and hands it to each worker. Bad input is refused before it reaches the
 module: a part or an ordinal that is no 32-bit whole number, a kind that is no face, edge or vertex, a document past
-4 GiB; the core refuses an ordinal or a part out of range, and an `.xbf` OCCT cannot read, in one line. A call the
-module traps on (OCCT reading out of bounds) is refused, and the worker starts a fresh instance from the compiled
-module; the page's client opens the document there again and asks once more, and calls a document that faults twice
-unreadable.
+4 GiB; the core refuses an ordinal or a part out of range, and an `.xbf` OCCT cannot read, in one line. A worker
+holds one document, in its own instance: a call the module traps on (OCCT reading out of bounds) costs that document
+alone, whose instance is never entered again, and the page's client refuses the document from then on without
+opening it again or asking twice (`packages/core`'s `lib/xbf/viewCore.js` says the policy, and its deadlines for a
+worker that stops answering).
 
 Both modules use WebAssembly's exceptions in their first, widely supported encoding (not exnref), bulk memory,
 sign extension, non-trapping float-to-int conversion and JavaScript's BigInt for 64-bit integers, and nothing newer:

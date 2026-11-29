@@ -8,6 +8,7 @@ import { isDocumentId } from '../lib/cadRefs.js';
 import { createHttpCadResourceProvider, scopeCadResources } from './resources.js';
 import { createViewCore } from '../lib/xbf/viewCore.js';
 import { createXbfCache } from '../lib/xbf/xbfCache.js';
+import { xbfStem } from '../lib/xbf/xbfDocument.js';
 export * from './origin.js';
 
 /**
@@ -17,6 +18,8 @@ export * from './origin.js';
  * and the modules. The viewer's build puts them there (`apps/web/scripts/viewcoreAssets.mjs`).
  */
 export const VIEW_CORE_PATH = '/viewcore/';
+
+const hexOf = buffer => Array.from(new Uint8Array(buffer), byte => byte.toString(16).padStart(2, '0')).join('');
 
 /**
  * The page's view core of module `variant` (`lean`, or `step`) over `fetchImpl`, read under `origin`
@@ -41,7 +44,8 @@ export function createViewCoreAt({ origin = '', fetch: fetchImpl = globalThis.fe
       return { id: module.sha256, async wasm() {
         const store = createXbfCache({ core: 'view-core-modules' });
         const held = await store.get('wasm', module.sha256).catch(() => undefined);
-        if (held instanceof ArrayBuffer) return held;
+        // Kept bytes are taken only as the build the manifest names (a store torn or written by another page is not).
+        if (held instanceof ArrayBuffer && hexOf(await crypto.subtle.digest('SHA-256', held)) === module.sha256) return held;
         const response = await fetched();
         if (!response.ok) return response;
         const bytes = await response.arrayBuffer();
@@ -598,7 +602,10 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
         const reply = await request(`${API}/documents`, { method: 'POST', headers: JSON_POST, signal, operation: 'engine-document',
           body: isDocumentId(file) ? { id: file } : { path: file }, timeoutMs: 10_000, idempotent: true });
         if (reply?.state !== 'reading') {
-          return { doc: reply.id, kind: reply.kind, name: typeof reply.name === 'string' ? reply.name : '', url: viewerOriginUrl(origin, reply.api),
+          // The name it is read under: the engine's (its open answer's `name`, its stem rule's), else, for a file, that
+          // rule applied to its path here (`xbfStem`: a STEP's unnamed roots are named by it); a model names its own.
+          const stem = typeof reply.name === 'string' && reply.name ? reply.name : isDocumentId(file) ? '' : xbfStem(file);
+          return { doc: reply.id, kind: reply.kind, name: stem, url: viewerOriginUrl(origin, reply.api),
             fetch: fetchImpl, core: coreOf(reply.kind === 'step' ? 'step' : 'lean') };
         }
         if (reply.building && typeof reply.building === 'object' && typeof onProgress === 'function') onProgress(reply.building);
