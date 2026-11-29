@@ -814,6 +814,7 @@ export default {
   "part.part": "パーツ",
   "part.size": "サイズ",
   "part.type": "種類",
+  "part.measuring": "計測中",
   "part.sizeHint": "XYZ バウンディングサイズ",
   "part.volume": "体積",
   "part.volumeHint": "メッシュ体積の近似値",

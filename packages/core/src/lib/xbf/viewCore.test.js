@@ -7,7 +7,7 @@ import { createHash } from "node:crypto";
 import test from "node:test";
 
 import { VIEW_CORE_ABI, VIEW_CORE_STOPPED, VIEW_CORE_TOO_LARGE, VIEW_CORE_UNAVAILABLE, VIEW_CORE_UNREADABLE,
-  createViewCore, deadlineOf, defaultViewCoreWorkers, probeViewCore } from "./viewCore.js";
+  createViewCore, deadlineOf, defaultViewCoreInstances, defaultViewCoreWorkers, probeViewCore } from "./viewCore.js";
 
 // The smallest module there is: a header, no sections. It compiles; nothing here instantiates it.
 const EMPTY_MODULE = new Uint8Array([0, 97, 115, 109, 1, 0, 0, 0]);
@@ -287,5 +287,58 @@ test("a page whose policy refuses WebAssembly or a Worker is told so before any 
   await assert.rejects(view.open(new Uint8Array([1]), { digest: "x" }), error => error.code === VIEW_CORE_UNAVAILABLE && error.blocked === "wasm"
     && /this page does not allow WebAssembly to run/.test(error.message));
   assert.equal(fetched, 0, "not a byte of the module fetched");
+  view.dispose();
+});
+
+test("the page's instances are capped by the device's memory", () => {
+  assert.deepEqual([0.5, 1, 2, 4, 8, 16, undefined].map(deviceMemory => defaultViewCoreInstances({ deviceMemory })), [4, 4, 6, 12, 24, 24, 12]);
+});
+
+test("past the cap, the document used longest ago with nothing in flight gives its instance back, and is reopened when it is asked", async () => {
+  const { createWorker, log, holding } = fakeWorkers();
+  const view = core({ workers: 1, createWorker, instances: 3, parkMs: () => 60_000 });
+  const handles = [];
+  for (const name of ["A", "B", "C", "D", "E"]) handles.push(await view.open(encode(name), { digest: name }));
+  assert.ok(view.workers <= 3, `${view.workers} Workers for 5 documents under a cap of 3`);
+  assert.deepEqual(holding().filter(held => held !== null && held !== "ended").sort(), ["C", "D", "E"], "the three used last hold theirs");
+  assert.deepEqual(handles.map(handle => handle.state), ["parked", "parked", "open", "open", "open"]);
+  // A parked document asked again is opened again (in an instance of its own), taking the one used longest ago (C).
+  assert.deepEqual(await handles[0].fact(0, "face", 1), { kind: "face", ordinal: 1, of: "A" });
+  assert.equal(handles[0].state, "open");
+  assert.deepEqual(opens(log), ["A", "B", "C", "D", "E", "A"]);
+  assert.equal(handles[2].state, "parked");
+  assert.equal(text(await handles[0].mesh(3)), "A#3", "its parts too");
+  assert.equal(view.stats.reopened, 1);
+  for (const handle of handles) handle.release();
+  view.dispose();
+});
+
+test("a document idle past its time gives its instance back; a request then shows it reopening and answers", async () => {
+  const { createWorker, log, holding } = fakeWorkers({ delayMs: 5 });
+  const view = core({ workers: 1, createWorker, parkMs: () => 30 });
+  const robot = await view.open(encode("robot"), { digest: "r", stem: "robot" });
+  await until(() => robot.state === "parked");
+  await until(() => !holding().includes("robot"));
+  const asked = robot.fact(0, "face", 7);
+  assert.equal(robot.state, "reopening", "a view says so while the pick waits");
+  assert.deepEqual(await asked, { kind: "face", ordinal: 7, of: "robot" });
+  assert.deepEqual(opens(log), ["robot", "robot"]);
+  robot.release();
+  view.dispose();
+});
+
+test("the document whose request is running is never the one taken: a new one waits for an instance to be let go", async () => {
+  const { createWorker, log } = fakeWorkers({ delayMs: 30 });
+  const view = core({ workers: 1, createWorker, instances: 1, parkMs: () => 60_000 });
+  const a = await view.open(encode("A"), { digest: "a" });
+  const running = a.mesh(0);
+  const opening = view.open(encode("B"), { digest: "b" });
+  assert.equal(text(await running), "A#0", "A's request finished in its own instance");
+  const b = await opening;
+  assert.equal(a.state, "parked");
+  assert.deepEqual(opens(log), ["A", "B"]);
+  assert.equal(view.workers, 1);
+  a.release();
+  b.release();
   view.dispose();
 });
