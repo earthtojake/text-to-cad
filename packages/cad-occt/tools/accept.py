@@ -1,6 +1,6 @@
 """The acceptance parity: what cad's engine opens, the view core opens, the same.
 
-    python tools/accept.py --lean cad-occt.wasm --step cad-occt-step.wasm [--variants N] [--jobs J] [--seconds S] [--list PATHS] [--cache DIR] FILE...
+    python tools/accept.py --wasm cad-occt.wasm [--variants N] [--jobs J] [--seconds S] [--list PATHS] [--cache DIR] FILE...
 
 The page has no engine to fall back on, so a file the engine opens and the core refuses is a regression. Each file
 (and, with --variants, N deterministic one-character variants of each STEP -- a comma dropped or doubled, a digit
@@ -167,14 +167,14 @@ def main(argv: list[str]) -> int:
         print(json.dumps(row), flush=True)
         return 0
     opts = {}
-    for name in ("--lean", "--step", "--variants", "--jobs", "--seconds", "--list", "--cache"):
+    for name in ("--wasm", "--variants", "--jobs", "--seconds", "--list", "--cache"):
         if name in argv:
             at = argv.index(name)
             opts[name] = argv[at + 1]
             del argv[at:at + 2]
     if "--list" in opts:  # a file of paths, one a line
         argv += [line for line in Path(opts["--list"]).read_text().splitlines() if line.strip()]
-    if "--lean" not in opts or "--step" not in opts or not argv:
+    if "--wasm" not in opts or not argv:
         print(__doc__.strip().splitlines()[2], file=sys.stderr)
         return 2
     with tempfile.TemporaryDirectory(prefix="cad-occt-accept-") as scratch:
@@ -194,7 +194,7 @@ def main(argv: list[str]) -> int:
             if cache:
                 cache.mkdir(parents=True, exist_ok=True)
             engine_rows = list(pool.map(lambda path: engine(path, seconds, cache), files))
-        done = subprocess.run(["node", str(HERE / "accept.mjs"), "--lean", opts["--lean"], "--step", opts["--step"],
+        done = subprocess.run(["node", str(HERE / "accept.mjs"), "--wasm", opts["--wasm"],
                                "--deadline", str(opts.get("--seconds", ENGINE_SECONDS)), *map(str, files)],
                               capture_output=True, encoding="utf-8", errors="replace", check=False)
         core_rows = {row["file"]: row for row in map(json.loads, done.stdout.splitlines())}

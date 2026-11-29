@@ -174,12 +174,6 @@ extern "C" {
 
 uint32_t vc_abi_version(void) { return VC_ABI_VERSION; }
 
-#if defined(VC_STEP)
-uint32_t vc_capabilities(void) { return VC_CAN_WRITE_STEP | VC_CAN_READ_STEP; }
-#else
-uint32_t vc_capabilities(void) { return 0; }
-#endif
-
 const char* vc_occt_version(void) { return OCC_VERSION_COMPLETE; }
 
 const char* vc_last_error(void) { return last_error.c_str(); }
@@ -237,7 +231,6 @@ int32_t vc_open_xbf(const uint8_t* data, uint32_t size, const char* stem, uint32
   });
 }
 
-#if defined(VC_STEP)
 int32_t vc_open_step(const uint8_t* data, uint32_t size, const char* stem, uint32_t stem_len) {
   return guarded<int32_t>(0, [&] {
     if (!data || !size) throw std::invalid_argument("no data");
@@ -255,7 +248,6 @@ int32_t vc_open_step(const uint8_t* data, uint32_t size, const char* stem, uint3
     return opened(std::move(doc));
   });
 }
-#endif
 
 void vc_close(int32_t doc) {
   guarded<int>(0, [&] {
@@ -342,7 +334,6 @@ uint8_t* vc_measure(int32_t doc, int32_t index, uint32_t* out_len) {
   });
 }
 
-#if defined(VC_STEP)
 uint8_t* vc_step(int32_t doc, uint32_t* out_len) {
   return guarded<uint8_t*>(nullptr, [&] {
     Held held(doc);
@@ -350,7 +341,6 @@ uint8_t* vc_step(int32_t doc, uint32_t* out_len) {
     return result(vc::step_bytes(*held), out_len);
   });
 }
-#endif
 
 uint8_t* vc_stl(int32_t doc, uint32_t* out_len) {
   return guarded<uint8_t*>(nullptr, [&] { return result(vc::stl_bytes(*Held(doc)), out_len); });

@@ -1,10 +1,10 @@
 // What the view core makes of each file, for the acceptance parity (tools/accept.py): each file opened by a fresh
-// instance of its module (an .xbf the lean one, a STEP the step one) in a thread of its own, its structure read, and
+// instance of the module in a thread of its own, its structure read, and
 // every part measured. One line of JSON a file, in the order given:
 //   {"file", "outcome": "ok" | "refused" | "trapped" | "hang" | "crashed", "error", "parts", "names", "keys",
 //    "measures": [{"box", "volume"}...]}
 //
-//   node tools/accept.mjs --lean cad-occt.wasm --step cad-occt-step.wasm [--deadline SECONDS] FILE...
+//   node tools/accept.mjs --wasm cad-occt.wasm [--deadline SECONDS] FILE...
 import { readFileSync } from "node:fs";
 import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
 
@@ -31,17 +31,17 @@ if (!isMainThread) {
 } else {
   const args = process.argv.slice(2);
   const option = (name, fallback) => { const at = args.indexOf(name); return at < 0 ? fallback : args.splice(at, 2)[1]; };
-  const lean = option("--lean"), step = option("--step"), deadline = Number(option("--deadline", 60));
-  if (!lean || !step || !args.length) {
-    console.error("usage: node tools/accept.mjs --lean cad-occt.wasm --step cad-occt-step.wasm [--deadline SECONDS] FILE...");
+  const wasm = option("--wasm"), deadline = Number(option("--deadline", 60));
+  if (!wasm || !args.length) {
+    console.error("usage: node tools/accept.mjs --wasm cad-occt.wasm [--deadline SECONDS] FILE...");
     process.exit(2);
   }
-  const modules = { xbf: new WebAssembly.Module(readFileSync(lean)), step: new WebAssembly.Module(readFileSync(step)) };
+  const module = new WebAssembly.Module(readFileSync(wasm));
   for (const file of args) {
     const isStep = /\.(step|stp)$/i.test(file);
     const row = await new Promise((resolve) => {
       const worker = new Worker(new URL(import.meta.url), {
-        workerData: { module: modules[isStep ? "step" : "xbf"], bytes: new Uint8Array(readFileSync(file)), step: isStep },
+        workerData: { module, bytes: new Uint8Array(readFileSync(file)), step: isStep },
         resourceLimits: { maxOldGenerationSizeMb: 512 },
       });
       const timer = setTimeout(() => { worker.terminate(); resolve({ outcome: "hang", error: `past ${deadline} s` }); },

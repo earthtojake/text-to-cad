@@ -10,7 +10,7 @@ within POINT, and where its triangles are not the same bytes, each face's triang
 interior laid otherwise is allowed, nothing else); elements and groups equal but floats within 1e-6 relative (1e-9
 absolute near zero); measures' floats within 1e-9 relative, a measure's box within the positional bar. Where
 both folders hold a model's exports (exports/:
-tools/smoke.py's and tools/dump.mjs's --exports; the lean module's hold no STEP), the STEP must be byte-identical and
+tools/smoke.py's and tools/dump.mjs's --exports), the STEP must be byte-identical and
 each meshed one the same shape (same_export: its meshes parsed and held to the same bars); with --exact, each
 byte-identical. The module and the native build run two builds of OCCT whose float arithmetic differs in its last
 bits, so a mesh can hold the same triangles in another order, now and then a node more or less inside a face, and a
@@ -462,11 +462,9 @@ def compare(ref: Path, out: Path, exact: bool = False, libm: bool = False) -> di
             differ.append("structure.json")
         report["bytes"] = "identical" if not differ else f"differ: {sorted(differ)[:6]} ({len(differ)} files)"
     if (ref / "exports").is_dir() and (out / "exports").is_dir():
-        # The lean module writes no STEP: a STEP the other folder lacks is not looked for; any other export is.
         report["exports"] = {path.name: same_export(path.name, path.read_bytes(), (out / "exports" / path.name).read_bytes(),
                                                     exact) if (out / "exports" / path.name).exists() else "differ"
-                             for path in sorted((ref / "exports").iterdir())
-                             if path.name != "step" or (out / "exports" / "step").exists()}
+                             for path in sorted((ref / "exports").iterdir())}
     report["ok"] = (report["structure"] == "ok" and (libm or report["shape_bytes"] == "identical") and not bad
                     and report["elements_groups"] == "ok" and report["measure"] == "ok"
                     and report.get("bytes", "identical") == "identical"
