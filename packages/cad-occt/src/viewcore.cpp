@@ -1,10 +1,16 @@
 // viewcore.cpp: the C ABI (include/viewcore.h). Every call catches what the kernel throws and answers NULL (or 0)
-// with vc_last_error set; the only state is the table of open documents and the last error.
+// with vc_last_error set; the only state is the table of open documents and each thread's last error.
+// Threads (the native library, called from a host's threads at once): the last error is the calling thread's; the
+// table has a lock of its own and each document another, so calls on different documents run at once and calls on
+// one document one after another; a read and a STEP written take the one exchange lock besides, since OCCT's
+// translator parameters (Interface_Static), its STEP controller and the reads' kept failures are the process's.
+// A module has no threads, and the locks cost it nothing.
 #include <algorithm>
 #include <cstdlib>
 #include <cstring>
 #include <map>
 #include <memory>
+#include <mutex>
 #include <new>
 #include <stdexcept>
 #include <string>
@@ -20,9 +26,45 @@
 
 namespace {
 
-std::map<int32_t, std::unique_ptr<vc::Document>> documents;
+// An open document and the lock its calls hold.
+struct Open {
+  std::mutex lock;
+  std::unique_ptr<vc::Document> doc;
+};
+std::mutex table;  // documents and next_handle
+std::map<int32_t, std::shared_ptr<Open>> documents;
 int32_t next_handle = 1;
-std::string last_error;
+std::mutex exchange;  // a read, or a STEP written
+thread_local std::string last_error;
+
+// A document held for one call: its entry kept (a close waits for the call), its lock taken.
+class Held {
+ public:
+  explicit Held(int32_t doc) {
+    {
+      std::lock_guard<std::mutex> hold(table);
+      auto found = documents.find(doc);
+      if (found == documents.end()) throw std::invalid_argument("no open document " + std::to_string(doc));
+      open_ = found->second;
+    }
+    lock_ = std::unique_lock<std::mutex>(open_->lock);
+    if (!open_->doc) throw std::invalid_argument("no open document " + std::to_string(doc));
+  }
+  vc::Document& operator*() const { return *open_->doc; }
+
+ private:
+  std::shared_ptr<Open> open_;
+  std::unique_lock<std::mutex> lock_;
+};
+
+int32_t opened(std::unique_ptr<vc::Document> doc) {
+  auto entry = std::make_shared<Open>();
+  entry->doc = std::move(doc);
+  std::lock_guard<std::mutex> hold(table);
+  const int32_t handle = next_handle++;
+  documents[handle] = std::move(entry);
+  return handle;
+}
 
 uint8_t* result(const std::string& data, uint32_t* out_len) {
   uint8_t* out = static_cast<uint8_t*>(std::malloc(data.size() ? data.size() : 1));
@@ -32,14 +74,7 @@ uint8_t* result(const std::string& data, uint32_t* out_len) {
   return out;
 }
 
-vc::Document& document(int32_t doc) {
-  auto found = documents.find(doc);
-  if (found == documents.end()) throw std::invalid_argument("no open document " + std::to_string(doc));
-  return *found->second;
-}
-
-vc::Part& part(int32_t doc, int32_t index) {
-  vc::Document& d = document(doc);
+vc::Part& part(vc::Document& d, int32_t index) {
   if (index < 0 || index >= (int32_t)d.parts.size())
     throw std::out_of_range("the document has no part " + std::to_string(index) + " (it has " +
                             std::to_string(d.parts.size()) + ")");
@@ -60,8 +95,11 @@ std::string out_of_memory() {
 // keeps the answers it was given). Let go of all at once; the count of what was let go.
 size_t let_go() {
   size_t freed = 0;
-  for (auto& [handle, doc] : documents) {
-    for (auto& p : doc->parts) {
+  std::lock_guard<std::mutex> hold(table);
+  for (auto& [handle, open] : documents) {
+    std::unique_lock<std::mutex> busy(open->lock, std::try_to_lock);  // one another thread is in is let be
+    if (!busy || !open->doc) continue;
+    for (auto& p : open->doc->parts) {
       if (p->topology) { p->topology.reset(); ++freed; }
       if (p->meshed) {
         std::string().swap(p->mesh);
@@ -118,7 +156,8 @@ static vc::Topology& kept(vc::Part& p) {
 // A whole-part answer from the part's one topology (VC_SHARED_PART), or from its own read (VC_FACTS_V1).
 template <typename F>
 static uint8_t* with_topology(int32_t doc, int32_t index, uint32_t* out_len, F&& answer) {
-  vc::Part& p = part(doc, index);
+  Held held(doc);
+  vc::Part& p = part(*held, index);
   vc::Json out;
 #if defined(VC_SHARED_PART)
   answer(kept(p), out, p);
@@ -191,10 +230,10 @@ int32_t vc_open_xbf(const uint8_t* data, uint32_t size, const char* stem, uint32
     // a damaged file made huge is refused, not grown into.
     vc::AllocationLimit bound(std::max<size_t>(size_t(256) << 20, size_t(std::min<uint64_t>(uint64_t(size) * 64, uint64_t(1) << 30))));
     vc::allow_read(read_budget(size, XBF_TIMES));
+    std::unique_lock<std::mutex> reading(exchange);
     auto doc = vc::open_xbf(data, size, stem && stem_len ? std::string(stem, stem_len) : std::string());
-    int32_t handle = next_handle++;
-    documents[handle] = std::move(doc);
-    return handle;
+    reading.unlock();
+    return opened(std::move(doc));
   });
 }
 
@@ -210,41 +249,53 @@ int32_t vc_open_step(const uint8_t* data, uint32_t size, const char* stem, uint3
                               std::to_string(MAX_STEP >> 20) + " MB at most) without running out of memory");
     vc::AllocationLimit bound(std::max<size_t>(size_t(256) << 20, size_t(std::min<uint64_t>(uint64_t(size) * 8, uint64_t(1) << 30))));
     vc::allow_read(read_budget(size, STEP_TIMES));
+    std::unique_lock<std::mutex> reading(exchange);
     auto doc = vc::open_step(data, size, stem && stem_len ? std::string(stem, stem_len) : std::string());
-    int32_t handle = next_handle++;
-    documents[handle] = std::move(doc);
-    return handle;
+    reading.unlock();
+    return opened(std::move(doc));
   });
 }
 #endif
 
 void vc_close(int32_t doc) {
   guarded<int>(0, [&] {
-    documents.erase(doc);
+    std::shared_ptr<Open> entry;
+    {
+      std::lock_guard<std::mutex> hold(table);
+      auto found = documents.find(doc);
+      if (found == documents.end()) return 0;
+      entry = std::move(found->second);
+      documents.erase(found);
+    }
+    std::lock_guard<std::mutex> busy(entry->lock);  // after a call in flight on it
+    entry->doc.reset();
     return 0;
   });
 }
 
 uint8_t* vc_structure(int32_t doc, uint32_t* out_len) {
-  return guarded<uint8_t*>(nullptr, [&] { return result(vc::structure(document(doc)), out_len); });
+  return guarded<uint8_t*>(nullptr, [&] { return result(vc::structure(*Held(doc)), out_len); });
 }
 
 uint8_t* vc_shape_bytes(int32_t doc, int32_t index, uint32_t* out_len) {
-  return guarded<uint8_t*>(nullptr, [&] { return result(part(doc, index).bytes, out_len); });
+  return guarded<uint8_t*>(nullptr, [&] { Held held(doc);
+    return result(part(*held, index).bytes, out_len); });
 }
 
 uint8_t* vc_mesh(int32_t doc, int32_t index, uint32_t* out_len) {
   return guarded<uint8_t*>(nullptr, [&] {
     VC_SCOPE(mesh_rest);
     // Kept on the part: its exports read it again, and its whole table checks the faces it left unmeshed.
-    return result(vc::part_mesh(part(doc, index)), out_len);
+    Held held(doc);
+    return result(vc::part_mesh(part(*held, index)), out_len);
   });
 }
 
 uint8_t* vc_fact(int32_t doc, int32_t index, int32_t kind, int32_t ordinal, uint32_t* out_len) {
   return guarded<uint8_t*>(nullptr, [&] {
     VC_SCOPE(fact_rest);
-    vc::Topology& topology = kept(part(doc, index));
+    Held held(doc);
+    vc::Topology& topology = kept(part(*held, index));
     vc::Json out;
     switch (kind) {
       case VC_FACE: topology.face(out, ordinal); break;
@@ -279,7 +330,8 @@ uint8_t* vc_elements(int32_t doc, int32_t index, uint32_t* out_len) {
 uint8_t* vc_measure(int32_t doc, int32_t index, uint32_t* out_len) {
   return guarded<uint8_t*>(nullptr, [&] {
     VC_SCOPE(measure_rest);
-    vc::Part& p = part(doc, index);
+    Held held(doc);
+    vc::Part& p = part(*held, index);
     vc::Json out;
 #if defined(VC_SHARED_PART)
     vc::measured(out, p.bytes, &kept(p));
@@ -292,20 +344,24 @@ uint8_t* vc_measure(int32_t doc, int32_t index, uint32_t* out_len) {
 
 #if defined(VC_STEP)
 uint8_t* vc_step(int32_t doc, uint32_t* out_len) {
-  return guarded<uint8_t*>(nullptr, [&] { return result(vc::step_bytes(document(doc)), out_len); });
+  return guarded<uint8_t*>(nullptr, [&] {
+    Held held(doc);
+    std::lock_guard<std::mutex> writing(exchange);
+    return result(vc::step_bytes(*held), out_len);
+  });
 }
 #endif
 
 uint8_t* vc_stl(int32_t doc, uint32_t* out_len) {
-  return guarded<uint8_t*>(nullptr, [&] { return result(vc::stl_bytes(document(doc)), out_len); });
+  return guarded<uint8_t*>(nullptr, [&] { return result(vc::stl_bytes(*Held(doc)), out_len); });
 }
 
 uint8_t* vc_3mf(int32_t doc, uint32_t* out_len) {
-  return guarded<uint8_t*>(nullptr, [&] { return result(vc::threemf_bytes(document(doc)), out_len); });
+  return guarded<uint8_t*>(nullptr, [&] { return result(vc::threemf_bytes(*Held(doc)), out_len); });
 }
 
 uint8_t* vc_glb(int32_t doc, uint32_t* out_len) {
-  return guarded<uint8_t*>(nullptr, [&] { return result(vc::glb_bytes(document(doc)), out_len); });
+  return guarded<uint8_t*>(nullptr, [&] { return result(vc::glb_bytes(*Held(doc)), out_len); });
 }
 
 }  // extern "C"
