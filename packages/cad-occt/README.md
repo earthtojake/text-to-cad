@@ -247,8 +247,9 @@ hidden, floating-point contraction off and no window system (no X11, OpenGL, GLE
 links the core's sources into one shared library that exports the ABI's 23 functions alone
 (`VC_API`, and each platform's linker list): OCCT, the C++ runtime (linked statically) and everything else are local
 to it, so it lives in a process that loads another OCCT, as cad's engine does. On Linux it needs only the C library,
-its maths library and zlib. Measured on Linux x86-64 (GCC 13): OCCT's native build takes about 20 minutes on four
-cores, the library's link under a minute; the library is 29.9 MB stripped, and `nm -D` lists the 23 `vc_*`
+its maths library and zlib (with zlib compiled in, as every published wheel's is, not zlib: "The wheels"). Measured
+on Linux x86-64 (GCC 13): OCCT's native build takes about 20 minutes on four cores, the library's link under a
+minute; the library is 29.9 MB stripped, and `nm -D` lists the 23 `vc_*`
 functions and no other.
 
 The library is called from several threads at once (ctypes lets go of the GIL), so the ABI's state is per thread or
@@ -280,6 +281,44 @@ it, OCCT's licence texts beside both); `scripts/wheel.sh OUT --any` the wheel of
 no wheel of its own serves, where `cad_occt.open` refuses in one line. The tag is the system's and architecture's
 (`linux_<arch>`, `macosx_11_0_<arch>`, `win_amd64`), or `--platform TAG`'s: a Linux wheel to publish names the
 manylinux tag its library was built for ("The wheels", below).
+
+## The wheels
+
+A wheel is published for five targets, each built and held by `.github/workflows/cad-occt.yml`
+([Testing](../../docs/contributing/testing.md#cad-occts-wheels)), and one of the module alone (`py3-none-any`):
+
+| Target | Built on | Toolchain | Tag |
+|---|---|---|---|
+| Linux x86_64, aarch64 | `ubuntu-latest`, `ubuntu-24.04-arm` | the `manylinux_2_28` image's GCC (its gcc-toolset), `-static-libstdc++ -static-libgcc` | `manylinux_2_28_<arch>`, which `auditwheel show` agrees with |
+| macOS arm64, x86_64 | `macos-15`, `macos-15-intel` | Apple's Clang, for macOS 11.0 (`MACOS_DEPLOYMENT_TARGET`), the system's libc++; the dylib ad-hoc signed | `macosx_11_0_<arch>` |
+| Windows amd64 | `windows-2025` | MSYS2's MinGW-w64 GCC (UCRT64), every runtime static (`-static`) | `win_amd64` |
+
+zlib (madler/zlib, the tag Emscripten's port is) is compiled into each library, so a Linux library needs the C
+library, its maths library, and on glibc 2.28 `libpthread` and `libdl`; a macOS one `libSystem` and `libc++`; a
+Windows one Windows' own DLLs alone (the UCRT among them), no C++ or GCC runtime. Windows is built with MinGW-w64
+rather than MSVC because the build scripts are one implementation for every target: the same GCC flags as Linux
+(`-ffp-contract=off`, hidden visibility, the export list), `OCCT_STATIC_BUILD` in both OCCT's build and the
+library's, and static runtimes by GCC's own flags. Apple's libc++ has the double's `std::to_chars` from macOS 13.3
+only, so on Apple a number's JSON text is made from the C library to the same digits (`src/json.hpp`).
+
+Each wheel is installed into a fresh environment of the platform's Python and the package's unit tests run on the
+library it installed, on fixtures Linux's engine made; then every fixture's answers are held to Linux x86_64's
+by the modules' bars (`tools/compare.py`; a STEP's with `--libm`), but that another platform's STEP export may
+differ in a number's last bits (`tools/wheelcheck.py`'s `STEP_APART`: the same text, every number within 1e-12 of
+Linux's, relative to the larger and 1). Measured on the 13 fixtures, each as `.xbf` and STEP (26 documents), for
+OCCT 8.0.1 (the largest difference relative to the larger number and 1, or to a part's size for a mesh's):
+
+| Target | Wheel | Library | Against Linux x86_64 | OCCT built cold |
+|---|---|---|---|---|
+| Linux x86_64 | 16.1 MB | 28.9 MB, glibc 2.27 | the reference | 20 min |
+| Linux aarch64 | 15.4 MB | 27.4 MB, glibc 2.27 | identical: every answer, export and mesh | 21 min |
+| macOS arm64 | 10.8 MB | 16.1 MB | 8.3e-9 (a face's box, which OCCT widens by its tolerance); 3 STEP parts' shape bytes and 26 meshes' triangles apart; every STEP export identical | 18 min |
+| macOS x86_64 | 11.4 MB | 16.4 MB | 8.3e-9; 2 STEP parts' shape bytes and 28 meshes' triangles apart; 4 STEP exports with numbers 8.9e-16 apart (a coordinate of 1e-14 mm) | 30 min |
+| Windows amd64 | 16.7 MB | 30.0 MB | 2.2e-9; 3 STEP parts' shape bytes and 19 meshes' triangles apart; every STEP export identical | 36 min |
+
+Structure, keys, names and element counts are equal everywhere. Cached, a target's library is linked in a minute
+or two, and the whole run takes about seven minutes.
+
 
 ## What the core links
 
