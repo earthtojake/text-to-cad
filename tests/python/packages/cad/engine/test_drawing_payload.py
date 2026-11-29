@@ -453,6 +453,45 @@ class UnreadableDrawings(DrawingFixture):
         with self.assertRaisesRegex(DrawingReadError, "garbage.dxf.*audit"):
             build_drawing_payload(self.tmp / "garbage.dxf", garbage)
 
+    def test_degenerate_geometry_is_refused_naming_its_entity_never_a_crash(self) -> None:
+        """Geometry with no size where ezdxf divides by one is the drawing's to fix: a read error
+        naming the modelspace entity, never a ``ZeroDivisionError`` nor a drawing drawn without it."""
+        def flattened(doc, msp):  # a block placed at x scale 0: its circle is an ellipse of axis ratio 0
+            doc.blocks.new("PART").add_circle((0, 0), 1)
+            msp.add_blockref("PART", (10, 10)).dxf.unprotected_set("xscale", 0)
+
+        def pattern_at_scale_zero(doc, msp):
+            hatch = msp.add_hatch()
+            hatch.set_pattern_fill("ANSI31", scale=1)
+            hatch.paths.add_polyline_path([(0, 0), (5, 0), (5, 5)], is_closed=True)
+            hatch.dxf.unprotected_set("pattern_scale", 0)
+
+        def flat_elliptic_edge(doc, msp):
+            edges = msp.add_hatch().paths.add_edge_path()
+            edges.add_ellipse((0, 0), major_axis=(5, 0), ratio=0, start_angle=0, end_angle=180)
+            edges.add_line((-5, 0), (5, 0))
+
+        def fit_point_twice(doc, msp):
+            msp.add_spline([(0, 0), (5, 5), (10, 0), (10, 0)])
+
+        def coincident_knots(doc, msp):
+            msp.add_open_spline([(0, 0), (5, 5), (10, 0), (15, 5)]).knots = [0] * 8
+
+        for build, kind in ((flattened, "INSERT"), (pattern_at_scale_zero, "HATCH"), (flat_elliptic_edge, "HATCH"),
+                            (fit_point_twice, "SPLINE"), (coincident_knots, "SPLINE")):
+            with self.subTest(build.__name__):
+                def drawing(doc, msp):
+                    msp.add_line((0, 0), (1, 1))  # drawn before it, and not the one named
+                    build(doc, msp)
+
+                path = self.write_drawing(f"{build.__name__}.dxf", drawing)
+                handle = ezdxf.readfile(str(path)).modelspace()[1].dxf.handle
+                with self.assertRaises(DrawingReadError) as caught:
+                    build_drawing_payload(path)
+                message = str(caught.exception)
+                self.assertIn(f"{kind} #{handle}", message)
+                self.assertIn("program that made it", message, "the error must say what to do about it")
+
     def test_an_unknown_primitive_type_is_a_loud_failure_not_a_dropped_shape(self) -> None:
         path = self.write_drawing("kind.dxf", lambda doc, msp: msp.add_line((0, 0), (1, 1)))
         with mock.patch.object(

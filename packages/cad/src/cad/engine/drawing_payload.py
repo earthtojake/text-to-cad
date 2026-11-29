@@ -301,11 +301,48 @@ def _handle_backend():
     return _handle_backend_class()
 
 
+_naming_frontend_class = None
+
+
+def _naming_frontend(context, pipeline, config):
+    """ezdxf's frontend, with ONE change: it knows the modelspace entity it is drawing (``drawing``).
+
+    Every entity reaches the frontend through ``draw_entities``, the modelspace's and a block
+    reference's contents alike, and is drawn before the next is taken; a block's contents and a
+    dimension's parts are virtual copies, so what they draw is their INSERT's or DIMENSION's, as
+    their primitives' ``entity`` is. ``_render`` names it where ezdxf cannot draw it.
+    """
+    global _naming_frontend_class
+    if _naming_frontend_class is None:
+        from ezdxf.addons.drawing.frontend import UniversalFrontend
+
+        class _NamingFrontend(UniversalFrontend):
+            drawing = None
+
+            def draw_entities(self, entities, *, filter_func=None):
+                super().draw_entities(self._named(entities), filter_func=filter_func)
+
+            def _named(self, entities):
+                for entity in entities:
+                    if not entity.is_virtual:
+                        self.drawing = entity
+                    yield entity
+
+        _naming_frontend_class = _NamingFrontend
+    return _naming_frontend_class(context, pipeline, config=config)
+
+
 def _render(document):
-    """``(render context, ezdxf primitive dicts)`` for the modelspace."""
+    """``(render context, ezdxf primitive dicts)`` for the modelspace.
+
+    An entity with no size where ezdxf divides by one -- a block placed at scale 0, an ellipse or
+    a hatch's elliptic edge of axis ratio 0, a pattern hatch at scale 0, a spline through one point
+    twice or whose knots coincide -- stops ezdxf with an ``ArithmeticError``. That is the
+    drawing's to fix, not a bug of ours: a ``DrawingReadError`` naming the entity
+    (``_naming_frontend``), never a drawing drawn without it (law 16).
+    """
     from ezdxf.addons.drawing import RenderContext
     from ezdxf.addons.drawing.config import Configuration, LineweightPolicy
-    from ezdxf.addons.drawing.frontend import UniversalFrontend
     from ezdxf.addons.drawing.properties import LayerProperties, LayoutProperties
 
     modelspace = document.modelspace()
@@ -320,10 +357,10 @@ def _render(document):
     # (the client draws hairlines), but the policy must still be pinned or the
     # frontend reads a default that could change under us. (`Frontend` is this
     # same frontend over a plain `RenderPipeline2d`.)
-    frontend = UniversalFrontend(
+    frontend = _naming_frontend(
         context,
         _text_pipeline(backend),
-        config=Configuration(lineweight_policy=LineweightPolicy.ABSOLUTE),
+        Configuration(lineweight_policy=LineweightPolicy.ABSOLUTE),
     )
 
     # The explicit layout properties are the point: without them ezdxf picks
@@ -331,8 +368,17 @@ def _render(document):
     # payload would encode that guess.
     layout_properties = LayoutProperties.from_layout(modelspace)
     layout_properties.set_colors(_SENTINEL_BACKGROUND, _DEFAULT_PEN_SENTINEL)
-    with _seeded_randomness():
-        frontend.draw_layout(modelspace, layout_properties=layout_properties)
+    try:
+        with _seeded_randomness():
+            frontend.draw_layout(modelspace, layout_properties=layout_properties)
+    except ArithmeticError as error:
+        entity = frontend.drawing
+        named = "an entity" if entity is None else f"its {entity.dxftype()} #{entity.dxf.handle}"
+        raise DrawingReadError(
+            f"this drawing cannot be drawn: ezdxf cannot draw {named} ({type(error).__name__}: its geometry "
+            "is degenerate, a zero axis ratio, scale or size, or knots or points that coincide); "
+            "fix or delete it in the program that made it"
+        ) from None
     return context, backend.get_json_data()
 
 
