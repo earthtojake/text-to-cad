@@ -2,7 +2,7 @@ import { createRoot } from 'react-dom/client';
 import { useState } from 'react';
 import { FileViewer } from '@cad/ui/file-viewer';
 import type { FileSource } from '@cad/ui/file-viewer';
-import { createCadClient, createHttpPromptFiles } from '@cad/core/client';
+import { createCadClient, createHttpPromptFiles, openLocalDocument } from '@cad/core/client';
 import { ENGINE_ENVIRONMENT, fakeCore } from '@cad/core/lib/xbf/__fixtures__/served.js';
 import { provideXbfLookEnvironment } from '@cad/core/lib/xbf/xbfLook.js';
 import { createTabStore, memoryTabRecord, useTabViewerState } from '@cad/ui/tab-store';
@@ -36,7 +36,12 @@ const homePresentation = showHome ? { home: <ModelLibrary library={homeLibrary a
 // The one file both panes open, by its absolute path, as a viewer names files: a fixture server
 // lists each of its files under `/models`, so `?file=arm.urdf` (for a test whose fixture is not the
 // default mesh) is `/models/arm.urdf`.
-const requested = new URLSearchParams(location.search).get('file') || 'part.stl';
+// `?local=<path>`: the first pane opens <path> from files held in the page, with no engine behind it
+// (`openLocalDocument`): every file the fixture server lists at `/local/files.json`, read before it opens.
+const localPath = new URLSearchParams(location.search).get('local');
+const localClient = localPath ? await openLocalDocument({ path: localPath, files: new Map(await Promise.all(
+  ((await (await fetch('/local/files.json')).json()) as string[]).map(async name => [name, await (await fetch(`/local/${name}`)).arrayBuffer()] as const))) }) : null;
+const requested = localClient ? localClient.file : new URLSearchParams(location.search).get('file') || 'part.stl';
 const file = requested.startsWith('/') ? requested : `/models/${requested}`;
 // `?project=1`: the first pane's file is in a project, between two other documents of its folder, as a host's is,
 // so `[` and `]` have somewhere to go (the host records the file asked for in `opened`).
@@ -102,7 +107,8 @@ function workspace(id: string, store: TabStore) {
   // A kernel document's .xbf is read by a stand-in for the view core (`@cad/core`'s fixture): its structure is in the
   // bytes the harness serves, its parts the harness's fixture files. The browser suite runs the real module.
   const viewCore = fakeCore({ partOf: key => fetch(`${location.origin}/fixtures/${key}.xbm`).then(answer => answer.arrayBuffer()) });
-  const client = createCadClient({ origin: `${location.origin}/${id}`, pollIntervalMs: 0, viewCore });
+  const client = id === 'one' && localClient ? localClient as unknown as ReturnType<typeof createCadClient>
+    : createCadClient({ origin: `${location.origin}/${id}`, pollIntervalMs: 0, viewCore });
   // The pane's files: the one it shows.
   const source: FileSource = {
     id,
