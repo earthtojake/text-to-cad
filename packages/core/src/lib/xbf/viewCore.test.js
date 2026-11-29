@@ -414,7 +414,7 @@ test("an instance's memory budget follows the device; a document past it is too 
   const fits = new Uint8Array(1); Object.defineProperty(fits, "byteLength", { value: 100 * MB });
   const honest = await view.open(fits, { digest: "f", stem: "honest.step", format: "step" });
   honest.release();
-  // 4.5 times its size is the least a read takes (the module's own measure): 100 MB reads under 512 MB, close to it.
+  // 16 MB plus 4 times an .xbf's size is the least its read takes (the module's own measure): 100 MB is close to 512 MB.
   assert.deepEqual([view.nearBudget(100 * MB), view.nearBudget(40 * MB), view.budget], [true, false, 512 * MB]);
   // A request past it (here a part's mesh) is refused alone, in its own words; the document stays and answers.
   const doc = await view.open(encode("A"), { digest: "a", stem: "pump" });
