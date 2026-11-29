@@ -1,0 +1,546 @@
+# cad-occt's wheels (packages/cad-occt), built and held on every platform a wheel is published for, and published to
+# PyPI by hand. Its own workflow: cad-occt is its own distribution, versioned by OCCT's release, which no release of
+# cad's publishes.
+#
+#   modules   the page's WebAssembly modules, once, on Linux (.github/actions/cad-occt-modules, OCCT for WebAssembly
+#             from its cache): whatever dist/ then holds, handed to the wheels.
+#   fixtures  the checks' fixture models built by this checkout's engine, each as .xbf and STEP (tools/fixtures.sh),
+#             for the platforms that have no engine.
+#   library   per target, OCCT built natively and statically (scripts/occt-native.sh), cached by the target's tag,
+#             OCCT's tag and the build scripts, and the native library linked (scripts/library.sh), zlib compiled in;
+#             its exports and what it needs checked (tools/wheelcheck.py library). Linux in the manylinux_2_28 image
+#             of its architecture, macOS for 11.0, Windows with MSYS2's MinGW-w64 (UCRT64), every runtime static.
+#   wheel     per target, on the runner itself: the wheel (scripts/wheel.sh, tagged for the target; auditwheel
+#             agreeing on Linux), installed into a fresh environment of the platform's Python, the package's unit
+#             tests run on the library it installed with the Linux-made fixtures, and its answers to every fixture
+#             written (tools/smoke.py).
+#   report    every target's answers held to Linux x86_64's by the modules' bars (tools/compare.py, through
+#             tools/wheelcheck.py compare), the wheel of the modules alone built and checked, the six wheels uploaded
+#             as one artifact (cad-occt-wheels), and the run's summary.
+#   publish   a manual run on main alone, with the typed confirmation: the six wheels this run built and tested, to
+#             PyPI by trusted publishing, unless PyPI already holds the version (docs/contributing/releases.md,
+#             "cad-occt").
+#
+# Not part of Test's required check (CI): a run here is its own check, on pushes and on pull requests into main.
+name: cad-occt wheels
+
+on:
+  push:
+    branches: ["**"]
+    paths:
+      - packages/cad-occt/**
+      - tests/python/packages/cad_occt/**
+      - .github/workflows/cad-occt.yml
+      - .github/actions/cad-occt-modules/**
+  pull_request:
+    branches: [main]
+    paths:
+      - packages/cad-occt/**
+      - tests/python/packages/cad_occt/**
+      - .github/workflows/cad-occt.yml
+      - .github/actions/cad-occt-modules/**
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: >-
+          Leave empty to build and test. To publish to PyPI (from main only), type exactly
+          "publish cad-occt VERSION", VERSION being packages/cad-occt/VERSION.
+        type: string
+        default: ""
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  # The target every other's answers are held to.
+  REFERENCE: linux-x86_64
+  # zlib, compiled into the library (the 3MF's deflate): the tag Emscripten's port is, which the modules link.
+  ZLIB_TAG: v1.4
+
+jobs:
+  modules:
+    name: Modules
+    # A pull request from a branch of this repository is tested by its push's run.
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up dependencies
+        timeout-minutes: 10
+        uses: ./.github/actions/setup-deps
+        with:
+          python: "false"
+          playwright: "false"
+          npm: none
+
+      - name: Build the modules
+        timeout-minutes: 70
+        uses: ./.github/actions/cad-occt-modules
+        with:
+          build: "true"
+
+      - name: Hand the modules to the wheels
+        uses: actions/upload-artifact@v7
+        with:
+          name: cad-occt-modules
+          path: |
+            packages/cad-occt/dist/*.wasm
+            packages/cad-occt/dist/*.json
+          if-no-files-found: error
+          retention-days: 7
+
+  fixtures:
+    name: Fixtures
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up dependencies
+        timeout-minutes: 10
+        uses: ./.github/actions/setup-deps
+        with:
+          playwright: "false"
+          npm: none
+
+      - name: Build the fixtures with this checkout's engine
+        timeout-minutes: 15
+        run: packages/cad-occt/tools/fixtures.sh tmp/ci/fixtures
+
+      - name: Hand the fixtures to the targets
+        uses: actions/upload-artifact@v7
+        with:
+          name: cad-occt-fixtures
+          path: tmp/ci/fixtures
+          if-no-files-found: error
+          retention-days: 7
+
+  library:
+    name: Library (${{ matrix.target }})
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-x86_64
+            runner: ubuntu-latest
+            container: quay.io/pypa/manylinux_2_28_x86_64
+            tag: manylinux_2_28_x86_64
+            library: libcad_occt.so
+            cc: gcc
+            cxx: g++
+            shell: bash
+          - target: linux-aarch64
+            runner: ubuntu-24.04-arm
+            container: quay.io/pypa/manylinux_2_28_aarch64
+            tag: manylinux_2_28_aarch64
+            library: libcad_occt.so
+            cc: gcc
+            cxx: g++
+            shell: bash
+          - target: macos-arm64
+            runner: macos-15
+            container: ""
+            tag: macosx_11_0_arm64
+            library: libcad_occt.dylib
+            cc: clang
+            cxx: clang++
+            shell: bash
+          - target: macos-x86_64
+            runner: macos-15-intel
+            container: ""
+            tag: macosx_11_0_x86_64
+            library: libcad_occt.dylib
+            cc: clang
+            cxx: clang++
+            shell: bash
+          - target: windows-amd64
+            runner: windows-2025
+            container: ""
+            tag: win_amd64
+            library: cad_occt.dll
+            cc: gcc
+            cxx: g++
+            shell: msys2 {0}
+    runs-on: ${{ matrix.runner }}
+    container: ${{ matrix.container }}
+    # OCCT's native build is 20 to 45 minutes on four cores, when its cache is cold.
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: ${{ matrix.shell }}
+    env:
+      CC: ${{ matrix.cc }}
+      CXX: ${{ matrix.cxx }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # GCC, CMake, Ninja, Git and Python of MSYS2's UCRT64 environment: OCCT and the library built with MinGW-w64, every
+      # runtime linked statically, objdump to read the DLL.
+      - name: Set up MinGW-w64
+        if: runner.os == 'Windows'
+        timeout-minutes: 15
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: false
+          install: >-
+            git
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-python
+
+      # The manylinux image's GCC (its gcc-toolset) and Python; CMake and Ninja from PyPI into that Python.
+      - name: Set up CMake and Ninja
+        if: runner.os == 'Linux'
+        timeout-minutes: 10
+        run: |
+          python=/opt/python/cp312-cp312/bin
+          "$python/python" -m pip install --quiet --disable-pip-version-check cmake ninja
+          echo "$python" >>"$GITHUB_PATH"
+
+      - name: Plan the build
+        id: plan
+        run: |
+          dir=$RUNNER_TEMP
+          if command -v cygpath >/dev/null; then dir=$(cygpath -m "$RUNNER_TEMP"); fi
+          echo "dir=$dir" >>"$GITHUB_OUTPUT"
+          # The OCCT tag every build fetches: the release packages/cad-occt/VERSION names.
+          echo "tag=$(packages/cad-occt/scripts/version.sh --tag)" >>"$GITHUB_OUTPUT"
+          case "$RUNNER_OS" in
+            macOS) echo "python=python3" >>"$GITHUB_OUTPUT" ;;
+            *) echo "python=python" >>"$GITHUB_OUTPUT" ;;
+          esac
+
+      - name: Restore OCCT built natively
+        id: occt
+        uses: actions/cache/restore@v4
+        with:
+          path: ${{ runner.temp }}/occt-native
+          key: cad-occt-native-${{ matrix.tag }}-${{ steps.plan.outputs.tag }}-${{ hashFiles('packages/cad-occt/scripts/occt-native.sh', 'packages/cad-occt/scripts/occt-config.sh') }}
+
+      - name: Build OCCT natively
+        if: steps.occt.outputs.cache-hit != 'true'
+        timeout-minutes: 120
+        env:
+          DIR: ${{ steps.plan.outputs.dir }}
+          OCCT_TAG: ${{ steps.plan.outputs.tag }}
+        run: |
+          git clone --quiet --depth 1 --branch "$OCCT_TAG" https://github.com/Open-Cascade-SAS/OCCT.git "$DIR/occt-src"
+          packages/cad-occt/scripts/occt-native.sh "$DIR/occt-src" "$DIR/occt-native-build" "$DIR/occt-native"
+          rm -rf "$DIR/occt-native-build" "$DIR/occt-src"
+
+      # Saved as soon as it is built, so a later step that fails does not cost the next run the build.
+      - name: Save OCCT built natively
+        if: steps.occt.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/occt-native
+          key: ${{ steps.occt.outputs.cache-primary-key }}
+
+      - name: Link the library
+        timeout-minutes: 15
+        env:
+          DIR: ${{ steps.plan.outputs.dir }}
+        run: |
+          git clone --quiet --depth 1 --branch "$ZLIB_TAG" https://github.com/madler/zlib.git "$DIR/zlib"
+          ZLIB_SRC="$DIR/zlib" packages/cad-occt/scripts/library.sh "$DIR/occt-native"
+
+      - name: Check what the library exports and needs
+        env:
+          PYTHON: ${{ steps.plan.outputs.python }}
+          LIBRARY: ${{ matrix.library }}
+        run: |
+          "$PYTHON" packages/cad-occt/tools/wheelcheck.py library "packages/cad-occt/dist/$LIBRARY" \
+            --record packages/cad-occt/dist/library.json
+
+      - name: Hand the library to its wheel
+        uses: actions/upload-artifact@v7
+        with:
+          name: cad-occt-library-${{ matrix.target }}
+          path: |
+            packages/cad-occt/dist/${{ matrix.library }}
+            packages/cad-occt/dist/library.json
+          if-no-files-found: error
+          retention-days: 7
+
+  wheel:
+    name: Wheel (${{ matrix.target }})
+    needs: [modules, fixtures, library]
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-x86_64
+            runner: ubuntu-latest
+            tag: manylinux_2_28_x86_64
+          - target: linux-aarch64
+            runner: ubuntu-24.04-arm
+            tag: manylinux_2_28_aarch64
+          - target: macos-arm64
+            runner: macos-15
+            tag: macosx_11_0_arm64
+          - target: macos-x86_64
+            runner: macos-15-intel
+            tag: macosx_11_0_x86_64
+          - target: windows-amd64
+            runner: windows-2025
+            tag: win_amd64
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        timeout-minutes: 10
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+
+      - name: Set up uv
+        timeout-minutes: 10
+        uses: astral-sh/setup-uv@v10.4.0
+
+      - name: Take the modules
+        uses: actions/download-artifact@v8
+        with:
+          name: cad-occt-modules
+          path: packages/cad-occt/dist
+
+      - name: Take the library
+        uses: actions/download-artifact@v8
+        with:
+          name: cad-occt-library-${{ matrix.target }}
+          path: packages/cad-occt/dist
+
+      - name: Take the fixtures
+        uses: actions/download-artifact@v8
+        with:
+          name: cad-occt-fixtures
+          path: tmp/ci/fixtures
+
+      - name: Build the wheel
+        timeout-minutes: 10
+        env:
+          PYTHON: python
+          TAG: ${{ matrix.tag }}
+        run: packages/cad-occt/scripts/wheel.sh tmp/ci/wheel --platform "$TAG"
+
+      - name: Check the wheel
+        timeout-minutes: 10
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then uv tool install --quiet auditwheel; fi
+          python packages/cad-occt/tools/wheelcheck.py wheel tmp/ci/wheel/cad_occt-*.whl \
+            --library-record packages/cad-occt/dist/library.json --record tmp/ci/out/wheel.json
+
+      - name: Install the wheel into a fresh environment
+        timeout-minutes: 10
+        run: |
+          python -m venv tmp/ci/venv
+          venv=tmp/ci/venv/bin/python
+          [ -x "$venv" ] || venv=tmp/ci/venv/Scripts/python.exe
+          "$venv" -m pip install --quiet --no-index --disable-pip-version-check tmp/ci/wheel/cad_occt-*.whl
+          "$venv" -I -c 'import cad_occt; print("cad-occt", cad_occt.__version__, "loads", cad_occt.library())'
+          echo "VENV_PYTHON=$venv" >>"$GITHUB_ENV"
+
+      - name: Run the package's unit tests on the library it installed
+        timeout-minutes: 10
+        env:
+          CAD_OCCT_FIXTURES: tmp/ci/fixtures
+        run: '"$VENV_PYTHON" -m unittest -v tests/python/packages/cad_occt/test_cad_occt.py'
+
+      - name: Answer every fixture
+        timeout-minutes: 10
+        run: |
+          library=$("$VENV_PYTHON" -I -c 'import cad_occt; print(cad_occt.library())')
+          for kind in xbf step; do
+            "$VENV_PYTHON" packages/cad-occt/tools/smoke.py --native "$library" --exports tmp/ci/out/answers/$kind \
+              tmp/ci/fixtures/*.$kind
+          done
+
+      - name: Hand the wheel to the report
+        uses: actions/upload-artifact@v7
+        with:
+          name: cad-occt-wheel-${{ matrix.target }}
+          path: tmp/ci/wheel/cad_occt-*.whl
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Hand the answers to the report
+        uses: actions/upload-artifact@v7
+        with:
+          name: cad-occt-answers-${{ matrix.target }}
+          path: tmp/ci/out
+          if-no-files-found: error
+          retention-days: 7
+
+  report:
+    name: Compare and report
+    needs: [modules, wheel]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        timeout-minutes: 10
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+
+      - name: Set up uv
+        timeout-minutes: 10
+        uses: astral-sh/setup-uv@v10.4.0
+
+      - name: Take the modules
+        uses: actions/download-artifact@v8
+        with:
+          name: cad-occt-modules
+          path: packages/cad-occt/dist
+
+      - name: Take every target's answers
+        uses: actions/download-artifact@v8
+        with:
+          pattern: cad-occt-answers-*
+          path: tmp/ci/targets
+
+      - name: Take every target's wheel
+        uses: actions/download-artifact@v8
+        with:
+          pattern: cad-occt-wheel-*
+          path: tmp/ci/wheels
+          merge-multiple: true
+
+      - name: Build and check the wheel of the modules alone
+        timeout-minutes: 10
+        run: |
+          packages/cad-occt/scripts/wheel.sh tmp/ci/wheels --any
+          python packages/cad-occt/tools/wheelcheck.py wheel tmp/ci/wheels/cad_occt-*-py3-none-any.whl \
+            --record tmp/ci/targets/any/wheel.json
+          python -m venv tmp/ci/venv-any
+          tmp/ci/venv-any/bin/python -m pip install --quiet --no-index --disable-pip-version-check \
+            tmp/ci/wheels/cad_occt-*-py3-none-any.whl
+          tmp/ci/venv-any/bin/python -I packages/cad-occt/tools/wheelcheck.py modules-only
+
+      - name: Hold every target's answers to the reference's
+        run: |
+          reference=tmp/ci/targets/cad-occt-answers-$REFERENCE/answers
+          failed=()
+          for folder in tmp/ci/targets/cad-occt-answers-*; do
+            target=${folder#tmp/ci/targets/cad-occt-answers-}
+            [ "$target" = "$REFERENCE" ] && continue
+            echo "==> $target against $REFERENCE"
+            python packages/cad-occt/tools/wheelcheck.py compare "$reference" "$folder/answers" \
+              --record "$folder/compare.json" || failed+=("$target")
+          done
+          if [ "${#failed[@]}" -gt 0 ]; then
+            echo "::error::answers apart from $REFERENCE's past the bars: ${failed[*]}"
+            exit 1
+          fi
+
+      - name: Count the wheels
+        run: |
+          ls -l tmp/ci/wheels
+          count=$(ls tmp/ci/wheels/cad_occt-*.whl | wc -l)
+          if [ "$count" -ne 6 ]; then
+            echo "::error::$count wheels, not the five platforms' and the modules' alone"
+            exit 1
+          fi
+
+      - name: Upload the wheels
+        uses: actions/upload-artifact@v7
+        with:
+          name: cad-occt-wheels
+          path: tmp/ci/wheels/cad_occt-*.whl
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Write the summary
+        if: always()
+        run: |
+          {
+            echo "## cad-occt $(packages/cad-occt/scripts/version.sh) wheels"
+            echo
+            python packages/cad-occt/tools/wheelcheck.py summary tmp/ci/targets --reference "$REFERENCE"
+          } >>"$GITHUB_STEP_SUMMARY"
+
+  # The upload alone, by hand: a manual run of this workflow on main whose `publish` input is the typed confirmation,
+  # in the `release` environment (deployments from main alone), the one job here that may mint a token PyPI takes.
+  # It publishes the cad-occt-wheels artifact of this very run, which only a run whose every target built, tested and
+  # matched the reference uploads, and refuses a version PyPI already holds (a file name PyPI never takes again).
+  # PyPI's trusted publisher for cad-occt names this repository, this workflow and that environment
+  # (docs/contributing/releases.md, "cad-occt").
+  publish:
+    name: Publish to PyPI
+    needs: [report]
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: release
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Take the wheels this run built and tested
+        uses: actions/download-artifact@v8
+        with:
+          name: cad-occt-wheels
+          path: upload-to-pypi
+
+      - name: Check the confirmation, the wheels and what PyPI holds
+        env:
+          CONFIRMATION: ${{ inputs.publish }}
+        run: |
+          version=$(packages/cad-occt/scripts/version.sh)
+          if [ "$CONFIRMATION" != "publish cad-occt $version" ]; then
+            echo "::error::the confirmation must be exactly \"publish cad-occt $version\""
+            exit 1
+          fi
+          ls -l upload-to-pypi
+          if [ "$(ls upload-to-pypi | wc -l)" -ne 6 ] || [ "$(ls upload-to-pypi/cad_occt-"$version"-py3-none-*.whl | wc -l)" -ne 6 ]; then
+            echo "::error::the artifact is not cad-occt $version's six wheels"
+            exit 1
+          fi
+          status=$(curl --silent --show-error --output /dev/null --write-out '%{http_code}' --max-time 60 \
+            "https://pypi.org/pypi/cad-occt/$version/json")
+          case "$status" in
+            404) echo "PyPI holds no cad-occt $version" ;;
+            200) echo "::error::PyPI already holds cad-occt $version: bump packages/cad-occt/VERSION's build number"; exit 1 ;;
+            *) echo "::error::PyPI answered $status for cad-occt $version"; exit 1 ;;
+          esac
+
+      - name: Publish cad-occt to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          packages-dir: upload-to-pypi
