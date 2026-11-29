@@ -904,6 +904,7 @@ export default {
   "alert.tooLarge.message": "“{file}”所需内存超过此设备允许页面读取器使用的内存。",
   "alert.tooLarge.recovery": "请关闭其他标签页后重试，或在内存更多的电脑上打开。",
   "loading.stop": "停止",
+  "loading.nearMemory": "接近此设备的内存上限：读取器会边腾出空间边读取，可能需要几分钟。",
   "alert.cancelled.summary": "已停止读取",
   "alert.cancelled.title": "你已停止读取模型",
   "alert.cancelled.message": "未读取“{file}”：你已停止。",

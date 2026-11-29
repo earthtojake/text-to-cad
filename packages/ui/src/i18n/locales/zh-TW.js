@@ -904,6 +904,7 @@ export default {
   "alert.tooLarge.message": "「{file}」所需記憶體超過此裝置允許頁面讀取器使用的記憶體。",
   "alert.tooLarge.recovery": "請關閉其他分頁後重試，或在記憶體更多的電腦上開啟。",
   "loading.stop": "停止",
+  "loading.nearMemory": "接近此裝置的記憶體上限：讀取器會邊騰出空間邊讀取，可能需要幾分鐘。",
   "alert.cancelled.summary": "已停止讀取",
   "alert.cancelled.title": "你已停止讀取模型",
   "alert.cancelled.message": "未讀取「{file}」：你已停止。",

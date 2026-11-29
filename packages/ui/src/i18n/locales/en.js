@@ -846,6 +846,7 @@ export default {
   "alert.tooLarge.message": "“{file}” needs more memory than this device lets the page’s reader take.",
   "alert.tooLarge.recovery": "Close other tabs and retry, or open it on a computer with more memory.",
   "loading.stop": "Stop",
+  "loading.nearMemory": "Close to this device’s memory: the reader makes room as it goes, so this may take a few minutes.",
   "alert.cancelled.summary": "Reading stopped",
   "alert.cancelled.title": "You stopped reading the model",
   "alert.cancelled.message": "“{file}” wasn’t read: you stopped it.",
