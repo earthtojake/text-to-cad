@@ -71,9 +71,13 @@ export const VIEW_CORE_ABI = 3;
 // How many of a document's parts must be waiting before a helper Worker opens a copy of it to mesh them.
 const SPREAD_QUEUE = 4;
 // A document is refused before it is read only where even the least its reading takes passes the budget: by the
-// module's own measure (its README, "Memory"), a STEP's open peaks at 4.6 to 8.7 times its size and an `.xbf`'s at 4.4
-// to 5.0, so 4.5 times never refuses a file that would fit; the module refuses the rest as it reads.
-export const OPEN_MEMORY_FACTOR = 4.5;
+// module's own measure (its README, "Memory"), a STEP cannot fit where 16 MB plus 4.5 times its size passes the budget,
+// an `.xbf` where 16 MB plus 4 times its size does; neither refuses a file that would fit, and the module refuses the
+// rest as it reads.
+export const OPEN_MEMORY_FACTOR = Object.freeze({ step: 4.5, xbf: 4 });
+const OPEN_MEMORY_BASE = 16 * 2 ** 20;
+/** The least memory reading a document of `bytes` bytes takes, by its format. */
+export const leastOpenMemory = (bytes, format = "xbf") => OPEN_MEMORY_BASE + (format === "step" ? OPEN_MEMORY_FACTOR.step : OPEN_MEMORY_FACTOR.xbf) * bytes;
 // A read whose least need is more than this share of the budget runs close to the device's memory: the module then
 // lets go of what it can make again and tries again rather than refusing, so it may take minutes, and is said so.
 export const NEAR_BUDGET_SHARE = 0.5;
@@ -681,7 +685,7 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
     /**
      * Open a document by its bytes (kept while a reader holds it: each Worker reads its own copy): an `.xbf`, or with
      * `format: "step"` a STEP (the step module's). `digest` is their SHA-256 (the reader has it); `stem` names the
-     * document where its file does not. One whose least need (`OPEN_MEMORY_FACTOR` times its size) passes the budget is
+     * document where its file does not. One whose least need (`leastOpenMemory`) passes the budget is
      * refused before it is read; the module refuses the rest past the budget as it reads (`out of budget:`).
      */
     async open(bytes, { digest, stem = "", format = "xbf", signal } = {}) {
@@ -691,7 +695,7 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
       if (!entry) {
         entry = { key, bytes: bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes), stem, format, refs: 0,
           home: null, helpers: new Set(), failed: null, used: now(), timer: null, parked: false, homing: null, forgiven: undefined, listeners: new Set() };
-        if (entry.bytes.byteLength * OPEN_MEMORY_FACTOR > budget) throw tooLarge(entry);
+        if (leastOpenMemory(entry.bytes.byteLength, format) > budget) throw tooLarge(entry);
         documents.set(key, entry);
       }
       if (entry.failed) throw entry.failed;
@@ -753,7 +757,7 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
     /** The most memory one instance may take (bytes): what a reader says a read near it by. */
     get budget() { return budget; },
     /** Whether reading `bytes` bytes runs close to the budget (slower: the module makes room as it goes). */
-    nearBudget: bytes => bytes * OPEN_MEMORY_FACTOR > budget * NEAR_BUDGET_SHARE,
+    nearBudget: (bytes, format = "xbf") => leastOpenMemory(bytes, format) > budget * NEAR_BUDGET_SHARE,
     /** The most instances (Workers) the page holds at once. */
     get instances() { return cap; },
     /** How many Workers there are now. */

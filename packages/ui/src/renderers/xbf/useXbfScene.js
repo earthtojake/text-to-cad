@@ -174,7 +174,7 @@ export function useXbfScene({ client, file, preview = null }) {
         try {
           document = await loadXbfDocument(served, {
             previous, signal,
-            onRead: ({ version, bytes }) => { read = version || read; near = Boolean(served.core?.nearBudget?.(bytes)); },
+            onRead: ({ version, bytes }) => { read = version || read; near = Boolean(served.core?.nearBudget?.(bytes, served.kind === "step" ? "step" : "xbf")); },
             onProgress: ({ phase, done, total }) => {
               if (!previous && phase === "geometry") setState(current => ({ ...current, progress: { phase: "geometry", label: "Loading parts", done, total, determinate: true } }));
             }

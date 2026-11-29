@@ -1366,20 +1366,22 @@ async function failuresGate() {
   {
     const { context, page } = await newPage();
     try {
+      // A budget under the least the read takes (16 MB and 4.5 times the STEP's size, the module's own measure): the
+      // page refuses it before it is read. (A small file's read takes barely more than its least need, so the module's
+      // own refusal, `out of budget:`, is not met here: the pool's tests hold it to its words.)
       await page.addInitScript(() => {
         Object.defineProperty(navigator, "deviceMemory", { configurable: true, get: () => 2 });
-        window.__cadViewCoreBudget = 2 ** 20;
+        window.__cadViewCoreBudget = 8 * 2 ** 20;
       });
       await page.goto(`${base}/${await idOf(page, "assembly.step")}`, { waitUntil: "domcontentloaded" });
       await alert(page).waitFor({ timeout: 120_000 });
       await alert(page).getByText("Details").click().catch(() => {});
       const said = await alert(page).innerText();
-      // The module's own refusal, keyed on its first words, never a guess from memory at a trap.
-      if (!/too large for this device/i.test(said) || !/out of budget:/.test(said)) {
+      if (!/too large for this device/i.test(said) || !/\(8 MB\)/.test(said)) {
         failures.push(`failures: past its budget, the page says ${JSON.stringify(said.slice(0, 400))}`);
       }
       if (await page.evaluate(() => 6 * 7) !== 42) failures.push("failures: the page did not live on past its budget");
-      console.log(`  failures: past the budget (1 MB through the hook, on a 2 GB device): ${said.split("\n")[0]}; ${/out of budget:[^\n]*/.exec(said)?.[0]}`);
+      console.log(`  failures: past the budget (8 MB through the hook, on a 2 GB device): ${said.split("\n")[0]}`);
     } finally {
       await context.close();
     }
@@ -1423,7 +1425,8 @@ async function failuresGate() {
     const { context, page } = await newPage();
     try {
       const size = fs.statSync(path.join(root, "smoke.xbf")).size;
-      await page.addInitScript((bytes) => { window.__cadViewCoreBudget = Math.ceil(bytes * 4.5 * 1.5); }, size);
+      // Over the least its read takes (16 MB and 4 times an .xbf's size: never refused before it is read), under twice it.
+      await page.addInitScript((bytes) => { window.__cadViewCoreBudget = Math.ceil((16 * 2 ** 20 + 4 * bytes) * 1.5); }, size);
       let hold = true;
       await page.route(/\/assets\/worker-[^/]*\.js$/, async (route) => { while (hold) await new Promise(resolve => setTimeout(resolve, 200)); await route.continue(); });
       await page.goto(`${base}/${await idOf(page, "smoke.xbf")}`, { waitUntil: "domcontentloaded" });
