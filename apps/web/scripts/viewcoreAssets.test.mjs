@@ -18,8 +18,8 @@ function checkout(t, { wasm = true, licences = true } = {}) {
     fs.mkdirSync(path.dirname(path.join(root, at)), { recursive: true });
     fs.writeFileSync(path.join(root, at), bytes);
   };
-  if (wasm) put("packages/viewcore/dist/viewcore.wasm", Buffer.from([0, 97, 115, 109]));
-  if (licences) for (const name of VIEW_CORE_LICENCES) put(`packages/viewcore/licenses/${name}`, `the text of ${name}\n`);
+  if (wasm) put("packages/cad-occt/dist/cad-occt.wasm", Buffer.from([0, 97, 115, 109]));
+  if (licences) for (const name of VIEW_CORE_LICENCES) put(`packages/cad-occt/licenses/${name}`, `the text of ${name}\n`);
   return root;
 }
 
@@ -40,12 +40,12 @@ test("the module ships with OCCT's licence texts and a notice naming them", (t) 
 
 test("the step module beside the lean one, where it is built, each by its digest", (t) => {
   const root = checkout(t);
-  fs.writeFileSync(path.join(root, "packages/viewcore/dist/viewcore-step.wasm"), Buffer.from([0, 97, 115, 109, 1]));
+  fs.writeFileSync(path.join(root, "packages/cad-occt/dist/cad-occt-step.wasm"), Buffer.from([0, 97, 115, 109, 1]));
   const { modules } = JSON.parse(viewCoreAssets(root, {})["manifest.json"].toString());
   assert.deepEqual(Object.keys(modules).sort(), ["lean", "step"]);
-  assert.match(modules.step.wasm, /^viewcore-step\.[0-9a-f]{16}\.wasm$/, "named by its digest");
+  assert.match(modules.step.wasm, /^cad-occt-step\.[0-9a-f]{16}\.wasm$/, "named by its digest");
   assert.notEqual(modules.step.sha256, modules.lean.sha256);
-  assert.throws(() => viewCoreAssets(checkout(t), { CAD_VIEWCORE: "required" }), /viewcore-step\.wasm is not built/);
+  assert.throws(() => viewCoreAssets(checkout(t), { CAD_VIEWCORE: "required" }), /cad-occt-step\.wasm is not built/);
 });
 
 test("no module, nothing shipped, unless the build must ship it; a module without its licence texts is no build", (t) => {
@@ -55,7 +55,7 @@ test("no module, nothing shipped, unless the build must ship it; a module withou
 });
 
 test("the licence texts are OCCT's own, as its tag V8_0_1 holds them", () => {
-  const held = (name) => fs.readFileSync(path.join(REPO, "packages/viewcore/licenses", name), "utf8");
+  const held = (name) => fs.readFileSync(path.join(REPO, "packages/cad-occt/licenses", name), "utf8");
   assert.match(held("LICENSE_LGPL_21.txt"), /GNU LESSER GENERAL PUBLIC LICENSE\s+Version 2\.1, February 1999/);
   assert.match(held("OCCT_LGPL_EXCEPTION.txt"), /Open CASCADE exception \(version 1\.0\) to GNU LGPL version 2\.1/);
 });

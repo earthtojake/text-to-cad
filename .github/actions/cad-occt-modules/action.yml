@@ -1,8 +1,8 @@
 name: View core modules
 description: >-
-  The view core's two WebAssembly modules (packages/viewcore/dist/viewcore.wasm and viewcore-step.wasm), which the
+  The view core's two WebAssembly modules (packages/cad-occt/dist/cad-occt.wasm and cad-occt-step.wasm), which the
   viewer's page reads every model, .xbf and STEP with, so every build of the page and every wheel needs them: this
-  run's (the viewcore-modules artifact test.yml's viewcore-build job uploads) where the run has them, else built here
+  run's (the cad-occt-modules artifact test.yml's cad-occt-build job uploads) where the run has them, else built here
   -- Emscripten, OCCT for WebAssembly restored from the cache its pins key (built when the cache has none, and saved),
   then the core's link. Linux only where it builds.
 
@@ -17,10 +17,10 @@ inputs:
     description: Leave OCCT's WebAssembly build at $RUNNER_TEMP/occt-wasm too (its headers build the core natively).
     default: "false"
   emsdk-version:
-    description: The Emscripten release the modules are built with (packages/viewcore/README.md).
+    description: The Emscripten release the modules are built with (packages/cad-occt/README.md).
     default: "7.0.1"
   occt-tag:
-    description: The OCCT tag the modules link (packages/viewcore/README.md).
+    description: The OCCT tag the modules link (packages/cad-occt/README.md).
     default: V8_0_1
 
 runs:
@@ -32,8 +32,8 @@ runs:
       continue-on-error: true
       uses: actions/download-artifact@v8
       with:
-        name: viewcore-modules
-        path: packages/viewcore/dist
+        name: cad-occt-modules
+        path: packages/cad-occt/dist
 
     - name: Decide what to build
       id: plan
@@ -44,14 +44,14 @@ runs:
         OCCT: ${{ inputs.occt }}
       run: |
         build=false
-        if [ "$BUILD" = true ] || [ "$TAKEN" != success ] || [ ! -f packages/viewcore/dist/viewcore.wasm ] \
-            || [ ! -f packages/viewcore/dist/viewcore-step.wasm ]; then
+        if [ "$BUILD" = true ] || [ "$TAKEN" != success ] || [ ! -f packages/cad-occt/dist/cad-occt.wasm ] \
+            || [ ! -f packages/cad-occt/dist/cad-occt-step.wasm ]; then
           build=true
         fi
         occt=false
         if [ "$build" = true ] || [ "$OCCT" = true ]; then occt=true; fi
         if [ "$build" = true ] && [ "$RUNNER_OS" != Linux ]; then
-          echo "::error::this run holds no view core modules, and they are built on Linux alone: run test.yml's viewcore-build first"
+          echo "::error::this run holds no view core modules, and they are built on Linux alone: run test.yml's cad-occt-build first"
           exit 1
         fi
         echo "build=$build" >>"$GITHUB_OUTPUT"
@@ -73,7 +73,7 @@ runs:
       uses: actions/cache/restore@v4
       with:
         path: ${{ runner.temp }}/occt-wasm
-        key: viewcore-occt-${{ inputs.emsdk-version }}-${{ inputs.occt-tag }}-${{ hashFiles('packages/viewcore/scripts/occt.sh') }}
+        key: cad-occt-wasm-${{ inputs.emsdk-version }}-${{ inputs.occt-tag }}-${{ hashFiles('packages/cad-occt/scripts/occt.sh') }}
 
     - name: Build OCCT for WebAssembly
       if: steps.plan.outputs.occt == 'true' && steps.occt.outputs.cache-hit != 'true'
@@ -82,7 +82,7 @@ runs:
         OCCT_TAG: ${{ inputs.occt-tag }}
       run: |
         git clone --depth 1 --branch "$OCCT_TAG" https://github.com/Open-Cascade-SAS/OCCT.git "$RUNNER_TEMP/occt-src"
-        packages/viewcore/scripts/occt.sh "$RUNNER_TEMP/emsdk" "$RUNNER_TEMP/occt-src" "$RUNNER_TEMP/occt-build" \
+        packages/cad-occt/scripts/occt.sh "$RUNNER_TEMP/emsdk" "$RUNNER_TEMP/occt-src" "$RUNNER_TEMP/occt-build" \
           "$RUNNER_TEMP/occt-wasm"
         rm -rf "$RUNNER_TEMP/occt-src" "$RUNNER_TEMP/occt-build"
 
@@ -97,9 +97,9 @@ runs:
     - name: Link the modules
       if: steps.plan.outputs.build == 'true'
       shell: bash
-      run: packages/viewcore/scripts/core.sh "$RUNNER_TEMP/emsdk" "$RUNNER_TEMP/occt-wasm"
+      run: packages/cad-occt/scripts/core.sh "$RUNNER_TEMP/emsdk" "$RUNNER_TEMP/occt-wasm"
 
     # Each module as the page loads it: the ABI its host speaks, and what its build does.
     - name: Check the modules
       shell: bash
-      run: node packages/viewcore/tools/modules.mjs packages/viewcore/dist/viewcore.wasm packages/viewcore/dist/viewcore-step.wasm
+      run: node packages/cad-occt/tools/modules.mjs packages/cad-occt/dist/cad-occt.wasm packages/cad-occt/dist/cad-occt-step.wasm

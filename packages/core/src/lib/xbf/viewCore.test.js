@@ -1,4 +1,4 @@
-// The page's view core over Workers that speak the module's web host protocol (`packages/viewcore/hosts/web/worker.js`):
+// The page's view core over Workers that speak the module's web host protocol (`packages/cad-occt/hosts/web/worker.js`):
 // here stand-ins holding one document each, as the real one does, that can be told to refuse, trap, hang or die, so
 // the pool's rules are pinned without the module (the browser suite runs it): one document per instance, a failure
 // costing its document alone, nothing reopened or retried for it, a deadline on every request.

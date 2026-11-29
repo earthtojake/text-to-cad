@@ -56,21 +56,21 @@ class ShellTest(unittest.TestCase):
     def test_the_view_core_reaches_the_card_through_its_call_a_range_at_a_time(self) -> None:
         # The viewer's build, with its view core beside the page: a module longer than one reply carries.
         build = Path(self.page) / "viewer"
-        (build / "viewcore").mkdir(parents=True)
+        (build / "cad-occt").mkdir(parents=True)
         (build / "index.html").write_text("<!doctype html>", encoding="utf-8")
         module = bytes(range(256)) * (5 * 1024 * 1024 // 256 + 3)  # repetitive: it compresses, as a module does
-        (build / "viewcore" / "viewcore.wasm").write_bytes(module)
-        (build / "viewcore" / "manifest.json").write_bytes(b'{"wasm":"viewcore.wasm"}')
+        (build / "cad-occt" / "cad-occt.wasm").write_bytes(module)
+        (build / "cad-occt" / "manifest.json").write_bytes(b'{"wasm":"cad-occt.wasm"}')
         with mock.patch.dict(os.environ, {"CAD_VIEWER_DIST": str(build)}):
             tunnel = ViewerTunnel()
-            manifest = tunnel.serve(method="GET", url="http://cad.invalid/viewcore/manifest.json", headers={}, body=b"")
+            manifest = tunnel.serve(method="GET", url="http://cad.invalid/cad-occt/manifest.json", headers={}, body=b"")
             self.assertEqual(manifest["status"], 200, manifest)
-            self.assertEqual(base64.b64decode(manifest["body"]), b'{"wasm":"viewcore.wasm"}')
+            self.assertEqual(base64.b64decode(manifest["body"]), b'{"wasm":"cad-occt.wasm"}')
             # The page asks for every GET a range at a time (its tunnel's 4 MiB), and puts the parts together.
             parts, offset, etag = [], 0, None
             while offset < len(module):
                 last = min(len(module), offset + tunnel_max()) - 1
-                part = tunnel.serve(method="GET", url="http://cad.invalid/viewcore/viewcore.wasm",
+                part = tunnel.serve(method="GET", url="http://cad.invalid/cad-occt/cad-occt.wasm",
                                     headers={"Range": f"bytes={offset}-{last}"}, body=b"")
                 self.assertEqual(part["status"], 206, part["headers"])
                 self.assertEqual(part["headers"]["content-type"], "application/wasm")
@@ -84,10 +84,10 @@ class ShellTest(unittest.TestCase):
                 offset = last + 1
             self.assertEqual(len(parts), 2)
             self.assertEqual(b"".join(parts), module)
-            for name in ("missing.wasm", "../index.html", "sub/viewcore.wasm", ".hidden"):
-                refused = tunnel.serve(method="GET", url=f"http://cad.invalid/viewcore/{name}", headers={}, body=b"")
+            for name in ("missing.wasm", "../index.html", "sub/cad-occt.wasm", ".hidden"):
+                refused = tunnel.serve(method="GET", url=f"http://cad.invalid/cad-occt/{name}", headers={}, body=b"")
                 self.assertEqual(refused["status"], 404, name)
-            self.assertEqual(tunnel.serve(method="POST", url="http://cad.invalid/viewcore/viewcore.wasm", headers={}, body=b"")["status"], 405)
+            self.assertEqual(tunnel.serve(method="POST", url="http://cad.invalid/cad-occt/cad-occt.wasm", headers={}, body=b"")["status"], 405)
 
 
 def tunnel_max() -> int:

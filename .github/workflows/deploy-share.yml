@@ -65,7 +65,7 @@ jobs:
       # another run's), OCCT from the cache its pins key, or built when the cache has none.
       - name: Build the view core's modules
         timeout-minutes: 70
-        uses: ./.github/actions/viewcore-modules
+        uses: ./.github/actions/cad-occt-modules
 
       - name: Build the viewer
         env:

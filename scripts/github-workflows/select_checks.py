@@ -47,11 +47,11 @@ PACKAGES_SUITE = "tests/python/packages"
 POLICY_SUITE = "tests/python/global"
 SKILL_SUITES = "tests/python/skills"
 FLAGS = ("core_js", "web_ui", "web_client", "web_viewer", "mcp", "docs", "packaging", "kicad", "fea", "bpy", "floor",
-         "routing", "installer", "viewcore", "viewcore_build")
-# The jobs that take the view core's modules (test.yml's viewcore-modules action): the view core's check, the
+         "routing", "installer", "cad_occt", "cad_occt_build")
+# The jobs that take the view core's modules (test.yml's cad-occt-modules action): the view core's check, the
 # wheel's (packaging), the bundled viewer's (web_viewer) and the installers' rehearsals (installer), which build
-# wheels. Wherever one runs, viewcore_build builds the modules first.
-VIEWCORE_CONSUMERS = ("viewcore", "packaging", "web_viewer", "installer")
+# wheels. Wherever one runs, cad_occt_build builds the modules first.
+CAD_OCCT_CONSUMERS = ("cad_occt", "packaging", "web_viewer", "installer")
 # How many jobs the packages' suites are split over when they run whole (CAD_TEST_SHARD); a
 # narrowed selection runs in one. Windows starts every process slower, so it takes one more.
 SHARDS = {"linux": 2, "windows": 3}
@@ -198,14 +198,14 @@ RULES: tuple[Rule, ...] = (
     Rule(("apps/web/**",), select(flags=["web_client", "web_viewer", "packaging"])),
     Rule(("apps/mcp/**",), select(flags=["mcp", "packaging"])),
     # The view core (a prototype): its job builds the module and holds it to the engine, whose code the core follows
-    # (packages/viewcore/README.md names it), so a change to that code runs it too. The viewer's build carries the
+    # (packages/cad-occt/README.md names it), so a change to that code runs it too. The viewer's build carries the
     # module only where one is built.
-    Rule(("packages/viewcore/**", "scripts/test/test-viewcore.sh"), select(flags=["viewcore"])),
-    Rule(("packages/viewcore/licenses/**",), select(flags=["web_client"])),  # the viewer's asset script ships them
+    Rule(("packages/cad-occt/**", "scripts/test/test-cad-occt.sh"), select(flags=["cad_occt"])),
+    Rule(("packages/cad-occt/licenses/**",), select(flags=["web_client"])),  # the viewer's asset script ships them
     Rule(tuple(f"packages/cad/src/cad/engine/{path}" for path in (
         "mesh.py", "mesh_format.py", "document.py", "mechanism.py", "kernel/bounds.py", "export/**",
         "step_style.py")),
-        select(flags=["viewcore"])),
+        select(flags=["cad_occt"])),
     Rule(("apps/api/**",), NOTHING),  # its tests need no install: static runs them on every change
     Rule(("apps/share/**",), NOTHING),  # likewise the share service's
     # ...but viewer-e2e's share gate opens a share from the Worker itself, through its local runner.
@@ -424,9 +424,9 @@ def outputs(chosen: Select, paths: Iterable[str] = ()) -> dict[str, str]:
     heavy_policy = _heavy(_narrow(chosen.policy, POLICY_SUITE), POLICY_SUITE)
     heavy_skills = _heavy(_narrow(chosen.skills, SKILL_SUITES), SKILL_SUITES)
     result = {flag: flag in chosen.flags for flag in FLAGS}
-    # The view core's modules are built once for the run wherever a job takes them (VIEWCORE_CONSUMERS): every
+    # The view core's modules are built once for the run wherever a job takes them (CAD_OCCT_CONSUMERS): every
     # build of the viewer's page and every wheel, which carry them, and the view core's own check.
-    result["viewcore_build"] = any(result[flag] for flag in VIEWCORE_CONSUMERS)
+    result["cad_occt_build"] = any(result[flag] for flag in CAD_OCCT_CONSUMERS)
     result.update({
         "packages": bool(packages),
         "packages_tests": " ".join(packages),

@@ -1,10 +1,10 @@
-# viewcore (prototype)
+# cad-occt (prototype)
 
 The view core: C++ on Open CASCADE Technology (OCCT), built into two WebAssembly modules of the same sources, that the
 viewer's page runs in Workers to read a kernel document itself and answer what the viewer reads of it: its structure,
 each part's mesh, an element's facts, a part's groups and measures, and the document exported. The lean module
-(`viewcore.wasm`, the one the page loads) reads an `.xbf` and writes its STL, 3MF and GLB; the step module
-(`viewcore-step.wasm`) is all of that, and reads a STEP and writes one besides, and the page loads it only for those.
+(`cad-occt.wasm`, the one the page loads) reads an `.xbf` and writes its STL, 3MF and GLB; the step module
+(`cad-occt-step.wasm`) is all of that, and reads a STEP and writes one besides, and the page loads it only for those.
 It runs in the page alone: the engine stays on cad's native Python and its native kernel, and nothing in a module is
 there to run it anywhere else.
 
@@ -167,7 +167,7 @@ written, so nothing more may be asked of it. Each document has an instance of it
 and nothing else (the page refuses it from then on: "In the page"), and an instance costs about 4 ms and 16 MB to
 make from the compiled module.
 
-Two checks run in CI (`scripts/test/test-viewcore.sh`):
+Two checks run in CI (`scripts/test/test-cad-occt.sh`):
 
 - **The acceptance parity** (`tools/accept.py`, `tools/accept.mjs`): every fixture, cad's previous document format
   (`xbf/8`), a plain OCCT XCAF document with standard attributes cad never writes, eight one-character variants of
@@ -246,7 +246,7 @@ the wire analysis BRepMesh asks for, no STEP symbol), the step module 13.3 MB an
 | `include/viewcore.h` | The C ABI |
 | `src/` | The core |
 | `scripts/occt.sh` | OCCT's static libraries for WebAssembly, the subset the core links |
-| `scripts/core.sh` | The core linked into `dist/viewcore.wasm` (lean) and `dist/viewcore-step.wasm` (step) |
+| `scripts/core.sh` | The core linked into `dist/cad-occt.wasm` (lean) and `dist/cad-occt-step.wasm` (step) |
 | `hosts/web/` | Loading the module in a page, and the Worker that runs it |
 | `hosts/node/` | The same loader reading the module from a file, for the checks |
 | `tools/` | The core built natively (`native.sh`), what each build answers (`smoke.py` native, `dump.mjs` the module under Node), the comparison (`compare.py`), the checks' fixture models (`fixtures/`), profiling |
@@ -257,13 +257,13 @@ the wire analysis BRepMesh asks for, no STEP symbol), the step module 13.3 MB an
 
 ```bash
 scripts/occt.sh EMSDK_DIR OCCT_SRC BUILD_DIR OCCT_DIR    # Emscripten 7.0.1, OCCT at tag V8_0_1: 15 to 30 minutes on four cores
-scripts/core.sh EMSDK_DIR OCCT_DIR                       # dist/viewcore.wasm and dist/viewcore-step.wasm: about a minute
+scripts/core.sh EMSDK_DIR OCCT_DIR                       # dist/cad-occt.wasm and dist/cad-occt-step.wasm: about a minute
 tools/native.sh OCCT_DIR/include/opencascade WHEEL_LIBS OUT.so   # the core on the native kernel cad's wheel carries
-../../scripts/test/test-viewcore.sh dist/viewcore.wasm dist/viewcore-step.wasm OUT.so   # the parity
+../../scripts/test/test-cad-occt.sh dist/cad-occt.wasm dist/cad-occt-step.wasm OUT.so   # the parity
 ```
 
 `WHEEL_LIBS` is the folder of OCCT libraries in cad's environment (`cadquery_ocp_novtk.libs` under its
-site-packages). `scripts/test/test-viewcore.sh` builds the fixture models (`tools/fixtures/`: parameters, frames,
+site-packages). `scripts/test/test-cad-occt.sh` builds the fixture models (`tools/fixtures/`: parameters, frames,
 painted faces and materials; a mechanism with repeated parts; a single solid; a component of the kind a board's
 footprint names; a part whose geometry lies 2.4 m from the origin; a bladed impeller) with this checkout's engine, exports each to STEP with it, then holds the native build to the engine
 byte for byte for every `.xbf` and STEP (structure, shape bytes, meshes, tables, groups, measures and the four exports)
@@ -283,7 +283,7 @@ moved 0.01 mm, every normal set to (0, 0, 1) and a face turned over each fail. M
 fixtures are the native build's exactly, and of the robot's 3137 faces 3136 are the engine's exactly and one holds
 two triangles more inside the same outline, its area 1e-6 apart. A STEP read by the step module is held across the C
 maths libraries (`--libm`: a part's geometry moved a last bit counted, everything else held). Last, the damaged
-files above. CI's `viewcore` job runs it, OCCT's build cached by Emscripten's release, OCCT's tag and
+files above. CI's `cad-occt` job runs it, OCCT's build cached by Emscripten's release, OCCT's tag and
 `scripts/occt.sh`; a release's publish job runs it again on the very modules it ships, whether they came from the
 release's own Test run or were linked there because an earlier run had tested the tree.
 
@@ -294,5 +294,5 @@ Open CASCADE exception 1.0: whatever ships the module also ships those two texts
 `V8_0_1`) and a notice that it uses Open CASCADE Technology, and offers OCCT's source (tag `V8_0_1`, unchanged) with
 the build scripts here, from where the module is offered. It also links zlib (Emscripten's port, for the 3MF's
 deflate), under the zlib licence, which asks nothing of a binary. `scripts/occt.sh` changes no OCCT source. `scripts/core.sh`
-puts the texts beside the module in `dist/`; the viewer's build ships them with the notice beside it in `viewcore/`
+puts the texts beside the module in `dist/`; the viewer's build ships them with the notice beside it in `cad-occt/`
 (`apps/web/scripts/viewcoreAssets.mjs`), and refuses to ship the module without them.

@@ -18,7 +18,7 @@ export * from './origin.js';
  * which reads an `.xbf` and writes an STL, a 3MF and a GLB, and `step`, the same and a STEP's reading and writing --
  * and the modules. The viewer's build puts them there (`apps/web/scripts/viewcoreAssets.mjs`).
  */
-export const VIEW_CORE_PATH = '/viewcore/';
+export const VIEW_CORE_PATH = '/cad-occt/';
 
 const hexOf = buffer => Array.from(new Uint8Array(buffer), byte => byte.toString(16).padStart(2, '0')).join('');
 

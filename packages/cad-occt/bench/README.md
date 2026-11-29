@@ -1,11 +1,11 @@
-# viewcore bench
+# cad-occt bench
 
 Reference outputs, the host runs and the comparison. All outputs share one folder layout (`reference.py`'s):
 `<out>/<model>/{structure.json, timing.json, parts/<index>/{key, shape.bin, mesh.xbm, elements.json, groups.json, measure.json}}`.
-Parts sharing a key are computed once and their files copied. Sample inputs: `.xbf` files; the module: `dist/viewcore.wasm`.
+Parts sharing a key are computed once and their files copied. Sample inputs: `.xbf` files; the module: `dist/cad-occt.wasm`.
 
 **reference.py** runs cad's own engine (native, one thread) and writes the reference outputs. With cad's environment:
-`.venv/bin/python packages/viewcore/bench/reference.py OUT_DIR a.xbf b.xbf ...`
+`.venv/bin/python packages/cad-occt/bench/reference.py OUT_DIR a.xbf b.xbf ...`
 
 The core's own answers in that layout: the native build's by `tools/smoke.py --native`, the module's under Node by
 `tools/dump.mjs` (a fresh instance per file, so memory and timing are per model).
@@ -25,7 +25,7 @@ to Node so the folder layout is written for compare.py. `node web_bench.mjs OUT_
 `tmp/files/`, or pass .xbf paths). `--throttle` sets CDP `Emulation.setCPUThrottlingRate` on the page. Measured: it does NOT slow the Worker (core
 times in juno / centrifugal_impeller were unchanged at 4x), so it only throttles the page's main thread.
 
-**sizes.mjs** prints `viewcore.wasm` raw, gzip -9 and brotli quality 11 sizes: `node sizes.mjs [PATH]`.
+**sizes.mjs** prints `cad-occt.wasm` raw, gzip -9 and brotli quality 11 sizes: `node sizes.mjs [PATH]`.
 
 Hosts: `hosts/web/viewcore.js` + `worker.js` (protocol documented in the worker's header), and `hosts/node/viewcore.mjs`,
 the same loader reading the module from a file. The module uses standard (exnref) WebAssembly exceptions: Node 22 or

@@ -2,7 +2,7 @@
 bench/reference.py's layout: what tools/compare.py holds against cad's engine, and the module's answers
 (tools/dump.mjs) against.
 
-    python tools/smoke.py --native libviewcore.so [--picks 100] [--exports] OUT_DIR FILE.xbf|FILE.step [...]
+    python tools/smoke.py --native libcad_occt.so [--picks 100] [--exports] OUT_DIR FILE.xbf|FILE.step [...]
 
 Per document, in OUT_DIR/<file stem>/: structure.json, timing.json, parts/<index>/{key, shape.bin, mesh.xbm,
 elements.json, groups.json, measure.json}, and with --exports exports/{step,stl,threemf,glb}. Parts sharing a key hold

@@ -4,7 +4,7 @@
 //   {"file", "outcome": "ok" | "refused" | "trapped" | "hang" | "crashed", "error", "parts", "names", "keys",
 //    "measures": [{"box", "volume"}...]}
 //
-//   node tools/accept.mjs --lean viewcore.wasm --step viewcore-step.wasm [--deadline SECONDS] FILE...
+//   node tools/accept.mjs --lean cad-occt.wasm --step cad-occt-step.wasm [--deadline SECONDS] FILE...
 import { readFileSync } from "node:fs";
 import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads";
 
@@ -33,7 +33,7 @@ if (!isMainThread) {
   const option = (name, fallback) => { const at = args.indexOf(name); return at < 0 ? fallback : args.splice(at, 2)[1]; };
   const lean = option("--lean"), step = option("--step"), deadline = Number(option("--deadline", 60));
   if (!lean || !step || !args.length) {
-    console.error("usage: node tools/accept.mjs --lean viewcore.wasm --step viewcore-step.wasm [--deadline SECONDS] FILE...");
+    console.error("usage: node tools/accept.mjs --lean cad-occt.wasm --step cad-occt-step.wasm [--deadline SECONDS] FILE...");
     process.exit(2);
   }
   const modules = { xbf: new WebAssembly.Module(readFileSync(lean)), step: new WebAssembly.Module(readFileSync(step)) };

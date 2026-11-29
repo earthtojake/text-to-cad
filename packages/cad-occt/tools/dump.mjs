@@ -1,8 +1,8 @@
 // Run the view core module under Node on .xbf files and write what it answers, in bench/reference.py's layout, as
 // tools/smoke.py writes the native build's: so tools/compare.py holds the module against the native build.
 //
-//   node tools/dump.mjs [--wasm dist/viewcore.wasm] [--picks 100] [--exports] OUT_DIR FILE.xbf|FILE.step [...]
-//   (a STEP is the step module's: --wasm dist/viewcore-step.wasm)
+//   node tools/dump.mjs [--wasm dist/cad-occt.wasm] [--picks 100] [--exports] OUT_DIR FILE.xbf|FILE.step [...]
+//   (a STEP is the step module's: --wasm dist/cad-occt-step.wasm)
 //
 // Per document, in OUT_DIR/<file stem>/: structure.json, timing.json, parts/<index>/{key, shape.bin, mesh.xbm,
 // elements.json, groups.json, measure.json}, and with --exports exports/{stl,threemf,glb} and, from the step module,
@@ -24,7 +24,7 @@ for (let at = 0; at < args.length; at += 1) {
   else if (args[at] === "--picks") picks = Number(args[++at]);
   else if (args[at] === "--exports") exports = true;
   else if (args[at] === "--help" || args[at] === "-h") {
-    console.log("node tools/dump.mjs [--wasm dist/viewcore.wasm] [--picks 100] [--exports] OUT_DIR FILE.xbf [...]");
+    console.log("node tools/dump.mjs [--wasm dist/cad-occt.wasm] [--picks 100] [--exports] OUT_DIR FILE.xbf [...]");
     process.exit(0);
   } else rest.push(args[at]);
 }

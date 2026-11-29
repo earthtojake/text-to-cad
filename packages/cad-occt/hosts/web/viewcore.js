@@ -1,6 +1,6 @@
-// Browser host of the view core (viewcore.wasm): an ES module, usable in a page or a Worker.
+// Browser host of the view core (cad-occt.wasm): an ES module, usable in a page or a Worker.
 //
-//   const core = await Core.load("/dist/viewcore.wasm");
+//   const core = await Core.load("/dist/cad-occt.wasm");
 //   const doc = core.openXbf(new Uint8Array(await (await fetch("m.xbf")).arrayBuffer()));
 //   doc.structure(); doc.mesh(0); doc.fact(0, "face", 1); doc.close();
 //
@@ -232,7 +232,7 @@ export class Core {
 
   /** Open a STEP's bytes, as cad's engine reads the file (the step module alone: `can.readStep`). */
   openStep(data, stem = "") {
-    if (!this.can.readStep) throw new ViewCoreError("this view core module reads no STEP: the step module does (viewcore-step.wasm)");
+    if (!this.can.readStep) throw new ViewCoreError("this view core module reads no STEP: the step module does (cad-occt-step.wasm)");
     return this.open("vc_open_step", data, stem);
   }
 
@@ -290,7 +290,7 @@ export class Doc {
   exportBytes(format) {
     const fn = EXPORTS[format];
     if (!fn) throw new ViewCoreError(`the core exports no ${format}`);
-    if (format === "step" && !this.core.can.writeStep) throw new ViewCoreError("this view core module writes no STEP: the step module does (viewcore-step.wasm)");
+    if (format === "step" && !this.core.can.writeStep) throw new ViewCoreError("this view core module writes no STEP: the step module does (cad-occt-step.wasm)");
     return this.core.result(fn, this.h);
   }
   close() {

@@ -291,12 +291,12 @@ def _page(job: dict[str, Any], size: tuple[int, int], token: str) -> dict[str, A
     runtime = _runtime()
     root = Path(__file__).resolve().parents[2]
     files = {"/render.html": runtime / "render.html", "/snapshot-render.js": runtime / "snapshot-render.js"}
-    # The view core beside the page, as the viewer's build puts it (`apps/web/dist/viewcore`), and its Worker, which
+    # The view core beside the page, as the viewer's build puts it (`apps/web/dist/cad-occt`), and its Worker, which
     # the page's bundle names beside its own path.
-    for name in ("manifest.json", "viewcore.wasm"):
-        files[f"/viewcore/{name}"] = root / "apps" / "web" / "dist" / "viewcore" / name
+    for name in ("manifest.json", "cad-occt.wasm"):
+        files[f"/cad-occt/{name}"] = root / "apps" / "web" / "dist" / "cad-occt" / name
     for name in ("worker.js", "viewcore.js"):
-        files[f"/viewcore/hosts/web/{name}"] = root / "packages" / "viewcore" / "hosts" / "web" / name
+        files[f"/cad-occt/hosts/web/{name}"] = root / "packages" / "cad-occt" / "hosts" / "web" / name
 
     def route(handle: Any) -> None:
         found = files.get(urlparse(handle.request.url).path)

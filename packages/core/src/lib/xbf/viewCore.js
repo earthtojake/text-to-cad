@@ -1,7 +1,7 @@
-// The view core in this page: the WebAssembly module (`packages/viewcore`, OCCT inside) that reads a document's file
+// The view core in this page: the WebAssembly module (`packages/cad-occt`, OCCT inside) that reads a document's file
 // (an `.xbf`, or a STEP with the step module) and answers what the viewer draws and asks of it -- its structure, each
 // part's mesh, an element's facts, a part's groups, the document as a STEP, an STL, a 3MF or a GLB -- run in Workers
-// (the module's web host, `packages/viewcore/hosts/web/worker.js`, and its protocol).
+// (the module's web host, `packages/cad-occt/hosts/web/worker.js`, and its protocol).
 //
 // One per page and module (a CAD client's): the module is fetched and compiled once (`load`), its bytes hashed (what a
 // cache of its answers is named by), and every Worker is handed the compiled module.
@@ -66,7 +66,7 @@ export const VIEW_CORE_PARK_MS = 30_000;
 export const VIEW_CORE_STEP_PARK_MS = 120_000;
 // The largest `.xbf` parked by idleness while the page is shown: it opens at about 0.05 s a MB, so a second at most.
 const CHEAP_REOPEN_BYTES = 20 * 2 ** 20;
-/** The ABI this page speaks (`packages/viewcore/include/viewcore.h`'s VC_ABI_VERSION). */
+/** The ABI this page speaks (`packages/cad-occt/include/viewcore.h`'s VC_ABI_VERSION). */
 export const VIEW_CORE_ABI = 3;
 // How many of a document's parts must be waiting before a helper Worker opens a copy of it to mesh them.
 const SPREAD_QUEUE = 4;
@@ -138,7 +138,7 @@ const coarsePointer = () => typeof globalThis.matchMedia === "function" && globa
 const now = () => (typeof performance === "undefined" ? Date.now() : performance.now());
 const abortError = () => new DOMException("The operation was aborted.", "AbortError");
 
-/** The browsers that run the view core (`packages/viewcore`'s floor: its modules' exceptions, and a module Worker). */
+/** The browsers that run the view core (`packages/cad-occt`'s floor: its modules' exceptions, and a module Worker). */
 export const VIEW_CORE_BROWSERS = "Chrome or Edge 95, Firefox 114, Safari 15.2 or later";
 
 /** The page cannot run the core, saying why (`detail`) and what it needs, in words a person can act on. */
@@ -218,7 +218,7 @@ export async function probeViewCore({ WebAssembly: wasm = globalThis.WebAssembly
 }
 
 /** A Worker of the module's web host: bundled by the page's build (the CAD app's makes it a blob worker). */
-const startWorker = () => new Worker(new URL("../../../../viewcore/hosts/web/worker.js", import.meta.url), { type: "module" });
+const startWorker = () => new Worker(new URL("../../../../cad-occt/hosts/web/worker.js", import.meta.url), { type: "module" });
 
 
 /** The module compiled: streamed where `wasm` is a response the server typed as WebAssembly, else from its bytes. */

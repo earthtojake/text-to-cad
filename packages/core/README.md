@@ -23,7 +23,7 @@ protocol relationship never imports Python or discovers an interpreter.
   resolved of it, and the bytes the engine made — never source, never a build. A
   kernel document (a model's `.xbf`, an `.xbf`, or a STEP) is its file's bytes (a STEP's own, read by the core's
   step module), read in the page by the view core (`lib/xbf/viewCore.js`, the WebAssembly module
-  `packages/viewcore` builds): its structure and one buffer per part derived from those bytes
+  `packages/cad-occt` builds): its structure and one buffer per part derived from those bytes
   (`lib/xbf/xbfDocument.js`), with its mechanism, its configurations and motions
   as definitions, and per occurrence what its appearance resolves to (material,
   finish, base colour, opacity). The page reads nothing beside the document but its version and what only a
@@ -246,7 +246,7 @@ where a kernel document comes from: the page parses no URL and makes no request 
 with `POST /api/v1/documents` and reads it at its kind's API (`client/engineDocument.js`: `GET
 /api/v1/documents/<kind>/<id>/source` with the client's own fetch, its next version waited on at the version route);
 a share's and a file's in hand have no `next`. The core is one per client (`createViewCoreAt`): its module is beside the page
-(`/viewcore/manifest.json`, naming `viewcore.wasm` and its SHA-256, which the viewer's build puts there), read with
+(`/cad-occt/manifest.json`, naming `cad-occt.wasm` and its SHA-256, which the viewer's build puts there), read with
 the client's fetch, so the CAD app reads it through its tunnel a range at a time. Its HTTP adapter owns the protocol; renderers
 consume domain results and resource tickets.
 

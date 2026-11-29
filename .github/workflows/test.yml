@@ -85,8 +85,8 @@ jobs:
       kicad: ${{ steps.select.outputs.kicad }}
       fea: ${{ steps.select.outputs.fea }}
       bpy: ${{ steps.select.outputs.bpy }}
-      viewcore: ${{ steps.select.outputs.viewcore }}
-      viewcore_build: ${{ steps.select.outputs.viewcore_build }}
+      cad_occt: ${{ steps.select.outputs.cad_occt }}
+      cad_occt_build: ${{ steps.select.outputs.cad_occt_build }}
       floor: ${{ steps.select.outputs.floor }}
       routing: ${{ steps.select.outputs.routing }}
       installer: ${{ steps.select.outputs.installer }}
@@ -416,7 +416,7 @@ jobs:
   # Before a release ships (a full run), and on a change to the installers themselves.
   install-linux:
     name: install (Linux)
-    needs: [changes, viewcore-build]
+    needs: [changes, cad-occt-build]
     if: needs.changes.outputs.installer == 'true'
     uses: ./.github/workflows/install-linux.yml
     with:
@@ -424,7 +424,7 @@ jobs:
 
   install-windows:
     name: install (Windows)
-    needs: [changes, viewcore-build]
+    needs: [changes, cad-occt-build]
     if: needs.changes.outputs.installer == 'true'
     uses: ./.github/workflows/install-windows.yml
     with:
@@ -437,7 +437,7 @@ jobs:
   # Windows the slowest. With the rehearsals: a full run, nightly, and a change to the installers.
   real-install:
     name: real install
-    needs: [changes, viewcore-build]
+    needs: [changes, cad-occt-build]
     if: needs.changes.outputs.installer == 'true'
     uses: ./.github/workflows/real-install.yml
     with:
@@ -854,16 +854,16 @@ jobs:
       - name: Run documentation checks
         run: scripts/test/test-docs.sh
 
-  # The view core's two WebAssembly modules (packages/viewcore), built once for the run and handed to every job that
-  # builds the viewer's page or packages it (`viewcore-modules`, the action that takes them, or builds them where a
+  # The view core's two WebAssembly modules (packages/cad-occt), built once for the run and handed to every job that
+  # builds the viewer's page or packages it (`cad-occt-modules`, the action that takes them, or builds them where a
   # run holds none): the page reads every model, .xbf and STEP, with them. OCCT's WebAssembly build is 15 to 30
   # minutes on four cores, so it is cached by what makes it: Emscripten's release, OCCT's tag and scripts/occt.sh; a
   # pin's change pays it once, and a cold cache costs this job that build, never a missing module. The core's two
   # links take about a minute.
-  viewcore-build:
-    name: viewcore (modules)
+  cad-occt-build:
+    name: cad-occt (modules)
     needs: changes
-    if: needs.changes.outputs.viewcore_build == 'true'
+    if: needs.changes.outputs.cad_occt_build == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 90
 
@@ -883,28 +883,28 @@ jobs:
 
       - name: Build the modules
         timeout-minutes: 70
-        uses: ./.github/actions/viewcore-modules
+        uses: ./.github/actions/cad-occt-modules
         with:
           build: "true"
 
       - name: Hand the modules to the run
         uses: actions/upload-artifact@v7
         with:
-          name: viewcore-modules
+          name: cad-occt-modules
           path: |
-            packages/viewcore/dist/viewcore.wasm
-            packages/viewcore/dist/viewcore-step.wasm
+            packages/cad-occt/dist/cad-occt.wasm
+            packages/cad-occt/dist/cad-occt-step.wasm
           if-no-files-found: error
           retention-days: 7
 
-  # The view core held to this checkout's engine (scripts/test/test-viewcore.sh): the run's modules, and the core built
+  # The view core held to this checkout's engine (scripts/test/test-cad-occt.sh): the run's modules, and the core built
   # natively on the kernel cad's wheel carries (on OCCT's WebAssembly build's headers), on fixture models the runner
   # builds, as .xbf and as STEP, then the acceptance parity, the parity bars and the damaged files. About fifteen
   # minutes once the modules are built.
-  viewcore:
-    name: viewcore
-    needs: [changes, viewcore-build]
-    if: needs.changes.outputs.viewcore == 'true'
+  cad-occt:
+    name: cad-occt
+    needs: [changes, cad-occt-build]
+    if: needs.changes.outputs.cad_occt == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 60
 
@@ -924,7 +924,7 @@ jobs:
 
       - name: Take the modules and OCCT's headers
         timeout-minutes: 15
-        uses: ./.github/actions/viewcore-modules
+        uses: ./.github/actions/cad-occt-modules
         with:
           occt: "true"
 
@@ -932,13 +932,13 @@ jobs:
         timeout-minutes: 10
         run: |
           libs=$(python -c 'import sysconfig; print(sysconfig.get_paths()["purelib"])')/cadquery_ocp_novtk.libs
-          packages/viewcore/tools/native.sh "$RUNNER_TEMP/occt-wasm/include/opencascade" "$libs" "$RUNNER_TEMP/viewcore.so"
+          packages/cad-occt/tools/native.sh "$RUNNER_TEMP/occt-wasm/include/opencascade" "$libs" "$RUNNER_TEMP/cad-occt-engine.so"
 
       - name: Hold the core to the engine
         timeout-minutes: 35
         run: |
-          scripts/test/test-viewcore.sh packages/viewcore/dist/viewcore.wasm packages/viewcore/dist/viewcore-step.wasm \
-            "$RUNNER_TEMP/viewcore.so"
+          scripts/test/test-cad-occt.sh packages/cad-occt/dist/cad-occt.wasm packages/cad-occt/dist/cad-occt-step.wasm \
+            "$RUNNER_TEMP/cad-occt-engine.so"
 
   # ---- integration: what ships, and the viewer it serves -----------------------------------------
 
@@ -947,7 +947,7 @@ jobs:
   # Properties of the tree, not of an operating system, so Linux only.
   packaging:
     name: packaging
-    needs: [changes, viewcore-build]
+    needs: [changes, cad-occt-build]
     if: needs.changes.outputs.packaging == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -967,7 +967,7 @@ jobs:
 
       - name: Take the view core's modules
         timeout-minutes: 20
-        uses: ./.github/actions/viewcore-modules
+        uses: ./.github/actions/cad-occt-modules
 
       # A page without the view core opens no model: a build that must ship it fails without its modules.
       - name: Bundle production outputs from clean
@@ -1001,7 +1001,7 @@ jobs:
   # `packaging`: an artifact would put this job behind that one for longer than the bundle takes.
   viewer-e2e:
     name: viewer-e2e
-    needs: [changes, viewcore-build]
+    needs: [changes, cad-occt-build]
     if: needs.changes.outputs.web_viewer == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -1023,7 +1023,7 @@ jobs:
 
       - name: Take the view core's modules
         timeout-minutes: 20
-        uses: ./.github/actions/viewcore-modules
+        uses: ./.github/actions/cad-occt-modules
 
       - name: Bundle production outputs from clean
         env:
@@ -1078,8 +1078,8 @@ jobs:
       - js-mcp
       - docs
       - packaging
-      - viewcore-build
-      - viewcore
+      - cad-occt-build
+      - cad-occt
       - viewer-e2e
     if: always()
     runs-on: ubuntu-latest

@@ -134,10 +134,10 @@ REQUIRED=(
   # The view core, which the page reads every model, .xbf and STEP, with: the manifest the page reads its two
   # modules by (each named by its content; held below), and OCCT's licence texts and the notice that go wherever the
   # modules go. A wheel without them is a viewer that opens no model.
-  "cad_server/_runtime/viewer/viewcore/manifest.json"
-  "cad_server/_runtime/viewer/viewcore/NOTICE.txt"
-  "cad_server/_runtime/viewer/viewcore/LICENSE_LGPL_21.txt"
-  "cad_server/_runtime/viewer/viewcore/OCCT_LGPL_EXCEPTION.txt"
+  "cad_server/_runtime/viewer/cad-occt/manifest.json"
+  "cad_server/_runtime/viewer/cad-occt/NOTICE.txt"
+  "cad_server/_runtime/viewer/cad-occt/LICENSE_LGPL_21.txt"
+  "cad_server/_runtime/viewer/cad-occt/OCCT_LGPL_EXCEPTION.txt"
   # CAD in an agent host: the server's MCP endpoint and the one page it serves.
   "cad_server/mcp/server.py"
   "cad_server/mcp/tunnel.py"
@@ -300,15 +300,15 @@ fi
 
 # The view core's modules as the wheel carries them: both of them the manifest names, each the bytes its SHA-256 says,
 # loaded as the page loads them -- the ABI the page's host speaks, the lean one reading no STEP, the step one reading
-# and writing it (packages/viewcore/tools/modules.mjs).
-modules="$BUILD_SCRATCH/viewcore"
+# and writing it (packages/cad-occt/tools/modules.mjs).
+modules="$BUILD_SCRATCH/cad-occt"
 mkdir -p "$modules"
 "$PYTHON_BIN" -c "
 import hashlib, json, sys, zipfile
-folder = 'cad_server/_runtime/viewer/viewcore/'
+folder = 'cad_server/_runtime/viewer/cad-occt/'
 with zipfile.ZipFile(sys.argv[1]) as zf:
     manifest = json.loads(zf.read(folder + 'manifest.json'))
-    for variant, name in (('lean', 'viewcore.wasm'), ('step', 'viewcore-step.wasm')):
+    for variant, name in (('lean', 'cad-occt.wasm'), ('step', 'cad-occt-step.wasm')):
         entry = (manifest.get('modules') or {}).get(variant)
         if not entry:
             sys.exit(f'the cad wheel\'s view core manifest names no {variant} module ({name})')
@@ -317,9 +317,9 @@ with zipfile.ZipFile(sys.argv[1]) as zf:
             sys.exit(f'the cad wheel\'s {entry[\"wasm\"]} is not the module its manifest names')
         open(f'{sys.argv[2]}/{name}', 'wb').write(data)
 " "$wheel" "$modules"
-node "$REPO_ROOT/packages/viewcore/tools/modules.mjs" "$modules/viewcore.wasm" "$modules/viewcore-step.wasm" || {
+node "$REPO_ROOT/packages/cad-occt/tools/modules.mjs" "$modules/cad-occt.wasm" "$modules/cad-occt-step.wasm" || {
   echo "The cad wheel's view core modules are not the ones its page loads (above): rebuild them with" >&2
-  echo "packages/viewcore/scripts/core.sh, then the bundle." >&2
+  echo "packages/cad-occt/scripts/core.sh, then the bundle." >&2
   exit 1
 }
 echo "The four wheels carry their own packages (the aliases none, only cad at the release), each the same built from its sdist; cad's carries its runtime ($runtime_count entries under cad_server/_runtime)."
