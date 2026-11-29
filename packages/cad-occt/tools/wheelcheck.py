@@ -46,7 +46,7 @@ ALLOWED = {
             r"ld-linux-[\w-]+\.so\.\d"],
     "macho": [r"/usr/lib/libSystem\.B\.dylib", r"/usr/lib/libc\+\+\.1\.dylib"],
     "pe": [r"kernel32\.dll", r"advapi32\.dll", r"user32\.dll", r"gdi32\.dll", r"ws2_32\.dll", r"wsock32\.dll",
-           r"shell32\.dll", r"psapi\.dll", r"winmm\.dll", r"ole32\.dll", r"msvcrt\.dll", r"api-ms-win-crt-[\w-]+\.dll",
+           r"shell32\.dll", r"psapi\.dll", r"winmm\.dll", r"ole32\.dll", r"windowscodecs\.dll", r"msvcrt\.dll", r"api-ms-win-crt-[\w-]+\.dll",
            r"api-ms-win-core-[\w-]+\.dll", r"bcrypt\.dll"],
 }
 NAMES = {"elf": "libcad_occt.so", "macho": "libcad_occt.dylib", "pe": "cad_occt.dll"}
