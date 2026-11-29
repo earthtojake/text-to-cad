@@ -52,6 +52,7 @@ function fakeWorkers({ abi = VIEW_CORE_ABI, behave = () => null, delayMs = 1, ta
         if (this.doc === null) return reply({ ok: false, error: "no document is open in this worker", gone: true });
         if (how === "trap") { this.doc = null; return reply({ ok: false, error: "unreachable", fault: true }); }
         if (how === "refuse") return reply({ ok: false, error: "the core refuses it" });
+        if (how === "budgetTrap") { this.doc = null; return reply({ ok: false, error: "RuntimeError: unreachable", fault: true, budget: true }); }
         if (how === "budget") return reply({ ok: false, error: "vc_open_xbf: out of budget: the document needs 900 MB, its budget is 512 MB", budget: true });
         if (how === "malformed") return reply({ ok: false, error: "its answer to fact is not JSON (Unexpected token 'N')", malformed: true });
         if (op === "mesh") return reply({ ok: true, result: encode(`${this.doc}#${message.part}`), ms: 2 });
@@ -250,9 +251,9 @@ test("a Worker the browser ends is said as stopped, not as a browser that cannot
   view.dispose();
 });
 
-test("a STEP larger than the device's memory lets the core read is refused before it is read; one that runs it out is said so", async () => {
+test("a document whose bytes alone pass the budget is refused before it is read; one that traps reading is unreadable", async () => {
   const { createWorker, log } = fakeWorkers({ behave: message => (message.op === "open" && text(message.bytes) === "big" ? "trap" : null) });
-  const view = core({ createWorker });
+  const view = core({ createWorker, budget: 512 * 2 ** 20 });
   const huge = new Uint8Array(1); Object.defineProperty(huge, "byteLength", { value: 2 ** 30 });
   await assert.rejects(view.open(huge, { digest: "h", stem: "plant.step", format: "step" }),
     error => error.code === VIEW_CORE_TOO_LARGE && /plant\.step is too large for this device to read \(1024\.0 MB of STEP\)/.test(error.message));
@@ -388,9 +389,13 @@ test("each kind of request has a ceiling no file's size moves: a hostile STEP pa
   assert.ok(Math.max(...Object.values(DEADLINE_CEILING)) <= 10 * 60_000);
 });
 
-test("an instance's memory budget is a quarter of the device's, 256 MB to 2 GB; a document past it is too large for this device", async () => {
+test("an instance's memory budget follows the device; a document past it is too large for this device, a request past it is refused alone", async () => {
   const MB = 2 ** 20;
-  assert.deepEqual([0.5, 1, 2, 4, 8, 16, undefined].map(deviceMemory => viewCoreBudget({ deviceMemory }) / MB), [256, 256, 512, 1024, 2048, 2048, 1024]);
+  // A device that says its memory: a quarter, 256 MB to 3 GB (a desktop saying 8, which means 8 or more: 3 GB).
+  assert.deepEqual([0.5, 1, 2, 4, 8, 16].map(deviceMemory => viewCoreBudget({ deviceMemory }, false) / MB), [256, 256, 512, 1024, 3072, 3072]);
+  assert.deepEqual([2, 4, 8].map(deviceMemory => viewCoreBudget({ deviceMemory }, true) / MB), [512, 1024, 2048], "a phone or tablet saying 8: 2 GB");
+  // One that says nothing (Firefox, Safari): a phone or tablet 512 MB, a desktop 3 GB.
+  assert.deepEqual([viewCoreBudget({}, true) / MB, viewCoreBudget({}, false) / MB], [512, 3072]);
   const inits = [];
   const fake = fakeWorkers({ behave: message => (message.op === "mesh" ? "budget" : null) });
   const createWorker = () => {
@@ -400,13 +405,19 @@ test("an instance's memory budget is a quarter of the device's, 256 MB to 2 GB; 
     return worker;
   };
   const view = core({ workers: 1, createWorker, budget: 512 * MB });
-  // A STEP whose read would pass the budget is refused before it is read.
-  const big = new Uint8Array(1); Object.defineProperty(big, "byteLength", { value: 150 * MB });
+  // A file whose bytes alone pass the budget is refused before it is read; any other is the module's to refuse.
+  const big = new Uint8Array(1); Object.defineProperty(big, "byteLength", { value: 600 * MB });
   await assert.rejects(view.open(big, { digest: "s", stem: "pump.step", format: "step" }),
     error => error.code === VIEW_CORE_TOO_LARGE && /too large for this device/.test(error.message) && /\(512 MB\)/.test(error.message));
-  // One the module refuses to grow past it for is said the same way, never as a document that could not be read.
+  const fits = new Uint8Array(1); Object.defineProperty(fits, "byteLength", { value: 150 * MB });
+  const honest = await view.open(fits, { digest: "f", stem: "honest.step", format: "step" });
+  honest.release();
+  // A request past it (here a part's mesh) is refused alone, in its own words; the document stays and answers.
   const doc = await view.open(encode("A"), { digest: "a", stem: "pump" });
-  await assert.rejects(doc.mesh(0), error => error.code === VIEW_CORE_TOO_LARGE && /too large for this device/.test(error.message));
+  await assert.rejects(doc.mesh(0), error => error.code === VIEW_CORE_TOO_LARGE && error.request === "mesh" && /The model on screen stays/.test(error.message));
+  assert.deepEqual(await doc.fact(0, "face", 1), { kind: "face", ordinal: 1, of: "A" });
+  assert.equal(doc.state, "open");
+  assert.equal(view.stats.failed, 0);
   assert.ok(inits.length && inits.every(budget => budget === 512 * MB), "each instance's Worker is told the budget at its start");
   doc.release();
   view.dispose();
@@ -435,5 +446,36 @@ test("a reader that gives up while the document is read (Stop, the view closed) 
   await assert.rejects(opening, error => error.name === "AbortError");
   assert.equal(workers[0].ended, true, "its Worker ended at once");
   assert.equal(view.documents, 0);
+  view.dispose();
+});
+
+test("a budget refusal of an export refuses the export alone; one met by a trap reads the document again on its next request", async () => {
+  let trapped = false;
+  const { createWorker, log } = fakeWorkers({ behave: (message) => {
+    if (message.op === "exportBytes" && message.format === "step") return "budget";
+    if (message.op === "exportBytes" && message.format === "glb" && !trapped) { trapped = true; return "budgetTrap"; }
+    return null;
+  } });
+  const view = core({ workers: 1, createWorker });
+  const doc = await view.open(encode("A"), { digest: "a", stem: "robot" });
+  await assert.rejects(doc.exportBytes("step"), error => error.code === VIEW_CORE_TOO_LARGE && /^Writing it as a file of robot/.test(error.message));
+  assert.equal(text(await doc.exportBytes("stl")), "A.stl", "the document stays: another export is written");
+  await assert.rejects(doc.exportBytes("glb"), error => error.code === VIEW_CORE_TOO_LARGE);
+  assert.deepEqual(await doc.fact(0, "face", 2), { kind: "face", ordinal: 2, of: "A" }, "read again in a fresh instance, it answers");
+  assert.deepEqual(opens(log), ["A", "A"]);
+  assert.equal(view.stats.failed, 0);
+  doc.release();
+  view.dispose();
+});
+
+test("idle parks a document only where reading it again is cheap: a STEP on screen stays open", async () => {
+  const { createWorker } = fakeWorkers();
+  const view = core({ workers: 1, createWorker, parkMs: () => 20 });
+  const step = await view.open(encode("S"), { digest: "s", format: "step" });
+  const small = await view.open(encode("X"), { digest: "x" });
+  await until(() => small.state === "parked");
+  await new Promise(resolve => setTimeout(resolve, 80));
+  assert.equal(step.state, "open", "the STEP keeps its instance while the page is shown");
+  step.release(); small.release();
   view.dispose();
 });

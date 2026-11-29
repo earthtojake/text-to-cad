@@ -1369,7 +1369,14 @@ test('a renderer says more about its load than a download: finding the file, edi
   await pane.getByRole('button', { name: 'Preview', exact: true }).click();
   await pane.locator('[data-preview-bar]').waitFor();
   assert.equal(await quickEdit.isVisible(), false, 'Quick Edit is away in Preview: nothing of it meets the playbar');
-  await pane.getByRole('button', { name: 'Exit preview', exact: true }).click();
+  // Preview's bar goes while the pointer rests (`usePreviewIdle`): a person moves the pointer to reach it, and so does
+  // this press, else it can land on the view under a bar gone already.
+  const exit = pane.getByRole('button', { name: 'Exit preview', exact: true });
+  const reach = await exit.boundingBox();
+  await page.mouse.move(reach.x + reach.width / 2 - 40, reach.y + reach.height / 2 + 40);
+  await page.mouse.move(reach.x + reach.width / 2, reach.y + reach.height / 2, { steps: 4 });
+  await pane.locator('[data-preview-bar][data-state="visible"]').waitFor();
+  await exit.click();
   await quickEdit.waitFor();
   assert.match(await note.innerText(), /^One line\./, 'its note kept');
   assert.deepEqual(errors, []);
