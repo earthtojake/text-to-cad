@@ -151,7 +151,7 @@ it('a failed update comes first; put away, the notices are said, and it waits be
 
 it('its words in every language: Learn more and Dismiss, the notice\'s own as given', async () => {
   for (const [locale, learn, dismiss] of [['ja', '詳しく見る', '閉じる'], ['ko', '자세히 알아보기', '닫기'], ['zh-CN', '了解更多', '关闭'],
-    ['zh-TW', '了解更多', '關閉']]) {
+    ['zh-TW', '了解更多', '關閉'], ['tr', 'Daha fazla bilgi', 'Kapat']]) {
     show(calls(), reply([MOVED]), { locale });
     const [card] = cards();
     expect(within(card).getByRole('heading').textContent).toBe(MOVED.text);
