@@ -107,9 +107,11 @@ async function answer(e) {
   } catch (err) {
     const fault = isFault(err);
     const memory = fault && core && core.memoryBytes >= OUT_OF_MEMORY_BYTES;
-    // Past the budget: the module's own refusal of it (its error names the budget), or an instance that ran out of
-    // memory at it where the module does not enforce it.
-    const overBudget = Boolean(budget) && (/budget/i.test(String(err?.message || "")) || (fault && core && core.memoryBytes >= budget * 0.95));
+    // Past the budget: the module's own refusal of it, whose first words are always `out of budget:` (a read, or the
+    // allocation of the document's bytes) -- or, as a fallback for a refusal met where the module may not throw (it
+    // traps), an instance that trapped with its memory at the budget.
+    const overBudget = /(?:^|: )out of budget:/.test(String(err?.message || ""))
+      || (Boolean(budget) && fault && core && core.memoryBytes >= budget * 0.95);
     if (fault) {
       // The document is gone with its instance: neither is touched again.
       doc = null;

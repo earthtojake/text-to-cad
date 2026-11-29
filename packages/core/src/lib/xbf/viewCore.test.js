@@ -52,7 +52,7 @@ function fakeWorkers({ abi = VIEW_CORE_ABI, behave = () => null, delayMs = 1, ta
         if (this.doc === null) return reply({ ok: false, error: "no document is open in this worker", gone: true });
         if (how === "trap") { this.doc = null; return reply({ ok: false, error: "unreachable", fault: true }); }
         if (how === "refuse") return reply({ ok: false, error: "the core refuses it" });
-        if (how === "budget") return reply({ ok: false, error: "the document needs more memory than its budget", budget: true });
+        if (how === "budget") return reply({ ok: false, error: "vc_open_xbf: out of budget: the document needs 900 MB, its budget is 512 MB", budget: true });
         if (how === "malformed") return reply({ ok: false, error: "its answer to fact is not JSON (Unexpected token 'N')", malformed: true });
         if (op === "mesh") return reply({ ok: true, result: encode(`${this.doc}#${message.part}`), ms: 2 });
         if (op === "structureBytes") return reply({ ok: true, result: encode(JSON.stringify({ name: this.doc })) });
@@ -401,7 +401,7 @@ test("an instance's memory budget is a quarter of the device's, 256 MB to 2 GB; 
   };
   const view = core({ workers: 1, createWorker, budget: 512 * MB });
   // A STEP whose read would pass the budget is refused before it is read.
-  const big = new Uint8Array(1); Object.defineProperty(big, "byteLength", { value: 80 * MB });
+  const big = new Uint8Array(1); Object.defineProperty(big, "byteLength", { value: 150 * MB });
   await assert.rejects(view.open(big, { digest: "s", stem: "pump.step", format: "step" }),
     error => error.code === VIEW_CORE_TOO_LARGE && /too large for this device/.test(error.message) && /\(512 MB\)/.test(error.message));
   // One the module refuses to grow past it for is said the same way, never as a document that could not be read.

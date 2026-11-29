@@ -41,6 +41,8 @@
 // before any of the module is fetched: `probeViewCore`), a module of another ABI -- has every call refused with one
 // error (`VIEW_CORE_UNAVAILABLE`), which the view says as it is.
 
+import { perfEnabled } from "../viewer/perfMarks.js";
+
 /** @typedef {ReturnType<typeof createViewCore>} ViewCore */
 
 /** A page that cannot run the view core: its error's `code`. */
@@ -61,8 +63,10 @@ export const VIEW_CORE_STEP_PARK_MS = 120_000;
 export const VIEW_CORE_ABI = 3;
 // How many of a document's parts must be waiting before a helper Worker opens a copy of it to mesh them.
 const SPREAD_QUEUE = 4;
-// How much memory reading a STEP takes, as a multiple of its size (measured: 22.9 MiB read at a 147 MB peak).
-export const STEP_MEMORY_FACTOR = 7;
+// The least memory reading a STEP takes, as a multiple of its size, by the module's own calibration (the robot's
+// 23 MB STEP peaks at 7.4 times, a 500 MB one at 4.6): a STEP is refused before it is read only where even that passes
+// the budget, so no honest file the module would read is refused by the page first; the module refuses the rest.
+export const STEP_MEMORY_FACTOR = 4;
 // The most memory one Worker's module may take: wasm32's 4 GiB, and no more than half what the device says it has.
 const memoryLimit = (device = globalThis.navigator) => Math.min(4 * 2 ** 30, (Number(device?.deviceMemory) || 8) * 2 ** 30 / 2);
 const KIND = Object.freeze({ face: "face", edge: "edge", vertex: "vertex" });
@@ -95,6 +99,10 @@ export const DEADLINE_CEILING = Object.freeze({ open: 5 * 60_000, step: 10 * 60_
  * @param {{ deviceMemory?: number } | undefined} device
  */
 export function viewCoreBudget(device = globalThis.navigator) {
+  // A harness that asks (`__cadgenPerf`, as for the performance measures) may set it lower (`__cadViewCoreBudget`,
+  // bytes): how a browser test meets a document too large for its device without one of hundreds of megabytes.
+  const asked = Number(globalThis.__cadViewCoreBudget);
+  if (perfEnabled() && Number.isFinite(asked) && asked > 0) return asked;
   const memory = Number(device?.deviceMemory) || 4;
   return Math.max(256 * MB, Math.min(2 * 1024 * MB, Math.floor(memory * 1024 * MB / 4)));
 }
@@ -464,7 +472,8 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
   /** A document too large for this browser's memory, said as such with its size. */
   const tooLarge = (entry, cause) => Object.assign(new Error(`${entry.stem || "This document"} is too large for this device to read `
     + `(${(entry.bytes.byteLength / MB).toFixed(1)} MB${entry.format === "step" ? " of STEP" : ""}): reading it needs more memory than `
-    + `the viewer's CAD reader may take here (${Math.round(budget / MB)} MB).`), { code: VIEW_CORE_TOO_LARGE, ...(cause ? { cause } : {}) });
+    + `the viewer's CAD reader may take here (${Math.round(budget / MB)} MB)${cause?.message ? `: ${cause.message}` : ""}.`),
+  { code: VIEW_CORE_TOO_LARGE, ...(cause ? { cause } : {}) });
 
   /** The document is refused from now on (a trap, its Worker stopped): its parts waiting refused, its Workers let it go. */
   function fail(entry, error) {
