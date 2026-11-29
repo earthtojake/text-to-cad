@@ -296,6 +296,33 @@ cat > "$project/smoke.urdf" <<'URDF'
 </robot>
 URDF
 
+# The parameters gate's model, a bar whose length is a parameter, in a dot-directory of its own: the gate changes its
+# length on the engine's page and saves it, which writes its script and builds it again.
+mkdir -p "$project/.params"
+cat > "$project/.params/bar.py" <<'BAR'
+import build123d as bd
+from cad import xbf
+
+length = xbf.param("length", 40.0, min=20, max=80, unit="mm")
+
+
+@xbf
+def bar():
+    body = bd.Box(length, 10, 6)
+    body.label = "bar"
+    return body
+
+
+if __name__ == "__main__":
+    bar()
+BAR
+if ! (cd "$project/.params" && "$PYTHON" bar.py) >"$log" 2>&1 || [ ! -f "$project/.params/bar.xbf" ]; then
+  echo "FAIL: the parameters gate's model did not build" >&2
+  sed 's/^/    /' "$log" >&2
+  exit 1
+fi
+bar_id="$("$PYTHON" -c 'import sys; from cad.engine.ids import file_id; print(file_id(sys.argv[1]))' "$project/.params/bar.xbf")"
+
 # The share gate's model: one part whose width is a parameter, built by the engine into its .xbf beside its script, in
 # a dot-directory a project's page skips. A share carries the .xbf and the files that made it.
 mkdir -p "$project/.share"
@@ -464,7 +491,7 @@ NAMED
 (cd "$project" && "$PYTHON" -m cad_server.viewer --json) >"$log"
 url="$("$PYTHON" -c 'import json,sys; print(json.load(open(sys.argv[1]))["apiUrl"])' "$log")"
 export VIEWER_TEST_TOKEN="$("$PYTHON" -c 'import json,sys; print(json.load(open(sys.argv[1]))["token"])' "$log")"
-e2e_args=(--dir "$project" --url "$url" --plate "$plate_id" --prompt "$project/prompt-local.txt" --names "$project/names.json" --python "$PYTHON")
+e2e_args=(--dir "$project" --url "$url" --plate "$plate_id" --prompt "$project/prompt-local.txt" --names "$project/names.json" --python "$PYTHON" --bar "$bar_id")
 # (An empty array expanded under `set -u` is an error in the bash macOS ships, hence the `+`.)
 shared_args=(--prompt "$project/prompt-local.txt" ${share_args[@]+"${share_args[@]}"})
 [ -n "$out_dir" ] && e2e_args+=(--out "$out_dir") && shared_args+=(--out "$out_dir")

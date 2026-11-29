@@ -19,7 +19,7 @@ const { chromium } = createRequire(path.join(REPO, "packages/core/package.json")
 const { PNG } = createRequire(path.join(REPO, "apps/web/package.json"))("pngjs");
 
 function parseArgs(argv) {
-  const args = { url: "", dir: "", out: "", only: "", share: "", shareAgain: "", shareBoard: "", shareSchematic: "", shareStep: "", names: "", python: "", plate: "", prompt: "" };
+  const args = { url: "", dir: "", out: "", only: "", share: "", shareAgain: "", shareBoard: "", shareSchematic: "", shareStep: "", names: "", python: "", bar: "", plate: "", prompt: "" };
   for (let i = 0; i < argv.length; i += 1) {
     const flag = argv[i];
     if (flag === "--url") args.url = argv[++i] || "";
@@ -35,6 +35,8 @@ function parseArgs(argv) {
     else if (flag === "--names") args.names = argv[++i] || "";
     // The interpreter that runs this checkout's `cad` (the runner's), for the references gate's `cad inspect`.
     else if (flag === "--python") args.python = argv[++i] || "";
+    // The parameters gate's model, by its document id (`.params/bar.py`'s `bar.xbf`).
+    else if (flag === "--bar") args.bar = argv[++i] || "";
     // The share fixture's model, by its document id, for the prompt gate on the engine's page; and the file the
     // prompt gate writes the prompt it copied to, for the share gate to compare the shared page's with.
     else if (flag === "--plate") args.plate = argv[++i] || "";
@@ -1242,6 +1244,59 @@ async function referencesGate() {
   }
 }
 
+// A live model's parameter changed on the engine's page: its preview drawn as the value is set, then Save, which writes
+// the model's script and builds it again, and the rebuilt document drawn. The row stays writable throughout -- before,
+// over the preview, while the build lands and after: a row that turned read-only for a moment would say so in its
+// reason, which is watched the whole while.
+async function parametersGate() {
+  const base = args.url.replace(/\/$/, "");
+  const { context, page } = await newPage();
+  const size = () => page.evaluate(() => { const b = window.__cadModelBounds?.(); return b ? b.max[0] - b.min[0] : null; });
+  try {
+    await page.goto(`${base}/${args.bar}`, { waitUntil: "domcontentloaded" });
+    await page.locator('[data-slot="cad-file-view"] [aria-busy="false"]').first().waitFor({ timeout: 120_000 });
+    await page.waitForFunction(() => typeof window.__cadXbfLoad?.version === "string" && window.__cadModelBounds?.(), null, { timeout: 120_000 });
+    const first = await page.evaluate(() => window.__cadXbfLoad.version);
+    const before = await size();
+    await page.getByRole("tab", { name: "Params" }).or(page.getByRole("button", { name: "Params" })).first().click();
+    const row = page.locator('[data-parameter="length"]');
+    await row.waitFor();
+    // Every reason the row says, from now on, as it changes.
+    await page.evaluate(() => {
+      window.__reasons = [];
+      const look = () => {
+        const found = document.querySelector('[data-parameter="length"]');
+        const reason = found ? found.getAttribute("data-parameter-reason") : "(gone)";
+        if (window.__reasons.at(-1) !== reason) window.__reasons.push(reason);
+      };
+      look();
+      new MutationObserver(look).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-parameter-reason"] });
+      setInterval(look, 25);
+    });
+    const field = row.locator('input:not([type="range"])').first();
+    await field.fill("60");
+    await field.press("Enter");
+    // The preview: the bar drawn 60 long, the document still the first version.
+    await page.waitForFunction(() => window.__cadXbfLoad?.preview === true, null, { timeout: 120_000 });
+    await page.waitForFunction(async () => { const b = window.__cadModelBounds?.(); return b && Math.abs(b.max[0] - b.min[0] - 60) < 0.5; }, null, { timeout: 60_000 });
+    await page.locator("button[data-parameters-save]").click();
+    // The rebuilt document, read and drawn: a new version, 60 long, the preview let go.
+    await page.waitForFunction((v) => window.__cadXbfLoad && !window.__cadXbfLoad.preview && window.__cadXbfLoad.version !== v, first, { timeout: 180_000 });
+    await page.waitForFunction(() => { const b = window.__cadModelBounds?.(); return b && Math.abs(b.max[0] - b.min[0] - 60) < 0.5; }, null, { timeout: 60_000 });
+    await page.waitForTimeout(3000);
+    const reasons = await page.evaluate(() => window.__reasons);
+    const after = await size();
+    const script = fs.readFileSync(path.join(root, ".params", "bar.py"), "utf8");
+    if (Math.abs(before - 40) > 0.5 || Math.abs(after - 60) > 0.5) failures.push(`params: the bar was ${before} long, then ${after}, not 40 then 60`);
+    if (!/xbf\.param\("length", 60(\.0)?\b/.test(script)) failures.push("params: Save did not write the length into the model's script");
+    if (reasons.some(reason => reason !== null)) failures.push(`params: the row's reason went ${JSON.stringify(reasons)}: it turned read-only on the way`);
+    if (!(await row.locator('input:not([type="range"])').first().isEnabled())) failures.push("params: the row is read-only after the rebuild");
+    console.log(`  params: ${before} -> preview 60 -> saved -> rebuilt ${after}; the row's reasons ${JSON.stringify(reasons)}`);
+  } finally {
+    await context.close();
+  }
+}
+
 /** A GLB's scene name, its root nodes' names and their children's: what an export names a document by. */
 function glbNames(bytes) {
   if (bytes.length < 20 || bytes.toString("latin1", 0, 4) !== "glTF" || bytes.readUInt32LE(4) !== 2 || bytes.readUInt32LE(8) !== bytes.length
@@ -1384,6 +1439,7 @@ const gates = [
   ["prompt", promptGate, "plate"],
   ["names", namesGate, ["url", "names"]],
   ["refs", referencesGate, ["url", "plate", "python"]],
+  ["params", parametersGate, ["url", "bar", "dir"]],
   ["share", shareGate, "share"],
   ["step-share", stepShareGate, ["shareStep", "names"]],
 ];
