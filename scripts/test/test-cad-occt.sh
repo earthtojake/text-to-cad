@@ -13,7 +13,9 @@
 # format, xbf/8, which both refuse in the same words). Last, damaged files (tools/mutate.mjs): seeded mutations of every fixture's .xbf and STEP, the fixtures
 # made for the core under seeds 1 and 7 and cad's sample parts under seeds 3 and 11, each read by a fresh instance,
 # where every outcome is opened, refused or trapped -- never an answer that is no JSON, a module past 320 MiB or a
-# crashed thread -- and no more of the reads trap, or hang past 10 s, than the rates reached (MOST_*, SAMPLE_*). And
+# crashed thread -- and no more of the reads trap, or hang past 10 s, than the rates reached (MOST_*, SAMPLE_*); and
+# drawings (tools/dxf_fixtures.py, written by ezdxf): each drawn by the module and by the package's library, the same
+# bytes, then mutated as the documents are, none trapping or hanging (MOST_*_DXF). And
 # the package as it ships: its wheel installed into a fresh environment, which answers a document there; its own unit
 # tests (tests/python/packages/cad_occt) against the library it installed; and that library held to the native build
 # as the module is, by the same bars. The module, the native build on the engine's kernel (tools/native.sh) and the
@@ -44,6 +46,9 @@ MOST_TRAPS_XBF=0.005 MOST_HANGS_XBF=0.008 MOST_TRAPS_STEP=0.22 MOST_HANGS_STEP=0
 # ... and for cad's sample parts under their seeds, which reach more (measured: .xbf 0.007 traps and 0.017 hangs,
 # STEP 0.249 traps and 0.0014 hangs, of 720 reads each).
 SAMPLE_TRAPS_XBF=0.010 SAMPLE_HANGS_XBF=0.025 SAMPLE_TRAPS_STEP=0.27 SAMPLE_HANGS_STEP=0.004
+# ... and for the DXF fixtures (tools/dxf_fixtures.py), whose reader calls OCCT for its B-splines alone: none traps or
+# hangs (measured: 2400 reads, 275 open, 2125 refused, 0 trapped, 0 hung).
+MOST_TRAPS_DXF=0 MOST_HANGS_DXF=0
 # cad's sample parts among the fixtures (tools/fixtures), mutated under their own seeds.
 SAMPLES=(gusset_plate flywheel_disk keyed_shaft_hub pulley_wheel hinged_box_showcase radial_engine_cylinder)
 
@@ -145,3 +150,24 @@ mutate "$MODULE" xbf 120 1,7 "$MOST_TRAPS_XBF" "$MOST_HANGS_XBF" "${own_x[@]}"
 mutate "$MODULE" xbf 60 3,11 "$SAMPLE_TRAPS_XBF" "$SAMPLE_HANGS_XBF" "${samples_x[@]}"
 mutate "$MODULE" step 120 1,7 "$MOST_TRAPS_STEP" "$MOST_HANGS_STEP" "${own_s[@]}"
 mutate "$MODULE" step 60 3,11 "$SAMPLE_TRAPS_STEP" "$SAMPLE_HANGS_STEP" "${samples_s[@]}"
+echo "==> drawings: each DXF fixture drawn by the module and, where a wheel is given, by the package's library, the same"
+"$PYTHON_BIN" "$CORE/tools/dxf_fixtures.py" "$WORK/dxf" >/dev/null
+node "$CORE/tools/drawings.mjs" --wasm "$MODULE" --out "$WORK/drawings-module" "$WORK"/dxf/*.dxf
+if [ -n "$WHEEL" ]; then
+  mkdir -p "$WORK/drawings-library"
+  env -u PYTHONPATH "$VENV_PYTHON" -I -c '
+import pathlib, sys, cad_occt
+out = pathlib.Path(sys.argv[1])
+for name in sys.argv[2:]:
+    path = pathlib.Path(name)
+    try:
+        with cad_occt.open(path.read_bytes(), format="dxf") as drawing:
+            answer = drawing.drawing()
+    except cad_occt.Refused as error:
+        answer = f"refused: {error}\n".encode()
+    (out / f"{path.name}.json").write_bytes(answer)
+' "$WORK/drawings-library" "$WORK"/dxf/*.dxf
+  diff -r "$WORK/drawings-module" "$WORK/drawings-library"
+fi
+echo "==> damaged drawings: each read opened or refused, none trapped or hung"
+mutate "$MODULE" dxf 120 1,7 "$MOST_TRAPS_DXF" "$MOST_HANGS_DXF" "$WORK"/dxf/*.dxf
