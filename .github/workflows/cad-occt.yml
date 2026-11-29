@@ -51,9 +51,10 @@ on:
 permissions:
   contents: read
 
+# A newer push or pull request supersedes a run of the same branch; a manual run (a publish) is never cancelled.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
+  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
 
 env:
   # The target every other's answers are held to.
@@ -284,6 +285,8 @@ jobs:
   wheel:
     name: Wheel (${{ matrix.target }})
     needs: [modules, fixtures, library]
+    # Each target whose library was built, whatever became of another's: a target without one fails at its download.
+    if: ${{ !cancelled() && needs.modules.result == 'success' && needs.fixtures.result == 'success' }}
     strategy:
       fail-fast: false
       matrix:
@@ -400,6 +403,8 @@ jobs:
   report:
     name: Compare and report
     needs: [modules, wheel]
+    # Whatever targets passed are compared and reported; one missing fails the count of the wheels.
+    if: ${{ !cancelled() && needs.modules.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -498,7 +503,7 @@ jobs:
   # (docs/contributing/releases.md, "cad-occt").
   publish:
     name: Publish to PyPI
-    needs: [report]
+    needs: [library, wheel, report]
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.publish != ''
     runs-on: ubuntu-latest
     timeout-minutes: 15
