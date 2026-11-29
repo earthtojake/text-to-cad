@@ -153,14 +153,16 @@ function entryOf(manifest) {
  * The viewer's CAD service over one view bundle (`manifest`, already read: `openViewBundle` reads it). Disposing
  * it disposes `source` too, where the source has something to let go of. A kernel document's is read by the view
  * cores `viewCore` gives (by module: `lean`, `step`), by default ones of this page's origin's (`createViewCoreAt`).
+ * `entry`: the catalog's row of the document, where it is not the one a share's manifest gives (`entryOf`: a file
+ * opened in the page, `kernelFile.js`, is named by its own name whatever its kind).
  * @param {import('./types.js').ViewBundleSource} source
  * @param {import('./types.js').ViewBundleManifest} manifest
- * @param {{ viewCore?: ((variant: 'lean' | 'step') => object) | null }} [options]
+ * @param {{ viewCore?: ((variant: 'lean' | 'step') => object) | null, entry?: import('./types.js').CadEntry | null }} [options]
  * @returns {import('./types.js').CadViewBundleClient}
  */
-export function createViewBundleClient(source, manifest, { viewCore = null } = {}) {
+export function createViewBundleClient(source, manifest, { viewCore = null, entry: row = null } = {}) {
   const document = manifest.document;
-  const entry = entryOf(manifest);
+  const entry = row || entryOf(manifest);
   const files = manifest.files;
   const lifetime = new AbortController();
   const sessions = new Set();

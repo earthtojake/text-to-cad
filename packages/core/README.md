@@ -131,8 +131,9 @@ src/
   client/          # CAD service/resource contracts, HTTP adapter and worker tickets,
                    #   engineDocument.js: an engine's kernel document's source,
                    #   bundle.js: the same service over a view bundle, with no engine,
-                   #   share.js: a share opened by its link, viewcore.js: a kernel
-                   #   document's exports made in the page (a share's)
+                   #   kernelFile.js: over one kernel file in hand, share.js: a share
+                   #   opened by its link, viewcore.js: a kernel document's exports
+                   #   made in the page (a share's, a file's)
   prompt/          # typed context bundles, identity/targets and pure serialization, and
                    #   snapshotPacket (a Quick Edit's snapshot packet, made in the page)
   common/          # rendering + runtime entries shared by every consumer:
@@ -248,7 +249,7 @@ version), and, only where it can change, the wait for its next version (`next`).
 where a kernel document comes from: the page parses no URL and makes no request for one. An engine's client opens it
 with `POST /api/v1/documents` and reads it at its kind's API (`client/engineDocument.js`: `GET
 /api/v1/documents/<kind>/<id>/source` with the client's own fetch, its next version waited on at the version route);
-a share's has no `next`. The core is one per client (`createViewCoreAt`): its module is beside the page
+a share's and a file's in hand have no `next`. The core is one per client (`createViewCoreAt`): its module is beside the page
 (`/viewcore/manifest.json`, naming `viewcore.wasm` and its SHA-256, which the viewer's build puts there), read with
 the client's fetch, so the CAD app reads it through its tunnel a range at a time. Its HTTP adapter owns the protocol; renderers
 consume domain results and resource tickets.
@@ -282,6 +283,9 @@ the page by the view core, a drawing, a robot and the resources their loaders
 read, and a KiCad board's plot (its 2D alone: no `boardModels`, so its view has no 3D) and a schematic's a sheet at
 a time (the hierarchy's index, held once in `schematic.json`, put back unless `index: false`).
 What needs an engine it leaves out ([workspace resources](docs/workspace-resources.md)).
+`openKernelFile({ name, bytes | blob | read })` (`client/kernelFile.js`) is the same service over one kernel file
+(a STEP, an `.xbf`) in the page's hands, with no manifest and no engine: its catalog of one (`/<name>`), its source
+with no `next`, its version its bytes' SHA-256, its exports the page's, its parameters read only.
 
 `openShare(id, service)` (`client/share.js`) opens a shared view bundle (`cad-share/2`), whose link is
 the share's address alone: the AES-256-GCM key every object of it is sealed with is derived from its id
