@@ -36,6 +36,12 @@ part's whole table, a part's measures, and the whole document exported as `cad e
 writer, then cad's settling of its bytes), STL, 3MF and GLB (`src/exports.cpp`, `src/step.cpp`, `src/glb.cpp`). A DXF
 is still the engine's.
 
+An `.xbf` is read in the one format cad writes, `xbf/9` (cad's `previous.FORMAT`; `FORMAT` in `src/document.cpp`,
+which moves with it in the same change). A document cad wrote in another, an earlier one or a later one, is refused as
+the engine refuses it, in the same words (`refuse_other_format`; `cad_occt.Refused`, which the server answers as the
+engine's `DocumentCompatibilityError`): the format found, the release that wrote it, the format read, and what to do.
+A document another program wrote, with no writer record, is read as it is.
+
 What the browser must compute, and what cad's server reads of a kernel file, belongs here. In cad's Python, as now:
 building and rebuilding models (build123d), writing the `.xbf`, the server and its caches, sharing, the command line,
 every check, every integration (KiCad, MuJoCo, FEA, DFM), the exports `cad export` writes, and the stills; a model's
@@ -191,9 +197,10 @@ make from the compiled module.
 
 Two checks run in CI (`scripts/test/test-cad-occt.sh`):
 
-- **The acceptance parity** (`tools/accept.py`, `tools/accept.mjs`): every fixture, cad's previous document format
-  (`xbf/8`), a plain OCCT XCAF document with standard attributes cad never writes, eight one-character variants of
-  each STEP and an `.xbf` with bytes after its tree, each read by the engine and the core. Where the engine opens a
+- **The acceptance parity** (`tools/accept.py`, `tools/accept.mjs`): every fixture, a plain OCCT XCAF document with
+  standard attributes cad never writes, eight one-character variants of each STEP and an `.xbf` with bytes after its
+  tree, each read by the engine and the core; and an `.xbf` cad 0.8.0 wrote (`xbf/8`, `--refuse`), which both must
+  refuse in the same words. Where the engine opens a
   file with every part's box finite and within 1000 km, the core must open it with the same parts, names and keys,
   each box within 1e-6 of its size and each volume within 1e-6. In CI: every fixture (cad's sample parts among
   them) and their variants, all agree. Run by hand on a wider

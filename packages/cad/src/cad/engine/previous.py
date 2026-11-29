@@ -53,9 +53,9 @@ cold build's bytes, build after build. So what is written is always made from wh
 made in this process, and a document read is never written: an edit after a restart runs
 the model.
 
-An explicit build with an older format in its closure is rebuilt from source. Reading a saved
-snapshot is independent: ``document_migrations`` converts supported metadata in memory while
-preserving this original closure. Migration never makes old geometry a current build-cache hit.
+An explicit build with an older format in its closure is rebuilt from source. A saved document is read in
+``FORMAT`` alone: one of another format is refused (``document.check_format``), and its model's script writes it
+again.
 """
 
 from __future__ import annotations
