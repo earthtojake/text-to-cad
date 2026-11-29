@@ -9,8 +9,10 @@ set -euo pipefail
 OUT=$1 KIND=${2:-platform}
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 DIST=$HERE/dist
-# The modules a page loads, each by its file in dist/.
-MODULES=(cad-occt.wasm cad-occt-step.wasm)
+# The modules a page loads: every WebAssembly module scripts/core.sh left in dist/, whatever their names and number.
+MODULES=()
+for module in "$DIST"/*.wasm; do [ -f "$module" ] && MODULES+=("$(basename "$module")"); done
+[ "${#MODULES[@]}" -gt 0 ] || { echo "wheel.sh: $DIST holds no module (scripts/core.sh)" >&2; exit 1; }
 case "$(uname -s)" in
   Linux) LIBRARY=libcad_occt.so ;;
   Darwin) LIBRARY=libcad_occt.dylib ;;
@@ -25,10 +27,7 @@ rm -rf "$PACKAGE/__pycache__"
 mkdir -p "$PACKAGE/modules" "$PACKAGE/licenses"
 cp "$HERE"/licenses/*.txt "$PACKAGE/licenses/"
 cp "$HERE"/licenses/*.txt "$PACKAGE/modules/"
-for module in "${MODULES[@]}"; do
-  [ -f "$DIST/$module" ] || { echo "wheel.sh: $DIST/$module is not built (scripts/core.sh)" >&2; exit 1; }
-  cp "$DIST/$module" "$PACKAGE/modules/"
-done
+for module in "${MODULES[@]}"; do cp "$DIST/$module" "$PACKAGE/modules/"; done
 python3 - "$PACKAGE/modules" "${MODULES[@]}" <<'PY'
 import hashlib, json, sys
 from pathlib import Path
