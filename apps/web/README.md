@@ -170,9 +170,9 @@ restarting an engine you own, then rerunning the launcher. Vite handles client H
 
 ## A shared view bundle
 
-A share service keeps a view bundle sealed, as a manifest and the packs its files lie in, with the files that
-made it in the same packs (a model's `.xbf`, its code and the files its build read; a file document's file and what
-it draws from, a robot's meshes or a KiCad project's files), which it serves
+A share service keeps a view bundle sealed, as a manifest and the packs its files lie in, with the share's files in
+the same packs (the file and its assets, never code: a model's `.xbf` alone; a file document's file and what it
+draws from, a robot's meshes or a KiCad project's design files), which it serves
 as a zip (`/<id>.zip`, what `cad import` downloads), and serves this same built client, its `index.html` at `/<id>`
 and its files beside it (the build's asset URLs are relative, so `./assets/…` resolves to `/assets/…` from
 `/<id>`; for the same reason the engine serves the page at `/` and `/<id>` alone, and an address below the root,
@@ -184,14 +184,16 @@ engine's page, as above; the engine's ids never have a share id's form.
   reads the share's manifest (`/v1/shares/<id>`, never from a cache) and its view's packs
   (`/v1/shares/<id>/packs/<pack id>`, as the browser's cache keeps them: a pack never changes) from its own
   origin (`src/host/share.js`), opens them with the key the id gives (`openShare`), fetching every pack of the
-  view ahead and none that only the files that made it lie in, and shows the bundle (`BundleApp`, titled by the
+  view ahead and none that only the share's files lie in, and shows the bundle (`BundleApp`, titled by the
   document's name) with only the host ports that need no engine: the clipboard, this build's links, the tab's
   appearance and the person's language, which this browser keeps (`src/host/browserLanguage.js`,
   [storage](docs/storage.md#localstorage)). It asks nothing of `/api/`: no server description, address link,
   library, Recents, telemetry, What's new, crash report or version to wait on, and no Open in, Reveal or Copy path.
   A model, an `.xbf` or a STEP is its file, read from the packs and drawn by the view core in the page (the step
   module for a STEP), its parameters read only ("This view can't save"), its Export made in the page (STEP, STL,
-  3MF, GLB and the file itself, saved as any download); a board is drawn in 2D alone. The
+  3MF, GLB and the file itself, saved as any download), and no Download files: its share holds that file alone. A
+  file document's ⋯ offers Download files, the share's zip of the file and its assets (`sharedFiles`). A board is
+  drawn in 2D alone. The
   look a kernel document is drawn in is this build's own, as on the engine's page: @cad/core's record of it, and its
   environment image, the engine's `studio.hdr` taken into the build as a file of its own and read from the page's
   origin (`host/look.js`'s `lookEnvironment`, which `main.tsx` provides once for every page). What a bundle-backed view leaves out, and why, is [the host contract's](../../packages/ui/docs/viewer-host.md#a-view-bundles-host). A prompt from it (Quick Edit's, a screenshot's) names the model by
@@ -354,8 +356,8 @@ on Linux and Windows. Compare a baseline and a refactor on the same backend.
 From the repository root, `scripts/test/test-viewer-browser.sh` exercises the
 bundled client's format and camera contracts through the real backend, with fresh
 temporary fixtures and a private server/cache, then, with that engine stopped, the model
-`cad share` shared by its `.xbf`, then shared again unchanged by its id (the same link, no file sent again),
-opened from the share service's own Worker under its content security policy (the model on screen, a face's
+`cad share` shared by its `.xbf`, then shared again unchanged by its id (the same link, no file sent again) and
+imported (its `.xbf` alone, byte for byte), opened from the share service's own Worker under its content security policy (the model on screen, a face's
 facts from its table, read-only parameters, its packs served immutable, no request for `/api/`; an unknown id
 gone; deleted, then gone; with no request off the origin and the secret in the DELETE's header alone); it runs
 exactly what CI runs (picking and kinematics run on every PR in the `packages/ui` browser specs).

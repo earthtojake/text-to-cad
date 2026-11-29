@@ -312,10 +312,10 @@ the share's address alone: the AES-256-GCM key every object of it is sealed with
 holds a key. `service` is the host's two reads of the share service (`ShareService`): `manifest()`, the
 share's manifest, and `pack(id)`, one of its packs, each sealed (`IV || ciphertext-and-tag`, the IV 12
 bytes, its AAD `cad-share/2 manifest` or `cad-share/2 pack <pack id>`). The manifest names the document
-(`name`; for a model its script, `entry`, and what built it, `made`, each null for a file document) and two
-maps of files by their paths, each with its size, its SHA-256 and the ranges of packs its gzip member lies
-in, in order: the view bundle's (`view`) and the files that made it (`files`, which the service serves as
-the share's zip, `/<id>.zip`), and nothing else. The page reads `view` alone: a read fetches each pack it
+(`name`; the protocol's script that builds a model, `entry`, and what built it, `made`, each null, as cad shares no
+code) and two maps of files by their paths, each with its size, its SHA-256 and the ranges of packs its gzip member
+lies in, in order: the view bundle's (`view`) and the share's files (`files`: the file and its assets, which the
+service serves as the share's zip, `/<id>.zip`), and nothing else. The page reads `view` alone: a read fetches each pack it
 names once, kept while the share is open, opens it, joins the ranges, gunzips them (`DecompressionStream`)
 and checks the size and the SHA-256. Every pack of the view is fetched ahead as soon as the manifest is
 read, the ones holding `manifest.json` and `structure.json` first, `SHARE_PREFETCH` (6) at a time, and a
