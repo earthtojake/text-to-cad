@@ -8,8 +8,7 @@
                              "pinned": true, "reached": "/abs/as/a/page/named/it.xbf",
                              "shares": {"https://cad.fun": {"link": "https://cad.fun/<share id>",
                                                             "write": "<write secret>", "delete": "<delete secret>",
-                                                            "expires": "2026-12-01T10:00:00Z",
-                                                            "root": "/abs/project", "entry": "arm.py"}},
+                                                            "expires": "2026-12-01T10:00:00Z"}},
                              "imported": "https://cad.fun/<share id>"}}}
 
 A project is a folder a person opened as one, keyed by ``ids.derived_id`` of its canonical ``root``. A file is
@@ -17,8 +16,7 @@ a CAD file a page opened, a person pinned, a run wrote as a model's ``.xbf``, ``
 wrote, keyed by ``ids.file_id`` of its canonical ``path``: ``created`` when the library first knew it, ``opened``
 once a page opened it, ``pinned`` only when true, ``reached`` only while a page named it by another path that still
 reaches it (a file in a linked folder); ``shares`` only while it is shared, by each share service's origin: the
-share's view link, its two keys (the secrets that write and delete it), when it expires, and where the files that
-made it are on this computer (their ``root``, and a model's script among them, ``entry``), which
+share's view link, its two keys (the secrets that write and delete it) and when it expires, which
 ``cad_server.sharing`` keeps; ``imported`` only for a shared file an import wrote, the share's view link it came from,
 which then names it here. Nothing else is kept of a document: it is its file, and everything said of it is read
 from the file or worked out from its path. An entry goes when it is forgotten (``Library.forget``: a shared
