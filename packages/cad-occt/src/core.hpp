@@ -191,7 +191,7 @@ struct Reading {
 // document.Loaded over an XCAF document already read: its parts, instances, tree and records.
 std::unique_ptr<Document> read_document(const occ::handle<TDocStd_Document>& xdoc, const std::string& stem,
                                         const Reading& reading);
-// step_read.cpp (the step build): a STEP's bytes read as the engine reads the file (document._read's STEP reader) and
+// step_read.cpp: a STEP's bytes read as the engine reads the file (document._read's STEP reader) and
 // serves it (serve._read_foreign, serve._read_step).
 std::unique_ptr<Document> open_step(const uint8_t* data, size_t size, const std::string& stem);
 

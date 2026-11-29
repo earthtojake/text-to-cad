@@ -1,8 +1,7 @@
-/* viewcore.h: the view core's C ABI, version 3 (VC_ABI_VERSION; prototype). A host refuses a module of another, and
- * asks a module of this one what its build can do (vc_capabilities).
+/* viewcore.h: the view core's C ABI, version 4 (VC_ABI_VERSION; prototype). A host refuses a module of another.
  *
- * The core that reads a model's .xbf (and, in the step build, a STEP) and answers what the viewer reads of it, by
- * cad's own rules: built into WebAssembly modules (wasm32, standalone: they import WASI alone) and into one native
+ * The core that reads a model's .xbf or a STEP and answers what the viewer reads of it, by cad's own rules: built
+ * into one WebAssembly module (wasm32, standalone: it imports WASI alone) and into one native
  * shared library (scripts/library.sh) that exports these functions alone. The rules are cad's Python, which stays the reference until this
  * replaces it: packages/cad/src/cad/engine/mesh.py (shape bytes, meshing, the XBM2 buffer, element facts, groups,
  * measures), mesh_format.py (the buffer's layout), document.py (reading an .xbf: parts, keys, names, placements),
@@ -41,17 +40,11 @@
 extern "C" {
 #endif
 
-#define VC_ABI_VERSION 3u
+#define VC_ABI_VERSION 4u
 
 enum { VC_FACE = 0, VC_EDGE = 1, VC_VERTEX = 2 };
 
-/* What a build can do beyond what every build does (an .xbf read and everything asked of it, its STL, 3MF and GLB):
- * the lean build (cad-occt.wasm) answers 0, the step build (cad-occt-step.wasm) VC_CAN_WRITE_STEP | VC_CAN_READ_STEP.
- * A declaration marked step below is the step build's alone: the lean module does not export it. */
-enum { VC_CAN_WRITE_STEP = 1, VC_CAN_READ_STEP = 2 };
-
 VC_API uint32_t vc_abi_version(void);
-VC_API uint32_t vc_capabilities(void);
 /* The OCCT release linked in, e.g. "8.0.1" (static text). */
 VC_API const char *vc_occt_version(void);
 VC_API const char *vc_last_error(void);
@@ -67,8 +60,7 @@ VC_API void vc_free(void *ptr);
  * read's so far, and a small file never has the host's whole. Past it, the call answers NULL or 0 and vc_last_error()
  * starts "out of budget:" (a fixed first word, unlike every other refusal's: the document is too large for this
  * budget), the instance usable after; where the refusal meets code that may not throw, the module traps instead,
- * contained to the instance. vc_alloc past it answers NULL, its error starting the same way. Added in ABI 3: a host
- * calls it where the module exports it (an earlier build of ABI 3 does not). */
+ * contained to the instance. vc_alloc past it answers NULL, its error starting the same way. */
 VC_API void vc_set_memory_budget(uint64_t bytes);
 /* The instance's memory, JSON: {"budget": the bytes in effect (0 for none), "live": the heap bytes held now, "peak":
  * the most held at once since it started}. */
@@ -83,7 +75,7 @@ VC_API int32_t vc_open_xbf(const uint8_t *data, uint32_t size, const char *stem,
  * names, colours, materials, instances and element ordinals are what the engine answers for the same file, so a
  * reference the page shows resolves in `cad inspect FILE.step REF`; a STEP naming another file is refused, and so is
  * one past 640 MB (its read takes about five times its size). `stem` as for vc_open_xbf. */
-VC_API int32_t vc_open_step(const uint8_t *data, uint32_t size, const char *stem, uint32_t stem_len); /* step */
+VC_API int32_t vc_open_step(const uint8_t *data, uint32_t size, const char *stem, uint32_t stem_len);
 VC_API void vc_close(int32_t doc);
 
 /* The document's structure, JSON, as document.Loaded.structure() writes it, with the build closure its file holds
@@ -122,7 +114,7 @@ VC_API uint8_t *vc_measure(int32_t doc, int32_t part, uint32_t *out_len);
 
 /* The document's STEP (AP242), export/step.py's bytes: names, colours, materials and element names; a pinned time
  * stamp, so the same document writes the same bytes. */
-VC_API uint8_t *vc_step(int32_t doc, uint32_t *out_len); /* step */
+VC_API uint8_t *vc_step(int32_t doc, uint32_t *out_len);
 
 /* The document's binary STL, export/stl.py's bytes: every placed triangle at cad's tessellation, in millimetres. */
 VC_API uint8_t *vc_stl(int32_t doc, uint32_t *out_len);

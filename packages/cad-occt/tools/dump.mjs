@@ -2,11 +2,9 @@
 // tools/smoke.py writes the native build's: so tools/compare.py holds the module against the native build.
 //
 //   node tools/dump.mjs [--wasm dist/cad-occt.wasm] [--picks 100] [--exports] OUT_DIR FILE.xbf|FILE.step [...]
-//   (a STEP is the step module's: --wasm dist/cad-occt-step.wasm)
 //
 // Per document, in OUT_DIR/<file stem>/: structure.json, timing.json, parts/<index>/{key, shape.bin, mesh.xbm,
-// elements.json, groups.json, measure.json}, and with --exports exports/{stl,threemf,glb} and, from the step module,
-// exports/step. Parts sharing a key
+// elements.json, groups.json, measure.json}, and with --exports exports/{step,stl,threemf,glb}. Parts sharing a key
 // hold the same files. timing.json: seconds per stage (compile and instantiate, open, structure, then shape bytes,
 // mesh, elements and measure summed over the distinct keys, each export), vc_fact's median over seeded random picks
 // and the module's memory at the end. A fresh instance per document, one thread. Needs Node 22 or later.
@@ -24,12 +22,12 @@ for (let at = 0; at < args.length; at += 1) {
   else if (args[at] === "--picks") picks = Number(args[++at]);
   else if (args[at] === "--exports") exports = true;
   else if (args[at] === "--help" || args[at] === "-h") {
-    console.log("node tools/dump.mjs [--wasm dist/cad-occt.wasm] [--picks 100] [--exports] OUT_DIR FILE.xbf [...]");
+    console.log("node tools/dump.mjs [--wasm dist/cad-occt.wasm] [--picks 100] [--exports] OUT_DIR FILE.xbf|FILE.step [...]");
     process.exit(0);
   } else rest.push(args[at]);
 }
 if (rest.length < 2) {
-  console.error("usage: node tools/dump.mjs [--wasm PATH] [--picks N] [--exports] OUT_DIR FILE.xbf [...]");
+  console.error("usage: node tools/dump.mjs [--wasm PATH] [--picks N] [--exports] OUT_DIR FILE.xbf|FILE.step [...]");
   process.exit(2);
 }
 if (Number(process.versions.node.split(".")[0]) < NODE_MAJOR) {
@@ -104,7 +102,7 @@ for (const file of files) {
   if (picked.length) timing.fact_median_s = median(picked);
   if (exports) {
     mkdirSync(join(out, "exports"), { recursive: true });
-    for (const format of Object.keys(EXPORTS).filter(name => name !== "step" || core.can.writeStep)) {
+    for (const format of Object.keys(EXPORTS)) {
       t = performance.now();
       writeFileSync(join(out, "exports", format), doc.exportBytes(format));
       timing[`${format}_s`] = (performance.now() - t) / 1000;

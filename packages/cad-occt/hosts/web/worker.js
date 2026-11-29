@@ -15,14 +15,12 @@
 //            is not JSON, as a number it could not write, NaN or infinite, leaves it; budget: it needs more memory than
 //            the budget lets an instance here take, a document too large for this device)
 // ops:
-//   init   { module, budget? } | { url } -> { abi, capabilities, instantiateMs, memoryBytes, occt, budgeted }
+//   init   { module, budget? } | { url } -> { abi, instantiateMs, memoryBytes, occt, budgeted }
 //          (`budget`: the most memory each instance here may take, in bytes, set in every instance at its start;
-//          `budgeted`: whether the module enforces it itself, else the host says running out at it as over budget)
-//          (`module`: the WebAssembly.Module the page compiled once, for every worker; `capabilities`: what the
-//          module's build does beyond every build's: "step" (it opens a STEP), "step-export" (it writes one))
+//          `budgeted`: whether one is set; `module`: the WebAssembly.Module the page compiled once, for every worker)
 //   open   { bytes: Uint8Array, stem?, format?, budget? }  -> { doc: 1 }   (bytes transferred in; budget: this
 //          document's share of the Worker's budget, at most it; stem: the name the document
-//          goes by where its file names none; format "step" for a STEP's bytes, the step module's). Refused while a
+//          goes by where its file names none; format "step" for a STEP's bytes). Refused while a
 //          document is open here.
 //   structureBytes|shapeBytes|mesh|groupsBytes|elementsBytes|measureBytes  { part } -> Uint8Array
 //   factBytes { part, kind, ordinal } -> Uint8Array
@@ -57,8 +55,7 @@ async function handle(m) {
       module = core.module;
       budget = Math.max(0, Math.floor(Number(m.budget) || 0));
       const budgeted = core.setBudget(budget);
-      const capabilities = [...(core.can.readStep ? ["step"] : []), ...(core.can.writeStep ? ["step-export"] : [])];
-      return { abi: core.x.vc_abi_version(), capabilities, instantiateMs: core.instantiateMs, memoryBytes: core.memoryBytes,
+      return { abi: core.x.vc_abi_version(), instantiateMs: core.instantiateMs, memoryBytes: core.memoryBytes,
                occt: core.occtVersion, budgeted };
     }
     case "open": {

@@ -26,7 +26,6 @@ OCCT_NATIVE_OPTIONS=(-DCMAKE_POSITION_INDEPENDENT_CODE=ON -DUSE_XLIB=OFF -DUSE_O
 
 # The toolkits the core's code reaches (README.md, "What the core links"), in link order: no visualization -- the
 # document is read by a plain application with BinXCAF's drivers, not XCAFApp_Application, whose presentation
-# driver would link AIS, PrsDim, HLR and fonts. The step build adds OCCT's STEP reader and writer.
-OCCT_TOOLKITS=(TKBinXCAF TKXCAF TKService TKBin TKBinL TKCAF TKLCAF TKCDF TKMesh TKShHealing TKBO TKTopAlgo
-               TKGeomAlgo TKBRep TKGeomBase TKG3d TKG2d TKMath TKernel)
-OCCT_STEP_TOOLKITS=(TKDESTEP TKXSBase "${OCCT_TOOLKITS[@]}")
+# driver would link AIS, PrsDim, HLR and fonts -- and OCCT's STEP reader and writer.
+OCCT_TOOLKITS=(TKDESTEP TKXSBase TKBinXCAF TKXCAF TKService TKBin TKBinL TKCAF TKLCAF TKCDF TKMesh TKShHealing TKBO
+               TKTopAlgo TKGeomAlgo TKBRep TKGeomBase TKG3d TKG2d TKMath TKernel)

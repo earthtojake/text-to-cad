@@ -20,10 +20,7 @@ export function isFault(error) {
 }
 
 /** The C ABI this host speaks (include/viewcore.h's VC_ABI_VERSION): a module of another is refused as it loads. */
-export const ABI = 3;
-
-/** What a module's build can do beyond every build's (include/viewcore.h's VC_CAN_*): Core's `can` holds its names. */
-export const CAPABILITIES = Object.freeze({ writeStep: 1, readStep: 2 });
+export const ABI = 4;
 
 // The most bytes one call hands the core: its sizes are 32-bit and its memory at most 4 GiB.
 const MAX_GIVEN = 2 ** 32 - 1;
@@ -142,8 +139,6 @@ export class Core {
     core.instantiateMs = performance.now() - t0;
     const abi = core.x.vc_abi_version();
     if (abi !== ABI) throw new ViewCoreError(`the view core module speaks ABI ${abi}; this host speaks ABI ${ABI}: rebuild the module`);
-    const bits = core.x.vc_capabilities();
-    core.can = Object.freeze(Object.fromEntries(Object.entries(CAPABILITIES).map(([name, bit]) => [name, (bits & bit) !== 0])));
     return core;
   }
 
@@ -169,23 +164,20 @@ export class Core {
     this.x = fresh.x;
     this.memory = fresh.memory;
     this.lenPtr = fresh.lenPtr;
-    this.can = fresh.can;
     this.generation += 1;
   }
 
   get memoryBytes() { return this.memory.buffer.byteLength; }
 
   /**
-   * The most memory this instance may take (bytes), set before it reads a document: a module that exports
-   * `vc_set_memory_budget` refuses, by its own error (`out of budget: …`), to hold more than the smaller of it and its
-   * own rule for each read (the module's README, "Memory"); an earlier build of ABI 3 does not, and the host then says
-   * an instance that trapped at it ran out of budget. Returns whether the module enforces it itself.
+   * The most memory this instance may take (bytes), set before it reads a document: the module refuses, by its own
+   * error (`out of budget: …`), to hold more than the smaller of it and its own rule for each read (the module's
+   * README, "Memory"). 0 for none. Returns whether a budget is set.
    */
   setBudget(bytes) {
     this.budget = Math.max(0, Math.floor(Number(bytes) || 0));
-    const set = this.x.vc_set_memory_budget;
-    if (typeof set !== "function" || !this.budget) return false;
-    set(BigInt.asUintN(64, BigInt(this.budget)));
+    if (!this.budget) return false;
+    this.x.vc_set_memory_budget(BigInt.asUintN(64, BigInt(this.budget)));
     return true;
   }
   get occtVersion() { return this.cstr(this.x.vc_occt_version() >>> 0); }
@@ -230,9 +222,8 @@ export class Core {
   /** Open an .xbf's bytes; `stem` names the document where its file does not (the file's stem). */
   openXbf(data, stem = "") { return this.open("vc_open_xbf", data, stem); }
 
-  /** Open a STEP's bytes, as cad's engine reads the file (the step module alone: `can.readStep`). */
+  /** Open a STEP's bytes, as cad's engine reads the file. */
   openStep(data, stem = "") {
-    if (!this.can.readStep) throw new ViewCoreError("this view core module reads no STEP: the step module does (cad-occt-step.wasm)");
     return this.open("vc_open_step", data, stem);
   }
 
@@ -290,7 +281,6 @@ export class Doc {
   exportBytes(format) {
     const fn = EXPORTS[format];
     if (!fn) throw new ViewCoreError(`the core exports no ${format}`);
-    if (format === "step" && !this.core.can.writeStep) throw new ViewCoreError("this view core module writes no STEP: the step module does (cad-occt-step.wasm)");
     return this.core.result(fn, this.h);
   }
   close() {

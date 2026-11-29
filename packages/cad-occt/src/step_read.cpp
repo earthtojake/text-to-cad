@@ -1,4 +1,4 @@
-// step_read.cpp (the step build): a STEP's bytes read as cad's engine reads the file, so a page shows what the engine
+// step_read.cpp: a STEP's bytes read as cad's engine reads the file, so a page shows what the engine
 // answers of it -- its parts, keys, names, colours, materials, instances and element ordinals, which `cad inspect
 // FILE.step REF` resolves. document._read's STEP reader (names, colours, materials, the file's element names), its
 // refusal of a file naming another, its corrections (correct_step_densities, forget_step_attributes) and its looks

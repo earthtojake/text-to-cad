@@ -1,8 +1,8 @@
 #!/usr/bin/env node
 // A damaged copy of an engine document that the view core traps on as it opens it, for the browser suite's failures
 // gate: the file's bytes mutated as `packages/cad-occt/tools/mutate.mjs` mutates them (the same seeded generator: bits
-// flipped, the file cut short, 32-bit fields made huge), each candidate opened by a fresh instance of the lean module in
-// a thread of its own, the first that traps kept. Deterministic for the same file and module.
+// flipped, the file cut short, 32-bit fields made huge), each candidate opened by a fresh instance of the module in a
+// thread of its own, the first that traps kept. Deterministic for the same file and module.
 //
 //   node scripts/test/viewer-damaged-xbf.mjs MODULE.wasm FILE.xbf OUT.xbf
 import { readFileSync, writeFileSync } from "node:fs";

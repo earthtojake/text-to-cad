@@ -79,13 +79,13 @@ class CadOcct(unittest.TestCase):
     def test_its_versions_are_occts(self):
         self.assertRegex(cad_occt.__version__, r"^\d+\.\d+\.\d+\.\d+$")
         self.assertEqual(cad_occt.OCCT_VERSION, cad_occt.__version__.rsplit(".", 1)[0])
-        self.assertEqual(cad_occt.ABI, 3)
+        self.assertEqual(cad_occt.ABI, 4)
         self.assertIsNotNone(cad_occt.library())
 
     def test_the_modules_are_the_manifests(self):
         folder = cad_occt.modules()
         listed = json.loads((folder / "manifest.json").read_text(encoding="utf-8"))["modules"]
-        self.assertTrue(listed)
+        self.assertEqual([module["wasm"] for module in listed], ["cad-occt.wasm"])
         for module in listed:
             data = (folder / module["wasm"]).read_bytes()
             self.assertEqual(data[:4], b"\0asm")
