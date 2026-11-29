@@ -358,7 +358,7 @@ fi
 mkdir -p "$project/.fail" && cp "$project/smoke.xbf" "$project/.fail/late.xbf"
 # And a damaged copy the view core traps on as it opens it (the engine only remembers an .xbf it is given: the page
 # reads its bytes), mutated as the core's own damaged-file tool mutates them, by the module the page is served.
-if ! node "$REPO_ROOT/tests/browser/damaged-xbf.mjs" "$(ls "$RUNTIME"/viewcore/viewcore.*.wasm | head -1)" "$project/smoke.xbf" \
+if ! node "$SCRIPT_DIR/viewer-damaged-xbf.mjs" "$(ls "$RUNTIME"/viewcore/viewcore.*.wasm | head -1)" "$project/smoke.xbf" \
      "$project/.fail/damaged.xbf" >"$log" 2>&1; then
   echo "FAIL: no damaged engine document for the failures gate" >&2
   sed 's/^/    /' "$log" >&2
