@@ -15,6 +15,7 @@ Per document, in OUT_DIR/<file stem>/:
   parts/<index>/key         the file's geometry key for the part
   parts/<index>/shape.bin   mesh.shape_bytes(shape, read=True); blake2b-128 of it is the key
   parts/<index>/mesh.xbm    mesh.mesh_shape(bytes, parallel=False).to_bytes()
+  parts/<index>/unmeshed.json  that mesh's unmeshed faces (Mesh.unmeshed), each ordinal as text with what is said of it
   parts/<index>/elements.json, groups.json, measure.json   Topology(bytes).elements(), .groups(), .measured() (= mesh.measured(bytes))
 Parts are numbered by document.Loaded.prototypes; parts sharing a key hold the same files.
 """
@@ -52,6 +53,10 @@ def step_read(path: Path) -> tuple[dict, list[tuple[int, str, bytes]]]:
     return found, [(p["index"], p["key"], read["shapes"][p["key"]]) for p in structure["prototypes"]]
 
 
+# What each part's folder holds, the same files in every layout (tools/smoke.py's, tools/dump.mjs's).
+PART_FILES = ("shape.bin", "mesh.xbm", "unmeshed.json", "elements.json", "groups.json", "measure.json")
+
+
 def dump(path: Path, out: Path) -> dict:
     from cad.engine.document import Loaded
     from cad.engine.mesh import Topology, mesh_shape, shape_bytes
@@ -76,15 +81,16 @@ def dump(path: Path, out: Path) -> dict:
         folder.mkdir(parents=True, exist_ok=True)
         (folder / "key").write_text(key)
         if key in done:  # same geometry: same answers
-            for name in ("shape.bin", "mesh.xbm", "elements.json", "groups.json", "measure.json"):
+            for name in PART_FILES:
                 (folder / name).write_bytes((done[key] / name).read_bytes())
             continue
         t = time.perf_counter(); data = given if step else shape_bytes(shapes[index], read=True); stages["shape_bytes_s"] += time.perf_counter() - t
         # A model's key is its part's bytes' digest; a STEP's names the file and the part's label.
         assert step or hashlib.blake2b(data, digest_size=16).hexdigest() == key, "key is not blake2b of the shape bytes"
         (folder / "shape.bin").write_bytes(data)
-        t = time.perf_counter(); body = mesh_shape(data, parallel=False).to_bytes(); stages["mesh_s"] += time.perf_counter() - t
+        t = time.perf_counter(); meshed = mesh_shape(data, parallel=False); body = meshed.to_bytes(); stages["mesh_s"] += time.perf_counter() - t
         (folder / "mesh.xbm").write_bytes(body)
+        (folder / "unmeshed.json").write_text(json.dumps({str(k): v for k, v in meshed.unmeshed.items()}, separators=(",", ":")))
         t = time.perf_counter(); topology = Topology(data); elements = topology.elements(); stages["elements_s"] += time.perf_counter() - t
         (folder / "elements.json").write_text(json.dumps(elements, separators=(",", ":")))
         (folder / "groups.json").write_text(json.dumps(elements["groups"], separators=(",", ":")))

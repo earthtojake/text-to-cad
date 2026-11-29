@@ -31,8 +31,8 @@ def answers(doc: cad_occt.Document) -> list[bytes]:
     structure = doc.structure()
     out = [structure]
     for part in range(len(json.loads(structure)["prototypes"])):
-        out += [doc.shape_bytes(part), doc.mesh(part), doc.elements(part), doc.groups(part), doc.measure(part),
-                doc.fact(part, "face", 1), doc.fact(part, "edge", 1), doc.fact(part, "vertex", 1)]
+        out += [doc.shape_bytes(part), doc.mesh(part), doc.unmeshed(part), doc.elements(part), doc.groups(part),
+                doc.measure(part), doc.fact(part, "face", 1), doc.fact(part, "edge", 1), doc.fact(part, "vertex", 1)]
     out += [doc.export(format) for format in ("step", "stl", "3mf", "glb")]
     return out
 
@@ -101,12 +101,36 @@ class CadOcct(unittest.TestCase):
                 self.assertEqual(doc.mesh(0)[:4], b"XBM2")
                 for answer in (doc.elements(0), doc.groups(0), doc.measure(0), doc.fact(0, "face", 1)):
                     json.loads(answer)
+                self.assertEqual(json.loads(doc.unmeshed(0)), {}, "every face of a fixture's part meshes")
                 self.assertTrue(doc.shape_bytes(0))
                 self.assertTrue(doc.export("step").startswith(b"ISO-10303-21;"))
                 stl = doc.export("stl")
                 self.assertEqual(len(stl), 84 + 50 * int.from_bytes(stl[80:84], "little"))
                 self.assertEqual(doc.export("3mf")[:2], b"PK")
                 self.assertEqual(doc.export("glb")[:4], b"glTF")
+
+    def test_a_part_s_shape_bytes_open_by_themselves_and_answer_as_its_document_does(self):
+        for model in MODELS:
+            for format in ("xbf", "step"):
+                with self.subTest(model=model, format=format), self.open(model, format) as doc:
+                    for index in range(len(json.loads(doc.structure())["prototypes"])):
+                        data = doc.shape_bytes(index)
+                        with cad_occt.open_shape(data) as part:
+                            self.assertEqual(part.shape_bytes(0), data)
+                            for answer in ("mesh", "unmeshed", "elements", "groups", "measure"):
+                                self.assertEqual(getattr(part, answer)(0), getattr(doc, answer)(index), answer)
+                            for kind in ("face", "edge", "vertex"):
+                                self.assertEqual(part.fact(0, kind, 1), doc.fact(index, kind, 1), kind)
+        with self.open() as doc, cad_occt.open_shape(doc.shape_bytes(0)) as part:
+            for refused in (part.structure, lambda: part.export("stl"), lambda: part.export("step")):
+                with self.assertRaisesRegex(cad_occt.Refused, "shape bytes alone"):
+                    refused()
+            with self.assertRaisesRegex(cad_occt.Refused, "has no part 1"):
+                part.mesh(1)
+            with self.assertRaisesRegex(cad_occt.Refused, "the part has no face 100000"):
+                part.fact(0, "face", 100000)
+        with self.assertRaisesRegex(cad_occt.Refused, "no data"):
+            cad_occt.open_shape(b"")
 
     def test_a_stem_is_given_and_a_named_root_keeps_its_name(self):
         for format in ("xbf", "step"):

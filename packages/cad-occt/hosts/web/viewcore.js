@@ -227,6 +227,23 @@ export class Core {
     return this.open("vc_open_step", data, stem);
   }
 
+  /** Open a part's canonical shape bytes by themselves: a document of that one part, index 0, with no structure. */
+  openShape(data) {
+    const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
+    const n = bytes.length;
+    if (n > MAX_GIVEN) throw new ViewCoreError(`the shape is ${n} bytes, more than the core can be given`);
+    const h = this.enter(() => {
+      const ptr = this.x.vc_alloc(n) >>> 0;
+      if (!ptr && n) this.fail("vc_alloc");
+      new Uint8Array(this.memory.buffer, ptr, n).set(bytes);
+      const opened = this.x.vc_open_shape(ptr, n);
+      this.x.vc_free(ptr);
+      return opened;
+    });
+    if (!h) this.fail("vc_open_shape");
+    return new Doc(this, h);
+  }
+
   open(fn, data, stem) {
     const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
     const name = new TextEncoder().encode(String(stem || ""));
@@ -265,6 +282,9 @@ export class Doc {
   structure() { return json(this.structureBytes()); }
   shapeBytes(part) { return this.core.result("vc_shape_bytes", this.h, int32(part, "a part")); }
   mesh(part) { return this.core.result("vc_mesh", this.h, int32(part, "a part")); }
+  /** The faces the part's mesh leaves without triangles: each ordinal (as text) with what is said of it. */
+  unmeshedBytes(part) { return this.core.result("vc_unmeshed", this.h, int32(part, "a part")); }
+  unmeshed(part) { return json(this.unmeshedBytes(part)); }
   factBytes(part, kind, ordinal) {
     const code = typeof kind === "string" ? KINDS[kind] : kind;
     if (code !== 0 && code !== 1 && code !== 2) throw new ViewCoreError(`no kind ${kind}: face, edge or vertex`);

@@ -76,6 +76,11 @@ VC_API int32_t vc_open_xbf(const uint8_t *data, uint32_t size, const char *stem,
  * reference the page shows resolves in `cad inspect FILE.step REF`; a STEP naming another file is refused, and so is
  * one past 640 MB (its read takes about five times its size). `stem` as for vc_open_xbf. */
 VC_API int32_t vc_open_step(const uint8_t *data, uint32_t size, const char *stem, uint32_t stem_len);
+/* A part's canonical shape bytes (what vc_shape_bytes answers) opened by themselves, as cad's engine hands a part to a
+ * process of its own: a handle > 0, or 0, of one part, index 0, whose shape bytes are the bytes as given. It answers
+ * vc_shape_bytes, vc_mesh, vc_unmeshed, vc_fact, vc_groups, vc_elements and vc_measure; it has no structure and no
+ * exports, which it refuses. */
+VC_API int32_t vc_open_shape(const uint8_t *data, uint32_t size);
 VC_API void vc_close(int32_t doc);
 
 /* The document's structure, JSON, as document.Loaded.structure() writes it, with the build closure its file holds
@@ -96,6 +101,12 @@ VC_API uint8_t *vc_shape_bytes(int32_t doc, int32_t part, uint32_t *out_len);
 /* A part's mesh: the XBM2 buffer of mesh_format.Mesh.to_bytes for mesh.mesh_shape(shape_bytes) at cad's
  * tessellation (DEVIATION, ANGULAR), meshed from a fresh shape read from the canonical bytes, one thread. */
 VC_API uint8_t *vc_mesh(int32_t doc, int32_t part, uint32_t *out_len);
+
+/* The faces the part's mesh (vc_mesh's) leaves without triangles, JSON: mesh.mesh_shape(shape_bytes).unmeshed, each
+ * face's ordinal (as text) with what is said of it, the mesher's status for the part first, then the checker's verdict
+ * on the face ({"7": "BRepMesh: SelfIntersectingWire; BRepCheck: valid"}); {} for none. The part is meshed first where
+ * it is not. */
+VC_API uint8_t *vc_unmeshed(int32_t doc, int32_t part, uint32_t *out_len);
 
 /* One element's facts, JSON: mesh.Topology(bytes).face/edge/vertex(ordinal). What a pick asks. */
 VC_API uint8_t *vc_fact(int32_t doc, int32_t part, int32_t kind, int32_t ordinal, uint32_t *out_len);
