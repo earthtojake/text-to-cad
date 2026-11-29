@@ -4,6 +4,7 @@
 // itself. An engine's page exports by the engine's jobs (`exports.js`), the same code `cad export` runs.
 
 import { xbfDigest } from '../lib/xbf/xbfDocument.js';
+import { ExportRequestError } from './exports.js';
 
 /** The formats the core writes a document as, by the viewer's names. */
 export const VIEW_CORE_EXPORTS = Object.freeze(['step', 'stl', 'threemf', 'glb']);
@@ -32,13 +33,20 @@ export function createViewCoreExports({ coreOf, read, stem = '', format: kind = 
     epoch: async () => 'page',
     async create(request, signal) {
       const format = request?.format;
-      if (!formats.includes(format)) throw Object.assign(new Error(`This page writes no ${format}: that needs CAD's engine.`), { status: 400 });
+      if (!formats.includes(format)) throw new ExportRequestError(`This page writes no ${format}: that needs CAD's engine.`, 400);
       const { bytes } = await read({ signal });
       let made = bytes;
       if (VIEW_CORE_EXPORTS.includes(format) && !(kind === 'step' && format === 'step')) {
         const core = coreOf(kind === 'step' || format === 'step' ? 'step' : 'lean');
-        const opened = await core.open(bytes, { digest: await xbfDigest(bytes), stem, format: kind });
-        try { made = await opened.exportBytes(format); } finally { opened.release(); }
+        try {
+          const opened = await core.open(bytes, { digest: await xbfDigest(bytes), stem, format: kind });
+          try { made = await opened.exportBytes(format); } finally { opened.release(); }
+        } catch (error) {
+          // The reader's refusal (past this device's budget, a document it cannot read) is the export's answer, said
+          // once and not asked again; anything else (an abort) is as it was.
+          if (/^view-core-/.test(String(error?.code || ''))) throw new ExportRequestError(error.message, 422);
+          throw error;
+        }
       }
       if (signal?.aborted) throw signal.reason;
       const id = `page-${next++}`;

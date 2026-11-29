@@ -1610,6 +1610,32 @@ async function kernelShare(file) {
     if (zipped.toString("latin1", 0, 2) !== "PK" || !zipped.includes(Buffer.from(path.basename(engine.file)))) {
       failures.push(`step-share: ${shared.document.name}: Download files saved ${JSON.stringify(saved.suggestedFilename())}, which holds no ${shared.document.name}`);
     }
+    // An export past the device's budget refuses that export alone, said in its own words: the model on screen stays,
+    // and is neither "too large" nor unmeasurable. (The module's refusal, `out of budget:`, made the answer to the GLB
+    // the reader's Worker writes next.)
+    if (step) {
+      for (const worker of page.workers().filter(each => /\/assets\/worker-/.test(each.url()))) {
+        await worker.evaluate(() => {
+          const post = self.postMessage.bind(self);
+          self.postMessage = (message, transfer) => post(message?.ok && message.result instanceof Uint8Array
+            && String.fromCharCode(...message.result.subarray(0, 4)) === "glTF"
+            ? { id: message.id, ok: false, error: "vc_export_bytes: out of budget: writing the document needs more than its budget", budget: true } : message, transfer);
+        });
+      }
+      await page.keyboard.press("Escape");
+      await page.locator('[role="menu"]').first().waitFor({ state: "detached", timeout: 10_000 }).catch(() => {});
+      await page.getByTestId("file-actions").click();
+      await page.locator("[data-export-menu]").click();
+      await page.locator('[data-export-format="glb"]').click();
+      const toast = page.getByText(/Writing it as a file of .* needs more memory than the viewer's CAD reader may take on this device/).first();
+      if (!(await toast.waitFor({ timeout: 30_000 }).then(() => true, () => false))) failures.push(`step-share: ${shared.document.name}: an export past the budget said nothing of its own`);
+      await page.keyboard.press("Escape");
+      const alerted = await page.getByRole("alert").filter({ hasText: /too large for this device|can.t be measured right now/ }).count();
+      if (alerted) failures.push(`step-share: ${shared.document.name}: an export past the budget failed the model on screen`);
+      // The reader failed no document for it: the one on screen is open still.
+      const failed = await page.evaluate(() => window.__cadXbfLoad?.core?.stats?.failed);
+      if (failed !== 0) failures.push(`step-share: ${shared.document.name}: an export past the budget failed ${failed} document(s)`);
+    }
     const violations = await page.evaluate(() => window.__cspViolations || []);
     if (violations.length) failures.push(`step-share: ${shared.document.name}: the page broke its policy: ${JSON.stringify(violations.slice(0, 3))}`);
     if (errors.length) failures.push(`step-share: ${shared.document.name}: ${errors.slice(0, 3).join("; ")}`);
