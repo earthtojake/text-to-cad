@@ -11,16 +11,16 @@
 // its AAD naming what it is (`cad-share/2 manifest`, `cad-share/2 pack <pack id>`), so neither stands in for the
 // other.
 //
-// A share is two things under one id: the view (the bundle a page draws) and the files that made it (a model's
-// script, its modules and the files its build read; a file document's file), which the service serves as a zip
-// beside the view (`/<id>.zip`). The share's manifest names the document, and every file of each by its path, with
+// A share is two things under one id: the view (the bundle a page draws) and its files (the shared file and the assets
+// its viewing reads, never code: a model's `.xbf` alone), which the service serves as a zip beside the view
+// (`/<id>.zip`). The share's manifest names the document, and every file of each by its path, with
 // its size, its SHA-256 and where its gzip member lies: one or more ranges of packs, joined in order. A pack is
 // named by the SHA-256 of its bytes and never changes, so the browser keeps it, and a model shared again fetches
 // only the packs it lacks. A file of the view is read here by fetching each pack it names once, opening it,
 // joining the ranges, gunzipping them (`DecompressionStream`) and checking the size and the SHA-256; and every pack
 // the view names is fetched ahead as soon as the manifest is read, a few at a time, so a whole model arrives at
-// full speed while each read takes what has come. Then the bundle opens as any other (`openViewBundle`). The files
-// that made it are not the page's: no pack only they name is fetched.
+// full speed while each read takes what has come. Then the bundle opens as any other (`openViewBundle`). The share's
+// files are not the page's: no pack only they name is fetched.
 //
 // Failures are told apart by `code`: SHARE_DAMAGED, a manifest that does not open or is not one, or a file that is
 // not what the manifest says (a pack that does not open, a range past its end, bytes that are no gzip member or not
@@ -145,11 +145,12 @@ function relativePath(path) {
 
 /**
  * The share's manifest this reader believes, and nothing else, each refusal a damaged link saying what: its
- * `format` this reader's; its document's `name` (1 to 200 characters of text, no control character); for a model
- * its script (`entry`, the path of one of its `files`) and what built it (`made`: at most 32 members, each name and
- * value at most 100 characters of text), each null for a file document; and two maps of files by their paths, the
- * view bundle's (`view`, `manifest.json` among them) and the files that made it (`files`, which may be none), each
- * file with its SHA-256, its size and the ranges of packs that hold its gzip member, at most 200,000 over both.
+ * `format` this reader's; its document's `name` (1 to 200 characters of text, no control character); the protocol's
+ * script that builds a model (`entry`, the path of one of its `files`) and what built it (`made`: at most 32 members,
+ * each name and value at most 100 characters of text), each null where none is named (cad names none: a share holds no
+ * code); and two maps of files by their paths, the view bundle's (`view`, `manifest.json` among them) and its files
+ * (`files`, which may be none), each file with its SHA-256, its size and the ranges of packs that hold its gzip
+ * member, at most 200,000 over both.
  * @returns {import('./types.js').ShareManifest}
  */
 function readShareManifest(value) {
@@ -355,7 +356,7 @@ function viewBundleShareSource(view, { key, pack: fetchPack }) {
 /**
  * Open share `id` as the viewer's service over its view: its key derived from the id, its manifest read
  * (`service.manifest`) and opened, then its view bundle read from its packs (`service.pack`), fetched ahead from
- * the start (and never a pack only the files that made it lie in), and opened as any other (`openViewBundle`).
+ * the start (and never a pack only the share's files lie in), and opened as any other (`openViewBundle`).
  * SHARE_DAMAGED where the manifest does not open or is not one, or a file is not as it says; SHARE_UNAVAILABLE where
  * a pack did not come; SHARE_UNSUPPORTED where the bundle is one this viewer does not open; a failure of
  * `service.manifest` as it is. Disposing the service stops the share's fetches and lets its packs go.

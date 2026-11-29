@@ -15,15 +15,15 @@ export function shareApiUrl(id, origin = window.location.origin) {
   return new URL(`/v1/shares/${encodeURIComponent(id)}`, origin).href;
 }
 
-/** The files' zip of share `id`, on `origin` (the page's own): `<origin>/<id>.zip`, the files that made it. */
+/** The files' zip of share `id`, on `origin` (the page's own): `<origin>/<id>.zip`, the file and its assets. */
 export function shareFilesUrl(id, origin = window.location.origin) {
   return new URL(`/${encodeURIComponent(id)}.zip`, origin).href;
 }
 
 /**
  * What a prompt from share `id`'s view names the model by, on `origin` (the page's own), as the viewer host's
- * `promptSubject`: the share's link (`<origin>/<id>`), which an agent on any computer can reach (`cad import` gets the
- * files that made it), never the page's own name for the model: a Quick Edit's `File:`, each reference and its
+ * `promptSubject`: the share's link (`<origin>/<id>`), which an agent on any computer can reach (`cad import` writes
+ * the shared file, a model's `.xbf`, never its code), never the page's own name for the model: a Quick Edit's `File:`, each reference and its
  * snapshot packet's `input` say it, and nothing else of the prompt differs from the engine's page's.
  * @param {string} id
  * @param {string} [origin]

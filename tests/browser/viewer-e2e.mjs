@@ -859,8 +859,9 @@ async function shareGate() {
   // The view link is the share's address alone: its id opens it, and nothing follows it.
   if (!/^[A-Za-z0-9_-]{22}$/.test(id) || viewLink.search || viewLink.hash) fail("the view link is not a share's address alone");
   if (!secret || new URL(shared.delete).pathname.slice(1) !== id) fail("the share's delete link carries no secret, or names another share");
-  // The files that made it are a zip beside the view, on the same id (the runner imports it, byte for byte).
-  if (shared.zip !== `${origin}/${id}.zip`) failures.push(`share: the files' link is ${JSON.stringify(shared.zip)}`);
+  // A model's share holds its .xbf alone, which its page offers itself: no files' link (the runner imports the .xbf,
+  // byte for byte, and nothing else).
+  if (shared.zip !== null) failures.push(`share: a model's share has a files' link, ${JSON.stringify(shared.zip)}`);
   // Shared again with nothing changed: the same links, and no file travelled again.
   if (args.shareAgain) {
     const again = JSON.parse(fs.readFileSync(args.shareAgain, "utf8"));
@@ -936,15 +937,13 @@ async function shareGate() {
     if (!/(?:^|;\s*)connect-src 'self'/.test(view.policy) || /'unsafe-inline'/.test(scripts)) {
       failures.push(`share: the page's content security policy is not the service's: ${JSON.stringify(view.policy)}`);
     }
-    // Its ⋯ holds Export, made in the page by the view core with no engine (STEP, STL, 3MF, GLB and the .xbf itself),
-    // and Download files: the share's zip of the files that made it, which the service sends as an attachment, so
-    // the browser saves it and the page stays where it is.
+    // Its ⋯ holds Export alone, made in the page by the view core with no engine (STEP, STL, 3MF, GLB and the .xbf
+    // itself, the file the share holds): no Download files, whose zip would hold that one file.
     await view.getByTestId("file-actions").click();
-    const download = view.locator("[data-share-files]");
-    await download.waitFor({ timeout: 30_000 });
+    await view.locator("[data-export-menu]").waitFor({ timeout: 30_000 });
     const items = await view.getByRole("menuitem").allTextContents();
-    if (await download.getAttribute("href") !== `${origin}/${id}.zip` || JSON.stringify(items) !== JSON.stringify(["Export", "Download files"])) {
-      failures.push(`share: the file menu is ${JSON.stringify(items)}, not Export and Download files of the share's zip`);
+    if (await view.locator("[data-share-files]").count() || JSON.stringify(items) !== JSON.stringify(["Export"])) {
+      failures.push(`share: the file menu is ${JSON.stringify(items)}, not Export alone`);
     }
     await view.locator("[data-export-menu]").click();
     await view.locator("[data-export-format]").first().waitFor({ timeout: 30_000 });
@@ -956,17 +955,8 @@ async function shareGate() {
     if (!stl.suggestedFilename().endsWith(".stl") || stlBytes.length < 134 || stlBytes.length !== 84 + 50 * stlBytes.readUInt32LE(80)) {
       failures.push(`share: the STL export is ${JSON.stringify(stl.suggestedFilename())}, ${stlBytes.length} bytes, no binary STL`);
     }
-    // The menu again, once the export's has gone.
     await view.locator('[role="menu"]').first().waitFor({ state: "detached", timeout: 30_000 }).catch(() => view.keyboard.press("Escape"));
-    await view.getByTestId("file-actions").click();
-    await download.waitFor({ timeout: 30_000 });
-    const [saved] = await Promise.all([view.waitForEvent("download", { timeout: 30_000 }), download.click()]);
-    const zipped = fs.readFileSync(await saved.path());
-    if (zipped.subarray(0, 2).toString("latin1") !== "PK" || !saved.suggestedFilename().endsWith(".zip") || view.url() !== `${origin}/${id}`) {
-      failures.push(`share: Download files saved ${JSON.stringify(saved.suggestedFilename())} and left the page at ${view.url().replaceAll(id, "<id>")}`);
-    }
-    // A prompt copied from the shared view names the share's link, never this computer's model, and tells the
-    // agent how to get the files that made it.
+    // A prompt copied from the shared view names the share's link, never this computer's model.
     await view.locator("[data-quick-edit-note]").click();
     await view.keyboard.type("Make the plate thicker.");
     await view.locator('[data-quick-edit-action="copy"]').click();
@@ -1672,14 +1662,13 @@ async function kernelShare(file) {
     // The view and every export read the one document: it was opened once, under the one name.
     const opened = await page.evaluate(() => window.__cadXbfLoad?.core?.stats?.opened);
     if (opened !== 1) failures.push(`step-share: ${shared.document.name}: the view and its exports opened the document ${opened} times, not once`);
+    // Its share holds the file alone, which its exports offer as it is: no files' link, and no Download files.
     await page.getByTestId("file-actions").click();
-    const files = page.locator("[data-share-files]");
-    await files.waitFor({ timeout: 30_000 });
-    const [saved] = await Promise.all([page.waitForEvent("download", { timeout: 30_000 }), files.click()]);
-    const zipped = fs.readFileSync(await saved.path());
-    if (zipped.toString("latin1", 0, 2) !== "PK" || !zipped.includes(Buffer.from(path.basename(engine.file)))) {
-      failures.push(`step-share: ${shared.document.name}: Download files saved ${JSON.stringify(saved.suggestedFilename())}, which holds no ${shared.document.name}`);
+    await page.locator("[data-export-menu]").waitFor({ timeout: 30_000 });
+    if (shared.zip !== null || await page.locator("[data-share-files]").count()) {
+      failures.push(`step-share: ${shared.document.name}: a share of the file alone offers a zip of it (${JSON.stringify(shared.zip)})`);
     }
+    await page.keyboard.press("Escape");
     // An export past the device's budget refuses that export alone, said in its own words: the model on screen stays,
     // and is neither "too large" nor unmeasurable. (The module's refusal, `out of budget:`, made the answer to the GLB
     // the reader's Worker writes next.)

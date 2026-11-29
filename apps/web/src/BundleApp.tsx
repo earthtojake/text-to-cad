@@ -27,7 +27,8 @@ const NOWHERE = () => {};
  * models table (a board is drawn in 2D) and no next version, and the host no file actions, no folders to name files
  * from, no Telemetry and no What's new. A Quick Edit carries its snapshot packet as on any page (the page makes it). A
  * prompt from the page names the document by the share's link, not as the view does (`promptSubject`): the host's.
- * The document's ⋯ offers the files that made it, the share's zip (`sharedFiles`), where the page is a share's.
+ * The document's ⋯ offers a file document's files, the share's zip of the file and its assets (`sharedFiles`), where the
+ * page is a share's; a kernel document's share holds its file alone, which its exports offer as it is.
  */
 export default function BundleApp({ client, tabStore, language: chosenLanguage = null, promptSubject, sharedFiles }: { client: CadViewBundleClient; tabStore: TabStore;
   language?: string | null; promptSubject: PromptSubject; sharedFiles?: { url: string } }) {
@@ -51,9 +52,10 @@ export default function BundleApp({ client, tabStore, language: chosenLanguage =
   // under way across a reload: a file made in the page is gone with it.
   const downloads = useMemo(() => (client.exports ? createBrowserDownloads({ storage: { getItem: () => null, setItem: () => {}, removeItem: () => {} } }) : undefined), [client]);
   const host = useMemo<Omit<ViewerHost, 'navigation'>>(() => ({
-    files, clipboard: browserClipboard, promptContext, links, promptSubject, sharedFiles, ...(downloads ? { downloads } : {}),
+    files, clipboard: browserClipboard, promptContext, links, promptSubject, ...(client.exports ? {} : { sharedFiles }),
+    ...(downloads ? { downloads } : {}),
     environment: { colorScheme: appearance.colorScheme, locale, platform: keyboardPlatform() },
-  }), [files, promptContext, links, promptSubject, sharedFiles, downloads, appearance.colorScheme, locale]);
+  }), [files, promptContext, links, promptSubject, client, sharedFiles, downloads, appearance.colorScheme, locale]);
   return <div className="fixed inset-0 flex flex-col overflow-hidden">
     <div className="isolate min-h-0 flex-1">
       <CadViewer client={client} host={host} tabStore={tabStore} live={live} file={client.file} name={name} onShow={NOWHERE}
