@@ -58,7 +58,7 @@ file name on every system and reads the same in a URL as on a disk.
 them. Its 3D -- the slab, and each part standing on the STEP its footprint names -- is a GLB of its own, an export
 (`cad export BOARD board.glb`), shared as a file of its own; so a board's 3D models table (`GET <api>/models`)
 and the STEPs it names are no files of a bundle, and its reader answers no 3D of a board. The 3D model files of a
-board's project are among the files that made it, which its share holds and an import writes (**Sharing**).
+board's project are among its share's files, its assets, which an import writes (**Sharing**).
 
 **A schematic, a sheet at a time.** A schematic's page reads the sheet it shows, the first with the hierarchy's
 index (every sheet, part, pin and net) and each other without it (`index=0`). The index is the same in every

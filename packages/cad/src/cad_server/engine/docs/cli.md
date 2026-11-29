@@ -114,20 +114,19 @@ cad viewer [FILE|FOLDER ...] [--json] [--no-open]
                                              the running server's page: each file's, a folder opened as
                                              a project, or the home (The viewer and the snapshot)
 cad server start [--port N] [--foreground] | stop [--json] | status [--json]; cad server --rotate-token [--yes]
-cad share FILE [--yes] [--json]              one file shared, by its canonical path: a model by its .xbf (its
-                                             .xbf, its view, and the files its build closure names: its
-                                             script, modules and the files it read), any other file with its
-                                             view; uploaded by this process for anyone with its link to open and
-                                             download, 7 days from its last share; a closure file changed since
-                                             the .xbf was written, and a .py, are refused; the first share on a
-                                             computer is refused without --yes, the person's yes (Sharing)
+cad share FILE [--yes] [--json]              one file shared, by its canonical path: a model by its .xbf (the
+                                             .xbf alone, its view too, never its code), any other file with its
+                                             assets and its view, never code; uploaded by this process for anyone
+                                             with its link to open and download, 7 days from its last share; a
+                                             .py is refused; the first share on a computer is refused without
+                                             --yes, the person's yes (Sharing)
 cad share status|on|off [--json]             whether sharing is on and agreed, and the live shares; on, off
 cad share delete FILE|LINK [--yes] [--json]
                                              the share of a file this computer shared, or of a delete link,
                                              deleted from the service; asked first
 cad import LINK [FOLDER] [--json]            a share's files downloaded by this process into FOLDER (./<name>; one
                                              that holds files is refused), every entry kept inside it, a model's
-                                             .xbf among them, the file it is of added to the library; runs
+                                             .xbf alone, the file it is of added to the library; runs
                                              nothing; of a share this computer made, where its file is, nothing
                                              downloaded (Importing)
 ```
