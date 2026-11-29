@@ -4,7 +4,7 @@
 // flipped, the file cut short, 32-bit fields made huge), each candidate opened by a fresh instance of the lean module in
 // a thread of its own, the first that traps kept. Deterministic for the same file and module.
 //
-//   node tests/browser/damaged-xbf.mjs MODULE.wasm FILE.xbf OUT.xbf
+//   node scripts/test/viewer-damaged-xbf.mjs MODULE.wasm FILE.xbf OUT.xbf
 import { readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -38,7 +38,7 @@ if (!isMainThread) {
   }
 } else {
   const [wasm, file, out] = process.argv.slice(2);
-  if (!out) { console.error("usage: node tests/browser/damaged-xbf.mjs MODULE.wasm FILE.xbf OUT.xbf"); process.exit(2); }
+  if (!out) { console.error("usage: node scripts/test/viewer-damaged-xbf.mjs MODULE.wasm FILE.xbf OUT.xbf"); process.exit(2); }
   const module = new WebAssembly.Module(readFileSync(wasm));
   const original = new Uint8Array(readFileSync(file));
   const open = bytes => new Promise((resolve) => {

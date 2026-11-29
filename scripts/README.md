@@ -169,6 +169,8 @@ where those files ship, so these scripts are what produces them.
 - `test-viewer-launch.sh` — launches `cad viewer` against the built client and
   verifies reuse, the engine serving a tiny test-owned STEP and the bundled client
   drawing it. Called by `test.yml`'s `viewer-e2e` job.
+- `viewer-damaged-xbf.mjs` — a damaged copy of an engine document that the view core traps on as it opens it
+  (seeded mutations, as `packages/viewcore/tools/mutate.mjs` makes them), for the browser gates' failures gate.
 - `test-viewer-browser.sh` — creates tiny inputs and owns its temporary project,
   engine daemon and viewer. Requires a bundled viewer and npm Playwright Chromium
   (`npx --no-install playwright install chromium`). Runs the format and camera
@@ -181,7 +183,12 @@ where those files ship, so these scripts are what produces them.
   page's for the same model but for its address (the prompt gate copies that one, its snapshot inline), an
   unknown id said to be gone, deleted from its delete link; then a KiCad board and schematic shared the same way,
   the board drawn as saved, opened in 3D on its model's body, the schematic's second sheet shown from the
-  Hierarchy): exactly what `test.yml` runs.
+  Hierarchy): exactly what `test.yml` runs. On the engine's page also: `names` (a document named as `cad inspect`
+  names it), `refs` (a face picked and copied resolves with `cad inspect FILE REF` to the same face), `params` (a
+  parameter previewed, saved and rebuilt, its row writable throughout), `board` (a board's 3D bodies where KiCad
+  places them) and `failures` (too large for the device, a long read stopped, a trap on a pick, a real damaged
+  file, a later version that did not arrive, each with Retry); and, with no engine, `step-share` (a STEP and a
+  dotted model shared: drawn, picked, exported in the page as `cad export` writes them).
   `--only NAME` selects a gate; `--out DIR` retains screenshots.
 - `check-dependencies.mjs`, `check-kit-boundaries.mjs`, `check-ui-strings.mjs` (each with its
   `.test.mjs`) — the JS workspaces' import graph, the renderer kit's format-blindness (and that
