@@ -6,13 +6,17 @@ import { cleanup, render, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import * as THREE from 'three';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { engine } from '@cad/core/lib/xbf/__fixtures__/served.js';
+import { ENGINE_ENVIRONMENT, engine } from '@cad/core/lib/xbf/__fixtures__/served.js';
+import { provideXbfLookEnvironment } from '@cad/core/lib/xbf/xbfLook.js';
 import { loadXbfDocument } from '@cad/core/lib/xbf/xbfDocument.js';
 import { createXbfScene } from '@cad/core/lib/xbf/xbfScene.js';
 import MeasureFilterMenu, { measureBadge } from '../../../dist/renderers/kit/tools/measure/MeasureFilterMenu.js';
 import { MEASURE_FILTER_DEFAULT } from '../../../dist/renderers/kit/tools/measure/measureFilter.js';
 import { MeasureIcon } from '../../../dist/renderers/xbf/XbfSelectionModes.js';
 import { xbfMeasurePick } from '../../../dist/renderers/xbf/xbfMeasurePick.js';
+
+// The page's look, its environment image as a page's host provides it.
+provideXbfLookEnvironment(async () => ENGINE_ENVIRONMENT);
 
 // An engine document's Measure menu as a STEP's was: one choice of what a press takes -- All (the
 // vertex at an edge's end, else the edge, else the face), or Vertices, Edges or Faces alone -- and

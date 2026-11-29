@@ -21,9 +21,12 @@ import * as THREE from "three";
 
 import { applyExplodedViewProgress, computeExplodedViewLayout } from "../viewer/explodedView.js";
 import { loadXbfDocument } from "./xbfDocument.js";
-import { engine } from "./__fixtures__/served.js";
+import { ENGINE_ENVIRONMENT, engine } from "./__fixtures__/served.js";
+import { provideXbfLookEnvironment } from "./xbfLook.js";
 import { XBM_HEADER_BYTES, XBM_MAGIC, XBM_VERSION } from "./xbm.js";
 import { createXbfScene } from "./xbfScene.js";
+
+provideXbfLookEnvironment(async () => ENGINE_ENVIRONMENT);
 
 const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), "__fixtures__");
 const GOLDEN = JSON.parse(fs.readFileSync(path.join(FIXTURES, "explode.json"), "utf8"));

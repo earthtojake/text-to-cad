@@ -13,10 +13,13 @@ import { measureLabelText, measurementMark } from "../viewer/measureDimension.js
 import { measureEntityPair, pickEntityKey } from "../viewer/measureEntities.js";
 import { measurementFromPicks } from "../viewer/measurement.js";
 import { loadXbfDocument } from "./xbfDocument.js";
-import { engine } from "./__fixtures__/served.js";
+import { ENGINE_ENVIRONMENT, engine } from "./__fixtures__/served.js";
+import { provideXbfLookEnvironment } from "./xbfLook.js";
 import { xbfFaceSurface } from "./xbfEntities.js";
 import { xbfMeasureEntity, xbfMeasureVertex } from "./xbfMeasure.js";
 import { createXbfScene } from "./xbfScene.js";
+
+provideXbfLookEnvironment(async () => ENGINE_ENVIRONMENT);
 
 const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), "__fixtures__");
 const read = file => fs.readFileSync(path.join(FIXTURES, file));

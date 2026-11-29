@@ -7,6 +7,8 @@ export type * from "./types.js";
 export { requestViewerJson, ViewerRequestError, serverErrorMessage, isEngineGone, isEngineRefused } from "./request.js";
 
 export { createHttpCadResourceProvider, cadResourceCacheKey } from './resources.js';
+export { engineKernelDocument } from './engineDocument.js';
+export { provideXbfLookEnvironment } from '../lib/xbf/xbfLook.js';
 export { createViewBundleClient, openViewBundle, readViewBundleManifest, viewBundleMemorySource, viewBundleSegment,
   VIEW_BUNDLE_FORMAT, VIEW_BUNDLE_MANIFEST, VIEW_BUNDLE_ORIGIN } from './bundle.js';
 export { deriveShareBits, isShareSecret, openShare, readShareAddress,

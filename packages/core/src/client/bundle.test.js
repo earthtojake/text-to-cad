@@ -2,13 +2,16 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
 import { openViewBundle, viewBundleMemorySource, viewBundleSegment } from './bundle.js';
-import { fakeCore, fixtureXbf } from '../lib/xbf/__fixtures__/served.js';
+import { ENGINE_ENVIRONMENT, fakeCore, fixtureXbf } from '../lib/xbf/__fixtures__/served.js';
+import { provideXbfLookEnvironment } from '../lib/xbf/xbfLook.js';
 import { loadXbfDocument, xbfStem } from '../lib/xbf/xbfDocument.js';
 
 // View bundles made here, file by file, as the layout writes one (the engine's documentation, "View bundle"): a mesh
 // file's, a robot's, a drawing's, a KiCad board's and schematic's. A kernel document (a model, an .xbf, a STEP) has
 // none: the page reads its .xbf by the view core.
 const ID = '1024a2f2-2b65-5151-8299-282973f2a9fc';
+// The page's look, its environment image as the page's host provides it: no bundle holds it.
+provideXbfLookEnvironment(async () => ENGINE_ENVIRONMENT);
 const encode = value => new TextEncoder().encode(typeof value === 'string' ? value : JSON.stringify(value));
 function manifestOf(files, document) {
   const listed = Object.fromEntries(Object.entries(files).map(([path, bytes]) => [path, {
@@ -138,7 +141,6 @@ test('what is no bundle this viewer reads, or a file not as its manifest says, i
 test("a kernel document is named once, by the engine's rule: its view and its exports read it under the one name", async () => {
   assert.deepEqual(['gear v1.5.step', '/m/two roots.stp', 'C:\\parts\\plate.STEP', 'gear v1.5', '.part', 'plate.', 'x.tar.gz']
     .map(xbfStem), ['gear v1.5', 'two roots', 'plate', 'gear v1', '.part', 'plate.', 'x.tar'], "Python's Path(name).stem");
-  const environment = async () => new Uint8Array([...new TextEncoder().encode('#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 1 +X 1\n'), 255, 255, 255, 128]).buffer;
   // A model's manifest name is its own (the engine wrote it as one): a name with dots keeps them.
   const structure = { version: 'v1', prototypes: [], instances: [] };
   const files = { 'document.xbf': fixtureXbf(structure) };
@@ -148,7 +150,7 @@ test("a kernel document is named once, by the engine's rule: its view and its ex
     const core = fakeCore({ partOf: () => null });
     const held = kind === 'xbf' ? files : { 'document.step': fixtureXbf(structure) };
     const client = await openViewBundle(viewBundleMemorySource({ ...held, 'manifest.json': manifestOf(held, { id: ID, kind, name, version: 'v1' }) }),
-      { environment, viewCore: () => core });
+      { viewCore: () => core });
     const served = await client.engineDocument(client.file);
     assert.equal(served.name, stem, `${kind} ${name}: read under its stem`);
     const document = await loadXbfDocument(served, { cache: null });
@@ -164,14 +166,13 @@ test("a kernel document's bundle is its file alone, read by the view core in the
   const structure = { version: 'v1', prototypes: [], instances: [], parameters: [{ name: 'width', value: 4, kind: 'float' }] };
   const file = fixtureXbf(structure);
   const files = { 'document.xbf': file };
-  const environment = async () => new Uint8Array([...new TextEncoder().encode('#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 1 +X 1\n'), 255, 255, 255, 128]).buffer;
   const cores = { lean: fakeCore({ partOf: () => null, id: 'lean' }), step: fakeCore({ partOf: () => null, id: 'step' }) };
   const asked = [];
   const { source } = countedSource({ ...files, 'manifest.json': manifestOf(files, { id: ID, kind: 'xbf', name: 'plate', version: 'v1' }) });
-  const client = await openViewBundle(source, { environment, viewCore: variant => { asked.push(variant); return cores[variant]; } });
+  const client = await openViewBundle(source, { viewCore: variant => { asked.push(variant); return cores[variant]; } });
   assert.equal(client.file, ID, 'a model is named by its id');
   const served = await client.engineDocument(ID);
-  assert.deepEqual([served.kind, served.final, served.core], ['xbf', true, cores.lean]);
+  assert.deepEqual([served.kind, served.next, served.core], ['xbf', undefined, cores.lean], 'read once: no next version to wait on');
   const document = await loadXbfDocument(served, { cache: null });
   assert.deepEqual(document.structure.parameters.map(({ writable, reason }) => [writable, reason]), [[false, 'unavailable']], 'read only: no engine');
   assert.ok(document.look.environment.image, "drawn in the page's own look");
@@ -188,7 +189,7 @@ test("a kernel document's bundle is its file alone, read by the view core in the
   // A STEP's bundle: its own file, read by the step module.
   const step = { 'document.step': new TextEncoder().encode('ISO-10303-21;') };
   const stepClient = await openViewBundle(viewBundleMemorySource({ ...step, 'manifest.json': manifestOf(step, { id: ID, kind: 'step', name: 'pair.step', version: 'v2' }) }),
-    { environment, viewCore: variant => cores[variant] });
+    { viewCore: variant => cores[variant] });
   const stepServed = await stepClient.engineDocument('/pair.step');
   assert.deepEqual([stepServed.kind, stepServed.core, stepServed.name], ['step', cores.step, 'pair']);
   assert.deepEqual([...(await stepServed.read()).bytes], [...step['document.step']]);

@@ -17,17 +17,20 @@ import { recordingRenderer } from "../viewer/__tests__/recordingRenderer.js";
 import { isKitScene } from "../viewer/sceneContract.js";
 import { applySceneRig, renderWithSceneRig, sceneRigFor } from "../viewer/sceneRig.js";
 import { createXbfCache } from "./xbfCache.js";
-import { loadXbfDocument, readEngineXbf, placeXbfFacts, waitForXbfVersion, xbfDocumentSource, xbfLiveStructure } from "./xbfDocument.js";
+import { loadXbfDocument, placeXbfFacts, xbfLiveStructure } from "./xbfDocument.js";
 import { ENGINE_ENVIRONMENT, engine as served, fakeCore } from "./__fixtures__/served.js";
 import { VIEW_CORE_UNREADABLE } from "./viewCore.js";
 import { ENGINE_LOOK } from "./look.generated.js";
-import { parseXbfLook, xbfLookRig, xbfLookSurface, xbfLookXrayRig, xbfLookXraySurface } from "./xbfLook.js";
+import { parseXbfLook, provideXbfLookEnvironment, xbfLookRig, xbfLookSurface, xbfLookXrayRig, xbfLookXraySurface } from "./xbfLook.js";
 import { XBF_EDGE_CLASS, readXbmPart, xbmTriangleFaceRows, xbmUnmeshedFaces } from "./xbm.js";
 import { XBF_PICK_PIXELS, createXbfScene, parseXbfElementId, xbfElementId, xbfFaceEdges, xbfFaceOutline, xbfLookParameters } from "./xbfScene.js";
 
 const FIXTURE = path.join(path.dirname(fileURLToPath(import.meta.url)), "__fixtures__", "bracket");
 const STRUCTURE = JSON.parse(fs.readFileSync(path.join(FIXTURE, "structure.json"), "utf8"));
 const URL_BASE = "http://127.0.0.1:9/api/v1/documents/xbf/abc123";
+// The page's look: its environment image as a page's host provides it.
+let environmentReads = 0;
+provideXbfLookEnvironment(async () => { environmentReads += 1; return ENGINE_ENVIRONMENT; });
 const [PLATE, PEG] = STRUCTURE.prototypes;
 // What a surface the document gave no finish wears in the regular modes, under the engine's look.
 const PLAIN = xbfLookSurface(parseXbfLook(ENGINE_LOOK)).materialSettings;
@@ -72,46 +75,24 @@ test("a buffer that is not XBM2 is refused, by what is wrong with it", () => {
 });
 
 test("a document is its .xbf, read once, and one mesh per part key, however many instances share it", async () => {
-  const { fetch, asked, core, served: document0 } = engine();
+  const { asked, core, served: document0 } = engine();
   const document = await loadXbfDocument(document0, { cache: null });
   assert.equal(document.version, STRUCTURE.version, "the version its engine named with the bytes");
   assert.equal(document.parts.size, 2);
-  assert.deepEqual(asked.filter(url => !url.includes("/api/v1/look")),
-    [`${URL_BASE}/source`, "http://127.0.0.1:9/api/v1/documents/abc123/version?after=&wait=0"],
-    "the engine is asked the bytes and, at once, what it knows live of their version: nothing else");
+  assert.deepEqual(asked, [`${URL_BASE}/source`, "http://127.0.0.1:9/api/v1/documents/abc123/version?after=&wait=0"],
+    "its source is asked the bytes and, at once, what it knows live of their version: nothing else, no look");
   assert.deepEqual(core.asked.filter(([op]) => op === "mesh").map(([, index]) => index).sort(), [0, 1], "three instances, two parts");
   assert.deepEqual(core.opened.map(({ stem }) => stem), ["abc123"], "opened once, under the name its client gave");
   assert.match(document.digest, /^[0-9a-f]{64}$/);
-  assert.deepEqual(document.source, { url: URL_BASE, origin: "http://127.0.0.1:9", base: "http://127.0.0.1:9", doc: "abc123", kind: "xbf" });
-  assert.equal(document.fetch, fetch, "it says what its engine is read with");
+  assert.deepEqual(document.source, { doc: "abc123", kind: "xbf" });
   document.release();
   assert.equal(core.held, 0, "the core lets the document go with it");
-  assert.throws(() => xbfDocumentSource("http://127.0.0.1:9/elsewhere"), /API URL/);
-  assert.throws(() => xbfDocumentSource("http://127.0.0.1:9/api/doc/abc123"), /API URL/, "the engine's own vocabulary is no API URL");
-  assert.throws(() => xbfDocumentSource("/api/v1/documents/xbf/abc123"), /API URL/, "a page-relative URL needs a page");
-});
-
-test("a document read under a page's origin is read under it, every read of it with the fetch it was read with", async () => {
-  // A page whose client is on a path of its origin (the renderer harness's panes), every request absolute.
-  const url = "http://cad.invalid/pane/api/v1/documents/xbf/abc123";
-  const { served: answer, asked } = engine({ base: "http://cad.invalid/pane", version: { version: "9-9" } });
-  const document = await loadXbfDocument(answer);
-  assert.deepEqual(document.source, { url, origin: "http://cad.invalid", base: "http://cad.invalid/pane", doc: "abc123", kind: "xbf" });
-  assert.equal(document.parts.size, 2);
-  assert.equal(asked.every(url => url.startsWith("http://cad.invalid/pane/api/v1/")), true, asked.join(" "));
-  assert.deepEqual(asked.filter(url => url.includes("/api/v1/look")),
-    ["http://cad.invalid/pane/api/v1/look", "http://cad.invalid/pane/api/v1/look/environment"]);
-  assert.deepEqual(await document.facts(PLATE.key, "face", 3), { kind: "face", ordinal: 3, area: 12.5 });
-  assert.equal((await waitForXbfVersion(document.source.url, document.version, { fetch: document.fetch })).version, "9-9");
-  document.release();
-  // The viewer's own page: a page-relative URL, read against the page.
-  globalThis.location = { href: "http://127.0.0.1:3245/?file=/models/a.step" };
-  try {
-    assert.deepEqual(xbfDocumentSource("/api/v1/documents/xbf/abc123"), { url: "http://127.0.0.1:3245/api/v1/documents/xbf/abc123",
-      origin: "http://127.0.0.1:3245", base: "http://127.0.0.1:3245", doc: "abc123", kind: "xbf" });
-  } finally {
-    delete globalThis.location;
-  }
+  // Bytes in hand, no engine: the same document, its source's `read` alone.
+  const bytes = await document0.read();
+  const held = await loadXbfDocument({ doc: "abc123", kind: "xbf", name: "abc123", core, read: async () => ({ bytes: bytes.bytes, version: "v" }) }, { cache: null });
+  assert.deepEqual([held.parts.size, held.version], [2, "v"]);
+  held.release();
+  await assert.rejects(loadXbfDocument({ doc: "abc123", kind: "xbf", core }), /read/, "a source reads its bytes");
 });
 
 test("a new version meshes the parts it changed and keeps the rest, buffers and geometry alike", async () => {
@@ -228,40 +209,6 @@ test("a part whose buffer holds a non-finite number refuses the document and is 
   assert.equal(read.load.structureCached, false);
   assert.deepEqual(good.core.asked[0], ["structure"]);
   read.release();
-});
-
-test("a file written while it is read is read again: the bytes taken are the ones the engine's version names", async () => {
-  const url = "http://127.0.0.1:9/api/v1/documents/xbf/live";
-  // The engine's file: version 1 when the first read opens it, rewritten (version 2) while that read streams.
-  let reads = 0;
-  let version = "1";
-  const fetch = async (address) => {
-    if (address.endsWith("/source")) {
-      reads += 1;
-      const opened = version;
-      if (reads === 1) version = "2";
-      // A read the transport broke off (a tunnel part of another body) the second time.
-      if (reads === 2) return { ok: true, headers: new Headers({ "x-cad-version": opened, etag: `"bytes-${opened}"` }), arrayBuffer: async () => { throw new TypeError("cad_http answered a part of another body"); } };
-      return new Response(`bytes of ${opened}${reads === 1 ? " (torn)" : ""}`, { headers: { "x-cad-version": opened, etag: `"bytes-${opened}"` } });
-    }
-    return new Response(JSON.stringify({ version, parameters: [{ name: "w", writable: true }] }));
-  };
-  const read = await readEngineXbf(url, { fetch });
-  assert.equal(new TextDecoder().decode(read.bytes), "bytes of 2");
-  assert.equal(read.version, "2");
-  assert.deepEqual(read.live, { parameters: [{ name: "w", writable: true }] }, "the facts are the bytes' version's");
-  assert.equal(read.reads, 3);
-  // One that never settles is taken after three reads, without facts: the next wait reads the version the engine has.
-  let n = 0;
-  const churning = async (address) => (address.endsWith("/source")
-    ? new Response("x", { headers: { "x-cad-version": String((n += 1)), etag: `"1-2-${n}-${n}"` } })
-    : new Response(JSON.stringify({ version: String(n + 1) })));
-  const taken = await readEngineXbf(url, { fetch: churning });
-  assert.deepEqual([taken.reads, taken.version, taken.live], [3, "3", { parameters: null, stale: true }]);
-  // An engine's refusal is its answer, never read again.
-  let asked = 0;
-  await assert.rejects(readEngineXbf(url, { fetch: async () => { asked += 1; return new Response("{}", { status: 404 }); } }), error => error.status === 404);
-  assert.equal(asked, 1);
 });
 
 test("what only the engine knows of a parameter comes with the version's answer; a document no engine stands behind has none writable", async () => {
@@ -902,8 +849,8 @@ test("a highlight's screen-space lines are registered with the viewport showing 
   document.release();
 });
 
-test("a sibling draws the same geometry with its own objects; versions are asked of the engine, facts of the core", async () => {
-  const { fetch, asked, served: answer, core } = engine({ version: { version: "9-9" } });
+test("a sibling draws the same geometry with its own objects; facts are asked of the core", async () => {
+  const { served: answer, core } = engine();
   const document = await loadXbfDocument(answer);
   const scene = createXbfScene(THREE, document);
   scene.setHiddenParts(["i2"]);
@@ -913,18 +860,6 @@ test("a sibling draws the same geometry with its own objects; versions are asked
   assert.notEqual(meshOf(sibling, 0), meshOf(scene, 0));
   assert.deepEqual(sibling.hiddenParts(), ["i2"]);
   sibling.dispose();
-  assert.deepEqual(await waitForXbfVersion(URL_BASE, STRUCTURE.version, { fetch, wait: 5 }),
-    { version: "9-9", building: null, failed: null, progress: null, parameters: null });
-  assert.match(asked.at(-1), /\/version\?after=.*&wait=5$/);
-  // A build of the document: its stage while it runs, its error once it fails, and the count to wait past.
-  const frame = { phase: "body", label: "Building geometry", detail: "peg", done: 1, total: 2, determinate: true };
-  const failed = { model: "bracket.py::bracket", error: "ValueError: no peg", progress: frame };
-  for (const build of [{ building: frame, failed: null, progress: 3 }, { building: null, failed, progress: 4 }]) {
-    const building = engine({ version: { version: STRUCTURE.version, ...build } });
-    assert.deepEqual(await waitForXbfVersion(URL_BASE, STRUCTURE.version, { fetch: building.fetch, wait: 5, progress: 2 }),
-      { version: STRUCTURE.version, parameters: null, ...build });
-    assert.match(building.asked.at(-1), /\/version\?after=.*&wait=5&progress=2$/);
-  }
   assert.deepEqual(await document.facts(PLATE.key, "face", 3), { kind: "face", ordinal: 3, area: 12.5 });
   assert.deepEqual(await document.facts(PLATE.key, "face", 3), { kind: "face", ordinal: 3, area: 12.5 });
   assert.deepEqual(core.asked.filter(([op]) => op === "fact"), [["fact", 0, "face", 3]], "asked once, by the part's index");
@@ -934,23 +869,35 @@ test("a sibling draws the same geometry with its own objects; versions are asked
   document.release();
 });
 
-test("the engine's look is read beside the document, once per engine", async () => {
+test("the look is the page's own: its record of the engine's and the image its host provides, read once for the page", async () => {
   const first = engine();
   const v1 = await loadXbfDocument(first.served);
   const { image, ...environment } = v1.look.environment;
   assert.deepEqual({ ...v1.look, environment }, { ...parseXbfLook(ENGINE_LOOK) });
   assert.deepEqual([image.width, image.height, ...image.data], [1, 1, 1, 1, 1, 1], "its environment's image, decoded");
-  assert.deepEqual(first.asked.filter(url => url.includes("/api/v1/look")), ["http://127.0.0.1:9/api/v1/look", "http://127.0.0.1:9/api/v1/look/environment"]);
+  assert.equal(first.asked.some(url => url.includes("/api/v1/look")), false, "no engine is asked for it");
+  const reads = environmentReads;
   const second = engine();
   const v2 = await loadXbfDocument(second.served, { previous: v1 });
-  assert.equal(v2.look, v1.look, "a later version keeps the look its engine served");
-  assert.equal(second.asked.some(url => url.includes("/api/v1/look")), false);
+  assert.equal(v2.look, v1.look, "every document of the page wears the one look");
+  assert.equal(environmentReads, reads, "its image read once");
   v1.release();
   v2.release();
+  // A page whose host provides no image, or whose image does not read: the document says so, and lets the core's go.
+  provideXbfLookEnvironment(null);
   const lookless = engine();
-  const fetchLookless = async url => (url.endsWith("/api/v1/look") ? new Response("{}", { status: 404 }) : lookless.fetch(url));
-  await assert.rejects(loadXbfDocument({ ...lookless.served, fetch: fetchLookless }), /the engine's look: the engine answered 404/);
-  assert.equal(lookless.core.held, 0, "a document that does not open lets the core's go");
+  try {
+    await assert.rejects(loadXbfDocument(lookless.served), /holds no copy of the look's environment image/);
+    assert.equal(lookless.core.held, 0, "a document that does not open lets the core's go");
+    provideXbfLookEnvironment(async () => { throw new Error("the image did not come"); });
+    await assert.rejects(loadXbfDocument(engine().served), /the image did not come/);
+  } finally {
+    provideXbfLookEnvironment(async () => { environmentReads += 1; return ENGINE_ENVIRONMENT; });
+  }
+  // A reader with a look of its own (a board's bodies), or none.
+  const own = await loadXbfDocument(engine().served, { look: async () => null });
+  assert.equal(own.look, null);
+  own.release();
 });
 
 test("an engine document's scene brings the engine's rig; its regular modes wear the engine's colours, Preview its own", async () => {
@@ -1011,11 +958,6 @@ test("Explode moves each instance's carrier by the document's tree, and puts it 
   assert.equal(JSON.stringify(scene.bounds), rest);
   scene.dispose();
   document.release();
-});
-
-test("a read the engine refuses carries its status: a 404 is a document the engine no longer holds", async () => {
-  const gone = async () => new Response(JSON.stringify({ error: "not found" }), { status: 404, headers: { "content-type": "application/json" } });
-  await assert.rejects(waitForXbfVersion(`${URL_BASE}`, "v1", { fetch: gone }), error => error.status === 404 && /answered 404 \(not found\)/.test(error.message));
 });
 
 test("Select's Filter: every mix of Faces, Edges and Parts picks and boxes only what it ticks", async () => {

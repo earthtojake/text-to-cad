@@ -35,7 +35,7 @@ const face = { resource, target: { kind: 'cad-selector', selectors: ['base/f:bas
 function Tab({ client, document, copied = null, drawn = null, onEdit = null }: { client: any, document: any, copied?: string[] | null, drawn?: (string | null)[] | null, onEdit?: (() => void) | null }) {
   // The scene's side: what the tab hands it to draw, drawn at once (`useXbfScene`'s `preview` and `previewing`).
   const [previewing, setPreviewing] = React.useState<string | null>(null);
-  const onPreview = React.useCallback((url: string | null) => { drawn?.push(url); setPreviewing(url); }, [drawn]);
+  const onPreview = React.useCallback((preview: { id: string } | null) => { drawn?.push(preview?.id ?? null); setPreviewing(preview?.id ?? null); }, [drawn]);
   const parameters = useXbfParameters({ client, document, onPreview, previewing, onEdit });
   const host = React.useMemo(() => testHost({ clipboard: { writeText: async (text: string | Promise<string>) => { copied?.push(await text); },
     readText: async () => '', writeImage: async () => {} } }), [copied]);
@@ -295,7 +295,7 @@ function previewClient() {
     await act(async () => {
       if (outcome instanceof Error) next.reject(outcome);
       else next.resolve(outcome ?? (Object.keys(next.values).length
-        ? { id: ID, preview: { id: `${ID}~preview-${JSON.stringify(next.values)}`, url: `/preview/${JSON.stringify(next.values)}`, values: next.values } }
+        ? { id: ID, preview: { id: `${ID}~preview-${JSON.stringify(next.values)}`, read: async () => ({ bytes: new Uint8Array(), version: 'p' }), values: next.values } }
         : { id: ID, preview: null }));
     });
     return next;
@@ -318,12 +318,12 @@ it('a slider moved shows the model at its values as fast as they build, one requ
   expect(previewModelParameters).toHaveBeenCalledTimes(1);
   const first = await answer();
   expect(first.values).toEqual({ wall: 2.5 });
-  expect(drawn).toEqual(['/preview/{"wall":2.5}']);
+  expect(drawn).toEqual([`${ID}~preview-{"wall":2.5}`]);
   await waitFor(() => expect(previewModelParameters).toHaveBeenCalledTimes(2));
   expect(pending[0].values).toEqual({ wall: 4 });
   expect(pending[0].page).toBe(first.page); // the page's own token, every time
   await answer();
-  expect(drawn).toEqual(['/preview/{"wall":2.5}', '/preview/{"wall":4}']);
+  expect(drawn).toEqual([`${ID}~preview-{"wall":2.5}`, `${ID}~preview-{"wall":4}`]);
   // The model on screen is unsaved: Save is on, and no count says so; nothing was written.
   expect([status(), save().disabled]).toEqual(['', false]);
   expect(setModelParameters).not.toHaveBeenCalled();
@@ -351,11 +351,11 @@ it('Reset draws the document again at once and lets the preview go; Save sends t
   await type(user, 'wall', '3');
   await waitFor(() => expect(pending).toHaveLength(1));
   await answer();
-  expect(drawn.at(-1)).toBe('/preview/{"wall":3}');
+  expect(drawn.at(-1)).toBe(`${ID}~preview-{"wall":3}`);
   await user.click(save());
   await waitFor(() => expect(status()).toBe('Saved'));
   expect(setModelParameters.mock.calls).toEqual([[ID, { wall: 3 }]]);
-  expect([drawn.at(-1), pending.length]).toEqual(['/preview/{"wall":3}', 0]);
+  expect([drawn.at(-1), pending.length]).toEqual([`${ID}~preview-{"wall":3}`, 0]);
   // The version that holds them arrives: the document is drawn, the preview let go.
   rerender(<Tab client={client} document={modelDocument(structureOf({ wall: 3 }))} drawn={drawn} />);
   await waitFor(() => expect(drawn.at(-1)).toBeNull());
@@ -377,7 +377,7 @@ it('a preview refused turns Save off and keeps the last one that built; a busy m
   // Nothing buildable to save: Save is off, its hint says why, and the view keeps the last values that built.
   expect([...saveWhy()!, save().disabled]).toEqual(['build_failed', 'These values don’t build.', true]);
   expect(tab().querySelector('[role=alert]')).toBeNull();
-  expect(drawn).toEqual(['/preview/{"wall":2.5}']);
+  expect(drawn).toEqual([`${ID}~preview-{"wall":2.5}`]);
   // A build of the script under way: asked again, said nothing.
   moveWall(1, 'ArrowLeft');
   expect(saveWhy()).toBeNull();
@@ -387,7 +387,7 @@ it('a preview refused turns Save off and keeps the last one that built; a busy m
   await waitFor(() => expect(pending).toHaveLength(1), { timeout: 2000 });
   expect(pending[0].values).toEqual({ wall: 4 });
   await answer();
-  expect(drawn.at(-1)).toBe('/preview/{"wall":4}');
+  expect(drawn.at(-1)).toBe(`${ID}~preview-{"wall":4}`);
   // Moved back to the document's own value: drawn at once, the engine told after (once the first value the
   // slider passed is answered).
   moveWall(4, 'ArrowLeft');

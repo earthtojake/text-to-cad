@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import * as THREE from "three";
 
+import { engineKernelDocument } from "../../client/engineDocument.js";
 import { engine } from "../xbf/__fixtures__/served.js";
 import { bakeModel, createBoardParts, createModelLoader } from "./boardParts.js";
 
@@ -156,7 +157,7 @@ test("the loader opens each model by its document id once and bakes it, reading 
     open: async document => {
       opened.push(document);
       const served = step(document);
-      return { ...served.served, fetch: async url => { asked.push(url); return served.fetch(url); } };
+      return engineKernelDocument({ url: served.url, core: served.core, fetch: async url => { asked.push(url); return served.fetch(url); } });
     },
     onModel: key => { done.push(key); if (done.length === 2) finished(); },
     onFailed: (key, message) => { done.push(`${key}: ${message}`); finished(); }

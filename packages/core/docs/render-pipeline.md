@@ -23,12 +23,12 @@ The stages keep ownership narrow:
 - A family builder owns its scene: `createGlbScene` (`lib/render/glbScene.js`),
   `buildMeshScene` (`lib/render/meshScene.js`), `createRobotScene`
   (`lib/urdf/robotScene.js`), `createXbfScene` (`lib/xbf/xbfScene.js`, an engine
-  document read by `loadXbfDocument` from the engine that serves it: one geometry per
+  document read by `loadXbfDocument` from its source's bytes: one geometry per
   prototype over its XBM2 buffer's own typed-array views, one placed group per instance, CAD
   edges by class from the edge table, faces, edges and vertices picked by ordinal; the
   document's edges are the view's `edges`, which the scene wears through `setEdgeLook`; its
-  regular modes are drawn in the engine's look, `GET /api/v1/look`, and its environment image,
-  `GET /api/v1/look/environment`, read beside the document: `lib/xbf/xbfLook.js`). Each returns the
+  regular modes are drawn in the engine's look as the page holds it, core's record of it and the environment image
+  the page's build holds, read once for the page: `lib/xbf/xbfLook.js`'s `xbfPageLook`). Each returns the
   scene contract of
   `lib/viewer/sceneContract.js`, and each scene gives a sibling (`createSibling()`): a
   second scene of the same file with its own objects, materials and look over the first's

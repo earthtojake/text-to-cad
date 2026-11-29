@@ -39,11 +39,11 @@ edges on it win; a see-through one (a translucent part's, X-ray's), which writes
 hair forward (`render/occt.py`'s `SEE_THROUGH_OFFSET`), so lying on an opaque face it is in front
 of it at every pixel, never in shards along the two faces' triangles: the viewer's rule (the
 bundled `@cad/core`'s `lib/viewer/surfaceLook.js`). The engine serves the record as
-`GET /api/v1/look` and its image as `GET /api/v1/look/environment`; the page reads both once per
-engine, beside the document, and the document's scene brings them as its own lighting and surface
-rule (the bundled `@cad/core`'s `lib/xbf/xbfLook.js`), which the viewer's viewport and the snapshot
-page put up in place of the theme's. A share's page, which has no engine, reads its own copies of both
-(**View bundle**). Preview is drawn as any file's is.
+`GET /api/v1/look` and its image as `GET /api/v1/look/environment`. The viewer's page asks neither, on any host:
+it draws by its own copies of both, the bundled `@cad/core`'s record of the release's look and the image a file of
+its own build, read once for the page (**View bundle**), and the document's scene brings them as its own lighting
+and surface rule (the bundled `@cad/core`'s `lib/xbf/xbfLook.js`), which the viewer's viewport and the snapshot
+page put up in place of the theme's. Preview is drawn as any file's is.
 
 `cad snapshot` writes PNG images with OCCT, and no video. `--preview` (a job's `"preview": true`,
 `snapshot(preview=True)`) draws the viewer's Preview in place of a display mode, by the same raster: the

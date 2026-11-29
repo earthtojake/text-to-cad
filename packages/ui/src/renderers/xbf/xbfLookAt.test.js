@@ -4,12 +4,16 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import test from 'node:test';
 import * as THREE from 'three';
-import { engine } from '@cad/core/lib/xbf/__fixtures__/served.js';
+import { ENGINE_ENVIRONMENT, engine } from '@cad/core/lib/xbf/__fixtures__/served.js';
+import { provideXbfLookEnvironment } from '@cad/core/lib/xbf/xbfLook.js';
 import { loadXbfDocument } from '@cad/core/lib/xbf/xbfDocument.js';
 import { createXbfScene } from '@cad/core/lib/xbf/xbfScene.js';
 
 import { lookAtFor } from '../kit/camera/lookAt.js';
 import { xbfLookSubject } from './xbfLookAt.js';
+
+// The page's look, its environment image as a page's host provides it.
+provideXbfLookEnvironment(async () => ENGINE_ENVIRONMENT);
 
 /** An engine document's face or edge as what a double-click looks at: its kind from its surface or polyline, where it stands. */
 

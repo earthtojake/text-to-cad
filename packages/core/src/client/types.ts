@@ -212,28 +212,39 @@ export interface CadDrawingPayload {
   [key: string]: unknown;
 }
 /**
- * Where a page reads a document the engine serves (an `.xbf`, a STEP, a model): its id, its
- * kind, its kind's API URL (`/api/v1/documents/<kind>/<id>`, on the client's origin), and the fetch
- * every read of it is made with (the client's own: the CAD app's travels over its tunnel).
+ * What an engine answers of a document's next version (`CadEngineDocument.next`): the version it has now, the build
+ * writing it now (`building`, its last progress frame) and the last that failed (`failed`), the count of those to
+ * wait past next (`progress`), and what the engine knows live of each parameter of that version (`parameters`:
+ * whether it can write it back), null for a document with none.
  */
+export interface CadVersionAnswer {
+  version: string;
+  building: Record<string, unknown> | null;
+  failed: { model?: string; error?: string; reportable?: boolean; progress?: Record<string, unknown> | null } | null;
+  progress: number | null;
+  parameters: Record<string, unknown>[] | null;
+}
 /**
- * A kernel document as a client serves it (`engineDocument`): where it is (`url`, its API URL), the view core that
- * reads it in the page (`core`: the step module's for a STEP), and the name it is read under (`name`). An engine's
- * document's bytes are its `<url>/source`, read with `fetch`; a document with no engine behind it (a share's) gives
- * its own `read` and `look`.
+ * A kernel document (a model's `.xbf`, an `.xbf`, a STEP) as a client serves it (`engineDocument`): the one thing the
+ * page knows of where it comes from. Its id and kind, the name it is read under (`name`), the view core that reads it
+ * in the page (`core`: the step module's for a STEP), its bytes (`read`), and, only where the document can change (an
+ * engine's), the wait for its next version (`next`). Without `next` the document is final: it is read once.
  */
 export interface CadEngineDocument {
   doc: string;
   kind: string;
-  url: string;
-  fetch?: typeof fetch;
-  core: import('../lib/xbf/viewCore.js').ViewCore;
   name?: string;
-  read?(options?: { signal?: AbortSignal }): Promise<{ bytes: Uint8Array; version: string; live?: unknown }>;
-  look?(options?: { signal?: AbortSignal }): Promise<unknown>;
-  lookKey?: string;
-  /** The document as it stood, with no engine to wait on for a next version (a share's): the page reads it once. */
-  final?: boolean;
+  core: import('../lib/xbf/viewCore.js').ViewCore;
+  /**
+   * The file's bytes and the version they are; `live`: what only a live engine knows of that version (whether each
+   * parameter can be written back). `live: false` asks the bytes alone (a reader that draws only the triangles).
+   */
+  read(options?: { signal?: AbortSignal; live?: boolean }): Promise<{ bytes: Uint8Array; version: string; live?: unknown }>;
+  /**
+   * Resolves with the version answer once the version is not `after`, or the wait (`wait`, in seconds) ran out, or
+   * the build's count moved past `progress`.
+   */
+  next?(after: string, options?: { signal?: AbortSignal; wait?: number; progress?: number }): Promise<CadVersionAnswer>;
 }
 /**
  * What a save of a model's parameters answers (`POST /api/v1/documents/xbf/<id>/parameters`): each
@@ -247,15 +258,15 @@ export interface CadParametersSaved {
 }
 /**
  * What a preview of a model's parameters answers (`POST /api/v1/documents/xbf/<id>/preview`): the model
- * built at those values for this page alone, nothing written -- its own id and the URL its structure and
- * parts are read at (a document's routes), its version, the document version it was built against
+ * built at those values for this page alone, nothing written -- its own id and its bytes' read (`read`, at its own
+ * id's `source`), its version, the document version it was built against
  * (`basis`), the values it differs from the document by, the build's seconds and how its memo went. `preview:
  * null`: the values are the document's (the page's previews let go). `superseded`: a newer request of the
  * same document took its place before it built.
  */
 export interface CadParametersPreview {
   id: string;
-  preview?: { id: string; url: string; version: string; basis: string | null; values: Record<string, number>;
+  preview?: { id: string; read(options?: { signal?: AbortSignal }): Promise<{ bytes: Uint8Array; version: string }>; version: string; basis: string | null; values: Record<string, number>;
     seconds: number | null; memo: Record<string, number> | null } | null;
   superseded?: boolean;
 }
@@ -446,11 +457,6 @@ export interface ViewBundleSource {
   /** Let go of what it holds (a share's packs, the fetches under way): the bundle's service calls it once, when it is disposed. */
   dispose?(): void;
 }
-/**
- * The bytes of the look's environment image as the page's build holds it (the engine's `studio.hdr`, the same in
- * every release's look): what a view bundle's service answers `/api/v1/look/environment` with, which no bundle holds.
- */
-export type ViewBundleEnvironment = (options?: CadRequestOptions) => Promise<ArrayBuffer>;
 /**
  * One file of a share (`ShareManifest`): the SHA-256 and the size of its own bytes, and where its gzip member
  * lies: `[pack id, offset, length]` ranges of the packs' bytes (before sealing), joined in order.
