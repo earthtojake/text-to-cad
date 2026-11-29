@@ -424,7 +424,12 @@ class Drawings(unittest.TestCase):
                     (10, 2), (20, -1), (10, 6), (20, 1), (210, 0), (220, 0), (230, 1), (11, 0), (21, 0), (31, 0),
                     (71, 1), (72, 0), (73, 0), *[(40, v) for v in identity * 2]]]
         payload = drawn(dxf(entities=[insert], blocks=blocks, objects=objects))
-        self.assertEqual(handled(payload, "A0")[0]["geometry"], [[102, 0, 106, 0]])
+        by_type = {p["type"]: p["geometry"] for p in handled(payload, "A0")}
+        self.assertEqual(by_type["lines"], [[102, 0, 106, 0]])
+        # Its frame, as $XCLIPFRAME (2 where the drawing says nothing) has it drawn.
+        self.assertEqual(by_type["path"], [["M", 102, -1], ["L", 106, -1], ["L", 106, 1], ["L", 102, 1], ["Z"]])
+        no_frame = drawn(dxf(entities=[insert], blocks=blocks, objects=objects, header=[(9, "$XCLIPFRAME"), (280, 0)]))
+        self.assertEqual([p["type"] for p in handled(no_frame, "A0")], ["lines"])
 
     def test_a_hatch_fills_or_draws_its_pattern(self):
         def hatch(handle, solid, pattern=()):
