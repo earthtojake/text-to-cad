@@ -17,7 +17,7 @@ case "${1:-}" in
   --check)
     DIR=$2
     if [ -f "$DIR/adm/cmake/version.cmake" ]; then
-      found=$(sed -n 's/^set (OCC_VERSION_\(MAJOR\|MINOR\|MAINTENANCE\) *\([0-9]*\) *)/\2/p' "$DIR/adm/cmake/version.cmake" | paste -sd. -)
+      found=$(sed -nE 's/^set \(OCC_VERSION_(MAJOR|MINOR|MAINTENANCE) *([0-9]*) *\)/\2/p' "$DIR/adm/cmake/version.cmake" | paste -sd. -)
     elif [ -f "$DIR/include/opencascade/Standard_Version.hxx" ]; then
       found=$(sed -n 's/^#define OCC_VERSION_COMPLETE "\(.*\)"/\1/p' "$DIR/include/opencascade/Standard_Version.hxx")
     else
