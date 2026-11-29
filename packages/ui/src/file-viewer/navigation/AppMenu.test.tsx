@@ -20,7 +20,7 @@ it('on a phone the Language row opens its choices in place, closed by default, a
   fireEvent.click(row);
   expect(row.getAttribute('aria-expanded')).toBe('true');
   expect([...document.querySelectorAll('[data-language-option]')].map(option => option.textContent))
-    .toEqual(['Automatic (English)', 'English', '简体中文', '繁體中文', '日本語', '한국어']);
+    .toEqual(['Automatic (English)', 'English', '简体中文', '繁體中文', '日本語', '한국어', 'Türkçe']);
   fireEvent.click(screen.getByRole('menuitemradio', { name: '日本語' }));
   expect(change.mock.calls).toEqual([['ja']]);
   expect([row.getAttribute('aria-expanded'), document.querySelectorAll('[data-language-option]').length, Boolean(document.querySelector('[data-app-menu]'))])

@@ -243,6 +243,7 @@ export default {
   "language.zh-TW": "繁體中文",
   "language.ja": "日本語",
   "language.ko": "한국어",
+  "language.tr": "Türkçe",
 
   "explorer.folders": "フォルダー",
   "explorer.foldersAbove": "上位のフォルダー",
