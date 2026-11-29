@@ -522,7 +522,7 @@ test('the notice says the page reconnects, and how to start the engine', async (
   }
 });
 
-test("a share's page hands the viewer what its prompts name the model by, and nothing in its navbar", async () => {
+test("a share's page hands the viewer what its prompts name the model by, nothing in its navbar, and a file document's files", async () => {
   const id = 'AbCdEfGhIjKlMnOpQrSt_-';
   const dom = new JSDOM('<div id="root"></div>', { url: `https://cad.example/${id}` });
   const { window } = dom;
@@ -541,6 +541,17 @@ test("a share's page hands the viewer what its prompts name the model by, and no
     // What the page offers of the files is its prompt's line: no host action in the navbar, and no file menu.
     assert.deepEqual(['fullSize', 'navbarActions'].filter(name => name in snapshot()), []);
     assert.equal(snapshot().host.fileActions, undefined);
+    // No cad serves the page, so there is nothing to update: no update button and no failed update's card.
+    assert.deepEqual(['update', 'alert'].filter(name => snapshot()[name] != null), []);
+    // A file document's share offers its files' zip, the file and its assets; a kernel document's holds its file
+    // alone, which the page's own exports offer as it is: no zip of it.
+    const sharedFiles = { url: `https://cad.example/${id}.zip` };
+    const mesh = { manifest: { document: { ...client.manifest.document, kind: 'stl', name: 'tetra.stl' } }, file: client.file };
+    await act(() => root.render(createElement(BundleApp, { client: mesh, tabStore, promptSubject: subject, sharedFiles })));
+    assert.deepEqual(snapshot().host.sharedFiles, sharedFiles);
+    const kernel = { ...client, exports: { formats: ['step', 'xbf'], export: async () => new Blob(), dispose() {} } };
+    await act(() => root.render(createElement(BundleApp, { client: kernel, tabStore, promptSubject: subject, sharedFiles })));
+    assert.equal(snapshot().host.sharedFiles, undefined);
   } finally {
     await act(() => root.unmount());
     dom.window.close();
