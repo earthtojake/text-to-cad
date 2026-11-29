@@ -264,8 +264,9 @@ doc.groups(i); doc.elements(i); doc.measure(i); doc.export("step" | "stl" | "3mf
 
 `scripts/wheel.sh OUT` builds the platform's wheel from `dist/` (the library, the module with a manifest naming
 it, OCCT's licence texts beside both); `scripts/wheel.sh OUT --any` the wheel of the module alone, for a platform
-no wheel of its own serves, where `cad_occt.open` refuses in one line. The tag is the building machine's; a Linux
-wheel to publish is built where its manylinux tag holds.
+no wheel of its own serves, where `cad_occt.open` refuses in one line. The tag is the system's and architecture's
+(`linux_<arch>`, `macosx_11_0_<arch>`, `win_amd64`), or `--platform TAG`'s: a Linux wheel to publish names the
+manylinux tag its library was built for ("The wheels", below).
 
 ## What the core links
 
@@ -306,7 +307,7 @@ picture comes from the browser's store at 845 ms, before the module is ready, ag
 | `python/cad_occt/`, `pyproject.toml`, `setup.py`, `scripts/wheel.sh` | The Python package, its metadata, its wheel's tag, its wheel |
 | `hosts/web/` | Loading a module in a page, and the Worker that runs it |
 | `hosts/node/` | The same loader reading the module from a file, for the checks |
-| `tools/` | The core on the kernel cad's wheel carries (`native.sh`, the engine's parity bridge), what each build answers (`smoke.py` native, `dump.mjs` the module under Node), the comparison (`compare.py`), the checks' fixture models (`fixtures/`), profiling |
+| `tools/` | The core on the kernel cad's wheel carries (`native.sh`, the engine's parity bridge), what each build answers (`smoke.py` native, `dump.mjs` the module under Node), the comparison (`compare.py`), the checks' fixture models (`fixtures/`, built by `fixtures.sh`), what CI holds of each platform's library and wheel (`wheelcheck.py`), profiling |
 | `bench/` | Reference outputs from cad's engine, the browser benchmark, sizes |
 | `licenses/` | OCCT's licence: the GNU LGPL 2.1 and the Open CASCADE exception, shipped beside every binary |
 
@@ -324,7 +325,8 @@ tools/native.sh OCCT_DIR/include/opencascade WHEEL_LIBS OUT.so   # the core on t
 ```
 
 `occt-native.sh` takes the compiler from `CC` and `CXX`, the generator from `CMAKE_GENERATOR` (Ninja where it is
-installed) and the jobs from `CMAKE_BUILD_PARALLEL_LEVEL`; `library.sh` the compiler from `CXX`.
+installed) and the jobs from `CMAKE_BUILD_PARALLEL_LEVEL`; `library.sh` the compilers from `CC` and `CXX`, and zlib
+from `ZLIB_SRC` (a checkout of madler/zlib, compiled in) or the system. On Windows both run in MSYS2's UCRT64 shell.
 
 `WHEEL_LIBS` is the folder of OCCT libraries in cad's environment (`cadquery_ocp_novtk.libs` under its
 site-packages). `scripts/test/test-cad-occt.sh` builds the fixture models (`tools/fixtures/`: parameters, frames,
