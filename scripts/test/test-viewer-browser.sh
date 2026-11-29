@@ -323,6 +323,37 @@ if ! (cd "$project/.params" && "$PYTHON" bar.py) >"$log" 2>&1 || [ ! -f "$projec
 fi
 bar_id="$("$PYTHON" -c 'import sys; from cad.engine.ids import file_id; print(file_id(sys.argv[1]))' "$project/.params/bar.xbf")"
 
+# The board gate's board: one STEP (an L, so a turn or a flip shows) under five footprints, three on top (turned 0, 90
+# and 45 degrees) and two on the back (0 and 270), in a dot-directory a project's page skips.
+if ! PYTHONPATH="$REPO_ROOT:$PYTHONPATH" "$PYTHON" - "$project/.boards" >"$log" 2>&1 <<'CHIPS'
+import re
+import sys
+from pathlib import Path
+
+import build123d as bd
+from tests.python.support import kicad_board as kb
+
+folder = Path(sys.argv[1])
+(folder / "models").mkdir(parents=True, exist_ok=True)
+chip = bd.Box(3, 1, 0.8, align=(bd.Align.MIN,) * 3) + bd.Box(1, 2, 0.8, align=(bd.Align.MIN,) * 3)
+chip.label = "chip"
+bd.export_step(chip, str(folder / "models" / "chip.step"))
+model = '(model "${KIPRJMOD}/models/chip.step" (offset (xyz 0.2 0.1 0)) (scale (xyz 1 1 1)) (rotate (xyz 0 0 0)))'
+body = kb._R0603.replace("ROT", "0").replace("NET1", "GND").replace("NET2", "LED")
+footprints = []
+for ref, at, turn, side in (("U1", "10 8", 0, "F"), ("U2", "18 8", 90, "F"), ("U3", "26 8", 45, "F"), ("U4", "10 20", 0, "B"), ("U5", "22 20", 270, "B")):
+    footprint = kb._footprint("Package:Chip", at, turn, ref, "chip", body, model)
+    if side == "B":
+        footprint = re.sub(r'"F\.(Cu|Mask|Paste|SilkS|Fab|CrtYd)"', r'"B.\1"', footprint)
+    footprints.append(footprint)
+(folder / "chips.kicad_pcb").write_text(kb.BOARD.replace("  (gr_rect", "  " + "\n  ".join(footprints) + "\n  (gr_rect", 1))
+CHIPS
+then
+  echo "FAIL: the board gate's board did not write" >&2
+  sed 's/^/    /' "$log" >&2
+  exit 1
+fi
+
 # The share gate's model: one part whose width is a parameter, built by the engine into its .xbf beside its script, in
 # a dot-directory a project's page skips. A share carries the .xbf and the files that made it.
 mkdir -p "$project/.share"
