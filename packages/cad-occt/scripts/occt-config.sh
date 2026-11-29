@@ -17,8 +17,12 @@ OCCT_OPTIONS=(
   -DBUILD_DOC_Overview=OFF -DBUILD_GTEST=OFF -DBUILD_RELEASE_DISABLE_EXCEPTIONS=OFF
 )
 # Natively besides: no window system (Emscripten's build has none to turn off). TKService is linked for the two
-# classes a visual material holds, and links no X11, OpenGL, GLES or Direct3D with these off.
-OCCT_NATIVE_OPTIONS=(-DCMAKE_POSITION_INDEPENDENT_CODE=ON -DUSE_XLIB=OFF -DUSE_OPENGL=OFF -DUSE_GLES2=OFF -DUSE_D3D=OFF)
+# classes a visual material holds, and links no X11, OpenGL, GLES or Direct3D with these off. The install laid out as
+# on Unix on every system (include/opencascade, lib/), Windows too, where OCCT's default is a layout of its own. On
+# macOS, OCCT and the library are built for MACOS_DEPLOYMENT_TARGET and later, which the wheel's tag names.
+MACOS_DEPLOYMENT_TARGET=11.0
+OCCT_NATIVE_OPTIONS=(-DCMAKE_POSITION_INDEPENDENT_CODE=ON -DUSE_XLIB=OFF -DUSE_OPENGL=OFF -DUSE_GLES2=OFF -DUSE_D3D=OFF
+                     -DINSTALL_DIR_LAYOUT=Unix)
 
 # The toolkits the core's code reaches (README.md, "What the core links"), in link order: no visualization -- the
 # document is read by a plain application with BinXCAF's drivers, not XCAFApp_Application, whose presentation
