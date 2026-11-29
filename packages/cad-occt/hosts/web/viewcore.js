@@ -227,6 +227,23 @@ export class Core {
     return this.open("vc_open_step", data, stem);
   }
 
+  /** Open a DXF's bytes: a drawing, read and drawn now, which answers `drawing` alone. */
+  openDxf(data) {
+    const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
+    const n = bytes.length;
+    if (n > MAX_GIVEN) throw new ViewCoreError(`the drawing is ${n} bytes, more than the core can be given`);
+    const h = this.enter(() => {
+      const ptr = this.x.vc_alloc(n) >>> 0;
+      if (!ptr && n) this.fail("vc_alloc");
+      new Uint8Array(this.memory.buffer, ptr, n).set(bytes);
+      const opened = this.x.vc_open_dxf(ptr, n);
+      this.x.vc_free(ptr);
+      return opened;
+    });
+    if (!h) this.fail("vc_open_dxf");
+    return new Doc(this, h);
+  }
+
   /** Open a part's canonical shape bytes by themselves: a document of that one part, index 0, with no structure. */
   openShape(data) {
     const bytes = data instanceof Uint8Array ? data : new Uint8Array(data);
@@ -297,6 +314,9 @@ export class Doc {
   elements(part) { return json(this.elementsBytes(part)); }
   measureBytes(part) { return this.core.result("vc_measure", this.h, int32(part, "a part")); }
   measure(part) { return json(this.measureBytes(part)); }
+  /** A DXF's drawing (include/viewcore.h, vc_drawing: schema 4), its JSON's bytes and parsed. */
+  drawingBytes() { return this.core.result("vc_drawing", this.h); }
+  drawing() { return json(this.drawingBytes()); }
   /** The whole document as a file, as `cad export` writes it: `format` one of EXPORTS' keys. */
   exportBytes(format) {
     const fn = EXPORTS[format];
