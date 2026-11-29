@@ -29,6 +29,7 @@
 // none of, a refusal) is the host's read's own failure, passed on as it is.
 
 import { openViewBundle, VIEW_BUNDLE_MANIFEST } from './bundle.js';
+import { viewCoreBudget } from '../lib/xbf/viewCore.js';
 
 /** The one format this reader reads: a share's manifest of another is refused, as a damaged link. */
 export const SHARE_FORMAT = 'cad-share/2';
@@ -42,6 +43,8 @@ export const SHARE_DAMAGED = 'share-damaged';
 export const SHARE_UNAVAILABLE = 'share-unavailable';
 /** A share whose bundle this viewer does not open. */
 export const SHARE_UNSUPPORTED = 'share-unsupported';
+/** A shared file larger than this device lets the page read, or a share that would hold more than that, twice. */
+export const SHARE_TOO_LARGE = 'share-too-large';
 
 // A delete or write secret: 32 random bytes, base64url without padding.
 const SECRET_PATTERN = /^[A-Za-z0-9_-]{43}$/;
@@ -199,21 +202,32 @@ function abandonable(promise, signal) {
 // framing. A size the manifest claims past that of the bytes the packs hold for it is a lie, never allocated.
 const GZIP_MOST_RATIO = 1032;
 const GZIP_SLACK_BYTES = 1024;
-/** The most one shared file may be, however it is packed: the largest document the page's reader can hold. */
-export const SHARE_FILE_MAX_BYTES = 2 ** 31;
+/**
+ * The most one shared file may be, however it is packed: what the page's reader may hold on this device
+ * (`viewCoreBudget`), as no file larger can be read there. And the most a share's files may inflate to together, for
+ * the page's life: twice that.
+ */
+export const shareFileMaxBytes = () => viewCoreBudget();
 
 /**
  * The file `path` whose gzip member is `ranges`, joined: exactly `size` bytes, or SHARE_DAMAGED. The size the manifest
  * claims is held to what the ranges can inflate to before anything is kept, and the inflated bytes are kept as they
  * come, never in a buffer of the claimed size: a stream that passes the claim stops there.
  */
-async function gunzip(ranges, size, path, signal) {
+async function gunzip(ranges, size, path, signal, admit = () => {}) {
   const packed = ranges.reduce((sum, range) => sum + range.byteLength, 0);
-  if (size > SHARE_FILE_MAX_BYTES || size > packed * GZIP_MOST_RATIO + GZIP_SLACK_BYTES) {
+  if (size > packed * GZIP_MOST_RATIO + GZIP_SLACK_BYTES) {
     throw damaged(`${path} is said to be ${size} bytes, more than its ${packed} packed bytes can hold.`);
   }
+  if (size > shareFileMaxBytes()) {
+    throw Object.assign(new Error(`${path} is ${Math.round(size / 2 ** 20)} MB: more than this device lets the page read.`),
+      { code: SHARE_TOO_LARGE });
+  }
+  admit();
+  // Inflated into one buffer of the size the manifest gives, now that it is held to what the packs and the device allow:
+  // never a copy of it.
   const reader = new Blob(ranges).stream().pipeThrough(new DecompressionStream('gzip')).getReader();
-  const chunks = [];
+  const file = new Uint8Array(size);
   let at = 0;
   try {
     for (;;) {
@@ -221,7 +235,7 @@ async function gunzip(ranges, size, path, signal) {
       const { done, value } = await reader.read();
       if (done) break;
       if (value.byteLength > size - at) throw damaged(`${path} holds more than the ${size} bytes the share's manifest says.`);
-      chunks.push(value);
+      file.set(value, at);
       at += value.byteLength;
     }
   } catch (error) {
@@ -230,10 +244,6 @@ async function gunzip(ranges, size, path, signal) {
     throw damaged(`${path} is no whole gzip member.`, error);
   }
   if (at !== size) throw damaged(`${path} is ${at} bytes; the share's manifest says ${size}.`);
-  if (chunks.length === 1 && chunks[0].byteOffset === 0 && chunks[0].byteLength === chunks[0].buffer.byteLength) return chunks[0];
-  const file = new Uint8Array(size);
-  let into = 0;
-  for (const chunk of chunks) { file.set(chunk, into); into += chunk.byteLength; }
   return file;
 }
 
@@ -297,6 +307,8 @@ function viewBundleShareSource(view, { key, pack: fetchPack }) {
   const packsOf = path => (Object.hasOwn(view, path) ? view[path].at.map(([id]) => id) : []);
   want([...new Set([...packsOf(VIEW_BUNDLE_MANIFEST), ...packsOf('structure.json'), ...Object.keys(view).flatMap(packsOf)])], false);
 
+  // What the share's files have inflated to so far (`read`'s bound).
+  let inflated = 0;
   return {
     async read(path, { signal } = {}) {
       checkSignal(signal);
@@ -318,7 +330,13 @@ function viewBundleShareSource(view, { key, pack: fetchPack }) {
         if (offset + length > bytes.byteLength) throw damaged(`${path} lies past the end of the pack ${id}.`);
         return bytes.subarray(offset, offset + length);
       });
-      const file = await gunzip(ranges, entry.bytes, path, signal);
+      // What the share's files inflate to together, for the page's life, is held to twice what one may be.
+      const file = await gunzip(ranges, entry.bytes, path, signal, () => {
+        if (inflated + entry.bytes > 2 * shareFileMaxBytes()) {
+          throw Object.assign(new Error('This shared model\'s files are more than this device lets the page read.'), { code: SHARE_TOO_LARGE });
+        }
+        inflated += entry.bytes;
+      });
       if (hex(await crypto.subtle.digest('SHA-256', file)) !== entry.sha256) {
         throw damaged(`${path} is not the file the share's manifest names: its SHA-256 differs.`);
       }
