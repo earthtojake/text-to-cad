@@ -109,7 +109,7 @@ cad_server/
   as one document.
 - **`cad cache dir|prune|clean`**, as `uv cache` treats uv's: `dir` prints the cache folder, `prune`
   removes what this release cannot use (environments made for other releases, the release folders 0.11.11 and
-  earlier left, and on Windows each `cad.exe` an update moved aside and could not remove then), `clean` removes all of the cache, refused while the server runs.
+  earlier left, and on Windows each `cad.exe` an update moved aside, in uv's bin folder or the environment's `Scripts`, and could not remove then), `clean` removes all of the cache, refused while the server runs.
   Only these, cad's update and the server (at its start and then hourly) delete a past release's files; the
   server removes the environments made for other releases by `prune`'s rules, quietly (`base.tidy`).
 - **`cad update`**: cad, and only cad, updated now to the newest release on PyPI, a new major version too, by the
@@ -234,8 +234,10 @@ was. In order:
 1. **Switch** (the record's `phase` is `switching`: a server of the release being left starts none, `leaving`). On
    Windows inside an app package: refused, cause `packaged`. The server that answers is stopped at once, as `cad server
    stop` stops it; a `cad` command it cuts short says cad updated itself while it ran. On Windows, uv's bin `cad.exe` is
-   moved aside, then every other process of the environment stopped but those it spares, until none is left (by the
-   Win32 API, else PowerShell's `Get-CimInstance Win32_Process`).
+   moved aside, and the environment's own `Scripts\cad.exe` too: a command it spares may run it (the MCP transport
+   starts the server by it), and Windows lets a running program be renamed, never deleted, which uv must do; then
+   every other process of the environment stopped but those it spares, until none is left (by the Win32 API, else
+   PowerShell's `Get-CimInstance Win32_Process`).
    Then `uv tool upgrade cad`: the newest release uv
    takes; the moment it returns a bin `cad` is back.
 2. **Check**: `cad server start` where a server ran or one is wanted, which must leave a server of the release, else
