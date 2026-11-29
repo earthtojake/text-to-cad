@@ -856,13 +856,14 @@ jobs:
 
   # The view core held to this checkout's engine (scripts/test/test-viewcore.sh): the run's modules, and the core built
   # natively on the kernel cad's wheel carries (on OCCT's WebAssembly build's headers), on fixture models the runner
-  # builds, as .xbf and as STEP. About three minutes once the modules are built.
+  # builds, as .xbf and as STEP, then the parity bars and the damaged files. About five minutes once the modules are
+  # built.
   viewcore:
     name: viewcore
     needs: [changes, viewcore-build]
     if: needs.changes.outputs.viewcore == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
 
     steps:
       - name: Check out repository
@@ -891,7 +892,7 @@ jobs:
           packages/viewcore/tools/native.sh "$RUNNER_TEMP/occt-wasm/include/opencascade" "$libs" "$RUNNER_TEMP/viewcore.so"
 
       - name: Hold the core to the engine
-        timeout-minutes: 15
+        timeout-minutes: 20
         run: |
           scripts/test/test-viewcore.sh packages/viewcore/dist/viewcore.wasm packages/viewcore/dist/viewcore-step.wasm \
             "$RUNNER_TEMP/viewcore.so"
