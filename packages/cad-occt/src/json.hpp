@@ -12,6 +12,45 @@
 
 namespace vc {
 
+#if defined(__APPLE__)
+// std::to_chars's shortest scientific text, from the C library alone (Apple's libc++ has the double's to_chars from
+// macOS 13.3 only): the fewest digits that read back as the same double and, of those, the closest to it. At each
+// length the correctly rounded text is the closest; where it does not read back (a power of two, whose doubles below
+// are twice as close as those above), the next text on the value's other side is the one that may.
+inline std::string shortest_scientific(double value) {
+  char buf[64];
+  for (int precision = 0; precision < 17; ++precision) {
+    std::snprintf(buf, sizeof buf, "%.*e", precision, value);
+    double back = std::strtod(buf, nullptr);
+    if (back == value) return buf;
+    std::string text(buf);
+    size_t sign = text[0] == '-' ? 1 : 0, e = text.find('e');
+    std::string digits = text.substr(sign, 1);  // d0 d1 ... dp, the point dropped
+    if (precision > 0) digits += text.substr(sign + 2, e - sign - 2);
+    int exponent = std::atoi(text.c_str() + e + 1);
+    bool up = (back < value) != (sign == 1);  // the magnitude is to grow
+    if (up) {
+      int i = (int)digits.size() - 1;
+      while (i >= 0 && digits[i] == '9') digits[i--] = '0';
+      if (i < 0) { digits.insert(0, "1"); digits.pop_back(); ++exponent; } else ++digits[i];
+    } else {
+      int i = (int)digits.size() - 1;
+      while (i >= 0 && digits[i] == '0') digits[i--] = '9';
+      --digits[i];
+      if (digits[0] == '0') { digits.erase(0, 1); digits.push_back('9'); --exponent; }
+    }
+    std::string next = text.substr(0, sign) + digits.substr(0, 1);
+    if (digits.size() > 1) next += "." + digits.substr(1);
+    char ex[16];
+    std::snprintf(ex, sizeof ex, "e%c%02d", exponent < 0 ? '-' : '+', std::abs(exponent));
+    next += ex;
+    if (std::strtod(next.c_str(), nullptr) == value) return next;
+  }
+  std::snprintf(buf, sizeof buf, "%.16e", value);
+  return buf;
+}
+#endif
+
 // float.__repr__: shortest round-trip digits; exponent form when the point would fall before -4 or after 16 places.
 inline void append_double(std::string& out, double value) {
   // JSON has no token for a number that is not finite (Python's json.dumps writes NaN and Infinity, which no browser
@@ -19,9 +58,13 @@ inline void append_double(std::string& out, double value) {
   // placement), the document is refused before anything is written (document.cpp).
   if (!std::isfinite(value)) { out += "null"; return; }
   if (value == 0) { out += std::signbit(value) ? "-0.0" : "0.0"; return; }
+#if defined(__APPLE__)
+  std::string text = shortest_scientific(value);
+#else
   char buf[64];
   auto res = std::to_chars(buf, buf + sizeof buf, value, std::chars_format::scientific);
   std::string text(buf, res.ptr);
+#endif
   bool negative = text[0] == '-';
   if (negative) text.erase(0, 1);
   size_t e = text.find('e');
