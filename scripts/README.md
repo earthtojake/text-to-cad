@@ -123,7 +123,8 @@ where those files ship, so these scripts are what produces them.
   (the checks' measuring modules, loaded from the wheel); installs the same wheels as the uv tool
   the install command makes (`uv tool install cad`, offered them above PyPI's newest), where
   `cad update auto` and `cad plugin update auto` answer, and as an updater of 0.10.0 to 0.11.11
-  brings a release. Called by `test.yml` and `release-publish.yml`.
+  brings a release; each beside the cad-occt wheel cad requires (`--cad-occt DIR`, else `DIR/cad-occt`, else built
+  from what `packages/cad-occt/dist` holds). Called by `test.yml` and `release-publish.yml`.
 - `rehearse-update.py [ROUTE ...] [--old RELEASE]` — rehearses cad's updates on private computers (each its
   own home, state, engine, cache and `cad` command folders), with real uv and real servers. `self`: cad, a uv
   tool, updating itself in place with the computer's own uv (`uv tool upgrade`, no pin written in uv's receipt):
@@ -251,8 +252,9 @@ where those files ship, so these scripts are what produces them.
   the engine's README and its pages and `_runtime/{viewer,mcp}` with each page's third-party notice, and
   nothing else at the top of `_runtime`, and the runtime with bytes identical to the bundled
   source; and that no engine test golden ships. The only gate on package data, which fails
-  quietly. `CAD_KEEP_WHEEL=1` keeps the wheels in `CAD_WHEEL_OUT_DIR`. Called by `test.yml`
-  and `release-publish.yml`.
+  quietly. And that `cad` requires exactly `cad-occt==packages/cad-occt/VERSION`. `CAD_KEEP_WHEEL=1` keeps the
+  wheels in `CAD_WHEEL_OUT_DIR`, with cad-occt's beside them in its `cad-occt` folder (`packages/cad-occt/scripts/wheel.sh`,
+  which needs the library and the module its `dist/` holds). Called by `test.yml` and `release-publish.yml`.
 - `plugin_zip.py --out PATH | --check` — builds the plugin ZIP OpenAI's plugin
   submission portal takes (the archive's root holding `.codex-plugin/`, `skills/`,
   `LICENSE` and every file the manifest names, with the MCP config as the root

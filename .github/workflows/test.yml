@@ -206,7 +206,7 @@ jobs:
   # request's own test is reported in a minute or two.
   packages-linux:
     name: packages (Linux ${{ matrix.shard }})
-    needs: changes
+    needs: [changes, cad-occt-build]
     if: needs.changes.outputs.packages == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -235,6 +235,11 @@ jobs:
           npm: packages/core
           # The display the engine's stills draw on.
           apt: xvfb libgl1-mesa-dri fonts-dejavu-core
+
+      # cad's engine reads every .xbf and STEP through cad-occt's native library: this run's, or linked here.
+      - name: Take cad-occt's library
+        timeout-minutes: 15
+        uses: ./.github/actions/cad-occt-library
 
       - name: Check the packages' types (basic)
         if: startsWith(matrix.shard, '1/')
@@ -296,6 +301,11 @@ jobs:
         with:
           playwright: "false"
           npm: packages/core
+
+      # cad's engine reads every .xbf and STEP through cad-occt's native library: this run's, or linked here.
+      - name: Take cad-occt's library
+        timeout-minutes: 15
+        uses: ./.github/actions/cad-occt-library
 
       - name: Check the packages' types (basic)
         if: startsWith(matrix.shard, '1/')
@@ -362,6 +372,11 @@ jobs:
           PYTHON_PATH: ${{ steps.python.outputs.python-path }}
         run: uv sync --locked --no-default-groups --python "$PYTHON_PATH"
 
+      # cad's engine reads every .xbf and STEP through cad-occt's native library: this run's, or linked here.
+      - name: Take cad-occt's library
+        timeout-minutes: 15
+        uses: ./.github/actions/cad-occt-library
+
       - name: Run the router's unit files
         run: scripts/test/test-routing.sh
 
@@ -378,7 +393,7 @@ jobs:
   # minutes, the longest job of a full run once the update rehearsal was split.
   packages-floor:
     name: packages (Python 3.11 floor ${{ matrix.shard }})
-    needs: changes
+    needs: [changes, cad-occt-build]
     if: needs.changes.outputs.floor == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 25
@@ -404,6 +419,11 @@ jobs:
           playwright: "false"
           npm: none
           apt: xvfb libgl1-mesa-dri fonts-dejavu-core
+
+      # cad's engine reads every .xbf and STEP through cad-occt's native library: this run's, or linked here.
+      - name: Take cad-occt's library
+        timeout-minutes: 15
+        uses: ./.github/actions/cad-occt-library
 
       - name: Run the library's, the server's and the shim's suites on the floor
         env:
@@ -469,7 +489,7 @@ jobs:
   # Windows took 21 to 26 minutes, most of it the shipped releases' own clocks; a shard about 12 to 14.
   update-rehearsal:
     name: update rehearsal (${{ matrix.os }} ${{ matrix.shard }})
-    needs: changes
+    needs: [changes, cad-occt-build]
     if: needs.changes.outputs.installer == 'true'
     strategy:
       fail-fast: false
@@ -496,6 +516,11 @@ jobs:
 
       # The rehearsal builds this tree's wheels from the source with the standard library alone
       # (tests/python/support/machine.py): nothing of cad is installed here.
+      # cad's engine reads every .xbf and STEP through cad-occt's native library: this run's, or linked here.
+      - name: Take cad-occt's library
+        timeout-minutes: 15
+        uses: ./.github/actions/cad-occt-library
+
       - name: cad updating itself in place (at a start, by the button, typed, never in the background, back from a server that cannot start, uninstallable, held open and repaired, called all along, pinned, inside its major, stopped midway, from 0.11.17; the install command's repair)
         if: matrix.shard == '1/2'
         timeout-minutes: 30
@@ -537,7 +562,7 @@ jobs:
   # The Windows job below runs one real solve through the command with the wheel for that platform.
   fea:
     name: fea
-    needs: changes
+    needs: [changes, cad-occt-build]
     if: needs.changes.outputs.fea == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -563,6 +588,11 @@ jobs:
       # netgen pinned to the version the accuracy tests' margins were measured with; the extra keeps the
       # floor. The calculix extra pins cad-ccx (conda-forge's CalculiX, repackaged: earthtojake/ccx), the wheel
       # PyPI has for this runner. A ccx that does not run fails here by name rather than as every solve failing.
+      # cad's engine reads every .xbf and STEP through cad-occt's native library: this run's, or linked here.
+      - name: Take cad-occt's library
+        timeout-minutes: 15
+        uses: ./.github/actions/cad-occt-library
+
       - name: Install the netgen and calculix integrations
         timeout-minutes: 5
         run: |
@@ -593,6 +623,11 @@ jobs:
           playwright: "false"
           npm: packages/core
 
+      # cad's engine reads every .xbf and STEP through cad-occt's native library: this run's, or linked here.
+      - name: Take cad-occt's library
+        timeout-minutes: 15
+        uses: ./.github/actions/cad-occt-library
+
       - name: Install the netgen and calculix integrations
         timeout-minutes: 5
         run: uv sync --locked --inexact --group fea
@@ -614,7 +649,7 @@ jobs:
   # bpy's wheel is one build per platform and no runner has a GPU. About 2 minutes.
   blender:
     name: blender
-    needs: changes
+    needs: [changes, cad-occt-build]
     if: needs.changes.outputs.bpy == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -640,6 +675,11 @@ jobs:
             libx11-6 libxfixes3 libxi6 libxrender1 libxxf86vm1 libxkbcommon0 libsm6 libice6
             libgl1 libegl1 libglx-mesa0 libegl-mesa0 libgl1-mesa-dri xvfb fonts-dejavu-core
 
+      # cad's engine reads every .xbf and STEP through cad-occt's native library: this run's, or linked here.
+      - name: Take cad-occt's library
+        timeout-minutes: 15
+        uses: ./.github/actions/cad-occt-library
+
       - name: Run the blender suite
         run: scripts/test/test-blender.sh
 
@@ -650,7 +690,7 @@ jobs:
   # kicode is ~110 MB from PyPI for Linux (kicode-pcb and kicode-sch), some 10 s; no apt, no PPA.
   kicad:
     name: kicad
-    needs: changes
+    needs: [changes, cad-occt-build]
     if: needs.changes.outputs.kicad == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -670,6 +710,11 @@ jobs:
           playwright: "false"
           npm: none
 
+      # cad's engine reads every .xbf and STEP through cad-occt's native library: this run's, or linked here.
+      - name: Take cad-occt's library
+        timeout-minutes: 15
+        uses: ./.github/actions/cad-occt-library
+
       - name: Run the KiCad suite
         # Makes the environment of cad[kicad] (the checkout's library, editable, and kicode) once, then runs.
         run: scripts/test/test-kicad.sh
@@ -678,7 +723,7 @@ jobs:
   # ones are `static`'s). Repository properties, so Linux only.
   skills:
     name: skills
-    needs: changes
+    needs: [changes, cad-occt-build]
     if: needs.changes.outputs.skills == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -700,6 +745,11 @@ jobs:
           npm: packages/core
 
       # Each runner takes the files the change selected; with none it would run its whole suite.
+      # cad's engine reads every .xbf and STEP through cad-occt's native library: this run's, or linked here.
+      - name: Take cad-occt's library
+        timeout-minutes: 15
+        uses: ./.github/actions/cad-occt-library
+
       - name: Run the policy gates that load the packages or their runtime
         if: needs.changes.outputs.skills_policy != ''
         env:
@@ -865,7 +915,7 @@ jobs:
     needs: changes
     if: needs.changes.outputs.cad_occt_build == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 150
 
     steps:
       - name: Check out repository
@@ -880,6 +930,7 @@ jobs:
           python: "false"
           playwright: "false"
           npm: none
+          apt: ninja-build
 
       - name: Build the module
         timeout-minutes: 70
@@ -892,6 +943,23 @@ jobs:
         with:
           name: cad-occt-modules
           path: packages/cad-occt/dist/cad-occt.wasm
+          if-no-files-found: error
+          retention-days: 7
+
+      # cad-occt's native library for Linux, which every Linux job that reads a kernel file takes: OCCT built natively
+      # restored from its cache (built and saved here where it is cold), then the link.
+      - name: Link the native library
+        timeout-minutes: 60
+        uses: ./.github/actions/cad-occt-library
+        with:
+          build: "true"
+          build-occt: "true"
+
+      - name: Hand the library to the run
+        uses: actions/upload-artifact@v7
+        with:
+          name: cad-occt-library-linux
+          path: packages/cad-occt/dist/libcad_occt.so
           if-no-files-found: error
           retention-days: 7
 
@@ -972,6 +1040,11 @@ jobs:
           playwright: "false"
           npm: packages/core packages/ui apps/web apps/mcp
 
+      # cad's engine reads every .xbf and STEP through cad-occt's native library: this run's, or linked here.
+      - name: Take cad-occt's library
+        timeout-minutes: 15
+        uses: ./.github/actions/cad-occt-library
+
       - name: Take the view core's module
         timeout-minutes: 20
         uses: ./.github/actions/cad-occt-modules
@@ -1027,6 +1100,11 @@ jobs:
           # The launch smoke test drives Python Playwright's Chromium; the browser gates
           # drive npm Playwright's.
           ui-browser: "true"
+
+      # cad's engine reads every .xbf and STEP through cad-occt's native library: this run's, or linked here.
+      - name: Take cad-occt's library
+        timeout-minutes: 15
+        uses: ./.github/actions/cad-occt-library
 
       - name: Take the view core's module
         timeout-minutes: 20

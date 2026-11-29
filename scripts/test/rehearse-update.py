@@ -2343,6 +2343,7 @@ def publish_all(source: Path | None, out: Path) -> None:
     else:
         for wheel in source.glob("*.whl"):
             shutil.copy2(wheel, base / wheel.name)
+        shutil.copytree(source / "cad-occt", base / "cad-occt", dirs_exist_ok=True)  # the cad-occt wheel cad requires
     for version in (NEW, NEXT, AFTER, HIGH):
         rc.publish(base, version, out)
     rc.publish(base, BROKEN, out, replace={"cad_server/engine/daemon.py": BROKEN_DAEMON})

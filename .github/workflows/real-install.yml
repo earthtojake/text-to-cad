@@ -55,6 +55,11 @@ jobs:
           npm: packages/core packages/ui apps/web apps/mcp
           playwright: "false"
 
+      # cad requires cad-occt, whose wheel is built beside cad's (check-wheel-contents.sh): its native library first.
+      - name: Take cad-occt's library
+        timeout-minutes: 15
+        uses: ./.github/actions/cad-occt-library
+
       # The view core's module: the calling run's (test.yml's cad-occt-build), else built here (a dispatch of this
       # workflow alone; a cold OCCT cache costs its build).
       - name: Take the view core's module
@@ -78,7 +83,9 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: real-install-wheels
-          path: ${{ runner.temp }}/wheels/*.whl
+          path: |
+            ${{ runner.temp }}/wheels/*.whl
+            ${{ runner.temp }}/wheels/cad-occt/*.whl
           if-no-files-found: error
           retention-days: 1
 
@@ -131,6 +138,25 @@ jobs:
         with:
           name: real-install-wheels
           path: ${{ runner.temp }}/wheels
+
+      # cad requires cad-occt, whose wheel is this system's: its native library linked here (OCCT built natively from
+      # the cache the cad-occt wheels workflow fills), beside the run's module, in the wheels' cad-occt folder.
+      - name: Take cad-occt's library
+        timeout-minutes: 15
+        uses: ./.github/actions/cad-occt-library
+
+      - name: Take the view core's module
+        timeout-minutes: 10
+        uses: ./.github/actions/cad-occt-modules
+
+      - name: cad-occt's wheel for this system
+        timeout-minutes: 10
+        shell: bash
+        env:
+          WHEELS: ${{ runner.temp }}/wheels
+        run: |
+          rm -rf "$WHEELS/cad-occt"
+          PYTHON=python packages/cad-occt/scripts/wheel.sh "$WHEELS/cad-occt"
 
       # The computer in the runner's own short temporary folder: Windows' paths stay well under its old limit.
       - name: The install script against them
