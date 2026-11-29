@@ -21,6 +21,7 @@
 
 #include "../include/viewcore.h"
 #include "core.hpp"
+#include "dxf.hpp"
 #include "exports.hpp"
 #include "profile.hpp"
 
@@ -30,6 +31,7 @@ namespace {
 struct Open {
   std::mutex lock;
   std::unique_ptr<vc::Document> doc;
+  std::unique_ptr<std::string> drawing;  // a DXF's (vc_open_dxf): its payload, made when it was read
 };
 std::mutex table;  // documents and next_handle
 std::map<int32_t, std::shared_ptr<Open>> documents;
@@ -48,6 +50,8 @@ class Held {
       open_ = found->second;
     }
     lock_ = std::unique_lock<std::mutex>(open_->lock);
+    if (!open_->doc && open_->drawing)
+      throw std::invalid_argument("the handle is of a DXF drawing (vc_open_dxf): it answers vc_drawing alone");
     if (!open_->doc) throw std::invalid_argument("no open document " + std::to_string(doc));
   }
   vc::Document& operator*() const { return *open_->doc; }
@@ -57,9 +61,10 @@ class Held {
   std::unique_lock<std::mutex> lock_;
 };
 
-int32_t opened(std::unique_ptr<vc::Document> doc) {
+int32_t opened(std::unique_ptr<vc::Document> doc, std::unique_ptr<std::string> drawing = nullptr) {
   auto entry = std::make_shared<Open>();
   entry->doc = std::move(doc);
+  entry->drawing = std::move(drawing);
   std::lock_guard<std::mutex> hold(table);
   const int32_t handle = next_handle++;
   documents[handle] = std::move(entry);
@@ -216,7 +221,7 @@ namespace {
 // size past the largest honest reads measured, about 1.8 and 2.2 times theirs (README.md, "Memory": the robot's .xbf
 // peaks at 13.2 times its size, its STEP at 7.4 times). The instance's budget is the smaller of this and the host's.
 constexpr uint64_t READ_FLOOR = uint64_t(256) << 20;
-constexpr uint64_t XBF_TIMES = 24, STEP_TIMES = 16;
+constexpr uint64_t XBF_TIMES = 24, STEP_TIMES = 16, DXF_TIMES = 32;
 size_t read_budget(uint32_t size, uint64_t times) {
   const uint64_t bytes = READ_FLOOR + uint64_t(size) * times;
   return size_t(std::min<uint64_t>(bytes, uint64_t(SIZE_MAX)));
@@ -266,6 +271,34 @@ int32_t vc_open_shape(const uint8_t* data, uint32_t size) {
   });
 }
 
+int32_t vc_open_dxf(const uint8_t* data, uint32_t size) {
+  return guarded<int32_t>(0, [&] {
+    if (!data || !size) throw std::invalid_argument("no data");
+    // A drawing is read whole when it is opened, its payload made then: whatever refuses it refuses the open.
+    vc::AllocationLimit bound(std::max<size_t>(size_t(256) << 20, size_t(std::min<uint64_t>(uint64_t(size) * 64, uint64_t(1) << 30))));
+    vc::allow_read(read_budget(size, DXF_TIMES));
+    std::string made;
+    made = vc::dxf::payload(data, size);
+    return opened(nullptr, std::make_unique<std::string>(std::move(made)));
+  });
+}
+
+uint8_t* vc_drawing(int32_t doc, uint32_t* out_len) {
+  return guarded<uint8_t*>(nullptr, [&] {
+    std::shared_ptr<Open> open;
+    {
+      std::lock_guard<std::mutex> hold(table);
+      auto found = documents.find(doc);
+      if (found == documents.end()) throw std::invalid_argument("no open document " + std::to_string(doc));
+      open = found->second;
+    }
+    std::lock_guard<std::mutex> busy(open->lock);
+    if (!open->drawing)
+      throw std::invalid_argument("the handle is of a document, not a drawing: vc_drawing answers a DXF's (vc_open_dxf)");
+    return result(*open->drawing, out_len);
+  });
+}
+
 void vc_close(int32_t doc) {
   guarded<int>(0, [&] {
     std::shared_ptr<Open> entry;
@@ -278,6 +311,7 @@ void vc_close(int32_t doc) {
     }
     std::lock_guard<std::mutex> busy(entry->lock);  // after a call in flight on it
     entry->doc.reset();
+    entry->drawing.reset();
     return 0;
   });
 }
