@@ -22,7 +22,9 @@ by tools/compare.py, the bars the modules are held to: an .xbf's answers by the 
 counted, not failed). Beside that verdict, the largest relative difference of any number two answers hold at the same
 place (the structure's, the elements', groups' and measures' JSON; a mesh's node positions and normals where the two
 meshes hold the same triangles; every number of a STEP export where the two hold the same text between them), so
-what the bars let pass is said, not only that it passed. Standard library only.
+what the bars let pass is said, not only that it passed. One rule is compare.py's but for another platform: a STEP
+export compare.py holds byte for byte may differ there in a number's last bits (STEP_APART). Standard library
+only.
 """
 from __future__ import annotations
 
@@ -193,8 +195,28 @@ def modules_only() -> list[str]:
     return wrong
 
 
+# A STEP export written on another platform: the same text, every number within STEP_APART of the reference's,
+# relative to the larger of the two and 1 (a length in mm, a direction's component), as compare.py holds a
+# structure's numbers. The C maths libraries round OCCT's STEP writer apart in a last bit now and then (measured: a
+# coordinate of about 1e-14 mm, 8.9e-16 apart); compare.py holds the modules' STEP byte for byte, their maths being
+# the same everywhere.
+STEP_APART = 1e-12
+NUMBER = rb"[-+]?(?:\d+\.\d*|\.\d+|\d+)(?:[eE][-+]?\d+)?"
+
+
+def step_apart(a: bytes, b: bytes) -> float | None:
+    """How far apart two STEP files' numbers are (STEP_APART's measure), or None where their text differs."""
+    if re.split(NUMBER, a) != re.split(NUMBER, b):
+        return None
+    pairs = zip(re.findall(NUMBER, a), re.findall(NUMBER, b))
+    return max((abs(float(x) - float(y)) / max(abs(float(x)), abs(float(y)), 1.0) for x, y in pairs if x != y),
+               default=0.0)
+
+
 class Spread:
-    """The largest relative difference of numbers held at the same place, and where."""
+    """The largest difference of numbers held at the same place, and where: relative to the larger of the two and 1
+    (a JSON number, a STEP's), or to the part's size (a mesh's coordinate), since near zero a number's own magnitude
+    says nothing of how far apart two are."""
 
     def __init__(self):
         self.largest, self.where, self.numbers = 0.0, "", 0
@@ -218,7 +240,7 @@ class Spread:
             for i, (x, y) in enumerate(zip(a, b)):
                 self.json(x, y, f"{where}[{i}]")
         elif type(a) in (int, float) and type(b) in (int, float) and (type(a) is float or type(b) is float):
-            self.add(float(a), float(b), where)
+            self.add(float(a), float(b), where, 1.0)
 
     def mesh(self, a: bytes, b: bytes, where: str) -> None:
         import compare
@@ -226,7 +248,6 @@ class Spread:
         one, other = compare.mesh(a), compare.mesh(b)
         if one["counts"] != other["counts"] or one["indices"] != other["indices"] or one["faces"] != other["faces"]:
             return  # another triangulation: compare.py's bars hold it, face by face; no number pairs with another
-        # A coordinate's difference relative to the part's size: near zero a coordinate's own magnitude says nothing.
         extent = max((abs(v) for v in one["positions"]), default=0.0)
         for name, scale in (("positions", extent), ("normals", 1.0), ("points", extent), ("vertices", extent)):
             for i, (p, q) in enumerate(zip(one[name], other[name])):
@@ -234,11 +255,10 @@ class Spread:
 
     def text(self, a: bytes, b: bytes, where: str) -> bool:
         """A STEP's numbers, where the two files are the same text between them; False where they are not."""
-        number = rb"[-+]?(?:\d+\.\d*|\.\d+|\d+)(?:[eE][-+]?\d+)?"
-        if re.split(number, a) != re.split(number, b):
+        if re.split(NUMBER, a) != re.split(NUMBER, b):
             return False
-        for i, (x, y) in enumerate(zip(re.findall(number, a), re.findall(number, b))):
-            self.add(float(x), float(y), f"{where} number {i}")
+        for i, (x, y) in enumerate(zip(re.findall(NUMBER, a), re.findall(NUMBER, b))):
+            self.add(float(x), float(y), f"{where} number {i}", 1.0)
         return True
 
 
@@ -264,19 +284,32 @@ def spread(ref: Path, out: Path) -> Spread:
 def compare_answers(ref: Path, out: Path) -> dict:
     import compare
 
-    record = {"models": 0, "failing": [], "shape_bytes_apart": 0, "other_triangles": 0, "exports_same_shape": 0}
+    record = {"models": 0, "failing": [], "shape_bytes_apart": 0, "other_triangles": 0, "exports_same_shape": 0,
+              "step_exports_apart": 0, "step_export_largest": 0.0}
     for kind, libm in (("xbf", False), ("step", True)):
         for model in sorted(p.name for p in (ref / kind).iterdir() if (p / "structure.json").is_file()):
             if not (out / kind / model / "structure.json").is_file():
                 record["failing"].append({"model": f"{kind}/{model}", "missing": True})
                 continue
             report = compare.compare(ref / kind / model, out / kind / model, libm=libm)
+            exports = report.get("exports", {})
+            if exports.get("step") == "differ":
+                apart = step_apart((ref / kind / model / "exports" / "step").read_bytes(),
+                                   (out / kind / model / "exports" / "step").read_bytes())
+                if apart is not None and apart <= STEP_APART:
+                    exports["step"] = "numbers apart within STEP_APART"
+                    record["step_exports_apart"] += 1
+                    record["step_export_largest"] = max(record["step_export_largest"], apart)
+                    # compare.py's verdict, with the STEP export so held.
+                    report["ok"] = (report["structure"] == "ok" and (libm or report["shape_bytes"] == "identical")
+                                    and not report["mesh"]["failing"] and report["elements_groups"] == "ok"
+                                    and report["measure"] == "ok" and all(v != "differ" for v in exports.values()))
             record["models"] += 1
             record["shape_bytes_apart"] += report.get("shape_bytes_apart", 0)
             record["other_triangles"] += report["mesh"]["other_triangles"]
             record["exports_same_shape"] += sum(v == "same shape" for v in report.get("exports", {}).values())
             if not report["ok"]:
-                record["failing"].append({"model": f"{kind}/{model}", **report})
+                record["failing"].append({**report, "model": f"{kind}/{model}"})
     spreads = [spread(ref / kind, out / kind) for kind in ("xbf", "step")]
     worst = max(spreads, key=lambda s: s.largest)
     record["largest_relative"] = worst.largest
@@ -311,7 +344,8 @@ def summary(folder: Path, reference: str) -> str:
                        f"({c['models']} documents); largest relative difference {c['largest_relative']:.2g}"
                        f"{' at ' + c['largest_where'] if c['largest_where'] else ''}; {c['shape_bytes_apart']} STEP "
                        f"parts' shape bytes apart, {c['other_triangles']} meshes triangulated otherwise, "
-                       f"{c['exports_same_shape']} exports the same shape in other bytes")
+                       f"{c['exports_same_shape']} exports the same shape in other bytes, {c['step_exports_apart']} STEP exports "
+                       f"numbers apart by {c['step_export_largest']:.2g} at most")
         else:
             verdict = "not compared"
         detail = f", glibc {lib['glibc']}" if lib.get("glibc") else f", macOS {', '.join(lib['minos'])}" if lib.get("minos") else ""
