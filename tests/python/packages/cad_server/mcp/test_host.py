@@ -112,9 +112,11 @@ class PresentationTest(unittest.TestCase):
                 self.assertEqual(host.presentation(client, offered, launched)[:2], expected)
 
     def test_the_development_switch_forces_a_presentation_on_any_client(self) -> None:
-        for told in ("inline", "tabs", "text"):
+        for told in ("tabs", "text"):
             for client in (self.CURSOR, self.CODEX):
                 self.assertEqual(host.presentation(client, {}, None, told)[:2], (told, told != "text"))
+        # A value it no longer takes says nothing: the app is served as it would be without it.
+        self.assertEqual(host.presentation(self.CURSOR, self.UI, None, "inline")[:2], ("text", False))
 
     def test_a_codex_exec_turn_is_told_by_its_metadata(self) -> None:
         self.assertTrue(host.headless({"x-codex-turn-metadata": {"turn_trigger": "exec"}}))

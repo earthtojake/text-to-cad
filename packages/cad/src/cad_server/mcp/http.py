@@ -116,8 +116,7 @@ class Sessions:
         server = Server(page=page, tunnel=ViewerTunnel(app=app), analytics=analytics, app_token=token,
                         sidebar_views=SidebarViews(self.sidebar), viewer_url=viewer_url,
                         sync_document=self.engine.server.sync,
-                        in_browser=self.engine.server.in_page, browser_opened=self.engine.server.page_opening,
-                        engine_origin=self.engine.server.url)
+                        in_browser=self.engine.server.in_page, browser_opened=self.engine.server.page_opening)
         result = server.handle('initialize', params, RequestContext(None, {}))
         holder = options.get('holder')
         holder = holder if isinstance(holder, str) and 0 < len(holder) <= 64 else None
