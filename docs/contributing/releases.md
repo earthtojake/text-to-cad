@@ -599,8 +599,9 @@ one-time set-up is in its [README](../../apps/share/README.md#set-up-once).
 `cad-occt` (`packages/cad-occt`) is a distribution of its own, released apart from cad and never by
 `Publish Release`. Its version is its own `VERSION`: OCCT's release, then this package's build on it from 1
 (`8.0.1.1`). A rebuild on the same OCCT bumps the build number (`8.0.1.2`); a new OCCT is its release and
-build 1 (`8.0.2.1`), and every build script then fetches that release's tag. PyPI never takes a file name
-twice, so a version once published is not published again.
+build 1 (`8.0.2.1`), with that release's commit beside it in `scripts/occt-config.sh`, which pins OCCT and zlib
+by commit: every build refuses a checkout at another one, so a tag moved upstream builds nothing. PyPI never takes a
+file name twice, so a version once published is not published again.
 
 A release is six wheels (no sdist: building one needs OCCT and Emscripten), all from one run of
 `cad-occt wheels` (`.github/workflows/cad-occt.yml`, [Testing](testing.md#cad-occts-wheels)): Linux

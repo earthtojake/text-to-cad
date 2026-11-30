@@ -36,5 +36,32 @@ class CadRequiresCadOcct(unittest.TestCase):
         self.assertIn('[[package]]\nname = "cad-occt"\nsource = { editable = "packages/cad-occt" }', lock)
 
 
+class ItsSourcesArePinnedByCommit(unittest.TestCase):
+    """OCCT and zlib go into every published binary: each is pinned by commit in scripts/occt-config.sh, cloned by
+    scripts/fetch.sh, and every build script refuses a checkout at another commit."""
+
+    SCRIPTS = REPO_ROOT / "packages/cad-occt/scripts"
+
+    def test_each_source_is_pinned_by_a_full_commit(self):
+        config = (self.SCRIPTS / "occt-config.sh").read_text(encoding="utf-8")
+        for name in ("OCCT_COMMIT", "ZLIB_COMMIT"):
+            with self.subTest(name=name):
+                self.assertRegex(config, rf"(?m)^{name}=[0-9a-f]{{40}}$")
+        self.assertRegex(config, r"(?m)^ZLIB_TAG=v[\d.]+$")
+
+    def test_every_build_checks_the_commit_it_was_given(self):
+        for script, needs in (("occt.sh", "OCCT_COMMIT"), ("occt-native.sh", "OCCT_COMMIT"), ("library.sh", "ZLIB_COMMIT"),
+                              ("core.sh", "ZLIB_COMMIT"), ("fetch.sh", "check_commit")):
+            with self.subTest(script=script):
+                self.assertIn("check_commit", (self.SCRIPTS / script).read_text(encoding="utf-8"))
+                self.assertIn(needs, (self.SCRIPTS / script).read_text(encoding="utf-8"))
+
+    def test_no_workflow_or_action_clones_them_but_by_fetch_sh(self):
+        for path in sorted([*(REPO_ROOT / ".github/workflows").glob("*.yml"), *(REPO_ROOT / ".github/actions").glob("*/action.yml")]):
+            with self.subTest(path=path.name):
+                text = path.read_text(encoding="utf-8")
+                self.assertNotRegex(text, r"git clone[^\n]*(Open-Cascade-SAS/OCCT|madler/zlib)")
+
+
 if __name__ == "__main__":
     unittest.main()

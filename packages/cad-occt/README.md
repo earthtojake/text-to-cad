@@ -442,7 +442,8 @@ picture comes from the browser's store at 845 ms, before the module is ready, ag
 | `VERSION` | The package's version: OCCT's release, then its build number (`scripts/version.sh`) |
 | `include/viewcore.h` | The C ABI |
 | `src/` | The core |
-| `scripts/occt-config.sh` | OCCT's configuration and the toolkits the core links, for every build |
+| `scripts/occt-config.sh` | OCCT's configuration and the toolkits the core links, for every build; the commits OCCT and zlib are built from |
+| `scripts/fetch.sh` | OCCT or zlib cloned at the commit `occt-config.sh` pins |
 | `scripts/occt.sh`, `scripts/core.sh` | OCCT for WebAssembly; the core linked into `dist/cad-occt.wasm` |
 | `scripts/occt-native.sh`, `scripts/library.sh` | OCCT natively, static; the core linked into `dist/libcad_occt.so` (`.dylib`, `cad_occt.dll`) |
 | `python/cad_occt/`, `pyproject.toml`, `setup.py`, `scripts/wheel.sh` | The Python package, its metadata, its wheel's tag, its wheel |
@@ -455,7 +456,7 @@ picture comes from the browser's store at 845 ms, before the module is ready, ag
 ## Building and checking
 
 ```bash
-git clone --depth 1 --branch "$(scripts/version.sh --tag)" https://github.com/Open-Cascade-SAS/OCCT.git OCCT_SRC
+scripts/fetch.sh occt OCCT_SRC                           # OCCT at the commit occt-config.sh pins
 scripts/occt.sh EMSDK_DIR OCCT_SRC BUILD_DIR OCCT_DIR    # Emscripten 7.0.1: 15 to 30 minutes on four cores
 scripts/core.sh EMSDK_DIR OCCT_DIR                       # dist/cad-occt.wasm: about two minutes
 scripts/occt-native.sh OCCT_SRC BUILD_DIR NATIVE_DIR     # about 20 minutes on four cores
@@ -468,7 +469,9 @@ tools/native.sh OCCT_DIR/include/opencascade WHEEL_LIBS OUT.so   # the core on t
 
 `occt-native.sh` takes the compiler from `CC` and `CXX`, the generator from `CMAKE_GENERATOR` (Ninja where it is
 installed) and the jobs from `CMAKE_BUILD_PARALLEL_LEVEL`; `library.sh` the compilers from `CC` and `CXX`, and zlib
-from `ZLIB_SRC` (a checkout of madler/zlib, compiled in) or the system. On Windows both run in MSYS2's UCRT64 shell.
+from `ZLIB_SRC` (`scripts/fetch.sh zlib ZLIB_SRC`, compiled in) or the system. On Windows both run in MSYS2's UCRT64
+shell. Every build takes OCCT, and zlib where it compiles it in, at the commit `scripts/occt-config.sh` pins, and
+refuses another checkout in one line: a tag moved upstream builds nothing.
 
 `WHEEL_LIBS` is the folder of OCCT libraries in cad's environment (`cadquery_ocp_novtk.libs` under its
 site-packages). `scripts/test/test-cad-occt.sh` builds the fixture models (`tools/fixtures/`: parameters, frames,
