@@ -48,11 +48,12 @@ from cad_server.engine.state import stamp
 
 from .backend import absolute_path
 from .content_types import extension_of
-from .folders import LIST_LIMIT
 from .natural_sort import collation_key
 from .recents import row
 from .scanner import VIEWER_EXTENSIONS, VIEWER_SKIPPED_DIRECTORIES, is_hidden_name, to_posix_path
 
+# A folder this full lists its first entries and says so.
+LIST_LIMIT = 2000
 # The most files a walk lists, how deep it goes, and for how long it walks.
 WALK_LIMIT = 1000
 WALK_DEPTH = 24

@@ -44,8 +44,8 @@ are the backdrop's colour. A face that writes depth steps back a hair in the dep
 edges on it win; a see-through one (a translucent part's, X-ray's), which writes none, steps a
 hair forward (`render/occt.py`'s `SEE_THROUGH_OFFSET`), so lying on an opaque face it is in front
 of it at every pixel, never in shards along the two faces' triangles: the viewer's rule (the
-bundled `@cad/core`'s `lib/viewer/surfaceLook.js`). The engine serves the record as
-`GET /api/v1/look` and its image as `GET /api/v1/look/environment`. The viewer's page asks neither, on any host:
+bundled `@cad/core`'s `lib/viewer/surfaceLook.js`). The engine serves the record's image as
+`GET /api/v1/look/environment`. The viewer's page asks for neither, on any host:
 it draws by its own copies of both, the bundled `@cad/core`'s record of the release's look and the image a file of
 its own build, read once for the page (**View bundle**), and the document's scene brings them as its own lighting
 and surface rule (the bundled `@cad/core`'s `lib/xbf/xbfLook.js`), which the viewer's viewport and the snapshot

@@ -276,12 +276,9 @@ finally:
         self.assertFalse(self.get(f"/api/v1/documents/{served['id']}")[1]["held"], "nor for its bytes, nor its version")
         self.assertEqual((envelope["source"]["type"], envelope["producers"], envelope["exports"][-1]),
                          ("file", [], "original"))
-        # Its row in Recents, and the list of one kind, say xbf; the kind 0.11 named a held model by, model, answers as xbf's.
+        # Its row in Recents says xbf.
         status, listed = self.get(f"/api/v1/documents?path={quote(str(copied), safe='')}")
         self.assertEqual((status, [row["kind"] for row in listed["documents"]]), (200, ["xbf"]))
-        for kind in ("xbf", "model"):
-            status, listed = self.get(f"/api/v1/documents/{kind}?path={quote(str(copied), safe='')}")
-            self.assertEqual((status, [row["id"] for row in listed["documents"]]), (200, [served["id"]]))
         # A model's own .xbf opened by its path is the model, live while its worker holds the build: its id is the
         # file's, its source the script, its parameters the model's to set.
         own = self.open(self.document)
@@ -321,10 +318,12 @@ finally:
                                                               "from code)"))
         for gone in ("mesh", "pose"):
             self.assertEqual(self.post(f"{served['api']}/{gone}", {})[0], 404)
-        status, look = self.get("/api/v1/look")
-        self.assertEqual((status, look["environment"]["url"]), (200, "/api/v1/look/environment"))
-        status, _, image = self.request("/api/v1/look/environment")
+        # The look's environment image, where the look's record names it; the record itself is the page's own.
+        from cad.engine.render.look import LOOK
+
+        status, _, image = self.request(LOOK.json()["environment"]["url"])
         self.assertEqual((status, image[:10]), (200, b"#?RADIANCE"))
+        self.assertEqual(self.get("/api/v1/look")[0], 404)
         # Under another kind, the same id is a 404 naming its own.
         status, refused = self.get(f"/api/v1/documents/step/{served['id']}/source")
         self.assertEqual((status, refused["error"]), (404, f"{served['id']} is a xbf"))

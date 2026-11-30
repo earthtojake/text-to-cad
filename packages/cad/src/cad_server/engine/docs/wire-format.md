@@ -21,8 +21,8 @@ carries `x-cad-viewer`, the gate a cross-site form cannot pass (403 without it).
 | --- | --- |
 | `GET /api/v1/server` | who this engine is (`app`, `release`, `identityToken`, `platform`, `user`, `home`, `start`, `pick`: whether this computer has a chooser for the home's Import, `reveal`: whether it has a file manager Reveal can open, `pickAny`: whether one chooser there takes a file or a folder, a Mac's, `port`, `pid`), `instance` (a random token of this start of it: a page that sees another reloads), and `kinds` (`reads`, and each kind's `exports`) |
 | `GET\|PUT /api/v1/settings` | `{"language": {"locale"}, "telemetry": {"share", "reason", "policy"}, "whats_new": {"seen", "release"}}` (`telemetry` null where the server keeps none, `saved` beside it after a change; `whats_new` the releases whose What's new the person has seen), the person's, one for every view; PUT takes the same shape, or a part of it (the read-only `reason`, `policy` and `release` ignored), and answers the whole |
-| `GET /api/v1/look`, `/api/v1/look/environment` | the regular modes' look, and its Radiance image (the viewer's page draws by its own copy of both, and asks neither) |
-| `GET /api/v1/documents`, `/api/v1/documents/<kind>` | Recents (of one kind): `{"documents": [row]}`, the library's files that are there now, pinned first, then by last activity. Each row is one file's: `id`, `kind` (by its extension: an `.xbf` is an `xbf`), `record` (always `file`), `api`, `path`, `name`, `folder`, `namespace`, `opened` and `created` (the library's; null where it has none), `updated` and `size` (the file's own), `pinned`, `missing` (always false: a file that is gone is not listed), `thumbnail` and `pictured` (its picture's token and time; null with none of the file as it is now), `parts` (how many part occurrences its document holds, the count `cad inspect` gives as `parts.occurrences`, where the cache's note says for the file as it is now; null where it does not, and nothing is read to count them) and `project` (the id of the project it is in, null for none); a project's folder's rows (`GET /api/v1/projects/<id>`) are the same; `?kind=`, `?q=`, `?limit=`; `?path=` one file's envelope, known by its id from then on |
+| `GET /api/v1/look/environment` | the Radiance image of the regular modes' look (the viewer's page draws by its own copy of the look and the image, and asks neither) |
+| `GET /api/v1/documents` | Recents: `{"documents": [row]}`, the library's files that are there now, pinned first, then by last activity. Each row is one file's: `id`, `kind` (by its extension: an `.xbf` is an `xbf`), `record` (always `file`), `api`, `path`, `name`, `folder`, `namespace`, `opened` and `created` (the library's; null where it has none), `updated` and `size` (the file's own), `pinned`, `missing` (always false: a file that is gone is not listed), `thumbnail` and `pictured` (its picture's token and time; null with none of the file as it is now), `parts` (how many part occurrences its document holds, the count `cad inspect` gives as `parts.occurrences`, where the cache's note says for the file as it is now; null where it does not, and nothing is read to count them) and `project` (the id of the project it is in, null for none); a project's folder's rows (`GET /api/v1/projects/<id>`) are the same; `?path=` one file's envelope, known by its id from then on |
 | `POST /api/v1/documents` | a file opened (`{"path"}`) or a held model served (`{"id"}`): `201 {"id", "kind", "api", "name"}`, or `202` (and `Retry-After`) while the engine reads it, with the same four. `name` is the name the engine gives what the file names none of: the file's stem (`Path.stem`: `two loose.parts` of `two loose.parts.step`), a model's opened by its id its `.xbf`'s stem, else its function's name. A document of several roots is named by it, and each unnamed root by it and its place from 1 (`plate1`, `plate2`); a single root named nothing is named by it; a named root keeps its own name, as `cad inspect` says |
 | `PATCH /api/v1/documents` | a change to the library (`{"action", "path", "png"?}`, `path` a file's absolute path or its document's id), answered with Recents: `open` (its entry, opened now, made where it had none), `pin`, `unpin` (a pin makes the entry), `remove` (the file forgotten: its entry and what the engine holds of it; no file changes, and the cache's note of it stays), `thumbnail` (`png`, base64, kept as the cache's picture of any CAD file that is there; it makes no entry), `count` (`parts`, how many part occurrences the page read in the file, and `version`, the `x-cad-version` of the bytes it read: kept as the cache's note of the file while it is that version, the row's `parts`; a count of other bytes is no note and is dropped, and the engine reads nothing to count a file); 400 for another action, or a `path` that is no CAD file there |
 | `GET /api/v1/documents/<id>` | the envelope -- `id`, `kind`, `name`, `version`, `state`, `source` (a model's script while a live worker holds it, else a file's path -- a model's `.xbf` --, either `/`-separated on every system, with `present`: whether that file is there now), `producers`, `api`, `exports`, the row (`entry`, with the project it is in, `project`: `{"id", "name", "root", "folder"}` or null, `folder` the folder of it the document is in, below its root) and its digest (`revision`), `held` for a document the engine serves; 404 `{"error": "no document <id> is held", "hint"}` for an id that names nothing, with `path`, the file it was, where the server knows it |
@@ -40,7 +40,7 @@ A kind's routes: `xbf` (a model the engine holds, or its `.xbf` opened from disk
 meshes, element facts, measures, mechanism: the view core, a WebAssembly build of the kernel), and a model built from code's
 `POST parameters` and `POST preview` (**Parameters**); `model`, the kind 0.11 named a model the engine held by,
 answers as `xbf`'s, the same routes and bodies, and is still listed in `GET /api/v1/server`'s `reads` and `exports`
-(an `.xbf` opened from disk exports the file itself as `original`), and `?kind=model` lists every `xbf`. The reads a
+(an `.xbf` opened from disk exports the file itself as `original`). The reads a
 page made of the engine for a kernel document before -- `structure`, `parts/<key>` and everything under it,
 `measure`, `kinematics`, `POST pose`, `POST mesh` -- are gone, a 404 naming the kind's routes; the engine's own
 vocabulary keeps the reads its own clients make through the door (`cad inspect`, a snapshot). `dxf` --
@@ -54,8 +54,8 @@ board, which no page asks for (0.11's `drc` is gone: `cad kicad drc` checks a bo
 `source?name=<name>`, and `source`, the description's own file (0.11's `structure` and `parts/<digest>`, the robot
 the server resolved, are gone); `stl`, `glb`, `3mf` -- `source`. The version a page waits on is
 `serve.py`'s own, asked in process (`viewer/engine_app.py`: its `/api/doc/<id>/version`), never served over the
-engine's HTTP listener. The look is `serve.py`'s at the API's own paths (`/api/v1/look`,
-`/api/v1/look/environment`), the ones its record names, which the daemon's listener serves as they are.
+engine's HTTP listener. The look's environment image is `serve.py`'s at the API's own path
+(`/api/v1/look/environment`), the one its record names, which the daemon's listener serves as it is.
 
 **A KiCad document's project.** `GET <api>/project` of a board or a schematic is the files its page's KiCad reader
 plots (`viewer/kicad_project.py`): `{"version", "document", "files": [{"name", "version", "bytes"}]}`, and of a
@@ -92,10 +92,9 @@ that name, a description as data and never a page (`nosniff`, a sandbox), and a 
 the version route answers their combined version, as a KiCad document's does, so a page resolves the robot again when a
 mesh file or its URDF changes.
 
-`GET /api/v1/look` is the look the regular display modes are drawn in (**The viewer and the
-snapshot**), the same for every document; `GET /api/v1/look/environment` is its environment, the
-Radiance image `render/studio.hdr`. Both are a constant of the release, so the viewer's page holds its own copy and
-reads neither.
+`GET /api/v1/look/environment` is the environment of the look the regular display modes are drawn in (**The
+viewer and the snapshot**), the Radiance image `render/studio.hdr`. The look and its image are a constant of the
+release, so the viewer's page holds its own copy of both and reads neither.
 `GET /api/v1/documents/<id>/version?after=V&wait=S` answers as soon as the version is not
 `V` (or after `S` seconds, at most 60): the page waits on it, so a model's new build,
 or a file's new bytes, reaches it at once. Nothing is read for it: a file's version (an `.xbf`'s, a STEP's) is its
