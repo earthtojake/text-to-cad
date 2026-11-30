@@ -45,6 +45,7 @@ from .kinds import API, ENGINE_KINDS, EXPORTS, KINDS, ROBOT_KINDS, XBF, document
 from .kinds import kind as current_kind
 from .projects import NoFolder, Projects, Refused, locate, public
 from .response import VERSION_HEADER
+from . import view_core
 
 __all__ = [
     "ApiError",
@@ -202,9 +203,6 @@ def catalog_revision(entries) -> str:
 RAW_FILE_HEADERS = (("x-content-type-options", "nosniff"), ("content-security-policy", "default-src 'none'; sandbox"))
 # Every page the server answers may be framed by its own origin alone.
 PAGE_HEADERS = (("content-security-policy", "frame-ancestors 'self'"),)
-# A static file named by its content, which never changes under its name: the view core's module.
-_CONTENT_NAMED = re.compile(r"/cad-occt/[A-Za-z0-9_-]+\.[0-9a-f]{16}\.wasm")
-IMMUTABLE = "public, max-age=31536000, immutable"
 
 
 def _working_folder() -> str:
@@ -552,11 +550,7 @@ class CadApp:
         if not (file_path == self.dist_dir or file_path.startswith(self.dist_dir + os.sep)):
             response.send_plain(403, "Forbidden")
             return
-        # The view core's module is named by its content (``cad-occt.<16 hex>.wasm``): kept by the browser for good,
-        # and the code it compiled from it with it.
-        immutable = _CONTENT_NAMED.fullmatch(request_path) is not None
-        if self._serve_file(response, file_path, content_type_for_static_asset(file_path),
-                            IMMUTABLE if immutable else "no-store"):
+        if self._serve_file(response, file_path, content_type_for_static_asset(file_path)):
             return
         if request_path.startswith("/assets/"):
             response.send_plain(404, "Not found")
@@ -623,6 +617,12 @@ class CadApp:
                 response.send_bytes(200, code, "text/javascript; charset=utf-8")
             return
         if method == "GET":
+            if pathname.startswith(view_core.ROUTE):
+                # The page's view core, beside it: cad-occt's module and its texts, never a copy in the page's build
+                # (``view_core``). Its module is named by its content, so the browser keeps it, and the code it
+                # compiled from it, for good.
+                view_core.answer(response, pathname[len(view_core.ROUTE):], immutable=True)
+                return
             self._serve_dist(request, response)
             return
         # A page answers GET alone: anything else at a page's path is no route, never the SPA.
