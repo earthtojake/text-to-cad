@@ -253,6 +253,16 @@ class ImportTest(Linked):
             top, kind, found = sharing.zip_entries(opened)
         return top, kind, [path for path, _info in found]
 
+    def test_a_name_windows_gives_a_device_is_no_plain_segment_there(self) -> None:
+        from cad_server import sharing
+
+        devices = ["CON", "prn.step", "Aux", "NUL.txt", "COM1", "lpt9.stl", "CONIN$", "conout$.urdf", "COM\u00b9",
+                   "lpt\u00b3.stl", "COM\u00b2.step"]
+        plain = ["CONSOLE", "COM10", "LPT", "conin", "COM\u2074", "arm.urdf"]
+        with mock.patch.object(sharing.os, "name", "nt"):  # the judgement Windows' alone takes
+            self.assertEqual([name for name in devices if sharing._plain(name)], [])
+            self.assertEqual([name for name in plain if not sharing._plain(name)], [])
+
     def test_a_zip_that_holds_anything_but_its_kinds_assets_is_refused_whole_and_nothing_is_written(self) -> None:
         member = lambda data: gzip.compress(data, mtime=0)  # noqa: E731
         zipped = _zipped("x", [("model.xbf", member(b"cadgen.engine xbf/9\x00{}\x00")),
