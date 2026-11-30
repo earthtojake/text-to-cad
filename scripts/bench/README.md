@@ -3,9 +3,9 @@
 Manual commands that measure the viewer's pictures against OCCT's, the manufacturing
 checks, and the JavaScript KiCad plotter against the engine's. None of them runs in CI:
 what they write goes under an ignored `tmp/` folder, never into the tree
-(`AGENTS.md`), and only their pure helpers are tested
-(`tests/python/global/test_bench_helpers.py`). Performance numbers come from one
-batch, run once every change it measures is in the branch, on a quiet machine:
+(`AGENTS.md`), and only their pure helpers and the A/B tasks are tested
+(`tests/python/global/test_bench_helpers.py`, `test_skill_ab_tasks.py`). Performance
+numbers come from one batch, run once every change it measures is in the branch, on a quiet machine:
 numbers taken under other work's load, or by agents benching beside each other,
 do not compare.
 
@@ -88,3 +88,23 @@ each task expects; keep it from the agents. The tasks are `skill_ab/tasks/*.md` 
 objective answer) and their fixtures `skill_ab/fixtures/`; a STEP a task needs is built from its
 model when the runs are laid out, never committed. How to run and grade one is
 [Writing a skill](../../docs/contributing/writing-a-skill.md#test-a-large-change-ab).
+
+### The PCB tasks
+
+`pcb-place`, `pcb-route`, `pcb-review`, `pcb-pick-track`, `pcb-pick-area` and `pcb-schematic` ask the
+pcb skill to place a part, route a net, review a board before ordering, act on two Quick Edit
+messages as the viewer sends them, and add a part to a schematic. Each starts from a sample board in
+`models/electronics/` or from the tests' two-sheet schematic, made into the task's starting point
+when the runs are laid out: its `seed:` names a function of `skill_ab/seeds.py` that edits the copied
+files' text (a part moved, a net's tracks deleted, a fault planted), and a board it changes has KiCad
+refill its pours (`cad run`, which fetches `cad[kicad]` the first time). So laying out every PCB task
+but `pcb-pick-area` and `pcb-schematic` needs KiCad, and stops with one line where it cannot run.
+Each task names its grader, which reads only what a run left in `work/`, against the fixtures laid
+out again, all through KiCad: a board through its IPC API (`skill_ab/board_read.py`, KiPy in an edit
+that changes nothing), a schematic through its netlist, and `cad kicad drc` and `cad kicad erc`. It
+says what it does not establish:
+
+```sh
+.venv/bin/python scripts/bench/skill_ab.py --base main --task pcb-place --task pcb-review
+.venv/bin/python scripts/bench/skill_ab/grade.py pcb-place tmp/skill-ab/r01/work   # PASS or FAIL per criterion
+```
