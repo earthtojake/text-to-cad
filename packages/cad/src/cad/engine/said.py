@@ -15,8 +15,8 @@ import sys
 from typing import Any
 
 # A file's text as a refusal says it: one line, bounded, no control character (the robot readers' too, which stay
-# standard-library pure, so the helpers live with their shared plumbing).
-from cad._internal.xml_common import plain, quoted
+# standard-library pure, so the helpers are a module of their own).
+from cad.engine.bounded import plain, quoted
 
 __all__ = ["COMMAND", "SERVER", "describe", "files", "given", "log", "number", "plain", "quoted", "reported", "robot",
            "shown", "size", "weighed", "written"]
