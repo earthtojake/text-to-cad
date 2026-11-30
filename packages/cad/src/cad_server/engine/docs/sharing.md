@@ -193,7 +193,7 @@ folder or that would make its own one (`sharing.unsafe_folder`): a later command
 prompt's, would run what their settings name. An import writes only what a share of its kind holds: the kind is told
 from the files' names as the shared file is (`sharing.kind_of`, below), and the whole zip is refused, naming its first
 entry of any other kind (`sharing.asset`: a hidden file or folder, a script, an agent's or an editor's settings, a
-`README` or an `AGENTS.md`): `the share's files cannot be imported: it holds x/.claude/settings.json, which is no file
+`README` or an agent's instructions file): `the share's files cannot be imported: it holds x/.claude/settings.json, which is no file
 of a model's share (a share holds its file and that file's assets, never code, settings or instructions), so cad made
 no such share; nothing was written`. A share whose files are of no kind this release shares (a later release's) is
 refused the same way, naming its files, `cad update` and the browser its link opens in. Every file is written into a
