@@ -764,14 +764,6 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
       const url = viewerOriginUrl(origin, `${API}/documents/xbf/${encodeURIComponent(held.id)}`);
       return { ...answer, preview: { ...held, read: ({ signal: stop } = {}) => readXbfSource(url, { fetch: fetchImpl, signal: stop }) } };
     },
-    async engineHolds(file, { signal } = {}) {
-      // Whether the engine holds a read of the document now (its envelope's `held`), asked without starting one.
-      if (!file) throw new Error('Missing file');
-      const envelope = isDocumentId(file)
-        ? await request(`${API}/documents/${encodeURIComponent(file)}`, { signal, timeoutMs: 10_000, operation: 'engine-document' })
-        : (await request(`${API}/documents`, { params: { path: file }, signal, timeoutMs: 10_000, operation: 'engine-document' }))?.documents?.[0];
-      return envelope?.held === true;
-    },
     createRenderSession({ file = '' } = {}) {
       if (disposed) throw new Error('This CAD client has been disposed.');
       if (file) activeFiles.set(file, (activeFiles.get(file) || 0) + 1);

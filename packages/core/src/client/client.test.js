@@ -347,9 +347,7 @@ test('an engine document is read through this server, with the client\'s fetch, 
     }
     if (address.pathname.startsWith('/cad-occt/')) return new Response(`module ${address.pathname}`);
     asked.push([address.pathname, options.method || 'GET', options.body ? JSON.parse(options.body) : null]);
-    const path = address.searchParams.get('path');
-    return path ? Response.json({ documents: [{ id: 'x', held: path === '/m/a.step' }] })
-      : Response.json(replies.shift(), { status: replies.length ? 202 : 201 });
+    return Response.json(replies.shift(), { status: replies.length ? 202 : 201 });
   };
   const client = createCadClient({ origin: 'http://cad.invalid', pollIntervalMs: 0, fetch });
   const heard = [];
@@ -370,8 +368,6 @@ test('an engine document is read through this server, with the client\'s fetch, 
   asked.length = 0;
   // Each 202 that carries the import's frame hands it on; one with none says nothing.
   assert.deepEqual(heard, [importing]);
-  assert.equal(await client.engineHolds('/m/a.step'), true);
-  assert.equal(await client.engineHolds('/m/b.step'), false);
   await assert.rejects(client.engineDocument(''), /Missing file/);
   client.dispose();
 });
