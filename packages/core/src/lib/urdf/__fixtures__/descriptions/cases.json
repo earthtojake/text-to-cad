@@ -7,6 +7,7 @@
   "cases": [
     "kinds.urdf", "kinds.srdf", "linkage.urdf", "wiper.urdf", "ros/arm_pkg/urdf/arm.urdf", "ros/tooling/urdf/tool.urdf",
     "refuse_limit.urdf", "refuse_mimic.urdf", "refuse_meshes.urdf", "refuse_missing.urdf", "refuse_package.urdf",
-    "refuse_axis.urdf", "refuse_four_bar.urdf", "refuse_state.srdf", "nobody.srdf"
+    "refuse_axis.urdf", "refuse_four_bar.urdf", "refuse_state.srdf", "nobody.srdf", "numbers.urdf", "refuse_feff.urdf",
+    "refuse_feff_lead.urdf"
   ]
 }

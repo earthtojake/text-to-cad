@@ -5,13 +5,39 @@
 // own, to the last bit: V8's rounds a third of vectors one place apart), and a description's XML read into
 // ElementTree's shape (a tag `{namespace}name`, attributes in order, comments dropped).
 
-const FLOAT_TEXT = /^[+-]?(?:(?:\d(?:_?\d)*)(?:\.(?:\d(?:_?\d)*)?)?|\.\d(?:_?\d)*)(?:[eE][+-]?\d(?:_?\d)*)?$/;
+const FLOAT_TEXT = /^[+-]?(?:(?:[0-9](?:_?[0-9])*)(?:\.(?:[0-9](?:_?[0-9])*)?)?|\.[0-9](?:_?[0-9])*)(?:[eE][+-]?[0-9](?:_?[0-9])*)?$/;
 const SPECIAL = /^[+-]?(?:inf|infinity|nan)$/i;
+// Python's white space (`str.isspace`: bidirectional class WS, B or S, or category Zs), which `split()` and `strip()`
+// take; JavaScript's `\s` and `trim()` take U+FEFF besides and leave U+001C to U+001F and U+0085 out.
+const PY_SPACE = '\\t\\n\\v\\f\\r\\x1c-\\x20\\x85\\xa0\\u1680\\u2000-\\u200a\\u2028\\u2029\\u202f\\u205f\\u3000';
+const SPACES = new RegExp(`[${PY_SPACE}]+`, 'u');
+const EDGES = new RegExp(`^[${PY_SPACE}]+|[${PY_SPACE}]+$`, 'gu');
+// What `float()` takes for a space beyond ASCII's: Python's white space past U+007F (CPython makes each one ' '
+// before it reads; an ASCII character stays itself, so U+001C to U+001F are no space to it).
+const WIDE_SPACE = /^[\x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000]$/u;
+const DIGIT = /^\p{Nd}$/u;
 
-/** Python's `float(text)`: a number, or null where Python raises (`0x10`, `""`, `1,5`). */
+/** A decimal digit's value (Unicode `Nd`: each script's digits run 0 to 9 in order, runs of ten side by side). */
+function digitValue(code) {
+  let run = 0;
+  while (DIGIT.test(String.fromCodePoint(code - run - 1))) run += 1;
+  return run % 10;
+}
+
+/** Python's `float(text)`: a number, or null where Python raises (`0x10`, `""`, `1,5`, a leading U+FEFF). As CPython
+ * reads it: each character past ASCII that is white space a space and each decimal digit of any script its digit
+ * (`١.٥` is 1.5), any other refused; then ASCII white space stripped and the rest read as a float literal. */
 export function pyFloat(text) {
   if (text === null || text === undefined) return null;
-  const trimmed = String(text).trim();
+  let ascii = '';
+  for (const char of String(text)) {
+    const code = char.codePointAt(0);
+    if (code < 0x80) ascii += char;
+    else if (WIDE_SPACE.test(char)) ascii += ' ';
+    else if (DIGIT.test(char)) ascii += String(digitValue(code));
+    else return null;
+  }
+  const trimmed = ascii.replace(/^[ \t\n\r\v\f]+|[ \t\n\r\v\f]+$/g, '');
   if (FLOAT_TEXT.test(trimmed)) return Number(trimmed.replace(/_/g, ''));
   if (SPECIAL.test(trimmed)) {
     if (/nan/i.test(trimmed)) return Number.NaN;
@@ -20,11 +46,13 @@ export function pyFloat(text) {
   return null;
 }
 
-/** Python's `str.split()`: the words of `text`, none for blank. */
+/** Python's `str.split()`: the words of `text` between runs of Python's white space, none for blank. */
 export function pySplit(text) {
-  const trimmed = String(text ?? '').trim();
-  return trimmed ? trimmed.split(/\s+/u) : [];
+  return String(text ?? '').split(SPACES).filter(word => word !== '');
 }
+
+/** Python's `str.strip()`: `text` without Python's white space at either end. */
+export const pyStrip = text => String(text).replace(EDGES, '');
 
 const view = new DataView(new ArrayBuffer(8));
 const TEN_12 = 10n ** 12n;
@@ -127,7 +155,12 @@ export function pyHypot(...values) {
   return vectorNorm(vector, max, nan);
 }
 
-/** Python's `repr()` of a string: in single quotes, or double where it holds a single quote and no double. */
+// What `str.isprintable()` is false of, which `repr()` escapes: categories Cc, Cf, Cs, Co, Cn, Zl, Zp and Zs, but
+// the space itself.
+const UNPRINTABLE = /^(?! )[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Zl}\p{Zp}\p{Zs}]$/u;
+
+/** Python's `repr()` of a string: in single quotes, or double where it holds a single quote and no double; a
+ * character `str.isprintable()` is false of escaped as `\x..`, `\u....` or `\U........`. */
 export function pyRepr(value) {
   if (Array.isArray(value)) return `[${value.map(pyRepr).join(', ')}]`;
   const text = String(value);
@@ -139,8 +172,10 @@ export function pyRepr(value) {
     else if (char === '\n') out += '\\n';
     else if (char === '\r') out += '\\r';
     else if (char === '\t') out += '\\t';
-    else if (code < 0x20 || code === 0x7f) out += `\\x${code.toString(16).padStart(2, '0')}`;
-    else out += char;
+    else if (UNPRINTABLE.test(char)) {
+      out += code < 0x100 ? `\\x${code.toString(16).padStart(2, '0')}`
+        : code < 0x10000 ? `\\u${code.toString(16).padStart(4, '0')}` : `\\U${code.toString(16).padStart(8, '0')}`;
+    } else out += char;
   }
   return out + quote;
 }
@@ -232,7 +267,7 @@ export const localName = tag => String(tag).split('}').pop();
 export const childrenNamed = (element, name) => (element ? element.children.filter(child => localName(child.tag) === name) : []);
 export const firstNamed = (element, name) => childrenNamed(element, name)[0] ?? null;
 /** `str(value or "").strip()`. */
-export const stripped = value => String(value || '').trim();
+export const stripped = value => pyStrip(String(value || ''));
 
 const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
 

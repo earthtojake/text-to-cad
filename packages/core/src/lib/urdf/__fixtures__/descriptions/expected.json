@@ -4475,6 +4475,270 @@
   "refused": "error: group_state_sets_mimic_joint at /robot/group_state[@name='bent']: group_state 'bent' cannot set mimic joint 'trail'\nerror: group_state_below_limit at /robot/group_state[@name='low']: group_state 'low' joint 'lead' is below its URDF lower limit"
  },
  "nobody.srdf": {
-  "refused": "nobody.srdf has no paired URDF: no .urdf in . declares <robot name='nobody'>; it holds kinds.urdf (robot 'kinds'), linkage.urdf (robot 'linkage'), refuse_axis.urdf (robot 'refuse_axis'), refuse_four_bar.urdf (robot 'refuse_four_bar'), refuse_limit.urdf (robot 'refuse_limit'), refuse_meshes.urdf (robot 'refuse_meshes') and 5 more. An SRDF renders the geometry of the same-folder .urdf whose <robot name> matches its own, and exactly one may match (check with `cad inspect nobody.srdf`)."
+  "refused": "nobody.srdf has no paired URDF: no .urdf in . declares <robot name='nobody'>; it holds kinds.urdf (robot 'kinds'), linkage.urdf (robot 'linkage'), numbers.urdf (robot 'numbers'), refuse_axis.urdf (robot 'refuse_axis'), refuse_feff.urdf (robot 'refuse_feff'), refuse_feff_lead.urdf (robot 'refuse_feff_lead') and 8 more. An SRDF renders the geometry of the same-folder .urdf whose <robot name> matches its own, and exactly one may match (check with `cad inspect nobody.srdf`)."
+ },
+ "numbers.urdf": {
+  "payload": {
+   "schemaVersion": 2,
+   "kind": "urdf",
+   "name": "numbers",
+   "root": "base",
+   "articulation": {
+    "schemaVersion": 2,
+    "controls": [
+     {
+      "id": "hinge",
+      "label": "hinge",
+      "unit": "deg",
+      "min": -57.295779513082,
+      "max": 143.239448782706,
+      "default": 0.0
+     }
+    ],
+    "joints": [
+     {
+      "id": "hinge",
+      "parent": null,
+      "kind": "revolute",
+      "origin": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "axis": [
+       0.0,
+       0.0,
+       1.0
+      ],
+      "turn": {
+       "bias": 0.0,
+       "terms": [
+        [
+         "hinge",
+         1.0
+        ]
+       ]
+      }
+     }
+    ],
+    "carries": {
+     "hinge": [
+      "arm"
+     ]
+    },
+    "handles": [
+     {
+      "id": "hinge",
+      "joint": "hinge",
+      "dof": "turn",
+      "control": "hinge",
+      "weight": 1.0,
+      "label": "hinge",
+      "unit": "deg",
+      "min": -57.295779513082,
+      "max": 143.239448782706
+     }
+    ],
+    "poses": {},
+    "opening": {
+     "hinge": 0.0
+    }
+   },
+   "links": [
+    {
+     "name": "base",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "box",
+       "filename": "",
+       "size": [
+        1.0,
+        2.0,
+        3.0
+       ],
+       "origin": {
+        "xyz": [
+         1.5,
+         2.0,
+         0.0
+        ],
+        "rpy": [
+         0.5,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": ""
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    },
+    {
+     "name": "arm",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "sphere",
+       "filename": "",
+       "radius": 0.25,
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": ""
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    }
+   ],
+   "joints": [
+    {
+     "name": "hinge",
+     "type": "revolute",
+     "parent": "base",
+     "child": "arm",
+     "axis": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "origin": {
+      "xyz": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       0.0
+      ]
+     },
+     "limit": {
+      "lower": -1.0,
+      "upper": 2.5,
+      "effort": 1.0,
+      "velocity": 1.0
+     },
+     "mimic": null,
+     "fourBar": null
+    }
+   ],
+   "visuals": [
+    {
+     "id": "base:v1",
+     "link": "base",
+     "label": "box",
+     "placement": [
+      0.001,
+      0.0,
+      0.0,
+      1.5,
+      0.0,
+      0.000877582562,
+      -0.000479425539,
+      2.0,
+      0.0,
+      0.000479425539,
+      0.000877582562,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "glb",
+      "object": "924f9b56091e71a627503efd29b84437a9a0892548e919705da4734b264381f2"
+     }
+    },
+    {
+     "id": "arm:v1",
+     "link": "arm",
+     "label": "sphere",
+     "placement": [
+      0.001,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.001,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.001,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "glb",
+      "object": "be3ddc71d43e8ddc219e149ce6821da2c6f06083e53c070461af2c2ee2fb3583"
+     }
+    }
+   ],
+   "srdf": null,
+   "sdf": null
+  }
+ },
+ "refuse_feff.urdf": {
+  "refused": "error: wrong_vector_size at /robot/link[@name='a']/visual/origin: refuse_feff.urdf link 'a' visual origin xyz must have 3 values"
+ },
+ "refuse_feff_lead.urdf": {
+  "refused": "error: invalid_number at /robot/link[@name='a']/visual/geometry/sphere: refuse_feff_lead.urdf link 'a' visual geometry sphere radius is invalid"
  }
 }
