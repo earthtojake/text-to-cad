@@ -153,9 +153,10 @@ UNNAMED = "share"
 # service stores it (``MAX_SHARE_BYTES``, by default), its files compressed.
 ZIP_BYTES = 1024 * 1024 * 1024
 IMPORT_BYTES = 4 * 1024 * 1024 * 1024
-# The names Windows gives its devices, which no file there takes (``con.py`` neither).
-_DEVICES = frozenset({"CON", "PRN", "AUX", "NUL", *(f"COM{n}" for n in range(1, 10)),
-                      *(f"LPT{n}" for n in range(1, 10))})
+# The names Windows gives its devices, which no file there takes (``con.py`` neither): the consoles' too, and the ports
+# numbered by a superscript digit, which it reads as that digit.
+_DEVICES = frozenset({"CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$",
+                      *(f"{port}{n}" for port in ("COM", "LPT") for n in (*"0123456789", "\u00b9", "\u00b2", "\u00b3"))})
 # The folders of a version control, whose settings name commands that an ordinary command run in the folder they
 # are in, or below it, runs: git's (``core.fsmonitor``, which ``git status`` runs; a hook, an alias, a pager,
 # ``core.sshCommand``), Mercurial's hooks, and the like of Subversion, Bazaar, Darcs, Jujutsu, Pijul and Fossil (a
