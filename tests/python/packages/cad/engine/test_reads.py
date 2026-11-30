@@ -138,6 +138,35 @@ def rewritten(source: Path, target: Path, writer: str | None) -> Path:
     return target
 
 
+def opened(data: bytes) -> bytes:
+    """What a pool process holds a part it opened by (``serve._part``): a digest of its shape bytes."""
+    import hashlib
+
+    return hashlib.blake2b(data, digest_size=16).digest()
+
+
+def one_key(source: Path, target: Path) -> Path:
+    """``source``'s document saved as ``target`` with its second part's key record naming the first's key: two
+    geometries claiming one key, which ``document._checked_keys`` keys alike."""
+    from OCP.Standard import Standard_GUID
+    from OCP.TCollection import TCollection_AsciiString
+    from OCP.TDataStd import TDataStd_AsciiString
+    from OCP.TDF import TDF_ChildIterator
+
+    from cad.engine import document
+
+    doc = document.read_bytes(source.read_bytes())
+    keyed, found = [], TDF_ChildIterator(doc.Main(), True)
+    while found.More():
+        if document._label_text(found.Value(), document.KEY_GUID):
+            keyed.append(found.Value())
+        found.Next()
+    claim = document._label_text(keyed[0], document.KEY_GUID)
+    TDataStd_AsciiString.Set_s(keyed[1], Standard_GUID(document.KEY_GUID), TCollection_AsciiString(claim))
+    target.write_bytes(document.to_bytes(doc))
+    return target
+
+
 def several_roots(path: Path) -> None:
     """A STEP of three free shapes, as another CAD tool writes one: no assembly, so the document is named by its file."""
     from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder
@@ -336,13 +365,28 @@ class Reads(unittest.TestCase):
                 self.assertEqual(serve._topology_fact(key, data, "measured", ()), want[key])
                 self.assertLessEqual(sum(size for _part, size in serve._PARTS.values()), max(bound, len(data)))
             self.assertLess(len(serve._PARTS), len(parts))
-            self.assertEqual(next(reversed(serve._PARTS)), parts[-1][0])  # the most recent is held
+            self.assertEqual(next(reversed(serve._PARTS)), opened(parts[-1][1]))  # the most recent is held
         with mock.patch.object(serve, "_PRESSURE", pressed):
             key, data = parts[0]
             self.assertEqual(serve._topology_fact(key, data, "measured", ()), want[key])
-            self.assertEqual(list(serve._PARTS), [key])
+            self.assertEqual(list(serve._PARTS), [opened(data)])
         serve._let_go_parts()
         self.assertEqual(len(serve._PARTS), 0)
+
+    def test_a_pool_process_answers_a_part_by_the_bytes_it_was_given_not_the_key(self) -> None:
+        # Where a file's key claims fail, two geometries are keyed alike (a part's record copied onto another's), so
+        # a process asked one key with each geometry's bytes in turn answers each its own facts, never the first's.
+        structure = serve._read_document(str(one_key(self.folder / "plate.xbf", self.folder / "one_key.xbf")))[0]
+        self.assertEqual(len({prototype["key"] for prototype in structure["prototypes"]}), 1, "the keying holds")
+        shapes = serve._read_document(str(self.folder / "plate.xbf"))[2]
+        self.assertEqual(len(shapes), 2)
+        alone = {key: serve._topology_fact(key, data, "measured", ()) for key, data in shapes.items()}
+        serve._let_go_parts()
+        shared = structure["prototypes"][0]["key"]
+        for key, data in shapes.items():
+            self.assertEqual(serve._topology_fact(shared, data, "measured", ()), alone[key])
+            self.assertEqual(serve._topology_fact(shared, data, "face", (1,)), serve._topology_fact(key, data, "face", (1,)))
+        serve._let_go_parts()
 
     def test_a_step_reads_as_the_engine_read_it(self) -> None:
         for path in self.steps:
