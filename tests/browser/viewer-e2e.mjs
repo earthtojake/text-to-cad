@@ -8,6 +8,7 @@
 // scripts/test/test-viewer-browser.sh.
 
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { randomBytes } from "node:crypto";
@@ -19,7 +20,7 @@ const { chromium } = createRequire(path.join(REPO, "packages/core/package.json")
 const { PNG } = createRequire(path.join(REPO, "apps/web/package.json"))("pngjs");
 
 function parseArgs(argv) {
-  const args = { url: "", dir: "", out: "", only: "", share: "", shareAgain: "", shareBoard: "", shareSchematic: "", shareStep: "", names: "", python: "", bar: "", plate: "", prompt: "" };
+  const args = { url: "", dir: "", out: "", only: "", share: "", shareAgain: "", shareBoard: "", shareSchematic: "", shareStep: "", shareDxf: "", names: "", python: "", bar: "", plate: "", prompt: "" };
   for (let i = 0; i < argv.length; i += 1) {
     const flag = argv[i];
     if (flag === "--url") args.url = argv[++i] || "";
@@ -32,6 +33,8 @@ function parseArgs(argv) {
     // A STEP shared (the names gate's two-root one), and what the engine names each of the names gate's STEPs: its
     // root (`cad inspect`) and its GLB's (`cad export`).
     else if (flag === "--share-step") args.shareStep = argv[++i] || "";
+    // A DXF shared (the format gate's): its file alone, which the share's page draws by the view core.
+    else if (flag === "--share-dxf") args.shareDxf = argv[++i] || "";
     else if (flag === "--names") args.names = argv[++i] || "";
     // The interpreter that runs this checkout's `cad` (the runner's), for the references gate's `cad inspect`.
     else if (flag === "--python") args.python = argv[++i] || "";
@@ -62,8 +65,9 @@ const fixtures = [
   { format: "stl", file: "smoke.stl", parts: false, tools: ["Select", "Draw", "Clip"], sections: ["Model"], threeD: true },
   // A STEP: its own bytes, read by the view core in the page, drawn as an engine document is.
   { format: "step", file: "assembly.step", parts: true, kernel: true, tools: ["Select", "Draw", "Measure", "Clip"], sections: ["Model"], threeD: true },
-  // A drawing is line work, not shaded surfaces: its outline covers a fraction of what a solid does.
-  { format: "dxf", file: "smoke.dxf", parts: false, tools: ["Select", "Draw", "Measure"], sections: ["Layers"], threeD: false, minCoverage: 0.003 },
+  // A drawing is line work, not shaded surfaces: its outline covers a fraction of what a solid does. Its own bytes,
+  // drawn by the view core in the page as a kernel document is read (`drawn`).
+  { format: "dxf", file: "smoke.dxf", parts: false, drawn: true, tools: ["Select", "Draw", "Measure"], sections: ["Layers"], threeD: false, minCoverage: 0.003 },
   { format: "urdf", file: "smoke.urdf", parts: false, tools: ["Select", "Draw", "Measure", "Clip"], sections: ["Links"], threeD: true },
   // A cadgen engine document: its .xbf served by the engine, read by the view core in the page, and picked,
   // measured and laid out as a STEP's is, with a STEP's pick menus on Select's and Measure's chevrons.
@@ -332,16 +336,16 @@ async function formatGate() {
     const opened = await newPage();
     const { context, errors } = opened;
     let { page } = opened;
-    // What the page asks of a kernel document: its .xbf and its version, nothing the engine derives from it.
+    // What the page asks of a kernel document or a drawing: its file and its version, nothing the engine derives from it.
     const routes = new Set();
     page.on("request", (request) => {
-      const found = /\/api\/v1\/documents\/(?:xbf|step)\/[^/]+\/([^?]+)/.exec(new URL(request.url()).pathname);
+      const found = /\/api\/v1\/documents\/(?:xbf|step|dxf)\/[^/]+\/([^?]+)/.exec(new URL(request.url()).pathname);
       if (found) routes.add(found[1]);
     });
     try {
-      if (fixture.kernel) {
+      if (fixture.kernel || fixture.drawn) {
         await openFile(page, fixture.file);
-        await kernelReadGate(fixture, context, page, routes);
+        await (fixture.kernel ? kernelReadGate : drawingReadGate)(fixture, context, page, routes);
         page = await context.newPage();
         await page.addInitScript(MODEL_BOUNDS_SCRIPT);
         await page.addInitScript(MEASURE_SCRIPT);
@@ -435,6 +439,193 @@ async function kernelReadGate(fixture, context, page, routes) {
     }
   } finally {
     await again.close();
+  }
+}
+
+/**
+ * A drawing is read in the page as a kernel document is: the engine is asked for its file alone (`source`) and
+ * answers no `drawing`; the view core draws it the first time, and the same drawing opened again in another page of
+ * the browser, the first closed the moment it drew, is the browser's cache's: the core opens nothing.
+ */
+async function drawingReadGate(fixture, context, page, routes) {
+  const asked = [...routes].filter((route) => route !== "source");
+  if (asked.length) failures.push(`${fixture.format}: the page asked the engine for ${asked.join(", ")}: it reads the file alone`);
+  if (!routes.has("source")) failures.push(`${fixture.format}: the page never read the drawing's file`);
+  const first = await page.evaluate(() => { const l = window.__cadDrawingLoad; return l && { cached: l.cached, opened: l.core.stats.opened }; });
+  if (!first || first.cached || first.opened < 1) failures.push(`${fixture.format}: the first open was not the view core's (${JSON.stringify(first)})`);
+  // No route draws it on the server: the generic answer of a route a kind has not, naming the ones it has.
+  const base = args.url.replace(/\/$/, "");
+  const id = (await (await page.request.get(`${base}/api/v1/documents?path=${encodeURIComponent(path.join(root, fixture.file))}`,
+    { headers: { Connection: "close" } })).json()).documents?.[0]?.id;
+  const drawing = await page.request.get(`${base}/api/v1/documents/dxf/${id}/drawing`, { headers: { Connection: "close" } });
+  if (drawing.status() !== 404) failures.push(`${fixture.format}: the server answered its drawing ${drawing.status()}, not 404`);
+  await page.close();
+  const again = await context.newPage();
+  await again.addInitScript(MODEL_BOUNDS_SCRIPT);
+  await again.addInitScript(MEASURE_SCRIPT);
+  try {
+    await openFile(again, fixture.file);
+    const load = await again.evaluate(() => { const l = window.__cadDrawingLoad; return l && { cached: l.cached, opened: l.core.stats.opened }; });
+    if (!load?.cached || load.opened !== 0) failures.push(`${fixture.format}: opened again, it was not drawn from the browser's cache: ${JSON.stringify(load)}`);
+  } finally {
+    await again.close();
+  }
+}
+
+/** The outline Select took, as Quick Edit names it: its chip. */
+async function pickedOutline(scope, what) {
+  const chip = scope.locator("[data-quick-edit-box]").getByRole("button", { name: "Polyline on OUTLINE" }).first();
+  const error = await chip.waitFor({ timeout: 30_000 }).then(() => null, (failed) => failed);
+  if (error) {
+    const said = await scope.locator("[data-quick-edit-box]").allInnerTexts().catch(() => []);
+    failures.push(`${what}: its outline picked is no Quick Edit chip "Polyline on OUTLINE" (${JSON.stringify(said)}; ${String(error.message).split("\n")[0]})`);
+  }
+}
+
+/** A drag across the whole drawing under Select: its box takes every entity it touches. */
+async function boxAll(page, canvas) {
+  const box = await canvas.boundingBox();
+  await page.mouse.move(box.x + 6, box.y + 6);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width - 6, box.y + box.height - 6, { steps: 10 });
+  await page.mouse.up();
+}
+
+/**
+ * A drawing drawn by the view core with no engine behind the page (a share's, a file's in hand): on screen, its
+ * Layers, its outline picked by Select's box as Quick Edit names it, and what the page did to read it.
+ */
+async function drawnWithoutEngine(page, what) {
+  await page.locator('[data-slot="cad-file-view"] [aria-busy="false"]').first().waitFor({ timeout: 120_000 });
+  const canvas = page.locator("[data-drawing-surface] canvas").first();
+  await canvas.waitFor({ state: "visible", timeout: 60_000 });
+  await painted(page);
+  const drawn = coverage(PNG.sync.read(await canvas.screenshot()));
+  if (drawn < 0.003) failures.push(`${what}: no line work drawn (${drawn.toFixed(4)})`);
+  const load = await page.evaluate(() => { const l = window.__cadDrawingLoad; return l && { cached: l.cached, opened: l.core.stats.opened, failed: l.core.stats.failed }; });
+  if (!load || load.cached || load.opened !== 1 || load.failed !== 0) failures.push(`${what}: not drawn by the page's view core: ${JSON.stringify(load)}`);
+  if (!(await page.locator('[data-layer-row="OUTLINE"]').count())) failures.push(`${what}: its Layers has no OUTLINE`);
+  await boxAll(page, canvas);
+  await pickedOutline(page, what);
+  return drawn;
+}
+
+/** A DXF's share: its file alone, drawn in the share's page by the view core, its files' link offered, no engine. */
+async function dxfShareGate() {
+  const shared = JSON.parse(fs.readFileSync(args.shareDxf, "utf8"));
+  if (shared.ok !== true || typeof shared.view !== "string") fail(`--share-dxf names no share the command made: ${args.shareDxf}`);
+  if (shared.document?.kind !== "dxf") failures.push(`dxf-share: the share is of a ${shared.document?.kind}`);
+  // A drawing's files are a file document's: the link to their zip.
+  if (shared.zip !== `${shared.view}.zip`) failures.push(`dxf-share: its files' link is ${JSON.stringify(shared.zip)}`);
+  const link = new URL(shared.view);
+  const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
+  const errors = [];
+  const asked = [];
+  await context.route("**/*", (route) => (new URL(route.request().url()).origin === link.origin ? route.continue() : route.abort("blockedbyclient")));
+  const page = await context.newPage();
+  page.setDefaultTimeout(60_000);
+  page.on("request", (request) => asked.push(new URL(request.url()).pathname));
+  page.on("pageerror", (error) => errors.push(`page: ${error.message || error}`));
+  page.on("console", (message) => { if (message.type() === "error") errors.push(`console: ${message.text()}`); });
+  await page.addInitScript(MEASURE_SCRIPT);
+  await page.addInitScript(CSP_VIOLATIONS_SCRIPT);
+  try {
+    const answer = await page.goto(link.href, { waitUntil: "domcontentloaded" });
+    const policy = answer?.headers()["content-security-policy"] || "";
+    if (!/(?:^|;\s*)connect-src 'self'/.test(policy)) failures.push(`dxf-share: the page's policy is not the service's: ${JSON.stringify(policy)}`);
+    const drawn = await drawnWithoutEngine(page, "dxf-share");
+    results.push({ format: "dxf-share", coverage: drawn });
+    if (asked.some((pathname) => /\/api\//.test(pathname))) failures.push(`dxf-share: the page asked an engine: ${asked.filter((pathname) => /\/api\//.test(pathname)).join(", ")}`);
+    // Its files offered as a file document's, the share's zip.
+    await page.getByTestId("file-actions").click();
+    if (!(await page.locator("[data-share-files]").count())) failures.push("dxf-share: the page offers no Download files");
+    await page.keyboard.press("Escape");
+    const violations = await page.evaluate(() => window.__cspViolations || []);
+    if (violations.length) failures.push(`dxf-share: the page broke its policy: ${JSON.stringify(violations.slice(0, 3))}`);
+    if (errors.length) failures.push(`dxf-share: ${errors.slice(0, 3).join("; ")}`);
+    console.log(`  dxf-share: ${shared.document?.name} drawn by the page's core, picked, its files offered`);
+  } finally {
+    await context.close();
+  }
+}
+
+/**
+ * A DXF held in the page, opened with no engine (`openLocalDocument`, the local-files host): the renderers' harness
+ * (`packages/ui`'s, `?local=`) over the file, its view core the real one beside the page -- the engine's own
+ * `/cad-occt/` relayed, its Worker the module's web host -- and no CAD API answered at all.
+ */
+async function localDxfGate() {
+  const { buildHarness } = await import(path.join(REPO, "packages/ui/src/renderers/harness/bundle.mjs"));
+  const folder = fs.mkdtempSync(path.join(fs.realpathSync(os.tmpdir()), "viewer-local-"));
+  const http = await import("node:http");
+  const base = args.url.replace(/\/$/, "");
+  const hosts = path.join(REPO, "packages/cad-occt/hosts/web");
+  const css = fs.readFileSync(path.join(REPO, "packages/ui/dist/styles.css"));
+  const file = "smoke.dxf";
+  const asked = [];
+  let server;
+  try {
+    await buildHarness(folder);
+    const bundle = fs.readFileSync(path.join(folder, "harness.js"));
+    server = http.createServer(async (request, response) => {
+      const url = new URL(request.url, "http://local.test");
+      asked.push(url.pathname);
+      const send = (type, body) => { response.setHeader("Content-Type", type); response.end(body); };
+      try {
+        if (url.pathname === "/harness.js") return send("text/javascript", bundle);
+        if (url.pathname === "/styles.css") return send("text/css", css);
+        if (url.pathname === "/local/files.json") return send("application/json", JSON.stringify([file]));
+        if (url.pathname === `/local/${file}`) return send("application/octet-stream", fs.readFileSync(path.join(root, file)));
+        // The module's web host, as the page's build bundles it beside the page.
+        const host = /^\/cad-occt\/hosts\/web\/(viewcore|worker)\.js$/.exec(url.pathname);
+        if (host) return send("text/javascript", fs.readFileSync(path.join(hosts, `${host[1]}.js`)));
+        // The view core's manifest and module, as every page has them beside it: the engine's, relayed.
+        if (url.pathname.startsWith("/cad-occt/")) {
+          const relayed = await fetch(`${base}${url.pathname}`, { headers: { Authorization: `Bearer ${process.env.VIEWER_TEST_TOKEN || ""}` } });
+          response.statusCode = relayed.status;
+          return send(relayed.headers.get("content-type") || "application/octet-stream", Buffer.from(await relayed.arrayBuffer()));
+        }
+        // The harness's second pane is an engine's client, which reads its empty catalog: the pane under test is the first.
+        if (url.pathname === "/two/api/v1/documents") return send("application/json", JSON.stringify({ documents: [] }));
+        if (/^\/(one|two|api)\//.test(url.pathname) || /\.(woff2|ttf|json)$/.test(url.pathname)) { response.statusCode = 404; return response.end(); }
+        return send("text/html", '<!doctype html><html><head><title>Host</title><link rel="stylesheet" href="/styles.css">'
+          + '<style>#root > div { width: 800px !important; height: 500px !important; }</style></head><body><div id="root"></div>'
+          + '<script type="module" src="/harness.js"></script></body></html>');
+      } catch (error) {
+        response.statusCode = 500;
+        response.end(String(error));
+      }
+    });
+    await new Promise((resolve, reject) => { server.once("error", reject); server.listen(0, "127.0.0.1", resolve); });
+    const context = await browser.newContext({ viewport: { width: 800, height: 1000 }, deviceScaleFactor: 1 });
+    const errors = [];
+    try {
+      const page = await context.newPage();
+      page.setDefaultTimeout(60_000);
+      page.on("pageerror", (error) => errors.push(`page: ${error.message || error}`));
+      await page.addInitScript(MEASURE_SCRIPT);
+      await page.goto(`http://127.0.0.1:${server.address().port}/?local=${file}`, { waitUntil: "domcontentloaded" });
+      const pane = page.getByTestId("one");
+      await pane.locator('[aria-busy="false"]').first().waitFor({ timeout: 120_000 });
+      const canvas = pane.locator("[data-drawing-surface] canvas").first();
+      await painted(page);
+      const drawn = coverage(PNG.sync.read(await canvas.screenshot()));
+      if (drawn < 0.003) failures.push(`local: no line work drawn (${drawn.toFixed(4)})`);
+      results.push({ format: "local", coverage: drawn });
+      const load = await page.evaluate(() => { const l = window.__cadDrawingLoad; return l && { cached: l.cached, opened: l.core.stats.opened }; });
+      if (!load || load.opened !== 1) failures.push(`local: not drawn by the page's view core: ${JSON.stringify(load)}`);
+      if (!asked.some((pathname) => /^\/cad-occt\/cad-occt\.[0-9a-f]{16}\.wasm$/.test(pathname))) failures.push(`local: the page fetched no module (${asked.join(", ")})`);
+      if (asked.some((pathname) => pathname.startsWith("/one/"))) failures.push("local: the pane over the file asked an engine");
+      await boxAll(page, canvas);
+      await pickedOutline(pane, "local");
+      if (errors.length) failures.push(`local: ${errors.slice(0, 3).join("; ")}`);
+      console.log("  local: smoke.dxf drawn in the page by the view core with no engine, picked");
+    } finally {
+      await context.close();
+    }
+  } finally {
+    if (server) await new Promise((resolve) => server.close(resolve));
+    fs.rmSync(folder, { recursive: true, force: true });
   }
 }
 
@@ -1797,6 +1988,8 @@ const gates = [
   ["failures", failuresGate, ["url", "dir"]],
   ["share", shareGate, "share"],
   ["step-share", stepShareGate, ["shareStep", "names"]],
+  ["dxf-share", dxfShareGate, "shareDxf"],
+  ["local", localDxfGate, ["url", "dir"]],
 ];
 
 if (args.only && !gates.some(([name]) => name === args.only)) fail(`unknown --only gate: ${args.only} (${gates.map(([name]) => name).join(", ")})`);
