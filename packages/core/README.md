@@ -257,7 +257,8 @@ where a kernel document comes from: the page parses no URL and makes no request 
 with `POST /api/v1/documents` and reads it at its kind's API (`client/engineDocument.js`: `GET
 /api/v1/documents/<kind>/<id>/source` with the client's own fetch, its next version waited on at the version route);
 a share's and a file's in hand have no `next`. The core is one per client (`createViewCoreAt`): its module is beside the page
-(`/cad-occt/manifest.json`, naming `cad-occt.wasm` and its SHA-256, which the viewer's build puts there), read with
+(`/cad-occt/manifest.json`, naming the module by its digest, `cad-occt.<16 hex>.wasm`, and its SHA-256: cad's server
+serves them from the cad-occt package, the share service from the viewer's build, which puts a copy there), read with
 the client's fetch, so the CAD app reads it through its tunnel a range at a time. Its HTTP adapter owns the protocol; renderers
 consume domain results and resource tickets.
 

@@ -34,7 +34,8 @@ cad_server/
                          #   by the engine and in-process document reads (documents), a DXF's
                          #   payload, drawn in a kernel process (drawings), a KiCad board's or schematic's plot (plots), a robot's
                          #   (robots), a document's view bundle (none of a kernel document's), its page's reads written as a
-                         #   folder (bundle)
+                         #   folder (bundle), and the view core beside the page
+                         #   (/cad-occt/: the cad-occt distribution's WebAssembly module and its texts, view_core)
   plugin/                # the plugin in the agent apps, and the one place that names an app, a plugin or
                          #   a skill: the table of apps (apps), this computer and its files (computer),
                          #   where the plugin comes from and what is ours (source), what a person's
@@ -76,7 +77,8 @@ cad_server/
                          #   0.10.0 to 0.11.11 and deleted with it, what reads that layout
                          #   (installations, releases, proxy, arrival)
   _runtime/              # BUILT: the viewer client and the CAD app page -- produced when
-                         #   the wheel is packaged, never committed, never edited
+                         #   the wheel is packaged, never committed, never edited; no view core,
+                         #   which is cad-occt's
 ```
 
 ## Commands

@@ -8,6 +8,10 @@ reads a kernel document's bytes (`/api/v1/documents/<kind>/<id>/source`: an `.xb
 waits on `/api/v1/documents/<id>/version`, which dispatch asks of the engine directly, in process
 (`/api/doc/<id>/version`, `serve.py`'s, which binds no listener of its own: the engine's reads are served
 only through the daemon's). Opening a document for a page reads nothing of it in the engine.
+The view core comes from the same listener, beside the page at `/cad-occt/` (`cad_server/viewer/view_core.py`): the
+module the cad-occt distribution carries (`cad_occt.modules()`), the installation's one copy of it, named by its
+digest and sent as immutable, the page's manifest naming it, and OCCT's licence texts and the notice beside it; the
+CAD app's page reads the same files through its tunnel. Where cad-occt holds no module, each is refused in one line.
 The engine's own XBF/STEP reads (an inspection's, a snapshot's), the DXF pane's drawing (`drawing_payload.py`) and geometry facts run in child processes. A launcher starts or reuses the
 engine's one page, prints its authenticated URL -- a file's page, `/<id>`, for each file it names,
 else the home's -- and exits. A library server made without the daemon's listener (a render

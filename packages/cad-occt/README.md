@@ -13,7 +13,8 @@ release.
   cad's engine reads kernel files through it.
 
 Status: a prototype on a branch. The viewer reads kernel documents through the module
-(`packages/core/src/lib/xbf/viewCore.js`); the `cad` wheel bundles it as before. cad requires `cad-occt`, pinned to
+(`packages/core/src/lib/xbf/viewCore.js`), which cad's server serves the page from this package (`cad_occt.modules()`,
+below): an install holds one copy of it, this package's, and the `cad` wheel none. cad requires `cad-occt`, pinned to
 exactly this `VERSION`, and its server answers what it reads of an `.xbf` or a STEP through `cad_occt`: a document's
 structure and parts, a part's mesh and unmeshed faces, an element's facts and a part's measures, each in a process of
 its pools that imports `cad_occt` and no kernel (`packages/cad/src/cad/engine/serve.py`'s `_read_document`,
@@ -351,7 +352,7 @@ Bytes in, bytes out:
 ```python
 cad_occt.__version__, cad_occt.OCCT_VERSION, cad_occt.ABI   # "8.0.1.1", "8.0.1", 4
 cad_occt.library()        # the native library's path, None in the wheel of the module alone
-cad_occt.modules()        # the folder of the page's module, manifest.json (the module's file, SHA-256 and size), licences
+cad_occt.modules()        # the folder of the page's module, manifest.json (the module's file, SHA-256 and size), texts
 doc = cad_occt.open(data, format="xbf" | "step", stem="")      # raises cad_occt.Refused(the core's line)
 part = cad_occt.open_shape(doc.shape_bytes(i))   # one part's shape bytes by themselves: part 0, no structure, no export
 doc.structure(); doc.shape_bytes(i); doc.mesh(i); doc.unmeshed(i); doc.fact(i, "face" | "edge" | "vertex", ordinal)
@@ -359,8 +360,17 @@ doc.groups(i); doc.elements(i); doc.measure(i); doc.export("step" | "stl" | "3mf
 ```
 
 `scripts/wheel.sh OUT` builds the platform's wheel from `dist/` (the library, the module with a manifest naming
-it, OCCT's licence texts beside both); `scripts/wheel.sh OUT --any` the wheel of the module alone, for a platform
-no wheel of its own serves, where `cad_occt.open` refuses in one line. The tag is the system's and architecture's
+it, OCCT's licence texts beside both and the notice beside the module); `scripts/wheel.sh OUT --any` the wheel of the
+module alone, for a platform no wheel of its own serves, where `cad_occt.open` refuses in one line.
+
+`modules()` is what serves the page: cad's server answers the page's `/cad-occt/` from it (the page's manifest, which
+names the module `cad-occt.<the first 16 hex digits of its SHA-256>.wasm`, the module under that name, the notice
+and the licence texts), the wheel of the module alone's too. The folder is laid out one way wherever it is
+(`python/cad_occt/_modules.py`: the modules, their manifest, and beside them `licenses/`'s texts): `wheel.sh` lays out
+a wheel's `modules/`; in a checkout `modules()` is `dist/`, where `scripts/core.sh` builds the module, and it writes
+the manifest and the texts there whenever they are not already the module's and `licenses/`'s, so a module built
+again is named anew at once. Before a module is built, `modules()` is refused in one line naming `scripts/core.sh`,
+which the server answers the page's request with. The tag is the system's and architecture's
 (`linux_<arch>`, `macosx_11_0_<arch>`, `win_amd64`), or `--platform TAG`'s: a Linux wheel to publish names the
 manylinux tag its library was built for ("The wheels", below).
 
@@ -455,7 +465,7 @@ picture comes from the browser's store at 845 ms, before the module is ready, ag
 | `hosts/node/` | The same loader reading the module from a file, for the checks |
 | `tools/` | The core on the kernel cad's wheel carries (`native.sh`, the engine's parity bridge), what each build answers (`smoke.py` native, `dump.mjs` the module under Node, `drawings.mjs` a DXF's drawing), the comparison (`compare.py`), the checks' fixture models (`fixtures/`, built by `fixtures.sh`) and drawings (`dxf_fixtures.py`), the DXF reader's carried tables (`dxf_tables.py`), what CI holds of each platform's library and wheel (`wheelcheck.py`), profiling |
 | `bench/` | Reference outputs from cad's engine, the browser benchmark, sizes |
-| `licenses/` | OCCT's licence: the GNU LGPL 2.1 and the Open CASCADE exception, shipped beside every binary |
+| `licenses/` | OCCT's licence: the GNU LGPL 2.1 and the Open CASCADE exception, shipped beside every binary; and the notice that the module uses OCCT (`NOTICE.txt`), shipped beside the module |
 
 ## Building and checking
 
@@ -509,8 +519,9 @@ STEPs, 3 parts' shape bytes by a last bit, every STEP export identical). Last, t
 `cad-occt` job runs it, OCCT's WebAssembly build cached by Emscripten's release, OCCT's tag and its scripts, on the
 run's library for Linux x86_64, linked in the `manylinux_2_28` image as the published wheel's is
 (`.github/actions/cad-occt-library`, which every workflow links the library with); a release's publish job runs it
-again on the very module it ships (without the package's wheel), whether it came from the release's own Test run or
-was linked there because an earlier run had tested the tree.
+again (without the package's wheel) on the module built from the release's tree, which the pinned cad-occt's wheels
+are built from (its gate holds them to the tree's sources), whether it came from the release's own Test run or was
+linked there because an earlier run had tested the tree.
 
 ## Licence
 
@@ -521,6 +532,8 @@ licence): whatever ships the module or the library also ships those two texts (`
 the build scripts here, from where the binary is offered. They also link zlib (Emscripten's port in the module, the
 system's or a checkout's in the library, for the 3MF's deflate), under the zlib licence, which asks nothing of a
 binary. No script changes OCCT's source. `scripts/core.sh` and `scripts/library.sh` put the texts beside their
-output in `dist/`; the wheel carries them beside the library, beside the module and in its metadata; the viewer's
-build ships them with the notice beside the module in `cad-occt/` (`apps/web/scripts/viewcoreAssets.mjs`), and
-refuses to ship a module without them.
+output in `dist/` (and `modules()` the notice beside the module there); the wheel carries the texts and the notice
+beside the library, beside the module and in its metadata, and cad's server serves them beside the module wherever it
+serves the module (the viewer's page, the CAD app's tunnel), refusing to serve a module without them. The viewer's
+build writes a copy of the module with the same files beside it in `cad-occt/` (`apps/web/scripts/viewcoreAssets.mjs`,
+which refuses to ship a module without them), which the share service deploys; cad's wheel carries none of it.
