@@ -1,5 +1,5 @@
 {
-  "about": "The robot descriptions the page's resolver (robotDescription.js) and the engine's (cad_server.robot_payload) are held to: each case opens one description of this folder, with these placeholder mesh files beside them (made where a test runs: no mesh is committed). expected.json is what the engine resolves each to; make_expected.py writes it.",
+  "about": "The robot descriptions the page's resolver (robotDescription.js) and the engine's (cad_server.robot_payload) are held to: each case opens one description of this folder (payload/ holds the robots the engine's payload tests read, robots/ the descriptions of juno and lyra), with these placeholder mesh files beside them (made where a test runs: no mesh is committed). expected.json is what the engine resolves each to; make_expected.py writes it.",
   "meshes": [
     "meshes/turret.stl", "meshes/arm.glb", "meshes/odd name.3mf", "meshes/part.obj", "ros/arm_pkg/meshes/base.stl",
     "ros/arm_pkg/meshes/link.glb", "ros/tooling/meshes/tip.3mf", "robots/juno/3MF/ankle_link_left.3mf",
@@ -18,13 +18,38 @@
     "robots/lyra/3MF/palm.3mf", "robots/lyra/3MF/pinky_distal.3mf", "robots/lyra/3MF/pinky_middle.3mf",
     "robots/lyra/3MF/pinky_proximal.3mf", "robots/lyra/3MF/ring_distal.3mf", "robots/lyra/3MF/ring_middle.3mf",
     "robots/lyra/3MF/ring_proximal.3mf", "robots/lyra/3MF/thumb_base.3mf", "robots/lyra/3MF/thumb_distal.3mf",
-    "robots/lyra/3MF/thumb_metacarpal.3mf", "robots/lyra/3MF/thumb_proximal.3mf"
+    "robots/lyra/3MF/thumb_metacarpal.3mf", "robots/lyra/3MF/thumb_proximal.3mf", "payload/0945c4e5/a.stl",
+    "payload/2b4ed9d4/meshes/bucket.stl", "payload/2fbbaa6e/ground.dae", "payload/2fbbaa6e/wall.dae",
+    "payload/3838dab9/metres.glb", "payload/3838dab9/metres.stl", "payload/3838dab9/millimetres.3mf",
+    "payload/3838dab9/millimetres.stl", "payload/4609a96e/metres.glb", "payload/4609a96e/metres.stl",
+    "payload/4609a96e/millimetres.3mf", "payload/4609a96e/millimetres.stl", "payload/4aaf83cc/meshes/a.dae",
+    "payload/4aaf83cc/meshes/a.stl", "payload/63975e2b/meshes/a.dae", "payload/63975e2b/meshes/a.stl",
+    "payload/9d9ab9ee/meshes/a.dae", "payload/9d9ab9ee/meshes/a.stl", "payload/b3be5158/meshes/a.dae",
+    "payload/b3be5158/meshes/a.stl", "payload/b6c63f41/arm-description-main/meshes/base.stl",
+    "payload/b6c63f41/arm_description/meshes/base.stl", "payload/bc515800/metres.glb", "payload/bc515800/metres.stl",
+    "payload/bc515800/millimetres.3mf", "payload/bc515800/millimetres.stl", "payload/c6432c6d/metres.glb",
+    "payload/c6432c6d/metres.stl", "payload/c6432c6d/millimetres.3mf", "payload/c6432c6d/millimetres.stl",
+    "payload/e30ba684/arm_description/meshes/base.stl", "payload/ead75b26/meshes/a.dae",
+    "payload/ead75b26/meshes/a.stl"
   ],
   "cases": [
     "kinds.urdf", "kinds.srdf", "linkage.urdf", "wiper.urdf", "ros/arm_pkg/urdf/arm.urdf",
     "ros/tooling/urdf/tool.urdf", "refuse_limit.urdf", "refuse_mimic.urdf", "refuse_meshes.urdf",
     "refuse_missing.urdf", "refuse_package.urdf", "refuse_axis.urdf", "refuse_four_bar.urdf", "refuse_state.srdf",
     "nobody.srdf", "numbers.urdf", "refuse_feff.urdf", "refuse_feff_lead.urdf", "robots/juno/juno.urdf",
-    "robots/juno/juno.srdf", "robots/lyra/lyra.urdf", "robots/lyra/lyra.srdf"
+    "robots/juno/juno.srdf", "robots/lyra/lyra.urdf", "robots/lyra/lyra.srdf", "payload/08ccbcb3/m.urdf",
+    "payload/0945c4e5/r.urdf", "payload/12a536f6/chain.urdf", "payload/23a8c989/arm.srdf",
+    "payload/2b4ed9d4/bucket.urdf", "payload/2fbbaa6e/rig.urdf", "payload/3515f18d/arm.urdf",
+    "payload/3838dab9/r.urdf", "payload/4609a96e/r.urdf", "payload/4aaf83cc/robot.urdf", "payload/57cc7d6b/arm.srdf",
+    "payload/57cc7d6b/arm.urdf", "payload/5d0470a1/arm.urdf", "payload/5e9e18ab/linkage.urdf",
+    "payload/63975e2b/robot.urdf", "payload/695caad5/linkage.urdf", "payload/7eb4bb8a/linkage.urdf",
+    "payload/885a8e56/parallelogram.urdf", "payload/962e1922/lonely.srdf", "payload/9aad8d8b/wiper.urdf",
+    "payload/9d9ab9ee/robot.urdf", "payload/a8a877a8/empty.urdf", "payload/b3be5158/robot.urdf",
+    "payload/b40f1734/free.urdf", "payload/b6c63f41/arm-description-main/urdf/arm.urdf",
+    "payload/b9d1ca50/linkage.urdf", "payload/bc515800/r.urdf", "payload/c06bce9f/linkage.urdf",
+    "payload/c5b49766/linkage.urdf", "payload/c6432c6d/r.urdf", "payload/ccd648a5/linkage.urdf",
+    "payload/d3eed0bd/pointer.urdf", "payload/d9d71589/narrow.urdf", "payload/db54b4d0/g.urdf",
+    "payload/e30ba684/arm_description/urdf/arm.urdf", "payload/ead75b26/robot.urdf", "payload/f15f7142/linkage.urdf",
+    "payload/fb404372/linkage.urdf"
   ]
 }
