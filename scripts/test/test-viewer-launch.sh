@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Exercise the shipped launch command, its authenticated page at /<id> and the bundled STEP renderer.
+# Exercise the shipped launch command, its authenticated page at /<id> and the bundled view core reading a STEP.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -65,7 +65,7 @@ if ! pick_interpreter; then
 fi
 export VIEWER_RUNTIME_DIR="$RUNTIME"
 "$PYTHON" - <<'PYTHON'
-import json, os, subprocess, sys, tempfile
+import json, os, re, subprocess, sys, tempfile
 from pathlib import Path
 from urllib.parse import urlsplit
 from urllib.request import Request, urlopen
@@ -111,7 +111,13 @@ with tempfile.TemporaryDirectory(prefix="cv-") as temporary:
                 page = browser.new_page(viewport={"width": 1000, "height": 720})
                 errors = []
                 page.on("pageerror", lambda error: errors.append(str(error)))
-                with page.expect_response(lambda response: "/api/v1/documents/step/" in response.url and "/parts/" in response.url and response.ok, timeout=120000):
+                # The page reads the STEP itself: the engine serves the file's bytes (its source), and the bundled
+                # view core, the module the build carries, reads and draws them.
+                source = f"/api/v1/documents/step/{opened['documents'][0]['id']}/source"
+                with page.expect_response(lambda response: urlsplit(response.url).path == source and response.ok, timeout=120000), \
+                        page.expect_response(lambda response: re.fullmatch(r"/cad-occt/cad-occt\.[0-9a-f]{16}\.wasm",
+                                                                           urlsplit(response.url).path) and response.ok,
+                                             timeout=120000):
                     page.goto(opened["url"])
                 page.locator(".cad-loading-overlay").wait_for(state="hidden", timeout=120000)
                 assert page.locator("canvas").first.is_visible()
