@@ -167,6 +167,51 @@ def one_key(source: Path, target: Path) -> Path:
     return target
 
 
+def claimed(source: Path, target: Path, claim: str) -> Path:
+    """``source``'s document saved as ``target`` with every part's key record naming ``claim``: geometries claiming
+    one key, which ``document._checked_keys`` keys alike by the claim and their own keys."""
+    from OCP.Standard import Standard_GUID
+    from OCP.TCollection import TCollection_AsciiString
+    from OCP.TDataStd import TDataStd_AsciiString
+    from OCP.TDF import TDF_ChildIterator
+
+    from cad.engine import document
+
+    doc = document.read_bytes(source.read_bytes())
+    found = TDF_ChildIterator(doc.Main(), True)
+    while found.More():
+        if document._label_text(found.Value(), document.KEY_GUID):
+            TDataStd_AsciiString.Set_s(found.Value(), Standard_GUID(document.KEY_GUID), TCollection_AsciiString(claim))
+        found.Next()
+    target.write_bytes(document.to_bytes(doc))
+    return target
+
+
+# The plate and its knob again, the knob first: the same two geometries, in the other order.
+SWAPPED = PLATE.replace('@xbf("plate.xbf")\n@step("plate.step")\ndef plate():', '@xbf("swapped.xbf")\ndef swapped():') \
+    .replace("bd.Compound(children=[plate, knob]", "bd.Compound(children=[knob, plate]")
+
+# Parts of one geometry painted apart (a colour, a material), which their file writes as a copy of the first's topology (``document._apart``):
+# the copy's bytes are not the first's, so the two share a key the reader makes of both.
+APART = """
+import build123d as bd
+from bd_materials import metals
+from cad import xbf
+
+
+@xbf("apart.xbf")
+def apart():
+    kids = []
+    for n, shape in enumerate([bd.Box(10, 6, 4) - bd.Cylinder(1, 10), bd.fillet(bd.Box(8, 8, 8).edges(), radius=1)]):
+        painted = bd.Pos(30 * n, 0, 0) * shape
+        painted.label, painted.color = f"painted{n}", bd.Color(0.8, 0.1, 0.1)
+        metal = bd.Pos(30 * n, 30, 0) * shape
+        metal.label, metal.material = f"metal{n}", metals.aluminum()
+        kids += [painted, metal]
+    return bd.Compound(children=kids, label="apart")
+"""
+
+
 def several_roots(path: Path) -> None:
     """A STEP of three free shapes, as another CAD tool writes one: no assembly, so the document is named by its file."""
     from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder
@@ -448,6 +493,67 @@ class Reads(unittest.TestCase):
             self.assertEqual(serve._topology_fact(shared, data, "measured", ()), alone[key])
             self.assertEqual(serve._topology_fact(shared, data, "face", (1,)), serve._topology_fact(key, data, "face", (1,)))
         serve._let_go_parts()
+
+    def build(self, name: str, text: str) -> Path:
+        """``text``'s model ``name`` built into this test's folder: its ``.xbf``."""
+        script = self.folder / f"{name}.py"
+        script.write_text(textwrap.dedent(text), encoding="utf-8")
+        reports = engine_build.build(script, [name], cwd=self.folder)
+        self.assertTrue(reports[-1]["ok"], reports)
+        return self.folder / f"{name}.xbf"
+
+    def test_a_key_two_files_give_other_geometries_answers_each_file_its_own(self) -> None:
+        # Two crafted files, the same two geometries under one claim, in the other order: one key, made of the claim
+        # and both geometries' keys, in each. The server holds each file's key with the bytes it read for it (its last
+        # part's), and answers each file's mesh, measure and faces from those bytes: never another file's.
+        import hashlib
+
+        from cad.engine.serve import Server
+
+        self.assertIn("swapped.xbf", SWAPPED)
+        self.assertIn("[knob, plate]", SWAPPED)
+        claim = "0" * 32
+        files = [claimed(self.folder / "plate.xbf", self.folder / "claimed_a.xbf", claim),
+                 claimed(self.build("swapped", SWAPPED), self.folder / "claimed_b.xbf", claim)]
+        server = Server(mesh_mode="inline")
+        self.addCleanup(server.stop)
+        answered = []
+        for path in files:
+            doc = server.document(server.add(path))
+            (key,) = {prototype["key"] for prototype in server.structure(doc)["prototypes"]}
+            data = server.shape_of(doc, key)
+            self.assertNotEqual(hashlib.blake2b(data, digest_size=16).hexdigest(), key, "a key the claim made")
+            own = serve._topology_fact(key, data, "measured", ())
+            serve._let_go_parts()
+            server.mesh_all(doc, None)
+            # Within the file, the key's mesh, measure and face are all of the one geometry the server holds for it.
+            self.assertEqual(server.measure(doc)[key], own)
+            self.assertEqual(server.cache.get(server.held_as(doc, key)), serve._meshed(data)[0])
+            answered.append((key, own["volume"]))
+        (first_key, first), (second_key, second) = answered
+        self.assertEqual(first_key, second_key, "the two files' key is one")
+        self.assertNotAlmostEqual(first, second, places=3)  # the knob's in one, the plate's in the other: each its own
+        self.assertEqual(len(server.cache.keys()), 2)
+
+    def test_parts_painted_apart_share_one_mesh_and_one_measure(self) -> None:
+        # A real file's parts of one geometry painted apart: the copy's bytes are not the first's, so their key is made
+        # of both (``document._checked_keys``), and the server meshes and measures each such key once.
+        import hashlib
+
+        from cad.engine.serve import Server
+
+        path = self.build("apart", APART)
+        server = Server(mesh_mode="inline")
+        self.addCleanup(server.stop)
+        doc = server.document(server.add(path))
+        prototypes = server.structure(doc)["prototypes"]
+        keys = {prototype["key"] for prototype in prototypes}
+        self.assertEqual((len(prototypes), len(keys)), (4, 2), "two geometries, each painted twice")
+        self.assertTrue(all(hashlib.blake2b(server.shape_of(doc, key), digest_size=16).hexdigest() != key for key in keys),
+                        "each key made of a part and its copy")
+        self.assertEqual(server.mesh_all(doc, None)["meshed"], 2)
+        self.assertEqual(sorted(server.measure(doc)), sorted(keys))
+        self.assertEqual((len(server.cache.keys()), len(server.facts.items)), (2, 2))
 
     def test_a_step_reads_as_the_engine_read_it(self) -> None:
         for path in self.steps:

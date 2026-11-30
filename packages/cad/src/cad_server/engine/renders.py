@@ -63,9 +63,10 @@ class Renders:
         lacking = sorted({p["key"] for p in structure["prototypes"]} - state.get("keys", set()))
         buffers = []
         for key in lacking:
-            data = self.server.cache.get(key)
+            kept = self.server.held_as(doc, key)  # what its mesh is held as (``serve._kept_by``)
+            data = self.server.cache.get(kept)
             if data is None:  # dropped from the cache since: meshed again from the document's shape
-                data = self.server._submit(key, self.server.shape_of(doc, key), None).result()[0]
+                data = self.server._submit(kept, self.server.shape_of(doc, key), None).result()[0]
             buffers.append(data)
         answer = render.request({"op": "hold", "path": str(doc.path), "structure": structure,
                                  "meshes": [[key, len(data)] for key, data in zip(lacking, buffers)]},
