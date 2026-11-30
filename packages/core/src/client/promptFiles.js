@@ -11,7 +11,7 @@ import { cadApiUrl } from './client.js';
 export function createHttpPromptFiles({ origin = '', fetch: fetchImpl = globalThis.fetch } = {}) {
   return {
     async folders() {
-      const response = await fetchImpl(cadApiUrl('/api/v1/server', { origin }), { headers: { 'x-cad-viewer': '1' } });
+      const response = await fetchImpl(cadApiUrl('/api/v1/server', { origin }));
       const body = response.ok ? await response.json().catch(() => null) : null;
       const text = value => (typeof value === 'string' && value ? value : undefined);
       return { start: text(body?.start), home: text(body?.home) };
