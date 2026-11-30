@@ -565,8 +565,8 @@ finally:
         from cad_mcp.shim import Proxy
         proxy = Proxy()
         context = RequestContext(1, {})
-        # Cards, through the development switch: the tunnel is the same in a Codex tab.
-        with mock.patch.dict(os.environ, {'CAD_MCP_PRESENTATION': 'inline'}):
+        # Tabs, through the development switch, whatever the client.
+        with mock.patch.dict(os.environ, {'CAD_MCP_PRESENTATION': 'tabs'}):
             proxy.handle('initialize', {'protocolVersion': '2025-11-25',
                          'capabilities': {'extensions': {'io.modelcontextprotocol/ui':
                              {'mimeTypes': ['text/html;profile=mcp-app']}}}}, context)
@@ -574,7 +574,7 @@ finally:
         copy = self.base / "tunnelled.step"
         shutil.copyfile(self.step, copy)
 
-        token = proxy.handle('tools/call', {'name': 'cad_show', 'arguments': {'source': str(copy)}}, context)['_meta']['dev.texttocad/httpToken']
+        token = proxy.handle('tools/call', {'name': 'cad_open', 'arguments': {'source': str(copy)}}, context)['_meta']['dev.texttocad/httpToken']
 
         def ask(url: str, payload: dict | None = None, headers: dict | None = None):
             method = 'GET' if payload is None else 'POST'

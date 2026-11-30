@@ -24,10 +24,6 @@ CAD view is verified. Every other app is offered none, and shows a model the way
 - *No tools* (``text``): every other app, whatever it declares (Cursor, the Claude apps, Gemini CLI, ...), and
   Codex launched by a program that shows no views (``codex exec``, its terminal UI). Such an app shows a model
   with the link ``cad viewer`` prints.
-- *Inline*, each call to ``cad_show`` mounting a new view in the chat: no app is served it. The development
-  switch below reaches it, for testing the page's cards: each launch is stamped with an order for the views to
-  retire their elders by, and a view the agent reads is named by the token its ``cad_show`` returned.
-
 The server never waits for a view to show a model.
 
 Codex greets the server alike from its app, ``codex exec`` and its terminal UI. The shim reads which program
@@ -40,7 +36,7 @@ environment, from the request the answer carries (``browser.OPEN``), and says wh
 Where nothing says yet, ``cad_open`` claims no tab: it says the tab opens with its answer where the host shows
 CAD tabs, and until a view calls back its answers give the model's web page too (``UNPROVEN``).
 
-``CAD_MCP_PRESENTATION=inline|tabs|text`` in the shim's environment forces a presentation on any client: a
+``CAD_MCP_PRESENTATION=tabs|text`` in the shim's environment forces a presentation on any client: a
 development switch, for testing.
 """
 
@@ -53,10 +49,8 @@ import logging
 import os
 import secrets
 import sys
-import itertools
 import threading
 import time
-import uuid
 from typing import Any
 from urllib.parse import unquote, urlparse
 
@@ -87,14 +81,12 @@ EXTENSIONS = sorted(set(VIEWER_EXTENSIONS))
 # File formats alone, by their own names: a model's file is an XBF.
 FORMATS = ", ".join(entry.title for entry in DOCUMENT_TYPES.values())
 
-# How long a call that reads a view (cad_view, cad_screenshot) waits for one the agent just opened (a tab from
-# cad_open, a card from an inline cad_show) to sync for the first time: the host loads the page, then the page its
-# model. An agent reads a view right after it opened it. A show never waits for one.
+# How long a call that reads a view (cad_view, cad_screenshot) waits for a tab the agent just opened (cad_open) to
+# sync for the first time: the host loads the page, then the page its model. An agent reads a view right after it
+# opened it. A show never waits for one.
 OPENING_SECONDS = 15.0
-# How long after an agent opened a view a read that finds none still waits for it; and how many
-# inline views not yet seen are remembered.
+# How long after an agent opened a view a read that finds none still waits for it.
 _OPENED_WITHIN = 60.0
-_MOUNTING_KEPT = 64
 # How many pages a session asked its stdio peer to open are kept until the peer's word on each
 # (``Server.notify``): it answers before its host has the result, so only an ask whose word never
 # came (its process gone mid-open) is ever let go, oldest first.
@@ -112,15 +104,6 @@ INSTRUCTIONS = (
     "Only when cad_show reports no open viewer, call cad_open, once. "
     "Viewers follow every rebuild of a model and every save of a file, so never reopen after a rebuild. "
     "cad_view reports what the user is looking at and has selected; cad_screenshot returns what they see. " + COMMANDS
-)
-
-INLINE_INSTRUCTIONS = (
-    f"CAD shows local CAD models ({FORMATS}) in interactive viewers in the chat. "
-    "Call cad_show with the absolute path of a model's .xbf (running its script writes it) or of any CAD file to "
-    "show it: each call adds a viewer and pauses the earlier ones. "
-    "Viewers follow every rebuild of a model and every save of a file, so never show a model again after a rebuild. "
-    "cad_view reports what the user is looking at and has selected in a viewer, and cad_screenshot returns "
-    "what they see; both take the view that cad_show returned. " + COMMANDS
 )
 
 # What a page opened in the person's browser does after it opens, true of a document and of a file alike.
@@ -179,13 +162,10 @@ _AGENT_TOOLS = ("cad_open", "cad_show", "cad_view", "cad_screenshot")
 _VIEW = {"type": "string", "description": "A view id from cad_view; defaults to the most recently used viewer."}
 # What a view watches: its model's catalog entry.
 _WATCH = _object({"file": {"type": ["string", "null"]}})
-_SHOWN_VIEW = {"type": "string", "description": "The view that cad_show returned."}
 _READ_ONLY = {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False}
-# The capability a page's launch delivers it, in UI-only result metadata (``_call``); in Cursor, which drops
-# that before its card sees it, in the launching tool's own metadata, which Cursor hands the card at
-# ``ui/initialize`` (``host.carries_capability``). Every one of the page's tools refuses a call without it: a
-# host is asked to keep app-only tools from the model, and the server does not rely on it (Cursor lists them
-# to its agent). ``cad_http`` takes it as a header, the others as an argument.
+# The capability a page's launch delivers it, in UI-only result metadata (``_call``). Every one of the page's
+# tools refuses a call without it: a host is asked to keep app-only tools from the model, and the server does not
+# rely on it. ``cad_http`` takes it as a header, the others as an argument.
 _APP_TOKEN_META = "dev.texttocad/httpToken"
 _APP_TOKEN_HEADER = "x-cad-app"
 _APP_TOKEN_ARGUMENT = "app"
@@ -281,20 +261,6 @@ def _text(text: str, structured: dict[str, Any] | None = None, *, error: bool = 
     return result
 
 
-def _unreached(page: str | None) -> str:
-    """What ``cad_view`` and ``cad_screenshot`` say of an inline view that never reached this server: the chat
-    has not drawn it yet, or drew it and carries none of its calls back (the Claude app's Code tab draws cards
-    and refuses their calls; its card says so, and links ``page``), and CAD can neither read nor capture it.
-    What the person can open instead, and the picture the agent can draw itself."""
-    instead = (f"give them the model's page to open in their browser instead: {page}" if page
-               else "open the model in their browser instead (`cad viewer` prints its page)")
-    return ("That viewer has not reached CAD's server. Either the chat has not drawn it yet (it may be waiting for the "
-            "person to allow it, or be collapsed or scrolled away), or the chat drew it but carries none of its calls back "
-            "to CAD (the Claude app's Code tab draws cards so), and CAD can neither read nor capture it. Ask the person "
-            f"whether they see the model; if the card says this chat can't connect, {instead}. To see the model yourself, "
-            "render it headless with `cad snapshot`.")
-
-
 def file_uri_path(value: Any) -> str | None:
     """The path a ``file:`` URI names (``file:///C:/x`` names ``/C:/x``), else None."""
     if not isinstance(value, str) or not value.startswith("file:"):
@@ -349,14 +315,10 @@ def _data(structured: dict[str, Any]) -> dict[str, Any]:
 class Server:
     def __init__(self, *, page: AppPage | None = None, library=None, tunnel=None, viewer_url=None, browser_opener=None,
                  sidebar_views=None, analytics=None, sync_document=lambda path: None,
-                 in_browser=lambda model: False, browser_opened=lambda model: None, engine_origin: str | None = None,
+                 in_browser=lambda model: False, browser_opened=lambda model: None,
                  app_token: str | None = None) -> None:
         self.page = page or AppPage()
         self._app: str | None = None  # the connecting app, by the name its MCP client gives
-        # The engine's own origin (``http://127.0.0.1:<port>``), which an inline host is asked to let
-        # the card reach (``_resource_meta``): where the host carries no tool call back, the card
-        # reads the engine directly with its launch's link (``_reach``).
-        self._engine_origin = engine_origin
         self.sync_document = sync_document
         self.views = ViewRegistry()
         # The library its views read and write (``cad_server.engine.library``); None: the state folder's.
@@ -367,7 +329,6 @@ class Server:
         self._tools: list[dict[str, Any]] | None = None
         self.tabs = False  # decided at initialize: see the module docstring
         self.text = False  # offered no tools
-        self._capability_in_catalog = False  # Cursor's: the launching tool carries the capability (``host.carries_capability``)
         # Whether this host shows CAD views (``host.presentation``): True, False, or None while nothing
         # says; and ``_contacted`` once a view called back, which only a host that draws them does.
         self.renders: bool | None = None
@@ -386,14 +347,11 @@ class Server:
         # open in the person's browser, so a show after a failed open opens it again.
         self._asked: dict[str, str] = {}
         self._asked_lock = threading.Lock()
-        self._order = itertools.count(1)
         self._analytics = analytics
         # The capability a page's launch delivers it (``_call``): the stdio peer's for its host where it
         # sends one, so it outlives this session (``shim.Proxy.app``), else this session's own.
         self._app_token = app_token or secrets.token_urlsafe(32)
-        # Inline views this server named that have not synced yet, oldest first; when cad_open last opened a tab,
-        # and a model cad_show sent it before it opened, shown once it does.
-        self._mounting: dict[str, str | None] = {}  # the inline views launched and not yet seen, each its page
+        # When cad_open last opened a tab, and a model cad_show sent it before it opened, shown once it does.
         self._opened: float | None = None
         self._pending: str | None = None
         self._attended = False  # whether an agent's call was answered with what cad needs (``attention``), once
@@ -476,25 +434,15 @@ class Server:
         if method == "tools/call":
             return self._call(params, context)
         if method == "resources/list":
-            return {"resources": [{"uri": self.page.uri, "name": "CAD", "title": TITLE, "mimeType": MIME, "_meta": self._resource_meta()}]}
+            return {"resources": [{"uri": self.page.uri, "name": "CAD", "title": TITLE, "mimeType": MIME, "_meta": RESOURCE_META}]}
         if method == "resources/templates/list":
             return {"resourceTemplates": []}
         if method == "resources/read":
             uri = params.get("uri")
             if not self.page.owns(uri):
                 raise RpcError(_RESOURCE_NOT_FOUND, f"no resource {uri}")
-            return {"contents": [{"uri": uri, "mimeType": MIME, "text": self.page.html(), "_meta": self._resource_meta()}]}
+            return {"contents": [{"uri": uri, "mimeType": MIME, "text": self.page.html(), "_meta": RESOURCE_META}]}
         raise RpcError(METHOD_NOT_FOUND, f"{method} is not supported")
-
-    def _resource_meta(self) -> dict[str, Any]:
-        """The page's sandbox: ``RESOURCE_META``, and for cards mounted inline (the development switch), the
-        engine's own origin among the origins the card may fetch, so a card whose host carries no tool call
-        back can read the engine directly (``apps/mcp``'s direct transport). A host that shows tabs is served
-        exactly what it was (``test_codex_contract``): its card always has its channel."""
-        if self.tabs or self.text or not self._engine_origin:
-            return RESOURCE_META
-        csp = RESOURCE_META["ui"]["csp"]
-        return {"ui": {**RESOURCE_META["ui"], "csp": {**csp, "connectDomains": [*csp["connectDomains"], self._engine_origin]}}}
 
     def _initialize(self, params: dict[str, Any]) -> dict[str, Any]:
         from cad_server import __version__
@@ -508,19 +456,16 @@ class Server:
         self._app = client.get("name") if isinstance(client.get("name"), str) else None
         self._peer_browser = transport.get("browser") if isinstance(transport.get("browser"), dict) else None
         self.tabs, self.text = presentation == "tabs", presentation == "text"
-        if presentation == "inline":
-            self.page = self.page.presenting("inline")
         self._tools = None
-        self._capability_in_catalog = host.carries_capability(client, presentation)
         extensions = sorted(offered["extensions"]) if isinstance(offered.get("extensions"), dict) else []
         # What the app declared, and so what it is offered: the line to read where an app shows no views.
         LOG.info("client %s %s: %s, %s (extensions: %s; launcher: %s)", client.get("name"), client.get("version"),
-                 "no tools" if self.text else f"{presentation} views", why, ", ".join(extensions) or "none",
+                 "no tools" if self.text else "tabs views", why, ", ".join(extensions) or "none",
                  (transport.get("launcher") or {}).get("host") if isinstance(transport.get("launcher"), dict) else "unknown")
         self.analytics.started(client=client, presentation=presentation)
         capabilities: dict[str, Any] = {"tools": {"listChanged": False}, "resources": {"listChanged": False}}
         requested = params.get("protocolVersion")
-        instructions = NO_TOOLS_INSTRUCTIONS if self.text else INSTRUCTIONS if self.tabs else INLINE_INSTRUCTIONS
+        instructions = NO_TOOLS_INSTRUCTIONS if self.text else INSTRUCTIONS
         lines = attention()
         return {
             "protocolVersion": requested if requested in _PROTOCOL_VERSIONS else _PROTOCOL_VERSIONS[1],
@@ -535,7 +480,7 @@ class Server:
         if self.text:
             return []  # an app that shows no CAD views: it shows a model as a web page (see the module)
         if self._tools is None:
-            self._tools = self._tab_catalog() if self.tabs else self._inline_catalog()
+            self._tools = self._tab_catalog()
         return self._tools
 
     def _tab_catalog(self) -> list[dict[str, Any]]:
@@ -576,28 +521,6 @@ class Server:
             {"name": "cad_screenshot", "title": "Capture CAD view", "icons": [ICON], "annotations": _READ_ONLY,
              "description": "Capture a PNG of exactly what an open CAD viewer in this thread shows right now.",
              "inputSchema": _object({"view": _VIEW})},
-            *self._page_tools(),
-        ]
-
-    def _inline_catalog(self) -> list[dict[str, Any]]:
-        shows: dict[str, Any] = {"ui": {"resourceUri": self.page.uri}}
-        if self._capability_in_catalog:
-            # Cursor's card gets the tool that launched it, never the launch's ``_meta`` (``host.carries_capability``).
-            shows[_APP_TOKEN_META] = self._app_token
-        return [
-            {"name": "cad_show", "title": "Show in CAD", "icons": [ICON], "annotations": _READ_ONLY, "_meta": shows,
-             "description": (f"Show a local CAD model ({FORMATS}) in an interactive viewer in the "
-                             "chat. Each call adds a viewer and pauses the earlier ones. A viewer follows every rebuild of "
-                             "its model and every save of its file, so show a model once, not after every rebuild. "
-                             "The result names the view: pass it to cad_view or cad_screenshot."),
-             "inputSchema": _object({"source": _SOURCE}, ["source"])},
-            {"name": "cad_view", "title": "Read CAD view", "icons": [ICON], "annotations": _READ_ONLY,
-             "description": ("Describe a CAD viewer in this chat: its model and revision, what the user has selected (as "
-                             "references you can quote back), and the camera."),
-             "inputSchema": _object({"view": _SHOWN_VIEW}, ["view"])},
-            {"name": "cad_screenshot", "title": "Capture CAD view", "icons": [ICON], "annotations": _READ_ONLY,
-             "description": "Capture a PNG of exactly what a CAD viewer in this chat shows right now.",
-             "inputSchema": _object({"view": _SHOWN_VIEW}, ["view"])},
             *self._page_tools(),
         ]
 
@@ -757,27 +680,12 @@ class Server:
             launch["surface"] = surface
         return _stamped(launch)
 
-    def _mounted(self, launch: dict[str, Any]) -> dict[str, Any]:
-        """Stamp a launch that mounts a new inline view: its token, and its place among the views."""
-        seq = next(self._order)
-        launch["view"] = f"cad-{seq}-{uuid.uuid4().hex[:10]}"
-        self._mounting[launch["view"]] = None
-        while len(self._mounting) > _MOUNTING_KEPT:
-            self._mounting.pop(next(iter(self._mounting)), None)
-        # Wall-clock time orders views across restarts of this process; seq breaks a tie.
-        launch["order"] = {"createdAt": int(time.time() * 1000), "seq": seq}
-        return launch
-
     def _reach(self, launch: dict[str, Any]) -> None:
-        """Stamp a launch the page is handed with the ways to the engine that need no tool call:
-        ``browser``, the web viewer's page of what it shows (the home's with no model), the same day
-        link a text client's ``cad_show`` gives the agent (``_browser_url``), which the card's Open
-        in browser opens; and, inline, ``engine``, that page's origin (loopback: the engine binds
-        nowhere else): a card whose host carries no ``tools/call`` back (the Claude app's Code tab)
-        links the page, and first tries the engine directly with the link's token. A tab's card
-        always has its channel, so its launches carry the page alone. The file handler's carry
-        neither: it shows its file alone, with no Open in > Browser. Nor do launches where this server
-        was given no engine (``viewer_url``), or the engine gives no page."""
+        """Stamp a launch the page is handed with ``browser``, the web viewer's page of what it shows (the
+        home's with no model), the same link a text client's ``cad_show`` gives the agent (``_browser_url``),
+        which the tab's Open in browser opens, and its notice links where the host carries none of its calls.
+        The file handler's carry none: it shows its file alone, with no Open in > Browser. Nor do launches
+        where this server was given no engine (``viewer_url``), or the engine gives no page."""
         if self._viewer_url is None or launch.get("surface") == "file":
             return
         from .browser import ViewerUnavailable
@@ -788,11 +696,6 @@ class Server:
             LOG.info("the launch carries no page: %s", failure)
             return
         launch["browser"] = link
-        if launch.get("view") in self._mounting:
-            self._mounting[launch["view"]] = link  # the page a view that never reaches this server is told to offer
-        if not self.tabs:
-            parts = urlparse(link)
-            launch["engine"] = f"{parts.scheme}://{parts.netloc}"
 
     def _model_path(self, value: Any) -> str:
         """An existing CAD file, from the absolute path a caller named; or a document the engine holds,
@@ -905,9 +808,6 @@ class Server:
     def _tool_cad_show(self, arguments, context):
         if self._no_app(context):
             return self._show_in_browser(self._model_path(arguments.get("source")))
-        if not self.tabs:
-            launch = self._mounted(self._launch(self._model_path(arguments.get("source")), surface="inline"))
-            return _text(f"Showing {launch['model']} in CAD (view {launch['view']}).", {"launch": launch})
         model = self._model_path(arguments.get("source"))
         # A model shown goes beside this thread: Codex keeps the sidebar page running while the
         # person is in a thread, so a model sent there lands where nobody is looking. The sidebar
@@ -1045,27 +945,8 @@ class Server:
             result["_meta"] = {OPEN: asked}
         return result
 
-    def _shown(self, view_id: Any) -> Any:
-        """The inline view the agent names by the token its cad_show returned: one the chat is still
-        drawing is waited for."""
-        if not isinstance(view_id, str) or not view_id:
-            raise ToolFailed("Name the viewer: pass the view that cad_show returned.", "no_view")
-
-        def found() -> Any:
-            return next((view for view in self.views.live() if view.id == view_id), None)
-
-        view = found()
-        if view is None and view_id in self._mounting:
-            view = self.views.wait(found, timeout=OPENING_SECONDS)
-            if view is None:
-                raise ToolFailed(_unreached(self._mounting.get(view_id)), "no_view")
-        if view is None:
-            raise ToolFailed("That viewer is not open: it was closed, or a newer one took its place. Show the model again "
-                             "with cad_show.", "no_view")
-        return view
-
     def _tool_cad_view(self, arguments, context):
-        live = [self._shown(arguments.get("view"))] if not self.tabs else self._candidates(context, None, needs_model=False, files=True)
+        live = self._candidates(context, None, needs_model=False, files=True)
         if not live:
             return _text("No CAD viewer is open in this thread.", {"views": []})
         # What each view last said it shows: a view sends its state whenever it changes, on the
@@ -1078,13 +959,10 @@ class Server:
         deadline = time.monotonic() + CAPTURE_SECONDS
         if self._no_app(context):
             raise ToolFailed("This app shows no CAD view to capture: render one headless with `cad snapshot`.", "no_view")
-        if self.tabs:
-            view = self._target(context, arguments.get("view"), needs_model=True)
-            if view is None and self._opened is not None and time.monotonic() - self._opened < _OPENED_WITHIN:
-                # The tab cad_open just opened: the host is loading it, and it has not synced its model yet.
-                view = self.views.wait(lambda: self._target(context, arguments.get("view"), needs_model=True), timeout=OPENING_SECONDS)
-        else:
-            view = self._shown(arguments.get("view"))
+        view = self._target(context, arguments.get("view"), needs_model=True)
+        if view is None and self._opened is not None and time.monotonic() - self._opened < _OPENED_WITHIN:
+            # The tab cad_open just opened: the host is loading it, and it has not synced its model yet.
+            view = self.views.wait(lambda: self._target(context, arguments.get("view"), needs_model=True), timeout=OPENING_SECONDS)
         if view is not None and not view.model:
             raise ToolFailed("That viewer shows no model yet.", "no_view")
         if view is None:
@@ -1149,16 +1027,16 @@ class Server:
         """A view's one call each second: it reports, the server answers with what waits.
 
         Up: the view's model, its state when it changed (what ``cad_view`` reads), ``focused``
-        when a person just touched it, and ``closed`` once a newer view took its place. Down: the
+        when a person just touched it, and ``closed`` where it leaves (no view of this release says so; the
+        catalog Codex is served keeps the argument, ``test_codex_contract``). Down: the
         agent's requests for it (``show``, ``capture``), and for what it watches -- its model's
         catalog entry -- the entry's revision (the view reads the catalog again only when that
         moves). A STEP or an ``.xbf`` the view shows tells it of a new version itself, through the
         engine's routes (``cad_server.viewer.documents``): no build feed rides here.
         """
         view_id = self._register(arguments, context)
-        self._mounting.pop(view_id, None)
         sidebar = self.tabs and arguments.get("surface") == "sidebar"
-        if arguments.get("closed") is True:  # a view a newer one replaced: the agent can no longer reach it
+        if arguments.get("closed") is True:  # a view that left: the agent can no longer reach it
             self.views.forget(view_id)
             if sidebar:
                 self.sidebar_views.forget(view_id)
