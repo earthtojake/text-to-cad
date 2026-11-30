@@ -62,6 +62,7 @@ namespace vc {
 
 std::string write_shape(const TopoDS_Shape& shape) {
   std::ostringstream stream(std::ios::out | std::ios::binary);
+  classic(stream);
   BinTools::Write(shape.Located(TopLoc_Location()), stream, false, false, BinTools_FormatVersion_VERSION_4);
   return stream.str();
 }
@@ -122,6 +123,7 @@ void refuse_insane(const TopoDS_Shape& shape) {
 
 TopoDS_Shape read_shape(const std::string& data) {
   std::istringstream stream(data, std::ios::in | std::ios::binary);
+  classic(stream);
   TopoDS_Shape shape;
   BinTools::Read(shape, stream);
   return shape;
@@ -213,7 +215,7 @@ std::string step_name(const std::string& text) {
       text.find_first_not_of("0123456789:", 3) == text.size() - 1)
     return "";
   if (text.find('\\') == std::string::npos) return text;
-  auto hex = [](char c) { return std::isxdigit((unsigned char)c) != 0; };
+  auto hex = [](char c) { return ascii_xdigit(c) != 0; };
   // One or two backslashes at `at`: how many, or 0.
   auto slashes = [&](size_t at) -> size_t {
     if (at < text.size() && text[at] == '\\') return at + 1 < text.size() && text[at + 1] == '\\' ? 2 : 1;
@@ -443,8 +445,8 @@ void refuse_unreadable_material(const Value& record) {
   if (!type || type->kind != Value::STRING || !classes.count(type->text)) throw refused;
   if (!material || material->kind != Value::OBJECT || !record.get("pbr")) throw refused;
   for (const auto& [name, item] : material->keys) {
-    bool identifier = !name.empty() && !std::isdigit((unsigned char)name[0]);
-    for (unsigned char c : name) identifier = identifier && (std::isalnum(c) || c == '_');
+    bool identifier = !name.empty() && !ascii_digit(name[0]);
+    for (unsigned char c : name) identifier = identifier && (ascii_alnum(c) || c == '_');
     if (!identifier) throw refused;
     if (item.kind == Value::OBJECT && (!item.get("min") || !item.get("max"))) throw refused;
   }
@@ -938,6 +940,7 @@ std::unique_ptr<Document> open_xbf(const uint8_t* data, size_t size, const std::
     // The bytes read where they lie: an .xbf is not copied again for its reader.
     Bytes bytes(reinterpret_cast<const char*>(data), size);
     std::istream stream(&bytes);
+    classic(stream);
     occ::handle<Storage_Data> header;
     occ::handle<BinXCAFDrivers_DocumentRetrievalDriver> driver = new BinXCAFDrivers_DocumentRetrievalDriver();
     auto& kept = failed_reads();

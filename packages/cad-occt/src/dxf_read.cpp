@@ -20,14 +20,14 @@ namespace {
 const char BINARY_SENTINEL[] = "AutoCAD Binary DXF\r\n\x1a";
 
 std::string upper(std::string text) {
-  for (char& ch : text) ch = (char)std::toupper((unsigned char)ch);
+  for (char& ch : text) ch = (char)ascii_upper(ch);
   return text;
 }
 
 std::string trim(const std::string& text) {
   size_t a = 0, b = text.size();
-  while (a < b && std::isspace((unsigned char)text[a])) ++a;
-  while (b > a && std::isspace((unsigned char)text[b - 1])) --b;
+  while (a < b && ascii_space(text[a])) ++a;
+  while (b > a && ascii_space(text[b - 1])) --b;
   return text.substr(a, b - a);
 }
 
@@ -167,7 +167,7 @@ void read_ascii(const uint8_t* data, size_t size, std::vector<Tag>& tags, bool& 
       // Blank lines at the very end are no tag.
       bool rest_blank = true;
       for (size_t i = at; i < size; ++i)
-        if (!std::isspace((unsigned char)text[i]) && text[i] != 0) { rest_blank = false; break; }
+        if (!ascii_space(text[i]) && text[i] != 0) { rest_blank = false; break; }
       if (rest_blank) break;
     }
     char* end = nullptr;
@@ -203,11 +203,7 @@ Kind kind_of(int code) {
   return Kind::STRING;
 }
 
-std::string number_text(double value) {
-  char buf[40];
-  std::snprintf(buf, sizeof buf, "%.17g", value);
-  return buf;
-}
+std::string number_text(double value) { return printed(value, 'g', 17); }
 
 void read_binary(const uint8_t* data, size_t size, std::vector<Tag>& tags, bool& foreign) {
   const size_t start = 22;
@@ -381,7 +377,7 @@ double number(const std::string& value, const std::string& where) {
   const char* p = value.c_str();
   while (*p == ' ' || *p == '\t') ++p;
   char* end = nullptr;
-  double out = std::strtod(p, &end);
+  double out = strtod_c(p, &end);
   if (end == p) throw Unreadable(where + " is no number (\"" + one_line(value.substr(0, 24), 24) + "\")");
   while (*end == ' ' || *end == '\t') ++end;
   if (*end) throw Unreadable(where + " is no number (\"" + one_line(value.substr(0, 24), 24) + "\")");

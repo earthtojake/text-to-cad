@@ -70,17 +70,17 @@ namespace {
 
 std::string lower(std::string_view text) {
   std::string out(text);
-  for (char& c : out) c = (char)std::tolower((unsigned char)c);
+  for (char& c : out) c = (char)ascii_lower(c);
   return out;
 }
 
 // Where `needle` (lower case) is in `text` from `from` on, whatever the case of its letters: npos for nowhere.
 size_t ifind(std::string_view text, std::string_view needle, size_t from) {
-  const char first = needle[0], other = (char)std::toupper((unsigned char)first);
+  const char first = needle[0], other = (char)ascii_upper(first);
   for (size_t at = from; at + needle.size() <= text.size(); ++at) {
     if (text[at] != first && text[at] != other) continue;
     size_t k = 1;
-    while (k < needle.size() && std::tolower((unsigned char)text[at + k]) == needle[k]) ++k;
+    while (k < needle.size() && ascii_lower(text[at + k]) == needle[k]) ++k;
     if (k == needle.size()) return at;
   }
   return std::string_view::npos;
@@ -92,7 +92,7 @@ bool as_float(const char* text, double& value) {
   if (!text) return false;
   while (*text == ' ' || *text == '\t') ++text;
   char* end = nullptr;
-  value = std::strtod(text, &end);
+  value = strtod_c(text, &end);
   if (end == text) return false;
   while (*end == ' ' || *end == '\t') ++end;
   return *end == '\0';
@@ -128,10 +128,10 @@ std::string entity(std::string_view text, const std::string& number, std::map<st
   const std::string head = "#" + number;
   for (size_t at = text.find(head); at != std::string::npos; at = text.find(head, at + 1)) {
     size_t p = at + head.size();
-    while (p < text.size() && std::isspace((unsigned char)text[p])) ++p;
+    while (p < text.size() && ascii_space(text[p])) ++p;
     if (p < text.size() && text[p] == '=') {
       ++p;
-      while (p < text.size() && std::isspace((unsigned char)text[p])) ++p;
+      while (p < text.size() && ascii_space(text[p])) ++p;
       size_t end = text.find(';', p);
       if (end == std::string::npos) continue;  // the regex wants the ";"
       body = std::string(text.substr(p, end - p));
@@ -144,12 +144,12 @@ std::string entity(std::string_view text, const std::string& number, std::map<st
 // document.correct_step_densities: the densities OCCT read without their mass unit's prefix (kg/m^3 read 1000 times
 // too small) set to what the file says.
 void correct_step_densities(const occ::handle<TDocStd_Document>& doc, std::string_view text) {
-  static const std::regex measure(
+  static const std::regex measure = classic_regex(
       R"(measure_representation_item\s*\(\s*'density[^']*'\s*,\s*(?:[a-z_]+\s*\(\s*)?([-+0-9.e]+)\s*\)?\s*,\s*#(\d+)\s*\))");
-  static const std::regex element(R"(^\s*DERIVED_UNIT_ELEMENT\s*\(\s*#(\d+)\s*,\s*([-+0-9.Ee]+)\s*\))",
+  static const std::regex element = classic_regex(R"(^\s*DERIVED_UNIT_ELEMENT\s*\(\s*#(\d+)\s*,\s*([-+0-9.Ee]+)\s*\))",
                                   std::regex::icase);
-  static const std::regex si(R"(SI_UNIT\s*\(\s*(?:\.([A-Z]+)\.|\$)\s*,\s*\.([A-Z]+)\.\s*\))", std::regex::icase);
-  static const std::regex reference(R"(#(\d+))");
+  static const std::regex si = classic_regex(R"(SI_UNIT\s*\(\s*(?:\.([A-Z]+)\.|\$)\s*,\s*\.([A-Z]+)\.\s*\))", std::regex::icase);
+  static const std::regex reference = classic_regex(R"(#(\d+))");
   static const std::map<std::string, double> prefixes = {
       {"EXA", 1e18}, {"PETA", 1e15}, {"TERA", 1e12}, {"GIGA", 1e9}, {"MEGA", 1e6}, {"KILO", 1e3}, {"HECTO", 1e2},
       {"DECA", 1e1}, {"DECI", 1e-1}, {"CENTI", 1e-2}, {"MILLI", 1e-3}, {"MICRO", 1e-6}, {"NANO", 1e-9}};
@@ -181,12 +181,12 @@ void correct_step_densities(const occ::handle<TDocStd_Document>& doc, std::strin
       if (!std::regex_search(si_text, unit_found, si)) continue;
       auto prefix = prefixes.find(unit_found[1].matched ? unit_found[1].str() : "");
       const double factor = prefix == prefixes.end() ? 1.0 : prefix->second;
-      const double exponent = std::strtod(part[2].str().c_str(), nullptr);
+      const double exponent = strtod_c(part[2].str().c_str(), nullptr);
       if (unit_found[2].str() == "GRAM" && exponent == 1) mass = factor;
       else if (unit_found[2].str() == "METRE" && exponent == -3) length = factor * 100.0;
     }
     if (!mass || !length || *mass == 1.0) continue;
-    const double right = std::strtod(raw.c_str(), nullptr) * *mass / std::pow(*length, 3.0);
+    const double right = strtod_c(raw.c_str(), nullptr) * *mass / std::pow(*length, 3.0);
     expected.emplace_back(right, right / *mass);
   }
   if (expected.empty()) return;
@@ -210,7 +210,7 @@ void correct_step_densities(const occ::handle<TDocStd_Document>& doc, std::strin
 // (or one named for the attribute's value, where the attribute names a material).
 void forget_step_attributes(const occ::handle<TDocStd_Document>& doc, std::string_view text) {
   if (text.find("user defined attribute") == std::string_view::npos) return;
-  static const std::regex attribute(
+  static const std::regex attribute = classic_regex(
       R"(general_property\s*\(\s*'[^']*'\s*,\s*'([^']*)'\s*,\s*'user defined attribute')");
   std::set<std::string> attributes;
   const std::string needle = "general_property";
@@ -226,7 +226,7 @@ void forget_step_attributes(const occ::handle<TDocStd_Document>& doc, std::strin
     const std::string value = material->GetDescription().IsNull() ? "" : material->GetDescription()->ToCString();
     if (!attributes.count(name) || material->GetDensity() > 0) return;
     std::string upper = name;
-    for (char& c : upper) c = (char)std::toupper((unsigned char)c);
+    for (char& c : upper) c = (char)ascii_upper(c);
     const bool names_one = upper.find("MATERIAL") != std::string::npos &&
                            value.find_first_not_of(" \t\r\n\f\v") != std::string::npos;
     const std::string named = names_one ? value : "";
@@ -369,6 +369,7 @@ std::unique_ptr<Document> open_step(const uint8_t* data, size_t size, const std:
     Interface_Static::SetIVal("read.stepcaf.subshapes.name", 1);
     Bytes bytes(text.data(), text.size());
     std::istream stream(&bytes);
+    classic(stream);
     if (reader.ReadStream("document.step", stream) != IFSelect_RetDone) throw std::runtime_error("cannot read the STEP: the reader refused it (no STEP, or one cut short or damaged)");
     refuse_external_files(reader);
     if (!reader.Transfer(xdoc)) throw std::runtime_error("cannot read the STEP: it holds nothing to transfer");

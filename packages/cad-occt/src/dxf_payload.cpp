@@ -19,21 +19,19 @@ namespace vc::dxf {
 namespace {
 
 std::string upper(std::string text) {
-  for (char& ch : text) ch = (char)std::toupper((unsigned char)ch);
+  for (char& ch : text) ch = (char)ascii_upper(ch);
   return text;
 }
 std::string trim(const std::string& text) {
   size_t a = 0, b = text.size();
-  while (a < b && std::isspace((unsigned char)text[a])) ++a;
-  while (b > a && std::isspace((unsigned char)text[b - 1])) --b;
+  while (a < b && ascii_space(text[a])) ++a;
+  while (b > a && ascii_space(text[b - 1])) --b;
   return text.substr(a, b - a);
 }
 
 // Python's round(value, places), and the payload's form of it: whole where it is, never -0.
 double rounded(double value, int places) {
-  char buf[512];
-  std::snprintf(buf, sizeof buf, "%.*f", places, value);
-  double r = std::strtod(buf, nullptr);
+  double r = round_places(value, places);
   return r == 0 ? 0.0 : r;
 }
 void number(std::string& out, double value) {
