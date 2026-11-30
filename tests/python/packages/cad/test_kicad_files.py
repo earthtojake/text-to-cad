@@ -87,7 +87,8 @@ class Files(unittest.TestCase):
         self.write({"fp-lib-table": '(fp_lib_table (version 7)\n'
                                     '  (lib (name "My Parts")(type "KiCad")(uri "${KIPRJMOD}/my \\"parts\\".pretty")'
                                     '(options "")(descr "mine"))\n'
-                                    '  (lib (name "Resistor_SMD")(type "KiCad")(uri "${KICAD9_FOOTPRINT_DIR}/R.pretty"))\n'
+                                    '  (lib (name "Resistor_SMD")(type "KiCad")'
+                                    '(uri "${KICAD9_FOOTPRINT_DIR}/R.pretty"))\n'
                                     '  (lib (name "no uri")(type "KiCad"))\n)\n',
                     "broken-table": "(fp_lib_table (lib (name x)"})
         self.assertEqual(['${KIPRJMOD}/my "parts".pretty', "${KICAD9_FOOTPRINT_DIR}/R.pretty"],
