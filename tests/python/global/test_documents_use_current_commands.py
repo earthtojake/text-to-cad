@@ -67,6 +67,7 @@ ALLOWED: dict[str, frozenset[str] | None] = {
     "packages/cad/src/cad/engine/document.py": frozenset({"cad xbf export"}),
     "packages/cad/src/cad_server/engine/docs/build-closure.md": frozenset({"cad xbf export"}),
     "tests/python/packages/cad/engine/test_reads.py": frozenset({"cad xbf export"}),
+    "tests/python/packages/cad_occt/test_cad_occt.py": frozenset({"cad xbf export"}),
     # The pages that say what an earlier spelling answers.
     "packages/cad/README.md": frozenset({"cad orcaslicer"}),
     "packages/cad/src/cad_server/README.md": frozenset(
