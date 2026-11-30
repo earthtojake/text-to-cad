@@ -666,6 +666,9 @@ def _meshed(data: bytes) -> tuple[bytes, dict[int, str], float]:
         raise NoNativeReader(no_native_reader()) from None
     except cad_occt.Refused as error:
         raise RuntimeError(str(error)) from None
+    finally:
+        if len(data) > GIVE_BACK_BYTES // 8:  # a mesh takes tens of times its part's bytes, all freed by now
+            _give_back()
     return buffer, unmeshed, time.perf_counter() - started
 
 
@@ -867,9 +870,32 @@ def _triangles(data: bytes) -> int:
 
 # Kernel jobs return only serializable values. Daemon request threads never own kernel objects. The parts a pool
 # process holds open in cad-occt, by key, the most recent last (``_part``): a part's picks and its measures share
-# one read of its bytes.
+# one read of its bytes. Each is held with its shape bytes' size: an open part with its facts asked takes about 8.2
+# times its shape bytes resident (measured: 159 MB for 19.4 MB, 80 MB for 9.7 MB), so the parts held are bounded by
+# count and by those bytes (``PARTS_BYTES``, about 260 MB resident a process at most, and the meshing pool runs one
+# process a core), and under the system's memory pressure (``Pressure``) a process holds only the part it answers.
+# The most recent part is held whatever its size: its next pick needs it.
 _PARTS: OrderedDict = OrderedDict()
 PARTS_HELD = 32
+PARTS_BYTES = 32 << 20
+# A process's allocator keeps what it freed (glibc's: 709 MB resident after one 19.4 MB part's mesh, freed, measured),
+# so what a process lets go past this much is handed back to the system (``_give_back``).
+GIVE_BACK_BYTES = 4 << 20
+_PRESSURE: "Pressure | None" = None
+
+
+def _give_back() -> None:
+    """What this process's allocator freed, handed back to the system: glibc's ``malloc_trim`` (709 MB resident to
+    54 MB after a large part's mesh, measured). Elsewhere nothing: macOS's and Windows' heaps return large blocks
+    themselves."""
+    if not sys.platform.startswith("linux"):
+        return
+    import ctypes
+
+    try:
+        ctypes.CDLL(None).malloc_trim(0)
+    except (AttributeError, OSError):  # not glibc (musl has none)
+        return
 
 
 def shape_bytes(shape, **kwargs):
@@ -943,16 +969,34 @@ def _read_document(path: str) -> tuple:
 
 
 def _part(key: str, data: bytes) -> Any:
-    """Part ``key`` opened in cad-occt from its shape bytes, held for the next fact of it (``PARTS_HELD`` at most)."""
+    """Part ``key`` opened in cad-occt from its shape bytes, held for the next fact of it: ``PARTS_HELD`` parts and
+    ``PARTS_BYTES`` of their shape bytes at most, the oldest let go first, and only this one under memory pressure."""
     import cad_occt
 
+    global _PRESSURE
     found = _PARTS.get(key)
     if found is None:
-        found = _PARTS[key] = cad_occt.open_shape(data)
+        found = _PARTS[key] = (cad_occt.open_shape(data), len(data))
     _PARTS.move_to_end(key)
-    while len(_PARTS) > PARTS_HELD:
-        _PARTS.popitem(last=False)[1].close()
-    return found
+    if _PRESSURE is None:
+        _PRESSURE = Pressure.from_environment()
+    under = _PRESSURE.under()
+    freed = 0
+    while len(_PARTS) > 1 and (under or len(_PARTS) > PARTS_HELD
+                               or sum(size for _part, size in _PARTS.values()) > PARTS_BYTES):
+        part, size = _PARTS.popitem(last=False)[1]
+        part.close()
+        freed += size
+    if freed > GIVE_BACK_BYTES:
+        _give_back()
+    return found[0]
+
+
+def _let_go_parts() -> None:
+    """Every part this process holds, closed, and what they held handed back."""
+    while _PARTS:
+        _PARTS.popitem(last=False)[1][0].close()
+    _give_back()
 
 
 def _topology_fact(key: str, data: bytes, method: str, args: tuple) -> Any:
