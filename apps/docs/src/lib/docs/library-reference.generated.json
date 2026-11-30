@@ -180,22 +180,10 @@
    "doc": 26,
    "members": [
     {
-     "name": "read",
-     "kind": "function",
-     "signature": "(path: Path | str) -> BoardView",
-     "doc": 27
-    },
-    {
      "name": "edit",
      "kind": "function",
      "signature": "(board: Path | str) -> AbstractContextManager[Any]",
-     "doc": 28
-    },
-    {
-     "name": "inside",
-     "kind": "function",
-     "signature": "(point: XY, polygon: Sequence[XY]) -> bool",
-     "doc": 29
+     "doc": 27
     }
    ]
   },
@@ -203,19 +191,13 @@
    "name": "kicad_sch",
    "module": "cad.kicad_sch",
    "title": "KiCad schematic",
-   "doc": 30,
+   "doc": 28,
    "members": [
-    {
-     "name": "read",
-     "kind": "function",
-     "signature": "(path: Path | str) -> SchematicView",
-     "doc": 31
-    },
     {
      "name": "edit",
      "kind": "function",
      "signature": "(schematic: Path | str) -> AbstractContextManager[Any]",
-     "doc": 32
+     "doc": 29
     }
    ]
   }
@@ -224,7 +206,7 @@
   {
    "name": "build123d",
    "module": "cad.build123d",
-   "doc": 33,
+   "doc": 30,
    "members": [
     {
      "name": "ClosestPoints",
@@ -237,7 +219,7 @@
      "bases": [
       "RuntimeError"
      ],
-     "doc": 34
+     "doc": 31
     },
     {
      "name": "GeometryIssue",
@@ -253,223 +235,223 @@
      "name": "animation",
      "kind": "function",
      "signature": "(assembly: Any, name: str, *, duration: Any) -> Any",
-     "doc": 35
+     "doc": 32
     },
     {
      "name": "body",
      "kind": "function",
      "signature": "(part: Any, name: str | None = None) -> Any",
-     "doc": 36
+     "doc": 33
     },
     {
      "name": "boundary_edges",
      "kind": "function",
      "signature": "(shell: Shell) -> tuple[Edge, ...]",
-     "doc": 37
+     "doc": 34
     },
     {
      "name": "closest_points",
      "kind": "function",
      "signature": "(a: Shape, b: Shape) -> ClosestPoints",
-     "doc": 38
+     "doc": 35
     },
     {
      "name": "cnc",
      "kind": "function",
      "signature": "(shape: Any, *, material: str | None = None, axes: int | None = None, turning: bool = False, tools: Any = None, stock: Any = None, strict: bool = False) -> Any",
-     "doc": 39
+     "doc": 36
     },
     {
      "name": "configuration_sequence",
      "kind": "function",
      "signature": "(assembly: Any, name: str, waypoints_or_fn: Any = None, *, sweep: Any = None, duration: Any = None, ease: str = 'cubic', **removed: Any) -> Any",
-     "doc": 40
+     "doc": 37
     },
     {
      "name": "frame",
      "kind": "function",
      "signature": "(part: Any, name: str, location: Any) -> Any",
-     "doc": 41
+     "doc": 38
     },
     {
      "name": "free",
      "kind": "function",
      "signature": "(shape: Any) -> Any",
-     "doc": 42
+     "doc": 39
     },
     {
      "name": "gear_pair",
      "kind": "function",
      "signature": "(assembly: Any, name: str, **joints: Any) -> Any",
-     "doc": 43
+     "doc": 40
     },
     {
      "name": "is_sound",
      "kind": "function",
      "signature": "(shape: Shape) -> bool",
-     "doc": 44
+     "doc": 41
     },
     {
      "name": "leaves",
      "kind": "function",
      "signature": "(tree: Any, *, paths: bool = False) -> list[Any]",
-     "doc": 45
+     "doc": 42
     },
     {
      "name": "limits",
      "kind": "function",
      "signature": "(assembly: Any, joint: str, *, effort: float | None = None, velocity: float | None = None) -> Any",
-     "doc": 46
+     "doc": 43
     },
     {
      "name": "link",
      "kind": "function",
      "signature": "(shape: Any, name: str) -> Any",
-     "doc": 47
+     "doc": 44
     },
     {
      "name": "mass",
      "kind": "function",
      "signature": "(shape: Any, grams: float) -> Any",
-     "doc": 48
+     "doc": 45
     },
     {
      "name": "mass_properties",
      "kind": "function",
      "signature": "(bodies: Iterable[tuple[Solid, float]]) -> MassProperties",
-     "doc": 49
+     "doc": 46
     },
     {
      "name": "materials",
      "kind": "module",
      "module": "cad.build123d.materials",
-     "doc": 50,
+     "doc": 47,
      "members": [
       {
        "name": "soldermask",
        "kind": "function",
        "signature": "(color: Color = 'green', finish: Finish = 'glossy') -> FinishedMaterial",
-       "doc": 51
+       "doc": 48
       },
       {
        "name": "soldermask_green",
        "kind": "function",
        "signature": "() -> FinishedMaterial",
-       "doc": 52
+       "doc": 49
       },
       {
        "name": "soldermask_matte_black",
        "kind": "function",
        "signature": "() -> FinishedMaterial",
-       "doc": 53
+       "doc": 50
       },
       {
        "name": "fr4",
        "kind": "function",
        "signature": "() -> FinishedMaterial",
-       "doc": 54
+       "doc": 51
       },
       {
        "name": "silkscreen",
        "kind": "function",
        "signature": "(color: Color = 'white') -> FinishedMaterial",
-       "doc": 55
+       "doc": 52
       },
       {
        "name": "bare_copper",
        "kind": "function",
        "signature": "(oxidized: bool = False) -> FinishedMaterial",
-       "doc": 56
+       "doc": 53
       },
       {
        "name": "enig",
        "kind": "function",
        "signature": "() -> FinishedMaterial",
-       "doc": 57
+       "doc": 54
       },
       {
        "name": "hasl",
        "kind": "function",
        "signature": "(lead_free: bool = True) -> FinishedMaterial",
-       "doc": 58
+       "doc": 55
       },
       {
        "name": "solder",
        "kind": "function",
        "signature": "() -> FinishedMaterial",
-       "doc": 59
+       "doc": 56
       },
       {
        "name": "mold_compound",
        "kind": "function",
        "signature": "() -> FinishedMaterial",
-       "doc": 60
+       "doc": 57
       },
       {
        "name": "ceramic",
        "kind": "function",
        "signature": "(color: Color = 'white') -> FinishedMaterial",
-       "doc": 61
+       "doc": 58
       },
       {
        "name": "led_lens",
        "kind": "function",
        "signature": "(color: Color = 'clear', diffused: bool = False) -> FinishedMaterial",
-       "doc": 62
+       "doc": 59
       },
       {
        "name": "connector_housing",
        "kind": "function",
        "signature": "(color: Color = 'black') -> FinishedMaterial",
-       "doc": 63
+       "doc": 60
       },
       {
        "name": "anodized",
        "kind": "function",
        "signature": "(color: Color = 'clear', substrate: FinishedMaterial | None = None) -> FinishedMaterial",
-       "doc": 64
+       "doc": 61
       },
       {
        "name": "anodized_black",
        "kind": "function",
        "signature": "() -> FinishedMaterial",
-       "doc": 65
+       "doc": 62
       },
       {
        "name": "powder_coat",
        "kind": "function",
        "signature": "(color: Color = 'black', finish: Sheen = 'satin', substrate: FinishedMaterial | None = None) -> FinishedMaterial",
-       "doc": 66
+       "doc": 63
       },
       {
        "name": "powder_coat_black",
        "kind": "function",
        "signature": "() -> FinishedMaterial",
-       "doc": 67
+       "doc": 64
       },
       {
        "name": "bead_blasted",
        "kind": "function",
        "signature": "(substrate: FinishedMaterial | None = None) -> FinishedMaterial",
-       "doc": 68
+       "doc": 65
       },
       {
        "name": "brushed",
        "kind": "function",
        "signature": "(substrate: FinishedMaterial | None = None) -> FinishedMaterial",
-       "doc": 69
+       "doc": 66
       },
       {
        "name": "zinc_plated",
        "kind": "function",
        "signature": "(passivation: str = 'clear', substrate: FinishedMaterial | None = None) -> FinishedMaterial",
-       "doc": 70
+       "doc": 67
       },
       {
        "name": "black_oxide",
        "kind": "function",
        "signature": "(oiled: bool = True, substrate: FinishedMaterial | None = None) -> FinishedMaterial",
-       "doc": 71
+       "doc": 68
       }
      ]
     },
@@ -477,206 +459,206 @@
      "name": "mechanism_state",
      "kind": "function",
      "signature": "(assembly: Any, name: str, **values: Any) -> Any",
-     "doc": 72
+     "doc": 69
     },
     {
      "name": "memo",
      "kind": "function",
      "signature": "(function: Any = None, /, **options: Any) -> Any",
-     "doc": 73
+     "doc": 70
     },
     {
      "name": "molding",
      "kind": "function",
      "signature": "(shape: Any, *, material: str | None = None, pull: Any = None, wall_limit: float | None = None, zero_tol: float | None = None, cavities: int | None = None, candidates: bool = False, strict: bool = False) -> Any",
-     "doc": 74
+     "doc": 71
     },
     {
      "name": "overlap_volume",
      "kind": "function",
      "signature": "(a: Solid | Compound, b: Solid | Compound) -> float",
-     "doc": 75
+     "doc": 72
     },
     {
      "name": "paint",
      "kind": "function",
      "signature": "(shape: Any, faces: Any, color: Any) -> Any",
-     "doc": 76
+     "doc": 73
     },
     {
      "name": "point_mass",
      "kind": "function",
      "signature": "(part: Any, grams: float, at: Any, *, name: str | None = None, inertia: tuple[float, float, float] | None = None) -> Any",
-     "doc": 77
+     "doc": 74
     },
     {
      "name": "posed",
      "kind": "function",
      "signature": "(assembly: Any, state: Any) -> Any",
-     "doc": 78
+     "doc": 75
     },
     {
      "name": "printing",
      "kind": "function",
      "signature": "(shape: Any, *, material: str | None = None, technology: str | None = None, build_volume: Any = None, angle_limit: float | None = None, layer_height: float | None = None, nozzle: float | None = None, printer: Any = None, candidates: bool = False, strict: bool = False) -> Any",
-     "doc": 79
+     "doc": 76
     },
     {
      "name": "rack_and_pinion_pair",
      "kind": "function",
      "signature": "(assembly: Any, name: str, **joints: Any) -> Any",
-     "doc": 80
+     "doc": 77
     },
     {
      "name": "screw_pair",
      "kind": "function",
      "signature": "(assembly: Any, name: str, **joints: Any) -> Any",
-     "doc": 81
+     "doc": 78
     },
     {
      "name": "self_intersections",
      "kind": "function",
      "signature": "(shape: Shape) -> tuple[GeometryIssue, ...]",
-     "doc": 82
+     "doc": 79
     },
     {
      "name": "sheet_metal",
      "kind": "function",
      "signature": "(shape: Any, *, material: str | None = None, thickness: float | None = None, k_factor: float | None = None, bend_radius: float | None = None, kerf: float | None = None, sheet_size: Any = None, strict: bool = False) -> Any",
-     "doc": 83
+     "doc": 80
     },
     {
      "name": "topology_errors",
      "kind": "function",
      "signature": "(shape: Shape) -> tuple[GeometryIssue, ...]",
-     "doc": 84
+     "doc": 81
     },
     {
      "name": "unfold",
      "kind": "function",
      "signature": "(shape: Any, *, thickness: float | None = None, k_factor: float | None = None, material: str | None = None, bend_lines: bool = False) -> Any",
-     "doc": 85
+     "doc": 82
     }
    ]
   },
   {
    "name": "kicad",
    "module": "cad.kicad",
-   "doc": 86,
+   "doc": 83,
    "members": [
     {
      "name": "drc",
      "kind": "function",
      "signature": "(board: Path) -> CheckResult",
-     "doc": 87
+     "doc": 84
     },
     {
      "name": "erc",
      "kind": "function",
      "signature": "(schematic: Path) -> CheckResult",
-     "doc": 88
+     "doc": 85
     }
    ]
   },
   {
    "name": "trimesh",
    "module": "cad.trimesh",
-   "doc": 89,
+   "doc": 86,
    "members": [
     {
      "name": "orientations",
      "kind": "function",
      "signature": "(mesh: Any, *, units: str = 'mm', angle_limit: float = 45.0) -> dict[str, Any]",
-     "doc": 90
+     "doc": 87
     },
     {
      "name": "printing",
      "kind": "function",
      "signature": "(mesh: Any, *, units: str = 'mm', samples: int = 2000, angle_limit: float = 45.0) -> dict[str, Any]",
-     "doc": 91
+     "doc": 88
     }
    ]
   },
   {
    "name": "mujoco",
    "module": "cad.mujoco",
-   "doc": 92,
+   "doc": 89,
    "members": [
     {
      "name": "check",
      "kind": "function",
      "signature": "(path: Path, *, strict: bool = False, verbose: bool = False) -> CheckResult",
-     "doc": 93
+     "doc": 90
     },
     {
      "name": "collisions",
      "kind": "function",
      "signature": "(spec, part)",
-     "doc": 94
+     "doc": 91
     },
     {
      "name": "decompose",
      "kind": "function",
      "signature": "(spec, part, *, max_hulls=16, threshold=None)",
-     "doc": 95
+     "doc": 92
     },
     {
      "name": "fit",
      "kind": "function",
      "signature": "(spec, part, kind)",
-     "doc": 96
+     "doc": 93
     },
     {
      "name": "parts",
      "kind": "function",
      "signature": "(spec)",
-     "doc": 97
+     "doc": 94
     },
     {
      "name": "save",
      "kind": "function",
      "signature": "(spec, path)",
-     "doc": 98
+     "doc": 95
     },
     {
      "name": "spec",
      "kind": "function",
      "signature": "(thing, *, assets=None, tolerance=None, zero=None)",
-     "doc": 99
+     "doc": 96
     }
    ]
   },
   {
    "name": "coacd",
    "module": "cad.coacd",
-   "doc": 100
+   "doc": 97
   },
   {
    "name": "netgen",
    "module": "cad.netgen",
-   "doc": 101
+   "doc": 98
   },
   {
    "name": "calculix",
    "module": "cad.calculix",
-   "doc": 102
+   "doc": 99
   },
   {
    "name": "blender",
    "module": "cad.blender",
-   "doc": 103,
+   "doc": 100,
    "members": [
     {
      "name": "Clip",
      "kind": "class",
      "signature": "(name: str, kind: str, duration: float)",
-     "doc": 104
+     "doc": 101
     },
     {
      "name": "Model",
      "kind": "class",
      "signature": "(root: bpy.types.Object, roots: list, objects: dict, nodes: dict, clips: dict, box: tuple, fps: int, clip: str | None = None)",
-     "doc": 105,
+     "doc": 102,
      "members": [
       {
        "name": "center",
@@ -692,13 +674,13 @@
        "name": "play",
        "kind": "method",
        "signature": "(name: str | None) -> None",
-       "doc": 106
+       "doc": 103
       },
       {
        "name": "bounds",
        "kind": "method",
        "signature": "() -> tuple",
-       "doc": 107
+       "doc": 104
       }
      ]
     },
@@ -706,7 +688,7 @@
      "name": "load",
      "kind": "function",
      "signature": "(path: str | Path, clip: str | None = None, fps: int = 24) -> Model",
-     "doc": 108
+     "doc": 105
     }
    ]
   }
@@ -738,12 +720,9 @@
   "Write a .dxf file. On a function: declare the file it writes and nothing else, @dxf('path.dxf') or out=, relative to the script; with none (@dxf, @dxf()), <name>.dxf beside the script, the model's name= or its function's. Decoration builds nothing. A shape a program holds is written as this file by cad.export(shape, 'path.dxf'), relative to the calling script's folder.",
   "``cad.urdf``: the URDF document type (``cad.registry``), a robot description.\n\nIt has no decorator: a robot description is an AUTHORED file, not a document a model makes. ``cad inspect\nrobot.urdf`` (``cad.inspect``) is its conformance check (``_check``), and ``cad snapshot robot.urdf``\n(``cad.snapshot``) draws it.\n\n``cad inspect``'s parser of a URDF is an ADAPTER's rather than one generated from the check's signature:\n``--packages NAME=PATH`` is repeatable, and a repeatable key/value map is outside the annotation set a parser\ncan be derived from. It still answers with the same :class:`~cad.results.CheckResult` every check does.",
   "``cad.srdf``: the SRDF document type (``cad.registry``), a MoveIt2 semantic description.\n\nNo decorator, for the reason :mod:`cad.urdf` gives. ``cad inspect robot.srdf`` (``cad.inspect``) is its\ncheck against its URDF, a parser generated from the check's signature (``_check``), and ``cad snapshot\nrobot.srdf`` draws it.\n\nAn SRDF is only meaningful against its URDF. ``urdf=`` (``--urdf``) names it; without it, the\npaired URDF is found from the SRDF's robot name and directory, and a missing pairing is itself\na finding.",
-  "``cad.kicad_pcb``: the KiCad PCB document type (``cad.registry``), a saved KiCad board.\n\nA ``.kicad_pcb`` is an AUTHORED file, edited in KiCad, as text or in place by :func:`edit`, never a\ndocument a model makes: the type has no decorator. Its functions take paths and our own board objects, so\nthey are the type's, not the ``kicad`` integration's (the signature rule):\n\n* :func:`read` parses the file and the ``.kicad_pro`` beside it with the standard library\n  (:mod:`cad.engine.formats.kicad`), so a check script run with ``cad run`` imports it without the\n  CAD kernel and without KiCad; :func:`inside` is the even-odd test a check measures a pour or an\n  outline with, in the same millimetres.\n* :func:`edit` opens the saved board in KiCad's IPC API for a ``with`` block, the ``kicad`` integration's\n  (``cad.kicad._session``): the block gets KiPy's open board, which is saved at its end when it was changed\n  (made by KiCad when the file is not there yet) and not at all when the block raises.\n\nKiCad's fabrication, assembly and 3D outputs are ``cad.export(board, dst, as_=...)`` (``cad export BOARD DST [--as\nKIND]``: ``board.step``, ``fab/gerbers/ --as gerbers``), and KiCad's design rule check ``cad.kicad.drc`` (``cad kicad\ndrc BOARD``), each run by KiCad's own ``kicad-cli``, the ``kicad`` integration's (kicode, ``cad[kicad]``). cad draws\nno still of a board and says nothing of it in one look since 0.12: KiCad's own plot and summary do (``cad run\nkicad-cli pcb export png ...``, ``pcb export stats ...``), and ``inspect`` and ``snapshot`` here say so in one line\n(``REMOVED``).",
-  "The KiCad board at ``path`` (a ``.kicad_pcb``; any board KiCad opens) for board references.\n\nEverything is in KiCad's frame: millimetres, y down, as the board file holds them. Reads\nthe file and the ``.kicad_pro`` beside it (for net classes); runs nothing.",
+  "``cad.kicad_pcb``: the KiCad PCB document type (``cad.registry``), a saved KiCad board.\n\nA ``.kicad_pcb`` is an AUTHORED file, edited in KiCad, as text or in place by :func:`edit`, never a\ndocument a model makes: the type has no decorator. :func:`edit` opens the saved board in KiCad's IPC API for a\n``with`` block, the ``kicad`` integration's (``cad.kicad._session``): the block gets KiPy's open board, which is saved\nat its end when it was changed (made by KiCad when the file is not there yet) and not at all when the block raises.\nA board is read the same way, through KiPy inside the block (``b.get_footprints()``, ``b.get_nets()``,\n``b.get_tracks()``).\n\nKiCad's fabrication, assembly and 3D outputs are ``cad.export(board, dst, as_=...)`` (``cad export BOARD DST [--as\nKIND]``: ``board.step``, ``fab/gerbers/ --as gerbers``), and KiCad's design rule check ``cad.kicad.drc`` (``cad kicad\ndrc BOARD``), each run by KiCad's own ``kicad-cli``, the ``kicad`` integration's (kicode, ``cad[kicad]``). cad reads\nno board of its own since 0.12, draws no still of one and says nothing of it in one look: KiPy and KiCad's own plot\nand summary do (``cad run kicad-cli pcb export png ...``, ``pcb export stats ...``), and the names that did\n(``read``, ``inside``, ``inspect``, ``snapshot``) say so in one line (``REMOVED``).",
   "The board at ``board`` open in KiCad, for a ``with`` block: ``with kicad_pcb.edit(\"board.kicad_pcb\") as\nb:`` hands the block KiPy's open board (kicode's ``kicode.board.Board``), through kicode's headless\n``kicad-cli api-server``. At the block's end the board is saved when it was changed (KiCad's own modified\nstate), so a block that changes nothing leaves the file byte for byte; when the block raises, nothing is\nsaved and the exception goes on. A board not there yet is made by KiCad, with its project, and saved. A\n``kicad_sch.edit`` of the same project inside the block shares its KiCad. A saved board is checked for the\nnets KiCad moved (it gives copper the net of a pad it overlaps): each track, via, copper shape or zone saved\non another net than the block gave it, else the file had, is a warning on stderr and, after the block, one\nof ``b.net_changes`` (``kind``, ``id``, ``ref``, ``was``, ``now``, ``pad``, ``joined``). Needs the kicad extra\n(``cad[kicad]``; ``cad run`` gives a script that calls it the extra).",
-  "Even-odd: KiCad's fills are single outlines with their holes cut in by slits.",
-  "``cad.kicad_sch``: the KiCad schematic document type (``cad.registry``), a saved KiCad schematic.\n\nA ``.kicad_sch`` is an AUTHORED file, edited in KiCad, as text or in place by :func:`edit`, never a\ndocument a model makes: the type has no decorator. A schematic is a hierarchy: its project's root sheet\n(the ``<project>.kicad_sch`` beside the ``.kicad_pro``) and the sheets it places, each a file of its own.\nIts functions take paths and plain values, so they are the type's, not the ``kicad`` integration's (the\nsignature rule):\n\n* :func:`read` reads the whole hierarchy from the root, whichever of its sheets it is given,\n  with the standard library (:mod:`cad.engine.formats.kicad.schematic`), so a script run with ``cad\n  run`` imports it without the CAD kernel and without KiCad: its sheets, symbols and their pins,\n  wires, labels and the nets they make, and ``resolve(ref)`` for a reference in the board's grammar\n  (``#U3``, ``#U3.7``, ``#net:VBUS``) and the schematic's own (``#sheet:/Power/``, ``#wire:<uuid>``).\n* :func:`edit` opens the saved schematic in KiCad's IPC API for a ``with`` block, the ``kicad``\n  integration's (``cad.kicad._session``): its project's symbol libraries loaded, saved at the block's end\n  when it was changed and not at all when the block raises.\n\nKiCad's outputs of it (a ``.pdf``, the ``.net`` netlist, a ``.csv`` BOM, its SVGs into a folder or a ``.zip``) are\n``cad.export(schematic, dst)``, and KiCad's electrical rules check ``cad.kicad.erc`` (``cad kicad erc SCHEMATIC``),\neach run by KiCad's own ``kicad-cli``, the ``kicad`` integration's (kicode, ``cad[kicad]``), as the board's are. cad\ndraws no sheet and says nothing of the schematic in one look since 0.12: KiCad's own plot does (``cad run kicad-cli\nsch export png ...``), KiPy reads it inside its edit, and ``inspect`` and ``snapshot`` here say so in one line\n(``REMOVED``).",
-  "The KiCad schematic at ``path`` (a ``.kicad_sch``: the root sheet or any sheet of its project's\nhierarchy) for references: every sheet from the project's root down, its symbols and its nets.\n\nEverything is in KiCad's frame: millimetres, y down, on each sheet's page. Reads the sheet files\nalone; runs nothing.",
+  "``cad.kicad_sch``: the KiCad schematic document type (``cad.registry``), a saved KiCad schematic.\n\nA ``.kicad_sch`` is an AUTHORED file, edited in KiCad, as text or in place by :func:`edit`, never a\ndocument a model makes: the type has no decorator. A schematic is a hierarchy: its project's root sheet\n(the ``<project>.kicad_sch`` beside the ``.kicad_pro``) and the sheets it places, each a file of its own.\n:func:`edit` opens the saved schematic in KiCad's IPC API for a ``with`` block, the ``kicad`` integration's\n(``cad.kicad._session``): its project's symbol libraries loaded, saved at the block's end when it was changed and\nnot at all when the block raises. A schematic is read the same way, through KiPy inside the block\n(``s.get_symbols()``).\n\nKiCad's outputs of it (a ``.pdf``, the ``.net`` netlist, a ``.csv`` BOM, its SVGs into a folder or a ``.zip``) are\n``cad.export(schematic, dst)``, and KiCad's electrical rules check ``cad.kicad.erc`` (``cad kicad erc SCHEMATIC``),\neach run by KiCad's own ``kicad-cli``, the ``kicad`` integration's (kicode, ``cad[kicad]``), as the board's are. cad\nreads no schematic of its own since 0.12, draws no sheet and says nothing of one in one look: KiPy and KiCad's own\nplot do (``cad run kicad-cli sch export png ...``), and the names that did (``read``, ``inspect``, ``snapshot``) say\nso in one line (``REMOVED``).",
   "The schematic at ``schematic`` (its project's root sheet, or any sheet) open in KiCad, for a ``with``\nblock: ``with kicad_sch.edit(\"design.kicad_sch\") as s:`` hands the block KiPy's open schematic (kicode's\n``kicode.schematic.Schematic``), through kicode's headless ``kicad-cli api-server``, its project's symbol\nlibraries (its own ``sym-lib-table``) loaded first; a placement from a library the project does not list\nis refused in one line naming it. At the block's end the schematic is saved when it was changed, so a\nblock that changes nothing leaves the file byte for byte; when the block raises, nothing is saved and the\nexception goes on. A schematic not there yet is made by KiCad, with its project, and saved. A\n``kicad_pcb.edit`` of the same project inside the block shares its KiCad. Needs the kicad extra\n(``cad[kicad]``; ``cad run`` gives a script that calls it the extra).",
   "``cad.build123d``: the build123d integration -- our helpers that take build123d's objects.\n\nbuild123d (and the OCCT kernel under it, OCP) is the integration model code builds with. Its extra\nis ``cad[build123d]``; its code runs in the process that calls it. This namespace holds only what WE\ndefine for it, never build123d itself (``import build123d as bd`` stays build123d's): the producers\nthat make the document types from a build123d shape (``_producers``, registered in ``cad.registry``),\nand the helpers a model calls with build123d objects:\n\n* ``memo``: a function worth replaying on a later build (the engine's **Memo functions**);\n* ``paint(shape, faces, material)``: a material or colour on some faces;\n* what a part declares for a robot description, each a fact of the machine:\n  ``frame(part, name, location)``, a named frame in its own frame (a robot description's sites),\n  ``body(part, name=)``, a body of its own fixed to its link, ``limits(assembly, joint, effort=,\n  velocity=)``, a joint's drive limits, ``mass(shape, grams)``, what a part or an assembly weighs in\n  all, ``point_mass(part, grams, at, name=, inertia=)``, a lump its solids leave out, ``free(shape)``, a\n  base not bolted to the world, and ``link(shape, name)``, the name of the link its parts make;\n* the mechanism, as ISO 10303-242 (AP242) names its entities: ``mechanism_state``\n  (``mechanism_state_representation``), ``configuration_sequence``\n  (``interpolated_configuration_sequence``), ``gear_pair``, ``rack_and_pinion_pair``, ``screw_pair``,\n  and ``posed(assembly, state)``, a copy of the assembly at a state;\n* ``animation(assembly, name, duration=)``: a glTF animation, baked into each GLB the model declares;\n* measurements of native geometry: ``closest_points``, ``overlap_volume``, ``is_sound``,\n  ``topology_errors``, ``boundary_edges``, ``self_intersections``, ``mass_properties`` and their\n  result types;\n* ``leaves(tree)``: every leaf of a tree (``step.read``'s, ``xbf.read``'s, a model's ``.shape``) placed where\n  it stands, out of the tree, on the same B-rep: what ``located`` gives without copying the tree;\n* the manufacturing check of exact geometry that ``cad.dfm`` runs of a STEP's, a model's or a live shape's B-rep\n  (``_dfm_check``; the measurements ``_dfm_brep`` and ``_dfm_<process>``), a ``CheckResult`` with its findings at\n  refs (``plate/face 7``): ``cnc``, ``sheet_metal``, ``molding`` and ``printing``, a live shape's check by one\n  process each (``cad.dfm(shape, process=...)`` by any); and ``unfold(shape, k_factor=)``, a bent sheet's flat\n  pattern, its bends unrolled by their bend allowance;\n* ``materials``, a submodule: named looks for what bd_materials' catalogue lacks (solder mask, ENIG,\n  moulding compound, anodized, powder coat, ...), each a native ``bd_materials.FinishedMaterial``.\n\nEvery name loads on first use: ``import cad.build123d`` imports no CAD kernel.",
   "The kernel could not establish the requested geometric result.",
@@ -798,7 +777,7 @@
   "Sheet metal's check of ``shape``: ``dfm(shape, process=\"sheet\", ...)``.",
   "BRepCheck topology/geometry faults, with affected owned entities.\n\nCodes are OCCT's ``BRepCheck_*`` status names. Open shells and reversed\nsolids can have valid topology. Closure, signed volume and expensive\nboolean self-intersection testing are separate questions.",
   "The flat pattern of a bent sheet metal part (a build123d ``Shape``): exact 2D geometry in the XY\nplane, ready to return from a ``@dxf`` model.\n\nEach flange is rotated flat about its bend and the bend replaced by a strip as wide as its bend\nallowance, ``BA = angle * (inside radius + K * thickness)``; holes and arcs stay exact. ``thickness``\n(mm) is checked against the part's measured one; ``k_factor`` is the neutral axis's place in the\nthickness (the shop's, from its bend table; default Hubs's air-bending chart by ``material`` and each\nbend's radius). One part gives its flat ``Face`` (or a ``Compound`` of the\npieces that do not join); several parts, a ``Compound`` of each one's. With ``bend_lines`` the result\nis a ``Compound`` of the cut outline labelled ``CUT`` and the bends' centre lines labelled ``BEND`` (an\nempty one for a flat plate, which has none): a DXF writes each label as its own layer. ``ValueError`` for a\nshape that is not one thickness of sheet.",
-  "``cad.kicad``: the kicad integration -- our code for KiCad: kicad-cli and its IPC API, both kicode's.\n\nKiCad's command line, ``kicad-cli``, is an external program our code runs (kind C), with a separate\nprocess; its extra, ``cad[kicad]``, is kicode, which carries that program and KiPy, the IPC API's Python\nclient (as ``kicode``), one KiCad nightly's build of both. A person's own KiCad is never run. What is here:\n\n* ``_program``: ``kicad-cli`` found and run, by the library's one helper for external programs\n  (``cad._internal.programs``): ``CAD_KICAD_CLI``, refused unless it names a ``kicad-cli``, then\n  kicode's; only ``kicad-cli`` itself is ever run, headless, in private homes (``kicode.environment``).\n* ``_command``: ``cad run kicad-cli ARGS`` -- KiCad's own command line, the environment's (kicode's console\n  script), headless in a private folder, its exit code kicad-cli's.\n* ``_session``: what ``kicad_pcb.edit`` and ``kicad_sch.edit`` run, a ``with`` block -- a private\n  ``kicad-cli api-server`` on the file (KiCad makes one not there yet), one per project, which the board's\n  and the schematic's edits share; KiPy connected to it, the open document handed over (a schematic's\n  project symbol libraries loaded first), saved at the block's end when it was changed and not when the\n  block raises, the server stopped and its folder removed; ``_drift``, the board's check at the save of the\n  nets KiCad moved onto a pad's.\n* ``drc`` and ``erc``: KiCad's own checks, its design rule check of a board (``_check``) and its electrical\n  rules check of a schematic (``_schematic``), the integration's operations on its tool's files: ``cad kicad\n  drc BOARD`` and ``cad kicad erc SCHEMATIC``, one to one.\n* ``_export``: the board's fabrication, assembly and 3D outputs by ``kicad-cli`` (``EXPORTS``: gerbers,\n  drill, pos, bom, step, glb, odb, ipc2581, pdf, dxf), each into a folder as KiCad names its files.\n* ``_schematic``: a schematic's electrical rules check and its outputs (``EXPORTS``: pdf, svg, netlist,\n  bom) by ``kicad-cli``, from its project's root sheet (``erc``).\n* ``_destination``: where ``cad.export(file, dst, as_=KIND)`` and ``cad export FILE DST [--as KIND]`` put\n  either's: DST a file by its suffix, a folder or a ``.zip``, checked before KiCad runs, and the files KiCad\n  wrote put there.\n\ncad routes no board: a board's tracks and vias are KiPy's own objects, made inside the edit. ``route`` and\n``Routed``, which routed a plan there until 0.12, are gone and say so in one line (``__getattr__``).\n\nThe board readers are the document type's (``cad.kicad_pcb``), our own code for the file format: viewing and\nreading a board need no KiCad. Importing this package starts nothing and imports no kicode.",
+  "``cad.kicad``: the kicad integration -- our code for KiCad: kicad-cli and its IPC API, both kicode's.\n\nKiCad's command line, ``kicad-cli``, is an external program our code runs (kind C), with a separate\nprocess; its extra, ``cad[kicad]``, is kicode, which carries that program and KiPy, the IPC API's Python\nclient (as ``kicode``), one KiCad nightly's build of both. A person's own KiCad is never run. What is here:\n\n* ``_program``: ``kicad-cli`` found and run, by the library's one helper for external programs\n  (``cad._internal.programs``): ``CAD_KICAD_CLI``, refused unless it names a ``kicad-cli``, then\n  kicode's; only ``kicad-cli`` itself is ever run, headless, in private homes (``kicode.environment``).\n* ``_command``: ``cad run kicad-cli ARGS`` -- KiCad's own command line, the environment's (kicode's console\n  script), headless in a private folder, its exit code kicad-cli's.\n* ``_session``: what ``kicad_pcb.edit`` and ``kicad_sch.edit`` run, a ``with`` block -- a private\n  ``kicad-cli api-server`` on the file (KiCad makes one not there yet), one per project, which the board's\n  and the schematic's edits share; KiPy connected to it, the open document handed over (a schematic's\n  project symbol libraries loaded first), saved at the block's end when it was changed and not when the\n  block raises, the server stopped and its folder removed; ``_drift``, the board's check at the save of the\n  nets KiCad moved onto a pad's.\n* ``drc`` and ``erc``: KiCad's own checks, its design rule check of a board (``_check``) and its electrical\n  rules check of a schematic (``_schematic``), the integration's operations on its tool's files: ``cad kicad\n  drc BOARD`` and ``cad kicad erc SCHEMATIC``, one to one.\n* ``_export``: the board's fabrication, assembly and 3D outputs by ``kicad-cli`` (``EXPORTS``: gerbers,\n  drill, pos, bom, step, glb, odb, ipc2581, pdf, dxf), each into a folder as KiCad names its files.\n* ``_schematic``: a schematic's electrical rules check and its outputs (``EXPORTS``: pdf, svg, netlist,\n  bom) by ``kicad-cli``, from its project's root sheet (``erc``).\n* ``_destination``: where ``cad.export(file, dst, as_=KIND)`` and ``cad export FILE DST [--as KIND]`` put\n  either's: DST a file by its suffix, a folder or a ``.zip``, checked before KiCad runs, and the files KiCad\n  wrote put there.\n\ncad routes no board: a board's tracks and vias are KiPy's own objects, made inside the edit. ``route`` and\n``Routed``, which routed a plan there until 0.12, are gone and say so in one line (``__getattr__``).\n\nA board and a schematic are read by a script through KiPy inside their edit; the viewer's page reads them with our\nown code for the file format (``cad.engine.formats.kicad``), so viewing one needs no KiCad. Importing this package\nstarts nothing and imports no kicode.",
   "Check the KiCad board BOARD with KiCad's design rule check.\n\nRuns ``kicad-cli pcb drc`` on the saved file with every severity reported\nand lists each violation and unconnected item with where it is (millimetres\nfrom the board's origin). The board fails when any error-severity violation\nor any unconnected item exists; warnings are reported and do not fail it.\nThe result's ``measurements[\"drc\"]`` is every finding as KiCad reported it,\neach item with its uuid and position.\n\nboard: the .kicad_pcb to check (its .kicad_pro beside it carries the rules).",
   "Check the KiCad schematic SCHEMATIC with KiCad's electrical rules check.\n\nRuns ``kicad-cli sch erc`` on the saved hierarchy (from its project's root sheet) with every\nseverity reported, and lists each violation with its sheet and where it is (millimetres on that\nsheet's page). The schematic fails when any error-severity violation exists; warnings are reported and\ndo not fail it.\n\nschematic: the .kicad_sch to check (any sheet of its project: the check reads the whole hierarchy).",
   "``cad.trimesh``: the trimesh integration -- our measurements of a triangle mesh for 3D printing,\ntaking trimesh's ``Trimesh`` (its extra, ``cad[trimesh]``: trimesh, with rtree for its closest points,\nscipy for its connected bodies and networkx for filling the face a body shares with another; the rays are\nthe library's own, in bounded memory).\n\nEach returns the report as plain data, every figure in millimetres, degrees and square millimetres --\nfacts, never verdicts: nothing here compares a figure against a process's limit:\n\n- ``printing(mesh)``: 3D printing -- the mesh, its scale, overhangs, wall thickness (ray cast, per body)\n  and an estimate of the support volume;\n- ``orientations(mesh)``: support area and build height for six axis-aligned orientations.\n\nA family that cannot be measured leaves ``{\"error\": ...}`` where its facts would be, and the report\nsays so (``partial``, ``partial_sections``). The mesh is never changed: each measures a copy, scaled\nby ``units`` to millimetres and cleaned as a file's mesh is (``_mesh``: welded, its collapsed triangles and\ndoubled slivers and zero-area debris dropped, its tessellation's cracks closed; watertightness judged per\nbody) and put through the same gate: a mesh with no inside to measure -- no triangles, a corner that is no\nnumber, more than two million triangles, a one-sided surface, a closed one of no volume -- raises\n``cad._internal.dfm.Unmeasured`` (its ``code`` and ``message`` the check's one finding), and what the gate\nrepaired is in the report's ``mesh``.\n\nInjection molding is judged on exact geometry alone (a mesh's chords misread its draft, undercuts and walls):\ncheck the part's STEP or model. A file is measured by its manufacturing check -- ``cad.dfm(\"part.stl\")``,\n``cad.dfm(model_handle, process=\"printing\")`` -- which answers a ``CheckResult`` whose\n``measurements`` is this report and whose findings say what it shows (``cad dfm FILE --process``).\nEverything loads on first use: ``import cad.trimesh`` imports no trimesh.",

@@ -30,7 +30,6 @@ class NativeFiles(unittest.TestCase):
             root = Path(folder)
             board = root / "board.kicad_pcb"
             board.write_text(BOARD, encoding="utf-8")
-            from cad.kicad_pcb import read as read_board
             from cad.engine.api import export
             import build123d as bd
             def drc(path):
@@ -40,7 +39,7 @@ class NativeFiles(unittest.TestCase):
             result = drc(board)
             self.assertTrue(result["ok"], result)
             self.assertEqual(board.read_bytes(), original)
-            self.assertEqual(read_board(board).part("H1").at, (17, 29))
+            self.assertIn('(footprint "test:hole" (layer "F.Cu") (at 17 29)', board.read_text(encoding="utf-8"))
             step = root / "board.step"
             env = kicode.environment(self, root / "kicad")  # no homes of the person's
             def exported():
@@ -72,7 +71,7 @@ class NativeFiles(unittest.TestCase):
                 self.assertAlmostEqual(extent, expected, places=4)
             # The native file is editable independently; the same path must be reread on export.
             board.write_text(BOARD.replace('(end 50 50)', '(end 55 50)').replace('(at 17 29)', '(at 19 31)'), encoding="utf-8")
-            self.assertEqual(read_board(board).part("H1").at, (19, 31))
+            self.assertIn('(footprint "test:hole" (layer "F.Cu") (at 19 31)', board.read_text(encoding="utf-8"))
             self.assertTrue(drc(board)["ok"])
             changed = exported()
             self.assertAlmostEqual(changed.bounding_box().size.X, 45, places=4)

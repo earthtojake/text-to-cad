@@ -141,10 +141,12 @@ runs KiCad's own command, `kicad-cli`. Where each item of the two checklists lan
    say so in one line.
    It has no decorator: a board is no model's output but a file changed in place, so its entry names
    its edit (`Edit("kicad", ...)`).
-4. **The type's package**, `cad/kicad_pcb/`: `read(path)` and `inside(...)`, which take paths and our
-   own board objects, so they are the type's (the signature rule). `drc`, `export` and `edit` hand the board to the `kicad`
-   integration (`cad.kicad._check`, `_export`, `_session`), imported when they run, so the type's
-   package still imports no third-party library.
+4. **The type's package**, `cad/kicad_pcb/`: `export` and `edit` hand the board to the `kicad` integration
+   (`cad.kicad._export`, `_session`), imported when they run, so the type's package still imports no third-party
+   library. It held `read(path)` and `inside(...)` too until 0.12, which took paths and our own board objects, so
+   they were the type's (the signature rule); a script reads a board through KiPy inside its edit now, and the
+   names say so in one line (`REMOVED`). Our reader of the file format is the viewer's
+   (`cad/engine/formats/kicad/`).
 5. **The commands**: `cad kicad drc BOARD`, `cad export BOARD DST [--as
    gerbers|drill|pos|bom|step|glb|odb|ipc2581|pdf|dxf]` (DST a file by its suffix, a folder or a
    `.zip`: `cad/kicad/_destination.py`), with a parser of its own in `cli/document_types.py`.

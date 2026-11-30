@@ -172,14 +172,20 @@ class TheEarlierSpellings(unittest.TestCase):
         schematic = "a schematic is read through KiPy inside its edit (with kicad_sch.edit(path) as schematic:)"
         removed = {"kicad_pcb": {"snapshot": "KiCad's own plot of a board is cad run kicad-cli pcb export png ...",
                                  "inspect": "KiCad's own summary of a board is cad run kicad-cli pcb export stats ..., "
-                                            f"and {board}"},
+                                            f"and {board}",
+                                 "read": f"{board}: board.get_footprints(), board.get_nets(), board.get_tracks(), ...",
+                                 "inside": board},
                    "kicad_sch": {"snapshot": "KiCad's own plot of a schematic is cad run kicad-cli sch export png ...",
-                                 "inspect": schematic}}
+                                 "inspect": schematic, "read": f"{schematic}: schematic.get_symbols(), ..."}}
         for document_type, names in removed.items():
             module = getattr(cad, document_type)
             self.assertEqual(sorted(names), sorted(module.REMOVED))
+            self.assertEqual(["edit"], module.__all__)
+            self.assertNotIn("read", dir(module))
             for name, instead in names.items():
-                said = f"cad.{document_type}.{name} is no longer part of cad (removed in 0.12): {instead}"
+                named = (f"cad.{document_type}.{name}, the even-odd test of kicad_pcb.read's shapes," if name == "inside"
+                         else f"cad.{document_type}.{name}")
+                said = f"{named} is no longer part of cad (removed in 0.12): {instead}"
                 with self.subTest(f"from cad.{document_type} import {name}"), self.assertRaises(ImportError) as caught:
                     exec(f"from cad.{document_type} import {name}", {})  # noqa: S102 - the import a script spells
                 self.assertEqual(said, str(caught.exception))

@@ -402,7 +402,6 @@ class ChoosingTest(unittest.TestCase):
                 # The engine runs a type's export, snapshot and inspect: the program needs none of its own.
                 ("from cad import step\nstep.export('p.step', 'p.glb')\n", set()),
                 ("from cad import export\nexport('p.xbf', 'p.step')\n", set()),
-                ("from cad import kicad_pcb\nkicad_pcb.read('b.kicad_pcb')\n", set()),
                 # A verb needs what it runs of its source's type, the suffix read where the call spells it; by its
                 # name alone, what every type it takes needs alike; a source the scan cannot read, nothing.
                 ("import cad\ncad.dfm('p.step', process='cnc')\n", {"build123d"}),
