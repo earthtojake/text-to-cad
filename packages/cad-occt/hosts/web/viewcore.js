@@ -134,11 +134,13 @@ export class Core {
     memory = instance.exports.memory;
     if (instance.exports._initialize) instance.exports._initialize();
     // Its ABI first, before any call of the ABI's: a module that exports no vc_abi_version reports none, and is
-    // refused as one of another, in the same one line.
+    // refused as one of another, in the same one line, marked `unavailable` (a module this host runs nothing of, which
+    // no document changes: the Worker says so across its boundary).
+    const refused = line => Object.assign(new ViewCoreError(line), { unavailable: true });
     if (typeof instance.exports.vc_abi_version !== "function")
-      throw new ViewCoreError(`the view core module reports no ABI; this host speaks ABI ${ABI}: rebuild the module`);
+      throw refused(`the view core module reports no ABI; this host speaks ABI ${ABI}: rebuild the module`);
     const abi = instance.exports.vc_abi_version() >>> 0;
-    if (abi !== ABI) throw new ViewCoreError(`the view core module speaks ABI ${abi}; this host speaks ABI ${ABI}: rebuild the module`);
+    if (abi !== ABI) throw refused(`the view core module speaks ABI ${abi}; this host speaks ABI ${ABI}: rebuild the module`);
     const core = new Core(instance, memory);
     core.module = module;
     core.opts = opts;
