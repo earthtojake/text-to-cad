@@ -134,7 +134,8 @@ src/
                    #   engineDocument.js: an engine's kernel document's source,
                    #   bundle.js: the same service over a view bundle, with no engine,
                    #   localFiles.js: over one document from files in hand (kernelFile.js:
-                   #   one kernel file), share.js: a share
+                   #   one kernel file), kicadDocument.js: a KiCad board's or
+                   #   schematic's project files on every host, share.js: a share
                    #   opened by its link, viewcore.js: a kernel document's exports
                    #   made in the page (a share's, a file's)
   prompt/          # typed context bundles, identity/targets and pure serialization, and
@@ -162,7 +163,8 @@ src/
                    #   fit/pan/zoom maths, batched Path2D, screen-width strokes),
                    #   kicad/ (a KiCad board's and schematic's plot payload made in
                    #   the page from the files' text: the port of the engine's
-                   #   formats/kicad, parity-tested against it in kicad/harness),
+                   #   formats/kicad, parity-tested against it in kicad/harness;
+                   #   run in a Worker held to a deadline, plotWorkerClient.js),
                    #   cadRefs (the ref grammars: the engine's, for an .xbf
                    #   and a STEP, parity-tested against engine/refs.py;
                    #   a label, for any other file), documentPages (a
@@ -285,8 +287,9 @@ document, as files, read with no engine behind the page from a `ViewBundleSource
 service's. It checks the manifest (`view-bundle/1`; a file not its listed size fails),
 and answers the catalog (the one document, a file by `/<name>`), a kernel document's source and its exports made in
 the page by the view core, a drawing, a robot and the resources their loaders
-read, and a KiCad board's plot (its 2D alone: no `boardModels`, so its view has no 3D) and a schematic's a sheet at
-a time (the hierarchy's index, held once in `schematic.json`, put back unless `index: false`).
+read, and a KiCad board's or schematic's project files (`files/`, the manifest's `document.file` its own), which
+the page plots (below; a board in 2D alone: no `boardModels`, so its view has no 3D); a bundle an earlier release made
+holds a board's `plot.json` and a schematic's sheets instead, which it still reads.
 What needs an engine it leaves out ([workspace resources](docs/workspace-resources.md)).
 `openLocalDocument({ path, files | read, list?, kind?, packages?, urdf? })` (`client/localFiles.js`), the local-files
 host, is the same service over ONE document opened from files in the page's hands, with no manifest and no engine: it
@@ -296,7 +299,10 @@ its version its bytes' SHA-256; a mesh file (an STL, a GLB, a 3MF) is its `sourc
 GLB names; a robot description (a URDF, an SRDF) is resolved in the page (below) into `structure.json`, a link mesh
 named `files/<its path>` and a primitive `parts/<sha256>.glb`. `files` maps paths to bytes or Blobs; `read(path)`
 answers a path's bytes or null, `list()` its paths where it can (an SRDF's URDF is found beside it by listing, or
-named by `urdf`); `packages` names a ROS package's folder for `package://`. KiCad and DXF documents are the engine's.
+named by `urdf`); `packages` names a ROS package's folder for `package://`. A KiCad board (a `.kicad_pcb`) or
+schematic (a `.kicad_sch`) is its project's files the page plots, under `files/` as a share's view holds them: the
+board and the `.kicad_pro` beside it; the schematic's project file and every sheet of its hierarchy from the root,
+found as the reader finds it (`lib/kicad/projectFiles.js`). A DXF is the engine's.
 `openKernelFile({ name, bytes | blob | read })` (`client/kernelFile.js`) is it over one kernel file in hand.
 
 A robot description is resolved in the page by `lib/urdf/robotDescription.js` (`resolveRobotDescription`, over
@@ -385,11 +391,13 @@ acknowledged outcomes: `PromptContextPort.deliver` hands a context to its destin
 (`added`, `copied`) and `send`, where a host has a chat to post to, posts it as the
 person's message (`sent`); this package never submits a prompt or knows a session.
 
-A Quick Edit's snapshot packet is the page's, the same code for every host (`prompt/snapshotPacket.js`):
+A Quick Edit's snapshot packet is the page's, the same code for every host (`prompt/snapshotPacket.js`), and made only
+of a file whose document type cad draws stills of (its registry entry offers `snapshot`): a KiCad board's or
+schematic's Quick Edit is the note, its `File:` and `References:` lines, and no packet:
 `snapshotPacket({ input, type, views, annotation, references })` is what `cad snapshot --job` draws
 again — a job per view (its `camera`, and its `display`, `kinematics`, `jointValues`, `animation` and
 `selection` where it has them; a 3D view's `output` framing, a drawing's none; its picture by its `label`
-and size, never a path), a board's `references`, the ink, and the parts hidden and isolated where it was
+and size, never a path), `references` where the view's packets carry them, the ink, and the parts hidden and isolated where it was
 last drawn — shortened: a mark's points to a quarter of a pixel of the view it was drawn in, each view's camera
 two decimals finer, a stroke within half a pixel of its line (Douglas–Peucker), a mark without its id or a default,
 an area its outline alone, and what a mark touches and the parts a view hides by their selectors within the file. `input` is the file's
@@ -401,9 +409,21 @@ that is not ASCII its escape too, PowerShell's typographic quotes, U+2018 to U+2
 carries it whole where Windows PowerShell 5.1, which takes the double quotes out of a program's arguments, pipes
 ASCII by default.
 
-Native KiCad board plots use the read-only payload contract in [plot-payload](docs/plot-payload.md).
-`lib/plot2d` draws its layers; `lib/board2d` handles picking and nets; `lib/board3d` stands the
+A KiCad board or schematic is drawn from the payload of [plot-payload](docs/plot-payload.md), which the page makes
+itself from the project's files: no host is asked for a plot. Every host serves the document as a `CadKicadDocument`
+(`kicadDocument(file)`, `client/kicadDocument.js`): its project's files (`read`: the board and the `.kicad_pro` beside
+it; a schematic's every sheet and its project file; by their paths relative to one folder, and the version they are
+together), the plot the page's reader makes of them (`plot({ sheet, index })`: the payload and its version), and, only
+where they can change, the wait for their next version (`next`, a kernel document's). An engine lists them (`GET
+<api>/project`), sends each not held at its version (`GET <api>/source?name=`) and is waited on at the document's
+version route, which it answers with that combined version, so a sibling's save is the page's too; a view bundle (a
+share's, the files in hand) holds them under `files/` and has no `next`. `plotPayload(file, { sheet, index })` is the
+plot's payload on every host. The reader (`lib/kicad`) runs in a Worker (`plotWorkerClient.js`, started as every
+Worker here is, so each host's build bundles it), one request at a time, each file decoded as the engine read it
+(UTF-8, nothing replaced, a byte-order mark kept); a request past its deadline (`kicadPlotDeadline`: a minute, and
+two seconds a megabyte more) ends its Worker and is refused with `KICAD_PLOT_STOPPED`, as one given up on ends it
+too. `lib/plot2d` draws its layers; `lib/board2d` handles picking and nets; `lib/board3d` stands the
 bare board in 3D (a slab cut to the outline, its faces `plot2d`'s own pictures of the two sides,
 three.js passed in, the sheet-to-world frame and the rays' picks; `lit`, the same board for a
-presentation render, its faces lit surfaces and its slab and parts casting shadows). File loading rereads
-the board's `plot`; no browser snapshot bundle is shipped.
+presentation render, its faces lit surfaces and its slab and parts casting shadows); its parts' 3D models are an
+engine's (`boardModels`, `GET <api>/models`), so a board in hand or a share's is drawn in 2D.
