@@ -278,7 +278,7 @@ class Edits(unittest.TestCase):
         self.assertEqual(net, read.resolve("#R2.1").net)
         self.assertEqual({"R1.2", "R2.1"}, {f"{pin.ref}.{pin.number}" for pin in read.net(net).pins})
         # KiCad saves the run through R3's pin as one wire across it, the junction gone: its own drawing of a
-        # pin on a straight run, which the span check (pin_on_wire_span) does not name.
+        # pin on a straight run, which the reader's span_joins does not name.
         run = {"R1.1", "R3.1", "R4.1"}
         self.assertEqual(run, {f"{pin.ref}.{pin.number}" for pin in read.net(read.resolve("#R3.1").net).pins})
         index, _ = read_schematic_index(schematic)

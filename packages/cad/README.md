@@ -577,10 +577,8 @@ references in the board's grammar where they mean the same (`#U3`, `#U3.7`, `#ne
 board's shape, every sheet a page, drawn from the symbols' own drawings the file embeds, its text in
 the same stroke font with KiCad's text markup, each page on KiCad's default drawing sheet as the viewer
 shows it; `cad snapshot design.kicad_sch power.png --sheet /Power/` draws one page with its title block. KiCad owns
-ERC (`cad.kicad.erc`, `cad kicad erc SCHEMATIC`; beside KiCad's findings the check lists, from the reader, each pin joined some other way besides
-and each wire end that lies on a wire's span with no junction, which KiCad joins and its ERC passes:
-`pin_on_wire_span`, `wire_end_on_wire_span`, warnings whose `items` name the pin or wire and the wire; a pin
-whose one connection is a wire's span is KiCad's own straight run through a pin, not one) and the exports
+ERC (`cad.kicad.erc`, `cad kicad erc SCHEMATIC`: KiCad's findings alone, of the hierarchy from the project's root
+sheet, the `<project>.kicad_sch` beside its `.kicad_pro`, `cad.kicad._files`) and the exports
 (`cad.export(schematic, dst)`, `cad export SCHEMATIC DST`: a `.pdf`, a `.net` or a `.csv`, or its SVGs into a
 folder or a `.zip`), the `kicad` integration's, run where the board's are.
 
