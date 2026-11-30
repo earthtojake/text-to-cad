@@ -8,12 +8,14 @@ const pathOf = resource => resource.kind === "url" ? new URL(resource.url).pathn
 const stemOf = resource => stem(pathOf(resource));
 // What draws the packet again: the file's document type's snapshot (`cad snapshot`), the type read off
 // the registry by the extension of the file the view shows; a model's document, which has no file of its own, is
-// the xbf's.
+// the xbf's. A type cad draws no still of (its registry entry offers no `snapshot`: a KiCad board, a schematic) has
+// no packet: its Quick Edit is the person's words, the file and its references alone.
 const typeOf = path => {
   const name = String(path || "").split("/").pop().toLowerCase();
   const found = DOCUMENT_TYPE_REGISTRY.documentTypes.find(type => type.extensions.some(extension => name.endsWith(extension)));
   return found ? found.id : "xbf";
 };
+const drawsStills = id => DOCUMENT_TYPE_REGISTRY.documentTypes.find(type => type.id === id)?.operations.includes("snapshot") ?? true;
 // Made the first time something reads it: no host carries the packet's bytes beside its text.
 const lazy = start => {
   let started = null;
@@ -55,7 +57,7 @@ export const quickEditSelection = references => references.filter(reference => r
 /**
  * A Quick Edit as one prompt context: what the person wrote, the file on screen (always), the selection in it
  * (`references`, in the prompt grammar), and, where there is a view (`snapshot`: the views the prompt carries, the
- * annotation and a board's references, read at the press), its snapshot packet, made in the page
+ * annotation, read at the press) of a file cad draws stills of, its snapshot packet, made in the page
  * (`snapshotPacket`) and carried inline, whole, after the references: the same for every host, whatever its size.
  * Nothing is written and no picture is rendered or attached. Built at the press.
  * `folders` (the host's promise of `{ start, home }`): the message names every file by them — relative to
@@ -80,10 +82,10 @@ export function createQuickEditContext({ resource, references = [], text, snapsh
     referencePart(file, "file"),
     ...quickEditSelection(references).map((reference, index) => referencePart(named({ ...reference, resource: { ...reference.resource } }), `reference-${index}`)),
   ];
-  if (snapshot?.views?.length) {
+  const type = typeOf(pathOf(resource));
+  if (snapshot?.views?.length && drawsStills(type)) {
     // Made now, of the views as they are; addressed once the host has said the folders its files are named by, its
     // `input` the file's address as `File:` names it (`promptAddress`).
-    const type = typeOf(pathOf(resource));
     const made = snapshotPacket({ input: "", type, views: snapshot.views, annotation: snapshot.annotation ?? null,
       references: snapshot.references ?? null });
     const packet = Promise.resolve(folders).catch(() => null).then(where => snapshotPacketText({ ...made,
