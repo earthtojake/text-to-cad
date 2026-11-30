@@ -10,7 +10,8 @@ test("a message's folders are the server's workspace and the person's home, aske
   } });
   assert.deepEqual(Object.keys(files), ['folders']);
   assert.deepEqual(await files.folders(), { start: '/Users/a/robots', home: '/Users/a' });
-  assert.deepEqual(calls, [{ url: 'http://cad.invalid/api/v1/server', method: 'GET', headers: { 'x-cad-viewer': '1' } }]);
+  // A read: no guard header, which only a change needs.
+  assert.deepEqual(calls, [{ url: 'http://cad.invalid/api/v1/server', method: 'GET', headers: undefined }]);
 });
 
 test('a server that says no folders, or does not answer, names none', async () => {
