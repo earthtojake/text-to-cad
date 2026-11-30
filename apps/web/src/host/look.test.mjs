@@ -11,7 +11,7 @@ function served(status, body = null) {
   return { fetch, asked };
 }
 
-test("the look's environment image is the page's own file, the engine's studio, read with no cookie and no referrer", async () => {
+test("the look's environment image is the page's own file, the engine's studio, read with its origin's credentials alone and no referrer", async () => {
   const found = served(200, new Uint8Array([7, 8]));
   const controller = new AbortController();
   assert.deepEqual(new Uint8Array(await lookEnvironment({ fetch: found.fetch, signal: controller.signal })), new Uint8Array([7, 8]));
@@ -20,7 +20,8 @@ test("the look's environment image is the page's own file, the engine's studio, 
   const studio = fileURLToPath(new URL("../../../../packages/cad/src/cad/engine/render/studio.hdr", import.meta.url));
   assert.equal(fileURLToPath(asked.url), studio);
   assert.ok(readFileSync(studio).subarray(0, 10).toString("latin1").startsWith("#?RADIANCE"));
-  assert.equal(asked.credentials, "omit");
+  // An engine's page reads it as it reads its scripts, by the session cookie its origin holds, sent nowhere else.
+  assert.equal(asked.credentials, "same-origin");
   assert.equal(asked.referrerPolicy, "no-referrer");
   assert.equal(asked.signal, controller.signal);
   await assert.rejects(lookEnvironment({ fetch: served(404).fetch }), error => error.status === 404);
