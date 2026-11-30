@@ -1,6 +1,23 @@
 # Sourced by the build scripts: what of OCCT the core is built on, in one place for every build (the modules',
 # scripts/occt.sh and core.sh; the native library's, occt-native.sh and library.sh) and every platform.
 #
+# The sources, each pinned by its commit: OCCT at the tag VERSION names (scripts/version.sh --tag), whose commit is
+# OCCT_COMMIT (bumping OCCT's release in VERSION is bumping this beside it), and zlib, compiled into the native
+# library (the 3MF's deflate), at the tag Emscripten's zlib port is, which the modules link. scripts/fetch.sh clones
+# them; every build refuses, in one line, a checkout at another commit (check_commit), so a tag moved upstream builds
+# nothing.
+OCCT_COMMIT=b8f597c677811d1f9f4d8a97f5ae2825c0353a42
+ZLIB_TAG=v1.4
+ZLIB_COMMIT=99623ef7097352da7993ba614161fd6a311e046e
+# check_commit NAME DIR COMMIT: DIR is a git checkout of NAME at COMMIT, or the build stops.
+check_commit() {
+  local found
+  found=$(git -C "$2" rev-parse --verify --quiet 'HEAD^{commit}' 2>/dev/null) && [ -e "$2/.git" ] ||
+    { echo "$2 is no git checkout of $1, which every build takes at commit $3 (scripts/fetch.sh)" >&2; return 1; }
+  [ "$found" = "$3" ] ||
+    { echo "$2 is $1 at commit $found, not $3, which scripts/occt-config.sh pins" >&2; return 1; }
+}
+#
 # OCCT_OPTIONS: OCCT's CMake configuration. Every module off but FoundationClasses; TKBinXCAF and TKDESTEP, with
 # what they pull in (OCCT's CMake resolves them); static libraries; OCCT's range and null checks on
 # (BUILD_RELEASE_DISABLE_EXCEPTIONS=OFF: a release build's default leaves them out), so that much of what a damaged
