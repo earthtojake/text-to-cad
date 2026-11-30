@@ -1,15 +1,14 @@
 /**
- * When a payload the port makes is the engine's: the equality the parity tests hold, and the first place two
+ * When a payload the reader makes is its golden's: the equality the golden tests hold, and the first place two
  * payloads part.
  *
  * Equal means: the same JSON structure, every object's keys in the same order, every string the same, and
- * every number the same double. That is `JSON.stringify(actual)` byte for byte against the engine's bytes once
- * each of the engine's numbers is spelt as JavaScript spells its value: Python writes a float `1.0` (and `-0.0`,
- * `1e-05`) where JavaScript, which has one number type, writes `1` (`0`, `0.00001`), and which of the payload's
- * numbers are Python's ints (`schemaVersion`, `unrouted`, a zone's `priority`, a junction's `w: 0`) is nothing
- * the viewer can see. No tolerance: the shared arithmetic is the engine's to the bit (`geometry.parity.test.js`).
- * An object's keys are compared as a JavaScript object holds them, which puts keys that read as array indices
- * (`"2"`) first, as `JSON.parse` of the engine's bytes does in the viewer too.
+ * every number the same double. That is `JSON.stringify(actual)` byte for byte against the golden's bytes once
+ * each of its numbers is spelt as JavaScript spells its value, so a golden the engine's Python wrote (until 0.12:
+ * a float `1.0`, `-0.0`, `1e-05`, where JavaScript, which has one number type, writes `1`, `0`, `0.00001`) is
+ * held as one the reader wrote (`scripts/generated/kicad-goldens.mjs`). No tolerance: the shared arithmetic is
+ * held to the bit (`geometry.parity.test.js`). An object's keys are compared as a JavaScript object holds them,
+ * which puts keys that read as array indices (`"2"`) first, as `JSON.parse` of a payload does in the viewer too.
  *
  * Test-only (under `harness/`, which the build leaves out): it reads files with Node.
  */
@@ -18,7 +17,7 @@ import { readFileSync } from "node:fs";
 
 const kind = (value) => (value === null ? "null" : Array.isArray(value) ? "array" : typeof value);
 
-// What a part of `actual` is that JSON cannot carry, or null: an object the engine's JSON could not have made.
+// What a part of `actual` is that JSON cannot carry, or null: an object no JSON could have made.
 function notJson(value) {
   if (value === undefined) return "undefined";
   if (typeof value === "number" && !Number.isFinite(value)) return String(value);
@@ -43,13 +42,13 @@ const show = (value) => {
 };
 
 /**
- * The first place `actual` (a payload as the port made it) and `expected` (the engine's, as `JSON.parse` reads
+ * The first place `actual` (a payload as the reader made it) and `expected` (the golden, as `JSON.parse` reads
  * its bytes) part, by the rule above: `{ path, actual, expected, why }`, or null where they are equal.
  */
 export function payloadDifference(actual, expected, path = "$") {
   const bad = notJson(actual);
   if (bad) return { path, actual, expected, why: `${bad} is not JSON` };
-  if (kind(actual) !== kind(expected)) return { path, actual, expected, why: `a ${kind(actual)} where the engine has a ${kind(expected)}` };
+  if (kind(actual) !== kind(expected)) return { path, actual, expected, why: `a ${kind(actual)} where the golden has a ${kind(expected)}` };
   if (typeof expected === "number") {
     return actual === expected ? null : { path, actual, expected, why: `${actual} is not ${expected} (off by ${actual - expected})` };
   }
@@ -60,7 +59,7 @@ export function payloadDifference(actual, expected, path = "$") {
       if (found) return found;
     }
     if (actual.length !== expected.length) {
-      return { path, actual: actual.length, expected: expected.length, why: `${actual.length} elements where the engine has ${expected.length}` };
+      return { path, actual: actual.length, expected: expected.length, why: `${actual.length} elements where the golden has ${expected.length}` };
     }
     return null;
   }
@@ -73,7 +72,7 @@ export function payloadDifference(actual, expected, path = "$") {
         const extra = mine.filter((key) => !theirs.includes(key));
         const why = missing.length || extra.length
           ? `keys ${missing.length ? `missing ${missing.join(", ")}` : ""}${missing.length && extra.length ? "; " : ""}${extra.length ? `extra ${extra.join(", ")}` : ""}`
-          : `key ${index} is ${mine[index]} where the engine has ${theirs[index]}: the keys' order differs`;
+          : `key ${index} is ${mine[index]} where the golden has ${theirs[index]}: the keys' order differs`;
         return { path, actual: mine, expected: theirs, why };
       }
     }
@@ -88,13 +87,13 @@ export function payloadDifference(actual, expected, path = "$") {
 
 /**
  * Assert `actual` (a payload object, or its JSON text) is the payload in `expectedFile` (a path or a file URL
- * of the engine's bytes), by the rule above; the failure names the first JSON path where they part and both
+ * of the golden's bytes), by the rule above; the failure names the first JSON path where they part and both
  * values there.
  */
 export function assertPayloadEqual(actual, expectedFile) {
   const expected = JSON.parse(readFileSync(expectedFile, "utf8"));
   const found = payloadDifference(typeof actual === "string" ? JSON.parse(actual) : actual, expected);
   if (found) {
-    assert.fail(`${found.path}: ${found.why}\n  port:   ${show(found.actual)}\n  engine: ${show(found.expected)}\n  (${expectedFile})`);
+    assert.fail(`${found.path}: ${found.why}\n  reader: ${show(found.actual)}\n  golden: ${show(found.expected)}\n  (${expectedFile})`);
   }
 }

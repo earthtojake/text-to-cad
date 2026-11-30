@@ -1,5 +1,5 @@
-// The JavaScript reader reads every fixture into the engine's tree (`sexpr.parity.json`, which the engine's
-// test_kicad_plot_parity.py writes and holds current): the same lists, Syms, strings, ints and floats.
+// The JavaScript reader reads every fixture into the tree the engine's Python read (`sexpr.parity.json`, recorded
+// from it before it went: README.md): the same lists, Syms, strings, ints and floats.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";

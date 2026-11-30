@@ -1,6 +1,7 @@
 /**
- * The parity fixtures as the tests read them: each case of `fixtures/index.json` with its files' text, and a
- * tree as JSON that keeps what Python tells apart (the engine's test writes the same, `canonical_tree`).
+ * The fixtures as the tests and the goldens' writer read them (`scripts/generated/kicad-goldens.mjs`): each case of
+ * `fixtures/index.json` with its files' text, and a tree as JSON that keeps what Python tells apart (as the engine's
+ * Python recorded `sexpr.parity.json`'s, `canonical_tree`).
  *
  * Test-only (under `harness/`, which the build leaves out): it reads files with Node.
  */
@@ -47,7 +48,7 @@ export function canonicalTree(node) {
   });
 }
 
-/** The sha256 of a text's canonical tree, as the engine's test writes it into `sexpr.parity.json`. */
+/** The sha256 of a text's canonical tree, as `sexpr.parity.json` records the engine's Python's. */
 export function treeDigest(text) {
   return createHash("sha256").update(JSON.stringify(canonicalTree(parse(text))), "utf8").digest("hex");
 }
