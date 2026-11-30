@@ -5,8 +5,8 @@ library of its own (``tests/python/support/kicad_schematic.py``'s ``write_librar
 into a temporary folder. Each edit runs in the Python of the environment of ``cad[kicad]``, as ``cad run``
 runs a script (``tests/python/support/kicode.py``), and the saved files are read back as a script reads them, through
 KiPy in an edit that changes nothing (``READBACK``), and a schematic's nets from KiCad's own netlist. A changed file is
-saved and reads back changed; a raise saves nothing; a block that changes nothing leaves the file byte for byte; a board and a
-schematic of one project edited in one block share one server; a file not there yet is made; a symbol is
+saved and reads back changed; a raise saves nothing; a block that changes nothing leaves the file byte for byte; a
+board and a schematic of one project edited in one block share one server; a file not there yet is made; a symbol is
 placed from the project's own library, and one the project lacks is refused in one line; copper the block drops
 that KiCad takes onto a pad's net is said, with the pad, and a net the block set is not. Runs in the KiCad job;
 anywhere the environment cannot be made it says why it skips.

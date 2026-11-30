@@ -29,21 +29,14 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
-__all__ = ["KICAD_PLOTS", "KICAD_READS", "KICAD_STATS", "MODEL_KINDS", "dfm", "export", "fea", "inspect",
-           "kicad_instead", "kicad_read", "kicad_removed", "one_file", "operation", "per_type", "save", "snapshot", "source_type"]
+__all__ = ["MODEL_KINDS", "dfm", "export", "fea", "inspect", "one_file", "operation", "per_type", "save", "snapshot",
+           "source_type"]
 
 #: The operations a type had that are another's now, by type: KiCad's checks are the kicad integration's.
 FORMER: dict[str, dict[str, tuple[str, str]]] = {"kicad_pcb": {"drc": ("cad.kicad", "drc")},
                                                   "kicad_sch": {"erc": ("cad.kicad", "erc")}}
 # KiCad's checks, by the type whose file each takes: what ``cad.dfm`` of a KiCad file sends a caller to.
 _KICAD_CHECKS = {"kicad_pcb": "cad.kicad.drc", "kicad_sch": "cad.kicad.erc"}
-#: What a KiCad board or schematic is looked at with, since cad stopped drawing it (0.12): KiCad's own plot, run by
-#: its kicad-cli (``cad run kicad-cli``).
-KICAD_PLOTS = {"kicad_pcb": "cad run kicad-cli pcb export png ...", "kicad_sch": "cad run kicad-cli sch export png ..."}
-#: What a KiCad board or schematic is read with, since cad stopped reading it (0.12): KiPy, inside the file's edit.
-KICAD_READS = {"kicad_pcb": "with kicad_pcb.edit(path) as board:", "kicad_sch": "with kicad_sch.edit(path) as schematic:"}
-#: KiCad's own summary of a board: what ``cad inspect BOARD`` answered of it until 0.12.
-KICAD_STATS = "cad run kicad-cli pcb export stats ..."
 # A shape's files, by suffix: what ``cad.export`` of a shape writes (an .xbf hands it over as a model).
 _SHAPE_KINDS = {".step": "step", ".stp": "step", ".glb": "glb", ".stl": "stl", ".3mf": "threemf", ".dxf": "dxf"}
 _MESHED = ("glb", "stl", "threemf")
@@ -86,50 +79,17 @@ def article(word: str) -> str:
     return f"{'an' if word in ('xbf', 'stl', 'srdf') else 'a'} {word}"
 
 
-def kicad_read(document_type: str) -> str:
-    """How a KiCad board or schematic is read now that cad reads none (0.12), in words: through KiPy, inside the file's
-    edit (``KICAD_READS``)."""
-    noun = "board" if document_type == "kicad_pcb" else "schematic"
-    return f"a {noun} is read through KiPy inside its edit ({KICAD_READS[document_type]})"
-
-
-def kicad_instead(verb: str, document_type: str) -> str | None:
-    """What does now what ``verb`` (``snapshot``, ``inspect``) did of a KiCad file until 0.12, in words; None for
-    any other verb or type. cad no longer draws or reads a board or a schematic: KiCad's own plots and reports do
-    (``KICAD_PLOTS``, ``KICAD_STATS``), and KiPy reads the file inside its edit (``kicad_read``)."""
-    if document_type not in KICAD_PLOTS:
-        return None
-    noun = "board" if document_type == "kicad_pcb" else "schematic"
-    read = kicad_read(document_type)
-    if verb == "snapshot":
-        return f"KiCad's own plot of a {noun} is {KICAD_PLOTS[document_type]}"
-    if verb == "inspect":
-        return f"KiCad's own summary of a board is {KICAD_STATS}, and {read}" if noun == "board" else read
-    return None
-
-
-def kicad_removed(verb: str, document_type: str, source: str, spelled: str) -> str | None:
-    """The one line that refuses ``verb`` of a KiCad file (``spelled``: ``cad snapshot``, ``cad.snapshot``), naming
-    what does it now (``kicad_instead``); None where ``verb`` of ``document_type`` is no such verb."""
-    instead = kicad_instead(verb, document_type)
-    if instead is None:
-        return None
-    noun = "board" if document_type == "kicad_pcb" else "schematic"
-    did = "draws" if verb == "snapshot" else "reads"
-    return f"{source} is {article(document_type)}: {spelled} no longer {did} a {noun} (removed in 0.12); {instead}"
-
-
 def _lacks(verb: str, document_type: str, source: Any, mode: str | None = None) -> ValueError:
     """The one line that refuses a source whose type has no ``verb`` (with ``mode``, ``inspect``'s check of that
     name): naming the types that have it."""
-    from cad.registry import types_for
+    from cad.registry import removed, types_for
 
     if verb == "dfm" and document_type in _KICAD_CHECKS:
         return ValueError(f"{_named(source)} is {article(document_type)}: cad.dfm checks that a part can be made; "
                           f"KiCad's own check of it is {_KICAD_CHECKS[document_type]}")
-    removed = None if mode else kicad_removed(verb, document_type, _named(source), f"cad.{verb}")
-    if removed is not None:
-        return ValueError(removed)
+    gone = None if mode else removed(verb, document_type, _named(source), f"cad.{verb}")
+    if gone is not None:  # a verb that drew or read a KiCad file until 0.12: what does it now (``INSTEAD``)
+        return ValueError(gone)
     said = f"inspect with {mode}=True" if mode else verb
     return ValueError(f"{_named(source)} is {article(document_type)}, which has no {said}: cad.{verb}"
                       f"{f'({mode}=True)' if mode else ''} takes {', '.join(types_for(verb, mode))}")
@@ -501,8 +461,9 @@ def inspect(source: Any, ref: str | None = None, *, query: str | None = None, in
             ranges: bool = False, **options: Any) -> Any:
     """What ``source`` holds, as ``cad inspect FILE [REF]`` says it: a model's document (its handle), an
     ``.xbf``, a STEP or a GLB through the engine (``query``: ``summary``, ``structure``, ``closure``, ``geometry``
-    or ``build``; with ``ref``, what one element or part is and what made it); a URDF's or an SRDF's conformance check, a ``CheckResult`` (``strict``,
-    ``packages`` for a URDF, ``urdf`` for an SRDF, ``verbose``).
+    or ``build``; with ``ref``, what one element or part is and what made it); a URDF's or an SRDF's conformance
+    check, a ``CheckResult`` (``strict``, ``packages`` for a URDF, ``urdf`` for an SRDF, ``verbose``). A KiCad board
+    or schematic is refused, naming what reads it now (``cad.registry.INSTEAD``).
 
     ``interference=True``: a model's, an ``.xbf``'s or a STEP's interference check, which parts share volume
     (``poses``, ``fits``, ``min_volume``). ``ranges=True``: its joint stops, found from its geometry (``step``,
@@ -530,11 +491,11 @@ def snapshot(source: Any = None, out: Any = None, *, job: Any = None, folder: An
              measurements: Any = None, **options: Any) -> Any:
     """Draw ``source`` into ``out`` (a ``.png``) as the viewer draws it, as ``cad snapshot SRC OUT.png`` does: any
     document a viewer opens -- a model's handle, an ``.xbf``, a STEP, a mesh, a DXF, a URDF or an SRDF; a KiCad board
-    or schematic is refused, naming KiCad's own plot of it (``kicad_instead``). ``job`` draws every picture a Quick Edit packet or a job names instead, each that names no
-    path into ``folder``, ``source`` then drawn in place of each job's input. ``display``, ``camera``, ``grid``,
-    ``preview``, ``pose``, ``width``, ``height``, ``size_profile``, ``annotation`` and ``measurements`` are the
-    viewer's, as ``cad.engine.api.snapshot`` takes them; its own options (``progress``, ``daemon``) pass on. A
-    ``Drawn``, or a list of them for a job."""
+    or schematic is refused, naming KiCad's own plot of it (``cad.registry.INSTEAD``). ``job`` draws every picture a Quick
+    Edit packet or a job names instead, each that names no path into ``folder``, ``source`` then drawn in place of
+    each job's input. ``display``, ``camera``, ``grid``, ``preview``, ``pose``, ``width``, ``height``,
+    ``size_profile``, ``annotation`` and ``measurements`` are the viewer's, as ``cad.engine.api.snapshot`` takes
+    them; its own options (``progress``, ``daemon``) pass on. A ``Drawn``, or a list of them for a job."""
     given = {"job": job, "folder": folder, "display": display, "camera": camera, "grid": grid, "preview": preview,
              "pose": pose, "width": width, "height": height, "size_profile": size_profile, "annotation": annotation,
              "measurements": measurements, **options}
