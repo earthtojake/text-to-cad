@@ -402,9 +402,8 @@ function SchematicSurface({ view, data }) {
   useEffect(() => { requestPaint(); }, [annotation.items, annotation.selected, isolation.resolved, colorScheme, page, requestPaint]);
   useEffect(() => { handlers.hover(null, null); }, [toolMode, handlers]);
 
-  // The view on screen as a prompt carries it: the plan view's camera, the pane's shape, and the sheet shown,
-  // which `cad snapshot --display` draws again: light, whatever the viewer's theme, as every snapshot is,
-  // and on the whole drawing sheet the viewer shows (`border`: its frame and zone labels with the title block).
+  // The view on screen as its ink is kept with: the plan view's camera, the pane's shape, and the sheet shown, on the
+  // whole drawing sheet the viewer shows (`border`: its frame and zone labels with the title block).
   const currentView = useCallback(() => {
     const current = viewRef.current, size = current?.sizeRef.current;
     const camera = current && size ? planCamera(current.transformRef.current, size.width, size.height) : null;
@@ -487,8 +486,8 @@ function SchematicSurface({ view, data }) {
     capture,
     thumbnail
   };
-  // A note's packet names no references: `cad snapshot --job` lights none yet (a board's alone does), and
-  // refuses a packet that names them. The note itself still names every pick.
+  // A Quick Edit of a schematic carries no snapshot packet (`quickEditPrompt.js`): cad draws no still of a schematic;
+  // its note, file and references say what the person picked.
   const handover = useFlatHandover({
     view, data, workspace, file, shown, ready, alert, tools, selection, references, chips, nameReference,
     capture, currentView, annotationDocument: plotAnnotationDocument, runtime, live: SCHEMATIC_LIVE,

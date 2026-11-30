@@ -28,8 +28,8 @@ import { BoardBottomSideIcon, BoardTopSideIcon } from "./boardSideIcons.jsx";
  *   the keyboard, as KiCad's does — **Pours** (while copper is drawn), and the **Zones**' (60%) and
  *   **Tracks**' (100%) opacities.
  *
- * The contract — `{ mode, side, poured, layers, active, others, zones, tracks }` — is core's, shared
- * with `cad snapshot --display`, so what is drawn here is drawn there, and kept with the file's view.
+ * The contract — `{ mode, side, poured, layers, active, others, zones, tracks }` — is core's
+ * (`plot2d/boardDisplay.js`), and kept with the file's view.
  */
 export { BOARD_DISPLAY_DEFAULTS, readBoardDisplay };
 

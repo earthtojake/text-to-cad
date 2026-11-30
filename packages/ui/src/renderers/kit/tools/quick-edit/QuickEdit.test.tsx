@@ -394,26 +394,48 @@ it.each(['Copy Prompt', 'Send'])('%s names every file from the workspace the hos
   const { resolvePromptMessage } = await import('@cad/core/prompt');
   let message = '';
   const take = async (context: any) => { message = await resolvePromptMessage(context); return { status: 'sent' as const, partIds: [] }; };
-  const board = { kind: 'workspace-file', path: '/Users/jake/robots/demo/twin_orbit.kicad_pcb' } as const;
-  const part = { resource: board, target: { kind: 'cad-selector', selectors: ['#R1'] } } as const;
+  const drawing = { kind: 'workspace-file', path: '/Users/jake/robots/demo/panel.dxf' } as const;
+  const part = { resource: drawing, target: { kind: 'cad-selector', selectors: ['h2F'] } } as const;
   const folders = vi.fn(async () => ({ start: '/Users/jake/robots/demo', home: '/Users/jake' }));
   const host = testHost({ clipboard: { writeText: async text => { message = await text; }, readText: async () => '', writeImage: async () => {} },
     promptContext: { getSnapshot: () => composer, subscribe: () => () => {}, deliver: take, send: take },
     promptFiles: { folders } });
-  // A board's view: its plan view, and what its prompt names in it, which the packet lights.
+  // A drawing's view: its plan view, and what its prompt names in it.
   const plan = { label: 'current view', camera: { position: [25, 10, 40], target: [25, 10, 0], up: [0, 1, 0], orthographicHalfHeight: 10 }, width: 1600, height: 1000 };
-  const prompt = { snapshot: (picked: readonly object[]) => ({ views: [plan], annotation: null, references: picked.length ? ['#R1'] : [] }) };
-  mount(host, { resource: board, references: [part], prompt });
+  const prompt = { snapshot: (picked: readonly object[]) => ({ views: [plan], annotation: null, references: picked.length ? ['h2F'] : [] }) };
+  mount(host, { resource: drawing, references: [part], prompt });
   write('Add a logo here.');
   fireEvent.click(within(box()!).getByRole('button', { name: action }));
   await waitFor(() => expect(message).toContain('Snapshot JSON'));
   expect(folders).toHaveBeenCalledTimes(1);
-  expect(message).toContain('File: twin_orbit.kicad_pcb\nReferences:\ntwin_orbit.kicad_pcb#R1\nSnapshot JSON (`cad snapshot --job`):\n');
+  expect(message).toContain('File: panel.dxf\nReferences:\npanel.dxf#h2F\nSnapshot JSON (`cad snapshot --job`):\n');
   // A drawing's view has no 3D framing; its picture is named by its label alone.
-  expect(message).toContain('{"input":"twin_orbit.kicad_pcb","jobs":[{"camera":{"position":[25,10,40],"target":[25,10,0],"up":[0,1,0],"orthographicHalfHeight":10},'
-    + '"outputs":[{"label":"current view","width":1600,"height":1000}]}],"references":["#R1"]}');
+  expect(message).toContain('{"input":"panel.dxf","jobs":[{"camera":{"position":[25,10,40],"target":[25,10,0],"up":[0,1,0],"orthographicHalfHeight":10},'
+    + '"outputs":[{"label":"current view","width":1600,"height":1000}]}],"references":["h2F"]}');
   expect(message).not.toContain('/Users/jake');
 });
+
+it.each(['/Users/jake/robots/demo/twin_orbit.kicad_pcb', '/Users/jake/robots/demo/twin_orbit.kicad_sch'])(
+  'a Quick Edit of %s is its note, its File: and its References: lines, and no snapshot packet: cad draws no still of one', async path => {
+    const { resolvePromptMessage } = await import('@cad/core/prompt');
+    let message = '';
+    const take = async (context: any) => { message = await resolvePromptMessage(context); return { status: 'sent' as const, partIds: [] }; };
+    const file = { kind: 'workspace-file', path } as const;
+    const part = { resource: file, target: { kind: 'cad-selector', selectors: ['#R1'] } } as const;
+    const host = testHost({ clipboard: { writeText: async text => { message = await text; }, readText: async () => '', writeImage: async () => {} },
+      promptContext: { getSnapshot: () => composer, subscribe: () => () => {}, deliver: take, send: take },
+      promptFiles: { folders: async () => ({ start: '/Users/jake/robots/demo', home: '/Users/jake' }) } });
+    // The view offers its views as every flat view does; the prompt carries none of them.
+    const plan = { label: 'current view', camera: { position: [25, 10, 40], target: [25, 10, 0], up: [0, 1, 0], orthographicHalfHeight: 10 }, width: 1600, height: 1000 };
+    mount(host, { resource: file, references: [part], prompt: { snapshot: () => ({ views: [plan], annotation: null, references: ['#R1'] }) } });
+    write('Add a logo here.');
+    fireEvent.click(within(box()!).getByRole('button', { name: 'Copy Prompt' }));
+    const name = path.split('/').pop();
+    await waitFor(() => expect(message).toContain(`${name}#R1`));
+    expect(message.startsWith('Add a logo here.')).toBe(true);
+    expect(message.endsWith(`File: ${name}\nReferences:\n${name}#R1`)).toBe(true);
+    expect(message).not.toMatch(/Snapshot JSON|cad snapshot|```json/);
+  });
 
 // The same model on the engine's page and on a share's: each host's view spells the file by its own name for it -- a hidden
 // part as the view names the file (`xbfNodeRefs`), what a mark touches as the host's prompts do (`xbfCopyText`) -- and the
