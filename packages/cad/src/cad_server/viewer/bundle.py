@@ -5,36 +5,28 @@ is those answers as files in one folder, so that a page can show the document wi
 share`` uploads as a share's view, kept in the shared file's folder of the cache (``sharing``), and nothing
 else writes. ``write`` opens the document as a page does, asks this application, in process, for every
 read of its kind, and puts each answer's bytes at the path the layout gives its route. Nothing here makes
-an answer: the engine and this application make each as they make it for a page -- kernel work in the
-engine's own processes, never in this one -- so a bundled answer is the HTTP answer, byte for byte, but
-where the layout says otherwise: a structure names no place and no code of the computer it was made on (a
-file's ``path``, a model's ``closure``), and a robot's names its meshes where the bundle holds them. And a
-structure holds two things apart, each once: its mechanism, which is ``kinematics.json`` and so is left
-out of it, and its prototypes' element names, each prototype's in a file named by its own bytes
-(``_names``). A reader puts both back. What is the same for every document of a release is no file of a bundle: the
-look an engine document is drawn in, which a page that reads a bundle carries itself.
+an answer: the engine and this application make each as they make it for a page, so a bundled answer is the
+HTTP answer, byte for byte, but where the layout says otherwise: a robot's structure names its meshes where the
+bundle holds them, and no path of the computer it was made on. What is the same for every document of a
+release is no file of a bundle.
 
-What a page asks for on demand, a bundle holds whole: each part's ``elements`` table (every face's,
-edge's and vertex's facts and its groups), made once per part. A document's part files are asked at once
-(``take_all``): the engine makes each table in a process of its pool, so a first bundle's tables are made
-on every core it has. A KiCad board's bundle is its plot alone: a share shows a board in 2D, and its 3D is a GLB of
-its own (an export), shared as a file of its own. A schematic's page reads a sheet at a time, the first with the
-hierarchy's index: each sheet's page is held without it, and the index once.
+A kernel document -- a model's, an ``.xbf``'s, a STEP's -- has no bundle: its page reads its ``.xbf``'s bytes
+and derives everything it shows from them, so a share's view of one is that ``.xbf`` (``kernel_view``: the
+document named; a share holds its file). A KiCad board's bundle is its
+plot alone: a share shows a board in 2D, and its 3D is a GLB of its own (an export), shared as a file of its own.
+A schematic's page reads a sheet at a time, the first with the hierarchy's index: each sheet's page is held
+without it, and the index once.
 
 Every answer is gathered into a folder made beside the bundle's (``atomic_replace.staging``) before the
 bundle's own is touched, so a writing that fails -- the engine's refusal, a document that keeps changing --
 leaves what was there as it was. A new bundle is then that folder, renamed. One written over an earlier
-bundle keeps what it can: a part's files are named by its geometry key (and its mesh by the tessellation),
-and a prototype's names by their bytes, so they are the same bytes in every bundle that holds them; the
-engine is asked only for the parts the folder lacks, only the files whose bytes changed are moved in, the
-manifest last, and the files the document no longer names are removed. A folder whose manifest names a
-file holds it.
+bundle keeps what it can: a file named by its content (a robot's mesh) is the same bytes in every bundle that
+holds it, so only the files whose bytes changed are moved in, the manifest last, and the files the document
+no longer names are removed. A folder whose manifest names a file holds it.
 """
 from __future__ import annotations
 
-import concurrent.futures
 import hashlib
-import itertools
 import json
 import os
 import re
@@ -44,13 +36,14 @@ from pathlib import Path
 from urllib.parse import quote
 
 from cad.engine.atomic_replace import replace_atomic, same_bytes, staging
+from cad.engine.mesh_format import FACTS_VERSION
 from cad.engine.export import ExportRefused
 from cad.registry import DOCUMENT_TYPES
 
 from . import url_norm
 from .response import Captured, Request, Response
 
-__all__ = ["FORMAT", "MANIFEST", "write"]
+__all__ = ["FORMAT", "KERNEL", "MANIFEST", "kernel_view", "write"]
 
 #: The layout's name, which a manifest says first: a reader of another number reads none of it.
 FORMAT = "view-bundle/1"
@@ -60,12 +53,8 @@ MANIFEST = "manifest.json"
 TRIES = 3
 # The longest wait between two asks of an answer still being made (a drawing, a file's read), in seconds.
 RETRY_SECONDS = 1.0
-# How many of a document's part files are asked at once (``take_all``): twice as many as the engine's pool has
-# processes (one a core), each making one part's table, so a process that finishes one finds the next in its
-# queue (measured on a 245-part model, 4 cores: 10.7 s one at a time, 4.7 s four at a time, 4.1 s eight).
-ASKS = 2 * (os.cpu_count() or 2)
-# A prototype's element names, which a bundle holds in a file of their own (``_names``).
-NAMES = ("faceNames", "edgeNames", "vertexNames")
+# The kinds a page reads from their file's bytes (an .xbf's, a STEP's), of which no bundle is made (``kernel_view``).
+KERNEL = frozenset(entry.wire for entry in DOCUMENT_TYPES.values() if entry.view == "document")
 _JSON = "application/json"
 _CHUNK = 1 << 20
 # A path of a bundle, as a manifest of ours names one: segments of ``_segment``'s letters, joined by ``/``.
@@ -91,8 +80,8 @@ def _file_digest(path: Path) -> tuple[str, int] | None:
 
 def _segment(name: str) -> str:
     """A name (a part's key, a tessellation) as one segment of a bundle path: its ASCII letters, digits,
-    ``.``, ``_`` and ``-`` as they are, every other byte ``~`` and its two hex digits (a STEP part's key
-    ``step-0a1b-0:1:2`` is ``step-0a1b-0~3A1~3A2``). So a segment is a file name on every system, reads the
+    ``.``, ``_`` and ``-`` as they are, every other byte ``~`` and its two hex digits (a schematic's sheet
+    ``/Power/`` is ``~2FPower~2F``). So a segment is a file name on every system, reads the
     same in a URL as on a disk -- no ``%`` for a file server to decode -- and names one key alone."""
     found = "".join(char if char.isascii() and (char.isalnum() or char in "._-") else
                     "".join(f"~{byte:02X}" for byte in char.encode("utf-8")) for char in str(name))
@@ -144,10 +133,11 @@ class _Bundle:
 
     def __init__(self, app, folder: Path, stage: Path, previous: dict, release: str, roots: list[str]) -> None:
         self.app, self.folder, self.stage, self.release = app, folder, stage, release
-        # What an earlier writing by this release left, by its path in the bundle: a content-named file among them
-        # is kept.
+        # What an earlier writing by this release, by the facts' same rules, left, by its path in the bundle: a
+        # content-named file among them is kept (a part's table is named by its key, and its facts' rules can change).
         made = previous.get("made") if isinstance(previous.get("made"), dict) else {}
-        same = previous.get("format") == FORMAT and made.get("release") == release
+        same = (previous.get("format") == FORMAT and made.get("release") == release
+                and made.get("facts") == FACTS_VERSION)
         self.kept = {path: entry for path, entry in (previous.get("files") or {}).items()
                      if _named(path) and isinstance(entry, dict)} if same else {}
         # This bundle's files, by their paths in it; ``staged``, the paths this writing put.
@@ -159,8 +149,8 @@ class _Bundle:
     def manifest(self, document: dict) -> bytes:
         """The manifest of ``document``'s bundle as this writing holds it: every file by its path, sorted."""
         files = {path: self.files[path] for path in sorted(self.files)}
-        manifest = {"format": FORMAT, "document": document, "made": {"tool": "cad", "release": self.release},
-                    "files": files}
+        manifest = {"format": FORMAT, "document": document,
+                    "made": {"tool": "cad", "release": self.release, "facts": FACTS_VERSION}, "files": files}
         return (json.dumps(manifest, ensure_ascii=False, indent=1) + "\n").encode("utf-8")
 
     # --- asking this application ------------------------------------------------------------
@@ -247,25 +237,6 @@ class _Bundle:
         kind, body = self.get(url, waiting)
         self.put(path, body, kind)
 
-    def take_all(self, asks: list[tuple[str, str]]) -> None:
-        """The answers of ``asks``, each a ``(path, url)`` named by its content (``take``'s ``immutable``): those
-        held already kept, the rest asked ``ASKS`` at a time, each put at its path as it comes in. The engine
-        makes each part's table in a process of its pool: asked one after another, a document's tables are
-        made on one core; asked at once, on as many as the pool has."""
-        waiting = iter([(path, url) for path, url in asks if not self.holds(path)])
-        with concurrent.futures.ThreadPoolExecutor(ASKS, thread_name_prefix="cad-bundle") as pool:
-            asked: dict[concurrent.futures.Future, str] = {}
-            while True:
-                for path, url in itertools.islice(waiting, ASKS - len(asked)):
-                    asked[pool.submit(self.get, url)] = path
-                if not asked:
-                    return
-                done, _running = concurrent.futures.wait(asked, return_when=concurrent.futures.FIRST_COMPLETED)
-                for answer in done:
-                    # A refusal fails the writing, once the asks under way are answered: nothing more is asked.
-                    kind, body = answer.result()
-                    self.put(asked.pop(answer), body, kind)
-
     def _portable(self, path: str, body: bytes) -> None:
         """Fail, by name, a JSON file that names a folder of this computer the document comes from: a
         bundle holds no path of the machine it was made on, and nothing of one that would is written.
@@ -344,70 +315,6 @@ def _said(body: bytes) -> str:
 # (``GET /api/v1/documents/<id>``); each answers the manifest's ``version``.
 
 
-def _engine_document(bundle: _Bundle, envelope: dict) -> str:
-    """A model's, an ``.xbf``'s or a STEP's: its structure once every part is meshed (so it names each
-    part's unmeshed faces), every part's buffer and table (asked at once: ``take_all``), its parts' facts as
-    wholes, its mechanism and its prototypes' element names. Not the look it is drawn in (``GET /api/v1/look`` and
-    its environment image), a constant of the release, the same for every document: a page that reads a bundle
-    carries its own copy."""
-    api = envelope["api"]
-    status, _kind, body = bundle.ask("POST", f"{api}/mesh")
-    if status != 200:
-        raise RuntimeError(f"{api}/mesh answered {status}{_said(body)}")
-    kind, first = bundle.get(f"{api}/structure")
-    structure = json.loads(first)
-    tessellation = str(structure["tessellation"])
-    parts = []
-    for key in dict.fromkeys(str(prototype["key"]) for prototype in structure["prototypes"]):
-        part, folder = f"{api}/parts/{quote(key, safe='')}", f"parts/{_segment(key)}"
-        parts += [(f"{folder}/{_segment(tessellation)}.xbm", f"{part}?tessellation={quote(tessellation, safe='')}"),
-                  (f"{folder}/elements.json", f"{part}/elements")]
-    bundle.take_all(parts)
-    bundle.take("measure.json", f"{api}/measure")
-    mechanism = None
-    if "kinematics" in structure:
-        sent, mechanism = bundle.get(f"{api}/kinematics")
-        bundle.put("kinematics.json", mechanism, sent)
-    if bundle.get(f"{api}/structure")[1] != first:
-        raise _Changed()
-    # The two things a structure says of the computer it was answered on, which a bundle never holds: where
-    # a file is (in a bundle, the file's name alone; a model's ``path`` is its id, as a live worker answers it,
-    # whether a worker holds it or its ``.xbf`` is read, which a share names by its own id: ``sharing.view_files``),
-    # and a model's build closure, which names the code that built it -- its script and modules by path, their
-    # names, its inputs.
-    structure["path"] = envelope["id"] if envelope["kind"] == "xbf" else envelope["name"]
-    structure.pop("closure", None)
-    # The mechanism is held once: ``kinematics.json`` is the structure's own, which a reader puts back.
-    if mechanism is not None and json.loads(mechanism) != structure.pop("kinematics"):
-        raise RuntimeError(f"{api}/kinematics is not its structure's kinematics: this is a bug in cad")
-    _names(bundle, structure, kind)
-    bundle.put("structure.json", json.dumps(structure, separators=(",", ":")).encode(), kind)
-    return str(structure["version"])
-
-
-def _names(bundle: _Bundle, structure: dict, kind: str) -> None:
-    """Each prototype's element names (``NAMES``, whichever it has) moved out of ``structure`` into a file of
-    their own, ``names/<sha256>.json``: compact JSON of an object holding them, every key sorted, named by the
-    SHA-256 of its own bytes, which the prototype names in their place (``"names"``). Prototypes that share a
-    part's key can name its elements apart, so a names file is named by what it holds, never by the key, and
-    prototypes named alike share one. One the folder holds already is kept (``holds``)."""
-    for at, prototype in enumerate(structure["prototypes"]):
-        names = {member: prototype[member] for member in NAMES if member in prototype}
-        if not names:
-            continue
-        body = json.dumps(names, separators=(",", ":"), sort_keys=True).encode()
-        path = f"names/{_digest(body)}.json"
-        if path not in bundle.files and not bundle.holds(path):
-            bundle.put(path, body, kind)
-        placed: dict = {}
-        for member, value in prototype.items():
-            if member in NAMES:
-                placed.setdefault("names", path)
-            else:
-                placed[member] = value
-        structure["prototypes"][at] = placed
-
-
 def _mesh_file(bundle: _Bundle, envelope: dict) -> str:
     """An STL's, a GLB's or a 3MF's: the file itself, which its page parses."""
     entry = DOCUMENT_TYPES["threemf" if envelope["kind"] == "3mf" else envelope["kind"]]
@@ -439,7 +346,7 @@ def _robot(bundle: _Bundle, envelope: dict) -> str:
                 placed[url] = f"parts/{_segment(url.rsplit('/', 1)[1])}.glb"
                 bundle.take(placed[url], url, immutable=True)
             elif url.startswith("/api/v1/local/files?"):
-                sent, data = bundle.get(url)
+                sent, data = _mesh(url, envelope["name"])
                 placed[url] = f"meshes/{_digest(data)}.{_segment(str(mesh.get('format') or 'bin'))}"
                 bundle.put(placed[url], data, sent)
             else:
@@ -452,6 +359,24 @@ def _robot(bundle: _Bundle, envelope: dict) -> str:
                 fact["path"] = os.path.basename(fact["path"])
     bundle.put("structure.json", json.dumps(structure, separators=(",", ":")).encode(), kind)
     return str(envelope["version"])
+
+
+def _mesh(url: str, name: str) -> tuple[str, bytes]:
+    """A link's mesh file, which a page reads by its path on this computer (``url``), as a share's view holds it:
+    the file it reaches, judged by its own name and read once (``sharing.mesh_bytes``), never through a link to a file
+    that is no mesh. Its content type and bytes; ``ExportRefused`` for anything else."""
+    from urllib.parse import parse_qs, urlsplit
+
+    from cad_server import sharing
+
+    from .content_types import content_type_for_path
+
+    path = (parse_qs(urlsplit(url).query).get("path") or [""])[0]
+    try:
+        data = sharing.mesh_bytes(path)
+    except sharing.Unsharable as error:
+        raise ExportRefused(f"no view bundle of {name}: {error}") from None
+    return content_type_for_path(os.path.realpath(path)), data
 
 
 def _board(bundle: _Bundle, envelope: dict) -> str:
@@ -486,7 +411,7 @@ def _plot(bundle: _Bundle, envelope: dict) -> str:
     return (_board if envelope["kind"] == "kicad_pcb" else _schematic)(bundle, envelope)
 
 
-_READS = {"document": _engine_document, "mesh": _mesh_file, "drawing": _drawing, "robot": _robot, "plot": _plot}
+_READS = {"mesh": _mesh_file, "drawing": _drawing, "robot": _robot, "plot": _plot}
 _VIEWS = {entry.wire: entry.view for entry in DOCUMENT_TYPES.values()}
 
 
@@ -512,9 +437,15 @@ def write(app, path: str, folder, *, release: str) -> dict:
     ``removed``: the ones an earlier bundle there held and this document does not name).
 
     ``ExportRefused`` for a folder that holds something other than a bundle, a file the engine does not
-    read, and a type no bundle is made of yet. A document that keeps changing while it is read fails, saying
-    so. Whatever fails, the folder is left as it was: its files are moved in only once every answer is in
-    hand."""
+    read, a kernel document (``KERNEL``: its page reads its ``.xbf``, ``kernel_view``) and a type no bundle is
+    made of yet. A document that keeps changing while it is read fails, saying so. Whatever fails, the folder is
+    left as it was: its files are moved in only once every answer is in hand."""
+    from cad.registry import type_of
+
+    found = type_of(Path(path))
+    if found is not None and found.wire in KERNEL:
+        raise ExportRefused(f"no view bundle is made of a {found.wire}: its page reads the document's .xbf itself, "
+                            "which is a share's view of it")
     folder = Path(folder)
     previous = _previous(folder)
     roots = [os.path.dirname(path)]
@@ -538,7 +469,7 @@ def write(app, path: str, folder, *, release: str) -> dict:
                 envelope = _open(opener, path)
                 continue
             again = _open(opener, path)
-            if view != "document" and again["version"] != envelope["version"]:
+            if again["version"] != envelope["version"]:
                 envelope = again
                 continue
             # The picture the page kept of it, where it kept one.
@@ -549,3 +480,16 @@ def write(app, path: str, folder, *, release: str) -> dict:
             return {"path": str(folder), **bundle.land(document, previous)}
     raise RuntimeError(f"{envelope['name']} changed each of the {TRIES} times its view bundle was read: "
                        "share it again once it is built")
+
+
+def kernel_view(app, path: str) -> dict:
+    """What a share shows of the kernel document at ``path`` (absolute; a model's ``.xbf`` is the model a live worker
+    holds, else the file), through ``app``: ``{"document": {"id", "kind", "name", "version"}}``, the document opened
+    as its page opens it (nothing is read for it) and named as its envelope names it. Its page reads its file, which
+    the share holds. ``ExportRefused`` for any other kind."""
+    opener = _Bundle(app, Path(path), Path(path), {}, "", [])
+    envelope = _open(opener, path)
+    if envelope["kind"] not in KERNEL:
+        raise ExportRefused(f"{Path(path).name} is a {envelope['kind']}: its share's view is its bundle (``write``)")
+    return {"document": {"id": envelope["id"], "kind": envelope["kind"], "name": envelope["name"],
+                         "version": str(envelope["version"])}}

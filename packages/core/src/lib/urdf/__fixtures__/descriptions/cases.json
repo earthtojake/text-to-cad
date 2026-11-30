@@ -1,0 +1,12 @@
+{
+  "about": "The robot descriptions the page's resolver (robotDescription.js) and the engine's (cad_server.robot_payload) are held to: each case opens one description of this folder, with these placeholder mesh files beside them (made where a test runs: no mesh is committed). expected.json is what the engine resolves each to; make_expected.py writes it.",
+  "meshes": [
+    "meshes/turret.stl", "meshes/arm.glb", "meshes/odd name.3mf", "meshes/part.obj",
+    "ros/arm_pkg/meshes/base.stl", "ros/arm_pkg/meshes/link.glb", "ros/tooling/meshes/tip.3mf"
+  ],
+  "cases": [
+    "kinds.urdf", "kinds.srdf", "linkage.urdf", "wiper.urdf", "ros/arm_pkg/urdf/arm.urdf", "ros/tooling/urdf/tool.urdf",
+    "refuse_limit.urdf", "refuse_mimic.urdf", "refuse_meshes.urdf", "refuse_missing.urdf", "refuse_package.urdf",
+    "refuse_axis.urdf", "refuse_four_bar.urdf", "refuse_state.srdf", "nobody.srdf"
+  ]
+}

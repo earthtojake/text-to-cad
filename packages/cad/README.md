@@ -104,9 +104,9 @@ its operations and what writes it.
 makes an edit cost what it changed, documents and their exports, kinematics and configuration sequences,
 materials, references to geometry, snapshots drawn by OCCT; the viewer (`cad viewer [FILE]`: a
 launcher for the engine’s one page, every document at `/<id>`, every file read by its absolute path, a folder opened
-as a project); a file shared for anyone with its link to open and to download (`cad share`: its view bundle, the code
-and the files that made it, and a model's `.xbf`, uploaded to the share service; `cad import`: a share's files
-written into a folder); CAD beside an agent's chat (`cad mcp`: a stateless stdio peer of the engine’s
+as a project); a file shared for anyone with its link to open and to download (`cad share`: its view -- a model's `.xbf` or the
+file itself, else a view bundle -- and the file with the assets its viewing reads, never code, uploaded to the share service;
+`cad import`: a share's files written into a folder); CAD beside an agent's chat (`cad mcp`: a stateless stdio peer of the engine’s
 HTTP MCP endpoint, with tools and the app page owned by the engine); the URDF and SRDF checks; a MuJoCo model's
 check (`cad.mujoco.check`: an MJCF compiled by MuJoCo's own compiler, what collides as what, its contact excludes); a 3D
 document's manufacturing check (`cad.dfm(source, process="cnc"|"sheet"|"molding"|"printing")`:
@@ -184,7 +184,8 @@ renumbers the list and every citation in the same change.
    the user's own, the same whatever release runs: state (settings and the library (the project folders, and the
    files a person opened, starred, built, shared or imported); never geometry or source),
    cache (the views it derived of a document, keyed by its bytes, a file's count and picture, valid for the file
-   as it is, a shared file's last view and where the service keeps its files, bytecode and the environments it
+   as it is, a shared file's last view bundle (none of a model, an `.xbf` or a STEP, whose page reads the file
+   itself) and where the service keeps its files, bytecode and the environments it
    installs, every one regenerable; never a copy of a model's `.xbf`) and the engine's folder
    (its door and lock). The code stays the only source of truth: a document is what its last run made,
    and nothing reruns (the server's **Folders**; `cad.engine.places`).
@@ -278,8 +279,9 @@ renumbers the list and every citation in the same change.
       the edit), and the migration guide names it among those that end without one.
     - **Tier 3, a person's data**: documents, the state folder's library, settings. A release
       reads what the previous shipped release wrote, writes the current form and migrates on first
-      touch, once. Opening, viewing or exporting a saved document never needs its source or a rebuild
-      because cad was updated (the engine's **Build closure**).
+      touch, once. Opening, viewing or exporting a document the previous release wrote never needs its
+      source or a rebuild because cad was updated; a document of an older format is refused in one line,
+      saying what writes it anew (the engine's **Build closure**).
     - **Tier 4, protocols where two releases meet while both run**: the door, the HTTP API, the CAD
       app's server and page, the version feed, the installation records, the analytics schemas, the
       worker contract. Each is numbered or frozen in a golden, so a break is never silent: a change
@@ -328,19 +330,17 @@ renumbers the list and every citation in the same change.
     infers a document from a path and never runs code on its own: a script edited and not run changes
     nothing it holds or says. One case reads a script outside a run and starts a build, and only when a
     page asks: its Save of a model's parameters (law 30), and its preview of values before it saves them.
-    And one reads a model's files outside a run and builds nothing: `cad share` reads them in its own
-    process, never the engine's, to send them as the build closure its `.xbf` holds names them, and refuses
-    any that are not what that `.xbf` was made from -- a file the build read whose bytes are not the ones the
-    closure holds the digest of, whatever its time, and its script or a module modified since that `.xbf` was
-    written (or since the model's last run in the engine, where that is later: a run that takes the `.xbf` whole
-    writes nothing) -- naming the run that makes them the model's again. A file document is the disk by definition and is read again when its bytes change. A project's page
-    lists its folder, which is the disk's too, and reads no file of it.
+    And one looks at a model's code outside a run and builds nothing: `cad share`, in its own process, never
+    the engine's, sends the model's `.xbf` alone, as its last run made it, and of the script and modules its
+    build closure names reads only their times, to say those modified since that `.xbf` was written (or since
+    the model's last run in the engine, where that is later: a run that takes the `.xbf` whole writes nothing),
+    naming the run that makes the model again. A file document is the disk by definition and is read again when
+    its bytes change. A project's page lists its folder, which is the disk's too, and reads no file of it.
     *Pressure-test*: build a model, then edit its script, its modules and the files its bodies read
     without running it: every page, command and tool answers as before the edit, and no process of the
     engine has opened a file of the model's code since its run, but a page's Save and preview, which
     read the script and refuse since it changed (`script_changed`), and `cad share` of its `.xbf`, which
-    refuses the files that changed (a file the bodies read by its bytes, even with its time put back), naming
-    `cad run SCRIPT`.
+    shares the `.xbf` as the run made it and says the code changed since, naming `cad run SCRIPT`.
 22. **One table names every document type and integration.** *The package.* The registry
     (`cad.registry`) is the single source for every layer: each type's id, extensions, MIME type, view,
     content and operations, with the integration each needs; each integration's name, extra, process

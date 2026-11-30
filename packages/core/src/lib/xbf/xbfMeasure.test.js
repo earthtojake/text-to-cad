@@ -12,29 +12,25 @@ import * as THREE from "three";
 import { measureLabelText, measurementMark } from "../viewer/measureDimension.js";
 import { measureEntityPair, pickEntityKey } from "../viewer/measureEntities.js";
 import { measurementFromPicks } from "../viewer/measurement.js";
-import { ENGINE_LOOK } from "./look.generated.js";
 import { loadXbfDocument } from "./xbfDocument.js";
+import { ENGINE_ENVIRONMENT, engine } from "./__fixtures__/served.js";
+import { provideXbfLookEnvironment } from "./xbfLook.js";
 import { xbfFaceSurface } from "./xbfEntities.js";
 import { xbfMeasureEntity, xbfMeasureVertex } from "./xbfMeasure.js";
 import { createXbfScene } from "./xbfScene.js";
+
+provideXbfLookEnvironment(async () => ENGINE_ENVIRONMENT);
 
 const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), "__fixtures__");
 const read = file => fs.readFileSync(path.join(FIXTURES, file));
 const STRUCTURE = JSON.parse(read("bracket/structure.json"));
 const [PLATE, PEG] = STRUCTURE.prototypes;
 
-// The look's environment image: 1 x 1, radiance 1 (RGBE 255, 255, 255, e 128), as `xbf.test.js` serves it.
-const ENVIRONMENT = new Uint8Array([...new TextEncoder().encode("#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 1 +X 1\n"), 255, 255, 255, 128]).buffer;
 
-/** The bracket's scene, read from an engine that answers the fixture. */
+/** The bracket's scene, read through a core that answers the fixture. */
 async function bracket() {
-  const fetch = async (url) => {
-    if (url.endsWith("/api/v1/look")) return new Response(JSON.stringify(ENGINE_LOOK));
-    if (url.endsWith("/api/v1/look/environment")) return new Response(ENVIRONMENT);
-    const part = /\/parts\/([^/]+)$/.exec(url);
-    return new Response(part ? read(`bracket/${part[1]}.xbm`) : JSON.stringify(STRUCTURE));
-  };
-  const document = await loadXbfDocument("http://127.0.0.1:9/api/v1/documents/xbf/bracket", { fetch });
+  const partOf = key => { const file = read(`bracket/${key}.xbm`); return file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength); };
+  const document = await loadXbfDocument(engine({ structure: STRUCTURE, partOf, doc: "bracket" }).served, { cache: null });
   return createXbfScene(THREE, document);
 }
 

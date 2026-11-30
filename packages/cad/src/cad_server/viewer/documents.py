@@ -150,12 +150,12 @@ class EngineDocuments:
             # Served as the engine holds it, by its daemon: never built (``Daemon`` ``serve``).
             from cad.engine.client import request
 
-            answer = request({"op": "serve", "path": path})
+            answer = request({"op": "serve", "path": path, "read": False})
             if not answer or "failed" in answer:
                 raise ValueError((answer or {}).get("failed", "engine did not answer"))
             ident = answer["doc"]
         else:
-            ident = self.server.add(Path(path))
+            ident = self.server.add(Path(path))  # known by its id: its page reads the file itself
         return {"doc": ident}
 
 

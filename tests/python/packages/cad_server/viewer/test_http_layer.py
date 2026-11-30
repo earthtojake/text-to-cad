@@ -48,6 +48,9 @@ class ServerFixture:
             Path(self.dist, "assets", "app.js").write_bytes(b"export const x = 1;\n")
             Path(self.dist, "favicon.ico").write_bytes(b"\x00\x00\x01\x00")
             Path(self.dist, "weird.xyz").write_text("unknown extension", encoding="utf-8")
+            os.makedirs(os.path.join(self.dist, "cad-occt"))
+            Path(self.dist, "cad-occt", "cad-occt.0123456789abcdef.wasm").write_bytes(b"\x00asm\x01\x00\x00\x00")
+            Path(self.dist, "cad-occt", "manifest.json").write_bytes(b"{}")
         self.app = create_cad_app(host=host, port=0, dist_dir=self.dist, start=self.root)
         self.server = handler_module.serve(self.app, host, 0)
         self.port = self.server.server_address[1]
@@ -128,6 +131,15 @@ class HostGate(HttpLayerTestCase):
         )
         self.assertEqual(headers["content-type"], "application/json; charset=utf-8")
         self.assertEqual(headers["cache-control"], "no-store")
+
+    def test_a_view_core_module_named_by_its_content_is_sent_immutable_and_nothing_else_is(self):
+        status, headers, body = self.fixture.request("GET", "/cad-occt/cad-occt.0123456789abcdef.wasm")
+        self.assertEqual((status, body), (200, b"\x00asm\x01\x00\x00\x00"))
+        self.assertEqual(headers["content-type"], "application/wasm")
+        self.assertEqual(headers["cache-control"], "public, max-age=31536000, immutable")
+        for path in ("/cad-occt/manifest.json", "/assets/app.js"):
+            _, plain, _ = self.fixture.request("GET", path)
+            self.assertEqual(plain["cache-control"], "no-store", path)
 
     def test_the_sanitised_name_is_interpolated_not_the_raw_header(self):
         _, _, body = self.fixture.request("GET", "/api/v1/server", headers={"Host": "EVIL.example:8443"})
@@ -347,7 +359,7 @@ class Documents(HttpLayerTestCase):
 
         with mock.patch("cad_server.viewer.model_catalog.request", side_effect=lambda ask, start: answers[ask["op"]]), \
                 mock.patch.object(app, "_file_of", return_value=None), \
-                mock.patch.object(app.engine_documents, "server", mock.Mock(served={ident: object()}, model_loaders={})):
+                mock.patch.object(app.engine_documents, "server", mock.Mock(holds_read=lambda held: held == ident)):
             # The row's hash is the build the engine holds: a rebuild is a new revision of the row.
             status, found = envelope()
             self.assertEqual(status, 200)
@@ -411,7 +423,8 @@ class Documents(HttpLayerTestCase):
             return status, json.loads(body)
 
         ident = file_id(part)
-        self.assertEqual(open_({"path": str(part)}), (201, {"id": ident, "kind": "stl", "api": f"/api/v1/documents/stl/{ident}"}))
+        self.assertEqual(open_({"path": str(part)}), (201, {"id": ident, "kind": "stl", "api": f"/api/v1/documents/stl/{ident}",
+                                                                    "name": "opened"}))
         # Known by its id from then on.
         self.assertEqual(self.fixture.request("GET", f"/api/v1/documents/{ident}")[0], 200)
         status, answer = open_({"path": str(part.with_name("gone.stl"))})
@@ -441,7 +454,7 @@ class Documents(HttpLayerTestCase):
         self.assertEqual(status, 202)
         self.assertEqual(headers["retry-after"], "2")
         self.assertEqual(json.loads(body), {"id": file_id(step), "kind": "step", "api": f"/api/v1/documents/step/{file_id(step)}",
-                                            "state": "reading", "retryMs": 1500, "building": frame})
+                                            "name": "reading", "state": "reading", "retryMs": 1500, "building": frame})
 
 
 class FolderRoutes(HttpLayerTestCase):
@@ -784,7 +797,7 @@ class Streaming(unittest.TestCase):
                 reply = ViewerTunnel().serve(method="GET", url=f"/api/v1/local/files?path={quote(str(model), safe='')}", headers={"range": "bytes=1-4"}, body=b"")
                 status, headers, body = reply["status"], reply["headers"], base64.b64decode(reply["body"])
             self.assertEqual((status, body), (206, payload[1:5]))
-            self.assertEqual(headers["etag"], f'"{stat.st_ino:x}-{stat.st_size:x}-{stat.st_mtime_ns:x}"')
+            self.assertEqual(headers["etag"], f'"{stat.st_ino:x}-{stat.st_size:x}-{stat.st_mtime_ns:x}-{stat.st_ctime_ns:x}"')
         finally:
             fixture.close()
 

@@ -90,7 +90,8 @@ removes it (one an earlier build wrote names none, and goes once nothing in it w
 the file's when the note was written (`mtime_ns-size`, `state.file_version`), and a note is read only while it is
 the file's version now: a file that changed has no count and no picture until one is in hand again, which replaces the note
 whole. It is filled only with what the engine already holds, and nothing is ever read to fill one: a file's
-part occurrences from the read the engine made because a page opened it (an `.xbf`, a STEP), from a build's facts
+part occurrences as the page that read it counted them, of the bytes it read (`PATCH /api/v1/documents`, `count`,
+with their `x-cad-version`: an `.xbf`, a STEP), from a build's facts
 or a hand-over's structure as it registers, and from the document an export wrote an `.xbf` from
 (`Models.exported`); its picture when the page showing it sends one. Recents and a project's page list `parts` and
 the picture from it. An `.xbf` exported to another path, or copied, is another file, so another document with its
@@ -150,13 +151,11 @@ of the document it took (**Exports**): each translated, compared with the file, 
 or is missing, so a declared file someone deleted or edited is written again from the document with nothing run.
 A verb given an `.xbf`'s path reads the file, in the documents worker (`Daemon._routed`); a page given it serves the
 model while a live worker holds it and the file is the one its run left (`serve.Server.add`), else the file, as it serves any file: its version is the
-file's, it is read again when the file's bytes change (**The page's route**), and it names no model -- no
+file's, the page reads the file again when its bytes change (**The page's route**), and it names no model -- no
 `made_by`, no worker kept warm.
 
-An `xbf/8` `.xbf` is converted in memory when read (**Document compatibility**). Viewing, inspection, snapshots,
-imports and exports require no model source or execution. The file's bytes remain unchanged;
-loading a conversion rewrites nothing. Unsupported or failed format conversion preserves those bytes
-and reports a clear error. Explicitly running the model still compares the current build key and rebuilds
+An `.xbf` cad wrote in another format than the current one is refused in one line, and its bytes are kept as they
+are (**Document compatibility**). Explicitly running the model still compares the current build key and rebuilds
 where it differs. A file or bytes that are no `.xbf` cad wrote are refused before OCCT's reader is handed them,
 since that reader ends its process on such input rather than report it (`document.NoXbf`, `document._whole`): no
 BinOcaf header is another file; a header, or a root label whose declared size, that does not end where the file
@@ -192,8 +191,9 @@ exits on its own: it answers, and is stopped. A worker that died is let go of th
 **One budget.** Everything the daemon holds is counted against one budget: each served
 document's structure (as JSON), its shape bytes and the bytes made from live shapes (`Served.size`), every
 tessellation (`MeshCache`, which has no cap of its
-own in the daemon), every part's facts (`FactCache`, each counted as its JSON) and every part's face table (`Server.tables`,
-a second `FactCache`, each counted as its JSON). Evicting a document drops all of it.
+own in the daemon), and every part's facts (`FactCache`, each counted as its JSON): what the engine's own reads (an inspection, a
+snapshot, an export's check) hold. A page holds nothing here: it reads a document's file and derives its view in the
+browser. Evicting a document drops all of it.
 Bytes are counted as they are put, never sampled. Workers and render processes are processes of
 their own, held together to the workers' memory cap (**The engine server and its workers**). The budget is `CAD_ENGINE_MEMORY_MB`, else a quarter
 of the machine's physical memory (`serve.memory_budget`: macOS `hw.memsize`, Linux

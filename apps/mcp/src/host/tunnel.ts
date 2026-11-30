@@ -137,5 +137,6 @@ export function createTunnelFetch(server: Pick<Server, 'http'>): typeof fetch {
 
 /** A CAD client whose requests travel over `cad_http` (`tunnel`). */
 export function createTunnelClient(tunnel: typeof fetch, options: Omit<CadClientOptions, 'origin' | 'fetch'> = {}) {
-  return createCadClient({ ...options, origin: TUNNEL_ORIGIN, fetch: tunnel });
+  // No HTTP cache sees the tunnel: the view core's module is kept in the browser's store, where the frame has one.
+  return createCadClient({ ...options, origin: TUNNEL_ORIGIN, fetch: tunnel, keepViewCore: true });
 }

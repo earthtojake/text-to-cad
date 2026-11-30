@@ -10,7 +10,7 @@ export const metadata: Metadata = {
 
 export default function PrivacyPolicyPage() {
   return (
-    <LegalPage title="Privacy Policy" updated="November 28, 2026">
+    <LegalPage title="Privacy Policy" updated="November 29, 2026">
       <LegalSection>
         <p>
           This policy describes how Thompson Labs LLC (“we”, “us”) handles personal data for
@@ -171,7 +171,7 @@ export default function PrivacyPolicyPage() {
           </li>
           <li>
             <strong>A file you share:</strong> nothing is shared unless you run <code>cad share</code>. It
-            then uploads that file, its view and, for a model, the code that built it to cad.fun, where
+            then uploads that file, its view and the files its view needs to cad.fun, never code, where
             anyone with the link can open it. Section 6 says what is uploaded, how it is protected and how
             long it is kept.
           </li>
@@ -367,13 +367,14 @@ export default function PrivacyPolicyPage() {
           </li>
           <li>
             <strong>What is uploaded.</strong> The file’s view, which is what the hosted viewer draws: for a
-            model its parts as meshes with their names, measurements and joints, and for other files the
-            like (a drawing, a board’s layers, a schematic’s sheets). Then the files that anyone with the link
-            can download:
+            model its <code>.xbf</code> file itself, and for other files the like (a drawing, a board’s layers,
+            a schematic’s sheets). Then the files that anyone with the link can download, and never code:
             <ul>
               <li>
-                for a model, its <code>.xbf</code> file and the files of the code that built it: its script,
-                the modules of its project that the build imported and the files it read;
+                for a model, its <code>.xbf</code> file alone: not its script, the modules it imported or the
+                files it read. The <code>.xbf</code> does name them, by their paths from its folder, with the
+                names of its functions, parts and parameters, a digest of each, and the versions of the tools
+                that built it, but holds none of their contents;
               </li>
               <li>
                 for a KiCad board or schematic, the file and the files of its project that opening it
@@ -388,8 +389,11 @@ export default function PrivacyPolicyPage() {
             out, and said. The project is the folder you opened as one in the viewer, or the checkout the file is
             in, else the folder that holds the files, and never your home folder itself; <code>cad share</code> says
             that folder and the path there of every file that goes, the first time before anything is uploaded. A
-            file the build did not read, such as a README or a settings file, does not go, nor a version
-            control&rsquo;s folder (such as <code>.git</code>).
+            file of any other kind, such as a script, a README or a settings file, does not go, nor a hidden file or
+            folder, nor a version control&rsquo;s folder (such as <code>.git</code>). Which files go is decided by
+            their names and kinds, never by reading what is in them. A link (a symbolic link, a shortcut folder)
+            goes only where the file it points to is itself one that would go, inside the project; any other link is
+            left out, and said.
           </li>
           <li>
             <strong>Where it goes.</strong> To cad.fun, a service we run as a Cloudflare Worker, which keeps
@@ -421,7 +425,9 @@ export default function PrivacyPolicyPage() {
           </li>
           <li>
             <strong>Importing.</strong> <code>cad import</code> downloads a share’s files from cad.fun and
-            writes them into a new folder on your computer. It runs nothing.
+            writes them into a new folder on your computer: for a model, its <code>.xbf</code> file alone. It runs
+            nothing, and it writes nothing if the share holds any file that a share of its kind never holds, such as a
+            script, a hidden file or an agent&rsquo;s settings or instructions.
           </li>
         </ul>
       </LegalSection>

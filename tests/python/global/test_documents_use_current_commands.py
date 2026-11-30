@@ -62,6 +62,11 @@ ALLOWED: dict[str, frozenset[str] | None] = {
     "packages/cad/src/cad_server/cli/setup.py": frozenset({"cad stop"}),
     "tests/python/packages/cad_server/test_setup.py": frozenset({"cad stop"}),
     "docs/contributing/decisions.md": frozenset({"cad status", "cad stop"}),
+    # The refusal of an .xbf of cad's earlier format, which names the command of release 0.11, the last that read it,
+    # that converts one (document.unsupported), and the page and the test that say so.
+    "packages/cad/src/cad/engine/document.py": frozenset({"cad xbf export"}),
+    "packages/cad/src/cad_server/engine/docs/build-closure.md": frozenset({"cad xbf export"}),
+    "tests/python/packages/cad/engine/test_reads.py": frozenset({"cad xbf export"}),
     # The pages that say what an earlier spelling answers.
     "packages/cad/README.md": frozenset({"cad orcaslicer"}),
     "packages/cad/src/cad_server/README.md": frozenset(

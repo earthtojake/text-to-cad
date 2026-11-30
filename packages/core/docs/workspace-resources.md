@@ -6,11 +6,11 @@ service per workspace and lends it to every mounted CAD view. The HTTP adapter,
 cache and worker-session lifetimes. Disposing a view releases its render session;
 disposing the service aborts its resources and sessions.
 
-Where a document the engine serves is read belongs to the service too:
-`engineDocument(file)` (an `.xbf`, a STEP, or a model by its id) answers the document's API URL,
-`/api/v1/documents/<kind>/<id>` (`POST /api/v1/documents` opens it), asked again after the server's `retryMs` while
-the engine still reads the file, and the fetch every read of it is made with. The
-HTTP implementation owns request encoding and cancellation. UI consumes the
+Where a kernel document is read belongs to the service too: `engineDocument(file)` (an `.xbf`, a STEP, or a model
+by its id) answers its source (`CadEngineDocument`: its `read`, and `next` only where it can change). The HTTP
+client's opens it (`POST /api/v1/documents`, asked again after the server's `retryMs` while the engine still reads
+the file) and reads it, and waits on its next version, at its kind's API (`/api/v1/documents/<kind>/<id>`) with the
+fetch every request of the client is made with. The HTTP implementation owns request encoding and cancellation. UI consumes the
 resulting tickets and never supplies a same-origin transport fallback.
 
 The service a renderer needs is `CadWorkspaceService`; what only a viewer's server with its engine
@@ -18,11 +18,12 @@ answers (the server's description, the library and its pictures, the projects, t
 settings, Open in and Reveal) is the HTTP client's, `CadClient`. A view bundle's service
 (`openViewBundle`, `client/bundle.js`) is the other implementation: one document read from a bundle's
 files, through a source that answers the bytes of a path (a share's packs, or files held in the page),
-with no request per element and nothing that needs an engine: no `exports`, no
-`setModelParameters` or `previewModelParameters`, and its engine document `final`. It answers KiCad's
-plots too (`plotPayload`), and has no `boardModels`: a board's view is 2D alone, its 3D a GLB of its own. The look an
-engine document is drawn in is the page's own, never the bundle's: core's record of it and the image the host hands
-the service (`environment`). Its resources read the bundle's own paths (a mesh file's `source.<ext>`, a robot's `parts/<digest>.glb` and
+with no request per element and nothing that needs an engine: its exports the page's own (a kernel document's,
+by the view core), no `setModelParameters` or `previewModelParameters`, and its kernel document's source no `next`.
+`openKernelFile` (`client/kernelFile.js`) is the same service over one kernel file in the page's hands. It answers KiCad's
+plots too (`plotPayload`), and has no `boardModels`: a board's view is 2D alone, its 3D a GLB of its own. The look a
+kernel document is drawn in is the page's own on every host, never a bundle's or an engine's: core's record of it
+and the image the host provides once (`provideXbfLookEnvironment`). Its resources read the bundle's own paths (a mesh file's `source.<ext>`, a robot's `parts/<digest>.glb` and
 `meshes/<sha256>.<format>`), resolve a mesh's neighbours inside the bundle alone, and hand a worker
 bytes, a copy of its own.
 

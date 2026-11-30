@@ -1,32 +1,31 @@
-"""``cad share`` -- a file shared for anyone with its link to open in the hosted viewer, and to download the files that
-made it, with no sign-in, for 7 days after its last share (``cad_server.sharing``; the engine's **Sharing**).
+"""``cad share`` -- a file shared for anyone with its link to open in the hosted viewer, and to download the file and
+its assets, with no sign-in, for 7 days after its last share (``cad_server.sharing``; the engine's **Sharing**).
 
 - ``cad share FILE [--yes]``: FILE a CAD file the viewer opens (a document id the engine names a file by, and a
   share's link the file this computer's copy of it is, are taken too), turned at once into the file's canonical path,
-  which the share is of. A model is shared by its ``.xbf``: what goes is its view, the ``.xbf`` itself and the files of the build
-  closure it holds -- its script, the modules of its project the build imported and the files it read
-  (``sharing.model_sources``) --; a file document's view and the file itself, with a robot description's mesh files
-  and a KiCad board's or schematic's project -- its project file, its local libraries, a board's 3D models, a
-  schematic's sheets (``sharing.file_sources``). The running
-  server writes the view bundle into the file's folder in cad's cache, over the one it wrote there last, from what it
-  answers the file's page. This process uploads the files the share lacks, in packs, and commits the share
-  (``sharing.send``) -- never the server, so an agent app's sandbox sees the connection and its network rules apply. A
-  model whose files are not what its ``.xbf`` was made from -- a file its build read whose bytes are not the ones its
-  closure holds the digest of, its script or a module modified after the ``.xbf`` was written (or its last run here, a
-  run that takes the ``.xbf`` whole writing nothing) --, or whose script or a module is gone, is refused in a line
-  naming the file and ``cad run`` of its script. A script is refused in a line naming the
-  ``.xbf`` to share. One ``cad share`` of a file runs at a time: another waits ``LOCK_SECONDS``, saying so, then is
-  refused in a line. It prints one line of what travelled, the folder its files go from (``sharing.root_of``: the
-  file's project, never the home folder) with each file's path there, a line for what was left out, the view link,
-  the files' link, the delete link and the expiry; the first share's refusal says the same folder, paths and files
-  left out. The same file shared again from this computer is the same share: the
-  link stays, the 7 days start again, and only what changed travels; a file that moved is another file, with a link
-  of its own. Where the service refuses its names (403), or the library's entry of the file holds no share there that
-  is live, with its keys, it is a new share. A folder is refused: it has no bundle.
+  which the share is of. What goes is the file and the assets its viewing reads, never code
+  (``sharing.file_sources``, ``sharing.ASSETS``): a model is shared by its ``.xbf`` alone, whatever its build closure
+  names; a robot description with its mesh files; a KiCad board or schematic with its project's design files -- its
+  project file, its local libraries, a board's 3D models, a schematic's sheets --; any other file alone. A model's, an
+  ``.xbf``'s and a STEP's view is the file, which its page reads and the share holds once (``sharing.kernel_files``).
+  For any other file the running server writes the view bundle into the file's folder in cad's cache, over the one it
+  wrote there last, from what it answers the file's page. This process uploads the files the share lacks, in packs,
+  and commits the share (``sharing.send``) -- never the server, so an agent app's sandbox sees the connection and its
+  network rules apply. A model whose script or a module was modified after its ``.xbf`` was last made goes as that run
+  made it, a line saying so and naming ``cad run`` of its script (``sharing.edited``). A script is refused in a line
+  naming the ``.xbf`` to share. One ``cad share`` of a file runs at a time: another waits ``LOCK_SECONDS``, saying so,
+  then is refused in a line. It prints one line of what travelled, the folder its files go from with each file's path
+  there, a line for what was left out, the view link, the files' link (a file document's: a model's, an ``.xbf``'s
+  and a STEP's page offers the file itself), the delete link and the expiry; the first share's refusal says the same
+  folder, paths and files left out. The same file shared again from this computer is the same share: the link stays,
+  the 7 days start again, and only what changed travels; a file that moved is another file, with a link of its own.
+  Where the service refuses its names (403), or the library's entry of the file holds no share there that is live,
+  with its keys, it is a new share. A folder is refused: it has no bundle.
 - The first share on a computer needs the person's yes: without ``--yes`` it is refused, in lines an agent can
-  pass on (what goes -- the code and the files that made it, which anyone with the link can download, and the view --,
-  where, who can open it, for how long, how to delete it), naming the same command with ``--yes``, which records the
-  agreement. ``cad share off`` refuses every share, ``--yes`` or not, until ``cad share on``.
+  pass on (what goes -- the file and its assets, which anyone with the link can download, and the view; of a model,
+  what its ``.xbf`` names of its code --, where, who can open it, for how long, how to delete it), naming the same
+  command with ``--yes``, which records the agreement. ``cad share off`` refuses every share, ``--yes`` or not, until
+  ``cad share on``.
 - ``cad share status``: whether sharing is on, whether this computer agreed, and its live shares with their links.
 - ``cad share delete FILE|LINK [--yes]``: the share of a file this computer shared, or the share a link names (a
   delete link, or the view link of a share this computer keeps), deleted from the service, asked first as every
@@ -50,28 +49,28 @@ from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import Any
 
+from cad_server import sharing
+
 DEFAULT_PROG = "cad share"
 ACTIONS = ("status", "on", "off", "delete")
 DESCRIPTION = (
-    "Share a file: anyone with its link opens it in the hosted viewer, and downloads the files that made it (the "
-    "link's .zip, which `cad import` writes into a folder), with no sign-in, until 7 days after its last share. "
-    "FILE is "
-    "a CAD file the viewer opens; a model is shared by its .xbf. What goes is the file, the files "
-    "that made it -- a model's script, the modules of its project that it imports and the files it reads, as its .xbf "
-    "records them (run it again after an edit); a robot description's mesh files; a KiCad board's or schematic's "
-    "project file, local libraries, 3D models and sheets -- and its view: its shapes as meshes with their names, "
-    "measurements and joints, a board's layers in 2D (its 3D is a GLB of its own: `cad export BOARD board.glb`, "
-    "then share that), a schematic's sheets. Never an installed library, nor a file outside its project (the folder "
-    "the viewer has as a project, or its checkout; never the home folder), which it names as it leaves it out; it says "
-    "the folder its files go from and each one's path there. Sharing it again keeps the link "
-    "and sends only what changed. The first share on a computer needs the person's yes (--yes). `status` says whether "
-    "sharing is on and lists this computer's live shares; `on` and `off` turn it on and off; `delete` removes a "
-    "share.")
-KINDS = {"xbf": "a model", "step": "a STEP", "stl": "an STL", "glb": "a GLB", "threemf": "a 3MF", "3mf": "a 3MF",
-         "dxf": "a DXF", "urdf": "a URDF", "srdf": "an SRDF", "kicad_pcb": "a KiCad board",
-         "kicad_sch": "a KiCad schematic"}
+    "Share a file: anyone with its link opens it in the hosted viewer and downloads it, with no sign-in, until 7 "
+    "days after its last share. FILE is a CAD file the viewer opens; a model is shared by its .xbf. What goes is "
+    "the file and the assets its viewing reads, never code: a model's .xbf alone (not its script, its modules or "
+    "the files its build read); a robot description's mesh files; a KiCad board's or schematic's project file, "
+    "local libraries, 3D models and sheets. Its view is a model's or an .xbf's .xbf, a STEP's file (the hosted "
+    "viewer reads either as the viewer does), a board's layers in 2D (its 3D is a GLB of its own: `cad export "
+    "BOARD board.glb`, then share that), a schematic's sheets. Never an installed library, nor a file outside its "
+    "project (the folder the viewer has as a project, or its checkout; never the home folder), which it names as "
+    "it leaves it out; it says the folder its files go from and each one's path there. A link goes only to such a "
+    "file inside the project, and is otherwise left out and said; which files go is judged by their names and "
+    "kinds, never their contents. A model edited since its last run goes as that run made it, said: run it again, "
+    "then share. Sharing it again keeps the link and sends only what changed. The first share on a computer needs "
+    "the person's yes (--yes). `status` says whether sharing is on and lists this computer's live shares; `on` and "
+    "`off` turn it on and off; `delete` removes a share.")
+KINDS = {**sharing.KIND_WORDS, "3mf": "a 3MF"}
 MESHES = frozenset({"stl", "glb", "threemf", "3mf"})
-# What of a KiCad project a share of a board or a schematic holds beside the file itself.
+# What of a KiCad project a share of a board or a schematic holds beside the file itself: its design files.
 PROJECT = {"kicad_pcb": "its project file, local libraries and 3D models",
            "kicad_sch": "its sheets, project file and local symbol libraries"}
 # How long a share waits for another ``cad share`` of the same file to end before it is refused.
@@ -161,7 +160,15 @@ def _target(target: str) -> tuple[str, str]:
     found = type_of(path)
     if found is None or not os.path.isfile(path):
         raise Failure(f"no CAD file at {path}", "wrong_type")
-    return canonical(path), found.id
+    real = canonical(path)
+    reached = type_of(real)
+    if reached is None or reached.id != found.id:
+        # A link named as one kind's file, to a file of another or of none (a key, a script): judged by what it
+        # reaches, whose name is not said.
+        named = KINDS.get(found.id, f"a {found.id}").split(" ", 1)[1]
+        raise Failure(f"{target} is a link to a file that is no {named}: share the file it names, by its own name",
+                      "wrong_type")
+    return real, found.id
 
 
 def _located(ident: str) -> str:
@@ -182,20 +189,18 @@ def _located(ident: str) -> str:
 
 def _goes(kind: str, sources: Any) -> str:
     """What a share of a file of ``kind`` (its type's id) takes of it, in words: its files (``sources``), which
-    anyone with the link can download, and its view."""
+    anyone with the link can download, and its view; a model's or a STEP's view, the file itself."""
     count = len(sources.files)
-    if kind == "xbf":
-        code = count - 1  # the .xbf is one of them
-        files = (f"the model's .xbf, its code and the files it reads ({count} files)" if code else
-                 "the model's .xbf")
-    elif kind in PROJECT and count > 1:
+    if kind in ("xbf", "step"):
+        return (f"the {'model' if kind == 'xbf' else 'STEP'}'s {'.xbf' if kind == 'xbf' else 'file'} alone, which the "
+                "hosted viewer reads as its view and anyone with the link can download")
+    if kind in PROJECT and count > 1:
         files = f"the file itself and {PROJECT[kind]} ({count} files)"
     elif count > 1:
         files = f"the file itself with {count - 1} file{'s' if count != 2 else ''} it draws from beside it"
     else:
         files = "the file itself"
-    view = ("its shapes as meshes, with their names, measurements and joints" if kind in ("xbf", "step") else
-            "its drawing" if kind == "dxf" else "its links, joints and meshes" if kind in ("urdf", "srdf") else
+    view = ("its drawing" if kind == "dxf" else "its links, joints and meshes" if kind in ("urdf", "srdf") else
             "its layers as KiCad draws them, in 2D" if kind == "kicad_pcb" else
             "its sheets as KiCad draws them" if kind == "kicad_sch" else "the mesh as the viewer draws it")
     return f"{files}, which anyone with the link can download, and its view: {view}"
@@ -203,22 +208,32 @@ def _goes(kind: str, sources: Any) -> str:
 
 def agreement_lines(service: str, command: str, goes: str, sources: Any = None) -> list[str]:
     """What the first share says, refused, for the person to agree to: what goes (``goes``: ``_goes``), from where and
-    by which paths, and what is left out (``sources``: ``_files``), where, who can open it, for how long, how to
-    delete it, and the command that goes on once they agree."""
+    by which paths, and what is left out (``sources``: ``_files``); of a model, what its ``.xbf`` names of its code
+    (``CODE``); where, who can open it, for how long, how to delete it, and the command that goes on once they
+    agree."""
     from cad_server import sharing
 
     return [
         "sharing needs the person's yes, once on this computer; nothing was uploaded.",
-        f"  What goes: {goes}. Never an installed library.",
+        f"  What goes: {goes}. Never code, nor an installed library.",
+        "  Which files go is judged by their names and kinds, never by what they hold: no file of another kind (a "
+        "script, a hidden or a settings file) goes, and a link goes only to such a file inside the project.",
         *(f"  {line}" for line in (_files(sources) if sources is not None else [])),
+        *([f"  {CODE}"] if sources is not None and sources.kind == "xbf" else []),
         f"  Where: {service}, which keeps it encrypted under a key made from the link, and keeps neither the link "
         "nor the key.",
-        "  Who: anyone with the link can open it and download its files, with no sign-in.",
+        "  Who: anyone with the link can open it and download what goes, with no sign-in.",
         f"  How long: until {sharing.EXPIRY_DAYS} days after its last share (sharing it again keeps the link, sends "
         f"only what changed and starts the {sharing.EXPIRY_DAYS} days again).",
         "  Delete: the delete link it prints removes it, as does `cad share delete FILE`.",
         f"Ask the person; once they agree, run `{command}`. `cad share off` turns sharing off on this computer.",
     ]
+
+
+# What a model's .xbf says of its code, which goes in no share: its build closure's names and digests (law 1).
+CODE = ("Its code does not go. The .xbf names it: its script and function, its modules, the files its build read "
+        "(each by its path from the .xbf's folder, with a digest), the names its parts, faces and parameters have, "
+        "and the versions that built it.")
 
 
 @contextlib.contextmanager
@@ -272,36 +287,17 @@ def _made(xbf: str) -> float:
     return made
 
 
-def _sources(path: str, kind: str) -> tuple[Any, float | None]:
-    """The files that made the file at canonical ``path`` (``sharing.Sources``), and for a model when it was last made
-    here (``_made``, None for a file document): a file's (``sharing.file_sources``); a model's, from the build closure
-    its ``.xbf`` holds (``sharing.model_sources``), refused by the failure contract where its files are not the ones
-    the ``.xbf`` was made from, naming ``cad run`` of its script."""
-    from cad.engine import previous
+def _sources(path: str, kind: str) -> tuple[Any, list[str]]:
+    """The share's files of the file at canonical ``path`` (``sharing.file_sources``), or the failure that says why
+    there are none; and of a model the code modified after it was last made here (``sharing.edited``, ``_made``)."""
     from cad_server import sharing
     from cad_server._internal.cli_errors import Failure
-    from cad_server.cli.import_ import _command
 
-    projects = sharing.project_roots()
-    if kind != "xbf":
-        return sharing.file_sources(path, kind, projects=projects), None
-    made = _made(path)
     try:
-        return sharing.model_sources(path, made, projects=projects), made
-    except sharing.Stale as stale:
-        try:
-            told = (previous.of(Path(path)) or {}).get("source") or {}
-        except (OSError, UnicodeDecodeError, ValueError):
-            told = {}
-        script = previous.absolute(told.get("path"), Path(os.path.dirname(path))) or stale.path
-        again = _command("run", script)
-        name = os.path.basename(path)
-        what = (f"{stale.path} changed after {name} was last made, so its share would not hold what made it"
-                if stale.why == "changed" else f"{stale.path}, which built {name}, is gone")
-        raise Failure(f"{what}: run it again (`{again}`), then share it",
-                      "failed" if stale.why == "changed" else "not_found", next=[again]) from None
+        found = sharing.file_sources(path, kind, projects=sharing.project_roots())
     except (sharing.Unsharable, OSError) as error:
         raise Failure(f"{os.path.basename(path)}'s files cannot be shared: {error}") from None
+    return found, sharing.edited(path, _made(path)) if kind == "xbf" else []
 
 
 def _share(target: str, *, yes: bool, as_json: bool, prog: str, words: list[str]) -> int:
@@ -317,7 +313,7 @@ def _share(target: str, *, yes: bool, as_json: bool, prog: str, words: list[str]
         raise Failure("sharing is off on this computer, so nothing was uploaded: the person turns it on with "
                       "`cad share on`", "declined")
     service = share_url()
-    sources, made = _sources(path, kind)
+    sources, edited = _sources(path, kind)
     if not kept["agreed"]:
         if not yes:
             command = retry(prog, words)
@@ -337,7 +333,7 @@ def _share(target: str, *, yes: bool, as_json: bool, prog: str, words: list[str]
                   "a new share", file=sys.stderr, flush=True)
         earlier = sharing.recorded(rows, service, path)
         try:
-            manifest = sharing.bundle(path, folder / sharing.VIEW)
+            manifest = sharing.bundle(path, folder / sharing.VIEW)  # a kernel document's: its view, nothing written
         except (ValueError, RuntimeError, OSError) as error:
             # The engine's refusal or failure of the bundle (``ExportRefused``, ``NotHeld``, ``EngineError``), said by
             # the failure contract in its words: a refusal is of the file given (one that does not read, an .xbf that
@@ -345,10 +341,10 @@ def _share(target: str, *, yes: bool, as_json: bool, prog: str, words: list[str]
             found = classify(error)
             raise (Failure(str(found), "invalid_argument") if isinstance(error, ValueError)
                    and found.reason == "failed" else found) from None
-        if made is not None and _made(path) != made:
-            sources, made = _sources(path, kind)  # built again meanwhile: the files of the model its view shows
+        if kind in sharing.KERNEL:
+            sources, edited = _sources(path, kind)  # built again meanwhile: the file its view shows
         share = sharing.share_of(earlier) if earlier is not None else sharing.Share.new(service)
-        found = _view(folder, share)
+        found = _view(folder, share, kind, manifest, sources)
         shown = manifest.get("document") or {}
         document = {"id": ident, "kind": str(shown.get("kind") or kind),
                     "name": str(shown.get("name") or os.path.basename(path)), "path": path}
@@ -361,12 +357,12 @@ def _share(target: str, *, yes: bool, as_json: bool, prog: str, words: list[str]
             if refusal.status != 403:
                 raise _refused(refusal) from None
             share = sharing.Share.new(service)  # that id is no longer this computer's to write: a new share, whole
-            found = _view(folder, share)
+            found = _view(folder, share, kind, manifest, sources)
             try:
                 sent = _sent(share, found, sources, title, None, prog)
             except sharing.Refused as again:
                 raise _refused(again) from None
-        record = sharing.record_of(share, document, sent.answer, sources)  # with where its files are, for an import
+        record = sharing.record_of(share, document, sent.answer)
         unkept = None
         try:
             sharing.keep(record=record, stored=sent.stored)
@@ -374,16 +370,18 @@ def _share(target: str, *, yes: bool, as_json: bool, prog: str, words: list[str]
             unkept = str(error)
     again = earlier is not None and earlier["id"] == share.id
     what = _what(kind, [file.path for file in found], sources)
-    notes = _notes(sources, kind, document["name"])
+    notes = _notes(sources, edited, path)
+    zipped = _zip(share, kind)
     if as_json:
-        print(json.dumps({"ok": True, "view": share.view, "zip": share.zip, "delete": share.remove,
+        print(json.dumps({"ok": True, "view": share.view, "zip": zipped, "delete": share.remove,
                           "expires": sent.answer["expires"], "id": share.id, "again": again,
                           "document": {name: document[name] for name in ("id", "kind", "name", "path")},
-                          "files": {"count": len(sources.files), "bytes": sources.size, "entry": sources.entry,
-                                    "file": sources.shared, "root": sources.root,
-                                    "paths": [file.path for file in sources.files],
-                                    "left_out": [{"path": left, "reason": why} for left, why in sources.left_out],
-                                    "unseen": sources.unseen},
+                          "files": {"count": len(sources.files), "bytes": sources.size, "file": sources.shared,
+                                    "root": sources.root, "paths": [file.path for file in sources.files],
+                                    "left_out": [{"path": left, "reason": why,
+                                                  **({"to": dict(sources.links).get(left)} if why == "link" else {})}
+                                                 for left, why in sources.left_out]},
+                          "edited": edited,
                           "sent": {**what, **sent.travelled, "format": sharing.FORMAT},
                           "stored": {"files": sent.answer["files"], "bytes": sent.answer["bytes"]},
                           "kept": unkept is None}, separators=(",", ":")), flush=True)
@@ -393,7 +391,8 @@ def _share(target: str, *, yes: bool, as_json: bool, prog: str, words: list[str]
         for line in notes:
             print(line)
         print(f"View:    {share.view}")
-        print(f"Files:   {share.zip}")
+        if zipped is not None:
+            print(f"Files:   {zipped}")
         print(f"Delete:  {share.remove}")
         print(f"Expires: {_when(sent.answer['expires'])}, {sharing.EXPIRY_DAYS} days after this share"
               f"{' (the same link as before)' if again else ''}; sharing it again keeps the link and starts the "
@@ -404,22 +403,37 @@ def _share(target: str, *, yes: bool, as_json: bool, prog: str, words: list[str]
     return 0
 
 
-def _view(folder: Path, share: Any) -> list[Any]:
-    """The view bundle's files in the file's folder of cad's cache, as ``share`` holds them (``sharing.view_files``:
-    its document named by the share, never by this computer's id of it, a digest of its path), or the failure."""
+def _view(folder: Path, share: Any, kind: str, view: dict[str, Any], sources: Any) -> list[Any]:
+    """The view's files, as ``share`` holds them, its document named by the share, never by this computer's id of
+    it, a digest of its path: a kernel document's, its ``.xbf`` (``sharing.kernel_files``); any other's, the view
+    bundle's files in the file's folder of cad's cache (``sharing.view_files``); or the failure."""
     from cad_server import sharing
     from cad_server._internal.cli_errors import Failure
 
     try:
+        if kind in sharing.KERNEL:
+            return sharing.kernel_files(view, sources, share)
         return sharing.view_files(folder / sharing.VIEW, share)
     except (sharing.Unsharable, OSError) as error:
-        raise Failure(f"the view bundle cannot be shared: {error}") from None
+        raise Failure(f"the view cannot be shared: {error}") from None
 
 
-# Why a file that made a document was left out of its share, in a line's words.
+# Why a file of a document was left out of its share, in a line's words.
 _LEFT_OUT = {"outside": "left out, outside the project", "gone": "left out, no longer on the disk",
              "name": "left out, named in a way a share cannot hold",
-             "control": "left out, a version control's file (a .git folder's), which no share holds"}
+             "control": "left out, a version control's file (a .git folder's), which no share holds",
+             "kind": "left out, not a design file of it (a share holds no code)",
+             "link": "left out, a link to a file that is not a design file of it inside the project (a share takes a "
+                     "link only to one)",
+             "special": "left out, not a file but a pipe, a device or a socket, which no share reads"}
+
+
+def _zip(share: Any, kind: str) -> str | None:
+    """The share's files' link, ``<view link>.zip``, of a file document: its file and its assets. None of a model, an
+    ``.xbf`` or a STEP, whose share holds the file alone, which its page offers itself."""
+    from cad_server import sharing
+
+    return None if kind in sharing.KERNEL else share.zip
 
 
 def _files(sources: Any) -> list[str]:
@@ -432,24 +446,32 @@ def _files(sources: Any) -> list[str]:
 def _left(sources: Any) -> list[str]:
     """The files left out of a share, a line for each reason, each file by its path on this computer."""
     lines = []
+    to = dict(sources.links)
     for why, said in _LEFT_OUT.items():
-        paths = [path for path, reason in sources.left_out if reason == why]
+        paths = [path if why != "link" else f"{path} (to {to.get(path) or 'outside the project'})"
+                 for path, reason in sources.left_out if reason == why]
         if paths:
             lines.append(f"{said[0].upper()}{said[1:]}: {', '.join(paths)}")
     return lines
 
 
-def _notes(sources: Any, kind: str, name: str) -> list[str]:
+def _notes(sources: Any, edited: list[str], path: str) -> list[str]:
     """What the share's files are, and are not, a line each: the files' root and their paths under it, the files left
-    out, by why (``_files``); a build that read a file the engine could not see; a model whose ``.xbf`` names no code
-    (no build closure)."""
+    out, by why (``_files``); of a model whose code was modified after it was last made (``edited``), that the share
+    holds its last run, and the run that makes it again."""
+    from cad.engine import previous
+    from cad_server.cli.import_ import _command
+
     lines = _files(sources)
-    if sources.unseen:
-        lines.append("Its build read a file cad could not see, which the share does not hold: an import may not "
-                     "rebuild it without that file")
-    if kind == "xbf" and sources.entry is None:
-        lines.append(f"Its .xbf alone went: no build closure names the code that made {name} (a shape a program "
-                     "handed over, or a file exported from another)")
+    if edited:
+        try:
+            told = (previous.of(Path(path)) or {}).get("source") or {}
+        except (OSError, UnicodeDecodeError, ValueError):
+            told = {}
+        script = previous.absolute(told.get("path"), Path(os.path.dirname(path))) or edited[0]
+        lines.append(f"Its code changed after {os.path.basename(path)} was last made ({', '.join(edited)}): the share "
+                     f"holds the model as that run made it; to share the edit, run it (`{_command('run', script)}`), "
+                     "then share it again")
     return lines
 
 
@@ -467,7 +489,7 @@ def _records() -> list[dict[str, Any]]:
 
 
 def _sent(share: Any, view: list[Any], sources: Any, name: str, stored: dict[str, Any] | None, prog: str) -> Any:
-    """The share of the view's files and the files that made it sent and committed (``sharing.send``), a wait the
+    """The share of the view's files and its own sent and committed (``sharing.send``), a wait the
     service asks for said once in a line; the network out of reach, and a file changed meanwhile, said in their one
     line. ``Refused`` for the caller."""
     from cad_server import sharing
@@ -510,22 +532,21 @@ def _refused(refusal: Any) -> Any:
 
 
 def _what(kind: str, paths: list[str], sources: Any) -> dict[str, Any]:
-    """What the share holds, in words (``what``): the files that made it (``sources``), and its view, from its
-    files' paths, with its parts (``parts``: a model's or a STEP's parts, a robot's mesh files; None for a mesh's, a
-    drawing's, a board's or a schematic's view)."""
-    parts = sorted({path.split("/")[1] for path in paths if path.startswith("parts/") and path.count("/") >= 2})
+    """What the share holds, in words (``what``): its files (``sources``), and its view, from its files' paths, with
+    its parts (``parts``: a robot's mesh files; None for a model's, an ``.xbf``'s or a STEP's view, the file itself,
+    whose parts its page counts, and for a mesh's, a drawing's, a board's or a schematic's)."""
+    if kind in ("xbf", "step"):
+        return {"what": f"{'its .xbf' if kind == 'xbf' else 'the file itself'}, which the viewer reads as its view",
+                "parts": None}
     meshes = [path for path in paths if path.startswith("meshes/") or (path.startswith("parts/")
                                                                        and path.count("/") == 1)]
     count = len(sources.files)
-    if kind == "xbf":
-        code = count - 1  # the .xbf is one of them
-        files = f"its .xbf and the {code} file{'s' if code != 1 else ''} that made it" if code else "its .xbf"
-    elif kind in PROJECT and count > 1:
+    if kind in PROJECT and count > 1:
         files = f"the file itself with {count - 1} file{'s' if count != 2 else ''} of its project"
     elif count > 1:
         files = f"the file itself with {count - 1} file{'s' if count != 2 else ''} it draws from"
     else:
-        files = "the file itself" if count else "none of its files"
+        files = "the file itself"
     if kind in MESHES:
         view, counted = "its view", None
     elif kind == "dxf":
@@ -535,13 +556,9 @@ def _what(kind: str, paths: list[str], sources: Any) -> dict[str, Any]:
     elif kind == "kicad_sch":
         sheets = [path for path in paths if path.startswith("sheets/")]
         view, counted = f"its view ({len(sheets)} sheet{'s' if len(sheets) != 1 else ''})", None
-    elif kind in ("urdf", "srdf"):
+    else:
         view = f"its view (its links and joints, with {len(meshes)} mesh file{'s' if len(meshes) != 1 else ''})"
         counted = len(meshes)
-    else:
-        view = (f"its view ({len(parts)} part{'s' if len(parts) != 1 else ''} as meshes, with their names and "
-                f"measurements{' and its joints' if 'kinematics.json' in paths else ''})")
-        counted = len(parts)
     return {"what": f"{files} and {view}", "parts": counted}
 
 
@@ -588,7 +605,8 @@ def _status(as_json: bool) -> int:
         print(json.dumps({"ok": True, "sharing": "on" if kept["on"] else "off", "agreed": kept["agreed"],
                           "service": service, "shares": [
                               {"document": {name: row["document"].get(name) for name in ("id", "kind", "name", "path")},
-                               "view": row["view"], "zip": sharing.share_of(row).zip, "delete": row["remove"],
+                               "view": row["view"], "zip": _zip(sharing.share_of(row), row["document"]["kind"]),
+                               "delete": row["remove"],
                                "expires": row["expires"]}
                               for row in live]}, separators=(",", ":")), flush=True)
         return 0
@@ -602,7 +620,8 @@ def _status(as_json: bool) -> int:
         print(f"  {row['document']['name']} ({row['document']['kind']}), until {_when(row['expires'])}"
               + (f": {where}" if where else ""))
         print(f"    view:   {row['view']}")
-        print(f"    files:  {sharing.share_of(row).zip}")
+        if _zip(sharing.share_of(row), row["document"]["kind"]) is not None:
+            print(f"    files:  {sharing.share_of(row).zip}")
         print(f"    delete: {row['remove']}")
     return 0
 

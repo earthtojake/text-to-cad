@@ -697,8 +697,8 @@ def _build(script: Path, functions: list[str] | None = None, *, log: Callable[[s
     return reports
 
 
-def preview(script: Path, name: str, values: dict[str, Any], *, cwd: Path | None = None, digest: str | None = None,
-            known: Any = ()) -> tuple[dict[str, Any], bytes]:
+def preview(script: Path, name: str, values: dict[str, Any], *, cwd: Path | None = None,
+            digest: str | None = None) -> tuple[dict[str, Any], bytes]:
     """Model ``name`` of ``script`` at other values of the parameters its script declares (``values``, which the
     daemon checked against its last run's declarations): a page's preview. The script is loaded as a build
     loads it, but with ``param`` returning those values in place of the defaults (``parameters.recording``'s
@@ -707,15 +707,14 @@ def preview(script: Path, name: str, values: dict[str, Any], *, cwd: Path | None
     a value tried before, and every stage the values do not reach, is a hit. Nothing a build keeps is touched:
     no file is written (no declared xbf, no export), no document is kept (``_WRITTEN``, ``_BUILT``), no load
     is kept for a run (``_LOAD`` is dropped, as any fresh load drops it), no closure is made and nothing is
-    taken from an ``.xbf``; the report is the answer alone. Answered as ``result`` answers a held
-    model: ``{"ok", "structure", "shapes": [[key, size]], "timings", "memo"}`` with the bytes of each part
-    whose key is not in ``known`` (the parts the daemon holds already), in order -- or ``{"ok": false,
-    "error", ...}``, the model's own error at those values, and no bytes."""
+    taken from an ``.xbf``; the report is the answer alone. Answered ``{"ok", "structure", "xbf", "timings",
+    "memo"}`` with the previewed document as an ``.xbf``'s bytes after the line (``xbf``: their size), which its
+    page reads -- made as a build makes its own (``document.to_xcaf``, ``to_bytes``), never written -- or
+    ``{"ok": false, "error", ...}``, the model's own error at those values, and no bytes."""
     from cad.engine import document, parameters, reader
     from cad.engine.export import structure_of
     from cad.engine.kernel import determinism, memo
     from cad.engine.kernel.trace import first_party_file
-    from cad.engine.mesh import shape_bytes
     from cad.engine.model import _MODELS, BuildContext, models_in
 
     script = Path(script).resolve()
@@ -754,17 +753,12 @@ def preview(script: Path, name: str, values: dict[str, Any], *, cwd: Path | None
         report: dict[str, Any] = {"timings": {"load": round(loaded - started, 4), "body": round(body - loaded, 4)}}
         tree, _tokens, _built = _tree(model, result, run, report, context, None, closure=False)
         structure = structure_of(tree, None)
-        held = set(known or ())
-        shapes, data = [], []
-        for part in tree.parts:
-            if part.key in held or any(key == part.key for key, _size in shapes):
-                continue
-            made = shape_bytes(part.shape)
-            shapes.append([part.key, len(made)])
-            data.append(made)
+        clock = time.perf_counter()
+        made = document.to_bytes(document.to_xcaf(tree), [part.shape for part in tree.parts])
+        report["timings"]["xbf"] = round(time.perf_counter() - clock, 4)
         report["timings"]["total"] = round(time.perf_counter() - started, 4)
-        return {"ok": True, "model": f"{shown}::{model.name}", "structure": structure, "shapes": shapes,
-                "timings": report["timings"], "memo": dict(run.tally)}, b"".join(data)
+        return {"ok": True, "model": f"{shown}::{model.name}", "structure": structure, "xbf": len(made),
+                "timings": report["timings"], "memo": dict(run.tally)}, made
 
 
 def _keep_load(load: _Load | None, reports: list[dict[str, Any]], context: Any) -> None:
@@ -1064,7 +1058,7 @@ def held_source(payload: bytes, name: str, origin: dict[str, Any] | None = None)
     (``name``). The source has no path: it is no file. The last few read are kept (``_HELD``)."""
     import hashlib
 
-    from cad.engine.document_migrations import DocumentCompatibilityError
+    from cad.engine.document import DocumentCompatibilityError
 
     key = (hashlib.blake2b(payload, digest_size=20).hexdigest(), name,
            json.dumps(origin, sort_keys=True, separators=(",", ":")))
@@ -1074,10 +1068,8 @@ def held_source(payload: bytes, name: str, origin: dict[str, Any] | None = None)
         held_reads += 1
         try:
             found = _read_held(payload, name, (origin or {}).get("path"))
-            found.origin = origin
         except DocumentCompatibilityError:
-            # Unsupported or failed conversions leave the saved snapshot recoverable. Only
-            # unreadable binary data takes the cache-eviction path below.
+            # A document of another format is refused as it is; only unreadable bytes take the cache-eviction path.
             raise
         except Exception as error:  # noqa: BLE001 - bytes that do not read are said so, by their type
             from cad.engine import document, previous
@@ -1085,10 +1077,9 @@ def held_source(payload: bytes, name: str, origin: dict[str, Any] | None = None)
             writer, _closure = previous._head(payload[:previous._HEAD_BYTES])
             version = document.written_format(writer)
             if version is not None and version != previous.FORMAT:
-                # The binary reader can fail before the format converter is reached. A
-                # historical/future snapshot is still recoverable; do not call it corrupt.
-                raise DocumentCompatibilityError(
-                    f"cannot read saved {version}: {error}; the original document is preserved") from error
+                # The binary reader can fail before the format is checked: a document of another format is refused
+                # for its format, never called damaged.
+                raise DocumentCompatibilityError(document.unsupported(f"{name}.xbf", writer)) from error
             raise Unreadable(str(error)) from error
     _HELD[key] = found  # the most recent last
     while len(_HELD) > _HELD_KEPT:
@@ -1109,7 +1100,7 @@ def _read_held(payload: bytes, name: str, path: str | None = None) -> Any:
                          xcaf=loaded.doc, world=lambda occurrence: loaded.worlds.get(occurrence),
                          local=lambda occurrence: loaded.locals.get(occurrence),
                          mechanism=loaded.mechanism, foreign=False, path=None, animations=loaded.animations,
-                         migration=loaded.migration, loaded=loaded)
+                         loaded=loaded)
 
 
 def _statuses(run: Any, name: str) -> dict[str, str]:

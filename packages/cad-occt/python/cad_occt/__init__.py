@@ -1,0 +1,228 @@
+"""cad-occt: what is read from a kernel file (an .xbf, a STEP) or a drawing (a DXF), answered by one C++ core on OCCT.
+
+The same source is built twice: natively, as the library this package loads with ctypes (``open``), and into two
+WebAssembly modules a page runs (``modules``). Bytes in, bytes out: a document's structure and a part's facts are
+JSON, its mesh an XBM2 buffer, its exports the files themselves; nothing here parses them.
+
+    import cad_occt
+    with cad_occt.open(data, format="step") as doc:
+        structure = doc.structure()
+        mesh = doc.mesh(0)
+        data = doc.shape_bytes(0)
+    with cad_occt.open_shape(data) as part:   # a part's shape bytes, by themselves
+        facts = part.measure(0)
+    with cad_occt.open(data, format="dxf") as drawing:
+        payload = drawing.drawing()           # the drawing flattened, JSON (include/viewcore.h, vc_drawing)
+
+A call the core refuses raises ``Refused`` with the core's one line. Calls on different documents may run at once,
+from any threads (ctypes lets go of the GIL); calls on one document run one after another.
+"""
+from __future__ import annotations
+
+import ctypes
+import sys
+import weakref
+from importlib import metadata
+from pathlib import Path
+
+__all__ = ["ABI", "OCCT_VERSION", "Document", "Refused", "library", "modules", "open", "open_shape"]
+
+__version__ = metadata.version("cad-occt")
+# The package's version is OCCT's release, then this package's build on it.
+OCCT_VERSION = ".".join(__version__.split(".")[:3])
+# The C ABI this package speaks (include/viewcore.h's VC_ABI_VERSION): a library of another is refused.
+ABI = 4
+
+_HERE = Path(__file__).resolve().parent
+_NAMES = {"linux": "libcad_occt.so", "darwin": "libcad_occt.dylib", "win32": "cad_occt.dll"}
+_KINDS = {"face": 0, "edge": 1, "vertex": 2}
+_EXPORTS = {"step": "vc_step", "stl": "vc_stl", "3mf": "vc_3mf", "glb": "vc_glb"}
+_PARTS = ("vc_shape_bytes", "vc_mesh", "vc_unmeshed", "vc_groups", "vc_elements", "vc_measure")
+_ANSWERS = ("vc_structure", *_PARTS, "vc_fact", *_EXPORTS.values(), "vc_drawing")
+# A checkout of the package (an editable install, ``uv sync``'s): the built files are where its scripts leave them.
+_TREE = _HERE.parents[1] if (_HERE.parents[1] / "include" / "viewcore.h").is_file() else None
+# The digest of the sources this package was built from (scripts/sources.py), which its wheel carries; None in a
+# checkout, whose sources are the tree as it is (scripts/sources.py prints their digest).
+SOURCES = (_HERE / "SOURCES").read_text(encoding="utf-8").strip() if (_HERE / "SOURCES").is_file() else None
+
+
+class Refused(Exception):
+    """What the core refused, in its own line (vc_last_error)."""
+
+
+def library() -> Path | None:
+    """The native library this wheel carries, or None where it carries none (the wheel of the modules alone); in a
+    checkout of the package, the one its ``scripts/library.sh`` built into ``dist/``, or None before it has."""
+    name = _NAMES.get(sys.platform, _NAMES["linux"])
+    found = _HERE / name if _TREE is None else _TREE / "dist" / name
+    return found if found.is_file() else None
+
+
+def modules() -> Path:
+    """The folder of the page's WebAssembly module (cad-occt.wasm), its manifest (manifest.json: the module's file,
+    SHA-256 and size) and OCCT's licence texts, for whoever serves the page."""
+    return _HERE / "modules"
+
+
+_loaded: ctypes.CDLL | None = None
+
+
+def _core() -> ctypes.CDLL:
+    global _loaded
+    if _loaded is not None:
+        return _loaded
+    found = library()
+    if found is None and _TREE is not None:
+        raise Refused(f"cad-occt's native library is not built in {_TREE}: its scripts/library.sh builds it into dist/")
+    if found is None:
+        raise Refused(f"this cad-occt wheel carries no native library for {sys.platform}: only the page's modules")
+    lib = ctypes.CDLL(str(found))
+    lib.vc_abi_version.restype = ctypes.c_uint32
+    if lib.vc_abi_version() != ABI:
+        raise Refused(f"{found.name} speaks ABI {lib.vc_abi_version()}; this package speaks ABI {ABI}")
+    lacking = [name for name in ("vc_open_shape", "vc_open_dxf", *_ANSWERS) if not hasattr(lib, name)]
+    if lacking:
+        raise Refused(f"{found} lacks {', '.join(lacking)}, which ABI {ABI} declares: it was built from an earlier "
+                      "core (scripts/library.sh builds it again)")
+    u32p = ctypes.POINTER(ctypes.c_uint32)
+    lib.vc_last_error.restype = ctypes.c_char_p
+    lib.vc_free.argtypes = [ctypes.c_void_p]
+    lib.vc_close.argtypes = [ctypes.c_int32]
+    for name in ("vc_open_xbf", "vc_open_step"):
+        getattr(lib, name).argtypes = [ctypes.c_char_p, ctypes.c_uint32, ctypes.c_char_p, ctypes.c_uint32]
+        getattr(lib, name).restype = ctypes.c_int32
+    for name in ("vc_open_shape", "vc_open_dxf"):
+        getattr(lib, name).argtypes = [ctypes.c_char_p, ctypes.c_uint32]
+        getattr(lib, name).restype = ctypes.c_int32
+    for name in _ANSWERS:
+        getattr(lib, name).restype = ctypes.c_void_p
+    lib.vc_structure.argtypes = [ctypes.c_int32, u32p]
+    for name in _PARTS:
+        getattr(lib, name).argtypes = [ctypes.c_int32, ctypes.c_int32, u32p]
+    lib.vc_fact.argtypes = [ctypes.c_int32, ctypes.c_int32, ctypes.c_int32, ctypes.c_int32, u32p]
+    for name in (*_EXPORTS.values(), "vc_drawing"):
+        getattr(lib, name).argtypes = [ctypes.c_int32, u32p]
+    _loaded = lib
+    return lib
+
+
+def _refused(said: bytes | None, what: str) -> Refused:
+    """The core's line for a refused call, ``said`` being vc_last_error() read in the very expression that saw the
+    refusal, before any Python function runs (and with it, a collection's finalizers). The core keeps the line
+    besides: only a refused call sets it, and a close (a finalizer's) or a call that succeeds leaves it as it was."""
+    return Refused(said.decode("utf-8", "replace") if said else f"{what} refused")
+
+
+def _int32(value: int, what: str) -> int:
+    if not isinstance(value, int) or isinstance(value, bool) or not -(2**31) <= value < 2**31:
+        raise ValueError(f"{what} is no 32-bit whole number: {value!r}")
+    return value
+
+
+def open(data: bytes, format: str = "xbf", stem: str = "") -> Document:  # noqa: A001 - the package's verb
+    """A document read from a file's bytes: an .xbf (``format="xbf"``) or a STEP (``"step"``); or a DXF
+    (``"dxf"``), a drawing that answers ``drawing`` alone. ``stem`` names a document where its file does not (the
+    file's stem); a drawing takes none."""
+    if format not in ("xbf", "step", "dxf"):
+        raise ValueError(f"no format {format!r}: xbf, step or dxf")
+    data = bytes(data)
+    if len(data) >= 2**32:
+        raise Refused(f"the document is {len(data)} bytes, more than the core can be given")
+    lib = _core()
+    name = stem.encode("utf-8")
+    if format == "dxf":
+        handle = lib.vc_open_dxf(data, len(data))
+    else:
+        handle = getattr(lib, f"vc_open_{format}")(data, len(data), name, len(name))
+    if not handle:
+        raise _refused(lib.vc_last_error(), f"vc_open_{format}")
+    return Document(lib, handle)
+
+
+def open_shape(data: bytes) -> Document:
+    """One part's canonical shape bytes (``Document.shape_bytes``) opened by themselves: a document of that one part,
+    index 0, which answers what a part does (its shape bytes are ``data``) and has no structure and no exports."""
+    data = bytes(data)
+    if len(data) >= 2**32:
+        raise Refused(f"the shape is {len(data)} bytes, more than the core can be given")
+    lib = _core()
+    handle = lib.vc_open_shape(data, len(data))
+    if not handle:
+        raise _refused(lib.vc_last_error(), "vc_open_shape")
+    return Document(lib, handle)
+
+
+class Document:
+    """An open document: each answer the core's bytes. Closed by ``close``, by leaving a ``with``, or when let go."""
+
+    def __init__(self, lib: ctypes.CDLL, handle: int):
+        self._lib = lib
+        self._handle = handle
+        self._closer = weakref.finalize(self, lib.vc_close, handle)
+
+    def _answer(self, name: str, *args: int) -> bytes:
+        if not self._closer.alive:
+            raise Refused("the document is closed")
+        size = ctypes.c_uint32()
+        at = getattr(self._lib, name)(self._handle, *args, ctypes.byref(size))
+        if not at:
+            raise _refused(self._lib.vc_last_error(), name)
+        try:
+            return ctypes.string_at(at, size.value)
+        finally:
+            self._lib.vc_free(at)
+
+    def structure(self) -> bytes:
+        """The document's structure, JSON (include/viewcore.h, vc_structure)."""
+        return self._answer("vc_structure")
+
+    def shape_bytes(self, part: int) -> bytes:
+        """A part's canonical shape bytes (BinTools); blake2b-128 of them is its geometry key."""
+        return self._answer("vc_shape_bytes", _int32(part, "a part"))
+
+    def mesh(self, part: int) -> bytes:
+        """A part's mesh, an XBM2 buffer, at cad's tessellation."""
+        return self._answer("vc_mesh", _int32(part, "a part"))
+
+    def unmeshed(self, part: int) -> bytes:
+        """The faces a part's mesh leaves without triangles, JSON: each ordinal (as text) with what the mesher and the
+        checker say of it; ``{}`` for none."""
+        return self._answer("vc_unmeshed", _int32(part, "a part"))
+
+    def fact(self, part: int, kind: str, ordinal: int) -> bytes:
+        """One element's facts, JSON: ``kind`` face, edge or vertex."""
+        if kind not in _KINDS:
+            raise ValueError(f"no kind {kind!r}: face, edge or vertex")
+        return self._answer("vc_fact", _int32(part, "a part"), _KINDS[kind], _int32(ordinal, "an ordinal"))
+
+    def groups(self, part: int) -> bytes:
+        """A part's groups, JSON: each face's tangent group, each edge's chain."""
+        return self._answer("vc_groups", _int32(part, "a part"))
+
+    def elements(self, part: int) -> bytes:
+        """A part's whole table, JSON."""
+        return self._answer("vc_elements", _int32(part, "a part"))
+
+    def measure(self, part: int) -> bytes:
+        """A part measured as a whole, JSON."""
+        return self._answer("vc_measure", _int32(part, "a part"))
+
+    def drawing(self) -> bytes:
+        """A DXF's drawing, JSON: its modelspace flattened (include/viewcore.h, vc_drawing). A document of any other
+        format refuses it."""
+        return self._answer("vc_drawing")
+
+    def export(self, format: str) -> bytes:
+        """The whole document as a file, as ``cad export`` writes it: step, stl, 3mf or glb."""
+        if format not in _EXPORTS:
+            raise ValueError(f"no export {format!r}: step, stl, 3mf or glb")
+        return self._answer(_EXPORTS[format])
+
+    def close(self) -> None:
+        self._closer()
+
+    def __enter__(self) -> Document:
+        return self
+
+    def __exit__(self, *exc: object) -> None:
+        self.close()

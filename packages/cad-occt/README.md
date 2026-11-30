@@ -1,0 +1,523 @@
+# cad-occt (prototype)
+
+cad-occt is the one implementation of what is read from a kernel file (an `.xbf`, a STEP) and of a drawing (a DXF): C++
+on Open CASCADE Technology (OCCT), one source built two ways, and its own distribution, `cad-occt`, versioned by OCCT's
+release.
+
+- **The module** (`cad-occt.wasm`): WebAssembly that the viewer's page runs in Workers, to read a kernel document
+  itself, an `.xbf` or a STEP, and answer what the viewer reads of it: its structure, each part's mesh, an element's
+  facts, a part's groups and measures, and the document written as a STEP, an STL, a 3MF or a GLB; and to draw a DXF
+  (below, "A DXF").
+- **The native library** (`libcad_occt.so`, `libcad_occt.dylib`, `cad_occt.dll`): the same sources and the same
+  functions, with OCCT linked in statically, exporting the ABI's functions alone. The Python package `cad_occt` loads it with ctypes:
+  cad's engine reads kernel files through it.
+
+Status: a prototype on a branch. The viewer reads kernel documents through the module
+(`packages/core/src/lib/xbf/viewCore.js`); the `cad` wheel bundles it as before. cad requires `cad-occt`, pinned to
+exactly this `VERSION`, and its server answers what it reads of an `.xbf` or a STEP through `cad_occt`: a document's
+structure and parts, a part's mesh and unmeshed faces, an element's facts and a part's measures, each in a process of
+its pools that imports `cad_occt` and no kernel (`packages/cad/src/cad/engine/serve.py`'s `_read_document`,
+`_read_foreign`, `_meshed`, `_topology_fact`, `_measured`). In development it is installed from the tree (a `uv`
+workspace member), and finds the library `scripts/library.sh` built into `dist/`; without one, its first read is
+refused in one line naming that script.
+
+## The version
+
+`VERSION` is the package's one version: OCCT's release, then this package's build on it, from 1 (`8.0.1.1`). The OCCT
+tag every build fetches derives from it (`scripts/version.sh --tag`: `V8_0_1`), and each build script refuses an OCCT
+source or install of another release, so bumping OCCT is bumping that one value. The repository's own `VERSION` and its
+stamping do not reach this package.
+
+## What it does, and what stays in Python
+
+In the core: reading an `.xbf` into the structure the engine serves (parts, their geometry keys, element names and
+colours, materials, frames and declarations, placements, the tree, the mechanism as `kinematics`, animations,
+parameters, the build closure); reading a STEP as the engine reads and serves the file (`src/step_read.cpp`, below);
+meshing a part by cad's rule into the XBM2 buffer, one element's facts and a part's groups (what a pick asks), a
+part's whole table, a part's measures, and the whole document exported as `cad export` writes it: STEP (OCCT's STEP
+writer, then cad's settling of its bytes), STL, 3MF and GLB (`src/exports.cpp`, `src/step.cpp`, `src/glb.cpp`); and
+reading a DXF into the drawing a 2D view draws (`src/dxf_*.cpp`, below), which nothing of cad's reads yet.
+
+An `.xbf` is read in the one format cad writes, `xbf/9` (cad's `previous.FORMAT`; `FORMAT` in `src/document.cpp`,
+which moves with it in the same change). A document cad wrote in another, an earlier one or a later one, is refused as
+the engine refuses it, in the same words (`refuse_other_format`; `cad_occt.Refused`, which the server answers as the
+engine's `DocumentCompatibilityError`): the format found, the release that wrote it, the format read, and what to do.
+Both read the writer record by its grammar alone (a format of at most six digits, a release of at most 64 of
+`[0-9A-Za-z.+-]`) and say one past it is unreadable, never quoting it. A document another program wrote, with no writer
+record, is read as it is. Every refusal the ABI answers is one line of at most 1 KiB with no control character, whatever
+text of the file it names (`src/text.hpp`).
+
+What the browser must compute, and what cad's server reads of a kernel file, belongs here. In cad's Python, as now:
+building and rebuilding models (build123d), writing the `.xbf`, the server and its caches, sharing, the command line,
+every check, every integration (KiCad, MuJoCo, FEA, DFM), the exports `cad export` writes, and the stills; a model's
+worker and a render process read and mesh with the kernel they hold.
+
+The rules are cad's: `packages/cad/src/cad/engine/mesh.py`, `mesh_format.py`, `document.py`, `mechanism.py` (read and
+block), `kernel/bounds.py`, `step_style.py`, `export/tree.py` and the writers in `export/` are the reference; of what
+the server no longer computes in Python, the engine's reads as its Python made them (`bench/reference.py`'s `document`
+and `foreign`) and a part's facts (`bench/facts.py`, once `mesh.Topology`) are kept here as the reference, and cad's
+own test of its reads holds the server's answers through `cad_occt` to them byte for byte
+(`tests/python/packages/cad/engine/test_reads.py`). `include/viewcore.h` is the ABI (version 4, the module's and the
+native library's alike): a host refuses a module of another (`hosts/web/viewcore.js`), and the package a library of
+another (`python/cad_occt`), or one that lacks a function the header declares. A function added keeps the number
+(`vc_open_shape`, `vc_unmeshed`, `vc_open_dxf` and `vc_drawing` were); a change to what one takes or answers bumps it. Every build exports every
+function the header declares.
+
+## A STEP
+
+`vc_open_step` (the worker's `open` with `format: "step"`) reads a STEP's bytes as the engine reads the file
+(`document._read`'s STEP reader, with names, colours and materials; a STEP naming another file refused; the densities
+OCCT reads without their mass unit's prefix corrected; a CAD tool's user-defined attributes forgotten as materials;
+the file's reflectance restored as PBR looks) and served it before it read it for the engine (`bench/reference.py`'s
+`foreign`: `document.Loaded`'s walk with the file's names, each part keyed `step-<the file's digest>-<its label's
+entry>`, parts of one geometry sharing the last one's, a file of several roots named by its stem), so the structure, keys, names, colours, materials, tree, instances, placements and element
+ordinals are the engine's for the same file, and a reference the page shows resolves in `cad inspect FILE.step REF`.
+Measured on the fixtures' STEPs and a large robot's (249 parts, 363 instances, 24 MB):
+
+- The core built natively (`tools/native.sh`, on the kernel cad's wheel carries) answers the engine byte for byte:
+  the structure, every part's shape bytes, mesh, table, groups and measure, and the STEP's four exports.
+- The module's structure is the engine's exactly, keys and placements too, and its element tables have the
+  engine's ordinals and names. A part's geometry can differ in a last bit: OCCT's STEP transfer calls the C maths
+  library (an angle through `acos`, `atan2`), and the module's (Emscripten's musl) rounds some inputs apart from the
+  engine's (glibc): near one value of a fixture, 80 of 401 consecutive doubles. Where it does, the part's shape bytes
+  differ, and its mesh and facts within the parity bar: 1 part of 3 in one fixture, the single part of another, 40
+  of the robot's 245 geometries, one of whose boxes then differs by 1e-7 mm. Keys name the file and the label, not
+  the geometry, so they are equal regardless.
+
+Bad input is refused in one line, or traps (below, "Damaged files"). A STEP past 640 MB is refused before it is read,
+since its read takes about five times its size and a module holds at most 4 GiB; one that runs the module out of
+memory regardless traps. Measured in a Chromium Worker: the robot (24 MB) opens in 5 s at 124 MB of memory; padded to
+250 MB, in 12 s at 1.16 GB; to 500 MB, in 21 s at 2.3 GB; at 900 MB it ran the module out of memory (now refused
+before). The reader's working memory is let go when the document is open: meshing every part of the robot after it
+grew nothing. A WebAssembly memory never shrinks, and a document's bytes may be anyone's, so a worker reads each
+document in an instance of its own, made from the compiled module when it opens and let go, memory and all, when it
+closes.
+
+## A DXF
+
+`vc_open_dxf` (a worker's `open` with `format: "dxf"`; `cad_occt.open(data, format="dxf")`) reads a DXF, ASCII or
+binary, and draws its modelspace when it opens; `vc_drawing` answers the drawing, JSON: schema 4, which
+`include/viewcore.h` defines whole. Nothing of cad's reads it yet: the viewer's DXF pane still draws the server's
+`drawing` (cad's `drawing_payload`, through ezdxf, schema 3) and the stills cad's own reader (`formats/dxf.py`). cad's
+test of this reader holds it to both on drawings it writes (`tests/python/packages/cad/engine/test_dxf_reader_parity.py`)
+until they are switched to it. OCCT has no DXF reader: the parser is the core's (`src/dxf_read.cpp`), OCCT makes a
+B-spline's Bézier pieces (`Geom_BSplineCurve`, `GeomConvert_BSplineCurveToBezierCurve`, of toolkits linked already),
+and the rest is plain code, about 4,300 lines.
+
+| | Drawn | Counted in `skipped`, not drawn | Refused |
+|---|---|---|---|
+| Curves | LINE, CIRCLE, ARC, ELLIPSE, LWPOLYLINE and POLYLINE (bulges, widths filled), SPLINE (control points; fit points, as CAD programs make the curve), HELIX, RAY and XLINE (a finite length, as ezdxf), POINT (a dot; not on Defpoints), SOLID, TRACE | | |
+| Fills | HATCH solid, pattern (its own pattern lines, clipped even-odd, dashed) and gradient (flat), boundary paths of polylines and edges | WIPEOUT, MPOLYGON | a pattern of more than 2 000 000 lines |
+| Blocks | INSERT: nesting (16 deep), scales, mirroring, MINSERT grids, attributes, XCLIP boundaries (strokes and fills cut to them, the frame by `$XCLIPFRAME`); ACAD_TABLE by its block | a missing block, an external reference, an inverted XCLIP, a string an XCLIP boundary cuts | more than 1 000 000 entities placed |
+| Annotation | DIMENSION by its block; LEADER and its arrowhead; MULTILEADER (its leader lines, doglegs, arrowheads, text or block) | | |
+| Text | TEXT, ATTRIB (ATTDEF's tag in the modelspace): alignments, fit, width factor, oblique, mirroring, `%%` codes; MTEXT: wrapping, attachment, direction, spacing, `\P \H \W \Q \C \c \f \L \O \K \S \p`, `\U+` | MTEXT columns (one column), a background fill, text out of the drawing's plane | |
+| 3D | 3D lines and polylines, 3DFACE, MESH, polyface and polygon meshes, seen from above; any OCS | 3DSOLID, REGION, BODY, SURFACE | |
+| Pens | layers off and frozen (not drawn), ACI, true colours, BYLAYER, BYBLOCK, linetypes (dashes, `$LTSCALE` and the entity's), units (`$INSUNITS`) | complex linetypes (dashes alone) | |
+| The file | R12 to R2018, ASCII (any line ends) or binary; UTF-8, the Windows code pages of `$DWGCODEPAGE` | paper space; a code page with no table (932, 936, 949, 950) | a structure that does not read (no group code where one must be, a section cut short, no ENTITIES); a coordinate that is no finite number or past 1e12; more than 8 000 000 coordinates |
+
+An entity whose codes do not read (a number that is no number) is skipped and counted by its kind; anything else not
+drawn is counted by what it is. IMAGE draws its frame and counts its picture; OLE, SHAPE, TOLERANCE, underlays and proxy
+entities are counted.
+
+**Text** is laid out by metrics the core carries, never by a machine's fonts: each character's advance in DejaVu Sans
+and DejaVu Sans Bold 2.37 (the font ezdxf falls back to, which OCCT embeds too) against its cap height, no kerning,
+an unknown character a full em (`src/dxf_tables.inc`, made by `tools/dxf_tables.py` from the fonts' `hmtx`, with the
+fonts' notice: the numbers are carried, no glyph is, so no font file ships). A string's `width` is what who draws it
+stretches it to, in any face. Measured: where ezdxf measured in DejaVu Sans, every width is ezdxf's to the 4th decimal.
+
+**Departs on purpose.** From ezdxf (the pane): BYBLOCK inside a dimension is the dimension's pen (AutoCAD's rule; ezdxf
+drew it in the default pen); bold is measured bold; an MTEXT of no column width never wraps (ezdxf wrapped at its
+estimate of a width); a stacked fraction at 70 % of the height; TEXT's oblique angle is drawn; an underline ends with
+its word; a non-cubic B-spline is drawn exactly; a polyline's widths are a band per segment, unmitred; units have
+exact factors; no random jiggle of pattern lines; an image's frame, without its file's name; a string an XCLIP
+boundary cuts is left out (ezdxf outlined its glyphs to clip them). From the stills: linetypes are dashed, MTEXT
+wraps and keeps its formatting, backward and upside-down text is mirrored, MULTILEADER, LEADER arrowheads, pattern
+lines, 3D faces, rays, points and binary DXF are drawn, an MTEXT's rotation is degrees.
+
+Measured on cad's sample drawings, the DXF tests' fixtures and five public samples (28 drawings): the module's drawing
+is the native library's byte for byte; against ezdxf's payload, by entity, every stroke and fill within 1e-3 of the
+drawing's size but where the departures above apply, and every string where ezdxf placed it within 0.25 of a cap
+height. A 1 MB plan draws in 66 ms natively (ezdxf's 520 ms) and 215 ms in the module.
+
+The module grew by 260 655 bytes raw (13 318 361 to 13 579 016), 99 563 gzip -9 (4 213 481 to 4 313 044) and
+70 616 brotli 11 (3 033 687 to 3 104 303); the library by 397 312 bytes (29 965 904 to 30 363 216, Linux x86-64).
+
+## Memory
+
+What follows is the module's: the native library has the system's allocator and no budget (`vc_set_memory_budget`
+does nothing there, and `vc_memory` answers zeros), as cad's engine natively opens what its machine's memory holds.
+
+An instance holds a memory budget: the most heap everything it holds may take at once, counted at each allocation's
+usable size as blocks are made and freed (`src/allocation.cpp`), not one allocation at a time. Two numbers set it,
+and the smaller is in effect:
+
+- **The host's**, given once after the instance is made: `vc_set_memory_budget(bytes)` (`include/viewcore.h`, a u64;
+  0 or never called for none). The page gives each instance a quarter of the device's memory, between 256 MB and
+  2 GB (1 GB where the device says nothing).
+- **The read's**, from its input's size: **256 MiB plus 24 times an `.xbf`'s size, 16 times a STEP's, or 32 times a
+  DXF's**, so a small file never has the host's whole. Calibrated on every honest file measured, each read whole (open, every part's
+  mesh, table, groups and measure, every export): the 27 small ones (the 13 `.xbf` and 14 STEPs of cad's samples, up
+  to 0.9 MB) peak at 13 MB or less, under a twentieth of the floor; the robot's `.xbf` (9.7 MB) peaks at 128 MB, 13.2
+  times its size, against a budget of 490 MB; its STEP (23 MB) at 170 MB, 7.4 times, against 622 MB; a 500 MB STEP
+  at 4.6 times (2.3 GB, measured in a Chromium Worker). None of these is refused. A DXF's read holds its tags and
+  its drawing at once: measured, 3.5 to 47 times its size (the most where its blocks draw a drawing seven times the
+  file's size), a 9 MB drawing at 152 MB; what it may draw is bounded besides (8 000 000 coordinates), so no honest
+  drawing nears its budget.
+
+Past the budget, the allocation throws (never answers NULL: OCCT's STEP lexer, in C, writes through a NULL, which in
+WebAssembly lands in the module's own memory), and the call is refused in one line starting **`out of budget:`**, a
+fixed first word no other refusal starts with, so the host can say the document is too large for this device; the
+instance stays usable (measured: the robot refused at 20, 40 and 64 MB, then another `.xbf` and a STEP opened and
+meshed in the same instance). Where the refusal meets code that may not throw, the module traps, contained to the
+instance. What a refusal's unwinding allocates passes the budget by at most 16 MiB, and the exception object itself
+always. `vc_memory` answers the budget, the live and the peak bytes.
+
+The host's number bounds the instance's linear memory itself, not only its live bytes: the heap grows only
+through `sbrk`, which refuses past it (`src/allocation.cpp`), so what fragmentation leaves free between blocks counts
+too. Only a refusal's unwinding, and the exception it throws, may take up to 16 MiB more. The read's own budget
+(above) bounds live bytes alone. Measured: `big1600.step`, a 70 MB STEP of 1600 parts, at 512 MB stays at 507 MB of
+memory (before this bound, 678 MB).
+
+A call refused for the budget first lets go of what every part holds that can be made again (its mesh buffer and
+its topology: the host keeps what it was given) and runs once more (`let_go`, `src/viewcore.cpp`), so it is refused
+only where what it needs itself does not fit. An export holds every part's mesh at once. Measured on the robot's
+`.xbf`: at 100 MB its 249 parts mesh and table, its structure answers and its STL is written, while its GLB and 3MF
+do not fit; at 512 MB everything does. `big1600.step` at 512 MB opens, meshes every part and writes its GLB, STL and
+3MF; its STEP export does not fit (it does at 1 GB, in 10 s).
+
+**What a read needs, for a host deciding before it reads.** An instance's memory after a STEP's open is the module's
+16 MB plus 4.7 to 5.3 times the file's size (the robot's 4.7, a 70 MB STEP's 5.3); after an `.xbf`'s, 16 MB plus 4.0
+to 5.3 times. **A STEP for which 16 MB plus 4.5 times its size passes the budget cannot be opened, nor an `.xbf` for
+which 16 MB plus 4 times its size does**; one under that may still not be (up to about 5.3 times). These never refuse
+a file that would have fit; a factor of 7 would refuse the robot's STEP at budgets it opens in. Meshing everything
+after the open needs little more once held meshes are let go; an export needs every mesh at once.
+
+What opens, by the budget (16 MB plus 5.3 times the file; a STEP is refused past 640 MB in any case, and a module
+holds 4 GiB at most). Measured at its edge: `big1600.step` (70 MB) is refused at 360 MB and opens at 400 MB:
+
+| Host budget | Largest STEP or `.xbf` that opens |
+|---|---|
+| 512 MB | about 93 MB |
+| 1 GB | about 190 MB |
+| 2 GB | about 383 MB |
+| 3 GB | about 576 MB |
+
+The engine, natively, opens what its machine's memory holds; past these the page cannot.
+
+An `.xbf` is read where it lies in the module's memory, held once. A WebAssembly memory never shrinks, so an
+instance's memory is its largest read's; the robot's `.xbf` leaves it at 150 MB, its STEP at 251 MB.
+
+## Damaged files
+
+The page has no engine to fall back on, so what cad's engine opens, the core opens: a file is refused only where the
+engine, given the same bytes, also fails, hangs, crashes or serves garbage. Everything else OCCT reads as it reads
+it, and what a damaged file costs is held by isolation (one document an instance), the memory budget and the page's
+deadlines. Each rule, with what the engine does on what triggers it:
+
+| The core refuses | Where | The engine, on the same bytes |
+|---|---|---|
+| No BinOcaf magic or byte order; a header's offsets, or the root label's end, past the file | `refuse_unwhole` | the same check (`document._whole`): refuses |
+| A header whose info and comment strings leave OCCT's reader short of the data's end at no section's start (it then loops for ever), or run past the file | `refuse_unwhole` | hangs (past 150 s, measured); throws, and refuses |
+| A part whose whole box is no finite number, before BRepMesh meshes it | `refuse_unbounded`, `src/mesh.cpp` | is killed for memory after 35 s (measured) |
+| A STEP whose transfer makes a part whose box is no finite number within 1000 km | `refuse_insane`, `src/document.cpp` | serves boxes of 1e100 mm (garbage, which the acceptance parity counts as such) |
+| A material record that `material_from_json` cannot rebuild: no object, a type none of its classes, no `material` or `pbr`, a field named by no identifier, a range without `min` or `max` | `refuse_unreadable_material`, `src/document.cpp` | refuses, in 0.2 s (the core, before: meshed 10 s to 264 MB, then refused for the budget) |
+| A placement that is no finite number | `read_document` | serves it as NaN, which no JSON holds |
+
+The bar of 1000 km (`SANE`, `src/document.cpp`): past about 4.5e8 mm a double's spacing passes OCCT's own confusion
+tolerance (1e-7 mm), so no geometry there meets the tolerances OCCT's algorithms assume; no honest part measured comes
+near (the largest spans 2 m). A STEP past 640 MB is refused too, for capacity, not damage: its read would pass a
+module's 4 GiB ("Memory"). A measure that is no finite number is written `null`, and a build closure that no longer
+reads as one is none, as the engine serves it.
+
+Rules this replaces, because the engine opened what they refused: an entity of a STEP that OCCT read with an error
+(the NIST PMI sample `nist_stc_07` and six of eight one-character variants of a gusset plate, which the engine opens
+into the same solid); a walk of every label's and attribute's size in an `.xbf` (33 of 720 damaged files the engine
+opened whole); a part whose curves, surfaces or vertices evaluate to NaN, or whose range goes more than once around a
+periodic curve (25 of 720, which the engine measured and, of 22 tried, meshed in 19); an `.xbf` with bytes after
+its tree. What those cost now, on the files that the engine cannot survive either: a hang the page's deadline stops
+(a NaN pcurve, a NaN vertex, a NaN axis, 2 pi read as 32 pi: the engine hangs on each, past 111 s and 150 s), or a
+trap.
+
+What the core does not refuse, and the engine opens: a STEP whose entities OCCT reads with errors (a parameter that
+is no number, a reference to the wrong kind of entity, a damaged PMI entity), judged instead by the parts its
+transfer makes. One such file, an ellipse whose minor axis is no number, hangs the module's transfer in its wire
+fixing (both builds, OCCT's checks on or off) where the engine's native one, the same OCCT 8.0.1, reads it in half a
+second: the C maths libraries round apart near that degenerate ellipse. The page's deadline stops it.
+
+What traps: OCCT's STEP transfer following a reference the damage left null (`MakePCurve` reading a representation's
+items through a null handle: "memory access out of bounds"; a virtual call through one: "null function or function
+signature mismatch"). OCCT's checks are range checks; a handle's `->` checks nothing. The engine segfaults on the same
+files (8 of 8 sampled, exit 139). A trap costs the instance and every document it holds: its memory may be half
+written, so nothing more may be asked of it. Each document has an instance of its own, so a trap loses that document
+and nothing else (the page refuses it from then on: "In the page"), and an instance costs about 4 ms and 16 MB to
+make from the compiled module.
+
+A DXF is read by the core's own parser, which reaches OCCT for a B-spline's pieces alone: what does not read as a DXF
+is refused in one line (`src/dxf_read.cpp`), an entity whose codes do not read is skipped and counted, a coordinate
+that is no finite number or past 1e12 is refused, and so is a drawing that would draw past its bounds (entities placed,
+coordinates, a hatch's lines), before it is grown into. ezdxf, the pane's reader, recovers more damage than this
+reader opens (a refusal here where it drew a guess), and on one coordinate of 1e308 grew past 3 GB.
+
+Two checks run in CI (`scripts/test/test-cad-occt.sh`), the second for drawings too:
+
+- **The acceptance parity** (`tools/accept.py`, `tools/accept.mjs`): every fixture, a plain OCCT XCAF document with
+  standard attributes cad never writes, eight one-character variants of each STEP and an `.xbf` with bytes after its
+  tree, each read by the engine and the core; and an `.xbf` cad 0.8.0 wrote (`xbf/8`, `--refuse`), which both must
+  refuse in the same words. Where the engine opens a
+  file with every part's box finite and within 1000 km, the core must open it with the same parts, names and keys,
+  each box within 1e-6 of its size and each volume within 1e-6. In CI: every fixture (cad's sample parts among
+  them) and their variants, all agree. Run by hand on a wider
+  corpus (2274 files: 834 of this project's models and builds, 16 `.xbf` written by four published releases among
+  them, 111 STEPs with 33 of NIST's PMI samples, a 70 MB STEP of 1600 parts and its `.xbf`; and 1440 damaged `.xbf`,
+  the damaged files' mutations below): no false refusal. Where they disagree, the core opens what the engine does not
+  (6 damaged `.xbf` the engine refuses or crashes on; a damaged STEP whose part the engine's read leaves empty), and
+  on 2 damaged `.xbf` a part's key differs: their shapes read from bytes the damage left undefined, which the native
+  build (the engine's) and the module read apart.
+- **The damaged files** (`tools/mutate.mjs`): seeded mutations of every fixture's `.xbf` and STEP (bits flipped,
+  the file cut short, 32-bit fields made huge, a STEP's numbers changed), each read whole by a fresh instance: 120
+  each of the fixtures made for the core under seeds 1 and 7, 60 each of cad's sample parts (a radial engine
+  cylinder, a gusset plate, a flywheel, a keyed hub, a pulley, a hinged box) under seeds 3 and 11. Every read is
+  opened, refused, trapped or stopped at 10 s; never an answer that is no JSON, a module past 320 MiB (the floor of
+  the budget, its unwinding's reserve and the module's own 16 MiB) or a crashed thread; and no more of the reads trap
+  or stop than now (`MOST_*` and `SAMPLE_*` in the runner: they may only fall). **The ceilings detect a regression
+  on this corpus, and nothing more: they are no bound on what another file does** (on other fixtures and seeds the
+  rates were higher). Measured, the core's fixtures (1680 reads each): `.xbf` 383 open, 1281 refused, 6 trap
+  (0.4 %), 10 stop (0.6 %: two of them a damaged single solid whose STEP export runs past the bar, which the module
+  without STEP had opened or refused); STEP 604 open, 730 refused, 345 trap (21 %), 1 stops. The sample parts (720 each): `.xbf`
+  174 open, 529 refused, 5 trap (0.7 %), 12 stop (1.7 %); STEP 281 open, 259 refused, 179 trap (25 %), 1 stops. The
+  traps are where the engine segfaults; of the stops, the engine hangs, segfaults or runs out of memory on every one
+  tried but two it reads in 17 and 23 s. The drawings (`tools/dxf_fixtures.py`: ten, one per family of what a DXF
+  holds, binary and R12 among them), under seeds 1 and 7, their numbers changed as a STEP's are (2400 reads): 270
+  open, 2130 refused, none traps or stops (`MOST_*_DXF` are 0). Most damage here breaks a group code, which refuses
+  the file.
+
+OCCT is built with its range and null checks on (`scripts/occt.sh`).
+
+## In the page
+
+`hosts/web/worker.js` runs a module in a Worker (`hosts/web/viewcore.js`: the loader and the few WASI calls it
+imports). The page compiles the module once and hands it to each worker. Bad input is refused before it reaches the
+module: a part or an ordinal that is no 32-bit whole number, a kind that is no face, edge or vertex, a document past
+4 GiB; the core refuses an ordinal or a part out of range, and an `.xbf` OCCT cannot read, in one line. A worker
+holds one document, in its own instance: a call the module traps on (OCCT reading out of bounds) costs that document
+alone, whose instance is never entered again, and the page's client refuses the document from then on without
+opening it again or asking twice (`packages/core`'s `lib/xbf/viewCore.js` says the policy, and its deadlines for a
+worker that stops answering).
+
+The module uses WebAssembly's exceptions in their first, widely supported encoding (not exnref), bulk memory,
+sign extension, non-trapping float-to-int conversion and JavaScript's BigInt for 64-bit integers, and nothing newer:
+no SIMD, no threads, no reference types. The floor is set by the exceptions: Chrome and Edge 95, Firefox 100, Safari
+15.2 (iOS 15.2); the other features are older in each (Chrome 85, Firefox 79, Safari 15). The host's Worker is an ES
+module, which Firefox runs from 114, so a page that starts it as `worker.js` does needs Firefox 114. Node 22 runs the
+checks. Against the exnref encoding the legacy one is 6 % smaller (12.0 MB against 12.8 MB raw, 2.87 against
+2.96 MB brotli, measured on an earlier build) and ran the robot as fast (open, mesh, tables and picks within the noise of three runs).
+
+## The native library and `cad_occt`
+
+`scripts/occt-native.sh` builds OCCT natively with the module's configuration (`scripts/occt-config.sh`: the same
+toolkits, OCCT's checks on, no signal conversion), as static libraries of position-independent code with every symbol
+hidden, floating-point contraction off and no window system (no X11, OpenGL, GLES or Direct3D). `scripts/library.sh`
+links the core's sources into one shared library that exports the ABI's 25 functions alone
+(`VC_API`, and each platform's linker list): OCCT, the C++ runtime (linked statically) and everything else are local
+to it, so it lives in a process that loads another OCCT, as cad's engine does. On Linux it needs only the C library,
+its maths library and zlib (with zlib compiled in, as every published wheel's is, not zlib: "The wheels"). Measured
+on Linux x86-64 (GCC 13): OCCT's native build takes about 20 minutes on four cores, the library's link under a
+minute; the library is 29.9 MB stripped, and `nm -D` lists the 25 `vc_*`
+functions and no other.
+
+The ABI's lengths are 32 bits, so an input past 4 GiB is refused before it is given (`cad_occt.open`, the page's
+host), and an answer past 4 GiB in one line rather than its length wrapped; so are a GLB, a 3MF's zip (no ZIP64) and
+a mesh's XBM2 arrays past the 32-bit lengths their formats write, and an STL past 2^32 triangles (`size32`,
+`src/core.hpp`).
+
+The library is called from several threads at once (ctypes lets go of the GIL), so the ABI's state is per thread or
+per document (`src/viewcore.cpp`): `vc_last_error` is the calling thread's last refusal's (only a refused call sets
+it, so a close a finalizer runs between a refusal and its read, or a call that succeeds, loses nothing); each document has a lock, so calls on
+different documents run at once and calls on one take turns; a read and a STEP written also take one lock for the
+process, since OCCT's translator parameters (`Interface_Static`), its STEP controller and a failed read's kept
+objects are the process's. Only the module's memory budget is process-wide, and a module has no threads.
+
+What a module traps on ("Damaged files": OCCT following a reference the damage left null) ends the process natively,
+as the same OCCT ends cad's engine on such files (measured on the solid fixture's `.xbf`, one byte flipped at 40 places:
+30 open and 8 are refused, one segfaults, one is refused and then aborts the process). A host reads a file it does not
+trust in a process of its own; a module's instance is that isolation in the page.
+
+The Python package (`python/cad_occt`) loads it with ctypes: no extension module, so a wheel is `py3-none-<platform>`.
+Bytes in, bytes out:
+
+```python
+cad_occt.__version__, cad_occt.OCCT_VERSION, cad_occt.ABI   # "8.0.1.1", "8.0.1", 4
+cad_occt.library()        # the native library's path, None in the wheel of the module alone
+cad_occt.modules()        # the folder of the page's module, manifest.json (the module's file, SHA-256 and size), licences
+doc = cad_occt.open(data, format="xbf" | "step", stem="")      # raises cad_occt.Refused(the core's line)
+part = cad_occt.open_shape(doc.shape_bytes(i))   # one part's shape bytes by themselves: part 0, no structure, no export
+doc.structure(); doc.shape_bytes(i); doc.mesh(i); doc.unmeshed(i); doc.fact(i, "face" | "edge" | "vertex", ordinal)
+doc.groups(i); doc.elements(i); doc.measure(i); doc.export("step" | "stl" | "3mf" | "glb"); doc.close()   # or with
+```
+
+`scripts/wheel.sh OUT` builds the platform's wheel from `dist/` (the library, the module with a manifest naming
+it, OCCT's licence texts beside both); `scripts/wheel.sh OUT --any` the wheel of the module alone, for a platform
+no wheel of its own serves, where `cad_occt.open` refuses in one line. The tag is the system's and architecture's
+(`linux_<arch>`, `macosx_11_0_<arch>`, `win_amd64`), or `--platform TAG`'s: a Linux wheel to publish names the
+manylinux tag its library was built for ("The wheels", below).
+
+## The wheels
+
+A wheel is published for five targets, each built and held by `.github/workflows/cad-occt.yml`
+([Testing](../../docs/contributing/testing.md#cad-occts-wheels)), and one of the module alone (`py3-none-any`):
+
+| Target | Built on | Toolchain | Tag |
+|---|---|---|---|
+| Linux x86_64, aarch64 | `ubuntu-latest`, `ubuntu-24.04-arm` | the `manylinux_2_28` image's GCC (its gcc-toolset), `-static-libstdc++ -static-libgcc` | `manylinux_2_28_<arch>`, which `auditwheel show` agrees with |
+| macOS arm64, x86_64 | `macos-15`, `macos-15-intel` | Apple's Clang, for macOS 11.0 (`MACOS_DEPLOYMENT_TARGET`), the system's libc++; the dylib ad-hoc signed | `macosx_11_0_<arch>` |
+| Windows amd64 | `windows-2025` | MSYS2's MinGW-w64 GCC (UCRT64), every runtime static (`-static`) | `win_amd64` |
+
+zlib (madler/zlib, the tag Emscripten's port is) is compiled into each library, so a Linux library needs the C
+library, its maths library, and on glibc 2.28 `libpthread` and `libdl`; a macOS one `libSystem` and `libc++`; a
+Windows one Windows' own DLLs alone (the UCRT among them), no C++ or GCC runtime. Windows is built with MinGW-w64
+rather than MSVC because the build scripts are one implementation for every target: the same GCC flags as Linux
+(`-ffp-contract=off`, hidden visibility, the export list), `OCCT_STATIC_BUILD` in both OCCT's build and the
+library's, and static runtimes by GCC's own flags. Apple's libc++ has the double's `std::to_chars` from macOS 13.3
+only, so on Apple a number's JSON text is made from the C library to the same digits (`src/json.hpp`).
+
+Every number the core reads from text or writes as text is the C locale's, whatever locale the host process set
+(`src/numbers.hpp`; under a decimal-comma `LC_NUMERIC`, `strtod` and `printf` read and write a comma): read by
+`strtod_l` in the C locale on Linux and macOS, `_strtod_l` on Windows and musl's `strtod` in the module; written by
+`std::to_chars` with a format and a precision (printf's conversion in the C locale, by the standard's definition) but
+on macOS, by `snprintf_l` in the C locale. Character classes are ASCII's, and the streams and patterns the core makes
+are in the classic C++ locale. Measured: 10 million texts read and values printed under `de_DE` against glibc's in
+the C locale (subnormals, powers of two, halfway points, 800-digit inputs, hexadecimal), every one the same; every
+fixture's every answer under `de_DE` the same bytes as in the C locale (the package's unit tests hold it where a
+decimal-comma locale can be set or made).
+
+Each wheel is installed into a fresh environment of the platform's Python and the package's unit tests run on the
+library it installed, on fixtures Linux's engine made; then every fixture's answers are held to Linux x86_64's
+by the modules' bars (`tools/compare.py`; a STEP's with `--libm`), but that another platform's STEP export may
+differ in a number's last bits (`tools/wheelcheck.py`'s `STEP_APART`: the same text, every number within 1e-12 of
+Linux's, relative to the larger and 1). Measured on the 13 fixtures, each as `.xbf` and STEP (26 documents), for
+OCCT 8.0.1 (the largest difference relative to the larger number and 1, or to a part's size for a mesh's):
+
+| Target | Wheel | Library | Against Linux x86_64 | OCCT built cold |
+|---|---|---|---|---|
+| Linux x86_64 | 16.1 MB | 28.9 MB, glibc 2.27 | the reference | 20 min |
+| Linux aarch64 | 15.4 MB | 27.4 MB, glibc 2.27 | identical: every answer, export and mesh | 21 min |
+| macOS arm64 | 10.8 MB | 16.1 MB | 8.3e-9 (a face's box, which OCCT widens by its tolerance); 3 STEP parts' shape bytes and 26 meshes' triangles apart; every STEP export identical | 18 min |
+| macOS x86_64 | 11.4 MB | 16.4 MB | 8.3e-9; 2 STEP parts' shape bytes and 28 meshes' triangles apart; 4 STEP exports with numbers 8.9e-16 apart (a coordinate of 1e-14 mm) | 30 min |
+| Windows amd64 | 16.7 MB | 30.0 MB | 2.2e-9; 3 STEP parts' shape bytes and 19 meshes' triangles apart; every STEP export identical | 36 min |
+
+Structure, keys, names and element counts are equal everywhere. Cached, a target's library is linked in a minute
+or two, and the whole run takes about seven minutes.
+
+
+## What the core links
+
+The core's code and these toolkits of OCCT 8.0.1 (`scripts/occt-config.sh`, every build's), linked statically, so
+only what the core's calls reach is in the module or the library. No visualization: the document is read by a plain application with BinXCAF's drivers (`src/document.cpp`),
+since `XCAFApp_Application` registers a presentation driver that links AIS, PrsDim, HLR and fonts (2.8 MB).
+
+| Toolkit | For |
+|---|---|
+| TKernel, TKMath | Handles, collections, strings, exceptions; geometry's math |
+| TKG2d, TKG3d, TKGeomBase | Curves and surfaces, their adaptors, projection and approximation |
+| TKBRep | The B-rep, and its binary form (BinTools): a part's shape bytes and key |
+| TKGeomAlgo, TKTopAlgo | Boxes, areas, volumes and centroids (BRepGProp), the face check, edge regularity, classification |
+| TKMesh | BRepMesh: a part's mesh |
+| TKBO | One class, the 2D face classifier the naming driver reaches |
+| TKCDF, TKLCAF, TKCAF, TKBinL, TKBin | OCAF's document, labels, attributes and named shapes, and their binary drivers |
+| TKXCAF, TKBinXCAF, TKService | XCAF's shapes, colours, materials and visual materials, and reading them from an `.xbf` (TKService: the two classes a visual material holds) |
+| TKShHealing | The wire analysis BRepMesh asks for, and the STEP writer's shape processing |
+| TKXSBase, TKDESTEP | OCCT's STEP reader and writer |
+
+The module is 13.3 MB raw (13 311 408 bytes), 4.21 MB gzip -9 and 3.03 MB brotli 11 (`bench/sizes.mjs`), OCCT's
+checks included. STEP is half of it: a build without TKDESTEP and TKXSBase was 6.8 MB raw and 2.01 MB brotli, so
+reading and writing STEP costs a page about 1 MB more to download. Measured in headless Chromium from a local server
+(no network cost), a small `.xbf` in the viewer, median of three: the module ready 724 ms after navigation and the
+first picture at 1109 ms on a cold visit, against 680 and 1133 ms with the build without STEP; on a second visit the
+picture comes from the browser's store at 845 ms, before the module is ready, against 840 ms.
+
+## Layout
+
+| Path | What |
+|---|---|
+| `VERSION` | The package's version: OCCT's release, then its build number (`scripts/version.sh`) |
+| `include/viewcore.h` | The C ABI |
+| `src/` | The core |
+| `scripts/occt-config.sh` | OCCT's configuration and the toolkits the core links, for every build; the commits OCCT and zlib are built from |
+| `scripts/fetch.sh` | OCCT or zlib cloned at the commit `occt-config.sh` pins |
+| `scripts/sources.py` | The digest of the sources the binaries and the package are built from, which the wheel carries (`cad_occt.SOURCES`) |
+| `scripts/occt.sh`, `scripts/core.sh` | OCCT for WebAssembly; the core linked into `dist/cad-occt.wasm` |
+| `scripts/occt-native.sh`, `scripts/library.sh` | OCCT natively, static; the core linked into `dist/libcad_occt.so` (`.dylib`, `cad_occt.dll`) |
+| `python/cad_occt/`, `pyproject.toml`, `setup.py`, `scripts/wheel.sh` | The Python package, its metadata, its wheel's tag, its wheel |
+| `hosts/web/` | Loading a module in a page, and the Worker that runs it |
+| `hosts/node/` | The same loader reading the module from a file, for the checks |
+| `tools/` | The core on the kernel cad's wheel carries (`native.sh`, the engine's parity bridge), what each build answers (`smoke.py` native, `dump.mjs` the module under Node, `drawings.mjs` a DXF's drawing), the comparison (`compare.py`), the checks' fixture models (`fixtures/`, built by `fixtures.sh`) and drawings (`dxf_fixtures.py`), the DXF reader's carried tables (`dxf_tables.py`), what CI holds of each platform's library and wheel (`wheelcheck.py`), profiling |
+| `bench/` | Reference outputs from cad's engine, the browser benchmark, sizes |
+| `licenses/` | OCCT's licence: the GNU LGPL 2.1 and the Open CASCADE exception, shipped beside every binary |
+
+## Building and checking
+
+```bash
+scripts/fetch.sh occt OCCT_SRC                           # OCCT at the commit occt-config.sh pins
+scripts/occt.sh EMSDK_DIR OCCT_SRC BUILD_DIR OCCT_DIR    # Emscripten 7.0.1: 15 to 30 minutes on four cores
+scripts/core.sh EMSDK_DIR OCCT_DIR                       # dist/cad-occt.wasm: about two minutes
+scripts/occt-native.sh OCCT_SRC BUILD_DIR NATIVE_DIR     # about 20 minutes on four cores
+scripts/library.sh NATIVE_DIR                            # dist/libcad_occt.so: about a minute
+scripts/wheel.sh WHEELS                                  # WHEELS/cad_occt-8.0.1.1-py3-none-<platform>.whl
+python tools/dxf_tables.py DejaVuSans.ttf DejaVuSans-Bold.ttf > src/dxf_tables.inc   # only where the tables change
+tools/native.sh OCCT_DIR/include/opencascade WHEEL_LIBS OUT.so   # the core on the native kernel cad's wheel carries
+../../scripts/test/test-cad-occt.sh dist/cad-occt.wasm OUT.so WHEELS/cad_occt-*.whl
+```
+
+`occt-native.sh` takes the compiler from `CC` and `CXX`, the generator from `CMAKE_GENERATOR` (Ninja where it is
+installed) and the jobs from `CMAKE_BUILD_PARALLEL_LEVEL`; `library.sh` the compilers from `CC` and `CXX`, and zlib
+from `ZLIB_SRC` (`scripts/fetch.sh zlib ZLIB_SRC`, compiled in) or the system. On Windows both run in MSYS2's UCRT64
+shell. Every build takes OCCT, and zlib where it compiles it in, at the commit `scripts/occt-config.sh` pins, and
+refuses another checkout in one line: a tag moved upstream builds nothing.
+
+`WHEEL_LIBS` is the folder of OCCT libraries in cad's environment (`cadquery_ocp_novtk.libs` under its
+site-packages). `scripts/test/test-cad-occt.sh` builds the fixture models (`tools/fixtures/`: parameters, frames,
+painted faces and materials; a mechanism with repeated parts; a single solid; a component of the kind a board's
+footprint names; a part whose geometry lies 2.4 m from the origin; a bladed impeller) with this checkout's engine, exports each to STEP with it, then holds the native build to the engine
+byte for byte for every `.xbf` and STEP (structure, shape bytes, meshes, tables, groups, measures and the four exports)
+and the module to the native build: its STEP export byte for byte, the rest within the parity bar
+(`tools/compare.py`), since the two builds of OCCT differ in the last bits of their floats, so a mesh can hold the same
+triangles in another order or, now and then, a node more or less inside a face. The bar: a position within 1e-6 of
+its magnitude, at least 1e-5 mm (a float32's last bit is 1.2e-7 of a value, 1.5e-5 mm at 128 mm, so an absolute bar
+would fail a large part's last bit); a normal within 1e-4 rad of the other's at the same node (2.1e-8 the worst
+measured, the robot's included). Per face where the triangles are not the same bytes: its outline (edges used once)
+the same, its area within 1e-5 of itself (1e-6 the worst measured), its triangle count within 1 % or two triangles,
+every node matched by one of the other's but those the count lets differ, and its orientation: how many of its
+triangles wind with its nodes' normals, the same within that count (a face turned over winds against them all, which
+a part's volume would not show in an open shell). Per part, its nodes' bounds, and the volume they enclose (taken
+about the part's middle) within 1e-5; an STL, 3MF or GLB parsed and held per mesh to its triangle count, bounds and
+area. `compare.py --bars` holds the bar itself to the far fixture's mesh: a coordinate a last bit apart passes; a node
+moved 0.01 mm, every normal set to (0, 0, 1) and a face turned over each fail. Measured: the module's faces on the
+fixtures are the native build's exactly, and of the robot's 3137 faces 3136 are the engine's exactly and one holds
+two triangles more inside the same outline, its area 1e-6 apart. A STEP read by the module is held across the C
+maths libraries (`--libm`: a part's geometry moved a last bit counted, everything else held). The package is held as
+it ships: its wheel installed into a fresh environment answers a document there; its unit tests
+(`tests/python/packages/cad_occt`: every call, refusals, the damaged files the core refuses before OCCT reads them,
+threads each with its own document and on one, against one thread's answers) run on the library it installed; and that
+library is held to the native build by the module's bars, its STEP export byte for byte. Measured on the 13 fixtures,
+each as `.xbf` and as STEP: the package's library answers byte for byte what the engine and `tools/native.sh`'s build
+answer, every part's files and the four exports, though its OCCT is built apart from the one in cad's wheel; the
+module differs from it as from the native build (on 12 of the 13 `.xbf`, meshes and tables within the bars; of the
+STEPs, 3 parts' shape bytes by a last bit, every STEP export identical). Last, the damaged files above. CI's
+`cad-occt` job runs it, OCCT's WebAssembly build cached by Emscripten's release, OCCT's tag and its scripts, on the
+run's library for Linux x86_64, linked in the `manylinux_2_28` image as the published wheel's is
+(`.github/actions/cad-occt-library`, which every workflow links the library with); a release's publish job runs it
+again on the very module it ships (without the package's wheel), whether it came from the release's own Test run or
+was linked there because an earlier run had tested the tree.
+
+## Licence
+
+The core's code and the Python package are MIT, as the repository. Every binary links OCCT 8.0.1, which is under the
+GNU LGPL 2.1 with the Open CASCADE exception 1.0 (`MIT AND LGPL-2.1-only WITH OCCT-exception-1.0`, the wheel's
+licence): whatever ships the module or the library also ships those two texts (`licenses/`, OCCT's own files at tag
+`V8_0_1`) and a notice that it uses Open CASCADE Technology, and offers OCCT's source (tag `V8_0_1`, unchanged) with
+the build scripts here, from where the binary is offered. They also link zlib (Emscripten's port in the module, the
+system's or a checkout's in the library, for the 3MF's deflate), under the zlib licence, which asks nothing of a
+binary. No script changes OCCT's source. `scripts/core.sh` and `scripts/library.sh` put the texts beside their
+output in `dist/`; the wheel carries them beside the library, beside the module and in its metadata; the viewer's
+build ships them with the notice beside the module in `cad-occt/` (`apps/web/scripts/viewcoreAssets.mjs`), and
+refuses to ship a module without them.

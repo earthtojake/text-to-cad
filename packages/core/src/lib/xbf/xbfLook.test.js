@@ -1,4 +1,4 @@
-// The engine's look (`xbfLook.js`) as the engine serves it: `look.generated.js` is `GET /api/v1/look`'s answer,
+// The engine's look (`xbfLook.js`) as the page holds it: `look.generated.js` is `GET /api/v1/look`'s answer,
 // made from `render/look.py` and held to it by cad's tests. What it says, the image
 // its environment is, the rig it lights an engine document with, what a surface wears by it (X-ray's
 // colour-only model apart), and that what it says of edges, the palette and the modes is what the
@@ -10,7 +10,7 @@ import { resolveCadEdgeSettings } from "../../common/cadInk.js";
 import { resolveViewSettings } from "../../common/viewSettings.js";
 import { isSceneRig } from "../viewer/sceneRig.js";
 import {
-  XBF_ENVIRONMENT_ROTATION, decodeRadiance, fetchXbfLook, parseXbfLook, xbfLookHighlight, xbfLookRig, xbfLookSurface, xbfLookXray,
+  XBF_ENVIRONMENT_ROTATION, decodeRadiance, parseXbfLook, provideXbfLookEnvironment, xbfLookOf, xbfPageLook, xbfLookHighlight, xbfLookRig, xbfLookSurface, xbfLookXray,
   xbfLookXrayRig, xbfLookXraySurface
 } from "./xbfLook.js";
 import { ENGINE_LOOK as SERVED } from "./look.generated.js";
@@ -45,21 +45,21 @@ test("the look as served: every field read, frozen; another version or a missing
   assert.throws(() => parseXbfLook({ ...SERVED, brdf: "phong" }), /brdf is one of occt, not "phong"/);
 });
 
-test("the environment's image: RGBE decoded as the engine decodes it, the bottom row first, fetched with its look", async () => {
+test("the environment's image: RGBE decoded as the engine decodes it, the bottom row first, and the page's look its host's image", async () => {
   const { width, height, data } = decodeRadiance(tinyRadiance());
   assert.deepEqual([width, height], [2, 2]);
   assert.deepEqual([...data.subarray(0, 4)], [1, 1, 1, 1], "the image's bottom row comes first: 255 / 255 * 2 ** 0");
   assert.deepEqual([...data.subarray(8, 12)], [8, 0, 0, 1], "its top row last: 255 / 255 * 2 ** 3");
-  const asked = [];
-  const fetch = async (url) => {
-    asked.push(url);
-    return url.endsWith("/api/v1/look") ? new Response(JSON.stringify(SERVED)) : new Response(tinyRadiance());
-  };
-  const look = await fetchXbfLook("http://127.0.0.1:9", { fetch });
-  assert.deepEqual(asked, ["http://127.0.0.1:9/api/v1/look", "http://127.0.0.1:9/api/v1/look/environment"]);
+  // The page's look: this build's record and the image its host provides, read once for the page.
+  let reads = 0;
+  provideXbfLookEnvironment(async () => { reads += 1; return tinyRadiance(); });
+  const look = await xbfPageLook();
   assert.equal(look.environment.image.width, 2);
-  const missing = async url => (url.endsWith("/api/v1/look") ? new Response(JSON.stringify(SERVED)) : new Response("", { status: 404 }));
-  await assert.rejects(fetchXbfLook("http://127.0.0.1:9", { fetch: missing }), /environment: the engine answered 404/);
+  assert.equal(await xbfPageLook(), look);
+  assert.equal(reads, 1);
+  assert.deepEqual(xbfLookOf(SERVED, tinyRadiance()).environment.image.width, 2);
+  provideXbfLookEnvironment(null);
+  await assert.rejects(xbfPageLook(), /holds no copy of the look's environment image/);
 });
 
 test("the rig: the key at the look's intensity, from where it comes; the image at its intensity, in the document's frame", () => {

@@ -6,7 +6,56 @@ import { retainStlMeshWorker } from '../lib/render/stlMeshWorkerClient.js';
 import { applyViewerOriginToEntries, normalizeViewerOrigin, viewerOriginUrl } from './origin.js';
 import { isDocumentId } from '../lib/cadRefs.js';
 import { createHttpCadResourceProvider, scopeCadResources } from './resources.js';
+import { createViewCore } from '../lib/xbf/viewCore.js';
+import { createXbfCache } from '../lib/xbf/xbfCache.js';
+import { xbfStem } from '../lib/xbf/xbfDocument.js';
+import { engineKernelDocument, readXbfSource } from './engineDocument.js';
 export * from './origin.js';
+
+/**
+ * Where the view core's module is, beside the page every server of the viewer serves (the engine's, the share
+ * service's, and the CAD app's through its tunnel): a manifest naming the module's file and its SHA-256 (`module`),
+ * and the module, which reads an `.xbf` or a STEP and writes a STEP, an STL, a 3MF and a GLB. The viewer's build puts
+ * them there (`apps/web/scripts/viewcoreAssets.mjs`).
+ */
+export const VIEW_CORE_PATH = '/cad-occt/';
+
+const hexOf = buffer => Array.from(new Uint8Array(buffer), byte => byte.toString(16).padStart(2, '0')).join('');
+
+/**
+ * The page's view core over `fetchImpl`, read under `origin`
+ * (`VIEW_CORE_PATH`): the manifest when the first document opens, the module when the core is first asked something.
+ * `keep`: the module's bytes are kept in the browser's store (`lib/xbf/xbfCache.js`), for a page whose fetch the
+ * browser's HTTP cache does not see (the CAD app's, through its tunnel); a page that fetches it itself leaves that to
+ * the browser, which keeps the module, and the code it compiled from it, by its immutable name.
+ * @param {{ origin?: string, fetch?: typeof fetch, workers?: number, keep?: boolean }} options
+ */
+export function createViewCoreAt({ origin = '', fetch: fetchImpl = globalThis.fetch, workers, keep = false } = {}) {
+  const at = path => viewerOriginUrl(normalizeViewerOrigin(origin), `${VIEW_CORE_PATH}${path}`);
+  return createViewCore({
+    ...(workers ? { workers } : {}),
+    async load() {
+      const response = await fetchImpl(at('manifest.json'), { cache: 'no-store' });
+      if (!response.ok) throw new Error(`${VIEW_CORE_PATH}manifest.json answered ${response.status}: this build packages no view core`);
+      const module = (await response.json())?.module;
+      if (typeof module?.wasm !== 'string' || typeof module?.sha256 !== 'string') throw new Error('this build packages no view core module');
+      // The module's digest names its build: a cache of what it derives is kept under it.
+      const fetched = () => fetchImpl(at(module.wasm));
+      if (!keep) return { id: module.sha256, wasm: fetched };
+      return { id: module.sha256, async wasm() {
+        const store = createXbfCache({ core: 'view-core-modules' });
+        const held = await store.get('wasm', module.sha256).catch(() => undefined);
+        // Kept bytes are taken only as the build the manifest names (a store torn or written by another page is not).
+        if (held instanceof ArrayBuffer && hexOf(await crypto.subtle.digest('SHA-256', held)) === module.sha256) return held;
+        const response = await fetched();
+        if (!response.ok) return response;
+        const bytes = await response.arrayBuffer();
+        store.put('wasm', module.sha256, bytes);
+        return bytes;
+      } };
+    },
+  });
+}
 
 /**
  * @param {string} path
@@ -96,9 +145,13 @@ const folderOf = (reply) => ({ project: reply?.project, path: typeof reply?.path
  * @param {import("./types.js").CadClientOptions} options
  * @returns {import("./types.js").CadClient}
  */
-export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fetch, pollIntervalMs = 2000, shouldPoll = () => true, resources: resourceProvider } = {}) {
+export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fetch, pollIntervalMs = 2000, shouldPoll = () => true, resources: resourceProvider,
+  viewCore = null, keepViewCore = false } = {}) {
   origin = normalizeViewerOrigin(origin);
   let disposed = false;
+  // The view core every kernel document of this client is read by (made on its first document), its module beside the page.
+  let core = viewCore;
+  const coreOf = () => core || (core = createViewCoreAt({ origin, fetch: fetchImpl, keep: keepViewCore }));
   const resourceLifetime = new AbortController();
   const resources = scopeCadResources(resourceProvider || createHttpCadResourceProvider({ origin, fetch: fetchImpl }), resourceLifetime.signal);
   let snapshot = { entries: [], revision: 0, hydrated: false, refreshing: false, error: '', engineGone: false, engineRefused: false, catalogRevision: '' };
@@ -536,9 +589,9 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
     async engineDocument(file, { signal, onProgress } = {}) {
       // A document the cadgen ENGINE reads -- an `.xbf`, or a STEP, or a model it holds -- is served
       // by the engine: the client opens it (`POST /api/v1/documents`, `cad_server.viewer.documents`)
-      // and answers where the page reads it, its kind's API through this server
-      // (`/api/v1/documents/<kind>/<id>`), so the reads travel as every request does (over the CAD
-      // app's tunnel too). Answered with the fetch they are made with. The engine's first read of a
+      // and answers its source (`engineKernelDocument`): its bytes and its next version, read at its kind's API
+      // through this server (`/api/v1/documents/<kind>/<id>`) with this client's fetch, so the reads travel as
+      // every request does (over the CAD app's tunnel too). The engine's first read of a
       // large STEP takes a while: the server answers 202 { state: 'reading', retryMs, building }
       // until the engine holds it -- `building` the last frame of its import, where the engine says
       // one (its reader parsing the file, then collecting its parts, counted), handed to
@@ -548,7 +601,13 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
       for (;;) {
         const reply = await request(`${API}/documents`, { method: 'POST', headers: JSON_POST, signal, operation: 'engine-document',
           body: isDocumentId(file) ? { id: file } : { path: file }, timeoutMs: 10_000, idempotent: true });
-        if (reply?.state !== 'reading') return { doc: reply.id, kind: reply.kind, url: viewerOriginUrl(origin, reply.api), fetch: fetchImpl };
+        if (reply?.state !== 'reading') {
+          // The name it is read under: the engine's (its open answer's `name`, its stem rule's), else, for a file, that
+          // rule applied to its path here (`xbfStem`: a STEP's unnamed roots are named by it); a model names its own.
+          const stem = typeof reply.name === 'string' && reply.name ? reply.name : isDocumentId(file) ? '' : xbfStem(file);
+          return engineKernelDocument({ url: viewerOriginUrl(origin, reply.api), fetch: fetchImpl, doc: reply.id, kind: reply.kind,
+            name: stem, core: coreOf() });
+        }
         if (reply.building && typeof reply.building === 'object' && typeof onProgress === 'function') onProgress(reply.building);
         await pause(Math.min(Math.max(Number(reply.retryMs) || 0, 0), ENGINE_RETRY_MAX_MS), signal);
         if (disposed) throw abortError();
@@ -574,8 +633,8 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
       // A model at other values of its declared parameters, for this page alone
       // (`POST /api/v1/documents/xbf/<id>/preview`): the ENGINE builds it in the model's worker and holds
       // it for the page that asked, writing nothing -- not the script, not the document. Answered once that
-      // build has ended with the preview's own id, whose structure and parts the page reads as it reads a
-      // document's (`/api/v1/documents/xbf/<preview id>/...`, `previewUrl`); `preview: null` for values that
+      // build has ended with the preview's own id, and its bytes' read (`read`: `/api/v1/documents/xbf/<preview
+      // id>/source`, through this client's fetch), which the page reads as it reads a document's; `preview: null` for values that
       // are the document's (the page's previews let go: `{}` is Reset); `superseded: true` for a request a
       // newer one of the same document replaced before it built. `page` is the page's own token, which keeps
       // its previews from another page's. Refused as `setModelParameters` is, by the same codes.
@@ -588,9 +647,9 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
       const answer = await parameterRequest(`${API}/documents/xbf/${encodeURIComponent(id)}/preview`,
         { values: Object.fromEntries(named), page }, signal, 'parameters-preview');
       const held = answer?.preview;
-      return held && typeof held.id === 'string'
-        ? { ...answer, preview: { ...held, url: viewerOriginUrl(origin, `${API}/documents/xbf/${encodeURIComponent(held.id)}`) } }
-        : answer;
+      if (!held || typeof held.id !== 'string') return answer;
+      const url = viewerOriginUrl(origin, `${API}/documents/xbf/${encodeURIComponent(held.id)}`);
+      return { ...answer, preview: { ...held, read: ({ signal: stop } = {}) => readXbfSource(url, { fetch: fetchImpl, signal: stop }) } };
     },
     async engineHolds(file, { signal } = {}) {
       // Whether the engine holds a read of the document now (its envelope's `held`), asked without starting one.
@@ -632,6 +691,7 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
       for (const session of [...sessions]) session.dispose();
       pendingRefreshes.clear();
       listeners.clear();
+      if (core && core !== viewCore) core.dispose();
     }
   };
   return client;

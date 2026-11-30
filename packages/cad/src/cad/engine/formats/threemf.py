@@ -37,6 +37,7 @@ from typing import Any
 import xml.etree.ElementTree as ET
 
 import numpy as np
+from cad.engine.said import plain, quoted
 
 __all__ = ["Model", "ThreeMfError", "read_3mf"]
 
@@ -202,14 +203,14 @@ class _Unpacked:
             with package.open(info) as stream:  # the declared size is the file's word: read no more than allowed
                 data = stream.read(allowed + 1)
         except (zipfile.BadZipFile, zlib.error, NotImplementedError, EOFError, OSError) as error:
-            raise ThreeMfError(f"{self.path.name}: {name} does not unpack ({error})") from None
+            raise ThreeMfError(f"{plain(self.path.name)}: {plain(name)} does not unpack ({plain(error)})") from None
         if len(data) > allowed:
             raise ThreeMfError(self.refusal(name))
         self.total += len(data)
         return data
 
     def refusal(self, name: str) -> str:
-        return (f"{self.path.name}: {name} unpacks to more than a 3MF reader holds "
+        return (f"{plain(self.path.name)}: {plain(name)} unpacks to more than a 3MF reader holds "
                 f"({MAX_UNPACKED >> 20} MB in all, {MAX_RATIO} times its packed size)")
 
 
@@ -231,10 +232,10 @@ def read_3mf(path: Path) -> Model:
     try:
         package = zipfile.ZipFile(path)
     except (OSError, zipfile.BadZipFile) as error:
-        raise ThreeMfError(f"{path.name} is not a 3MF package: {error}") from None
+        raise ThreeMfError(f"{plain(path.name)} is not a 3MF package: {plain(error)}") from None
     with package:
         if len(package.infolist()) > MAX_ENTRIES:
-            raise ThreeMfError(f"{path.name} lists more than {MAX_ENTRIES} entries: more than a 3MF reader opens")
+            raise ThreeMfError(f"{plain(path.name)} lists more than {MAX_ENTRIES} entries: more than a 3MF reader opens")
         names = set(package.namelist())
         unpacked = _Unpacked(path)
         documents: dict[str, ET.Element] = {}
@@ -244,13 +245,13 @@ def read_3mf(path: Path) -> Model:
             name = name.lstrip("/")
             if name not in documents:
                 if name not in names:
-                    raise ThreeMfError(f"{path.name} names a model part {name!r} it does not hold")
+                    raise ThreeMfError(f"{plain(path.name)} names a model part {quoted(name)} it does not hold")
                 data = unpacked.read(package, name)
                 try:
                     stripped, found = _cut(data)
                     documents[name] = ET.fromstring(stripped)
                 except (ET.ParseError, ValueError) as error:
-                    raise ThreeMfError(f"{path.name}: {name} is not XML ({error})") from None
+                    raise ThreeMfError(f"{plain(path.name)}: {plain(name)} is not XML ({plain(error)})") from None
                 blocks[name] = found
             return documents[name]
 
@@ -259,7 +260,7 @@ def read_3mf(path: Path) -> Model:
         declared = str(root.get("unit") or "millimeter")
         if declared.strip().lower() not in UNITS:
             # As the viewer refuses it (``sceneUnits.js``): a number of no known length is no millimetre.
-            raise ThreeMfError(f'{path.name}: its model unit "{declared}" is not one the 3MF specification '
+            raise ThreeMfError(f'{plain(path.name)}: its model unit "{plain(declared, 64)}" is not one the 3MF specification '
                                f'defines ({", ".join(UNITS)})')
         model = Model(UNITS[declared.strip().lower()])
         paint_of: dict[tuple, int] = {}
@@ -320,7 +321,7 @@ def read_3mf(path: Path) -> Model:
                 else:
                     triangles = _table(triangles_body, b"triangle", (b"v1", b"v2", b"v3"), np.int64)
             except ValueError as error:
-                raise ThreeMfError(f"{path.name}: object {element.get('id')}'s mesh does not read ({error})") from None
+                raise ThreeMfError(f"{plain(path.name)}: object {plain(element.get('id'), 64)}'s mesh does not read ({plain(error)})") from None
             default_group, default_index = str(element.get("pid") or ""), str(element.get("pindex") or "")
             row = properties.get((name, default_group))
             default = row[int(default_index)] if row is not None and default_index.isdigit() and int(default_index) < len(row) else -1
@@ -335,7 +336,7 @@ def read_3mf(path: Path) -> Model:
                     row = properties.get((name, group))
                     paints[at] = row[int(index)] if row is not None and index.isdigit() and int(index) < len(row) else -1
             if len(points) and len(triangles) and (triangles.min() < 0 or triangles.max() >= len(points)):
-                raise ThreeMfError(f"{path.name}: object {element.get('id')} has a triangle naming a vertex it lacks")
+                raise ThreeMfError(f"{plain(path.name)}: object {plain(element.get('id'), 64)} has a triangle naming a vertex it lacks")
             made[key] = len(model.parts)
             model.parts.append(Part(str(element.get("name") or "").strip() or label, points, triangles, paints))
             return made[key]
@@ -350,15 +351,15 @@ def read_3mf(path: Path) -> Model:
             nonlocal visited
             visited += 1
             if visited > MAX_OCCURRENCES:
-                raise ThreeMfError(f"{path.name}: its build names more than {MAX_OCCURRENCES} occurrences")
+                raise ThreeMfError(f"{plain(path.name)}: its build names more than {MAX_OCCURRENCES} occurrences")
             if len(trail) >= MAX_ASSEMBLY_DEPTH:
-                raise ThreeMfError(f"{path.name}: its components nest deeper than {MAX_ASSEMBLY_DEPTH} levels")
+                raise ThreeMfError(f"{plain(path.name)}: its components nest deeper than {MAX_ASSEMBLY_DEPTH} levels")
             resources(name)
             element = objects.get((name, ident))
             if element is None:
-                raise ThreeMfError(f"{path.name}: the build names object {ident}, which {name} does not hold")
+                raise ThreeMfError(f"{plain(path.name)}: the build names object {plain(ident, 64)}, which {plain(name)} does not hold")
             if (name, ident) in trail:
-                raise ThreeMfError(f"{path.name}: object {ident} holds itself")
+                raise ThreeMfError(f"{plain(path.name)}: object {plain(ident, 64)} holds itself")
             if _children(element, "mesh"):
                 model.placed.append((mesh_part(name, element, f"Object {'.'.join(map(str, at))}"), matrix, at))
             for index, component in enumerate(_children(_children(element, "components")[0], "component")
@@ -376,5 +377,5 @@ def read_3mf(path: Path) -> Model:
             place(target.lstrip("/") if target else start, str(item.get("objectid")),
                   _transform(str(item.get("transform") or "")), (index,), ())
         if not model.placed:
-            raise ThreeMfError(f"{path.name} builds nothing: its <build> places no object")
+            raise ThreeMfError(f"{plain(path.name)} builds nothing: its <build> places no object")
         return model

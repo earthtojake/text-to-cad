@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { createServer } from 'node:http';
-import { ENGINE_LOOK } from '@cad/core/lib/xbf/look.generated.js';
+import { fixtureXbf } from '@cad/core/lib/xbf/__fixtures__/served.js';
 import { harnessBundle } from '../../harness/bundle.mjs';
 import { chromium } from 'playwright';
 
@@ -24,9 +24,6 @@ HINGE.parameters = [
   { name: 'holes', value: 2, kind: 'int', min: 1, max: 6, step: 1, writable: true },
 ];
 HINGE.kinematics.motions = { swing: { ease: 'cubic', keys: [{ t: 0, configuration: 'flat' }, { t: 1, configuration: 'raised' }] } };
-const STRUCTURE = JSON.stringify(HINGE);
-const LOOK = JSON.stringify(ENGINE_LOOK);
-const ENVIRONMENT = Buffer.concat([Buffer.from('#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 1 +X 1\n'), Buffer.from([255, 255, 255, 128])]);
 const BOARD = readFileSync(new URL('../../board/__fixtures__/board.plot.json', import.meta.url));
 const DRAWING = readFileSync(new URL('../../dxf/__fixtures__/layered.drawing.json', import.meta.url));
 const MESH = readFileSync(join(GLB, 'pair.slide.glb'));
@@ -53,6 +50,8 @@ before(async () => {
     const at = path.indexOf('/api/v1/');
     if (at < 0) {
       if (name === 'pair.glb') return send(response, 'model/gltf-binary', MESH);
+      const part = /^\/fixtures\/([0-9a-f]+)\.xbm$/.exec(path);
+      if (part) return send(response, 'application/octet-stream', readFileSync(join(XBF, 'hinge', `${part[1]}.xbm`)));
       if (/\.(woff2|ttf)$/.test(path)) { response.statusCode = 404; return response.end(); }
       return send(response, 'text/html', '<!doctype html><html><head><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/harness.css"><style>body { margin: 0 } #root > div { width: 100vw !important; height: 100vh !important }</style></head><body><div id="root"></div><script type="module" src="/harness.js"></script></body></html>');
     }
@@ -76,16 +75,17 @@ before(async () => {
       return;
     }
     if (rest === '/api/v1/server') return json(response, { backend: 'cadgen' });
-    if (rest === '/api/v1/look') return json(response, LOOK);
-    if (rest === '/api/v1/look/environment') return send(response, 'application/octet-stream', ENVIRONMENT);
-    if (rest.endsWith('/version')) return json(response, { version: HINGE.version, patch: null });
-    if (rest.endsWith('/structure') && rest.includes('/late.step/')) { lateStructure.then(() => json(response, STRUCTURE)); return; }
-    if (rest.endsWith('/structure')) return json(response, STRUCTURE);
+    // Its version, with what the engine knows live of its parameters: each can be written back.
+    if (rest.endsWith('/version')) {
+      return json(response, { version: HINGE.version, patch: null,
+        parameters: HINGE.parameters.map(({ name }) => ({ name, writable: true, reason: null, source: null })) });
+    }
+    // Its .xbf: a stand-in the harness's stand-in core reads (`harness/index.tsx`), its parts under `/fixtures/`.
+    const source = () => { response.setHeader('ETag', `"${HINGE.version}"`); send(response, 'application/octet-stream', Buffer.from(fixtureXbf(HINGE))); };
+    if (rest.endsWith('/source') && rest.includes('/late.step/')) { lateStructure.then(source); return; }
+    if (rest.endsWith('/source')) return source();
     if (rest.endsWith('/plot')) return json(response, BOARD);
     if (rest.endsWith('/drawing')) return Promise.resolve(held).then(() => json(response, DRAWING));
-    if (/\/parts\/[0-9a-f]+\/groups$/.test(rest)) return json(response, { faces: {}, edges: {} });
-    const part = /\/parts\/([0-9a-f]+)$/.exec(rest);
-    if (part) { try { return send(response, 'application/octet-stream', readFileSync(join(XBF, 'hinge', `${part[1]}.xbm`))); } catch { /* not a part */ } }
     response.statusCode = 404;
     json(response, { error: 'not found' });
   });

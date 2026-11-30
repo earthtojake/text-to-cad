@@ -89,9 +89,10 @@ export interface ViewerHost {
   /** What a prompt names the document on screen by. Absent: as the view names it. */
   promptSubject?: PromptSubject;
   /**
-   * The files that made the document on screen, where a share holds them: its files' link (a share's
-   * `<origin>/<id>.zip`, of the page's own origin), which the document's ⋯ offers as Download files. Absent: no item,
-   * as on every page an engine serves, where the files are the person's own.
+   * The files of the document on screen, where a share holds them: its files' link (a share's `<origin>/<id>.zip`, of
+   * the page's own origin: the file and its assets), which the document's ⋯ offers as Download files. Absent: no item,
+   * as on every page an engine serves, where the files are the person's own, and on a kernel document's share, whose
+   * exports offer its file.
    */
   sharedFiles?: { url: string };
   /**

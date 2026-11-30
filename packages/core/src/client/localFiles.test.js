@@ -1,0 +1,113 @@
+// The local-files host: ONE document opened from files held in the page, with no engine -- a kernel file, a mesh
+// file (a GLB with the files it names beside it) or a robot description resolved in the page -- as the view
+// bundle's service over that one document.
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { JSDOM } from 'jsdom';
+import { openLocalDocument, LOCAL_DOCUMENT_KINDS } from './localFiles.js';
+import { ENGINE_ENVIRONMENT, fakeCore, fixtureXbf } from '../lib/xbf/__fixtures__/served.js';
+import { xbfDigest } from '../lib/xbf/xbfDocument.js';
+import { provideXbfLookEnvironment } from '../lib/xbf/xbfLook.js';
+
+provideXbfLookEnvironment(async () => ENGINE_ENVIRONMENT);
+const { DOMParser } = new JSDOM().window;
+const encode = text => new TextEncoder().encode(text);
+const FIXTURES = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'lib', 'urdf', '__fixtures__', 'descriptions');
+const EXPECTED = JSON.parse(fs.readFileSync(path.join(FIXTURES, 'expected.json'), 'utf8'));
+
+/** A GLB whose one buffer is a file beside it, at `uri`. */
+function glbNaming(uri, length) {
+  let json = JSON.stringify({ asset: { version: '2.0' }, buffers: [{ uri, byteLength: length }] });
+  json += ' '.repeat((4 - (json.length % 4)) % 4);
+  const bytes = new Uint8Array(20 + json.length);
+  const view = new DataView(bytes.buffer);
+  view.setUint32(0, 0x46546C67, true); view.setUint32(4, 2, true); view.setUint32(8, bytes.byteLength, true);
+  view.setUint32(12, json.length, true); view.setUint32(16, 0x4E4F534A, true);
+  bytes.set(encode(json), 20);
+  return bytes;
+}
+
+test('a kernel file opens as its own catalog of one, read by the view core, its version its digest', async () => {
+  const bytes = fixtureXbf({ version: 'v1', prototypes: [], instances: [], parameters: [] });
+  const core = fakeCore({ partOf: () => null });
+  const client = await openLocalDocument({ path: 'parts/plate.xbf', files: { 'parts/plate.xbf': bytes }, viewCore: () => core });
+  const entry = await client.resolveEntry('/plate.xbf');
+  assert.deepEqual([entry.kind, entry.hash, entry.bytes], ['xbf', await xbfDigest(bytes), bytes.byteLength]);
+  const served = await client.engineDocument('/plate.xbf');
+  assert.deepEqual([served.kind, served.name, served.next], ['xbf', 'plate', undefined]);
+  assert.deepEqual([...(await served.read()).bytes], [...bytes]);
+  client.dispose();
+  assert.deepEqual([...LOCAL_DOCUMENT_KINDS], ['step', 'xbf', 'stl', 'glb', '3mf', 'urdf', 'srdf']);
+});
+
+test('a mesh file opens with its bytes as its source, a GLB with the files it names beside it', async () => {
+  const stl = encode('solid x\nendsolid x\n');
+  const client = await openLocalDocument({ path: 'meshes/plate.STL', read: async file => (file === 'meshes/plate.STL' ? stl : null) });
+  const entry = await client.resolveEntry('/plate.STL');
+  assert.deepEqual([entry.kind, entry.url, entry.bytes], ['stl', 'source.stl', stl.byteLength]);
+  assert.deepEqual(new Uint8Array(await client.resources.readBytes(entry.url)), stl);
+  assert.equal(client.engineDocument, undefined, 'no kernel document, no view core');
+  client.dispose();
+
+  const buffer = Uint8Array.of(1, 2, 3, 4);
+  const glb = glbNaming('data/body%20buffer.bin', buffer.byteLength);
+  const files = new Map([['robot/hand.glb', glb], ['robot/data/body buffer.bin', buffer]]);
+  const opened = await openLocalDocument({ path: 'robot/hand.glb', files });
+  const row = await opened.resolveEntry('/hand.glb');
+  assert.equal(row.kind, 'glb');
+  const beside = opened.resources.resolveDependency(row.url, 'data/body%20buffer.bin');
+  assert.deepEqual(new Uint8Array(await opened.resources.readBytes(beside)), buffer, "the GLB's buffer, read where it names it");
+  opened.dispose();
+  await assert.rejects(openLocalDocument({ path: 'robot/hand.glb', files: { 'robot/hand.glb': glb } }), /names data\/body%20buffer.bin, and no file is at robot\/data\/body buffer.bin/);
+  await assert.rejects(openLocalDocument({ path: 'robot/absent.glb', files }), /No file is at robot\/absent.glb/);
+});
+
+test('a robot description is resolved in the page: its structure the engine\'s, every mesh it names read from the files', async () => {
+  const files = new Map();
+  for (const name of ['kinds.urdf', 'kinds.srdf']) files.set(name, fs.readFileSync(path.join(FIXTURES, name)));
+  const meshes = { 'meshes/turret.stl': encode('stl'), 'meshes/arm.glb': glbNaming('arm.bin', 2), 'meshes/arm.bin': Uint8Array.of(7, 8),
+    'meshes/odd name.3mf': encode('3mf') };
+  for (const [name, bytes] of Object.entries(meshes)) files.set(name, bytes);
+  const client = await openLocalDocument({ path: 'kinds.srdf', files, DOMParser });
+  const entry = await client.resolveEntry('/kinds.srdf');
+  assert.equal(entry.kind, 'srdf');
+  const robot = await client.robot('/kinds.srdf');
+  const want = EXPECTED['kinds.srdf'].payload;
+  assert.deepEqual(robot.articulation.poses, want.articulation.poses);
+  assert.deepEqual(robot.visuals.map(visual => visual.id), want.visuals.map(visual => visual.id));
+  for (const [index, visual] of robot.visuals.entries()) {
+    const mesh = want.visuals[index].mesh;
+    assert.deepEqual(visual.mesh, mesh.object ? { format: 'glb', url: `parts/${mesh.object}.glb` }
+      : { format: mesh.format, url: `files/${mesh.path.split('/').map(encodeURIComponent).join('/')}` });
+    const bytes = new Uint8Array(await client.resources.readBytes(visual.mesh.url));
+    if (mesh.object) assert.equal(await xbfDigest(bytes), mesh.object, 'a primitive is the GLB its digest names');
+    else assert.deepEqual(bytes, meshes[mesh.path]);
+  }
+  const armGlb = robot.visuals.find(visual => visual.mesh.url === 'files/meshes/arm.glb').mesh.url;
+  assert.deepEqual(new Uint8Array(await client.resources.readBytes(client.resources.resolveDependency(armGlb, 'arm.bin'))), meshes['meshes/arm.bin']);
+  client.dispose();
+
+  // An SRDF read through read(path) names its URDF, as files that cannot be listed cannot say it.
+  const read = async file => files.get(file) ?? null;
+  await assert.rejects(openLocalDocument({ path: 'kinds.srdf', read, DOMParser }), /cannot be listed/);
+  const named = await openLocalDocument({ path: 'kinds.srdf', read, urdf: 'kinds.urdf', DOMParser });
+  assert.deepEqual((await named.robot('/kinds.srdf')).articulation, robot.articulation);
+  named.dispose();
+  // What the engine refuses, the page refuses, in its words.
+  files.delete('meshes/turret.stl');
+  await assert.rejects(openLocalDocument({ path: 'kinds.urdf', files, DOMParser }),
+    /error: missing_mesh_file at \/robot\/link\[@name='turret'\]\/visual\/geometry\/mesh: kinds.urdf references missing mesh file: 'meshes\/turret.stl'/);
+});
+
+test('what needs an engine is refused by name, and a document is opened by its path among files', async () => {
+  await assert.rejects(openLocalDocument({ path: 'board.kicad_pcb', files: {} }), /board.kicad_pcb is no document this page opens by itself/);
+  await assert.rejects(openLocalDocument({ path: 'plan.dxf', files: {} }), /no document this page opens by itself/);
+  await assert.rejects(openLocalDocument({ files: {} }), /by its path among the files/);
+  await assert.rejects(openLocalDocument({ path: 'a.stl' }), /a map of paths to bytes, or a read\(path\)/);
+  const controller = new AbortController();
+  controller.abort();
+  await assert.rejects(openLocalDocument({ path: 'a.stl', files: { 'a.stl': encode('x') }, signal: controller.signal }), error => error.name === 'AbortError');
+});

@@ -57,6 +57,25 @@ export function failureAlert(fileRef, error, failure, compile = false, t = engli
     recovery: t("alert.service.recovery"),
     reload: true
   };
+  // The page reads a kernel document itself, by the view core (WebAssembly in a Worker): a browser that
+  // cannot run it, or a document larger than it has memory for, is the person's to act on, never an issue to report.
+  if (kind === "view-core-unavailable" || kind === "view-core-too-large") {
+    const name = kind === "view-core-unavailable" ? "viewCore" : "tooLarge";
+    return { ...common, summary: t(`alert.${name}.summary`), title: t(`alert.${name}.title`),
+      message: t(`alert.${name}.message`, { file: fileRef }), reason: detail, recovery: t(`alert.${name}.recovery`),
+      reportable: false, reload: kind === "view-core-too-large" };
+  }
+  // A read the person stopped: nothing failed, and Retry reads it again.
+  if (kind === "view-core-cancelled") return { ...common, severity: "warning", summary: t("alert.cancelled.summary"), title: t("alert.cancelled.title"),
+    message: t("alert.cancelled.message", { file: fileRef }), recovery: t("alert.cancelled.recovery"), reportable: false, reload: true };
+  // The view core failed on this document alone (it trapped on its bytes, or its Worker stopped: a deadline passed, or
+  // the Worker ended): the document is refused, every other one stays as it is, and opening it again reads it afresh.
+  if (kind === "view-core-unreadable" || kind === "view-core-stopped") {
+    const name = kind === "view-core-unreadable" ? "coreUnreadable" : "coreStopped";
+    return { ...common, summary: t(`alert.${name}.summary`), title: t(`alert.${name}.title`),
+      message: t(`alert.${name}.message`, { file: fileRef }), reason: detail, recovery: t(`alert.${name}.recovery`),
+      reload: true };
+  }
   // The engine may not read the file (`code: "unreadable"`), so nothing is known about its contents:
   // on Windows, another program holding it, or saving, syncing or scanning it, or an account that
   // may not read it. The person's to free, and no issue of CAD's to report.
@@ -123,6 +142,35 @@ export function buildFailedAlert(fileRef, failed, hasModel, t = english) {
     ...(failed?.reportable === false ? { reportable: false } : {}),
     ...(hasModel ? { blocking: false } : {})
   };
+}
+
+/**
+ * A later version of the file that could not be read in the page (`unread`: its version and the error), said over the
+ * version on screen, which stays: the view updates by itself when a newer one reads.
+ */
+export function unreadVersionAlert(fileRef, unread, t = english, onRetry = null) {
+  const error = unread?.error;
+  const reason = String(error?.message || error || "").trim();
+  const details = [`File: ${fileRef}`, unread?.version && `Version: ${unread.version}`, "Operation: reading the latest version",
+    error?.code && `Code: ${error.code}`, reason].filter(Boolean).join("\n");
+  return {
+    severity: "error", kind: "unread-version", details, reason,
+    summary: t("alert.unreadVersion.summary"), title: t("alert.unreadVersion.title"),
+    message: t("alert.unreadVersion.message", { file: fileRef }), recovery: t("alert.unreadVersion.recovery"),
+    blocking: false, ...(onRetry ? { action: { label: t("alert.retry"), onInvoke: onRetry } } : {})
+  };
+}
+
+/**
+ * The page's reader of the document on screen failed after it was drawn (`error`: why): the model stays, picks have no
+ * measurements, and `onRetry` reads it afresh. Never blocking.
+ */
+export function coreFailedAlert(fileRef, error, onRetry, t = english) {
+  const reason = String(error?.message || error || "").trim();
+  return { severity: "error", kind: "core-failed", reason, blocking: false,
+    details: [`File: ${fileRef}`, "Operation: answering a pick", error?.code && `Code: ${error.code}`, reason].filter(Boolean).join("\n"),
+    summary: t("alert.coreFailed.summary"), title: t("alert.coreFailed.title"), message: t("alert.coreFailed.message", { file: fileRef }),
+    ...(onRetry ? { action: { label: t("alert.retry"), onInvoke: onRetry } } : {}) };
 }
 
 /** The file is listed, loading raised nothing, and nothing came out of it. */

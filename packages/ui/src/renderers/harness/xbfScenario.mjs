@@ -3,23 +3,21 @@ import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { createServer } from 'node:http';
-import { ENGINE_LOOK } from '@cad/core/lib/xbf/look.generated.js';
+import { fixtureXbf } from '@cad/core/lib/xbf/__fixtures__/served.js';
 import { harnessBundle } from './bundle.mjs';
 import { chromium } from 'playwright';
 
 // An engine document the harness can open: core's bracket (`lib/xbf/__fixtures__/bracket`, a
-// served document's structure and its two part buffers, as the server answers them: a
-// filleted plate and two instances of one peg), served as the engine's API serves it under each
-// pane's origin (`cad_server/viewer/http_app.py`): `GET /api/v1/documents?path=` its envelope, `POST
-// /api/v1/documents` where the page reads the document, and its kind's reads under
-// `/api/v1/documents/xbf/bracket` -- the structure, a buffer per part -- with the version a page waits
-// on, and the engine's look (@cad/core's copy of it, `look.generated.js`) with an environment image of one texel.
+// document's structure and its two part buffers, as the view core derives them: a filleted plate and
+// two instances of one peg), served as the engine's API serves it under each pane's origin
+// (`cad_server/viewer/http_app.py`): `GET /api/v1/documents?path=` its envelope, `POST /api/v1/documents`
+// where the page reads the document, and its `.xbf` under `/api/v1/documents/xbf/bracket/source` -- a
+// stand-in the harness's stand-in core reads its structure from, its parts from `/fixtures/<key>.xbm`
+// (`harness/index.tsx`) -- with the version a page waits on. The look is the page's own (`harness/index.tsx`
+// provides its environment image, of one texel): no engine is asked for it.
 const FIXTURES = join(dirname(createRequire(import.meta.url).resolve('@cad/core/lib/xbf/xbfDocument.js')), '__fixtures__');
 const STRUCTURE = readFileSync(join(FIXTURES, 'bracket', 'structure.json'));
 const VERSION = JSON.parse(STRUCTURE).version;
-const LOOK = JSON.stringify(ENGINE_LOOK);
-// 1 x 1, radiance 1 (RGBE 255, 255, 255, e 128), as `xbf.test.js` serves it.
-const ENVIRONMENT = Buffer.concat([Buffer.from('#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 1 +X 1\n'), Buffer.from([255, 255, 255, 128])]);
 const FILE = 'bracket.xbf';
 const DOC = '/api/v1/documents/xbf/bracket';
 
@@ -86,27 +84,23 @@ export async function serveXbfHarness(t, { transmission = false } = {}) {
         return;
       }
       if (rest === '/api/v1/server') { json(response, { app: 'cad-viewer' }); return; }
-      if (rest === '/api/v1/look') { json(response, LOOK); return; }
-      if (rest === '/api/v1/look/environment') { binary(response, ENVIRONMENT); return; }
-      if (rest === `${DOC}/structure`) {
-        const answer = () => json(response, served.structure);
+      if (rest === `${DOC}/source`) {
+        const answer = () => {
+          response.setHeader('Content-Type', 'application/octet-stream');
+          response.setHeader('ETag', `"${served.version}"`);
+          response.end(Buffer.from(fixtureXbf(JSON.parse(served.structure))));
+        };
         if (held) held.push(answer); else answer();
         return;
       }
       // The engine answers a version wait at once with the version it holds: the page paces its next ask.
       if (rest === '/api/v1/documents/bracket/version') { json(response, { version: served.version, patch: null }); return; }
-      const part = /^\/parts\/([0-9a-f]+)$/.exec(rest.slice(DOC.length));
-      if (rest.startsWith(DOC) && part) {
-        try { binary(response, readFileSync(join(FIXTURES, 'bracket', `${part[1]}.xbm`))); } catch { notFound(response); }
-        return;
-      }
-      if (rest.startsWith(DOC) && /^\/parts\/[0-9a-f]+\/groups$/.test(rest.slice(DOC.length))) { json(response, { faces: {}, edges: {} }); return; }
-      const fact = /^\/parts\/[0-9a-f]+\/(faces|edges|vertices)\/(\d+)$/.exec(rest.slice(DOC.length));
-      if (rest.startsWith(DOC) && fact) {
-        json(response, { kind: { faces: 'face', edges: 'edge', vertices: 'vertex' }[fact[1]], ordinal: Number(fact[2]) });
-        return;
-      }
       notFound(response);
+      return;
+    }
+    const part = /^\/fixtures\/([0-9a-f]+)\.xbm$/.exec(path);
+    if (part) {
+      try { binary(response, readFileSync(join(FIXTURES, 'bracket', `${part[1]}.xbm`))); } catch { notFound(response); }
       return;
     }
     if (/\.(woff2|ttf)$/.test(path)) { notFound(response); return; }

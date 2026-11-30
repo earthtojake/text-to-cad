@@ -347,17 +347,33 @@ test('an engine document is read through this server, with the client\'s fetch, 
     { id: 'abc123', kind: 'step', api, state: 'reading', retryMs: 0, building: importing }, { id: 'abc123', kind: 'step', api }];
   const asked = [];
   const fetch = async (url, options = {}) => {
-    asked.push([new URL(url).pathname, options.method || 'GET', options.body ? JSON.parse(options.body) : null]);
-    const path = new URL(url).searchParams.get('path');
+    const address = new URL(url);
+    if (address.pathname === '/cad-occt/manifest.json') {
+      return Response.json({ module: { wasm: 'cad-occt.0123456789abcdef.wasm', sha256: 'ab'.repeat(32) } });
+    }
+    if (address.pathname.startsWith('/cad-occt/')) return new Response(`module ${address.pathname}`);
+    asked.push([address.pathname, options.method || 'GET', options.body ? JSON.parse(options.body) : null]);
+    const path = address.searchParams.get('path');
     return path ? Response.json({ documents: [{ id: 'x', held: path === '/m/a.step' }] })
       : Response.json(replies.shift(), { status: replies.length ? 202 : 201 });
   };
   const client = createCadClient({ origin: 'http://cad.invalid', pollIntervalMs: 0, fetch });
   const heard = [];
   const served = await client.engineDocument('/m/a.step', { onProgress: frame => heard.push(frame) });
-  // Read under the client's origin and with its fetch: the CAD app's travels over its tunnel.
-  assert.deepEqual(served, { doc: 'abc123', kind: 'step', url: 'http://cad.invalid/api/v1/documents/step/abc123', fetch });
+  // Read under the client's origin and with its fetch: the CAD app's travels over its tunnel. Its `.xbf` is read
+  // by the client's view core, whose module is beside the page under the same origin.
+  const { core, read, next, ...where } = served;
+  assert.deepEqual(where, { doc: 'abc123', kind: 'step', name: 'a' });
+  assert.deepEqual([typeof read, typeof next], ['function', 'function'], 'its bytes and its next version, the engine\'s');
+  // Named by the bytes it fetched (never by what the manifest says of them): the module's, by the client's fetch.
+  const module = Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('module /cad-occt/cad-occt.0123456789abcdef.wasm'))).toString('hex');
+  assert.equal(await core.id(), module, "the core is the page's module, its manifest read with the client's fetch under its origin");
   assert.deepEqual(asked, Array(3).fill(['/api/v1/documents', 'POST', { path: '/m/a.step' }]), 'asked again while the engine reads it');
+  replies.push({ id: 'abc123', kind: 'step', api, name: 'a.b' });
+  const named = await client.engineDocument('/m/a.step');
+  assert.equal(named.core, core, 'one core for every document of a client');
+  assert.equal(named.name, 'a.b', "the engine's name for it, where its open answer says one");
+  asked.length = 0;
   // Each 202 that carries the import's frame hands it on; one with none says nothing.
   assert.deepEqual(heard, [importing]);
   assert.equal(await client.engineHolds('/m/a.step'), true);
@@ -691,8 +707,11 @@ test("a model's preview is one guarded POST of names, numbers and the page's tok
   t.after(() => client.dispose());
   const shown = await client.previewModelParameters(id, { wall: 3 }, { page: 'page-1' });
   assert.deepEqual(calls, [[`/api/v1/documents/xbf/${id}/preview`, 'POST', '1', { values: { wall: 3 }, page: 'page-1' }]]);
-  assert.equal(shown.preview.url, `http://one.test/api/v1/documents/xbf/${encodeURIComponent(held)}`, 'read as a document is');
   assert.equal(shown.preview.version, '0123456789abcdef');
+  // Its bytes, read as a document's are, at the preview's own id.
+  calls.length = 0;
+  await shown.preview.read();
+  assert.deepEqual(calls, [[`/api/v1/documents/xbf/${encodeURIComponent(held)}/source`, 'GET', null, null]], 'read as a document is');
   // The document's own values (`{}` too: Reset) let the page's previews go; a request a newer one replaced is said so.
   answer = { id, preview: null };
   assert.deepEqual(await client.previewModelParameters(id, {}, { page: 'page-1' }), { id, preview: null });

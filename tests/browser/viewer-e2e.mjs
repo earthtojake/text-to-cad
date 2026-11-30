@@ -3,14 +3,15 @@
 // real backend and bundle, the camera holds across modes, and a saved revision re-fits a
 // camera nobody has touched and keeps one the person took; and a model `cad share` shared opens, with no
 // engine running, from the share service itself, run locally, under its content security policy: on
-// screen, a face's facts from its table, read-only parameters, nothing asked of an engine. CI runs all of it;
-// there is no local-only set. Fixture and process lifecycle belong to
+// screen, its .xbf read by the view core in the page, a face's facts, read-only parameters, its exports made
+// in the page, nothing asked of an engine. CI runs all of it; there is no local-only set. Fixture and process lifecycle belong to
 // scripts/test/test-viewer-browser.sh.
 
 import fs from "node:fs";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { randomBytes } from "node:crypto";
+import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
@@ -18,7 +19,7 @@ const { chromium } = createRequire(path.join(REPO, "packages/core/package.json")
 const { PNG } = createRequire(path.join(REPO, "apps/web/package.json"))("pngjs");
 
 function parseArgs(argv) {
-  const args = { url: "", dir: "", out: "", only: "", share: "", shareAgain: "", shareBoard: "", shareSchematic: "", plate: "", prompt: "" };
+  const args = { url: "", dir: "", out: "", only: "", share: "", shareAgain: "", shareBoard: "", shareSchematic: "", shareStep: "", names: "", python: "", bar: "", plate: "", prompt: "" };
   for (let i = 0; i < argv.length; i += 1) {
     const flag = argv[i];
     if (flag === "--url") args.url = argv[++i] || "";
@@ -28,6 +29,14 @@ function parseArgs(argv) {
     else if (flag === "--share-again") args.shareAgain = argv[++i] || "";
     else if (flag === "--share-board") args.shareBoard = argv[++i] || "";
     else if (flag === "--share-schematic") args.shareSchematic = argv[++i] || "";
+    // A STEP shared (the names gate's two-root one), and what the engine names each of the names gate's STEPs: its
+    // root (`cad inspect`) and its GLB's (`cad export`).
+    else if (flag === "--share-step") args.shareStep = argv[++i] || "";
+    else if (flag === "--names") args.names = argv[++i] || "";
+    // The interpreter that runs this checkout's `cad` (the runner's), for the references gate's `cad inspect`.
+    else if (flag === "--python") args.python = argv[++i] || "";
+    // The parameters gate's model, by its document id (`.params/bar.py`'s `bar.xbf`).
+    else if (flag === "--bar") args.bar = argv[++i] || "";
     // The share fixture's model, by its document id, for the prompt gate on the engine's page; and the file the
     // prompt gate writes the prompt it copied to, for the share gate to compare the shared page's with.
     else if (flag === "--plate") args.plate = argv[++i] || "";
@@ -51,14 +60,14 @@ const fixtures = [
   // navbar's Display button, and Projection in Display's card; `sections` are the view's panel's tabs it must
   // have (what there is to read of the file, whatever the tool: a mesh's bodies, a drawing's layers).
   { format: "stl", file: "smoke.stl", parts: false, tools: ["Select", "Draw", "Clip"], sections: ["Model"], threeD: true },
-  // A STEP: read by the engine, drawn as an engine document is.
-  { format: "step", file: "assembly.step", parts: true, tools: ["Select", "Draw", "Measure", "Clip"], sections: ["Model"], threeD: true },
+  // A STEP: its own bytes, read by the view core in the page, drawn as an engine document is.
+  { format: "step", file: "assembly.step", parts: true, kernel: true, tools: ["Select", "Draw", "Measure", "Clip"], sections: ["Model"], threeD: true },
   // A drawing is line work, not shaded surfaces: its outline covers a fraction of what a solid does.
   { format: "dxf", file: "smoke.dxf", parts: false, tools: ["Select", "Draw", "Measure"], sections: ["Layers"], threeD: false, minCoverage: 0.003 },
   { format: "urdf", file: "smoke.urdf", parts: false, tools: ["Select", "Draw", "Measure", "Clip"], sections: ["Links"], threeD: true },
-  // A cadgen engine document: served by the engine, read by the page from it, and picked,
+  // A cadgen engine document: its .xbf served by the engine, read by the view core in the page, and picked,
   // measured and laid out as a STEP's is, with a STEP's pick menus on Select's and Measure's chevrons.
-  { format: "xbf", file: "smoke.xbf", parts: true,
+  { format: "xbf", file: "smoke.xbf", parts: true, kernel: true,
     tools: ["Select", "Filter: everything", "Draw", "Measure", "Measure filter: everything", "Clip"], sections: ["Model"], threeD: true },
 ];
 // Small enough that software WebGL and the PNG encode stay cheap on CI, large enough for the
@@ -178,6 +187,7 @@ async function newPage() {
     errors.push(`console: ${message.text()}${source}`);
   });
   await page.addInitScript(MODEL_BOUNDS_SCRIPT);
+  await page.addInitScript(MEASURE_SCRIPT);
   // Keep one bounded diagnostic snapshot per gate. It is written before the
   // owned context closes, so a thrown assertion still leaves its actual UI and
   // renderer state available instead of only a locator timeout.
@@ -267,6 +277,9 @@ function painted(page) {
 }
 
 /** The staged model's bounds, from the stage its renderer publishes (`__cadStage`). */
+// The page publishes what it did to show a kernel document (`window.__cadXbfLoad`: what it read, meshed and took from
+// the browser's cache, and its core) only to a harness that asks, as it records its performance measures.
+const MEASURE_SCRIPT = () => { window.__cadgenPerf = true; };
 const MODEL_BOUNDS_SCRIPT = () => {
   window.__cadModelBounds = () => {
     const stage = window.__cadStage?.();
@@ -311,8 +324,24 @@ async function formatGate() {
   const framing = ["Zoom to fit", "Zoom to selection"];
   const presentTree = ["Expand all", "Collapse all"];
   for (const fixture of fixtures) {
-    const { context, page, errors } = await newPage();
+    const opened = await newPage();
+    const { context, errors } = opened;
+    let { page } = opened;
+    // What the page asks of a kernel document: its .xbf and its version, nothing the engine derives from it.
+    const routes = new Set();
+    page.on("request", (request) => {
+      const found = /\/api\/v1\/documents\/(?:xbf|step)\/[^/]+\/([^?]+)/.exec(new URL(request.url()).pathname);
+      if (found) routes.add(found[1]);
+    });
     try {
+      if (fixture.kernel) {
+        await openFile(page, fixture.file);
+        await kernelReadGate(fixture, context, page, routes);
+        page = await context.newPage();
+        await page.addInitScript(MODEL_BOUNDS_SCRIPT);
+        await page.addInitScript(MEASURE_SCRIPT);
+        page.on("pageerror", (error) => errors.push(`page: ${error.message || error}`));
+      }
       const canvas = await openFile(page, fixture.file);
       // The test's device is a new person's: no dialog over the file (What's new is an updated device's).
       const dialogs = await page.getByRole("dialog").allInnerTexts();
@@ -369,6 +398,38 @@ async function formatGate() {
     } finally {
       await context.close();
     }
+  }
+}
+
+/**
+ * A kernel document is read in the page: the engine is asked for its `.xbf` alone (`source`), the view core meshes
+ * every part the first time, and the same document opened again in another page of the browser, the first closed the
+ * moment it drew, meshes nothing: its structure and parts are the browser's cache's (IndexedDB).
+ */
+async function kernelReadGate(fixture, context, page, routes) {
+  const asked = [...routes].filter((route) => route !== "source");
+  if (asked.length) failures.push(`${fixture.format}: the page asked the engine for ${asked.join(", ")}: it reads the .xbf alone`);
+  if (!routes.has("source")) failures.push(`${fixture.format}: the page never read the document's .xbf`);
+  const first = await page.evaluate(() => { const l = window.__cadXbfLoad; return l && { derived: l.derived.length, cached: l.cached.length }; });
+  if (!first?.derived) failures.push(`${fixture.format}: the first open meshed nothing (${JSON.stringify(first)})`);
+  // A person who opens it, looks and closes the tab at once: the page has kept what it meshed by then.
+  await page.close();
+  const again = await context.newPage();
+  await again.addInitScript(MODEL_BOUNDS_SCRIPT);
+  await again.addInitScript(MEASURE_SCRIPT);
+  try {
+    await openFile(again, fixture.file);
+    const load = await again.evaluate(async () => {
+      const l = window.__cadXbfLoad;
+      const databases = await indexedDB.databases();
+      return { derived: l.derived.length, cached: l.cached.length, structureCached: l.structureCached, meshes: l.core.stats.meshes,
+        store: databases.some((database) => database.name === "cad-view-cache") };
+    });
+    if (load.derived || load.meshes || !load.structureCached || load.cached !== first?.derived || !load.store) {
+      failures.push(`${fixture.format}: opened again, it was not read from the browser's cache: ${JSON.stringify(load)}`);
+    }
+  } finally {
+    await again.close();
   }
 }
 
@@ -798,8 +859,9 @@ async function shareGate() {
   // The view link is the share's address alone: its id opens it, and nothing follows it.
   if (!/^[A-Za-z0-9_-]{22}$/.test(id) || viewLink.search || viewLink.hash) fail("the view link is not a share's address alone");
   if (!secret || new URL(shared.delete).pathname.slice(1) !== id) fail("the share's delete link carries no secret, or names another share");
-  // The files that made it are a zip beside the view, on the same id (the runner imports it, byte for byte).
-  if (shared.zip !== `${origin}/${id}.zip`) failures.push(`share: the files' link is ${JSON.stringify(shared.zip)}`);
+  // A model's share holds its .xbf alone, which its page offers itself: no files' link (the runner imports the .xbf,
+  // byte for byte, and nothing else).
+  if (shared.zip !== null) failures.push(`share: a model's share has a files' link, ${JSON.stringify(shared.zip)}`);
   // Shared again with nothing changed: the same links, and no file travelled again.
   if (args.shareAgain) {
     const again = JSON.parse(fs.readFileSync(args.shareAgain, "utf8"));
@@ -875,22 +937,26 @@ async function shareGate() {
     if (!/(?:^|;\s*)connect-src 'self'/.test(view.policy) || /'unsafe-inline'/.test(scripts)) {
       failures.push(`share: the page's content security policy is not the service's: ${JSON.stringify(view.policy)}`);
     }
-    // Its ⋯ holds one item, Download files: the share's zip of the files that made it, which the service sends as an
-    // attachment, so the browser saves it and the page stays where it is.
+    // Its ⋯ holds Export alone, made in the page by the view core with no engine (STEP, STL, 3MF, GLB and the .xbf
+    // itself, the file the share holds): no Download files, whose zip would hold that one file.
     await view.getByTestId("file-actions").click();
-    const download = view.locator("[data-share-files]");
-    await download.waitFor({ timeout: 30_000 });
+    await view.locator("[data-export-menu]").waitFor({ timeout: 30_000 });
     const items = await view.getByRole("menuitem").allTextContents();
-    if (await download.getAttribute("href") !== `${origin}/${id}.zip` || items.length !== 1 || items[0] !== "Download files") {
-      failures.push(`share: the file menu is ${JSON.stringify(items)}, not Download files of the share's zip`);
+    if (await view.locator("[data-share-files]").count() || JSON.stringify(items) !== JSON.stringify(["Export"])) {
+      failures.push(`share: the file menu is ${JSON.stringify(items)}, not Export alone`);
     }
-    const [saved] = await Promise.all([view.waitForEvent("download", { timeout: 30_000 }), download.click()]);
-    const zipped = fs.readFileSync(await saved.path());
-    if (zipped.subarray(0, 2).toString("latin1") !== "PK" || !saved.suggestedFilename().endsWith(".zip") || view.url() !== `${origin}/${id}`) {
-      failures.push(`share: Download files saved ${JSON.stringify(saved.suggestedFilename())} and left the page at ${view.url().replaceAll(id, "<id>")}`);
+    await view.locator("[data-export-menu]").click();
+    await view.locator("[data-export-format]").first().waitFor({ timeout: 30_000 });
+    const offered = await view.locator("[data-export-format]").evaluateAll(found => found.map(item => item.getAttribute("data-export-format")));
+    if (JSON.stringify(offered) !== JSON.stringify(["step", "stl", "threemf", "glb", "xbf"])) failures.push(`share: Export offers ${JSON.stringify(offered)}`);
+    const [stl] = await Promise.all([view.waitForEvent("download", { timeout: 60_000 }), view.locator('[data-export-format="stl"]').click()]);
+    const stlBytes = fs.readFileSync(await stl.path());
+    // A binary STL: its header, its triangle count, 50 bytes a triangle.
+    if (!stl.suggestedFilename().endsWith(".stl") || stlBytes.length < 134 || stlBytes.length !== 84 + 50 * stlBytes.readUInt32LE(80)) {
+      failures.push(`share: the STL export is ${JSON.stringify(stl.suggestedFilename())}, ${stlBytes.length} bytes, no binary STL`);
     }
-    // A prompt copied from the shared view names the share's link, never this computer's model, and tells the
-    // agent how to get the files that made it.
+    await view.locator('[role="menu"]').first().waitFor({ state: "detached", timeout: 30_000 }).catch(() => view.keyboard.press("Escape"));
+    // A prompt copied from the shared view names the share's link, never this computer's model.
     await view.locator("[data-quick-edit-note]").click();
     await view.keyboard.type("Make the plate thicker.");
     await view.locator('[data-quick-edit-action="copy"]').click();
@@ -918,7 +984,7 @@ async function shareGate() {
     if (!packs.length || packs.some(pack => pack.status !== 200 || !/\bimmutable\b/.test(pack.cache))) {
       failures.push(`share: the model's packs were answered ${JSON.stringify(packs)}`);
     }
-    // A face picked shows its facts, measured on the exact shape where it was shared: the part's table.
+    // A face picked shows its facts, measured on the exact shape by the view core in the page.
     const canvas = view.locator("canvas").first();
     const box = await canvas.boundingBox();
     await view.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
@@ -1068,16 +1134,629 @@ async function kicadShares() {
 // specs.
 // Each gate runs where its input is given: the runner hands the engine's page's gates their server, and
 // the share gate its share once that server has stopped.
+/**
+ * The page in an app host's frame, whose policy the host writes: the CAD app is this same page. Under the MCP Apps
+ * specification's default policy (no `'wasm-unsafe-eval'`) a model is not drawn: the view says the frame does not
+ * allow the 3D kernel, and not a byte of the kernel's module is fetched; with `'wasm-unsafe-eval'` and `blob:`
+ * Workers, what the CAD app asks a host for, it draws. (The engine's page needs `connect-src 'self'` here, where the
+ * CAD app's requests travel through its host instead.)
+ */
+// A file's document is named as the engine names it (`Path(file).stem`, once, by the page as by the engine): a STEP whose
+// products name nothing has its root named by its file's stem, the tree of one with two free shapes too (its roots
+// stem1 and stem2), and a name with dots keeps them. What the engine said of each (`--names`: `cad inspect`'s root) is
+// what the page's tree names it.
+async function namesGate() {
+  const named = JSON.parse(fs.readFileSync(args.names, "utf8"));
+  const { context, page } = await newPage();
+  try {
+    for (const { file, root } of named) {
+      await openFile(page, file);
+      await page.waitForFunction(() => typeof window.__cadXbfLoad?.name === "string", null, { timeout: 60_000 });
+      const name = await page.evaluate(() => window.__cadXbfLoad.name);
+      if (name !== root) failures.push(`names: ${file}'s tree is named ${JSON.stringify(name)} in the page, ${JSON.stringify(root)} by cad inspect`);
+    }
+  } finally {
+    await context.close();
+  }
+}
+
+/**
+ * A face picked in the page, as a person picks one: Select's filter with Parts unticked (an assembly's press would take a
+ * part whole), then a press across the view until one lands; its chip's name and the area its card shows.
+ */
+async function pickFace(page, points = [[0.5, 0.5], [0.4, 0.5], [0.6, 0.5], [0.5, 0.4], [0.3, 0.5], [0.7, 0.5], [0.5, 0.6]], { filter = true } = {}) {
+  // (A single part's filter offers no Parts: its press takes a face already.)
+  if (filter) await untickParts(page);
+  return pressForFace(page, points);
+}
+
+async function untickParts(page) {
+  await page.locator("[data-select-filter-trigger]").click();
+  await page.locator("[data-select-filter-row]").click();
+  const parts = page.locator('[data-select-filter="parts"]');
+  if (await parts.waitFor({ timeout: 3000 }).then(() => true, () => false)) await parts.click();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await page.locator("[role=menu]").first().waitFor({ state: "detached" });
+}
+
+async function pressForFace(page, points) {
+  const box = await page.locator("canvas").first().boundingBox();
+  // The pick's chip in the prompt: a named part's face is its part's name and the face's ordinal; a lone part's, the face.
+  const chip = page.locator("button", { has: page.locator("[data-chip-name]") }).or(page.locator("button", { hasText: /face \d+/ })).first();
+  const card = page.getByText(/[\d,.]+ mm²/).first();
+  // A press that lands on an edge takes the edge (its card a length): the next point is pressed, which replaces it.
+  for (const [across, down] of points) {
+    await page.mouse.click(box.x + box.width * across, box.y + box.height * down);
+    if (!(await chip.waitFor({ timeout: 3000 }).then(() => true, () => false))) continue;
+    const named = chip.locator("[data-chip-name]");
+    const part = (await named.count()) ? (await named.innerText()).trim() : null;
+    await chip.click();
+    if (await card.waitFor({ timeout: 5000 }).then(() => true, () => false)) {
+      const area = Number((await card.innerText()).replace(/[^\d.]/g, ""));
+      await page.keyboard.press("Escape");
+      return { area, part };
+    }
+    await page.keyboard.press("Escape");
+  }
+  return null;
+}
+
+// A Quick Edit's reference is the contract between the page and the agent: a face picked in the page, copied, names the
+// same face to `cad inspect FILE REF` -- the same kind, the same area as the page measured -- for a model (by its id), a
+// bare `.xbf` and a STEP whose part is placed twice (the reference names the occurrence picked).
+async function referencesGate() {
+  const base = args.url.replace(/\/$/, "");
+  // The STEP's part is placed twice, side by side: a face picked on each side names its own occurrence.
+  const left = [0.45, 0.4, 0.35, 0.3, 0.25, 0.2].map(across => [across, 0.5]);
+  const right = [0.55, 0.6, 0.65, 0.7, 0.75, 0.8].map(across => [across, 0.5]);
+  const occurrences = [];
+  for (const { what, file, points } of [{ what: "model", file: args.plate }, { what: ".xbf", file: "smoke.xbf" },
+    { what: "repeated STEP, left", file: "assembly.step", points: left }, { what: "repeated STEP, right", file: "assembly.step", points: right }]) {
+    const { context, page } = await newPage();
+    try {
+      await page.addInitScript(CLIPBOARD_SCRIPT);
+      if (what === "model") {
+        await page.goto(`${base}/${file}`, { waitUntil: "domcontentloaded" });
+        await page.locator('[data-slot="cad-file-view"] [aria-busy="false"]').first().waitFor({ timeout: 120_000 });
+        await page.waitForFunction(() => {
+          const bounds = window.__cadModelBounds?.();
+          return Array.isArray(bounds?.min) && bounds.min.some((value, axis) => Number(bounds.max[axis]) - Number(value) > 0);
+        }, null, { timeout: 120_000 });
+        await painted(page);
+      } else {
+        await openFile(page, file);
+      }
+      const picked = await pickFace(page, points);
+      if (!picked) {
+        if (diagnosticDir) await page.screenshot({ path: path.join(diagnosticDir, `diagnostic-refs-${what.replace(/\W+/g, "-")}.png`) }).catch(() => {});
+        failures.push(`refs: no face of the ${what} could be picked`);
+        continue;
+      }
+      await page.locator('[data-quick-edit-action="copy"]').click();
+      await page.waitForFunction(() => window.__copied.length > 0, null, { timeout: 30_000 });
+      const prompt = await page.evaluate(() => window.__copied.at(-1));
+      const named = /^File: (.*)$/m.exec(prompt)?.[1] || "";
+      const target = named.startsWith('"') ? JSON.parse(named) : named;
+      const refs = (/References:\n([\s\S]*?)\n(?:Snapshot JSON|$)/.exec(prompt)?.[1] || "").split("\n").filter(Boolean);
+      if (!target || refs.length !== 1) { failures.push(`refs: the ${what}'s copied prompt names ${JSON.stringify({ target, refs })}`); continue; }
+      let answer;
+      try {
+        answer = JSON.parse(execFileSync(args.python, ["-m", "cad_server.cli", "inspect", target, refs[0], "--json"], { cwd: root, encoding: "utf8", timeout: 120_000 }));
+      } catch (error) {
+        failures.push(`refs: cad inspect did not resolve the ${what}'s reference ${JSON.stringify(refs[0])}: ${String(error.stdout || error.message).slice(0, 300)}`);
+        continue;
+      }
+      // A face its document names is referred to by its name, any other by its ordinal.
+      const ordinal = /face (\d+)$/.test(refs[0]) ? Number(/face (\d+)$/.exec(refs[0])[1]) : answer.ordinal;
+      // The occurrence too: the part the page's chip names is the one the engine's path ends at.
+      const occurrence = String(answer.path || "").split("/").at(-1);
+      if (answer.kind !== "face" || answer.ordinal !== ordinal || (picked.part !== null && occurrence !== picked.part)
+        || !(Math.abs(answer.area - picked.area) <= 0.01 * Math.max(1, answer.area))) {
+        failures.push(`refs: the ${what}'s reference ${JSON.stringify(refs[0])} is, to cad inspect, ${JSON.stringify({ kind: answer.kind, ordinal: answer.ordinal, area: answer.area, path: answer.path })}; the page picked face ${ordinal} of ${picked.part}, ${picked.area} mm²`);
+      }
+      if (file === "assembly.step") occurrences.push(String(answer.path || "").split("/").slice(0, -1).join("/"));
+      console.log(`  refs: ${what}: ${refs[0].replace(root, "<project>")} -> ${answer.path} face ${answer.ordinal}, ${answer.area} mm² (page ${picked.area})`);
+    } finally {
+      await context.close();
+    }
+  }
+  if (occurrences.length !== 2 || occurrences[0] === occurrences[1]) {
+    failures.push(`refs: the repeated STEP's two picks name ${JSON.stringify(occurrences)}, not one occurrence each`);
+  }
+}
+
+// A live model's parameter changed on the engine's page: its preview drawn as the value is set, then Save, which writes
+// the model's script and builds it again, and the rebuilt document drawn. The row stays writable throughout -- before,
+// over the preview, while the build lands and after: a row that turned read-only for a moment would say so in its
+// reason, which is watched the whole while.
+async function parametersGate() {
+  const base = args.url.replace(/\/$/, "");
+  const { context, page } = await newPage();
+  const size = () => page.evaluate(() => { const b = window.__cadModelBounds?.(); return b ? b.max[0] - b.min[0] : null; });
+  try {
+    await page.goto(`${base}/${args.bar}`, { waitUntil: "domcontentloaded" });
+    await page.locator('[data-slot="cad-file-view"] [aria-busy="false"]').first().waitFor({ timeout: 120_000 });
+    await page.waitForFunction(() => typeof window.__cadXbfLoad?.version === "string" && window.__cadModelBounds?.(), null, { timeout: 120_000 });
+    const first = await page.evaluate(() => window.__cadXbfLoad.version);
+    const before = await size();
+    await page.getByRole("tab", { name: "Params" }).or(page.getByRole("button", { name: "Params" })).first().click();
+    const row = page.locator('[data-parameter="length"]');
+    await row.waitFor();
+    // Every reason the row says, from now on, as it changes.
+    await page.evaluate(() => {
+      window.__reasons = [];
+      const look = () => {
+        const found = document.querySelector('[data-parameter="length"]');
+        const reason = found ? found.getAttribute("data-parameter-reason") : "(gone)";
+        if (window.__reasons.at(-1) !== reason) window.__reasons.push(reason);
+      };
+      look();
+      new MutationObserver(look).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ["data-parameter-reason"] });
+      setInterval(look, 25);
+    });
+    const field = row.locator('input:not([type="range"])').first();
+    await field.fill("60");
+    await field.press("Enter");
+    // The preview: the bar drawn 60 long, the document still the first version.
+    await page.waitForFunction(() => window.__cadXbfLoad?.preview === true, null, { timeout: 120_000 });
+    await page.waitForFunction(async () => { const b = window.__cadModelBounds?.(); return b && Math.abs(b.max[0] - b.min[0] - 60) < 0.5; }, null, { timeout: 60_000 });
+    await page.locator("button[data-parameters-save]").click();
+    // The rebuilt document, read and drawn: a new version, 60 long, the preview let go.
+    await page.waitForFunction((v) => window.__cadXbfLoad && !window.__cadXbfLoad.preview && window.__cadXbfLoad.version !== v, first, { timeout: 180_000 });
+    await page.waitForFunction(() => { const b = window.__cadModelBounds?.(); return b && Math.abs(b.max[0] - b.min[0] - 60) < 0.5; }, null, { timeout: 60_000 });
+    await page.waitForTimeout(3000);
+    const reasons = await page.evaluate(() => window.__reasons);
+    const after = await size();
+    const script = fs.readFileSync(path.join(root, ".params", "bar.py"), "utf8");
+    if (Math.abs(before - 40) > 0.5 || Math.abs(after - 60) > 0.5) failures.push(`params: the bar was ${before} long, then ${after}, not 40 then 60`);
+    if (!/xbf\.param\("length", 60(\.0)?\b/.test(script)) failures.push("params: Save did not write the length into the model's script");
+    if (reasons.some(reason => reason !== null)) failures.push(`params: the row's reason went ${JSON.stringify(reasons)}: it turned read-only on the way`);
+    if (!(await row.locator('input:not([type="range"])').first().isEnabled())) failures.push("params: the row is read-only after the rebuild");
+    console.log(`  params: ${before} -> preview 60 -> saved -> rebuilt ${after}; the row's reasons ${JSON.stringify(reasons)}`);
+  } finally {
+    await context.close();
+  }
+}
+
+// A KiCad board's 3D view on the engine's page, its footprints' STEP read by the view core: one model under five
+// footprints, turned and on either side, each body where the board places it. The expected boxes are the model's
+// (an L of 3 by 2 by 0.8 mm, offset 0.2, 0.1) turned about its footprint, a back one mirrored in y under the board,
+// in the board's millimetres (x right, y up, the top face at z 0, the board 1.6 thick): what KiCad's own 3D export
+// (`cad export board.kicad_pcb board.glb`, kicad-cli) places them at, in x and y to the micrometre.
+async function boardGate() {
+  const { context, page } = await newPage();
+  try {
+    const base = args.url.replace(/\/$/, "");
+    const id = (await (await page.request.get(`${base}/api/v1/documents?path=${encodeURIComponent(path.join(root, ".boards", "chips.kicad_pcb"))}`,
+      { headers: { Connection: "close" } })).json()).documents?.[0]?.id;
+    await page.goto(`${base}/${id}`, { waitUntil: "domcontentloaded" });
+    await page.locator('[data-board-surface] [aria-busy="false"][data-board-settled="true"]').first().waitFor({ timeout: 120_000 });
+    await page.locator("[data-board-surface] canvas[role=img]").click();
+    await page.keyboard.press("3");
+    await page.locator("[data-board-3d]").first().waitFor({ timeout: 60_000 });
+    await page.waitForFunction(() => (window.__cadBoardBodies?.() || []).filter(body => /^U\d$/.test(body.ref)).length === 5, null, { timeout: 120_000 });
+    const bodies = (await page.evaluate(() => window.__cadBoardBodies())).filter(body => /^U\d$/.test(body.ref));
+    // The model's footprint of the L (x, y, board up), its corners turned about the footprint and placed.
+    const local = [[0.2, 0.1], [3.2, 0.1], [3.2, 2.1], [0.2, 2.1]];
+    const expected = { U1: [10, 8, 0, "F"], U2: [18, 8, 90, "F"], U3: [26, 8, 45, "F"], U4: [10, 20, 0, "B"], U5: [22, 20, 270, "B"] };
+    const boxOf = ([x, y, turn, side]) => {
+      const a = turn * Math.PI / 180;
+      const points = local.map(([u, v]) => [u, side === "B" ? -v : v]).map(([u, v]) => [x + u * Math.cos(a) - v * Math.sin(a), -y + u * Math.sin(a) + v * Math.cos(a)]);
+      return { min: [Math.min(...points.map(p => p[0])), Math.min(...points.map(p => p[1])), side === "B" ? -2.4 : 0],
+        max: [Math.max(...points.map(p => p[0])), Math.max(...points.map(p => p[1])), side === "B" ? -1.6 : 0.8] };
+    };
+    const keys = new Set(bodies.map(body => body.key));
+    if (keys.size !== 1) failures.push(`board: five footprints of one STEP stand on ${keys.size} models`);
+    for (const body of bodies) {
+      const want = boxOf(expected[body.ref]);
+      const off = Math.max(...[0, 1, 2].flatMap(axis => [Math.abs(body.box.min[axis] - want.min[axis]), Math.abs(body.box.max[axis] - want.max[axis])]));
+      if (!(off < 0.01)) failures.push(`board: ${body.ref} stands at ${JSON.stringify(body.box)}, not ${JSON.stringify(want)} (off by ${off.toFixed(3)} mm)`);
+    }
+    console.log(`  board: ${bodies.length} bodies of ${keys.size} model, placed as KiCad places them`);
+  } finally {
+    await context.close();
+  }
+}
+
+// What a person sees when the page's reader cannot do its work, and that each way back works, in this browser:
+// - a document past this device's budget (the budget set low through the harness's hook, `__cadViewCoreBudget`, on a
+//   2 GB device) is "too large for this device", and the page lives on;
+// - a read that runs long (its reader's Worker held from starting) says how long and offers Stop after 10 s; Stop ends
+//   the Worker; Retry reads the document;
+// - a trap on a pick (the Worker's answer to it made a trap's, as the module's would be) says the model can't be
+//   measured now; Retry reads it afresh and picks measure again;
+// - a later version whose bytes do not arrive (twice: the page reads it once more by itself) says the latest version
+//   couldn't be read over the version on screen; Retry reads it.
+async function failuresGate() {
+  const base = args.url.replace(/\/$/, "");
+  const alert = page => page.getByRole("alert").first();
+  const retry = page => page.getByRole("alert").getByRole("button", { name: "Retry", exact: true }).first();
+  const drawn = page => page.waitForFunction(() => { const b = window.__cadModelBounds?.(); return Array.isArray(b?.min) && b.min.some((v, i) => b.max[i] - v > 0); }, null, { timeout: 120_000 });
+  const idOf = async (page, file) => (await (await page.request.get(`${base}/api/v1/documents?path=${encodeURIComponent(path.join(root, file))}`,
+    { headers: { Connection: "close" } })).json()).documents?.[0]?.id;
+
+  // Too large for this device.
+  {
+    const { context, page } = await newPage();
+    try {
+      // A budget under the least the read takes (16 MB and 4.5 times the STEP's size, the module's own measure): the
+      // page refuses it before it is read. (A small file's read takes barely more than its least need, so the module's
+      // own refusal, `out of budget:`, is not met here: the pool's tests hold it to its words.)
+      await page.addInitScript(() => {
+        Object.defineProperty(navigator, "deviceMemory", { configurable: true, get: () => 2 });
+        window.__cadViewCoreBudget = 8 * 2 ** 20;
+      });
+      await page.goto(`${base}/${await idOf(page, "assembly.step")}`, { waitUntil: "domcontentloaded" });
+      await alert(page).waitFor({ timeout: 120_000 });
+      await alert(page).getByText("Details").click().catch(() => {});
+      const said = await alert(page).innerText();
+      if (!/too large for this device/i.test(said) || !/\(8 MB\)/.test(said)) {
+        failures.push(`failures: past its budget, the page says ${JSON.stringify(said.slice(0, 400))}`);
+      }
+      if (await page.evaluate(() => 6 * 7) !== 42) failures.push("failures: the page did not live on past its budget");
+      console.log(`  failures: past the budget (8 MB through the hook, on a 2 GB device): ${said.split("\n")[0]}`);
+    } finally {
+      await context.close();
+    }
+  }
+
+  // A long read: Stop, then Retry.
+  {
+    const { context, page } = await newPage();
+    try {
+      let hold = true;
+      await page.route(/\/assets\/worker-[^/]*\.js$/, async (route) => {
+        while (hold) await new Promise(resolve => setTimeout(resolve, 200));
+        await route.continue();
+      });
+      await page.goto(`${base}/${await idOf(page, "smoke.xbf")}`, { waitUntil: "domcontentloaded" });
+      const stop = page.locator("[data-viewer-loading-stop]");
+      await stop.waitFor({ timeout: 30_000 });
+      const line = await page.locator('[data-viewer-loading="true"]').first().innerText();
+      if (!/\b1\d s\b/.test(line)) failures.push(`failures: a long read's line says ${JSON.stringify(line)}, not how long it has run`);
+      const before = page.workers().length;
+      await stop.click();
+      await alert(page).waitFor();
+      hold = false;
+      await page.waitForTimeout(1500);
+      // The reader's Worker ended: none of the page's Workers is reading (the held one never started).
+      const readers = page.workers().filter(worker => /\/assets\/worker-/.test(worker.url()));
+      if (readers.length) failures.push(`failures: Stop left ${readers.length} reader Worker(s) running (of ${before})`);
+      const said = await alert(page).innerText();
+      if (!/You stopped reading/.test(said)) failures.push(`failures: after Stop the page says ${JSON.stringify(said.slice(0, 200))}`);
+      await retry(page).click();
+      await drawn(page);
+      console.log("  failures: a long read said its time and Stop at 10 s; Stop ended its Worker; Retry drew it");
+    } finally {
+      await context.close();
+    }
+  }
+
+  // A read close to this device's memory (the budget, through the hook, just over what the file's least need is
+  // twice): the module works slowly there rather than refusing, so the line says why it is slow, beside Stop.
+  {
+    const { context, page } = await newPage();
+    try {
+      const size = fs.statSync(path.join(root, "smoke.xbf")).size;
+      // Over the least its read takes (16 MB and 4 times an .xbf's size: never refused before it is read), under twice it.
+      await page.addInitScript((bytes) => { window.__cadViewCoreBudget = Math.ceil((16 * 2 ** 20 + 4 * bytes) * 1.5); }, size);
+      let hold = true;
+      await page.route(/\/assets\/worker-[^/]*\.js$/, async (route) => { while (hold) await new Promise(resolve => setTimeout(resolve, 200)); await route.continue(); });
+      await page.goto(`${base}/${await idOf(page, "smoke.xbf")}`, { waitUntil: "domcontentloaded" });
+      await page.locator("[data-viewer-loading-stop]").waitFor({ timeout: 30_000 });
+      const near = await page.locator("[data-viewer-loading-near]").innerText().catch(() => "");
+      if (!/close to this device.s memory/i.test(near)) failures.push(`failures: a read close to the device's memory says ${JSON.stringify(near)}`);
+      await page.locator("[data-viewer-loading-stop]").click();
+      hold = false;
+      console.log(`  failures: a read close to the device's memory said "${near}" beside Stop`);
+    } finally {
+      await context.close();
+    }
+  }
+
+  // A trap on a pick, then Retry.
+  {
+    const { context, page } = await newPage();
+    try {
+      await openFile(page, "smoke.xbf");
+      for (const worker of page.workers().filter(each => /\/assets\/worker-/.test(each.url()))) {
+        await worker.evaluate(() => {
+          const post = self.postMessage.bind(self);
+          let once = true;
+          self.postMessage = (message, transfer) => post(once && message?.ok && message.result && "ordinal" in message.result
+            ? (once = false, { id: message.id, ok: false, error: "RuntimeError: unreachable", fault: true }) : message, transfer);
+        });
+      }
+      // The pick's measures are asked as it is made: the trap answers them, the card is said, and the chip changes under
+      // a press (so the pick is not waited on here).
+      page.setDefaultTimeout(8_000);
+      const trapped = await pickFace(page).catch(() => null);
+      page.setDefaultTimeout(60_000);
+      if (!trapped) {
+        await page.waitForFunction(() => /measured right now/.test(document.querySelector('[role="alert"]')?.innerText || ""), null, { timeout: 30_000 }).catch(() => {});
+        const said = await alert(page).innerText().catch(() => "");
+        if (!/can.t be measured right now/.test(said)) failures.push(`failures: a trap on a pick says ${JSON.stringify(said.slice(0, 200))}`);
+        const read = await page.evaluate(() => window.__cadXbfLoad);
+        await page.keyboard.press("Escape");
+        await page.getByRole("alert").getByRole("button", { name: "Retry", exact: true }).first().click();
+        // Read afresh: a new load record, the alert gone; then a press as before (Parts still unticked).
+        await page.waitForFunction((was) => window.__cadXbfLoad && window.__cadXbfLoad !== was && !document.querySelector('[role="alert"]'), read, { timeout: 60_000 })
+          .catch(() => page.waitForFunction(() => !document.querySelector('[role="alert"]'), null, { timeout: 30_000 }));
+        await page.waitForTimeout(2000);
+        if (diagnosticDir) await page.screenshot({ path: path.join(diagnosticDir, "diagnostic-failures-retried.png") }).catch(() => {});
+        // The face picked before the trap is still selected: a press elsewhere on the plate picks it afresh, and its
+        // card measures it (the new reader answering).
+        const box = await page.locator("canvas").first().boundingBox();
+        let again = null;
+        for (const across of [0.62, 0.38, 0.7]) {
+          await page.mouse.click(box.x + box.width * across, box.y + box.height * 0.55);
+          const chip = page.locator("button", { has: page.locator("[data-chip-name]") }).or(page.locator("button", { hasText: /face \d+/ })).first();
+          if (!(await chip.waitFor({ timeout: 4000 }).then(() => true, () => false))) continue;
+          await page.waitForTimeout(500);
+          await chip.click({ force: true }).catch(() => {});
+          const card = page.getByText(/[\d,.]+ mm²/).first();
+          if (await card.waitFor({ timeout: 8000 }).then(() => true, () => false)) { again = { area: Number((await card.innerText()).replace(/[^\d.]/g, "")) }; break; }
+          await page.keyboard.press("Escape");
+        }
+        if (diagnosticDir) await page.screenshot({ path: path.join(diagnosticDir, "diagnostic-failures-repicked.png") }).catch(() => {});
+        if (!again) failures.push("failures: after Retry a pick still measures nothing");
+        console.log(`  failures: a trap on a pick said "${said.split("\n")[0]}"; Retry measured again (${again?.area} mm²)`);
+      } else {
+        failures.push("failures: the trapped pick measured all the same");
+      }
+    } finally {
+      await context.close();
+    }
+  }
+
+  // A REAL damaged file (`.fail/damaged.xbf`: the runner's mutation the module traps on as it opens it), opened in the
+  // same page as a good one: the damaged one says it could not be read, Retry reads it once more and no more, and the
+  // good one, back on screen, is the same reader's, untouched and measuring. In the full Chromium, as a person's browser
+  // is: Playwright's headless shell ends the whole page on a WebAssembly memory trap, in a Worker or not, where Chromium
+  // throws it (`RuntimeError: memory access out of bounds`) to the code that ran it.
+  {
+    const full = await chromium.launch({ channel: "chromium", headless: true, args: browserFlags });
+    const context = await full.newContext({ viewport, deviceScaleFactor: 1,
+      extraHTTPHeaders: process.env.VIEWER_TEST_TOKEN ? { Authorization: `Bearer ${process.env.VIEWER_TEST_TOKEN}` } : {} });
+    const page = await context.newPage();
+    page.setDefaultTimeout(60_000);
+    page.on("crash", () => failures.push("failures: the page crashed reading a damaged file"));
+    await page.addInitScript(MODEL_BOUNDS_SCRIPT);
+    await page.addInitScript(MEASURE_SCRIPT);
+    try {
+      await openFile(page, "smoke.xbf");
+      await page.evaluate(() => { window.__goodCore = window.__cadXbfLoad.core; });
+      const damaged = await idOf(page, ".fail/damaged.xbf");
+      const reads = [];
+      page.on("request", (request) => { if (request.url().includes(damaged) && /\/source$/.test(new URL(request.url()).pathname)) reads.push(Date.now()); });
+      // Within the page (its own reader): the app follows the address as its links do.
+      await page.evaluate((id) => { history.pushState(null, "", `/${id}`); dispatchEvent(new PopStateEvent("popstate")); }, damaged);
+      await page.waitForFunction(() => /could not be read/i.test(document.querySelector('[role="alert"]')?.innerText || ""), null, { timeout: 60_000 });
+      const said = (await alert(page).innerText()).split("\n")[0];
+      if (!/The model could not be read/.test(said)) failures.push(`failures: a damaged file says ${JSON.stringify(said)}`);
+      const sameReader = await page.evaluate(() => window.__cadXbfLoad?.core === window.__goodCore || !window.__cadXbfLoad);
+      const before = reads.length;
+      await retry(page).click();
+      await page.waitForFunction(() => /could not be read/i.test(document.querySelector('[role="alert"]')?.innerText || ""), null, { timeout: 60_000 });
+      await page.waitForTimeout(10_000);
+      const after = reads.length;
+      if (after - before !== 1) failures.push(`failures: Retry of a damaged file read it ${after - before} times (it must read it once, and stop)`);
+      await page.evaluate(() => history.back());
+      await drawn(page);
+      const stats = await page.evaluate(() => ({ same: window.__cadXbfLoad?.core === window.__goodCore, failed: window.__cadXbfLoad?.core?.stats?.failed }));
+      if (!stats.same) failures.push("failures: the good document came back with another reader");
+      const measured = await pickFace(page);
+      if (!measured) failures.push("failures: after a damaged file failed, the good one measures nothing");
+      console.log(`  failures: a damaged file (a real trap) said "${said}"; Retry read it ${after - before} more time(s) and stopped; `
+        + `the good one, same reader (${sameReader}), measured ${measured?.area} mm², reader failures ${stats.failed}`);
+    } finally {
+      await context.close();
+      await full.close();
+    }
+  }
+
+  // A later version whose bytes do not arrive, then Retry.
+  {
+    const { context, page } = await newPage();
+    try {
+      await openFile(page, ".fail/late.xbf");
+      const first = await page.evaluate(() => window.__cadXbfLoad.version);
+      let refuse = true;
+      await page.route(/\/source$/, route => (refuse ? route.abort("failed") : route.continue()));
+      const file = path.join(root, ".fail", "late.xbf");
+      const later = new Date(Date.now() + 5_000);
+      fs.utimesSync(file, later, later);
+      await page.waitForFunction(() => /latest version/i.test(document.querySelector('[role="alert"]')?.innerText || ""), null, { timeout: 120_000 });
+      if (await page.evaluate(() => window.__cadXbfLoad.version) !== first) failures.push("failures: the version on screen changed though none was read");
+      refuse = false;
+      await retry(page).click();
+      await page.waitForFunction((v) => window.__cadXbfLoad?.version && window.__cadXbfLoad.version !== v, first, { timeout: 120_000 });
+      console.log("  failures: a later version that did not arrive was said over the one on screen; Retry read it");
+    } finally {
+      await context.close();
+    }
+  }
+}
+
+/** A GLB's scene name, its root nodes' names and their children's: what an export names a document by. */
+function glbNames(bytes) {
+  if (bytes.length < 20 || bytes.toString("latin1", 0, 4) !== "glTF" || bytes.readUInt32LE(4) !== 2 || bytes.readUInt32LE(8) !== bytes.length
+    || bytes.toString("latin1", 16, 20) !== "JSON") return null;
+  const gltf = JSON.parse(bytes.toString("utf8", 20, 20 + bytes.readUInt32LE(12)));
+  const scene = gltf.scenes[gltf.scene ?? 0];
+  return { scene: scene.name ?? null, roots: scene.nodes.map((at) => gltf.nodes[at].name ?? null),
+    children: scene.nodes.map((at) => (gltf.nodes[at].children || []).map((child) => gltf.nodes[child].name ?? null)) };
+}
+
+// A STEP shared (`cad share`), opened with no engine from the share service under its content security policy: its own
+// bytes read by the view core in the page, a face picked, each of its four exports made in the page and
+// checked by its bytes (a STEP, a binary STL, a 3MF's package, a GLB named as `cad export`'s is), Download files; and
+// the page reads the document once, its view and its exports alike.
+async function stepShareGate() {
+  for (const file of args.shareStep.split(",").filter(Boolean)) await kernelShare(file);
+}
+
+async function kernelShare(file) {
+  const shared = JSON.parse(fs.readFileSync(file, "utf8"));
+  if (shared.ok !== true || typeof shared.view !== "string") fail(`--share-step names no share the command made: ${file}`);
+  // A STEP's share is named by its file's name, a model's by its file's stem.
+  const engine = JSON.parse(fs.readFileSync(args.names, "utf8")).find(({ file: named }) => [path.basename(named), path.basename(named, ".xbf")]
+    .includes(shared.document?.name));
+  if (!engine) fail(`--names says nothing of the shared ${JSON.stringify(shared.document?.name)}`);
+  const step = shared.document.kind === "step";
+  const link = new URL(shared.view);
+  const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
+  const errors = [];
+  await context.route("**/*", (route) => (new URL(route.request().url()).origin === link.origin ? route.continue() : route.abort("blockedbyclient")));
+  const page = await context.newPage();
+  page.setDefaultTimeout(60_000);
+  page.on("pageerror", (error) => errors.push(`page: ${error.message || error}`));
+  page.on("console", (message) => { if (message.type() === "error") errors.push(`console: ${message.text()}`); });
+  await page.addInitScript(MODEL_BOUNDS_SCRIPT);
+  await page.addInitScript(MEASURE_SCRIPT);
+  await page.addInitScript(CSP_VIOLATIONS_SCRIPT);
+  try {
+    const answer = await page.goto(link.href, { waitUntil: "domcontentloaded" });
+    const policy = answer?.headers()["content-security-policy"] || "";
+    await page.locator('[data-slot="cad-file-view"] [aria-busy="false"]').first().waitFor({ timeout: 120_000 });
+    await page.waitForFunction(() => {
+      const bounds = window.__cadModelBounds?.();
+      return Array.isArray(bounds?.min) && bounds.min.some((value, axis) => Number(bounds.max[axis]) - Number(value) > 0);
+    }, null, { timeout: 120_000 });
+    await painted(page);
+    const drawn = coverage(PNG.sync.read(await page.locator("canvas").first().screenshot()));
+    if (drawn < 0.02) failures.push(`step-share: ${shared.document.name}: no foreground model region (${drawn.toFixed(4)})`);
+    results.push({ format: "step-share", coverage: drawn });
+    if (!/(?:^|;\s*)connect-src 'self'/.test(policy)) failures.push(`step-share: ${shared.document.name}: the page's policy is not the service's: ${JSON.stringify(policy)}`);
+    const name = await page.evaluate(() => window.__cadXbfLoad?.name);
+    if (name !== engine.root) failures.push(`step-share: ${shared.document.name}: the tree is named ${JSON.stringify(name)}, ${JSON.stringify(engine.root)} by cad inspect`);
+    // A face picked shows its facts, measured by the view core in the page.
+    if (!(await pickFace(page, [0.5, 0.4, 0.6, 0.35, 0.65, 0.3, 0.7, 0.25, 0.75].map(across => [across, 0.5])))) {
+      failures.push(`step-share: ${shared.document.name}: no face of ${shared.document.name} could be picked`);
+    }
+    // Its four exports, made in the page by the view core, each checked by its bytes.
+    const check = {
+      step: bytes => bytes.toString("latin1", 0, 13) === "ISO-10303-21;",
+      stl: bytes => bytes.length >= 134 && bytes.length === 84 + 50 * bytes.readUInt32LE(80),
+      threemf: bytes => bytes.toString("latin1", 0, 2) === "PK" && bytes.includes(Buffer.from("3D/3dmodel.model")),
+      glb: bytes => JSON.stringify(glbNames(bytes)) === JSON.stringify(engine.glb),
+    };
+    for (const format of Object.keys(check)) {
+      await page.getByTestId("file-actions").click();
+      await page.locator("[data-export-menu]").click();
+      await page.locator(`[data-export-format="${format}"]`).waitFor({ timeout: 30_000 });
+      if (format === "step") {
+        const offered = await page.locator("[data-export-format]").evaluateAll(found => found.map(item => item.getAttribute("data-export-format")));
+        const formats = step ? ["step", "stl", "threemf", "glb"] : ["step", "stl", "threemf", "glb", "xbf"];
+        if (JSON.stringify(offered) !== JSON.stringify(formats)) failures.push(`step-share: ${shared.document.name}: Export offers ${JSON.stringify(offered)}`);
+      }
+      const [download] = await Promise.all([page.waitForEvent("download", { timeout: 120_000 }), page.locator(`[data-export-format="${format}"]`).click()]);
+      const bytes = fs.readFileSync(await download.path());
+      if (!check[format](bytes)) {
+        failures.push(`step-share: ${shared.document.name}: the ${format} export (${JSON.stringify(download.suggestedFilename())}, ${bytes.length} bytes) is not one`
+          + (format === "glb" ? `: names ${JSON.stringify(glbNames(bytes))}, cad export's ${JSON.stringify(engine.glb)}` : ""));
+      }
+      await page.locator('[role="menu"]').first().waitFor({ state: "detached", timeout: 30_000 }).catch(() => page.keyboard.press("Escape"));
+    }
+    // The view and every export read the one document: it was opened once, under the one name.
+    const opened = await page.evaluate(() => window.__cadXbfLoad?.core?.stats?.opened);
+    if (opened !== 1) failures.push(`step-share: ${shared.document.name}: the view and its exports opened the document ${opened} times, not once`);
+    // Its share holds the file alone, which its exports offer as it is: no files' link, and no Download files.
+    await page.getByTestId("file-actions").click();
+    await page.locator("[data-export-menu]").waitFor({ timeout: 30_000 });
+    if (shared.zip !== null || await page.locator("[data-share-files]").count()) {
+      failures.push(`step-share: ${shared.document.name}: a share of the file alone offers a zip of it (${JSON.stringify(shared.zip)})`);
+    }
+    await page.keyboard.press("Escape");
+    // An export past the device's budget refuses that export alone, said in its own words: the model on screen stays,
+    // and is neither "too large" nor unmeasurable. (The module's refusal, `out of budget:`, made the answer to the GLB
+    // the reader's Worker writes next.)
+    if (step) {
+      for (const worker of page.workers().filter(each => /\/assets\/worker-/.test(each.url()))) {
+        await worker.evaluate(() => {
+          const post = self.postMessage.bind(self);
+          self.postMessage = (message, transfer) => post(message?.ok && message.result instanceof Uint8Array
+            && String.fromCharCode(...message.result.subarray(0, 4)) === "glTF"
+            ? { id: message.id, ok: false, error: "vc_export_bytes: out of budget: writing the document needs more than its budget", budget: true } : message, transfer);
+        });
+      }
+      await page.keyboard.press("Escape");
+      await page.locator('[role="menu"]').first().waitFor({ state: "detached", timeout: 10_000 }).catch(() => {});
+      await page.getByTestId("file-actions").click();
+      await page.locator("[data-export-menu]").click();
+      await page.locator('[data-export-format="glb"]').click();
+      const toast = page.getByText(/Writing it as a file of .* needs more memory than the viewer's CAD reader may take on this device/).first();
+      if (!(await toast.waitFor({ timeout: 30_000 }).then(() => true, () => false))) failures.push(`step-share: ${shared.document.name}: an export past the budget said nothing of its own`);
+      await page.keyboard.press("Escape");
+      const alerted = await page.getByRole("alert").filter({ hasText: /too large for this device|can.t be measured right now/ }).count();
+      if (alerted) failures.push(`step-share: ${shared.document.name}: an export past the budget failed the model on screen`);
+      // The reader failed no document for it: the one on screen is open still.
+      const failed = await page.evaluate(() => window.__cadXbfLoad?.core?.stats?.failed);
+      if (failed !== 0) failures.push(`step-share: ${shared.document.name}: an export past the budget failed ${failed} document(s)`);
+    }
+    const violations = await page.evaluate(() => window.__cspViolations || []);
+    if (violations.length) failures.push(`step-share: ${shared.document.name}: the page broke its policy: ${JSON.stringify(violations.slice(0, 3))}`);
+    if (errors.length) failures.push(`step-share: ${shared.document.name}: ${errors.slice(0, 3).join("; ")}`);
+    console.log(`  step-share: ${shared.document.name} drawn, picked, exported (step, stl, threemf, glb), opened ${opened}x`);
+  } finally {
+    await context.close();
+  }
+}
+
+async function framePolicyGate() {
+  const defaults = "default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; "
+    + "font-src 'self' data:; media-src 'self' data:; connect-src 'self' data: blob:";
+  const policies = [["default", defaults, false], ["kernel", `${defaults.replace("script-src 'self'", "script-src 'self' 'wasm-unsafe-eval'")}; worker-src 'self' blob:`, true]];
+  for (const [name, policy, draws] of policies) {
+    const { context, page, errors } = await newPage();
+    const modules = [];
+    try {
+      await context.route(/\/[0-9a-f-]{36}$/, async (route) => {
+        const answer = await route.fetch();
+        await route.fulfill({ response: answer, headers: { ...answer.headers(), "content-security-policy": policy } });
+      });
+      page.on("request", (request) => { if (/\.wasm$/.test(request.url())) modules.push(request.url()); });
+      if (draws) {
+        await openFile(page, "smoke.xbf");
+      } else {
+        const base = args.url.replace(/\/$/, "");
+        const id = (await (await page.request.get(`${base}/api/v1/documents?path=${encodeURIComponent(path.join(root, "smoke.xbf"))}`)).json()).documents[0].id;
+        await page.goto(`${base}/${id}`, { waitUntil: "domcontentloaded" });
+        const card = page.getByRole("alert");
+        await card.waitFor({ timeout: 60_000 });
+        const said = await card.innerText();
+        if (!/The 3D kernel can.t run here/.test(said) || !/doesn.t allow the viewer.s 3D kernel/.test(said)) failures.push(`frame ${name}: the card says ${JSON.stringify(said.slice(0, 300))}`);
+        if (modules.length) failures.push(`frame ${name}: the page fetched ${modules.join(", ")} though its frame refuses WebAssembly`);
+        // What the policy refused is the page's own probe, said on the card: nothing else failed.
+        for (const error of errors.splice(0)) if (!/wasm-unsafe-eval|WebAssembly|Content Security Policy/i.test(error)) failures.push(`frame ${name}: ${error}`);
+      }
+      if (draws && !modules.length) failures.push(`frame ${name}: no module fetched, yet the model drew`);
+      if (draws) for (const error of errors) failures.push(`frame ${name}: ${error}`);
+    } finally {
+      await context.close();
+    }
+  }
+}
+
 const gates = [
   ["format", formatGate, "url"],
+  ["frame", framePolicyGate, "url"],
   ["camera", modeCameraGate, "url"],
   ["prompt", promptGate, "plate"],
+  ["names", namesGate, ["url", "names"]],
+  ["refs", referencesGate, ["url", "plate", "python"]],
+  ["params", parametersGate, ["url", "bar", "dir"]],
+  ["board", boardGate, ["url", "dir"]],
+  ["failures", failuresGate, ["url", "dir"]],
   ["share", shareGate, "share"],
+  ["step-share", stepShareGate, ["shareStep", "names"]],
 ];
 
 if (args.only && !gates.some(([name]) => name === args.only)) fail(`unknown --only gate: ${args.only} (${gates.map(([name]) => name).join(", ")})`);
-const selected = gates.filter(([name, , needs]) => (!args.only || name === args.only) && args[needs]);
-if (!selected.length) fail(`the ${args.only} gate needs --${gates.find(([name]) => name === args.only)[2]}`);
+const given = needs => [].concat(needs).every(key => args[key]);
+const selected = gates.filter(([name, , needs]) => (!args.only || name === args.only) && given(needs));
+if (!selected.length) fail(`the ${args.only} gate needs ${[].concat(gates.find(([name]) => name === args.only)[2]).map(key => `--${key.replace(/[A-Z]/g, c => `-${c.toLowerCase()}`)}`).join(" and ")}`);
 try {
   for (const [name, gate] of selected) {
     const startedAt = Date.now();

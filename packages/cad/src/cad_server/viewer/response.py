@@ -51,6 +51,16 @@ __all__ = ["Captured", "Request", "Response", "STREAM_CHUNK_BYTES"]
 
 STREAM_CHUNK_BYTES = 64 * 1024
 _BYTE_RANGE = re.compile(r"bytes=([0-9]{1,16})-([0-9]{1,16})")
+# The header naming the version of a document the bytes of an answer are (a kernel document's ``source``).
+VERSION_HEADER = "x-cad-version"
+
+
+def file_etag(stat_result: os.stat_result) -> str:
+    """A strong ``etag`` of a file's bytes as ``stat_result`` finds them: its inode, size, time and change time.
+    A file replaced (a new inode) or rewritten in place (a new change time, which no program sets) names other
+    bytes, even where its time and size were kept (``cp -p``, ``rsync -t``)."""
+    return (f'"{stat_result.st_ino:x}-{stat_result.st_size:x}-{stat_result.st_mtime_ns:x}'
+            f'-{stat_result.st_ctime_ns:x}"')
 
 
 class Request:
@@ -224,6 +234,8 @@ class Response:
             ("cache-control", "no-store"),
             ("content-length", len(data)),
         ]
+        if status == 200 and etag:
+            headers.append(("etag", etag))  # the whole body named as each of its parts would be
         if content_type:
             headers.append(("content-type", content_type))
         headers.extend(extra_headers)
@@ -247,15 +259,19 @@ class Response:
         self._begin(status, [*extra_headers, ("content-length", 0)])
 
     def stream_file(self, file_path, stat_result: os.stat_result, content_type: str = "",
-                    extra_headers: Iterable[tuple[str, Any]] = ()) -> None:
+                    extra_headers: Iterable[tuple[str, Any]] = (), version_of=None, cache_control: str = "no-store") -> None:
         """200 (206 for a range: read from where it starts), chunked, never buffered whole.
 
         A 500MB GLB must not become 500MB of RSS, and 200 concurrent asset GETs
         must stay bounded at ``STREAM_CHUNK_BYTES`` per thread. Opening the file
         and calling fstat on that handle answers existence and content-length
         up front, so the status line is always
-        correct. A part's ``etag`` is the file's inode, size and time: a rewrite
-        changes it.
+        correct. A part's ``etag`` names the bytes of the file opened (``file_etag``):
+        a rewrite changes it, even one that keeps the file's time and size.
+        ``version_of``, where given, says the version of a document those bytes
+        are (from that ``fstat``), in ``x-cad-version``, and the ``etag`` is sent
+        on a 200 too. ``cache_control`` is ``no-store``
+        but for a file named by its content, which never changes (the view core's modules: immutable).
         """
         with open(file_path, "rb") as handle:
             # Routing may have statted an inode replaced atomically before open.
@@ -264,12 +280,15 @@ class Response:
             span = self._span(stat_result.st_size)
             first, last = span or (0, stat_result.st_size - 1)
             headers: list[tuple[str, Any]] = [
-                ("cache-control", "no-store"),
+                ("cache-control", cache_control),
                 ("content-length", last - first + 1),
             ]
             if span:
-                headers += [("content-range", f"bytes {first}-{last}/{stat_result.st_size}"),
-                            ("etag", f'"{stat_result.st_ino:x}-{stat_result.st_size:x}-{stat_result.st_mtime_ns:x}"')]
+                headers.append(("content-range", f"bytes {first}-{last}/{stat_result.st_size}"))
+            if span or version_of is not None:
+                headers.append(("etag", file_etag(stat_result)))
+            if version_of is not None:
+                headers.append((VERSION_HEADER, version_of(stat_result)))
             if content_type:
                 headers.append(("content-type", content_type))
             headers.extend(extra_headers)

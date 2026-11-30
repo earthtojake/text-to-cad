@@ -4,9 +4,9 @@ A build's report says where each parameter its model's script declares is spelle
 (``cad.engine.parameters.rows``: the file, the line, the bytes of the default and the digest of the file
 they were found in). The book keeps those rows beside the model's record, in memory alone, while the
 worker that recorded them is live (``models.Models.live``): a worker retired, or a build that records
-others, and they are gone. The served structure lists the document's parameters through them
-(``serve.Server.structure``: writable only where a live worker recorded the bytes of the value the
-document holds).
+others, and they are gone. A page hears through them which of the parameters its document records it may
+change, with the document's version (``serve.Server.live_parameters``: writable only where a live worker
+recorded the bytes of the value the document holds), and so does an inspection (``serve.Server.structure``).
 
 The daemon's ``set`` (``Setting.set``) is what the page's Save reaches (``POST
 /api/v1/documents/model/<id>/parameters``, the server's ``set_parameters``): the values checked against the rows
@@ -30,9 +30,10 @@ person or an agent; nothing runs on its own.
 (``POST /api/v1/documents/model/<id>/preview``): the model on screen at those values, built in its warm worker
 with nothing written. The values are checked as ``set`` checks them and the script's bytes against its last
 run's (``standing``); then the worker loads the script with those values in place of the defaults its own
-script declares and builds that one model (``cad.engine.build.preview``). The answer is held in the server's
-memory for the page that asked (``serve.Server.keep_preview``, under an id of its own,
-``<id>~preview-<token>``, which only that page is told) and is nothing else: not the document, its version,
+script declares and builds that one model (``cad.engine.build.preview``), which serialises it as an ``.xbf``'s
+bytes. Those are held in the server's memory for the page that asked (``serve.Server.keep_preview``, under an id
+of its own, ``<id>~preview-<token>``, which only that page is told and reads as its ``source``) and are nothing
+else: not the document, its version,
 its ``.xbf`` or the worker's last run, which ``set`` builds again. Per document one preview
 builds at a time and one waits, the newest: a request that comes while one waits takes its place, and the one
 it replaces is answered ``superseded``, never built. A build or a ``set`` of the script comes first: a preview
@@ -471,10 +472,9 @@ class Previewing:
         last = (worker.state.get(LAST_RUN) or {}).get("request") or {}
         basis = (self.daemon.models.row(ident) or {}).get("version")
         server = getattr(self.daemon, "server", None)
-        known = server.preview_shapes(ident, self.held(ident, page)) if server is not None else {}
         asked = {row["name"]: value for row, value in found}
         order = {"id": 1, "op": "preview", "script": live["script"], "name": name, "values": asked,
-                 "digest": found[0][0].get("digest"), "known": sorted(known), "cwd": last.get("cwd"),
+                 "digest": found[0][0].get("digest"), "cwd": last.get("cwd"),
                  "env": last.get("env") or getattr(worker, "environment", None) or {}}
         answer = self._asked(worker, order)
         if "failed" in answer:
@@ -490,21 +490,12 @@ class Previewing:
                                        "build_failed", "try other values, or fix the model's code for these")
             refused.detail = str(done.get("error"))  # type: ignore[attr-defined]
             raise refused
-        payload = answer.get("payload") or b""
-        shapes, at = {}, 0
-        for key, size in done["shapes"]:
-            shapes[key] = payload[at:at + int(size)]
-            at += int(size)
-        for prototype in done["structure"].get("prototypes") or []:
-            key = prototype.get("key")
-            if key not in shapes and key in known:
-                shapes[key] = known[key]
+        # The previewed document as an .xbf's bytes, which the worker serialised: what its page reads.
+        xbf = (answer.get("payload") or b"")[:int(done.get("xbf") or 0)]
         token = secrets.token_hex(8)
         held = f"{ident}~preview-{token}"
-        structure = {**done["structure"], "path": held, "id": held, "version": token,
-                     "preview": {"of": ident, "basis": basis, "values": asked}}
         if server is not None:
-            server.keep_preview(held, structure, shapes)
+            server.keep_preview(held, token, xbf)
         self._hold(ident, page, held)
         return {"id": ident, "preview": {"id": held, "version": token, "basis": basis, "values": asked,
                                          "seconds": (done.get("timings") or {}).get("total"), "memo": done.get("memo")}}

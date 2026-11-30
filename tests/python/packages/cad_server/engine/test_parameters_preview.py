@@ -1,7 +1,7 @@
 """A model at other values of its parameters, for one page (``cad_server.engine.parameters.Previewing``): built in
 the model's warm worker with nothing written -- not its script, not its document, its version, its record or the
 engine's cache, not the worker's last run that ``set`` builds again -- held for the page that asked under an id of
-its own, read at the document's read routes alone, and let go when the page's values are the document's again,
+its own, read as the document's bytes (its ``source``, an ``.xbf``'s) alone, and let go when the page's values are the document's again,
 when the document has a new version, or once nobody reads it. Refused by ``set``'s codes. Per document one
 preview builds and the newest waits; a run of the script comes first."""
 
@@ -95,12 +95,38 @@ class PreviewCase(unittest.TestCase):
         return said["preview"]
 
     def size(self, ident: str) -> list[float]:
-        """The z of every part of document (or preview) ``ident``, from its parts' facts."""
-        status, structure = self.call("GET", f"model/{ident}/structure")
-        self.assertEqual(status, 200, structure)
-        status, facts = self.call("GET", f"model/{ident}/measure")
-        self.assertEqual(status, 200, facts)
-        return sorted(round(row["box"]["max"][2] - row["box"]["min"][2], 6) for row in facts.values())
+        """The z of every part of document (or preview) ``ident``, from its bytes as its page reads them."""
+        import json
+
+        import cad_occt
+
+        from cad.engine.mesh import shape_bytes
+
+        def measured(data: bytes) -> dict:  # a part's measures as the server asks them, of cad-occt
+            with cad_occt.open_shape(data) as part:
+                return json.loads(part.measure(0))
+
+        return sorted(round(box["max"][2] - box["min"][2], 6) for box in
+                      (measured(shape_bytes(part.shape, read=True))["box"] for part in self.read(ident).prototypes))
+
+    def read(self, ident: str):
+        """Document (or preview) ``ident`` as its page reads it: its bytes (``source``), read into a document."""
+        from cad.engine import document
+
+        status, _headers, data = self.bytes(f"model/{ident}/source")
+        self.assertEqual(status, 200, data[:200])
+        return document.Loaded(Path("read.xbf"), document.read_bytes(data))
+
+    def bytes(self, route: str) -> tuple[int, dict, bytes]:
+        """A raw read of ``route`` (under ``/api/v1/documents/``): its status, headers (lower-case) and body."""
+        request = urllib.request.Request(f"{self.serving['url']}/api/v1/documents/{route}",
+                                         headers={"Authorization": f"Bearer {self.token}"})
+        try:
+            with urllib.request.urlopen(request, timeout=120) as response:  # noqa: S310 - a loopback test
+                return response.status, {k.lower(): v for k, v in response.getheaders()}, response.read()
+        except urllib.error.HTTPError as error:
+            with error:
+                return error.code, {k.lower(): v for k, v in error.headers.items()}, error.read()
 
     def version(self, ident: str | None = None) -> str:
         return client.request({"op": "model_info", "id": ident or self.ident}, start=False)["model"]["version"]
@@ -119,8 +145,7 @@ class PreviewTest(PreviewCase):
         self.assertEqual((shown["values"], shown["basis"]), ({"wall": 3.25}, version), "only what differs is previewed")
         self.assertTrue(shown["id"].startswith(f"{self.ident}~preview-"))
         self.assertEqual(self.size(shown["id"]), [3.25], "the preview's geometry is the model at those values")
-        status, structure = self.call("GET", f"model/{shown['id']}/structure")
-        self.assertEqual({row["name"]: row["value"] for row in structure["parameters"]}["wall"], 3.25)
+        self.assertEqual({row["name"]: row["value"] for row in self.read(shown["id"]).parameters}["wall"], 3.25)
         # Nothing else saw it: the script, the document, its version, its parameters, every other read.
         self.assertEqual(self.script.read_bytes(), before)
         self.assertEqual(self.version(), version)
@@ -135,7 +160,43 @@ class PreviewTest(PreviewCase):
         answer = save(self.ident, wall=2.5)
         self.assertEqual([(row["from"], row["to"]) for row in answer["written"]], [(2.0, 2.5)])
         self.assertEqual(self.script.read_bytes(), before.replace(b'"wall", 2.0', b'"wall", 2.5'))
-        self.assertEqual(self.call("GET", f"model/{shown['id']}/structure")[0], 404, "a new version lets it go")
+        self.assertEqual(self.bytes(f"model/{shown['id']}/source")[0], 404, "a new version lets it go")
+
+    def test_a_page_reads_a_preview_as_an_xbf_and_hears_what_it_may_change_with_the_version(self) -> None:
+        from cad.engine import document
+
+        # The live facts the document's bytes cannot hold, with its version: which parameter the page may change,
+        # why not, and the file that spells it -- the live worker's word, of this version.
+        status, answer = self.call("GET", f"{self.ident}/version?wait=0")
+        self.assertEqual((status, answer["version"]), (200, self.version()))
+        self.assertEqual({row["name"]: (row["writable"], row["reason"], row["source"]) for row in answer["parameters"]},
+                         {"wall": (True, None, "bracket.py"), "holes": (True, None, "bracket.py"),
+                          "pitch": (False, "shared", "spec.py")})
+        status, _headers, data = self.bytes(f"model/{self.ident}/source")
+        recorded = document.Loaded(Path("bracket.xbf"), document.read_bytes(data)).parameters
+        self.assertEqual(sorted(row["name"] for row in recorded), sorted(row["name"] for row in answer["parameters"]))
+        # A preview: the model at those values, as the worker that built it serialised it, named by its version.
+        shown = self.shown({"wall": 3.25})
+        status, headers, data = self.bytes(f"model/{shown['id']}/source")
+        self.assertEqual((status, headers["etag"], headers["x-cad-version"]), (200, f'"{shown["version"]}"', shown["version"]))
+        read = document.Loaded(Path("preview.xbf"), document.read_bytes(data))
+        self.assertEqual({row["name"]: row["value"] for row in read.parameters}["wall"], 3.25)
+        import json
+
+        import cad_occt
+
+        from cad.engine.mesh import shape_bytes
+
+        def measured(data: bytes) -> dict:  # a part's measures as the server asks them, of cad-occt
+            with cad_occt.open_shape(data) as part:
+                return json.loads(part.measure(0))
+
+        [prototype] = read.prototypes
+        box = measured(shape_bytes(prototype.shape, read=True))["box"]
+        self.assertAlmostEqual(box["max"][2] - box["min"][2], 3.25, places=6)
+        # Gone with the preview: a new version lets it go.
+        save(self.ident, wall=2.5)
+        self.assertEqual(self.bytes(f"model/{shown['id']}/source")[0], 404)
 
     def test_a_value_tried_before_is_the_memo_s(self) -> None:
         first = self.shown({"wall": 3.0})
@@ -147,7 +208,7 @@ class PreviewTest(PreviewCase):
         # The document's own values again: nothing built, the page's previews let go.
         status, said = self.preview({"wall": 2.0})
         self.assertEqual((status, said), (200, {"id": self.ident, "preview": None}))
-        self.assertEqual(self.call("GET", f"model/{again['id']}/structure")[0], 404)
+        self.assertEqual(self.bytes(f"model/{again['id']}/source")[0], 404)
 
     def test_a_body_keyed_by_its_module_s_bytes_is_built_at_the_values_asked(self) -> None:
         self.assertEqual(self.size(self.plate), [2.0])
@@ -233,7 +294,7 @@ class LatestWinsTest(unittest.TestCase):
         self.worker_proc = leased
         self.held: dict[str, object] = {}
         server = types.SimpleNamespace(
-            preview_shapes=lambda _ident, _held=(): {}, keep_preview=lambda ident, _s, _h: self.held.__setitem__(ident, 1),
+            preview_shapes=lambda _ident, _held=(): {}, keep_preview=lambda ident, *_kept: self.held.__setitem__(ident, 1),
             drop_previews=lambda idents: [self.held.pop(ident, None) for ident in idents], preview_read=lambda _i: 0.0)
         models = types.SimpleNamespace(live=lambda _ident: {"rows": [row], "worker": self.worker, "name": "m",
                                                             "script": str(script)},

@@ -113,20 +113,19 @@ cad viewer [FILE|FOLDER ...] [--json] [--no-open]
                                              the running server's page: each file's, a folder opened as
                                              a project, or the home (The viewer and the snapshot)
 cad server start [--port N] [--foreground] | stop [--json] | status [--json]; cad server --rotate-token [--yes]
-cad share FILE [--yes] [--json]              one file shared, by its canonical path: a model by its .xbf (its
-                                             view bundle, its .xbf and the files its build closure names: its
-                                             script, modules and the files it read), any other file with its
-                                             view; uploaded by this process for anyone with its link to open and
-                                             download, 7 days from its last share; a closure file changed since
-                                             the .xbf was written, and a .py, are refused; the first share on a
-                                             computer is refused without --yes, the person's yes (Sharing)
+cad share FILE [--yes] [--json]              one file shared, by its canonical path: a model by its .xbf (the
+                                             .xbf alone, its view too, never its code), any other file with its
+                                             assets and its view, never code; uploaded by this process for anyone
+                                             with its link to open and download, 7 days from its last share; a
+                                             .py is refused; the first share on a computer is refused without
+                                             --yes, the person's yes (Sharing)
 cad share status|on|off [--json]             whether sharing is on and agreed, and the live shares; on, off
 cad share delete FILE|LINK [--yes] [--json]
                                              the share of a file this computer shared, or of a delete link,
                                              deleted from the service; asked first
 cad import LINK [FOLDER] [--json]            a share's files downloaded by this process into FOLDER (./<name>; one
                                              that holds files is refused), every entry kept inside it, a model's
-                                             .xbf among them, the file it is of added to the library; runs
+                                             .xbf alone, the file it is of added to the library; runs
                                              nothing; of a share this computer made, where its file is, nothing
                                              downloaded (Importing)
 ```
@@ -317,12 +316,11 @@ status 1, no traceback; caught, nothing said. Builds run in the daemon's warm wo
 `.xbf`, which has no size to set.
 `CAD_ENGINE_DEFAULT_PORT` stands in for 3245 as the default port (`daemon.default_port`): the
 tests' seam, so a suite holds or frees a default of its own and never touches the machine's 3245.
-`CAD_ENGINE_MEMO=0` turns memo hits off. `CAD_VIEWER_WARM=0` keeps `cad viewer`
-from warming the engine at its launch (**The viewer and the snapshot**). `CAD_ENGINE_MESH=processes|inline`
+`CAD_ENGINE_MEMO=0` turns memo hits off. `CAD_ENGINE_MESH=processes|inline`
 picks how parts are meshed. The default, `processes`, uses a warm pool of
-processes started with the first page or view, each handed one part's shape as bytes,
-largest first, a large part meshed with the kernel's face parallelism too.
-`inline` meshes one part at a time over the kernel's own threads. Python
+processes started with the first inspection's facts or snapshot, each handed one part's shape as bytes,
+largest first, meshed by cad-occt (**The pools**). `inline` meshes one part at a time over the kernel's own threads,
+in a kernel process (a worker drawing a document itself). Python
 threads add nothing, because the kernel's mesher holds the interpreter's lock.
 
 A served document stays in memory. `serve` reads its file once; from then on

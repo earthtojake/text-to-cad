@@ -21,10 +21,10 @@ carries `x-cad-viewer`, the gate a cross-site form cannot pass (403 without it).
 | --- | --- |
 | `GET /api/v1/server` | who this engine is (`app`, `release`, `identityToken`, `platform`, `user`, `home`, `start`, `pick`: whether this computer has a chooser for the home's Import, `reveal`: whether it has a file manager Reveal can open, `pickAny`: whether one chooser there takes a file or a folder, a Mac's, `port`, `pid`), `instance` (a random token of this start of it: a page that sees another reloads), and `kinds` (`reads`, and each kind's `exports`) |
 | `GET\|PUT /api/v1/settings` | `{"language": {"locale"}, "telemetry": {"share", "reason", "policy"}, "whats_new": {"seen", "release"}}` (`telemetry` null where the server keeps none, `saved` beside it after a change; `whats_new` the releases whose What's new the person has seen), the person's, one for every view; PUT takes the same shape, or a part of it (the read-only `reason`, `policy` and `release` ignored), and answers the whole |
-| `GET /api/v1/look`, `/api/v1/look/environment` | the regular modes' look, and its Radiance image |
+| `GET /api/v1/look`, `/api/v1/look/environment` | the regular modes' look, and its Radiance image (the viewer's page draws by its own copy of both, and asks neither) |
 | `GET /api/v1/documents`, `/api/v1/documents/<kind>` | Recents (of one kind): `{"documents": [row]}`, the library's files that are there now, pinned first, then by last activity. Each row is one file's: `id`, `kind` (by its extension: an `.xbf` is an `xbf`), `record` (always `file`), `api`, `path`, `name`, `folder`, `namespace`, `opened` and `created` (the library's; null where it has none), `updated` and `size` (the file's own), `pinned`, `missing` (always false: a file that is gone is not listed), `thumbnail` and `pictured` (its picture's token and time; null with none of the file as it is now), `parts` (how many part occurrences its document holds, the count `cad inspect` gives as `parts.occurrences`, where the cache's note says for the file as it is now; null where it does not, and nothing is read to count them) and `project` (the id of the project it is in, null for none); a project's folder's rows (`GET /api/v1/projects/<id>`) are the same; `?kind=`, `?q=`, `?limit=`; `?path=` one file's envelope, known by its id from then on |
-| `POST /api/v1/documents` | a file opened (`{"path"}`) or a held model served (`{"id"}`): `201 {"id", "kind", "api"}`, or `202` (and `Retry-After`) while the engine reads it |
-| `PATCH /api/v1/documents` | a change to the library (`{"action", "path", "png"?}`, `path` a file's absolute path or its document's id), answered with Recents: `open` (its entry, opened now, made where it had none), `pin`, `unpin` (a pin makes the entry), `remove` (the file forgotten: its entry and what the engine holds of it; no file changes, and the cache's note of it stays), `thumbnail` (`png`, base64, kept as the cache's picture of any CAD file that is there; it makes no entry); 400 for another action, or a `path` that is no CAD file there |
+| `POST /api/v1/documents` | a file opened (`{"path"}`) or a held model served (`{"id"}`): `201 {"id", "kind", "api", "name"}`, or `202` (and `Retry-After`) while the engine reads it, with the same four. `name` is the name the engine gives what the file names none of: the file's stem (`Path.stem`: `two loose.parts` of `two loose.parts.step`), a model's opened by its id its `.xbf`'s stem, else its function's name. A document of several roots is named by it, and each unnamed root by it and its place from 1 (`plate1`, `plate2`); a single root named nothing is named by it; a named root keeps its own name, as `cad inspect` says |
+| `PATCH /api/v1/documents` | a change to the library (`{"action", "path", "png"?}`, `path` a file's absolute path or its document's id), answered with Recents: `open` (its entry, opened now, made where it had none), `pin`, `unpin` (a pin makes the entry), `remove` (the file forgotten: its entry and what the engine holds of it; no file changes, and the cache's note of it stays), `thumbnail` (`png`, base64, kept as the cache's picture of any CAD file that is there; it makes no entry), `count` (`parts`, how many part occurrences the page read in the file, and `version`, the `x-cad-version` of the bytes it read: kept as the cache's note of the file while it is that version, the row's `parts`; a count of other bytes is no note and is dropped, and the engine reads nothing to count a file); 400 for another action, or a `path` that is no CAD file there |
 | `GET /api/v1/documents/<id>` | the envelope -- `id`, `kind`, `name`, `version`, `state`, `source` (a model's script while a live worker holds it, else a file's path -- a model's `.xbf` --, either `/`-separated on every system, with `present`: whether that file is there now), `producers`, `api`, `exports`, the row (`entry`, with the project it is in, `project`: `{"id", "name", "root", "folder"}` or null, `folder` the folder of it the document is in, below its root) and its digest (`revision`), `held` for a document the engine serves; 404 `{"error": "no document <id> is held", "hint"}` for an id that names nothing, with `path`, the file it was, where the server knows it |
 | `GET /api/v1/documents/<id>/version`, `.../thumbnail` | its version, waited on (**Progress**); its picture, the PNG the page kept, as it kept it (a `?v=` the page adds is ignored: it keeps an older picture out of a cache) |
 | `POST /api/v1/documents/<id>/exports` | an export of it, its job (202); `GET /api/v1/exports[/<job>[/file]]` the session's epoch, a job, its file |
@@ -36,54 +36,59 @@ carries `x-cad-viewer`, the gate a cross-site form cannot pass (403 without it).
 | `POST /api/v1/local/open` | `{"id", "target", "app"}`: one of those targets in one of its apps, or `"default"` (the system's own handler), started detached and never through a shell (a KiCad by its board or schematic editor, as the file's extension says; Blender on its own `.blend` as any app, and on any other file with the package's import script, `--python`, and the file as the one argument after `--`): 204; 400 for a target the id lacks, an app not found for its kind, a KiCad that `refuses` the file or `"default"` on a file whose `default` is false, whatever the request says, and for an app that could not be started (`{"error", "hint"}`: a program missing on the person's computer); 404 for an id or a file not there. Only the server's own paths and apps are opened |
 
 A kind's routes: `xbf` (a model the engine holds, or its `.xbf` opened from disk) and `step` --
-`structure`, `parts/<key>` (and its `faces|edges|vertices/<ordinal>`, `elements`, `groups`, `volume`), `measure`,
-`kinematics`, `POST pose`, `POST mesh`, a model built from code's `POST parameters` and `POST preview`
-(**Parameters**) and a file's `source`; `model`, the kind 0.11 named a model the engine held by, answers
-as `xbf`'s, the same routes and bodies, and is still listed in `GET /api/v1/server`'s `reads` and `exports`
-(an `.xbf` opened from disk exports the file itself as `original`), and `?kind=model` lists every `xbf`; `dxf` -- `drawing`, `source`; `kicad_pcb` -- `plot` (the
-board's geometry per layer and its index, made from the file and kept by its bytes: `viewer/plots.py`), `models`
-(its 3D models table), `source` (0.11's `drc` is gone: `cad kicad drc` checks a board); `kicad_sch` -- `plot` (every sheet of the hierarchy a page, and the schematic's index;
-`?sheet=<path>` that sheet's page alone, `index=0` without the index; the hierarchy parsed once per
-revision of its files, `viewer/plots.py`'s `SchematicAnswers`), `source`; `urdf`, `srdf` --
-`structure`, `parts/<digest>`, `source`; `stl`, `glb`, `3mf` -- `source`. Each engine read is
-`serve.py`'s own, asked in process (`viewer/engine_app.py`): `structure` is its `/api/doc/<id>`,
-`parts/<key>` its `/part/<key>`, `measure` its `/volumes` -- the vocabulary the door's `read` speaks
-too (`cad inspect`), never served over the engine's HTTP listener. The look is `serve.py`'s at the
-API's own paths (`/api/v1/look`, `/api/v1/look/environment`), the ones its record names, which the
-daemon's listener serves as they are.
+`source`, the document's own bytes, which its page reads and derives everything it shows from (its structure,
+meshes, element facts, measures, mechanism: the view core, a WebAssembly build of the kernel), and a model built from code's
+`POST parameters` and `POST preview` (**Parameters**); `model`, the kind 0.11 named a model the engine held by,
+answers as `xbf`'s, the same routes and bodies, and is still listed in `GET /api/v1/server`'s `reads` and `exports`
+(an `.xbf` opened from disk exports the file itself as `original`), and `?kind=model` lists every `xbf`. The reads a
+page made of the engine for a kernel document before -- `structure`, `parts/<key>` and everything under it,
+`measure`, `kinematics`, `POST pose`, `POST mesh` -- are gone, a 404 naming the kind's routes; the engine's own
+vocabulary keeps the reads its own clients make through the door (`cad inspect`, a snapshot). `dxf` --
+`drawing`, `source`; `kicad_pcb` -- `plot` (the
+board's geometry per layer and its index, made from the file and kept by its bytes: `viewer/plots.py`), `models` (each
+3D model its footprints name, by the document id of the STEP or `.xbf` this computer has for it, which its page
+reads at that document's `source`), `source` (0.11's `drc` is gone: `cad kicad drc` checks a board); `kicad_sch` --
+`plot` (every sheet of the hierarchy a page, and
+the schematic's index; `?sheet=<path>` that sheet's page alone, `index=0` without the index; the hierarchy parsed
+once per revision of its files, `viewer/plots.py`'s `SchematicAnswers`), `source`; `urdf`, `srdf` --
+`structure`, `parts/<digest>`, `source`; `stl`, `glb`, `3mf` -- `source`. The version a page waits on is
+`serve.py`'s own, asked in process (`viewer/engine_app.py`: its `/api/doc/<id>/version`), never served over the
+engine's HTTP listener. The look is `serve.py`'s at the API's own paths (`/api/v1/look`,
+`/api/v1/look/environment`), the ones its record names, which the daemon's listener serves as they are.
 
-`GET /api/v1/documents/<kind>/<id>/structure` returns the structure as JSON: prototypes (key, name,
-colour, `faceNames`, `edgeNames`, `vertexNames`, `faceColors` by ordinal, `material` and
-`faceMaterials` by ordinal -- each every field of the `Material`, named in camelCase
-(`youngModulus`, `transmissionColor`, ...), its colour the base colour it is drawn in, SI
--- `untextured` where a material carries texture maps the renderers leave out (**Materials**), and
-once meshed `unmeshed`/`unmeshedCheck`), instances (prototype, path, a 4x4 world matrix,
-colour), the tree, the document's version, and for an assembly with joints `kinematics` (also its
-own route, `.../kinematics`): the
-links (name, the instances each moves, its frame as built), the pairs (label, type, the two
-links, the two frames as 4x4 matrices in their links' frames, limits and units per value), the
-ground link, `asBuilt` and `configurations` (name → joint → value: a number, or a list for a
-cylindrical or spherical pair), `couplings` (name → `{range, terms}`), `motions` (name →
-`{duration, ease, keys}`, each key `{t, configuration}` or `{t, values}`), `loop` (the pairs
-closing a loop, or null) and the build's `warnings`. A page poses the instances from it: each link's
-placement at the values over its placement as built, applied to its instances.
-`POST .../pose` (`{"pose": NAME | {joint: value}}`) answers the id of the
-document served at that pose, where it is read (`api`), and its `kinematics.pose` the values it stands at.
-The structure's `parameters` is the list the document records, always there (`[]` for none), each
-parameter served with `writable`, `reason` and `source` (**Parameters**); a model's own `POST
-.../parameters` sets them.
 `GET /api/v1/look` is the look the regular display modes are drawn in (**The viewer and the
 snapshot**), the same for every document; `GET /api/v1/look/environment` is its environment, the
-Radiance image `render/studio.hdr`.
+Radiance image `render/studio.hdr`. Both are a constant of the release, so the viewer's page holds its own copy and
+reads neither.
 `GET /api/v1/documents/<id>/version?after=V&wait=S` answers as soon as the version is not
 `V` (or after `S` seconds, at most 60): the page waits on it, so a model's new build,
-or a file's new bytes, reaches it at once.
+or a file's new bytes, reaches it at once. Nothing is read for it: a file's version (an `.xbf`'s, a STEP's) is its
+state (`mtime_ns-size`), a live model's its generation. Beside `version`, `building`, `failed` and `progress` it
+answers what only the live worker that built a model's document knows, of that version: `parameters`, each
+parameter by `name` with `writable`, `reason` and `source` (**Parameters**), or null where no live worker built it
+(a file's, a model's read from its `.xbf`: every parameter its document records is then read-only, `no_worker`).
+This is the one live fact a page reads of a kernel document beside its bytes; what made an element (`made_by`) is
+an inspection's alone.
 
-`GET .../parts/<key>` returns one part's buffer. A client reads it
-with typed-array views, without parsing. It is sent immutable, so a page asks
-for it with the structure's `tessellation` (`?tessellation=0.25-28.5`, the
-mesh constants by name) and never draws a buffer an engine made at others. The header grew from 64 to 80 bytes in
-`XBM2` (the vertex table's count and offset did not fit). The 80-byte
+`GET .../source` of an `xbf` or a `step` is the document's bytes, which the page reads itself: a model's or an
+`.xbf`'s file, a STEP's file, a preview's (`<id>~preview-<token>`) document as an `.xbf`'s bytes, as the worker that
+built it serialised it. The engine reads nothing for it, and opening the document for a page (`POST
+/api/v1/documents`) reads nothing either. Its `x-cad-version` header is the version its bytes are, unquoted, as the version route
+spells it -- a live model's generation only while its `.xbf` is the one its run left -- so a page that waited for a
+version and reads other bytes reads again once the version moves. Its `etag` names the bytes themselves, not the
+version: a file's is its inode, size, time and change time (`"<ino>-<size>-<mtime_ns>-<ctime_ns>"`, hexadecimal,
+`response.file_etag`), a preview's its token, quoted. A file replaced or rewritten with its time and size kept
+(`cp -p`, `rsync -t`) is the same version but other bytes, and another `etag`; a page reads the version from
+`x-cad-version` alone and never parses the `etag`. A file this account may not read is `403` with
+`code` `unreadable`. Through the CAD app's tunnel the page reads it a range at a time (`Range`, each part `206`
+with `content-range`, `x-cad-version` and the same `etag`, the later ones naming it in `if-range`:
+`cad_server/mcp/tunnel.py`, 4 MiB a part, what one host message carries with room to spare); a later part whose
+`etag` is not the first's is of other bytes, and the read fails rather than join them. Over HTTP a range is ignored
+and the whole file answers. A card's cross-origin read is exposed both headers.
+
+The `XBM2` buffer is one part's tessellation as the engine's mesher makes it, what a snapshot draws (**The
+viewer and the snapshot**; `mesh.Mesh.to_bytes`). A client reads it with typed-array views, without parsing. The
+header grew from 64 to 80 bytes in `XBM2` (the vertex table's count and offset did not fit). The 80-byte
 little-endian header is:
 
 | Bytes | Field |
@@ -104,13 +109,3 @@ vertex of the part. Ordinals are the part's `TopExp.MapShapes` ordinals, the
 same ones its element names use. Selecting a face reads a range of the index
 buffer, an edge a range of the polyline buffer, a vertex a row of the vertex
 table.
-
-`GET .../parts/<key>/elements` is the part's whole table, `{"faces", "edges", "vertices", "groups"}`:
-every element's facts by its ordinal, each what `faces|edges|vertices/<ordinal>` answers of the part's
-geometry -- without the two things those add of the document, a face's `meshed` and a model's `made_by`
--- and `groups`' answer. A page asks for one element at a time; the table is what a view bundle holds of
-a part (**View bundle**), where no engine answers.
-
-`POST .../mesh?mode=inline|processes[&drop=1]` meshes every part not
-held yet (with `drop=1`, every part again), in parallel, and returns the time it
-took, the bytes, the triangles and the unmeshed faces.

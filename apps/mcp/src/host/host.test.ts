@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { encodeBase64 } from '@cad/core/client';
+import { encodeBase64, engineKernelDocument } from '@cad/core/client';
 import { createPromptContext, referencePart } from '@cad/core/prompt';
 import { createBridge, HostError, type ToolResult } from './bridge';
 import { frameClipboard } from './clipboard';
@@ -326,6 +326,38 @@ describe('the fetch tunnel', () => {
       const reply = await createTunnelFetch(parted.server)(`${TUNNEL_ORIGIN}/api/v1/local/files?path=big.stl`);
       await expect(reply.arrayBuffer()).rejects.toThrow(TypeError);
     }
+  }, PARTS_SECONDS * 1000);
+});
+
+describe('a document rewritten while the CAD app reads it in parts', () => {
+  it('fails that read by its validator, and the page reads the version the engine then has', async () => {
+    // The file at v1, rewritten (v2) after its first part went: each body is served by its own validator and version.
+    const bodies = { v1: pattern(TUNNEL_REPLY_MAX_BYTES + 10), v2: pattern(TUNNEL_REPLY_MAX_BYTES + 99).map(byte => byte ^ 1) };
+    let now: 'v1' | 'v2' = 'v1';
+    let parts = 0;
+    const server = createServer({
+      callTool: async (_name, args: any) => {
+        const url = new URL(args.url);
+        if (url.pathname.endsWith('/version')) {
+          return { structuredContent: { status: 200, body: encodeBase64(new TextEncoder().encode(JSON.stringify({ version: now }))),
+            headers: { 'content-type': 'application/json' } } };
+        }
+        const asked = /^bytes=(\d+)-(\d+)$/.exec(args.headers.range)!;
+        const first = Number(asked[1]);
+        // The engine rewrites the file once its first part is on its way.
+        if (parts++ === 1) now = 'v2';
+        const bytes = bodies[now];
+        const last = Math.min(bytes.length - 1, Number(asked[2]));
+        return { structuredContent: { status: 206, body: encodeBase64(bytes.slice(first, last + 1)), headers: {
+          'content-type': 'application/octet-stream', 'content-range': `bytes ${first}-${last}/${bytes.length}`,
+          etag: `"ino-${bytes.length}-${now}"`, 'x-cad-version': now,
+        } } };
+      },
+    }, 'app-capability');
+    const source = engineKernelDocument({ url: `${TUNNEL_ORIGIN}/api/v1/documents/xbf/doc`, fetch: createTunnelFetch(server), core: {} as never });
+    const read = await source.read() as Awaited<ReturnType<typeof source.read>> & { reads: number };
+    expect([read.version, read.bytes.length, read.reads]).toEqual(['v2', bodies.v2.length, 2]);
+    expect(same(read.bytes, bodies.v2)).toBe(true);
   }, PARTS_SECONDS * 1000);
 });
 

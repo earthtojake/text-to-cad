@@ -694,7 +694,8 @@ def bundle(path: Any, folder: Any) -> dict[str, Any]:
     bundle**) -- into ``folder``, by the running server, which writes it from the answers it gives that page, over
     the bundle the folder holds: what was done (``{"path", "document", "files", "bytes", "written", "removed"}``).
     ``cad share``'s step: only a server writes one. A model's ``.xbf`` is the model a live worker holds, else the
-    file, the same document."""
+    file, the same document. A kernel document (a model's, an ``.xbf``'s, a STEP's) has none, since its page reads
+    its file: nothing is written, and the answer is ``{"document"}``, the document as its page names it."""
     from cad.engine.export import ExportRefused
     from cad.registry import type_of
 
@@ -1465,7 +1466,7 @@ _TRACEBACK = "Traceback (most recent call last):"
 # The engine's refusals, by module and name: a verb that raised one has imported its module already.
 _REFUSALS = (("cad.engine.build", "BuildError"), ("cad.engine.export", "ExportRefused"),
              ("cad.engine.snapshot", "SnapshotRefused"),
-             ("cad.engine.document_migrations", "DocumentCompatibilityError"))
+             ("cad.engine.document", "DocumentCompatibilityError"))
 
 _Verb = TypeVar("_Verb", bound=Callable[..., Any])
 

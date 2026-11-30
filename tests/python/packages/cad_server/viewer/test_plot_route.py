@@ -237,9 +237,17 @@ class PlotRoute(unittest.TestCase):
         # D1's model is the project's own, not there yet: missing, and no path in the answer.
         self.assertEqual(table["${KIPRJMOD}/models/led.step"], {"file": "led.step", "missing": "not-found"})
         self.assertNotIn(json.dumps(str(self.folder))[1:-1].encode(), body)
-        # The engine's STEP routes know the resolved file by its id from now on.
-        status, _, step = self.request("GET", f"{resistor['api']}/source")
-        self.assertEqual((status, step), (200, b"ISO-10303-21;\r\nresistor\n"))
+        # The engine's STEP routes know the resolved file by its id from now on: the page reads each one's bytes
+        # (``source``), named by the file's version, and nothing is read for it.
+        status, headers, step = self.request("GET", f"{resistor['api']}/source")
+        found = (library / "Resistor_SMD.3dshapes" / "R_0603_1608Metric.step").stat()
+        self.assertEqual((status, step, headers["x-cad-version"]),
+                         (200, b"ISO-10303-21;\r\nresistor\n", f"{found.st_mtime_ns}-{found.st_size}"))
+        status, _, envelope = self.request("GET", f"/api/v1/documents/{resistor['document']}")
+        envelope = json.loads(envelope)
+        self.assertEqual((status, envelope["kind"], envelope["api"], envelope["source"]["path"]),
+                         (200, "step", resistor["api"],
+                          (library / "Resistor_SMD.3dshapes" / "R_0603_1608Metric.step").as_posix()))
         # The table is the files as they are now: the model added is the next answer's.
         (self.folder / "models").mkdir()
         (self.folder / "models" / "led.step").write_bytes(b"ISO-10303-21; led\n")

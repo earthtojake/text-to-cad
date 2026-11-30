@@ -60,10 +60,10 @@ what the worker set for itself. A run is the script in its caller's environment,
 A ``result`` request with ``document`` reads the bytes after its line (an ``.xbf``'s, a shape's handed
 over) as ``export`` does a held document's: its structure and shape bytes, as a built document's.
 
-A ``{"id", "op": "preview", "script", "name", "values", "digest", "known", "cwd", "env"}`` request asks for
+A ``{"id", "op": "preview", "script", "name", "values", "digest", "cwd", "env"}`` request asks for
 one model of the script at other values of its declared parameters, which a page is trying
-(``build.preview``): built in this worker's memo and answered as ``result`` answers, the structure and the
-shape bytes of each part whose key is not in ``known``, after the line -- never kept, never written,
+(``build.preview``): built in this worker's memo and answered with its structure, and its document as an
+``.xbf``'s bytes after the line, which the page reads -- never kept, never written,
 never said as a build's progress (no page but the one that asked sees it). Its refusals (``ParameterRefused``:
 the script's bytes are not the ones the last run read) are answered ``{"id", "done": {"ok": false, "code",
 "error", "hint"}}``.
@@ -701,8 +701,7 @@ def _preview(request: dict[str, Any]) -> tuple[dict[str, Any], bytes]:
     cwd = request.get("cwd")
     try:
         return engine_build.preview(Path(request["script"]), str(request["name"]), values,
-                                    cwd=Path(cwd) if cwd else None, digest=request.get("digest"),
-                                    known=request.get("known") or ())
+                                    cwd=Path(cwd) if cwd else None, digest=request.get("digest"))
     except ParameterRefused as refused:
         return {"ok": False, "code": refused.code, "error": str(refused), "hint": refused.hint}, b""
 

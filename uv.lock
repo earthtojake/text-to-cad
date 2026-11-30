@@ -10,6 +10,7 @@ resolution-markers = [
 [manifest]
 members = [
     "cad",
+    "cad-occt",
 ]
 
 [manifest.dependency-groups]
@@ -135,6 +136,7 @@ name = "cad"
 version = "0.11.21"
 source = { editable = "packages/cad" }
 dependencies = [
+    { name = "cad-occt" },
     { name = "numpy", version = "2.4.6", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.12'" },
     { name = "numpy", version = "2.5.5", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version >= '3.12'" },
     { name = "pillow" },
@@ -188,6 +190,7 @@ requires-dist = [
     { name = "bpy", marker = "(python_full_version == '3.13.*' and platform_machine == 'arm64' and sys_platform == 'darwin' and extra == 'blender') or (python_full_version == '3.13.*' and platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'blender') or (python_full_version == '3.13.*' and sys_platform == 'win32' and extra == 'blender')", specifier = "==5.2.3" },
     { name = "build123d", marker = "extra == 'build123d'", specifier = ">=0.13.0,<0.14" },
     { name = "cad-ccx", marker = "extra == 'calculix'", specifier = "==2.23.0" },
+    { name = "cad-occt", editable = "packages/cad-occt" },
     { name = "cadquery-ocp-novtk", marker = "extra == 'build123d'", specifier = ">=8.0,<8.1" },
     { name = "coacd", marker = "(platform_machine == 'arm64' and sys_platform == 'darwin' and extra == 'coacd') or (platform_machine == 'aarch64' and sys_platform == 'linux' and extra == 'coacd') or (platform_machine == 'x86_64' and sys_platform == 'linux' and extra == 'coacd') or (platform_machine == 'AMD64' and sys_platform == 'win32' and extra == 'coacd')", specifier = ">=1.0.14,<1.1" },
     { name = "ezdxf", marker = "extra == 'build123d'" },
@@ -222,6 +225,10 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/8e/c6/382935f20aadb338672067db85295781b1b00f6df6ee2d5dd8f602501ecf/cad_ccx-2.23.0-py3-none-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:521488aa8be9e768a5014d00d8c4d320dba6f94fe6609afc038ecd6f99c6a233", size = 12141936, upload-time = "2026-11-08T17:24:17.283Z" },
     { url = "https://files.pythonhosted.org/packages/ca/c9/55324b495a085fcb8c353d25bec3cd13ee8e8aeea8beaebcdfc4b559ac32/cad_ccx-2.23.0-py3-none-win_amd64.whl", hash = "sha256:9419c178f2737ea120d9a79f5db995006b0e3c2303844e7fcda7a6bdb21ec2da", size = 12291312, upload-time = "2026-11-08T17:24:19.601Z" },
 ]
+
+[[package]]
+name = "cad-occt"
+source = { editable = "packages/cad-occt" }
 
 [[package]]
 name = "cadquery-ocp-novtk"

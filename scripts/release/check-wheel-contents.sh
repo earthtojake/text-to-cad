@@ -131,6 +131,13 @@ REQUIRED=(
   "cad_server/_runtime/viewer/index.html"
   # Each page's third-party notice, written by its build: the wheel redistributes what they inline.
   "cad_server/_runtime/viewer/THIRD_PARTY_LICENSES.txt"
+  # The view core, which the page reads every model, .xbf and STEP, with: the manifest the page reads its two
+  # modules by (each named by its content; held below), and OCCT's licence texts and the notice that go wherever the
+  # modules go. A wheel without them is a viewer that opens no model.
+  "cad_server/_runtime/viewer/cad-occt/manifest.json"
+  "cad_server/_runtime/viewer/cad-occt/NOTICE.txt"
+  "cad_server/_runtime/viewer/cad-occt/LICENSE_LGPL_21.txt"
+  "cad_server/_runtime/viewer/cad-occt/OCCT_LGPL_EXCEPTION.txt"
   # CAD in an agent host: the server's MCP endpoint and the one page it serves.
   "cad_server/mcp/server.py"
   "cad_server/mcp/tunnel.py"
@@ -290,6 +297,49 @@ if [ "$shipped_runtime" != "$expected_runtime" ]; then
 fi
 
 "$PYTHON_BIN" "$SCRIPT_DIR/wheel_contents.py" verify "$wheel" "$REPO_ROOT/packages/cad"
+
+# The view core's module as the wheel carries it: the one the manifest names, the bytes its SHA-256 says, loaded as
+# the page loads it -- the ABI the page's host speaks, every function it declares (packages/cad-occt/tools/modules.mjs).
+modules="$BUILD_SCRATCH/cad-occt"
+mkdir -p "$modules"
+"$PYTHON_BIN" -c "
+import hashlib, json, sys, zipfile
+folder = 'cad_server/_runtime/viewer/cad-occt/'
+with zipfile.ZipFile(sys.argv[1]) as zf:
+    entry = json.loads(zf.read(folder + 'manifest.json')).get('module')
+    if not entry:
+        sys.exit('the cad wheel\'s view core manifest names no module (cad-occt.wasm)')
+    data = zf.read(folder + entry['wasm'])
+    if hashlib.sha256(data).hexdigest() != entry['sha256'] or len(data) != entry['bytes']:
+        sys.exit(f'the cad wheel\'s {entry[\"wasm\"]} is not the module its manifest names')
+    open(f'{sys.argv[2]}/cad-occt.wasm', 'wb').write(data)
+" "$wheel" "$modules"
+node "$REPO_ROOT/packages/cad-occt/tools/modules.mjs" "$modules/cad-occt.wasm" || {
+  echo "The cad wheel's view core module is not the one its page loads (above): rebuild it with" >&2
+  echo "packages/cad-occt/scripts/core.sh, then the bundle." >&2
+  exit 1
+}
+# cad requires cad-occt at exactly its tree's version (packages/cad-occt/VERSION); with the wheels kept, its wheel is
+# built beside cad's, in OUT_DIR/cad-occt, for whatever installs them (scripts/test/test-installed.sh, the rehearsals): the
+# platform's, with the native library and the module packages/cad-occt/dist holds (scripts/library.sh,
+# scripts/core.sh; scripts/wheel.sh), so a missing one fails here, in one line.
+occt_version="$(tr -d '[:space:]' < "$REPO_ROOT/packages/cad-occt/VERSION")"
+"$PYTHON_BIN" - "$wheel" "$occt_version" <<'PY' || exit 1
+import sys, zipfile
+wheel, version = sys.argv[1], sys.argv[2]
+with zipfile.ZipFile(wheel) as archive:
+    metadata = next(archive.read(name).decode() for name in archive.namelist() if name.endswith(".dist-info/METADATA"))
+pins = [line for line in metadata.splitlines() if line.replace("_", "-").lower().startswith("requires-dist: cad-occt")]
+if pins != [f"Requires-Dist: cad-occt=={version}"]:
+    sys.exit(f"the cad wheel requires {pins or 'no cad-occt'}, not cad-occt=={version} (packages/cad-occt/VERSION)")
+PY
+if [ "$KEEP_WHEEL" = "1" ]; then
+  PYTHON="$PYTHON_BIN" "$REPO_ROOT/packages/cad-occt/scripts/wheel.sh" "$OUT_DIR/cad-occt" >"$OUT_DIR/cad-occt-build.log" 2>&1 || {
+    echo "cad-occt's wheel, which cad requires, could not be built: $(tail -1 "$OUT_DIR/cad-occt-build.log")" >&2
+    exit 1
+  }
+  echo "Built $(basename "$OUT_DIR"/cad-occt/cad_occt-*.whl), the cad-occt cad requires"
+fi
 echo "The four wheels carry their own packages (the aliases none, only cad at the release), each the same built from its sdist; cad's carries its runtime ($runtime_count entries under cad_server/_runtime)."
 if [ "$KEEP_WHEEL" != "1" ]; then
   rm -rf "$OUT_DIR"

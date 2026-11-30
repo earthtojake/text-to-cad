@@ -40,7 +40,7 @@ while [ "$#" -ne 0 ]; do
       fi
       if [ "$1" = "--out" ]; then out_dir="$2"; else only_gate="$2"; fi
       shift 2 ;;
-    # --only: one gate while working on it: format, camera, prompt, share.
+    # --only: one gate while working on it: format, frame, camera, prompt, names, share, step-share.
     *) echo "usage: $0 [--out SCREENSHOT_DIR] [--only GATE]" >&2; exit 2 ;;
   esac
 done
@@ -200,6 +200,73 @@ if ! (cd "$project" && "$PYTHON" smoke_xbf.py && rm smoke_xbf.py) >"$log" 2>&1 \
   exit 1
 fi
 
+# The names gate's STEPs, whose products name nothing, so the engine names them by their file (`Path(file).stem`): one
+# with two free shapes (its tree named by the stem, its roots stem1 and stem2) and one whose name has dots (its root
+# the whole stem). Written by OCCT's own writer, their product names blanked, in a dot-directory a project's page
+# skips. What the engine says of each (`cad inspect`'s root and `cad export`'s GLB) is the gate's to hold the page to.
+mkdir -p "$project/.names"
+if ! "$PYTHON" - "$project/.names" >"$log" 2>&1 <<'NAMES'
+import re
+import sys
+from pathlib import Path
+
+import build123d as bd
+from OCP.IFSelect import IFSelect_RetDone
+from OCP.STEPCAFControl import STEPCAFControl_Writer
+from OCP.STEPControl import STEPControl_AsIs
+from OCP.TCollection import TCollection_ExtendedString
+from OCP.TDocStd import TDocStd_Document
+from OCP.XCAFApp import XCAFApp_Application
+from OCP.XCAFDoc import XCAFDoc_DocumentTool
+
+folder = Path(sys.argv[1])
+
+
+def unnamed(path, shapes):
+    document = TDocStd_Document(TCollection_ExtendedString("XmlOcaf"))
+    XCAFApp_Application.GetApplication_s().InitDocument(document)
+    tool = XCAFDoc_DocumentTool.ShapeTool_s(document.Main())
+    for shape in shapes:
+        tool.AddShape(shape.wrapped, False)
+    writer = STEPCAFControl_Writer()
+    writer.Transfer(document, STEPControl_AsIs)
+    if writer.Write(str(path)) != IFSelect_RetDone:
+        raise SystemExit(f"{path} did not write")
+    path.write_text(re.sub(r"PRODUCT\('[^']*','[^']*'", "PRODUCT('',''", path.read_text()))
+
+
+unnamed(folder / "two roots.step", [bd.Box(10, 10, 10), bd.Pos(20, 0, 0) * bd.Cylinder(3, 8)])
+unnamed(folder / "gear v1.5.step", [bd.Cylinder(8, 4)])
+NAMES
+then
+  echo "FAIL: the names gate's STEPs did not write" >&2
+  sed 's/^/    /' "$log" >&2
+  exit 1
+fi
+
+# And a model whose file's name has dots, `gear v1.5.xbf`, built as a model script runs, in the dot-directory:
+# the page names it, its share and its exports as the engine does. Its share is its .xbf alone, never its script.
+cat > "$project/.names/gear v1.5.py" <<'GEAR'
+import build123d as bd
+from cad import xbf
+
+
+@xbf("gear v1.5.xbf")
+def gear():
+    hub = bd.Cylinder(8, 4)
+    pin = bd.Pos(12, 0, 0) * bd.Box(3, 3, 3)
+    return bd.Compound(children=[hub, pin])
+
+
+if __name__ == "__main__":
+    gear()
+GEAR
+if ! (cd "$project/.names" && "$PYTHON" "gear v1.5.py") >"$log" 2>&1 || [ ! -f "$project/.names/gear v1.5.xbf" ]; then
+  echo "FAIL: the names gate's dotted model did not build" >&2
+  sed 's/^/    /' "$log" >&2
+  exit 1
+fi
+
 # A closed 20 x 12 outline on layer OUTLINE, written by ezdxf (cadgen's DXF reader) so it is a
 # DXF the backend reads: a hand-written one lacks the subclass markers it requires.
 "$PYTHON" - "$project/smoke.dxf" <<'PY'
@@ -229,8 +296,77 @@ cat > "$project/smoke.urdf" <<'URDF'
 </robot>
 URDF
 
+# The parameters gate's model, a bar whose length is a parameter, in a dot-directory of its own: the gate changes its
+# length on the engine's page and saves it, which writes its script and builds it again.
+mkdir -p "$project/.params"
+cat > "$project/.params/bar.py" <<'BAR'
+import build123d as bd
+from cad import xbf
+
+length = xbf.param("length", 40.0, min=20, max=80, unit="mm")
+
+
+@xbf
+def bar():
+    body = bd.Box(length, 10, 6)
+    body.label = "bar"
+    return body
+
+
+if __name__ == "__main__":
+    bar()
+BAR
+if ! (cd "$project/.params" && "$PYTHON" bar.py) >"$log" 2>&1 || [ ! -f "$project/.params/bar.xbf" ]; then
+  echo "FAIL: the parameters gate's model did not build" >&2
+  sed 's/^/    /' "$log" >&2
+  exit 1
+fi
+bar_id="$("$PYTHON" -c 'import sys; from cad.engine.ids import file_id; print(file_id(sys.argv[1]))' "$project/.params/bar.xbf")"
+
+# The board gate's board: one STEP (an L, so a turn or a flip shows) under five footprints, three on top (turned 0, 90
+# and 45 degrees) and two on the back (0 and 270), in a dot-directory a project's page skips.
+if ! PYTHONPATH="$REPO_ROOT:$PYTHONPATH" "$PYTHON" - "$project/.boards" >"$log" 2>&1 <<'CHIPS'
+import re
+import sys
+from pathlib import Path
+
+import build123d as bd
+from tests.python.support import kicad_board as kb
+
+folder = Path(sys.argv[1])
+(folder / "models").mkdir(parents=True, exist_ok=True)
+chip = bd.Box(3, 1, 0.8, align=(bd.Align.MIN,) * 3) + bd.Box(1, 2, 0.8, align=(bd.Align.MIN,) * 3)
+chip.label = "chip"
+bd.export_step(chip, str(folder / "models" / "chip.step"))
+model = '(model "${KIPRJMOD}/models/chip.step" (offset (xyz 0.2 0.1 0)) (scale (xyz 1 1 1)) (rotate (xyz 0 0 0)))'
+body = kb._R0603.replace("ROT", "0").replace("NET1", "GND").replace("NET2", "LED")
+footprints = []
+for ref, at, turn, side in (("U1", "10 8", 0, "F"), ("U2", "18 8", 90, "F"), ("U3", "26 8", 45, "F"), ("U4", "10 20", 0, "B"), ("U5", "22 20", 270, "B")):
+    footprint = kb._footprint("Package:Chip", at, turn, ref, "chip", body, model)
+    if side == "B":
+        footprint = re.sub(r'"F\.(Cu|Mask|Paste|SilkS|Fab|CrtYd)"', r'"B.\1"', footprint)
+    footprints.append(footprint)
+(folder / "chips.kicad_pcb").write_text(kb.BOARD.replace("  (gr_rect", "  " + "\n  ".join(footprints) + "\n  (gr_rect", 1))
+CHIPS
+then
+  echo "FAIL: the board gate's board did not write" >&2
+  sed 's/^/    /' "$log" >&2
+  exit 1
+fi
+
+# The failures gate's own copy of the engine document, which it writes again (a later version) while it is open.
+mkdir -p "$project/.fail" && cp "$project/smoke.xbf" "$project/.fail/late.xbf"
+# And a damaged copy the view core traps on as it opens it (the engine only remembers an .xbf it is given: the page
+# reads its bytes), mutated as the core's own damaged-file tool mutates them, by the module the page is served.
+if ! node "$SCRIPT_DIR/viewer-damaged-xbf.mjs" "$(ls "$RUNTIME"/cad-occt/cad-occt.*.wasm)" "$project/smoke.xbf" \
+     "$project/.fail/damaged.xbf" >"$log" 2>&1; then
+  echo "FAIL: no damaged engine document for the failures gate" >&2
+  sed 's/^/    /' "$log" >&2
+  exit 1
+fi
+
 # The share gate's model: one part whose width is a parameter, built by the engine into its .xbf beside its script, in
-# a dot-directory a project's page skips. A share carries the .xbf and the files that made it.
+# a dot-directory a project's page skips. A share carries the .xbf alone, never its script.
 mkdir -p "$project/.share"
 cat > "$project/.share/plate.py" <<'PLATE'
 import build123d as bd
@@ -265,7 +401,7 @@ plate_id="$("$PYTHON" -c 'import sys; from cad.engine.ids import file_id; print(
 # stand-ins for its bucket and limiter), which serves the bundled client too. The command runs while the
 # engine runs, since the engine makes the bundle it uploads; the gate opens what it printed, the engine stopped.
 share_args=()
-if [ -z "$only_gate" ] || [ "$only_gate" = share ]; then
+if [ -z "$only_gate" ] || [ "$only_gate" = share ] || [ "$only_gate" = step-share ]; then
   node "$REPO_ROOT/apps/share/serve.mjs" --port 0 --assets "$RUNTIME" >"$project/share.origin" 2>"$project/share.log" &
   echo "$!" >"$share_pidfile"
   for _ in $(seq 1 300); do
@@ -294,23 +430,23 @@ if [ -z "$only_gate" ] || [ "$only_gate" = share ]; then
     sed 's/^/    /' "$project/share-again.json" "$log" >&2
     exit 1
   fi
-  # The files that made it, as an agent on another computer takes them from the link (a state and a cache of
-  # their own: no record of this share): `cad import` downloads the zip the service makes of them and writes them
-  # into a folder, the same bytes as the script that built the model and its .xbf. On this computer, which shared
-  # it, the same command downloads nothing and says where its files already are.
+  # The model, as an agent on another computer takes it from the link (a state and a cache of their own: no record
+  # of this share): `cad import` downloads the zip the service makes of the share's files and writes them into a
+  # folder: the .xbf alone, the same bytes, and no script. On this computer, which shared it, the same command
+  # downloads nothing and says where its file already is.
   view_link="$("$PYTHON" -c 'import json,sys; print(json.load(open(sys.argv[1]))["view"])' "$project/share.json")"
   if ! (cd "$project" && CAD_STATE_DIR="$project/elsewhere/state" CAD_CACHE_DIR="$project/elsewhere/cache" \
           CAD_SHARE_URL="$share_origin" "$PYTHON" -m cad_server.cli import "$view_link" "$project/imported" --json) \
-       >"$project/import.json" 2>"$log" || ! cmp -s "$project/.share/plate.py" "$project/imported/plate.py" \
-     || ! cmp -s "$project/.share/plate.xbf" "$project/imported/plate.xbf"; then
-    echo "FAIL: cad import did not write the shared model's files" >&2
+       >"$project/import.json" 2>"$log" || ! cmp -s "$project/.share/plate.xbf" "$project/imported/plate.xbf" \
+     || [ "$(ls -A "$project/imported")" != plate.xbf ]; then
+    echo "FAIL: cad import did not write the shared model's .xbf alone" >&2
     sed 's/^/    /' "$project/import.json" "$log" >&2
     exit 1
   fi
   if ! (cd "$project" && CAD_SHARE_URL="$share_origin" "$PYTHON" -m cad_server.cli import "$view_link" --json) \
        >"$project/import-here.json" 2>"$log" \
      || ! "$PYTHON" -c 'import json,sys; sys.exit(json.load(open(sys.argv[1])).get("local") is not True)' "$project/import-here.json"; then
-    echo "FAIL: cad import of this computer's own share did not say where its files are" >&2
+    echo "FAIL: cad import of this computer's own share did not say where its file is" >&2
     sed 's/^/    /' "$project/import-here.json" "$log" >&2
     exit 1
   fi
@@ -347,22 +483,67 @@ KICAD
     fi
   done
   share_args+=(--share-board "$project/share-board.json" --share-schematic "$project/share-schematic.json")
+  # A STEP's share: its own file, read in the page by the view core, which writes its exports; the names gate's
+  # two-root STEP, whose exports must name it as the engine's do.
+  if ! (cd "$project" && CAD_SHARE_URL="$share_origin" "$PYTHON" -m cad_server.cli share ".names/two roots.step" --json) \
+       >"$project/share-step.json" 2>"$log"; then
+    echo "FAIL: cad share did not share the names gate's STEP" >&2
+    sed 's/^/    /' "$project/share-step.json" "$log" >&2
+    exit 1
+  fi
+  if ! (cd "$project" && CAD_SHARE_URL="$share_origin" "$PYTHON" -m cad_server.cli share ".names/gear v1.5.xbf" --json) \
+       >"$project/share-dotted.json" 2>"$log"; then
+    echo "FAIL: cad share did not share the names gate's dotted model" >&2
+    sed 's/^/    /' "$project/share-dotted.json" "$log" >&2
+    exit 1
+  fi
+  share_args+=(--share-step "$project/share-step.json,$project/share-dotted.json" --names "$project/names.json")
 fi
+
+# What the engine names each of the names gate's STEPs: its root (`cad inspect`) and its GLB's scene, roots and their
+# children (`cad export`), which the page's tree and the share's exports must name alike.
+for named in "two roots.step" "gear v1.5.step" "gear v1.5.xbf"; do
+  if ! (cd "$project/.names" && "$PYTHON" -m cad_server.cli inspect "$named" --json >"$named.inspect.json" \
+          && "$PYTHON" -m cad_server.cli export "$named" "$named.engine.glb" --json >/dev/null) 2>"$log"; then
+    echo "FAIL: the engine did not inspect and export $named" >&2
+    sed 's/^/    /' "$log" >&2
+    exit 1
+  fi
+done
+"$PYTHON" - "$project/.names" >"$project/names.json" <<'NAMED'
+import json
+import struct
+import sys
+from pathlib import Path
+
+folder = Path(sys.argv[1])
+found = []
+for stem in ("two roots.step", "gear v1.5.step", "gear v1.5.xbf"):
+    glb = (folder / f"{stem}.engine.glb").read_bytes()
+    length = struct.unpack_from("<I", glb, 12)[0]
+    gltf = json.loads(glb[20:20 + length])
+    scene = gltf["scenes"][gltf.get("scene", 0)]
+    nodes = gltf["nodes"]
+    found.append({"file": f".names/{stem}", "root": json.loads((folder / f"{stem}.inspect.json").read_text())["summary"]["parts"]["root"],
+                  "glb": {"scene": scene.get("name"), "roots": [nodes[at].get("name") for at in scene["nodes"]],
+                          "children": [[nodes[child].get("name") for child in nodes[at].get("children", [])] for at in scene["nodes"]]}})
+print(json.dumps(found))
+NAMED
 
 (cd "$project" && "$PYTHON" -m cad_server.viewer --json) >"$log"
 url="$("$PYTHON" -c 'import json,sys; print(json.load(open(sys.argv[1]))["apiUrl"])' "$log")"
 export VIEWER_TEST_TOKEN="$("$PYTHON" -c 'import json,sys; print(json.load(open(sys.argv[1]))["token"])' "$log")"
-e2e_args=(--dir "$project" --url "$url" --plate "$plate_id" --prompt "$project/prompt-local.txt")
+e2e_args=(--dir "$project" --url "$url" --plate "$plate_id" --prompt "$project/prompt-local.txt" --names "$project/names.json" --python "$PYTHON" --bar "$bar_id")
 # (An empty array expanded under `set -u` is an error in the bash macOS ships, hence the `+`.)
 shared_args=(--prompt "$project/prompt-local.txt" ${share_args[@]+"${share_args[@]}"})
 [ -n "$out_dir" ] && e2e_args+=(--out "$out_dir") && shared_args+=(--out "$out_dir")
 [ -n "$only_gate" ] && e2e_args+=(--only "$only_gate") && shared_args+=(--only "$only_gate")
 echo "  [setup] $(( $(date +%s) - started_at ))s to fixtures, viewer and port"
-if [ "$only_gate" != share ]; then
+if [ "$only_gate" != share ] && [ "$only_gate" != step-share ]; then
   node "$REPO_ROOT/tests/browser/viewer-e2e.mjs" "${e2e_args[@]}"
 fi
-# The share gate runs with no engine: the server is stopped first, and the page has only the share service.
-if [ -z "$only_gate" ] || [ "$only_gate" = share ]; then
+# The share gates run with no engine: the server is stopped first, and the page has only the share service.
+if [ -z "$only_gate" ] || [ "$only_gate" = share ] || [ "$only_gate" = step-share ]; then
   "$PYTHON" -m cad_server.engine stop >/dev/null 2>&1 || true
   node "$REPO_ROOT/tests/browser/viewer-e2e.mjs" "${shared_args[@]}"
 fi

@@ -1,8 +1,9 @@
-"""Sharing a file: its view bundle kept in its folder of cad's cache, and the files that made it, uploaded to the
-share service where its share lacks them, for anyone with its link to open in the hosted viewer and to download
-(``cad share``, ``cad_server.cli.share``); and a share's files written into a folder (``cad import``,
-``cad_server.cli.import_``; the engine's **Sharing**). A share is of one file, named by its canonical path: a model is
-shared by its ``.xbf``, and a file that moves is another file, which shares to another link.
+"""Sharing a file: its view bundle kept in its folder of cad's cache, and its files -- the file itself and the assets
+its viewing reads, never code --, uploaded to the share service where its share lacks them, for anyone with its link
+to open in the hosted viewer and to download (``cad share``, ``cad_server.cli.share``); and a share's files written
+into a folder (``cad import``, ``cad_server.cli.import_``; the engine's **Sharing**). A share is of one file, named by
+its canonical path: a model is shared by its ``.xbf``, and a file that moves is another file, which shares to another
+link.
 
 What is here is the client's half of the protocol, ``cad-share/2``, the standard library alone:
 
@@ -15,14 +16,16 @@ What is here is the client's half of the protocol, ``cad-share/2``, the standard
   protocol takes (``sharable``), a regular file inside the bundle and the bytes the manifest says, in reading order
   (``reading``): the bundle is taken as its manifest lists it, and nothing else of it is read; its document named by
   the share's own id for it (``document_of``), never this computer's, a digest of the file's path;
-- **the files that made it** (``Sources``): a model's (``model_sources``) from the build closure its ``.xbf``
-  holds -- its script, every module of the project its build imported and every file it read, at their paths under
-  the files' root (``root_of``: its project, never the home folder; a file outside it is left out, and said), none
-  of them changed since the ``.xbf`` was written or the model last ran, nor gone -- and the ``.xbf`` itself, at its path there; and a file document's (``file_sources``): the file itself, and a
-  robot description's mesh files beside it; a KiCad board's or schematic's project (``kicad_sources``): its project
-  file, its project's own libraries, a board's 3D model files and rules, a schematic's sheets, at their paths under the
-  files' root as a model's are. Never an installed library (``made`` names each by its version; KiCad's are KiCad's),
-  nor a version control's file (``controlled``);
+- **its files** (``Sources``, ``file_sources``): the file itself -- a model's ``.xbf`` alone, whatever its build
+  closure names --, and a robot description's mesh files beside it; a KiCad board's or schematic's project
+  (``kicad_sources``): its project file, its project's own libraries, a board's 3D model files and rules, a
+  schematic's sheets, at their paths under the files' root (``root_of``: its project, never the home folder; a file
+  outside it is left out, and said). Only assets, never code: a file of no kind ``ASSETS`` lists for the document's
+  kind is left out, and said, and ``send`` refuses a share that would hold one (``asset``). Never an installed library
+  (KiCad's are KiCad's), nor a version control's file (``controlled``). Each is judged as the file it would read, every
+  segment of its path resolved (``_judged``): through a link only to a file inside the root that is an asset too, read
+  once (``_open_regular``: never a pipe or a device), and sent as the bytes it was judged by or not at all
+  (``File.read``);
 - **the packs** (``Packer``): each file the share lacks as one gzip member (RFC 1952: mtime 0, no name), back to
   back, the view's files first, a pack closed at ``PACK_BYTES`` and a member that does not fit the room left going
   on into the next, so a file of any size travels; a pack is named by the lowercase hex SHA-256 of its bytes; two
@@ -38,8 +41,10 @@ What is here is the client's half of the protocol, ``cad-share/2``, the standard
 - **an import** (``import_link``, ``zip_entries``, ``unpack``, ``shared_file``, ``import_record``): a share's zip
   read as the service makes one, one folder of files, and written into a folder through one made beside it, refusing
   any entry that would land outside it, and any that would make a later command there run what a version control's
-  settings name (a ``.git``: ``controlled``, ``unsafe_folder``); nothing of it is run; the shared file found among them (a model's ``.xbf``, a
-  file document's file), which the library keeps with the link it came from;
+  settings name (a ``.git``: ``controlled``, ``unsafe_folder``), and the whole zip where any entry is no asset of the
+  share's kind (``kind_of``, ``asset``, ``Foreign``: a hidden file, a script, an agent's settings); nothing of it is
+  run; the shared file found among them (a model's ``.xbf``, a file document's file), which the library keeps with
+  the link it came from;
 - **a share's link as a document's name** (``document_link``, ``copy_of``, ``local``): wherever cad takes a
   document, a share's view link of the service this computer shares with or of cad.fun names this computer's copy of
   it -- the file it shared under that link, else the file an import of it wrote, as the library holds them --, a
@@ -48,10 +53,10 @@ What is here is the client's half of the protocol, ``cad-share/2``, the standard
 - **what is kept** (``change``): the person's agreement and whether sharing is on (the settings' ``share`` section:
   ``{"agreed": <ISO time>, "on": false}``, on where ``on`` is absent); in the library (``cad_server.engine.library``,
   which this user alone may read), each shared file's entry's ``shares``, by each service's origin: its view link, its
-  two keys, its expiry and where the files that made it are (``record_of``, which ``records`` makes again), and a
-  imported file's entry's ``imported``, the link it came from (``import_record``); and in the shared file's own folder
-  of the cache (``folder_of``, ``<cache>/documents/<id>/``): its view bundle (``VIEW``), made only when it is shared
-  and written over at each share, the base the next one reuses; where each file of the share's last commit lives
+  two keys and its expiry (``record_of``, which ``records`` makes again), and an imported file's entry's
+  ``imported``, the link it came from (``import_record``); and in the shared file's own folder of the cache
+  (``folder_of``, ``<cache>/documents/<id>/``): its view bundle (``VIEW``), made only when it is shared and written
+  over at each share, the base the next one reuses; where each file of the share's last commit lives
   (``STORED``); and the lock one ``cad share`` of the file holds at a time (``LOCK``, ``held``). A command asks the
   running server to write them (``{"op": "share"}``: ``answer``), which writes the library as it writes every change
   of it, and writes them itself where none answers. As a share is kept or dropped, the share's files of a folder that
@@ -78,7 +83,6 @@ import secrets
 import shutil
 import stat
 import sys
-import tempfile
 import time
 import unicodedata
 from collections.abc import Callable, Iterator
@@ -101,19 +105,41 @@ LOCK = "share.lock"
 MANIFEST = "manifest.json"
 # Left out of every share: the picture a page last kept, which may be of an earlier version of the document.
 LEFT_OUT = frozenset({"thumbnail.png"})
+# The kinds whose page reads the document's own file itself (an .xbf, a STEP): no bundle is made of one, and its
+# share's view is its manifest and that file, ``document`` and its suffix (``kernel_files``): the shared file's own
+# bytes, which its files hold too, one member of a pack named twice, so nothing more travels.
+KERNEL = frozenset({"xbf", "step"})
+DOCUMENT = "document"
+# The layout that view's manifest is of: a view bundle's (``viewer.bundle.FORMAT``, which a page reads alike).
+VIEW_FORMAT = "view-bundle/1"
+# A robot description's mesh files, by their suffixes (``cad.urdf``'s known ones).
+_MESHES = frozenset({".stl", ".dae", ".obj", ".3mf", ".glb", ".gltf", ".ply"})
+# What a share of each kind of document holds among its files, and nothing else (law 15): the file itself and the
+# assets its own viewing reads -- a robot's meshes, an SRDF's URDF, a KiCad project's design files (its project file,
+# rules, library tables, footprints, symbols, 3D models, sheets) -- each by its suffix, or by its whole name where KiCad
+# gives it none. Never code: a file of any other kind is left out of a share, and said, whatever names it (a model's
+# build closure, a project's folder, a reference in a file), and ``send`` refuses a share that would hold one.
+ASSETS: dict[str, frozenset[str]] = {
+    "xbf": frozenset({".xbf"}), "step": frozenset({".step", ".stp"}), "stl": frozenset({".stl"}),
+    "glb": frozenset({".glb"}), "threemf": frozenset({".3mf"}), "dxf": frozenset({".dxf"}),
+    "urdf": frozenset({".urdf", *_MESHES}), "srdf": frozenset({".srdf", ".urdf", *_MESHES}),
+    "kicad_pcb": frozenset({".kicad_pcb", ".kicad_pro", ".kicad_dru", "fp-lib-table", "sym-lib-table", ".kicad_mod",
+                            ".kicad_sym", ".lib", ".dcm", ".step", ".stp", ".wrl", ".wrz", ".igs", ".iges"}),
+    "kicad_sch": frozenset({".kicad_sch", ".kicad_pro", "sym-lib-table", ".kicad_sym", ".lib", ".dcm"}),
+}
+# Each kind in a line's words: what a share of it is of.
+KIND_WORDS = {"xbf": "a model", "step": "a STEP", "stl": "an STL", "glb": "a GLB", "threemf": "a 3MF", "dxf": "a DXF",
+              "urdf": "a URDF", "srdf": "an SRDF", "kicad_pcb": "a KiCad board", "kicad_sch": "a KiCad schematic"}
 # Where a pack is closed: half the most a pack may be by the service's default (``MAX_PACK_BYTES``, 8 MiB).
 PACK_BYTES = 4 * 1024 * 1024
 # How many packs are uploaded at a time.
 UPLOADS = 4
-# The most files a share holds over its two maps, the view's and the files that made it, and the longest path of one,
-# in bytes of UTF-8 (the protocol's).
+# The most files a share holds over its two maps, the view's and its files, and the longest path of one, in bytes of
+# UTF-8 (the protocol's).
 MOST_FILES = 200_000
 PATH_BYTES = 1024
-# A share's name, its toolchain's members, and the longest name and value of one (the protocol's: in characters as a
-# browser counts them, UTF-16's).
+# The longest name of a share (the protocol's: in characters as a browser counts them, UTF-16's).
 NAME_CHARACTERS = 200
-MOST_MADE = 32
-MADE_CHARACTERS = 100
 # What a share's name is where its document's gives nothing a manifest takes.
 UNNAMED = "share"
 # The most of a share's zip an import downloads, and the most it writes out of it: a share is at most 256 MiB as the
@@ -183,15 +209,6 @@ class Busy(Exception):
     """Another holder kept a document's lock for the whole of the wait (``held``)."""
 
 
-class Stale(Exception):
-    """A model whose files are not the ones its last run built from (``model_sources``): ``path`` changed after the
-    build (``why``: ``changed``), or is gone from the disk (``gone``). Its share would not be what built its view."""
-
-    def __init__(self, path: str, why: str) -> None:
-        super().__init__(f"{path} {'changed after the build' if why == 'changed' else 'is gone'}")
-        self.path, self.why = path, why
-
-
 class Damaged(ValueError):
     """A share's zip that is not one the service makes (``zip_entries``, ``unpack``, ``download``): its words."""
 
@@ -199,6 +216,21 @@ class Damaged(ValueError):
 class Unsafe(Damaged):
     """A share's zip, or the folder an import would write it into, that would make a later command there run what a
     version control's settings name (``controlled``, ``unsafe_folder``): the path, in its words."""
+
+
+class Foreign(Damaged):
+    """A share's zip that holds a file no share of its kind holds (``zip_entries``: ``asset``), or whose files are of
+    no kind this release shares: the first such entry (``entry``, by its name in the zip, None where its files are of
+    no kind) and the kind (``kind``, None for none). No share cad makes holds one: nothing of the zip is written."""
+
+    def __init__(self, entry: str | None, kind: str | None, paths: list[str] = ()) -> None:
+        if entry is not None and kind is not None:
+            words = f"it holds {entry}, which is no file of {KIND_WORDS.get(kind, 'a document')}'s share"
+        else:
+            named = ", ".join(list(paths)[:5]) + (", ..." if len(paths) > 5 else "")
+            words = f"its files ({named or 'none'}) are of no kind this release of cad shares"
+        super().__init__(words)
+        self.entry, self.kind = entry, kind
 
 
 def _token(size: int) -> str:
@@ -239,7 +271,7 @@ class Share:
 
     @property
     def zip(self) -> str:
-        """The files' link: the files that made the document, as a zip of one folder."""
+        """The files' link: the share's files, the document and its assets, as a zip of one folder."""
         return f"{self.service}/{self.id}.zip"
 
     @property
@@ -271,11 +303,46 @@ class File:
     data: bytes | None = None
 
     def read(self) -> bytes:
-        """Its bytes, still the ones that were read of it (``Unsharable`` for a file changed since)."""
-        data = self.source.read_bytes() if self.data is None else self.data
+        """Its bytes, still the ones that were judged and read of it (``Unsharable`` for a file changed since: other
+        bytes, a link where the file was, a pipe or a device), never more than its size: whatever is at its place
+        now, what is sent is the bytes the share's files were judged by, or nothing."""
+        if self.data is not None:
+            data = self.data
+        else:
+            try:
+                with _open_regular(self.source) as handle:
+                    data = handle.read(self.size + 1)
+            except OSError:  # gone, a link at its place, a pipe or a device (``_Special``)
+                raise Unsharable(f"{self.path} changed while it was shared: share it again") from None
         if len(data) != self.size or hashlib.sha256(data).hexdigest() != self.sha256:
             raise Unsharable(f"{self.path} changed while it was shared: share it again")
         return data
+
+
+class _Special(OSError):
+    """A path that reaches no regular file: a pipe, a device, a socket, a folder."""
+
+
+@contextlib.contextmanager
+def _open_regular(path: Path | str) -> Iterator[BinaryIO]:
+    """The regular file at ``path`` open to read, as the one file it is: never through a link at its last segment
+    (``O_NOFOLLOW``, where the system has it), never waiting on a pipe or reading a device (``O_NONBLOCK``, and the
+    opened file's own ``fstat``: ``_Special`` for anything but a regular file). What is judged of a file, and then read
+    of it, is the file this opened."""
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0) \
+        | getattr(os, "O_CLOEXEC", 0)
+    descriptor = os.open(path, flags)
+    try:
+        if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+            raise _Special(f"{path} is no regular file")
+        if getattr(os, "O_NONBLOCK", 0) and hasattr(os, "set_blocking"):
+            os.set_blocking(descriptor, True)
+        handle = os.fdopen(descriptor, "rb")
+    except BaseException:
+        os.close(descriptor)
+        raise
+    with handle:
+        yield handle
 
 
 def sharable(path: object) -> bool:
@@ -349,22 +416,37 @@ def reading(file: File) -> tuple[int, str]:
     return place, path
 
 
-def _read_digest(path: str) -> str:
-    """A file's digest as a build's closure records one it read itself (an input of kind ``read``): BLAKE2b of 32
-    bytes, in lowercase hex (``memo._read_digest``); one read through the engine (``file``) is its SHA-256."""
-    found = hashlib.blake2b(digest_size=32)
-    with open(path, "rb") as handle:
-        while chunk := handle.read(1 << 20):
-            found.update(chunk)
-    return found.hexdigest()
+def mesh_bytes(path: str) -> bytes:
+    """The bytes of a robot's mesh file at ``path`` as a share's view holds them (``viewer.bundle``): the file it
+    reaches, every segment resolved, judged by its own name -- a mesh file's suffix (``_MESHES``), no hidden name --
+    and read once as ``_open_regular`` opens it, ``IMPORT_BYTES`` at most. ``Unsharable`` for anything else: a link
+    named as a mesh to a key or a script, a pipe, a device."""
+    real = os.path.realpath(path)
+    name = os.path.basename(real)
+    if name.startswith(".") or os.path.splitext(name)[1].lower() not in _MESHES:
+        raise Unsharable(f"its mesh {os.path.basename(path)} reaches a file that is no mesh file by its own name: a "
+                         "share's view draws mesh files alone")
+    try:
+        with _open_regular(real) as handle:
+            data = handle.read(IMPORT_BYTES + 1)
+    except OSError:
+        raise Unsharable(f"its mesh {os.path.basename(path)} is no regular file to read") from None
+    if len(data) > IMPORT_BYTES:
+        raise Unsharable(f"its mesh {os.path.basename(path)} is larger than a share holds")
+    return data
 
 
-def _digest_of(path: Path) -> tuple[str, int]:
+def _digest_of(path: Path | str) -> tuple[str, int]:
+    """The SHA-256 and size of the regular file at ``path``, read as ``_open_regular`` opens it."""
+    with _open_regular(path) as handle:
+        return _digested(handle)
+
+
+def _digested(handle: BinaryIO) -> tuple[str, int]:
     found, size = hashlib.sha256(), 0
-    with open(path, "rb") as handle:
-        while chunk := handle.read(1 << 20):
-            found.update(chunk)
-            size += len(chunk)
+    while chunk := handle.read(1 << 20):
+        found.update(chunk)
+        size += len(chunk)
     return found.hexdigest(), size
 
 
@@ -450,39 +532,80 @@ def view_files(folder: Path, share: Share | None = None) -> list[File]:
 def bundle(path: str, folder: Path) -> dict[str, Any]:
     """The view bundle of the file at ``path`` (canonical) written into ``folder`` by the running server, from what it
     answers the file's page (``api.bundle``, the engine's **View bundle**), over the one it holds there: its
-    manifest. A model's ``.xbf`` is the model a live worker holds, else the file: the same document."""
+    manifest. A model's ``.xbf`` is the model a live worker holds, else the file: the same document. A kernel
+    document (``KERNEL``) has no bundle and nothing is written: its ``{"document"}``, the document as its page names
+    it, which ``kernel_files`` makes its view of."""
     from cad.engine import api
 
-    api.bundle(path, folder)
+    done = api.bundle(path, folder)
+    if isinstance(done, dict) and "files" not in done and isinstance(done.get("document"), dict):
+        return {"document": done["document"]}
     return json.loads((folder / MANIFEST).read_text(encoding="utf-8"))
 
 
-# --- the files that made it --------------------------------------------------------------------------------------
+def kernel_files(view: dict[str, Any], sources: "Sources", share: Share | None = None) -> list[File]:
+    """A kernel document's view as a share holds it (``bundle``'s ``view``), in reading order (``reading``): its
+    manifest, a view bundle's (``VIEW_FORMAT``) whose ``document`` is the share's id for it
+    (``document_of``) and whose one file is the document its page reads, ``DOCUMENT`` with the shared file's suffix
+    (``document.xbf``, ``document.step``): the shared file itself (``sources.file``), the same bytes its files hold.
+    ``Unsharable`` where there is none."""
+    from cad_server import __version__
+
+    if not sources.file:
+        raise Unsharable("the document has no file to show")
+    sha256, size = _digest_of(Path(sources.file))
+    shown = File(DOCUMENT + Path(sources.file).suffix.lower(), sha256, size, Path(sources.file))
+    told = view.get("document") or {}
+    document = {"id": document_of(share) if share is not None else str(told.get("id") or ""),
+                "kind": str(told.get("kind") or ""), "name": str(told.get("name") or ""),
+                "version": str(told.get("version") or "")}
+    raw = (json.dumps({"format": VIEW_FORMAT, "document": document, "made": {"tool": "cad", "release": __version__},
+                       "files": {shown.path: {"bytes": shown.size, "sha256": shown.sha256,
+                                              "type": "application/step" if shown.path.endswith((".step", ".stp"))
+                                              else "application/octet-stream"}}},
+                      ensure_ascii=False, indent=1) + "\n").encode("utf-8")
+    return sorted([File(MANIFEST, hashlib.sha256(raw).hexdigest(), len(raw), shown.source, raw), shown], key=reading)
+
+
+# --- its files -------------------------------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
 class Sources:
-    """The files that made a document, as its share holds them (``model_sources``, ``file_sources``): each a ``File``
-    by its path under the files' ``root``, in path order; the path among them of the script that builds it
-    (``entry``: None for a file document, and for a model no closure names the code of); what built it (``made``:
-    cad's release, the build's libraries and its platform, each as text; None where no closure says); each file left
-    out and why (``left_out``: ``(path, why)``, ``outside`` the files' root, ``gone`` from the disk, a ``name`` no
-    share takes, or a version control's file, ``control``: ``controlled``); whether the build read a file the engine could not see (``unseen``: its closure's key is null),
-    which an import may not rebuild it without; and the file shared, a model's ``.xbf`` or a file document's own file:
-    its absolute path (``file``) and its path among ``files`` (``shared``)."""
+    """A share's files (``file_sources``), the document's ``kind`` (its type's id) beside them: each a ``File`` by its
+    path under the files' ``root``, in path order, every one an asset of that kind (``asset``); each file left out and
+    why (``left_out``: ``(path, why)``, ``outside`` the files' root, ``gone`` from the disk, a ``name`` no share takes,
+    a version control's file, ``control`` (``controlled``), of a ``kind`` no share of it holds: code, above all, a
+    ``link`` that reaches no file a share of it takes (``_judged``), or ``special``, a pipe, a device or a socket);
+    where each link left out points (``links``: ``(path, to)``, ``to`` its file's path under the root, or None for one
+    outside it, which no line names); and the file shared, a model's ``.xbf`` or a file document's own file: its
+    absolute path (``file``) and its path among ``files`` (``shared``)."""
 
     files: tuple[File, ...] = ()
-    entry: str | None = None
-    made: dict[str, str] | None = None
+    kind: str = ""
     root: str | None = None
     left_out: tuple[tuple[str, str], ...] = ()
-    unseen: bool = False
     file: str | None = None
     shared: str | None = None
+    links: tuple[tuple[str, str | None], ...] = ()
 
     @property
     def size(self) -> int:
         return sum(file.size for file in self.files)
+
+
+def asset(kind: str, path: str) -> bool:
+    """Whether a share of a document of ``kind`` (its type's id) holds the file at ``path`` (its path in the share,
+    ``/`` separated) among its files: its suffix, or its whole name, is one ``ASSETS`` lists for that kind, in any
+    case, and no segment of its path is hidden (begins with a ``.``: an agent's, an editor's or a shell's settings, a
+    ``.envrc``) or names a stream (a ``:``). Nothing else is, code above all. It judges names, never contents: a file of
+    a listed suffix goes whatever its bytes are, and is written as that kind's file, which nothing runs."""
+    parts = path.replace("\\", "/").split("/")
+    if any(not part or part.startswith(".") or ":" in part for part in parts):
+        return False
+    name = parts[-1].lower()
+    allowed = ASSETS.get(kind, frozenset())
+    return name in allowed or posixpath.splitext(name)[1] in allowed
 
 
 def _utf16(text: str) -> int:
@@ -505,24 +628,6 @@ def share_name(name: object) -> str:
     return "".join(kept).strip() or UNNAMED
 
 
-def made_of(closure: dict[str, Any]) -> dict[str, str]:
-    """What built a model, from its build closure, as a share's manifest says it (``made``): ``cad``, the release
-    that built it (the closure's ``engine.release``, ``cadgen <release>``), then its ``libs`` and its ``platform``, in
-    the closure's order; each a name and a value of text, of ``MADE_CHARACTERS`` at most, ``MOST_MADE`` of them."""
-    found: dict[str, str] = {}
-    release = str((closure.get("engine") or {}).get("release") or "").split()
-    if release and len(release[-1]) <= MADE_CHARACTERS:
-        found["cad"] = release[-1]
-    for group in ("libs", "platform"):
-        members = closure.get(group)
-        for name, value in (members.items() if isinstance(members, dict) else ()):
-            if (isinstance(name, str) and isinstance(value, str) and name and value and name not in found
-                    and _utf16(name) <= MADE_CHARACTERS and _utf16(value) <= MADE_CHARACTERS
-                    and len(found) < MOST_MADE):
-                found[name] = value
-    return found
-
-
 def _inside(path: str, folder: str) -> bool:
     """Whether ``path`` is ``folder`` or lies in it (both absolute and normalized), as this system compares them."""
     path, folder = os.path.normcase(path), os.path.normcase(folder)
@@ -543,14 +648,14 @@ def project_roots() -> list[str]:
 
 
 def root_of(core: list[str], paths: list[str], *, home: str | None = None, projects: list[str] | None = None) -> str:
-    """The files' root of a document's files -- ``core`` (absolute: the file shared first, a model's ``.xbf``, then
-    the files that must go with it, its script) and ``paths``, the others -- its project: the nearest folder over the
-    first of ``core`` that holds all of ``core`` and is a project the viewer has (``projects``: ``project_roots``) or a
-    checkout's root (it holds a ``.git``). Where there is none, the deepest folder that holds them all. Never the
+    """The files' root of a KiCad project's files -- ``core`` (absolute: the file shared first, then any that must go
+    with it) and ``paths``, the others -- its project: the nearest folder over the first of ``core`` that holds all of
+    ``core`` and is a project the viewer has (``projects``: ``project_roots``) or a checkout's root (it holds a
+    ``.git``). Where there is none, the deepest folder that holds them all. Never the
     home folder (``home``, else this user's) or a folder over it, nor a disk's root: where none holds them all, the
     deepest that holds ``core`` and those of ``paths`` that the highest folder allowed over ``core`` holds; the files
     outside the root are left out by the caller. ``Unsharable`` where ``core`` alone needs a folder never allowed (a
-    model in the home folder itself)."""
+    board in the home folder itself)."""
     home = home if home is not None else os.path.expanduser("~")
     homes = [os.path.realpath(home)] if os.path.isabs(home) else []
     held = {os.path.normcase(os.path.realpath(root)) for root in projects or ()}
@@ -604,114 +709,6 @@ def _untaken(path: str, root: str) -> str:
     return "control" if any(controls(part) for part in relative.split("/")) else "name"
 
 
-def _unbare(chosen: dict[str, str], root: str, left: list[tuple[str, str]]) -> None:
-    """Each ``HEAD`` among the files ``chosen`` (by their path as this system compares it) that would make a folder
-    of them a repository (``controlled``) left out of them, into ``left`` as ``control``."""
-    while (found := controlled([str(_taken(path, root)) for path in chosen.values()])) is not None:
-        key = next(key for key, path in chosen.items() if _taken(path, root) == found)
-        left.append((chosen.pop(key), "control"))
-
-
-def model_sources(xbf: str, built: float, *, home: str | None = None, projects: list[str] | None = None) -> Sources:
-    """The files that made the model whose ``.xbf`` is at ``xbf`` (canonical), from the build closure that file holds
-    (``previous.of``: every path relative to the ``.xbf``'s folder): the script, every module, and every input of kind
-    ``file`` or ``read`` the build found, each at its path under the files' root (``root_of``: the model's project, of
-    ``projects``, a checkout's root, else the folder that holds them, never the home folder); a ``font`` only where
-    it lies in that root (a system font is recorded nowhere else needed); and the ``.xbf`` itself, at its path there,
-    so an import has the model with nothing run. ``built`` is when the model was last made here: the ``.xbf``'s time, or
-    its last run's where that is later (a run that took the ``.xbf`` whole writes nothing). A file outside the root is
-    left out, as is an input gone from the disk, each said (``left_out``). ``Stale`` for the script or a module gone
-    from the disk, for an input whose bytes are not the ones its closure holds the digest of, whatever its time, and
-    for the script, a module or a font modified after ``built`` (the closure's digest of code is of what the build
-    reached in it, which only running it tells): those are not the files the ``.xbf`` was made from. An ``.xbf`` that holds no closure (a shape a program handed over, a file another document exported) goes
-    alone, at its own name. ``Unsharable`` for an ``.xbf`` and a script that no folder but the home folder holds."""
-    from cad.engine import previous
-
-    xbf = os.path.normpath(xbf)
-    try:
-        closure = previous.of(Path(xbf))
-    except (OSError, UnicodeDecodeError, ValueError):
-        closure = None
-    told = closure.get("source") if isinstance(closure, dict) else None
-    if not isinstance(told, dict) or not isinstance(told.get("path"), str) or not told["path"]:
-        root, name = os.path.dirname(xbf), os.path.basename(xbf)
-        if not sharable(name):
-            raise Unsharable(f"{name} is named in a way a share cannot hold: rename it")
-        sha256, size = _digest_of(Path(xbf))
-        return Sources((File(name, sha256, size, Path(xbf)),), None, made_of(closure) if closure else None, root,
-                       file=xbf, shared=name)
-    base = Path(os.path.dirname(xbf))
-
-    def at(given: Any) -> str | None:
-        return previous.absolute(given, base) if isinstance(given, str) and given else None
-
-    code = [str(at(told["path"]))]
-    for row in closure.get("modules") or []:
-        path = at(row[0]) if isinstance(row, list) and row else None
-        if path is not None:
-            code.append(path)
-    reads, fonts = [], []
-    held: dict[str, list[tuple[str, str]]] = {}  # each input's digests as the build recorded them, by its path
-    for row in closure.get("inputs") or []:
-        if not isinstance(row, list) or not row or row[-1] is None:
-            continue  # a file the build found missing: it read nothing of it
-        if row[0] in ("file", "read") and len(row) >= 3 and at(row[1]):
-            reads.append(at(row[1]))
-            if isinstance(row[2], str) and _HEX.fullmatch(row[2]):
-                held.setdefault(os.path.normcase(at(row[1])), []).append((row[0], row[2]))
-        elif row[0] == "font" and len(row) >= 5 and at(row[2]):
-            fonts.append(at(row[2]))
-    for path in code:
-        if not os.path.isfile(path):
-            raise Stale(path, "gone")
-    present = [path for path in reads if os.path.isfile(path)]
-    root = root_of([xbf, code[0]], [*code[1:], *present], home=home, projects=projects)
-    if _taken(xbf, root) is None:
-        raise Unsharable(f"{xbf} is named in a way a share cannot hold: rename it")
-    left: list[tuple[str, str]] = []
-    chosen: dict[str, str] = {}  # each file that goes, by its path as this system compares paths
-    seen: set[str] = {os.path.normcase(xbf)}  # the .xbf goes, and is no file of the code
-    for path in [*code, *present]:
-        if os.path.normcase(path) in seen:
-            continue
-        seen.add(os.path.normcase(path))
-        if not _inside(path, root):
-            left.append((path, "outside"))
-        elif _taken(path, root) is None:
-            left.append((path, _untaken(path, root)))
-        else:
-            chosen[os.path.normcase(path)] = path
-    for path in fonts:
-        if os.path.isfile(path) and _inside(path, root) and _taken(path, root) is not None \
-                and os.path.normcase(path) != os.path.normcase(xbf):
-            chosen.setdefault(os.path.normcase(path), path)
-    _unbare(chosen, root, left)
-    left += [(path, "gone") for path in dict.fromkeys(reads) if not os.path.isfile(path)]
-    if os.path.normcase(code[0]) not in chosen:
-        raise Unsharable(f"{os.path.basename(code[0])} is named in a way a share cannot hold: rename it")
-    found: list[File] = []
-    coded = {os.path.normcase(path) for path in code}
-    for path in chosen.values():
-        digests = held.get(os.path.normcase(path), [])
-        try:
-            sha256, size = _digest_of(Path(path))
-            modified = os.stat(path).st_mtime  # after the read: a file written meanwhile is newer still
-            if any(digest != (sha256 if kind == "file" else _read_digest(path)) for kind, digest in digests):
-                raise Stale(path, "changed")
-        except OSError:
-            raise Stale(path, "gone") from None
-        # A file the build read is judged by its bytes, which its closure holds the digest of; the code (whose
-        # digest is of what the build reached in it, which only running it tells) and a font, by time.
-        if (not digests or os.path.normcase(path) in coded) and modified > built:
-            raise Stale(path, "changed")
-        found.append(File(str(_taken(path, root)), sha256, size, Path(path)))
-    sha256, size = _digest_of(Path(xbf))
-    shared = str(_taken(xbf, root))
-    found.append(File(shared, sha256, size, Path(xbf)))
-    return Sources(tuple(sorted(found, key=lambda file: file.path)), _taken(code[0], root), made_of(closure), root,
-                   tuple(left), closure.get("key") is None, xbf, shared)
-
-
 def _described(path: str, kind: str) -> list[str]:
     """The files a robot description is drawn from beside itself: a URDF's mesh files, each ``<mesh filename>`` of
     its visuals and its collisions resolved as the engine resolves one (``urdf_source.mesh_file``); an SRDF's URDF,
@@ -741,8 +738,25 @@ def _described(path: str, kind: str) -> list[str]:
         name = str(element.get("filename") or "").strip() if local_name(element.tag) == "mesh" else ""
         mesh = urdf_source.mesh_file(name, urdf.parent, str(urdf)) if name else None
         if mesh is not None:
-            found.append(str(mesh))
+            found.append(_as_named(name, urdf.parent) or str(mesh))
     return found
+
+
+def _as_named(reference: str, base: Path) -> str | None:
+    """Where a mesh reference that names a file (``urdf_source.mesh_file``) puts it, as it is named, never resolved: a
+    ``package://`` one in its package's folder, any other beside the description, so that a link on the way is judged
+    as the file it reaches (``_judged``). None where the reference names no place this way."""
+    from urllib.parse import unquote, urlparse
+
+    from cad.engine import mesh_uri
+
+    if mesh_uri.scheme(reference) == "package":
+        parsed = urlparse(reference)
+        name, rest = unquote(parsed.netloc).strip(), unquote(parsed.path).lstrip("/")
+        package = mesh_uri.package_root(name, Path(base).resolve()) if name and rest else None
+        return os.path.normpath(os.path.join(package, rest)) if package is not None else None
+    local = mesh_uri.local_path(reference)
+    return os.path.normpath(os.path.join(base, local)) if local is not None else None
 
 
 # A KiCad project's library tables, beside its project file: a board's footprint and symbol libraries, a
@@ -777,14 +791,33 @@ def _placed(name: str, folder: str, variables: dict[str, str]) -> tuple[str, boo
     if unknown or not place or "\0" in place or place.startswith("//") or _DRIVE_RELATIVE.match(place):
         return None
     relative = not os.path.isabs(place)
-    return os.path.realpath(os.path.join(folder, place) if relative else place), relative
+    # As it is named, never resolved: a link on the way is judged as the file it reaches (``_judged``).
+    return os.path.normpath(os.path.join(folder, place) if relative else place), relative
+
+
+def _resolves_as_named(path: str) -> bool:
+    """Whether ``path`` (absolute) reaches what it names with no link on the way: its every segment resolved
+    (``os.path.realpath``: a link, a junction, a folder reached through one) is itself."""
+    return os.path.normcase(os.path.realpath(path)) == os.path.normcase(os.path.normpath(os.path.abspath(path)))
+
+
+def _listed(folder: str) -> list[str]:
+    """The entries of a library folder a share may take, each by its path through ``folder``: every one but a folder
+    (KiCad reads none inside a library) and a hidden one, sorted; each judged later as the file it reaches."""
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return []
+    return sorted(os.path.join(folder, name) for name in names
+                  if not name.startswith(".") and not os.path.isdir(os.path.join(folder, name)))
 
 
 def _library_files(table: Path, folder: str) -> list[str]:
     """The files of the libraries a KiCad library table lists (``fp-lib-table``, ``sym-lib-table``), each URI where
     the project at ``folder`` has it (``_placed``): a library folder's files (a ``.pretty``'s footprints), a library
     file (a ``.kicad_sym``; a legacy ``.lib`` with the ``.dcm`` beside it); a library gone, its place. A library of
-    KiCad's or of the person's own settings is none."""
+    KiCad's or of the person's own settings is none. A library folder reached through a link is that folder, named,
+    which ``_gathered`` judges as the folder it reaches (no folder outside the project is listed)."""
     from cad.kicad._files import library_uris
 
     try:
@@ -797,9 +830,10 @@ def _library_files(table: Path, folder: str) -> list[str]:
         if placed is None:
             continue
         place = placed[0]
-        if os.path.isdir(place):
-            found += sorted(os.path.join(place, name) for name in os.listdir(place)
-                            if not name.startswith(".") and os.path.isfile(os.path.join(place, name)))
+        if os.path.isdir(place) and _resolves_as_named(place):
+            found += _listed(place)
+        elif os.path.isdir(place):
+            found.append(place)
         else:
             found.append(place)
             documentation = _on_disk(place[:-4] + ".dcm") if place.lower().endswith(".lib") else None
@@ -852,7 +886,7 @@ def _model_files(board: str) -> list[str]:
         if placed is None:
             continue
         place, relative = placed
-        if any(_inside(place, library) for library in libraries):
+        if any(_inside(place, library) or _inside(os.path.realpath(place), library) for library in libraries):
             continue
         stem, suffix = os.path.splitext(place)
         beside = [stem + ending for ending in (".step", ".stp", ".STEP", ".STP")] if suffix.lower() in _VRML else []
@@ -874,8 +908,8 @@ def kicad_sources(path: str, kind: str, *, home: str | None = None, projects: li
     ``_library_files``) and the 3D model files its footprints name in it (``_model_files``); of a schematic, every
     sheet of the hierarchy it is drawn in (``cad.kicad._files.sheet_files``: its project's, from the root sheet, each
     sheet's ``Sheetfile`` followed), the root's project file and its project's symbol libraries. A file outside the
-    root, and one gone from the disk, is left out, each said (``left_out``); a library of KiCad's is installed, as a
-    model's libraries are, and goes in no share."""
+    root, one gone from the disk, and one of a kind no share of it holds (a script among a library's footprints), is
+    left out, each said (``left_out``); a library of KiCad's is installed, and goes in no share."""
     from cad.kicad._files import root_sheet, sheet_files
 
     real = os.path.realpath(path)
@@ -883,7 +917,7 @@ def kicad_sources(path: str, kind: str, *, home: str | None = None, projects: li
     if kind == "kicad_sch":
         project_sheet = root_sheet(real)
         try:
-            named += [os.path.realpath(sheet) for sheet in sheet_files(real)]
+            named += [os.path.abspath(sheet) for sheet in sheet_files(real)]
         except (OSError, ValueError):  # no readable schematic: its view bundle says why
             pass
         project, beside = project_sheet.with_suffix(".kicad_pro"), []
@@ -897,64 +931,147 @@ def kicad_sources(path: str, kind: str, *, home: str | None = None, projects: li
             named += [str(listed), *_library_files(listed, folder)]
     if kind == "kicad_pcb":
         named += _model_files(real)
-    candidates = list({os.path.normcase(each): each for each in named}.values())
+    candidates = _once(named)
     root = root_of([real], [each for each in candidates if os.path.isfile(each)], home=home, projects=projects)
-    found: list[File] = []
+    return _gathered(real, kind, candidates, root)
+
+
+def _once(paths: list[str]) -> list[str]:
+    """``paths``, each once as this system compares paths, in order."""
+    found: dict[str, str] = {}
+    for path in paths:
+        found.setdefault(os.path.normcase(path), path)
+    return list(found.values())
+
+
+def _judged(each: str, root: str, kind: str) -> tuple[str, str | None]:
+    """What of ``each`` (absolute, as a document names it, inside ``root`` and an asset of ``kind`` by its own name)
+    a share would read: the file it reaches, every segment resolved (``os.path.realpath``: a link, a junction, a
+    folder reached through one), which must be inside ``root`` and an asset of ``kind`` by its own path there too.
+    ``(the file, None)`` where it is; else why not: ``("link", to)``, ``to`` the file's path under the root, or None
+    for one outside it."""
+    resolved = os.path.realpath(each)
+    if _resolves_as_named(each):
+        return resolved, None
+    if not _inside(resolved, root):
+        return "link", None
+    to = Path(os.path.relpath(resolved, root)).as_posix()
+    if _taken(resolved, root) is None or not asset(kind, to):
+        return "link", to
+    return resolved, to
+
+
+def _read_judged(each: str, resolved: str) -> tuple[str, int]:
+    """The SHA-256 and size of the file at ``resolved``, which ``each`` reached when it was judged, read once as
+    ``_open_regular`` opens it: ``Unsharable`` where ``each`` reaches another file now (a link put in its place, or on
+    its way, as it was judged), ``_Special`` for one that is no regular file."""
+    with _open_regular(resolved) as handle:
+        opened = os.fstat(handle.fileno())
+        try:
+            now, there = os.stat(each), os.stat(resolved)
+        except OSError:
+            now = there = None
+        if now is None or os.path.realpath(each) != resolved or \
+                not (os.path.samestat(opened, now) and os.path.samestat(opened, there)):
+            raise Unsharable(f"{each} changed while it was shared: share it again")
+        return _digested(handle)
+
+
+def _gathered(real: str, kind: str, candidates: list[str], root: str) -> Sources:
+    """The share's files of the file at ``real`` (of ``kind``, its type's id), of ``candidates`` (absolute, each once,
+    the file first), at their paths under ``root``: each that is on the disk, inside the root, named as a share takes
+    it, of no version control's and an asset of ``kind`` (``asset``), and reaching, through any link on its way, a
+    regular file that is all of those too (``_judged``), its bytes read once (``_read_judged``); each other left out,
+    and why. A folder among them (a library reached through a link) is judged as the folder it reaches, and its files
+    are judged in turn at their paths through it. ``Unsharable`` where the file itself is not among them, and for
+    files of more than ``IMPORT_BYTES`` in all, which no import writes."""
     left: list[tuple[str, str]] = []
-    chosen: dict[str, str] = {}
-    for each in candidates:
+    links: list[tuple[str, str | None]] = []
+    chosen: dict[str, File] = {}
+    waiting = list(candidates)
+    while waiting:
+        each = os.path.normpath(os.path.abspath(waiting.pop(0)))
         taken = _taken(each, root) if _inside(each, root) else None
-        if not os.path.isfile(each):
+        if not os.path.lexists(each):
             left.append((each, "gone"))
         elif not _inside(each, root):
             left.append((each, "outside"))
         elif taken is None:
             left.append((each, _untaken(each, root)))
+        elif os.path.isdir(each) and not _resolves_as_named(each):
+            # A library folder through a link: its files at their paths through it, each judged, where it reaches a
+            # folder inside the root; else left out whole, none of its files listed.
+            resolved = os.path.realpath(each)
+            if _inside(resolved, root) and _taken(resolved, root) is not None:
+                waiting[:0] = _listed(each)
+            else:
+                left.append((each, "link"))
+                links.append((each, Path(os.path.relpath(resolved, root)).as_posix()
+                               if _inside(resolved, root) else None))
+        elif os.path.isdir(each):
+            left.append((each, "gone"))  # a folder where a file was named
+        elif not asset(kind, taken):
+            left.append((each, "kind"))
+        elif not os.path.exists(each):  # a link to nothing
+            left.append((each, "gone"))
         else:
-            chosen[os.path.normcase(each)] = each
-    _unbare(chosen, root, left)
-    for each in chosen.values():
-        sha256, size = _digest_of(Path(each))
-        found.append(File(str(_taken(each, root)), sha256, size, Path(each)))
+            judged = _judged(each, root, kind)
+            if judged[0] == "link":
+                left.append((each, "link"))
+                links.append((each, judged[1]))
+                continue
+            try:
+                sha256, size = _read_judged(each, judged[0])
+            except _Special:
+                left.append((each, "special"))
+                continue
+            chosen.setdefault(os.path.normcase(each), File(taken, sha256, size, Path(judged[0])))
+    found = sorted(chosen.values(), key=lambda file: file.path)
     own = _taken(real, root)
-    return Sources(tuple(sorted(found, key=lambda file: file.path)), None, None, root, tuple(left), file=real,
-                   shared=own if any(file.path == own for file in found) else None)
+    if not any(file.path == own for file in found):
+        raise Unsharable(f"{os.path.basename(real)} is named in a way a share cannot hold: rename it")
+    if sum(file.size for file in found) > IMPORT_BYTES:
+        raise Unsharable(f"its files are more than the {IMPORT_BYTES // 1024 ** 3} GiB an import writes")
+    return Sources(tuple(found), kind, root, tuple(left), real, own, tuple(links))
 
 
 def file_sources(path: str, kind: str, *, projects: list[str] | None = None) -> Sources:
-    """The files that made a file document (``kind``: its type's id): the file itself, at its own name; a URDF's mesh
-    files too, and an SRDF's URDF with that one's (``_described``), each at its path under the file's folder. One
-    outside that folder is left out, as is one gone from the disk, each said (``left_out``). A KiCad board's or
-    schematic's are its project's (``kicad_sources``)."""
+    """A share's files of the file at ``path`` (``kind``: its type's id): the file itself, at its own name -- a
+    model's ``.xbf`` alone, whatever its build closure names --; a URDF's mesh files too, and an SRDF's URDF with that
+    one's (``_described``), each at its path under the file's folder. One outside that folder is left out, as is one
+    gone from the disk, or of a kind no share of it holds, each said (``left_out``). A KiCad board's or schematic's
+    are its project's (``kicad_sources``)."""
     if kind in _LIBRARY_TABLES:
         return kicad_sources(path, kind, projects=projects)
     real = os.path.realpath(path)
-    root = os.path.dirname(real)
-    found: list[File] = []
-    left: list[tuple[str, str]] = []
-    seen: set[str] = set()
-    chosen: dict[str, str] = {}
-    for each in [real, *(os.path.realpath(more) for more in (_described(real, kind) if kind in ("urdf", "srdf")
-                                                            else []))]:
-        if os.path.normcase(each) in seen:
+    described = _described(real, kind) if kind in ("urdf", "srdf") else []
+    return _gathered(real, kind, _once([real, *(os.path.abspath(more) for more in described)]), os.path.dirname(real))
+
+
+def edited(xbf: str, built: float) -> list[str]:
+    """The code the model whose ``.xbf`` is at ``xbf`` was made from that was modified after ``built``, when it was last
+    made here (the ``.xbf``'s time, or a later run's, which may take the ``.xbf`` whole and write nothing): its script
+    and its modules as the build closure the file holds names them (``previous.of``), each by its path here, of those
+    still on the disk. Its share holds the model as that run made it, never the edit. None where it holds no closure."""
+    from cad.engine import previous
+
+    try:
+        closure = previous.of(Path(xbf))
+    except (OSError, UnicodeDecodeError, ValueError):
+        closure = None
+    if not isinstance(closure, dict):
+        return []
+    base = Path(os.path.dirname(xbf))
+    told = closure.get("source") if isinstance(closure.get("source"), dict) else {}
+    named = [told.get("path"), *(row[0] for row in closure.get("modules") or [] if isinstance(row, list) and row)]
+    found = []
+    for path in _once([str(previous.absolute(each, base)) for each in named if isinstance(each, str) and each]):
+        try:
+            if os.stat(path).st_mtime > built:
+                found.append(path)
+        except OSError:
             continue
-        seen.add(os.path.normcase(each))
-        taken = _taken(each, root) if _inside(each, root) else None
-        if not os.path.isfile(each):
-            left.append((each, "gone"))
-        elif not _inside(each, root):
-            left.append((each, "outside"))
-        elif taken is None:
-            left.append((each, _untaken(each, root)))
-        else:
-            chosen[os.path.normcase(each)] = each
-    _unbare(chosen, root, left)
-    for each in chosen.values():
-        sha256, size = _digest_of(Path(each))
-        found.append(File(str(_taken(each, root)), sha256, size, Path(each)))
-    own = _taken(real, root)
-    return Sources(tuple(sorted(found, key=lambda file: file.path)), None, None, root, tuple(left), file=real,
-                   shared=own if any(file.path == own for file in found) else None)
+    return found
 
 
 # --- the packs ---------------------------------------------------------------------------------------------------
@@ -1210,28 +1327,40 @@ class Sent:
 
 
 def _manifest(name: str, view: list[File], sources: Sources, where: dict[str, list[list[Any]]]) -> bytes:
-    """The share's manifest (``cad-share/2``): its ``name``, the path of the script that builds it among its files
-    (``entry``) and what built it (``made``), then its two maps, ``view`` (the view bundle's files) and ``files`` (the
-    files that made it), each file by its path, with its bytes' SHA-256 and size, and the ranges of the packs its gzip
-    member lies in."""
+    """The share's manifest (``cad-share/2``): its ``name``; its ``entry`` and ``made``, the protocol's script that
+    builds a model and what built it, null, since a share holds no code; then its two maps, ``view`` (the view's files)
+    and ``files`` (the file and its assets), each file by its path, with its bytes' SHA-256 and size, and the ranges of
+    the packs its gzip member lies in."""
 
     def listed(found: Any) -> dict[str, Any]:
         return {file.path: {"sha256": file.sha256, "bytes": file.size, "at": where[file.sha256]} for file in found}
 
-    return json.dumps({"format": FORMAT, "name": name, "entry": sources.entry, "made": sources.made,
+    return json.dumps({"format": FORMAT, "name": name, "entry": None, "made": None,
                        "view": listed(view), "files": listed(sources.files)}, separators=(",", ":")).encode("utf-8")
+
+
+def forbidden(sources: Sources) -> str | None:
+    """The first of a share's files that no share holds, or None: one that is no asset of its document's kind
+    (``asset``). Code, above all: whatever gathered the files, none of it leaves the computer. (The view is the
+    document's own file, or the bundle the engine derived of it, whose layout holds no source: **View bundle**.)"""
+    return next((file.path for file in sources.files if not asset(sources.kind, file.path)), None)
 
 
 def send(share: Share, view: list[File], sources: Sources, stored: dict[str, Any] | None = None, *, name: str,
          waiting: Callable[[float], None] | None = None) -> Sent:
-    """The share of ``view`` (``view_files``) and of ``sources`` (the files that made it), named ``name``
+    """The share of ``view`` (``view_files``, ``kernel_files``) and of ``sources`` (its files), named ``name``
     (``share_name``), committed once the packs it names are uploaded: a file whose content ``stored`` holds for this
     share (``STORED``: its last commit) keeps its ranges, and every other goes into new packs, the view's in reading
     order, then the others by their paths; two files of the same bytes are one member, named twice. A commit's 409
     naming missing packs forgets them and sends the files in them again (``RESENDS`` times at most); a 409 naming
     none commits again, once. ``Refused`` for any other refusal (a 403: a share of that id that another write secret
     made, which only a new share can be), ``Unreachable`` where the service does not answer, ``Unsharable`` for a
-    file changed meanwhile, or more files than a share holds. ``waiting``: told each wait a 429 asks for."""
+    file no share holds (``forbidden``) or more files than a share holds, before anything is sent, and for a file
+    changed meanwhile. ``waiting``: told each wait a 429 asks for."""
+    refused = forbidden(sources)
+    if refused is not None:
+        raise Unsharable(f"the share would hold {refused}, which is no asset of a {sources.kind or 'document'}: a "
+                         "share holds the file and its assets, never code")
     found = [*view, *sources.files]
     if len(found) > MOST_FILES:
         raise Unsharable(f"its view and its files are {len(found)} files, more than the {MOST_FILES} a share holds")
@@ -1331,39 +1460,16 @@ def import_link(text: str, service: str) -> tuple[str, str] | None:
     return f"{parts.scheme}://{parts.netloc}", ident
 
 
-def _decoded(text: Any) -> str | None:
-    """A header's text as the service writes one: UTF-8, every byte but a letter, a digit and ``._~/+-`` as ``%XX``
-    (a ``+`` is itself, never a space); None for none, or for bytes that are no UTF-8."""
-    from urllib.parse import unquote
-
-    if not isinstance(text, str):
-        return None
-    try:
-        return unquote(text, encoding="utf-8", errors="strict")
-    except UnicodeDecodeError:
-        return None
-
-
-def download(origin: str, ident: str, into: BinaryIO, *,
-             waiting: Callable[[float], None] | None = None) -> dict[str, Any]:
-    """``GET <origin>/<id>.zip``: the files that made a share, a zip of one folder, written into ``into``
-    (``ZIP_BYTES`` at most), from this process as every request here is; and what its headers say of them: the
-    script that builds it (``entry``, ``Cad-Share-Entry``: None for a file document) and what built it (``made``,
-    ``Cad-Share-Made``: ``<name>=<value>, ...``; None for a file document). A 429 is waited out as every request's
-    is; ``Refused`` for the service's refusal (a 404: no share of that id, expired or deleted), ``Unreachable`` where
-    it does not answer, ``Damaged`` for a zip larger than a share's."""
+def download(origin: str, ident: str, into: BinaryIO, *, waiting: Callable[[float], None] | None = None) -> None:
+    """``GET <origin>/<id>.zip``: a share's files, a zip of one folder, written into ``into`` (``ZIP_BYTES`` at most),
+    from this process as every request here is. A 429 is waited out as every request's is; ``Refused`` for the
+    service's refusal (a 404: no share of that id, expired or deleted), ``Unreachable`` where it does not answer,
+    ``Damaged`` for a zip larger than a share's."""
     share = Share(origin, ident, "", "")
-    status, found, told = _asked("GET", share, "", {"Accept": "application/zip"}, None, waiting,
-                                 address=f"{origin}/{ident}.zip", into=into)
+    status, found, _told = _asked("GET", share, "", {"Accept": "application/zip"}, None, waiting,
+                                  address=f"{origin}/{ident}.zip", into=into)
     if status != 200:
         raise _refused(status, found, "the share's files", share)
-    made: dict[str, str] = {}
-    for part in str(told.get("Cad-Share-Made") or "").split(","):  # a name's or a value's own comma is %2C
-        name, equals, value = part.strip().partition("=")
-        name, value = _decoded(name.strip()), _decoded(value.strip())
-        if equals and name is not None and value is not None:  # either may be empty text, as the manifest's may
-            made[name] = value
-    return {"entry": _decoded(told.get("Cad-Share-Entry")) or None, "made": made or None}
 
 
 def _plain(segment: str) -> bool:
@@ -1379,14 +1485,18 @@ def _plain(segment: str) -> bool:
     return True
 
 
-def zip_entries(archive: zipfile.ZipFile) -> tuple[str, list[tuple[str, zipfile.ZipInfo]]]:
-    """A share's zip read as the service makes one: the name of its one folder, and each file in it by its path
-    there (``/`` separated), in the zip's order. ``Damaged`` for anything else: an entry outside the folder; a path
-    that is absolute, names a drive or holds a segment no folder here takes (``_plain``); a link, or anything but a
-    file or a folder; an encrypted entry; a path twice, or a file where another's folder is; more entries than a
-    share's. ``Unsafe`` for a folder or a file that would make a later command in the folder written, or below it,
-    run what a version control's settings name (``controlled``): one of a ``.git`` (its own name ``.git`` too), a
-    repository's bare form. Whoever made the zip, nothing of it is written then."""
+def zip_entries(archive: zipfile.ZipFile) -> tuple[str, str, list[tuple[str, zipfile.ZipInfo]]]:
+    """A share's zip read as the service makes one: the name of its one folder, the kind of document its files are a
+    share of (``kind_of``), and each file in it by its path there (``/`` separated), in the zip's order. ``Damaged``
+    for anything else: an entry outside the folder; a path that is absolute, names a drive or holds a segment no
+    folder here takes (``_plain``: a control character among them); a link, or anything but a file or a folder; an
+    encrypted entry; a path twice, as this system or another compares names (``_folded``: case, composition, Windows'
+    trailing dots and spaces), or a file where another's folder is; more entries than a share's, or files it says are
+    more than ``IMPORT_BYTES``. ``Unsafe`` for a folder or a file that would make a later command in the folder
+    written, or below it, run what a version control's settings name (``controlled``): one of a ``.git`` (its own name
+    ``.git`` too), a repository's bare form. ``Foreign`` for a zip whose files are of no kind this release shares, and
+    for the first entry that is no asset of its kind (``asset``: a hidden file or folder, code, an agent's settings or
+    instructions): no share cad makes holds one. Whoever made the zip, nothing of it is written then."""
     infos = archive.infolist()
     if len(infos) > 2 * MOST_FILES + 1:
         raise Damaged(f"it holds {len(infos)} entries, more than a share's files")
@@ -1424,12 +1534,60 @@ def zip_entries(archive: zipfile.ZipFile) -> tuple[str, list[tuple[str, zipfile.
         raise Unsafe(f"it holds {unsafe} beside objects and refs, a repository's bare form")
     if len(set(paths)) != len(paths):
         raise Damaged("it names a file twice")
+    folded: dict[str, str] = {}
+    for path in paths:
+        for end in range(1, len(path.split("/")) + 1):
+            prefix = "/".join(path.split("/")[:end])
+            seen = folded.setdefault("/".join(_folded(part) for part in prefix.split("/")), prefix)
+            if seen != prefix:
+                raise Damaged(f"it names one file twice, as {seen!r} and {prefix!r}, which a computer that compares "
+                              "names without their case, their composition or a dot at their end takes for one")
     named = set(paths)
     for path in paths:
         parts = path.split("/")
         if any("/".join(parts[:end]) in named for end in range(1, len(parts))):
             raise Damaged(f"{path!r} lies in a folder that is a file of it")
-    return top, found
+    declared = sum(info.file_size for _path, info in found)
+    if declared > IMPORT_BYTES:
+        raise Damaged(f"it says its files are {_bytes(declared)}, more than the {IMPORT_BYTES // 1024 ** 3} GiB an "
+                      "import writes")
+    kind = kind_of(paths)
+    if kind is None:
+        raise Foreign(None, None, paths)
+    stranger = next((path for path in paths if not asset(kind, path)), None)
+    if stranger is not None or not _plain(top) or top.startswith("."):
+        raise Foreign(f"{top}/{stranger}" if stranger is not None else top, kind)
+    return top, kind, found
+
+
+def _bytes(count: int) -> str:
+    for unit, scale in (("GiB", 1024 ** 3), ("MiB", 1024 * 1024), ("KiB", 1024)):
+        if count >= scale:
+            return f"{count / scale:.1f} {unit}"
+    return f"{count} B"
+
+
+def kind_of(paths: list[str]) -> str | None:
+    """The kind of document a share's files are of, by their names alone, as ``shared_file`` finds the file among them
+    (``/`` separated): an SRDF's, where one SRDF is at their top; else a URDF's, where one URDF is; else a KiCad
+    board's, where one board is among them; else a schematic's, where any sheet is; else the kind of its one file of a
+    kind this release shares (``ASSETS``: a model's ``.xbf``, a STEP, a mesh, a drawing), which a share of it holds
+    alone. None where none of those is: two such files, or none, as a share of a kind a later release makes."""
+    from cad.registry import type_of
+
+    def kind(path: str) -> str | None:
+        return getattr(type_of(path), "id", None)
+
+    kinds = [kind(path) for path in paths]
+    for wanted in ("srdf", "urdf"):
+        if sum(1 for path, found in zip(paths, kinds) if found == wanted and "/" not in path) == 1:
+            return wanted
+    if kinds.count("kicad_pcb") == 1:
+        return "kicad_pcb"
+    if "kicad_sch" in kinds:
+        return "kicad_sch"
+    known = [found for found in kinds if found in ASSETS]
+    return known[0] if len(known) == 1 else None
 
 
 def unsafe_folder(folder: Path | str) -> str | None:
@@ -1463,6 +1621,8 @@ def _place(stage: Path, folder: Path) -> None:
         if not folder.is_dir() or any(folder.iterdir()):
             raise
     for entry in os.listdir(stage):
+        if os.path.lexists(folder / entry):  # put there since the folder was found empty: never written over
+            raise FileExistsError(f"{folder / entry} is there now")
         replace_atomic(stage / entry, folder / entry)
     stage.rmdir()
 
@@ -1500,6 +1660,8 @@ def unpack(archive: zipfile.ZipFile, entries: list[tuple[str, zipfile.ZipInfo]],
                 raise Damaged(f"two of its files are one file on this computer: {path}") from None
             except (zipfile.BadZipFile, zlib.error, EOFError) as error:
                 raise Damaged(f"{path}: {error}") from None
+            if size != info.file_size:
+                raise Damaged(f"{path} is {size} bytes; the zip says {info.file_size}")
             written.append((path, size))
         _place(stage, folder)
     except BaseException:
@@ -1508,36 +1670,14 @@ def unpack(archive: zipfile.ZipFile, entries: list[tuple[str, zipfile.ZipInfo]],
     return written
 
 
-def shared_file(folder: Path | str, paths: list[str], entry: str | None) -> str | None:
-    """The file a share is of, among the ``paths`` of its files an import wrote into ``folder`` (``/`` separated): a
-    model's ``.xbf`` -- of a share whose ``entry`` is a script, the ``.xbf`` there whose build closure names that script
-    (``previous.of``: its path relative to the ``.xbf``'s folder), and of several, the one no other of them read --; of
-    one that names none, the one SRDF at its folder's top (drawn with its URDF), else the one URDF there, else the one
-    KiCad board among them, else the root of the hierarchy a schematic's sheets draw (``_root_sheet``), else the one
-    file it holds. None where none of those names one. Nothing is run: a closure is text an ``.xbf`` holds, a sheet
-    names its sheets in its text."""
-    from cad.engine import previous
+def shared_file(folder: Path | str, paths: list[str]) -> str | None:
+    """The file a share is of, among the ``paths`` of its files an import wrote into ``folder`` (``/`` separated): the
+    one SRDF at its folder's top (drawn with its URDF), else the one URDF there, else the one KiCad board among them,
+    else the root of the hierarchy a schematic's sheets draw (``_root_sheet``), else the one file it holds (a model's
+    ``.xbf``, which a share holds alone). None where none of those names one. Nothing is run: a sheet names its sheets
+    in its text."""
     from cad.registry import type_of
 
-    if entry is not None:
-        built: dict[str, dict[str, Any]] = {}
-        for path in paths:
-            if not path.lower().endswith(".xbf"):
-                continue
-            try:
-                closure = previous.of(Path(folder, *path.split("/")))
-            except (OSError, UnicodeDecodeError, ValueError):
-                continue
-            told = closure.get("source") if isinstance(closure, dict) else None
-            named = told.get("path") if isinstance(told, dict) else None
-            if isinstance(named, str) and posixpath.normpath(posixpath.join(posixpath.dirname(path), named)) == entry:
-                built[path] = closure
-        if len(built) > 1:  # a model that read another's .xbf of the same script: the one no other read
-            read = {posixpath.normpath(posixpath.join(posixpath.dirname(path), str(row[1])))
-                    for path, closure in built.items() for row in closure.get("inputs") or []
-                    if isinstance(row, list) and len(row) >= 2 and row[0] in ("file", "read")}
-            built = {path: closure for path, closure in built.items() if path not in read}
-        return next(iter(built)) if len(built) == 1 else None
     top = [path for path in paths if "/" not in path]
     for kind in ("srdf", "urdf"):
         found = [path for path in top if getattr(type_of(path), "id", None) == kind]
@@ -1550,29 +1690,6 @@ def shared_file(folder: Path | str, paths: list[str], entry: str | None) -> str 
     if sheet is not None:
         return sheet
     return paths[0] if len(paths) == 1 else None
-
-
-def unheld(folder: Path | str, paths: list[str], shared: str | None) -> list[str]:
-    """The files a model's build read that its share does not hold, among the ``paths`` an import wrote into
-    ``folder``: each input of kind ``file`` or ``read`` the build found (its digest not null) that the build closure of
-    the ``.xbf`` ``shared`` names, as it names it (relative to the ``.xbf``'s folder), where no file of ``paths`` is
-    it. A build here reads them where the closure says, so it needs each there. Nothing is run: a closure is text."""
-    from cad.engine import previous
-
-    if shared is None or not shared.lower().endswith(".xbf"):
-        return []
-    try:
-        closure = previous.of(Path(folder, *shared.split("/")))
-    except (OSError, UnicodeDecodeError, ValueError):
-        return []
-    held, found = set(paths), []
-    for row in (closure or {}).get("inputs") or []:
-        if isinstance(row, list) and len(row) >= 3 and row[0] in ("file", "read") and isinstance(row[1], str) \
-                and row[-1] is not None:
-            at = posixpath.normpath(posixpath.join(posixpath.dirname(shared), row[1]))
-            if at not in held and row[1] not in found:
-                found.append(row[1])
-    return found
 
 
 # A sheet a schematic draws, by the file its sheet symbol names (KiCad's ``Sheetfile``, once ``Sheet file``).
@@ -1725,12 +1842,11 @@ def library_path() -> Path:
 
 def _held(service: Any, share: Any) -> bool:
     """Whether ``share`` is one of an entry's ``shares`` as ``record_of`` keeps it, at ``service``: its view link of
-    that origin, its two keys, its expiry, and where the files that made it are."""
+    that origin, its two keys and its expiry."""
     link = parse_link(share["link"]) if isinstance(share, dict) and isinstance(share.get("link"), str) else None
     return (link is not None and link[2] is None and isinstance(service, str) and link[0] == service
             and all(isinstance(share.get(name), str) and _SECRET.fullmatch(share[name]) for name in ("write", "delete"))
-            and isinstance(share.get("expires"), str)
-            and all(isinstance(share.get(name), (str, type(None))) for name in ("root", "entry")))
+            and isinstance(share.get("expires"), str))
 
 
 def _row(ident: str, path: str, service: str, share: dict[str, Any]) -> dict[str, Any]:
@@ -1745,8 +1861,7 @@ def _row(ident: str, path: str, service: str, share: dict[str, Any]) -> dict[str
             "view": view, "remove": f"{view}#delete={share['delete']}", "expires": share["expires"],
             "document": {"id": ident, "kind": kind,
                          "name": share_name(Path(path).stem if kind == "xbf" else os.path.basename(path)),
-                         "path": path},
-            "files": {"root": share.get("root"), "entry": share.get("entry")}}
+                         "path": path}}
 
 
 def records() -> list[dict[str, Any]]:
@@ -1777,15 +1892,13 @@ def share_of(record: dict[str, Any]) -> Share:
     return Share(record["service"], record["id"], record["write"], record["delete"])
 
 
-def record_of(share: Share, document: dict[str, Any], answer: dict[str, Any], sources: Sources) -> dict[str, Any]:
-    """A share's record, one a shared file and service: its names and links, when it expires, the file it is of
+def record_of(share: Share, document: dict[str, Any], answer: dict[str, Any]) -> dict[str, Any]:
+    """A share's record, one a shared file and service: its names and links, when it expires, and the file it is of
     (``document``: ``{"id", "kind", "name", "path"}``, ``path`` the file's canonical path, its entry's in the library,
-    and ``id`` that path's), and where on this computer the files that made it are (``files``: their ``root``, and the
-    script among them, ``entry``, a model's), which ``cad import`` of its link points at rather than downloading them.
-    The library keeps it in the file's entry (``change``), of which ``records`` makes it again."""
+    and ``id`` that path's), which ``cad import`` of its link points at rather than downloading it. The library keeps
+    it in the file's entry (``change``), of which ``records`` makes it again."""
     return {"id": share.id, "write": share.write, "delete": share.delete, "service": share.service,
-            "view": share.view, "remove": share.remove, "expires": answer["expires"], "document": document,
-            "files": {"root": sources.root, "entry": sources.entry}}
+            "view": share.view, "remove": share.remove, "expires": answer["expires"], "document": document}
 
 
 def _record(row: Any) -> bool:
@@ -1794,15 +1907,13 @@ def _record(row: Any) -> bool:
 
     if not isinstance(row, dict):
         return False
-    document, files = row.get("document"), row.get("files", {})
+    document = row.get("document")
     return (isinstance(row.get("id"), str) and _ID.fullmatch(row["id"]) is not None
             and all(isinstance(row.get(name), str) and _SECRET.fullmatch(row[name]) for name in ("write", "delete"))
             and isinstance(row.get("expires"), str)
             and isinstance(row.get("service"), str) and row["service"].startswith(("https://", "http://"))
             and row.get("view") == f"{row['service']}/{row['id']}" and isinstance(document, dict)
-            and is_id(document.get("id")) and isinstance(document.get("path"), str) and os.path.isabs(document["path"])
-            and isinstance(files, dict) and all(isinstance(files.get(name), (str, type(None)))
-                                                for name in ("root", "entry")))
+            and is_id(document.get("id")) and isinstance(document.get("path"), str) and os.path.isabs(document["path"]))
 
 
 def recorded(rows: list[dict[str, Any]], service: str, path: str) -> dict[str, Any] | None:
@@ -2036,8 +2147,7 @@ def _keep_record(record: dict[str, Any]) -> Callable[[dict[str, Any]], None]:
         path = record["document"]["path"]
         entry = data["files"].setdefault(record["document"]["id"], {"path": path, "created": time.time()})
         entry.setdefault("shares", {})[record["service"]] = {
-            "link": record["view"], "write": record["write"], "delete": record["delete"],
-            "expires": record["expires"], "root": record["files"]["root"], "entry": record["files"]["entry"]}
+            "link": record["view"], "write": record["write"], "delete": record["delete"], "expires": record["expires"]}
 
     return put
 

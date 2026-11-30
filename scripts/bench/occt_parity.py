@@ -5,8 +5,8 @@ A manual measurement, never run in CI; what it writes goes under an ignored fold
 (``tmp/bench/occt-parity`` by default). Each document is drawn in every mode and camera
 asked for, twice: by OCCT's raster (``python -m cad.engine.render.occt``'s ``Scene``, the
 reference: ``engine/render/look.py`` is its look) and by the snapshot page the viewer's
-code draws (the snapshot page, the xbf family of ``headlessScene.js``, built and driven here), both from
-the engine daemon's meshes, at one size. Per picture pair it reports:
+code draws (the snapshot page, the xbf family of ``headlessScene.js``, built and driven here): OCCT's from the
+engine's mesher (``render/meshes.py``), the page's from the document as a page reads it, at one size. Per picture pair it reports:
 
 - ``iou``: the silhouettes' intersection over union (a pixel is the model's where it is not the
   backdrop);
@@ -35,8 +35,8 @@ It writes each picture, ``metrics.json`` (``hue`` beside the rows) and a contact
         --out tmp/bench/occt-parity/after
 
 ``--only chromium`` keeps the OCCT pictures already in ``--out`` (the reference does not move
-while the viewer is tuned); ``--modes`` and ``--cameras`` narrow the set. The daemon serves and
-meshes each document (``CAD_ENGINE_DIR`` chooses which daemon); macOS only, as the
+while the viewer is tuned); ``--modes`` and ``--cameras`` narrow the set. The daemon serves each
+document to the page (``CAD_ENGINE_DIR`` chooses which daemon); macOS only, as the
 prototype's GL context is.
 """
 
@@ -205,10 +205,10 @@ def delta_map(left: np.ndarray, right: np.ndarray, scale: float = 20.0) -> np.nd
 
 def draw_occt(doc: Path, folder: Path, modes: list[str], cameras: list[str], size: tuple[int, int],
               preview: bool = False) -> None:
-    from cad.engine.render.meshes import from_daemon
+    from cad.engine.render.meshes import engine_meshes
     from cad.engine.render.occt import Scene
 
-    structure, buffers, _ = from_daemon(doc)
+    structure, buffers, _ = engine_meshes(doc)
     scene = Scene(doc, buffers, size=size, structure=structure)
     for mode in modes:
         scene.show({"mode": mode})
@@ -267,10 +267,9 @@ def _runtime() -> Path:
 
 
 def _served(doc: Path) -> tuple[str, str]:
-    """The document's API URL on the engine daemon, which serves and meshes it, and the token its
-    requests carry."""
+    """The document's API URL on the engine daemon, which serves its bytes (the page's view core meshes them), and
+    the token its requests carry."""
     from urllib.parse import urlparse
-    from urllib.request import Request, urlopen
 
     from cad.engine.client import request
 
@@ -280,9 +279,6 @@ def _served(doc: Path) -> tuple[str, str]:
     parsed = urlparse(answer["url"])
     kind = "step" if doc.suffix.lower() in (".step", ".stp") else "xbf"
     url = f"{parsed.scheme}://{parsed.netloc}/api/v1/documents/{kind}/{answer['doc']}"
-    headers = {"Authorization": f"Bearer {answer['token']}", "x-cad-viewer": "1"}
-    with urlopen(Request(f"{url}/mesh", data=b"", method="POST", headers=headers), timeout=900) as done:  # noqa: S310 - the engine, on loopback
-        done.read()
     return url, answer["token"]
 
 
@@ -293,14 +289,23 @@ def _page(job: dict[str, Any], size: tuple[int, int], token: str) -> dict[str, A
     from playwright.sync_api import sync_playwright
 
     runtime = _runtime()
+    root = Path(__file__).resolve().parents[2]
     files = {"/render.html": runtime / "render.html", "/snapshot-render.js": runtime / "snapshot-render.js"}
+    # The view core beside the page, as the viewer's build puts it (`apps/web/dist/cad-occt`: its manifest and the
+    # module it names), and its Worker, which the page's bundle names beside its own path.
+    built = root / "apps" / "web" / "dist" / "cad-occt"
+    module = json.loads((built / "manifest.json").read_text())["module"]["wasm"]
+    for name in ("manifest.json", module):
+        files[f"/cad-occt/{name}"] = built / name
+    for name in ("worker.js", "viewcore.js"):
+        files[f"/cad-occt/hosts/web/{name}"] = root / "packages" / "cad-occt" / "hosts" / "web" / name
 
     def route(handle: Any) -> None:
         found = files.get(urlparse(handle.request.url).path)
         if found is None:
             handle.fulfill(status=404, content_type="text/plain", body="not found")
             return
-        kind = "text/html" if found.suffix == ".html" else "text/javascript"
+        kind = {".html": "text/html", ".wasm": "application/wasm", ".json": "application/json"}.get(found.suffix, "text/javascript")
         handle.fulfill(status=200, content_type=kind, body=found.read_bytes(), headers={"cache-control": "no-store"})
 
     def engine(handle: Any) -> None:

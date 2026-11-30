@@ -3,11 +3,12 @@
 A page of [the engine's documentation](../README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
 
 The viewer and its document reads share the daemon's HTTP listener. The page
-reads its document's kind's routes (`/api/v1/documents/<kind>/<id>/structure`, `parts/<key>`) and
-waits on `/api/v1/documents/<id>/version`; dispatch calls the engine's own reads directly, in process
-(`/api/doc/<id>...`, `serve.py`'s, which binds no listener of its own: the engine's reads are served
-only through the daemon's).
-XBF/STEP loading, the DXF pane's drawing (`drawing_payload.py`) and geometry facts run in child processes. A launcher starts or reuses the
+reads a kernel document's bytes (`/api/v1/documents/<kind>/<id>/source`: an `.xbf`'s or a STEP's file, a preview's
+`.xbf`) and derives what it draws from them in the browser with the view core (a WebAssembly build of the kernel), and
+waits on `/api/v1/documents/<id>/version`, which dispatch asks of the engine directly, in process
+(`/api/doc/<id>/version`, `serve.py`'s, which binds no listener of its own: the engine's reads are served
+only through the daemon's). Opening a document for a page reads nothing of it in the engine.
+The engine's own XBF/STEP reads (an inspection's, a snapshot's), the DXF pane's drawing (`drawing_payload.py`) and geometry facts run in child processes. A launcher starts or reuses the
 engine's one page, prints its authenticated URL -- a file's page, `/<id>`, for each file it names,
 else the home's -- and exits. A library server made without the daemon's listener (a render
 process's) binds nothing and is read in process.
@@ -38,11 +39,11 @@ edges on it win; a see-through one (a translucent part's, X-ray's), which writes
 hair forward (`render/occt.py`'s `SEE_THROUGH_OFFSET`), so lying on an opaque face it is in front
 of it at every pixel, never in shards along the two faces' triangles: the viewer's rule (the
 bundled `@cad/core`'s `lib/viewer/surfaceLook.js`). The engine serves the record as
-`GET /api/v1/look` and its image as `GET /api/v1/look/environment`; the page reads both once per
-engine, beside the document, and the document's scene brings them as its own lighting and surface
-rule (the bundled `@cad/core`'s `lib/xbf/xbfLook.js`), which the viewer's viewport and the snapshot
-page put up in place of the theme's. A share's page, which has no engine, reads its own copies of both
-(**View bundle**). Preview is drawn as any file's is.
+`GET /api/v1/look` and its image as `GET /api/v1/look/environment`. The viewer's page asks neither, on any host:
+it draws by its own copies of both, the bundled `@cad/core`'s record of the release's look and the image a file of
+its own build, read once for the page (**View bundle**), and the document's scene brings them as its own lighting
+and surface rule (the bundled `@cad/core`'s `lib/xbf/xbfLook.js`), which the viewer's viewport and the snapshot
+page put up in place of the theme's. Preview is drawn as any file's is.
 
 `cad snapshot` writes PNG images with OCCT, and no video. `--preview` (a job's `"preview": true`,
 `snapshot(preview=True)`) draws the viewer's Preview in place of a display mode, by the same raster: the
@@ -230,7 +231,9 @@ per file (read again when a file it read changes) or with `daemon=False` in this
   `robot_payload.py`) and the stills (`formats/robot.py`) are two views of that read, each
   translating shapes and units and deciding what it can draw; where the two have always read a
   detail differently, each consumer's `Dialect` keeps its own (its words for a refusal, among
-  them). The stills place the links by forward kinematics held to a golden its own code made
+  them). The viewer's page has a second implementation of the payload, for a description it opens with no engine
+  behind it: a fixture of descriptions and the payloads `robot_payload.py` resolves them to, which a test here holds
+  current, holds the two to each other. The stills place the links by forward kinematics held to a golden its own code made
   (mimic joints and four-bar linkages followed, the linkage solved as `fourBarCoupling.js` solves
   it) where the viewer opens the robot -- every control at zero, an SRDF's `home`
   group state over that. `--pose` names an SRDF group state (`group/name`, or a name one group

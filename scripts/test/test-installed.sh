@@ -17,8 +17,10 @@
 # editable ones, or this would silently test the source tree again. See _link_repo_deps.
 #
 # Usage: scripts/test/test-installed.sh [--wheels DIR]
-#   DIR holds cad's wheel and its aliases' (cad, cad_server, cad_mcp), as
-#   scripts/release/check-wheel-contents.sh leaves them; without it they are built.
+#   DIR holds cad's wheel and its aliases' (cad, cad_server, cad_mcp), as scripts/release/check-wheel-contents.sh
+#   leaves them (and in DIR/cad-occt, with the wheels kept, the cad-occt wheel cad requires); without it they are built.
+#   --cad-occt DIR: the folder holding that cad-occt wheel (a release's, from PyPI), else DIR/cad-occt, else it is
+#   built from what packages/cad-occt/dist holds (packages/cad-occt/scripts/wheel.sh).
 # The uv tool and the old way install the same wheels written again as a release no index holds, above PyPI's
 # newest (scripts/test/real_computer.py stamp and publish): an index's release never stands in. They need uv and
 # the network (the wheels' dependencies).
@@ -34,15 +36,22 @@ source "$SCRIPT_DIR/common.sh"
 # cad's command, and the one its cad-mcp alias keeps.
 COMMAND=cad
 SHIM_COMMAND=cad-mcp
-USAGE="Usage: scripts/test/test-installed.sh [--wheels DIR]"
+USAGE="Usage: scripts/test/test-installed.sh [--wheels DIR] [--cad-occt DIR]"
 
 WHEELS=""
+OCCT_WHEELS=""
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --wheels)
       [ "$#" -ge 2 ] || { echo "--wheels requires a folder" >&2; exit 2; }
       [ -d "$2" ] || { echo "no such folder: $2" >&2; exit 2; }
       WHEELS="$(cd "$2" && pwd -P)"
+      shift 2
+      ;;
+    --cad-occt)
+      [ "$#" -ge 2 ] || { echo "--cad-occt requires a folder" >&2; exit 2; }
+      [ -d "$2" ] || { echo "no such folder: $2" >&2; exit 2; }
+      OCCT_WHEELS="$(cd "$2" && pwd -P)"
       shift 2
       ;;
     -h|--help)
@@ -120,8 +129,20 @@ if [ -z "$WHEELS" ]; then
 else
   step "Use the supplied wheels"
 fi
+# The cad-occt wheel cad requires: --cad-occt's, else the wheels' cad-occt folder's (as check-wheel-contents.sh leaves
+# it), else built from the tree's (packages/cad-occt/scripts/wheel.sh: the library and module its dist/ holds). The
+# releases below are written from this run's own folder of both, so a folder given is never written to.
+if [ -z "$OCCT_WHEELS" ] && [ -d "$WHEELS/cad-occt" ]; then OCCT_WHEELS="$WHEELS/cad-occt"; fi
+if [ -z "$OCCT_WHEELS" ]; then
+  OCCT_WHEELS="$WORK/cad-occt"
+  PYTHON="$PYTHON_BIN" "$REPO_ROOT/packages/cad-occt/scripts/wheel.sh" "$OCCT_WHEELS" >"$WORK/occt.log" 2>&1 \
+    || { cat "$WORK/occt.log" >&2; fail "cad-occt's wheel, which cad requires"; }
+fi
+occt=("$OCCT_WHEELS"/cad_occt-[0-9]*-py3-none-*.whl)
+[ "${#occt[@]}" -eq 1 ] && [ -f "${occt[0]}" ] || fail "expected one cad-occt wheel in $OCCT_WHEELS"
+echo "   $(basename "${occt[0]}")"
 # cad's wheel and its two aliases': a wheel's name spells a distribution's hyphens as underscores.
-installing=()
+installing=("${occt[0]}")
 for distribution in cad cad_server cad_mcp; do
   found=("$WHEELS/$distribution"-[0-9]*.whl)
   [ "${#found[@]}" -eq 1 ] && [ -f "${found[0]}" ] || fail "expected one $distribution wheel in $WHEELS"
@@ -155,6 +176,12 @@ for package in (cad, cad_server, cad_mcp, cadgen):
     if "site-packages" not in where.parts:
         sys.exit(f"FAIL: imported {package.__name__} from {where}, not an installed wheel")
     print(f"   {package.__name__} at {where.parent}")
+# cad-occt, which cad requires: the wheel's, with the native library its reads load.
+import cad_occt
+library = cad_occt.library()
+if library is None or "site-packages" not in library.resolve().parts:
+    sys.exit(f"FAIL: cad-occt's native library is {library}, not the installed wheel's")
+print(f"   cad_occt at {library.parent}")
 import cad.build123d
 if cadgen.build123d is not cad.build123d or cadgen.model is not cad.xbf:
     sys.exit("FAIL: the cadgen alias is not the library's own modules and names")
@@ -219,7 +246,11 @@ done <"$WORK/commands.txt"
 RELEASE="$("$VENV/bin/python" -c 'import cad; print(cad.__version__)')"
 STAMP="$("$PYTHON_BIN" "$REPO_ROOT/scripts/test/real_computer.py" stamp "$((9000 + $$ % 900))")" \
   || fail "the release to stamp the wheels with"
-"$PYTHON_BIN" "$REPO_ROOT/scripts/test/real_computer.py" publish "$WHEELS" "$STAMP" "$WORK/stamped" >/dev/null \
+RELEASED="$WORK/released"
+mkdir -p "$RELEASED/cad-occt"
+cp "$WHEELS"/*.whl "$RELEASED/"
+cp "${occt[0]}" "$RELEASED/cad-occt/"
+"$PYTHON_BIN" "$REPO_ROOT/scripts/test/real_computer.py" publish "$RELEASED" "$STAMP" "$WORK/stamped" >/dev/null \
   || fail "writing the wheels again as $STAMP"
 UV=(uv)
 command -v uv >/dev/null 2>&1 || UV=("$PYTHON_BIN" -m uv)

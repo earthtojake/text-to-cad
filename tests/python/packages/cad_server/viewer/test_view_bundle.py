@@ -1,14 +1,12 @@
 """A file's view bundle, what ``cad share`` uploads as a share's view (``api.bundle``, the share's step, which no
-export is), written by an engine of this test's own and held to the answers that engine gives a page over HTTP: every file the manifest lists is there with its
-size and digest, each is the live answer byte for byte (but what a structure says of the computer it was
-answered on: a file's ``path``, a model's ``closure``, where a robot's meshes are; and the two things it
-holds apart, its mechanism and its prototypes' element names, which its reader puts back), a prototype's
-names are a file named by its bytes, a part's table holds exactly what asking for each element answers of its
-geometry, no bundle holds the look an engine document is drawn in, a document's part files are asked at once, a
-bundle written again after an edit rewrites the changed part's files and no other part's, a writing that fails leaves the folder as it was, and no file of a
-bundle names a folder of the computer it was made on. A model (its ``.xbf``), a STEP, an STL, a DXF, a URDF, a KiCad
-board (its plot alone, in 2D, whatever STEPs its 3D models table finds) and a KiCad schematic (each sheet a page, the
-hierarchy's index once, which its reader puts back) each have one; an export takes no ``.view`` destination.
+export is), written by an engine of this test's own and held to the answers that engine gives a page over HTTP: every
+file the manifest lists is there with its size and digest, each is the live answer byte for byte (but where a robot's
+meshes are), a bundle written again after an edit rewrites only the files whose bytes changed, a writing that fails
+leaves the folder as it was, and no file of a bundle names a folder of the computer it was made on. An STL, a DXF, a
+URDF, a KiCad board (its plot alone, in 2D, whatever STEPs its 3D models table finds) and a KiCad schematic (each sheet
+a page, the hierarchy's index once, which its reader puts back) each have one; an export takes no ``.view``
+destination. A model, an ``.xbf`` and a STEP have none: their page reads the file itself, so the engine's step of
+their share names the document and writes nothing.
 
 The models are written into a fresh temporary folder and built there, the board and the schematic are the KiCad
 suite's test files (``tests/python/support``), with a STEP the model's run wrote for a 3D model of the board's project
@@ -28,11 +26,9 @@ import subprocess
 import sys
 import tempfile
 import textwrap
-import threading
 import time
 import unittest
 from pathlib import Path
-from unittest import mock
 from urllib.parse import quote
 
 from tests.python.support import engine_daemon
@@ -86,42 +82,6 @@ def pair():
 if __name__ == "__main__":
     pair()
 """
-
-# A model of its own for the edit: its peg's height is the one thing a second run changes.
-EDITED = """
-import build123d as bd
-from cad import xbf
-
-
-@xbf
-def kit():
-    plate = bd.Box(10, 6, 4) - bd.Cylinder(1, 10)
-    plate.label = "plate"
-    peg = bd.Pos(8, 0, 4) * bd.Cylinder(1, HEIGHT)
-    peg.label = "peg"
-    return bd.Compound(children=[plate, peg], label="kit")
-
-
-if __name__ == "__main__":
-    kit()
-"""
-
-ELEMENTS = {"faces": "face", "edges": "edge", "vertices": "vertex"}
-NAMES = ("faceNames", "edgeNames", "vertexNames")
-
-
-def put_back(folder: Path) -> dict:
-    """A bundle's structure as its reader answers it (**View bundle**): the mechanism put back from
-    ``kinematics.json`` where the bundle holds one, and each prototype's element names from the file it
-    names, in place of ``names``."""
-    structure = json.loads((folder / "structure.json").read_bytes())
-    if (folder / "kinematics.json").is_file():
-        structure["kinematics"] = json.loads((folder / "kinematics.json").read_bytes())
-    for prototype in structure["prototypes"]:
-        if "names" in prototype:
-            prototype.update(json.loads((folder / prototype.pop("names")).read_bytes()))
-    return structure
-
 
 # A robot of one box cad meshes and one mesh file two links draw; NAME is a visual's name.
 ROBOT = """<?xml version="1.0"?>
@@ -182,7 +142,8 @@ class ViewBundleTest(unittest.TestCase):
         cls.sources = {"model": cls.base / "XBF" / "pair.xbf", "step": cls.base / "pair.step",
                        "stl": cls.out / "pair.stl", "dxf": cls.base / "plate.dxf",
                        "urdf": cls.base / "robot" / "arm.urdf", "board": board, "schematic": schematic}
-        cls.rows = {name: api.bundle(source, cls.out / name) for name, source in cls.sources.items()}
+        cls.rows = {name: api.bundle(source, cls.out / name) for name, source in cls.sources.items()
+                    if name not in ("model", "step")}
 
     @classmethod
     def tearDownClass(cls) -> None:
@@ -270,16 +231,10 @@ class ViewBundleTest(unittest.TestCase):
                 self.assertEqual(set(row["written"]), self.files(folder))
         from cad.engine.ids import file_id
 
-        envelope = json.loads(self.live(f"/api/v1/documents/{self.model}"))
-        structure = json.loads(self.live(self.api("model") + "/structure"))
-        self.assertEqual(self.manifest(self.out / "model")["document"],
-                         {"id": self.model, "kind": "xbf", "name": envelope["name"], "version": structure["version"]})
-        files = ("step", "stl", "dxf", "urdf")
+        files = ("stl", "dxf", "urdf")
         self.assertEqual([self.manifest(self.out / name)["document"] for name in files],
                          [{"id": file_id(self.sources[name]), "kind": name, "name": self.sources[name].name,
-                           "version": json.loads(self.live(f"/api/v1/documents/{file_id(self.sources[name])}"))["version"]
-                           if name in ("stl", "dxf", "urdf") else
-                           json.loads((self.out / name / "structure.json").read_bytes())["version"]}
+                           "version": json.loads(self.live(f"/api/v1/documents/{file_id(self.sources[name])}"))["version"]}
                           for name in files])
         # A mesh file's bundle is the file, which its page parses; a drawing's, its drawing; a robot's, its
         # structure, the one primitive cad meshed for it and the one mesh file its links draw, each once.
@@ -291,60 +246,40 @@ class ViewBundleTest(unittest.TestCase):
         self.assertEqual([len(robot), len([path for path in robot if path.startswith("parts/") and path.endswith(".glb")])],
                          [4, 1])
 
-    def engine_answers(self, folder: Path, api: str, name: str, portable: dict) -> None:
-        """The bundle of an engine document in ``folder`` held to its answers at ``api``: its structure ``portable``
-        (the answer but for what it says of this computer), and every other file the live answer byte for byte."""
-        structure = json.loads(self.live(api + "/structure"))
-        # It holds two things apart, each once, which its reader puts back: the mechanism, the same object as
-        # kinematics.json, and each prototype's element names, in a file of their own.
-        bundled = json.loads((folder / "structure.json").read_bytes())
-        self.assertEqual((folder / "structure.json").read_bytes(), json.dumps(bundled, separators=(",", ":")).encode())
-        self.assertEqual(put_back(folder), portable)
-        self.assertNotIn("kinematics", bundled)
-        self.assertEqual([prototype for prototype in bundled["prototypes"] if set(NAMES) & set(prototype)], [])
-        self.assertEqual("kinematics.json" in self.files(folder), "kinematics" in structure)
-        if "kinematics" in structure:
-            self.assertEqual((folder / "kinematics.json").read_bytes(), self.live(api + "/kinematics"))
-        if name == "model":  # the model's mechanism, which its xbf holds too
-            self.assertIn("kinematics", structure)
-        # Every part is meshed before the structure is read: it names each part's unmeshed faces.
-        self.assertTrue(all("unmeshed" in prototype for prototype in structure["prototypes"]))
-        tessellation = structure["tessellation"]
-        for key in {prototype["key"] for prototype in structure["prototypes"]}:
-            part, held = f"{api}/parts/{quote(key, safe='')}", folder / "parts" / self.segment(key)
-            buffer = (held / f"{tessellation}.xbm").read_bytes()
-            self.assertEqual(buffer[:4], b"XBM2")
-            self.assertEqual(buffer, self.live(f"{part}?tessellation={quote(tessellation)}"))
-            self.assertEqual((held / "elements.json").read_bytes(), self.live(part + "/elements"))
-        self.assertEqual((folder / "measure.json").read_bytes(), self.live(api + "/measure"))
-        # Not the look it is drawn in, the same for every document of a release: a page that reads a bundle carries
-        # its own. And no page kept a picture of it.
-        self.assertEqual({"look.json", "look/environment.hdr", "thumbnail.png"} & self.files(folder), set())
-
     def test_each_bundled_answer_is_the_live_answer(self) -> None:
-        for name in ("model", "step"):
-            with self.subTest(source=name):
-                folder, api = self.out / name, self.api(name)
-                structure = json.loads(self.live(api + "/structure"))
-                # A structure is the answer but for what it says of the computer it was answered on: a
-                # model's names the code that built it (its closure: the script and its modules by path, their
-                # names), which its bundle leaves out, and its path is its id, as a live worker answers it; a
-                # file's names where the file is, and its bundle the file's name alone.
-                if name == "model":
-                    self.assertEqual(structure["closure"]["source"]["function"], "pair")
-                    self.assertEqual(structure["path"], self.model)
-                    portable = {key: value for key, value in structure.items() if key != "closure"}
-                else:
-                    self.assertNotIn("closure", structure)
-                    self.assertEqual(Path(structure["path"]), self.sources[name])
-                    portable = {**structure, "path": self.sources[name].name}
-                self.engine_answers(folder, api, name, portable)
         source = self.live(self.api("stl") + "/source")
         self.assertEqual((self.out / "stl" / "source.stl").read_bytes(), source)
         self.assertEqual(source, self.sources["stl"].read_bytes())
         drawing = self.live(self.api("dxf") + "/drawing")
         self.assertEqual(json.loads(drawing)["schemaVersion"] > 0, True, drawing[:200])
         self.assertEqual((self.out / "dxf" / "drawing.json").read_bytes(), drawing)
+
+    def test_a_kernel_document_has_no_bundle_and_its_share_s_view_is_its_xbf(self) -> None:
+        from cad.engine import api
+        from cad.engine.export import ExportRefused
+        from cad.engine.ids import file_id
+        from cad_server.viewer.bundle import write
+
+        # A model's (by its .xbf, which a live worker holds) and a STEP's: the document as its page names it, and
+        # nothing written -- its page reads the file, which its share holds.
+        for name in ("model", "step"):
+            with self.subTest(source=name):
+                folder = self.out / f"kernel-{name}"
+                done = api.bundle(self.sources[name], folder)
+                envelope = json.loads(self.live(f"/api/v1/documents/{file_id(self.sources[name])}"))
+                self.assertEqual(done["document"], {"id": envelope["id"], "kind": envelope["kind"],
+                                                    "name": envelope["name"], "version": envelope["version"]})
+                self.assertFalse(folder.exists(), "no bundle, no folder")
+                self.assertEqual(self.live(self.api(name) + "/source"), self.sources[name].read_bytes())
+                # Nor does the bundle writer make one of it, before it reads anything.
+                with self.assertRaisesRegex(ExportRefused, "its page reads the document's .xbf itself"):
+                    write(None, str(self.sources[name]), folder, release="0")
+                self.assertFalse(folder.exists())
+        # An .xbf that is no document cad wrote is refused as a read of it refuses it, before anything is shared.
+        junk = self.base / "junk.xbf"
+        junk.write_bytes(b"not a document")
+        with self.assertRaisesRegex(ValueError, "is no .xbf cad wrote"):
+            api.bundle(junk, self.out / "junk-view")
 
     def test_a_boards_bundle_is_its_plot_alone(self) -> None:
         folder, api = self.out / "board", self.api("board")
@@ -381,27 +316,6 @@ class ViewBundleTest(unittest.TestCase):
                 self.assertEqual(json.loads(self.live(f"{api}/plot?sheet={quote(sheet, safe='')}")),
                                  {**json.loads(page), "schematic": index})
 
-    def test_a_prototypes_names_are_a_file_named_by_its_bytes(self) -> None:
-        for name in ("model", "step"):
-            with self.subTest(source=name):
-                folder = self.out / name
-                bundled = json.loads((folder / "structure.json").read_bytes())
-                held = {path for path in self.files(folder) if path.startswith("names/")}
-                self.assertEqual(held, {prototype["names"] for prototype in bundled["prototypes"] if "names" in prototype})
-                self.assertTrue(held)
-                # Compact JSON of a prototype's names alone, every key sorted, named by its SHA-256.
-                for path in held:
-                    body = (folder / path).read_bytes()
-                    self.assertEqual(path, f"names/{hashlib.sha256(body).hexdigest()}.json")
-                    self.assertEqual(body, json.dumps(json.loads(body), separators=(",", ":"), sort_keys=True).encode())
-                    self.assertLessEqual(set(json.loads(body)), set(NAMES))
-        # Named by what it holds, never by a part's key: the two rims, two geometries named alike, share one;
-        # the boss and the lug, one geometry named apart, hold one each.
-        prototypes = json.loads((self.out / "model" / "structure.json").read_bytes())["prototypes"]
-        named = {label: [prototype for prototype in prototypes if prototype["name"] == label] for label in ("rim", "boss")}
-        self.assertEqual([(len({one["key"] for one in alike}), len({one["names"] for one in alike}))
-                          for alike in named.values()], [(2, 1), (1, 2)])
-
     def test_a_robots_bundle_holds_its_meshes_and_names_them_where_it_holds_them(self) -> None:
         folder, api = self.out / "urdf", self.api("urdf")
         structure = json.loads(self.live(api + "/structure"))
@@ -430,72 +344,40 @@ class ViewBundleTest(unittest.TestCase):
                     fact["path"] = "head.stl"
         self.assertEqual((folder / "structure.json").read_bytes(), json.dumps(structure, separators=(",", ":")).encode())
 
-    def test_a_parts_table_holds_what_asking_for_each_element_answers(self) -> None:
-        # The live answer of one element is its row of the table and two things of its document, which a
-        # table, named by the part's geometry alone, leaves out: whether the face is meshed, and -- of a
-        # model's document -- what made it, which is served live and never written.
-        for name in ("model", "step"):
-            folder, api = self.out / name, self.api(name)
-            structure = put_back(folder)
-            measured = json.loads((folder / "measure.json").read_bytes())
-            for prototype in structure["prototypes"]:
-                key = prototype["key"]
-                part = f"{api}/parts/{quote(key, safe='')}"
-                table = json.loads((folder / "parts" / self.segment(key) / "elements.json").read_bytes())
-                self.assertEqual(set(table), {*ELEMENTS, "groups"})
-                for plural, kind in ELEMENTS.items():
-                    with self.subTest(source=name, part=prototype["name"], kind=kind):
-                        # Every element of the part, by the ordinals its names go by.
-                        self.assertEqual(set(table[plural]), set(prototype[f"{kind}Names"]))
-                        self.assertTrue(table[plural])
-                        for ordinal, facts in table[plural].items():
-                            live = json.loads(self.live(f"{part}/{plural}/{ordinal}"))
-                            self.assertEqual(set(live) - set(facts),
-                                             ({"meshed"} if kind == "face" else set()) | ({"made_by"} if name == "model" else set()))
-                            self.assertEqual({field: live[field] for field in facts}, facts)
-                            if kind == "face":
-                                self.assertIs(live["meshed"], int(ordinal) not in prototype["unmeshed"])
-                self.assertEqual(table["groups"], json.loads(self.live(part + "/groups")))
-                self.assertEqual(measured[key], json.loads(self.live(part + "/volume")))
-
     def test_a_bundle_written_again_after_an_edit_rewrites_only_what_changed(self) -> None:
         from cad.engine import api
 
-        script, folder = self.base / "edited.py", self.out / "kit"
-        script.write_text(textwrap.dedent(EDITED).replace("HEIGHT", "6"), encoding="utf-8")
-        self.run_script("edited.py")
-        xbf = self.base / "kit.xbf"  # @xbf saves it beside its script
-        first = api.bundle(xbf, folder)
+        robot, folder = self.base / "edited" / "arm.urdf", self.out / "edited"
+        (robot.parent / "meshes").mkdir(parents=True)
+        shutil.copyfile(self.base / "robot" / "meshes" / "head.stl", robot.parent / "meshes" / "head.stl")
+        robot.write_text(ROBOT.replace("NAME", "plinth"), encoding="utf-8")
+        first = api.bundle(robot, folder)
         before = self.manifest(folder)
         stamps = {path: (folder / path).stat().st_mtime_ns for path in self.files(folder)}
-        parts = {path.split("/")[1] for path in before["files"] if path.startswith("parts/")}
-        self.assertEqual(len(parts), 2)
 
         # Written again with nothing changed: nothing is written.
-        again = api.bundle(xbf, folder)
+        again = api.bundle(robot, folder)
         self.assertEqual((again["written"], again["removed"]), ([], []))
         self.assertEqual(again["bytes"], first["bytes"])
 
-        # The peg made taller, the plate left alone: a small edit, run.
-        script.write_text(textwrap.dedent(EDITED).replace("HEIGHT", "7"), encoding="utf-8")
-        self.run_script("edited.py")
-        edited = api.bundle(xbf, folder)
+        # The head's mesh file edited, the box left alone: its mesh, named by its bytes, is a new file.
+        exported = self.base / "edited" / "finer.stl"
+        api.export(self.base / "XBF" / "pair.xbf", exported, tolerance=0.05)
+        shutil.copyfile(exported, robot.parent / "meshes" / "head.stl")
+        edited = api.bundle(robot, folder)
         after = self.manifest(folder)
         kept = {path for path in after["files"] if path in before["files"] and after["files"][path] == before["files"][path]}
         added = set(after["files"]) - set(before["files"])
         gone = set(before["files"]) - set(after["files"])
-        # One part's two files are new, the peg's, and the peg's old two are gone; the plate's are the same files.
-        self.assertEqual({len(added), len(gone)}, {2})
-        self.assertEqual({path.rsplit("/", 1)[1] for path in added}, {f"{json.loads((folder / 'structure.json').read_bytes())['tessellation']}.xbm", "elements.json"})
-        self.assertEqual(len({path.split("/")[1] for path in added}), 1)
-        self.assertEqual(len({path.split("/")[1] for path in kept if path.startswith("parts/")}), 1)
+        self.assertEqual(({path.split("/")[0] for path in added}, {path.split("/")[0] for path in gone}),
+                         ({"meshes"}, {"meshes"}))
         self.assertEqual(set(edited["removed"]), gone)
-        # Written: the new part's files, and the document's own that say it changed. Nothing else.
-        self.assertEqual(set(edited["written"]), added | {"manifest.json", "structure.json", "measure.json"})
+        self.assertTrue({path for path in kept if path.startswith("parts/")}, "the box cad meshed is the same file")
+        # Written: the new mesh, and the structure and manifest that name it. Nothing else.
+        self.assertEqual(set(edited["written"]), added | {"manifest.json", "structure.json"})
         for path in kept:
             self.assertEqual((folder / path).stat().st_mtime_ns, stamps[path], f"{path} was written again")
         self.assertEqual(self.files(folder), {*after["files"], "manifest.json"})
-        self.assertNotEqual(after["document"]["version"], before["document"]["version"])
 
     def test_a_writing_that_fails_leaves_the_folder_as_it_was(self) -> None:
         from cad.engine import api
@@ -518,6 +400,38 @@ class ViewBundleTest(unittest.TestCase):
                           for path in self.files(folder)}, before)
         self.assertFalse((self.out / "unmade").exists())
         self.assertEqual([path.name for path in self.out.iterdir() if path.name.endswith(".tmp")], [])
+
+    def test_a_robots_mesh_is_judged_as_the_file_it_reaches_and_one_that_is_no_mesh_is_refused(self) -> None:
+        from cad.engine import api
+        from cad.engine.export import ExportRefused
+
+        # A mesh named as an STL that is a link to a file of another kind (a STEP, which the asset route serves; a
+        # key, which it does not): no bundle, and nothing of the file in one. Each a robot of its own, which the
+        # engine reads once.
+        key = self.base / "id_ed25519"
+        key.write_bytes(b"a key of this test's making\n")
+        mesh = self.base / "robot" / "meshes" / "head.stl"
+        for number, target in enumerate((self.base / "pair.step", key, mesh)):
+            with self.subTest(target=target.name):
+                robot, folder = self.base / f"linked{number}", self.out / f"linked{number}"
+                (robot / "meshes").mkdir(parents=True)
+                (robot / "arm.urdf").write_text(ROBOT.replace("NAME", "plinth"), encoding="utf-8")
+                try:
+                    os.symlink(target, robot / "meshes" / "head.stl")
+                except (OSError, NotImplementedError) as error:  # Windows without the privilege or developer mode
+                    self.skipTest(f"this platform makes no symbolic link here ({error})")
+                if target == mesh:  # a link to a mesh file is the mesh it reaches
+                    api.bundle(robot / "arm.urdf", folder)
+                    self.assertEqual(self.files(folder) - {"manifest.json", "structure.json"},
+                                     self.files(self.out / "urdf") - {"manifest.json", "structure.json"})
+                    continue
+                with self.assertRaises(ExportRefused) as failed:
+                    api.bundle(robot / "arm.urdf", folder)
+                self.assertFalse(folder.exists())
+                self.assertRegex(str(failed.exception), r"^no view bundle of arm\.urdf: ")
+                if target.suffix == ".step":
+                    self.assertIn("its mesh pair.step reaches a file that is no mesh file by its own name",
+                                  str(failed.exception))
 
     def test_a_bundle_holds_the_picture_a_page_kept(self) -> None:
         from cad.engine import api
@@ -545,11 +459,7 @@ class ViewBundleTest(unittest.TestCase):
                 data = (folder / path).read_bytes()
                 for needle in needles:
                     self.assertNotIn(needle, data, f"{name}/{path} names {needle!r}")
-        # The live answers do name them, where the bundle's do not: a model's elements say the file that made
-        # them, and a robot's links where their mesh files are.
-        key = json.loads((self.out / "model" / "structure.json").read_bytes())["prototypes"][0]["key"]
-        face = json.loads(self.live(f"{self.api('model')}/parts/{key}/faces/1"))
-        self.assertEqual(Path(face["made_by"]["file"]), self.base / "models.py")
+        # The live answers do name them, where the bundle's do not: a robot's links where their mesh files are.
         self.assertIn(json.dumps(str(self.base / "robot" / "meshes" / "head.stl")).encode(),
                       self.live(self.api("urdf") + "/structure"))
 
@@ -558,7 +468,7 @@ class ViewBundleTest(unittest.TestCase):
         from cad.engine import api
         from cad.engine.export import ExportRefused
 
-        source = self.sources["model"]
+        source = self.sources["dxf"]
         junk = self.out / "junk"
         junk.mkdir()
         (junk / "notes.txt").write_text("mine", encoding="utf-8")
@@ -578,40 +488,12 @@ class ViewBundleTest(unittest.TestCase):
         # A view bundle is no export: a .view destination is refused as any other unknown suffix, by the library
         # and by the command, and nothing is written.
         with self.assertRaisesRegex(ExportRefused, r"^pair\.view: an export is one of "):
-            xbf.export(source, self.out / "pair.view")
-        done = engine_daemon.run([sys.executable, "-m", "cad_server.cli", "export", str(source),
+            xbf.export(self.sources["model"], self.out / "pair.view")
+        done = engine_daemon.run([sys.executable, "-m", "cad_server.cli", "export", str(self.sources["model"]),
                                   str(self.out / "said.view"), "--json"], env=self.env)
         self.assertEqual(done.returncode, 2, done.stdout + done.stderr)
         self.assertIn("said.view: an export is one of ", json.loads(done.stdout)["error"])
         self.assertFalse((self.out / "pair.view").exists() or (self.out / "said.view").exists())
-
-
-class AskedAtOnceTest(unittest.TestCase):
-    """A document's part files are asked at once, ``ASKS`` at a time (``take_all``), each put at its path as it
-    comes in: the engine makes each part's table in a process of its pool, so asked one after another a first
-    bundle's tables would be made on one core."""
-
-    def test_a_documents_part_files_are_asked_at_once(self) -> None:
-        from cad_server.viewer import bundle
-
-        asks = [(f"parts/{key}/{file}", f"/api/v1/documents/xbf/m/parts/{key}/{file}")
-                for key in ("a", "b") for file in ("0.25-28.5.xbm", "elements.json")]
-        together = threading.Barrier(len(asks), timeout=30)  # each answered once every one is asked
-
-        class App:  # the engine's page's application, standing in: each answer is the path it was asked at
-            def handle(self, request, response) -> None:
-                together.wait()
-                response.send_bytes(200, request.path.encode(), "application/octet-stream")
-
-        folder = Path(tempfile.mkdtemp(prefix="asked-"))
-        self.addCleanup(shutil.rmtree, folder, ignore_errors=True)
-        (folder / "stage").mkdir()
-        writing = bundle._Bundle(App(), folder / "kit", folder / "stage", {}, "0", [])
-        with mock.patch.object(bundle, "ASKS", len(asks)):
-            writing.take_all(asks)
-        self.assertEqual({path: (folder / "stage" / path).read_bytes() for path, _url in asks},
-                         {path: url.encode() for path, url in asks})
-        self.assertEqual(sorted(writing.files), sorted(path for path, _url in asks))
 
 
 def setUpModule() -> None:

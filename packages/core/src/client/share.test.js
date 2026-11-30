@@ -3,7 +3,7 @@ import { createHash, webcrypto } from 'node:crypto';
 import test from 'node:test';
 import { gzipSync } from 'node:zlib';
 import { deriveShareBits, isShareSecret, openShare, readShareAddress,
-  SHARE_DAMAGED, SHARE_PREFETCH, SHARE_UNAVAILABLE, SHARE_UNSUPPORTED } from './share.js';
+  SHARE_DAMAGED, SHARE_TOO_LARGE, SHARE_PREFETCH, SHARE_UNAVAILABLE, SHARE_UNSUPPORTED } from './share.js';
 
 const encode = value => new TextEncoder().encode(typeof value === 'string' ? value : JSON.stringify(value));
 const hex = bytes => Buffer.from(bytes).toString('hex');
@@ -370,6 +370,10 @@ test('a manifest that does not open or is not one, and a file not as it says, ar
     'fewer bytes than it says': [listed => ({ ...listed, bytes: listed.bytes + 1 }), /is \d+ bytes; the share's manifest says \d+/],
     'a range past its pack': [listed => ({ ...listed, at: [[pack, 1 << 20, 10]] }), /past the end of the pack/],
     'no gzip member': [listed => ({ ...listed, at: [[pack, 1, 40]] }), /no whole gzip member/],
+    // A size no packed bytes inflate to (gigabytes from a few dozen bytes): refused before anything is allocated.
+    'gigabytes from its few bytes': [listed => ({ ...listed, bytes: 2 ** 33 }), /more than its \d+ packed bytes can hold/],
+    'a size just past what deflate reaches': [listed => ({ ...listed, bytes: listed.at.reduce((sum, [, , length]) => sum + length, 0) * 1032 + 1025 }),
+      /more than its \d+ packed bytes can hold/],
   };
   for (const [what, [lie, said]] of Object.entries(lying)) {
     await assert.rejects(opening(await sealedAs(withFile('manifest.json', lie(share.manifest.view['manifest.json'])))),
@@ -377,6 +381,16 @@ test('a manifest that does not open or is not one, and a file not as it says, ar
     const client = await opening(await sealedAs(withFile('source.stl', lie(entry))));
     await assert.rejects(client.resources.readBytes('source.stl'), refusedAs(SHARE_DAMAGED, said), what);
     client.dispose();
+  }
+  // A file the packs can hold but this device cannot read: refused as too large, before anything is inflated.
+  const client = await opening(await sealedAs(withFile('source.stl', entry)));
+  Object.assign(globalThis, { __cadgenPerf: true, __cadViewCoreBudget: Math.max(1, entry.bytes - 1) });
+  try {
+    await assert.rejects(client.resources.readBytes('source.stl'), refusedAs(SHARE_TOO_LARGE, /more than this device lets the page read/));
+    client.dispose();
+  } finally {
+    delete globalThis.__cadgenPerf;
+    delete globalThis.__cadViewCoreBudget;
   }
   const resealed = new Map(share.sealed);
   resealed.set(pack, await seal(share.id, new Uint8Array(64), `cad-share/2 pack ${share.packs.at(-1)}`));

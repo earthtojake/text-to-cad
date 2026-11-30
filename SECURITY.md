@@ -289,8 +289,17 @@ plugin install` installs, is `latest`, the newest of all.
 - A share that `cad import` writes outside the folder it names, or whose files make a
   command later run in that folder, which the person did not choose to run, run code: a
   version control's folder (`.git` and the like, which `git status` reads) or a
-  repository's bare form is refused, whatever origin served it. A model's scripts travel
-  in its share and run only when the person runs them (`cad run`).
+  repository's bare form is refused, whatever origin served it, and nothing it writes is run.
+  An import writes only the assets of the share's kind (the same closed list `cad share`
+  sends by): a zip that holds anything else -- a hidden file or folder, a script, an agent's
+  settings or instructions -- is refused whole, and nothing is written.
+- Code or another file that `cad share` uploads: a share holds the file and the assets its
+  viewing reads, by one closed list per kind of document, whatever a model's build closure, a
+  project or a reference in a file names; a model's share is its `.xbf` alone. Each file is
+  judged as the file it would read: through a link (or a folder reached through one) only to
+  a file inside the project that is itself on the list, read once, and sent as the bytes it
+  was judged by or not at all. The list is of names and kinds: a file of a listed suffix whose
+  contents are a script is not looked into, and is written as that kind's file.
 
 Out of scope: what someone who already has your token, a link or
 your session cookie, or already runs code as you, can do; and effects on your

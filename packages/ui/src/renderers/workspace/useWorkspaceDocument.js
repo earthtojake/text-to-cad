@@ -59,7 +59,8 @@ export function workspaceLoadAlert({ catalogError, error, modelKey, hasScene, t 
     details: catalogError, reload: true
   };
   if (!error) return null;
-  const alert = failureAlert(modelKey, error?.message || error, error?.failure, false, t);
+  // The view core's own refusals (this browser cannot run it; a document too large for it) are said as such.
+  const alert = failureAlert(modelKey, error?.message || error, error?.failure || (/^view-core-/.test(String(error?.code || "")) ? { kind: error.code } : undefined), false, t);
   return hasScene ? { ...alert, blocking: false, message: t("alert.modelStillShown", { message: alert.message }) } : alert;
 }
 

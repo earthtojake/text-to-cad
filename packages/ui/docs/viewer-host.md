@@ -269,45 +269,71 @@ home, launches it.
 A view bundle (a share's view, which `cad share` has the server write) is one document's answers, written
 down: a host shows it with no engine behind the page, through `openViewBundle(source)` (`@cad/core/client`),
 the second implementation of `CadWorkspaceService`, whose source is a share's packs or the files held in the
-page. The view is `CadViewer` with no `library`: one document and nothing else. Every
-tool computed in the page works as over an engine (the display styles, Explode, Clip, Select and selection by
-name, Measure, whose exact values are the part's table of facts, the joints, poses and motions, Draw and
-Preview). What needs an engine is left out where it is read, by the capability each already rests on, so a
-tool the document cannot use is absent, never drawn disabled:
+page. The view is `CadViewer` with no `library`: one document and nothing else. A kernel document's bundle (a
+model's, an `.xbf`'s, a STEP's) is its file alone, which the service hands the view core in the page
+(`engineDocument`'s `read`), so every tool works as over an engine (the display
+styles, Explode, Clip, Select and selection by name, Measure and its exact values, the joints, poses and motions,
+Draw and Preview). What needs an engine is left out where it is read, by the capability each already rests on, so
+a tool the document cannot use is absent, never drawn disabled:
 
-- **Parameters** are read only, as an `.xbf` opened as a file shows them ("Edit these in the script."): the
-  bundle's engine document is read as the document written down, and the service has no
+- **Parameters** are read only ("This view can't save"): no engine stands behind the page, and the service has no
   `setModelParameters` or `previewModelParameters`.
-- **No next version**: its engine document is `final`, so the view reads it once and waits on nothing.
-- **No Export**: the service has no `exports` and the host no `downloads`.
+- **No next version**: its kernel document's source has no `next`, so the view reads it once and waits on nothing.
+- **Export is the page's own**: a kernel document's service makes its STEP, STL, 3MF, GLB and the file itself with
+  the view core (`exports`, its `formats` the only ones offered), and the host saves them as any download
+  (`downloads`); any other kind's bundle has no Export.
 - **A board in 2D alone**: the service has no `boardModels`, so a board's view has no Mode, no 3D and no Preview
   (a share's 3D is a GLB of its own, shared as a file of its own).
-- **The look is the page's own**: no bundle holds the look an engine document is drawn in, a constant of the release.
-  The service answers its record from @cad/core's copy, and its environment image from the one the host's build holds,
-  which the host hands it (`openViewBundle(source, { environment })`); a host that hands none shows no engine document.
+- **The look is the page's own**, as on every host: no bundle holds the look a kernel document is drawn in, a
+  constant of the release. The page draws it from @cad/core's record and the environment image the host's build
+  holds, which the host provides once (`provideXbfLookEnvironment`); a host that provides none shows no kernel
+  document.
 - **No home, Recents, projects, Open, Open in, Reveal, Copy path or Copy link**: no `library`, a file source
   that only reads its one document (`createCadFileSource`), no `projectFolder` to step through, and no
-  `fileActions`, so the navbar draws no ⋯.
+  `fileActions` but a shared file document's Download files.
 - **Quick Edit** keeps Copy alone (the clipboard is the destination; no composer, no `send`), and carries its
   snapshot packet as every page does (the page makes it); with no `promptFiles`, its message names its file by
   the host's `promptSubject` (below).
 - **The person's settings** are the host's to keep where it can: the web keeps the language in the
   browser ([storage](../../../apps/web/docs/storage.md)); there is no Telemetry and no What's new.
 
-## A shared view bundle's host
+## A local-files host
 
-A shared view bundle is a view bundle a share service keeps, sealed, for anyone with its link, which is the
-share's address alone, beside the files that made it (a model's `.xbf`, its code and the files its build read; a
-file document's file), which `cad import <link>` gets. Its host is the view bundle's host above, unchanged: the web's
+Files the page holds (a person's drop or pick, or any host's bytes) open the same way, with no engine:
+`openLocalDocument({ path, files | read, list?, kind?, packages?, urdf? })` (`@cad/core/client`) makes a view
+bundle of ONE document from them in the page and answers with that bundle's service, so everything above holds of it.
+`files` maps paths to bytes or Blobs; `read(path)` gives a path's bytes, or null for none, with `list()` where it can
+say its paths. What opens by itself:
+
+- **A kernel document** (a STEP, an `.xbf`): its file, read by the view core in the page, its Export the page's
+  (`openKernelFile({ name, bytes | blob | read })` is this over one file in hand);
+- **A mesh file** (an STL, a GLB, a 3MF): its file, and the files beside it a GLB names (an external buffer or image),
+  read at the path the GLB gives;
+- **A robot description** (a URDF, an SRDF): resolved in the page into the payload the engine's `structure` route
+  answers, from the description and every file it names (an SRDF's URDF, found beside it by listing, or named by
+  `urdf`; its link meshes; a `package.xml`), a `package://NAME/` mesh in the folder `packages` names for NAME or, as
+  the engine finds one, the nearest folder above the description named NAME or holding a `package.xml` naming it.
+  Its primitives are meshed in the page, the engine's mesh to the byte; it is refused where the engine refuses it,
+  in the engine's words.
+
+KiCad boards and schematics and DXF drawings are the engine's to read and do not open here. No page offers this yet:
+which entry (a drop, a picker, an address) opens one is the host's to decide.
+
+## A shared document's host
+
+A shared document is a view bundle a share service keeps, sealed, for anyone with its link, which is the
+share's address alone (a kernel document's: its file), beside its files, the file and its assets, never code (a
+model's `.xbf` alone; a file document's file and what it draws from), which `cad import <link>` gets. Its host is the view bundle's host above, unchanged: the web's
 share mode (`/<id>`, [apps/web](../../../apps/web/README.md#a-shared-view-bundle)) opens it with
 `openShare(id, service)` (`@cad/core/client`), which reads the share's manifest from the page's own origin, then
 each file of the view from the packs it lies in, fetched once each and kept by the browser (never a pack only the
-files that made it lie in), and hands them to `openViewBundle` as a lazy source, and shows that service.
+share's files lie in), and hands them to `openViewBundle` as a lazy source, and shows that service.
 Everything a bundle's view keeps and leaves out stays as it is. What the share adds lives in the host alone:
 its prompts' subject (`promptSubject`): the share's link, `<origin>/<id>`, for the model, so a prompt says
 `File: <origin>/<id>`, each reference `<origin>/<id>#<selectors>` (which Copy Reference and a chip copy too) and its
 snapshot packet's `input` the link, and nothing else of it differs from the engine's page's for the same views,
-selection, ink and words; the share's status screens (gone, damaged, a format it does not read, a
+selection, ink and words; a file document's Download files, the share's zip of the file and its assets
+(`sharedFiles`: a kernel document's share holds its file alone, which its exports offer as it is); the share's status screens (gone, damaged, a format it does not read, a
 failure with Retry) and its delete page (`/<id>#delete=<secret>`). The delete secret never reaches the viewer: no
 port, URL, storage or log carries it.
 
@@ -372,7 +398,7 @@ name it by (`promptSubject`): `resource` stands for the document on screen in a 
 prompt, as their file, in each reference into it, whose target it keeps, and as a Quick Edit's snapshot packet's
 `input`, and in what Copy Reference and a chip copy (a pick still named in its file's own grammar, or not at all).
 Without it a prompt names the document as the view does. The web's share mode names a shared model by its link
-([below](#a-shared-view-bundles-host)).
+([below](#a-shared-documents-host)).
 
 `formatPromptMessage(context, { attachmentText, attachmentPath, folders })` is the one
 message a Quick Edit is, whether sent, queued or copied: what the person wrote;

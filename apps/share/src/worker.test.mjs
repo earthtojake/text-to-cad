@@ -36,6 +36,9 @@ const assetsDir = mkdtempSync(join(tmpdir(), "share-assets-"));
 writeFileSync(join(assetsDir, "index.html"), INDEX);
 mkdirSync(join(assetsDir, "assets"));
 writeFileSync(join(assetsDir, "assets", "app.js"), "export {};\n");
+mkdirSync(join(assetsDir, "cad-occt"));
+writeFileSync(join(assetsDir, "cad-occt", "cad-occt.0123456789abcdef.wasm"), Buffer.from([0, 97, 115, 109]));
+writeFileSync(join(assetsDir, "cad-occt", "manifest.json"), "{}");
 after(() => rmSync(assetsDir, { recursive: true, force: true }));
 
 const b64url = (bytes) => Buffer.from(bytes).toString("base64url");
@@ -1505,4 +1508,15 @@ describe("the pages", () => {
     await refusal(await svc.call("GET", `/${newShare().id}/`), 404, "not_found");
     await refusal(await svc.call("GET", "/assets/%2e%2e/%2e%2e/package.json"), 404, "not_found");
   });
+});
+
+test("a view core module, named by its content, is sent immutable; its manifest and the page's scripts are not", async () => {
+  const { call } = service();
+  const module = await call("GET", "/cad-occt/cad-occt.0123456789abcdef.wasm");
+  assert.equal(module.status, 200);
+  assert.equal(module.headers.get("Cache-Control"), "public, max-age=31536000, immutable");
+  for (const path of ["/cad-occt/manifest.json", "/assets/app.js"]) {
+    const answer = await call("GET", path);
+    assert.notEqual(answer.headers.get("Cache-Control"), "public, max-age=31536000, immutable", path);
+  }
 });

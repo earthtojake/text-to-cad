@@ -116,5 +116,5 @@ def view(origin: str, ident: str) -> dict[str, bytes]:
 
 def manifest(origin: str, ident: str) -> dict[str, Any]:
     """The manifest of the share ``ident`` the service at ``origin`` holds, unsealed: its name, entry and made, and its
-    two maps of files, the view's and the files that made it."""
+    two maps of files, the view's and its files (the file and its assets)."""
     return json.loads(_node(_UNSEAL, origin, ident))

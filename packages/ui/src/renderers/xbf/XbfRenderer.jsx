@@ -3,7 +3,6 @@ import { EyeOff, Focus } from "lucide-react";
 import { viewFeaturesForKind } from "@cad/core/common/viewSettings.js";
 import { sceneFramingBounds } from "@cad/core/lib/viewer/sceneContract.js";
 import { boundsInUnits } from "@cad/core/lib/viewer/sceneUnits.js";
-import { fetchXbfPartGroups } from "@cad/core/lib/xbf/xbfDocument.js";
 import { XBF_PICK_PIXELS, parseXbfElementId } from "@cad/core/lib/xbf/xbfScene.js";
 import { useExportView } from "../../export/context.js";
 import { useViewerMobile } from "../../file-viewer/responsive.js";
@@ -13,7 +12,7 @@ import RendererShell from "../kit/shell/RendererShell.jsx";
 import { usePreviewState, useRendererShell } from "../kit/shell/useRendererShell.js";
 import { usePreviewScene } from "../kit/shell/usePreviewScene.js";
 import { useViewportLoadStatus } from "../kit/shell/useViewportLoadStatus.js";
-import { buildFailedAlert, noGeometryAlert } from "../kit/status/loadAlerts.js";
+import { buildFailedAlert, coreFailedAlert, noGeometryAlert, unreadVersionAlert } from "../kit/status/loadAlerts.js";
 import { useModelTools } from "../kit/tools/model-effects/ModelTools.jsx";
 import { useMotionExclusion } from "../kit/tools/model-effects/motionExclusion.js";
 import { useMeasureSession } from "../kit/tools/measure/useMeasureSession.js";
@@ -99,6 +98,26 @@ function pickElements(current, ids, multiSelect) {
   return multiSelect ? [...nodes, ...next] : next;
 }
 
+/** The card of a view whose frame refuses the view core: the file's picture, why, and the browser where offered. */
+function frameBlockedAlert(t, picture, openInBrowser) {
+  return { severity: "error", kind: "status", title: t("alert.frameBlocked.title"), message: t("alert.frameBlocked.message"),
+    picture, reportable: false, reload: false, ...(openInBrowser ? { action: { label: t("home.openBrowser"), onInvoke: openInBrowser } } : {}) };
+}
+
+/** The picture the library keeps of `file` (a data URL), read once `wanted`; null where it has none. */
+function useFilePicture(client, file, wanted) {
+  const [picture, setPicture] = useState(null);
+  useEffect(() => {
+    if (!wanted || typeof client?.thumbnail !== "function") return undefined;
+    const row = client.entryOf?.(file);
+    if (!row?.id || !row.thumbnail) return undefined;
+    let live = true;
+    client.thumbnail(row).then(found => { if (live) setPicture(found); }, () => {});
+    return () => { live = false; };
+  }, [client, file, wanted]);
+  return picture;
+}
+
 /**
  * The view's panel's tabs, in their order: the Model tree for any document with a part (a part file's
  * is its one row, an assembly's every part), Params (`parameters`) for a document that records any, Joints
@@ -123,7 +142,7 @@ function XbfSurface({ view, data }) {
   const host = useViewerHost();
   const document = useWorkspaceDocument({ view, data });
   // A preview of other values of the model's parameters, drawn in the document's place while the
-  // Parameters tab holds drafts (`useXbfParameters`'s `onPreview`): its URL, else null.
+  // Parameters tab holds drafts (`useXbfParameters`'s `onPreview`): the client's preview (its id, its bytes' read), else null.
   const [parameterPreview, setParameterPreview] = useState(null);
   const loaded = useXbfScene({ client: document.client, file: view.file.path, preview: parameterPreview });
   // A document the engine no longer holds is opened again, once, the catalog asked again first (it
@@ -135,18 +154,28 @@ function XbfSurface({ view, data }) {
     void Promise.resolve(document.client?.refresh?.({ file: view.file.path })).catch(() => {}).finally(() => view.reload());
   }, [loaded.error, view, document.client]);
   const scene = loaded.scene;
-  const source = loaded.document?.source?.url || "";
-  // What every later read of the document's engine is made with: the fetch it was read with.
-  const engineFetch = loaded.document?.fetch;
+  // The document drawn now (a preview's while one is drawn): what a pick's facts and a part's groups are asked of,
+  // by the core in the page that read it.
+  const drawn = loaded.drawn;
   // A failed build of the file is said over the version on screen, the last that built; the view
   // updates by itself when one succeeds. The view shows the engine's last build and says nothing of
   // the code it came from: a script edited since is the engine's business, not the page's.
-  const loadAlert = useMemo(() => workspaceLoadAlert({
+  // A frame whose policy refuses the view core (an app host's that allows no WebAssembly): the file's picture, the
+  // reason in one sentence, and the host's way to the browser, where the page has no such restriction.
+  const blocked = Boolean(loaded.error?.blocked);
+  const picture = useFilePicture(document.client, view.file.path, blocked);
+  const openBeside = host.navigation?.openBeside;
+  const loadAlert = useMemo(() => (blocked ? frameBlockedAlert(t, picture,
+    openBeside?.kind === "browser" ? () => { void openBeside.open({ document: view.file.path }); } : null) : null) || workspaceLoadAlert({
     // One the engine no longer holds is opened again (above), never said as a load that failed.
     catalogError: document.catalogError, error: goneFromEngine(loaded.error) ? null : loaded.error, modelKey: document.modelKey, hasScene: Boolean(scene), t
   }) || (loaded.failed ? buildFailedAlert(document.modelKey, loaded.failed, Boolean(scene), t) : null)
+    // A later version that could not be read: the one on screen stays, and the view updates when a newer one reads.
+    || (loaded.unread && scene ? unreadVersionAlert(document.modelKey, loaded.unread, t, loaded.retry) : null)
+    // The page's reader of the model on screen failed after it was drawn: picks have no measures until a Retry.
+    || (loaded.coreFailed && scene ? coreFailedAlert(document.modelKey, loaded.coreFailed, loaded.retry, t) : null)
     || (loaded.empty ? noGeometryAlert(document.modelKey, t) : null),
-  [document.catalogError, loaded.error, loaded.failed, loaded.empty, document.modelKey, scene, t]);
+  [document.catalogError, loaded.error, loaded.failed, loaded.unread, loaded.coreFailed, loaded.retry, loaded.empty, document.modelKey, scene, t, blocked, picture, openBeside, view.file.path]);
   const tree = useMemo(() => presentXbfTree(scene?.structure || null), [scene?.structure]);
   // The model's two readiness moments, as a STEP's are published (`window.__cadViewerLoad`): its
   // first scene, and the whole of it -- one moment here, every part is in the first scene.
@@ -558,16 +587,16 @@ function XbfSurface({ view, data }) {
     return [ref ? { part, ref } : { part }];
   }, [scene, tree, modelAt, host.promptSubject]);
 
-  // Select tangent faces and Select tangent edges (the view's menu): the engine's groups of a part, asked for once per part.
+  // Select tangent faces and Select tangent edges (the view's menu): the kernel's groups of a part, asked for once per part.
   const groupsRef = useRef(new Map());
   const groupsOf = useCallback((key) => {
-    if (!source) return Promise.resolve(null);
+    if (!drawn) return Promise.resolve(null);
     const known = groupsRef.current.get(key);
     if (known) return known;
-    const asked = fetchXbfPartGroups(source, key, { fetch: engineFetch }).catch(() => null);
+    const asked = drawn.groups(key).catch(() => null);
     groupsRef.current.set(key, asked);
     return asked;
-  }, [source, engineFetch]);
+  }, [drawn]);
   // Select tangent faces or edges: the tangent chains (`tangentChain`) of the faces or edges `ids` names (the
   // one pressed, and those selected) added to the selection, an action of the view's menu; a click or a box
   // never grows on its own.
@@ -637,7 +666,7 @@ function XbfSurface({ view, data }) {
   useEffect(() => { if (!picking) { setHover(NO_HOVER); setPointed(""); } }, [picking]);
 
   // ---- references and copies -------------------------------------------------------------------
-  const facts = useXbfElementFacts({ source, fetch: engineFetch, version: loaded.revision, scene, elementIds: selectedElementIds });
+  const facts = useXbfElementFacts({ document: drawn, version: loaded.sceneRevision, scene, elementIds: selectedElementIds });
   const removeFromSelection = useCallback(ids => setChosen(now => now.filter(id => !ids.includes(id))), []);
   const hoverChip = useCallback(ids => {
     if (!ids) { setHover(NO_HOVER); return; }
@@ -856,7 +885,7 @@ function XbfSurface({ view, data }) {
       viewportRef.current = viewport;
       return <>
         <XbfMeasureOverlay viewport={viewport} scene={scene} measure={measure} picking={measuring} preview={shell.previewing}
-          filter={measureFilter} source={source} fetch={engineFetch} onHoverElement={hoverElement} onDoublePick={handleMeasureDoublePick} />
+          filter={measureFilter} document={drawn} onHoverElement={hoverElement} onDoublePick={handleMeasureDoublePick} />
         {handles ? <JointHandleOverlay handles={handles} layoutSeamRef={handleLayoutRef} {...viewport} /> : null}
         {barActions ? <SelectionActionBar runtimeRef={viewport.runtimeRef} viewerReadyTick={viewport.viewerReadyTick} bounds={barBounds}
           boundsKey={`${selectedNodeIds.join(",")}:${loaded.revision}`} label={t("selection.actions")}

@@ -2,6 +2,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import * as THREE from "three";
 
+import { engineKernelDocument } from "../../client/engineDocument.js";
+import { engine } from "../xbf/__fixtures__/served.js";
 import { bakeModel, createBoardParts, createModelLoader } from "./boardParts.js";
 
 // A unit cube's mesh as the engine's XBM2 reader hands it (`xbf/xbm.js`): 8 nodes, 12 triangles, two faces
@@ -144,15 +146,19 @@ test("a model's own opacity makes its body's materials see-through, and one with
 
 test("the loader opens each model by its document id once and bakes it, reading no look (the board's materials are its own)", async () => {
   const opened = [];
-  const fetch = async url => {
-    if (url.endsWith("/structure")) return { ok: true, json: async () => ({ prototypes: [], instances: [] }) };
-    throw new Error(`asked for ${url}`);
-  };
+  // A STEP the engine answers as an empty document's .xbf, read by a core (a stand-in), and nothing else.
+  const step = document => engine({ structure: { version: "1", prototypes: [], instances: [] }, partOf: () => null,
+    base: "http://127.0.0.1:9", doc: document });
+  const asked = [];
   const done = [];
   let finished;
   const all = new Promise(resolve => { finished = resolve; });
   const loader = createModelLoader(THREE, {
-    open: async document => { opened.push(document); return { url: `http://127.0.0.1:9/api/v1/documents/step/${document}`, fetch }; },
+    open: async document => {
+      opened.push(document);
+      const served = step(document);
+      return engineKernelDocument({ url: served.url, core: served.core, fetch: async url => { asked.push(url); return served.fetch(url); } });
+    },
     onModel: key => { done.push(key); if (done.length === 2) finished(); },
     onFailed: (key, message) => { done.push(`${key}: ${message}`); finished(); }
   });
@@ -160,26 +166,26 @@ test("the loader opens each model by its document id once and bakes it, reading 
   loader.request([{ key: "a@1", document: "a" }]);
   await all;
   assert.deepEqual([opened.sort(), done.sort()], [["a", "b"], ["a@1", "b@1"]]);
+  assert.deepEqual(asked.sort(), ["a", "b"].map(document => `http://127.0.0.1:9/api/v1/documents/xbf/${document}/source`),
+    "each STEP's .xbf alone: no look");
   loader.dispose();
 });
 
 test("a model let go and wanted again is loaded again: a part deleted and put back stands on its body", async () => {
-  // A structure of one cube, served as the engine serves a STEP's (`loadXbfDocument`'s routes).
-  const fetch = async url => {
-    if (url.endsWith("/structure")) return { ok: true, json: async () => ({ prototypes: [], instances: [] }) };
-    throw new Error(`asked for ${url}`);
-  };
+  // An empty document, as the core reads a STEP with nothing in it.
+  const served = document => engine({ structure: { version: "1", prototypes: [], instances: [] }, partOf: () => null, doc: document }).served;
   const parts = createBoardParts(THREE, { thickness: 1.6 });
   const opened = [];
   const loader = createModelLoader(THREE, {
-    open: async document => { opened.push(document); return { url: `http://127.0.0.1:9/api/v1/documents/step/${document}`, fetch }; },
+    open: async document => { opened.push(document); return served(document); },
     onModel: (key, baked) => { baked.geometry.dispose(); parts.addModel(key, bakeModel(THREE, DOCUMENT)); },
     onFailed: (key, message) => { throw new Error(`${key}: ${message}`); }
   });
   // What the parts want asked for, and the loader's work awaited until none is left.
   const load = async () => {
     loader.request(parts.wanted());
-    for (let turn = 0; turn < 200 && loader.pending; turn += 1) await new Promise(resolve => setImmediate(resolve));
+    // The document's digest is the platform's (a thread of its own): awaited as long as it takes, within a bound.
+    for (const end = Date.now() + 10_000; loader.pending && Date.now() < end;) await new Promise(resolve => setImmediate(resolve));
   };
   parts.setParts(PARTS, TABLE);
   await load();

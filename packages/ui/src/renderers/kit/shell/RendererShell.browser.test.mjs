@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { pressInPreview } from '../../harness/preview.mjs';
 import { after, before, test } from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -1369,7 +1370,9 @@ test('a renderer says more about its load than a download: finding the file, edi
   await pane.getByRole('button', { name: 'Preview', exact: true }).click();
   await pane.locator('[data-preview-bar]').waitFor();
   assert.equal(await quickEdit.isVisible(), false, 'Quick Edit is away in Preview: nothing of it meets the playbar');
-  await pane.getByRole('button', { name: 'Exit preview', exact: true }).click();
+  // Preview's bar goes while the pointer rests (`usePreviewIdle`): pressed as a person presses it, the bar brought back
+  // first (`harness/preview.mjs`), else the press can land on the view under a bar gone already.
+  await pressInPreview(page, pane, pane.getByRole('button', { name: 'Exit preview', exact: true }));
   await quickEdit.waitFor();
   assert.match(await note.innerText(), /^One line\./, 'its note kept');
   assert.deepEqual(errors, []);

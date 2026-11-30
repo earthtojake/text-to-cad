@@ -66,32 +66,14 @@ record on the main label, the closure counts none, and an animated document is t
 join the key; release and Python are recorded); `xbf/9`, materials use native bd_materials
 physics and `PbrProperties`, and both material libraries join the key.
 
-**Document compatibility.** The engine reads `xbf/8` and `xbf/9`. Loading an `xbf/8`
-document converts its persisted material metadata to native material data in memory before
-viewing, inspection, snapshots, import or export. No model source is needed or executed.
-Geometry, placements, names, appearance, physical meaning, painted faces, mechanism and animation
-data remain the saved document's. Reading a current `xbf/9` is unchanged; formats outside this
-supported set are refused with a clear error.
-
-The conversion is idempotent. It leaves the original build closure and toolchain provenance
-unchanged: metadata conversion does not mean the geometry was built by the current kernel.
-A separate migration record identifies the conversion (`Loaded.migration`, `Source.migration`)
-without replacing that provenance. Opening a file never rewrites its bytes. An unsupported or failed
-conversion preserves the original bytes.
-
-To keep an upgraded file, explicitly export the converted document to a different XBF path:
-
-```bash
-cad export saved-v8.xbf upgraded-v9.xbf
-```
-
-This serializes the complete upgraded XCAF document, including its separate migration record,
-and replaces the destination atomically only after success. Export back to the source path is
-refused. The migration record retains the original file path and its closure's relative-path
-base, so saving in a different directory does not silently rebase the original build provenance.
-The existing refusal of ordinary current-format XBF-to-XBF translation remains. The viewer's `original`
-download of an opened XBF file returns its original bytes, even when the displayed document was
-converted in memory; use the explicit export above to persist the conversion.
+**Document compatibility.** The engine reads `xbf/9` alone (`previous.FORMAT`), which every release since 0.8.1
+writes. A document cad wrote in another format, an earlier one or a later one, is refused in one line, by the
+server's reader and the kernel's alike (`document.check_format`, `DocumentCompatibilityError`, exit 2): it names
+the file, the format found and the release that wrote it, the format read, and what to do -- for an earlier format,
+run the model's script again, which writes it in the current format (an `xbf/8` is also converted without its
+script by release 0.11, the last that read it: `cad xbf export OLD.xbf NEW.xbf`); for a later one, update cad
+(`cad update`). Nothing is converted in memory, and the file is never touched. A document another program wrote (no
+writer record) is read as it is.
 
 Saved-document access is separate from build reuse. Explicit source execution compares the
 current format, material libraries and other build inputs with the original build key and

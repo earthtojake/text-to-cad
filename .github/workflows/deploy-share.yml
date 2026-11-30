@@ -22,7 +22,7 @@ jobs:
   deploy:
     name: Deploy Share
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 100
 
     steps:
       - name: Check the deploy's settings
@@ -61,7 +61,15 @@ jobs:
       - name: Build the shared packages
         run: npm run build:packages
 
+      # The view core's module, which the shared page reads every model with: built here (a dispatch holds none of
+      # another run's), OCCT from the cache its pins key, or built when the cache has none.
+      - name: Build the view core's module
+        timeout-minutes: 70
+        uses: ./.github/actions/cad-occt-modules
+
       - name: Build the viewer
+        env:
+          CAD_VIEWCORE: required
         run: npm run build -w @cad/web
 
       - name: Copy the viewer into the Worker's assets

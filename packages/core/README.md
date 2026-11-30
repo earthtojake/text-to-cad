@@ -20,12 +20,15 @@ protocol relationship never imports Python or discovers an interpreter.
 ## The laws that live here
 
 - **Viewer three-input law**: a client renders from the file, what the server
-  resolved of it, and the bytes the engine made — never source, never a build. A
-  document the engine serves (an `.xbf`, or a STEP, which opens as one) is
-  what the engine serves of it: its structure and one buffer per part
+  resolved of it, and the bytes the engine made — never source, never a build (a robot description opened with no
+  engine is resolved in the page instead, by the engine's resolver ported and held to it: below). A
+  kernel document (a model's `.xbf`, an `.xbf`, or a STEP) is its file's bytes (a STEP's own), read in the page by
+  the view core (`lib/xbf/viewCore.js`, the WebAssembly module
+  `packages/cad-occt` builds): its structure and one buffer per part derived from those bytes
   (`lib/xbf/xbfDocument.js`), with its mechanism, its configurations and motions
   as definitions, and per occurrence what its appearance resolves to (material,
-  finish, base colour, opacity). The page reads nothing beside the document. A
+  finish, base colour, opacity). The page reads nothing beside the document but its version and what only a
+  live engine knows of it (whether each parameter can be written back). A
   document ships no code, and no adjacent file is discovered or fetched. The code in this package must be
   writable against exactly those inputs. The engine document's scene
   (`lib/xbf/xbfScene.js`) places one group per instance over its prototype's buffer and
@@ -118,7 +121,8 @@ protocol relationship never imports Python or discovers an interpreter.
   meshes every part with OCCT in its warm worker and writes STL, 3MF and GLB itself;
   core reads those meshes and draws them. The GLBs its tests and the UI's open
   are files the engine wrote, and one compressed sample (`lib/render/fixtures`): no
-  JS writes a GLB.
+  JS writes a GLB but one, a robot primitive's (`lib/urdf/primitiveMesh.js`) for a description resolved in the
+  page with no engine, which is the engine's own mesher ported and writes its GLB to the byte.
 - **Loud failure**: unresolved refs, unknown labels, and unknown presets
   throw with the known set listed; nothing renders a plausible wrong frame.
 
@@ -126,8 +130,13 @@ protocol relationship never imports Python or discovers an interpreter.
 
 ```
 src/
-  client/          # CAD service/resource contracts, HTTP adapter and worker tickets, and
-                   #   bundle.js: the same service over a view bundle, with no engine
+  client/          # CAD service/resource contracts, HTTP adapter and worker tickets,
+                   #   engineDocument.js: an engine's kernel document's source,
+                   #   bundle.js: the same service over a view bundle, with no engine,
+                   #   localFiles.js: over one document from files in hand (kernelFile.js:
+                   #   one kernel file), share.js: a share
+                   #   opened by its link, viewcore.js: a kernel document's exports
+                   #   made in the page (a share's, a file's)
   prompt/          # typed context bundles, identity/targets and pure serialization, and
                    #   snapshotPacket (a Quick Edit's snapshot packet, made in the page)
   common/          # rendering + runtime entries shared by every consumer:
@@ -139,13 +148,15 @@ src/
                    #   played), sceneSettings (shared CAD/Render contract),
                    #   camera, themeSettings internals, displaySettings,
                    #   animationClock (the playback transport)
-  lib/             # subsystems: xbf/ (an engine document: its structure and
-                   #   XBM2 part buffers, scene, look, kinematics and motions),
+  lib/             # subsystems: xbf/ (a kernel document: its .xbf read by the
+                   #   view core in Workers, its structure and XBM2 part buffers,
+                   #   the browser's cache of them, scene, look, kinematics and motions),
                    #   render/ (format mesh loaders; the GLB and mesh scene
                    #   builders), viewer/ (exploded view, part highlight,
                    #   the surface look, the scene contract), urdf/ (a robot
                    #   payload's meshes loaded; the robot parts and scene
-                   #   builder, played by common/articulation),
+                   #   builder, played by common/articulation; a description
+                   #   resolved into that payload with no engine),
                    #   drawing2d/ (the server's drawing payload, a DXF's ->
                    #   Canvas 2D, text by fillText:
                    #   fit/pan/zoom maths, batched Path2D, screen-width strokes),
@@ -164,7 +175,8 @@ docs/              # subsystem docs (the map below)
 ```
 
 Contract mirrors that must stay in lockstep (each has a sync test):
-`lib/cadRefs.js` ↔ `cad/engine/refs.py` (an engine document's refs, an `.xbf`'s and
+`lib/urdf/robotDescription.js` ↔ `cad_server/robot_payload.py` (a robot description's payload and refusals), one
+fixture, `lib/urdf/__fixtures__/descriptions`; `lib/cadRefs.js` ↔ `cad/engine/refs.py` (an engine document's refs, an `.xbf`'s and
 a STEP's: their parse and their canonical spelling), one fixture, `lib/cadRefs.parity.json`,
 which also holds the element names (`elementNameCases`) that the engine's `ELEMENT_NAME`
 (`cad/engine/kernel/trace.py`) must accept (`test_naming.py`). `lib/kicad/` ↔ `cad/engine/formats/kicad/`: the
@@ -235,37 +247,68 @@ inside, where it is), `removeProject(id)` forgets one, and `pick({ folder, start
 folder, opening in `start`. A row names the project it is in by its id (`project`); an entry names it in full, with
 the folder the document is in below the project's root (`project.folder`).
 
-`CadWorkspaceService` exposes a scoped `resources` provider and, where its host serves
-the engine, where the page reads a document the engine serves
-(`engineDocument`: an `.xbf`, a STEP or a model, opened with `POST /api/v1/documents` and read
-at its kind's API, `/api/v1/documents/<kind>/<id>`, with the client's own fetch). Its HTTP adapter owns the protocol; renderers
-consume domain results and resource tickets. See [workspace services and resource
+`CadWorkspaceService` exposes a scoped `resources` provider and, where it has a kernel document, that document's
+source (`engineDocument` answers a `CadEngineDocument`): its id and kind, the name it is read under, the view core
+that reads it (`core`), its bytes (`read`: the bytes, the version they are, and what only a live engine knows of that
+version), and, only where it can change, the wait for its next version (`next`). It is the one thing the page knows of
+where a kernel document comes from: the page parses no URL and makes no request for one. An engine's client opens it
+with `POST /api/v1/documents` and reads it at its kind's API (`client/engineDocument.js`: `GET
+/api/v1/documents/<kind>/<id>/source` with the client's own fetch, its next version waited on at the version route);
+a share's and a file's in hand have no `next`. The core is one per client (`createViewCoreAt`): its module is beside the page
+(`/cad-occt/manifest.json`, naming `cad-occt.wasm` and its SHA-256, which the viewer's build puts there), read with
+the client's fetch, so the CAD app reads it through its tunnel a range at a time. Its HTTP adapter owns the protocol; renderers
+consume domain results and resource tickets.
+
+A kernel document is read in the page (`loadXbfDocument`): its source's `read`, then the view core derives its structure and each part's XBM2 buffer, a part once per geometry key across versions,
+previews and documents. What the core derives is kept in the browser (`lib/xbf/xbfCache.js`): in IndexedDB, one
+database, its entries named by the core's build and by what they were derived from -- a part's buffer by its
+geometry key and tessellation, its groups by its geometry key, a structure by the `.xbf`'s SHA-256 -- and let go
+oldest-used first past 512 MB; where IndexedDB is refused (an opaque-origin frame, a private window) in memory,
+for the page's life. A document read again meshes nothing it meshed before. An element's facts and a part's
+groups are asked of the core when a person asks (the document's `facts(key, kind, ordinal)`, `groups(key)`). The
+core runs in Workers (`viewCore.js`): the first holds every open document and answers picks; a document's parts
+are meshed by as many as there are parts waiting, up to one fewer than the device's cores (at most 4; one on a
+device of 2 GB or less), each of which lets the document go when its parts are done. A browser that cannot run it
+(no WebAssembly, a Worker or a module refused) has the document refused with one error saying so
+(`VIEW_CORE_UNAVAILABLE`). See [workspace services and resource
 transport](docs/workspace-resources.md) for worker transfer, nested dependencies,
 cache generations and the standalone static-HTTP default. No client reads model
-source or starts a source build.
+source or starts a source build. Its regular modes are drawn in the page's own look, the same for every host
+(`xbfPageLook`, `lib/xbf/xbfLook.js`): this build's record of the engine's (`look.generated.js`, pinned to it by cad's
+tests) and the environment image the page's build holds, which the host provides once
+(`provideXbfLookEnvironment(read)`); no engine is asked for it.
 
-`openViewBundle(source)` (`client/bundle.js`) is the same service over a view bundle (a share's view,
-which `cad share` has the server write): the answers a page reads of one document, as files, read with no
-engine behind the page from a `ViewBundleSource` -- a share's (`openShare`), or
+`openViewBundle(source)` (`client/bundle.js`) is the same service over a view bundle (a share's view of a
+document, which `cad share` has the server write): the answers a page reads of one
+document, as files, read with no engine behind the page from a `ViewBundleSource` -- a share's (`openShare`), or
 `viewBundleMemorySource(files)`, the files held in the page -- each the bytes of a path of the bundle; a source's `dispose`, where it has one, goes with the
-service's. It checks the manifest (`view-bundle/1`; a file not its listed size fails), and
-answers the catalog (the one document: a model by its id, a file by `/<name>`), an engine document
-(its API URL under `http://view-bundle.invalid`, answered by a fetch of its own that maps each route
-to its file: one element's facts and a part's groups out of the part's one `elements.json`; served
-`final`, so nothing waits on a next version), a drawing, a robot and the resources their loaders
+service's. It checks the manifest (`view-bundle/1`; a file not its listed size fails),
+and answers the catalog (the one document, a file by `/<name>`), a kernel document's source and its exports made in
+the page by the view core, a drawing, a robot and the resources their loaders
 read, and a KiCad board's plot (its 2D alone: no `boardModels`, so its view has no 3D) and a schematic's a sheet at
-a time (the hierarchy's index, held once in `schematic.json`, put back unless `index: false`). The look an engine
-document is drawn in is no file of a bundle, being the same for every document of a release: the service answers
-`/api/v1/look` with the record core holds (`lib/xbf/look.generated.js`, which `scripts/generated/regenerate.py` makes
-from the engine's) and `/api/v1/look/environment` with the image its host's build holds, handed to it as
-`environment` (`openViewBundle(source, { environment })`, `openShare(id, service, { environment })`: a function of a
-request's options to the image's bytes); with none, an engine document's look has no image and the document does not
-open. The structure it answers is the
-engine's: where the bundle keeps the mechanism in
-`kinematics.json` alone and each prototype's element names in a file named by their content
-(`names/<sha256>.json`, which the prototype names as `names`), both are put back, each names file
-read once and all of them at once; a structure that holds both itself is answered as its bytes.
+a time (the hierarchy's index, held once in `schematic.json`, put back unless `index: false`).
 What needs an engine it leaves out ([workspace resources](docs/workspace-resources.md)).
+`openLocalDocument({ path, files | read, list?, kind?, packages?, urdf? })` (`client/localFiles.js`), the local-files
+host, is the same service over ONE document opened from files in the page's hands, with no manifest and no engine: it
+makes the bundle in memory and answers its catalog of one (`/<name>`), with no `next`, its version a digest of what
+it read. A kernel file (a STEP, an `.xbf`) is read by the view core, its exports the page's, its parameters read only,
+its version its bytes' SHA-256; a mesh file (an STL, a GLB, a 3MF) is its `source.<ext>`, with the files beside it a
+GLB names; a robot description (a URDF, an SRDF) is resolved in the page (below) into `structure.json`, a link mesh
+named `files/<its path>` and a primitive `parts/<sha256>.glb`. `files` maps paths to bytes or Blobs; `read(path)`
+answers a path's bytes or null, `list()` its paths where it can (an SRDF's URDF is found beside it by listing, or
+named by `urdf`); `packages` names a ROS package's folder for `package://`. KiCad and DXF documents are the engine's.
+`openKernelFile({ name, bytes | blob | read })` (`client/kernelFile.js`) is it over one kernel file in hand.
+
+A robot description is resolved in the page by `lib/urdf/robotDescription.js` (`resolveRobotDescription`, over
+`robotFileSet`): the engine's `cad_server.robot_payload` ported with the readers and validators under it
+(`urdfValidation.js`, `srdfValidation.js`, `meshReference.js`), into the payload the `structure` route answers
+before its host names each mesh by a URL (`locateRobotPayload`), and refused where and as the engine refuses it. Its
+numbers are Python's (`pyForms.js`: `float()`, `round(x, 12)` to even, `%g`, `repr`, CPython's `hypot`, to the bit)
+and a primitive's GLB the engine's to the byte (`primitiveMesh.js`), so it has the engine's digest. Its XML is read
+by the platform's `DOMParser` (jsdom's in Node's tests). The command line keeps the engine's: the two are held to
+each other by one fixture, `lib/urdf/__fixtures__/descriptions` (the descriptions and `expected.json`, what the engine
+resolves each to), which `test_robot_page_parity.py` holds current and `robotDescription.test.js` holds the port to,
+every number within one unit of its twelfth decimal or 1e-9 of itself.
 
 `openShare(id, service)` (`client/share.js`) opens a shared view bundle (`cad-share/2`), whose link is
 the share's address alone: the AES-256-GCM key every object of it is sealed with is derived from its id
@@ -273,15 +316,16 @@ the share's address alone: the AES-256-GCM key every object of it is sealed with
 holds a key. `service` is the host's two reads of the share service (`ShareService`): `manifest()`, the
 share's manifest, and `pack(id)`, one of its packs, each sealed (`IV || ciphertext-and-tag`, the IV 12
 bytes, its AAD `cad-share/2 manifest` or `cad-share/2 pack <pack id>`). The manifest names the document
-(`name`; for a model its script, `entry`, and what built it, `made`, each null for a file document) and two
-maps of files by their paths, each with its size, its SHA-256 and the ranges of packs its gzip member lies
-in, in order: the view bundle's (`view`) and the files that made it (`files`, which the service serves as
-the share's zip, `/<id>.zip`), and nothing else. The page reads `view` alone: a read fetches each pack it
+(`name`; the protocol's script that builds a model, `entry`, and what built it, `made`, each null, as cad shares no
+code) and two maps of files by their paths, each with its size, its SHA-256 and the ranges of packs its gzip member
+lies in, in order: the view bundle's (`view`) and the share's files (`files`: the file and its assets, which the
+service serves as the share's zip, `/<id>.zip`), and nothing else. The page reads `view` alone: a read fetches each pack it
 names once, kept while the share is open, opens it, joins the ranges, gunzips them (`DecompressionStream`)
 and checks the size and the SHA-256. Every pack of the view is fetched ahead as soon as the manifest is
 read, the ones holding `manifest.json` and `structure.json` first, `SHARE_PREFETCH` (6) at a time, and a
 read's packs go ahead of the rest; a pack only `files` names is never fetched. Then the bundle opens with
-`openViewBundle`, and disposing its service stops what the share still fetches. It fails with one of three codes:
+`openViewBundle` (a kernel document's: its one file, `document.xbf` or `document.step`, read by the view core in the
+page, which makes its exports too), and disposing its service stops what the share still fetches. It fails with one of three codes:
 `SHARE_DAMAGED`, a manifest that does not open or is not one, or a file not as it says;
 `SHARE_UNAVAILABLE`, a pack the service did not give (the next read asks again); and
 `SHARE_UNSUPPORTED`, a bundle this viewer does not open. A failure of `manifest()` (a share the service

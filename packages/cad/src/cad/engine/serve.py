@@ -1,59 +1,52 @@
-"""Serving documents over HTTP: the structure as JSON, each part as one binary buffer.
+"""The engine's documents: held in memory for the engine's own reads, by id, and what a page waits on.
 
-``GET /api/docs`` lists the documents served, each by its id (``ids.file_id``: a file's, and so a
-model's, its ``.xbf``'s, by which every map here is keyed); ``GET /api/doc/<id>`` is one document's
-structure (``document.Loaded.structure``): its parts with their names, keys, colours,
-materials and element names, its instances with world matrices, its tree, and its version, and
-for each part already meshed the faces its mesher left without triangles
-(``unmeshed``) with ``BRepCheck``'s verdict on each (``unmeshedCheck``);
+A page reads a kernel document's bytes itself (an ``.xbf``'s or a STEP's file, a preview's ``.xbf``,
+``cad_server.viewer``'s ``source``) and derives what it draws from them; what it asks of this module is the
+document's version, which it waits on (``wait``), and the look. The engine's own clients -- ``cad inspect``
+through the daemon's door (``read``), a snapshot, an export's check -- read the document here, where it is held
+(``Served``) and measured. In this module's own vocabulary: ``GET /api/docs`` lists the documents served, each by
+its id (``ids.file_id``: a file's, and so a model's, its ``.xbf``'s, by which every map here is keyed);
+``GET /api/doc/<id>`` is one document's structure (``document.Loaded.structure``): its parts with their names,
+keys, colours, materials and element names, its instances with world matrices, its tree, and its version, and
+for each part already meshed (a snapshot's) the faces its mesher left without triangles (``unmeshed``) with
+``BRepCheck``'s verdict on each (``unmeshedCheck``);
 ``GET /api/doc/<id>/version?after=V&progress=N&wait=S`` answers ``{"version",
-"building", "failed", "progress"}`` once the version is not ``V``, or the count ``progress`` is
-not ``N`` (without ``progress=``, the version alone is waited on), or after ``S`` seconds:
-``building`` is the last progress frame of the build of a model's document now (``progress.py``;
-null when none is, and always for a file, which names no model), ``failed`` the last build of it
-that failed (``{"model", "error", "progress"}``: its error and where it was; null once one
-succeeds or another begins), and
-``progress`` a count that moves whenever either does (``building``, ``built``), which the page
-sends back to wait for the next; ``GET /api/doc/<id>/part/<key>`` is one part's tessellation
-(``mesh.Mesh.to_bytes``), held in memory by the part's geometry key, so a part that two
-documents, two versions of one document or ten instances share is meshed once;
+"building", "failed", "progress", "parameters"}`` once the version is not ``V``, or the count ``progress`` is
+not ``N`` (without ``progress=``, the version alone is waited on), or after ``S`` seconds, with nothing read
+(``version_of``): ``building`` is the last progress frame of the build of a model's document now
+(``progress.py``; null when none is, and always for a file, which names no model), ``failed`` the last build
+of it that failed (``{"model", "error", "progress"}``: its error and where it was; null once one succeeds or
+another begins), ``progress`` a count that moves whenever either does (``building``, ``built``), which the
+page sends back to wait for the next, and ``parameters`` what only the live worker that built that version
+knows of the parameters its document records (``live_parameters``);
 ``GET /api/doc/<id>/part/<key>/face|edge|vertex/<ordinal>`` is what the kernel measures
-of that element, now (``mesh.Topology``), and, of a model's document, ``made_by``: the
+of that element, now (cad-occt's, ``_topology_fact``), and, of a model's document, ``made_by``: the
 element's name, the feature that made it, its operation, and the function, file and line of
 that feature's call, asked of the worker that built the document (``provenance``) -- never read
 from a file, so a document served cold, with no live worker that built it, answers null; a file's
 answers no ``made_by``, since a file names no model, whichever model's run wrote it;
-``GET /api/doc/<id>/part/<key>/groups`` is how a pick of one face or edge grows (each face's
-tangent group, each edge's chain: ``mesh.Topology.groups``); ``.../elements`` the part's whole table,
-every face's, edge's and vertex's facts by ordinal with its groups (``mesh.Topology.elements``: what
-the kernel measures of each, and nothing of the document -- no ``meshed``, no ``made_by``), made once
-and kept by its geometry key as the JSON it answers (``FactCache``, ``Server.table``);
-``.../volume`` the part's facts as a
-whole -- its volume in cubic millimetres, what its mass is weighed from, its solids and its box in
-its own frame (``mesh.measured``) -- and ``GET /api/doc/<id>/volumes[?keys=K,...]`` every part's (or
-those named), by key: each measured once and kept by its geometry key (``FactCache``), a
-document's parts measured together in batches (``Server.measure``); ``POST /api/doc/<id>/mesh`` meshes every part
-not held yet, in parallel, and answers how long that took. ``POST /api/doc/<id>/pose``
-with ``{"pose": NAME | {joint or coupling: value}}`` serves the document at that pose under an id of
-its own (``<id>~<digest>``): its structure's instances where the mechanism places them,
-every other route the document's; what the pose names wrong is refused by name (400).
-The structure carries the document's mechanism as ``kinematics`` (``mechanism.block``),
-from which a page poses it itself. ``GET /api/v1/look`` is the look the regular display modes
+``GET /api/doc/<id>/volumes[?keys=K,...]`` is every part's facts as a whole (or those named), by key -- its
+volume in cubic millimetres, what its mass is weighed from, its solids and its box in its own frame
+(cad-occt's ``vc_measure``) -- each measured once and kept by its geometry key (``FactCache``), a document's parts
+measured together in batches (``Server.measure``). The structure carries the document's mechanism as
+``kinematics`` (``mechanism.block``). ``GET /api/v1/look`` is the look the regular display modes
 draw a document in (``render/look.py``), which a page lights and dresses its scene by, and
 ``GET /api/v1/look/environment`` the image its environment is (the paths the record names, the
 engine's API's own). The server binds no listener of its own: these routes are answered in
-process (``route``), and reached over HTTP only through the daemon's listener, which relays them.
+process (``route``), and the page's (the version, the look) reached over HTTP only through the daemon's
+listener, which relays them.
 
-**A file follows its disk.** A file is read once, when it is first served, and again whenever
-its modification time or size is not what was read: they are compared each time the document is
-asked for, and while a page waits on its version twice a second (``_wait``). That is all that
-moves a file's version: whatever program wrote the file -- a model's run writing the xbf it
+**A file follows its disk.** A file is read when the engine's own reads first ask for it (``document``;
+known by its id, ``add``, nothing is read), and again whenever its modification time or size is not what was
+read: they are compared each time the document is asked for. A page waiting on its version compares them twice a
+second (``_wait``) and reads nothing. That is all that moves a file's version: whatever program wrote the file -- a model's run writing the xbf it
 declares among them -- nothing is sent of it, and a file names no model. A part whose geometry
 key the new version shares with the old keeps its tessellation (one cache, by key).
 
 **A STEP is read in a reader process, held by its bytes.** OCCT's XCAF reader works in many
 times the memory of what it makes and its allocator keeps most of it, so the server never
-parses a ``.step``/``.stp`` itself: a reader process of its own does (``_read_foreign``, one
+parses a ``.step``/``.stp`` itself: a reader process of its own does (``_read_foreign``, cad-occt's read of the
+file's bytes, as every read of a pool's process is: the section below the pools; one
 read per process, the next one started and warm meanwhile) and answers the structure and each
 part's shape bytes, which are all the server keeps. Reads asked while one is under way (a board's
 part models, many small files at once) are read beside it, by at most ``READERS - 1`` helper
@@ -65,8 +58,9 @@ larger file waits for the one reader, as every read did before. The read is held
 (``FOREIGN_HELD`` of them): the same bytes served again -- the file touched, copied, or put
 back -- are not parsed again while the server lives, and their parts' keys (and so their
 meshes) are the same. A STEP is read outside the server's lock, so every other document is
-served meanwhile; one rewritten while it is served is read again in the background, and the
-page keeps the old version until the new one is in. Its structure says how long the parse
+served meanwhile; one rewritten while it is served is read again in the background, and an
+inspection that does not wait for it keeps the old version until the new one is in. A page reads a STEP's
+bytes itself (``cad_server.viewer``'s ``source``): opening one for a page reads nothing here. Its structure says how long the parse
 took and which process made it (``read``). While a page's first open of a STEP runs, its import
 says where it is on the build's own channel (``importing``, read by ``build_of`` and the
 version route): progress events of kind ``import`` (``progress.py``) -- ``read`` while the reader
@@ -74,18 +68,16 @@ parses the file, its detail the file and its size, then ``collect`` with ``done`
 the parts' shapes are collected (the reader writes its counts to a file the server reads while it
 waits) -- and nothing once the document is in, or what failed.
 
-Meshing runs off the request's thread (``Mesher``): by default on a pool of processes
-started as an inspection's facts need them (never by a build alone), or all at once with the
-first page or mesh (``warm``), and kept warm, each handed one part's shape bytes; or ``inline``
-(``CAD_ENGINE_MESH=inline``, or ``?mode=inline``), one part after another on one thread,
-each spread over the kernel's own threads. A document's parts go to the pool largest
-first, by their shape bytes (of face count, bounding diagonal and bytes, the bytes
-predicted a part's mesh time best), and a part of ``PARALLEL_BYTES`` or more is meshed
-with the kernel's face parallelism inside its pool process. When a page asks for a
-document's structure, every part not held is sent to the pool at once, so the page's part
-requests join meshes already running; an inspection's read of it, through the daemon's door
-(``Server.read``), sends nothing. The pool takes its jobs from two queues (``Mesher.run``):
-facts (inspection measurements, picked elements, poses, and an inspected document's measurement
+Meshing runs off the request's thread (``Mesher``), for a snapshot (``mesh_all``) and a part's
+``unmeshed`` faces: by default on a pool of processes started as an inspection's facts or a snapshot need
+them (never by a build alone, nor by a page, which meshes in itself), and kept warm, each handed one part's
+shape bytes, which it meshes with cad-occt (``_meshed``); or ``inline`` (``CAD_ENGINE_MESH=inline``, a kernel
+process's own server), one part after another on one thread, each spread over the kernel's own threads. A
+document's parts go to the pool largest first, by their shape bytes (of face count, bounding diagonal and bytes, the
+bytes predicted a part's mesh time best), each meshed on one thread of its process: a whole document's wall is set
+by its largest part, which the kernel's face parallelism, measured, moved within the noise. The pool takes its jobs
+from two queues
+(``Mesher.run``): facts (inspection measurements, picked elements, and an inspected document's measurement
 after its next build) before every mesh still waiting.
 """
 
@@ -112,24 +104,15 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 from cad.engine.atomic_replace import replace_atomic
 from cad.engine.render.look import LOOK
+from cad.engine.said import plain
 
-__all__ = ["FactCache", "MeshCache", "NotHeld", "PARALLEL_BYTES", "Pressure", "Served", "Server", "memory_budget"]
+__all__ = ["FactCache", "MeshCache", "NotHeld", "Pressure", "Served", "Server", "memory_budget"]
 
 from cad.engine.addresses import document_id, key as document_key
 from cad.engine.ids import canonical, file_id, is_id
 
-# A part whose shape bytes reach this is meshed with the kernel's face parallelism inside
-# its pool process: measured one part at a time on two large documents, parts above it
-# meshed 1.1-1.5x faster with it and parts below it no faster, some slower. (A whole
-# document on the pool moved within the noise of a loaded machine either way: what sets
-# its wall is its largest part, often one face the kernel cannot split.)
-PARALLEL_BYTES = 500_000
 # How long a version request waits for a new version at most, in seconds.
 WAIT_LIMIT = 60.0
-# A pose request's body at most, in bytes, and how many posed ids the engine keeps (the most
-# recently made; an older one's page asks again): a pose is a name or a few joint values.
-POSE_BODY_LIMIT = 64 << 10
-POSES_HELD = 1024
 # A page remains connected between successive version reads, including a suspended poll.
 LIVE = 90.0
 # How long a browser opened on a document's page counts as showing it before the page reads it.
@@ -228,19 +211,18 @@ MESHES = MeshCache()
 # A document's parts measured as one batch takes about this many of their shape bytes (``Server.measure``):
 # a light document is one job, a heavy one is spread over the pool (the bytes predict a part's time best).
 FACT_BYTES = 1 << 20
-# How many batches a document's facts take at most while no page has warmed the pool: each starts a
-# process, and each holds a kernel's memory for as long as the engine runs -- an inspection with no page
-# open starts these few, never the whole pool.
+# How many batches a document's facts take at most while no snapshot has warmed the pool: each starts a
+# process, and each holds a kernel's memory for as long as the engine runs -- an inspection starts these few,
+# never the whole pool.
 FACT_PROCESSES_COLD = 2
 # How often a build's documents waiting to be measured ask whether its worker has settled (``measure_later``).
 MEASURE_POLL = 0.1
 
 
 class FactCache:
-    """What the kernel measures of each part, by geometry key: of the part as a whole (``mesh.measured``:
-    its volume, how many solids it has, its box in its own frame; plain numbers, ``Server.facts``), or of
-    every element of it (``mesh.Topology.elements``: its table, held as the JSON its route answers,
-    ``Server.tables``). Each is made once by the pool and shared by every document and version that holds
+    """What the kernel measures of each part as a whole, by geometry key (cad-occt's ``vc_measure``: its volume, how many
+    solids it has, its box in its own frame; plain numbers, ``Server.facts``). Each is made once by the pool and
+    shared by every document and version that holds
     the part, as its tessellation is. Held under the daemon's one memory budget (``size``, each entry
     counted as its JSON) and evicted with the tessellations (``Server.trim``): it is made again when
     asked."""
@@ -460,7 +442,7 @@ class NotHeld(ValueError):
 # The kernel's mesher holds the interpreter's lock for the whole of a call (measured: ten
 # threads mesh no faster than one), so parts are meshed in parallel two ways: ``inline``,
 # one part after another, each call spreading that part's faces over the kernel's own
-# threads; or ``processes``, a pool started on its first job or ``Server.warm`` -- never
+# threads; or ``processes``, a pool started on its first job -- never
 # with the server, which every build starts -- and kept warm, each job one
 # part's shape handed over as the kernel's binary shape bytes -- no process reads a
 # document, so a large document costs its parts' bytes, not one read per process.
@@ -612,13 +594,40 @@ def _prepared(name: str) -> dict[str, Any]:
 
 
 def _timed(shape: Any, parallel: bool) -> tuple[bytes, dict[int, str], float]:
-    """One part meshed (a shape, or its ``mesh.shape_bytes``): its buffer, its unmeshed
-    faces, and the seconds it took. A pool process's job."""
+    """One part meshed (a shape, or its ``mesh.shape_bytes``) by the kernel in this process: its buffer, its unmeshed
+    faces, and the seconds it took. ``inline`` meshing's, in a kernel process's own thread; a pool's process meshes
+    with cad-occt (``_meshed``)."""
     from cad.engine.mesh import mesh_shape
 
     started = time.perf_counter()
     found = mesh_shape(shape, parallel=parallel)
     return found.to_bytes(), found.unmeshed, time.perf_counter() - started
+
+
+# --- what a pool's process answers: cad-occt -------------------------------------------------
+#
+# A pool's process -- the reader, its helpers, the meshing pool -- answers through cad-occt (``cad_occt``), the one
+# implementation of what is read from a kernel file, which the viewer's page runs too: a document's read, a part's
+# mesh, an element's facts and a part's measures, each from bytes. It imports cad-occt and no kernel; the server
+# never loads cad-occt's library itself (law 3), so a file whose read ends a process natively (OCCT on damaged
+# bytes) costs that process alone, which its pool reports. Every answer is plain data, with cad-occt's refusals
+# made the server's own (``_unread``, ``_element``): no object of cad-occt's crosses into the server.
+
+
+def _meshed(data: bytes) -> tuple[bytes, dict[int, str], float]:
+    """One part meshed from its shape bytes by cad-occt: its buffer (``mesh_format``'s XBM2), the faces it left
+    without triangles with what is said of each (``mesh.Mesh.unmeshed``), and the seconds it took. A pool process's
+    job."""
+    import cad_occt
+
+    started = time.perf_counter()
+    try:
+        with cad_occt.open_shape(data) as part:
+            buffer = part.mesh(0)
+            unmeshed = {int(ordinal): said for ordinal, said in json.loads(part.unmeshed(0)).items()}
+    except cad_occt.Refused as error:
+        raise RuntimeError(str(error)) from None
+    return buffer, unmeshed, time.perf_counter() - started
 
 
 def exit_with_parent() -> None:
@@ -638,9 +647,16 @@ def exit_with_parent() -> None:
     threading.Thread(target=watch, name="cad-parent-watch", daemon=True).start()
 
 
+def _helper_ready() -> None:
+    """A pool process's start (reading, meshing): it exits with its parent (``exit_with_parent``) and imports
+    cad-occt, so its first job waits on nothing."""
+    exit_with_parent()
+    import cad_occt  # noqa: F401
+
+
 def _ready() -> bool:
-    """A pool process's first job: import the kernel, so the first part waits on nothing."""
-    import cad.engine.mesh  # noqa: F401
+    """A meshing process's first job, every process of a warm pool started at once: cad-occt imported."""
+    import cad_occt  # noqa: F401
 
     return True
 
@@ -680,8 +696,8 @@ class Mesher:
 
     def processes(self, warm: bool = True) -> concurrent.futures.ProcessPoolExecutor:
         """The pool, started on its first use: a build serves its document with no page open,
-        and a pool started then would hold ``workers`` kernels nobody asked for. ``warm`` (a mesh,
-        a page's warm): every process started at once, its kernel loaded; else (a fact) a process
+        and a pool started then would hold ``workers`` kernels nobody asked for. ``warm`` (a mesh, a
+        snapshot's): every process started at once, its kernel loaded; else (a fact) a process
         starts only for a job no started one is free for, so an inspection that meshes nothing
         starts the few its batches take."""
         with self.lock:
@@ -689,7 +705,7 @@ class Mesher:
                 self._processes.shutdown(wait=False, cancel_futures=True)  # a child died; rebuild on next use
                 self._processes = None
             if self._processes is None:
-                self._processes = _process_pool(self.workers, initializer=exit_with_parent)
+                self._processes = _process_pool(self.workers, initializer=_helper_ready)
                 self._warm = False
             if warm and not self._warm:
                 self._warm = True
@@ -699,7 +715,7 @@ class Mesher:
 
     @property
     def warm(self) -> bool:
-        """Whether every process of the pool was started (a mesh or a page's warm asked for them)."""
+        """Whether every process of the pool was started (a mesh asked for them)."""
         with self.lock:
             return self._processes is not None and self._warm
 
@@ -708,7 +724,7 @@ class Mesher:
         faces and the seconds it took. On the pool, after every fact waiting (``MESH``)."""
         if (mode or self.mode) == "processes":
             self.processes()
-            return self.run(_timed, data, len(data) >= PARALLEL_BYTES, priority=MESH)
+            return self.run(_meshed, data, priority=MESH)
         return self._inline.submit(_timed, data, True)
 
     def run(self, fn: Callable, *args: Any, priority: int = FACT) -> concurrent.futures.Future:
@@ -786,8 +802,11 @@ def _triangles(data: bytes) -> int:
     return HEADER.unpack_from(data)[3] // 3
 
 
-# Kernel jobs return only serializable values. Daemon request threads never own kernel objects.
-_TOPOLOGIES: OrderedDict = OrderedDict()
+# Kernel jobs return only serializable values. Daemon request threads never own kernel objects. The parts a pool
+# process holds open in cad-occt, by key, the most recent last (``_part``): a part's picks and its measures share
+# one read of its bytes.
+_PARTS: OrderedDict = OrderedDict()
+PARTS_HELD = 32
 
 
 def shape_bytes(shape, **kwargs):
@@ -796,68 +815,110 @@ def shape_bytes(shape, **kwargs):
     return encode(shape, **kwargs)
 
 
-def _read_document(path: str) -> tuple:
-    from cad.engine.document import Loaded
+def _unread(path: Path, error: Exception) -> ValueError:
+    """cad-occt's refusal of a file (``cad_occt.Refused``, its core's one line) as the server says it, in the words
+    and the type the engine's own reader said it in (``document.NoXbf``, a refusal of the caller's input, its module
+    the standard library's alone; ``document._read``), and a document of another format as the engine's reader
+    refuses it (``document.DocumentCompatibilityError``, in ``document.unsupported``'s words): what a page and
+    ``cad inspect`` show."""
+    said = str(error)
+    if said.startswith("cannot read the xbf: it was written in "):  # a document of another format: the engine's words
+        from cad.engine.document import DocumentCompatibilityError
 
-    loaded = Loaded(Path(path))
-    return (loaded.structure(), loaded.version,
-            {p.key: shape_bytes(p.shape, read=True) for p in loaded.prototypes},
-            {p.key: p.name for p in loaded.prototypes})
+        return DocumentCompatibilityError(f"{plain(path.name)} was written in "
+                                          + said.removeprefix("cannot read the xbf: it was written in "))
+    if said.startswith("cannot read the xbf: "):
+        from cad.engine.document import NoXbf
+
+        rest = said.removeprefix("cannot read the xbf: ")
+        return NoXbf(f"{plain(path)} is no .xbf cad wrote: "
+                     + (f"it is cut short or damaged ({rest})" if rest.startswith("PCDM_RS_") else rest))
+    if said.startswith("cannot read the STEP: "):
+        return ValueError(f"cannot read {plain(path)}")
+    if said.startswith("the STEP names another file"):
+        return ValueError(f"cannot read {plain(path.name)}: it names another file to read (an external reference); the "
+                          "engine reads a STEP's own geometry only")
+    return ValueError(f"cannot read {plain(path)}: {plain(said)}")
+
+
+def _as_loaded(found: dict[str, Any], path: Path, version: tuple[int, int]) -> dict[str, Any]:
+    """cad-occt's structure of a file (``vc_structure``) as ``document.Loaded.structure()`` writes it: its name, where
+    the file lives and the state read (``path``, ``version``) and its units first, then the rest in the core's order,
+    which is the engine's; without the tessellation (the server's own, ``mesh_format.TESSELLATION``) and without the
+    build closure, which the server reads from an ``.xbf``'s head (``_closed``)."""
+    structure = {"name": found["name"], "path": str(path), "version": f"{version[0]}-{version[1]}",
+                 "units": found["units"]}
+    structure.update((key, value) for key, value in found.items()
+                     if key not in ("name", "units", "tessellation", "closure"))
+    return structure
+
+
+def _read_document(path: str) -> tuple:
+    """An ``.xbf`` read by cad-occt: its structure (``_as_loaded``), its version (the file's state, as it was when its
+    bytes were read), each part's shape bytes by key, and each key's name. A reader process's job."""
+    import cad_occt
+
+    where = Path(path).resolve()
+    stat = where.stat()
+    data = where.read_bytes()
+    shapes: dict[str, bytes] = {}
+    names: dict[str, str] = {}
+    try:
+        with cad_occt.open(data, format="xbf", stem=where.stem) as doc:
+            found = json.loads(doc.structure())
+            for prototype in found["prototypes"]:
+                shapes[prototype["key"]] = doc.shape_bytes(prototype["index"])
+                names[prototype["key"]] = prototype["name"]
+    except cad_occt.Refused as error:
+        raise _unread(where, error) from None
+    version = (stat.st_mtime_ns, stat.st_size)
+    return _as_loaded(found, where, version), version, shapes, names
+
+
+def _part(key: str, data: bytes) -> Any:
+    """Part ``key`` opened in cad-occt from its shape bytes, held for the next fact of it (``PARTS_HELD`` at most)."""
+    import cad_occt
+
+    found = _PARTS.get(key)
+    if found is None:
+        found = _PARTS[key] = cad_occt.open_shape(data)
+    _PARTS.move_to_end(key)
+    while len(_PARTS) > PARTS_HELD:
+        _PARTS.popitem(last=False)[1].close()
+    return found
 
 
 def _topology_fact(key: str, data: bytes, method: str, args: tuple) -> Any:
-    from cad.engine.mesh import Topology
+    """What cad-occt measures of a part from its shape bytes: one element's facts (``method`` face, edge or vertex,
+    ``args`` its ordinal) or the part's as a whole (``measured``), as plain data. An ordinal past the part's elements
+    is a ``KeyError`` saying so; another refusal a ``RuntimeError``. A pool process's job."""
+    import cad_occt
 
-    found = _TOPOLOGIES.get(key)
-    if found is None:
-        found = _TOPOLOGIES[key] = Topology(data)
-    _TOPOLOGIES.move_to_end(key)
-    while len(_TOPOLOGIES) > 32:
-        _TOPOLOGIES.popitem(last=False)
-    return getattr(found, method)(*args)
-
-
-def _table(key: str, data: bytes) -> bytes:
-    """A part's whole table (``mesh.Topology.elements``) as the JSON its route answers: a pool process's job
-    (``Server.table``), encoded where it is made, so the server keeps and sends its bytes as they come."""
-    return json.dumps(_topology_fact(key, data, "elements", ()), separators=(",", ":")).encode()
+    try:
+        part = _part(key, data)
+        answer = part.measure(0) if method == "measured" else part.fact(0, method, *args)
+    except cad_occt.Refused as error:
+        said = str(error)
+        raise (KeyError(said) if said.startswith("the part has no ") else RuntimeError(said)) from None
+    return json.loads(answer)
 
 
-class _RemoteTopology:
-    """A part's ``mesh.Topology`` in a pool process: each fact asked a job in the pool's ``FACT`` queue,
-    ahead of every mesh waiting. Its whole table is the server's to keep (``Server.table``)."""
+def _held(key: str) -> str:
+    """What a part's facts are kept by (``FactCache``): its geometry key and the rules they are made by
+    (``mesh.FACTS_VERSION``), so facts made by other rules are never answered."""
+    from cad.engine.mesh_format import FACTS_VERSION
 
-    def __init__(self, mesher: "Mesher", key: str, data: bytes) -> None:
-        self.mesher, self.key, self.data = mesher, key, data
-
-    def __getattr__(self, method: str):
-        if method not in {"face", "edge", "vertex", "groups"}:
-            raise AttributeError(method)
-        return lambda *args: self.mesher.run(_topology_fact, self.key, self.data, method, args, priority=FACT).result()
+    return f"{key}@facts{FACTS_VERSION}"
 
 
 def _measured(batch: list[tuple[str, bytes]]) -> list[tuple[str, dict[str, Any]]]:
-    """A batch of parts, each measured as a whole from its shape bytes (``mesh.measured``): a pool
-    process's job, one per batch of a document's parts (``Server.measure``)."""
-    from cad.engine.mesh import measured
-
-    return [(key, measured(data)) for key, data in batch]
-
-
-def _pose_structure(structure: dict, pose: Any) -> dict:
-    from cad.engine.mechanism import posed_structure
-
-    return posed_structure(structure, pose)
+    """A batch of parts, each measured as a whole from its shape bytes by cad-occt (``vc_measure``): a pool
+    process's job, one per batch of a document's parts (``Server.measure``). A part the process holds open (its
+    picks') is measured from that read, its faces' boxes made once."""
+    return [(key, _topology_fact(key, data, "measured", ())) for key, data in batch]
 
 
 # --- a STEP's reader process ----------------------------------------------------------------
-
-
-def _reader_ready() -> None:
-    """A reader process's start: the kernel and the reader imported, so its read waits on nothing."""
-    exit_with_parent()
-    import cad.engine.document  # noqa: F401
-    import cad.engine.mesh  # noqa: F401
 
 
 # How often a reader says how many parts it has collected, and how often the server looks.
@@ -906,31 +967,33 @@ def _import_counts(path: str | None) -> dict[str, int] | None:
 
 
 def _read_foreign(path: str, digest: str, progress: str | None = None) -> dict[str, Any]:
-    """A STEP read into a document in a reader process (the module docstring): its structure,
-    each part's shape bytes by a key made from the file's bytes (``digest``) and the part's label,
-    whether the document is named by the file's stem (several free shapes), the seconds the read
-    took and the process that made it. A reader process's job. ``progress``: where it says how
-    many parts it has collected (``_ImportProgress``)."""
-    from OCP.collections import Sequence_TDF_Label
-    from OCP.XCAFDoc import XCAFDoc_DocumentTool
-
-    from cad.engine.document import Loaded
+    """A STEP read into a document by cad-occt in a reader process (the module docstring): its structure
+    (``_as_loaded``), named by the file's stem where its file names it by none (several free shapes), each part's
+    shape bytes by a key made from the file's bytes and the part's label (``step-<digest>-<entry>``: cad-occt keys
+    each part so from the bytes it read, which must be the bytes ``digest`` was made of), the seconds the read took
+    and the process that made it. A reader process's job. ``progress``: where it says how many parts it has
+    collected (``_ImportProgress``)."""
+    import cad_occt
 
     started = time.perf_counter()
-    loaded = Loaded(Path(path))
+    where = Path(path).resolve()
+    stat = where.stat()
+    data = where.read_bytes()
     report = _ImportProgress(progress)
-    prototypes = loaded.prototypes
-    report.say(0, len(prototypes))
-    keys = {p.key: f"step-{digest[:20]}-{p.entry}" for p in prototypes}
-    structure = loaded.structure()
-    structure["prototypes"] = [{**prototype, "key": keys[prototype["key"]]} for prototype in structure["prototypes"]]
     shapes: dict[str, bytes] = {}
-    for index, p in enumerate(prototypes, 1):
-        shapes[keys[p.key]] = shape_bytes(p.shape, read=True)
-        report.say(index, len(prototypes), final=index == len(prototypes))
-    free = Sequence_TDF_Label()
-    XCAFDoc_DocumentTool.ShapeTool_s(loaded.doc.Main()).GetFreeShapes(free)
-    return {"structure": structure, "shapes": shapes, "stem": free.Length() != 1,
+    try:
+        with cad_occt.open(data, format="step", stem=where.stem) as doc:
+            found = json.loads(doc.structure())
+            prototypes = found["prototypes"]
+            report.say(0, len(prototypes))
+            for index, prototype in enumerate(prototypes, 1):
+                shapes[prototype["key"]] = doc.shape_bytes(prototype["index"])
+                report.say(index, len(prototypes), final=index == len(prototypes))
+    except cad_occt.Refused as error:
+        raise _unread(where, error) from None
+    if any(not key.startswith(f"step-{digest[:20]}-") for key in shapes):
+        raise ValueError(f"{where} changed while it was read; read it again")
+    return {"structure": _as_loaded(found, where, (stat.st_mtime_ns, stat.st_size)), "shapes": shapes,
             "seconds": round(time.perf_counter() - started, 4), "process": os.getpid()}
 
 
@@ -1054,10 +1117,8 @@ class Server:
         # The daemon's server and a worker's snapshot serve from the process's one cache
         # (``MESHES``); a server of its own (a test's) holds its own.
         self.cache = cache if cache is not None else MeshCache()
-        # Each part's facts as a whole, by its key (``measure``), and its whole table, by its key
-        # (``table``): the server's own, under its budget.
+        # Each part's facts as a whole, by its key (``measure``): the server's own, under its budget.
         self.facts = FactCache()
-        self.tables = FactCache()
         # The documents whose facts an inspection has asked for and waited on, by id (``measure``): a
         # later build of one has its new parts measured before anyone asks (``measure_later``); a
         # document none asked of is never read or measured after its build. In memory alone: an
@@ -1095,15 +1156,21 @@ class Server:
         # None for a server of its own (a test's), whose documents no daemon built.
         self.parameters: Callable[[str, Any], dict[str, Any] | None] = lambda _ident, _version: None
         self.set_parameters: Callable[[str, Any], dict[str, Any]] | None = None
+        # The version (``mtime_ns-size``) of the ``.xbf`` a live model's run left (the daemon's ``models.Models``
+        # row's ``written``), else None: the bytes of a model's document are its ``.xbf``'s at its generation
+        # only while they are those (``source``).
+        self.model_written: Callable[[str], str | None] = lambda _ident: None
         # A page's look at a model at other values of its parameters (the daemon's ``parameters.Previewing``),
         # None for a server of its own; and the previews it made, each held here for the page that asked
         # (``keep_preview``), by an id of its own (``<id>~preview-<token>``) that no listing, no version and no
-        # export names, read at the document's read routes and nothing else, and when each was last read.
+        # export names: its version and its document as an ``.xbf``'s bytes, which its page reads
+        # (``preview_source``) and nothing else, and when each was last read.
         self.preview_parameters: Callable[[str, Any, Any], dict[str, Any]] | None = None
         # A person's update of cad from the viewer's update button (the daemon's ``Daemon.update``, as ``cad update``
         # asks it; ``False``: begun nothing, where one waits to begin), None for a server of its own (a test's).
         self.update: Callable[[bool], dict[str, Any]] | None = None
-        self.previews: dict[str, Served] = {}
+        self.previews: dict[str, str] = {}
+        self.preview_xbf: dict[str, bytes] = {}
         self.preview_reads: dict[str, float] = {}
         if budget is not None:
             self.cache.cap = None
@@ -1129,10 +1196,6 @@ class Server:
         self.paged: dict[str, float] = {}
         self.opening: dict[str, float] = {}
         self.generation = 0
-        self.topologies: "OrderedDict[str, Any]" = OrderedDict()
-        self.topology_lock = threading.Lock()
-        # A document served at a pose (``POST /api/doc/<id>/pose``): its id, the document's and the pose.
-        self.poses: OrderedDict[str, tuple[str, Any]] = OrderedDict()  # at most POSES_HELD
         # STEP reads (the module docstring): held by the file's bytes, each read once however
         # many ask for it at a time, by a reader process started on the first.
         self.foreign: "OrderedDict[str, dict[str, Any]]" = OrderedDict()
@@ -1190,18 +1253,6 @@ class Server:
                 except Exception:  # noqa: BLE001 - the poller outlives what it tells
                     pass
 
-    def warm(self) -> None:
-        """The processes a first document waits on, started now (a viewer's launch and an app's
-        view ask it): the meshing pool, and a STEP reader when none has read
-        yet -- a reader takes one read and goes, so a no-op takes the first and the one a read
-        takes starts warm meanwhile."""
-        if self.mesher.mode == "processes":
-            self.mesher.processes()
-        with self.foreign_lock:
-            started = self.reader is not None
-        if not started:
-            self._readers().submit(int)
-
     def stop(self) -> None:
         self.stopping.set()
         self.pressure.wake.set()
@@ -1222,7 +1273,9 @@ class Server:
     # --- documents -------------------------------------------------------------------
 
     def add(self, path: Path) -> str:
-        """Serve the document at ``path`` (or a live model's id): its id."""
+        """The document at ``path`` (or a live model's id) known by its id from now on: its id. Nothing is read
+        for it: a read of the engine's own (``document``: an inspection's, a snapshot's, an export's) reads it
+        then, and a page reads the file's bytes (``source``)."""
         path = document_key(path)
         ident = document_id(path)
         if isinstance(path, str):
@@ -1230,27 +1283,27 @@ class Server:
                 raise ValueError(f"no document {path} is held")
             return ident
         self.remember(path)
-        if ident in self.model_loaders:
-            return ident  # a model's .xbf while a worker holds the model: the model, live
+        return ident
+
+    def _load(self, ident: str, path: Path) -> None:
+        """The file at ``path`` read and served as document ``ident``, unless it is served already. A STEP is
+        read outside the lock (its parse is long, ``_foreign``), every other document served meanwhile;
+        two first reads of one file share its one parse."""
         if path.suffix.lower() in FOREIGN:
-            # Read outside the lock: a STEP's read is long, and every other document is served
-            # meanwhile. Two first opens of one file share its one read (``_foreign``).
             with self.load_lock:
                 if ident in self.served:
-                    return ident
+                    return
             served = self._read(ident, path)  # a document that cannot be read is the caller's error
             with self.load_lock:
                 if ident not in self.served:
                     self.served[ident] = served
                     self.used[ident] = next(self.uses)
-            self._grown(ident)
-            return ident
-        with self.load_lock:
-            if ident not in self.served:
-                self.served[ident] = self._read(ident, path)  # a document that cannot be read is the caller's error
-                self.used[ident] = next(self.uses)
+        else:
+            with self.load_lock:
+                if ident not in self.served:
+                    self.served[ident] = self._read(ident, path)  # a document that cannot be read is the caller's error
+                    self.used[ident] = next(self.uses)
         self._grown(ident)
-        return ident
 
     def put(self, path: Path | str, structure: dict[str, Any], shapes: dict[str, Any], *, grow: bool = True) -> str:
         """Serve a document held in memory (a build's, which a worker draws), at ``path`` (a
@@ -1267,45 +1320,37 @@ class Server:
             self._grown(ident)
         return ident
 
-    def keep_preview(self, ident: str, structure: dict[str, Any], shapes: dict[str, bytes]) -> None:
-        """A preview of a model at other values (``parameters.Previewing``), held for the page that asked
-        under its own id: its structure and its parts' shape bytes, never the model's document, its
-        version or its record; its parts meshed by their keys as every part is (``MeshCache``)."""
+    def keep_preview(self, ident: str, version: str, xbf: bytes) -> None:
+        """A preview of a model at other values (``parameters.Previewing``), held for the page that asked under its
+        own id: its version and its document as an ``.xbf``'s bytes, which the worker that built it serialised and
+        its page reads (``preview_source``); never the model's document, its version or its record."""
         with self.load_lock:
-            self.previews[ident] = Served(ident, ident, structure, None, dict(shapes),
-                                          {p["key"]: p["name"] for p in structure["prototypes"]})
+            self.previews[ident] = version
+            self.preview_xbf[ident] = xbf
 
     def drop_previews(self, idents: Any) -> None:
         """Previews let go (``parameters.Previewing``): what a page reads of them from now on is not found."""
         with self.load_lock:
             for ident in idents:
                 self.previews.pop(ident, None)
+                self.preview_xbf.pop(ident, None)
                 self.preview_reads.pop(ident, None)
-                self.inspected.discard(ident)  # measured once (``measure``): nothing measures it again
 
     def preview_read(self, ident: str) -> float:
         """When a page last read preview ``ident`` (``time.monotonic``), 0 for never."""
         with self.load_lock:
             return self.preview_reads.get(ident, 0.0)
 
-    def preview_shapes(self, ident: str, held: Any = ()) -> dict[str, bytes]:
-        """The shape bytes by key a next preview of model ``ident`` need not be sent again: the model's
-        document's where this server holds it, and those of the previews ``held``."""
-        found: dict[str, bytes] = {}
-        with self.load_lock:
-            sources = [self.served.get(ident)] + [self.previews.get(one) for one in held]
-        for doc in sources:
-            if doc is None:
-                continue
-            for key, shape in list(doc.shapes.items()):
-                if isinstance(shape, (bytes, bytearray)) and key not in found:
-                    found[key] = bytes(shape)
-        return found
-
     def holds(self, ident: str) -> bool:
         """Whether a document of this id is served, or registered to be (a live model's), or is a
         file this server read once, read again when asked (``document``)."""
         return ident in self.served or ident in self.model_loaders or ident in self.files
+
+    def holds_read(self, ident: str) -> bool:
+        """Whether this server holds a read of document ``ident`` now: served, or a live model's (registered); asked
+        without starting one."""
+        with self.load_lock:
+            return ident in self.served or ident in self.model_loaders
 
     def path_of(self, ident: str) -> Path | str:
         """The path of a file served, or the id of a model served or registered."""
@@ -1367,21 +1412,20 @@ class Server:
             return found
 
     def memory(self) -> dict[str, Any]:
-        """What the budget counts: the documents' bytes, the tessellations', the parts' facts' (their tables
-        among them) and the budget's."""
+        """What the budget counts: the documents' bytes, the tessellations', the parts' facts' and the budget's."""
         with self.load_lock:
             documents = sum(doc.size for doc in self.served.values())
         return {"budget": self.budget, "documents": documents, "meshes": self.cache.size,
-                "facts": self.facts.size + self.tables.size, "evictions": self.evictions}
+                "facts": self.facts.size, "evictions": self.evictions}
 
     # --- the memory budget -------------------------------------------------------------
 
     def holding(self) -> int:
-        """The bytes held under the budget: every served document's, every tessellation's and every
-        part's facts' and table's."""
+        """The bytes held under the budget: every served document's, every tessellation's and every part's
+        facts'."""
         with self.load_lock:
             documents = sum(doc.size for doc in self.served.values())
-        return documents + self.cache.size + self.facts.size + self.tables.size
+        return documents + self.cache.size + self.facts.size
 
     def _grown(self, spare: str | None = None) -> None:
         """Something was put: past the budget, what is held is evicted (``trim``), never ``spare``
@@ -1391,10 +1435,10 @@ class Server:
 
     def trim(self, target: int, spare: str | None = None) -> list[str]:
         """Evict from memory until what is held is ``target`` bytes or less (the engine's **Document
-        lifetime**): tessellations first, least recently used first, then the parts' tables and facts,
-        then documents, least recently used first -- never a document a page watches, nor its
-        tessellations, tables or facts, nor ``spare``. Every
-        document is read again from where it is kept (a file from its file, a model's from its worker,
+        lifetime**): tessellations first, least recently used first, then the parts' facts, then documents,
+        least recently used first -- never a document a page watches, nor its tessellations or facts, nor
+        ``spare``.
+        Every document is read again from where it is kept (a file from its file, a model's from its worker,
         or its ``.xbf`` once no worker holds it). The ids evicted."""
         evicted: list[str] = []
         with self.trim_lock:
@@ -1405,11 +1449,11 @@ class Server:
                     kept.add(spare)
                 spared = {key for ident in kept if ident in self.served for key in self.served[ident].shapes}
             total = self.holding()
-            for held in (self.cache, self.tables, self.facts):
+            for held in (self.cache, self.facts):
                 for key in held.oldest():
                     if total <= target:
                         break
-                    if key not in spared:
+                    if key.split("@", 1)[0] not in spared:  # a part's facts' key names the part first (``_held``)
                         total -= held.evict(key)
             with self.load_lock:
                 order = sorted((ident for ident in self.served if ident not in kept),
@@ -1440,7 +1484,7 @@ class Server:
             except concurrent.futures.BrokenExecutor:  # the reader died mid-read
                 with self.foreign_lock:
                     self.reader = None  # the next read starts a reader afresh
-                raise ValueError(f"the reader exited reading {path.name}") from None
+                raise ValueError(f"the reader exited reading {plain(path.name)}") from None
             return Served(ident, path, _closed(structure, path), version, shapes, names)
         from cad.engine.document import Loaded
 
@@ -1453,9 +1497,6 @@ class Server:
         read, stat = self._foreign(path, ident)
         structure = {**read["structure"], "path": str(path), "version": f"{stat[0]}-{stat[1]}",
                      "read": {"seconds": read["seconds"], "process": read["process"]}}
-        if read["stem"]:  # several free shapes: the document is named by its file
-            structure["name"] = path.stem
-            structure["tree"] = {**structure["tree"], "name": path.stem}
         return Served(ident, path, structure, stat, dict(read["shapes"]),
                       {prototype["key"]: prototype["name"] for prototype in structure["prototypes"]})
 
@@ -1467,7 +1508,7 @@ class Server:
                 self.reader.shutdown(wait=False, cancel_futures=True)  # a child died; it serves no one now
                 self.reader = None
             if self.reader is None:
-                self.reader = _process_pool(1, initializer=_reader_ready, max_tasks_per_child=1)
+                self.reader = _process_pool(1, initializer=_helper_ready, max_tasks_per_child=1)
             return self.reader
 
     def _helpers(self) -> concurrent.futures.ProcessPoolExecutor:
@@ -1478,7 +1519,7 @@ class Server:
                 self.helpers.shutdown(wait=False, cancel_futures=True)
                 self.helpers = None
             if self.helpers is None:
-                self.helpers = _process_pool(max(1, READERS - 1), initializer=_reader_ready,
+                self.helpers = _process_pool(max(1, READERS - 1), initializer=_helper_ready,
                                              max_tasks_per_child=HELPER_READS)
             return self.helpers
 
@@ -1551,7 +1592,7 @@ class Server:
             except concurrent.futures.BrokenExecutor:  # the reader died mid-read
                 with self.foreign_lock:
                     setattr(self, lane, None)  # the next read starts one afresh
-                raise ValueError(f"the STEP reader exited reading {path.name}") from None
+                raise ValueError(f"the STEP reader exited reading {plain(path.name)}") from None
             finally:
                 self._read_done(lane)
         except BaseException as error:
@@ -1642,7 +1683,7 @@ class Server:
                     self._grown(ident)
             return doc
         if ident not in self.served and ident in self.files:
-            self.add(Path(self.files[ident]))  # an evicted file, read again: reading runs no code
+            self._load(ident, Path(self.files[ident]))  # a file first read, or evicted and read again: reading runs no code
         with self.load_lock:
             if ident not in self.served and ident in self.files:  # evicted again meanwhile, by another's trim
                 self.served[ident] = self._read(ident, Path(self.files[ident]))
@@ -1655,7 +1696,7 @@ class Server:
             step = path.suffix.lower() in FOREIGN
             if stat is None:
                 if fresh and step:
-                    raise ValueError(f"cannot read {path}")
+                    raise ValueError(f"cannot read {plain(path)}")
                 return doc
             if stat == doc.stat:
                 return doc
@@ -1677,6 +1718,71 @@ class Server:
         self._changed()
         self._grown(ident)
         return doc
+
+    # --- what a page reads: a document's bytes and its version ------------------------------
+
+    def version_of(self, ident: str) -> str:
+        """The version of document ``ident`` as its page is shown it, with nothing read: a live model's its
+        generation (asked of no worker); a file's -- an ``.xbf``, a STEP -- its state now (``mtime_ns-size``, which a
+        read of it would say too); a document held in memory alone (a build's, drawn) its own. ``NotHeld`` for an id
+        that names nothing."""
+        if ident in self.model_loaders:
+            self.model_held(ident)
+        with self.load_lock:
+            loader = self.model_loaders.get(ident)
+            if loader is not None:
+                return str(loader[2])
+            path = self.files.get(ident)
+            doc = self.served.get(ident)
+        if path is None:
+            if doc is None:
+                raise NotHeld(f"no document {ident} is held")
+            return doc.version
+        stat = _stat(Path(path))
+        if stat is None:
+            raise NotHeld(f"no document {ident} is held")
+        return f"{stat[0]}-{stat[1]}"
+
+    def source_version(self, ident: str, stat: os.stat_result) -> str:
+        """The version of the bytes of document ``ident``'s file in the state ``stat`` (the opened file's): a live
+        model's generation while they are the ``.xbf`` its run left (``model_written``), else that file state
+        (``mtime_ns-size``): bytes another process wrote since, or a build writes now, are no generation's yet."""
+        found = f"{stat.st_mtime_ns}-{stat.st_size}"
+        with self.load_lock:
+            loader = self.model_loaders.get(ident)
+        if loader is not None and self.model_written(ident) == found:
+            return str(loader[2])
+        return found
+
+    def preview_source(self, ident: str) -> tuple[bytes, str]:
+        """A preview's document as an ``.xbf``'s bytes (the worker that built it serialised it,
+        ``keep_preview``) and its version; ``NotHeld`` for one let go, or never made."""
+        with self.load_lock:
+            data = self.preview_xbf.get(ident)
+            version = self.previews.get(ident)
+            if data is not None:
+                self.preview_reads[ident] = time.monotonic()
+        if data is None or version is None:
+            raise NotHeld("no such preview: the page's values were saved, reset, or changed since")
+        return data, version
+
+    def live_parameters(self, ident: str, version: str) -> list[dict[str, Any]] | None:
+        """What only the live worker that built model document ``ident`` at ``version`` knows of its parameters,
+        each by name: whether the page may change it (``writable``), why not (``reason``) and the file that
+        spells it (``source``) -- ``parameters.served`` of that worker's rows; None where no live worker built
+        that version (every parameter the document records is then read-only, ``no_worker``)."""
+        if ident not in self.model_loaders:
+            return None
+        from cad.engine import parameters
+
+        try:
+            live = self.parameters(ident, version)
+        except Exception:  # noqa: BLE001 - what no worker can say is said not writable, never a failed read
+            live = None
+        if not live or not isinstance(live.get("rows"), list):
+            return None
+        return [{key: row[key] for key in ("name", "writable", "reason", "source")}
+                for row in parameters.served(live["rows"], live=live)]
 
     def _reread(self, ident: str, doc: Served, stat: tuple) -> None:
         """A served STEP whose file changed, read again and put in place of ``doc``: the page
@@ -1790,9 +1896,10 @@ class Server:
             return dict(self.builds.get(ident) or {"building": None, "failed": None, "progress": 0})
 
     def wait(self, ident: str, after: str | None, seconds: float, progress: int | None = None, *,
-             page: bool = False) -> Served:
-        """The document once its version is not ``after``, or its build's ``progress`` count is
-        not ``progress`` (when given), or after ``seconds``. ``page``: a browser page asks."""
+             page: bool = False) -> str:
+        """The document's version (``version_of``: nothing is read for it) once it is not ``after``, or its
+        build's ``progress`` count is not ``progress`` (when given), or after ``seconds``. ``page``: a browser
+        page asks."""
         with self.watch_lock:
             self.watchers[ident] = self.watchers.get(ident, 0) + 1
             self.synced[ident] = time.monotonic()
@@ -1855,82 +1962,36 @@ class Server:
             self.synced = {ident: at for ident, at in self.synced.items() if now - at < LIVE}
             return set(self.watchers) | self.synced.keys()
 
-    def _wait(self, ident: str, after: str | None, seconds: float, progress: int | None) -> Served:
+    def _wait(self, ident: str, after: str | None, seconds: float, progress: int | None) -> str:
         deadline = time.monotonic() + seconds
         while True:
             generation = self.generation
-            doc = self.document(ident)
+            version = self.version_of(ident)
             left = deadline - time.monotonic()
-            if after is None or doc.version != after or left <= 0 or (
+            if after is None or version != after or left <= 0 or (
                     progress is not None and self.build_of(ident)["progress"] != progress):
-                return doc
+                return version
             with self.changed:
                 # Woken by a document put in place or a build's progress; the file is looked at twice a second.
                 self.changed.wait_for(lambda: self.generation != generation, timeout=min(left, 0.5))
 
-    def topology(self, key: str, data: bytes) -> Any:
-        """A part's ``mesh.Topology``, for its facts: a few held, for the process's convenience."""
+    def element(self, key: str, data: bytes, method: str, args: tuple = ()) -> Any:
+        """What cad-occt measures of a part from its shape bytes (``_topology_fact``): in a pool process, in its
+        ``FACT`` queue ahead of every mesh waiting, for the daemon's server (no kernel work in its threads); in this
+        process for a server of its own (a render process's, a test's)."""
         if self.isolated:
-            return _RemoteTopology(self.mesher, key, data)
-        from cad.engine.mesh import Topology
-
-        with self.topology_lock:
-            found = self.topologies.get(key)
-            if found is not None:
-                self.topologies.move_to_end(key)
-                return found
-        found = Topology(data)
-        with self.topology_lock:
-            self.topologies[key] = found
-            while len(self.topologies) > 32:
-                self.topologies.popitem(last=False)
-        return found
-
-    def table(self, doc: Served, key: str) -> bytes:
-        """A part's whole table (``mesh.Topology.elements``: every face's, edge's and vertex's facts, and its
-        groups) as the JSON its route answers, by its geometry key: kept (``tables``) and shared by every
-        document and version that holds the part, as its facts are, and made once however many ask at a time
-        -- a job of the pool's facts queue, so tables asked at once are made in as many of its processes, or
-        in this process for a server of its own. A part the kernel refuses is every asker's error, and is
-        asked of it again next time."""
-        with self.tables.lock:
-            held = self.tables.items.get(key)
-            if held is not None:
-                self.tables.items.move_to_end(key)
-                return held
-            waiting = self.tables.pending.get(key)
-            making: concurrent.futures.Future = concurrent.futures.Future()
-            if waiting is None:
-                self.tables.pending[key] = making
-        if waiting is not None:
-            return waiting.result()
-        try:
-            data = self.shape_of(doc, key)
-            if self.isolated:
-                made = self.mesher.run(_table, key, data, priority=FACT).result()
-            else:
-                made = json.dumps(self.topology(key, data).elements(), separators=(",", ":")).encode()
-        except BaseException as error:  # every asker hears why; this one raises it
-            with self.tables.lock:
-                self.tables.pending.pop(key, None)
-            making.set_exception(error)
-            raise
-        with self.tables.lock:
-            self.tables.pending.pop(key, None)
-            self.tables._put(key, made)
-        making.set_result(made)
-        self._grown()
-        return made
+            return self.mesher.run(_topology_fact, key, data, method, args, priority=FACT).result()
+        return _topology_fact(key, data, method, args)
 
     # --- the parts' facts --------------------------------------------------------------
 
     def measure(self, doc: Served, keys: Any = None, *, wait: bool = True,
                 counted: Callable[[int, int, str], None] | None = None) -> dict[str, Any]:
-        """Each part's facts as a whole (``mesh.measured``: its volume, solids and box in its own
+        """Each part's facts as a whole (cad-occt's ``vc_measure``: its volume, solids and box in its own
         frame), by its key: of ``keys`` of ``doc``, else of every part it holds. From the memo by
         geometry key (``facts``); a part no one measures yet is measured now, the document's together
         in batches of about ``FACT_BYTES`` of shape bytes (``_batches``; at most ``FACT_PROCESSES_COLD``
-        of them while no page has warmed the pool) -- each a job in the pool's
+        of them while no snapshot has warmed the pool) -- each a job in the pool's
         facts queue, ahead of every mesh, or in this process for a server of its
         own -- and each part once, however many ask. ``wait``: answered once every one is in, and
         ``counted(done, total, key)`` told as they come in: the ones held already at once, then each
@@ -1949,14 +2010,14 @@ class Server:
         fresh: list[str] = []
         with self.facts.lock:
             for key in wanted:
-                held = self.facts.items.get(key)
+                held = self.facts.items.get(_held(key))
                 if held is not None:
-                    self.facts.items.move_to_end(key)
+                    self.facts.items.move_to_end(_held(key))
                     found[key] = held
                     continue
-                measuring = self.facts.pending.get(key)
+                measuring = self.facts.pending.get(_held(key))
                 if measuring is None:
-                    measuring = self.facts.pending[key] = concurrent.futures.Future()
+                    measuring = self.facts.pending[_held(key)] = concurrent.futures.Future()
                     fresh.append(key)
                 waiting[key] = measuring
         if fresh:
@@ -1989,11 +2050,9 @@ class Server:
             self._measured(keys, None, error)
             return
         if not self.isolated:
-            from cad.engine.mesh import measured
-
             for key, data in parts:
                 try:
-                    facts = measured(data)
+                    facts = self.element(key, data, "measured")  # its faces' boxes made once, with its picks'
                 except BaseException as error:  # noqa: BLE001 - the kernel's refusal is the asker's answer
                     self._measured([key], None, error)
                     continue
@@ -2019,10 +2078,10 @@ class Server:
         """A batch measured (``found``), or not (``error``): held by key, and every asker answered."""
         facts = dict(found or [])
         with self.facts.lock:
-            settled = [(key, self.facts.pending.pop(key, None)) for key in keys]
+            settled = [(key, self.facts.pending.pop(_held(key), None)) for key in keys]
             if error is None:
                 for key in keys:
-                    self.facts._put(key, facts[key])
+                    self.facts._put(_held(key), facts[key])
         for key, measuring in settled:
             if measuring is None:
                 continue
@@ -2103,11 +2162,6 @@ class Server:
                 jobs[key] = self.shape_of(doc, key)
         return sorted(jobs.items(), key=lambda item: -len(item[1]))
 
-    def prefetch(self, doc: Served) -> None:
-        """Send every part of the document not held to the mesher, largest first, now."""
-        for key, data in self._jobs(doc):
-            self._submit(key, data, None)
-
     def mesh_all(self, doc: Served, mode: str | None) -> dict[str, Any]:
         """Mesh every part of a document not held yet, all at once, largest first."""
         started = time.perf_counter()
@@ -2136,14 +2190,16 @@ class Server:
     # --- routes ----------------------------------------------------------------------
 
     def route(self, handler: BaseHTTPRequestHandler, method: str) -> None:
+        """A read in the engine's own vocabulary (the module docstring), answered onto ``handler``: what its page
+        reads relayed (a document's version, the look), and what the engine's own clients read through the door
+        (``read``: a document's structure, its parts' facts, an element's)."""
         parsed = urlparse(handler.path)
         parts = [unquote(part) for part in parsed.path.removeprefix("/").split("/")] if parsed.path != "/" else []
         query = parse_qs(parsed.query)
         try:
-            post = len(parts) == 4 and parts[:2] == ["api", "doc"] and parts[3] in ("pose", "mesh")
-            if method not in (("POST",) if post else ("GET", "HEAD")):
+            if method not in ("GET", "HEAD"):
                 handler.send_response(405)
-                handler.send_header("Allow", "POST" if post else "GET, HEAD")
+                handler.send_header("Allow", "GET, HEAD")
                 handler.send_header("Content-Type", "application/json")
                 body = json.dumps({"error": "Method not allowed"}).encode()
                 handler.send_header("Content-Length", str(len(body)))
@@ -2159,9 +2215,7 @@ class Server:
                 return self.json(handler, LOOK.json())
             if parts == ["api", "v1", "look", "environment"]:
                 return self.send(handler, 200, LOOK.environment_path.read_bytes(), "image/vnd.radiance")
-            if len(parts) >= 3 and parts[:2] == ["api", "doc"] and "~preview-" in parts[2]:
-                return self._preview_route(handler, parts, query)
-            ident, pose = self.poses.get(parts[2], (parts[2], None)) if len(parts) >= 3 else ("", None)
+            ident = parts[2] if len(parts) >= 3 else ""
             if parts[:2] == ["api", "doc"] and ident in self.files and not os.path.isfile(self.files[ident]):
                 self.forget_model(ident)  # its file is gone: the id names nothing, whatever a worker holds
             if parts[:2] == ["api", "doc"] and is_id(ident) and not self.holds(ident) and self.locate(ident) is None:
@@ -2175,29 +2229,23 @@ class Server:
                     seconds = min(max(seconds, 0.0), WAIT_LIMIT)
                     given = (query.get("progress") or [""])[0]
                     try:
-                        doc = self.wait(ident, after, seconds, int(given) if given.isdigit() else None,
-                                        page=bool(getattr(handler, "page", False)))
+                        version = self.wait(ident, after, seconds, int(given) if given.isdigit() else None,
+                                            page=bool(getattr(handler, "page", False)))
                     except KeyError:
                         if self.holds(ident):
                             raise
                         # Forgotten while the page waited (the home's Remove): not held, as every read of it is now.
                         raise NotHeld(f"no document {ident} is held") from None
                     build = self.build_of(ident)
-                    return self.json(handler, {"version": doc.version, **build})
+                    # What the page cannot read in the document's bytes: its parameters' live facts, of this version.
+                    return self.json(handler, {"version": version, **build,
+                                               "parameters": self.live_parameters(ident, version)})
                 doc = self.document(ident, fresh=getattr(handler, "fresh", False))
                 version = getattr(handler, "version", None)
                 if version is not None and version != doc.version:
                     return self.error(handler, 409, f"{doc.path} changed during inspection; inspect it again")
                 if len(parts) == 3:
-                    from cad.engine.mesh_format import TESSELLATION
-
-                    if getattr(handler, "prefetch", True):
-                        self.prefetch(doc)  # a page is about to ask for every part; an inspection asks for none
-                    found = self.posed(doc, pose)
-                    # A part's buffer is sent immutable: its URL names the tessellation it was made at.
-                    return self.json(handler, {**found, "tessellation": TESSELLATION})
-                if len(parts) == 4 and parts[3] == "pose" and method == "POST":
-                    return self.pose(handler, doc)
+                    return self.json(handler, self.structure(doc))
                 if len(parts) == 4 and parts[3] == "volumes":
                     # Each part's facts as a whole, by key: every part's, or the ``keys`` named; a read
                     # through the door told how far it is as they come in (``read``'s ``counted``).
@@ -2206,124 +2254,25 @@ class Server:
                     if keys is not None and any(key not in doc.shapes for key in keys):
                         return self.error(handler, 404, "no such part")
                     return self.json(handler, self.measure(doc, keys, counted=getattr(handler, "counted", None)))
-                if len(parts) >= 5 and parts[3] == "part":
-                    key = parts[4]
-                    if key not in doc.shapes:
+                if len(parts) == 7 and parts[3] == "part" and parts[5] in ("face", "edge", "vertex") \
+                        and parts[6].isdigit():
+                    if parts[4] not in doc.shapes:
                         return self.error(handler, 404, "no such part")
-                    if len(parts) == 5:
-                        return self.part(handler, doc, key)
-                    if len(parts) == 7 and parts[5] in ("face", "edge", "vertex") and parts[6].isdigit():
-                        return self.fact(handler, doc, key, parts[5], int(parts[6]))
-                    if len(parts) == 6 and parts[5] == "groups":
-                        return self.json(handler, self.topology(key, self.shape_of(doc, key)).groups())
-                    if len(parts) == 6 and parts[5] == "elements":
-                        return self.send(handler, 200, self.table(doc, key), "application/json")
-                    if len(parts) == 6 and parts[5] == "volume":
-                        return self.json(handler, self.measure(doc, [key])[key])
-                if len(parts) == 4 and parts[3] == "mesh" and method == "POST":
-                    mode = (query.get("mode") or [None])[0]
-                    if mode is not None and mode not in MODES:
-                        return self.error(handler, 400, f"mode is one of {', '.join(MODES)}")
-                    if (query.get("drop") or ["0"])[0] == "1":
-                        self.cache.drop(doc.shapes)
-                    return self.json(handler, self.mesh_all(doc, mode))
+                    return self.fact(handler, doc, parts[4], parts[5], int(parts[6]))
             self.error(handler, 404, "not found")
         except (BrokenPipeError, ConnectionResetError):
             pass
         except NotHeld as error:  # no worker, no file
             self.error(handler, 404, str(error))
-        except ValueError as error:  # a pose refused by name (``mechanism.KinematicsError``), a body not JSON
+        except ValueError as error:  # a body or query not of its shape, a document that does not read
             self.error(handler, 400, str(error))
         except Exception as error:  # noqa: BLE001 - a request's failure is its answer
             self.error(handler, 500, f"{type(error).__name__}: {error}")
 
-    def _preview_route(self, handler: BaseHTTPRequestHandler, parts: list[str], query: dict) -> None:
-        """A read of a preview (``keep_preview``): its structure, a part's buffer, a part's groups, table, facts and
-        volume, and its parts' facts -- what a page draws and measures; never a version, a pose, a mesh run,
-        an export or anything that changes what is held. One let go, or never made, is not found."""
-        with self.load_lock:
-            doc = self.previews.get(parts[2])
-            if doc is not None:
-                self.preview_reads[parts[2]] = time.monotonic()
-        if doc is None:
-            return self.error(handler, 404, "no such preview: the page's values were saved, reset, or changed since")
-        if len(parts) == 3:
-            from cad.engine.mesh_format import TESSELLATION
-
-            if getattr(handler, "prefetch", True):
-                self.prefetch(doc)
-            return self.json(handler, {**self.structure(doc), "tessellation": TESSELLATION})
-        if len(parts) == 4 and parts[3] == "volumes":
-            given = (query.get("keys") or [""])[0]
-            keys = [key for key in given.split(",") if key] if given else None
-            if keys is not None and any(key not in doc.shapes for key in keys):
-                return self.error(handler, 404, "no such part")
-            return self.json(handler, self.measure(doc, keys))
-        if len(parts) >= 5 and parts[3] == "part":
-            key = parts[4]
-            if key not in doc.shapes:
-                return self.error(handler, 404, "no such part")
-            if len(parts) == 5:
-                return self.part(handler, doc, key)
-            if len(parts) == 7 and parts[5] in ("face", "edge", "vertex") and parts[6].isdigit():
-                return self.fact(handler, doc, key, parts[5], int(parts[6]))
-            if len(parts) == 6 and parts[5] == "groups":
-                return self.json(handler, self.topology(key, self.shape_of(doc, key)).groups())
-            if len(parts) == 6 and parts[5] == "elements":
-                return self.send(handler, 200, self.table(doc, key), "application/json")
-            if len(parts) == 6 and parts[5] == "volume":
-                return self.json(handler, self.measure(doc, [key])[key])
-        return self.error(handler, 404, "not found")
-
-    def posed(self, doc: Served, pose: Any) -> dict[str, Any]:
-        """The document's structure, at ``pose`` where one is given: its instances where the
-        mechanism places them there (``mechanism.posed_structure``)."""
-        structure = self.structure(doc)
-        if pose is None:
-            return structure
-        if self.isolated:
-            return self.mesher.run(_pose_structure, structure, pose, priority=FACT).result()
-        return _pose_structure(structure, pose)
-
-    def pose(self, handler: BaseHTTPRequestHandler, doc: Served) -> None:
-        """``POST /api/doc/<id>/pose`` with ``{"pose": NAME | {joint or coupling: value}}``: the
-        document served at that pose under an id of its own, its parts the document's. An unknown
-        configuration, joint or coupling, a value out of range and a mechanism that is not a tree
-        are refused by name (400) before the id exists."""
-        try:
-            length = int(handler.headers.get("Content-Length") or 0)
-        except ValueError:
-            raise ValueError("a pose request's Content-Length is a number") from None
-        if not 0 <= length <= POSE_BODY_LIMIT:
-            raise ValueError(f"a pose request is at most {POSE_BODY_LIMIT} bytes")
-        try:
-            pose = json.loads(handler.rfile.read(length) or b"{}").get("pose")
-        except (json.JSONDecodeError, AttributeError):
-            raise ValueError("a pose request is {\"pose\": a configuration's name or {joint: value}}") from None
-        if not isinstance(pose, (str, dict)):
-            raise ValueError("a pose is a configuration's name or an object of joint values")
-        posed = self.posed(doc, pose)
-        if "kinematics" not in posed:
-            raise ValueError("the document has no joints to pose")
-        digest = hashlib.blake2b(json.dumps(pose, sort_keys=True).encode(), digest_size=6).hexdigest()
-        ident = f"{doc.ident}~{digest}"
-        self.poses[ident] = (doc.ident, pose)
-        self.poses.move_to_end(ident)
-        while len(self.poses) > POSES_HELD:
-            self.poses.popitem(last=False)
-        self.json(handler, {"id": ident, "url": f"{self.url}/api/doc/{ident}", **posed["kinematics"]["pose"]})
-
-    def part(self, handler: BaseHTTPRequestHandler, doc: Served, key: str) -> None:
-        data = self.cache.get(key)
-        if data is None:
-            data = self._submit(key, self.shape_of(doc, key), None).result()[0]
-        self.send(handler, 200, data, "application/octet-stream", cache=True)
-
     def fact(self, handler: BaseHTTPRequestHandler, doc: Served, key: str, kind: str, ordinal: int) -> None:
         """What the kernel measures of one face, edge or vertex of a part, now."""
-        topology = self.topology(key, self.shape_of(doc, key))
         try:
-            found = getattr(topology, kind)(ordinal)
+            found = self.element(key, self.shape_of(doc, key), kind, (ordinal,))
         except KeyError as error:
             return self.error(handler, 404, str(error.args[0]))
         if kind == "face":
@@ -2352,10 +2301,9 @@ class Server:
 
     def read(self, path: str, counted: Callable[[int, int, str], None] | None = None, *,
              fresh: bool = False, version: str | None = None) -> tuple[int, bytes]:
-        """A document read (``GET /api/doc/<id>...``) answered in process, as a page would be
-        answered over HTTP: its status and body -- but for the structure's, which meshes nothing
-        here. What a client of the daemon asks through its door (``inspect``), so a shell that may
-        not open a loopback socket reads it all the same. ``counted``: a read of the parts' facts
+        """A document read (``GET /api/doc/<id>...``) answered in process: its status and body. What a
+        client of the daemon asks through its door (``inspect``), so a shell that may not open a
+        loopback socket reads it all the same. ``counted``: a read of the parts' facts
         (``.../volumes``) tells it each part's as it comes in (``measure``). ``fresh`` waits for a
         rewritten STEP, and ``version`` refuses to read facts from a different revision."""
         import io
@@ -2363,9 +2311,6 @@ class Server:
         class Reading:
             command = "GET"
             headers: dict[str, str] = {}
-            # Asked through the door, a document's structure is an inspection's, which asks for no
-            # part's buffer: nothing is sent to the mesher for it (``route``), so its facts wait on none.
-            prefetch = False
 
             def __init__(self) -> None:
                 self.path = path

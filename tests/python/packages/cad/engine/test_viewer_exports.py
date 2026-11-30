@@ -117,9 +117,10 @@ class ViewerExportHttpTest(unittest.TestCase):
                 with response:
                     return response.status, response.headers, response.read()
 
-            _, _, data = http('/api/v1/documents/model/' + doc + '/structure')
-            structure = json.loads(data)
-            source = {'doc': doc, 'revision': structure['version']}
+            # The version the page shows, which it waits on: the engine reads nothing for it, and reads the document
+            # when the export runs.
+            _, _, data = http('/api/v1/documents/' + doc + '/version?wait=0')
+            source = {'doc': doc, 'revision': json.loads(data)['version']}
             # Nothing is inspected first: the session's epoch is one read, behind its credential.
             self.assertEqual(http('/api/v1/exports', headers={'Authorization': ''})[0], 403)
             code, _, data = http('/api/v1/exports')
@@ -181,6 +182,73 @@ class ViewerExportHttpTest(unittest.TestCase):
             self.assertIsNone(json.loads(data)['failed'], 'an export failure is not a model build failure')
             self.assertEqual(sorted(root.iterdir()), [script, root / 'export_http.xbf'],
                              'its declared .xbf and no implicit source or intermediate artifact')
+
+    def test_a_step_rewritten_just_before_its_export_exports_as_it_is_now(self):
+        import json
+        import os
+        import struct
+        import time
+        import urllib.error
+        import urllib.request
+        import build123d as bd
+        from cad.engine.client import request
+
+        step = self.root / 'plate.step'
+        bd.export_step(bd.Box(2, 3, 4), str(step))
+        session = request({'op': 'viewer', 'start': str(self.root), 'api_only': True})
+        self.assertTrue(session.get('ok'), session)
+
+        def http(path, body=None):
+            query = urllib.request.Request(session['apiUrl'] + path,
+                data=json.dumps(body).encode() if body is not None else None,
+                headers={'Authorization': 'Bearer ' + session['token'], 'x-cad-viewer': '1',
+                         'content-type': 'application/json'})
+            try:
+                response = urllib.request.urlopen(query, timeout=120)
+            except urllib.error.HTTPError as error:
+                response = error
+            with response:
+                return response.status, response.read()
+
+        status, data = http('/api/v1/documents', {'path': str(step)})
+        self.assertIn(status, (200, 201), data)
+        doc = json.loads(data)['id']
+        # The engine holds a read of the file as it was (an inspection's), which a rewrite makes stale.
+        self.assertTrue(request({'op': 'serve', 'path': str(step)}).get('doc'))
+        _, data = http('/api/v1/exports')
+        epoch = json.loads(data)['epoch']
+
+        def export(request_id, revision):
+            payload = {'requestId': request_id, 'epoch': epoch, 'source': {'doc': doc, 'revision': revision},
+                       'format': 'stl'}
+            status, data = http(f'/api/v1/documents/{doc}/exports', payload)
+            self.assertEqual(status, 202, data)
+            job = json.loads(data)
+            while job['state'] in ('queued', 'running'):
+                job = json.loads(http(f"/api/v1/exports/{job['id']}?after={job['sequence']}&wait=25")[1])
+            return job
+
+        before = json.loads(http(f'/api/v1/documents/{doc}/version?wait=0')[1])['version']
+        # Rewritten, and exported at once at the version its page now shows (it reads the bytes itself): the file as
+        # it is now, never the engine's last read of it, nor a refusal until a reread in the background lands.
+        bd.export_step(bd.Box(2, 3, 9), str(step))
+        later = time.time_ns() + 2_000_000_000
+        os.utime(step, ns=(later, later))
+        now = json.loads(http(f'/api/v1/documents/{doc}/version?wait=0')[1])['version']
+        self.assertNotEqual(now, before)
+        job = export('step-export-request-0001', now)
+        self.assertEqual(job['state'], 'ready', job)
+        status, stl = http(f"/api/v1/exports/{job['id']}/file")
+        self.assertEqual(status, 200)
+        # A binary STL: its vertices span the new box's 9 along z.
+        count = struct.unpack_from('<I', stl, 80)[0]
+        zs = [struct.unpack_from('<3f', stl, 84 + 50 * index + 12 + 12 * corner)[2]
+              for index in range(count) for corner in range(3)]
+        self.assertAlmostEqual(max(zs) - min(zs), 9.0, places=3)
+        # The version the page showed before the rewrite is refused: those bytes are gone.
+        job = export('step-export-request-0002', before)
+        self.assertEqual(job['state'], 'failed', job)
+        self.assertIn('source changed', job['error'])
 
 
 def setUpModule() -> None:

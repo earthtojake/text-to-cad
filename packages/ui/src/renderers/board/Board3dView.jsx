@@ -37,6 +37,7 @@ import * as THREE from "three";
 import { boardPalette } from "@cad/core/lib/plot2d/index.js";
 import { createBoardStage } from "@cad/core/lib/board3d/boardStage.js";
 import { createBoardParts, createModelLoader } from "@cad/core/lib/board3d/boardParts.js";
+import { perfEnabled } from "@cad/core/lib/viewer/perfMarks.js";
 import {
   BOARD_THICKNESS_MM, cameraOnSide, cameraTurnedOver, millimetresPerPixel, perspectiveHeadOn, planFromCamera, sheetToWorldMatrix, sideSeenAlong
 } from "@cad/core/lib/board3d/boardFrame.js";
@@ -94,6 +95,13 @@ export default function Board3dView({ handle, viewerRef, modelKey, layout, outli
   const bodies = useMemo(() => createBoardParts(THREE, { thickness, theme: colorScheme }), [thickness]);
   bodiesRef.current = bodies;
   useEffect(() => () => bodies.dispose(), [bodies]);
+  // Where each model body stands, for a harness that asks (`__cadgenPerf`, as it asks for the performance measures).
+  useEffect(() => {
+    if (!perfEnabled()) return undefined;
+    const placements = () => bodies.placements();
+    window.__cadBoardBodies = placements;
+    return () => { if (window.__cadBoardBodies === placements) delete window.__cadBoardBodies; };
+  }, [bodies]);
   useEffect(() => {
     stage.object3D.add(bodies.object3D);
     render();

@@ -385,6 +385,21 @@ the launch's `_meta` first (`host/capability.ts`).
   did. The server produces such a body once: each later part names it
   (`if-range: <etag>`) and is cut from the body the first part kept, never by
   running the route again.
+- **The view core comes through the call too.** A model, an `.xbf` and a STEP are read in the page by the view
+  core, a WebAssembly module in Workers (`@cad/core`'s `lib/xbf/viewCore.js`): its manifest and module are the
+  engine's (`GET /cad-occt/manifest.json`, then the module it names, `/cad-occt/cad-occt.<digest>.wasm`, from the
+  viewer's build), read through `cad_http` a range at a time as any long body (the module is 13.3 MB, four parts), compiled in the page and handed to the Workers, which the build inlines as blob modules as it does every
+  other. The document's file comes the same way (`…/source`). The kernel needs two things of the host's frame
+  policy: `script-src` with `'wasm-unsafe-eval'` (or `'unsafe-eval'`, which includes it), to compile the module, and
+  `worker-src blob:` (or, with no `worker-src`, `script-src blob:`), to start its Workers. The MCP Apps
+  specification's default policy (`default-src 'none'; script-src 'self' 'unsafe-inline'; …`) has neither, and a host
+  that keeps it refuses the kernel: the page asks once, cheaply (an 8-byte module, a one-line Worker), before any of
+  the module is fetched, and a model's view then shows its picture, says in one sentence that this app's frame does
+  not allow the 3D kernel to run, and offers Open in browser, where the engine's page has no such restriction.
+  Boards, schematics, drawings and mesh files need neither and draw as before. A Worker refused with WebAssembly
+  allowed counts as refused: the kernel on the page's own thread would hold a large model's card still for
+  seconds. The resource does not declare the proposed `_meta.ui.csp.wasmUnsafeEval`: no host is known to read
+  it yet, and what Codex is served is pinned (`test_codex_contract`).
 - **A shell the host keeps; the app the engine runs.** The resource a host fetches,
   and may keep as long as it likes, is a small shell (`dist/shell.html`: `src/shell.ts`,
   `host/shell.ts`, built by `vite.shell.config.mjs`), named by the engine's release and

@@ -26,6 +26,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlparse
 from urllib.request import url2pathname
 import xml.etree.ElementTree as ET
+from cad.engine.said import plain, quoted
 
 __all__ = ["PackageError", "local_path", "package_file", "package_root", "scheme"]
 
@@ -95,10 +96,10 @@ def package_file(reference: str, base: Path, where: str) -> Path:
     base = Path(base).resolve()
     root = package_root(name, base) if name and rest else None
     if root is None:
-        raise PackageError(f"{where} names {reference!r}: no folder named {name!r}, nor one holding a package.xml that "
-                           f"names it, holds {base}, so its package cannot be found. Keep the description inside its "
+        raise PackageError(f"{plain(where)} names {quoted(reference)}: no folder named {quoted(name)}, nor one holding a package.xml that "
+                           f"names it, holds {plain(base)}, so its package cannot be found. Keep the description inside its "
                            "package folder, or name the mesh by a path relative to the description")
     found = (root / rest).resolve()
     if root not in found.parents:
-        raise PackageError(f"{where} names {reference!r}, which climbs out of its package, {root}")
+        raise PackageError(f"{plain(where)} names {quoted(reference)}, which climbs out of its package, {plain(root)}")
     return found

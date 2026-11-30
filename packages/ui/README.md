@@ -266,8 +266,9 @@ code. The viewer exists so that a person can review an agent's subjective output
 tools, annotate, select and quick edit; every renderer serves that review.
 
 A STEP opens in the model renderer (`renderers/xbf`), as a model's `.xbf` does: the page
-reads what the engine serves of it through the viewer (`client.engineDocument`,
-`/api/v1/documents/<kind>/<id>`) — its structure and one buffer per part — and reads no source or sidecar. A
+reads its file's bytes through its source (`client.engineDocument`; an engine's is
+`/api/v1/documents/<kind>/<id>/source`) and derives its structure and one buffer per part in the page; it reads no
+source or sidecar. A
 rebuild reaches the view as the engine's next version, and only the parts the edit changed are
 fetched. Both the tools view and its independent Preview draw the engine's meshes.
 The Model tab's tree shares the panel's row and filter primitives. Its rows are the

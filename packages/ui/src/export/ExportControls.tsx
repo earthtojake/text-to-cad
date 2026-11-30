@@ -114,8 +114,8 @@ function ExportToaster() {
 }
 
 /**
- * The ⋯ menu's Download files, on a shared document's page alone (`ViewerHost.sharedFiles`): a link to the share's
- * zip of the files that made it, which the service sends as an attachment, so the browser saves it and the page stays.
+ * The ⋯ menu's Download files, on a shared file document's page alone (`ViewerHost.sharedFiles`): a link to the share's
+ * zip of the file and its assets, which the service sends as an attachment, so the browser saves it and the page stays.
  */
 export function SharedFilesItem({ url }: { url: string }) {
   const { t } = useI18n();
@@ -165,7 +165,9 @@ export function ExportControls({ service, downloads, file, children }: {
   }, [downloads, start]);
   const displayed = source?.file === file ? source : null;
   // What the file on screen saves as, known from its kind: the menu has nothing to wait for.
-  const choices = displayed ? exportChoices(displayed) : [];
+  // A service that makes only some formats (a page's own, with no engine) says which: the others are not offered.
+  const made = service?.formats;
+  const choices = displayed ? exportChoices(displayed).filter(choice => !made || made.includes(choice.format)) : [];
   const usage = useControlUsage();
   const begin = (choice: ExportChoice) => {
     if (!displayed) return;

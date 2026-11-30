@@ -24,7 +24,11 @@ import { buildMeshScene } from "../lib/render/meshScene.js";
 import { loadRobot } from "../lib/urdf/loadRobot.js";
 import { createRobotScene } from "../lib/urdf/robotScene.js";
 import { isKitScene, sceneFramingBounds } from "../lib/viewer/sceneContract.js";
+import { createViewCoreAt } from "../client/client.js";
+import { engineKernelDocument, xbfDocumentSource } from "../client/engineDocument.js";
+import { ENGINE_LOOK } from "../lib/xbf/look.generated.js";
 import { loadXbfDocument } from "../lib/xbf/xbfDocument.js";
+import { xbfLookOf } from "../lib/xbf/xbfLook.js";
 import { createXbfScene } from "../lib/xbf/xbfScene.js";
 import { resolveSceneSurfaceLook } from "./sceneSettings.js";
 
@@ -98,11 +102,30 @@ const ROBOT_FAMILY = Object.freeze({
   release: () => {}
 });
 
+// The view core of this page: its module beside the page (`cad-occt/`), as the viewer's.
+let headlessCore = null;
+// The look, by the engine that serves the job's document: the viewer's record of it (`ENGINE_LOOK`) and its environment
+// image, which this page's build does not hold, read from that engine (`GET /api/v1/look/environment`) once.
+const looks = new Map();
+function headlessLook(url) {
+  const { base } = xbfDocumentSource(url);
+  if (!looks.has(base)) {
+    const made = fetch(`${base}/api/v1/look/environment`).then(async (response) => {
+      if (!response.ok) throw new Error(`the look's environment: the engine answered ${response.status}`);
+      return xbfLookOf(ENGINE_LOOK, await response.arrayBuffer());
+    });
+    made.catch(() => looks.delete(base));
+    looks.set(base, made);
+  }
+  return looks.get(base);
+}
 const XBF_FAMILY = Object.freeze({
   name: "xbf",
-  // The document the xbf renderer loads (`useXbfScene`): its structure and part buffers, read
-  // from the engine that serves it (`resolved.url`, the document's API URL).
-  load: job => loadXbfDocument(jobUrl(job)),
+  // The document the xbf renderer loads (`useXbfScene`): its `.xbf`, read from the engine that serves it
+  // (`resolved.url`, the document's API URL), and its structure and part buffers derived by the view core.
+  load: job => loadXbfDocument(engineKernelDocument({ url: jobUrl(job),
+    core: headlessCore || (headlessCore = createViewCoreAt({ origin: globalThis.location?.origin || "" })) }),
+  { look: () => headlessLook(jobUrl(job)) }),
   build: (THREE, document) => createXbfScene(THREE, document),
   release: document => document.release()
 });

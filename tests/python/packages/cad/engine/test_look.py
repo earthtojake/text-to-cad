@@ -1,8 +1,7 @@
-"""The regular display modes' look (``render/look.py``): one record, served at ``GET /api/v1/look``
-as the viewer reads it, with its environment image where the record says it is
-(``GET /api/v1/look/environment``), and the copy of it @cad/core holds (``packages/core/src/lib/xbf/
-look.generated.js``: what a page with no engine draws by, and what the viewer's tests parse) the module the record
-makes; the image decodes as three's HDRLoader decodes it, and maps onto the cube map OCCT reads."""
+"""The regular display modes' look (``render/look.py``): one record, served at ``GET /api/v1/look``,
+with its environment image where the record says it is (``GET /api/v1/look/environment``), and the copy of it
+@cad/core holds (``packages/core/src/lib/xbf/look.generated.js``: what every page of the viewer draws by, with its
+build's own copy of the image, and what the viewer's tests parse) the module the record makes; the image decodes as three's HDRLoader decodes it, and maps onto the cube map OCCT reads."""
 
 from __future__ import annotations
 
@@ -27,7 +26,7 @@ class LookTest(unittest.TestCase):
         server = Server(mesh_mode="inline", http_factory=listener)
         server.start()
         self.addCleanup(server.stop)
-        # As a page reads it (core's ``fetchXbfLook``): the record, then the image at the URL it names.
+        # As a reader of the route reads it: the record, then the image at the URL it names.
         with urllib.request.urlopen(f"{server.url}/api/v1/look", timeout=30) as answer:
             self.assertEqual(answer.status, 200)
             served = json.loads(answer.read())

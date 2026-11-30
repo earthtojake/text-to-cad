@@ -11,6 +11,7 @@ import { thirdPartyLicenses } from "@cad/core/third-party-licenses";
 
 import { resolveDirectoryRoot as resolveViewerDirectoryRoot } from "./scripts/directoryRoot.mjs";
 import { resolveServerFsAllow } from "./scripts/serverFsAllow.mjs";
+import { viewCoreAssetsPlugin } from "./scripts/viewcoreAssets.mjs";
 import {
   normalizeServerLifetimeMs,
   scheduleProcessShutdown,
@@ -205,6 +206,8 @@ export default defineConfig(async ({ command }) => (refuseClientTokens(), {
     packageSourceMaps(["@cad/core", "@cad/ui"]),
     chunkIdsPlugin(),
     licenses.plugin(),
+    // The view core beside the page (`cad-occt/`): the module every kernel document is read by.
+    viewCoreAssetsPlugin(repoRoot),
   ],
   resolve: { alias: { "@": viewerClientRoot }, dedupe: ["react", "react-dom", "three", "lucide-react"] },
   build: {

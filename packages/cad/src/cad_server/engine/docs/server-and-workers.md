@@ -103,7 +103,7 @@ the daemon's. A new service's large outputs go by path, a file on disk its calle
 answers in frames; today's children keep their bulk in frames as they always have (a document's xbf for a
 check, a version's meshes sent to a render process, a picture). Not services: the build's
 STEP reader (the worker's own child for one build), the meshing and reading pools (the library's,
-which run with no daemon too) and the processes that outlive the engine (the telemetry sender, a new release's
+which run with no daemon too, **The pools**) and the processes that outlive the engine (the telemetry sender, a new release's
 setup an update runs). A known limit: the meshing and reading pools' memory, and the STEP reader's
 and its helpers', count toward neither cap (12 processes and 3.2 GB measured with the meshing pool started on a 10-core
 machine, below; 2.3 GB parsing a 354 MB STEP).
@@ -122,25 +122,33 @@ stdin on a thread of its own. It exits when its stdin closes. The supervisor hol
 the kernel), so none outlives the engine. Its memory is what it says (`rssMb`):
 a child that cannot measure itself is never retired for memory.
 
-The meshing pool starts with the first page, view or inspection, never with a build. A build
-serves its document, so the daemon's server starts with the first `python model.py`; its meshing
-pool waits. Every process starts on the first mesh a page asks for, or on `Server.warm`: sent by
-`cad viewer` at launch (`CAD_VIEWER_WARM=0` skips it), called when an app launches a view the kernel
-reads (a model, an xbf, a STEP, a robot: never a mesh the page parses itself, a DXF or a KiCad file, whose
-view must not wait for, or fail on, a pool it never uses) and when a build's `view:` link lands -- there on a
-thread of its own, one at a time (`EngineApp._warm`), so the page is answered at once even where the pool's start
-waits for the base to be made (a model built in an environment of its own leaves it unmade): the page shows its
-loading state while its document's requests wait on that making, and a base that cannot be made is its
-document's error. An inspection's measurements, picked elements and poses start
-only the processes their jobs need (`Mesher.processes`, `warm=False`; a
-document's measurements take two at most while no page has warmed the pool, **Mesh**). With no page
-and no inspection, the daemon's only children are the worker and the standby. Measured (before the
-standby) on a 24-part model (5 shapes) on a 10-core machine: 1 child and 0.5 GB with no page,
-against 12 and 3.2 GB when the pool started with the server. The pool's start costs a first page
-about 0.8 s, less the time the page takes to load after the warm.
+The meshing pool starts with the first inspection or snapshot, never with a build or a page: a page reads a
+document's bytes and meshes it in the browser. A build serves its document, so the daemon's server starts with the
+first `python model.py`; its meshing pool waits. A snapshot (`mesh_all`) starts every process at once; an
+inspection's measurements and picked elements start only the processes their jobs need (`Mesher.processes`,
+`warm=False`; a document's measurements take two at most while the pool is cold, **Mesh**). A STEP's reader
+starts when the engine's own read of a STEP first needs it. Nothing a page does starts a kernel process -- not a
+launch, not a page's load, not opening a document -- and so a page never waits for, nor fails on, a kernel
+environment it does not need. With no inspection and no snapshot, the daemon's only children are the worker and the standby, however many pages are open.
+Measured (before the standby) on a 24-part model (5 shapes) on a 10-core machine: 1 child and 0.5 GB with no pool,
+against 12 and 3.2 GB when the pool started with the server.
+
+**The pools.** What the engine reads of a kernel file -- an `.xbf`'s or a STEP's structure and each part's shape
+bytes, a part's mesh and the faces it leaves without triangles, an element's facts, a part's measures -- is
+answered by cad-occt (`cad_occt`, the distribution cad requires): one C++ implementation on OCCT, the one the
+viewer's page runs too, loaded as a native library. It is loaded in the pools' processes alone, never in the
+daemon's: the reader (one read a process, the next started meanwhile), its helpers (small files beside it) and the
+meshing pool, each process importing `cad_occt` and no kernel, so one starts in about 0.1 s at 25 MB (measured on a
+4-core Linux machine; one that loaded the kernel took 0.7 s and 287 MB) and holds the parts it was last asked the
+facts of open, 32 at most. A damaged file can end such a process natively, inside OCCT, as the kernel could: its
+pool reports the read as failed (`the reader exited reading ...`), starts the next process afresh and serves every
+other document. Each answer crosses as plain data; cad-occt's refusal of a file is said in the engine's own words.
+The pools run in the base's environment (**Running a model**), which holds cad-occt as cad does. A worker meshing a
+document it draws itself, in its own thread (`inline`), meshes with the kernel it holds, the same mesher by the
+same rule, byte for byte.
 
 The pool takes its jobs from two queues and is handed one job per process at a time
-(`Mesher.run`): facts (an inspection's measurements, picked elements, poses, and an inspected
+(`Mesher.run`): facts (an inspection's measurements, picked elements, and an inspected
 document's measurement after its next build), then tessellations. A fact waits for a running job
 at most, never queued meshes.
 

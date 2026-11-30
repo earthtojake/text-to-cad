@@ -30,7 +30,8 @@ same shape as OCP's: the loader names the module and not who refused it, and
 the record is the same Event ID 3077. So that hint names the refused module and
 the blockers that refuse one file and not its neighbours (Smart App Control's
 per-file verdict, another application control policy, antivirus). For OCP it
-stays the hint above, word for word.
+stays the hint above, word for word. ``unavailable`` is a kernel-processes failure's text with that hint, as
+the engine answers what reads a document with its kernel (an inspection, a snapshot, an export).
 """
 
 from __future__ import annotations
@@ -146,3 +147,11 @@ def system_library_hint(failure: BaseException | str, *, platform: str | None = 
                 f"({LIBGL_PACKAGES}).",)
     return (f"hint: the CAD kernel needs the system library {library}, which this system lacks: install the "
             "package that has it.",)
+
+
+def unavailable(error: BaseException) -> str:
+    """The text of a request that failed because the engine could not start its kernel processes
+    (``engine.serve.KernelProcessesUnavailable``): the engine's words, then, on Windows where the loader refused
+    a native module, the hint naming it (``native_load_hint``)."""
+    hint = native_load_hint(error.__cause__ or str(error))
+    return f"{error}\n{' '.join(hint)}" if hint else str(error)

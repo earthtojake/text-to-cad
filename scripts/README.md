@@ -106,6 +106,10 @@ where those files ship, so these scripts are what produces them.
   `uv run scripts/test/test-floor.sh`), or a `PYTHON_BIN` of that line; another is refused in one line. A call that Python's standard library lacks parses there
   and fails only when it runs, so only running the suites holds the floor. Called by `test.yml`'s
   `packages (Python 3.11 floor)` job, under Xvfb, on a full run: before a release ships, and nightly.
+- `test-cad-occt.sh MODULE.wasm NATIVE.so [WHEEL]` — cad-occt held to this checkout's engine on fixtures
+  it builds: its module, the core on the engine's kernel and, given its wheel, the wheel installed fresh, its unit
+  tests (`tests/python/packages/cad_occt`) and its library (`packages/cad-occt/README.md` says how each is built).
+  Called by `test.yml`'s `cad-occt` job, and by `release-publish.yml` on the module a release ships.
 - `test-api.sh` — `npm --prefix apps/api test`: the version feed's and the
   telemetry receiver's tests, which need no install. Called by `test.yml` (`static`, on every
   change) and `deploy-api.yml`.
@@ -119,7 +123,8 @@ where those files ship, so these scripts are what produces them.
   (the checks' measuring modules, loaded from the wheel); installs the same wheels as the uv tool
   the install command makes (`uv tool install cad`, offered them above PyPI's newest), where
   `cad update auto` and `cad plugin update auto` answer, and as an updater of 0.10.0 to 0.11.11
-  brings a release. Called by `test.yml` and `release-publish.yml`.
+  brings a release; each beside the cad-occt wheel cad requires (`--cad-occt DIR`, else `DIR/cad-occt`, else built
+  from what `packages/cad-occt/dist` holds). Called by `test.yml` and `release-publish.yml`.
 - `rehearse-update.py [ROUTE ...] [--old RELEASE]` — rehearses cad's updates on private computers (each its
   own home, state, engine, cache and `cad` command folders), with real uv and real servers. `self`: cad, a uv
   tool, updating itself in place with the computer's own uv (`uv tool upgrade`, no pin written in uv's receipt):
@@ -169,6 +174,8 @@ where those files ship, so these scripts are what produces them.
 - `test-viewer-launch.sh` — launches `cad viewer` against the built client and
   verifies reuse, the engine serving a tiny test-owned STEP and the bundled client
   drawing it. Called by `test.yml`'s `viewer-e2e` job.
+- `viewer-damaged-xbf.mjs` — a damaged copy of an engine document that the view core traps on as it opens it
+  (seeded mutations, as `packages/cad-occt/tools/mutate.mjs` makes them), for the browser gates' failures gate.
 - `test-viewer-browser.sh` — creates tiny inputs and owns its temporary project,
   engine daemon and viewer. Requires a bundled viewer and npm Playwright Chromium
   (`npx --no-install playwright install chromium`). Runs the format and camera
@@ -181,7 +188,12 @@ where those files ship, so these scripts are what produces them.
   page's for the same model but for its address (the prompt gate copies that one, its snapshot inline), an
   unknown id said to be gone, deleted from its delete link; then a KiCad board and schematic shared the same way,
   the board drawn as saved, opened in 3D on its model's body, the schematic's second sheet shown from the
-  Hierarchy): exactly what `test.yml` runs.
+  Hierarchy): exactly what `test.yml` runs. On the engine's page also: `names` (a document named as `cad inspect`
+  names it), `refs` (a face picked and copied resolves with `cad inspect FILE REF` to the same face), `params` (a
+  parameter previewed, saved and rebuilt, its row writable throughout), `board` (a board's 3D bodies where KiCad
+  places them) and `failures` (too large for the device, a long read stopped, a trap on a pick, a real damaged
+  file, a later version that did not arrive, each with Retry); and, with no engine, `step-share` (a STEP and a
+  dotted model shared: drawn, picked, exported in the page as `cad export` writes them).
   `--only NAME` selects a gate; `--out DIR` retains screenshots.
 - `check-dependencies.mjs`, `check-kit-boundaries.mjs`, `check-ui-strings.mjs` (each with its
   `.test.mjs`) — the JS workspaces' import graph, the renderer kit's format-blindness (and that
@@ -240,8 +252,9 @@ where those files ship, so these scripts are what produces them.
   the engine's README and its pages and `_runtime/{viewer,mcp}` with each page's third-party notice, and
   nothing else at the top of `_runtime`, and the runtime with bytes identical to the bundled
   source; and that no engine test golden ships. The only gate on package data, which fails
-  quietly. `CAD_KEEP_WHEEL=1` keeps the wheels in `CAD_WHEEL_OUT_DIR`. Called by `test.yml`
-  and `release-publish.yml`.
+  quietly. And that `cad` requires exactly `cad-occt==packages/cad-occt/VERSION`. `CAD_KEEP_WHEEL=1` keeps the
+  wheels in `CAD_WHEEL_OUT_DIR`, with cad-occt's beside them in its `cad-occt` folder (`packages/cad-occt/scripts/wheel.sh`,
+  which needs the library and the module its `dist/` holds). Called by `test.yml` and `release-publish.yml`.
 - `plugin_zip.py --out PATH | --check` — builds the plugin ZIP OpenAI's plugin
   submission portal takes (the archive's root holding `.codex-plugin/`, `skills/`,
   `LICENSE` and every file the manifest names, with the MCP config as the root

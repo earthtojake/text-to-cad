@@ -11,7 +11,10 @@ revision}`); no part, no pose, and nothing of the view -- selection, visibility,
 Preview -- is an input. A posed or partial file is a function in the model's code.
 
 - **A file the engine serves** (a STEP or an xbf) is read where a file's export runs, at the
-  version shown: its `mtime_ns-size`, checked again in the worker before anything is written.
+  version shown: its `mtime_ns-size` now, checked before the job and again in the worker before anything is
+  written. Nothing the engine read of it before stands in for the file: one rewritten just before the export
+  (which its page already shows, reading the bytes itself) is exported as it is now, never refused until a read
+  of it in the background lands.
 - **A held model** (by its id) is read from the worker that holds it, or from the whole
   document the server took when that worker went (**Document lifetime**), at the revision shown
   and its structure's digest; it is never built again, and one no longer held is refused.
@@ -20,10 +23,7 @@ Preview -- is an input. A posed or partial file is a function in the model's cod
 
 The page offers what the file's kind writes, and nothing is inspected first: an engine document
 (a STEP, an xbf, a held model) as STEP, STL, 3MF, GLB and xbf. An opened XBF file's XBF
-download returns its original bytes (`original`), including an `xbf/8` file converted in
-memory for viewing. Use
-`cad export old.xbf upgraded.xbf` to save that conversion to a different path
-(**Document compatibility**). DXF is offered where the page draws it flat on z=0; a mesh
+download returns its original bytes (`original`). DXF is offered where the page draws it flat on z=0; a mesh
 file offers the other two mesh kinds and nothing else. A KiCad board offers KiCad's files of it, the kinds `cad
 export BOARD DST --as <kind>` writes (Gerbers, Drill, Position, BOM, STEP, GLB, ODB++, IPC-2581, PDF, DXF), run by the job on its
 own thread in the environment of `cad[kicad]` (made on first need), from the board at the bytes shown
@@ -57,9 +57,7 @@ changed or new one fails in one line naming the folder and its mode.
   cache, or replayed, when nothing changed; then exported by its handle) too. An xbf is written from a
   STEP, and from another xbf: a copy of its document (`cad export a.xbf b.xbf`, as `cp` makes one), as a
   model's own document, by its handle, is written to any path but the `.xbf` its model saves it as
-  (`export.prepare`: a build's source is `live`). A loaded `xbf/8` converted in memory is written as the
-  complete upgraded XCAF document, atomically, to a different XBF path; its own path is refused
-  (**Document compatibility**). Several destinations read the document
+  (`export.prepare`: a build's source is `live`). Several destinations read the document
   once, and every destination is checked before any is written (`export.prepare`, then
   `Prepared.land`, `worker._export`): a kind that can refuse only once it has drawn its file -- a DXF
   (a 3D document, an edge off the plane, a layer name, the drawing checks), a GLB (a motion that does
