@@ -1,4 +1,4 @@
-"""KiCad's refill of a board's zones, on a copy: what the plot draws its pours from (``formats.kicad.poured``).
+"""KiCad's refill of a board's zones, on a copy: what the viewer's plot of a board draws its pours from.
 
 ``refill(board, out_dir)`` copies the board, and its ``.kicad_pro`` and ``.kicad_dru`` (the rules a fill
 keeps clear by), into ``out_dir``, opens the copy in a private headless ``kicad-cli api-server``
