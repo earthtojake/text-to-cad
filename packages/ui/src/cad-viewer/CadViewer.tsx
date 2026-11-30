@@ -254,7 +254,7 @@ export function CadViewer<Model extends LibraryModel = LibraryModel>({ client, h
     home: library ? <ModelLibrary library={library} layout={layout} onLayoutChange={changeLayout} picture={picture}
       fileActions={host.fileActions} /> : undefined,
     // On the viewport's Background as the tab has it, as the view's own cover and its picture are: no flash between them.
-    loading: <div className="relative h-full"><ViewerLoadingOverlay viewerLoading background={settings.viewportBackground} systemColorScheme={host.environment.systemColorScheme} /></div>,
+    loading: <div className="relative h-full"><ViewerLoadingOverlay viewerLoading background={settings.viewportBackground} /></div>,
     // A document named by its id that the engine does not hold says why, and the command that
     // builds it again (the engine's words), under a title of the state the engine names; a file
     // that is not there, its path.
@@ -263,7 +263,7 @@ export function CadViewer<Model extends LibraryModel = LibraryModel>({ client, h
         title={isDocumentId(path) ? t(NOT_HELD_TITLES[String((error as { state?: unknown } | null)?.state)] ?? "file.notHeld") : t("file.missing")}
         description={isDocumentId(path) ? message : undefined} />
       : <EmptyState title={t("file.openFailed")} description={message} action={goHome} />,
-  }), [library, layout, changeLayout, path, picture, host.fileActions, entry, goHome, t, settings.viewportBackground, host.environment.systemColorScheme]);
+  }), [library, layout, changeLayout, path, picture, host.fileActions, entry, goHome, t, settings.viewportBackground]);
   // The host's alert: its card, or put away, the navbar's way back to it (`FileViewer`'s `alert`).
   const hostAlert = useMemo(() => hostAlertSlot(alert, t), [alert, t]);
   // What a person does on the screen is counted for the host (`usage/controls.js`); never what a picture drawn

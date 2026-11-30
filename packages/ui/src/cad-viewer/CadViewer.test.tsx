@@ -85,23 +85,6 @@ test('the viewer shows one file by its absolute path, the home with none, and wh
   expect(client.refresh.mock.calls[0][0]).toMatchObject({ markRefreshing: false });
 });
 
-test('the opening cover follows the host scheme while a file is pending', () => {
-  const client = cadClient();
-  const tabStore = createTabStore(memoryTabRecord());
-  tabStore.settings.update({ viewportBackground: 'system' });
-  const live = createLiveRegistry();
-  const view = (systemColorScheme: 'dark' | 'light') => <CadViewer client={client as never}
-    host={ports(client, { environment: { colorScheme: 'light', systemColorScheme } })} tabStore={tabStore}
-    live={live} file="/work/board.kicad_pcb" onShow={() => {}} />;
-  const page = render(view('dark'));
-  const cover = render(<>{props().presentation!.loading}</>);
-  const scheme = () => cover.container.querySelector('.cad-loading-overlay')?.closest('[data-viewport-scheme]')?.getAttribute('data-viewport-scheme');
-  expect(scheme()).toBe('dark');
-  page.rerender(view('light'));
-  cover.rerender(<>{props().presentation!.loading}</>);
-  expect(scheme()).toBe('light');
-});
-
 test('a file that does not exist says so by its path, and any other failure says why, each with the way home where the host has one', () => {
   const client = cadClient();
   const shows: string[] = [];

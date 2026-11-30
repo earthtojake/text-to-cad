@@ -112,5 +112,6 @@ export interface ViewerHost {
     colorScheme: 'light' | 'dark';
     /** The enclosing app's live scheme. Supplying it offers System in Display → Background. */
     systemColorScheme?: 'light' | 'dark';
-    locale?: string; platform?: string; reducedMotion?: boolean; compact?: boolean };
+    locale?: string; platform?: string; reducedMotion?: boolean; compact?: boolean;
+  };
 }

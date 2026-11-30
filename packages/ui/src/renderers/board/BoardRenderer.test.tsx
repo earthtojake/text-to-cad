@@ -135,7 +135,7 @@ async function open(name = 'blinky.kicad_pcb', { strict = false, systemBackgroun
   let controller: any = null;
   const live = { bind(next: unknown) { controller = next; return () => { controller = null; }; } };
   // The tab's settings: the viewport's Background among them (Light unless a test picks).
-  const preferences = createCadPreferences({ initial: { viewportBackground: systemBackground ? 'system' : 'light' } });
+  const preferences = createCadPreferences(systemBackground ? { initial: { viewportBackground: 'system' } } : {});
   const renderers = [createBoardRenderer({ client, live, preferences })];
   const host = {
     promptFiles,

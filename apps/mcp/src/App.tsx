@@ -7,7 +7,7 @@ import { viewerLinks } from '@cad/ui/links';
 import { UpdateButton, useUpdate, type UpdateCalls } from '@cad/ui/update';
 import { Button } from '@cad/ui/primitives/button';
 import { TooltipHint } from '@cad/ui/primitives/tooltip';
-import { createTabStore, memoryTabRecord } from '@cad/ui/tab-store';
+import { createTabStore, defaultTabRecord, memoryTabRecord } from '@cad/ui/tab-store';
 import { normalizePath } from '@cad/ui/cad-viewer';
 import { version } from '../package.json';
 import type { Bridge, HostContext } from './host/bridge';
@@ -188,9 +188,9 @@ export default function App({ bridge, server, launch: initial, presentation = 't
   const view = useMemo(() => initial.view ?? newViewId(), [initial.view]);
   const live = useMemo(createLiveRegistry, []);
   const tabStore = useMemo(() => {
-    const store = createTabStore(memoryTabRecord());
-    if (presentation === 'tabs') store.settings.update({ viewportBackground: 'system' });
-    return store;
+    const record = defaultTabRecord();
+    if (presentation === 'tabs') record.settings.viewportBackground = 'system';
+    return createTabStore(memoryTabRecord(record));
   }, [presentation]);
   const context = useHostContext(bridge);
   // The person's theme, from the app menu: System follows the host's; Light or Dark is theirs, over

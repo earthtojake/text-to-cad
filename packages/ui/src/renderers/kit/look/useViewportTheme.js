@@ -1,5 +1,5 @@
-import { useViewerHost } from "../../../host/context.js";
 import { useCallback, useMemo } from "react";
+import { useViewerHost } from "../../../host/context.js";
 import { normalizeViewportBackground, resolveViewportTheme } from "@cad/core/lib/viewportTheme.js";
 
 /**

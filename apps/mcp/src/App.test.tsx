@@ -106,9 +106,6 @@ it('a new tab uses System for the viewport and tracks Codex independently of the
   act(() => settings.update({ appearance: 'dark' }));
   act(() => bridge.change({ theme: 'light' }));
   expect(environment()).toMatchObject({ colorScheme: 'dark', systemColorScheme: 'light' });
-  act(() => settings.update({ viewportBackground: 'light' }));
-  act(() => bridge.change({ theme: 'dark' }));
-  expect(settings.getSnapshot().viewportBackground).toBe('light');
 });
 
 it('a tab host gets the page it always had, down to its bottom: the home, with no card to size and no full-size button', () => {

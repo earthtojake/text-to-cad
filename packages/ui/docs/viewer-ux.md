@@ -661,7 +661,8 @@ Everything the viewer keeps is kept for one browser tab (the web page: sessionSt
 store) and forgotten with it. Nothing is in localStorage, and nothing is shared between tabs. Why: a file is looked at
 in a session, and settings that outlived it would surprise the next one.
 
-- **Tab-wide**: the appearance (System, Light or Dark; a new tab follows the system), the viewport's Background (System in CAD tabs, Light in the browser viewer), the home's layout, the folder the explorer was last in, and the tool stack's layout.
+- **Tab-wide**: the appearance (System, Light or Dark; a new tab follows the system), the viewport's Background,
+  the home's layout, the folder the explorer was last in, and the tool stack's layout.
 - **Per file**, by its path and its view: the panel's open state, width and tab; the Display card's values; the
   camera; Explode and Clip; the pose; hidden and isolated parts and the tree's folds; a board's layers, side, mode and
   3D projection; Preview's settings; Speed and Loop.

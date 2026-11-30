@@ -23,7 +23,6 @@ import { NAVBAR_VIEW_BUTTON_CLASS } from "./NavbarViewControls.jsx";
  * (`usage/controls.js`) is the group's `onChange`'s.
  */
 
-// The Background's icons, the app menu's Theme's own: the sun and the moon.
 const BACKGROUND_ICONS = Object.freeze({ system: Monitor, light: Sun, dark: Moon });
 // Which section each group stands in: the camera's, then the picture's.
 const CAMERA_GROUPS = Object.freeze(["side", "dimension", "projection"]);
@@ -53,7 +52,7 @@ export function gridGroup(grid, t = english, reset = undefined) {
     onChange: value => grid.onChange(value === true) };
 }
 
-/** The viewport's Background, the person's, the same in every file: Light or Dark (`@cad/core/lib/viewportTheme.js`). */
+/** The viewport's Background, shared by every file in the tab. */
 export function backgroundGroup(background, t = english, used = null) {
   if (!background) return null;
   const choices = VIEWPORT_BACKGROUNDS.filter(value => value !== "system" || background.system);
