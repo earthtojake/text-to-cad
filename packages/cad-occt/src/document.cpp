@@ -318,33 +318,49 @@ std::optional<std::string> label_text(const TDF_Label& label, const char* guid) 
 
 // document.check_format: a document cad wrote in another format than FORMAT, an earlier one or a later one, is refused
 // in document.unsupported's words (serve._unread puts the file's name before them, as the engine's reader does); one
-// another program wrote (no writer record, or another's) is read as it is.
+// another program wrote (no writer record, or another's) is read as it is. The record is read by document.WRITER's
+// grammar alone, "cadgen.engine xbf/<format> (cadgen <release>)": a format of at most FORMAT_DIGITS digits and a
+// release of at most RELEASE_CHARS of [0-9A-Za-z.+-]; what else the record holds is never said, since a file's text in
+// a refusal could end its line or carry anything (an unreadable format or release is said to be one).
 void refuse_other_format(const TDF_Label& main) {
   std::optional<std::string> writer = label_text(main, WRITER_GUID);
   static const std::string head = "cadgen.engine xbf/", by = " (cadgen ";
+  constexpr size_t FORMAT_DIGITS = 6, RELEASE_CHARS = 64;
   if (!writer || writer->rfind(head, 0) != 0) return;
+  auto digit = [](char c) { return c >= '0' && c <= '9'; };
   size_t end = head.size();
-  while (end < writer->size() && std::isdigit((unsigned char)(*writer)[end])) ++end;
+  while (end < writer->size() && digit((*writer)[end])) ++end;
   if (end == head.size() || writer->compare(end, by.size(), by) != 0) return;
   const std::string digits = writer->substr(head.size(), end - head.size());
-  const std::string version = "xbf/" + digits, current = "xbf/" + std::to_string(FORMAT);
+  const std::string current = "xbf/" + std::to_string(FORMAT);
+  const std::string ours = std::to_string(FORMAT);
+  const std::string tail = ", and this cad reads " + current + " alone: ";
+  const std::string again = "run its model's script again to write it in " + current;
+  if (digits.size() > FORMAT_DIGITS)
+    throw std::runtime_error("cannot read the xbf: it was written in an unknown format (an unreadable writer record)" +
+                             tail + again);
+  const std::string version = "xbf/" + digits;
   if (version == current) return;
   // Later or earlier by number, whatever its digits (int(), as the engine compares them).
   std::string number = digits.substr(std::min(digits.find_first_not_of('0'), digits.size()));
-  const std::string ours = std::to_string(FORMAT);
   const bool later = number.size() != ours.size() ? number.size() > ours.size() : number > ours;
-  std::string release;
-  if (size_t close = writer->find(')', end + by.size()); close != std::string::npos)
-    release = " by cadgen " + writer->substr(end + by.size(), close - end - by.size());
+  auto release_char = [&](char c) {
+    return digit(c) || (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || c == '.' || c == '+' || c == '-';
+  };
+  const size_t from = end + by.size();
+  size_t to = from;
+  while (to < writer->size() && to - from <= RELEASE_CHARS && release_char((*writer)[to])) ++to;
+  const bool readable = to > from && to - from <= RELEASE_CHARS && to < writer->size() && (*writer)[to] == ')';
+  const std::string release = readable ? " by cadgen " + writer->substr(from, to - from)
+                                       : " by an unnamed release (an unreadable writer record)";
   std::string remedy;
   if (later) {
     remedy = "update cad (`cad update`) to read it";
   } else {
-    remedy = "run its model's script again to write it in " + current;
+    remedy = again;
     if (version == "xbf/8") remedy += ", or convert the file with cad 0.11 (`cad xbf export OLD.xbf NEW.xbf`)";
   }
-  throw std::runtime_error("cannot read the xbf: it was written in " + version + release + ", and this cad reads " +
-                           current + " alone: " + remedy);
+  throw std::runtime_error("cannot read the xbf: it was written in " + version + release + tail + remedy);
 }
 
 // document._label_color: linear RGBA, surface colour first, each channel rounded to 6 places.

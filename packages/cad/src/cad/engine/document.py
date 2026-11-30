@@ -64,6 +64,7 @@ from pathlib import Path
 from typing import Any, Callable, Iterable, Iterator
 
 from cad.engine.atomic_replace import put
+from cad.engine.said import plain
 
 __all__ = ["Assembly", "Component", "Kept", "Loaded", "Part", "Tree", "collect", "geometry_key", "load", "merge",
            "mesh_faces", "read_step_shape", "read_xbf_shape", "save", "to_xcaf", "unchecked"]
@@ -1269,11 +1270,11 @@ def _whole(named: str, size: int, read: Callable[[int, int], bytes]) -> None:
     import struct
 
     head = read(0, 27)
-    cut = NoXbf(f"{named} is no .xbf cad wrote: it is cut short")
+    cut = NoXbf(f"{plain(named)} is no .xbf cad wrote: it is cut short")
     if len(head) < 11 and (_MAGIC + struct.pack("<i", _ORDER)).startswith(head):
         raise cut
     if head[:len(_MAGIC)] != _MAGIC or struct.unpack_from("<i", head, 7)[0] != _ORDER:
-        raise NoXbf(f"{named} is no .xbf cad wrote: it is another file")
+        raise NoXbf(f"{plain(named)} is no .xbf cad wrote: it is another file")
     if len(head) < 27:
         raise cut
     info, info_end, comments_end = (struct.unpack_from("<i", head, at)[0] for at in (11, 15, 23))
@@ -1520,10 +1521,10 @@ class Loaded:
             nonlocal counted
             counted += 1
             if counted > MAX_OCCURRENCES:
-                raise ValueError(f"cannot read {self.path.name}: its assembly names more than "
+                raise ValueError(f"cannot read {plain(self.path.name)}: its assembly names more than "
                                  f"{MAX_OCCURRENCES} occurrences")
             if len(occurrence) > MAX_ASSEMBLY_DEPTH:
-                raise ValueError(f"cannot read {self.path.name}: its assembly is deeper than "
+                raise ValueError(f"cannot read {plain(self.path.name)}: its assembly is deeper than "
                                  f"{MAX_ASSEMBLY_DEPTH} levels")
             color = _label_color(label) or inherited
             self.worlds[occurrence] = location
@@ -1531,7 +1532,7 @@ class Loaded:
             if XCAFDoc_ShapeTool.IsAssembly_s(label):
                 own = entry_of(label)
                 if own in ancestors:
-                    raise ValueError(f"cannot read {self.path.name}: an assembly contains itself")
+                    raise ValueError(f"cannot read {plain(self.path.name)}: an assembly contains itself")
                 inner = ancestors | {own}
                 node: dict[str, Any] = {"name": name, "children": []}
                 components = Sequence_TDF_Label()
@@ -1800,12 +1801,12 @@ def _read(path: Path) -> Any:
                 driver.Read(TCollection_ExtendedString(str(path), True), doc, _application(), None,
                             Message_ProgressRange())
             except Exception as error:  # noqa: BLE001 - OCCT's own failures (Standard_Failure, Storage_*)
-                raise NoXbf(f"{path} is no .xbf cad wrote: it is cut short or damaged "
+                raise NoXbf(f"{plain(path)} is no .xbf cad wrote: it is cut short or damaged "
                             f"({type(error).__name__})") from None
             status = driver.GetStatus()
             del driver
             if status != PCDM_ReaderStatus.PCDM_RS_OK:
-                raise NoXbf(f"{path} is no .xbf cad wrote: it is cut short or damaged ({status.name})")
+                raise NoXbf(f"{plain(path)} is no .xbf cad wrote: it is cut short or damaged ({status.name})")
         elif suffix in (".step", ".stp"):
             from OCP.IFSelect import IFSelect_RetDone
             from OCP.Interface import Interface_Static
@@ -1818,17 +1819,17 @@ def _read(path: Path) -> Any:
             # The reader defines the translator's parameters: set them once it exists.
             Interface_Static.SetIVal_s("read.stepcaf.subshapes.name", 1)
             if reader.ReadFile(str(path)) != IFSelect_RetDone:
-                raise ValueError(f"cannot read {path}")
+                raise ValueError(f"cannot read {plain(path)}")
             refuse_external_files(reader, path)
             if not reader.Transfer(doc):
-                raise ValueError(f"cannot read {path}")
+                raise ValueError(f"cannot read {plain(path)}")
             correct_step_densities(doc, path)
             forget_step_attributes(doc, path)
             from cad.engine.step_style import read_visual_styles
 
             read_visual_styles(reader, doc)
         else:
-            raise ValueError(f"not a document the engine reads: {path.name}")
+            raise ValueError(f"not a document the engine reads: {plain(path.name)}")
     return doc
 
 
@@ -1961,7 +1962,7 @@ def refuse_external_files(reader: Any, path: Any) -> None:
 
     model = reader.ChangeReader().Model()
     if model.Entities().NbTyped(StepBasic_DocumentFile.get_type_descriptor_s()):
-        raise ValueError(f"cannot read {Path(path).name}: it names another file to read (an external "
+        raise ValueError(f"cannot read {plain(Path(path).name)}: it names another file to read (an external "
                          f"reference); the engine reads a STEP's own geometry only")
 
 
@@ -1982,9 +1983,9 @@ def read_bytes(data: bytes, named: str | None = None) -> Any:
             status = _application().Open(io.BytesIO(data), doc,
                                          PCDM_ReaderFilter(PCDM_ReaderFilter.AppendMode_e.AppendMode_Overwrite))
         except Exception as error:  # noqa: BLE001 - OCCT's own failures (Standard_Failure, Storage_*)
-            raise NoXbf(f"{named} is no .xbf cad wrote: it is cut short or damaged ({type(error).__name__})") from None
+            raise NoXbf(f"{plain(named)} is no .xbf cad wrote: it is cut short or damaged ({type(error).__name__})") from None
     if status != PCDM_ReaderStatus.PCDM_RS_OK:
-        raise NoXbf(f"{named} is no .xbf cad wrote: it is cut short or damaged ({status.name})")
+        raise NoXbf(f"{plain(named)} is no .xbf cad wrote: it is cut short or damaged ({status.name})")
     return doc
 
 
@@ -2017,12 +2018,24 @@ def _writer() -> str:
     return WRITER.format(format=FORMAT, release=version())
 
 
-def written_format(writer: str | None) -> str | None:
-    """The xbf format a document's writer names (``xbf/8``), or None for another program's."""
-    import re
+# The writer record cad writes (``WRITER``), read by its grammar alone: a format of at most six digits and a release of
+# at most 64 of ``[0-9A-Za-z.+-]``. Nothing else a record holds is ever said: a file's text in a refusal could end its
+# line, move a terminal's cursor or run to megabytes. cad-occt's reader reads it by the same grammar
+# (``refuse_other_format``).
+_WRITTEN = re.compile(r"cadgen\.engine xbf/([0-9]+) \(cadgen ")
+_RELEASE = re.compile(r"([0-9A-Za-z.+-]{1,64})\)")
+_FORMAT_DIGITS = 6
+# What ``written_format`` answers for a record of cad's whose format is past the grammar.
+UNKNOWN_FORMAT = "an unknown format"
 
-    found = re.match(r"cadgen\.engine (xbf/[0-9]+) \(cadgen ", writer or "")
-    return found.group(1) if found else None
+
+def written_format(writer: str | None) -> str | None:
+    """The xbf format a document's writer names (``xbf/8``), ``UNKNOWN_FORMAT`` where cad's record names one past its
+    grammar, or None for another program's."""
+    found = _WRITTEN.match(writer or "")
+    if not found:
+        return None
+    return f"xbf/{found.group(1)}" if len(found.group(1)) <= _FORMAT_DIGITS else UNKNOWN_FORMAT
 
 
 def unsupported(name: str, writer: str | None) -> str:
@@ -2031,21 +2044,26 @@ def unsupported(name: str, writer: str | None) -> str:
     words (its ``src/document.cpp``, ``refuse_other_format``), which ``serve._unread`` puts after the same name. A
     format before this one is written anew by its model's script; ``xbf/8``, the one before ``xbf/9``, is also
     converted without its script by cad 0.11's ``cad xbf export``, the last release that read it. A later format
-    is a later release's."""
-    import re
-
+    is a later release's. A format or a release past the record's grammar is said to be unreadable, never quoted."""
     from cad.engine.previous import FORMAT as current
 
+    name = plain(name)
     version = written_format(writer) or "another format"
-    release = re.search(r" \(cadgen ([^)]*)\)", writer or "")
-    by = f" by cadgen {release.group(1)}" if release else ""
+    tail = f", and this cad reads {current} alone: "
+    again = f"run its model's script again to write it in {current}"
+    if version == UNKNOWN_FORMAT:
+        return f"{name} was written in {UNKNOWN_FORMAT} (an unreadable writer record){tail}{again}"
+    found = _WRITTEN.match(writer or "")
+    release = _RELEASE.match(writer, found.end()) if found else None
+    by = (f" by cadgen {release.group(1)}" if release
+          else " by an unnamed release (an unreadable writer record)" if found else "")
     if version != "another format" and int(version.split("/")[1]) > int(current.split("/")[1]):
         remedy = "update cad (`cad update`) to read it"
     else:
-        remedy = f"run its model's script again to write it in {current}"
+        remedy = again
         if version == "xbf/8":
             remedy += ", or convert the file with cad 0.11 (`cad xbf export OLD.xbf NEW.xbf`)"
-    return f"{name} was written in {version}{by}, and this cad reads {current} alone: {remedy}"
+    return f"{name} was written in {version}{by}{tail}{remedy}"
 
 
 def _label_text(label: Any, guid: str) -> str | None:

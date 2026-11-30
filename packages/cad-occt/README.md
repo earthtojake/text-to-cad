@@ -42,7 +42,10 @@ An `.xbf` is read in the one format cad writes, `xbf/9` (cad's `previous.FORMAT`
 which moves with it in the same change). A document cad wrote in another, an earlier one or a later one, is refused as
 the engine refuses it, in the same words (`refuse_other_format`; `cad_occt.Refused`, which the server answers as the
 engine's `DocumentCompatibilityError`): the format found, the release that wrote it, the format read, and what to do.
-A document another program wrote, with no writer record, is read as it is.
+Both read the writer record by its grammar alone (a format of at most six digits, a release of at most 64 of
+`[0-9A-Za-z.+-]`) and say one past it is unreadable, never quoting it. A document another program wrote, with no writer
+record, is read as it is. Every refusal the ABI answers is one line of at most 1 KiB with no control character, whatever
+text of the file it names (`src/text.hpp`).
 
 What the browser must compute, and what cad's server reads of a kernel file, belongs here. In cad's Python, as now:
 building and rebuilding models (build123d), writing the `.xbf`, the server and its caches, sharing, the command line,

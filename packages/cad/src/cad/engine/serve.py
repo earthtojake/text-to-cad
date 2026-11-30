@@ -104,6 +104,7 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 from cad.engine.atomic_replace import replace_atomic
 from cad.engine.render.look import LOOK
+from cad.engine.said import plain
 
 __all__ = ["FactCache", "MeshCache", "NotHeld", "Pressure", "Served", "Server", "memory_budget"]
 
@@ -863,20 +864,20 @@ def _unread(path: Path, error: Exception) -> ValueError:
     if said.startswith("cannot read the xbf: it was written in "):  # a document of another format: the engine's words
         from cad.engine.document import DocumentCompatibilityError
 
-        return DocumentCompatibilityError(f"{path.name} was written in "
+        return DocumentCompatibilityError(f"{plain(path.name)} was written in "
                                           + said.removeprefix("cannot read the xbf: it was written in "))
     if said.startswith("cannot read the xbf: "):
         from cad.engine.document import NoXbf
 
         rest = said.removeprefix("cannot read the xbf: ")
-        return NoXbf(f"{path} is no .xbf cad wrote: "
+        return NoXbf(f"{plain(path)} is no .xbf cad wrote: "
                      + (f"it is cut short or damaged ({rest})" if rest.startswith("PCDM_RS_") else rest))
     if said.startswith("cannot read the STEP: "):
-        return ValueError(f"cannot read {path}")
+        return ValueError(f"cannot read {plain(path)}")
     if said.startswith("the STEP names another file"):
-        return ValueError(f"cannot read {path.name}: it names another file to read (an external reference); the "
+        return ValueError(f"cannot read {plain(path.name)}: it names another file to read (an external reference); the "
                           "engine reads a STEP's own geometry only")
-    return ValueError(f"cannot read {path}: {said}")
+    return ValueError(f"cannot read {plain(path)}: {plain(said)}")
 
 
 def _as_loaded(found: dict[str, Any], path: Path, version: tuple[int, int]) -> dict[str, Any]:
@@ -1522,7 +1523,7 @@ class Server:
             except concurrent.futures.BrokenExecutor:  # the reader died mid-read
                 with self.foreign_lock:
                     self.reader = None  # the next read starts a reader afresh
-                raise ValueError(f"the reader exited reading {path.name}") from None
+                raise ValueError(f"the reader exited reading {plain(path.name)}") from None
             return Served(ident, path, _closed(structure, path), version, shapes, names)
         from cad.engine.document import Loaded
 
@@ -1630,7 +1631,7 @@ class Server:
             except concurrent.futures.BrokenExecutor:  # the reader died mid-read
                 with self.foreign_lock:
                     setattr(self, lane, None)  # the next read starts one afresh
-                raise ValueError(f"the STEP reader exited reading {path.name}") from None
+                raise ValueError(f"the STEP reader exited reading {plain(path.name)}") from None
             finally:
                 self._read_done(lane)
         except BaseException as error:
@@ -1734,7 +1735,7 @@ class Server:
             step = path.suffix.lower() in FOREIGN
             if stat is None:
                 if fresh and step:
-                    raise ValueError(f"cannot read {path}")
+                    raise ValueError(f"cannot read {plain(path)}")
                 return doc
             if stat == doc.stat:
                 return doc

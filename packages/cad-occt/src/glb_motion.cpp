@@ -13,6 +13,7 @@
 #include <tuple>
 
 #include "glb.hpp"
+#include "text.hpp"
 
 namespace vc {
 namespace glb {
@@ -387,11 +388,11 @@ std::optional<Vec> number_values(const Value& v) {
 
 // mechanism._checked
 Vec checked(const KPair& pair, const Vec& found) {
-  if (found.size() != dofs(pair)) throw std::runtime_error("joint '" + pair.label + "' takes " + std::to_string(dofs(pair)) + " values");
+  if (found.size() != dofs(pair)) throw std::runtime_error("joint '" + said(pair.label) + "' takes " + std::to_string(dofs(pair)) + " values");
   for (size_t i = 0; i < found.size(); ++i) {
-    if (!std::isfinite(found[i])) throw std::runtime_error("joint '" + pair.label + "' takes finite values");
+    if (!std::isfinite(found[i])) throw std::runtime_error("joint '" + said(pair.label) + "' takes finite values");
     if (i < pair.limits.size() && !within(found[i], pair.limits[i].first, pair.limits[i].second))
-      throw std::runtime_error("joint '" + pair.label + "' is outside its range");
+      throw std::runtime_error("joint '" + said(pair.label) + "' is outside its range");
   }
   return found;
 }
@@ -409,18 +410,18 @@ Values resolve(const Kinematics& k, const std::vector<std::pair<std::string, Vec
     auto pair = k.pair_at.find(label);
     if (pair == k.pair_at.end()) {
       auto coupling = k.couplings.find(label);
-      if (coupling == k.couplings.end()) throw std::runtime_error("the pose names no joint '" + label + "'");
-      if (value.size() != 1 || !std::isfinite(value[0])) throw std::runtime_error("coupling '" + label + "' takes a number");
+      if (coupling == k.couplings.end()) throw std::runtime_error("the pose names no joint '" + said(label) + "'");
+      if (value.size() != 1 || !std::isfinite(value[0])) throw std::runtime_error("coupling '" + said(label) + "' takes a number");
       controls.emplace_back(label, value[0]);
       continue;
     }
-    if (k.loop.count(label)) throw std::runtime_error("joint '" + label + "' closes a loop and cannot be posed");
+    if (k.loop.count(label)) throw std::runtime_error("joint '" + said(label) + "' closes a loop and cannot be posed");
     values[label] = checked(k.pairs[pair->second], value);
   }
   std::map<std::string, Vec> moved;
   for (const auto& [name, value] : controls) {
     const KCoupling& c = k.couplings.at(name);
-    if (!within(value, c.lower, c.upper)) throw std::runtime_error("coupling '" + name + "' is outside its range");
+    if (!within(value, c.lower, c.upper)) throw std::runtime_error("coupling '" + said(name) + "' is outside its range");
     for (const auto& [label, index, ratio] : c.terms) {
       if (named.count(label)) throw std::runtime_error("a pose sets a coupling and its joint");
       auto row = moved.find(label);
@@ -436,7 +437,7 @@ std::vector<std::pair<std::string, Vec>> given_of(const Value& object_) {
   std::vector<std::pair<std::string, Vec>> found;
   for (const auto& [label, value] : object_.keys) {
     auto numbers = number_values(value);
-    if (!numbers) throw std::runtime_error("joint '" + label + "' takes numbers");
+    if (!numbers) throw std::runtime_error("joint '" + said(label) + "' takes numbers");
     found.emplace_back(label, *numbers);
   }
   return found;
@@ -461,7 +462,7 @@ Mat4 pair_motion(const std::string& kind, const Vec& values) {
   if (kind == "cylindrical") { Mat4 m = rotation_about(2, values[0]); m[2 * 4 + 3] = values[1]; return m; }
   if (kind == "spherical")
     return matmul(matmul(rotation_about(0, values[0]), rotation_about(1, values[1])), rotation_about(2, values[2]));
-  throw std::runtime_error("a " + kind + " pair has no value");
+  throw std::runtime_error("a " + said(kind) + " pair has no value");
 }
 
 // mechanism.LinkWorlds: each link's placement at given values, the pairs followed from the ground.
@@ -835,7 +836,7 @@ std::vector<Clip> clips(const Kinematics& k, const std::vector<Target>& all, dou
         std::set<double> grown(times.begin(), times.end());
         grown.insert(split.begin(), split.end());
         if (grown.size() == times.size() || grown.size() > 4097)
-          throw std::runtime_error("motion '" + name + "': its clip does not settle within the tolerance in 4097 keys");
+          throw std::runtime_error("motion '" + said(name) + "': its clip does not settle within the tolerance in 4097 keys");
         times.assign(grown.begin(), grown.end());
       }
     }
@@ -1549,7 +1550,7 @@ Channel channel_of(Animation& motion, int index, const std::string& path, const 
     std::set<double> grown(times.begin(), times.end());
     grown.insert(split.begin(), split.end());
     if (grown.size() == times.size() || grown.size() > 4097)
-      throw std::runtime_error("the " + path + " of '" + name + "' does not settle within the tolerance in 4097 keys");
+      throw std::runtime_error("the " + path + " of '" + said(name) + "' does not settle within the tolerance in 4097 keys");
     times.assign(grown.begin(), grown.end());
   }
   Channel c{index, path, ease == "cubic" ? "CUBICSPLINE" : "LINEAR", times, {}};
