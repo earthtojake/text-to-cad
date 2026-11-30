@@ -76,14 +76,11 @@ sheet.crop((left - 60, top - 60, right + 60, bottom + 60)).save(sys.argv[2])
 " tmp/sheets/board-Power.png tmp/power.png
 ```
 
-The export writes every sheet of the hierarchy, each its own whole page, and prints each
-file's name: the root's `board.png`, a sheet's `board-<sheet name>.png`. `--pages 2` writes page 2
-alone; a sheet's page is its `number` in the netlist ([read it](#read-it)), or its `page_number` in KiPy's
-`s.get_hierarchy()`.
-`-e` leaves the drawing sheet out and `-n` the paper, so the crop keeps what the sheet draws, on white;
-a page whole at the default 300 dpi is too small to read. The netlist proves the connections, the
-picture that a person can read them: after an edit, look at each sheet changed and redraw until nothing
-overlaps or runs long.
+It writes each sheet's whole page and prints each name (the root's `board.png`, a sheet's
+`board-<sheet name>.png`; `--pages 2` the page whose `number` the netlist gives). `-e` leaves out the
+drawing sheet and `-n` the paper, so the crop keeps what the sheet draws, on white; a whole page at the
+default 300 dpi is too small to read. The netlist proves the connections, the picture that a person can
+read them: after an edit, look at each sheet changed and redraw until nothing overlaps or runs long.
 
 ## Check it
 
@@ -238,22 +235,18 @@ refresh such parts in place (their place, side and nets kept), list the library 
 project's `fp-lib-table` under another name (`lib_refresh`, the same `uri`), import a copy of the netlist
 that names them through it (`(footprint "lib_refresh:NAME")`), then import the schematic's own netlist again.
 
-After a layout or a schematic edit, hold the board to the schematic pin by pin: export the netlist as
-[above](#read-it), then compare each pad's net in the board with it:
+After a layout or a schematic edit, hold the board to the schematic pin by pin: export the netlist again,
+and add to the read script [above](#read-it), which made `pins`:
 
 ```python
-import xml.etree.ElementTree as ET
-
 from cad import kicad_pcb
 
-netlist = ET.parse("tmp/board.xml").getroot()
-want = {(node.get("ref"), node.get("pin")): net.get("name") for net in netlist.iter("net") for node in net.iter("node")}
 with kicad_pcb.edit("board.kicad_pcb") as b:  # changes nothing
     have = {(footprint.reference_field.text.value, pad.number): pad.net.name or None
             for footprint in b.get_footprints() for pad in footprint.definition.pads if pad.number}
-for key in sorted(set(want) | set(have)):
-    if want.get(key) != have.get(key):
-        print(key, "schematic:", want.get(key), "board:", have.get(key))
+for key in sorted(set(pins) | set(have)):
+    if pins.get(key, (None,))[0] != have.get(key):
+        print(key, "schematic:", pins.get(key, (None,))[0], "board:", have.get(key))
 ```
 
 A part on one and not the other, or a pin on another net, is a change the netlist import has not
