@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Build cad-occt's wheel from what dist/ holds: the native library (scripts/library.sh), the page's modules
-# (scripts/core.sh) with a manifest naming each, and OCCT's licence texts beside both.
+# (scripts/core.sh) with a manifest naming each, and OCCT's licence texts beside both (and the notice beside the
+# modules).
 # Usage: wheel.sh OUT_DIR                   the platform's wheel (py3-none-<platform>): the library and the modules
 #        wheel.sh OUT_DIR --platform TAG    the same, tagged TAG (a manylinux tag the library's build holds to)
 #        wheel.sh OUT_DIR --any             the wheel of the modules alone (py3-none-any): cad_occt.open refuses in
@@ -43,20 +44,12 @@ PACKAGE=$STAGE/python/cad_occt
 rm -rf "$PACKAGE/__pycache__"
 mkdir -p "$PACKAGE/modules" "$PACKAGE/licenses"
 cp "$HERE"/licenses/*.txt "$PACKAGE/licenses/"
-cp "$HERE"/licenses/*.txt "$PACKAGE/modules/"
 for module in "${MODULES[@]}"; do cp "$DIST/$module" "$PACKAGE/modules/"; done
 # The digest of the sources this wheel is built from (scripts/sources.py: the tree's), as cad_occt.SOURCES.
 "${PYTHON:-python3}" "$HERE/scripts/sources.py" >"$PACKAGE/SOURCES"
-"${PYTHON:-python3}" - "$PACKAGE/modules" "${MODULES[@]}" <<'PY'
-import hashlib, json, sys
-from pathlib import Path
-folder = Path(sys.argv[1])
-modules = []
-for name in sys.argv[2:]:
-    data = (folder / name).read_bytes()
-    modules.append({"wasm": name, "sha256": hashlib.sha256(data).hexdigest(), "bytes": len(data)})
-(folder / "manifest.json").write_text(json.dumps({"modules": modules}, indent=2) + "\n")
-PY
+# The modules' folder laid out as cad_occt.modules() lays out a checkout's dist/: their manifest, and beside them
+# OCCT's licence texts and the notice (python/cad_occt/_modules.py, which imports nothing of the package).
+"${PYTHON:-python3}" "$PACKAGE/_modules.py" "$PACKAGE/modules" "$HERE/licenses"
 if [ "$KIND" = platform ]; then
   [ -f "$DIST/$LIBRARY" ] || { echo "wheel.sh: $DIST/$LIBRARY is not built (scripts/library.sh)" >&2; exit 1; }
   cp "$DIST/$LIBRARY" "$PACKAGE/"
