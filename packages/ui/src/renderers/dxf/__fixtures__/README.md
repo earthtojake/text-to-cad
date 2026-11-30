@@ -12,7 +12,6 @@ placed twice with its centre line on another layer, and a dimension — and `lay
 its payload, what `DxfRenderer.test.tsx` and `drawingReferences.test.js` read.
 
 Regenerate all four after changing a drawing or the core's drawing, from the
-repository root (`tests/python/packages/cad_server/viewer/test_drawing_fixtures.py` fails until
-they are):
+repository root (the viewer's Python test `test_drawing_fixtures.py` fails until they are):
 
     .venv/bin/python packages/ui/src/renderers/dxf/__fixtures__/make_fixture.py

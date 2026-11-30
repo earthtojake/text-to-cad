@@ -38,6 +38,12 @@ function drawingOf(bytes, strict = false) {
 }
 
 /**
+ * A drawing a share an earlier release made holds (its view bundle's `drawing.json`: the server's, schema 3, which
+ * is schema 4 with nothing said of what it left out, `skipped`) as the drawing this page reads; any other as it is.
+ */
+export const earlierDrawing = payload => (payload?.schemaVersion === 3 ? { ...payload, schemaVersion: DRAWING_SCHEMA_VERSION, skipped: {} } : payload);
+
+/**
  * @typedef {object} DrawingDocument
  * @property {{ doc: string, kind: string }} source  The document it was read as: its id and kind, as its source named them.
  * @property {object} payload  The drawing (`vc_drawing`, schema 4), which `prepareDrawing` batches.
