@@ -212,7 +212,11 @@ export default function QuickEdit({ resource, references = EMPTY, chips = null, 
         notes: note?.text ? [note.text] : [] });
       if (action === "send") outcome = host.promptContext.send(context);
       else if (action === "queue") outcome = host.promptContext.deliver(context);
-      else outcome = host.clipboard.writeText(copiedQuickEdit(context)).then(() => ({ status: "copied" }));
+      else {
+        const message = Promise.all([copiedQuickEdit(context), host.referenceLinks?.(context).catch(() => []) || []])
+          .then(([text, links]) => links.length ? text + "\n\nViewer links:\n" + links.join("\n") : text);
+        outcome = host.clipboard.writeText(message).then(() => ({ status: "copied" }));
+      }
     } catch (caught) { outcome = Promise.reject(caught); }
     setPending(action);
     Promise.resolve(outcome).then(result => {

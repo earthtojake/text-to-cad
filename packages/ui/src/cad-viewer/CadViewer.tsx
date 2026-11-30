@@ -8,6 +8,7 @@ import type { AppSetting, ColorSchemeSetting, HostAlert, LanguageSetting, Viewer
 import { I18nProvider, translator } from '../i18n/index.js';
 import type { ViewerHost } from '../host/types.js';
 import type { LiveRegistry } from '../host/liveRegistry.js';
+import type { ViewerCommandSource } from '../renderers/workspace/index.js';
 import { ModelLibrary, type LibraryModel, type ModelLibrarySource } from '../library/ModelLibrary.js';
 import { useModelThumbnail } from '../library/thumbnails.js';
 import { OffscreenPicture, cadRenderers, type ModelPictureSource } from './OffscreenPicture.js';
@@ -43,6 +44,8 @@ export interface CadViewerProps<Model extends LibraryModel = LibraryModel> {
   tabStore: TabStore;
   /** The host's handle on the mounted view: its agent reads it, and the library's pictures come through it. */
   live: LiveRegistry;
+  /** Optional host requests to select a reference in an engine document. */
+  commands?: ViewerCommandSource;
   /** The file on screen, by its absolute path, or a document the engine holds by its id alone (a model's); `''` is none: the home. */
   file: string;
   /**
@@ -129,7 +132,7 @@ const reportError = (error: Error) => console.error(error);
  * time, and only a model whose display is already built — the home never starts a build. It never
  * navigates: showing a file, or the home, is the host's `onShow`.
  */
-export function CadViewer<Model extends LibraryModel = LibraryModel>({ client, host, tabStore, live, file, name, onShow, onShown,
+export function CadViewer<Model extends LibraryModel = LibraryModel>({ client, host, tabStore, live, commands, file, name, onShow, onShown,
   library, onThumbnail, colorScheme, language, appSettings, notice, fullSize, update, alert = null, history, whatsNew, onError = reportError }: CadViewerProps<Model>) {
   // The language the host names: the pages drawn here (the home, a file that will not open) read in it.
   const locale = host.environment.locale;
@@ -137,7 +140,7 @@ export function CadViewer<Model extends LibraryModel = LibraryModel>({ client, h
   const preferences = tabStore.settings;
   // One viewer renderer per file family, sharing one client and the tab's preferences; each
   // lazy-loads only its own code.
-  const renderers = useMemo(() => cadRenderers(client, preferences, live.binding), [client, preferences, live]);
+  const renderers = useMemo(() => cadRenderers(client, preferences, live.binding, commands), [client, preferences, live, commands]);
   const catalog = useSyncExternalStore(client.subscribe, client.getSnapshot, client.getSnapshot);
   const settings = useSyncExternalStore(preferences.subscribe, preferences.getSnapshot, preferences.getSnapshot);
   const { state, onStateChange } = useTabViewerState(tabStore);
