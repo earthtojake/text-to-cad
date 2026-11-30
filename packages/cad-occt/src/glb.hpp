@@ -1,7 +1,9 @@
 // glb.hpp: the GLB writer's parts (glb.cpp: the file, its meshes and materials; glb_motion.cpp: its tree, its
-// motions and animations), and the arithmetic they mirror numpy's in: numpy's small matrix products (matmul of 4x4s,
-// a row times a 3x3, a 1-D dot, linalg.norm of a 1-D vector) sum as a chain of fused multiply-adds in index order;
-// its reductions along an axis (np.sum(..., axis), linalg.norm(..., axis)) are plain sums in index order.
+// motions and animations), and the arithmetic they share with cad's engine (cad/engine/arithmetic.py, which writes
+// the same GLB): every product a multiply and every sum an add, in index order (a[0]*b[0] + a[1]*b[1] + ...), each
+// rounded on its own, never fused, so the two give the same bytes on every computer (the build's contraction off:
+// scripts/flags.sh). numpy's BLAS and LAPACK, which the engine no longer calls for these, sum in whatever order and
+// fusion the CPU's kernel takes.
 #pragma once
 
 #include <array>
@@ -31,7 +33,7 @@ Value& setdefault(Value& object_, const std::string& key, Value value);
 bool pop(Value& object_, const std::string& key, Value* out);
 bool truthy(const Value* v);
 
-// --- numpy's arithmetic -----------------------------------------------------------------------------------------
+// --- the engine's arithmetic (cad/engine/arithmetic.py) ----------------------------------------------------------
 
 using Mat4 = std::array<double, 16>;  // row-major: m[row * 4 + column]
 
@@ -45,19 +47,19 @@ inline Mat4 from_column(const double* m) {
   return found;
 }
 
-// a @ b, numpy's 4x4 product.
+// a @ b of 4x4s (arithmetic.matmul).
 inline Mat4 matmul(const Mat4& a, const Mat4& b) {
   Mat4 found;
   for (int i = 0; i < 4; ++i)
     for (int j = 0; j < 4; ++j) {
       double s = a[i * 4] * b[j];
-      for (int k = 1; k < 4; ++k) s = std::fma(a[i * 4 + k], b[k * 4 + j], s);
+      for (int k = 1; k < 4; ++k) s = s + a[i * 4 + k] * b[k * 4 + j];
       found[i * 4 + j] = s;
     }
   return found;
 }
 
-// np.linalg.inv of a 4x4 (glb_motion.cpp: LAPACK's dgesv as numpy's OpenBLAS solves A X = I).
+// A 4x4's inverse (arithmetic.inverse; glb_motion.cpp).
 Mat4 inverse(const Mat4& m);
 
 // --- the GLB's tree ---------------------------------------------------------------------------------------------

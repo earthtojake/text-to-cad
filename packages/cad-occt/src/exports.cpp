@@ -100,8 +100,8 @@ std::string stl_bytes(Document& doc) {
   for (const Instance& placed : doc.instances) {
     const MeshArrays& mesh = meshes[placed.prototype];
     if (!mesh.triangles()) continue;
-    // mesh.placed_points: points @ m[:3, :3].T + m[:3, 3], in float32, numpy's product a chain of fused
-    // multiply-adds.
+    // mesh.placed_points: each point times m[:3, :3].T, plus m[:3, 3], in float32, in index order (arithmetic.py's
+    // transform_points).
     const double* m = placed.matrix;  // column-major: m[column * 4 + row]
     float r[3][3], t[3];
     for (int row = 0; row < 3; ++row) {
@@ -112,7 +112,7 @@ std::string stl_bytes(Document& doc) {
     for (uint32_t v = 0; v < mesh.nodes; ++v) {
       const float* p = mesh.positions + 3 * v;
       for (int row = 0; row < 3; ++row)
-        points[3 * v + row] = std::fmaf(p[2], r[row][2], std::fmaf(p[1], r[row][1], p[0] * r[row][0])) + t[row];
+        points[3 * v + row] = ((p[0] * r[row][0] + p[1] * r[row][1]) + p[2] * r[row][2]) + t[row];
     }
     for (uint32_t tri = 0; tri < mesh.triangles(); ++tri) {
       const float* c[3];

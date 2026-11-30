@@ -22,6 +22,7 @@ from typing import Any
 import numpy as np
 
 from cad.engine import build as engine_build
+from cad.engine.arithmetic import inverse, matmul, norm
 from cad.engine import document, mechanism
 from cad.engine.export.keys import KEY_DEGREES, KEY_MM
 from tests.python.support import engine_restart
@@ -612,17 +613,54 @@ class GlbTest(_Folder):
                     self.assertTrue(np.array_equal(got, want), (name, t))
                 for at, index in enumerate(moving.instances):
                     link = moving.owner[index]
-                    matrix = worlds[link] @ moving.unrest[link] @ moving.base[index]
+                    matrix = matmul(matmul(worlds[link], moving.unrest[link]), moving.base[index])
                     self.assertTrue(np.array_equal(translations[at], matrix[:3, 3]), (name, t))
                     self.assertTrue(np.array_equal(rotations[at], _quaternion(matrix)), (name, t))
         # Every branch of the stacked quaternion (the trace's and each diagonal's), as one matrix's.
         turns = [np.eye(4)]
         for axis in range(3):
             for degrees in (10.0, 179.0, -170.0, 90.0):
-                turns.append(mechanism._rotation(axis, degrees) @ mechanism._rotation((axis + 1) % 3, degrees / 3))
+                turn = mechanism._rotation((axis + 1) % 3, degrees / 3)
+                turns.append(matmul(mechanism._rotation(axis, degrees), turn))
         stacked = motion.quaternions(np.array(turns))
         for turn, got in zip(turns, stacked, strict=True):
             self.assertTrue(np.array_equal(got, _quaternion(turn)))
+
+    def test_a_glb_s_arithmetic_is_the_same_on_every_computer(self) -> None:
+        """A GLB's bytes are a function of its document alone: the bake, the keys and the tree compute with numpy's
+        elementwise operations in index order (``engine/arithmetic.py``), never with BLAS or LAPACK, whose kernel (and
+        so whose order of summing, and whether it fuses a multiply into its add) the CPU picks; so the export is the
+        same bytes with every one of those entry points refusing, and no mirrored module spells one, ``@`` included.
+        cad-occt's core writes the same bytes from the same arithmetic (``scripts/test/test-cad-occt.sh``)."""
+        import ast
+        import inspect
+        from unittest import mock
+
+        from cad.engine.export import animation, glb, keys, motion, stl, translate
+        from cad.engine.export import mesh as placing
+
+        self.arm()
+        out = self.folder / "arm.glb"
+        translate(self.xbf, None, out)
+        refused = mock.Mock(side_effect=AssertionError("BLAS or LAPACK in a GLB's arithmetic"))
+        again = self.folder / "again.glb"
+        with mock.patch.multiple(np, dot=refused, matmul=refused, einsum=refused, inner=refused, vdot=refused), \
+                mock.patch.multiple(np.linalg, inv=refused, norm=refused, solve=refused):
+            translate(self.xbf, None, again)
+        self.assertEqual(again.read_bytes(), out.read_bytes())
+        self.assertFalse(refused.called)
+        spelled = [*(inspect.getsource(module) for module in (animation, glb, keys, motion, stl, placing)),
+                   *(inspect.getsource(item) for item in (mechanism.LinkWorlds, mechanism.pair_motion,
+                                                          mechanism.frame_matrix, mechanism._interpolated))]
+        blas = {"dot", "matmul", "einsum", "inner", "vdot", "inv", "norm", "solve", "arccos", "sum", "mean"}
+        for source in spelled:
+            for node in ast.walk(ast.parse(textwrap.dedent(source))):
+                self.assertFalse(isinstance(node, ast.BinOp) and isinstance(node.op, ast.MatMult),
+                                 f"@ at line {getattr(node, 'lineno', '?')}: arithmetic.matmul")
+                if isinstance(node, ast.Attribute) and node.attr in blas:
+                    self.assertFalse(isinstance(node.value, ast.Name) and node.value.id == "np"
+                                     or isinstance(node.value, ast.Attribute) and node.value.attr == "linalg",
+                                     f"np.{node.attr} at line {node.lineno}: engine/arithmetic.py's own")
 
     def test_a_glb_keeps_its_clips_and_the_other_exports_ignore_motions(self) -> None:
         from cad.engine.export import translate
@@ -676,7 +714,7 @@ def _quaternion(matrix: np.ndarray) -> np.ndarray:
     else:
         s = math.sqrt(1.0 + m[2, 2] - m[0, 0] - m[1, 1]) * 2
         q = np.array([(m[0, 2] + m[2, 0]) / s, (m[1, 2] + m[2, 1]) / s, 0.25 * s, (m[1, 0] - m[0, 1]) / s])
-    q /= np.linalg.norm(q)
+    q /= norm(q)
     return -q if q[3] < 0 else q
 
 
@@ -694,15 +732,15 @@ def _link_worlds(kinematics: dict, values: dict) -> list[np.ndarray]:
         for pair in list(pending):
             first, second = pair["links"]
             if pair["label"] not in values:
-                item_1, item_2 = np.linalg.inv(read(links[first]["matrix"])), np.linalg.inv(read(links[second]["matrix"]))
+                item_1, item_2 = inverse(read(links[first]["matrix"])), inverse(read(links[second]["matrix"]))
                 moved = np.eye(4)
             else:
                 item_1, item_2 = (read(frame) for frame in pair["frames"])
                 moved = mechanism.pair_motion(pair["type"], values[pair["label"]])
             if found[first] is not None and found[second] is None:
-                found[second] = found[first] @ item_1 @ moved @ np.linalg.inv(item_2)
+                found[second] = matmul(matmul(matmul(found[first], item_1), moved), inverse(item_2))
             elif found[second] is not None and found[first] is None:
-                found[first] = found[second] @ item_2 @ np.linalg.inv(moved) @ np.linalg.inv(item_1)
+                found[first] = matmul(matmul(matmul(found[second], item_2), inverse(moved)), inverse(item_1))
             elif found[first] is None:
                 continue
             pending.remove(pair)

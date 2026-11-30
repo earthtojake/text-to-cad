@@ -6,16 +6,16 @@
 #                     VERSION names
 #   OUT               the library (default dist/ and the platform's name: libcad_occt.so, libcad_occt.dylib,
 #                     cad_occt.dll)
-# The flags are the modules' (scripts/core.sh) where they mean the same natively: C++17, -O2, floating-point
-# contraction off, OCCT's checks on (no No_Exception), no signal conversion, no plugins. The library exports the ABI's
-# functions alone (include/viewcore.h's VC_API, and the linker's export list besides): everything else is local,
-# OCCT's (built hidden) and the C++ runtime's (linked statically) included, so it shares nothing with another OCCT
-# or C++ runtime in the same process. zlib (the 3MF's deflate) is the system's, or, with ZLIB_SRC=DIR (a checkout
-# of github.com/madler/zlib), compiled in. Each system's recipe: Linux (GCC or Clang; the C++ runtime static, so the
-# library needs the C library, its maths library and, with ZLIB_SRC, nothing else); macOS (Apple's Clang, for
-# MACOS_DEPLOYMENT_TARGET, occt-config.sh, and later; the system's libc++; ad-hoc signed last, since an unsigned
-# arm64 library does not load); Windows under MSYS2's MinGW-w64 (UCRT64: GCC with every runtime static, so the DLL
-# needs nothing but Windows' own DLLs, the UCRT among them).
+# The flags are the modules' (scripts/core.sh) where they mean the same natively: the core's own (scripts/flags.sh:
+# C++17, -O2, floating-point contraction off), OCCT's checks on (no No_Exception), no signal conversion, no plugins. The
+# library exports the ABI's functions alone (include/viewcore.h's VC_API, and the linker's export list besides):
+# everything else is local, OCCT's (built hidden) and the C++ runtime's (linked statically) included, so it shares
+# nothing with another OCCT or C++ runtime in the same process. zlib (the 3MF's deflate) is the system's, or, with
+# ZLIB_SRC=DIR (a checkout of github.com/madler/zlib), compiled in. Each system's recipe: Linux (GCC or Clang; the C++
+# runtime static, so the library needs the C library, its maths library and, with ZLIB_SRC, nothing else); macOS
+# (Apple's Clang, for MACOS_DEPLOYMENT_TARGET, occt-config.sh, and later; the system's libc++; ad-hoc signed last, since
+# an unsigned arm64 library does not load); Windows under MSYS2's MinGW-w64 (UCRT64: GCC with every runtime static, so
+# the DLL needs nothing but Windows' own DLLs, the UCRT among them).
 set -euo pipefail
 OCCT=$1
 HERE=$(cd "$(dirname "$0")/.." && pwd)
@@ -50,7 +50,8 @@ fi
 # OCCT_STATIC_BUILD: OCCT's headers declare nothing imported from a DLL (Windows); VC_BUILDING_LIBRARY: the
 # header's VC_API exports the ABI (__declspec(dllexport) on Windows, default visibility elsewhere), and everything
 # else is hidden.
-CXXFLAGS=(-std=c++17 -O2 -ffp-contract=off -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -DOCCT_NO_PLUGINS
+source "$HERE/scripts/flags.sh"
+CXXFLAGS=("${CORE_FLAGS[@]}" -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -DOCCT_NO_PLUGINS
           -DOCCT_STATIC_BUILD -DVC_BUILDING_LIBRARY ${ZLIB[@]+"${ZLIB[@]}"} ${SYSTEM[@]+"${SYSTEM[@]}"}
           -I"$OCCT/include/opencascade" -Wall -Wno-deprecated-declarations)
 # Every source but the WebAssembly build's own (src/wasi_only.cpp).

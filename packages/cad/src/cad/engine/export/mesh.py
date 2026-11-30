@@ -22,6 +22,8 @@ from typing import Any
 
 import numpy as np
 
+from cad.engine.arithmetic import norm, transform_points
+
 __all__ = ["groups", "look_of", "meshes", "placed_points", "shaded"]
 
 DEFAULT_COLOR = (0.8, 0.8, 0.8, 1.0)
@@ -65,14 +67,14 @@ def shaded(mesh: Any) -> Any:
 
     corners = np.asarray(mesh.positions, np.float64)[np.asarray(mesh.indices, np.int64)].reshape(-1, 3, 3)
     normals = creased_normals(corners) if len(corners) <= CREASED_MAX else np.repeat(_unit_normals(corners), 3, axis=0)
-    lost = ~(np.linalg.norm(normals, axis=1) > 1e-12)  # a triangle of no area points nowhere: up, say
+    lost = ~(norm(normals) > 1e-12)  # a triangle of no area points nowhere: up, say
     normals[lost] = (0.0, 0.0, 1.0)
     return Mesh(corners.reshape(-1, 3).astype(np.float32), normals.astype(np.float32),
                 np.arange(len(corners) * 3, dtype=np.uint32), mesh.faces, mesh.edges, mesh.edge_points, mesh.vertices)
 
 
 def placed_points(points: np.ndarray, matrix: np.ndarray) -> np.ndarray:
-    return points @ matrix[:3, :3].T.astype(np.float32) + matrix[:3, 3].astype(np.float32)
+    return transform_points(np.asarray(points, dtype=np.float32).reshape(-1, 3), matrix)
 
 
 def _material(value: Any) -> dict[str, Any] | None:

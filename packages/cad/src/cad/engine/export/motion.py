@@ -26,6 +26,8 @@ from typing import Any
 
 import numpy as np
 
+from cad.engine.arithmetic import acos, dot, inverse, matmul, norm
+
 __all__ = ["Clip", "Target", "chosen", "clips", "quaternion", "quaternions"]
 
 # The checked fractions of a step between two keys.
@@ -117,8 +119,7 @@ def quaternions(matrices: np.ndarray) -> np.ndarray:
         q3 = np.stack([(m[:, 0, 2] + m[:, 2, 0]) / s, (m[:, 1, 2] + m[:, 2, 1]) / s, 0.25 * s,
                        (m[:, 1, 0] - m[:, 0, 1]) / s], axis=1)
     q = np.where(first[:, None], q0, np.where(second[:, None], q1, np.where(third[:, None], q2, q3)))
-    # Each row's length as a dot product, as ``np.linalg.norm`` takes a vector's.
-    q = q / np.sqrt(q[:, None, :] @ q[:, :, None])[:, 0]
+    q = q / norm(q)[:, None]
     return np.where(q[:, 3:] < 0, -q, q)
 
 
@@ -146,7 +147,7 @@ class _Motion:
         self.worlds = mechanism.LinkWorlds(kinematics)
         rest = mechanism.link_worlds(kinematics, {label: mechanism._as_tuple(value)
                                                   for label, value in kinematics["asBuilt"].items()})
-        self.unrest = [np.linalg.inv(matrix) for matrix in rest]
+        self.unrest = [inverse(matrix) for matrix in rest]
         links = _owners(kinematics)
         # A node's link is its members' one link (``chosen`` keys no node whose members differ).
         owner = {}
@@ -164,7 +165,7 @@ class _Motion:
         for t in times:
             worlds = self.links(t)
             for link, (now, unrest) in enumerate(zip(worlds, self.unrest)):
-                if link not in moved_links and not np.allclose(now @ unrest, np.eye(4), rtol=0, atol=1e-9):
+                if link not in moved_links and not np.allclose(matmul(now, unrest), np.eye(4), rtol=0, atol=1e-9):
                     moved_links.add(link)
         self.instances = [index for index in nodes if self.owner.get(index) in moved_links]
         self._links = sorted({owner[index] for index in self.instances})
@@ -179,14 +180,14 @@ class _Motion:
         if not self.instances:
             return np.zeros((0, 3)), np.zeros((0, 4))
         worlds = self.links(t)
-        moved = {link: worlds[link] @ self.unrest[link] for link in self._links}
-        matrices = np.matmul(np.array([moved[self.owner[index]] for index in self.instances]), self._bases)
+        moved = {link: matmul(worlds[link], self.unrest[link]) for link in self._links}
+        matrices = matmul(np.array([moved[self.owner[index]] for index in self.instances]), self._bases)
         return matrices[:, :3, 3].copy(), quaternions(matrices)
 
 
 def _aligned(rotations: np.ndarray, to: np.ndarray) -> np.ndarray:
     """Each quaternion of ``rotations`` signed to lie on ``to``'s side, row by row."""
-    signs = np.where(np.sum(rotations * to, axis=1) < 0, -1.0, 1.0)
+    signs = np.where(dot(rotations, to) < 0, -1.0, 1.0)
     return rotations * signs[:, None]
 
 
@@ -230,7 +231,7 @@ def _deviation(keys: _Keys, a: float, b: float) -> tuple[float, float]:
     """The worst origin (mm) and rotation (radians) deviation of the step from ``a`` to ``b``
     at its checks: the Hermite of the two keys against the true FK."""
     (ta, ra), (tb, rb) = keys.key(a), keys.key(b)
-    signs = np.where(np.sum(ra[:, 1] * rb[:, 1], axis=1) < 0, -1.0, 1.0)
+    signs = np.where(dot(ra[:, 1], rb[:, 1]) < 0, -1.0, 1.0)
     rb = rb * signs[:, None, None]
     span = b - a
     worst = [0.0, 0.0]
@@ -238,10 +239,10 @@ def _deviation(keys: _Keys, a: float, b: float) -> tuple[float, float]:
         translation, rotation = keys.motion.at(a + span * s)
         got_t = hermite(ta.transpose(1, 0, 2), tb.transpose(1, 0, 2), span, s)
         got_r = hermite(ra.transpose(1, 0, 2), rb.transpose(1, 0, 2), span, s)
-        got_r = got_r / np.linalg.norm(got_r, axis=1, keepdims=True)
-        worst[0] = max(worst[0], float(np.max(np.linalg.norm(got_t - translation, axis=1), initial=0.0)))
-        dots = np.clip(np.abs(np.sum(got_r * rotation, axis=1)), 0.0, 1.0)
-        worst[1] = max(worst[1], float(np.max(2 * np.arccos(dots), initial=0.0)))
+        got_r = got_r / norm(got_r)[:, None]
+        worst[0] = max(worst[0], float(np.max(norm(got_t - translation), initial=0.0)))
+        dots = np.clip(np.abs(dot(got_r, rotation)), 0.0, 1.0)
+        worst[1] = max(worst[1], float(np.max(2 * acos(dots), initial=0.0)))
     return worst[0], worst[1]
 
 
@@ -290,7 +291,7 @@ def clips(view: Any, targets: list[Target], size: float) -> list[Clip]:
             translations = np.array([row[0][at] for row in rows])
             rotations = np.array([row[1][at] for row in rows])
             for key in range(1, len(rotations)):  # each key's sign on its predecessor's side
-                if np.dot(rotations[key, 1], rotations[key - 1, 1]) < 0:
+                if dot(rotations[key, 1], rotations[key - 1, 1]) < 0:
                     rotations[key] = -rotations[key]
             clip.translations.append(translations)
             clip.rotations.append(rotations)
