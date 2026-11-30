@@ -461,13 +461,12 @@ src/cad/
                          #   a B-rep type's stress study and joint stops: xbf's and step's)
   urdf/, srdf/           # the robot descriptions' types: the check `cad inspect` runs of one
                          #   (_check.py) and what it reads and checks (_source.py, _validation.py)
-  kicad_pcb/             # a saved KiCad board: read, inside and its inspection (the reader is
-                         #   engine/formats/kicad, the standard library alone); its exports and
-                         #   edit (a with block), the kicad integration's
+  kicad_pcb/             # a saved KiCad board: read and inside (the reader is engine/formats/kicad,
+                         #   the standard library alone); its exports and edit (a with block), the
+                         #   kicad integration's
   kicad_sch/             # a saved KiCad schematic: read (its hierarchy, its nets and
                          #   references; engine/formats/kicad/schematic, the standard library
-                         #   alone) and its inspection; its exports and edit, the kicad
-                         #   integration's
+                         #   alone); its exports and edit, the kicad integration's
   kicad/                 # the kicad integration, kicode: its kicad-cli found and run (_program,
                          #   on _internal/programs), `cad run kicad-cli` (_command), an edit of
                          #   a board or a schematic through its headless api-server and KiPy
@@ -557,9 +556,11 @@ the library never builds, caches or writes back an XCAF model of a board. The pa
 board index live under `src/cad/engine/formats/kicad/`, the standard library alone, so the server
 and a script run with `cad run` import them without the CAD kernel. cad draws no still of a board or a
 schematic: `cad snapshot BOARD OUT.png` and `cad.snapshot(board, ...)` answer in one line with KiCad's own plot,
-`cad run kicad-cli pcb export png ...` (a schematic's `sch export png`). `cad.kicad_pcb` is
-the document type: `kicad_pcb.read` exposes the inspection index, `inside` the even-odd test a check measures
-with, and `cad inspect` the board in one look. KiCad owns authoring, DRC (`cad.kicad.drc`, `cad kicad drc
+`cad run kicad-cli pcb export png ...` (a schematic's `sch export png`), and none of either in one look:
+`cad inspect BOARD` names KiCad's own summary, `cad run kicad-cli pcb export stats ...`, and KiPy, which reads a
+board or a schematic inside its edit. `cad.kicad_pcb` is
+the document type: `kicad_pcb.read` exposes the board's index, `inside` the even-odd test a check measures
+with. KiCad owns authoring, DRC (`cad.kicad.drc`, `cad kicad drc
 BOARD`) and the fabrication, assembly and 3D exports (`cad.export(board, dst, as_=kind)`, `cad export BOARD DST
 [--as KIND]`: a `.step`, `.glb`, `.dxf`, `.xml` or `.csv` (`--as pos|bom`) at the file named, and `--as
 gerbers|drill|odb|pdf` into a folder or a `.zip`), the `kicad`

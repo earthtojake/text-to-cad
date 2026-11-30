@@ -29,8 +29,8 @@ client (as ``kicode``), one KiCad nightly's build of both. A person's own KiCad 
 cad routes no board: a board's tracks and vias are KiPy's own objects, made inside the edit. ``route`` and
 ``Routed``, which routed a plan there until 0.12, are gone and say so in one line (``__getattr__``).
 
-The board readers are the document type's (``cad.kicad_pcb``), our own code for the file format: viewing,
-reading and drawing a board need no KiCad. Importing this package starts nothing and imports no kicode.
+The board readers are the document type's (``cad.kicad_pcb``), our own code for the file format: viewing and
+reading a board need no KiCad. Importing this package starts nothing and imports no kicode.
 """
 
 from __future__ import annotations

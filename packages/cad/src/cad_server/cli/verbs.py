@@ -49,8 +49,7 @@ USAGES = {
                 "cad inspect FILE --interference [--pose POSE]... [--fit A B]... [--min-volume MM3] [--json]",
                 "cad inspect FILE --ranges [--step STEP] [--clearance MM] [--joint NAME]... [--verbose] [--json]",
                 "cad inspect ROBOT.urdf [--packages NAME=PATH]... [--strict] [--verbose] [--json]",
-                "cad inspect ROBOT.srdf [--urdf URDF] [--strict] [--verbose] [--json]",
-                "cad inspect BOARD.kicad_pcb [--json] | SCHEMATIC.kicad_sch [REF] [--json]"),
+                "cad inspect ROBOT.srdf [--urdf URDF] [--strict] [--verbose] [--json]"),
     "snapshot": ("cad snapshot SRC OUT.png [options]", "cad snapshot --job PACKET [SRC] [--out DIR] [options]"),
     "dfm": ("cad dfm FILE [--process cnc|sheet|molding|printing] [the process's options] [--material M] [--strict] "
             "[--json]",),

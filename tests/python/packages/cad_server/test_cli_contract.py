@@ -157,7 +157,8 @@ class TheParser(unittest.TestCase):
                 and re.search(r"\bArgumentParser\(", path.read_text(encoding="utf-8"))]
         self.assertEqual(made, [])
         for name, argv in (("server", None), ("export", ["a.xbf", "a.step"]), ("mujoco check", None),
-                           ("inspect", ["board.kicad_pcb"]), ("inspect", None), ("setup", None), ("telemetry", None)):
+                           ("export", ["board.kicad_pcb", "board.step"]), ("inspect", None), ("setup", None),
+                           ("telemetry", None)):
             with self.subTest(command=name, argv=argv):
                 found = cli.build_parser_for(name, argv)
                 self.assertIsInstance(found, Parser)
