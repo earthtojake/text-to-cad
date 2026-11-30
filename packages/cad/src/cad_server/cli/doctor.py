@@ -417,12 +417,13 @@ def _kernel() -> dict:
 
 
 def _reader() -> tuple[str, str]:
-    """The native reader the server reads an .xbf or a STEP with: cad-occt's library, found and never loaded here.
-    An install without one (the wheel of the page's module alone, a checkout before its build) is a warning, said in
-    the words each read it refuses says (``serve.no_native_reader``)."""
+    """The native reader the server reads an .xbf or a STEP with: cad-occt's library, loaded in a fresh interpreter,
+    never here (``serve.no_native_reader``'s ``load``). An install without one (the wheel of the page's module alone, a
+    checkout before its build, a library that does not load here or speaks another ABI) is a warning, said in the
+    words each read it refuses says."""
     from cad.engine.serve import no_native_reader
 
-    lacking = no_native_reader()
+    lacking = no_native_reader(load=True)
     if lacking is not None:
         return WARNING, lacking
     import cad_occt

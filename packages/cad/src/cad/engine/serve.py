@@ -629,21 +629,49 @@ def _timed(shape: Any, parallel: bool) -> tuple[bytes, dict[int, str], float]:
 # made the server's own (``_unread``, ``_element``): no object of cad-occt's crosses into the server.
 
 
-def no_native_reader() -> str | None:
-    """Why this install reads no kernel file natively, in the server's one line, or None where cad-occt's library is
-    there (found, never loaded here: law 3). A platform no ``cad-occt`` wheel of its own serves installs the wheel of
-    the page's module alone; a checkout has none before its ``scripts/library.sh`` runs. Then every read of an
-    ``.xbf`` or a STEP is refused in these words, of the install and never of a file, and the server's start and
-    ``cad doctor`` say it once."""
+def no_native_reader(*, load: bool = False) -> str | None:
+    """Why this install reads no kernel file natively, in the server's one line, or None where it does. A platform no
+    ``cad-occt`` wheel of its own serves installs the wheel of the page's module alone; a checkout has none before its
+    ``scripts/library.sh`` runs; a library may not load here (another architecture, a system library missing) or be a
+    build from an earlier core (another ABI). Then every read of an ``.xbf`` or a STEP is refused in these words, of the
+    install and never of a file, and the server's start and ``cad doctor`` say it once. The library is found, never
+    loaded in this process (law 3: a library that ends the process that loads it ends a pool's): ``load``, the start's
+    and doctor's, loads it in a fresh interpreter of this one's (``_loads``); without it, a load that failed in this
+    process (a pool's, as it read) is said."""
     try:
         import cad_occt
     except ImportError as error:
         return f"no native reader of kernel files in this install (cad-occt does not import: {plain(error)})"
-    reason = cad_occt.unavailable()
+    reason = cad_occt.unavailable() or (_loads(Path(cad_occt.__file__).parent.parent) if load else None)
     if reason is None:
         return None
     return (f"no native reader of kernel files in this install ({reason}): the server refuses every read of an .xbf "
             "or a STEP, and the viewer's page still reads them itself")
+
+
+# What a fresh interpreter runs to load cad-occt's library (``_loads``), the folder it is imported from last on its
+# path: its one line, or nothing.
+_LOADS = "import sys\nsys.path.append(sys.argv[1])\nimport cad_occt\nprint(cad_occt.unavailable(load=True) or '')"
+
+
+def _loads(found: Path) -> str | None:
+    """Why cad-occt's library does not load, as a fresh interpreter of this one's finds by loading it
+    (``cad_occt.unavailable(load=True)``), the package found as this process finds it, else in ``found`` (the folder
+    this process imported it from), or None where it loads or could not be asked (no process started, or one that took too long): a library
+    that ends the process that loads it is said by how that process ended."""
+    import subprocess
+
+    try:
+        done = subprocess.run([sys.executable, "-P", "-B", "-c", _LOADS, str(found)], capture_output=True, text=True,
+                              encoding="utf-8", errors="backslashreplace", stdin=subprocess.DEVNULL,
+                              env={**os.environ, "PYTHONIOENCODING": "utf-8"}, timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if done.returncode == 0:
+        return done.stdout.strip().splitlines()[-1] if done.stdout.strip() else None
+    lines = [line.strip() for line in done.stderr.splitlines() if line.strip()]
+    return (f"cad-occt's native library ended the process that loaded it "
+            f"({lines[-1] if lines else f'exit status {done.returncode}'})")
 
 
 class NoNativeReader(ValueError):
