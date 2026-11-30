@@ -1,0 +1,272 @@
+{
+ "trees": {
+  "blinky/blinky.kicad_pcb": "203c7e13e55ac30887ad8d89cd2a7ad0978e04d7f69b8eab319c583ecc273933",
+  "look/look.kicad_pcb": "4ec55ec6baab60bff977e143876e8e40d680c60335fa09df54a776e4d9d6c72b",
+  "parts/parts.kicad_pcb": "decd0a4ffe0ecebccbaac8c1a1c20962e6780036bf63665107676c1b92355f6a",
+  "legacy/legacy.kicad_pcb": "25fa3e2076e4d756860c1d5e184ebb74fed515fbf2263218ba8601d9f905ddab",
+  "divider/divider.kicad_sch": "56dc44407d7d0a294fe892b3996cfa91b8864723cb4ca31fb8613406a2c3f14e",
+  "divider/load.kicad_sch": "1e0024d8a1bd84f624ad97aa51c7a8a2257d86eac97ff697b53cb75a4afd312c",
+  "busses/busses.kicad_sch": "62ce163a53c571895f8ba9bf6adc0bf219283392b98d829d0bfd96741be3e13a",
+  "busses/child.kicad_sch": "9f659405b05eab78492f3a64a84c51962dc14a7699ad2760607c5467b782cb3a"
+ },
+ "atomCases": [
+  {
+   "text": "(a 1 -0 +5 007 1.0 2. .5 -.5e+2 1e3 1E-2 -0.0 1.5.2 - + e5 inf nan 0x10 ١٢ ١.٥ 12345678901234)",
+   "tree": [
+    {
+     "sym": "a"
+    },
+    {
+     "int": "1"
+    },
+    {
+     "int": "0"
+    },
+    {
+     "int": "5"
+    },
+    {
+     "int": "7"
+    },
+    {
+     "float": "1.0"
+    },
+    {
+     "float": "2.0"
+    },
+    {
+     "float": "0.5"
+    },
+    {
+     "float": "-50.0"
+    },
+    {
+     "float": "1000.0"
+    },
+    {
+     "float": "0.01"
+    },
+    {
+     "float": "-0.0"
+    },
+    {
+     "sym": "1.5.2"
+    },
+    {
+     "sym": "-"
+    },
+    {
+     "sym": "+"
+    },
+    {
+     "sym": "e5"
+    },
+    {
+     "sym": "inf"
+    },
+    {
+     "sym": "nan"
+    },
+    {
+     "sym": "0x10"
+    },
+    {
+     "int": "12"
+    },
+    {
+     "float": "1.5"
+    },
+    {
+     "int": "12345678901234"
+    }
+   ]
+  },
+  {
+   "text": "(kicad_pcb (version 20240108) (\"at\" 1 2) (layer \"F.Cu\" F.Cu) () (hide) (t \"a\\\"b\" \"c\\\\d\"))",
+   "tree": [
+    {
+     "sym": "kicad_pcb"
+    },
+    [
+     {
+      "sym": "version"
+     },
+     {
+      "int": "20240108"
+     }
+    ],
+    [
+     "at",
+     {
+      "int": "1"
+     },
+     {
+      "int": "2"
+     }
+    ],
+    [
+     {
+      "sym": "layer"
+     },
+     "F.Cu",
+     {
+      "sym": "F.Cu"
+     }
+    ],
+    [],
+    [
+     {
+      "sym": "hide"
+     }
+    ],
+    [
+     {
+      "sym": "t"
+     },
+     "a\"b",
+     "c\\d"
+    ]
+   ]
+  },
+  {
+   "text": "(a\n\t(x)\r\n)",
+   "tree": [
+    {
+     "sym": "a"
+    },
+    [
+     {
+      "sym": "x"
+     }
+    ]
+   ]
+  },
+  {
+   "text": "(a b c)",
+   "tree": [
+    {
+     "sym": "a"
+    },
+    {
+     "sym": "b"
+    },
+    {
+     "sym": "c"
+    }
+   ]
+  },
+  {
+   "text": "(a\u000bb\u001ccd﻿e)",
+   "tree": [
+    {
+     "sym": "a"
+    },
+    {
+     "sym": "b"
+    },
+    {
+     "sym": "c"
+    },
+    {
+     "sym": "d﻿e"
+    }
+   ]
+  },
+  {
+   "text": "(été \"über 😀\")",
+   "tree": [
+    {
+     "sym": "été"
+    },
+    "über 😀"
+   ]
+  }
+ ],
+ "unescapeCases": [
+  {
+   "text": "plain",
+   "value": "plain"
+  },
+  {
+   "text": "a\\\"b",
+   "value": "a\"b"
+  },
+  {
+   "text": "a\\\\b",
+   "value": "a\\b"
+  },
+  {
+   "text": "\\a\\b\\f\\n\\r\\t\\v",
+   "value": "\u0007\b\f\n\r\t\u000b"
+  },
+  {
+   "text": "\\x41\\x4",
+   "value": "A\u0004"
+  },
+  {
+   "text": "\\xZZ",
+   "value": "xZZ"
+  },
+  {
+   "text": "\\101\\7777",
+   "value": "A�7"
+  },
+  {
+   "text": "\\q C:\\Users",
+   "value": "\\q C:\\Users"
+  },
+  {
+   "text": "\\xe2\\x82\\xac",
+   "value": "€"
+  },
+  {
+   "text": "\\xff",
+   "value": "�"
+  },
+  {
+   "text": "\\xe2\\x82",
+   "value": "�"
+  },
+  {
+   "text": "\\xc0\\x80",
+   "value": "��"
+  },
+  {
+   "text": "\\xed\\xa0\\x80",
+   "value": "���"
+  },
+  {
+   "text": "\\u00e9",
+   "value": "\\u00e9"
+  },
+  {
+   "text": "é\\x41",
+   "value": "éA"
+  },
+  {
+   "text": "\\xef\\xbb\\xbfbom",
+   "value": "﻿bom"
+  },
+  {
+   "text": "\\0",
+   "value": "\u0000"
+  },
+  {
+   "text": "\\\n",
+   "value": "\\\n"
+  }
+ ],
+ "invalid": [
+  "",
+  "   ",
+  "(",
+  ")",
+  "a",
+  "(a)(b)",
+  "(a \"open)",
+  "(1 2)",
+  "(\"q\")",
+  "(a) junk",
+  "(a))"
+ ]
+}
