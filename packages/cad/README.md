@@ -561,8 +561,8 @@ board or a schematic through KiPy inside its edit (below): `cad.kicad_pcb.read`,
 removed in 0.12, say so in one line. cad draws no still of either and says nothing of one in one look: `cad snapshot
 BOARD OUT.png` answers in one line with KiCad's own plot, `cad run kicad-cli pcb export png ...` (a schematic's `sch
 export png`), and `cad inspect BOARD` with KiCad's own summary, `cad run kicad-cli pcb export stats ...`, and KiPy;
-the library's `cad.snapshot` and `cad.inspect` of one alike. `cad.kicad_pcb` is the document type. KiCad owns authoring, DRC (`cad.kicad.drc`, `cad kicad drc
-BOARD`) and the fabrication, assembly and 3D exports (`cad.export(board, dst, as_=kind)`, `cad export BOARD DST
+the library's `cad.snapshot` and `cad.inspect` of one alike. `cad.kicad_pcb` is the document type. KiCad owns
+authoring, DRC (`cad.kicad.drc`, `cad kicad drc BOARD`) and the fabrication, assembly and 3D exports (`cad.export(board, dst, as_=kind)`, `cad export BOARD DST
 [--as KIND]`: a `.step`, `.glb`, `.dxf`, `.xml` or `.csv` (`--as pos|bom`) at the file named, and `--as
 gerbers|drill|odb|pdf` into a folder or a `.zip`), the `kicad`
 integration's, run by kicode's `kicad-cli` (`cad[kicad]`; a person's own KiCad is never run). A script
