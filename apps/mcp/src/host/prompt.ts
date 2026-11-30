@@ -1,7 +1,6 @@
 import { createPromptDeliveryLedger, resolvePromptMessage, validatePromptContext } from '@cad/core/prompt';
 import type { PromptContext, PromptContextPort, PromptDeliveryResult, PromptDestinationState } from '@cad/core/prompt';
 import { HostError, type Bridge } from './bridge';
-import type { Presentation } from './presentation';
 import { english } from '@cad/ui/i18n';
 
 const MAX_ITEMS = 24;
@@ -15,15 +14,11 @@ export interface ChatReach { queue: boolean; send: boolean }
 
 /**
  * What the chat this view belongs to takes from it, as the host declared when it greeted the
- * page. Queue needs `updateModelContext`, except from a tab host (Codex), which is not asked: its
- * frames forward the method whether or not they declare it. Send needs `message`.
+ * page. Queue is always offered: a tab host (Codex) forwards `ui/update-model-context` whether or
+ * not its frames declare it, so it is not asked. Send needs `message`.
  */
-export function chatReach(hostCapabilities: Bridge['hostCapabilities'], presentation: Presentation): ChatReach {
-  const message = hostCapabilities.message;
-  return {
-    queue: presentation === 'tabs' || Boolean(hostCapabilities.updateModelContext),
-    send: Boolean(message),
-  };
+export function chatReach(hostCapabilities: Bridge['hostCapabilities']): ChatReach {
+  return { queue: true, send: Boolean(hostCapabilities.message) };
 }
 
 const baseName = (path: string) => path.split(/[\\/]/).pop() || path;

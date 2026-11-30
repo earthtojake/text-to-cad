@@ -221,16 +221,10 @@ test('a document named by its id is its row, joined by id: the host hears its fi
   expect(unknown.queryByText(`no document ${other} is held`)).toBeNull();
 });
 
-test("the host's Full size is the navbar's one host action: Export is the file menu's, never the navbar's", () => {
+test("Export is the file menu's, never the navbar's, and not there without downloads", () => {
   const client = cadClient();
-  const view = (extra: object) => <CadViewer client={client as never} host={ports(client)} tabStore={createTabStore(memoryTabRecord())} live={createLiveRegistry()} file=""
-    library={library} onShow={() => {}} {...extra} />;
-  const { rerender } = render(view({ fullSize: <b data-full="" /> }));
-  const { container } = render(<>{props().navbarActions}</>);
-  expect([...container.querySelectorAll('[data-full]')].map(node => node.tagName)).toEqual(['B']);
-  expect(container.querySelector('[data-export-menu]')).toBeNull();
-  // A host that hands none: the navbar has no host action, and the file menu no Export without downloads.
-  rerender(view({}));
+  render(<CadViewer client={client as never} host={ports(client)} tabStore={createTabStore(memoryTabRecord())} live={createLiveRegistry()} file=""
+    library={library} onShow={() => {}} />);
   expect([props().navbarActions ?? null, props().fileMenuItems ?? null]).toEqual([null, null]);
 });
 

@@ -133,7 +133,7 @@ one: its name).
 At the right, only what a host or a file adds: a renderer's actions; the view's own controls, Display (the plain
 cube, whose card holds how the picture is drawn, a 3D view's Projection among it) and a 3D view's or a board's Preview,
 which the view portals into the navbar's view slot (`navbarSlots.js`); and last, outermost, the host's own
-(`navbarActions`: the CAD app's Full size, inline). Back and Forward are a desktop row's alone: a phone's has no room
+(`navbarActions`, which no host fills now). Back and Forward are a desktop row's alone: a phone's has no room
 for them. Preview's settings and Exit preview are Preview's bar's.
 
 The view's panel is the document's own: no project list leads it. `[` and `]` move to the previous and next file of

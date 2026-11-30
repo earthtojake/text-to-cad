@@ -233,7 +233,6 @@ export default {
   "navbar.back": "Back",
   "navbar.forward": "Forward",
   "navbar.fileActions": "File actions",
-  "navbar.fullSize": "Full size",
 
   // The file's actions: a home card's ⋯, and the navbar's ⋯ (Copy path, and Open in: Browser, the
   // file manager by its name — Finder, a product's, is the same in every language and no key).
@@ -1057,9 +1056,7 @@ export default {
   "cad.unreachable.staleViewer": "This view was opened before CAD restarted, so it can't connect. Ask your agent to open CAD again, or open CAD in your browser.",
   "cad.openInViewer": "Open in browser",
   "cad.lost.tabs": "The CAD plugin stopped responding in this thread. Quit and reopen {host} to restart it.",
-  "cad.lost.inline": "The CAD plugin stopped responding. Quit and reopen {host} to restart it, then ask your agent to show the model again.",
   "cad.lost.thisApp": "this app",
-  "cad.superseded": "A newer view is below",
   "cad.stopped.title": "CAD stopped",
   "cad.stopped.message": "Something went wrong in this view. Close the tab and open CAD again.",
   "cad.updated.title": "CAD was updated",
@@ -1099,8 +1096,6 @@ export default {
   "update.cause.pinned": "cad is pinned to its release, so it doesn’t update itself: install it unpinned with `{command}` in a terminal.",
   "update.cause.unknown": "uv failed for a reason cad doesn’t recognize: run `cad update` in a terminal to see why.",
   "update.cause.other": "The update didn’t install: update in a terminal to see why.",
-  "cad.nothingToShow": "CAD did not receive anything to show. Close this tab and open CAD again.",
-  "cad.couldNotOpen": "CAD could not open.",
   "cad.couldNotOpenTitle": "CAD could not open",
   "cad.outsideAgent": "This page runs inside an agent app. Install the CAD plugin to use it.",
   "cad.prompt.noContext": "This chat takes no added context.",

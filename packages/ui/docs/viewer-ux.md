@@ -102,7 +102,7 @@ chrome that floats over the picture. The home is the navbar over the library: it
   keep their room at every width from 320px. Why: the name is in the page's title too, and a control that cannot be
   pressed is lost.
 - **Right**, from the inside out: a put-away alert's icon (red for an error, amber for a warning; a file's first,
-  then a failed update's), Display, Preview, the host's actions (the CAD app's Full size), then, outermost, the update
+  then a failed update's), Display, Preview, the host's actions (none now), then, outermost, the update
   button. Over the home: a failed update's put-away icon, then the update button, after the home's own controls (the
   search and Import), so the update button is always the navbar's top-right corner.
 - **The update button** (`@cad/ui/update`), over every file and over the home, always the navbar's rightmost control:
