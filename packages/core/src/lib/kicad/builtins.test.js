@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { asciiDigits, compareText, digitValue, pyMax, pyMin, sortedBy, splitWords, strip, truthy } from "./builtins.js";
+import { asciiDigits, compareText, digitValue, formatG, pyMax, pyMin, sortedBy, splitWords, strip, truthy } from "./builtins.js";
 
 test("Python's strip takes Python's whitespace, or the characters given", () => {
   assert.equal(strip("\u001c\u0085 a b　\t"), "a b");
@@ -35,4 +35,11 @@ test("decimal digits of any script read as Python's int() reads them", () => {
   assert.equal(digitValue("٣"), 3);
   assert.equal(digitValue("²"), -1); // a superscript is no decimal digit
   assert.equal(asciiDigits("x١٠\u{1d7d9}"), "x101");
+});
+
+test("Python's .4g: half to even on the exact value, trailing zeros dropped, an exponent past the precision", () => {
+  // 1.0625 is a tie, which toPrecision takes up; 1.0005 is just under its tie; 9.9995 just under too.
+  const cases = [[1.0625, "1.062"], [1.0005, "1"], [9.9995, "9.999"], [9999.5, "1e+04"], [12, "12"], [8.94427191, "8.944"],
+    [12345.6, "1.235e+04"], [0.0001234567, "0.0001235"], [0.00001234, "1.234e-05"], [-0, "-0"], [5e-324, "4.941e-324"]];
+  for (const [value, text] of cases) assert.equal(formatG(value, 4), text);
 });
