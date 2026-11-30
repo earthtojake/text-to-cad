@@ -92,16 +92,13 @@ cad kicad erc board.kicad_sch --json
 ```
 
 KiCad's electrical rules check on the whole hierarchy, every finding with its sheet and where it is on that
-sheet's page. It exits 1 on errors; warnings are said. Beside KiCad's own findings:
+sheet's page. It exits 1 on errors; warnings are said. What it does not say: a pin's end, or a wire's end,
+lying on another wire's span with no junction there is joined to that wire, and ERC is silent, so a wire
+drawn past a pin on its way elsewhere shorts the pin into that wire's net (a transistor's drain onto its
+supply). Read each pin's net in the netlist, not off the picture; route a wire clear of a pin's end, and
+place a junction where a join is meant (KiCad itself saves a rail drawn to a row of pins as one wire across
+them). Of KiCad's own findings:
 
-- `pin_on_wire_span`, `wire_end_on_wire_span` (warnings, the check's own): a pin's end that is joined some
-  other way too (a wire ending on it, a label, another pin), or a wire's end, lying on another wire's span
-  with no junction there. KiCad joins them, and its ERC and the board comparison both pass, so a wire drawn
-  past a pin on its way elsewhere shorts the pin into that wire's net (a transistor's drain onto its
-  supply). Each names the pin (`#Q1.3`) or the wire's end, and the wire it lies on (`#wire:<uuid>`), in
-  `items`. Route the wire clear of the pin's end; where the join is meant, place a junction on it. A pin
-  whose one connection is a straight wire across it is no finding: KiCad saves a rail drawn to each of a
-  row of pins that way.
 - `bus_to_bus_conflict`: two buses joined whose names share no member. KiCad still joins their members by
   index (`D3` meets `Q3`), so rename one to say what it is.
 - `libraries_not_checked` is a note, not a finding: the check runs KiCad with private settings, so it sees a
