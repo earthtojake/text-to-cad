@@ -187,7 +187,8 @@ engine's page, as above; the engine's ids never have a share id's form.
   (`/v1/shares/<id>/packs/<pack id>`, as the browser's cache keeps them: a pack never changes) from its own
   origin (`src/host/share.js`), opens them with the key the id gives (`openShare`), fetching every pack of the
   view ahead and none that only the share's files lie in, and shows the bundle (`BundleApp`, titled by the
-  document's name) with only the host ports that need no engine: the clipboard, this build's links, the tab's
+  document's name) with only the host ports that need no engine: the browser's own clipboard (a picture too, as a
+  clipboard item: the engine's page copies one through the engine), this build's links, the tab's
   appearance and the person's language, which this browser keeps (`src/host/browserLanguage.js`,
   [storage](docs/storage.md#localstorage)). It asks nothing of `/api/`: no server description, address link,
   library, Recents, telemetry, What's new, crash report or version to wait on, and no Open in, Reveal or Copy path.

@@ -25,6 +25,7 @@ function writeContent({ text, image }: { text?: string; image?: Blob | Promise<B
 /** The browser's clipboard: the host port, and the one write only the web's prompt delivery uses. */
 export type WebClipboard = ClipboardPort & { writeContent?(content: { text?: string; image?: Blob | Promise<Blob> }): Promise<void> };
 
+/** The engine's page's: a picture goes onto this computer's clipboard through the engine, which asks the browser for no permission. */
 export const browserClipboard: WebClipboard = {
   writeText: copyTextToClipboard,
   async writeImage(image) {
@@ -36,5 +37,15 @@ export const browserClipboard: WebClipboard = {
       throw new Error(detail?.error || 'Could not copy screenshot to the local clipboard.');
     }
   },
+  get writeContent() { return browserClipboardSupportsImages() ? writeContent : undefined; },
+};
+
+/**
+ * A page with no engine behind it (a share's, `BundleApp.tsx`): every copy the browser's own clipboard, a picture
+ * as a PNG clipboard item, as the service it is served from keeps no clipboard of this computer's.
+ */
+export const pageClipboard: WebClipboard = {
+  writeText: copyTextToClipboard,
+  async writeImage(image) { await copyImageBlobToClipboard(image); },
   get writeContent() { return browserClipboardSupportsImages() ? writeContent : undefined; },
 };
