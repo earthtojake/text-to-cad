@@ -11,8 +11,9 @@
  *
  * Memory. The host hands the core bytes in a buffer it takes with vc_alloc and gives back with vc_free. Every
  * result is a buffer the core allocated: the pointer is returned, its length written to *out_len, and the host
- * frees it with vc_free. A NULL result (or a 0 handle) is an error: vc_last_error() says why (NUL-terminated,
- * the calling thread's, valid until that thread's next call). Threads: calls on different documents may run at once;
+ * frees it with vc_free. A NULL result (or a 0 handle) is an error: vc_last_error() says why (NUL-terminated, one
+ * line, the calling thread's last refused call's: a call that succeeds, vc_close and vc_free leave it as it was, so a
+ * close between a refusal and its read loses nothing; valid until that thread's next refused call). Threads: calls on different documents may run at once;
  * calls on one document run one after another. JSON is UTF-8, compact, numbers as the shortest text that reads back as the same
  * double.
  *

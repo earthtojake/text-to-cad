@@ -103,8 +103,10 @@ def _core() -> ctypes.CDLL:
     return lib
 
 
-def _refused(lib: ctypes.CDLL, what: str) -> Refused:
-    said = lib.vc_last_error()
+def _refused(said: bytes | None, what: str) -> Refused:
+    """The core's line for a refused call, ``said`` being vc_last_error() read in the very expression that saw the
+    refusal, before any Python function runs (and with it, a collection's finalizers). The core keeps the line
+    besides: only a refused call sets it, and a close (a finalizer's) or a call that succeeds leaves it as it was."""
     return Refused(said.decode("utf-8", "replace") if said else f"{what} refused")
 
 
@@ -130,7 +132,7 @@ def open(data: bytes, format: str = "xbf", stem: str = "") -> Document:  # noqa:
     else:
         handle = getattr(lib, f"vc_open_{format}")(data, len(data), name, len(name))
     if not handle:
-        raise _refused(lib, f"vc_open_{format}")
+        raise _refused(lib.vc_last_error(), f"vc_open_{format}")
     return Document(lib, handle)
 
 
@@ -143,7 +145,7 @@ def open_shape(data: bytes) -> Document:
     lib = _core()
     handle = lib.vc_open_shape(data, len(data))
     if not handle:
-        raise _refused(lib, "vc_open_shape")
+        raise _refused(lib.vc_last_error(), "vc_open_shape")
     return Document(lib, handle)
 
 
@@ -161,7 +163,7 @@ class Document:
         size = ctypes.c_uint32()
         at = getattr(self._lib, name)(self._handle, *args, ctypes.byref(size))
         if not at:
-            raise _refused(self._lib, name)
+            raise _refused(self._lib.vc_last_error(), name)
         try:
             return ctypes.string_at(at, size.value)
         finally:

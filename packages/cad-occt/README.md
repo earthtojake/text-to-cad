@@ -331,7 +331,8 @@ a mesh's XBM2 arrays past the 32-bit lengths their formats write, and an STL pas
 `src/core.hpp`).
 
 The library is called from several threads at once (ctypes lets go of the GIL), so the ABI's state is per thread or
-per document (`src/viewcore.cpp`): `vc_last_error` is the calling thread's; each document has a lock, so calls on
+per document (`src/viewcore.cpp`): `vc_last_error` is the calling thread's last refusal's (only a refused call sets
+it, so a close a finalizer runs between a refusal and its read, or a call that succeeds, loses nothing); each document has a lock, so calls on
 different documents run at once and calls on one take turns; a read and a STEP written also take one lock for the
 process, since OCCT's translator parameters (`Interface_Static`), its STEP controller and a failed read's kept
 objects are the process's. Only the module's memory budget is process-wide, and a module has no threads.
