@@ -50,6 +50,12 @@ test("a board the engine cannot plot is a PlotError, at once", () => {
   const board = (body) => `(kicad_pcb (version 20241229) (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (44 "Edge.Cuts" user) (5 "F.SilkS" user)) (net 0 "") (net 1 "A") ${body})`;
   // A number past a double's range is infinity: the engine's math.floor of it raises OverflowError.
   assert.match(refusal(board('(segment (start 1e999 0) (end 1 0) (width 0.2) (layer "F.Cu") (net 1))')), /reaches Infinity: not a place on a board/);
+  // An arc so large its chord turns by nothing: the engine's ZeroDivisionError; one of 22 million chords: minutes.
+  assert.match(refusal(board('(gr_circle (center 0 0) (end 1e14 0) (stroke (width 0.1) (type solid)) (fill none) (layer "F.SilkS"))')), /^float division by zero/);
+  assert.match(refusal(board('(gr_arc (start 0 0) (mid 1e12 1) (end 0 2) (stroke (width 0.1) (type solid)) (layer "Edge.Cuts"))')), /would be 22223298 chords, over 1048576/);
+  // A zone's hatch across 10^300 mm: the engine never finishes.
+  const zone = (xy) => `(zone (net 0) (net_name "") (layer "F.Cu") (hatch edge 0.5) (polygon (pts ${xy})))`;
+  assert.match(refusal(board(zone("(xy 0 0) (xy 1e300 0) (xy 1e300 1e300) (xy 0 1e300)"))), /crosses hatch lines 0 to 2e\+300, over 1048576/);
   // Infinity and NaN in the payload: the engine's payload_bytes (json.dumps, allow_nan=False) refuses them.
   assert.equal(refusal(board('(gr_line (start 0 0) (end 1e999 5) (stroke (width 0.1) (type solid)) (layer "F.SilkS"))')), "Out of range float values are not JSON compliant: Infinity");
   assert.equal(refusal(board('(gr_rect (start -1.7e308 -1.7e308) (end 1.7e308 1.7e308) (stroke (width 0.1) (type solid)) (fill none) (layer "Edge.Cuts"))')), "Out of range float values are not JSON compliant: Infinity"); // a sheet 3.4e308 wide
