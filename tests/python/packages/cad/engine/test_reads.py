@@ -367,13 +367,15 @@ class Reads(unittest.TestCase):
 
     def test_an_install_without_a_native_reader_says_so_of_itself_never_of_the_file(self) -> None:
         # A platform whose cad-occt wheel carries the page's module alone (and a checkout before its library is built):
-        # each read is refused in the install's words, the same cad doctor and the server's start say once.
+        # each read (a DXF's for its still among them) is refused in the install's words, the same cad doctor and the server's start say once.
         from unittest import mock
 
         import cad_occt
         from cad_server.cli import doctor
 
         path = self.folder / "plate.xbf"
+        drawn = self.folder / "plate.dxf"
+        drawn.write_text("0\nSECTION\n2\nENTITIES\n0\nENDSEC\n0\nEOF\n", encoding="ascii")
         for tree, said in ((None, "this cad-occt wheel carries no native library for "),
                            (Path("/checkout/cad-occt"), "native library is not built in /checkout/cad-occt: its "
                                                          "scripts/library.sh builds it into dist/")):
@@ -385,12 +387,15 @@ class Reads(unittest.TestCase):
                 text = str(refused.exception)
                 self.assertTrue(text.startswith("no native reader of kernel files in this install ("), text)
                 self.assertIn(said, text)
-                self.assertTrue(text.endswith("the server refuses every read of an .xbf or a STEP, and the viewer's "
-                                              "page still reads them itself"), text)
+                self.assertTrue(text.endswith("the server refuses every read of an .xbf or a STEP and every still of a "
+                                              "DXF, and the viewer's page still reads them itself"), text)
                 self.assertNotIn(path.name, text)
                 with self.assertRaises(serve.NoNativeReader) as meshing:
                     serve._meshed(next(iter(self.parts.values())))
                 self.assertEqual(str(meshing.exception), text)
+                with self.assertRaises(serve.NoNativeReader) as drawing:  # a DXF's still, in the same words
+                    serve._read_drawing(str(drawn))
+                self.assertEqual(str(drawing.exception), text)
                 self.assertEqual(doctor._reader(), (doctor.WARNING, text))
         self.assertEqual(doctor._reader()[0], doctor.OK)
 
@@ -416,7 +421,8 @@ class Reads(unittest.TestCase):
                         ignore=shutil.ignore_patterns("__pycache__"))
         package = tree / "python" / "cad_occt" / "__init__.py"
         made = tree / "dist" / real.name
-        ending = ("the server refuses every read of an .xbf or a STEP, and the viewer's page still reads them itself")
+        ending = ("the server refuses every read of an .xbf or a STEP and every still of a DXF, and the viewer's page "
+                  "still reads them itself")
         for case in ("does not load", "another ABI"):
             with self.subTest(case):
                 if case == "does not load":

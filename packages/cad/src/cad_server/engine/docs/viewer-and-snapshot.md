@@ -12,7 +12,7 @@ The view core comes from the same listener, beside the page at `/cad-occt/` (`ca
 module the cad-occt distribution carries (`cad_occt.modules()`), the installation's one copy of it, named by its
 digest and sent as immutable, the page's manifest naming it, and OCCT's licence texts and the notice beside it; the
 CAD app's page reads the same files through its tunnel. Where cad-occt holds no module, each is refused in one line.
-The engine's own XBF/STEP reads (an inspection's, a snapshot's), the DXF pane's drawing (`drawing_payload.py`) and geometry facts run in child processes. A launcher starts or reuses the
+The engine's own XBF/STEP reads (an inspection's, a snapshot's), a DXF's read for its still, the DXF pane's drawing (`drawing_payload.py`) and geometry facts run in child processes. A launcher starts or reuses the
 engine's one page, prints its authenticated URL -- a file's page, `/<id>`, for each file it names,
 else the home's -- and exits. A library server made without the daemon's listener (a render
 process's) binds nothing and is read in process.
@@ -238,18 +238,23 @@ per file (read again when a file it read changes) or with `daemon=False` in this
   group state over that. `--pose` names an SRDF group state (`group/name`, or a name one group
   has), or gives joint values (degrees, metres) over the opening pose; an unknown joint, a joint
   that is no control and a value past its limits are refused by name.
-- **A drawing** (`.dxf`) is drawn as the viewer's DXF pane draws it: from above, fitted with its
-  16 px margin, lines, arcs, polylines, splines, ellipses, solids, solid hatches, blocks and
-  dimensions one pixel wide in their pens (ACI 7 the look's ink), words set in the platform's UI
-  face, on the light theme's white paper (`render/look.py`'s `DRAWING`); it takes no display. Its
+- **A drawing** (`.dxf`) is drawn as the viewer's DXF pane draws it, from what cad-occt reads of it
+  (`vc_drawing`, read in the server's reader process, `serve.Server.drawing`: the daemon's for its
+  render process, a server of the snapshot's own without one): from above, fitted with its 16 px
+  margin, its strokes (linetypes dashed, hatch patterns, leaders with their arrowheads, blocks clipped
+  by their XCLIP) one pixel wide in their pens (ACI 7 the look's ink), its fills flat, its points dots,
+  its strings where the core laid them out (MTEXT wrapped), each set in the platform's UI face at its
+  cap height and stretched to the width the core measured, on the light theme's white paper
+  (`render/look.py`'s `DRAWING`); it takes no display. Its
   camera is a plan view, the window a Quick Edit view of it names (`render/drawing.py`'s
   `plan_view`: `{position, target, up, orthographicHalfHeight}` looking straight down at the sheet,
   +Y up), drawn as that window -- given as `--camera`, as `authored` (the view the ink was last
   drawn in), or as a job's view; `--annotation`'s ink lies on the sheet in drawing coordinates,
   painted as the pane paints it (`paint_ink`: strokes round-capped as wide as the viewer drew them
   against its height, areas filled, a text mark's words filling its box), and `--measurements`
-  Measure's dimensions over it. Every other flag is refused by name; what it does not draw
-  (points, hatch patterns, images) is named in a warning.
+  Measure's dimensions over it. Every other flag is refused by name; what it holds and does not draw
+  (the drawing's `skipped`: an image's picture, paper space, a 3D solid) is named in a warning,
+  `not drawn: ...`, and a file the core does not read as a DXF is refused in its one line.
 
 `SRC` may be a document's id too: it is drawn from the document the worker holding it has,
 served by a server of the worker's over its one mesh cache, whether or not the model declares an

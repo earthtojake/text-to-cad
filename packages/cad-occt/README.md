@@ -42,7 +42,7 @@ parameters, the build closure); reading a STEP as the engine reads and serves th
 meshing a part by cad's rule into the XBM2 buffer, one element's facts and a part's groups (what a pick asks), a
 part's whole table, a part's measures, and the whole document exported as `cad export` writes it: STEP (OCCT's STEP
 writer, then cad's settling of its bytes), STL, 3MF and GLB (`src/exports.cpp`, `src/step.cpp`, `src/glb.cpp`); and
-reading a DXF into the drawing a 2D view draws (`src/dxf_*.cpp`, below), which nothing of cad's reads yet.
+reading a DXF into the drawing a 2D view draws (`src/dxf_*.cpp`, below), which cad's stills of a DXF draw.
 
 An `.xbf` is read in the one format cad writes, `xbf/9` (cad's `previous.FORMAT`; `FORMAT` in `src/document.cpp`,
 which moves with it in the same change). A document cad wrote in another, an earlier one or a later one, is refused as
@@ -103,10 +103,10 @@ closes.
 
 `vc_open_dxf` (a worker's `open` with `format: "dxf"`; `cad_occt.open(data, format="dxf")`) reads a DXF, ASCII or
 binary, and draws its modelspace when it opens; `vc_drawing` answers the drawing, JSON: schema 4, which
-`include/viewcore.h` defines whole. Nothing of cad's reads it yet: the viewer's DXF pane still draws the server's
-`drawing` (cad's `drawing_payload`, through ezdxf, schema 3) and the stills cad's own reader (`formats/dxf.py`). cad's
-test of this reader holds it to both on drawings it writes (`tests/python/packages/cad/engine/test_dxf_reader_parity.py`)
-until they are switched to it. OCCT has no DXF reader: the parser is the core's (`src/dxf_read.cpp`), OCCT makes a
+`include/viewcore.h` defines whole. cad's stills of a DXF draw it, read in its server's reader process (`serve.py`'s
+`_read_drawing`); the viewer's DXF pane still draws the server's `drawing` (cad's `drawing_payload`, through ezdxf,
+schema 3). cad's test of this reader holds it to the pane's payload and to the stills' earlier reader on drawings it writes
+(`tests/python/packages/cad/engine/test_dxf_reader_parity.py`). OCCT has no DXF reader: the parser is the core's (`src/dxf_read.cpp`), OCCT makes a
 B-spline's Bézier pieces (`Geom_BSplineCurve`, `GeomConvert_BSplineCurveToBezierCurve`, of toolkits linked already),
 and the rest is plain code, about 4,300 lines.
 
@@ -136,9 +136,10 @@ drew it in the default pen); bold is measured bold; an MTEXT of no column width 
 estimate of a width); a stacked fraction at 70 % of the height; TEXT's oblique angle is drawn; an underline ends with
 its word; a non-cubic B-spline is drawn exactly; a polyline's widths are a band per segment, unmitred; units have
 exact factors; no random jiggle of pattern lines; an image's frame, without its file's name; a string an XCLIP
-boundary cuts is left out (ezdxf outlined its glyphs to clip them). From the stills: linetypes are dashed, MTEXT
-wraps and keeps its formatting, backward and upside-down text is mirrored, MULTILEADER, LEADER arrowheads, pattern
-lines, 3D faces, rays, points and binary DXF are drawn, an MTEXT's rotation is degrees.
+boundary cuts is left out (ezdxf outlined its glyphs to clip them). From the stills' earlier reader (cad's own, which
+this one replaced): linetypes are dashed, MTEXT wraps and keeps its formatting, backward and upside-down text is
+mirrored, MULTILEADER, LEADER arrowheads, pattern lines, 3D faces, rays, points and binary DXF are drawn, an MTEXT's
+rotation is degrees.
 
 Measured on cad's sample drawings, the DXF tests' fixtures and five public samples (28 drawings): the module's drawing
 is the native library's byte for byte; against ezdxf's payload, by entity, every stroke and fill within 1e-3 of the

@@ -1,7 +1,7 @@
 """The files no document that the stills draw (`engine/formats`, `render/drawing.py`): each kind read
 into what a renderer holds -- a mesh file's parts, colours, materials and placements; a GLB's node
 tree and textures through OCCT's glTF reader; a robot posed by the viewer's forward kinematics; a
-DXF's pens and curves -- and each drawn as its golden picture.
+DXF's pens and curves, as cad-occt reads it -- and each drawn as its golden picture.
 
 The fixtures are made here, small: a binary and an ASCII STL, a 3MF of colour groups, base
 materials and components, a GLB of a node tree, two materials and a base colour texture, a URDF
@@ -932,40 +932,47 @@ class RobotTest(FixtureTest):
 
 
 class DxfTest(FixtureTest):
-    def test_a_dxf_is_read_in_its_pens_and_what_it_does_not_draw_is_counted(self) -> None:
+    def test_a_dxf_is_drawn_in_its_pens_and_what_it_does_not_draw_is_said(self) -> None:
+        """A still's DXF is what cad-occt reads of it, read in a reader process of a server's (here, of this test's own)
+        and flattened for OCCT and the painter: each pen's strokes, its fills, its strings and its points, and what it
+        holds and does not draw said as a warning."""
+        from cad.engine.render.drawing import flattened
+        from cad.engine.serve import Server
+
         path = self.folder / "plate.dxf"
-        path.write_text(DXF.replace("0\nENDSEC\n0\nEOF", "0\nPOINT\n8\nCUT\n10\n1\n20\n1\n0\nENDSEC\n0\nEOF"),
-                        encoding="ascii")
-        drawing = formats.read(path)
-        pens = sorted((pen or "ink") for _points, pen in drawing.lines)
-        self.assertEqual(pens, ["#ff0000", "ink", "ink", "ink", "ink"], "the hidden layer draws nothing; BEND is red")
+        path.write_text(DXF.replace("0\nENDSEC\n0\nEOF", "0\nPOINT\n8\nCUT\n10\n1\n20\n1\n0\n3DSOLID\n8\nCUT\n"
+                                                         "0\nENDSEC\n0\nEOF"), encoding="ascii")
+        server = Server()
+        try:
+            payload, files = server.drawing(path)
+        finally:
+            server.stop()
+        self.assertEqual(set(files), {str(path.resolve())})
+        drawing = flattened(json.loads(payload))
+        pens = {pen or "ink": len(counts) for pen, (_points, counts) in drawing.strokes.items()}
+        self.assertEqual(pens, {"#ff0000": 1, "ink": 4}, "the hidden layer draws nothing; BEND is red")
         self.assertEqual([pen for _triangles, pen in drawing.fills], ["#0000ff"])
-        self.assertEqual(drawing.skipped, {"POINT": 1})
+        self.assertEqual(drawing.points, [(1.0, 1.0, None)], "a point is a dot")
+        self.assertEqual(drawing.warnings, ["not drawn: 1 3DSOLID"])
         (note,) = drawing.texts
-        self.assertEqual((note.lines, note.starts, note.direction, note.height), (["NOTE"], [(0.0, -5.0)], (1.0, 0.0), 3.0))
-        # The bulge (0.5 on a 40 chord) bows out 10; the words reach a quarter of their height below their baseline.
-        np.testing.assert_allclose(drawing.bounds, (0, -5.75, 90, 40), atol=1e-6)
-        outline = max((points for points, _pen in drawing.lines), key=len)
-        self.assertGreater(len(outline), 40, "the bulge drawn as an arc")
-        tab = [points for points, _pen in drawing.lines if len(points) == 2 and np.allclose(points[0], (60, 32))]
+        self.assertEqual((note["text"], note["height"], note["transform"]), ("NOTE", 3, [1, 0, 0, 1, 0, -5]))
+        # The bulge (0.5 on a 40 chord) bows out 10; the words' box reaches its descender below their baseline.
+        np.testing.assert_allclose(drawing.bounds, (0, -5 - 3 * 0.2853, 90, 40), atol=1e-3)
+        points, counts = drawing.strokes[None]
+        starts = np.cumsum(counts) - counts
+        self.assertGreater(int(counts.max()), 40, "the bulge drawn as an arc")
+        tab = [points[at:at + 2] for at, count in zip(starts, counts) if count == 2 and np.allclose(points[at], (60, 32))]
         np.testing.assert_allclose(tab[0][1], (57, 38), atol=1e-9)  # the block's line turned 90 degrees at (60, 32)
 
-    def test_a_spline_of_fit_points_is_the_cubic_cad_programs_make(self) -> None:
-        """Through every fit point, ezdxf's ``fit_points_to_cad_cv`` -- the curve the viewer's
-        reader draws -- unbent at its ends, or leaving them along the tangents the entity gives."""
-        from ezdxf.math import fit_points_to_cad_cv
+    def test_a_file_that_is_no_dxf_is_refused_in_one_line(self) -> None:
+        from cad.engine.formats import FormatError
+        from cad.engine.serve import _read_drawing
 
-        from cad.engine.formats.dxf import Entity, _interpolated
-
-        fits = [(5, 55), (20, 65), (35, 52), (50, 66), (75, 56)]
-        for codes, tangents in (([], None), ([(12, "1"), (22, "1"), (13, "1"), (23, "-0.5")], [(1, 1, 0), (1, -0.5, 0)])):
-            curve = _interpolated(Entity("SPLINE", codes), fits)
-            for point in fits:
-                self.assertLess(float(np.linalg.norm(curve - point, axis=1).min()), 1e-9, point)
-            theirs = fit_points_to_cad_cv([(x, y, 0) for x, y in fits], tangents=tangents).approximate(2000)
-            theirs = np.array([(point.x, point.y) for point in theirs])
-            apart = np.linalg.norm(curve[:, None] - theirs[None], axis=2).min(1).max()
-            self.assertLess(float(apart), 0.05, f"{tangents}: {apart} from ezdxf's curve")
+        path = self.folder / "empty.dxf"
+        path.write_text("0\nSECTION\n2\nHEADER\n0\nENDSEC\n0\nEOF\n", encoding="ascii")
+        with self.assertRaisesRegex(FormatError, r"^cannot read empty\.dxf: it has no ENTITIES section: it does not "
+                                                 r"read as a DXF$"):
+            _read_drawing(str(path))
 
 
 # --- pictures --------------------------------------------------------------------------------------
@@ -1107,11 +1114,11 @@ class PictureTest(FixtureTest):
         """A drawing's Quick Edit view is the window on screen as a plan view: ``--job`` draws that window
         with the ink on the sheet and Measure's dimensions over it, ``--camera authored`` the view the ink
         was last drawn in, the same picture; a camera that is no plan view is refused by name."""
-        from cad.engine.formats.dxf import read_dxf
+        from cad.engine.serve import _read_drawing
         from cad.engine.snapshot import draw_pictures, job_pictures
 
         path = self.folder / "plate.dxf"
-        x0, y0, x1, y1 = read_dxf(path).bounds
+        x0, y0, x1, y1 = json.loads(_read_drawing(str(path))[0])["bounds"]
         cx, cy, half = (x0 + x1) / 2, (y0 + y1) / 2, (y1 - y0) / 4  # the middle, zoomed in twice
         plan = {"position": [cx, cy, 100], "target": [cx, cy, 0], "up": [0, 1, 0], "orthographicHalfHeight": half}
         stroke = {"id": "m1", "kind": "stroke", "part": None, "points": [cx - half, cy, 0, cx + half, cy, 0],
@@ -1218,6 +1225,25 @@ class DaemonFileTest(unittest.TestCase):
         # The daemon's socket (on Windows the port file standing in for it) and its lock, nothing else.
         self.assertEqual({path.suffix or path.name for path in self.state.iterdir()},
                          {".port", ".lock"} if os.name == "nt" else {".door", ".lock", "clients"})
+
+    def test_a_drawing_is_read_by_the_server_s_reader_and_drawn_as_it_is_drawn_here(self) -> None:
+        # A DXF's drawing is read by the daemon's reader process (cad-occt) and handed to its render process, which
+        # draws the picture a snapshot drawn in its own process draws; a file the core does not read as a DXF is
+        # refused in the core's one line, of the file.
+        (self.folder / "plate.dxf").write_text(DXF, encoding="ascii")
+        done = self.cli("snapshot", "plate.dxf", "daemon.png", "--width", "200", "--height", "150", "--json")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        report = json.loads(done.stdout.strip().splitlines()[-1])
+        self.assertEqual((report["kind"], report["texts"], report["fills"]), ("dxf", 1, 1))
+        self.assertIn("openMs", report["timings"])
+        snapshot(self.folder / "plate.dxf", self.folder / "here.png", size=(200, 150), daemon=False)
+        self.assertEqual(pixels((self.folder / "daemon.png").read_bytes()).tolist(),
+                         pixels((self.folder / "here.png").read_bytes()).tolist())
+        (self.folder / "plate.dxf").write_text("0\nSECTION\n2\nHEADER\n0\nENDSEC\n0\nEOF\n", encoding="ascii")
+        done = self.cli("snapshot", "plate.dxf", "refused.png")
+        self.assertNotEqual(done.returncode, 0)
+        self.assertIn("cannot read plate.dxf: it has no ENTITIES section: it does not read as a DXF", done.stderr)
+        self.assertFalse((self.folder / "refused.png").exists())
 
 
 def setUpModule() -> None:

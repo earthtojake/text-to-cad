@@ -68,6 +68,11 @@ parses the file, its detail the file and its size, then ``collect`` with ``done`
 the parts' shapes are collected (the reader writes its counts to a file the server reads while it
 waits) -- and nothing once the document is in, or what failed.
 
+**A DXF's still draws what cad-occt reads of it, read in a reader process too** (``drawing``,
+``_read_drawing``): by the reader, or by a helper beside a read under way, by the same rules as a STEP's
+read; its answer is the drawing's JSON (``vc_drawing``) and the file's state, handed to what draws it
+(``render/drawing.py``), and nothing of it is held here.
+
 Meshing runs off the request's thread (``Mesher``), for a snapshot (``mesh_all``) and a part's
 ``unmeshed`` faces: by default on a pool of processes started as an inspection's facts or a snapshot need
 them (never by a build alone, nor by a page, which meshes in itself), and kept warm, each handed one part's
@@ -623,8 +628,8 @@ def _timed(shape: Any, parallel: bool) -> tuple[bytes, dict[int, str], float]:
 # --- what a pool's process answers: cad-occt -------------------------------------------------
 #
 # A pool's process -- the reader, its helpers, the meshing pool -- answers through cad-occt (``cad_occt``), the one
-# implementation of what is read from a kernel file, which the viewer's page runs too: a document's read, a part's
-# mesh, an element's facts and a part's measures, each from bytes. It imports cad-occt and no kernel; the server
+# implementation of what is read from a kernel file or a drawing, which the viewer's page runs too: a document's read,
+# a part's mesh, an element's facts, a part's measures and a DXF's drawing, each from bytes. It imports cad-occt and no kernel; the server
 # never loads cad-occt's library itself (law 3), so a file whose read ends a process natively (OCCT on damaged
 # bytes) costs that process alone, which its pool reports. Every answer is plain data, with cad-occt's refusals
 # made the server's own (``_unread``, ``_element``): no object of cad-occt's crosses into the server.
@@ -634,8 +639,8 @@ def no_native_reader(*, load: bool = False) -> str | None:
     """Why this install reads no kernel file natively, in the server's one line, or None where it does. A platform no
     ``cad-occt`` wheel of its own serves installs the wheel of the page's module alone; a checkout has none before its
     ``scripts/library.sh`` runs; a library may not load here (another architecture, a system library missing) or be a
-    build from an earlier core (another ABI). Then every read of an ``.xbf`` or a STEP is refused in these words, of the
-    install and never of a file, and the server's start and ``cad doctor`` say it once. The library is found, never
+    build from an earlier core (another ABI). Then every read of an ``.xbf`` or a STEP, and of a DXF for its still, is
+    refused in these words, of the install and never of a file, and the server's start and ``cad doctor`` say it once. The library is found, never
     loaded in this process (law 3: a library that ends the process that loads it ends a pool's): ``load``, the start's
     and doctor's, loads it in a fresh interpreter of this one's (``_loads``); without it, a load that failed in this
     process (a pool's, as it read) is said."""
@@ -647,7 +652,7 @@ def no_native_reader(*, load: bool = False) -> str | None:
     if reason is None:
         return None
     return (f"no native reader of kernel files in this install ({reason}): the server refuses every read of an .xbf "
-            "or a STEP, and the viewer's page still reads them itself")
+            "or a STEP and every still of a DXF, and the viewer's page still reads them itself")
 
 
 # What a fresh interpreter runs to load cad-occt's library (``_loads``), the folder it is imported from last on its
@@ -1161,6 +1166,31 @@ def _read_foreign(path: str, digest: str, progress: str | None = None) -> dict[s
             "seconds": round(time.perf_counter() - started, 4), "process": os.getpid()}
 
 
+# --- a DXF's drawing ---------------------------------------------------------------------------
+
+
+def _read_drawing(path: str) -> tuple[bytes, dict[str, tuple[int, int]]]:
+    """A DXF drawn by cad-occt (``vc_drawing``: its modelspace flattened, schema 4, JSON, the bytes as the core wrote
+    them) and the file's state when its bytes were read (``formats.files_of``'s, by its path): what a still of it draws
+    (``render/drawing.py``). A reader process's job (``Server.drawing``). A file the core does not read as a DXF is a
+    ``formats.FormatError`` in its one line; a refusal of the install is said of it (``NoNativeReader``)."""
+    import cad_occt
+
+    where = Path(path).resolve()
+    stat = where.stat()
+    data = where.read_bytes()
+    try:
+        with cad_occt.open(data, format="dxf") as drawing:
+            payload = drawing.drawing()
+    except cad_occt.Refused as error:
+        if isinstance(error, cad_occt.Unavailable):
+            raise NoNativeReader(no_native_reader()) from None
+        from cad.engine.formats import FormatError
+
+        raise FormatError(f"cannot read {plain(where.name)}: {plain(str(error))}") from None
+    return payload, {str(where): (stat.st_mtime_ns, stat.st_size)}
+
+
 def _megabytes(size: int) -> str:
     """A file's size as a person reads it: "48.2 MB", "325 KB"."""
     return f"{size / 1e6:.1f} MB" if size >= 1e6 else f"{max(1, round(size / 1e3))} KB"
@@ -1669,6 +1699,25 @@ class Server:
                      "read": {"seconds": read["seconds"], "process": read["process"]}}
         return Served(ident, path, structure, stat, dict(read["shapes"]),
                       {prototype["key"]: prototype["name"] for prototype in structure["prototypes"]})
+
+    def drawing(self, path: Path | str) -> tuple[bytes, dict[str, tuple[int, int]]]:
+        """The DXF at ``path`` drawn by cad-occt in a reader process (``_read_drawing``), as a STEP is read: by the
+        reader, or beside a read under way by a helper (``_reading``). Its drawing's JSON and the file's state read,
+        for a still of it (``render/drawing.py``); nothing is kept here."""
+        path = Path(path)
+        stat = _stat(path)
+        if stat is None:
+            raise FileNotFoundError(f"no drawing {path}")
+        lane = self._reading(stat[1])
+        try:
+            pool = self._readers() if lane == "reader" else self._helpers()
+            return pool.submit(_read_drawing, str(path)).result()
+        except concurrent.futures.BrokenExecutor:  # the reader died mid-read
+            with self.foreign_lock:
+                setattr(self, lane, None)  # the next read starts one afresh
+            raise ValueError(f"the reader exited reading {plain(path.name)}") from None
+        finally:
+            self._read_done(lane)
 
     def _readers(self) -> concurrent.futures.ProcessPoolExecutor:
         """The reader processes: one at a time, each gone after its read (with what the parse
