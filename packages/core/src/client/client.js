@@ -15,8 +15,9 @@ export * from './origin.js';
 /**
  * Where the view core's module is, beside the page every server of the viewer serves (the engine's, the share
  * service's, and the CAD app's through its tunnel): a manifest naming the module's file and its SHA-256 (`module`),
- * and the module, which reads an `.xbf` or a STEP and writes a STEP, an STL, a 3MF and a GLB. The viewer's build puts
- * them there (`apps/web/scripts/viewcoreAssets.mjs`).
+ * and the module, which reads an `.xbf` or a STEP and writes a STEP, an STL, a 3MF and a GLB. The engine serves them
+ * from the cad-occt package (`cad_server/viewer/view_core.py`); the share service from the viewer's build, which puts
+ * a copy there (`apps/web/scripts/viewcoreAssets.mjs`).
  */
 export const VIEW_CORE_PATH = '/cad-occt/';
 

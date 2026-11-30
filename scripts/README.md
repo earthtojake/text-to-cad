@@ -109,7 +109,7 @@ where those files ship, so these scripts are what produces them.
 - `test-cad-occt.sh MODULE.wasm NATIVE.so [WHEEL]` — cad-occt held to this checkout's engine on fixtures
   it builds: its module, the core on the engine's kernel and, given its wheel, the wheel installed fresh, its unit
   tests (`tests/python/packages/cad_occt`) and its library (`packages/cad-occt/README.md` says how each is built).
-  Called by `test.yml`'s `cad-occt` job, and by `release-publish.yml` on the module a release ships.
+  Called by `test.yml`'s `cad-occt` job, and by `release-publish.yml` on the module built from a release's tree.
 - `test-api.sh` — `npm --prefix apps/api test`: the version feed's and the
   telemetry receiver's tests, which need no install. Called by `test.yml` (`static`, on every
   change) and `deploy-api.yml`.
@@ -124,7 +124,9 @@ where those files ship, so these scripts are what produces them.
   the install command makes (`uv tool install cad`, offered them above PyPI's newest), where
   `cad update auto` and `cad plugin update auto` answer, and as an updater of 0.10.0 to 0.11.11
   brings a release; each beside the cad-occt wheel cad requires (`--cad-occt DIR`, else `DIR/cad-occt`, else built
-  from what `packages/cad-occt/dist` holds). Called by `test.yml` and `release-publish.yml`.
+  from what `packages/cad-occt/dist` holds); and the page's module, its manifest and texts asked of the installed
+  server and the CAD app's tunnel, the module's digest the cad-occt wheel's. Called by `test.yml` and
+  `release-publish.yml`.
 - `rehearse-update.py [ROUTE ...] [--old RELEASE]` — rehearses cad's updates on private computers (each its
   own home, state, engine, cache and `cad` command folders), with real uv and real servers. `self`: cad, a uv
   tool, updating itself in place with the computer's own uv (`uv tool upgrade`, no pin written in uv's receipt):
@@ -251,10 +253,12 @@ where those files ship, so these scripts are what produces them.
   modules of `cad`, `cad_server` and `cad_mcp`, the engine's page and environment image,
   the engine's README and its pages and `_runtime/{viewer,mcp}` with each page's third-party notice, and
   nothing else at the top of `_runtime`, and the runtime with bytes identical to the bundled
-  source; and that no engine test golden ships. The only gate on package data, which fails
-  quietly. And that `cad` requires exactly `cad-occt==packages/cad-occt/VERSION`. `CAD_KEEP_WHEEL=1` keeps the
-  wheels in `CAD_WHEEL_OUT_DIR`, with cad-occt's beside them in its `cad-occt` folder (`packages/cad-occt/scripts/wheel.sh`,
-  which needs the library and the module its `dist/` holds). Called by `test.yml` and `release-publish.yml`.
+  source; that no engine test golden ships, and no page module (the view core is cad-occt's). The only gate on
+  package data, which fails quietly. And that `cad` requires exactly `cad-occt==packages/cad-occt/VERSION`, whose
+  wheel it builds beside them in their `cad-occt` folder (`packages/cad-occt/scripts/wheel.sh`, which needs the
+  library and the module its `dist/` holds) and holds to carrying the page's module its manifest names, loaded as the
+  page loads it, the notice and OCCT's licence texts beside it, and the tree's sources' digest. `CAD_KEEP_WHEEL=1`
+  keeps the wheels in `CAD_WHEEL_OUT_DIR`. Called by `test.yml` and `release-publish.yml`.
 - `plugin_zip.py --out PATH | --check` — builds the plugin ZIP OpenAI's plugin
   submission portal takes (the archive's root holding `.codex-plugin/`, `skills/`,
   `LICENSE` and every file the manifest names, with the MCP config as the root
