@@ -131,6 +131,6 @@ def served(document: Path) -> tuple[dict, dict[str, bytes]]:
         doc = server.document(server.add(document))
         server.mesh_all(doc, None)
         structure = server.structure(doc)
-        return structure, {p["key"]: server.cache.get(p["key"]) for p in structure["prototypes"]}
+        return structure, {p["key"]: server.cache.get(server.held_as(doc, p["key"])) for p in structure["prototypes"]}
     finally:
         server.stop()
