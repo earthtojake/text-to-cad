@@ -55,7 +55,9 @@ class Linked(unittest.TestCase):
     def link(self, path: Path, target: str, *, folder: bool = False) -> Path:
         path.parent.mkdir(parents=True, exist_ok=True)
         try:
-            os.symlink(target, path, target_is_directory=folder)
+            # With this platform's separator, as git makes a checkout's link: Windows follows no relative link
+            # whose target is written with "/".
+            os.symlink(os.path.normpath(target), path, target_is_directory=folder)
         except (OSError, NotImplementedError) as error:  # Windows without the privilege or its developer mode
             self.skipTest(f"this platform makes no symbolic link here ({error})")
         return path
