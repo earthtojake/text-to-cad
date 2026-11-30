@@ -940,35 +940,31 @@ test("Select's Filter: every mix of Faces, Edges and Parts picks and boxes only 
 });
 
 
-test("a picked part has contrast-cased feature edges, including through occlusion, until deselected", async () => {
+test("selected occurrences recolour their existing edges orange without duplicating geometry", async () => {
   const document = await loadXbfDocument(URL_BASE, { fetch: engine().fetch });
   const scene = createXbfScene(THREE, document);
-  const lines = () => {
-    const found = [];
-    scene.object3D.traverse(object => { if (object.name === "selected part outline") found.push(object); });
-    return found;
-  };
-  scene.setHighlight({ hovered: ["i1"] });
-  assert.equal(lines().length, 0, "hover stays cheap and subordinate");
+  const peg = scene.object3D.children[1].children[0];
+  const edges = () => peg.children.filter(child => child.isLineSegments);
+  const originals = edges();
+  assert.ok(originals.length > 0);
+  const materials = originals.map(edge => edge.material);
+  const orange = new THREE.Color(SCENE_COLORS.selectedGeometryEdge);
+  scene.setEdgeLook({ enabled: false });
   scene.setHighlight({ selected: ["i1"] });
-  const [casing, outline] = lines();
-  assert.equal(lines().length, 2);
-  assert.equal(casing.material.color.getHexString(), new THREE.Color(SCENE_COLORS.selectedOutlineCasing).getHexString());
-  assert.equal(outline.material.color.getHexString(), new THREE.Color(SCENE_COLORS.selectedOutline).getHexString());
-  assert.ok(casing.material.linewidth > outline.material.linewidth);
-  assert.equal(outline.material.depthTest, false);
-  const plane = new THREE.Plane(new THREE.Vector3(1, 0, 0), 0);
-  scene.setClipPlanes([plane]);
-  assert.deepEqual(outline.material.clippingPlanes, [plane]);
-  scene.setHiddenParts(["i1"]);
-  assert.equal(outline.visible, false);
-  scene.setHiddenParts([]);
-  assert.equal(outline.visible, true);
-  scene.setHighlight({ selected: ["i1"], hovered: ["i0"] });
-  assert.equal(lines()[1], outline, "no rebuilding on hover");
-  scene.setHighlight({});
-  assert.equal(lines().length, 0);
+  assert.deepEqual(edges(), originals);
+  for (const edge of edges()) {
+    assert.ok(edge.material.color.equals(orange));
+    assert.equal(edge.material.depthTest, false);
+    assert.equal(edge.visible, true);
+  }
   assert.equal(scene.screenSpaceLineMaterialCount, 0);
+  scene.setEdgeLook({ enabled: true, visibility: "visible" });
+  assert.equal(edges()[0].material.depthTest, false);
+  scene.setHighlight({});
+  assert.deepEqual(edges().map(edge => edge.material), materials);
+  scene.setElementHighlight({ selected: ["i1/edge/1"] });
+  const selected = peg.children.find(child => child.name === "selected edge");
+  assert.ok(selected.children[0].material.color.equals(orange));
   scene.dispose();
   document.release();
 });
