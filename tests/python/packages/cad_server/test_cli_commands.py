@@ -32,8 +32,8 @@ TYPES = {
     "dxf": ("snapshot", "dfm"),
     "urdf": ("inspect", "snapshot"),
     "srdf": ("inspect", "snapshot"),
-    "kicad_pcb": ("export", "inspect", "snapshot"),
-    "kicad_sch": ("export", "inspect", "snapshot"),
+    "kicad_pcb": ("export",),
+    "kicad_sch": ("export",),
 }
 COMMANDS = ("export", "inspect", "snapshot", "dfm", "fea", "viewer", "server", "mcp", "run", "requirement", "doctor",
             "cache", "setup", "share", "import", "telemetry", "update", "plugin")
@@ -197,12 +197,11 @@ class TheCommandTable(unittest.TestCase):
                                           **state})
         code, _, err = _run(["inspect", "robot.txt"])
         self.assertEqual((code, err), (2, "cad inspect: robot.txt is not a file cad inspect takes: it takes .xbf, "
-                                          ".step, .stp, .glb, .urdf, .srdf, .kicad_pcb or .kicad_sch\n"))
+                                          ".step, .stp, .glb, .urdf or .srdf\n"))
         # An .xml is no document type: a MuJoCo model's file, which its integration's command takes.
         code, _, err = _run(["inspect", "robot.xml"])
         self.assertEqual((code, err), (2, "cad inspect: robot.xml is not a file cad inspect takes: it takes .xbf, "
-                                          ".step, .stp, .glb, .urdf, .srdf, .kicad_pcb or .kicad_sch (cad mujoco check "
-                                          "takes .xml and .mjcf)\n"))
+                                          ".step, .stp, .glb, .urdf or .srdf (cad mujoco check takes .xml and .mjcf)\n"))
 
     def test_a_file_whose_path_holds_a_hash_is_its_type_s(self) -> None:
         """A folder or a file named with a '#' (project#1) is the file whole, as ``cad.engine.addresses.parts``
@@ -257,7 +256,7 @@ class TheCommandTable(unittest.TestCase):
         self.assertEqual(("step", "solve", None), resolve("fea", ["arm.STP"]))
         code, _, err = _run(["inspect", "arm"])
         self.assertEqual((code, err), (2, "cad inspect: arm is not a file cad inspect takes: it takes .xbf, .step, "
-                                          ".stp, .glb, .urdf, .srdf, .kicad_pcb or .kicad_sch\n"))
+                                          ".stp, .glb, .urdf or .srdf\n"))
         code, _, err = _run(["mujoco", "check", "arm.xbf"])
         self.assertEqual((code, err), (2, "cad mujoco check: arm.xbf is a xbf, not a file cad mujoco check takes (.xml "
                                           "or .mjcf): cad dfm takes it\n"))
@@ -496,6 +495,25 @@ class KicadChecks(unittest.TestCase):
                 self.assertEqual((code, out), (2, ""))
                 self.assertTrue(err.startswith(words), err)
 
+    def test_without_kicad_each_fails_saying_how_to_get_it(self) -> None:
+        import os
+        from unittest import mock
+
+        from tests.python.support.kicad_board import write_board
+        from tests.python.support.kicad_schematic import write_schematic
+
+        for operation, write in (("drc", write_board), ("erc", write_schematic)):
+            with self.subTest(operation), tempfile.TemporaryDirectory(prefix="kicad-checks-") as folder, \
+                    mock.patch.dict(os.environ, {"CAD_KICAD_CLI": str(Path(folder) / "no-kicad-cli")}):
+                code, out, _err = _run(["kicad", operation, str(write(Path(folder))), "--json"])
+                self.assertEqual(code, 1)
+                result = json.loads(out)
+                self.assertFalse(result["ok"])
+                [issue] = result["findings"]
+                self.assertEqual(issue["code"], "kicad_missing")
+                self.assertIn("CAD_KICAD_CLI names", issue["message"])
+                self.assertIn("cad[kicad]", issue["message"])
+
     def test_the_parsers_are_the_generated_ones(self) -> None:
         from cad_server.cli.integrations import build_parser
 
@@ -574,6 +592,60 @@ class KicadExports(unittest.TestCase):
                         self.assertEqual((json.loads(out), err), ({"ok": False, "error": said, "reason": "usage"}, ""))
                     else:
                         self.assertEqual((out, err), ("", f"cad export: {said}\n"))
+
+
+class KicadViews(unittest.TestCase):
+    """What cad drew and read of a KiCad file until 0.12 (``cad snapshot``, ``cad inspect``), and the command's
+    spellings before the verbs (``cad kicad_pcb snapshot``, ``cad kicad_sch inspect``): each runs nothing and answers in
+    one line with what does it now, exit 2: KiCad's own plot and summary, and KiPy inside the file's edit."""
+
+    BOARD = "a board is read through KiPy inside its edit (with kicad_pcb.edit(path) as board:)"
+    SCHEMATIC = "a schematic is read through KiPy inside its edit (with kicad_sch.edit(path) as schematic:)"
+    NOW = {("snapshot", "b.kicad_pcb"): ("draws", "KiCad's own plot of a board is cad run kicad-cli pcb export png ..."),
+           ("snapshot", "s.kicad_sch"): ("draws", "KiCad's own plot of a schematic is cad run kicad-cli sch export png "
+                                                  "..."),
+           ("inspect", "b.kicad_pcb"): ("reads", "KiCad's own summary of a board is cad run kicad-cli pcb export stats "
+                                                 f"..., and {BOARD}"),
+           ("inspect", "s.kicad_sch"): ("reads", SCHEMATIC)}
+
+    def test_a_still_or_a_reading_of_a_board_or_a_schematic_names_what_does_it_now(self) -> None:
+        from unittest import mock
+
+        with mock.patch("cad.engine.api.snapshot", side_effect=AssertionError("ran")), \
+                mock.patch("cad.engine.api.inspect", side_effect=AssertionError("ran")):
+            for (verb, name), (did, now) in self.NOW.items():
+                kind = name.rpartition(".")[2]
+                noun = "a board" if kind == "kicad_pcb" else "a schematic"
+                said = f"{name} is a {kind}: cad {verb} no longer {did} {noun} (removed in 0.12); {now}"
+                given = [name, "out.png"] if verb == "snapshot" else [name, "#R1"]
+                for argv in ([verb, *given], [verb, *given, "--json"]):
+                    with self.subTest(argv=argv):
+                        code, out, err = _run(argv)
+                        self.assertEqual(code, 2)
+                        if "--json" in argv:
+                            self.assertEqual((json.loads(out), err), ({"ok": False, "error": said,
+                                                                       "reason": "wrong_type"}, ""))
+                        else:
+                            self.assertEqual((out, err), ("", f"cad {verb}: {said}\n"))
+                with self.subTest(spelled=f"cad {kind} {verb}"):
+                    code, out, err = _run([kind, verb, *given])
+                    self.assertEqual((code, out), (2, ""))
+                    self.assertEqual(err, f"cad: 'cad {kind} {verb}' runs nothing now: cad no longer {did} {noun}; {now}\n")
+
+    def test_a_quick_edit_packet_of_a_board_is_refused_the_same_before_its_words_are_read(self) -> None:
+        # The viewer's Quick Edit packet of a board carries its references, which no still takes now.
+        with tempfile.TemporaryDirectory(prefix="kicad-stills-") as folder:
+            board = Path(folder) / "b.kicad_pcb"
+            board.write_text("(kicad_pcb)", encoding="utf-8")
+            packet = {"input": str(board), "jobs": [{"camera": "top", "outputs": [{"label": "View 1"}]}],
+                      "references": ["#R1"]}
+            code, out, err = _run(["snapshot", "--job", json.dumps(packet), "--out", folder, "--json"])
+            self.assertEqual((code, err), (2, ""))
+            answer = json.loads(out)
+            self.assertEqual(answer["error"], "b.kicad_pcb is a kicad_pcb: cad snapshot no longer draws a board (removed "
+                                              "in 0.12); KiCad's own plot of a board is cad run kicad-cli pcb export png "
+                                              "...")
+            self.assertEqual(["b.kicad_pcb"], [path.name for path in Path(folder).iterdir()], "nothing was drawn")
 
 
 if __name__ == "__main__":

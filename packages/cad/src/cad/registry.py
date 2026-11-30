@@ -45,12 +45,12 @@ from dataclasses import dataclass, field
 from types import MappingProxyType
 from typing import Any
 
-__all__ = ["ALIASES", "DOCUMENT_TYPES", "FILE_OPERATIONS", "INTEGRATIONS", "INTEGRATION_OPERATIONS", "MODES",
-           "OPERATIONS", "PLATFORMS", "PROCESS_KINDS", "VERBS", "VIEWS", "DocumentTypeEntry",
+__all__ = ["ALIASES", "DOCUMENT_TYPES", "FILE_OPERATIONS", "INSTEAD", "INTEGRATIONS", "INTEGRATION_OPERATIONS",
+           "MODES", "OPERATIONS", "PLATFORMS", "PROCESS_KINDS", "VERBS", "VIEWS", "DocumentTypeEntry",
            "Edit", "Integration", "Operation", "Probe", "Producer", "by_extension", "help_text", "integration_help",
            "integrations_of",
-           "interference_check", "manufacturing_check", "operation_for", "platform_of", "producer_for",
-           "producers_for", "resolve", "type_of", "types_for"]
+           "interference_check", "manufacturing_check", "no_longer", "operation_for", "platform_of", "producer_for",
+           "producers_for", "removed", "resolve", "type_of", "types_for"]
 
 #: The operations, a closed set: what a document type does for a verb (``VERBS``) -- ``export``, ``snapshot`` and
 #: ``inspect`` each its verb's, and the others named for what they do -- each a type implements where it makes
@@ -379,10 +379,7 @@ _TYPES = (
         ("board outline", "layers", "footprints", "pads", "nets", "tracks", "vias", "zones", "design rules"),
         (Operation("export", "write its fabrication and 3D outputs with KiCad: a .step, .glb, .dxf (its outline), .xml "
                              "(IPC-2581) or .csv (--as pos or bom); its gerbers, drill, odb or pdf into a folder or a "
-                             ".zip, --as naming which", "kicad"),
-         Operation("snapshot", "draw it flat, as the viewer's board view does, into a PNG"),
-         Operation("inspect", "what the board holds: its format, thickness, size, layers, parts and nets")),
-        reader=True,
+                             ".zip, --as naming which", "kicad"),),
         edit=Edit("kicad", "board", "the open board, through KiCad's IPC API (kicode's KiPy)",
                   ("board outline", "layers", "footprints", "pads", "nets", "tracks", "vias", "zones", "design rules"))),
     DocumentTypeEntry(
@@ -390,10 +387,7 @@ _TYPES = (
         (".kicad_sch",), "text/plain; charset=utf-8", "plot",
         ("sheets", "symbols", "pins", "fields", "wires", "buses", "labels", "junctions", "no-connects", "nets"),
         (Operation("export", "write it with KiCad: a .pdf of every sheet, its .net netlist or a .csv BOM; an SVG a "
-                             "sheet into a folder or a .zip", "kicad"),
-         Operation("snapshot", "draw one sheet flat, as KiCad's schematic editor shows it, into a PNG"),
-         Operation("inspect", "what the schematic holds: its sheets, parts and nets; with a ref, what that names")),
-        reader=True,
+                             "sheet into a folder or a .zip", "kicad"),),
         edit=Edit("kicad", "schematic", "the open schematic, its project's symbol libraries loaded, through KiCad's IPC API "
                            "(kicode's KiPy)",
                   ("sheets", "symbols", "pins", "fields", "wires", "buses", "labels", "junctions", "no-connects", "nets"))),
@@ -576,6 +570,47 @@ def operation_for(verb: str, document_type: str, mode: str | None = None) -> str
     entry = DOCUMENT_TYPES[document_type]
     names = (MODES[mode],) if mode is not None else VERBS[verb]
     return next((name for name in names if name in entry.operation_names), None)
+
+
+# How a KiCad board or schematic is read since cad reads none for a script (0.12): KiPy, inside the file's edit.
+_KIPY = {"kicad_pcb": "a board is read through KiPy inside its edit (with kicad_pcb.edit(path) as board:)",
+         "kicad_sch": "a schematic is read through KiPy inside its edit (with kicad_sch.edit(path) as schematic:)"}
+#: What does now what cad did of a type's files until 0.12, by type and by what it did -- a verb (``snapshot``,
+#: ``inspect``) or a name of the type's package (``read``) --, in words: KiCad's own plots and reports, run by its
+#: kicad-cli (``cad run kicad-cli``), and KiPy inside the file's edit. Each is answered in one line wherever it is
+#: asked, nothing run (``removed``): the command, the library's verbs, the engine's snapshot, the type's package.
+INSTEAD: Mapping[str, Mapping[str, str]] = MappingProxyType({
+    "kicad_pcb": MappingProxyType({
+        "snapshot": "KiCad's own plot of a board is cad run kicad-cli pcb export png ...",
+        "inspect": f"KiCad's own summary of a board is cad run kicad-cli pcb export stats ..., and {_KIPY['kicad_pcb']}",
+        "read": _KIPY["kicad_pcb"]}),
+    "kicad_sch": MappingProxyType({
+        "snapshot": "KiCad's own plot of a schematic is cad run kicad-cli sch export png ...",
+        "inspect": _KIPY["kicad_sch"],
+        "read": _KIPY["kicad_sch"]}),
+})
+# What each verb did of a file, which ``INSTEAD`` says what does now.
+_DID = {"snapshot": "draws", "inspect": "reads"}
+
+
+def no_longer(verb: str, document_type: str) -> str | None:
+    """``no longer draws a board``: what cad does no more of a file of ``document_type`` with ``verb`` (``INSTEAD``);
+    None where it still does, or never did."""
+    entry = DOCUMENT_TYPES[document_type]
+    if verb not in _DID or verb not in INSTEAD.get(entry.id, {}):
+        return None
+    return f"no longer {_DID[verb]} a {entry.edit.noun if entry.edit else entry.title}"
+
+
+def removed(verb: str, document_type: str, source: str, spelled: str) -> str | None:
+    """The one line that refuses ``verb`` of ``source``, a file of ``document_type``, as ``spelled`` asks it (``cad
+    snapshot``, ``cad.snapshot``): what cad does no more of it (``no_longer``), since when, and what does it now
+    (``INSTEAD``); None where the verb is no such one of the type."""
+    said = no_longer(verb, document_type)
+    if said is None:
+        return None
+    entry = DOCUMENT_TYPES[document_type]
+    return f"{source} is a {entry.id}: {spelled} {said} (removed in 0.12); {INSTEAD[entry.id][verb]}"
 
 
 def types_for(verb: str, mode: str | None = None) -> tuple[str, ...]:

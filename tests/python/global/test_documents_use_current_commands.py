@@ -52,7 +52,9 @@ ALLOWED: dict[str, frozenset[str] | None] = {
     # The table that answers each, and its tests.
     "packages/cad/src/cad_server/cli/__init__.py": None,
     "tests/python/packages/cad_server/test_cli.py": None,
-    "tests/python/packages/cad_server/test_cli_commands.py": frozenset({"cad orcaslicer", "cad export"}),
+    "tests/python/packages/cad_server/test_cli_commands.py": frozenset({"cad orcaslicer", "cad export",
+                                                                         "cad kicad_pcb snapshot",
+                                                                         "cad kicad_sch inspect"}),
     "tests/python/packages/cad_server/engine/test_daemon_server.py": frozenset({"cad status"}),
     "tests/python/packages/cad_server/engine/test_engine_port.py": frozenset({"cad server"}),
     "packages/cad/src/cad_server/cli/server.py": frozenset({"cad server"}),
@@ -67,7 +69,8 @@ ALLOWED: dict[str, frozenset[str] | None] = {
          "cad orcaslicer"}),
     "packages/cad/src/cad_server/engine/docs/cli.md": frozenset(
         {"cad xbf export", "cad model ...", "cad step solve", "cad urdf validate", "cad kicad_pcb drc",
-         "cad kicad_pcb export", "cad status", "cad stop", "cad orcaslicer"}),
+         "cad kicad_pcb export", "cad kicad_pcb snapshot", "cad kicad_pcb inspect", "cad status", "cad stop",
+         "cad orcaslicer"}),
     "packages/cad/src/cad_server/engine/docs/document-types-and-integrations.md": frozenset(
         {"cad <type> <operation>", "cad model ...", "cad orcaslicer"}),
     # This test's own examples.

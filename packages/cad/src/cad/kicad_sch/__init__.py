@@ -3,23 +3,17 @@
 A ``.kicad_sch`` is an AUTHORED file, edited in KiCad, as text or in place by :func:`edit`, never a
 document a model makes: the type has no decorator. A schematic is a hierarchy: its project's root sheet
 (the ``<project>.kicad_sch`` beside the ``.kicad_pro``) and the sheets it places, each a file of its own.
-Its functions take paths and plain values, so they are the type's, not the ``kicad`` integration's (the
-signature rule):
+:func:`edit` opens the saved schematic in KiCad's IPC API for a ``with`` block, the ``kicad`` integration's
+(``cad.kicad._session``): its project's symbol libraries loaded, saved at the block's end when it was changed and
+not at all when the block raises. A schematic is read the same way, through KiPy inside the block
+(``s.get_symbols()``).
 
-* :func:`read` reads the whole hierarchy from the root, whichever of its sheets it is given,
-  with the standard library (:mod:`cad.engine.formats.kicad.schematic`), so a script run with ``cad
-  run`` imports it without the CAD kernel and without KiCad: its sheets, symbols and their pins,
-  wires, labels and the nets they make, and ``resolve(ref)`` for a reference in the board's grammar
-  (``#U3``, ``#U3.7``, ``#net:VBUS``) and the schematic's own (``#sheet:/Power/``, ``#wire:<uuid>``).
-* :func:`edit` opens the saved schematic in KiCad's IPC API for a ``with`` block, the ``kicad``
-  integration's (``cad.kicad._session``): its project's symbol libraries loaded, saved at the block's end
-  when it was changed and not at all when the block raises.
-
-The schematic in one look, and what a reference names, is ``cad.inspect`` (``cad inspect SCHEMATIC [REF]``),
-one sheet drawn flat ``cad.snapshot`` (``cad snapshot SCHEMATIC OUT.png --sheet /Power/``), KiCad's outputs of it
-(a ``.pdf``, the ``.net`` netlist, a ``.csv`` BOM, its SVGs into a folder or a ``.zip``) ``cad.export(schematic,
-dst)``, and KiCad's electrical rules check ``cad.kicad.erc`` (``cad kicad erc SCHEMATIC``): the last two run KiCad's
-own ``kicad-cli``, the ``kicad`` integration's (kicode, ``cad[kicad]``), as the board's do.
+KiCad's outputs of it (a ``.pdf``, the ``.net`` netlist, a ``.csv`` BOM, its SVGs into a folder or a ``.zip``) are
+``cad.export(schematic, dst)``, and KiCad's electrical rules check ``cad.kicad.erc`` (``cad kicad erc SCHEMATIC``),
+each run by KiCad's own ``kicad-cli``, the ``kicad`` integration's (kicode, ``cad[kicad]``), as the board's are. cad
+reads no schematic of its own since 0.12, draws no sheet and says nothing of one in one look: KiPy and KiCad's own
+plot do (``cad run kicad-cli sch export png ...``), and the names that did (``read``, ``inspect``, ``snapshot``) say
+so in one line (``REMOVED``).
 """
 
 from __future__ import annotations
@@ -29,22 +23,24 @@ from pathlib import Path
 
 from typing import Any
 
-__all__ = ["edit", "read"]
+from cad.registry import INSTEAD as _INSTEAD
+
+__all__ = ["edit"]
+
+#: The names this type had and has no more (0.12), each answered by the line that says what does it now: an
+#: ``ImportError``, which ``from cad.kicad_sch import ...`` passes on as it is (``__getattr__``).
+REMOVED = {
+    "read": f"cad.kicad_sch.read is no longer part of cad (removed in 0.12): {_INSTEAD['kicad_sch']['read']}: "
+            "schematic.get_symbols(), ...",
+    "inspect": f"cad.kicad_sch.inspect is no longer part of cad (removed in 0.12): {_INSTEAD['kicad_sch']['inspect']}",
+    "snapshot": f"cad.kicad_sch.snapshot is no longer part of cad (removed in 0.12): {_INSTEAD['kicad_sch']['snapshot']}",
+}
 
 
 def __getattr__(name: str) -> Any:
-    # The reader loads when first used: the formats package it lives in imports numpy, and a command's
-    # help (``cad kicad erc --help``) is made from this module without it.
-    if name == "read":
-        from cad.engine.formats.kicad.schematic import read_schematic
-
-        globals()["read"] = read_schematic
-        return read_schematic
+    if name in REMOVED:
+        raise ImportError(REMOVED[name], name=f"{__name__}.{name}")
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-
-
-def __dir__() -> list[str]:
-    return sorted(set(globals()) | {"read"})
 
 
 def edit(schematic: Path | str) -> AbstractContextManager[Any]:

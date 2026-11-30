@@ -556,25 +556,11 @@
           "integration": "kicad",
           "engine": false,
           "files": []
-        },
-        {
-          "name": "snapshot",
-          "summary": "draw it flat, as the viewer's board view does, into a PNG",
-          "integration": null,
-          "engine": false,
-          "files": []
-        },
-        {
-          "name": "inspect",
-          "summary": "what the board holds: its format, thickness, size, layers, parts and nets",
-          "integration": null,
-          "engine": false,
-          "files": []
         }
       ],
       "decorator": false,
       "held": false,
-      "reader": true,
+      "reader": false,
       "readerIntegration": null,
       "edit": {
         "integration": "kicad",
@@ -622,25 +608,11 @@
           "integration": "kicad",
           "engine": false,
           "files": []
-        },
-        {
-          "name": "snapshot",
-          "summary": "draw one sheet flat, as KiCad's schematic editor shows it, into a PNG",
-          "integration": null,
-          "engine": false,
-          "files": []
-        },
-        {
-          "name": "inspect",
-          "summary": "what the schematic holds: its sheets, parts and nets; with a ref, what that names",
-          "integration": null,
-          "engine": false,
-          "files": []
         }
       ],
       "decorator": false,
       "held": false,
-      "reader": true,
+      "reader": false,
       "readerIntegration": null,
       "edit": {
         "integration": "kicad",

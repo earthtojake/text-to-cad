@@ -71,9 +71,13 @@ A spelling 0.11 had runs nothing now: it answers in one line with the one that d
 | `cad orcaslicer presets\|complete` | none: OrcaSlicer's own command line slices a project saved from its app as it is |
 | `cad serve DOC` | `cad viewer DOC`; `cad serve` is answered as any unknown command is |
 | `cad export <id> arm.step` | `cad export arm.xbf arm.step` (the id still works) |
+| `cad snapshot BOARD.kicad_pcb OUT.png` (`--display MODE`, `--window X0,Y0,X1,Y1`), `cad snapshot SCHEMATIC.kicad_sch OUT.png` (`--sheet PATH`, `--border`), and `cad snapshot --job` of a board's Quick Edit packet | none in cad: KiCad's own plot, `cad run kicad-cli pcb export png ...` (a schematic's `sch export png ...`), which the line names ([What cad drew and read of a board or a schematic](#what-cad-drew-and-read-of-a-board-or-a-schematic)) |
+| `cad inspect BOARD.kicad_pcb`, `cad inspect SCHEMATIC.kicad_sch [REF]` | none in cad: KiCad's own summary of a board, `cad run kicad-cli pcb export stats ...`, and KiPy, which reads a board or a schematic inside its edit, which the line names |
 
 `cad export a.xbf b.xbf`, refused in 0.11, writes a copy of the document, its build closure with it.
-`cad dfm` of a KiCad board or schematic is refused, naming `cad kicad drc` or `cad kicad erc`.
+`cad dfm` of a KiCad board or schematic is refused, naming `cad kicad drc` or `cad kicad erc`; `cad snapshot` of one,
+naming KiCad's own plot of it; and `cad inspect` of one, naming what reads it now. `cad kicad_pcb snapshot`, `cad
+kicad_pcb inspect` and the schematic's name the same, not the verb.
 
 ## The library (tier 2)
 
@@ -92,7 +96,7 @@ Each spelling of 0.11 still works, says once a process that it is deprecated and
 | 0.12 writes | Still works, with a warning |
 | --- | --- |
 | `cad.export("arm.xbf", "arm.glb")`, `cad.export(arm(), "arm.glb")` | `cad.xbf.export(...)`, `cad.step.export(...)` and every `cad.<type>.export` |
-| `cad.snapshot(source, "arm.png")`, `cad.inspect(source)` | `cad.<type>.snapshot(...)`, `cad.<type>.inspect(...)` |
+| `cad.snapshot(source, "arm.png")`, `cad.inspect(source)` | `cad.<type>.snapshot(...)`, `cad.<type>.inspect(...)` (a KiCad file's: [gone](#what-cad-drew-and-read-of-a-board-or-a-schematic)) |
 | `cad.inspect(source, interference=True, poses=[...], fits=[...])` | `cad.xbf.interference(...)`, `cad.step.interference(...)` |
 | `cad.inspect(source, ranges=True)` | `cad.xbf.ranges(...)`, `cad.step.ranges(...)` |
 | `cad.inspect("robot.urdf")`, `cad.inspect("robot.srdf", urdf=...)` | `cad.urdf.validate(...)`, `cad.srdf.validate(...)` |
@@ -141,17 +145,38 @@ What `cad kicad drc`, `cad kicad erc` and a board's edit say, by the command and
 A script that called `route` stops at that line; nothing it saved before changes, and a board it routed keeps its
 copper.
 
+### What cad drew and read of a board or a schematic
+
+cad no longer draws a still of a KiCad board or schematic, says what one holds, or reads one for a script. A board and
+a schematic are looked at with KiCad's own plots and reports, run by its own command line through `cad run
+kicad-cli`, and read through KiPy inside their edit; the viewer shows them as before.
+
+| 0.11 | 0.12 |
+| --- | --- |
+| `cad.snapshot(board, "board.png")`, `cad.snapshot(schematic, ...)` | Refused (`ValueError`), in one line naming KiCad's own plot: `cad run kicad-cli pcb export png ...` (a schematic's `sch export png ...`) |
+| `cad.kicad_pcb.snapshot(...)`, `cad.kicad_sch.snapshot(...)` (0.11's spellings of the line above) | Gone: either name raises `ImportError` in one line naming the same plot |
+| `cad.inspect(board)`, `cad.inspect(schematic, ref)`: a board's format, thickness, size, layers, parts and nets; a schematic's sheets, parts and nets, and what a reference names | Refused (`ValueError`), in one line naming what reads it now: KiCad's own summary of a board, `cad run kicad-cli pcb export stats ...`, and KiPy inside the file's edit (`with kicad_pcb.edit(path) as board:` `board.get_footprints()`, `board.get_nets()`; a schematic's `schematic.get_symbols()`) |
+| `cad.kicad_pcb.inspect(board)`, `cad.kicad_sch.inspect(schematic, ref)` (0.11's spellings of the line above) | Gone: either name raises `ImportError` in one line naming the same |
+| `cad.kicad_pcb.read(board)` (the board's index: its parts, pads, nets, tracks, vias, zones and outline, and `resolve(ref)`), `cad.kicad_pcb.inside(...)` (the even-odd test of its shapes), `cad.kicad_sch.read(schematic)` (the hierarchy's sheets, symbols, pins and nets, and `resolve(ref)`) | Gone: each name raises `ImportError` in one line saying so, and that a board or a schematic is read through KiPy inside its edit: `with kicad_pcb.edit(path) as board:` then `board.get_footprints()`, `board.get_nets()`, `board.get_tracks()`; a schematic's `schematic.get_symbols()`. A block that changes nothing saves nothing, and KiCad's netlist of a schematic is `cad export SCHEMATIC design.net` |
+
 ## How long an earlier spelling lasts
 
 A `cad` command or option the skills used is replaced, not kept: its old spelling answers in one line with the
-new one. A library spelling keeps working, with a warning, for at least one minor release. Two changes of 0.12
+new one. A library spelling keeps working, with a warning, for at least one minor release. These changes of 0.12
 end without that release, because what they answered is no longer in cad to answer it:
 
 - `cad.kicad.route` and `cad.kicad.Routed` ([The router is no longer part of cad](#the-router-is-no-longer-part-of-cad)):
   the router left the product, and cad refers to no code outside itself that could take the call;
 - the fields `cad kicad drc` and `cad kicad erc` no longer report ([KiCad's checks and edits](#kicads-checks-and-edits-tiers-1-and-2)):
   cad worked them out from its own reading of the saved files, which it no longer does; KiCad's own report is
-  what is left.
+  what is left;
+- `cad.kicad_pcb.snapshot` and `cad.kicad_sch.snapshot`, `cad.kicad_pcb.inspect` and `cad.kicad_sch.inspect`
+  ([What cad drew and read of a board or a schematic](#what-cad-drew-and-read-of-a-board-or-a-schematic)): the
+  painters that drew a board and a schematic, and the summaries that said what one holds, left the product, and
+  KiCad's own plots and reports and KiPy are what is left;
+- `cad.kicad_pcb.read`, `cad.kicad_pcb.inside` and `cad.kicad_sch.read` (the same section): the reader they answered
+  with is the viewer's alone now, and leaves cad when the page reads the files itself; a release that kept them working
+  would keep it in the library a script imports, and KiPy, inside the file's edit, is what is left.
 
 Nothing another program calls (an installer, an earlier release's updater, an agent app's launch) is removed
 before its replacement ships: `cad setup --engine-update`, `cad plugin update` and `cad plugin --refresh` run as they did.
@@ -168,4 +193,5 @@ before its replacement ships: `cad setup --engine-update`, `cad plugin update` a
 | `GET /api/v1/documents` rows | `record` is always `file`; a model's row has `path` its `.xbf`, `name` the file's name, `size` the file's. `script`, `rebuild`, `shown` and `file` are gone. A file that is gone is not listed |
 | `GET /api/v1/documents/<id>` and every read by id | A 404 is `{"error", "hint"}`: no `state`, no `rebuild`. `entry.project` gains `folder` |
 | `DELETE /api/v1/documents/<id>` | 405. `PATCH /api/v1/documents` with `remove` forgets a file's entry; `delete` is refused as an unknown action |
+| `GET /api/v1/documents/kicad_pcb/<id>/drc` | Gone: a 404 naming the board's routes (`plot`, `models`, `source`), as any route a kind lacks is. No page asked for it; KiCad's design rule check of a board is `cad kicad drc BOARD` (`--json` its `CheckResult`), whose items name what they are in KiCad's words, no `ref` added |
 | `GET /api/v1/local/open-in`, `POST /api/v1/local/open` | A target offers the operating system's own handler only for the kinds listed for it (text, PDF, images, other CAD tools' files, cad's own formats but KiCad's), never for code, a model's script included (`default: false`), and on Linux only where `xdg-open` is installed. `POST` refuses what is not offered, and an app that cannot be started, with 400 (it was 500) |

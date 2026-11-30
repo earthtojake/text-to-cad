@@ -95,10 +95,14 @@ class DocumentType(types.ModuleType):
             return lookup(self.__name__, name)
         except AttributeError:
             pass
+        from cad.registry import VERBS, operation_for
+
         has = [*([entry.id] if entry.decorator else []), *(["read"] if entry.reader else []),
                *(["edit"] if entry.edit is not None else []), *self._declarations]
+        verbs = [f"cad.{verb}" for verb in VERBS if operation_for(verb, entry.id) is not None]
+        takes = f"{', '.join(verbs[:-1])} and {verbs[-1]}" if len(verbs) > 1 else verbs[0]
         raise AttributeError(f"cad.{entry.id} has no {name!r}; it has {', '.join(has) or 'no names of its own'}, and "
-                             f"cad.export, cad.inspect, cad.snapshot, cad.dfm and cad.fea take its files")
+                             f"{takes} take{'s' if len(verbs) == 1 else ''} its files")
 
     #: What a script declares with the type beside its decorator, by name: none but the model's (``ModelType``).
     _declarations: tuple[str, ...] = ()

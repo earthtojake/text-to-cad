@@ -41,7 +41,7 @@ import importlib
 import os
 import sys
 
-from cad.registry import ALIASES, DOCUMENT_TYPES, INTEGRATIONS
+from cad.registry import ALIASES, DOCUMENT_TYPES, INSTEAD, INTEGRATIONS, no_longer
 
 # name -> (module, "one-line help"). The module must expose ``main(argv)`` returning an
 # exit code. Keep this list grouped as below and the help text under ~60 chars so
@@ -230,6 +230,11 @@ def _hint(argv: list[str]) -> str | None:
         now = _OPERATIONS_NOW.get(operation)
         if word in ("kicad_pcb", "kicad_sch") and operation == "export":
             now = _KICAD_EXPORT
+        said = no_longer(operation, word) if operation else None
+        if said is not None:
+            # What cad drew or read of a KiCad file until 0.12 (``cad snapshot``, ``cad inspect``): what does it now.
+            instead = INSTEAD[DOCUMENT_TYPES[word].id][operation]
+            return f"'cad {word} {operation}' runs nothing now: cad {said}; {instead}"
         if now is not None:
             verb = " ".join(now.split()[1:3]) if now.startswith("cad kicad") else now.split()[1]
             return f"'cad {word} {operation}' is '{now}' now; 'cad {verb} --help' says its options"

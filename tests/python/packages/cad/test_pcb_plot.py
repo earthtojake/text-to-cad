@@ -1,4 +1,4 @@
-"""The plot payload: a KiCad board as the picture the viewer and `cad snapshot` draw, from the file.
+"""The plot payload: a KiCad board as the picture the viewer draws, from the file.
 
 Built from the test board (`tests/python/support/kicad_board.py`, in the format KiCad 11's
 headless API saves) without KiCad: the sheet and its layers in the order KiCad's PCB editor draws
@@ -553,24 +553,6 @@ class TrackNameTest(unittest.TestCase):
         self.assertFalse(is_track({"t": "path", "pts": [[0, 0], [1, 0], [1, 1]], "w": 0, "closed": True, "net": "GND"}))
         self.assertFalse(is_track({"t": "path", "pts": [[0, 0], [1, 1]], "w": 0.1, "pairs": True, "net": "GND"}))
         self.assertAlmostEqual(track_name_detail(0.25), 16 * KICAD_PX_PER_MM)
-
-    def test_the_snapshot_writes_a_track_s_name_once_the_view_reads_it(self) -> None:
-        import numpy
-        from PIL import Image
-
-        from cad.engine.render.board import _Painter
-
-        layer = {"id": "F.Cu", "kind": "copper", "items": [{"t": "path", "pts": [[0, 2], [20, 2]], "w": 1, "net": "VIN"}]}
-
-        def lettered(scale: float) -> int:
-            image = Image.new("RGB", (round(20 * scale), round(4 * scale)), BOARD_BACKGROUND)
-            _Painter(image, lambda point: (point[0] * scale, point[1] * scale), scale, 1, BOARD_BACKGROUND).layer(
-                layer, poured=True, vias=True, names=True, mirrored=False, viewport=(image.width / scale, image.height / scale))
-            # The track is KiCad's red (its green 52); its name, KiCad's light name colour over it, is far greener.
-            return int((numpy.asarray(image)[..., 1] > 150).sum())
-
-        self.assertEqual(lettered(10), 0, "4 mm over the 1 mm track: 14.3 px per mm before it reads")
-        self.assertGreater(lettered(40), 0)
 
 
 class StrokeFontTest(unittest.TestCase):

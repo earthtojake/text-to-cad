@@ -41,8 +41,8 @@ A kind's routes: `xbf` (a model the engine holds, or its `.xbf` opened from disk
 (**Parameters**) and a file's `source`; `model`, the kind 0.11 named a model the engine held by, answers
 as `xbf`'s, the same routes and bodies, and is still listed in `GET /api/v1/server`'s `reads` and `exports`
 (an `.xbf` opened from disk exports the file itself as `original`), and `?kind=model` lists every `xbf`; `dxf` -- `drawing`, `source`; `kicad_pcb` -- `plot` (the
-board's geometry per layer and its index, read from the file on each request: `viewer/plots.py`),
-`source`; `kicad_sch` -- `plot` (every sheet of the hierarchy a page, and the schematic's index;
+board's geometry per layer and its index, made from the file and kept by its bytes: `viewer/plots.py`), `models`
+(its 3D models table), `source` (0.11's `drc` is gone: `cad kicad drc` checks a board); `kicad_sch` -- `plot` (every sheet of the hierarchy a page, and the schematic's index;
 `?sheet=<path>` that sheet's page alone, `index=0` without the index; the hierarchy parsed once per
 revision of its files, `viewer/plots.py`'s `SchematicAnswers`), `source`; `urdf`, `srdf` --
 `structure`, `parts/<digest>`, `source`; `stl`, `glb`, `3mf` -- `source`. Each engine read is

@@ -129,8 +129,8 @@ class SrdfValidateCliTests(unittest.TestCase):
         path = self._write("robot.txt", SAMPLE_SRDF)
         exit_code, output = self._run(str(path))
         self.assertEqual(exit_code, 2)  # the command line's: a file of no type, before anything is read
-        self.assertIn("robot.txt is not a file cad inspect takes: it takes .xbf, .step, .stp, .glb, .urdf, .srdf, "
-                      ".kicad_pcb or .kicad_sch", output)
+        self.assertIn("robot.txt is not a file cad inspect takes: it takes .xbf, .step, .stp, .glb, .urdf or "
+                      ".srdf", output)
 
     def test_missing_file_fails(self) -> None:
         exit_code, output = self._run(str(self.temp_root / "absent.srdf"))

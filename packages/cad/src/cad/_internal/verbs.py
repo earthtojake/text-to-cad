@@ -82,11 +82,14 @@ def article(word: str) -> str:
 def _lacks(verb: str, document_type: str, source: Any, mode: str | None = None) -> ValueError:
     """The one line that refuses a source whose type has no ``verb`` (with ``mode``, ``inspect``'s check of that
     name): naming the types that have it."""
-    from cad.registry import types_for
+    from cad.registry import removed, types_for
 
     if verb == "dfm" and document_type in _KICAD_CHECKS:
         return ValueError(f"{_named(source)} is {article(document_type)}: cad.dfm checks that a part can be made; "
                           f"KiCad's own check of it is {_KICAD_CHECKS[document_type]}")
+    gone = None if mode else removed(verb, document_type, _named(source), f"cad.{verb}")
+    if gone is not None:  # a verb that drew or read a KiCad file until 0.12: what does it now (``INSTEAD``)
+        return ValueError(gone)
     said = f"inspect with {mode}=True" if mode else verb
     return ValueError(f"{_named(source)} is {article(document_type)}, which has no {said}: cad.{verb}"
                       f"{f'({mode}=True)' if mode else ''} takes {', '.join(types_for(verb, mode))}")
@@ -168,7 +171,7 @@ def _make(document_type: str, name: str) -> Callable[..., Any]:
         return _kicad_check(document_type, name)
     if name not in entry.operation_names:
         raise AttributeError(f"cad.{document_type} has no operation {name!r}")
-    if document_type in ("kicad_pcb", "kicad_sch") and name in ("export", "inspect"):
+    if document_type in ("kicad_pcb", "kicad_sch") and name == "export":
         return _kicad(document_type, name)
     if name in ("export", "snapshot", "inspect"):
         return _engine(document_type, name)
@@ -254,7 +257,8 @@ def _engine(document_type: str, name: str) -> Callable[..., Any]:
 
 
 def _kicad(document_type: str, name: str) -> Callable[..., Any]:
-    """A KiCad file's export (KiCad's outputs of it, into a folder) or its inspection (the library's own reader)."""
+    """A KiCad file's export (``name``, the one operation of a KiCad type's own): KiCad's outputs of it, into a
+    folder."""
     from cad.results import ExportResult
 
     board = document_type == "kicad_pcb"
@@ -266,53 +270,33 @@ def _kicad(document_type: str, name: str) -> Callable[..., Any]:
         refuse_other(document_type, path)
         return Path(path).expanduser()
 
-    if name == "export":
-        if board:  # an ODB++ uncompressed too, its tree (``compressed``): a board's alone
-            def export(path: Path | str, to: str, out: Path | str, *, compressed: bool = True) -> ExportResult:
-                from cad.kicad._export import export as run
+    if board:  # an ODB++ uncompressed too, its tree (``compressed``): a board's alone
+        def export(path: Path | str, to: str, out: Path | str, *, compressed: bool = True) -> ExportResult:
+            from cad.kicad._export import export as run
 
-                source = refused(path)
-                said: list[str] = []
-                written = run(source, str(to), Path(out).expanduser(), warn=said.append, compressed=compressed)
-                return ExportResult(path=source.resolve(), to=str(to), written=tuple(written), warnings=tuple(said))
-        else:
-            def export(path: Path | str, to: str, out: Path | str) -> ExportResult:  # type: ignore[misc]
-                from cad.kicad._schematic import export as run
-
-                source = refused(path)
-                written = run(source, str(to), Path(out).expanduser())
-                return ExportResult(path=source.resolve(), to=str(to), written=tuple(written))
-
-        export.__doc__ = (f"KiCad's ``to`` export of the saved {noun} into the folder ``out``, as KiCad names its "
-                          "files: what ``cad.export`` writes from, then puts where its destination says "
-                          "(``cad.kicad._destination``). ``to`` is one of "
-                          + ("``gerbers``, ``drill``, ``pos``, ``bom``, ``step``, ``glb``, ``odb``, ``ipc2581``, "
-                             "``pdf`` and ``dxf`` (``cad.kicad._export``'s table says what each writes; ``compressed`` "
-                             "false, an ODB++ as its uncompressed tree)" if board else
-                             "``pdf`` (every sheet), ``svg`` (one a sheet), ``netlist`` (the one a board imports) and "
-                             "``bom``")
-                          + ". The result says the files written and any warning. ``RuntimeError`` in KiCad's words "
-                            "when it fails.")
-        done: Callable[..., Any] = export
-    elif board:
-        def inspect(path: Path | str) -> dict:
-            """What the board at ``path`` holds, as plain data: ``file``, ``format``, ``thickness``, ``size``,
-            ``layers``, ``parts``, ``nets`` and ``counts`` (``cad inspect BOARD``)."""
-            from cad.engine.formats.kicad.summary import inspect_board
-
-            return inspect_board(refused(path))
-
-        done = inspect
+            source = refused(path)
+            said: list[str] = []
+            written = run(source, str(to), Path(out).expanduser(), warn=said.append, compressed=compressed)
+            return ExportResult(path=source.resolve(), to=str(to), written=tuple(written), warnings=tuple(said))
     else:
-        def inspect(path: Path | str, ref: str | None = None) -> dict:  # type: ignore[misc]
-            """What the schematic at ``path`` holds, as plain data: ``file``, ``root``, ``format``, ``sheets``,
-            ``parts``, ``nets`` and ``counts``; with ``ref``, ``resolved``: what that reference names (``cad inspect
-            SCHEMATIC [REF]``)."""
-            from cad.engine.formats.kicad.schematic_summary import inspect_schematic
+        def export(path: Path | str, to: str, out: Path | str) -> ExportResult:  # type: ignore[misc]
+            from cad.kicad._schematic import export as run
 
-            return inspect_schematic(refused(path), ref)
+            source = refused(path)
+            written = run(source, str(to), Path(out).expanduser())
+            return ExportResult(path=source.resolve(), to=str(to), written=tuple(written))
 
-        done = inspect
+    export.__doc__ = (f"KiCad's ``to`` export of the saved {noun} into the folder ``out``, as KiCad names its "
+                      "files: what ``cad.export`` writes from, then puts where its destination says "
+                      "(``cad.kicad._destination``). ``to`` is one of "
+                      + ("``gerbers``, ``drill``, ``pos``, ``bom``, ``step``, ``glb``, ``odb``, ``ipc2581``, "
+                         "``pdf`` and ``dxf`` (``cad.kicad._export``'s table says what each writes; ``compressed`` "
+                         "false, an ODB++ as its uncompressed tree)" if board else
+                         "``pdf`` (every sheet), ``svg`` (one a sheet), ``netlist`` (the one a board imports) and "
+                         "``bom``")
+                      + ". The result says the files written and any warning. ``RuntimeError`` in KiCad's words "
+                        "when it fails.")
+    done: Callable[..., Any] = export
     done.__module__ = f"cad.{document_type}"
     return done
 
@@ -477,9 +461,9 @@ def inspect(source: Any, ref: str | None = None, *, query: str | None = None, in
             ranges: bool = False, **options: Any) -> Any:
     """What ``source`` holds, as ``cad inspect FILE [REF]`` says it: a model's document (its handle), an
     ``.xbf``, a STEP or a GLB through the engine (``query``: ``summary``, ``structure``, ``closure``, ``geometry``
-    or ``build``; with ``ref``, what one element or part is and what made it); a KiCad board's or schematic's
-    contents (a schematic's ``ref`` too); a URDF's or an SRDF's conformance check, a ``CheckResult`` (``strict``,
-    ``packages`` for a URDF, ``urdf`` for an SRDF, ``verbose``).
+    or ``build``; with ``ref``, what one element or part is and what made it); a URDF's or an SRDF's conformance
+    check, a ``CheckResult`` (``strict``, ``packages`` for a URDF, ``urdf`` for an SRDF, ``verbose``). A KiCad board
+    or schematic is refused, naming what reads it now (``cad.registry.INSTEAD``).
 
     ``interference=True``: a model's, an ``.xbf``'s or a STEP's interference check, which parts share volume
     (``poses``, ``fits``, ``min_volume``). ``ranges=True``: its joint stops, found from its geometry (``step``,
@@ -497,14 +481,6 @@ def inspect(source: Any, ref: str | None = None, *, query: str | None = None, in
             raise TypeError(f"{said} takes no ref or query: it answers a check's findings")
         _given(done, options, said)
         return done(source, **options)
-    if document_type in ("kicad_pcb", "kicad_sch"):
-        if query is not None or options:
-            raise TypeError(f"{said} takes no query or options")
-        if document_type == "kicad_pcb":
-            if ref is not None:
-                raise TypeError(f"{said} takes no ref: its contents are the answer")
-            return done(source)
-        return done(source, ref)
     _given(done, options, said)
     return done(source, ref, **({"query": query} if query is not None else {}), **options)
 
@@ -514,12 +490,12 @@ def snapshot(source: Any = None, out: Any = None, *, job: Any = None, folder: An
              height: int | None = None, size_profile: str | None = None, annotation: Any = None,
              measurements: Any = None, **options: Any) -> Any:
     """Draw ``source`` into ``out`` (a ``.png``) as the viewer draws it, as ``cad snapshot SRC OUT.png`` does: any
-    document a viewer opens -- a model's handle, an ``.xbf``, a STEP, a mesh, a DXF, a URDF or an SRDF, a KiCad
-    board or schematic. ``job`` draws every picture a Quick Edit packet or a job names instead, each that names no
-    path into ``folder``, ``source`` then drawn in place of each job's input. ``display``, ``camera``, ``grid``,
-    ``preview``, ``pose``, ``width``, ``height``, ``size_profile``, ``annotation`` and ``measurements`` are the
-    viewer's, as ``cad.engine.api.snapshot`` takes them; its own options (``progress``, ``daemon``) pass on. A
-    ``Drawn``, or a list of them for a job."""
+    document a viewer opens -- a model's handle, an ``.xbf``, a STEP, a mesh, a DXF, a URDF or an SRDF; a KiCad board
+    or schematic is refused, naming KiCad's own plot of it (``cad.registry.INSTEAD``). ``job`` draws every picture a Quick
+    Edit packet or a job names instead, each that names no path into ``folder``, ``source`` then drawn in place of
+    each job's input. ``display``, ``camera``, ``grid``, ``preview``, ``pose``, ``width``, ``height``,
+    ``size_profile``, ``annotation`` and ``measurements`` are the viewer's, as ``cad.engine.api.snapshot`` takes
+    them; its own options (``progress``, ``daemon``) pass on. A ``Drawn``, or a list of them for a job."""
     given = {"job": job, "folder": folder, "display": display, "camera": camera, "grid": grid, "preview": preview,
              "pose": pose, "width": width, "height": height, "size_profile": size_profile, "annotation": annotation,
              "measurements": measurements, **options}

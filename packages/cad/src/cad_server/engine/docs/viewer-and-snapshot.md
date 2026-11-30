@@ -63,7 +63,7 @@ reflections read lighter on a polished metal. The first Preview of a document ba
 daemon's meshes, or with `daemon=False` a server of this process), and OCCT draws it from those meshes
 (`render/`, below), in the look the viewer resolves for the same display settings. Every snapshot is
 light -- a 3D document on the look's flat backdrop (`#f0f4f9`; the shaded studio sweep is Preview's,
-drawn only when asked for), a drawing's white paper, a board's and a schematic's light colours --
+drawn only when asked for), a drawing's white paper --
 whatever theme the viewer is in or the view it replays was seen in: a snapshot is a tool for an agent,
 and dark is the harder to read, so no flag, tool argument or packet names a theme. A mesh file
 passed through a worker's export request still uses its render reader, preserving textures,
@@ -159,29 +159,19 @@ and to pipe it in instead, `'<packet>' | cad snapshot --job -` (the parser's scr
 `_unquoted`). The page writes a packet in ASCII alone, every other character its `\u` escape, since a pipe there
 is ASCII by default.
 
-**Native KiCad stills.** A `.kicad_pcb` is a file source, with no XCAF document or model worker.
-`formats/kicad/plot.py` builds the plot payload from the board and its sibling project, its pours KiCad's
-refill of a copy (`formats/kicad/poured.py`: the server's `_internal/boards.refill`, kicode in the
+**KiCad's own plots.** cad draws no still of a KiCad board or schematic: `cad snapshot` of a `.kicad_pcb` or a
+`.kicad_sch`, a Quick Edit packet of one among them, is refused before anything is read (`snapshot._kicad_refused`,
+exit 2), in one line naming KiCad's own plot, `cad run kicad-cli pcb export png ...` or `sch export png ...`
+(`cad.registry.INSTEAD`), and its telemetry counts no snapshot (`engine_telemetry.DRAWN`). The page
+shows a board from its plot payload: `formats/kicad/plot.py` builds it from the board and its sibling project, its
+pours KiCad's refill of a copy (`formats/kicad/poured.py`: the server's `_internal/boards.refill`, kicode in the
 environment of `cad[kicad]`), kept by the bytes it reads (`poured.key`) in the engine's memory
 (`viewer/plots.py`) and gzipped in the document cache beside the board's document,
-`<cache>/documents/<its id>/kicad/<key>/` (with its DRC and its kept exports, `_internal/boards.py`;
-forgetting the board removes them with it), which a board's snapshot is drawn from too
-(`renders.py` keeps it before the render process reads it; a payload drawn as saved says why in
-`pours` and in the snapshot's warnings). `render/board.py` paints the same layer primitives
-with Pillow in sheet millimetres, including top/bottom mirroring, Display presets, saved
-plan cameras, annotation and measurements. Its render-service handle holds only a path; no
-board plot or parsed model is persisted. It refuses Preview, pose and transparent output.
-Viewing a board needs no KiCad installed: its first plot fetches kicode, the `kicad` integration's, for the
-refill (`_internal/boards.refills`: `CAD_KICAD_REFILL=0` plots the pours as saved, fetching nothing), and
-KiCad's own CLI (kicode's) performs DRC and exports.
-A `.kicad_sch` is drawn the same way, one sheet a picture: `formats/kicad/schematic_plot.py` rereads
-the hierarchy from its project's root and builds the page the display names (`{sheet, border, title}`: the
-root, `/`, unless it names another; KiCad's default title block on unless `title` is false; the page's
-edge and the drawing sheet's frame off unless `border`), and `render/schematic.py`
-paints it in KiCad's light schematic colours, framed on what the page draws
-(the title block with the rest, the whole page with its border on) or through a plan camera. Its handle watches every sheet file of
-the hierarchy, so an edit to any sheet draws anew. It refuses Preview, pose, transparent output and
-references; KiCad's own CLI (kicode's) performs ERC and the exports.
+`<cache>/documents/<its id>/kicad/<key>/` (with its kept exports, `_internal/boards.py`; forgetting the board
+removes them with it). Viewing a board needs no KiCad installed: its first plot fetches kicode, the `kicad`
+integration's, for the refill (`_internal/boards.refills`: `CAD_KICAD_REFILL=0` plots the pours as saved, fetching
+nothing), and KiCad's own CLI (kicode's) performs DRC, ERC and the exports. A schematic's payload is
+`formats/kicad/schematic_plot.py`'s, its hierarchy read again from its project's root whenever a sheet file changes.
 
 **The OCCT stills.** A document is drawn by OCCT's own OpenGL renderer from the engine's meshes
 (`render/`): one presentation per part and look, each

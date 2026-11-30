@@ -135,10 +135,12 @@ class TheTableIsTheSource(unittest.TestCase):
         from cad._internal import integrations
 
         self.assertEqual(sorted(integrations.INTEGRATIONS), sorted(i.extra for i in registry.INTEGRATIONS.values() if i.extra))
-        # A use of an edit needs its integration in the caller's process; a reader of our own, none.
+        # A use of an edit needs its integration in the caller's process; a name the type no longer has, none.
         self.assertEqual("kicad", integrations.for_name("cad.kicad_pcb.edit"))
         self.assertEqual("kicad", integrations.for_name("cad.kicad_sch.edit"))
         self.assertIsNone(integrations.for_name("cad.kicad_pcb.read"))
+        self.assertFalse(any(registry.DOCUMENT_TYPES[kind].reader for kind in ("kicad_pcb", "kicad_sch")),
+                         "cad reads no board or schematic of its own since 0.12: KiPy reads one inside its edit")
         # A stress study is the calculix integration's, ccx from its extra (the cad-ccx package), which cad run runs as
         # a command of its own; its environment holds the kernel, which reads the B-rep, and netgen, which meshes it.
         self.assertEqual("calculix", integrations.for_name("cad.step.solve"))
@@ -188,7 +190,7 @@ class TheTableIsTheSource(unittest.TestCase):
                           "dfm": ("dfm",), "fea": ("solve",)}, dict(registry.VERBS))
         self.assertEqual({"interference": "interference", "ranges": "ranges"}, dict(registry.MODES))
         self.assertEqual("validate", registry.operation_for("inspect", "urdf"))
-        self.assertEqual("inspect", registry.operation_for("inspect", "kicad_pcb"))
+        self.assertIsNone(registry.operation_for("inspect", "kicad_pcb"))  # nor a snapshot: KiCad's own, since 0.12
         self.assertEqual("solve", registry.operation_for("fea", "step"))
         self.assertEqual("interference", registry.operation_for("inspect", "xbf", "interference"))
         self.assertIsNone(registry.operation_for("inspect", "glb", "ranges"))

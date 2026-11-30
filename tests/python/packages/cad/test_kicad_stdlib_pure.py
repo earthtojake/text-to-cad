@@ -2,9 +2,8 @@
 
 A check script reads a board under ``cad run`` and the server plots one in its own process, where
 the CAD kernel is not installed; KiCad is never required to read a board. Static, over the AST, so
-a lazy or function-local import counts too. (Drawing a board, ``render/board.py``, is Pillow's and
-outside this family.) ``cad.kicad_pcb.drc``, ``export`` and ``edit`` hand the board to the kicad integration,
-imported when they run: its DRC, exports and edit, which import nothing but the standard library and
+a lazy or function-local import counts too. ``cad.kicad_pcb.drc``, ``export`` and ``edit`` hand the board to the
+kicad integration, imported when they run: its DRC, exports and edit, which import nothing but the standard library and
 kicode's names, and kicode only where kicad-cli is run. The kicad integration's two modules of the standard library
 alone that the reader reads through -- which STEP a board's 3D model is (``_models3d``), and what a project's own
 files name (``_files``) -- are of the family too, held to the same rule: they import no kicode and no kernel, so a
@@ -46,6 +45,7 @@ class KicadReaderIsStdlibPure(unittest.TestCase):
                            if name != "__future__" and name.partition(".")[0] not in sys.stdlib_module_names
                            and name != OWN and not name.startswith(OWN + ".") and name not in INTEGRATION
                            and name not in ("cad._internal.document_type",  # cad.kicad_pcb is a DocumentType
+                                            "cad.registry",  # what its removed names say does it now
                                             "cad.results", "cad.kicad._check", "cad.kicad._export", "cad.kicad._session",
                                             # poured's cache, under the board's document id
                                             "cad.engine.places", "cad.engine.atomic_replace", "cad.engine.ids"))

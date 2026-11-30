@@ -195,8 +195,8 @@ def _snapshot_arguments(parser: argparse.ArgumentParser, document_type: str | No
         parser.screens.append(_unquoted(parser.prog))
     parser.usage = "%(prog)s SRC OUT.png [options] | --job PACKET [SRC] [--out DIR] [options]"
     parser.add_argument("document", metavar="SRC", nargs="?", help=_source_help(
-        document_type, "a document (.xbf, .step), a mesh file (.glb, .stl, .3mf), a robot (.urdf, .srdf), "
-                       "a drawing (.dxf), or a KiCad board (.kicad_pcb) or schematic (.kicad_sch)")
+        document_type, "a document (.xbf, .step), a mesh file (.glb, .stl, .3mf), a robot (.urdf, .srdf) or a "
+                       "drawing (.dxf)")
         + _LINKED + "; with --job, drawn in place of every job's input")
     parser.add_argument("out", metavar="OUT.png", nargs="?",
                         help="the .png to write, or a folder (one that is there, or a path ending in a separator) to "
@@ -219,11 +219,7 @@ def _snapshot_arguments(parser: argparse.ArgumentParser, document_type: str | No
                                           "draws no line where faces meet smoothly or a face closes on itself), or "
                                           "the display JSON object (mode, grid, camera, clip, exploded, edges, "
                                           "hidden, isolated: part refs the picture leaves out, or alone draws), or "
-                                          "a JSON file of it; a drawing takes none; a KiCad board a board mode (board, copper, "
-                                          "assembly, placement) or {mode, side, poured, layers, active, others, zones, tracks, "
-                                          "window: [x0, y0, x1, y1], the box of the board to frame, in its mm}; "
-                                          "a KiCad schematic {sheet, border, title} (title: KiCad's title block, on unless "
-                                          "false; border: the page's edge and frame). Every snapshot is drawn light")
+                                          "a JSON file of it; a drawing takes none. Every snapshot is drawn light")
     parser.add_argument("--grid", action="store_true", help="draw the measuring grid")
     parser.add_argument("--camera", help="a preset of the world's axes, Z up (iso, front: seen from -Y, back, "
                                          "left: from -X, right, top, bottom), azimuth:elevation, "

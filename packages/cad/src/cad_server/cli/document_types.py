@@ -532,33 +532,28 @@ def _ranges(document_type: str) -> Callable[[list[str], str], int]:
     return run
 
 
-# --- the KiCad board's own operations: the kicad integration's, and the library's summary ---------------
+# --- the KiCad board's own operation: its export, the kicad integration's ---------------------------------
 
 
 def _board_parser(prog: str, operation: str) -> argparse.ArgumentParser:
+    from cad.kicad._export import EXPORTS
     from cad_server._internal.cli_from_function import JSON_FLAG_DEST
     from cad_server._internal.cli_parser import parser as command_parser
 
-    descriptions = {
-        "export": "Write a saved KiCad board's fabrication, assembly or 3D output with KiCad's kicad-cli, headless: "
-                  "what DST says, --as naming it where DST cannot.",
-        "inspect": "What a saved KiCad board holds: its format, thickness, size, layers, parts and nets.",
-    }
-    parser = command_parser(prog, description=descriptions[operation])
+    parser = command_parser(prog, description="Write a saved KiCad board's fabrication, assembly or 3D output with "
+                                              "KiCad's kicad-cli, headless: what DST says, --as naming it where DST "
+                                              "cannot.")
     parser.add_argument("board", metavar="BOARD", type=Path, help="the .kicad_pcb (its .kicad_pro beside it)")
-    if operation == "export":
-        from cad.kicad._export import EXPORTS
-
-        parser.add_argument("dst", metavar="DST",
-                            help="where to write it: a .step (or .stp) or a .glb (its 3D), a .dxf (the outline and "
-                                 "holes), an .xml (IPC-2581) or a .csv (--as pos, the placement, or --as bom); or a "
-                                 "folder (ending in /, or one that is there: made when missing) or a .zip for the "
-                                 "Gerbers, the drill files, the ODB++ (a .zip is KiCad's compressed ODB++, a folder "
-                                 "its tree) or the PDF (a drawing of each side, the back mirrored), --as naming which")
-        parser.add_argument("--as", dest="as_", choices=EXPORTS, metavar="KIND",
-                            help="what to write, where DST cannot say it: gerbers, drill, odb or pdf into a folder or "
-                                 "a .zip; pos or bom into a .csv. Given where DST says it (step, glb, dxf, ipc2581), "
-                                 "the two must agree")
+    parser.add_argument("dst", metavar="DST",
+                        help="where to write it: a .step (or .stp) or a .glb (its 3D), a .dxf (the outline and "
+                             "holes), an .xml (IPC-2581) or a .csv (--as pos, the placement, or --as bom); or a "
+                             "folder (ending in /, or one that is there: made when missing) or a .zip for the "
+                             "Gerbers, the drill files, the ODB++ (a .zip is KiCad's compressed ODB++, a folder "
+                             "its tree) or the PDF (a drawing of each side, the back mirrored), --as naming which")
+    parser.add_argument("--as", dest="as_", choices=EXPORTS, metavar="KIND",
+                        help="what to write, where DST cannot say it: gerbers, drill, odb or pdf into a folder or "
+                             "a .zip; pos or bom into a .csv. Given where DST says it (step, glb, dxf, ipc2581), "
+                             "the two must agree")
     parser.add_argument("--json", dest=JSON_FLAG_DEST, action="store_true",
                         help="print the answer as one JSON line on stdout")
     return parser
@@ -726,213 +721,28 @@ def _kicad_export(document_type: str) -> Callable[[list[str], str], int]:
     return run
 
 
-def _board_inspect(argv: list[str], prog: str) -> int:
-    from cad_server._internal.cli_from_function import JSON_FLAG_DEST
-
-    args = _typed(_board_parser(prog, "inspect"), "kicad_pcb", "inspect", "board").parse_args(argv)
-    as_json = bool(getattr(args, JSON_FLAG_DEST))
-    if not args.board.is_file():
-        return _failed(as_json, prog, f"no board {args.board}", "not_found")
-    from cad.kicad_pcb import inspect
-
-    try:
-        board = inspect(args.board)
-    except (OSError, ValueError) as error:
-        return _failed(as_json, prog, f"{type(error).__name__}: {error}")
-    size = board.get("size")
-    counts = board.get("counts") or {}
-    lines = [f"{board['file']}: KiCad {board['format'].get('generator_version') or board['format'].get('version')}"
-             + (f", {size[0]:g} x {size[1]:g} mm" if size else "")
-             + (f", {board['thickness']:g} mm thick" if board.get("thickness") else ""),
-             "counts: " + ", ".join(f"{name} {value}" for name, value in counts.items()),
-             "copper: " + ", ".join(board["layers"].get("copper") or [])]
-    lines.append("parts:")
-    lines += [f"  {part['ref']:<8} {part['value']}  {part['side']}  at {part['at'][0]:g}, {part['at'][1]:g}"
-              for part in board.get("parts") or []]
-    lines.append("nets:")
-    lines += [f"  {net['name']:<12} {net['pads']} pads, {net['tracks']} tracks, {net['vias']} vias, {net['zones']} zones"
-              for net in board.get("nets") or []]
-    return _answer(as_json, board, lines)
-
-
-# --- the KiCad schematic's own operations: the kicad integration's, the library's summary and still -----
+# --- the KiCad schematic's own operation: its export, the kicad integration's ----------------------------
 
 
 def _schematic_parser(prog: str, operation: str) -> argparse.ArgumentParser:
+    from cad.kicad._schematic import EXPORTS
     from cad_server._internal.cli_from_function import JSON_FLAG_DEST
     from cad_server._internal.cli_parser import parser as command_parser
 
-    if operation == "snapshot":
-        from cad_server.engine.cli import parser_for
-
-        parser = parser_for("snapshot", prog)
-        parser.add_argument("--sheet", metavar="PATH",
-                            help="the sheet to draw, by its path: / (the root, the default), /Power/; the same as "
-                                 "--display '{\"sheet\": PATH}'")
-        parser.add_argument("--border", action="store_true",
-                            help="draw KiCad's page as printed: the page's edge and the drawing sheet's frame (off by "
-                                 "default; the title block is drawn unless --display '{\"title\": false}')")
-        return parser
-    descriptions = {
-        "export": "Write a saved KiCad schematic's outputs with KiCad's kicad-cli, headless, what DST says: a PDF of "
-                  "every sheet, the netlist (the board imports it), a BOM, or an SVG per sheet.",
-        "inspect": "What a saved KiCad schematic holds: its sheets, parts and nets, read from its project's root; "
-                   "with REF, what that reference names (#U3, #U3.7, #net:VBUS, #sheet:/Power/, #wire:<uuid>).",
-    }
-    parser = command_parser(prog, description=descriptions[operation])
+    parser = command_parser(prog, description="Write a saved KiCad schematic's outputs with KiCad's kicad-cli, "
+                                              "headless, what DST says: a PDF of every sheet, the netlist (the board "
+                                              "imports it), a BOM, or an SVG per sheet.")
     parser.add_argument("schematic", metavar="SCHEMATIC", type=Path,
                         help="the .kicad_sch (any sheet of its project: the whole hierarchy is read)")
-    if operation == "export":
-        from cad.kicad._schematic import EXPORTS
-
-        parser.add_argument("dst", metavar="DST",
-                            help="where to write it: a .pdf (every sheet), a .net (the netlist) or a .csv (the BOM); "
-                                 "or a folder (ending in /, or one that is there: made when missing) or a .zip for its "
-                                 "SVGs, one a sheet")
-        parser.add_argument("--as", dest="as_", choices=EXPORTS, metavar="KIND",
-                            help="what to write (pdf, svg, netlist or bom): DST says it, and the two must agree")
-    else:
-        parser.add_argument("ref", metavar="REF", nargs="?", help="a reference to resolve: #U3, #U3.7, #net:GND")
+    parser.add_argument("dst", metavar="DST",
+                        help="where to write it: a .pdf (every sheet), a .net (the netlist) or a .csv (the BOM); "
+                             "or a folder (ending in /, or one that is there: made when missing) or a .zip for its "
+                             "SVGs, one a sheet")
+    parser.add_argument("--as", dest="as_", choices=EXPORTS, metavar="KIND",
+                        help="what to write (pdf, svg, netlist or bom): DST says it, and the two must agree")
     parser.add_argument("--json", dest=JSON_FLAG_DEST, action="store_true",
                         help="print the answer as one JSON line on stdout")
     return parser
-
-
-def _schematic_inspect(argv: list[str], prog: str) -> int:
-    from cad_server._internal.cli_from_function import JSON_FLAG_DEST
-
-    args = _typed(_schematic_parser(prog, "inspect"), "kicad_sch", "inspect", "schematic").parse_args(argv)
-    as_json = bool(getattr(args, JSON_FLAG_DEST))
-    if not args.schematic.is_file():
-        return _failed(as_json, prog, f"no schematic {args.schematic}", "not_found")
-    from cad.kicad_sch import inspect
-
-    try:
-        found = inspect(args.schematic, args.ref)
-    except (OSError, ValueError) as error:
-        return _failed(as_json, prog, f"{type(error).__name__}: {error}")
-    counts = found["counts"]
-    lines = [f"{found['file']}: KiCad {found['format'].get('generator') or found['format'].get('version')}"
-             + (f", in {found['root']}'s hierarchy" if found["root"] != found["file"] else ""),
-             "counts: " + ", ".join(f"{name} {value}" for name, value in counts.items()), "sheets:"]
-    lines += [f"  {sheet['path']:<16} page {sheet['page']:<4} {sheet['file']}  {sheet['symbols']} symbols"
-              for sheet in found["sheets"]]
-    lines.append("parts:")
-    lines += [f"  {part['ref']:<8} {part['value']}  {part['footprint'] or '(no footprint)'}  on {part['sheet']}"
-              for part in found["parts"]]
-    lines.append("nets:")
-    lines += [f"  {net['name']:<20} {', '.join(net['pins'])}" for net in found["nets"]]
-    lines += [f"warning: {warning}" for warning in found["warnings"]]
-    if "resolved" in found:
-        import json
-
-        lines.append(f"{args.ref}: {json.dumps(found['resolved'])}")
-    return _answer(as_json, found, lines)
-
-
-def _display_object(given: str | None, prog: str, as_json: bool, shape: str, *, mode: bool = False) -> dict | int:
-    """A snapshot's ``--display`` as the object a flag of the type's folds into: its JSON, or the JSON file it
-    names, or (``mode``: a board's) a mode's name; a failure's exit status when it is none of them. Refused as
-    the snapshot refuses its own (``cad.engine.snapshot``): a file that is not there, and JSON that does not
-    read, are the command line's, said before anything renders."""
-    import json
-
-    given = (given or "").strip()
-    if mode and given and not given.startswith("{") and not given.endswith(".json"):
-        return {"mode": given}
-    if given.endswith(".json") and not Path(given).expanduser().is_file():
-        return _failed(as_json, prog, f"--display {given}: no such file", "not_found")
-    try:
-        if given.endswith(".json"):
-            given = Path(given).expanduser().read_text(encoding="utf-8")
-        display = json.loads(given) if given else {}
-    except (OSError, ValueError) as error:  # a JSON error, or a file that cannot be read as text
-        return _failed(as_json, prog, f"--display is not JSON: {error}", "invalid_argument")
-    if not isinstance(display, dict):
-        return _failed(as_json, prog, f"--display is {shape}", "invalid_argument")
-    return display
-
-
-def _schematic_snapshot(argv: list[str], prog: str) -> int:
-    """``cad snapshot SCHEMATIC``: the engine's verb, ``--sheet`` and ``--border`` folded into its display."""
-    import json
-
-    from cad_server.engine.cli import VERBS, answered
-
-    args = _typed(_schematic_parser(prog, "snapshot"), "kicad_sch", "snapshot", "document").parse_args(argv)
-    sheet, border = args.sheet, args.border
-    del args.sheet, args.border
-    if sheet is not None or border:
-        display = _display_object(args.display, prog, bool(args.json),
-                                  "a schematic's display object: {sheet, border, title}")
-        if isinstance(display, int):
-            return display
-        display.update({**({"sheet": sheet} if sheet is not None else {}), **({"border": True} if border else {})})
-        args.display = json.dumps(display)
-    return answered(VERBS["snapshot"][2], args, prog)
-
-
-def _board_snapshot_parser(prog: str) -> argparse.ArgumentParser:
-    from cad_server.engine.cli import parser_for
-
-    parser = parser_for("snapshot", prog, document_type="kicad_pcb")
-    parser.add_argument("--window", metavar="X0,Y0,X1,Y1",
-                        help="draw only this box of the board, filling the picture: two opposite corners in the "
-                             "board's millimetres as KiCad shows them (y down; the box board.area(x0, y0, x1, y1) and "
-                             "#@x10y5..x20y15 name), e.g. --window 40,60,80,90 (--window=-10,5,20,30 when the first is negative). With --width alone the height follows "
-                             "the box's shape (and the width with --height alone); the same as --display "
-                             "'{\"window\": [X0, Y0, X1, Y1]}'. Takes no --camera")
-    return parser
-
-
-def window_value(text: str) -> list[float]:
-    """``--window X0,Y0,X1,Y1``: four numbers, the box in the board's millimetres; ``ValueError`` saying the form."""
-    import math
-
-    parts = [part.strip() for part in str(text).split(",")]
-    try:
-        numbers = [float(part) for part in parts] if len(parts) == 4 else None
-    except ValueError:
-        numbers = None
-    if numbers is None or not all(math.isfinite(number) for number in numbers):
-        raise ValueError(f"--window is X0,Y0,X1,Y1, four numbers in the board's millimetres (y down), e.g. "
-                         f"40,60,80,90; not {text!r}")
-    if numbers[0] == numbers[2] or numbers[1] == numbers[3]:
-        raise ValueError(f"--window {text} has no area: its corners share an x or a y")
-    return numbers
-
-
-def _board_snapshot(argv: list[str], prog: str) -> int:
-    """``cad snapshot BOARD``: the engine's verb, ``--window`` folded into its display, and the picture's
-    other side, when one is given alone, following the window's shape."""
-    import json
-
-    from cad_server.engine.cli import VERBS, answered
-
-    args = _typed(_board_snapshot_parser(prog), "kicad_pcb", "snapshot", "document").parse_args(argv)
-    window = args.window
-    del args.window
-    if window is not None:
-        try:
-            box = window_value(window)
-        except ValueError as error:
-            return _failed(bool(args.json), prog, str(error), "invalid_argument")
-        if args.camera is not None:
-            return _failed(bool(args.json), prog, "--window frames the still, so it takes no --camera: give one or "
-                                                  "the other", "invalid_argument")
-        display = _display_object(args.display, prog, bool(args.json),
-                                  "a board's mode or its display object: {mode, side, layers, ..., window}", mode=True)
-        if isinstance(display, int):
-            return display
-        display["window"] = box
-        args.display = json.dumps(display)
-        across, down = abs(box[2] - box[0]), abs(box[3] - box[1])
-        if args.size_profile is None and (args.width is None) != (args.height is None):
-            if args.height is None:
-                args.height = max(16, round(args.width * down / across))
-            else:
-                args.width = max(16, round(args.height * across / down))
-    return answered(VERBS["snapshot"][2], args, prog)
 
 
 #: The KiCad files' exports, as ``cad export`` runs them.
@@ -941,11 +751,7 @@ kicad_export = {"kicad_pcb": _kicad_export("kicad_pcb"), "kicad_sch": _kicad_exp
 # A type's operations its own code runs, in place of the engine's verb of that name.
 _OWN: dict[tuple[str, str], Callable[[list[str], str], int]] = {
     ("kicad_pcb", "export"): kicad_export["kicad_pcb"],
-    ("kicad_pcb", "inspect"): _board_inspect,
-    ("kicad_pcb", "snapshot"): _board_snapshot,
     ("kicad_sch", "export"): kicad_export["kicad_sch"],
-    ("kicad_sch", "inspect"): _schematic_inspect,
-    ("kicad_sch", "snapshot"): _schematic_snapshot,
 }
 
 
@@ -978,10 +784,8 @@ def build_parser(document_type: str, operation: str, prog: str | None = None) ->
     prog = prog or f"cad {operation}"
     if (document_type, operation) not in OPERATIONS:
         raise KeyError(f"{document_type} has no operation {operation!r}")
-    if document_type == "kicad_pcb" and operation in ("export", "inspect"):
+    if document_type == "kicad_pcb":
         return _board_parser(prog, operation)
-    if (document_type, operation) == ("kicad_pcb", "snapshot"):
-        return _board_snapshot_parser(prog)
     if document_type == "kicad_sch":
         return _schematic_parser(prog, operation)
     if operation in _ENGINE_SOURCES:

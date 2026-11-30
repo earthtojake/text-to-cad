@@ -65,7 +65,6 @@ class RootExports(unittest.TestCase):
         self.assertIs(cad.xbf.read, cad.engine.read_xbf)
         self.assertIs(cad.stl.read, cad.engine.read_mesh)
         self.assertIs(cad.urdf.validate, cad.urdf.__dict__["validate"])
-        self.assertIs(cad.kicad_pcb.read, cad.kicad_pcb.__dict__["read"])
         # An operation's docstring ends with its verb's, without the indentation Python strips by itself only from 3.13.
         import inspect
 
@@ -172,7 +171,6 @@ class RootExports(unittest.TestCase):
 
         from cad.build123d import _dfm_check, _dfm_sheet, _geometry, _leaves
         from cad.engine import declarations, mechanism, model
-        from cad.engine.formats.kicad import board_index, geometry, summary
 
         defined = {"mechanism_state": model, "configuration_sequence": model, "animation": model, "memo": model,
                    "paint": model, "gear_pair": mechanism, "rack_and_pinion_pair": mechanism,

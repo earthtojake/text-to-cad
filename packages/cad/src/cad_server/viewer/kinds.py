@@ -15,8 +15,8 @@ kind's collection answers:
   parameters set in its script, ``http_app.CadApp._parameters``) and ``POST preview``; a file (a STEP, a
   model's ``.xbf``) also its ``source``.
 * ``dxf``: ``drawing`` (the 2D payload), ``source``.
-* ``kicad_pcb``: ``plot`` (the board's geometry per layer, and its index), ``drc`` (KiCad's design rule
-  check of it), ``source``.
+* ``kicad_pcb``: ``plot`` (the board's geometry per layer, and its index), ``models`` (its 3D models table),
+  ``source``.
 * ``kicad_sch``: ``plot`` (every sheet of the schematic a page of layers, and its index), ``source``.
 * ``urdf``, ``srdf``: ``structure`` (the robot resolved for the page), ``parts/<digest>``
   (a primitive's mesh), ``source``.

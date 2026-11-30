@@ -211,6 +211,20 @@ class EngineTelemetryTest(unittest.TestCase):
         self.assertNotIn("private", json.dumps(payload))
         self.assertNotIn(ident, json.dumps(payload))
 
+    def test_a_kicad_file_s_refused_snapshot_counts_nothing(self) -> None:
+        # cad drew a board and a schematic until 0.12; a still asked of one now (a board's Quick Edit packet, the
+        # library's api.snapshot) is refused, naming KiCad's own plot: no snapshot of a kind that failed.
+        from cad.engine import api
+        from cad.engine.snapshot import SnapshotRefused
+
+        for name in ("board.kicad_pcb", "design.kicad_sch"):
+            with self.subTest(name):
+                (self.tmp / name).touch()
+                refusal = SnapshotRefused("cad snapshot no longer draws one", part="source")
+                for args, heard in (((self.tmp / name, self.tmp / "out.png"), {}), ((), {"source": self.tmp / name})):
+                    told = api._facts("snapshot", args, {}, heard, None, refusal, 0.5)
+                    self.assertEqual(engine_telemetry.counts(told, "command"), {})
+
     def test_a_refused_snapshot_is_counted_by_the_part_of_its_request_it_refused_never_the_value(self) -> None:
         from cad.engine import api, worker
         from cad.engine.mechanism import KinematicsError

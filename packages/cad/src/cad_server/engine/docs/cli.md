@@ -46,8 +46,8 @@ cad snapshot --job PACKET|JSON|- [SRC] [--out DIR] [the same flags, each over ev
                                              that names no path in DIR as <input's stem>-<label>.png; SRC,
                                              a packet's input and inspect's FILE or a ref's FILE may be a
                                              share's link: this computer's copy of it (Sharing)
-cad snapshot SCHEMATIC OUT.png [--sheet PATH] [--border] [--display JSON] [...]
-                                             one sheet drawn flat (the root unless --sheet names another)
+cad snapshot BOARD|SCHEMATIC ...             refused in one line naming KiCad's own plot of it: cad run
+                                             kicad-cli pcb export png ... (sch export png for a schematic)
 cad inspect FILE [REF] [--query Q] [--json]  a model's .xbf, a .step or a .glb: what the document holds,
                                              then its build closure; with REF (**References**): an
                                              element's facts and what made it, or a part's or an
@@ -67,10 +67,9 @@ cad inspect FILE --ranges [--step STEP] [--clearance MM] [--joint NAME]... [--ve
 cad inspect ROBOT.urdf|ROBOT.srdf [--strict] [--json] [the type's own options]
                                              a robot description's conformance check: its findings, each
                                              a severity, a code and a location
-cad inspect BOARD [--json] | SCHEMATIC [REF] [--json]
-                                             the board in one look, by the library's reader; a
-                                             schematic's sheets, parts and nets, with REF (#U3, #U3.7,
-                                             #net:VBUS, #sheet:/Power/, #wire:<uuid>) what that names
+cad inspect BOARD|SCHEMATIC ...              refused in one line naming what reads it: KiCad's own
+                                             summary of a board, cad run kicad-cli pcb export stats ...,
+                                             and KiPy inside the file's edit
 cad dfm SRC [--process cnc] [--axes 3|4|5] [--turning] [--tools D,D] [--stock XxYxZ]
 cad dfm SRC [--process sheet] [--thickness T] [--k-factor K] [--bend-radius R] [--kerf W]
                 [--sheet-size XxY]
@@ -139,8 +138,11 @@ lacks the verb is refused in one line naming the types that have it, before anyt
 (`r.urdf is a urdf, which has no dfm: cad dfm takes xbf, step, stl, glb, threemf and dxf files`;
 `wrong_type`), as is a file of no type (`x.dae is not a file cad export takes: it takes .xbf, .step, ...`), and a
 file of the type that is not there, by every verb alike (`no such file: part.stl`; `not_found`), as is a file an
-option names that is not there (`--urdf robot.urdf: no such file`; `--annotation`, `--measurements`, `--job`, a
-schematic's `--display`; the snapshot refuses one as `snapshot.NoSuchFile`, a `SnapshotRefused`). `cad <verb>
+option names that is not there (`--urdf robot.urdf: no such file`; `--annotation`, `--measurements`, `--job`; the
+snapshot refuses one as `snapshot.NoSuchFile`, a `SnapshotRefused`). A verb that drew or read a KiCad file until
+0.12 answers in one line with what does it now (`b.kicad_pcb is a kicad_pcb: cad snapshot no longer draws a board
+(removed in 0.12); KiCad's own plot of a board is cad run kicad-cli pcb export png ...`; `wrong_type`,
+`cad.registry.removed`), as `cad dfm` of one names KiCad's own check. `cad <verb>
 FILE --help` gives that file's type's options, `cad <verb> --help` every form. An integration's own operations on
 its tool's files are `cad <integration> <operation> <file>` (`cad kicad drc`, `cad kicad erc`, `cad mujoco check`:
 `cad_server.cli.integrations`). A model's document is a type of its own, `xbf`, saved as its `.xbf`: a verb answers
@@ -154,8 +156,10 @@ runner, `cad_server.cli.document_types`), each verb's its own module (`python -m
 A spelling the command had runs nothing (law 14's first tier): `cad xbf export a.xbf a.step`, `cad model ...`,
 `cad step solve`, `cad urdf validate`, `cad kicad_pcb drc`, `cad kicad_pcb export`, `cad status`, `cad stop`, bare
 `cad server` and `cad orcaslicer` are each answered in one line with the spelling the command has now, exit 2
-(`usage`): `'cad xbf export' is 'cad export SRC DST' now; 'cad export --help' says its options`. One table holds
-them (`cad_server.cli._hint`: `_RENAMED`, `_BARE`, `_OPERATIONS_NOW`, `_KICAD_EXPORT`, and a deprecated integration's
+(`usage`): `'cad xbf export' is 'cad export SRC DST' now; 'cad export --help' says its options`; `cad kicad_pcb
+snapshot` and `cad kicad_pcb inspect` with what does it now, KiCad's own plot and summary and KiPy
+(`cad.registry.INSTEAD`). One table holds them (`cad_server.cli._hint`:
+`_RENAMED`, `_BARE`, `_OPERATIONS_NOW`, `_KICAD_EXPORT`, the registry's `INSTEAD`, and a deprecated integration's
 words).
 
 Every `SRC` and `FILE` is an on-disk CAD file's path, a model's its `.xbf`, which `cad run SCRIPT.py` writes,

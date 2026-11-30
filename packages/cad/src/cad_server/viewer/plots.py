@@ -1,5 +1,5 @@
-"""``GET /api/v1/documents/kicad_pcb/<id>/plot``, ``.../models`` and ``.../drc``: a KiCad board drawn as geometry per layer,
-and KiCad's design rule check of it, each kept by the board's bytes.
+"""``GET /api/v1/documents/kicad_pcb/<id>/plot`` and ``.../models``: a KiCad board drawn as geometry per layer, kept by
+the board's bytes, and its 3D models table.
 ``GET /api/v1/documents/kicad_sch/<id>/plot``: a KiCad schematic, its hierarchy read from its files, every
 sheet a page of layers (:mod:`cad.engine.formats.kicad.schematic_plot`), read again on each request; with
 ``?sheet=/Power/`` that sheet's page alone, and with ``index=0`` without the hierarchy's index (the viewer
@@ -21,16 +21,11 @@ with the reason (``PlotError``).
   catalog entry) or why it has none -- read by the rules of ``cad.engine.formats.kicad.models3d`` (the board's folder, KiCad's 3D
   library, ``CAD_KICAD_3DMODELS``; STEP alone), afresh on every request (``stat`` alone), so a model file
   added, edited or removed is the next answer's.
-* ``drc``: ``cad kicad drc --json``'s ``CheckResult`` as data (``boards.drc``): ``ok``, ``path``,
-  ``findings`` (each a severity, a code, a message and a location) and ``measurements.drc``, every finding
-  as KiCad reported it -- ``check`` (violation, unconnected, parity), ``severity``, ``type``,
-  ``description``, ``at`` ([x, y] mm in KiCad's frame, y down) and ``items``, each ``{uuid, description,
-  pos}`` and, where the board's index names its uuid, ``ref`` (``#R1``, ``#R1.2``, ``#track:<uuid>``...).
 
-Each is made off the request, one per board key at a time (every request for that key joins it): a request
-waits on it as long as ``hold_seconds``, then answers 202 ``{"state": "plotting"|"checking", "retryMs"}``
+The plot is made off the request, one per board key at a time (every request for that key joins it): a request
+waits on it as long as ``hold_seconds``, then answers 202 ``{"state": "plotting", "retryMs"}``
 and is asked again; KiCad and the plot never run on a request's thread. The last ``HELD`` answers are kept
-in memory by key, the plot's codings with it (``compressed``); the refilled plot and the DRC are kept on
+in memory by key, their codings with them (``compressed``); the refilled plot is kept on
 disk by the same key (``boards``). The key is the board's bytes, its project's and rules' and the plotting
 code's (``poured.key``), worked out again whenever the file's ``mtime_ns``, size or inode differs, so a
 changed file is a new key and nothing stale is answered. Each 200 carries ``etag: "<key>"``; a request
@@ -41,7 +36,6 @@ a reload is answered from the engine's memory or disk instead.
 
 from __future__ import annotations
 
-import json
 import os
 import threading
 import time
@@ -57,7 +51,7 @@ from .scanner import node_basename
 __all__ = ["HOLD_SECONDS", "HELD", "BoardAnswers", "PLOT_SUFFIXES", "SchematicAnswers", "resolve_plot_path",
            "schematic_payload_response"]
 
-# How long a request waits on a board's plot or DRC before it answers 202.
+# How long a request waits on a board's plot before it answers 202.
 HOLD_SECONDS = 2.0
 # Answers kept in memory, by key and product: a large board's plot is tens of megabytes.
 HELD = 6
@@ -171,42 +165,8 @@ class _Work:
         self.refilled = False
 
 
-def _refs(found: dict[str, Any], board: Path) -> dict[str, Any]:
-    """The DRC's items, each with the board reference it names (``ref``), where the board's index has one."""
-    try:
-        from cad import kicad_pcb
-
-        index = kicad_pcb.read(board)
-    except (OSError, ValueError):
-        return found
-    import re
-
-    # A board's own items (a track, a via, a zone, a text, a graphic) by the uuid its file saved them with.
-    names: dict[str, str] = {}
-    for kind in ("tracks", "vias", "zones", "texts", "shapes", "dimensions"):
-        for item in getattr(index, kind, ()) or ():
-            ident, selector = getattr(item, "id", None), getattr(item, "selector", None)
-            if ident and selector:
-                names.setdefault(str(ident).lower().rsplit("/", 1)[-1], selector)
-    parts = {part.ref for part in index.parts}
-    for entry in (found.get("measurements") or {}).get("drc") or ():
-        for item in entry.get("items") or ():
-            ref = names.get(str(item.get("uuid") or "").lower())
-            # A pad or a footprint by what KiCad calls it: "Pad 2 [GND] of R1 on F.Cu", "Footprint U3".
-            said = str(item.get("description") or "")
-            pad = re.match(r"(?:PTH |NPTH |SMD )?pad (\S+).*? of (\S+)", said, re.IGNORECASE)
-            part = re.match(r"footprint (\S+)", said, re.IGNORECASE)
-            if ref is None and pad and pad.group(2) in parts:
-                ref = f"#{pad.group(2)}.{pad.group(1)}"
-            elif ref is None and part and part.group(1) in parts:
-                ref = f"#{part.group(1)}"
-            if ref:
-                item["ref"] = ref
-    return found
-
-
 class BoardAnswers:
-    """The plot and DRC routes' work, off the request, and the answers they made (see the module)."""
+    """The plot route's work, off the request, and the answers it made (see the module)."""
 
     def __init__(self, *, hold_seconds: float = HOLD_SECONDS, retry_ms: int = 0, on_crash=None,
                  refill=None) -> None:
@@ -269,7 +229,7 @@ class BoardAnswers:
                                  daemon=True).start()
         if work.done.wait(self.hold_seconds):
             return work.status, work.body, board_key
-        return 202, {"state": "plotting" if product == "plot" else "checking", "retryMs": self.retry_ms}, board_key
+        return 202, {"state": "plotting", "retryMs": self.retry_ms}, board_key
 
     def models(self, file_ref, remember) -> tuple[int, dict]:
         """``(status, body)``: the board's 3D models table (``GET .../models``), as the file is now.
@@ -322,26 +282,20 @@ class BoardAnswers:
 
         from .compressed import Coded
 
-        product, board_key = slot
+        _product, board_key = slot
         keep = True
         try:
-            if product == "plot":
-                if self._refill is not None:
-                    from cad.engine.formats.kicad.poured import payload
+            if self._refill is not None:
+                from cad.engine.formats.kicad.poured import payload
 
-                    body, refilled = payload(board, refill=self._refill, board_key=board_key)
-                else:
-                    from cad_server._internal.boards import payload
-
-                    body, refilled = payload(board, board_key)
-                # A plot as saved is kept in memory alone (``poured`` keeps none on disk): the engine's next
-                # start tries KiCad again.
-                work.status, work.body, work.refilled = 200, Coded(body), refilled
+                body, refilled = payload(board, refill=self._refill, board_key=board_key)
             else:
-                from cad_server._internal.boards import drc
+                from cad_server._internal.boards import payload
 
-                found = _refs(drc(board, board_key), board)
-                work.status, work.body = 200, Coded(json.dumps(found, separators=(",", ":")).encode("utf-8"))
+                body, refilled = payload(board, board_key)
+            # A plot as saved is kept in memory alone (``poured`` keeps none on disk): the engine's next
+            # start tries KiCad again.
+            work.status, work.body, work.refilled = 200, Coded(body), refilled
         except PlotError as error:
             work.status, work.body = 400, {"error": str(error)}
         except Exception as error:  # noqa: BLE001 - answered as the GET funnel answers a route's bug

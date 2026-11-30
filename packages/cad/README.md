@@ -6,8 +6,8 @@ declare (XBF, STEP, GLB, STL, 3MF, DXF). The same distribution, `cad`, holds the
 Viewer, the CAD app's MCP endpoint and the `cad` command that runs them all; and the stdio transport
 an agent app starts (`cad_mcp`, run as `cad mcp`). The server ships what is not Python: the CAD
 Viewer's client and the CAD app page, which it serves, built from their JavaScript packages and
-bundled in at build time (the JS *source* never ships). Snapshots are drawn by OCCT (a KiCad board's
-flat, with Pillow), never in a browser. This file holds the laws of all three parts.
+bundled in at build time (the JS *source* never ships). Snapshots are drawn by OCCT, never in a browser. This
+file holds the laws of all three parts.
 
 Install it as a uv tool, which gives the computer its one `cad`:
 
@@ -272,7 +272,10 @@ renumbers the list and every citation in the same change.
       release must. The earlier spelling keeps working for at least one minor release and warns once per
       name per process (`CadDeprecationWarning`), naming the new spelling at the line that spelled the
       old. An alias is kept out of every `__all__` and every document but the migration guide; a test
-      pins the table (`cad._internal.aliases`). Its removal is the breaking change.
+      pins the table (`cad._internal.aliases`). Its removal is the breaking change. A name whose work leaves
+      the product keeps no such release, for nothing is left in cad to answer it: it raises `ImportError` in
+      one line saying so and what does the work now (`cad.kicad.route`; `cad.kicad_pcb.read`, KiPy inside
+      the edit), and the migration guide names it among those that end without one.
     - **Tier 3, a person's data**: documents, the state folder's library, settings. A release
       reads what the previous shipped release wrote, writes the current form and migrates on first
       touch, once. Opening, viewing or exporting a saved document never needs its source or a rebuild
@@ -461,14 +464,10 @@ src/cad/
                          #   a B-rep type's stress study and joint stops: xbf's and step's)
   urdf/, srdf/           # the robot descriptions' types: the check `cad inspect` runs of one
                          #   (_check.py) and what it reads and checks (_source.py, _validation.py)
-  kicad_pcb/             # a saved KiCad board: read, inside and its inspection (the reader is
-                         #   engine/formats/kicad, the standard library alone, and its flat
-                         #   still engine/render/board.py); its exports and edit (a with
-                         #   block), the kicad integration's
-  kicad_sch/             # a saved KiCad schematic: read (its hierarchy, its nets and
-                         #   references; engine/formats/kicad/schematic, the standard library
-                         #   alone) and its inspection; its flat still engine/render/schematic.py;
-                         #   its exports and edit, the kicad integration's
+  kicad_pcb/             # a saved KiCad board: its exports and edit (a with block), the kicad
+                         #   integration's, and the names it had until 0.12 (read, inside, inspect,
+                         #   snapshot), each answering in one line with what does it now (REMOVED)
+  kicad_sch/             # a saved KiCad schematic: the same (read, inspect, snapshot)
   kicad/                 # the kicad integration, kicode: its kicad-cli found and run (_program,
                          #   on _internal/programs), `cad run kicad-cli` (_command), an edit of
                          #   a board or a schematic through its headless api-server and KiPy
@@ -554,14 +553,16 @@ The server and the transport say their own shapes and commands in their own READ
 
 ## Native KiCad files
 
-A `.kicad_pcb` is source, edited in KiCad or as text and read directly for each plot or snapshot:
+A `.kicad_pcb` is source, edited in KiCad or as text and read directly for each plot the viewer's page draws:
 the library never builds, caches or writes back an XCAF model of a board. The parser and read-only
 board index live under `src/cad/engine/formats/kicad/`, the standard library alone, so the server
-and a script run with `cad run` import them without the CAD kernel; the flat renderer is
-`src/cad/engine/render/board.py`, which imports Pillow only when it draws. `cad.kicad_pcb` is
-the document type: `kicad_pcb.read` exposes the inspection index, `inside` the even-odd test a check measures
-with, and `cad inspect` the board in one look. KiCad owns authoring, DRC (`cad.kicad.drc`, `cad kicad drc
-BOARD`) and the fabrication, assembly and 3D exports (`cad.export(board, dst, as_=kind)`, `cad export BOARD DST
+imports them without the CAD kernel; they are the viewer's, and no library name reads with them. A script reads a
+board or a schematic through KiPy inside its edit (below): `cad.kicad_pcb.read`, `inside` and `cad.kicad_sch.read`,
+removed in 0.12, say so in one line. cad draws no still of either and says nothing of one in one look: `cad snapshot
+BOARD OUT.png` answers in one line with KiCad's own plot, `cad run kicad-cli pcb export png ...` (a schematic's `sch
+export png`), and `cad inspect BOARD` with KiCad's own summary, `cad run kicad-cli pcb export stats ...`, and KiPy;
+the library's `cad.snapshot` and `cad.inspect` of one alike. `cad.kicad_pcb` is the document type. KiCad owns
+authoring, DRC (`cad.kicad.drc`, `cad kicad drc BOARD`) and the fabrication, assembly and 3D exports (`cad.export(board, dst, as_=kind)`, `cad export BOARD DST
 [--as KIND]`: a `.step`, `.glb`, `.dxf`, `.xml` or `.csv` (`--as pos|bom`) at the file named, and `--as
 gerbers|drill|odb|pdf` into a folder or a `.zip`), the `kicad`
 integration's, run by kicode's `kicad-cli` (`cad[kicad]`; a person's own KiCad is never run). A script
@@ -569,15 +570,15 @@ run with `cad run` that calls them gets the extra; the command runs them in the 
 exported STEP enters the ordinary foreign-file path. A board's GLB holds its copper, mask and silkscreen
 as well as the board and its parts, each KiCad's own mesh; its STEP the board and its parts alone.
 
-A `.kicad_sch` is source too, read the same way. `cad.kicad_sch.read` reads the whole
-hierarchy from its project's root sheet (whichever of its sheets it is given): its sheets, symbols and
-pins, wires, buses, labels and junctions, and the nets they make, resolved as KiCad's connection graph
-resolves them -- the names `kicad-cli sch export netlist` gives, which are the board's -- and answers
-references in the board's grammar where they mean the same (`#U3`, `#U3.7`, `#net:VBUS`) and its own
+A `.kicad_sch` is source too, read the same way for the viewer's page. Its reader
+(`engine/formats/kicad/schematic.py`) reads the whole hierarchy from its project's root sheet (whichever of its sheets
+it is given): its sheets, symbols and pins, wires, buses, labels and junctions, and the nets they make, resolved as
+KiCad's connection graph resolves them -- the names `kicad-cli sch export netlist` gives, which are the board's -- and
+answers references in the board's grammar where they mean the same (`#U3`, `#U3.7`, `#net:VBUS`) and its own
 (`#sheet:/Power/`, `#wire:<uuid>`). Its plot payload (`engine/formats/kicad/schematic_plot.py`) is the
 board's shape, every sheet a page, drawn from the symbols' own drawings the file embeds, its text in
 the same stroke font with KiCad's text markup, each page on KiCad's default drawing sheet as the viewer
-shows it; `cad snapshot design.kicad_sch power.png --sheet /Power/` draws one page with its title block. KiCad owns
+shows it. KiCad owns
 ERC (`cad.kicad.erc`, `cad kicad erc SCHEMATIC`: KiCad's findings alone, of the hierarchy from the project's root
 sheet, the `<project>.kicad_sch` beside its `.kicad_pro`, `cad.kicad._files`) and the exports
 (`cad.export(schematic, dst)`, `cad export SCHEMATIC DST`: a `.pdf`, a `.net` or a `.csv`, or its SVGs into a

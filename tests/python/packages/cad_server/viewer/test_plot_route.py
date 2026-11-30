@@ -1,5 +1,6 @@
-"""A KiCad board's ``plot`` and ``drc`` (``GET /api/v1/documents/kicad_pcb/<id>/plot|drc``) against a real
-launched server, and the route's rules (``cad_server.viewer.plots``).
+"""A KiCad board's ``plot`` (``GET /api/v1/documents/kicad_pcb/<id>/plot``) against a real launched server, and the
+route's rules (``cad_server.viewer.plots``). KiCad's design rule check of a board is ``cad kicad drc``'s: the
+``drc`` route of 0.11 is gone, a 404 naming the routes the board has.
 
 A board is opened by its absolute path, as every file is. Its plot is drawn from KiCad's refill of a copy
 (stood in for here: KiCad runs in the KiCad suite alone) and kept by the board's bytes, so an edit saved
@@ -134,29 +135,6 @@ class PlotRules(unittest.TestCase):
         self.assertEqual(status, 400)
         self.assertIn("broken.kicad_pcb is not a KiCad board", body["error"])
 
-    def test_the_drc_is_kicads_check_kept_by_the_boards_bytes_its_items_named(self) -> None:
-        found = {"ok": False, "path": str(self.board), "summary": "", "findings": [
-            {"severity": "error", "code": "unconnected_items", "message": "Missing connection", "location": "(20, 23) mm",
-             "hint": None}],
-                 "measurements": {"drc": [{"check": "unconnected", "severity": "error", "type": "unconnected_items",
-                                           "description": "Missing connection", "at": [20.0, 23.175], "items": [
-                                               {"uuid": "x", "description": "Pad 2 [LED] of D1 on F.Cu", "pos": [20.0, 23.175]},
-                                               {"uuid": "7a1c0000-0000-4000-8000-000000000001", "description": "Track",
-                                                "pos": [5.0, 15.0]}]}]}}
-        calls = []
-
-        def drc(board, board_key):
-            calls.append(board_key)
-            return json.loads(json.dumps(found))
-
-        with mock.patch("cad_server._internal.boards.drc", drc):
-            answers = BoardAnswers(refill=Refill())
-            status, body, key = self.answered(answers, "drc")
-            self.assertEqual(self.answered(answers, "drc"), (status, body, key))
-        self.assertEqual((status, calls), (200, [key]))
-        items = json.loads(body)["measurements"]["drc"][0]["items"]
-        self.assertEqual([item.get("ref") for item in items], ["#D1.2", "#track:7a1c0000-0000-4000-8000-000000000001"])
-
 
 class Codings(unittest.TestCase):
     def test_the_coding_is_the_browsers_choice_zstd_first(self) -> None:
@@ -235,9 +213,12 @@ class PlotRoute(unittest.TestCase):
         self.assertEqual(status, 200)
         self.assertNotEqual(first, changed)
         self.assertNotEqual(headers["etag"], tag)
-        # Its routes are its plot, its DRC and its source; another kind's read is a 404 naming them.
-        status, _, body = self.request("GET", f"{api}/drawing")
-        self.assertEqual((status, json.loads(body)["hint"]), (404, "a kicad_pcb's routes are plot, models, drc, source"))
+        # Its routes are its plot, its 3D models and its source; another kind's read, and the DRC that 0.11 answered
+        # here (``cad kicad drc`` now), are a 404 naming them.
+        for route in ("drawing", "drc"):
+            with self.subTest(route):
+                status, _, body = self.request("GET", f"{api}/{route}")
+                self.assertEqual((status, json.loads(body)["hint"]), (404, "a kicad_pcb's routes are plot, models, source"))
 
     def test_a_boards_models_are_answered_by_document_ids_as_the_files_are_now(self) -> None:
         library = self.folder / "library"

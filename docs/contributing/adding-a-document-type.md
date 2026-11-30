@@ -2,7 +2,7 @@
 
 A **document type** is a file cad shows: one lowercase underscore id, the same in Python, the CLI, the
 registry, the server, the viewer and the JavaScript, with a view (`document`, `mesh`, `drawing`,
-`robot`, `plot`), a place in the viewer and a snapshot. The words and the laws are the library's
+`robot`, `plot`), a place in the viewer and, where cad draws it, a snapshot. The words and the laws are the library's
 README ([`packages/cad/README.md`](../../packages/cad/README.md), **Definitions** and laws 22 to 29);
 how the registry, a type's object and its commands work is the engine's
 [Document types and integrations](../../packages/cad/src/cad_server/engine/docs/document-types-and-integrations.md).
@@ -101,8 +101,9 @@ The steps:
 2. **Support every standard tool that applies to the type**: Select (its picks are the type's refs,
    shown as chips), Draw, Measure, Display (the navbar's shared card, with the type's rows), and its panel's tabs (a
    tree, layers).
-3. **Keep parity with the server**: `cad snapshot` draws the same view server-side, and the
-   renderer listed in `cadRenderers` also draws the home's picture of a model, off screen
+3. **Keep parity with the server** where it draws the type: `cad snapshot` draws the same view server-side
+   (not a KiCad board's or schematic's, whose still is KiCad's own plot, `cad run kicad-cli pcb export png`), and
+   the renderer listed in `cadRenderers` also draws the home's picture of a model, off screen
    (`OffscreenPicture`).
 4. **Say every string in all six locales** (`scripts/test/check-ui-strings.mjs` holds it).
 5. **Respect the kit's boundaries** (`scripts/test/check-kit-boundaries.mjs`) and the design system's
@@ -134,18 +135,21 @@ runs KiCad's own command, `kicad-cli`. Where each item of the two checklists lan
    a board command needs it.
 3. **The type's entry** (`DOCUMENT_TYPES["kicad_pcb"]`): `.kicad_pcb`, viewed as a `plot`, its content
    (the board's layers, footprints and pads, nets, tracks, vias and zones, its outline), and its
-   operations: `snapshot` and `inspect` our own code's, `drc` and `export` the `kicad` integration's.
+   operation: `export`, the `kicad` integration's, and KiCad's `drc` the integration's own. Its still and its
+   summary were our own code's too, until 0.12: KiCad's own plot and summary give them (`cad run kicad-cli pcb export
+   png`, `pcb export stats`), KiPy reads the board inside its edit, and `cad snapshot` and `cad inspect` of a board
+   say so in one line.
    It has no decorator: a board is no model's output but a file changed in place, so its entry names
    its edit (`Edit("kicad", ...)`).
-4. **The type's package**, `cad/kicad_pcb/`: `read(path)` and `inside(...)`, which take paths and our
-   own board objects, so they are the type's (the signature rule); `snapshot` and `inspect`, the
-   library's board renderer and summary. `drc`, `export` and `edit` hand the board to the `kicad`
-   integration (`cad.kicad._check`, `_export`, `_session`), imported when they run, so the type's
-   package still imports no third-party library.
+4. **The type's package**, `cad/kicad_pcb/`: `export` and `edit` hand the board to the `kicad` integration
+   (`cad.kicad._export`, `_session`), imported when they run, so the type's package still imports no third-party
+   library. It held `read(path)` and `inside(...)` too until 0.12, which took paths and our own board objects, so
+   they were the type's (the signature rule); a script reads a board through KiPy inside its edit now, and the
+   names say so in one line (`REMOVED`). Our reader of the file format is the viewer's
+   (`cad/engine/formats/kicad/`).
 5. **The commands**: `cad kicad drc BOARD`, `cad export BOARD DST [--as
    gerbers|drill|pos|bom|step|glb|odb|ipc2581|pdf|dxf]` (DST a file by its suffix, a folder or a
-   `.zip`: `cad/kicad/_destination.py`), `cad snapshot` and `cad inspect`, each with a parser of its
-   own in `cli/document_types.py`.
+   `.zip`: `cad/kicad/_destination.py`), with a parser of its own in `cli/document_types.py`.
 6. **The external program and the edit**: `cad/kicad/_program.py` finds and runs `kicad-cli` through
    the library's one helper (`cad/_internal/programs.py`), and `cad/kicad/_session.py` is the edit;
    each module's docstring is its mechanism. Every rule that keeps a desktop app out holds and is
