@@ -33,3 +33,30 @@ test("copper over more cells than the grids file plots as the engine would (the 
   assert.equal(payload.unrouted, 0);
   assert.equal(payload.sheets[0].width, 1e9 + 2);
 });
+
+// A board or project the engine cannot plot either: where it raises Python's own error (or would run for minutes,
+// or never finish), the port refuses at once, a PlotError the page can show; never a hang or another error type.
+test("a board the engine cannot plot is a PlotError, at once", () => {
+  const refusal = (board, project = null) => {
+    const started = performance.now();
+    try {
+      plotBoard({ name: "x.kicad_pcb", board, project });
+    } catch (error) {
+      assert.ok(performance.now() - started < 5000, "refused at once");
+      return error instanceof PlotError ? error.message.replace(/^x\.kicad_pcb could not be plotted: /, "") : `not a PlotError: ${error}`;
+    }
+    return "not refused";
+  };
+  const board = (body) => `(kicad_pcb (version 20241229) (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (44 "Edge.Cuts" user) (5 "F.SilkS" user)) (net 0 "") (net 1 "A") ${body})`;
+  // A number past a double's range is infinity: the engine's math.floor of it raises OverflowError.
+  assert.match(refusal(board('(segment (start 1e999 0) (end 1 0) (width 0.2) (layer "F.Cu") (net 1))')), /reaches Infinity: not a place on a board/);
+  // Infinity and NaN in the payload: the engine's payload_bytes (json.dumps, allow_nan=False) refuses them.
+  assert.equal(refusal(board('(gr_line (start 0 0) (end 1e999 5) (stroke (width 0.1) (type solid)) (layer "F.SilkS"))')), "Out of range float values are not JSON compliant: Infinity");
+  assert.equal(refusal(board('(gr_rect (start -1.7e308 -1.7e308) (end 1.7e308 1.7e308) (stroke (width 0.1) (type solid)) (fill none) (layer "Edge.Cuts"))')), "Out of range float values are not JSON compliant: Infinity"); // a sheet 3.4e308 wide
+  // A project's net_settings of the wrong shape: the engine's AttributeError.
+  assert.equal(refusal(board(""), JSON.stringify({ net_settings: { netclass_assignments: [1] } })), "netclass_assignments is not an object");
+  assert.match(refusal(board(""), JSON.stringify({ net_settings: [1] })), /^a project's netclass_assignments is read from an object/);
+  // KiCad 5's renamed copper over nesting past the engine's recursion limit: its RecursionError.
+  const deep = `(kicad_pcb (version 20171130) (layers (0 top signal) (31 bottom signal)) (gr_text "x" (at 0 0) (layer top) ${"(layer ".repeat(100000)}${")".repeat(100000)}))`;
+  assert.match(refusal(deep), /Maximum call stack size exceeded/);
+});
