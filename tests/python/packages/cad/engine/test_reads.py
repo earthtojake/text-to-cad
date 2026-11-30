@@ -377,8 +377,8 @@ class Reads(unittest.TestCase):
         drawn = self.folder / "plate.dxf"
         drawn.write_text("0\nSECTION\n2\nENTITIES\n0\nENDSEC\n0\nEOF\n", encoding="ascii")
         for tree, said in ((None, "this cad-occt wheel carries no native library for "),
-                           (Path("/checkout/cad-occt"), "native library is not built in /checkout/cad-occt: its "
-                                                         "scripts/library.sh builds it into dist/")):
+                           (Path("/checkout/cad-occt"), f"native library is not built in {Path('/checkout/cad-occt')}: "
+                                                         "its scripts/library.sh builds it into dist/")):
             with self.subTest(tree=tree), mock.patch.object(cad_occt, "_loaded", None), \
                     mock.patch.object(cad_occt, "_failed", None), mock.patch.object(cad_occt, "_TREE", tree), \
                     mock.patch.object(cad_occt, "library", lambda: None):
@@ -412,7 +412,9 @@ class Reads(unittest.TestCase):
         real = cad_occt.library()
         self.assertIsNotNone(real)
         path = self.folder / "plate.xbf"
-        tree = Path(tempfile.mkdtemp(prefix="cad-occt-tree-"))
+        # As the package names its tree (its own file's path, resolved): on Windows a temporary folder's path can be a
+        # short name (RUNNER~1) that the resolved one spells in full.
+        tree = Path(tempfile.mkdtemp(prefix="cad-occt-tree-")).resolve()
         self.addCleanup(shutil.rmtree, tree, True)
         (tree / "include").mkdir()
         (tree / "include" / "viewcore.h").write_text("", encoding="utf-8")
