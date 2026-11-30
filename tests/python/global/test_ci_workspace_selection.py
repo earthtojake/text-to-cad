@@ -673,6 +673,10 @@ class ChangesRunWhatCanBreak(unittest.TestCase):
                 # ...and what a command says while the update switches releases.
                 "cli/update.py", "cli/server.py", "_internal/cli_errors.py")},
             "packages/cad/src/cad/engine/client.py": packages | jobs_on("installer"),
+            # cad requires cad-occt: what runs the packages, and cad-occt's own job. Its suite is that job's alone.
+            "packages/cad-occt/python/cad_occt/__init__.py": packages | jobs_on("cad_occt"),
+            "packages/cad-occt/src/viewcore.cpp": packages | jobs_on("cad_occt"),
+            "tests/python/packages/cad_occt/test_cad_occt.py": jobs_on("cad_occt"),
             # A runner runs what it feeds.
             "scripts/test/test-js.sh": jobs_on("core_js", "web_ui", "web_client", "mcp"),
             "scripts/test/test-floor.sh": jobs_on("floor"),

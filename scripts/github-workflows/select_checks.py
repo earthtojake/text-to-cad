@@ -201,11 +201,12 @@ RULES: tuple[Rule, ...] = (
     Rule(("packages/ui/**",), select(flags=["web_ui", "web_client", "web_viewer", "mcp", "packaging"])),
     Rule(("apps/web/**",), select(flags=["web_client", "web_viewer", "packaging"])),
     Rule(("apps/mcp/**",), select(flags=["mcp", "packaging"])),
-    # cad-occt (a prototype): its job builds the module, the native library and the wheel, and holds them to the
-    # engine, whose code the core follows (packages/cad-occt/README.md names it), so a change to that code runs it too.
-    # The viewer's build carries the module only where it is built.
-    Rule(("packages/cad-occt/**", "scripts/test/test-cad-occt.sh", "tests/python/packages/cad_occt/**"),
-         select(flags=["cad_occt"])),
+    # cad-occt: its job holds the module, the native library and the wheel to the engine, whose code the core follows
+    # (packages/cad-occt/README.md names it), so a change to that code runs it too. Its suite and runner are that job's
+    # alone. cad requires cad-occt: whatever runs the packages reads every kernel file through its library, the wheels
+    # carry it and the page reads every model with its module, so a change to the package runs all of that too.
+    Rule(("scripts/test/test-cad-occt.sh", "tests/python/packages/cad_occt/**"), select(flags=["cad_occt"]), final=True),
+    Rule(("packages/cad-occt/**",), PACKAGE_CONSUMERS | select(flags=["cad_occt"])),
     Rule(("packages/cad-occt/licenses/**",), select(flags=["web_client"])),  # the viewer's asset script ships them
     Rule(tuple(f"packages/cad/src/cad/engine/{path}" for path in (
         "mesh.py", "mesh_format.py", "document.py", "mechanism.py", "kernel/bounds.py", "export/**",
