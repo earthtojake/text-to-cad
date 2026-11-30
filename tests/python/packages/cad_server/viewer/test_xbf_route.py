@@ -637,7 +637,7 @@ finally:
 
     def test_a_request_that_names_no_engine_document_is_refused_in_words(self) -> None:
         (self.base / "part.stl").write_text("solid t\nendsolid t\n", encoding="utf-8")
-        (self.base / "garbage.step").write_text("not a step file\n", encoding="utf-8")
+        (self.base / "garbage.step").write_bytes(b"not a step file\n")
         for payload, status, words in (({}, 400, "a document opened is"),
                                        ({"path": str(self.base / "gone.xbf")}, 404, "no CAD file at")):
             with self.subTest(payload=payload):
