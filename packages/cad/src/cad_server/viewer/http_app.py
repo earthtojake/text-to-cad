@@ -42,6 +42,7 @@ from .documents import EngineDocuments
 from cad.registry import DOCUMENT_TYPES
 
 from .kinds import API, ENGINE_KINDS, EXPORTS, KINDS, ROBOT_KINDS, XBF, document_api, exports_of, file_format, file_kind
+from .kicad_project import KINDS as KICAD_KINDS
 from .kinds import kind as current_kind
 from .projects import NoFolder, Projects, Refused, locate, public
 from .response import VERSION_HEADER
@@ -233,7 +234,8 @@ _PREVIEW_ROUTES = "source"
 PREVIEW_MARK = "~preview-"
 # What each kind's collection answers, by how its document type is viewed (``cad.registry``).
 _VIEW_ROUTES = {"document": _ENGINE_ROUTES, "drawing": "drawing, source",
-                "robot": "structure, parts/<digest>, source", "mesh": "source", "plot": "plot, models, source"}
+                "robot": "structure, parts/<digest>, source", "mesh": "source",
+                "plot": "project, source (?name= a file of its project), plot, models"}
 # The status a refused change of a model's parameters is answered with, by its ``code``
 # (``cad.engine.parameters.CODES``): 400 for a request that names what the model has not or gives a value it
 # does not take -- the same request fails again --; 409 for one the model's state refuses now -- no live worker
@@ -745,6 +747,9 @@ class CadApp:
                            "under /api/v1/documents/model/<id>~preview-<token>/")
         if len(rest) == 1:
             return self._methods(request, {"GET": lambda: send_json(response, 200, self.envelope(ident))})
+        if rest[1:] == ["version"] and self.kind_of(ident) in KICAD_KINDS:
+            # A KiCad document's: its project files' version together (``kicad_project``), answered here.
+            return self._methods(request, {"GET": lambda: self._kicad_version(request, response, ident)})
         if rest[1:] == ["version"]:
             # Waited on by a page: answered as soon as the document's version is not ``after``.
             return self._methods(request, {"GET": lambda: self._relay(request, response, f"/api/doc/{ident}/version",
@@ -971,6 +976,8 @@ class CadApp:
         path = self._file_of(ident.split("~", 1)[0])
         if rest == ["source"] and kind in ENGINE_KINDS:
             return self._methods(request, {"GET": lambda: self._engine_source(request, response, kind, ident, path)})
+        if kind in KICAD_KINDS and (rest == ["project"] or (rest == ["source"] and request.query.get("name") is not None)):
+            return self._methods(request, {"GET": lambda: self._kicad_project(request, response, kind, path, rest)})
         if rest == ["source"] and path is not None:
             return self._methods(request, {"GET": lambda: self._stream(response, path)})
         if kind in ENGINE_KINDS:
@@ -1024,6 +1031,55 @@ class CadApp:
             if refused is None:
                 raise
             raise ApiError(refused[0], refused[1]["error"], refused[1]["hint"], code=refused[1]["code"]) from None
+
+    def _kicad_project(self, request, response, kind, path, rest) -> None:
+        """A KiCad document's project files as its page reads them (``kicad_project``): ``GET .../project``, their
+        listing, and ``GET .../source?name=<name>``, one of them by the name the listing gives it, its version in
+        ``x-cad-version``. A name the listing does not hold is a 404: the path opened is the listing's own."""
+        from . import kicad_project
+
+        if path is None:
+            raise ApiError(404, "the document's file is not there", "the file was moved or deleted: open it from where it is now")
+        try:
+            if rest == ["project"]:
+                return send_json(response, 200, kicad_project.listing(path, kind))
+            name = request.query.get("name") or ""
+            found = kicad_project.file_of(path, kind, name)
+        except FileNotFoundError:
+            raise ApiError(404, f"No file at {path}", "the file was moved or deleted: open it from where it is now") from None
+        if found is None:
+            raise ApiError(404, f"{name} is no file of this document's project",
+                           "read the files its project listing names (GET <api>/project)")
+        try:
+            stat_result = os.stat(found)
+        except OSError:
+            raise ApiError(404, f"{name} is no file of this document's project", "list its project's files again") from None
+        response.stream_file(found, stat_result, content_type_for_path(found), RAW_FILE_HEADERS,
+                             version_of=lambda opened: f"{opened.st_mtime_ns}-{opened.st_size}")
+
+    def _kicad_version(self, request, response, ident) -> None:
+        """``GET /api/v1/documents/<id>/version?after=V&wait=S`` of a KiCad document: its project files' version
+        together (``kicad_project.wait``), in the shape the engine answers a kernel document's in (no build, no
+        parameters)."""
+        import math
+
+        from . import kicad_project
+
+        path = self._file_of(ident)
+        if path is None:
+            self.envelope(ident)  # its 404, saying why
+            raise ApiError(404, f"no document {ident}", _ROUTES_HINT)
+        try:
+            seconds = float(request.query.get("wait") or 0)
+        except ValueError:
+            raise ValueError("wait is a number of seconds") from None
+        if not math.isfinite(seconds):
+            raise ValueError("wait is a number of seconds")
+        try:
+            found = kicad_project.wait(path, self.kind_of(ident), request.query.get("after"), seconds)
+        except FileNotFoundError:
+            raise ApiError(404, f"No file at {path}", "the file was moved or deleted: open it from where it is now") from None
+        send_json(response, 200, {"version": found, "building": None, "failed": None, "progress": None, "parameters": None})
 
     def _source_version(self, ident, found) -> str:
         """The version of the bytes of document ``ident``'s file in the state ``found`` (its ``stat``): the file's
