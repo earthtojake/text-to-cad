@@ -25,6 +25,8 @@ from pathlib import Path
 
 from typing import Any
 
+from cad._internal.verbs import kicad_instead as _instead
+
 __all__ = ["edit", "inside", "read"]
 
 # The reader and the even-odd test load when first used: the formats package they live in imports
@@ -32,8 +34,17 @@ __all__ = ["edit", "inside", "read"]
 _LAZY = {"read": ("cad.engine.formats.kicad.board_index", "read_board"),
          "inside": ("cad.engine.formats.kicad.geometry", "inside")}
 
+#: The names this type had and has no more (0.12), each answered by the line that says what does it now: an
+#: ``ImportError``, which ``from cad.kicad_pcb import ...`` passes on as it is (``__getattr__``).
+REMOVED = {
+    "snapshot": f"cad.kicad_pcb.snapshot is no longer part of cad (removed in 0.12): "
+                f"{_instead('snapshot', 'kicad_pcb')}",
+}
+
 
 def __getattr__(name: str) -> Any:
+    if name in REMOVED:
+        raise ImportError(REMOVED[name], name=f"{__name__}.{name}")
     if name in _LAZY:
         import importlib
 

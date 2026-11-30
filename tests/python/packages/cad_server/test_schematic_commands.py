@@ -1,6 +1,5 @@
-"""A saved KiCad schematic through the commands: ``cad snapshot --sheet`` draws one sheet as it is
-now, ``cad inspect`` says what it holds and what a reference names, and ``cad kicad erc``
-without a kicad-cli to run says how to get one.
+"""A saved KiCad schematic through the commands: ``cad inspect`` says what it holds and what a reference names,
+and ``cad kicad erc`` without a kicad-cli to run says how to get one.
 
 The schematic is the test project (``tests/python/support/kicad_schematic.py``), written fresh. ERC and the
 exports with a real KiCad are the KiCad suite's (``tests/python/packages/kicad``).
@@ -15,8 +14,6 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
-
-from PIL import Image
 
 from tests.python.support.engine_daemon import isolate
 from tests.python.support.kicad_schematic import write_schematic
@@ -36,19 +33,6 @@ class SchematicCommands(unittest.TestCase):
         self.addCleanup(self._folder.cleanup)
         self.root = Path(self._folder.name)
         self.schematic = write_schematic(self.root)
-
-    def test_snapshot_draws_the_sheet_it_names_as_the_file_is_now(self) -> None:
-        png = self.root / "load.png"
-        done = cad("snapshot", str(self.schematic), str(png), "--sheet", "/Load/", "--width", "320",
-                   "--height", "240", "--json")
-        self.assertEqual(done.returncode, 0, done.stderr)
-        drawn = json.loads(done.stdout)
-        self.assertEqual((drawn["sheet"], drawn["page"]), ("/Load/", "2"))
-        with Image.open(png) as image:
-            self.assertEqual(image.size, (320, 240))
-        refused = cad("snapshot", str(self.schematic), str(png), "--sheet", "/Power/")
-        self.assertEqual(refused.returncode, 2)
-        self.assertIn("has no sheet /Power/; its sheets are /, /Load/", refused.stderr)
 
     def test_inspect_says_what_it_holds_and_what_a_reference_names(self) -> None:
         done = cad("inspect", str(self.schematic.with_name("load.kicad_sch")), "#R1.2", "--json")

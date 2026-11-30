@@ -326,26 +326,6 @@
       "--json"
      ],
      "help": 34
-    },
-    {
-     "flags": [
-      "--window"
-     ],
-     "metavar": "X0,Y0,X1,Y1",
-     "help": 35
-    },
-    {
-     "flags": [
-      "--sheet"
-     ],
-     "metavar": "PATH",
-     "help": 36
-    },
-    {
-     "flags": [
-      "--border"
-     ],
-     "help": 37
     }
    ],
    "types": [
@@ -356,9 +336,7 @@
     "threemf",
     "dxf",
     "urdf",
-    "srdf",
-    "kicad_pcb",
-    "kicad_sch"
+    "srdf"
    ]
   },
   {
@@ -368,7 +346,7 @@
    "arguments": [
     {
      "name": "SOURCE",
-     "help": 38
+     "help": 35
     }
    ],
    "options": [
@@ -377,7 +355,7 @@
       "--process"
      ],
      "metavar": "{cnc,sheet,molding,printing}",
-     "help": 39,
+     "help": 36,
      "choices": [
       "cnc",
       "sheet",
@@ -390,104 +368,104 @@
       "--material"
      ],
      "metavar": "MATERIAL",
-     "help": 40
+     "help": 37
     },
     {
      "flags": [
       "--axes"
      ],
      "metavar": "AXES",
-     "help": 41
+     "help": 38
     },
     {
      "flags": [
       "--turning"
      ],
-     "help": 42
+     "help": 39
     },
     {
      "flags": [
       "--tools"
      ],
      "metavar": "TOOLS",
-     "help": 43
+     "help": 40
     },
     {
      "flags": [
       "--stock"
      ],
      "metavar": "STOCK",
-     "help": 44
+     "help": 41
     },
     {
      "flags": [
       "--thickness"
      ],
      "metavar": "THICKNESS",
-     "help": 45
+     "help": 42
     },
     {
      "flags": [
       "--k-factor"
      ],
      "metavar": "FACTOR",
-     "help": 46
+     "help": 43
     },
     {
      "flags": [
       "--bend-radius"
      ],
      "metavar": "RADIUS",
-     "help": 47
+     "help": 44
     },
     {
      "flags": [
       "--kerf"
      ],
      "metavar": "KERF",
-     "help": 48
+     "help": 45
     },
     {
      "flags": [
       "--sheet-size"
      ],
      "metavar": "SIZE",
-     "help": 49
+     "help": 46
     },
     {
      "flags": [
       "--pull"
      ],
      "metavar": "PULL",
-     "help": 50
+     "help": 47
     },
     {
      "flags": [
       "--wall-limit"
      ],
      "metavar": "WALL_LIMIT",
-     "help": 51
+     "help": 48
     },
     {
      "flags": [
       "--zero-tol"
      ],
      "metavar": "TOL",
-     "help": 52
+     "help": 49
     },
     {
      "flags": [
       "--cavities"
      ],
      "metavar": "CAVITIES",
-     "help": 53
+     "help": 50
     },
     {
      "flags": [
       "--technology"
      ],
      "metavar": "{fdm,sls,sla,mjf,pbf}",
-     "help": 54,
+     "help": 51,
      "choices": [
       "fdm",
       "sls",
@@ -501,67 +479,67 @@
       "--build-volume"
      ],
      "metavar": "VOLUME",
-     "help": 55
+     "help": 52
     },
     {
      "flags": [
       "--angle-limit"
      ],
      "metavar": "ANGLE_LIMIT",
-     "help": 56
+     "help": 53
     },
     {
      "flags": [
       "--samples"
      ],
      "metavar": "SAMPLES",
-     "help": 57
+     "help": 54
     },
     {
      "flags": [
       "--layer-height"
      ],
      "metavar": "HEIGHT",
-     "help": 58
+     "help": 55
     },
     {
      "flags": [
       "--nozzle"
      ],
      "metavar": "NOZZLE",
-     "help": 59
+     "help": 56
     },
     {
      "flags": [
       "--printer"
      ],
      "metavar": "PRINTER",
-     "help": 60
+     "help": 57
     },
     {
      "flags": [
       "--candidates"
      ],
-     "help": 61
+     "help": 58
     },
     {
      "flags": [
       "--strict"
      ],
-     "help": 62
+     "help": 59
     },
     {
      "flags": [
       "--json"
      ],
-     "help": 63
+     "help": 60
     },
     {
      "flags": [
       "--units"
      ],
      "metavar": "{mm,cm,m,in,ft}",
-     "help": 64,
+     "help": 61,
      "choices": [
       "mm",
       "cm",
@@ -587,7 +565,7 @@
    "arguments": [
     {
      "name": "SOURCE",
-     "help": 65
+     "help": 62
     }
    ],
    "options": [
@@ -596,39 +574,39 @@
       "--study"
      ],
      "metavar": "STUDY",
-     "help": 66
+     "help": 63
     },
     {
      "flags": [
       "--out"
      ],
      "metavar": "OUT",
-     "help": 67
+     "help": 64
     },
     {
      "flags": [
       "--occurrence"
      ],
      "metavar": "OCCURRENCE",
-     "help": 68
+     "help": 65
     },
     {
      "flags": [
       "--deck"
      ],
-     "help": 69
+     "help": 66
     },
     {
      "flags": [
       "--verbose"
      ],
-     "help": 70
+     "help": 67
     },
     {
      "flags": [
       "--json"
      ],
-     "help": 63
+     "help": 60
     }
    ],
    "types": [
@@ -717,8 +695,7 @@
    "summary": "KiCad PCB",
    "verbs": [
     "export",
-    "inspect",
-    "snapshot"
+    "inspect"
    ]
   },
   {
@@ -726,8 +703,7 @@
    "summary": "KiCad schematic",
    "verbs": [
     "export",
-    "inspect",
-    "snapshot"
+    "inspect"
    ]
   }
  ],
@@ -741,11 +717,11 @@
      "command": "cad kicad drc",
      "summary": "KiCad's design rule check of a board: errors and unconnected items fail it, warnings are said",
      "usage": "cad kicad drc [--json] BOARD",
-     "description": 71,
+     "description": 68,
      "arguments": [
       {
        "name": "BOARD",
-       "help": 72
+       "help": 69
       }
      ],
      "options": [
@@ -753,7 +729,7 @@
        "flags": [
         "--json"
        ],
-       "help": 63
+       "help": 60
       }
      ]
     },
@@ -761,11 +737,11 @@
      "command": "cad kicad erc",
      "summary": "KiCad's electrical rules check of a schematic: errors fail it, warnings are said",
      "usage": "cad kicad erc [--json] SCHEMATIC",
-     "description": 73,
+     "description": 70,
      "arguments": [
       {
        "name": "SCHEMATIC",
-       "help": 74
+       "help": 71
       }
      ],
      "options": [
@@ -773,7 +749,7 @@
        "flags": [
         "--json"
        ],
-       "help": 63
+       "help": 60
       }
      ]
     }
@@ -788,11 +764,11 @@
      "command": "cad mujoco check",
      "summary": "compile a MuJoCo model (an MJCF) with MuJoCo and check it: what MuJoCo refuses or warns of, the model-health checks, what collides as what, and the contact excludes",
      "usage": "cad mujoco check [--strict] [--verbose] [--json] PATH",
-     "description": 75,
+     "description": 72,
      "arguments": [
       {
        "name": "PATH",
-       "help": 76
+       "help": 73
       }
      ],
      "options": [
@@ -800,19 +776,19 @@
        "flags": [
         "--strict"
        ],
-       "help": 77
+       "help": 74
       },
       {
        "flags": [
         "--verbose"
        ],
-       "help": 78
+       "help": 75
       },
       {
        "flags": [
         "--json"
        ],
-       "help": 63
+       "help": 60
       }
      ]
     }
@@ -822,9 +798,9 @@
  "commands": [
   {
    "command": "cad cache",
-   "summary": "cad's cache: dir, prune (what this release cannot use), clean (all of it)",
+   "summary": "cad's cache: dir, prune (what no file and no release needs), clean (all of it)",
    "usage": "cad cache {dir,prune,clean} ...",
-   "description": 79,
+   "description": 76,
    "arguments": [
     {
      "name": "{dir,prune,clean} ...",
@@ -840,19 +816,19 @@
    "command": "cad cache dir",
    "summary": "print where cad's cache is",
    "usage": "cad cache dir",
-   "description": 80
+   "description": 77
   },
   {
    "command": "cad cache prune",
    "summary": "remove what no file and no release of cad needs",
    "usage": "cad cache prune [--json]",
-   "description": 81,
+   "description": 78,
    "options": [
     {
      "flags": [
       "--json"
      ],
-     "help": 82
+     "help": 79
     }
    ]
   },
@@ -860,25 +836,25 @@
    "command": "cad cache clean",
    "summary": "remove all of cad's cache; cad makes it again as it needs it",
    "usage": "cad cache clean",
-   "description": 83
+   "description": 80
   },
   {
    "command": "cad doctor",
    "summary": "report this cad, its folders, its kernel and the server; it changes nothing",
    "usage": "cad doctor [--check] [--json]",
-   "description": 84,
+   "description": 81,
    "options": [
     {
      "flags": [
       "--check"
      ],
-     "help": 85
+     "help": 82
     },
     {
      "flags": [
       "--json"
      ],
-     "help": 86
+     "help": 83
     }
    ]
   },
@@ -886,15 +862,15 @@
    "command": "cad import",
    "summary": "write a shared file's files into a folder and add it to the library, running nothing",
    "usage": "cad import [--json] LINK [FOLDER]",
-   "description": 87,
+   "description": 84,
    "arguments": [
     {
      "name": "LINK",
-     "help": 88
+     "help": 85
     },
     {
      "name": "FOLDER",
-     "help": 89,
+     "help": 86,
      "optional": true
     }
    ],
@@ -903,7 +879,7 @@
      "flags": [
       "--json"
      ],
-     "help": 90
+     "help": 87
     }
    ]
   },
@@ -911,13 +887,13 @@
    "command": "cad mcp",
    "summary": "serve the CAD app to the agent app that starts it, over MCP on stdin and stdout",
    "usage": "cad mcp",
-   "description": 91
+   "description": 88
   },
   {
    "command": "cad plugin",
    "summary": "the plugin in your agent apps: `install` puts it in or updates it; `update auto`: whether cad's updates update it too",
    "usage": "cad plugin {install} ...",
-   "description": 92,
+   "description": 89,
    "arguments": [
     {
      "name": "{install} ...",
@@ -932,7 +908,7 @@
    "command": "cad plugin install",
    "summary": "install the plugin in every agent app found on this computer, or update it there",
    "usage": "cad plugin install",
-   "description": 93
+   "description": 90
   },
   {
    "command": "cad plugin update",
@@ -951,7 +927,7 @@
    "command": "cad plugin update auto",
    "summary": "show or change whether cad's updates update the plugin too",
    "usage": "cad plugin update auto [{status,on,off}]",
-   "description": 94,
+   "description": 91,
    "arguments": [
     {
      "name": "{status,on,off}",
@@ -968,13 +944,13 @@
    "command": "cad run",
    "summary": "run a script (or -m, -c) as uv run does, cad pinned at this device's release with the integrations its imports use",
    "usage": "cad run [uv run's options] SCRIPT.py [ARGS...] | -m MODULE [ARGS...] | -c CODE [ARGS...] | COMMAND [ARGS...]",
-   "description": 95
+   "description": 92
   },
   {
    "command": "cad server",
    "summary": "the cad server: start, stop, status",
    "usage": "cad server [--rotate-token] [--yes] {start,stop,status} ...",
-   "description": 96,
+   "description": 93,
    "arguments": [
     {
      "name": "{start,stop,status} ...",
@@ -990,14 +966,14 @@
      "flags": [
       "--rotate-token"
      ],
-     "help": 97
+     "help": 94
     },
     {
      "flags": [
       "-y",
       "--yes"
      ],
-     "help": 98
+     "help": 95
     }
    ]
   },
@@ -1005,20 +981,20 @@
    "command": "cad server start",
    "summary": "start the cad server where it is not running",
    "usage": "cad server start [--port PORT] [--foreground]",
-   "description": 99,
+   "description": 96,
    "options": [
     {
      "flags": [
       "--port"
      ],
      "metavar": "PORT",
-     "help": 100
+     "help": 97
     },
     {
      "flags": [
       "--foreground"
      ],
-     "help": 101
+     "help": 98
     }
    ]
   },
@@ -1031,7 +1007,7 @@
      "flags": [
       "--json"
      ],
-     "help": 102
+     "help": 99
     }
    ]
   },
@@ -1044,7 +1020,7 @@
      "flags": [
       "--json"
      ],
-     "help": 103
+     "help": 100
     }
    ]
   },
@@ -1052,15 +1028,15 @@
    "command": "cad share",
    "summary": "share a file (a model by its .xbf) by a link anyone can open for 7 days: status, on, off, delete",
    "usage": "cad share FILE [--yes] [--json]\ncad share status|on|off [--json]\ncad share delete FILE|LINK [--yes] [--json]",
-   "description": 104,
+   "description": 101,
    "arguments": [
     {
      "name": "FILE",
-     "help": 105
+     "help": 102
     },
     {
      "name": "FILE|LINK",
-     "help": 106,
+     "help": 103,
      "optional": true
     }
    ],
@@ -1070,13 +1046,13 @@
       "-y",
       "--yes"
      ],
-     "help": 107
+     "help": 104
     },
     {
      "flags": [
       "--json"
      ],
-     "help": 90
+     "help": 87
     }
    ]
   },
@@ -1084,7 +1060,7 @@
    "command": "cad telemetry",
    "summary": "show or change the usage stats and crash reports CAD sends: status, on, off",
    "usage": "cad telemetry [{status,on,off}]",
-   "description": 108,
+   "description": 105,
    "arguments": [
     {
      "name": "{status,on,off}",
@@ -1099,9 +1075,9 @@
   },
   {
    "command": "cad update",
-   "summary": "update cad now to the newest release of its major version (`--major`: of all); `update auto`: whether it does so itself",
-   "usage": "cad update [--major]\ncad update auto [{status,on,off}]",
-   "description": 109,
+   "summary": "update cad now to the newest release; `update auto`: whether it does so itself",
+   "usage": "cad update\ncad update auto [{status,on,off}]",
+   "description": 106,
    "arguments": [
     {
      "name": "{auto} ...",
@@ -1109,21 +1085,13 @@
       "auto"
      ]
     }
-   ],
-   "options": [
-    {
-     "flags": [
-      "--major"
-     ],
-     "help": 110
-    }
    ]
   },
   {
    "command": "cad update auto",
    "summary": "show or change whether cad updates itself: status, on, off",
    "usage": "cad update auto [{status,on,off}]",
-   "description": 111,
+   "description": 107,
    "arguments": [
     {
      "name": "{status,on,off}",
@@ -1140,11 +1108,11 @@
    "command": "cad viewer",
    "summary": "open a viewer page on the running cad server",
    "usage": "cad viewer [--host HOST] [--port PORT] [--json] [--no-open] [--dist DIST] [--api-only] [FILE ...]",
-   "description": 112,
+   "description": 108,
    "arguments": [
     {
      "name": "FILE",
-     "help": 113,
+     "help": 109,
      "optional": true,
      "repeatable": true
     }
@@ -1155,39 +1123,39 @@
       "--host"
      ],
      "metavar": "HOST",
-     "help": 114
+     "help": 110
     },
     {
      "flags": [
       "--port"
      ],
      "metavar": "PORT",
-     "help": 115
+     "help": 111
     },
     {
      "flags": [
       "--json"
      ],
-     "help": 116
+     "help": 112
     },
     {
      "flags": [
       "--no-open"
      ],
-     "help": 117
+     "help": 113
     },
     {
      "flags": [
       "--dist"
      ],
      "metavar": "DIST",
-     "help": 118
+     "help": 114
     },
     {
      "flags": [
       "--api-only"
      ],
-     "help": 119
+     "help": 115
     }
    ]
   }
@@ -1216,11 +1184,11 @@
   "Treat warnings as blocking.",
   "Resolve package://NAME/... mesh URIs against PATH. Repeatable.",
   "the URDF to check it against; found from its robot name and folder without it.",
-  "the file, its type by its suffix: .xbf, .step, .stp, .stl, .glb, .3mf, .dxf, .urdf, .srdf, .kicad_pcb or .kicad_sch, a model's .xbf the build the engine holds while the file is the one that build wrote, else the file as it is; or a share's link (https://cad.fun/<id>): this computer's copy of it, the file it shared or the copy in the folder cad import wrote it into; with --job, drawn in place of every job's input",
+  "the file, its type by its suffix: .xbf, .step, .stp, .stl, .glb, .3mf, .dxf, .urdf or .srdf, a model's .xbf the build the engine holds while the file is the one that build wrote, else the file as it is; or a share's link (https://cad.fun/<id>): this computer's copy of it, the file it shared or the copy in the folder cad import wrote it into; with --job, drawn in place of every job's input",
   "the .png to write, or a folder (one that is there, or a path ending in a separator) to write <SRC's stem>_<UTC time>.png into",
   "a Quick Edit packet, a job or a list of jobs: its JSON, a file of it, or - to read it from standard input. Every picture its outputs name is drawn, each job's view as it was -- its camera, display, hidden and isolated parts, pose -- with the packet's ink and dimensions, at its output settings (padding, tightFrame, transparent, background, renderScale, sizeProfile), each output at its path or, naming none, in --out; its input (or a job's) may be a share's link, which names this computer's copy of it; the other flags override every job",
   "with --job, the folder each output that names no path is written into, as <its input's stem>-<its label>.png (-2, -3 after it where two would share a name); the current folder by default",
-  "a mode (solid, shaded, parts, xray, hidden-line, wireframe), exploded=AMOUNT (the parts moved apart, 0 to 1; with a mode: hidden-line,exploded=0.6), edges=CLASS (the edges of one class alone: feature, tangent or seam; edges=feature draws no line where faces meet smoothly or a face closes on itself), or the display JSON object (mode, grid, camera, clip, exploded, edges, hidden, isolated: part refs the picture leaves out, or alone draws), or a JSON file of it; a drawing takes none; a KiCad board a board mode (board, copper, assembly, placement) or {mode, side, poured, layers, active, others, zones, tracks, window: [x0, y0, x1, y1], the box of the board to frame, in its mm}; a KiCad schematic {sheet, border, title} (title: KiCad's title block, on unless false; border: the page's edge and frame). Every snapshot is drawn light",
+  "a mode (solid, shaded, parts, xray, hidden-line, wireframe), exploded=AMOUNT (the parts moved apart, 0 to 1; with a mode: hidden-line,exploded=0.6), edges=CLASS (the edges of one class alone: feature, tangent or seam; edges=feature draws no line where faces meet smoothly or a face closes on itself), or the display JSON object (mode, grid, camera, clip, exploded, edges, hidden, isolated: part refs the picture leaves out, or alone draws), or a JSON file of it; a drawing takes none. Every snapshot is drawn light",
   "draw the measuring grid",
   "a preset of the world's axes, Z up (iso, front: seen from -Y, back, left: from -X, right, top, bottom), azimuth:elevation, a camera JSON object (its position, target and orthographicHalfHeight in the viewer's scene coordinates, as a Quick Edit packet carries them: a document's or a GLB's mm, a robot's m, a 3MF's unit), or authored: the view --annotation's ink was drawn in, from its Quick Edit packet, exactly",
   "the viewer's Preview in place of a display mode: the model lit in a studio, in its materials, on a floor with its shadow, in perspective (a job's: \"preview\": true)",
@@ -1228,9 +1196,6 @@
   "the viewer's annotation, or the Quick Edit packet that carries it -- its JSON, a file of it, or - to read it from standard input --: its ink drawn over the model, on the parts it was drawn on",
   "Measure's dimensions (a JSON list of {start, end, label, color}; the points in the viewer's scene coordinates, as --camera's lengths), drawn over the model",
   "print what was drawn and its timings as JSON",
-  "draw only this box of the board, filling the picture: two opposite corners in the board's millimetres as KiCad shows them (y down; the box board.area(x0, y0, x1, y1) and #@x10y5..x20y15 name), e.g. --window 40,60,80,90 (--window=-10,5,20,30 when the first is negative). With --width alone the height follows the box's shape (and the width with --height alone); the same as --display '{\"window\": [X0, Y0, X1, Y1]}'. Takes no --camera",
-  "the sheet to draw, by its path: / (the root, the default), /Power/; the same as --display '{\"sheet\": PATH}'",
-  "draw KiCad's page as printed: the page's edge and the drawing sheet's frame (off by default; the title block is drawn unless --display '{\"title\": false}')",
   "the file to check, its type by its suffix: .xbf, .step, .stp, .stl, .glb, .3mf or .dxf, a model's .xbf checked as the file it is; in Python, the handle a model's call returns too",
   "cnc, sheet, molding or printing; default, for a STEP or a model, the process the parts declare (part.material = metals.aluminum(process=machined()): machined is cnc, molded molding, fdm, sls, mjf, slm and vat printing with technology fdm, sls, mjf, pbf and sla), when every part agrees.",
   "the part's material (aluminum, steel, stainless, abs, pc, nylon, ...): picks the material's limits; default the material the part declares (part.material = metals.aluminum()), when every part agrees.",
@@ -1274,12 +1239,12 @@
   "narrate the target on stderr.",
   "cad's cache: what cad makes again when it needs it (environments, bytecode, meshes it derived). Never your documents or settings.",
   "Print where cad's cache is.",
-  "Remove what no file and no release of cad needs: environments made for other releases; the release folders of 0.11.11 and earlier; the cache's folder of a file that is gone, and of a file no note names once unused for 30 days; and, past 1.0 GB, the meshes cad keeps by geometry (shared files' part meshes, parts' hulls) used longest ago: about what the CAD kernel takes, each made again when next needed. What is in use stays: an environment a process runs from, a file's folder while it is being shared.",
-  "one JSON document: by kind (environments, releases, gone, unused, meshes) the paths removed and the bytes freed, the bytes freed in all, and each path kept, of which kind, and why",
+  "Remove what no file and no release of cad needs: environments made for other releases; the release folders of 0.11.11 and earlier; the cache's folder of a file that is gone, and of a file no note names once unused for 30 days; and, past 1.0 GB, the meshes cad keeps by geometry (shared files' part meshes, parts' hulls) used longest ago: about what the CAD kernel takes, each made again when next needed. Where no update is underway, also cad's own releases in uv's cache (`uv cache clean cad`) and, on Windows, each cad.exe cad's update moved aside. What is in use stays: an environment a process runs from, a file's folder while it is being shared.",
+  "one JSON document: by kind (environments, releases, gone, unused, meshes, aside) the paths removed and the bytes freed, the bytes freed in all, what came of uv's cache (cleaned, busy, linked or null), and each path kept, of which kind, and why",
   "Remove all of cad's cache, and what prune removes; cad makes it again as it needs it. Refused while the cad server runs.",
   "Report this cad: its release, its data and cache folders and what `cad cache prune` would free, the CAD kernel environment and the integrations', and the server. It changes nothing. Exit 1 when the CAD kernel is installed and does not load.",
   "the same report",
-  "the report as one JSON document: each check's name, status (ok, info, warning, failed) and detail",
+  "the report as one JSON document: each check's name, status (ok, info, warning, failed), detail and the lines under it",
   "Write the files of a shared file into a folder, as `cad share` sent them: a model's .xbf, its script, the modules of its project and the files it reads, at their paths there; a file document's file and what it draws from (a robot's meshes, a KiCad project's files). LINK is the share's link (https://cad.fun/<id>), its files' link (<link>.zip) or its id. It runs nothing: it says what it wrote and where what built it differs from this computer's cad and libraries, then the commands that show it and build it, for the person to run. It adds the shared file to the library with its link, so it is among the viewer's Recents and the share's link names it here wherever cad takes a document. A share this computer made is not downloaded: it says where its files are, to work on them there, and writes nothing.",
   "the share's link, its files' link (.zip), or its id",
   "where its files go: a folder not there yet, or an empty one (default: ./<its name>); not used for a share this computer made",
@@ -1302,9 +1267,8 @@
   "after delete: the file this computer shared, or a share's delete link",
   "share: the person agreed to sharing, kept for this computer; the first share on a computer never asks, and without it is refused, saying what goes; delete: delete without asking, which a terminal asks and nothing else (an agent, a pipe, --json) runs without it",
   "Show or change the usage stats and crash reports cad sends from CAD's apps (the CAD app in an agent app, and the viewer) and its build daemon. By default, once a cad command has said so: a random install id, versions, the OS and agent app, counts of CAD tool calls, view activity, which of the viewer's tools and settings are used (never a value or a name), files shown by format, builds and snapshots, how they ended and how long they took, and where cad's own code failed (never a message). `off` sends nothing. Never file names, paths, contents or prompts.",
-  "cad installs every newer release of its major version by itself, and a new major version only when you run `cad update --major`. `cad update` updates cad now to the newest release of its major version, even with automatic updates off: cad asks PyPI and, once nothing is running, installs it. A cad server that was running starts again; with none running, none is started. `cad update auto` shows or changes whether cad updates itself.",
-  "install the newest release of all, a new major version included, which may ask for changes (https://github.com/earthtojake/text-to-cad/tree/main/docs/migrations)",
-  "Show or change whether cad updates itself to the newest release of its major version: once nothing has run for a minute, the cad server stops, installs it and starts again. A new major version never installs itself: `cad update --major` installs it. On by default, for a global install (`uv tool install cad`).",
+  "cad installs every newer release by itself. `cad update` updates cad now to the newest release, even with automatic updates off: cad asks PyPI, and uv, which installed it, upgrades cad in place. A cad server that was running restarts on it at once, stopping what is in flight; with none running, none is started. By itself, cad updates as the server next starts once a newer release is out. `cad update auto` shows or changes whether cad updates itself.",
+  "Show or change whether cad updates itself to the newest release: once one is out, cad updates as its server next starts; the viewer's update button and `cad update` update it now. On by default, for a global install (`uv tool install cad`).",
   "Open the running server's viewer page: the home, or each file named (no server running: its one line, which says to run ``cad server start``). The page is the engine's one page. Each FILE (an on-disk CAD file, a relative one read from this folder, or a share's link, this computer's copy of it) is registered and printed as its page, ``/<id>``. A folder is opened as a project, shown a folder at a time on the home, whose page is printed. Nothing is written to the folder.",
   "a CAD file to open: its page is /<id>; a folder opens as a project, on the home",
   "Pin the engine bind address; default loopback.",

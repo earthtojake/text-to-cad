@@ -174,7 +174,6 @@ export const DOCUMENT_TYPE_REGISTRY = Object.freeze({
       "view": "plot",
       "operations": [
         "export",
-        "snapshot",
         "inspect"
       ],
       "decorator": false,
@@ -191,7 +190,6 @@ export const DOCUMENT_TYPE_REGISTRY = Object.freeze({
       "view": "plot",
       "operations": [
         "export",
-        "snapshot",
         "inspect"
       ],
       "decorator": false,

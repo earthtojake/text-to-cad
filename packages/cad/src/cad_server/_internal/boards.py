@@ -11,8 +11,8 @@ them with it:
 
 * ``refill``: KiCad's refill of a copy's zones (``cad.kicad._refill``), which ``poured.payload`` plots the
   pours from (``CAD_KICAD_REFILL=0`` turns it off: the pours as saved, and no kicode fetched to draw a board;
-  the test runner's default, but for the KiCad suite); ``payload`` is that payload, the one the viewer's board page and ``cad
-  snapshot`` both draw (``prepare`` keeps it before a snapshot's render process reads it).
+  the test runner's default, but for the KiCad suite); ``payload`` is that payload, the one the viewer's board page
+  draws.
 * ``drc``: ``cad.kicad.drc`` of the saved board, the ``CheckResult`` ``cad kicad drc --json``
   prints, as data (``drc.json``).
 * ``exported``: an export's download kept by its kind (``exports/<kind>/``), for the kinds a function of
@@ -32,7 +32,7 @@ from typing import Any
 
 from cad._internal.atomic_replace import replace_atomic
 
-__all__ = ["KEPT", "drc", "exported", "keep_export", "payload", "prepare", "refill", "refills"]
+__all__ = ["KEPT", "drc", "exported", "keep_export", "payload", "refill", "refills"]
 
 #: The exports kept by the board's key: what reads nothing but the board, its project and its rules.
 KEPT = frozenset({"gerbers", "drill", "pos", "odb", "ipc2581", "pdf", "dxf"})
@@ -72,14 +72,6 @@ def payload(board: Path, board_key: str | None = None) -> tuple[bytes, bool]:
     if not refills():
         return poured(board, board_key=board_key, why="KiCad's refill is off here (CAD_KICAD_REFILL=0)")
     return poured(board, refill=refill, board_key=board_key)
-
-
-def prepare(board: Path) -> None:
-    """The board's refilled payload kept, for a snapshot's render process to draw (``poured.plot``)."""
-    try:
-        payload(Path(board))
-    except (OSError, ValueError):
-        pass  # the render process says what is wrong with the board, as it draws it
 
 
 def drc(board: Path, board_key: str) -> dict[str, Any]:

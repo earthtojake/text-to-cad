@@ -29,10 +29,21 @@ from pathlib import Path
 
 from typing import Any
 
+from cad._internal.verbs import kicad_instead as _instead
+
 __all__ = ["edit", "read"]
+
+#: The names this type had and has no more (0.12), each answered by the line that says what does it now: an
+#: ``ImportError``, which ``from cad.kicad_sch import ...`` passes on as it is (``__getattr__``).
+REMOVED = {
+    "snapshot": f"cad.kicad_sch.snapshot is no longer part of cad (removed in 0.12): "
+                f"{_instead('snapshot', 'kicad_sch')}",
+}
 
 
 def __getattr__(name: str) -> Any:
+    if name in REMOVED:
+        raise ImportError(REMOVED[name], name=f"{__name__}.{name}")
     # The reader loads when first used: the formats package it lives in imports numpy, and a command's
     # help (``cad kicad erc --help``) is made from this module without it.
     if name == "read":
