@@ -18,7 +18,7 @@ vi.mock('@cad/ui/cad-viewer', async original => {
   return {
     ...await original<object>(),
     // What the host hands the navbar, and its notice (the file handler's corner), drawn as the real viewer would.
-    CadViewer: (props: CadViewerProps) => { viewer.props = props; useEffect(() => { viewer.mounts += 1; }, []); return <>{props.fullSize ?? null}{props.notice ?? null}</>; },
+    CadViewer: (props: CadViewerProps) => { viewer.props = props; useEffect(() => { viewer.mounts += 1; }, []); return <>{props.notice ?? null}</>; },
   };
 });
 
@@ -96,13 +96,12 @@ function host(initial: HostContext, hostCapabilities: Record<string, unknown> = 
 const home: Launch = { protocol: 9, page: 'home', model: null, pick: true };
 const sized = (notify: ReturnType<typeof vi.fn>) => notify.mock.calls.filter(([method]) => method === 'ui/notifications/size-changed');
 
-it('a tab host gets the page it always had, down to its bottom: the home, with no card to size and no full-size button', () => {
+it('a tab host gets the page down to its bottom: the home, with no card to size', () => {
   const { bridge, server } = host({ displayMode: 'fullscreen', safeAreaInsets: { top: 4, bottom: 72 } });
   const { container } = render(<App bridge={bridge as any} server={server as any} launch={{ ...home, surface: 'sidebar' }} />);
   // The home is the viewer with nothing open: its library, with this computer's Open.
   expect(viewer.props!.file).toBe('');
   expect(typeof viewer.props!.library!.pick).toBe('function');
-  expect(container.querySelector('[aria-label="Full size"]')).toBeNull();
   expect(sized(bridge.notify)).toEqual([]);
   // The host's composer floats over the page's bottom: no strip is kept for it, and lists scroll
   // clear of it.
@@ -122,14 +121,6 @@ it.each(['tab', 'file'] as const)('a %s view keeps the cube left of the floating
   expect(frame.style.getPropertyValue('--cad-viewport-corner-left')).toBe('2px');
   expect(frame.style.getPropertyValue('--cad-viewport-corner-right')).toBe('auto');
   expect(frame.style.getPropertyValue('--cad-viewport-corner-top')).toBe('');
-});
-
-it.each(['inline', 'fullscreen'] as const)('an inline host in %s mode keeps the default cube corner', displayMode => {
-  const { bridge, server } = host({ displayMode });
-  const { container } = render(<App bridge={bridge as any} server={server as any} launch={home} presentation="inline" />);
-  const frame = container.firstElementChild as HTMLElement;
-  expect(frame.style.getPropertyValue('--cad-viewport-corner-left')).toBe('');
-  expect(frame.style.getPropertyValue('--cad-viewport-corner-right')).toBe('');
 });
 
 it("the home's first list came with its launch: a file's card reads its picture by its document's id", async () => {
@@ -269,39 +260,11 @@ it("a capture the agent asks with its show is of the model it showed, once that 
   await vi.waitFor(() => expect(server.reply).toHaveBeenCalledWith('c1', { png: btoa('/work/b.step') }));
 });
 
-it('an inline host gets the whole viewer in a card of a height it is told, with Full size, two diagonal arrows, in its navbar, which goes full size in place', () => {
-  const { bridge, server } = host({ displayMode: 'inline', availableDisplayModes: ['inline', 'fullscreen'] });
-  const { container } = render(<App bridge={bridge as any} server={server as any} presentation="inline"
-    launch={{ ...home, surface: 'inline', view: 'cad-1-a', order: { createdAt: 1, seq: 1 } }} />);
-  // Not a picture: the card has the tools, the cube and Quick Edit.
-  expect(viewer.props!.host.environment.compact).toBeUndefined();
-  expect(sized(bridge.notify)).toEqual([['ui/notifications/size-changed', { height: expect.any(Number) }]]);
-  // On the home too: the navbar's, before the host's other actions.
-  const fullSize = () => container.querySelector<HTMLButtonElement>('[aria-label="Full size"]');
-  expect(fullSize()!.closest('[data-card-corner]')).toBeNull();
-  expect(fullSize()!.querySelector('svg.lucide-maximize-2')).not.toBeNull();
-  act(() => fullSize()!.click());
-  expect(bridge.request).toHaveBeenCalledWith('ui/request-display-mode', { mode: 'fullscreen' });
-  act(() => bridge.change({ displayMode: 'fullscreen', safeAreaInsets: { bottom: 72 } }));
-  expect(fullSize()).toBeNull();
-  // Full size, the host's composer lies across the bottom: the view keeps clear of it.
-  expect((container.firstElementChild as HTMLElement).style.paddingBottom).toBe('72px');
-  expect((container.firstElementChild as HTMLElement).style.getPropertyValue('--cad-host-bottom-inset')).toBe('');
-  // Full size keeps what was on the card: the same view, not a new one.
-  expect(viewer.mounts).toBe(1);
-});
-
-it('every view has the navbar, the file handler\'s too: the sidebar\'s home, a thread\'s tab, an agent\'s tab, an inline card and the file handler, with the host\'s controls in it', () => {
-  const { bridge, server } = host({ displayMode: 'inline', availableDisplayModes: ['inline', 'fullscreen'] });
+it('every view has the navbar, the file handler\'s too: the sidebar\'s home, a thread\'s tab, an agent\'s tab and the file handler, with the host\'s controls in it', () => {
+  const { bridge, server } = host({ displayMode: 'fullscreen' });
   const page = 'http://127.0.0.1:3245/id-p?token=t';
-  // The inline card: the navbar, with Full size at its right and Open in › Browser in the file menu, and no corner.
-  const { container } = render(<App bridge={bridge as any} server={server as any} presentation="inline"
-    launch={{ protocol: 9, page: 'viewer', model: '/work/part.step', surface: 'inline', view: 'cad-1-c', order: { createdAt: 1, seq: 1 }, browser: page }} />);
-  expect([viewer.props!.fullSize, viewer.props!.notice]).toEqual([expect.anything(), undefined]);
-  expect(browser()).toEqual(expect.any(Function));
-  expect(screen.queryByRole('button', { name: 'Open in browser' })).toBeNull();
-  expect(container.querySelector('[data-card-corner]')).toBeNull();
-  // A tab host's views: the sidebar's home, a thread's tab and the agent's, each under its navbar.
+  // A tab host's views: the sidebar's home, a thread's tab and the agent's, each under its navbar, Open in › Browser in
+  // the file menu, never a button of its own, and no corner.
   for (const launch of [{ ...home, surface: 'sidebar', browser: 'http://127.0.0.1:3245/?token=t' },
     { protocol: 9, page: 'viewer', model: '/work/part.step', surface: 'tab', browser: page },
     { protocol: 9, page: 'viewer', model: '/work/part.step', surface: 'agent', browser: page }] satisfies Launch[]) {
@@ -309,20 +272,13 @@ it('every view has the navbar, the file handler\'s too: the sidebar\'s home, a t
     render(<App bridge={bridge as any} server={server as any} launch={launch} />);
     expect([viewer.props!.notice, document.querySelector('[data-card-corner]')]).toEqual([undefined, null]);
     expect(browser()).toEqual(expect.any(Function));
-    expect(screen.queryByRole('button', { name: 'Full size' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Open in browser' })).toBeNull();
   }
   // The file handler: under the same navbar (its name, its ⋯ and the panels' toggles), and no Open in browser even
   // where a page is known.
   cleanup();
   render(<App bridge={bridge as any} server={server as any} launch={{ protocol: 9, page: 'viewer', model: '/work/part.step', surface: 'file', browser: page }} />);
   expect([viewer.props!.notice, browser()]).toEqual([undefined, undefined]);
-});
-
-it('the file handler\'s Full size is the navbar\'s, where an inline host offers it: no corner over the model', () => {
-  const { bridge, server } = host({ displayMode: 'inline', availableDisplayModes: ['inline', 'fullscreen'] });
-  const { container } = render(<App bridge={bridge as any} server={server as any} presentation="inline"
-    launch={{ protocol: 9, page: 'viewer', model: '/work/part.step', surface: 'file' }} />);
-  expect([viewer.props!.fullSize, container.querySelector('[data-card-corner]')]).toEqual([expect.anything(), null]);
 });
 
 it("Open in › Browser is the file menu's where a launch carried the page: the server opens it from this computer, and only where it cannot is the launch's page opened through the host", async () => {
@@ -377,13 +333,13 @@ it("Copy link copies the engine's own page of the document with a fresh link ask
   server.answers['/api/v1/local/link'] = () => ({ link: '1767225600.abc', expires: 1767225600 });
   const written = vi.spyOn(frameClipboard, 'writeText').mockImplementation(async () => {});
   render(<App bridge={bridge as any} server={server as any} launch={{ protocol: 9, page: 'viewer', model: id,
-    engine: 'http://127.0.0.1:3245', browser: `http://127.0.0.1:3245/${id}?token=launch` }} />);
+    browser: `http://127.0.0.1:3245/${id}?token=launch` }} />);
   await act(async () => { await viewer.props!.host.fileActions!.perform!['copy-link']!({ path: id, kind: 'file' }); });
   expect(server.asked('/api/v1/local/link')).toEqual([null]);
   // Handed to the frame's clipboard still on its way, inside the press; it arrives as the page's address.
   expect(await written.mock.calls[0][0]).toBe(`http://127.0.0.1:3245/${id}?token=1767225600.abc`);
   written.mockRestore();
-  // A launch that names no engine nor page has no origin to link: no Copy link.
+  // A launch that carries no page has no origin to link: no Copy link.
   cleanup();
   render(<App bridge={bridge as any} server={server as any} launch={{ protocol: 9, page: 'viewer', model: id }} />);
   expect(viewer.props!.host.fileActions!.perform!['copy-link']).toBeUndefined();
@@ -494,37 +450,25 @@ it("a place on the home is a step of the view's history: a project's page, Pinne
   expect(at()).toEqual(['', { view: 'recents' }, true, false]);
 });
 
-it('an inline host that cannot show a view full size gets no Full size, and still the whole viewer', () => {
-  const { bridge, server } = host({ displayMode: 'inline', availableDisplayModes: ['inline'] });
-  const { container } = render(<App bridge={bridge as any} server={server as any} presentation="inline"
-    launch={{ protocol: 7, page: 'viewer', model: '/work/part.stl', surface: 'inline', view: 'cad-1-b', order: { createdAt: 1, seq: 1 } }} />);
-  expect(container.querySelector('[aria-label="Full size"]')).toBeNull();
-  expect(container.querySelector('[data-card-corner]')).toBeNull();
-  expect(viewer.props!.host.environment.compact).toBeUndefined();
-});
-
-it('a Quick Edit queues into a tab host\'s composer always, into an inline host\'s when it takes model context, and sends where the host takes messages', () => {
+it('a Quick Edit queues into a tab host\'s composer always, and sends where the host takes messages', () => {
   const model: Launch = { protocol: 7, page: 'viewer', model: '/work/part.stl' };
-  const reach = (presentation: 'tabs' | 'inline', capabilities: Record<string, unknown>) => {
-    const { bridge, server } = host({ displayMode: presentation === 'tabs' ? 'fullscreen' : 'inline' }, capabilities);
-    render(<App bridge={bridge as any} server={server as any} presentation={presentation} launch={model} />);
+  const reach = (capabilities: Record<string, unknown>) => {
+    const { bridge, server } = host({ displayMode: 'fullscreen' }, capabilities);
+    render(<App bridge={bridge as any} server={server as any} launch={model} />);
     const { promptContext, promptFiles } = viewer.props!.host;
     const reached = [promptContext.getSnapshot().kind, typeof promptContext.send === 'function' ? 'send' : '', Boolean(promptFiles)];
     cleanup();
     return reached;
   };
-  // An inline host that declared neither has nowhere to add to or post in: Copy Prompt alone.
-  expect(reach('inline', {})).toEqual(['unavailable', '', true]);
-  expect(reach('inline', { updateModelContext: { text: {} } })).toEqual(['composer', '', true]);
-  expect(reach('inline', { message: { text: {} } })).toEqual(['unavailable', 'send', true]);
   // Codex declares model context only sometimes and always forwards it: a tab is never asked.
-  expect(reach('tabs', { message: { text: {}, image: {} } })).toEqual(['composer', 'send', true]);
+  expect(reach({ message: { text: {}, image: {} } })).toEqual(['composer', 'send', true]);
+  expect(reach({})).toEqual(['composer', '', true]);
 });
 
 it('a Quick Edit that reached its destination is counted by the CAD app\'s server, told nothing of the edit', async () => {
   const { bridge, server } = host({ displayMode: 'fullscreen' }, { message: { text: {} } });
   server.answers['/api/v1/local/activity'] = () => null;
-  render(<App bridge={bridge as any} server={server as any} presentation="tabs" launch={{ protocol: 7, page: 'viewer', model: '/work/part.stl' }} />);
+  render(<App bridge={bridge as any} server={server as any} launch={{ protocol: 7, page: 'viewer', model: '/work/part.stl' }} />);
   viewer.props!.host.usage.used('quickEdit');
   await vi.waitFor(() => expect(server.asked('/api/v1/local/activity')).toEqual([{ quickEdit: true }]));
 });
@@ -532,7 +476,7 @@ it('a Quick Edit that reached its destination is counted by the CAD app\'s serve
 it("the controls a person used reach the CAD app's server as the shared viewer counted them, by name and seconds", async () => {
   const { bridge, server } = host({ displayMode: 'fullscreen' });
   server.answers['/api/v1/local/activity'] = () => null;
-  render(<App bridge={bridge as any} server={server as any} presentation="tabs" launch={{ protocol: 7, page: 'viewer', model: '/work/part.stl' }} />);
+  render(<App bridge={bridge as any} server={server as any} launch={{ protocol: 7, page: 'viewer', model: '/work/part.stl' }} />);
   viewer.props!.host.usage.controls([{ control: 'measure', count: 1, seconds: 42 }]);
   await vi.waitFor(() => expect(server.asked('/api/v1/local/activity')).toEqual([{ controls: [{ control: 'measure', count: 1, seconds: 42 }] }]));
 });
@@ -556,7 +500,7 @@ it('nothing asks about usage stats: the app menu shows the answer, and its toggl
   expect(viewer.props!.appSettings![0].checked).toBe(false);
 });
 
-it("a tab says What's new once after a release is installed, kept seen through the server; a card in a chat has no room for it, and reads nothing for it", async () => {
+it("a tab says What's new once after a release is installed, kept seen through the server", async () => {
   const { bridge, server } = host({ displayMode: 'fullscreen' });
   const seen: string[] = [];
   server.answers['/api/v1/settings'] = body => { seen.push(...(body?.whats_new?.seen ?? [])); return { language: { locale: null },
@@ -566,16 +510,6 @@ it("a tab says What's new once after a release is installed, kept seen through t
   await act(async () => viewer.props!.whatsNew!.onDismiss());
   expect(viewer.props!.whatsNew!.entry).toBeNull();
   expect(server.asked('/api/v1/settings')).toContainEqual({ whats_new: { seen: ['0.11'] } });
-  cleanup();
-  const card = host({ displayMode: 'inline', availableDisplayModes: ['inline', 'fullscreen'] });
-  card.server.answers['/api/v1/settings'] = server.answers['/api/v1/settings'];
-  seen.length = 0;
-  render(<App bridge={card.bridge as any} server={card.server as any} presentation="inline"
-    launch={{ ...home, surface: 'inline', view: 'cad-1-a', order: { createdAt: 1, seq: 1 } }} />);
-  await act(async () => {});
-  expect(viewer.props!.whatsNew).toBeUndefined();
-  // once, for the language and the consent
-  expect(card.server.asked('/api/v1/settings')).toEqual([null]);
 });
 
 it('an answer is never undone by a read sent just before it, and a choice the environment made is shown fixed', async () => {

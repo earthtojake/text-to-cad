@@ -37,8 +37,6 @@ export interface ViewSync {
   watch(watch: ViewSyncWatch): () => void;
   /** A person touched this view, or it shows something new: it is the one the agent's tools mean. Syncs now. */
   focus(): void;
-  /** A newer view took this one's place: one last sync says so, and the loop ends. */
-  close(): Promise<void>;
   /** Sync until `signal` aborts. */
   run(signal: AbortSignal): void;
 }
@@ -58,7 +56,6 @@ export function createViewSync(server: Pick<Server, 'sync' | 'reply'>,
   let requested = '';
   let focused = false;
   let sentState = '';
-  let closed = false;
   let wake: (() => void) | null = null;
   const wakeNow = () => { const resolve = wake; wake = null; resolve?.(); };
   const pause = (ms: number, signal: AbortSignal) => new Promise<void>(resolve => {
@@ -93,15 +90,10 @@ export function createViewSync(server: Pick<Server, 'sync' | 'reply'>,
       return () => { if (watched === next) watched = null; };
     },
     focus() { focused = true; wakeNow(); },
-    async close() {
-      closed = true;
-      wakeNow();
-      await server.sync({ view: view.id, surface: view.surface, model: view.model(), closed: true }).catch(() => {});
-    },
     run(signal) {
       void (async () => {
         let failures = 0;
-        while (!signal.aborted && !closed) {
+        while (!signal.aborted) {
           // Every view watches, seen or not: a tab in the background is current when it is shown.
           const watch = watched;
           const watchedFile = watch?.file() ?? null;

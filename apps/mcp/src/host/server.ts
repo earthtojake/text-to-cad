@@ -9,8 +9,8 @@ import { refusalOf } from './unreachable.js';
  * model by its absolute path (`page: viewer`) or the home (`page: home`), and carries what the page
  * needs to start on it alone; a view makes one call a second (`cad_sync`) and reaches the viewer's
  * routes through `cad_http`. Every one of the page's calls carries its app capability (the launch's
- * `dev.texttocad/httpToken`, or in Cursor its launching tool's: `host/capability.ts`): `cad_http` as a
- * header, `cad_sync` and `cad_capture_reply` as `app`.
+ * `dev.texttocad/httpToken`: `host/capability.ts`): `cad_http` as a header, `cad_sync` and
+ * `cad_capture_reply` as `app`.
  */
 export const PROTOCOL = 9;
 
@@ -37,16 +37,11 @@ export interface Launch {
   /** What the update button shows, as the server last knew it (`auto_update.button`), so it draws with the card; null where cad cannot update itself. */
   cadUpdate?: CadUpdateState | null;
   /**
-   * The ways to the engine that need no call, where it gives a page (`cad_server/mcp/server.py`'s
-   * `_reach`): `browser`, the viewer's page of what the launch shows, with its link
-   * (`?token=`), and `engine`, that page's origin. A card whose host carries no `tools/call` links
-   * the page, and first tries the engine directly with the link's token (`host/direct.ts`).
+   * The viewer's page of what the launch shows, with its link (`?token=`), where the engine gives one
+   * (`cad_server/mcp/server.py`'s `_reach`): Open in browser's, and the page a view whose host carries
+   * none of its calls links instead.
    */
   browser?: string;
-  engine?: string;
-  /** A view mounted inline: its token (the agent names it by that) and its place among the chat's views. */
-  view?: string;
-  order?: { createdAt: number; seq: number };
 }
 /**
  * A document in the library every CAD view shares, as `GET /api/v1/documents` lists it: its document's
@@ -60,7 +55,7 @@ export interface HttpReply { status: number; headers: Record<string, string>; bo
 /** A view's sync (`cad_sync`): what it says, and what comes back. */
 export interface SyncRequest {
   view: string; surface: string; model: string | null;
-  focused?: boolean; closed?: boolean; state?: Record<string, unknown>;
+  focused?: boolean; state?: Record<string, unknown>;
   watch?: { file: string };
 }
 export interface SyncReply {

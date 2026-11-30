@@ -7,26 +7,23 @@
  * the engine's (`GET /app`: the app's code as one module, `cad_server/mcp/ui.py`). The shell
  * greets the host and waits for the launch, as the app did (`host/bridge.ts`), then reads the app
  * through the call the host carries back to CAD's server (`cad_http`, in parts as the tunnel sends
- * long bodies), or, where the host carries no call, from the engine directly with the launch's link
- * (`host/direct.ts`'s way); imports it, and hands it what it greeted: `globalThis.__cadShell` (its
- * bridge, the launch and its result), which the app starts on (`main.tsx`). After an update the app
- * asks the shell to load the engine's app again (`reload`), in place: the new release's.
+ * long bodies); imports it, and hands it what it greeted: `globalThis.__cadShell` (its bridge, the
+ * launch and its result), which the app starts on (`main.tsx`). After an update the app asks the
+ * shell to load the engine's app again (`reload`), in place: the new release's.
  *
- * Where the host carries none of the card's calls and the engine cannot be read from the card either
- * (the Claude app's Code tab, which refuses a card's calls and keeps it off this machine's loopback),
- * the app cannot be loaded, so the shell says what the app's own notice says (`unconnected`): this
- * chat cannot connect to CAD's engine, and the browser page of what it was to show.
+ * Where the host refuses that call, or CAD's server refuses the view's capability, the app cannot be
+ * loaded, so the shell says what the app's own notice says (`unconnected`): this chat cannot connect
+ * to CAD's engine, and the browser page of what it was to show.
  */
 import { resolveLocale } from '@cad/ui/i18n/locale';
 import words from 'virtual:cad-shell-words';
 import { version } from '../../package.json';
 import { createBridge, HostError, type Bridge, type ToolResult } from './bridge';
 import { declaresOpenLinks } from './channel';
-import { readPresentation, type Presentation } from './presentation';
 import { readLaunch, toolText, type Launch, type Refusal } from './server';
 import noticeCss from '../notice.css?inline';
 import { appCapability } from './capability';
-import { OPEN_IN_VIEWER, noticeHeight, refusalOf, unreachableKey, viewerPage } from './unreachable.js';
+import { OPEN_IN_VIEWER, refusalOf, unreachableKey, viewerPage } from './unreachable.js';
 
 /** The engine's route that serves the CAD app's code (`cad_server/viewer/http_app.py`). */
 export const APP_ROUTE = '/app';
@@ -37,7 +34,6 @@ const PART_BYTES = 4 * 1024 * 1024;
 
 export interface CadShell {
   bridge: ReturnType<typeof createBridge>;
-  presentation: Presentation;
   launch: Launch;
   result: ToolResult;
   /**
@@ -104,9 +100,8 @@ export async function viaTunnel(bridge: Pick<CadShell['bridge'], 'callTool'>, to
 }
 
 /**
- * The card's chat carries none of its calls to CAD's server, and the engine could not be read from the
- * card either: its launch gave no way to it, its sandbox, the host's network rules or local network
- * access refused the request, or the engine refused the link. The shell then says so (`unconnected`).
+ * The view's chat carries none of its calls to CAD's server (the host refused the call itself), or the
+ * server refused the view's capability. The shell then says so (`unconnected`).
  */
 export class Unconnected extends Error {
   /** Where CAD's server answered and refused the card's capability, why (`host/unreachable.js`'s `refusalOf`). */
@@ -118,40 +113,15 @@ export class Unconnected extends Error {
   }
 }
 
-/** The CAD app's code from the engine directly, with the launch's link: a host that carries no call. */
-export async function viaEngine(launch: Pick<Launch, 'browser' | 'engine'>, fetchImpl: typeof fetch = globalThis.fetch): Promise<string> {
-  let origin: string, link: string | null;
-  try {
-    const page = new URL(String(launch.browser));
-    origin = new URL(String(launch.engine)).origin;
-    link = page.origin === origin ? page.searchParams.get('token') : null;
-  } catch {
-    link = null;
-    origin = '';
-  }
-  if (!link) throw new Unconnected();
-  let response: Response;
-  try {
-    response = await fetchImpl(`${origin}${APP_ROUTE}`, { headers: { authorization: `Bearer ${link}` }, credentials: 'omit',
-      cache: 'no-store', referrerPolicy: 'no-referrer' });
-  } catch {
-    throw new Unconnected(); // the fetch's own "Failed to fetch": blocked before it reached the engine
-  }
-  if (!response.ok) throw new Unconnected();
-  return response.text();
-}
-
 /** The engine's CAD app, read and imported: its module starts it on `globalThis.__cadShell`. */
-export async function loadApp(shell: Pick<CadShell, 'bridge' | 'launch' | 'result'>,
-  read: { tunnel?: typeof viaTunnel; engine?: typeof viaEngine } = {}): Promise<void> {
-  const token = appCapability(shell.result, shell.bridge.hostContext);
+export async function loadApp(shell: Pick<CadShell, 'bridge' | 'result'>, read: typeof viaTunnel = viaTunnel): Promise<void> {
   let code: string;
   try {
-    code = await (read.tunnel ?? viaTunnel)(shell.bridge, token ?? '');
+    code = await read(shell.bridge, appCapability(shell.result) ?? '');
   } catch (error) {
-    // A host that refuses the call itself carries none: the engine directly, as the app does then.
-    if (!(error instanceof HostError && error.kind === 'refused')) throw error;
-    code = await (read.engine ?? viaEngine)(shell.launch);
+    // A host that refuses the call itself carries none.
+    if (error instanceof HostError && error.kind === 'refused') throw new Unconnected();
+    throw error;
   }
   const url = URL.createObjectURL(new Blob([code], { type: 'text/javascript' }));
   await import(/* @vite-ignore */ url);
@@ -166,27 +136,15 @@ function styleNotices(): void {
   document.head.append(style);
 }
 
-/**
- * Show `notice` (a `.cad-notice`, `notice.css`) as the whole card: inline, the card as tall as it is at
- * the card's width, told to the host again whenever its words reflow.
- */
-function showNotice(notice: HTMLElement, presentation: Presentation | null, bridge?: Pick<Bridge, 'notify'>,
-  root: HTMLElement | null = document.getElementById('root')): void {
+/** Show `notice` (a `.cad-notice`, `notice.css`) as the whole page. */
+function showNotice(notice: HTMLElement, root: HTMLElement | null = document.getElementById('root')): void {
   if (!root) return;
   styleNotices();
   root.replaceChildren(notice);
-  if (presentation !== 'inline' || !bridge) return;
-  let told = 0;
-  const tell = () => {
-    const height = noticeHeight(notice);
-    if (height !== told) bridge.notify('ui/notifications/size-changed', { height: told = height });
-  };
-  tell();
-  if (typeof ResizeObserver === 'function') new ResizeObserver(tell).observe(notice.firstElementChild ?? notice);
 }
 
 /** A notice of one line: the shell's own words, or why the app could not be loaded. */
-export function say(message: string, bridge?: Pick<Bridge, 'notify'>, presentation: Presentation | null = null) {
+export function say(message: string) {
   const notice = document.createElement('div');
   notice.className = 'cad-notice';
   notice.setAttribute('role', 'alert');
@@ -197,18 +155,17 @@ export function say(message: string, bridge?: Pick<Bridge, 'notify'>, presentati
   line.textContent = message;
   body.append(line);
   notice.append(body);
-  showNotice(notice, presentation, bridge);
+  showNotice(notice);
 }
 
 /**
  * What the card shows where it cannot connect (`Unconnected`), as the app's notice shows it
  * (`Notice.tsx`'s `Unreachable`): the line in the host's language (its locale, else the frame's
  * languages), and the viewer's page of what the card was to show, opened through the host where it
- * opens links (`ui/open-link`), else as an ordinary link in a new window. Inline, the card is the
- * notice's height.
+ * opens links (`ui/open-link`), else as an ordinary link in a new window.
  */
-export function unconnected(bridge: Pick<Bridge, 'hostContext' | 'hostCapabilities' | 'request' | 'notify'>, launch: Launch,
-  presentation: Presentation, root: HTMLElement | null = document.getElementById('root'), refused: Refusal | null = null): void {
+export function unconnected(bridge: Pick<Bridge, 'hostContext' | 'hostCapabilities' | 'request'>, launch: Launch,
+  root: HTMLElement | null = document.getElementById('root'), refused: Refusal | null = null): void {
   if (!root) return;
   const languages = typeof navigator === 'undefined' ? [] : (navigator.languages ?? [navigator.language]);
   const said = words[resolveLocale([bridge.hostContext.locale, ...languages])] ?? words.en;
@@ -238,11 +195,10 @@ export function unconnected(bridge: Pick<Bridge, 'hostContext' | 'hostCapabiliti
     body.append(open);
   }
   notice.append(body);
-  showNotice(notice, presentation, bridge, root);
+  showNotice(notice, root);
 }
 
 export async function start() {
-  const presentation = readPresentation();
   const bridge = createBridge(window.parent);
   // What to show comes as the result of the tool that opened this view.
   const launched = new Promise<{ launch: Launch; result: ToolResult }>((resolve, reject) => {
@@ -255,17 +211,17 @@ export async function start() {
       if (launch) resolve({ launch, result }); else reject(new Error(toolText(result, 'CAD could not open that.')));
     });
   });
-  await bridge.initialize({ name: 'CAD', version }, presentation === 'inline' ? { displayModes: ['inline', 'fullscreen'] } : undefined);
+  await bridge.initialize({ name: 'CAD', version });
   let opened: { launch: Launch; result: ToolResult };
   try {
     opened = await launched;
   } catch (error) {
-    say(error instanceof Error ? error.message : String(error), bridge, presentation); // the tool's own failure, said in the notice
+    say(error instanceof Error ? error.message : String(error)); // the tool's own failure, said in the notice
     return;
   }
   const { launch, result } = opened;
   const shell: CadShell = {
-    bridge, presentation, launch, result,
+    bridge, launch, result,
     async reload() {
       globalThis.__cadApp?.unmount();
       globalThis.__cadApp = undefined;
@@ -278,10 +234,10 @@ export async function start() {
     await loadApp(shell);
   } catch (error) {
     if (!(error instanceof Unconnected)) {
-      say(error instanceof Error ? error.message : String(error), bridge, presentation);
+      say(error instanceof Error ? error.message : String(error));
       return;
     }
-    unconnected(bridge, launch, presentation, undefined, error.refused);
+    unconnected(bridge, launch, undefined, error.refused);
   }
 }
 

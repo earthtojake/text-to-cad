@@ -142,14 +142,6 @@ export interface CadViewerProps<Model extends LibraryModel = LibraryModel> {
    */
   history?: ViewerHistory;
   /**
-   * The host's Full size button, where it shows the view small (inline in a conversation) and can
-   * show it full size: the navbar's host action, at its right end, over every file
-   * and on the home. (A host's way to open what
-   * is shown in a page of its own, the CAD app's browser page, is a file action, `fileActions.perform.browser`:
-   * the file menu's Open in › Browser.)
-   */
-  fullSize?: ReactNode;
-  /**
    * The host's update button (`@cad/ui/update`'s `UpdateButton`), while its install is behind or an update is
    * underway: the navbar's last control, outermost, after the host's actions, over every file and
    * over the home.
@@ -190,7 +182,7 @@ const isPlace = (value: unknown): value is HomeLocation => {
  * or the home, is the host's `onShow`.
  */
 export function CadViewer<Model extends LibraryModel = LibraryModel>({ client, host, tabStore, live, file, name, onShow, onShown,
-  place: placed, onHomeShown, library, onThumbnail, colorScheme, language, appSettings, notice, fullSize, update, alert = null, history, whatsNew, onError = reportError }: CadViewerProps<Model>) {
+  place: placed, onHomeShown, library, onThumbnail, colorScheme, language, appSettings, notice, update, alert = null, history, whatsNew, onError = reportError }: CadViewerProps<Model>) {
   // The language the host names: the pages drawn here (the home, a file that will not open) read in it.
   const locale = host.environment.locale;
   const t = translator(locale);
@@ -388,7 +380,7 @@ export function CadViewer<Model extends LibraryModel = LibraryModel>({ client, h
   // What a person does on the screen is counted for the host (`usage/controls.js`).
   return <I18nProvider locale={locale}>
     <ControlUsageProvider report={host.usage?.controls}>
-    <ExportControls service={client.exports} downloads={host.downloads} file={shown ?? path}>{({ menu, overlay }) => <FileViewer navbarActions={fullSize} update={update} alert={hostAlert}
+    <ExportControls service={client.exports} downloads={host.downloads} file={shown ?? path}>{({ menu, overlay }) => <FileViewer update={update} alert={hostAlert}
       fileMenuItems={menu || host.sharedFiles ? <>{menu}{host.sharedFiles ? <SharedFilesItem url={host.sharedFiles.url} /> : null}</> : null}
       overlay={<>{overlay}{library ? <DocumentSearch search={search} library={library} navigation={viewerHost.navigation} current={searchCurrent} onError={onError} /> : null}</>}
       onSearch={library ? search.show : null} file={path || null} name={knownName || name} filePath={shown} gone={gone} host={viewerHost} renderers={renderers} state={state} onStateChange={onStateChange}

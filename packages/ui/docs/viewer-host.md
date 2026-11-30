@@ -32,9 +32,7 @@ does not speak, reads English),
 the keyboard `platform` (`darwin` shows ⌘, anything else Ctrl), the app's own
 `reducedMotion`, honoured beside the system's `prefers-reduced-motion`, and
 `compact`: a view drawn small with no chrome (a small inline view), where a CAD renderer draws the model alone — no tools, view actions,
-view cube or Quick Edit — and FileViewer draws no navbar. A view shown small in a
-conversation is not compact: it is the whole viewer under its navbar, and its host hands
-its own way to full size as a navbar action (the CAD app's Full size, `CadViewerProps.fullSize`).
+view cube or Quick Edit — and FileViewer draws no navbar.
 
 `fileActions` is what the host can do with the document on screen, each a capability the file
 menu (the navbar's ⋯) offers only where it is given: `copy-path` and `reveal` act on its file on
@@ -131,7 +129,7 @@ selection or a pose, and the formats follow from the file's kind (`export/format
 has nothing to load; it says too whether its scene lies flat on z=0 (`planar`), which adds DXF. The GLB and mesh renderers publish the file shown: its path as the
 document and the catalog hash of the bytes on screen as the revision, which the server checks
 before it converts the file to the other mesh kinds. `FileViewer.navbarActions`, `fileMenuItems` and `overlay` are named
-composition slots: the first is the navbar's right group, outermost (the CAD app's Full size, its one control now; kept as the host's slot); the second is the end of the file's ⋯ menu,
+composition slots: the first is the navbar's right group, outermost (no host fills it now; kept as the host's slot); the second is the end of the file's ⋯ menu,
 after Copy path and Open in (`CadViewer` puts Export's submenu there); the third is in the
 relative viewport below it. The generic FileViewer knows nothing about export jobs.
 
@@ -171,8 +169,7 @@ settings, with nothing more for a host to do. A view that does
 not — a DXF's 2D drawing or a schematic, which draw their own surface without the shell — has no
 Preview at all, no control and not a disabled one, and nothing that asks for it
 (a link or a host request, should either come to) takes it there: it keeps
-the normal view. The CAD app's Full size, inline, is the host's display mode, not
-Preview: it shows the normal view, of any file. Preview hides the navbar, in every host:
+the normal view. Preview hides the navbar, in every host:
 the renderer tells FileViewer (`RendererViewProps.onPreviewChange`), never the host, which
 is not told it is on. In its place Preview draws its own bar — the file's name, Preview
 settings and Exit preview — and leaving gives the host's chrome back as it was.
@@ -663,8 +660,7 @@ can do none (no right-click on the name). `CadViewer` finds the project from the
 (`project`, with the `folder` the document is in) and reads that folder through the client (`projectFolder(id, { path })`),
 again every three seconds while it is shown: its files, in the home's Sort, are what `[` and `]` step through. Right, only what a host or a file adds: the renderer's navigation
 actions first, then the view's own Display and Preview, which the view portals into the navbar's view slot (below),
-then the host's actions (`navbarActions`: `CadViewer` hands it the host's
-`fullSize`, the CAD app's Full size), outermost.
+then the host's actions (`navbarActions`, which no host fills now), outermost.
 
 The app menu is FileViewer's, built from the host's `links` and
 `environment.platform` and the person's `FileViewerProps.appSettings` (which `CadViewer`
