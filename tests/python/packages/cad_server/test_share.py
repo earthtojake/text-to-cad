@@ -904,6 +904,25 @@ class ShareTest(unittest.TestCase):
         # Its page offers the file itself: no files' link, which would be a zip of it alone.
         self.assertEqual((found["zip"], [line for line in said if line.startswith("Files:")]), (None, []))
 
+    def test_a_dxf_shares_the_file_itself_which_its_page_draws_and_its_files_link(self) -> None:
+        plan = self.base / "plan.dxf"
+        plan.write_text("0\nSECTION\n2\nENTITIES\n0\nLINE\n5\n2F\n8\nCUT\n10\n0\n20\n0\n11\n40\n21\n20\n0\nENDSEC\n0\nEOF\n",
+                        encoding="ascii")
+        found = self.shared(target="plan.dxf")
+        manifest = self.service.shares[found["id"]]["manifest"]
+        # The file itself, and its view: a manifest naming it and the file, its page's to draw -- the same bytes, one
+        # member of a pack named twice. No drawing made on this computer, no bundle in the cache.
+        self.assertEqual((sorted(manifest["files"]), sorted(manifest["view"])),
+                         (["plan.dxf"], ["document.dxf", "manifest.json"]))
+        self.assertEqual(manifest["view"]["document.dxf"], manifest["files"]["plan.dxf"])
+        self.assertEqual(self.service.read(found["id"], "document.dxf"), plan.read_bytes())
+        shown = json.loads(self.service.read(found["id"], "manifest.json"))
+        self.assertEqual((shown["document"]["id"], shown["document"]["kind"], shown["document"]["name"], sorted(shown["files"])),
+                         (self.unplaced(found), "dxf", "plan.dxf", ["document.dxf"]))
+        self.assertFalse((self.folder("plan.dxf") / "view").exists())
+        # Its files are a file document's: the link to their zip, which `cad import` downloads.
+        self.assertEqual(found["zip"], f"{found['view']}.zip")
+
     def no_code(self, ident: str, project: Path) -> None:
         """No file of the share ``ident`` is code, and none holds a byte of the project's code: of its view and of its
         files, each path's kind and each file's bytes."""

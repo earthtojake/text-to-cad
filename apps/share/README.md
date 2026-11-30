@@ -1,10 +1,10 @@
 # Share
 
 `cad.fun`: where a shared model lives. A share is two things under one id: its **view**, what a
-browser reads to draw the document -- a model's, an `.xbf`'s or a STEP's file itself (`document.xbf`,
-`document.step`, with a manifest naming it), a KiCad board's or schematic's project files the page plots itself
-(`files/<path>`: the board and its `.kicad_pro`, a schematic's every sheet and its project file; never a plot), any
-other document's view bundle -- and **its files**: the
+browser reads to draw the document -- a model's, an `.xbf`'s, a STEP's or a DXF's file itself (`document.xbf`,
+`document.step`, `document.dxf`, with a manifest naming it), a KiCad board's or schematic's project files the page
+plots itself (`files/<path>`: the board and its `.kicad_pro`, a schematic's every sheet and its project file; never a
+plot), any other document's view bundle -- and **its files**: the
 file and the assets its viewing reads, never code -- a model's `.xbf` alone, or a file document's file with
 what it draws from (a robot description's meshes; a KiCad board's or schematic's design files). `cad share`
 uploads the files of both that its share does not hold yet, in packs, then commits a manifest that says
@@ -283,7 +283,7 @@ bytes a path; 200 characters a name; 32 members of `made`, each name and value 1
 - Any other path: the viewer's own files (scripts, styles, images), else `404`. A file is served
   without the Worker, so it carries `X-Robots-Tag` by the `_headers` that `build.mjs` writes beside
   the viewer.
-- `/cad-occt/`: the view core the page reads every model with, from the viewer's build (which has no Python, so it
+- `/cad-occt/`: the view core the page reads every model and draws every DXF with, from the viewer's build (which has no Python, so it
   cannot take cad-occt's wheel as cad's server does): `manifest.json`, the module `cad-occt.<16 hex>.wasm` that
   `packages/cad-occt/scripts/core.sh` built in the deploy's own run (`.github/actions/cad-occt-modules`), copied into
   `apps/web/dist/cad-occt/` by the viewer's build under `CAD_VIEWCORE=required` (`apps/web/scripts/viewcoreAssets.mjs`)

@@ -36,16 +36,13 @@ again, which re-read the file and the store and hashed the whole body for every
 asked for after that runs the route, as every part once did.
 
 The view core's files (``/cad-occt/``: its manifest, its WebAssembly module, which reads every model, ``.xbf``
-and STEP in the page, and the texts that go with it) are served here too, from the cad-occt distribution, as the
+and STEP in the page and draws every DXF, and the texts that go with it) are served here too, from the cad-occt distribution, as the
 web viewer serves them beside its page (``cad_server.viewer.view_core``): the CAD app's page reads them through the
 call as it reads the API, the module a range at a time as any long body, and keeps the module itself.
 
-A drawing whose bytes the viewer holds no answer for renders off the request
-(``cad_server.viewer.drawings``): here a request waits on it only briefly
-(``DRAWING_HOLD_SECONDS``), since calls share a host's few slots, and the 202
-has the page ask again a moment later (``DRAWING_RETRY_MS``). So does a STEP or
-an ``.xbf`` the engine is still reading (``cad_server.viewer.documents``:
-``ENGINE_HOLD_SECONDS``, ``ENGINE_RETRY_MS``); and the page's wait for its next
+A STEP or an ``.xbf`` the engine is still reading is waited on only briefly
+(``cad_server.viewer.documents``: ``ENGINE_HOLD_SECONDS``), since calls share a host's few
+slots, and the 202 has the page ask again a moment later (``ENGINE_RETRY_MS``); and the page's wait for its next
 version is answered at once rather than held: the page asks again a second later.
 """
 
@@ -87,11 +84,8 @@ MAX_REPLY_BYTES = 4 * 1024 * 1024
 # A long body kept for its later parts (the module docstring): for how long, and in all at most.
 KEPT_BODY_SECONDS = 60.0
 KEPT_BODIES_MAX_BYTES = 256 * 1024 * 1024
-# How long a drawing request waits on its render, and when the page asks again (the module
-# docstring): about one call a second while a large drawing renders, as a view's sync makes.
-DRAWING_HOLD_SECONDS = 0.25
-DRAWING_RETRY_MS = 750
-# A STEP or an .xbf the engine is still reading holds a call no longer than a drawing does.
+# How long a request for a STEP or an .xbf the engine is still reading waits on it, and when the page asks again
+# (the module docstring): about one call a second while the engine reads it, as a view's sync makes.
 ENGINE_HOLD_SECONDS = 0.25
 ENGINE_RETRY_MS = 750
 _CONTENT_RANGE = re.compile(r"bytes [0-9]+-([0-9]+)/([0-9]+)")
@@ -142,7 +136,6 @@ class ViewerTunnel:
                     app.library = self._library
                 # The server's recorder: a person's answer on a card here is the CAD app's.
                 app.analytics, app.consent_by = self._analytics, "app"
-                app.drawings.hold_seconds, app.drawings.retry_ms = DRAWING_HOLD_SECONDS, DRAWING_RETRY_MS
                 app.engine_documents.hold_seconds, app.engine_documents.retry_ms = ENGINE_HOLD_SECONDS, ENGINE_RETRY_MS
                 self._app = app
             return self._app

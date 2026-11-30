@@ -7,7 +7,8 @@ its assets, with no sign-in, for 7 days after its last share (``cad_server.shari
   (``sharing.file_sources``, ``sharing.ASSETS``): a model is shared by its ``.xbf`` alone, whatever its build closure
   names; a robot description with its mesh files; a KiCad board or schematic with its project's design files -- its
   project file, its local libraries, a board's 3D models, a schematic's sheets --; any other file alone. A model's, an
-  ``.xbf``'s and a STEP's view is the file, which its page reads and the share holds once (``sharing.kernel_files``).
+  ``.xbf``'s, a STEP's and a DXF's view is the file, which its page reads and the share holds once
+  (``sharing.kernel_files``).
   For any other file the running server writes the view bundle into the file's folder in cad's cache, over the one it
   wrote there last, from what it answers the file's page. This process uploads the files the share lacks, in packs,
   and commits the share (``sharing.send``) -- never the server, so an agent app's sandbox sees the connection and its
@@ -341,7 +342,7 @@ def _share(target: str, *, yes: bool, as_json: bool, prog: str, words: list[str]
             found = classify(error)
             raise (Failure(str(found), "invalid_argument") if isinstance(error, ValueError)
                    and found.reason == "failed" else found) from None
-        if kind in sharing.KERNEL:
+        if kind in sharing.VIEWED_AS_FILE:
             sources, edited = _sources(path, kind)  # built again meanwhile: the file its view shows
         share = sharing.share_of(earlier) if earlier is not None else sharing.Share.new(service)
         found = _view(folder, share, kind, manifest, sources)
@@ -405,14 +406,14 @@ def _share(target: str, *, yes: bool, as_json: bool, prog: str, words: list[str]
 
 def _view(folder: Path, share: Any, kind: str, view: dict[str, Any], sources: Any) -> list[Any]:
     """The view's files, as ``share`` holds them, its document named by the share, never by this computer's id of
-    it, a digest of its path: a kernel document's, its ``.xbf`` (``sharing.kernel_files``); a KiCad board's or
+    it, a digest of its path: a kernel document's or a DXF's, its file (``sharing.kernel_files``); a KiCad board's or
     schematic's, its project's files its page plots (``sharing.kicad_files``); any other's, the view bundle's files in
     the file's folder of cad's cache (``sharing.view_files``); or the failure."""
     from cad_server import sharing
     from cad_server._internal.cli_errors import Failure
 
     try:
-        if kind in sharing.KERNEL:
+        if kind in sharing.VIEWED_AS_FILE:
             return sharing.kernel_files(view, sources, share)
         if kind in sharing.KICAD:
             return sharing.kicad_files(view, sources, share)

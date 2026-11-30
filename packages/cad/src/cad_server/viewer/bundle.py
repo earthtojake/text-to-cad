@@ -12,8 +12,8 @@ release is no file of a bundle.
 
 A kernel document -- a model's, an ``.xbf``'s, a STEP's -- has no bundle: its page reads its ``.xbf``'s bytes
 and derives everything it shows from them, so a share's view of one is that ``.xbf`` (``kernel_view``: the
-document named; a share holds its file). Nor has a KiCad board or schematic: its page plots its project's files
-itself, which a share's view holds (``sharing.kicad_files``).
+document named; a share holds its file). So has a DXF, whose page draws its file itself. Nor has a KiCad board or
+schematic: its page plots its project's files itself, which a share's view holds (``sharing.kicad_files``).
 
 Every answer is gathered into a folder made beside the bundle's (``atomic_replace.staging``) before the
 bundle's own is touched, so a writing that fails -- the engine's refusal, a document that keeps changing --
@@ -47,10 +47,11 @@ MANIFEST = "manifest.json"
 # How often a bundle is begun again when its document changes under it (a model built again, a file
 # rewritten) before the writing fails saying so.
 TRIES = 3
-# The longest wait between two asks of an answer still being made (a drawing, a file's read), in seconds.
+# The longest wait between two asks of an answer still being made (a file's read), in seconds.
 RETRY_SECONDS = 1.0
-# The kinds a page reads from their file's bytes (an .xbf's, a STEP's), of which no bundle is made (``kernel_view``).
-KERNEL = frozenset(entry.wire for entry in DOCUMENT_TYPES.values() if entry.view == "document")
+# The kinds a page reads from their file's bytes (an .xbf's, a STEP's, a DXF's), of which no bundle is made
+# (``kernel_view``).
+KERNEL = frozenset(entry.wire for entry in DOCUMENT_TYPES.values() if entry.view in ("document", "drawing"))
 # And those it plots itself from their project's files (a KiCad board, a schematic), of which none is made either.
 KICAD = frozenset(entry.wire for entry in DOCUMENT_TYPES.values() if entry.view == "plot")
 _JSON = "application/json"
@@ -325,12 +326,6 @@ def _mesh_file(bundle: _Bundle, envelope: dict) -> str:
     return str(envelope["version"])
 
 
-def _drawing(bundle: _Bundle, envelope: dict) -> str:
-    """A DXF's: its drawing, flattened to what its page paints."""
-    bundle.take("drawing.json", f"{envelope['api']}/drawing", waiting="drawing")
-    return str(envelope["version"])
-
-
 def _robot(bundle: _Bundle, envelope: dict) -> str:
     """A URDF's or an SRDF's: the robot resolved for its page, and every mesh it draws -- a primitive cad
     meshed (``parts/<digest>``) and a link's mesh file (which a page reads by its path on this computer),
@@ -420,7 +415,7 @@ def _mesh(url: str, meshes: dict, name: str) -> tuple[str, bytes] | None:
     return content_type_for_path(str(file.source)), data
 
 
-_READS = {"mesh": _mesh_file, "drawing": _drawing, "robot": _robot}
+_READS = {"mesh": _mesh_file, "robot": _robot}
 _VIEWS = {entry.wire: entry.view for entry in DOCUMENT_TYPES.values()}
 
 
@@ -453,7 +448,7 @@ def write(app, path: str, folder, *, release: str) -> dict:
 
     found = type_of(Path(path))
     if found is not None and found.wire in KERNEL:
-        raise ExportRefused(f"no view bundle is made of a {found.wire}: its page reads the document's .xbf itself, "
+        raise ExportRefused(f"no view bundle is made of a {found.wire}: its page reads the document's file itself, "
                             "which is a share's view of it")
     if found is not None and found.wire in KICAD:
         raise ExportRefused(f"no view bundle is made of a {found.wire}: its page plots its project's files itself, "
