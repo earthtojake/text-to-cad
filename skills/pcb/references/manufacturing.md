@@ -33,8 +33,8 @@ cad run kicad-cli pcb export step --force --subst-models --user-origin 0x0mm -o 
 cad run kicad-cli pcb export pos --format csv --units mm --side both --exclude-dnp --use-drill-file-origin -o out/board-pos.csv board.kicad_pcb
 ```
 
-Its STEP holds only the models KiCad itself finds, so check its parts against `cad inspect
---json`'s `models`.
+Its STEP holds only the models KiCad itself finds, and it prints each part it leaves out
+(`Could not add 3D model for C2.` and the file it looked for).
 
 JLCPCB's assembly reads `Designator`, `Mid X`, `Mid Y`, `Layer` (`Top` or `Bottom`) and `Rotation` in
 millimetres and degrees
