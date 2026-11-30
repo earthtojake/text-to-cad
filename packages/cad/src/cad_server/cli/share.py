@@ -197,7 +197,7 @@ def _goes(kind: str, sources: Any) -> str:
     if kind in PROJECT and count > 1:
         files = f"the file itself and {PROJECT[kind]} ({count} files)"
     elif count > 1:
-        files = f"the file itself with {count - 1} file{'s' if count != 2 else ''} it draws from beside it"
+        files = f"the file itself with {count - 1} file{'s' if count != 2 else ''} it draws from in its project"
     else:
         files = "the file itself"
     view = ("its drawing" if kind == "dxf" else "its links, joints and meshes" if kind in ("urdf", "srdf") else

@@ -17,9 +17,9 @@ What is here is the client's half of the protocol, ``cad-share/2``, the standard
   (``reading``): the bundle is taken as its manifest lists it, and nothing else of it is read; its document named by
   the share's own id for it (``document_of``), never this computer's, a digest of the file's path;
 - **its files** (``Sources``, ``file_sources``): the file itself -- a model's ``.xbf`` alone, whatever its build
-  closure names --, and a robot description's mesh files beside it; a KiCad board's or schematic's project
+  closure names --; a robot description's mesh files (``file_sources``) and a KiCad board's or schematic's project
   (``kicad_sources``): its project file, its project's own libraries, a board's 3D model files and rules, a
-  schematic's sheets, at their paths under the files' root (``root_of``: its project, never the home folder; a file
+  schematic's sheets, each at their paths under the files' root (``root_of``: its project, never the home folder; a file
   outside it is left out, and said). Only assets, never code: a file of no kind ``ASSETS`` lists for the document's
   kind is left out, and said, and ``send`` refuses a share that would hold one (``asset``). Never an installed library
   (KiCad's are KiCad's), nor a version control's file (``controlled``). Each is judged as the file it would read, every
@@ -431,7 +431,8 @@ def view_meshes(path: str, kind: str) -> dict[str, File]:
     once (``_read_judged``); its bytes are ``File.read``'s, the ones its files hold. A mesh its files leave out --
     outside the project, a link out of it or to a file of another kind, a pipe -- is none: the view leaves it out too,
     and the files' line says why."""
-    return {os.path.normcase(os.path.realpath(file.source)): file for file in file_sources(path, kind).files
+    return {os.path.normcase(os.path.realpath(file.source)): file
+            for file in file_sources(path, kind, projects=project_roots()).files
             if posixpath.splitext(file.path)[1].lower() in _MESHES}
 
 
@@ -1065,17 +1066,25 @@ def _gathered(real: str, kind: str, candidates: list[str], root: str) -> Sources
     return Sources(tuple(found), kind, root, tuple(left), real, own, tuple(links))
 
 
-def file_sources(path: str, kind: str, *, projects: list[str] | None = None) -> Sources:
+def file_sources(path: str, kind: str, *, home: str | None = None, projects: list[str] | None = None) -> Sources:
     """A share's files of the file at ``path`` (``kind``: its type's id): the file itself, at its own name -- a
-    model's ``.xbf`` alone, whatever its build closure names --; a URDF's mesh files too, and an SRDF's URDF with that
-    one's (``_described``), each at its path under the file's folder. One outside that folder is left out, as is one
-    gone from the disk, or of a kind no share of it holds, each said (``left_out``). A KiCad board's or schematic's
-    are its project's (``kicad_sources``)."""
+    model's ``.xbf`` alone, whatever its build closure names --, its path under the file's folder; a robot
+    description's, at their paths under its project (``root_of``, as a KiCad project's: the nearest folder over the
+    description that is a project the viewer has, ``projects``, or a checkout's root, else the deepest that holds
+    them, never the home folder or one over it, nor a disk's root): the description, an SRDF's URDF beside it, and
+    their mesh files (``_described``), a ROS package's laid out as it is (``urdf/``, ``meshes/``). One outside the
+    root is left out, as is one gone from the disk, or of a kind no share of it holds, each said (``left_out``). A
+    KiCad board's or schematic's are its project's (``kicad_sources``)."""
     if kind in _LIBRARY_TABLES:
-        return kicad_sources(path, kind, projects=projects)
+        return kicad_sources(path, kind, home=home, projects=projects)
     real = os.path.realpath(path)
-    described = _described(real, kind) if kind in ("urdf", "srdf") else []
-    return _gathered(real, kind, _once([real, *(os.path.abspath(more) for more in described)]), os.path.dirname(real))
+    if kind not in ("urdf", "srdf"):
+        return _gathered(real, kind, [real], os.path.dirname(real))
+    described = [os.path.abspath(more) for more in _described(real, kind)]
+    core = [real, *described[:1]] if kind == "srdf" and described else [real]
+    candidates = _once([real, *described])
+    root = root_of(core, [each for each in candidates if os.path.isfile(each)], home=home, projects=projects)
+    return _gathered(real, kind, candidates, root)
 
 
 def edited(xbf: str, built: float) -> list[str]:
@@ -1599,8 +1608,8 @@ def _bytes(count: int) -> str:
 
 def kind_of(paths: list[str]) -> str | None:
     """The kind of document a share's files are of, by their names alone, as ``shared_file`` finds the file among them
-    (``/`` separated): an SRDF's, where one SRDF is at their top; else a URDF's, where one URDF is; else a KiCad
-    board's, where one board is among them; else a schematic's, where any sheet is; else the kind of its one file of a
+    (``/`` separated): an SRDF's, where one SRDF is among them; else a URDF's, where one URDF is (at its path under
+    its project, a ROS package's ``urdf/``, or at their top); else a KiCad board's, where one board is among them; else a schematic's, where any sheet is; else the kind of its one file of a
     kind this release shares (``ASSETS``: a model's ``.xbf``, a STEP, a mesh, a drawing), which a share of it holds
     alone. None where none of those is: two such files, or none, as a share of a kind a later release makes."""
     from cad.registry import type_of
@@ -1610,7 +1619,7 @@ def kind_of(paths: list[str]) -> str | None:
 
     kinds = [kind(path) for path in paths]
     for wanted in ("srdf", "urdf"):
-        if sum(1 for path, found in zip(paths, kinds) if found == wanted and "/" not in path) == 1:
+        if kinds.count(wanted) == 1:
             return wanted
     if kinds.count("kicad_pcb") == 1:
         return "kicad_pcb"
@@ -1702,15 +1711,14 @@ def unpack(archive: zipfile.ZipFile, entries: list[tuple[str, zipfile.ZipInfo]],
 
 def shared_file(folder: Path | str, paths: list[str]) -> str | None:
     """The file a share is of, among the ``paths`` of its files an import wrote into ``folder`` (``/`` separated): the
-    one SRDF at its folder's top (drawn with its URDF), else the one URDF there, else the one KiCad board among them,
+    one SRDF among them (drawn with its URDF), else the one URDF, wherever it lies under the share's root, else the one KiCad board among them,
     else the root of the hierarchy a schematic's sheets draw (``_root_sheet``), else the one file it holds (a model's
     ``.xbf``, which a share holds alone). None where none of those names one. Nothing is run: a sheet names its sheets
     in its text."""
     from cad.registry import type_of
 
-    top = [path for path in paths if "/" not in path]
     for kind in ("srdf", "urdf"):
-        found = [path for path in top if getattr(type_of(path), "id", None) == kind]
+        found = [path for path in paths if getattr(type_of(path), "id", None) == kind]
         if len(found) == 1:
             return found[0]
     boards = [path for path in paths if getattr(type_of(path), "id", None) == "kicad_pcb"]
