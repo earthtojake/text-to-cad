@@ -384,8 +384,12 @@ class Box:
     def out(self, version: str) -> None:
         """``version`` out: uv finds it in the computer's folder of releases (a shipped release, from PyPI, has none
         there), and the feed and PyPI name what is out: ``latest`` the newest of all, ``lines`` each major's newest,
-        PyPI's ``releases`` each one."""
-        for wheel in self.wheels.glob(f"*-{version}-*.whl"):
+        PyPI's ``releases`` each one. With this tree's release goes the cad-occt wheel its cad requires, at cad-occt's
+        own version (``rc.publish`` leaves it beside every release's wheels), which no index holds."""
+        ours = list(self.wheels.glob(f"*-{version}-*.whl"))
+        if ours:
+            ours += self.wheels.glob("cad_occt-*.whl")
+        for wheel in ours:
             shutil.copy2(wheel, self.links / wheel.name)
         self.released.append(version)
         self.named()
