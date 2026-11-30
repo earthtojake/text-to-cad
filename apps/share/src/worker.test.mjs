@@ -1507,6 +1507,10 @@ describe("the pages", () => {
     await refusal(await svc.call("GET", "/assets/missing.js"), 404, "not_found");
     await refusal(await svc.call("GET", `/${newShare().id}/`), 404, "not_found");
     await refusal(await svc.call("GET", "/assets/%2e%2e/%2e%2e/package.json"), 404, "not_found");
+    // No engine stands behind a share's page: an engine's route is no route here, its clipboard's among them (the
+    // page copies a picture with the browser's own clipboard).
+    await refusal(await svc.call("POST", "/api/v1/local/clipboard", { headers: { "content-type": "image/png" }, body: utf8("png") }),
+      404, "not_found");
   });
 });
 
