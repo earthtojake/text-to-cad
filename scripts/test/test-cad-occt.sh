@@ -47,7 +47,7 @@ MOST_TRAPS_XBF=0.005 MOST_HANGS_XBF=0.008 MOST_TRAPS_STEP=0.22 MOST_HANGS_STEP=0
 # STEP 0.249 traps and 0.0014 hangs, of 720 reads each).
 SAMPLE_TRAPS_XBF=0.010 SAMPLE_HANGS_XBF=0.025 SAMPLE_TRAPS_STEP=0.27 SAMPLE_HANGS_STEP=0.004
 # ... and for the DXF fixtures (tools/dxf_fixtures.py), whose reader calls OCCT for its B-splines alone: none traps or
-# hangs (measured: 2400 reads, 275 open, 2125 refused, 0 trapped, 0 hung).
+# hangs (measured: 2400 reads, 270 open, 2130 refused, 0 trapped, 0 hung).
 MOST_TRAPS_DXF=0 MOST_HANGS_DXF=0
 # cad's sample parts among the fixtures (tools/fixtures), mutated under their own seeds.
 SAMPLES=(gusset_plate flywheel_disk keyed_shaft_hub pulley_wheel hinged_box_showcase radial_engine_cylinder)
