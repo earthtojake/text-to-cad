@@ -49,8 +49,6 @@ the last saved.
      the block (`ref`, `was`, `now`, `pad`). Treat each as an error: move the item clear of the pad and
      give it its net again in the next edit; the net alone does not hold while it still overlaps. Copper
      the file already had over another net's pad is on that pad's net as the block begins, and is not said.
-7. **Check what DRC doesn't.** Write a script of the layout's own properties and run it after every
-   step ([below](#a-property-check)).
 
 ## Route by hand
 
@@ -65,52 +63,28 @@ from kicode.geometry import Vector2
 from kicode.proto.board.board_types_pb2 import BoardLayer
 from kicode.util.units import from_mm, to_mm
 
-mm = Vector2.from_xy_mm
-F, B = BoardLayer.BL_F_Cu, BoardLayer.BL_B_Cu
-
-def track(net, layer, start, end, width_mm=0.25):
-    new = Track()
-    new.net, new.layer, new.width = net, layer, from_mm(width_mm)  # no layer: dropped unsaid; no width: 0 mm
-    new.start, new.end = start, end
-    return new
-
-def via(net, at, diameter_mm=0.6, drill_mm=0.3):                    # a through via, F.Cu to B.Cu
-    new = Via()
-    new.net, new.position = net, at
-    new.diameter, new.drill_diameter = from_mm(diameter_mm), from_mm(drill_mm)
-    return new
-
 with kicad_pcb.edit("board.kicad_pcb") as b:
     led = next(net for net in b.get_nets() if net.name == "LED")
     pad = {(f.reference_field.text.value, p.number): p.position for f in b.get_footprints() for p in f.definition.pads}
     b.remove_items([item for item in [*b.get_tracks(), *b.get_vias()] if item.net.name == "LED"])  # its old route
-    b.create_items([                                                  # R1 pad 2 to D1 pad 2, under the board
-        track(led, F, pad["R1", "2"], mm(0, 7)), via(led, mm(0, 7)),
-        track(led, B, mm(0, 7), mm(10.5, -3.5)), track(led, B, mm(10.5, -3.5), mm(10.5, -5)), via(led, mm(10.5, -5)),
-        track(led, F, mm(10.5, -5), pad["D1", "2"]),
-    ])
-    b.refill_zones()                                                  # the pours round the new copper
-    for t in b.get_tracks():                                          # read back: what KiCad kept
+    track = Track()                                    # R1 pad 2 to a via that takes the net to B.Cu
+    track.net, track.layer, track.width = led, BoardLayer.BL_F_Cu, from_mm(0.25)  # no layer: dropped; no width: 0 mm
+    track.start, track.end = pad["R1", "2"], Vector2.from_xy_mm(0, 7)
+    via = Via()                                        # a through via, F.Cu to B.Cu
+    via.net, via.position = led, Vector2.from_xy_mm(0, 7)
+    via.diameter, via.drill_diameter = from_mm(0.6), from_mm(0.3)
+    b.create_items([track, via])                       # the rest of the net the same way
+    b.refill_zones()                                   # the pours round the new copper
+    for t in b.get_tracks():                           # read back: what KiCad kept
         if t.net.name == "LED":
             print(BoardLayer.Name(t.layer), to_mm(t.start.x), to_mm(t.start.y), to_mm(t.end.x), to_mm(t.end.y))
 ```
 
-Removing the net's old route first makes a second run end where the first did. To move copper, change
-the items read back and send them with `b.update_items(...)`; KiCad drags nothing, so move every end on
-the point too:
-
-```python
-with kicad_pcb.edit("board.kicad_pcb") as b:                         # mm as above
-    stub = next(t for t in b.get_tracks() if t.end == mm(7.2125, -8))  # the GND stub's end, on its via
-    end = next(v for v in b.get_vias() if v.position == stub.end)
-    stub.end = end.position = mm(7.2125, -7)                         # both, or the joint opens
-    b.update_items([stub, end])
-    b.refill_zones()
-```
-
-An arc is an `ArcTrack` with a `mid` as well. A via's `type` (`ViaType` in `board_types_pb2`) and its
-`padstack.drill.start_layer` and `end_layer` make it blind or buried. A width or clearance the board's
-rules do not allow is saved all the same: DRC says so.
+Removing the net's old route first makes a second run end where the first did. To move copper, set
+`position`, `start` or `end` on the items read back and send them with `b.update_items(...)`; KiCad drags
+nothing, so move every end on that point with it. An arc is an `ArcTrack` with a `mid` as well. A via's
+`type` (`ViaType` in `board_types_pb2`) and its `padstack.drill.start_layer` and `end_layer` make it blind
+or buried. A width or clearance the board's rules do not allow is saved all the same: DRC says so.
 
 ## Return current and the reference plane
 
@@ -220,8 +194,8 @@ the datasheets, never a built-in number:
   straight or at 45°, each sized as [placement](placement.md#keep-every-pad-reachable) says;
 - a crystal's two gaps to its pins, and their difference;
 - an RF or filter chain, link by link, with each shunt's branch length from the line;
-- the ground under each fast net: points along its tracks inside a fill of the ground zone on the layer
-  that references it (checks' `inside`; the fills are KiCad's, so refill and save first);
+- the ground under each fast net: points along its tracks inside a fill (`filled_polygons`) of the ground
+  zone on the layer that references it (the fills are KiCad's, so refill and save first);
 - each pair's skew (the difference of its legs' `track.length()`), its legs' via counts, and the gap from
   one leg's points to the other, edge to edge, which stays at the netclass's where the pair runs coupled
   and opens only at the pads.
