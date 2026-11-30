@@ -411,7 +411,8 @@ class ViewBundleTest(unittest.TestCase):
                                                 encoding="utf-8")
                 if target is not None:
                     try:
-                        os.symlink(target, robot / "meshes" / "head.stl")
+                        # This platform's separator, as git makes a link: Windows follows none written with "/".
+                        os.symlink(os.path.normpath(target), robot / "meshes" / "head.stl")
                     except (OSError, NotImplementedError) as error:  # Windows without the privilege or developer mode
                         self.skipTest(f"this platform makes no symbolic link here ({error})")
                 sources = sharing.file_sources(str(robot / "arm.urdf"), "urdf")
