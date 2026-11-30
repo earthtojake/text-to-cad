@@ -35,7 +35,6 @@
    "root": "divider.kicad_sch",
    "sheets": null,
    "index": true,
-   "drawingSheet": true,
    "expected": "divider/divider.plot.json"
   },
   {
@@ -47,7 +46,6 @@
     "/Load/"
    ],
    "index": false,
-   "drawingSheet": true,
    "expected": "divider/divider.load.plot.json"
   },
   {
@@ -57,7 +55,6 @@
    "root": "busses.kicad_sch",
    "sheets": null,
    "index": true,
-   "drawingSheet": true,
    "expected": "busses/busses.plot.json"
   }
  ]
