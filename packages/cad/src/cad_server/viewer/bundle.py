@@ -12,10 +12,8 @@ release is no file of a bundle.
 
 A kernel document -- a model's, an ``.xbf``'s, a STEP's -- has no bundle: its page reads its ``.xbf``'s bytes
 and derives everything it shows from them, so a share's view of one is that ``.xbf`` (``kernel_view``: the
-document named; a share holds its file). A KiCad board's bundle is its
-plot alone: a share shows a board in 2D, and its 3D is a GLB of its own (an export), shared as a file of its own.
-A schematic's page reads a sheet at a time, the first with the hierarchy's index: each sheet's page is held
-without it, and the index once.
+document named; a share holds its file). Nor has a KiCad board or schematic: its page plots its project's files
+itself, which a share's view holds (``sharing.kicad_files``).
 
 Every answer is gathered into a folder made beside the bundle's (``atomic_replace.staging``) before the
 bundle's own is touched, so a writing that fails -- the engine's refusal, a document that keeps changing --
@@ -32,7 +30,6 @@ import os
 import re
 import time
 from pathlib import Path
-from urllib.parse import quote
 
 from cad.engine.atomic_replace import replace_atomic, same_bytes, staging
 from cad.engine.mesh_format import FACTS_VERSION
@@ -81,8 +78,8 @@ def _file_digest(path: Path) -> tuple[str, int] | None:
 
 def _segment(name: str) -> str:
     """A name (a part's key, a tessellation) as one segment of a bundle path: its ASCII letters, digits,
-    ``.``, ``_`` and ``-`` as they are, every other byte ``~`` and its two hex digits (a schematic's sheet
-    ``/Power/`` is ``~2FPower~2F``). So a segment is a file name on every system, reads the
+    ``.``, ``_`` and ``-`` as they are, every other byte ``~`` and its two hex digits (``/Power/`` is
+    ``~2FPower~2F``). So a segment is a file name on every system, reads the
     same in a URL as on a disk -- no ``%`` for a file server to decode -- and names one key alone."""
     found = "".join(char if char.isascii() and (char.isalnum() or char in "._-") else
                     "".join(f"~{byte:02X}" for byte in char.encode("utf-8")) for char in str(name))
@@ -423,39 +420,7 @@ def _mesh(url: str, meshes: dict, name: str) -> tuple[str, bytes] | None:
     return content_type_for_path(str(file.source)), data
 
 
-def _board(bundle: _Bundle, envelope: dict) -> str:
-    """A KiCad board's: its plot alone, the board as geometry per layer, its pours KiCad's refill where KiCad could
-    refill them, made off the request as its page waits for it. A share shows a board in 2D: its 3D, with its parts'
-    models, is a GLB of its own (an export), shared as a file of its own."""
-    bundle.take("plot.json", f"{envelope['api']}/plot", waiting="plotting")
-    return str(envelope["version"])
-
-
-def _schematic(bundle: _Bundle, envelope: dict) -> str:
-    """A KiCad schematic's: each sheet of its hierarchy a page, as its page reads one after the first, without the
-    hierarchy's index (``sheets/<path>.json``), and that index once (``schematic.json``: the ``schematic`` of a
-    plot read with it, which every sheet's holds alike), which a reader puts back where a page asks for it."""
-    api = envelope["api"]
-    root = f"{api}/plot?sheet={quote('/', safe='')}"
-    kind, first = bundle.get(root)
-    index = json.loads(first).get("schematic")
-    if not isinstance(index, dict) or not isinstance(index.get("sheets"), list):
-        raise RuntimeError(f"{api}/plot answered no index of the hierarchy: this is a bug in cad")
-    for sheet in dict.fromkeys(str(row["path"]) for row in index["sheets"]):
-        bundle.take(f"sheets/{_segment(sheet)}.json", f"{api}/plot?sheet={quote(sheet, safe='')}&index=0")
-    bundle.put("schematic.json", json.dumps(index, separators=(",", ":"), ensure_ascii=False).encode("utf-8"), kind)
-    # A sheet rewritten while the pages were read changes the hierarchy's first page or its index.
-    if bundle.get(root)[1] != first:
-        raise _Changed()
-    return str(envelope["version"])
-
-
-def _plot(bundle: _Bundle, envelope: dict) -> str:
-    """A KiCad board's or schematic's: what its page reads of its plot (``_board``, ``_schematic``)."""
-    return (_board if envelope["kind"] == "kicad_pcb" else _schematic)(bundle, envelope)
-
-
-_READS = {"mesh": _mesh_file, "drawing": _drawing, "robot": _robot, "plot": _plot}
+_READS = {"mesh": _mesh_file, "drawing": _drawing, "robot": _robot}
 _VIEWS = {entry.wire: entry.view for entry in DOCUMENT_TYPES.values()}
 
 
