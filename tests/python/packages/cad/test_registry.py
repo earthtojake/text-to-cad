@@ -188,7 +188,7 @@ class TheTableIsTheSource(unittest.TestCase):
                           "dfm": ("dfm",), "fea": ("solve",)}, dict(registry.VERBS))
         self.assertEqual({"interference": "interference", "ranges": "ranges"}, dict(registry.MODES))
         self.assertEqual("validate", registry.operation_for("inspect", "urdf"))
-        self.assertEqual("inspect", registry.operation_for("inspect", "kicad_pcb"))
+        self.assertIsNone(registry.operation_for("inspect", "kicad_pcb"))  # nor a snapshot: KiCad's own, since 0.12
         self.assertEqual("solve", registry.operation_for("fea", "step"))
         self.assertEqual("interference", registry.operation_for("inspect", "xbf", "interference"))
         self.assertIsNone(registry.operation_for("inspect", "glb", "ranges"))

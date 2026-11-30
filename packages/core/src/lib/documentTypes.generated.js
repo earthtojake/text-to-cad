@@ -173,8 +173,7 @@ export const DOCUMENT_TYPE_REGISTRY = Object.freeze({
       "mime": "text/plain; charset=utf-8",
       "view": "plot",
       "operations": [
-        "export",
-        "inspect"
+        "export"
       ],
       "decorator": false,
       "held": false
@@ -189,8 +188,7 @@ export const DOCUMENT_TYPE_REGISTRY = Object.freeze({
       "mime": "text/plain; charset=utf-8",
       "view": "plot",
       "operations": [
-        "export",
-        "inspect"
+        "export"
       ],
       "decorator": false,
       "held": false

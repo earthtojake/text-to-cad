@@ -84,7 +84,7 @@
   {
    "command": "cad inspect",
    "summary": "what a document holds, or a ref in it; a robot description's conformance check; --interference: which parts share volume; --ranges: each joint's stops",
-   "usage": "cad inspect FILE [REF] [--query Q] [--json]\ncad inspect FILE --interference [--pose POSE]... [--fit A B]... [--min-volume MM3] [--json]\ncad inspect FILE --ranges [--step STEP] [--clearance MM] [--joint NAME]... [--verbose] [--json]\ncad inspect ROBOT.urdf [--packages NAME=PATH]... [--strict] [--verbose] [--json]\ncad inspect ROBOT.srdf [--urdf URDF] [--strict] [--verbose] [--json]\ncad inspect BOARD.kicad_pcb [--json] | SCHEMATIC.kicad_sch [REF] [--json]",
+   "usage": "cad inspect FILE [REF] [--query Q] [--json]\ncad inspect FILE --interference [--pose POSE]... [--fit A B]... [--min-volume MM3] [--json]\ncad inspect FILE --ranges [--step STEP] [--clearance MM] [--joint NAME]... [--verbose] [--json]\ncad inspect ROBOT.urdf [--packages NAME=PATH]... [--strict] [--verbose] [--json]\ncad inspect ROBOT.srdf [--urdf URDF] [--strict] [--verbose] [--json]",
    "arguments": [
     {
      "name": "document",
@@ -209,9 +209,7 @@
     "step",
     "glb",
     "urdf",
-    "srdf",
-    "kicad_pcb",
-    "kicad_sch"
+    "srdf"
    ]
   },
   {
@@ -694,16 +692,14 @@
    "name": "kicad_pcb",
    "summary": "KiCad PCB",
    "verbs": [
-    "export",
-    "inspect"
+    "export"
    ]
   },
   {
    "name": "kicad_sch",
    "summary": "KiCad schematic",
    "verbs": [
-    "export",
-    "inspect"
+    "export"
    ]
   }
  ],
@@ -1168,7 +1164,7 @@
   "mesh a .glb, an .stl or a .3mf to within this angular deflection, in degrees (1 to 28.5, the viewer's own): small radii drawn in more segments; DST a .glb, an .stl or a .3mf",
   "take an .xml (MJCF) or a .urdf at this mechanism state: every body posed there and each joint's value there its zero, its limits and the other states around it (as built without it)",
   "print what was written as JSON, a robot description's with what it holds (robot)",
-  "the file, its type by its suffix: .xbf, .step, .stp, .glb, .urdf, .srdf, .kicad_pcb or .kicad_sch, a model's .xbf the build the engine holds while the file is the one that build wrote, else the file as it is; or a share's link (https://cad.fun/<id>): this computer's copy of it, the file it shared or the copy in the folder cad import wrote it into",
+  "the file, its type by its suffix: .xbf, .step, .stp, .glb, .urdf or .srdf, a model's .xbf the build the engine holds while the file is the one that build wrote, else the file as it is; or a share's link (https://cad.fun/<id>): this computer's copy of it, the file it shared or the copy in the folder cad import wrote it into",
   "[FILE#][OWNER/]ELEMENT or [FILE#]OWNER (cad.engine.refs; FILE a share's link too): OWNER a part's or an assembly's label, or its occurrence path (hand/finger.2); ELEMENT an element name (f:..., e:..., v:...) or face N (edge, vertex). An element answers what the kernel measures of it, placed where its occurrence stands, and what made it; a part or an assembly its volume, mass and world bounds, a part its placement. Without it: what the document holds (its state, parts, bounds, volume, materials, joints, couplings, states, sequences, animations, parameters and declared files), then its build closure",
   "inspect a summary and the closure (the default without REF); the structure: the summary without its bounds, volume and masses, so nothing is measured, and the closure; the closure alone; geometry (requires REF); or build metadata. Never builds a model or meshes a part; a part's volume and box are measured once by the engine and kept for its geometry",
   "without REF, the summary (or the structure) and the closure as one JSON object (a REF's answer is JSON)",

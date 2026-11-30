@@ -354,15 +354,12 @@ class ThePayload(SchematicFixture):
 
 
 class TheType(SchematicFixture):
-    def test_the_type_reads_inspects_and_runs_kicad_where_kicode_is(self) -> None:
+    def test_the_type_reads_and_runs_kicad_where_kicode_is(self) -> None:
         import cad
         from cad._internal.document_type import DocumentType
 
         self.assertIsInstance(cad.kicad_sch, DocumentType)
         self.assertIs(cad.kicad_sch.read, read_schematic)
-        found = cad.kicad_sch.inspect(self.child, "#net:MID")
-        self.assertEqual((found["root"], found["counts"]["sheets"], found["counts"]["parts"]), ("divider.kicad_sch", 2, 5))
-        self.assertEqual(found["resolved"]["pins"], ["C1.1", "R1.2", "R2.1"])
         # KiCad's own operations run kicad-cli, the kicad integration's: without one they say how to get it.
         import os
         from unittest import mock

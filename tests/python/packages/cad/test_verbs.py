@@ -75,7 +75,14 @@ class TheVerbs(unittest.TestCase):
                  "drawing.dxf is a dxf, which has no export: cad.export takes xbf, step, stl, glb, threemf, kicad_pcb, "
                  "kicad_sch"),
                 (lambda: cad.inspect("part.stl"), "part.stl is an stl, which has no inspect: cad.inspect takes xbf, "
-                                                  "step, glb, urdf, srdf, kicad_pcb, kicad_sch"),
+                                                  "step, glb, urdf, srdf"),
+                (lambda: cad.inspect("board.kicad_pcb"),
+                 "board.kicad_pcb is a kicad_pcb: cad.inspect no longer reads a board (removed in 0.12); KiCad's own "
+                 "summary of a board is cad run kicad-cli pcb export stats ..., and a board is read through KiPy inside "
+                 "its edit (with kicad_pcb.edit(path) as board:)"),
+                (lambda: cad.inspect("sheet.kicad_sch", "#U1"),
+                 "sheet.kicad_sch is a kicad_sch: cad.inspect no longer reads a schematic (removed in 0.12); a "
+                 "schematic is read through KiPy inside its edit (with kicad_sch.edit(path) as schematic:)"),
                 (lambda: cad.inspect("part.glb", ranges=True), "part.glb is a glb, which has no inspect with "
                                                                "ranges=True: cad.inspect(ranges=True) takes xbf, step"),
                 (lambda: cad.fea("robot.urdf"), "robot.urdf is a urdf, which has no fea: cad.fea takes xbf, step"),
@@ -146,9 +153,7 @@ class TheEarlierSpellings(unittest.TestCase):
 
     def test_an_alias_still_works(self) -> None:
         """A type's operation answers what the verb answers: the engine's export, given the same, and a robot
-        description's check and a board's contents, read by the library's own code."""
-        from tests.python.support.kicad_board import write_board
-
+        description's check."""
         _fresh("step", "export")
         with mock.patch.object(api, "export", return_value=["written"]) as export, Said(self) as caught:
             self.assertEqual(["written"], cad.step.export("part.step", "part.glb", "part.stl", tolerance=0.1))
@@ -160,14 +165,16 @@ class TheEarlierSpellings(unittest.TestCase):
             robot.write_text('<robot name="r"><link name="base"/></robot>', encoding="utf-8")
             with Said(self):
                 self.assertEqual(cad.inspect(robot).summary, cad.urdf.validate(robot).summary)
-            board = write_board(Path(folder))
-            with Said(self):
-                self.assertEqual(cad.inspect(board), cad.kicad_pcb.inspect(board))
 
     def test_what_cad_drew_and_read_of_a_kicad_file_says_in_one_line_what_does_it_now(self) -> None:
         # Gone in 0.12 with no release of warnings: what each did is no longer in cad to do (the migration guide).
-        removed = {"kicad_pcb": {"snapshot": "KiCad's own plot of a board is cad run kicad-cli pcb export png ..."},
-                   "kicad_sch": {"snapshot": "KiCad's own plot of a schematic is cad run kicad-cli sch export png ..."}}
+        board = "a board is read through KiPy inside its edit (with kicad_pcb.edit(path) as board:)"
+        schematic = "a schematic is read through KiPy inside its edit (with kicad_sch.edit(path) as schematic:)"
+        removed = {"kicad_pcb": {"snapshot": "KiCad's own plot of a board is cad run kicad-cli pcb export png ...",
+                                 "inspect": "KiCad's own summary of a board is cad run kicad-cli pcb export stats ..., "
+                                            f"and {board}"},
+                   "kicad_sch": {"snapshot": "KiCad's own plot of a schematic is cad run kicad-cli sch export png ...",
+                                 "inspect": schematic}}
         for document_type, names in removed.items():
             module = getattr(cad, document_type)
             self.assertEqual(sorted(names), sorted(module.REMOVED))

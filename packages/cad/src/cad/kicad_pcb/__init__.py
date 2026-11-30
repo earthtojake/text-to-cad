@@ -12,10 +12,12 @@ they are the type's, not the ``kicad`` integration's (the signature rule):
   (``cad.kicad._session``): the block gets KiPy's open board, which is saved at its end when it was changed
   (made by KiCad when the file is not there yet) and not at all when the block raises.
 
-The board in one look is ``cad.inspect`` (``cad inspect BOARD``), a still of it ``cad.snapshot``, KiCad's
-fabrication, assembly and 3D outputs ``cad.export(board, dst, as_=...)`` (``cad export BOARD DST [--as KIND]``:
-``board.step``, ``fab/gerbers/ --as gerbers``), and KiCad's design rule check ``cad.kicad.drc`` (``cad kicad drc
-BOARD``): the last two run KiCad's own ``kicad-cli``, the ``kicad`` integration's (kicode, ``cad[kicad]``).
+KiCad's fabrication, assembly and 3D outputs are ``cad.export(board, dst, as_=...)`` (``cad export BOARD DST [--as
+KIND]``: ``board.step``, ``fab/gerbers/ --as gerbers``), and KiCad's design rule check ``cad.kicad.drc`` (``cad kicad
+drc BOARD``), each run by KiCad's own ``kicad-cli``, the ``kicad`` integration's (kicode, ``cad[kicad]``). cad draws
+no still of a board and says nothing of it in one look since 0.12: KiCad's own plot and summary do (``cad run
+kicad-cli pcb export png ...``, ``pcb export stats ...``), and ``inspect`` and ``snapshot`` here say so in one line
+(``REMOVED``).
 """
 
 from __future__ import annotations
@@ -39,6 +41,7 @@ _LAZY = {"read": ("cad.engine.formats.kicad.board_index", "read_board"),
 REMOVED = {
     "snapshot": f"cad.kicad_pcb.snapshot is no longer part of cad (removed in 0.12): "
                 f"{_instead('snapshot', 'kicad_pcb')}",
+    "inspect": f"cad.kicad_pcb.inspect is no longer part of cad (removed in 0.12): {_instead('inspect', 'kicad_pcb')}",
 }
 
 

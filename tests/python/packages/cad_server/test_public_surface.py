@@ -98,12 +98,9 @@ ADAPTERS: dict[str, frozenset[str]] = {
     **{f"inspect {document_type} --interference": frozenset({"document", "interference", "pose", "sweep", "step", "fit", "min_volume"})
        for document_type in ("xbf", "step")},
     # A KiCad board's exports, kicad-cli's, from a fixed list, to a file, a folder or a .zip (--as naming the kind
-    # where it cannot); and its summary, the library's.
+    # where it cannot); a schematic's the same.
     "export kicad_pcb": frozenset({"board", "dst", "as_"}),
-    "inspect kicad_pcb": frozenset({"board"}),
-    # A KiCad schematic's: its exports, kicad-cli's; its summary and what a reference names.
     "export kicad_sch": frozenset({"schematic", "dst", "as_"}),
-    "inspect kicad_sch": frozenset({"schematic", "ref"}),
     **{f"inspect {document_type}": frozenset({"document", "ref", "query", "json"})
        for document_type in ("xbf", "step", "glb")},
     # The server's commands (start, stop, status), and the page token replaced, asking first.
@@ -246,7 +243,7 @@ class Manifest(unittest.TestCase):
                                         "threemf and dxf files"),
                 (("fea", "part.stl"), "part.stl is an stl, which has no fea: cad fea takes xbf and step files"),
                 (("inspect", "part.stl"), "part.stl is an stl, which has no inspect: cad inspect takes xbf, step, glb, "
-                                          "urdf, srdf, kicad_pcb and kicad_sch files"),
+                                          "urdf and srdf files"),
                 (("inspect", "part.glb", "--ranges"), "part.glb is a glb, which has no inspect --ranges: cad inspect "
                                                       "--ranges takes xbf and step files"),
                 (("dfm", "board.kicad_pcb"), "board.kicad_pcb is a kicad_pcb: cad dfm checks that a part can be made; "
