@@ -617,7 +617,9 @@ class ShareTest(unittest.TestCase):
         self.assertEqual(refused.stdout, "")
         words = refused.stderr
         for said in ("cad share tetra.stl --yes", "the file itself, which anyone with the link can download",
-                     "Never code, nor an installed library", f"\n  Its files, from {self.base}: tetra.stl\n",
+                     "Never code, nor an installed library",
+                     "Which files go is judged by their names and kinds, never by what they hold",
+                     f"\n  Its files, from {self.base}: tetra.stl\n",
                      self.service.url, "anyone with the link can open it and download what goes", "7 days", "delete link",
                      "Ask the person"):
             self.assertIn(said, words)

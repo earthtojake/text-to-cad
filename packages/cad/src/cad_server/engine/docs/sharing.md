@@ -52,7 +52,8 @@ file, and shares to a link of its own.
 The first share on a computer is refused without `--yes`, in lines an agent passes on to the person (what goes --
 for a model its `.xbf` alone, for a file document the file itself and the files it draws from (a KiCad project's,
 with how many), which anyone with the link can download, and its view --, the folder the files go from and each one's
-path there, each file left out, of a model what its `.xbf` names of its code (**What a model's .xbf says**), where,
+path there, each file left out, that which files go is judged by their names and kinds and never by what they hold,
+of a model what its `.xbf` names of its code (**What a model's .xbf says**), where,
 who can open it, for how long, how to delete it), naming the same command with `--yes`
 (`confirmation_required`, exit 2, with `next`). `--yes` keeps the agreement, and later shares need none. Sharing
 turned off is refused even with `--yes` (`declined`, exit 1).
