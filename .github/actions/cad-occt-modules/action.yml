@@ -82,7 +82,8 @@ runs:
           "$RUNNER_TEMP/occt-wasm"
         rm -rf "$RUNNER_TEMP/occt-build"
 
-    # Saved as soon as it is built, so a later step that fails does not cost the next run the build.
+    # Saved as soon as it is built, so a later step that fails does not cost the next run the build. A job building the
+    # same key at once as another links from its own build; the second save is a warning, never a failure.
     - name: Save OCCT for WebAssembly
       if: steps.plan.outputs.occt == 'true' && steps.occt.outputs.cache-hit != 'true'
       uses: actions/cache/save@v4
