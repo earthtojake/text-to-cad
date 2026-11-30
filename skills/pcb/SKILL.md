@@ -21,7 +21,7 @@ DRC and exports. There is no board model or build step; the files are the source
 | Draw or edit a schematic | `kicad_sch.edit`, then `cad kicad erc` | [Schematic](references/schematic.md) |
 | Choose parts and footprints | The datasheet, then the project's libraries | [Parts](references/parts.md) |
 | Create or edit a board | `kicad_pcb.edit` ([below](#native-files-are-the-source)) | [Native files](references/board-api.md) |
-| Place and route | The schematic's netlist, one functional group at a time | [Layout](references/layout.md), [placement](references/placement.md) |
+| Place and route | The schematic's netlist, one functional group at a time; tracks and vias made in the edit | [Layout](references/layout.md), [placement](references/placement.md) |
 | Check a change | `cad kicad drc`, the property script | [Check each change](#check-each-change) |
 | Review before ordering | DRC, then measurements, then the checklist | [Before ordering](#before-ordering) |
 | Export fabrication files, a BOM, or a STEP for an enclosure | `cad export board.kicad_pcb DST [--as KIND]` | [Manufacturing](references/manufacturing.md) |
@@ -100,14 +100,15 @@ cad.export(BOARD, "fab/board.step")                # one file, its kind by its s
   `kipy`: the two cannot share a process.
 - **Coordinates are millimetres, y down.** Footprint-local positions and rotations are transformed into
   the board frame; route to a net's actual pad positions.
-- **Refill changed zones** (`b.refill_zones()`) before relying on their fill.
+- **Refill the pours in the block that adds or moves copper** (`b.refill_zones()`): DRC reads the pour as
+  saved, so a stale one shows as `clearance` errors at 0 mm between the new copper and the zone.
 - KiCad's first start in a new environment can take a minute.
 
 A board's design starts at its schematic, which says what connects to what: read it, check it with ERC
 and look at each sheet before laying out, and hold the board to it after. Place one functional group at
-a time, route the nets whose path matters by hand, and direct cad's router (`cad.kicad.route`, inside
-the edit, with the plan you give it; never a third-party autorouter) through the rest, with widths
-for each net's current ([layout](references/layout.md)). A plausible-looking layout does not
+a time, then route it: cad has no router and no third-party autorouter is used, so a route is the
+tracks and vias you create in the edit, with widths for each net's current
+([layout](references/layout.md#route-by-hand)). A plausible-looking layout does not
 establish electrical correctness: pin numbers, footprint orientation and connector mating side come
 from the datasheet.
 
