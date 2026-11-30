@@ -178,7 +178,7 @@ paper's ink), on white paper. `--size-profile`, `--width` and `--height` size it
 takes a plan view (`{"position": [x, y, d], "target": [x, y, 0], "up": [0, 1, 0],
 "orthographicHalfHeight": h}`, looking straight down), `--annotation` ink on the sheet and
 `--measurements` dimensions; every other flag is refused by name, and what it does not draw
-(points, hatch patterns, images) is named in a warning.
+(an image's picture, 3D solids, what sits on a print layout) is named in a warning.
 
 A drawing's model has a page, but it shows a flat face in the 3D viewer, with no pens or layers.
 The drawing a person wants is the exported `.dxf`, which the viewer opens as a read-only 2D
