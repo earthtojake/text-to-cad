@@ -247,6 +247,21 @@ export interface CadEngineDocument {
   next?(after: string, options?: { signal?: AbortSignal; wait?: number; progress?: number }): Promise<CadVersionAnswer>;
 }
 /**
+ * A KiCad board or schematic as a client serves it (`kicadDocument`): its id and kind, the name it is shown by, its
+ * project's files the page reads (`read`: `path`, the document's own among `files`, each by its path relative to one
+ * folder, and the `version` they are together), the plot the page's KiCad reader makes of them (`plot`: the payload,
+ * and the version it is of), and, only where the files can change (an engine's), the wait for their next version
+ * (`next`, a kernel document's: the version route).
+ */
+export interface CadKicadDocument {
+  doc: string;
+  kind: 'kicad_pcb' | 'kicad_sch' | string;
+  name?: string;
+  read(options?: { signal?: AbortSignal }): Promise<{ path: string; files: Map<string, Uint8Array>; version: string }>;
+  plot(options?: { signal?: AbortSignal; sheet?: string; index?: boolean }): Promise<{ payload: CadPlotPayload; version: string }>;
+  next?(after: string, options?: { signal?: AbortSignal; wait?: number; progress?: number }): Promise<CadVersionAnswer>;
+}
+/**
  * What a save of a model's parameters answers (`POST /api/v1/documents/xbf/<id>/parameters`): each
  * value the engine wrote into the script (one equal to the script's is not written, and not listed),
  * with the script's absolute path and the line it is on, and the models it built again.
@@ -335,9 +350,15 @@ export interface CadWorkspaceService {
   /** The server's description; a service with no server has none. */
   serverInfo?(options?: CadRequestOptions & { fresh?: boolean }): Promise<CadServerInfo>;
   /**
-   * A `.kicad_pcb` drawn on the server as geometry per layer (its document's `plot`); the client never parses KiCad's files.
-   * A `.kicad_sch`'s: `sheet` (a sheet's path, `/` the root) draws that sheet's page alone, `index: false` leaves the
-   * hierarchy's index out (the viewer reads it with the first sheet it shows).
+   * A `.kicad_pcb` or a `.kicad_sch` as the page reads it (`kicadDocument.js`): its project's files, which the page's
+   * KiCad reader plots, and where they can change, the wait for their next version. Every host has it: an engine's
+   * files by its routes, a view bundle's (a share's, the files in hand) by its `files/`.
+   */
+  kicadDocument?(file: string, options?: CadRequestOptions): Promise<CadKicadDocument>;
+  /**
+   * A board's plot payload, made in the page from its files (`kicadDocument`'s `plot`). A `.kicad_sch`'s: `sheet`
+   * (a sheet's path, `/` the root) draws that sheet's page alone, `index: false` leaves the hierarchy's index out (the
+   * viewer reads it with the first sheet it shows).
    */
   plotPayload?(file: string, options?: CadRequestOptions & { sheet?: string; index?: boolean }): Promise<CadPlotPayload>;
   /**
@@ -495,7 +516,8 @@ export interface ShareService {
 /** A view bundle's `manifest.json` (the engine's documentation, "View bundle"). */
 export interface ViewBundleManifest {
   format: 'view-bundle/1';
-  document: { id: string; kind: string; name: string; version: string };
+  /** `file`: a KiCad board's or schematic's own file among `files/`, which the page plots with its project's. */
+  document: { id: string; kind: string; name: string; version: string; file?: string };
   made?: { tool?: string; release?: string };
   files: Record<string, { bytes: number; sha256?: string; type?: string }>;
 }
@@ -518,6 +540,9 @@ export interface CadClientOptions {
   pollIntervalMs?: number;
   /** Host visibility policy, evaluated at each polling interval. */
   shouldPoll?: () => boolean;
+  /** The KiCad reader a board's or a schematic's files are plotted by, by default the page's (a test's stand-in). */
+  kicadPlotter?: { plot(request: { kind: string; path: string; files: [string, Uint8Array][]; sheet: string | null; index: boolean },
+    options?: { signal?: AbortSignal }): Promise<CadPlotPayload> } | null;
 }
 
 /** A page's crash, as telemetry takes one (`crashOf`): never its message, a value or a URL. */

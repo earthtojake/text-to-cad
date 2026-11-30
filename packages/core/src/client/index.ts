@@ -10,6 +10,7 @@ export { createHttpCadResourceProvider, cadResourceCacheKey } from './resources.
 export { openKernelFile } from './kernelFile.js';
 export { openLocalDocument, LOCAL_DOCUMENT_KINDS } from './localFiles.js';
 export { engineKernelDocument } from './engineDocument.js';
+export { kicadDocument, KICAD_KINDS } from './kicadDocument.js';
 export { provideXbfLookEnvironment } from '../lib/xbf/xbfLook.js';
 export { createViewBundleClient, openViewBundle, readViewBundleManifest, viewBundleMemorySource, viewBundleSegment,
   VIEW_BUNDLE_FORMAT, VIEW_BUNDLE_MANIFEST, VIEW_BUNDLE_ORIGIN } from './bundle.js';

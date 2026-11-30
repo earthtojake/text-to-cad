@@ -9,25 +9,33 @@
 // - a robot description (a URDF, an SRDF): resolved in the page (`lib/urdf/robotDescription.js`, the engine's
 //   `structure` answer to the number) from the description and the files it names (its paired URDF, its link
 //   meshes, a `package.xml`), its primitives meshed in the page, and drawn from `structure.json`, which names a link
-//   mesh `files/<its path in the set>` and a primitive `parts/<sha256>.glb`, as a share's names them.
+//   mesh `files/<its path in the set>` and a primitive `parts/<sha256>.glb`, as a share's names them;
+// - a KiCad board or schematic (a `.kicad_pcb`, a `.kicad_sch`): its project's files the page's reader plots, under
+//   `files/` by their paths in the set, as a share's view holds them (`kicadDocument.js`): the board and the
+//   `.kicad_pro` beside it; the schematic's project file and every sheet of its hierarchy from the root, which is found
+//   as the reader finds it (`lib/kicad/projectFiles.js`). A board opened here is drawn in 2D: its parts' 3D models are
+//   found on an engine's disk, and no file in hand names where.
 //
 // The files are given as `files` (their paths to their bytes: a Map or a record of ArrayBuffers, typed arrays or
 // Blobs), or as `read(path)` (a path's bytes, or null where there is no such file) with `list()` (the paths, where
 // it can say them: an SRDF finds its URDF beside it by listing). Every file is read once, when the document opens;
-// nothing changes after (no `next`), and the version is a digest of everything read. KiCad and DXF documents are the
-// engine's to read, and are refused here.
+// nothing changes after (no `next`), and the version is a digest of everything read. A DXF is the engine's to read,
+// and is refused here.
 
 import { createViewBundleClient, readViewBundleManifest, VIEW_BUNDLE_FORMAT, viewBundleMemorySource, VIEW_BUNDLE_ORIGIN } from './bundle.js';
 import { xbfDigest } from '../lib/xbf/xbfDocument.js';
 import { locateRobotPayload, resolveRobotDescription, robotFileSet } from '../lib/urdf/robotDescription.js';
 import { folderOf, joinPath, normalizePath, posixName } from '../lib/urdf/meshReference.js';
+import { kicadProjectFiles } from '../lib/kicad/projectFiles.js';
+import { KICAD_FILES, KICAD_KINDS } from './kicadDocument.js';
 
 // The kinds a page opens with no engine, by suffix, and how the bundle holds the document's own file.
-const SUFFIXES = Object.freeze({ step: 'step', stp: 'step', xbf: 'xbf', stl: 'stl', glb: 'glb', '3mf': '3mf', urdf: 'urdf', srdf: 'srdf' });
+const SUFFIXES = Object.freeze({ step: 'step', stp: 'step', xbf: 'xbf', stl: 'stl', glb: 'glb', '3mf': '3mf', urdf: 'urdf', srdf: 'srdf',
+  kicad_pcb: 'kicad_pcb', kicad_sch: 'kicad_sch' });
 const KERNEL_FILES = Object.freeze({ xbf: 'document.xbf', step: 'document.step' });
 const MESH_KINDS = Object.freeze(['stl', 'glb', '3mf']);
 /** The kinds `openLocalDocument` opens. */
-export const LOCAL_DOCUMENT_KINDS = Object.freeze(['step', 'xbf', 'stl', 'glb', '3mf', 'urdf', 'srdf']);
+export const LOCAL_DOCUMENT_KINDS = Object.freeze(['step', 'xbf', 'stl', 'glb', '3mf', 'urdf', 'srdf', 'kicad_pcb', 'kicad_sch']);
 
 function abortError() {
   return new DOMException('The operation was aborted.', 'AbortError');
@@ -46,7 +54,7 @@ export async function ownBytes(value) {
 function kindOf(path, kind) {
   const found = kind || SUFFIXES[String(path).split('.').pop()?.toLowerCase() ?? ''];
   if (!LOCAL_DOCUMENT_KINDS.includes(found ?? '')) {
-    throw new Error(`${posixName(path) || 'This file'} is no document this page opens by itself: a STEP, an .xbf, an STL, a GLB, a 3MF, a URDF or an SRDF.`);
+    throw new Error(`${posixName(path) || 'This file'} is no document this page opens by itself: a STEP, an .xbf, an STL, a GLB, a 3MF, a URDF, an SRDF, a KiCad board or a KiCad schematic.`);
   }
   return found;
 }
@@ -74,14 +82,15 @@ const bundleUrl = path => path.split('/').map(encodeURIComponent).join('/');
  * (`CadViewBundleClient`), named `/<its name>`, with no manifest and no engine. A kernel document is read by the
  * view core `viewCore` gives (by default one of this page's origin's). `packages`: a ROS package's folder among the
  * files by its name, for a robot's `package://` meshes, where the folders do not say it (as `cad inspect --packages`
- * is told); `urdf`: an SRDF's URDF, where the files cannot be listed to find it beside it.
+ * is told); `urdf`: an SRDF's URDF, where the files cannot be listed to find it beside it. `kicadPlotter`: the KiCad
+ * reader a board or a schematic is plotted by, by default the page's (a test's stand-in).
  * @param {{ path: string, files?: Map<string, ArrayBuffer | ArrayBufferView | Blob> | Record<string, ArrayBuffer | ArrayBufferView | Blob>,
  *   read?: (path: string, options?: { signal?: AbortSignal }) => Promise<ArrayBuffer | ArrayBufferView | Blob | null>,
  *   list?: () => Iterable<string>, kind?: string, packages?: Record<string, string>, urdf?: string,
- *   viewCore?: (() => object) | null, signal?: AbortSignal, DOMParser?: any }} options
+ *   viewCore?: (() => object) | null, kicadPlotter?: { plot: Function } | null, signal?: AbortSignal, DOMParser?: any }} options
  * @returns {Promise<import('./types.js').CadViewBundleClient>}
  */
-export async function openLocalDocument({ path, files, read, list, kind, packages = null, urdf, viewCore = null, signal, DOMParser } = {}) {
+export async function openLocalDocument({ path, files, read, list, kind, packages = null, urdf, viewCore = null, kicadPlotter = null, signal, DOMParser } = {}) {
   const documentPath = normalizePath(String(path || '').replace(/\\/g, '/'));
   const name = posixName(documentPath);
   if (!name) throw new TypeError('A document is opened by its path among the files.');
@@ -98,6 +107,10 @@ export async function openLocalDocument({ path, files, read, list, kind, package
     const bytes = await readFile(documentPath);
     if (!bytes) throw new Error(`No file is at ${documentPath}.`);
     bundle.set(KERNEL_FILES[found], bytes);
+  } else if (KICAD_KINDS.includes(found)) {
+    const project = await kicadProjectFiles({ path: documentPath, kind: found, read: readFile,
+      list: held ? () => held.keys() : typeof list === 'function' ? list : null });
+    for (const [file, bytes] of project) bundle.set(`${KICAD_FILES}${file}`, bytes);
   } else if (MESH_KINDS.includes(found)) {
     const bytes = await readFile(documentPath);
     if (!bytes) throw new Error(`No file is at ${documentPath}.`);
@@ -131,12 +144,13 @@ export async function openLocalDocument({ path, files, read, list, kind, package
   // A kernel file's version is its bytes' digest (its own, as a share's is); any other's, the digest of all it read.
   const digest = KERNEL_FILES[found] ? listed[KERNEL_FILES[found]].sha256 : await xbfDigest(new TextEncoder().encode(lines.join('\n')));
   const id = `${digest.slice(0, 8)}-${digest.slice(8, 12)}-${digest.slice(12, 16)}-${digest.slice(16, 20)}-${digest.slice(20, 32)}`;
-  const manifest = readViewBundleManifest({ format: VIEW_BUNDLE_FORMAT, document: { id, kind: manifestKind, name, version: digest }, files: listed });
+  const manifest = readViewBundleManifest({ format: VIEW_BUNDLE_FORMAT, document: { id, kind: manifestKind, name, version: digest,
+    ...(KICAD_KINDS.includes(found) ? { file: `${KICAD_FILES}${documentPath}` } : {}) }, files: listed });
   // A file is named by its own name, whatever its kind (a share names a model's `.xbf` by its id).
   const source = MESH_KINDS.includes(found) ? { url: `source.${found}`, bytes: listed[`source.${found}`].bytes } : {};
   const entry = { id, file: `/${name}`, name, kind: manifestKind, hash: digest,
     ...(KERNEL_FILES[found] ? { bytes: listed[KERNEL_FILES[found]].bytes } : source) };
-  return createViewBundleClient(viewBundleMemorySource(bundle), manifest, { viewCore, entry });
+  return createViewBundleClient(viewBundleMemorySource(bundle), manifest, { viewCore, entry, kicadPlotter });
 }
 
 /** The files beside a GLB that it names, put in the bundle where the bundle's resources resolve them from `at`

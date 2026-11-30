@@ -12,7 +12,8 @@ import { createHttpCadResourceProvider, scopeCadResources } from './resources.js
 import { createViewCore } from '../lib/xbf/viewCore.js';
 import { createXbfCache } from '../lib/xbf/xbfCache.js';
 import { xbfStem } from '../lib/xbf/xbfDocument.js';
-import { engineKernelDocument, readXbfSource } from './engineDocument.js';
+import { engineKernelDocument, readXbfSource, waitForXbfVersion } from './engineDocument.js';
+import { kicadDocument, KICAD_KINDS } from './kicadDocument.js';
 export * from './origin.js';
 
 /**
@@ -82,6 +83,8 @@ function abortError() {
 const DRAWING_RETRY_MAX_MS = 5000;
 // The longest an engine document's 202 (the engine still reading it) may have the client wait.
 const ENGINE_RETRY_MAX_MS = 5000;
+// How many times a KiCad project's files are listed and read before the page takes what it read: one changed as it was read.
+const KICAD_READS = 3;
 
 /** `ms` of waiting that `signal` ends early, as an AbortError. */
 function pause(ms, signal) {
@@ -149,7 +152,7 @@ const folderOf = (reply) => ({ project: reply?.project, path: typeof reply?.path
  * @returns {import("./types.js").CadClient}
  */
 export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fetch, pollIntervalMs = 2000, shouldPoll = () => true, resources: resourceProvider,
-  viewCore = null, keepViewCore = false } = {}) {
+  viewCore = null, keepViewCore = false, kicadPlotter = null } = {}) {
   origin = normalizeViewerOrigin(origin);
   let disposed = false;
   // The view core every kernel document of this client is read by (made on its first document), its module beside the page.
@@ -370,6 +373,47 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
   // Where each document a view reads is read (its kind's API, `/api/v1/documents/<kind>/<id>`), by
   // the path or the id the view names it by: the server's answer, once.
   const apis = new Map();
+  // Each KiCad document's project files as last read, by its API: by name, the version and bytes, so a file the
+  // engine lists at the version read before is not read again.
+  const kicadFiles = new Map();
+
+  /**
+   * A KiCad document's project files as the engine has them now (`GET <api>/project`, then each file not held at its
+   * version, `GET <api>/source?name=`), by their names relative to the document's folder: `{ path, files, version }`.
+   * A file whose answer is not the version listed (it was written meanwhile) or that is gone has the listing asked
+   * again; after `KICAD_READS` the files are taken as read, and the next version wait answers at once with the one
+   * the engine has, which is read in turn.
+   */
+  async function readKicadProject(api, held, signal) {
+    for (let reads = 1; ; reads += 1) {
+      const listing = await request(`${api}/project`, { signal, timeoutMs: 10_000, operation: 'plotting' });
+      const listed = Array.isArray(listing?.files) ? listing.files.filter(entry => typeof entry?.name === 'string' && entry.name) : [];
+      if (!listed.length || typeof listing.document !== 'string') throw new Error('The engine listed no file of this document.');
+      const files = new Map();
+      let moved = false;
+      for (const entry of listed) {
+        const name = entry.name;
+        const version = String(entry.version || '');
+        const kept = held.get(name);
+        if (kept && version && kept.version === version) { files.set(name, kept.bytes); continue; }
+        const response = await fetchImpl(viewerOriginUrl(origin, `${api}/source?name=${encodeURIComponent(name)}`), { signal, cache: 'no-store' });
+        if (!response.ok) {
+          if (response.status === 404 && reads < KICAD_READS) { moved = true; break; }
+          let said = '';
+          try { said = (await response.json())?.error || ''; } catch { /* not JSON */ }
+          throw Object.assign(new Error(`${name} could not be read: the engine answered ${response.status}${said ? ` (${said})` : ''}`), { status: response.status });
+        }
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        const sent = (response.headers.get('x-cad-version') || '').trim().replace(/^"|"$/g, '');
+        if (sent && sent !== version) moved = true;
+        held.set(name, { version: sent || version, bytes });
+        files.set(name, bytes);
+      }
+      if (moved && reads < KICAD_READS) continue;
+      for (const name of [...held.keys()]) if (!files.has(name)) held.delete(name);
+      return { path: listing.document, files, version: String(listing.version || '') };
+    }
+  }
   /** The API of the document `file` names: a file opened by its path (`POST /api/v1/documents`), an id's envelope. */
   async function documentApi(file, { signal, operation }) {
     const key = isDocumentId(file) ? file : normalizedFile(file);
@@ -552,27 +596,31 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
     reportActivity(activity) {
       void Promise.resolve(fetchImpl(cadApiUrl(`${API}/local/activity`, { origin }), { method: 'POST', headers: JSON_POST, body: JSON.stringify(activity) })).catch(() => {});
     },
-    async plotPayload(file, { signal, sheet, index } = {}) {
-      // A `.kicad_pcb` drawn from its file on the SERVER, as geometry per layer and the board's
-      // index, its pours KiCad's refill of a copy: a plain GET of the document's `plot`. The server
-      // keeps it by the board's bytes, so a saved edit is the next read's; the client only paints.
-      // Bytes the server has not plotted yet it plots off the request (KiCad's refill, the plot),
-      // answering 202 { state: 'plotting', retryMs } until it has, and the client asks again after
-      // `retryMs`, as a drawing's does; each request's 10 s is the time the server may stay silent.
-      // A `.kicad_sch`'s plot is its sheets', each a page: `sheet` asks for one alone, `index: false` without the
-      // hierarchy's index, which the first read carries.
+    async kicadDocument(file, { signal } = {}) {
+      // A `.kicad_pcb` or a `.kicad_sch`, drawn in the PAGE from its project's files (`kicadDocument.js`): the
+      // engine lists the files of the document's project the page may read (`GET <api>/project`: each by its name
+      // relative to the document's folder, its version and size, and the version they are together) and sends each
+      // (`GET <api>/source?name=`), and the page's KiCad reader plots them. A file whose version is the one read
+      // before is not read again. Its next version is waited on as a kernel document's is (`next`: the document's
+      // version route, which the engine answers for a KiCad document with that combined version), so a sibling's
+      // change -- the `.kicad_pro`, a sheet -- is the page's too.
       if (!file) throw new Error('Missing file');
       const api = await documentApi(file, { signal, operation: 'plotting' });
-      const query = new URLSearchParams();
-      if (typeof sheet === 'string' && sheet) query.set('sheet', sheet);
-      if (index === false) query.set('index', '0');
-      const route = query.size ? `${api}/plot?${query}` : `${api}/plot`;
-      for (;;) {
-        const reply = await request(route, { signal, timeoutMs: 10_000, operation: 'plotting' });
-        if (reply?.state !== 'plotting') return reply;
-        await pause(Math.min(Math.max(Number(reply.retryMs) || 0, 0), DRAWING_RETRY_MAX_MS), signal);
-        if (disposed) throw abortError();
-      }
+      const where = /\/api\/v1\/documents\/([a-z_0-9]+)\/([^/?#]+)$/.exec(String(api));
+      const kind = where?.[1] || '';
+      if (!KICAD_KINDS.includes(kind)) throw new Error(`${String(file).split('/').pop()} is no KiCad board or schematic.`);
+      let held = kicadFiles.get(api);
+      if (!held) kicadFiles.set(api, held = new Map());
+      const read = ({ signal: stop } = {}) => readKicadProject(api, held, stop);
+      const doc = decodeURIComponent(where[2]);
+      return kicadDocument({ doc, kind, name: String(file).split('/').pop() || doc, read, plotter: kicadPlotter,
+        next: (after, { signal: stop, wait, progress } = {}) => waitForXbfVersion(viewerOriginUrl(origin, api), after,
+          { fetch: fetchImpl, signal: stop, wait, progress }) });
+    },
+    async plotPayload(file, { signal, sheet, index } = {}) {
+      // The plot payload of a board or of a schematic's sheet (`sheet`; `index: false` without the hierarchy's
+      // index), made in the page from the project's files (`kicadDocument`).
+      return (await (await client.kicadDocument(file, { signal })).plot({ signal, sheet, index })).payload;
     },
     async boardModels(file, { signal } = {}) {
       // A `.kicad_pcb`'s 3D models table (`GET <board>/models`): each model its footprints name, answered by the
