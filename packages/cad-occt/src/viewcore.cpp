@@ -1,5 +1,6 @@
 // viewcore.cpp: the C ABI (include/viewcore.h). Every call catches what the kernel throws and answers NULL (or 0)
-// with vc_last_error set; the only state is the table of open documents and each thread's last error.
+// with vc_last_error set (a call that succeeds leaves it as it was); the only state is the table of open documents and
+// each thread's last error.
 // Threads (the native library, called from a host's threads at once): the last error is the calling thread's; the
 // table has a lock of its own and each document another, so calls on different documents run at once and calls on
 // one document one after another; a read and a STEP written take the one exchange lock besides, since OCCT's
@@ -126,30 +127,32 @@ size_t let_go() {
   return freed;
 }
 
-// One attempt at a call; any exception becomes `fallback` with the last error said.
+// One attempt at a call; any exception becomes `fallback` with the last error said. Only a refused call sets the
+// thread's last error, and nothing clears it: the line a host reads after a refusal is that refusal's, whatever
+// succeeded on the thread in between (a finalizer's vc_close, a vc_free, another document's answer).
 template <typename T, typename F>
 T attempt(T fallback, F& call) {
+  std::string error;
   try {
-    last_error.clear();
     vc::new_call();
     return call();
   } catch (const Standard_OutOfMemory&) {
-    last_error = out_of_memory();
+    error = out_of_memory();
   } catch (const std::bad_alloc&) {
-    last_error = out_of_memory();
+    error = out_of_memory();
   } catch (const Standard_Failure& failure) {
-    last_error = std::string(failure.ExceptionType()) + ": " + failure.what();
-  } catch (const std::exception& error) {
-    last_error = error.what();
+    error = std::string(failure.ExceptionType()) + ": " + failure.what();
+  } catch (const std::exception& failure) {
+    error = failure.what();
   } catch (...) {
-    last_error = "unknown error";
+    error = "unknown error";
   }
   // OCCT rethrows a failed allocation as its own failure, naming where: the cause is what the host can act on.
-  if (vc::budget_refused() && last_error.rfind("out of budget", 0) != 0)
-    last_error = out_of_memory() + " (" + last_error.substr(0, last_error.find('\n')) + ")";
-  if (last_error.empty()) last_error = "error";
+  if (vc::budget_refused() && error.rfind("out of budget", 0) != 0)
+    error = out_of_memory() + " (" + error.substr(0, error.find('\n')) + ")";
+  if (error.empty()) error = "error";
   // One line, bounded, no control character, whatever text of the file the refusal carries (text.hpp).
-  last_error = vc::one_line(last_error);
+  last_error = vc::one_line(error);
   return fallback;
 }
 
@@ -303,21 +306,24 @@ uint8_t* vc_drawing(int32_t doc, uint32_t* out_len) {
   });
 }
 
+// A close answers nothing and is never refused, so it leaves the thread's last error as it was: a host may close a
+// document between a refused call and its vc_last_error (Python's finalizer does, on the same thread).
 void vc_close(int32_t doc) {
-  guarded<int>(0, [&] {
+  try {
     std::shared_ptr<Open> entry;
     {
       std::lock_guard<std::mutex> hold(table);
       auto found = documents.find(doc);
-      if (found == documents.end()) return 0;
+      if (found == documents.end()) return;
       entry = std::move(found->second);
       documents.erase(found);
     }
     std::lock_guard<std::mutex> busy(entry->lock);  // after a call in flight on it
     entry->doc.reset();
     entry->drawing.reset();
-    return 0;
-  });
+  } catch (...) {
+    // Letting go allocates nothing; a lock that fails to be taken leaves the document to the process's end.
+  }
 }
 
 uint8_t* vc_structure(int32_t doc, uint32_t* out_len) {

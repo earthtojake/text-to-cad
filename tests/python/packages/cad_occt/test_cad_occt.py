@@ -8,6 +8,7 @@ writes them): a platform with no engine of its own tests its wheel on Linux's (.
 """
 from __future__ import annotations
 
+import gc
 import hashlib
 import json
 import math
@@ -178,6 +179,29 @@ class CadOcct(unittest.TestCase):
             doc.structure()
         with self.assertRaises(ValueError):
             cad_occt.open(xbf, format="iges")
+
+    def test_a_refusal_s_line_outlives_a_collection_and_the_calls_after_it(self):
+        # The error a caller reads belongs to the call that failed: a collection that closes a document (Python's
+        # finalizer, vc_close, on this very thread), or a call that succeeds, between the failure and vc_last_error
+        # leaves it as it was.
+        lib = cad_occt._core()
+        lost = self.open()
+        cycle = [lost]
+        cycle.append(cycle)  # freed by a collection alone, so its finalizer runs inside gc.collect()
+        del lost
+        with self.open() as kept:
+            handle = lib.vc_open_xbf(b"no document at all", 18, None, 0)
+            self.assertEqual(handle, 0)
+            said = lib.vc_last_error()
+            del cycle
+            self.assertGreater(gc.collect(), 0)
+            kept.structure()
+            self.assertEqual(lib.vc_last_error(), said)
+        self.assertEqual(lib.vc_last_error(), said)
+        self.assertIn(b"another file", said)
+        # And the package's own refusal says it: read with the call, whatever runs before it is raised.
+        with self.assertRaisesRegex(cad_occt.Refused, "another file"):
+            cad_occt.open(b"no document at all")
 
     def test_a_damaged_file_the_core_refuses_is_refused_not_crashed(self):
         # What the core refuses before OCCT reads a byte (refuse_unwhole): an .xbf cut short anywhere, or not one. A
