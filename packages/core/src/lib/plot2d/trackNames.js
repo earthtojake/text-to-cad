@@ -7,6 +7,8 @@
  * `track_labels`), number for number.
  */
 
+import { atan2 } from "../kicad/geometry.js";
+
 /** KiCad's canvas at zoom 1: 91 dots per inch, in CSS pixels per millimetre. */
 export const KICAD_PX_PER_MM = 91 / 25.4;
 /** A track's net name shows once its width is this many millimetres at KiCad's zoom 1. */
@@ -36,7 +38,7 @@ function normalize90(degrees) {
 }
 
 /** A direction's angle as KiCad's text takes it: degrees counter-clockwise on the board (y down), read between -90 and 90. */
-const along = (dx, dy) => normalize90((-Math.atan2(dy, dx) * 180) / Math.PI);
+const along = (dx, dy) => normalize90(-atan2(dy, dx) * (180 / Math.PI)); // the engine's atan2 and math.degrees
 
 /**
  * A track's names in a view `viewport` millimetres across (`[width, height]`), as KiCad writes them:

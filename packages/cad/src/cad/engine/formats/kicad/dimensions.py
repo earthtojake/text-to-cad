@@ -17,7 +17,7 @@ import math
 from typing import Callable, Sequence
 
 from cad.engine.formats.kicad import sexpr
-from cad.engine.formats.kicad.geometry import XY
+from cad.engine.formats.kicad.geometry import XY, atan2, cos_sin_degrees
 
 __all__ = ["Dimension", "dimension_shapes"]
 
@@ -60,14 +60,13 @@ def _resize(vector: XY, length: float) -> XY:
 
 def _turn(vector: XY, degrees: float) -> XY:
     """KiCad's ``RotatePoint``: counter-clockwise on screen in its y-down frame."""
-    angle = math.radians(degrees)
-    cos, sin = math.cos(angle), math.sin(angle)
+    cos, sin = cos_sin_degrees(degrees)
     return vector[0] * cos + vector[1] * sin, vector[1] * cos - vector[0] * sin
 
 
 def _angle(vector: XY) -> float:
     """KiCad's ``EDA_ANGLE( vector )``: atan2 in its y-down frame, degrees."""
-    return math.degrees(math.atan2(vector[1], vector[0])) if vector != (0, 0) else 0.0
+    return math.degrees(atan2(vector[1], vector[0])) if vector != (0, 0) else 0.0
 
 
 def _sign(value: float) -> int:
@@ -138,7 +137,7 @@ def _points(node: list) -> list[XY]:
 def _style(node: list) -> dict:
     style = sexpr.find(node, "style")
     values = {"thickness": 0.2, "arrow_length": _ARROW_LENGTH, "extension_offset": 0.0, "arrow_direction": "outward",
-              "extension_height": _ARROW_LENGTH * math.sin(math.radians(_ARROW_ANGLE)), "text_frame": 0}
+              "extension_height": _ARROW_LENGTH * cos_sin_degrees(_ARROW_ANGLE)[1], "text_frame": 0}
     if style is not None:
         for key in ("thickness", "arrow_length", "extension_offset", "extension_height", "text_frame"):
             if sexpr.value(style, key) is not None:

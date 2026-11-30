@@ -52,7 +52,7 @@ from typing import Any, Callable, Iterable, Mapping, Sequence
 from cad.engine.formats.kicad.ref_path import ref_prefix_names
 from cad.engine.formats.kicad import sexpr
 from cad.engine.formats.kicad.geometry import (
-    CHORD_TOLERANCE, XY, arc_points, area, bezier_points, box, chords, cos_sin, disc, format_xy, hull, inside, pen_outlines,
+    CHORD_TOLERANCE, XY, arc_points, area, bezier_points, box, chords, cos_sin, cos_sin_degrees, disc, format_xy, hull, inside, pen_outlines,
     polygon_distance, polyline_distance, rotate, union,
 )
 from cad.engine.formats.kicad.naming import natural, netclass_of, project_netclasses, unescape_net_name
@@ -749,7 +749,8 @@ def _chain(pieces: list[list[XY]]) -> list[list[XY]]:
                 continue
             for at_start, end in ((True, pending[index][0]), (False, pending[index][-1])):
                 if _close(point, end, _CHAIN):
-                    distance = (point[0] - end[0]) ** 2 + (point[1] - end[1]) ** 2
+                    dx, dy = point[0] - end[0], point[1] - end[1]
+                    distance = dx * dx + dy * dy
                     if best is None or distance < best[0]:
                         best = (distance, index, at_start)
         return None if best is None else best[1:]
@@ -924,8 +925,7 @@ def _text_box(text: str, at: XY, angle: float, node: list) -> tuple[XY, ...]:
     reach = thickness / 2
     x0, y0 = min(x for x, _ in points) - reach, min(y for _, y in points) - reach
     x1, y1 = max(x for x, _ in points) + reach, max(y for _, y in points) + reach
-    radians = math.radians(angle)
-    cos, sin = math.cos(radians), math.sin(radians)
+    cos, sin = cos_sin_degrees(angle)
     return tuple((at[0] + x * cos + y * sin, at[1] - x * sin + y * cos) for x, y in ((x0, y0), (x1, y0), (x1, y1), (x0, y1)))
 
 
@@ -1076,7 +1076,8 @@ def _rounded_rect(width: float, height: float, radius: float, chamfer: float = 0
             ox, oy = cx + sx * radius, cy + sy * radius
             for step in range(_CORNER_SEGMENTS + 1):
                 angle = math.pi + k * math.pi / 2 + (math.pi / 2) * step / _CORNER_SEGMENTS
-                out.append((ox + radius * math.cos(angle), oy + radius * math.sin(angle)))
+                cos, sin = cos_sin(angle)
+                out.append((ox + radius * cos, oy + radius * sin))
         else:
             out.append((cx, cy))
     return out
@@ -1090,19 +1091,19 @@ def _oval(width: float, height: float) -> list[XY]:
     if width > height:
         radius, reach = height / 2, width / 2 - height / 2
         for step in range(half + 1):  # the right end, top to bottom
-            angle = -math.pi / 2 + math.pi * step / half
-            out.append((reach + radius * math.cos(angle), radius * math.sin(angle)))
+            cos, sin = cos_sin(-math.pi / 2 + math.pi * step / half)
+            out.append((reach + radius * cos, radius * sin))
         for step in range(half + 1):
-            angle = math.pi / 2 + math.pi * step / half
-            out.append((-reach + radius * math.cos(angle), radius * math.sin(angle)))
+            cos, sin = cos_sin(math.pi / 2 + math.pi * step / half)
+            out.append((-reach + radius * cos, radius * sin))
     else:
         radius, reach = width / 2, height / 2 - width / 2
         for step in range(half + 1):
-            angle = math.pi + math.pi * step / half
-            out.append((radius * math.cos(angle), -reach + radius * math.sin(angle)))
+            cos, sin = cos_sin(math.pi + math.pi * step / half)
+            out.append((radius * cos, -reach + radius * sin))
         for step in range(half + 1):
-            angle = math.pi * step / half
-            out.append((radius * math.cos(angle), reach + radius * math.sin(angle)))
+            cos, sin = cos_sin(math.pi * step / half)
+            out.append((radius * cos, reach + radius * sin))
     return out
 
 

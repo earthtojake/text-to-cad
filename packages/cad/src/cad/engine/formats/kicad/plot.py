@@ -71,7 +71,9 @@ from cad.engine.formats.kicad.board_index import (
 )
 from cad.engine.formats.kicad.connectivity import Copper, ratsnest
 from cad.engine.formats.kicad.dimensions import dimension_shapes
-from cad.engine.formats.kicad.geometry import XY, area, box, hull, inside, pen_outlines, polygon_distance, rotate, union
+from cad.engine.formats.kicad.geometry import (
+    XY, area, box, cos_sin, hull, inside, pen_outlines, polygon_distance, rotate, union,
+)
 from cad.engine.formats.kicad.labels import is_track, pad_labels, via_labels
 from cad.engine.formats.kicad.naming import netclass_of, project_netclasses
 from cad.engine.formats.kicad.sexpr import Sym
@@ -266,8 +268,8 @@ def _slot(width: float, height: float) -> list[XY]:
     out: list[XY] = []
     for cx, cy, start in ((hw, -hh, -math.pi / 2), (hw, hh, 0.0), (-hw, hh, math.pi / 2), (-hw, -hh, math.pi)):
         for step in range(7):
-            angle = start + (math.pi / 2) * step / 6
-            out.append((cx + radius * math.cos(angle), cy + radius * math.sin(angle)))
+            cos, sin = cos_sin(start + (math.pi / 2) * step / 6)
+            out.append((cx + radius * cos, cy + radius * sin))
     return out
 
 
@@ -743,7 +745,7 @@ class _Builder:
         radius = sizes[0] / 2
         self.sheet.circle("drills", at, radius, width=wall, **flag)
         steps = 24
-        return [(at[0] + radius * math.cos(2 * math.pi * k / steps), at[1] + radius * math.sin(2 * math.pi * k / steps)) for k in range(steps)]
+        return [(at[0] + radius * cos, at[1] + radius * sin) for cos, sin in (cos_sin(2 * math.pi * k / steps) for k in range(steps))]
 
     # -- copper ------------------------------------------------------------------------
 
