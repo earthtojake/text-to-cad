@@ -79,8 +79,16 @@ def unavailable() -> str | None:
 
 def modules() -> Path:
     """The folder of the page's WebAssembly module (cad-occt.wasm), its manifest (manifest.json: the module's file,
-    SHA-256 and size) and OCCT's licence texts, for whoever serves the page."""
-    return _HERE / "modules"
+    SHA-256 and size), OCCT's licence texts and the notice, for whoever serves the page; in a checkout of the package,
+    its ``dist/``, where its ``scripts/core.sh`` builds the module, with the manifest and the texts laid out there
+    (``_modules``), refused in one line before the module is built."""
+    if _TREE is None:
+        return _HERE / "modules"
+    from cad_occt import _modules
+
+    if not _modules.built(_TREE / "dist"):
+        raise Refused(f"cad-occt's page module is not built in {_TREE}: its scripts/core.sh builds it into dist/")
+    return _modules.lay_out(_TREE / "dist", _TREE / "licenses")
 
 
 _loaded: ctypes.CDLL | None = None
