@@ -28,7 +28,7 @@ STEPS = (
     ("cad", "scripts/board_01_import.py"),         # netlist -> board
     ("cad", "scripts/board_02_place.py"),          # outline + placement (scripts/place_table.py)
     ("python", "scripts/board_02_keepouts.py"),    # the jacks' own keepouts back over the jacks
-    ("cad", "scripts/board_03_route.py"),          # tracks + vias: the plan, routed by cad.kicad.route
+    ("cad", "scripts/board_03_route.py"),          # tracks + vias: the plan, routed by ../router
     ("cad", "scripts/board_04_pour.py"),           # GND pours both layers + stitching
     ("cad", "scripts/board_05_islands.py"),        # a via in any pour piece left without one
     ("drc", DRC_BEFORE_CLEANUP),                   # what the cleanup reads
