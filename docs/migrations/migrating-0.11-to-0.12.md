@@ -131,10 +131,20 @@ What `cad kicad drc`, `cad kicad erc` and a board's edit say, by the command and
   on that net. `pad` is a pad of the new net that KiCad connects the item to and finds under its copper; `joined`,
   for an item over no such pad, another moved item KiCad connects it to, not only one it touches.
 
+### The router is no longer part of cad
+
+| 0.11 | 0.12 |
+| --- | --- |
+| `from cad.kicad import route`, `route(b, plan)` inside a `kicad_pcb.edit` block, and its answer `cad.kicad.Routed` | Gone, with no release that warns first: either name raises `ImportError` in one line saying so. cad routes no board: make the tracks and vias with KiPy inside the edit (`Track`, `ArcTrack`, `Via`, written with `b.create_items([...])` in a commit) and check them with `cad kicad drc` |
+
+A script that called `route` stops at that line; nothing it saved before changes, and a board it routed keeps its
+copper.
+
 ## How long an earlier spelling lasts
 
 A `cad` command or option the skills used is replaced, not kept: its old spelling answers in one line with the
-new one. A library spelling keeps working, with a warning, for at least one minor release. Nothing another
+new one. A library spelling keeps working, with a warning, for at least one minor release, but for
+`cad.kicad.route` (above). Nothing another
 program calls (an installer, an earlier release's updater, an agent app's launch) is removed before its
 replacement ships: `cad setup --engine-update`, `cad plugin update` and `cad plugin --refresh` run as they did.
 

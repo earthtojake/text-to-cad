@@ -47,7 +47,7 @@ PACKAGES_SUITE = "tests/python/packages"
 POLICY_SUITE = "tests/python/global"
 SKILL_SUITES = "tests/python/skills"
 FLAGS = ("core_js", "web_ui", "web_client", "web_viewer", "mcp", "docs", "packaging", "kicad", "fea", "bpy", "floor",
-         "routing", "installer")
+         "installer")
 # How many jobs the packages' suites are split over when they run whole (CAD_TEST_SHARD); a
 # narrowed selection runs in one. Windows starts every process slower, so it takes one more.
 SHARDS = {"linux": 2, "windows": 3}
@@ -105,12 +105,12 @@ LIGHT_SKILL_TESTS = (
 PACKAGES = ("packages/cad/**", "packages/aliases/**", "scripts/bundle/**")
 # Whatever runs the packages: their suites on both platforms, the policy tests and skill suites
 # that load them, the wheels, the bundled viewer served through them, and the jobs that run them
-# with a tool installed as a person has it (netgen and CalculiX, KiCad, Blender) or on the third
-# C library. Those four are minutes together and never the longest job, so every package change
+# with a tool installed as a person has it (netgen and CalculiX, KiCad, Blender). Those three are
+# minutes together and never the longest job, so every package change
 # runs them: a list of the modules each one reaches was the table's most intricate part, and
 # the one a new import silently outgrew.
 PACKAGE_CONSUMERS = select(
-    flags=["packaging", "web_viewer", "fea", "kicad", "bpy", "routing"],
+    flags=["packaging", "web_viewer", "fea", "kicad", "bpy"],
     packages=[PACKAGES_SUITE], policy=[POLICY_SUITE], skills=[SKILL_SUITES],
 )
 
@@ -258,8 +258,6 @@ RULES: tuple[Rule, ...] = (
     Rule((f"{PACKAGES_SUITE}/fea/**", "scripts/test/test-fea.sh"), select(flags=["fea"]), final=True),
     Rule((f"{PACKAGES_SUITE}/blender/**", "scripts/test/test-blender.sh"), select(flags=["bpy"]), final=True),
     Rule(("scripts/test/test-floor.sh",), select(flags=["floor"]), final=True),
-    # The router's unit files run themselves in the packages jobs (below), and all of them on macOS.
-    Rule((f"{PACKAGES_SUITE}/cad/test_kicad_routing*.py", "scripts/test/test-routing.sh"), select(flags=["routing"])),
     Rule((f"{PACKAGES_SUITE}/**",), _test_file(PACKAGES_SUITE, whole=PACKAGES_SUITE)),
     Rule((f"{POLICY_SUITE}/**",), _test_file(POLICY_SUITE, whole=POLICY_SUITE)),
     Rule((f"{SKILL_SUITES}/**",), _test_file(SKILL_SUITES)),
