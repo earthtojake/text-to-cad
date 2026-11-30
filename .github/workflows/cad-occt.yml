@@ -6,10 +6,11 @@
 #             from its cache): whatever dist/ then holds, handed to the wheels.
 #   fixtures  the checks' fixture models built by this checkout's engine, each as .xbf and STEP (tools/fixtures.sh),
 #             for the platforms that have no engine; the engine reads them through Linux x86_64's library.
-#   library   per target, OCCT built natively and statically (scripts/occt-native.sh), cached by the target's tag,
-#             OCCT's tag and the build scripts, and the native library linked (scripts/library.sh), zlib compiled in;
-#             its exports and what it needs checked (tools/wheelcheck.py library). Linux in the manylinux_2_28 image
-#             of its architecture, macOS for 11.0, Windows with MSYS2's MinGW-w64 (UCRT64), every runtime static.
+#   library   per target, by .github/actions/cad-occt-library, the one way every workflow links it: OCCT built
+#             natively and statically (scripts/occt-native.sh), cached by the target's tag, OCCT's tag and the build
+#             scripts, and the native library linked (scripts/library.sh), zlib compiled in; its exports and what it
+#             needs checked (tools/wheelcheck.py library). Linux in the manylinux_2_28 image of its architecture,
+#             macOS for 11.0, Windows with MSYS2's MinGW-w64 (UCRT64), every runtime static.
 #   wheel     per target, on the runner itself: the wheel (scripts/wheel.sh, tagged for the target; auditwheel
 #             agreeing on Linux), installed into a fresh environment of the platform's Python, the package's unit
 #             tests run on the library it installed with the Linux-made fixtures, and its answers to every fixture
@@ -32,6 +33,7 @@ on:
       - tests/python/packages/cad_occt/**
       - .github/workflows/cad-occt.yml
       - .github/actions/cad-occt-modules/**
+      - .github/actions/cad-occt-library/**
   pull_request:
     branches: [main]
     paths:
@@ -39,6 +41,7 @@ on:
       - tests/python/packages/cad_occt/**
       - .github/workflows/cad-occt.yml
       - .github/actions/cad-occt-modules/**
+      - .github/actions/cad-occt-library/**
   workflow_dispatch:
     inputs:
       publish:
@@ -60,8 +63,6 @@ concurrency:
 env:
   # The target every other's answers are held to.
   REFERENCE: linux-x86_64
-  # zlib, compiled into the library (the 3MF's deflate): the tag Emscripten's port is, which the modules link.
-  ZLIB_TAG: v1.4
 
 jobs:
   modules:
@@ -148,139 +149,44 @@ jobs:
         include:
           - target: linux-x86_64
             runner: ubuntu-latest
-            container: quay.io/pypa/manylinux_2_28_x86_64
-            tag: manylinux_2_28_x86_64
             library: libcad_occt.so
-            cc: gcc
-            cxx: g++
-            shell: bash
           - target: linux-aarch64
             runner: ubuntu-24.04-arm
-            container: quay.io/pypa/manylinux_2_28_aarch64
-            tag: manylinux_2_28_aarch64
             library: libcad_occt.so
-            cc: gcc
-            cxx: g++
-            shell: bash
           - target: macos-arm64
             runner: macos-15
-            container: ""
-            tag: macosx_11_0_arm64
             library: libcad_occt.dylib
-            cc: clang
-            cxx: clang++
-            shell: bash
           - target: macos-x86_64
             runner: macos-15-intel
-            container: ""
-            tag: macosx_11_0_x86_64
             library: libcad_occt.dylib
-            cc: clang
-            cxx: clang++
-            shell: bash
           - target: windows-amd64
             runner: windows-2025
-            container: ""
-            tag: win_amd64
             library: cad_occt.dll
-            cc: gcc
-            cxx: g++
-            shell: msys2 {0}
     runs-on: ${{ matrix.runner }}
-    container: ${{ matrix.container }}
     # OCCT's native build is 18 (macOS arm64) to 36 (Windows) minutes when its cache is cold.
     timeout-minutes: 150
-    defaults:
-      run:
-        shell: ${{ matrix.shell }}
-    env:
-      CC: ${{ matrix.cc }}
-      CXX: ${{ matrix.cxx }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
         with:
           persist-credentials: false
 
-      # GCC, CMake, Ninja, Git and Python of MSYS2's UCRT64 environment: OCCT and the library built with MinGW-w64, every
-      # runtime linked statically, objdump to read the DLL.
-      - name: Set up MinGW-w64
-        if: runner.os == 'Windows'
-        timeout-minutes: 15
-        uses: msys2/setup-msys2@v2
+      # The action every workflow links the library with, for the machine it runs on (Linux in the manylinux_2_28
+      # image of its architecture): OCCT from its cache, built and saved where that is cold, the link, and its check.
+      - name: Link the library and check what it exports and needs
+        id: library
+        timeout-minutes: 140
+        uses: ./.github/actions/cad-occt-library
         with:
-          msystem: UCRT64
-          update: false
-          install: >-
-            git
-            mingw-w64-ucrt-x86_64-gcc
-            mingw-w64-ucrt-x86_64-cmake
-            mingw-w64-ucrt-x86_64-ninja
-            mingw-w64-ucrt-x86_64-python
+          from: here
 
-      # The manylinux image's GCC (its gcc-toolset) and Python; CMake and Ninja from PyPI into that Python.
-      - name: Set up CMake and Ninja
-        if: runner.os == 'Linux'
-        timeout-minutes: 10
-        run: |
-          python=/opt/python/cp312-cp312/bin
-          "$python/python" -m pip install --quiet --disable-pip-version-check cmake ninja
-          echo "$python" >>"$GITHUB_PATH"
-
-      - name: Plan the build
-        id: plan
-        run: |
-          dir=$RUNNER_TEMP
-          if command -v cygpath >/dev/null; then dir=$(cygpath -m "$RUNNER_TEMP"); fi
-          echo "dir=$dir" >>"$GITHUB_OUTPUT"
-          # The OCCT tag every build fetches: the release packages/cad-occt/VERSION names.
-          echo "tag=$(packages/cad-occt/scripts/version.sh --tag)" >>"$GITHUB_OUTPUT"
-          case "$RUNNER_OS" in
-            macOS) echo "python=python3" >>"$GITHUB_OUTPUT" ;;
-            *) echo "python=python" >>"$GITHUB_OUTPUT" ;;
-          esac
-
-      - name: Restore OCCT built natively
-        id: occt
-        uses: actions/cache/restore@v4
-        with:
-          path: ${{ runner.temp }}/occt-native
-          key: cad-occt-native-${{ matrix.tag }}-${{ steps.plan.outputs.tag }}-${{ hashFiles('packages/cad-occt/scripts/occt-native.sh', 'packages/cad-occt/scripts/occt-config.sh') }}
-
-      - name: Build OCCT natively
-        if: steps.occt.outputs.cache-hit != 'true'
-        timeout-minutes: 120
+      - name: Check the library is the target's
+        shell: bash
         env:
-          DIR: ${{ steps.plan.outputs.dir }}
-          OCCT_TAG: ${{ steps.plan.outputs.tag }}
+          BUILT: ${{ steps.library.outputs.target }}
+          TARGET: ${{ matrix.target }}
         run: |
-          git clone --quiet --depth 1 --branch "$OCCT_TAG" https://github.com/Open-Cascade-SAS/OCCT.git "$DIR/occt-src"
-          packages/cad-occt/scripts/occt-native.sh "$DIR/occt-src" "$DIR/occt-native-build" "$DIR/occt-native"
-          rm -rf "$DIR/occt-native-build" "$DIR/occt-src"
-
-      # Saved as soon as it is built, so a later step that fails does not cost the next run the build.
-      - name: Save OCCT built natively
-        if: steps.occt.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v4
-        with:
-          path: ${{ runner.temp }}/occt-native
-          key: ${{ steps.occt.outputs.cache-primary-key }}
-
-      - name: Link the library
-        timeout-minutes: 15
-        env:
-          DIR: ${{ steps.plan.outputs.dir }}
-        run: |
-          git clone --quiet --depth 1 --branch "$ZLIB_TAG" https://github.com/madler/zlib.git "$DIR/zlib"
-          ZLIB_SRC="$DIR/zlib" packages/cad-occt/scripts/library.sh "$DIR/occt-native"
-
-      - name: Check what the library exports and needs
-        env:
-          PYTHON: ${{ steps.plan.outputs.python }}
-          LIBRARY: ${{ matrix.library }}
-        run: |
-          "$PYTHON" packages/cad-occt/tools/wheelcheck.py library "packages/cad-occt/dist/$LIBRARY" \
-            --record packages/cad-occt/dist/library.json
+          [ "$BUILT" = "$TARGET" ] || { echo "::error::the runner for $TARGET linked a library for $BUILT"; exit 1; }
 
       - name: Hand the library to its wheel
         uses: actions/upload-artifact@v7
