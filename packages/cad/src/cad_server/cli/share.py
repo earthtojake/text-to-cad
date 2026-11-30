@@ -216,6 +216,8 @@ def agreement_lines(service: str, command: str, goes: str, sources: Any = None) 
     return [
         "sharing needs the person's yes, once on this computer; nothing was uploaded.",
         f"  What goes: {goes}. Never code, nor an installed library.",
+        "  Which files go is judged by their names and kinds, never by what they hold: no file of another kind (a "
+        "script, a hidden or a settings file) goes, and a link goes only to such a file inside the project.",
         *(f"  {line}" for line in (_files(sources) if sources is not None else [])),
         *([f"  {CODE}"] if sources is not None and sources.kind == "xbf" else []),
         f"  Where: {service}, which keeps it encrypted under a key made from the link, and keeps neither the link "
