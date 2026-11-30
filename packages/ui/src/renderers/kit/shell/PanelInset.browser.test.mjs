@@ -5,7 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { createServer } from 'node:http';
-import { fixtureXbf } from '@cad/core/lib/xbf/__fixtures__/served.js';
+import { fixtureDxf, fixtureXbf } from '@cad/core/lib/xbf/__fixtures__/served.js';
 import { harnessBundle } from '../../harness/bundle.mjs';
 import { chromium } from 'playwright';
 
@@ -83,9 +83,12 @@ before(async () => {
     // Its .xbf: a stand-in the harness's stand-in core reads (`harness/index.tsx`), its parts under `/fixtures/`.
     const source = () => { response.setHeader('ETag', `"${HINGE.version}"`); send(response, 'application/octet-stream', Buffer.from(fixtureXbf(HINGE))); };
     if (rest.endsWith('/source') && rest.includes('/late.step/')) { lateStructure.then(source); return; }
+    // A drawing's bytes: its drawing, for the stand-in core, held back while a test holds it.
+    if (rest.endsWith('/source') && rest.startsWith('/api/v1/documents/dxf/')) {
+      return Promise.resolve(held).then(() => send(response, 'application/octet-stream', Buffer.from(fixtureDxf(DRAWING.toString('utf8')))));
+    }
     if (rest.endsWith('/source')) return source();
     if (rest.endsWith('/payload')) return json(response, BOARD);
-    if (rest.endsWith('/drawing')) return Promise.resolve(held).then(() => json(response, DRAWING));
     response.statusCode = 404;
     json(response, { error: 'not found' });
   });

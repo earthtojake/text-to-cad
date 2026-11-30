@@ -23,7 +23,9 @@ import { useFlatBoxSelect } from "../kit/tools/select/useBoxSelectGesture.js";
 import { takeFlatBox } from "../kit/tools/select/boxTake.js";
 import { TOUCH_HIT_PX } from "../kit/viewport/dom.js";
 import { useWorkspaceDocument } from "../workspace/useWorkspaceDocument.js";
-import { drawingLoadAlert, useDrawingPayload } from "./useDrawingPayload.js";
+import { useDrawingDocument } from "./useDrawingDocument.js";
+import { drawingFailureAlert, unreadVersionAlert } from "../kit/status/loadAlerts.js";
+import { goneFromEngine } from "../kit/status/pageRead.js";
 import { useDrawingView } from "./useDrawingView.js";
 import { menuEntry, menuGroups, pickGroup, referenceGroup, zoomGroup } from "../kit/shell/viewMenu.js";
 import { readFlatView } from "../kit/viewport/flatView.js";
@@ -53,8 +55,9 @@ import { useI18n } from "@cad/ui/i18n";
  * the hands are every flat view's, a board's and a schematic's (`kit/shell/FlatViewFrame.jsx`,
  * `kit/shell/useFlatView.js`): this renderer brings its canvas, its picks and its Layers.
  *
- * The picture comes from the BACKEND (`GET /api/v1/documents/dxf/<id>/drawing`), which runs ezdxf over the file and
- * returns flat primitives, each naming its entity. This renderer never parses DXF.
+ * The picture is made in the PAGE, as a kernel document's is: the file's bytes, read through the client
+ * (`client.engineDocument`'s source, an engine's, a share's or a file's in hand), drawn by the view core in a Worker
+ * (`useDrawingDocument.js`) into flat primitives, each naming its entity. This renderer never parses DXF.
  */
 
 const SAVE_DELAY_MS = 180;
@@ -73,8 +76,16 @@ function DxfSurface({ view, data }) {
   const mobile = useViewerMobile();
   const workspace = useWorkspaceDocument({ view, data });
   const file = workspace.entry?.file || view.file.path;
-  const payload = useDrawingPayload({ client: workspace.client, file, revision: workspace.resource.revision });
+  const payload = useDrawingDocument({ client: workspace.client, file });
   const drawing = payload.drawing;
+  // A drawing the engine no longer holds is opened again, once, the catalog asked again first: the file viewer then
+  // says what became of its file.
+  const reopened = useRef(false);
+  useEffect(() => {
+    if (!goneFromEngine(payload.error) || reopened.current) return;
+    reopened.current = true;
+    void Promise.resolve(workspace.client?.refresh?.({ file: view.file.path })).catch(() => {}).finally(() => view.reload());
+  }, [payload.error, view, workspace.client]);
   const units = useMemo(() => drawingUnits(drawing?.units), [drawing]);
   const { onStateChange } = view;
   // The viewport's theme (`kit/look/useViewportTheme.js`): the person's Background, whatever the app's light or dark.
@@ -324,9 +335,15 @@ function DxfSurface({ view, data }) {
         details: String(workspace.catalogError), reload: true
       };
     }
-    const failed = drawingLoadAlert(workspace.modelKey || file, payload.error, t);
-    return failed && shown ? { ...failed, blocking: false, message: t("alert.drawingStillShown", { message: failed.message }) } : failed;
-  }, [workspace.catalogError, workspace.modelKey, file, payload.error, shown, t]);
+    const modelKey = workspace.modelKey || file;
+    // A frame whose policy refuses the view core says so, with the host's way to the browser where it has one.
+    const openBeside = host.navigation?.openBeside;
+    const failed = goneFromEngine(payload.error) ? null : drawingFailureAlert(modelKey, payload.error, t,
+      { openInBrowser: openBeside?.kind === "browser" ? () => { void openBeside.open({ document: view.file.path }); } : null });
+    if (failed) return shown ? { ...failed, blocking: false, message: t("alert.drawingStillShown", { message: failed.message }) } : failed;
+    // A later version that could not be read: the one on screen stays, and the view updates when a newer one reads.
+    return payload.unread && shown ? unreadVersionAlert(modelKey, payload.unread, t, payload.retry) : null;
+  }, [workspace.catalogError, workspace.modelKey, file, payload.error, payload.unread, payload.retry, shown, t, host.navigation, view.file.path]);
   const empty = shown && !drawing.bounds;
   // Settled is this revision's drawing painted: a capture waits out an update.
   const ready = shown && !payload.loading && !payload.updating && !alert;
@@ -426,6 +443,7 @@ function DxfSurface({ view, data }) {
   return (
     <FlatViewFrame surface={DRAWING_SURFACE} viewport={viewport} containerRef={containerRef} busy={payload.loading || payload.updating}
       file={file} mobile={mobile} compact={compact} chromeHidden={chromeHidden} failed={failed} loading={payload.loading} loadingLabel={t("drawing.reading")}
+      loadingProgress={payload.progress}
       updating={payload.updating} updateStatus={{ pending: true, label: t("drawing.updating") }} tools={strip} toolRow={row} viewGroups={viewGroups}
       panel={panel} panelControl={handover.panelControl} toolStack={handover.toolStack} onToolStackChange={handover.changeToolStack} notice={view.notice}
       quickEdit={handover.quickEdit} alert={alert} cardAlert={handover.cardAlert} alertDismissal={handover.alertDismissal}
@@ -437,12 +455,17 @@ function DxfSurface({ view, data }) {
       {annotating && shown ? <AnnotationOverlay annotation={annotation} surface={annotationSurface} viewOf={currentView} /> : null}
       {empty ? (
         <p className="pointer-events-none absolute inset-0 flex items-center justify-center px-6 text-center text-sm text-muted-foreground"
-          data-drawing-empty>
+          data-drawing-empty title={skippedLine(drawing.skipped) || undefined}>
           {t("drawing.empty")}
         </p>
       ) : null}
     </FlatViewFrame>
   );
+}
+
+/** What a drawing holds and does not draw, as the core names each with its count: its details, never its own words. */
+function skippedLine(skipped) {
+  return Object.entries(skipped || {}).map(([what, count]) => `${what} × ${count}`).join("\n");
 }
 
 export default function DxfRenderer(props) {

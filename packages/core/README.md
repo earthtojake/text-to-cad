@@ -27,7 +27,8 @@ protocol relationship never imports Python or discovers an interpreter.
   `packages/cad-occt` builds): its structure and one buffer per part derived from those bytes
   (`lib/xbf/xbfDocument.js`), with its mechanism, its configurations and motions
   as definitions, and per occurrence what its appearance resolves to (material,
-  finish, base colour, opacity). The page reads nothing beside the document but its version and what only a
+  finish, base colour, opacity). A DXF is its file's bytes too, drawn in the page by the same core
+  (`lib/drawing2d/drawingDocument.js`). The page reads nothing beside the document but its version and what only a
   live engine knows of it (whether each parameter can be written back). A
   document ships no code, and no adjacent file is discovered or fetched. The code in this package must be
   writable against exactly those inputs. The engine document's scene
@@ -158,7 +159,8 @@ src/
                    #   payload's meshes loaded; the robot parts and scene
                    #   builder, played by common/articulation; a description
                    #   resolved into that payload with no engine),
-                   #   drawing2d/ (the server's drawing payload, a DXF's ->
+                   #   drawing2d/ (a DXF's drawing, read by the view core
+                   #   in a Worker and kept by its file's digest ->
                    #   Canvas 2D, text by fillText:
                    #   fit/pan/zoom maths, batched Path2D, screen-width strokes),
                    #   kicad/ (a KiCad board's and schematic's plot payload made in
@@ -250,7 +252,7 @@ inside, where it is), `removeProject(id)` forgets one, and `pick({ folder, start
 folder, opening in `start`. A row names the project it is in by its id (`project`); an entry names it in full, with
 the folder the document is in below the project's root (`project.folder`).
 
-`CadWorkspaceService` exposes a scoped `resources` provider and, where it has a kernel document, that document's
+`CadWorkspaceService` exposes a scoped `resources` provider and, where it has a kernel document or a DXF, that document's
 source (`engineDocument` answers a `CadEngineDocument`): its id and kind, the name it is read under, the view core
 that reads it (`core`), its bytes (`read`: the bytes, the version they are, and what only a live engine knows of that
 version), and, only where it can change, the wait for its next version (`next`). It is the one thing the page knows of
@@ -268,7 +270,10 @@ previews and documents. What the core derives is kept in the browser (`lib/xbf/x
 database, its entries named by the core's build and by what they were derived from -- a part's buffer by its
 geometry key and tessellation, its groups by its geometry key, a structure by the `.xbf`'s SHA-256 -- and let go
 oldest-used first past 512 MB; where IndexedDB is refused (an opaque-origin frame, a private window) in memory,
-for the page's life. A document read again meshes nothing it meshed before. An element's facts and a part's
+for the page's life. A document read again meshes nothing it meshed before. A DXF is read alike
+(`loadDrawingDocument`): its source's `read`, then the core opens it in an instance of its own (`vc_open_dxf`, its
+budget the module's for a DXF's read) and answers its drawing (`vc_drawing`, schema 4), and lets it go; the drawing
+is kept by the file's SHA-256, so the same bytes are drawn again without the core. An element's facts and a part's
 groups are asked of the core when a person asks (the document's `facts(key, kind, ordinal)`, `groups(key)`). The
 core runs in Workers (`viewCore.js`): the first holds every open document and answers picks; a document's parts
 are meshed by as many as there are parts waiting, up to one fewer than the device's cores (at most 4; one on a
@@ -288,7 +293,7 @@ document, as files, read with no engine behind the page from a `ViewBundleSource
 `viewBundleMemorySource(files)`, the files held in the page -- each the bytes of a path of the bundle; a source's `dispose`, where it has one, goes with the
 service's. It checks the manifest (`view-bundle/1`; a file not its listed size fails),
 and answers the catalog (the one document, a file by `/<name>`), a kernel document's source and its exports made in
-the page by the view core, a drawing, a robot and the resources their loaders
+the page by the view core, a DXF's source (`document.dxf`, drawn by the core), a robot and the resources their loaders
 read, and a KiCad board's or schematic's project files (`files/`, the manifest's `document.file` its own), which
 the page plots (below; a board in 2D alone: no `boardModels`, so its view has no 3D); a bundle an earlier release made
 holds a board's `plot.json` and a schematic's sheets instead, which it still reads.
@@ -297,14 +302,14 @@ What needs an engine it leaves out ([workspace resources](docs/workspace-resourc
 host, is the same service over ONE document opened from files in the page's hands, with no manifest and no engine: it
 makes the bundle in memory and answers its catalog of one (`/<name>`), with no `next`, its version a digest of what
 it read. A kernel file (a STEP, an `.xbf`) is read by the view core, its exports the page's, its parameters read only,
-its version its bytes' SHA-256; a mesh file (an STL, a GLB, a 3MF) is its `source.<ext>`, with the files beside it a
+its version its bytes' SHA-256, and a DXF is drawn by it alike; a mesh file (an STL, a GLB, a 3MF) is its `source.<ext>`, with the files beside it a
 GLB names; a robot description (a URDF, an SRDF) is resolved in the page (below) into `structure.json`, a link mesh
 named `files/<its path>` and a primitive `parts/<sha256>.glb`. `files` maps paths to bytes or Blobs; `read(path)`
 answers a path's bytes or null, `list()` its paths where it can (an SRDF's URDF is found beside it by listing, or
 named by `urdf`); `packages` names a ROS package's folder for `package://`. A KiCad board (a `.kicad_pcb`) or
 schematic (a `.kicad_sch`) is its project's files the page plots, under `files/` as a share's view holds them: the
 board and the `.kicad_pro` beside it; the schematic's project file and every sheet of its hierarchy from the root,
-found as the reader finds it (`lib/kicad/projectFiles.js`). A DXF is the engine's.
+found as the reader finds it (`lib/kicad/projectFiles.js`).
 `openKernelFile({ name, bytes | blob | read })` (`client/kernelFile.js`) is it over one kernel file in hand.
 
 A robot description is resolved in the page by `lib/urdf/robotDescription.js` (`resolveRobotDescription`, over
@@ -333,7 +338,7 @@ and checks the size and the SHA-256. Every pack of the view is fetched ahead as 
 read, the ones holding `manifest.json` and `structure.json` first, `SHARE_PREFETCH` (6) at a time, and a
 read's packs go ahead of the rest; a pack only `files` names is never fetched. Then the bundle opens with
 `openViewBundle` (a kernel document's: its one file, `document.xbf` or `document.step`, read by the view core in the
-page, which makes its exports too), and disposing its service stops what the share still fetches. It fails with one of three codes:
+page, which makes its exports too; a DXF's: its `document.dxf`, which the core draws), and disposing its service stops what the share still fetches. It fails with one of three codes:
 `SHARE_DAMAGED`, a manifest that does not open or is not one, or a file not as it says;
 `SHARE_UNAVAILABLE`, a pack the service did not give (the next read asks again); and
 `SHARE_UNSUPPORTED`, a bundle this viewer does not open. A failure of `manifest()` (a share the service

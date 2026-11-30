@@ -196,6 +196,12 @@ test("the default pen stays null through prepare, so one payload serves both the
   assert.deepEqual(drawable.strokes.map((entry) => entry.color), [null, "#ffffff"]);
 });
 
+test("what the drawing holds and does not draw is kept, by what it is: none where the payload says none", () => {
+  const drawable = prepareDrawing({ ...payload([]), skipped: { "3DSOLID": 2, "MTEXT columns": 1 } }, { Path2D: RecordingPath });
+  assert.deepEqual(drawable.skipped, { "3DSOLID": 2, "MTEXT columns": 1 });
+  assert.deepEqual(prepareDrawing(payload([]), { Path2D: RecordingPath }).skipped, {});
+});
+
 test("an unknown primitive type is refused, naming it and the schema version", () => {
   assert.throws(
     () => prepare([{ type: "nurbs-surface", layer: "0", color: null, geometry: [] }]),
@@ -216,8 +222,10 @@ test("a payload from another schema version is refused with the way out", () => 
   assert.throws(
     () => prepareDrawing({ ...payload([]), schemaVersion: DRAWING_SCHEMA_VERSION + 1 }, { Path2D: RecordingPath }),
     new RegExp(`schemaVersion ${DRAWING_SCHEMA_VERSION + 1}, but this build reads version ${DRAWING_SCHEMA_VERSION}: `
-      + "cad-server and this page are of different releases\\. Reload the page, or restart the app that shows it\\.$")
+      + "the view core and this page are of different builds\\. Reload the page, or restart the app that shows it\\.$")
   );
+  assert.throws(() => prepareDrawing({ ...payload([]), skipped: { "3DSOLID": 0 } }, { Path2D: RecordingPath }), /`skipped` counts "3DSOLID" 0 times/);
+  assert.throws(() => prepareDrawing({ ...payload([]), skipped: [] }, { Path2D: RecordingPath }), /`skipped` is \{ what: count \}/);
   assert.throws(() => prepareDrawing(null, { Path2D: RecordingPath }), /needs a drawing payload object/);
   assert.throws(
     () => prepareDrawing({ ...payload([]), primitives: "none" }, { Path2D: RecordingPath }),

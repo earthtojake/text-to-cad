@@ -2,13 +2,14 @@ import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import test from 'node:test';
 import { openViewBundle, viewBundleMemorySource, viewBundleSegment } from './bundle.js';
-import { ENGINE_ENVIRONMENT, fakeCore, fixtureXbf } from '../lib/xbf/__fixtures__/served.js';
+import { ENGINE_ENVIRONMENT, fakeCore, fixtureDxf, fixtureXbf } from '../lib/xbf/__fixtures__/served.js';
+import { loadDrawingDocument } from '../lib/drawing2d/drawingDocument.js';
 import { provideXbfLookEnvironment } from '../lib/xbf/xbfLook.js';
 import { loadXbfDocument, xbfStem } from '../lib/xbf/xbfDocument.js';
 
 // View bundles made here, file by file, as the layout writes one (the engine's documentation, "View bundle"): a mesh
-// file's, a robot's, a drawing's, a KiCad board's and schematic's. A kernel document (a model, an .xbf, a STEP) has
-// none: the page reads its .xbf by the view core.
+// file's, a robot's, a KiCad board's and schematic's. A kernel document (a model, an .xbf, a STEP) and a DXF have
+// none: the page reads the file itself by the view core.
 const ID = '1024a2f2-2b65-5151-8299-282973f2a9fc';
 // The page's look, its environment image as the page's host provides it: no bundle holds it.
 provideXbfLookEnvironment(async () => ENGINE_ENVIRONMENT);
@@ -37,7 +38,7 @@ test('a key is spelled as one path segment as the layout spells it', () => {
   for (const name of ['', '.', '..']) assert.throws(() => viewBundleSegment(name), /names no file/);
 });
 
-test("a mesh file's bytes, a robot's meshes and a drawing are read through the service, from either source", async () => {
+test("a mesh file's bytes and a robot's meshes are read through the service, from either source", async () => {
   const stl = new Uint8Array([115, 111, 108, 105, 100]);
   const glb = new Uint8Array([103, 108, 84, 70]);
   const robotFiles = { 'structure.json': encode({ schemaVersion: 2, kind: 'urdf', name: 'arm', visuals: [{ id: 'v0', mesh: { format: 'glb', url: 'parts/d6d2.glb' } }] }),
@@ -45,7 +46,6 @@ test("a mesh file's bytes, a robot's meshes and a drawing are read through the s
   const bundles = {
     stl: { files: { 'source.stl': stl }, document: { id: ID, kind: 'stl', name: 'pair.stl', version: 'abc' } },
     urdf: { files: robotFiles, document: { id: ID, kind: 'urdf', name: 'arm.urdf', version: 'def' } },
-    dxf: { files: { 'drawing.json': encode({ schemaVersion: 1, layers: [] }) }, document: { id: ID, kind: 'dxf', name: 'plate.dxf', version: 'g' } },
   };
   for (const [name, { files, document }] of Object.entries(bundles)) {
     const all = { ...files, 'manifest.json': manifestOf(files, document) };
@@ -62,14 +62,12 @@ test("a mesh file's bytes, a robot's meshes and a drawing are read through the s
         assert.equal(ticket.kind, 'bytes');
         structuredClone(ticket.bytes, { transfer: [ticket.bytes] });
         assert.deepEqual(new Uint8Array(await client.resources.readBytes(entry.url)), stl);
-      } else if (name === 'urdf') {
+      } else {
         const robot = await client.robot(entry.file);
         assert.deepEqual(new Uint8Array(await client.resources.readBytes(robot.visuals[0].mesh.url)), glb);
         // A file a mesh names beside it is the bundle's own, never another host's.
         assert.equal(client.resources.resolveDependency('parts/d6d2.glb', 'skin.png'), 'parts/skin.png');
         assert.throws(() => client.resources.resolveDependency('parts/d6d2.glb', 'https://elsewhere.test/x.bin'), /only a file beside it/);
-      } else {
-        assert.deepEqual(await client.drawing(entry.file), { schemaVersion: 1, layers: [] });
       }
       await assert.rejects(client.resources.readBytes('parts/unlisted.glb'), error => error.status === 404);
       client.dispose();
@@ -195,4 +193,22 @@ test("a kernel document's bundle is its file alone, read by the view core in the
   assert.deepEqual([...(await stepServed.read()).bytes], [...step['document.step']]);
   assert.deepEqual([...stepClient.exports.formats], ['step', 'stl', 'threemf', 'glb']);
   stepClient.dispose();
+});
+
+test("a DXF's bundle is its file alone, drawn by the view core in the page: read once, with no exports and no drawing.json", async () => {
+  const drawing = { schemaVersion: 4, units: null, bounds: null, layers: [], entities: [], fonts: [], primitives: [], skipped: {} };
+  const files = { 'document.dxf': fixtureDxf(drawing) };
+  const core = fakeCore({ partOf: () => null });
+  const { source, asked } = countedSource({ ...files, 'manifest.json': manifestOf(files, { id: ID, kind: 'dxf', name: 'plate.dxf', version: 'v3' }) });
+  const client = await openViewBundle(source, { viewCore: () => core });
+  assert.equal(client.file, '/plate.dxf');
+  assert.equal(client.exports, undefined, 'a drawing exports nothing: its share offers its files');
+  assert.equal(client.drawing, undefined);
+  const served = await client.engineDocument('/plate.dxf');
+  assert.deepEqual([served.kind, served.next, served.core], ['dxf', undefined, core]);
+  const read = await loadDrawingDocument(served, { cache: null });
+  assert.deepEqual([read.payload, read.version], [drawing, 'v3']);
+  assert.deepEqual(asked.map(({ path }) => path), ['manifest.json', 'document.dxf']);
+  await assert.rejects(client.engineDocument('/other.dxf'), { code: 'cad-file-missing' });
+  client.dispose();
 });

@@ -4,6 +4,7 @@
 //
 // - a kernel document (a STEP, an `.xbf`): its file alone, read by the view core in the page (`document.<kind>`),
 //   its exports the page's, its parameters read only;
+// - a DXF: its file alone (`document.dxf`), drawn by the view core in the page;
 // - a mesh file (an STL, a GLB, a 3MF): its file (`source.<ext>`), and the files beside it a GLB names (an external
 //   buffer or image, by its URI relative to the GLB), each read from the file set at the path the GLB gives;
 // - a robot description (a URDF, an SRDF): resolved in the page (`lib/urdf/robotDescription.js`, the engine's
@@ -19,8 +20,7 @@
 // The files are given as `files` (their paths to their bytes: a Map or a record of ArrayBuffers, typed arrays or
 // Blobs), or as `read(path)` (a path's bytes, or null where there is no such file) with `list()` (the paths, where
 // it can say them: an SRDF finds its URDF beside it by listing). Every file is read once, when the document opens;
-// nothing changes after (no `next`), and the version is a digest of everything read. A DXF is the engine's to read,
-// and is refused here.
+// nothing changes after (no `next`), and the version is a digest of everything read.
 
 import { createViewBundleClient, readViewBundleManifest, VIEW_BUNDLE_FORMAT, viewBundleMemorySource, VIEW_BUNDLE_ORIGIN } from './bundle.js';
 import { xbfDigest } from '../lib/xbf/xbfDocument.js';
@@ -30,12 +30,13 @@ import { kicadProjectFiles } from '../lib/kicad/projectFiles.js';
 import { KICAD_FILES, KICAD_KINDS } from './kicadDocument.js';
 
 // The kinds a page opens with no engine, by suffix, and how the bundle holds the document's own file.
-const SUFFIXES = Object.freeze({ step: 'step', stp: 'step', xbf: 'xbf', stl: 'stl', glb: 'glb', '3mf': '3mf', urdf: 'urdf', srdf: 'srdf',
+const SUFFIXES = Object.freeze({ step: 'step', stp: 'step', xbf: 'xbf', dxf: 'dxf', stl: 'stl', glb: 'glb', '3mf': '3mf', urdf: 'urdf', srdf: 'srdf',
   kicad_pcb: 'kicad_pcb', kicad_sch: 'kicad_sch' });
-const KERNEL_FILES = Object.freeze({ xbf: 'document.xbf', step: 'document.step' });
+// The documents held as their file alone, which the view core reads (`bundle.js`'s).
+const KERNEL_FILES = Object.freeze({ xbf: 'document.xbf', step: 'document.step', dxf: 'document.dxf' });
 const MESH_KINDS = Object.freeze(['stl', 'glb', '3mf']);
 /** The kinds `openLocalDocument` opens. */
-export const LOCAL_DOCUMENT_KINDS = Object.freeze(['step', 'xbf', 'stl', 'glb', '3mf', 'urdf', 'srdf', 'kicad_pcb', 'kicad_sch']);
+export const LOCAL_DOCUMENT_KINDS = Object.freeze(['step', 'xbf', 'dxf', 'stl', 'glb', '3mf', 'urdf', 'srdf', 'kicad_pcb', 'kicad_sch']);
 
 function abortError() {
   return new DOMException('The operation was aborted.', 'AbortError');
@@ -54,7 +55,7 @@ export async function ownBytes(value) {
 function kindOf(path, kind) {
   const found = kind || SUFFIXES[String(path).split('.').pop()?.toLowerCase() ?? ''];
   if (!LOCAL_DOCUMENT_KINDS.includes(found ?? '')) {
-    throw new Error(`${posixName(path) || 'This file'} is no document this page opens by itself: a STEP, an .xbf, an STL, a GLB, a 3MF, a URDF, an SRDF, a KiCad board or a KiCad schematic.`);
+    throw new Error(`${posixName(path) || 'This file'} is no document this page opens by itself: a STEP, an .xbf, a DXF, an STL, a GLB, a 3MF, a URDF, an SRDF, a KiCad board or a KiCad schematic.`);
   }
   return found;
 }

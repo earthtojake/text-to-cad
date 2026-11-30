@@ -2,12 +2,15 @@
 // `.xbf` (`<url>/source`, its version as the answer's etag) and its version (with what the engine knows live), and
 // the source a client makes over it (`engineKernelDocument`); and a view core that answers from fixture files -- the structure as the core writes it, and one XBM2 buffer
 // per prototype -- standing in for the WebAssembly module, which no unit test loads (the browser suite runs the real
-// one). The stand-in's "`.xbf`" is the structure's JSON after `xbf:` (`fixtureXbf`): what it opens is what it answers.
+// one). The stand-in's "`.xbf`" is the structure's JSON after `xbf:` (`fixtureXbf`), and its "`.dxf`" the drawing's
+// after `dxf:` (`fixtureDxf`): what it opens is what it answers.
 import { engineKernelDocument } from "../../../client/engineDocument.js";
 
 /** A stand-in `.xbf` of `structure`: what `fakeCore` reads it back as. */
 export const fixtureXbf = structure => new TextEncoder().encode(`xbf:${JSON.stringify(structure)}`);
 const structureOf = bytes => JSON.parse(new TextDecoder().decode(bytes).slice("xbf:".length));
+/** A stand-in `.dxf` whose drawing is `payload` (a `vc_drawing` answer): what `fakeCore` draws it as. */
+export const fixtureDxf = payload => new TextEncoder().encode(`dxf:${typeof payload === "string" ? payload : JSON.stringify(payload)}`);
 
 // The look's environment image: 1 x 1, radiance 1 (RGBE 255, 255, 255, e 128), as a test's page provides it
 // (`provideXbfLookEnvironment`).
@@ -32,8 +35,17 @@ export function fakeCore({ partOf, id = `fake-core-${(made += 1)}`, facts = (par
     opened,
     get held() { return held; },
     id: async () => id,
-    async open(bytes, { digest, stem }) {
-      opened.push({ digest, stem, bytes: bytes.byteLength });
+    async open(bytes, { digest, stem, format = "xbf" }) {
+      opened.push({ digest, stem, bytes: bytes.byteLength, ...(format === "dxf" ? { format } : {}) });
+      if (format === "dxf") {
+        // A stand-in DXF answers its drawing alone, the bytes after `dxf:` as they are.
+        held += 1;
+        let gone = false;
+        return {
+          drawingBytes: async () => { asked.push(["drawing"]); return new TextEncoder().encode(new TextDecoder().decode(bytes).slice("dxf:".length)); },
+          release() { if (!gone) { gone = true; held -= 1; } },
+        };
+      }
       const structure = structureOf(bytes);
       const keyOf = index => String(structure.prototypes.find((prototype, at) => (prototype.index ?? at) === index)?.key);
       held += 1;

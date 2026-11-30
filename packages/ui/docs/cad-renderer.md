@@ -403,20 +403,25 @@ where the drawing has a Layers tab, kind `drawing`), Quick Edit's bar at the bot
   --camera authored` the view the ink was last drawn in. Quick Edit puts no measurement in its
   packet: they are the person's.
 
-- **The picture comes from the BACKEND.** `client.drawing(file)` is the DXF document's
-  `drawing` (`GET /api/v1/documents/dxf/<id>/drawing`, `apps/web/docs/backend.md`), asked again while the server
-  renders a drawing it has not drawn before: ezdxf flattens the modelspace on the
-  server, in a kernel process — text placed, dimensions exploded, hatches filled, blocks placed — and the
-  client receives five primitive shapes and `text` in DXF coordinates, y up. **This
-  renderer never parses DXF.** The payload is cached server-side by the document's
-  content hash, so reopening a file costs a round trip and nothing else.
+- **The picture is made in the PAGE, as a kernel document's is** (`dxf/useDrawingDocument.js`). The client says
+  where the file comes from (`client.engineDocument(file)`: an engine's file, its `source` and version route; a
+  share's `document.dxf`; a file in hand, `openLocalDocument`), the page reads its bytes, and the view core in a Worker
+  draws them (`@cad/core`'s `lib/drawing2d/drawingDocument.js`: cad-occt's `vc_open_dxf`, then `vc_drawing`, schema
+  4) — text placed by the core's own font metrics, dimensions exploded, hatches filled, blocks placed — into five
+  primitive shapes and `text` in DXF coordinates, y up. **This renderer never parses DXF.** The drawing is kept in
+  the browser by the file's digest, so the same bytes reopen without the core. The core's deadlines, its memory
+  budget, the loading line's Stop after ten seconds, its refusals (said of a drawing: `drawingFailureAlert`) and a
+  frame that refuses WebAssembly are a kernel document's; then the view waits on the file's next version (the
+  source's `next`) and reads it behind the drawing on screen, a version that will not read leaving that one with
+  the failure beside it. What the drawing holds and the core does not draw (`skipped`: a 3D solid, an image's
+  picture…) is in the empty pane's details where nothing is drawn, and never a card.
 - **Drawing is core's** (`@cad/core/lib/drawing2d`), which the OCCT parity bench's page
   paints a drawing with too: `fitTransform` / `zoomTransform`
   / `panTransform` (one uniform scale and a translation; the y flip lives in the
   transform, not in the geometry), `prepareDrawing(payload)` (paths built ONCE, per
   colour for strokes and per primitive for fills; text kept as strings) and
   `drawDrawing(ctx, drawable, …)` (text set with `fillText`, stretched to the width the
-  server measured, so the page's face keeps the drawing's layout).
+  core measured, so the page's face keeps the drawing's layout).
   `cad snapshot` draws a drawing by OCCT in the engine (`engine/render/drawing.py`) as
   this pane draws it: from above, fitted, hairlines in their pens, on the light theme's paper
   whatever the pane's theme (every snapshot is light), with the plan-view `camera` and the
@@ -461,11 +466,10 @@ where the drawing has a Layers tab, kind `drawing`), Quick Edit's bar at the bot
   `captureRequest` is the canvas as a PNG, background included, delivered through
   `host.promptContext`.
 - **Empty and failed drawings.** `bounds: null` (nothing in the modelspace) is a quiet
-  sentence over the empty pane, not an error. A non-200 becomes the ordinary actionable
-  alert card (`ViewerAlertCard`) carrying the SERVER's sentence (`failureAlert`,
-  `kind: "http"`); a payload from
-  a server that disagrees about `schemaVersion` gets its own alert whose recovery is to
-  reload the page, or restart the app that shows it.
+  sentence over the empty pane, not an error. A read that fails becomes the ordinary actionable
+  alert card (`ViewerAlertCard`): the core's refusals said of a drawing (`drawingFailureAlert`), a source the
+  server would not answer in its own sentence (`failureAlert`); a drawing of another `schemaVersion` than the page
+  reads is one the core answered that the page cannot use, refused as unreadable.
 - **Host commands**: `resetCamera` fits the drawing again, `capture` hands over the
   PNG, `clearSelection` lets go of the picks, and `readState` reports `camera: null`,
   an empty `display`, the selection as references and `selectedEntities` (handles).
@@ -481,9 +485,11 @@ where the drawing has a Layers tab, kind `drawing`), Quick Edit's bar at the bot
   without its pane is taken as it is. A hard cutover: every record the 3D DXF
   viewer wrote (thickness, bends, hidden layers, 2D/3D, a camera) reads as nothing
   stored.
-- **Fixture and test**: `dxf/__fixtures__/sample.drawing.json` is exactly what the route
-  answered for `sample.dxf` (default-pen line-work, a red circle, a solid hatch with an
-  island, TEXT, a bulged LWPOLYLINE); `make_fixture.py` regenerates the pair.
+- **Fixture and test**: `dxf/__fixtures__/sample.drawing.json` is exactly the drawing the view core makes of
+  `sample.dxf` (default-pen line-work, a red circle, a solid hatch with an
+  island, TEXT, a bulged LWPOLYLINE); `make_fixture.py` regenerates the pair, and the viewer's Python suite holds
+  them to the core (`test_drawing_fixtures.py`). The UI's tests load no module: the harness's stand-in core
+  (`@cad/core`'s `lib/xbf/__fixtures__/served.js`, `fixtureDxf`) draws a served file as that drawing.
   `DxfRenderer.browser.test.mjs` serves it and asserts on PIXELS — the fit, the theme
   flip, the red circle, the unfilled island, the hairline at 800%, zoom about the
   pointer, pan, re-fit and the resize rule; `DxfRenderer.test.tsx` asserts its strip

@@ -84,7 +84,7 @@ export function flatViewTools(tools, { colorScheme, shown, selectMenu = null, se
  *   `frame`, what `ViewFrame` takes while it is up; `navbarButton`, its button; `rootRef`, the frame's
  *   root, where its chrome watches the pointer); null or omitted, or not `offered`, the view has no Preview at all.
  */
-export default function FlatViewFrame({ surface, containerRef, busy, children, file, mobile, compact, chromeHidden, failed = undefined, loading, loadingLabel,
+export default function FlatViewFrame({ surface, containerRef, busy, children, file, mobile, compact, chromeHidden, failed = undefined, loading, loadingLabel, loadingProgress = null,
   updating, updateStatus, tools, toolRow = null, panel = null, panelControl = null, toolStack, onToolStackChange, notice = null, quickEdit,
   alert, cardAlert, alertDismissal, shown, onReload, canvasRef = null, contextMenuItems = null, zoom = null, inspect = null, viewport = null,
   viewGroups = null, onResetDisplay = null, preview = null }) {
@@ -111,7 +111,7 @@ export default function FlatViewFrame({ surface, containerRef, busy, children, f
       corner={cornerNode} navbar={navbarNode} card={display.card} notice={notice}
       quickEdit={quickEdit ? <QuickEdit key={file} className="self-stretch" hidden={chromeHidden} docked={mobile} {...quickEdit} /> : null}
       contextMenu={canvasRef && contextMenuItems ? { viewport: { hostRef: containerRef, canvasRef }, items: contextMenuItems } : null}
-      loading={{ opening: loading && !alert, progress: { label: loadingLabel } }}
+      loading={{ opening: loading && !alert, progress: { ...loadingProgress, label: loadingLabel } }}
       alert={{ alert: cardAlert, hasContent: shown, dismissed: alertDismissal.dismissed, onDismiss: alertDismissal.dismiss, onReload }}>
       {children}
     </ViewFrame>

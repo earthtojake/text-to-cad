@@ -105,9 +105,9 @@ function structureOf(bytes, strict = false) {
   }
 }
 
-/** The page's cache for `core` (its module's build), made once. */
+/** The page's cache for `core` (its module's build), made once: null where its module cannot be named. */
 const caches = new WeakMap();
-function cacheOf(core) {
+export function cacheOf(core) {
   let held = caches.get(core);
   if (!held) {
     held = core.id().then(id => createXbfCache({ core: id }), () => null);

@@ -176,14 +176,15 @@ export interface CadCatalogSnapshot {
 }
 export interface CadRequestOptions { signal?: AbortSignal }
 /**
- * What `GET /api/v1/documents/dxf/<id>/drawing` answers: a drawing's modelspace, flattened to the
- * five primitive shapes ezdxf reduces every entity to and its text, placed, in
- * DXF coordinates with y UP. `color: null` is the default pen, painted with the
- * theme's foreground; `bounds: null` is a drawing with nothing in it. See
- * `apps/web/docs/backend.md`.
+ * A DXF's drawing as the view core makes it in the page (`packages/cad-occt`'s `vc_drawing`, schema 4, which its
+ * `include/viewcore.h` defines whole; `lib/drawing2d/drawingDocument.js` reads it): its modelspace, flattened to
+ * five primitive shapes and its text, placed, in DXF coordinates with y UP. `color: null` is the default pen,
+ * painted with the theme's foreground; `bounds: null` is a drawing with nothing in it; `skipped`, what it holds and
+ * does not draw.
  */
 export interface CadDrawingPayload {
   schemaVersion: number;
+  skipped: Record<string, number>;
   units: { insunits: number; name: string; toMillimetres: number };
   bounds: [number, number, number, number] | null;
   layers: { name: string; color: string | null; entities: number }[];
@@ -203,7 +204,7 @@ export interface CadDrawingPayload {
     color: string | null;
     text: string;
     font: number;
-    /** Cap height, and the advance width the server measured, in the string's own units. */
+    /** Cap height, and the advance width the core measured, in the string's own units. */
     height: number;
     width: number;
     /** `[a, b, c, d, e, f]`: the string's space (baseline-left at the origin, y up) to the drawing's. */
@@ -225,7 +226,7 @@ export interface CadVersionAnswer {
   parameters: Record<string, unknown>[] | null;
 }
 /**
- * A kernel document (a model's `.xbf`, an `.xbf`, a STEP) as a client serves it (`engineDocument`): the one thing the
+ * A kernel document (a model's `.xbf`, an `.xbf`, a STEP), or a DXF, as a client serves it (`engineDocument`): the one thing the
  * page knows of where it comes from. Its id and kind, the name it is read under (`name`), the view core that reads it
  * in the page (`core`), its bytes (`read`), and, only where the document can change (an
  * engine's), the wait for its next version (`next`). Without `next` the document is final: it is read once.
@@ -367,14 +368,13 @@ export interface CadWorkspaceService {
    * service without an engine (a view bundle's) has none, and its board is drawn in 2D alone.
    */
   boardModels?(file: string, options?: CadRequestOptions): Promise<Record<string, CadBoardModel>>;
-  /** A `.dxf` flattened to 2D render primitives on the server; the client never parses DXF. */
-  drawing(file: string, options?: CadRequestOptions): Promise<CadDrawingPayload>;
   /** A robot description resolved for the page (`cad_server.robot_payload`): its document's `structure`. */
   robot(file: string, options?: CadRequestOptions): Promise<CadRobotPayload>;
   /**
    * `POST /api/v1/documents`: where the page reads a document the engine serves (an `.xbf`, a STEP, a model),
-   * through this server (`lib/xbf/xbfDocument.js`), once the engine holds it. A host without an
-   * engine leaves it out, and the xbf renderer says it cannot open the file.
+   * through this server (`lib/xbf/xbfDocument.js`), once the engine holds it, or a DXF, which the page draws
+   * (`lib/drawing2d/drawingDocument.js`). A host without an engine leaves it out, and the xbf renderer says it
+   * cannot open the file.
    */
   /** `onProgress` hears each frame of the engine's import of the file while it reads it (a STEP's), as the build frames are shaped. */
   engineDocument?(file: string, options?: CadRequestOptions & { onProgress?(frame: Record<string, unknown>): void }): Promise<CadEngineDocument>;
@@ -526,7 +526,7 @@ export interface CadViewBundleClient extends CadWorkspaceService {
   readonly manifest: ViewBundleManifest;
   /** What the viewer shows it by: a model's id, a file's `/<name>`. */
   readonly file: string;
-  /** A kernel document's (a model's, an `.xbf`'s, a STEP's) alone: its file, read by the view core in the page. */
+  /** A kernel document's (a model's, an `.xbf`'s, a STEP's) or a DXF's alone: its file, read by the view core in the page. */
   engineDocument?(file: string, options?: CadRequestOptions): Promise<CadEngineDocument>;
   /** A kernel document's exports, made in the page by the view core. */
   exports?: ExportService & { formats: readonly string[] };

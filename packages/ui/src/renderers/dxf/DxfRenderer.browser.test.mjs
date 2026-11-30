@@ -6,10 +6,11 @@ import { harnessBundle } from '../harness/bundle.mjs';
 import { chromium } from 'playwright';
 import { PNG } from 'pngjs';
 import { APP_THEME_COLORS } from '@cad/core/lib/appTheme.js';
+import { fixtureDxf } from '@cad/core/lib/xbf/__fixtures__/served.js';
 
-// The drawing under test is a COMMITTED payload: exactly what
-// a DXF document's `drawing` answered for `__fixtures__/sample.dxf`, so this test
-// needs neither Python nor ezdxf and cannot drift from the route by accident.
+// The drawing under test is a COMMITTED payload: exactly the drawing the view core makes of
+// `__fixtures__/sample.dxf` (the Python suite holds it to the core), served as the file's bytes for the
+// harness's stand-in for the core (`fixtureDxf`), so this test needs neither Python nor the module.
 // `__fixtures__/README.md` says how to regenerate the pair.
 const SAMPLE = JSON.parse(await readFile(new URL('./__fixtures__/sample.drawing.json', import.meta.url), 'utf8'));
 
@@ -44,11 +45,14 @@ before(async () => {
     }
     if (url.pathname === '/harness.js') { response.setHeader('Content-Type', 'text/javascript'); response.end(bundle); }
     else if (url.pathname === '/styles.css') { response.setHeader('Content-Type', 'text/css'); response.end(css); }
-    else if (url.pathname.endsWith('/drawing')) {
-      // Asked for under the document's id, which names the fixture.
-      const drawing = DRAWINGS[url.pathname.split('/').at(-2)];
+    else if (url.pathname.endsWith('/source')) {
+      // The file's bytes, asked for under the document's id, which names the fixture: the drawing, for the stand-in core.
+      response.setHeader('Content-Type', 'application/octet-stream');
+      response.end(Buffer.from(fixtureDxf(DRAWINGS[url.pathname.split('/').at(-2)])));
+    } else if (url.pathname.endsWith('/version')) {
+      // The engine answers a version wait at once with the version it holds: the page paces its next ask.
       response.setHeader('Content-Type', 'application/json');
-      response.end(JSON.stringify(drawing));
+      response.end(JSON.stringify({ version: 'v1' }));
     } else if (url.pathname.endsWith('/api/v1/documents') && request.method === 'GET') {
       response.setHeader('Content-Type', 'application/json');
       response.end(JSON.stringify({ documents: (files.map(file => (
