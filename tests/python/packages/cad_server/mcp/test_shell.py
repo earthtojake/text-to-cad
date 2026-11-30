@@ -6,6 +6,8 @@ from __future__ import annotations
 
 import base64
 import gzip
+import hashlib
+import json
 import os
 import re
 import tempfile
@@ -17,9 +19,12 @@ from tests.python.support.paths import add_repo_path
 
 add_repo_path("packages/cad/src")
 
+import cad_occt  # noqa: E402
 import cad_server  # noqa: E402
 from cad_server.mcp import ui  # noqa: E402
 from cad_server.mcp.tunnel import ViewerTunnel  # noqa: E402
+from cad_server.viewer import view_core  # noqa: E402
+from tests.python.support.view_core import modules_folder, served_from  # noqa: E402
 
 
 class ShellTest(unittest.TestCase):
@@ -54,26 +59,30 @@ class ShellTest(unittest.TestCase):
 
 
     def test_the_view_core_reaches_the_card_through_its_call_a_range_at_a_time(self) -> None:
-        # The viewer's build, with its view core beside the page: a module longer than one reply carries.
+        # cad-occt's module, longer than one reply carries; the viewer's build's copy (a checkout's) is never served.
+        module = bytes(range(256)) * (5 * 1024 * 1024 // 256 + 3)  # repetitive: it compresses, as a module does
+        folder = modules_folder(Path(self.page) / "cad-occt-modules", module)
         build = Path(self.page) / "viewer"
         (build / "cad-occt").mkdir(parents=True)
         (build / "index.html").write_text("<!doctype html>", encoding="utf-8")
-        module = bytes(range(256)) * (5 * 1024 * 1024 // 256 + 3)  # repetitive: it compresses, as a module does
-        (build / "cad-occt" / "cad-occt.wasm").write_bytes(module)
-        (build / "cad-occt" / "manifest.json").write_bytes(b'{"wasm":"cad-occt.wasm"}')
-        with mock.patch.dict(os.environ, {"CAD_VIEWER_DIST": str(build)}):
+        (build / "cad-occt" / "manifest.json").write_bytes(b'{"module":{"wasm":"cad-occt.wasm"}}')
+        name = f"cad-occt.{hashlib.sha256(module).hexdigest()[:16]}.wasm"
+        with mock.patch.dict(os.environ, {"CAD_VIEWER_DIST": str(build)}), served_from(folder)[0], served_from(folder)[1]:
             tunnel = ViewerTunnel()
-            manifest = tunnel.serve(method="GET", url="http://cad.invalid/cad-occt/manifest.json", headers={}, body=b"")
+            manifest = tunnel.serve(method="GET", url="http://cad.invalid/cad-occt/manifest.json",
+                                    headers={"Range": f"bytes=0-{tunnel_max() - 1}"}, body=b"")
             self.assertEqual(manifest["status"], 200, manifest)
-            self.assertEqual(base64.b64decode(manifest["body"]), b'{"wasm":"cad-occt.wasm"}')
+            self.assertEqual(json.loads(base64.b64decode(manifest["body"]))["module"],
+                             {"wasm": name, "sha256": hashlib.sha256(module).hexdigest(), "bytes": len(module)})
             # The page asks for every GET a range at a time (its tunnel's 4 MiB), and puts the parts together.
             parts, offset, etag = [], 0, None
             while offset < len(module):
                 last = min(len(module), offset + tunnel_max()) - 1
-                part = tunnel.serve(method="GET", url="http://cad.invalid/cad-occt/cad-occt.wasm",
+                part = tunnel.serve(method="GET", url=f"http://cad.invalid/cad-occt/{name}",
                                     headers={"Range": f"bytes={offset}-{last}"}, body=b"")
                 self.assertEqual(part["status"], 206, part["headers"])
                 self.assertEqual(part["headers"]["content-type"], "application/wasm")
+                self.assertEqual(part["headers"]["cache-control"], "no-store", "the page keeps the module itself")
                 self.assertEqual(part["headers"]["content-range"], f"bytes {offset}-{last}/{len(module)}")
                 etag = etag or part["headers"]["etag"]
                 self.assertEqual(part["headers"]["etag"], etag, "every part of one file")
@@ -84,10 +93,22 @@ class ShellTest(unittest.TestCase):
                 offset = last + 1
             self.assertEqual(len(parts), 2)
             self.assertEqual(b"".join(parts), module)
-            for name in ("missing.wasm", "../index.html", "sub/cad-occt.wasm", ".hidden"):
-                refused = tunnel.serve(method="GET", url=f"http://cad.invalid/cad-occt/{name}", headers={}, body=b"")
-                self.assertEqual(refused["status"], 404, name)
-            self.assertEqual(tunnel.serve(method="POST", url="http://cad.invalid/cad-occt/cad-occt.wasm", headers={}, body=b"")["status"], 405)
+            for text in ("NOTICE.txt", "LICENSE_LGPL_21.txt", "OCCT_LGPL_EXCEPTION.txt"):
+                answer = tunnel.serve(method="GET", url=f"http://cad.invalid/cad-occt/{text}", headers={}, body=b"")
+                self.assertEqual((answer["status"], base64.b64decode(answer["body"])),
+                                 (200, (folder / text).read_bytes()), text)
+            for refused in ("cad-occt.wasm", "missing.wasm", "../index.html", "sub/cad-occt.wasm", ".hidden"):
+                answer = tunnel.serve(method="GET", url=f"http://cad.invalid/cad-occt/{refused}", headers={}, body=b"")
+                self.assertEqual(answer["status"], 404, refused)
+            self.assertEqual(tunnel.serve(method="POST", url=f"http://cad.invalid/cad-occt/{name}", headers={}, body=b"")["status"], 405)
+
+    def test_without_a_module_the_card_s_view_core_is_refused_in_one_line(self) -> None:
+        line = "cad-occt's page module is not built in /tree: its scripts/core.sh builds it into dist/"
+        with mock.patch.object(cad_occt, "modules", side_effect=cad_occt.Refused(line)), \
+                mock.patch.object(view_core, "_held", None):
+            answer = ViewerTunnel().serve(method="GET", url="http://cad.invalid/cad-occt/manifest.json", headers={}, body=b"")
+        self.assertEqual((answer["status"], answer["headers"]["content-type"], base64.b64decode(answer["body"]).decode()),
+                         (404, "text/plain; charset=utf-8", line))
 
 
 def tunnel_max() -> int:
