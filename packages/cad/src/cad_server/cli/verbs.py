@@ -215,7 +215,7 @@ def resolve(verb: str, argv: list[str]) -> tuple[str, str, str | None]:
     from cad_server._internal.cli_errors import Failure
     from cad_server.engine.cli import linked
 
-    from cad._internal.verbs import article
+    from cad._internal.verbs import article, kicad_removed
 
     mode = _mode(verb, argv)
     source = _source(verb, argv)
@@ -228,6 +228,9 @@ def resolve(verb: str, argv: list[str]) -> tuple[str, str, str | None]:
             check = "drc" if document_type == "kicad_pcb" else "erc"
             raise Failure(f"{source} is {article(document_type)}: cad dfm checks that a part can be made; KiCad's own "
                           f"check of it is cad kicad {check}", "wrong_type")
+        removed = None if mode else kicad_removed(verb, document_type, source, f"cad {verb}")
+        if removed is not None:  # a verb that drew or read a KiCad file until 0.12: what does it now
+            raise Failure(removed, "wrong_type")
         flag = f" --{mode}" if mode else ""
         raise Failure(f"{source} is {article(document_type)}, which has no {verb}{flag}: cad {verb}{flag} takes "
                       f"{_types_said(verb, mode)} files", "wrong_type")

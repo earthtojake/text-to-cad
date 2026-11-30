@@ -1,4 +1,4 @@
-"""A KiCad schematic read, its nets resolved, its references answered, its plot payload and its still.
+"""A KiCad schematic read, its nets resolved, its references answered, and its plot payload.
 
 The schematics are the test projects (``tests/python/support/kicad_schematic.py``), written fresh: a
 two-sheet divider and a bus across a sheet. No KiCad runs (the KiCad suite holds the nets to
@@ -13,7 +13,6 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from tests.python.support.engine_daemon import isolate
 from tests.python.support.kicad_schematic import (
     BUS_NETS, NETS, ROOT_UUID, SHEET_UUID, UUIDS, at, write_bus_schematic, write_schematic,
 )
@@ -354,66 +353,6 @@ class ThePayload(SchematicFixture):
                          "regenerate the fixture: see its README")
 
 
-class TheStill(SchematicFixture):
-    """The still drawn in this process, its pixels read back through a plan camera: 10 px per mm."""
-
-    SIZE = (400, 400)
-
-    @classmethod
-    def setUpClass(cls) -> None:
-        super().setUpClass()
-        isolate(cls.addClassCleanup)
-
-    def draw(self, name: str, display: dict | None = None, center=(114.3, 64.77)):  # 10 px per mm about center
-        from PIL import Image
-
-        from cad.engine.api import snapshot
-
-        out = Path(self.folder.name) / f"{name}.png"
-        camera = {"target": [center[0], -center[1], 0], "position": [center[0], -center[1], 50], "up": [0, 1, 0],
-                  "orthographicHalfHeight": 20}
-        snapshot(self.root, out, display=display, camera=camera, daemon=False, width=self.SIZE[0], height=self.SIZE[1])
-        return Image.open(out).convert("RGB")
-
-    @staticmethod
-    def near(pixel, color, tolerance=90) -> bool:
-        return sum(abs(a - b) for a, b in zip(pixel, color)) <= tolerance
-
-    def test_wires_are_drawn_where_they_run(self) -> None:
-        image = self.draw("root")
-        # The MID wire, y = 64.77 mm, at x = 125 mm: 107 px right of the centre, on the centre row.
-        self.assertTrue(any(self.near(image.getpixel((307, row)), (0, 150, 0)) for row in (199, 200, 201)))
-        # The page, 8 mm above it: KiCad's light paper, as every snapshot is; no display names a theme.
-        self.assertTrue(self.near(image.getpixel((307, 120)), (245, 244, 239), 10))
-
-    def test_another_sheet_is_drawn_by_its_path(self) -> None:
-        image = self.draw("load", {"sheet": "/Load/"}, center=at(43, 30))
-        # R3's VOUT wire, y = 38.1 mm, from x = 50.8 to 58.42, the centre at x = 54.61: 2 mm right of it.
-        self.assertTrue(any(self.near(image.getpixel((220, row)), (0, 150, 0)) for row in (199, 200, 201)))
-
-    def test_the_title_block_is_drawn_unless_left_out_and_the_frame_with_the_border(self) -> None:
-        center = (231.0, 182.0)  # the A4 title block, 177 to 285 mm across and 166 to 198 mm down
-
-        def ink(image, row: int) -> bool:
-            return any(self.near(image.getpixel((column, row)), (132, 0, 0), 60) for column in range(40, 360))
-
-        shown = self.draw("title", center=center)
-        self.assertTrue(ink(shown, 255))  # the title row's top line, 187.5 mm down
-        self.assertFalse(ink(shown, 380))  # no frame at the margin, 200 mm, without the border
-        self.assertFalse(ink(self.draw("untitled", {"title": False}, center=center), 255))
-        self.assertTrue(ink(self.draw("framed", {"border": True}, center=center), 380))
-
-    def test_what_a_schematic_does_not_draw_is_refused(self) -> None:
-        from cad.engine.snapshot import SnapshotRefused
-
-        for display, words in (({"sheet": "/Power/"}, "no sheet /Power/"), ({"mode": "copper"}, "takes border, sheet"),
-                               ({"appearance": "dark"}, "^a schematic's display takes border, sheet, title:"),
-                               ("dark", "^--display is not JSON"), ({"border": "yes"}, "border is true or false"),
-                               ({"title": "no"}, "title is true or false")):
-            with self.subTest(display=display), self.assertRaisesRegex(SnapshotRefused, words):
-                self.draw("refused", display)
-
-
 class TheType(SchematicFixture):
     def test_the_type_reads_inspects_and_runs_kicad_where_kicode_is(self) -> None:
         import cad
@@ -434,8 +373,6 @@ class TheType(SchematicFixture):
             self.assertIn("cad[kicad]", checked.findings[0].message)
             with self.assertRaisesRegex(RuntimeError, r"cad\[kicad\]"):
                 cad.kicad_sch.export(self.root, "netlist", Path(self.folder.name) / "out")
-        with self.assertRaisesRegex(ValueError, "is a kicad_pcb, not a kicad_sch"):
-            cad.kicad_sch.snapshot("board.kicad_pcb", "out.png")
 
     def test_a_file_that_is_no_schematic_is_refused(self) -> None:
         folder = Path(self.folder.name)

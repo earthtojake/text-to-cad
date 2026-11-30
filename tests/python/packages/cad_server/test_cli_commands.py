@@ -32,8 +32,8 @@ TYPES = {
     "dxf": ("snapshot", "dfm"),
     "urdf": ("inspect", "snapshot"),
     "srdf": ("inspect", "snapshot"),
-    "kicad_pcb": ("export", "inspect", "snapshot"),
-    "kicad_sch": ("export", "inspect", "snapshot"),
+    "kicad_pcb": ("export", "inspect"),
+    "kicad_sch": ("export", "inspect"),
 }
 COMMANDS = ("export", "inspect", "snapshot", "dfm", "fea", "viewer", "server", "mcp", "run", "requirement", "doctor",
             "cache", "setup", "share", "import", "telemetry", "update", "plugin")
@@ -496,6 +496,23 @@ class KicadChecks(unittest.TestCase):
                 self.assertEqual((code, out), (2, ""))
                 self.assertTrue(err.startswith(words), err)
 
+    def test_without_kicad_drc_fails_saying_how_to_get_it(self) -> None:
+        import os
+        from unittest import mock
+
+        from tests.python.support.kicad_board import write_board
+
+        with tempfile.TemporaryDirectory(prefix="kicad-checks-") as folder, \
+                mock.patch.dict(os.environ, {"CAD_KICAD_CLI": str(Path(folder) / "no-kicad-cli")}):
+            code, out, _err = _run(["kicad", "drc", str(write_board(Path(folder))), "--json"])
+        self.assertEqual(code, 1)
+        result = json.loads(out)
+        self.assertFalse(result["ok"])
+        [issue] = result["findings"]
+        self.assertEqual(issue["code"], "kicad_missing")
+        self.assertIn("CAD_KICAD_CLI names", issue["message"])
+        self.assertIn("cad[kicad]", issue["message"])
+
     def test_the_parsers_are_the_generated_ones(self) -> None:
         from cad_server.cli.integrations import build_parser
 
@@ -574,6 +591,50 @@ class KicadExports(unittest.TestCase):
                         self.assertEqual((json.loads(out), err), ({"ok": False, "error": said, "reason": "usage"}, ""))
                     else:
                         self.assertEqual((out, err), ("", f"cad export: {said}\n"))
+
+
+class KicadStills(unittest.TestCase):
+    """What cad drew of a KiCad file until 0.12 (``cad snapshot``), and the command's spelling before the verbs (``cad
+    kicad_pcb snapshot``): each runs nothing and answers in one line with KiCad's own plot of it, exit 2."""
+
+    def test_a_still_of_a_board_or_a_schematic_names_kicad_s_own_plot(self) -> None:
+        from unittest import mock
+
+        plots = {"b.kicad_pcb": ("a kicad_pcb", "a board", "cad run kicad-cli pcb export png ..."),
+                 "s.kicad_sch": ("a kicad_sch", "a schematic", "cad run kicad-cli sch export png ...")}
+        with mock.patch("cad.engine.api.snapshot", side_effect=AssertionError("ran")):
+            for name, (kind, noun, plot) in plots.items():
+                said = (f"{name} is {kind}: cad snapshot no longer draws {noun} (removed in 0.12); KiCad's own plot of "
+                        f"{noun} is {plot}")
+                for argv in (["snapshot", name, "out.png"], ["snapshot", name, "out.png", "--json"]):
+                    with self.subTest(argv=argv):
+                        code, out, err = _run(argv)
+                        self.assertEqual(code, 2)
+                        if "--json" in argv:
+                            self.assertEqual((json.loads(out), err), ({"ok": False, "error": said,
+                                                                       "reason": "wrong_type"}, ""))
+                        else:
+                            self.assertEqual((out, err), ("", f"cad snapshot: {said}\n"))
+                word = name.rpartition(".")[2]
+                code, out, err = _run([word, "snapshot", name, "out.png"])
+                self.assertEqual((code, out), (2, ""))
+                self.assertEqual(err, f"cad: 'cad {word} snapshot' runs nothing now: cad no longer draws {noun}; KiCad's "
+                                      f"own plot of {noun} is {plot}\n")
+
+    def test_a_quick_edit_packet_of_a_board_is_refused_the_same_before_its_words_are_read(self) -> None:
+        # The viewer's Quick Edit packet of a board carries its references, which no still takes now.
+        with tempfile.TemporaryDirectory(prefix="kicad-stills-") as folder:
+            board = Path(folder) / "b.kicad_pcb"
+            board.write_text("(kicad_pcb)", encoding="utf-8")
+            packet = {"input": str(board), "jobs": [{"camera": "top", "outputs": [{"label": "View 1"}]}],
+                      "references": ["#R1"]}
+            code, out, err = _run(["snapshot", "--job", json.dumps(packet), "--out", folder, "--json"])
+            self.assertEqual((code, err), (2, ""))
+            answer = json.loads(out)
+            self.assertEqual(answer["error"], "b.kicad_pcb is a kicad_pcb: cad snapshot no longer draws a board (removed "
+                                              "in 0.12); KiCad's own plot of a board is cad run kicad-cli pcb export png "
+                                              "...")
+            self.assertEqual(["b.kicad_pcb"], [path.name for path in Path(folder).iterdir()], "nothing was drawn")
 
 
 if __name__ == "__main__":
