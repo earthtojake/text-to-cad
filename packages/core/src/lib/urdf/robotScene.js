@@ -11,7 +11,7 @@ import { REFERENCE_HOVER_COLOR } from "../viewer/referenceGeometry.js";
 import { createSurfaceLook } from "../viewer/surfaceLook.js";
 import { shapeSourceColor } from "../viewer/surfaceMaterials.js";
 
-// A robot as a SCENE GRAPH, played from the payload cadgen resolved (`cad_server.robot_payload`):
+// A robot as a SCENE GRAPH, played from the payload the page resolved (`robotDescription.js`):
 // the articulation (joints in rest space with affine rows over the controls, and which link
 // each joint carries) and the visual list (each mesh at its rest placement). One node per
 // joint, nested under its parent joint's, whose matrix is the joint's own motion in rest
@@ -80,7 +80,7 @@ function boxOf(bounds) {
 
 /**
  * @param {typeof import("three")} THREE
- * @param {{ robot: object, parts: object[] }} input  `robot`: the payload cadgen resolved (its `articulation`,
+ * @param {{ robot: object, parts: object[] }} input  `robot`: the payload the page resolved (its `articulation`,
  *   `links` and `visuals`). `parts`: `buildRobotParts` — one per visual, or per named object of a visual's mesh.
  * @returns {import("../viewer/sceneContract.js").KitScene & object}  The contract, plus: `setControlValues(values)`
  *   (true when a matrix was written), `setHighlight({ hoveredLink, hoveredComponent, selectedLinks, selectedComponents })`,

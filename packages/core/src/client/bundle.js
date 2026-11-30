@@ -18,9 +18,12 @@
 //   view core that reads it (`viewCore`), and a kernel document's exports made by it in the
 //   page (`exports`: a STEP, an STL, a 3MF, a GLB and the file itself);
 // - an earlier release's DXF bundle's drawing (`drawing`: `drawing.json`, the server's, which it no longer makes);
-// - a robot's (`robot`) and a mesh file's bytes, through the service's
-//   resources, which read bundle paths (a mesh file's `source.<ext>`, a robot's `parts/<digest>.glb`
-//   and `meshes/<sha256>.<format>`, as its structure names them);
+// - a mesh file's bytes, through the service's resources, which read bundle paths (`source.<ext>`);
+// - a robot's files (`robotDocument`: its description, `document.file`, among `files/`, by their paths among the
+//   robot's files, and what the manifest's document says beside them), which the page's resolver resolves
+//   (`robotDocument.js`), its mesh files read through the service's resources by their paths in the bundle; a bundle
+//   an earlier release made holds the robot the server resolved instead (`robot`: `structure.json`, its meshes at
+//   `parts/<digest>.glb` and `meshes/<sha256>.<format>`);
 // - a KiCad board's or schematic's project files (`kicadDocument`: its own file, `document.file`, among `files/`, by
 //   their paths in the project), which the page's KiCad reader plots (`plotPayload`, `kicadDocument.js`); a bundle an
 //   earlier release made holds a board's plot instead (`plot.json`), and a schematic's a sheet at a time
@@ -39,6 +42,7 @@ import { createViewCoreAt } from './client.js';
 import { createViewCoreExports } from './viewcore.js';
 import { xbfStem } from '../lib/xbf/xbfDocument.js';
 import { bundledKicadProject, kicadDocument, KICAD_KINDS } from './kicadDocument.js';
+import { bundledRobotFiles, robotDocument, ROBOT_KINDS } from './robotDocument.js';
 
 /** The one layout this reader reads: a manifest of another `format` is refused whole. */
 export const VIEW_BUNDLE_FORMAT = 'view-bundle/1';
@@ -162,13 +166,15 @@ function entryOf(manifest) {
  * core `viewCore` gives, by default one of this page's origin's (`createViewCoreAt`).
  * `entry`: the catalog's row of the document, where it is not the one a share's manifest gives (`entryOf`: a file
  * opened in the page, `kernelFile.js`, is named by its own name whatever its kind). `kicadPlotter`: the KiCad reader
- * a board's or a schematic's files are plotted by, by default the page's (a test's stand-in).
+ * a board's or a schematic's files are plotted by, by default the page's (a test's stand-in); `DOMParser`: the XML
+ * reader a robot's descriptions are read by, by default the page's.
  * @param {import('./types.js').ViewBundleSource} source
  * @param {import('./types.js').ViewBundleManifest} manifest
- * @param {{ viewCore?: (() => object) | null, entry?: import('./types.js').CadEntry | null, kicadPlotter?: { plot: Function } | null }} [options]
+ * @param {{ viewCore?: (() => object) | null, entry?: import('./types.js').CadEntry | null, kicadPlotter?: { plot: Function } | null,
+ *   DOMParser?: any }} [options]
  * @returns {import('./types.js').CadViewBundleClient}
  */
-export function createViewBundleClient(source, manifest, { viewCore = null, entry: row = null, kicadPlotter = null } = {}) {
+export function createViewBundleClient(source, manifest, { viewCore = null, entry: row = null, kicadPlotter = null, DOMParser = null } = {}) {
   const document = manifest.document;
   const entry = row || entryOf(manifest);
   const files = manifest.files;
@@ -215,6 +221,15 @@ export function createViewBundleClient(source, manifest, { viewCore = null, entr
   const kicad = KICAD_KINDS.includes(document.kind) && typeof document.file === 'string'
     ? kicadDocument({ doc: document.id, kind: document.kind, name: document.name, plotter: kicadPlotter,
       read: bundledKicadProject(manifest, read) })
+    : null;
+
+  // ---- a robot: its files, resolved in the page ------------------------------------------------------------------
+  // (A bundle an earlier release made names no file of it, and holds the robot the server resolved: `structure.json`,
+  // which `robot` below answers. This release writes none, and a share lives 7 days: that reading goes in the first
+  // release made 7 days or more after this one's, when no share holds one.)
+  const robot = ROBOT_KINDS.includes(document.kind) && typeof document.file === 'string'
+    ? robotDocument({ doc: document.id, kind: document.kind, name: document.name, ...(DOMParser ? { DOMParser } : {}),
+      read: bundledRobotFiles(manifest, read, path => path.split('/').map(encodeURIComponent).join('/')) })
     : null;
 
   // ---- resources: what a renderer's loaders read (a mesh file, a robot's meshes) -------------------------
@@ -280,10 +295,18 @@ export function createViewBundleClient(source, manifest, { viewCore = null, entr
         return readJson('drawing.json', { signal });
       },
     } : {}),
-    async robot(file, { signal } = {}) {
-      await own(file, null);
-      return readJson('structure.json', { signal });
-    },
+    ...(robot ? {
+      async robotDocument(file) {
+        await own(file, null);
+        // The robot as it was shared or handed to the page: read once (no `next`: nothing it holds changes).
+        return robot;
+      },
+    } : ROBOT_KINDS.includes(document.kind) ? {
+      async robot(file, { signal } = {}) {
+        await own(file, null);
+        return readJson('structure.json', { signal });
+      },
+    } : {}),
     ...(kicad ? {
       async kicadDocument(file) {
         await own(file, null);

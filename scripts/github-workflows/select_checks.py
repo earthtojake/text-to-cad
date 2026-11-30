@@ -263,11 +263,9 @@ RULES: tuple[Rule, ...] = (
     Rule(("scripts/install/install.sh", "scripts/install/install.ps1", "scripts/install/install.py"),
          select(flags=["docs"])),
 
-    # A fixture another suite asserts is current: the robot renderer's browser fixtures are the payloads the
-    # server resolves; the board's and the schematic's are the KiCad reader's goldens, which core's job checks
-    # (scripts/generated/kicad-goldens.mjs, as is that script).
-    Rule(("packages/ui/src/renderers/robot/__fixtures__/**",),
-         select(packages=[f"{PACKAGES_SUITE}/cad_server/test_robot_payload.py"])),
+    # A fixture another suite asserts is current: the board's and the schematic's are the KiCad reader's goldens,
+    # which core's job checks (scripts/generated/kicad-goldens.mjs, as is that script). (The robot renderer's are
+    # the page's resolver's, which the UI suite holds current itself.)
     Rule(("packages/ui/src/renderers/board/__fixtures__/**", "packages/ui/src/renderers/schematic/__fixtures__/**",
           "scripts/generated/kicad-goldens.mjs"), select(flags=["core_js"])),
 

@@ -9,20 +9,22 @@ import { pressInPreview } from '../harness/preview.mjs';
 import { chromium } from 'playwright';
 import { PNG } from 'pngjs';
 
-// The robot renderer end to end in a real browser, over the fixture descriptions in `__fixtures__`
-// as cadgen resolved them (`make_fixtures.py`; the Python suite holds the files current): a URDF of
-// primitives, the SRDF paired with it (a "home" state, a named pose, an end effector), a
-// long chain, a four-bar linkage cadgen closes, and the two cadgen refuses (their alerts are
-// `useRobotDocument.test.tsx`'s and `ViewportError.test.tsx`'s: no GPU needed). This server answers a robot document's `structure` as the viewer's does, from
-// those files, so the page here is the page a viewer serves. Scene, pose store and handle adapter
-// have unit tests; these are the flows a person actually uses.
+// The robot renderer end to end in a real browser, over the fixture descriptions in `__fixtures__`, which the page
+// resolves itself from their files: a URDF of primitives, the SRDF paired with it (a "home" state, a named pose, an
+// end effector), a long chain, a four-bar linkage the resolver closes, and the two it refuses (their alerts are
+// `useRobotDocument.test.tsx`'s and `ViewportError.test.tsx`'s: no GPU needed). This server answers a robot's files as
+// the viewer's does (its listing, `project`, each file by its name, `source?name=`, and their version), so the page
+// here is the page a viewer serves. Scene, pose store and handle adapter have unit tests; these are the flows a person
+// actually uses.
 
 const FIXTURES = new URL('./__fixtures__/', import.meta.url);
 const DESCRIPTIONS = ['arm.urdf', 'arm.srdf', 'chain.urdf', 'linkage.urdf', 'gone.urdf', 'lonely.srdf'];
-const payloadFile = name => new URL(`${name.slice(0, name.lastIndexOf('.'))}.${name.split('.').pop()}.robot.json`, FIXTURES);
-// cadgen's answer for each description: its payload, or the sentence it refuses it with.
+const payloadFile = name => new URL(`${name}.robot.json`, FIXTURES);
+// The page's resolver's answer for each description it resolves (`make_fixtures.mjs`), which a test reads beside it.
 const PAYLOADS = Object.fromEntries(DESCRIPTIONS.filter(name => existsSync(payloadFile(name))).map(name => [name, readFileSync(payloadFile(name), 'utf8')]));
-const REFUSALS = JSON.parse(readFileSync(new URL('refusals.json', FIXTURES), 'utf8'));
+// The robot's files the server lists, every description by its name and the link mesh beside them; an SRDF's URDF.
+const FILES = [...DESCRIPTIONS, 'meshes/head.glb'];
+const PAIRED = { 'arm.srdf': 'arm.urdf' };
 // A chain long enough that a per-pose cost proportional to the robot would show.
 // The strip with Select in hand: a robot's four tools (`robot/tools.js`).
 // The tools that can be in hand, Clip among them (a model effect, as Draw is a tool).
@@ -61,16 +63,21 @@ before(async () => {
       const entry = file => ({ kind: file.split('.').pop(), file: `/models/${file}`, url: `/${file}`, hash: `${root}-${file}-${revision}`, bytes: 1 });
       json(200, JSON.stringify({ documents: (DESCRIPTIONS.map(file => (file === 'arm.srdf' ? { ...entry(file), relations: { urdf: entry('arm.urdf') } } : entry(file)))).map(entry => ({ entry, revision: entry.hash })) }));
     } else if (url.pathname.endsWith('/api/v1/server')) json(200, JSON.stringify({ backend: 'cadgen' }));
-    else if (url.pathname.endsWith('/structure')) {
-      // As the viewer's route answers: the payload, or cadgen's refusal as a 400.
+    else if (url.pathname.endsWith('/project')) {
+      // As the viewer's route answers (`viewer/robot_files.py`): the robot's files and their version together.
       const file = url.pathname.split('/').at(-2);
-      if (PAYLOADS[file]) json(200, PAYLOADS[file]);
-      else json(REFUSALS[file] ? 400 : 404, JSON.stringify({ error: REFUSALS[file] || `${file}: no such description` }));
+      json(200, JSON.stringify({ version: `v${revision}`, document: file, urdf: PAIRED[file] || null, packages: {}, references: {}, leftOut: [],
+        files: [file, ...FILES.filter(each => each !== file)].map(each => ({ name: each, version: `${revision}-1`, bytes: readFileSync(new URL(each, FIXTURES)).byteLength })) }));
+    } else if (url.pathname.endsWith('/source') && FILES.includes(url.searchParams.get('name'))) {
+      // A file of the robot by the name its listing gives it: a description, or the link mesh beside them.
+      const file = url.searchParams.get('name');
+      response.setHeader('Content-Type', file.endsWith('.glb') ? 'model/gltf-binary' : 'application/xml');
+      response.setHeader('x-cad-version', `${revision}-1`);
+      response.end(readFileSync(new URL(file, FIXTURES)));
+    } else if (url.pathname.endsWith('/version')) {
+      json(200, JSON.stringify({ version: `v${revision}`, building: null, failed: null, progress: null, parameters: null }));
     } else {
-      // A link mesh file beside the descriptions, or a primitive cadgen meshed, by the URL the payload names.
-      const asset = [url.pathname.slice(1), name].find(candidate => /^(meshes|primitives)\/[^/]+\.glb$/.test(candidate) && existsSync(new URL(candidate, FIXTURES)));
-      if (asset) { response.setHeader('Content-Type', 'model/gltf-binary'); response.end(readFileSync(new URL(asset, FIXTURES))); }
-      else if (/\.(woff2|ttf|stl|glb)$/.test(url.pathname)) { response.statusCode = 404; response.end(); }
+      if (/\.(woff2|ttf|stl|glb)$/.test(url.pathname)) { response.statusCode = 404; response.end(); }
       else { response.setHeader('Content-Type', 'text/html'); response.end(`<!doctype html><html><head><title>Host</title><link rel="stylesheet" href="/styles.css">${HARNESS_SIZE}</head><body><div id="root"></div><script type="module" src="/harness.js"></script></body></html>`); }
     }
   });
@@ -705,7 +712,8 @@ test('a reload of the tab brings the pose and the hidden visuals back, and nothi
   assert.deepEqual(Object.keys(record.renderer).sort(), ['pose', 'visibility'], 'two slices: the pose and the hidden visuals, and no selection or tree');
   assert.deepEqual(record.renderer.visibility.value, { hiddenPartIds: ['upper_arm:v1'] });
   assert.equal('tool' in record, false, 'the view keeps no tool');
-  assert.match(record.renderer.pose.signature, /arm\.urdf-1$/);
+  // Against the description's revision and the version of the robot's files the page resolved it from.
+  assert.match(record.renderer.pose.signature, /arm\.urdf-1:v1$/);
   assert.equal(record.renderer.visibility.signature, record.renderer.pose.signature, 'both against the description');
   await page.evaluate(() => window.cadHarness.mounted(true));
   // The tool is never saved, nor what it picks: the reloaded file opens in Select picking links and
@@ -729,6 +737,8 @@ test('a reload of the tab brings the pose and the hidden visuals back, and nothi
   t.after(() => { revision = 1; });
   await page.evaluate(() => window.cadHarness.a.client.refresh());
   await page.evaluate(() => window.cadHarness.mounted(true));
+  // The new revision is no warm robot: it is resolved from its files again, and its panel's tabs come with it.
+  await pane.locator('[data-flat-panel] [role=tab]').filter({ hasText: 'Joints' }).waitFor();
   await robot.openSection('Joints');
   await robot.jointField('shoulder').waitFor();
   assert.deepEqual([await robot.jointField('shoulder').inputValue(), await robot.jointField('lift', 'm').inputValue()], ['0', '0'], 'a pose belongs to the description it was made on');

@@ -42,9 +42,9 @@ ALLOWED: tuple[tuple[str, int, str], ...] = (
      "the link mesh of the robot renderer's arm.urdf (two named objects, 3.5 KB), written once by a JS "
      "writer the repository no longer keeps; the robot renderer's JS tests open it"),
     ("packages/ui/src/renderers/robot/__fixtures__/primitives/*.glb", TINY,
-     "the meshes cadgen makes for the robot fixtures' primitive shapes (named by sha256, ~1.5 KB each); "
-     "make_fixtures.py writes them and test_robot_payload.py holds them current, for JS tests that cannot "
-     "run the engine"),
+     "the meshes the page's resolver makes for the robot fixtures' primitive shapes (named by sha256, ~1.5 KB "
+     "each); make_fixtures.mjs writes them and robotFixtures.test.ts holds them current, for unit tests that "
+     "read a robot without resolving one"),
     ("packages/ui/src/renderers/dxf/__fixtures__/*.dxf", TINY,
      "the DXF renderer's test drawings; make_fixture.py writes them, and the JS tests that open them "
      "need neither Python nor ezdxf"),

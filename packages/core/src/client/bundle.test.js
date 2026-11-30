@@ -8,8 +8,9 @@ import { provideXbfLookEnvironment } from '../lib/xbf/xbfLook.js';
 import { loadXbfDocument, xbfStem } from '../lib/xbf/xbfDocument.js';
 
 // View bundles made here, file by file, as the layout writes one (the engine's documentation, "View bundle"): a mesh
-// file's, a robot's, a KiCad board's and schematic's. A kernel document (a model, an .xbf, a STEP) and a DXF have
-// none: the page reads the file itself by the view core.
+// file's, a KiCad board's and schematic's, and an earlier release's robot's (a robot's share is its files now, which
+// `robotDocument.test.js` reads). A kernel document (a model, an .xbf, a STEP) and a DXF have none: the page reads the
+// file itself by the view core.
 const ID = '1024a2f2-2b65-5151-8299-282973f2a9fc';
 // The page's look, its environment image as the page's host provides it: no bundle holds it.
 provideXbfLookEnvironment(async () => ENGINE_ENVIRONMENT);
@@ -38,7 +39,7 @@ test('a key is spelled as one path segment as the layout spells it', () => {
   for (const name of ['', '.', '..']) assert.throws(() => viewBundleSegment(name), /names no file/);
 });
 
-test("a mesh file's bytes and a robot's meshes are read through the service, from either source", async () => {
+test("a mesh file's bytes and an earlier release's robot's meshes are read through the service, from either source", async () => {
   const stl = new Uint8Array([115, 111, 108, 105, 100]);
   const glb = new Uint8Array([103, 108, 84, 70]);
   const robotFiles = { 'structure.json': encode({ schemaVersion: 2, kind: 'urdf', name: 'arm', visuals: [{ id: 'v0', mesh: { format: 'glb', url: 'parts/d6d2.glb' } }] }),

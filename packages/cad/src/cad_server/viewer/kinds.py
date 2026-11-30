@@ -18,8 +18,8 @@ kind's collection answers:
 * ``kicad_pcb``: ``plot`` (the board's geometry per layer, and its index), ``models`` (its 3D models table),
   ``source``.
 * ``kicad_sch``: ``plot`` (every sheet of the schematic a page of layers, and its index), ``source``.
-* ``urdf``, ``srdf``: ``structure`` (the robot resolved for the page), ``parts/<digest>``
-  (a primitive's mesh), ``source``.
+* ``urdf``, ``srdf``: ``project`` (the robot's files, which its page resolves itself, ``robot_files``), each sent by
+  ``source?name=``, and ``source``.
 * ``stl``, ``glb``, ``3mf``: ``source``, which the page parses itself.
 """
 from __future__ import annotations

@@ -200,10 +200,10 @@ def _disk(found: os.stat_result) -> int:
 
 def views(leaving: Iterable[Path] = ()) -> list[tuple[Path, str, str]]:
     """The view bundles ``prune`` and ``clean`` remove, each with what it is and its kind (``views``): of a model, an
-    ``.xbf``, a STEP or a DXF, or of a KiCad board or schematic, as its manifest says (``sharing.VIEWED_AS_FILE``,
-    ``sharing.KICAD``), which an earlier release wrote as it shared the file and nothing reads now -- its page reads the
-    file itself, or plots the project's files, and so does its share -- in a document's folder ``prune`` does not
-    remove whole (``leaving``)."""
+    ``.xbf``, a STEP or a DXF, of a KiCad board or schematic, or of a robot, as its manifest says
+    (``sharing.VIEWED_AS_FILE``, ``sharing.KICAD``, ``sharing.ROBOT``), which an earlier release wrote as it shared the
+    file and nothing reads now -- its page reads the file itself, plots the project's files or resolves the robot's,
+    and so does its share -- in a document's folder ``prune`` does not remove whole (``leaving``)."""
     from cad_server import sharing
     from cad_server.engine.library import DOCUMENTS
 
@@ -218,7 +218,7 @@ def views(leaving: Iterable[Path] = ()) -> list[tuple[Path, str, str]]:
         except (OSError, UnicodeDecodeError, ValueError):
             continue  # no bundle's: another's, or one being written
         kind = (told.get("document") or {}).get("kind") if isinstance(told, dict) else None
-        if kind in sharing.VIEWED_AS_FILE | sharing.KICAD:
+        if kind in sharing.VIEWED_AS_FILE | sharing.KICAD | sharing.ROBOT:
             found.append((view, f"the view an earlier release kept of a shared {kind}, which nothing reads now",
                           "views"))
     return found

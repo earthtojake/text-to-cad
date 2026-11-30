@@ -1,11 +1,11 @@
 """A file's view bundle, what ``cad share`` uploads as a share's view (``api.bundle``, the share's step, which no
 export is), written by an engine of this test's own and held to the answers that engine gives a page over HTTP: every
-file the manifest lists is there with its size and digest, each is the live answer byte for byte (but where a robot's
-meshes are), a bundle written again after an edit rewrites only the files whose bytes changed, a writing that fails
-leaves the folder as it was, and no file of a bundle names a folder of the computer it was made on. An STL and a
-URDF each have one; an export takes no ``.view`` destination. A model, an ``.xbf``, a STEP and a DXF have none: their
-page reads the file itself; nor have a KiCad board and a KiCad schematic: their page plots its project's files itself.
-So the engine's step of their share names the document and writes nothing.
+file the manifest lists is there with its size and digest, each is the live answer byte for byte, a bundle written
+again after an edit rewrites only the files whose bytes changed, a writing that fails leaves the folder as it was, and
+no file of a bundle names a folder of the computer it was made on. A mesh file (an STL) has one; an export takes no
+``.view`` destination. A model, an ``.xbf``, a STEP and a DXF have none: their page reads the file itself; nor have a
+KiCad board and a KiCad schematic: their page plots its project's files itself; nor has a robot: its page resolves
+it from its files itself. So the engine's step of their share names the document and writes nothing.
 
 The models are written into a fresh temporary folder and built there, the board and the schematic are the KiCad
 suite's test files (``tests/python/support``), with a STEP the model's run wrote for a 3D model of the board's project
@@ -28,7 +28,6 @@ import textwrap
 import time
 import unittest
 from pathlib import Path
-from urllib.parse import quote
 
 from tests.python.support import engine_daemon
 from tests.python.support.kicad_board import write_board
@@ -82,7 +81,7 @@ if __name__ == "__main__":
     pair()
 """
 
-# A robot of one box cad meshes and one mesh file two links draw; NAME is a visual's name.
+# A robot of one box and one mesh file two links draw; NAME is a visual's name.
 ROBOT = """<?xml version="1.0"?>
 <robot name="arm">
   <link name="base"><visual name="NAME"><geometry><box size="0.4 0.4 0.1"/></geometry></visual></link>
@@ -142,7 +141,7 @@ class ViewBundleTest(unittest.TestCase):
                        "stl": cls.out / "pair.stl", "dxf": cls.base / "plate.dxf",
                        "urdf": cls.base / "robot" / "arm.urdf", "board": board, "schematic": schematic}
         cls.rows = {name: api.bundle(source, cls.out / name) for name, source in cls.sources.items()
-                    if name not in ("model", "step", "dxf", "board", "schematic")}
+                    if name not in ("model", "step", "dxf", "board", "schematic", "urdf")}
 
     @classmethod
     def tearDownClass(cls) -> None:
@@ -230,19 +229,11 @@ class ViewBundleTest(unittest.TestCase):
                 self.assertEqual(set(row["written"]), self.files(folder))
         from cad.engine.ids import file_id
 
-        files = ("stl", "urdf")
-        self.assertEqual([self.manifest(self.out / name)["document"] for name in files],
-                         [{"id": file_id(self.sources[name]), "kind": name, "name": self.sources[name].name,
-                           "version": json.loads(self.live(f"/api/v1/documents/{file_id(self.sources[name])}"))["version"]}
-                          for name in files])
-        # A mesh file's bundle is the file, which its page parses; a robot's, its
-        # structure, the one primitive cad meshed for it and the one mesh file its links draw, each once.
+        self.assertEqual(self.manifest(self.out / "stl")["document"],
+                         {"id": file_id(self.sources["stl"]), "kind": "stl", "name": self.sources["stl"].name,
+                          "version": json.loads(self.live(f"/api/v1/documents/{file_id(self.sources['stl'])}"))["version"]})
+        # A mesh file's bundle is the file, which its page parses.
         self.assertEqual(self.files(self.out / "stl"), {"manifest.json", "source.stl"})
-        mesh = hashlib.sha256((self.base / "robot" / "meshes" / "head.stl").read_bytes()).hexdigest()
-        robot = self.files(self.out / "urdf")
-        self.assertLessEqual({"manifest.json", "structure.json", f"meshes/{mesh}.stl"}, robot)
-        self.assertEqual([len(robot), len([path for path in robot if path.startswith("parts/") and path.endswith(".glb")])],
-                         [4, 1])
 
     def test_each_bundled_answer_is_the_live_answer(self) -> None:
         source = self.live(self.api("stl") + "/source")
@@ -298,143 +289,74 @@ class ViewBundleTest(unittest.TestCase):
                     write(None, str(self.sources[name]), folder, release="0")
                 self.assertFalse(folder.exists())
 
-    def test_a_robots_bundle_holds_its_meshes_and_names_them_where_it_holds_them(self) -> None:
-        folder, api = self.out / "urdf", self.api("urdf")
-        structure = json.loads(self.live(api + "/structure"))
-        meshes = self.base / "robot" / "meshes"
-        self.assertEqual(len(structure["visuals"]), 3)
-        # Each mesh a page reads -- a primitive by its digest, a link's file by its path on this computer -- is
-        # in the bundle byte for byte, named by its content.
-        for visual in structure["visuals"]:
-            url = visual["mesh"]["url"]
-            data = self.live(url)
-            if url.startswith(api + "/parts/"):
-                held = f"parts/{url.rsplit('/', 1)[1]}.glb"
-                self.assertEqual(visual["mesh"]["format"], "glb")
-            else:
-                self.assertTrue(url.startswith("/api/v1/local/files?path="), url)
-                self.assertEqual(data, (meshes / "head.stl").read_bytes())
-                held = f"meshes/{hashlib.sha256(data).hexdigest()}.stl"
-            self.assertEqual((folder / held).read_bytes(), data)
-            visual["mesh"]["url"] = held
-        # The structure is the answer but for where each mesh is: its URL is its path in the bundle, and the
-        # path a link's facts give its file is the file's name alone.
-        for link in structure["links"]:
-            for fact in link["visuals"]:
-                if "path" in fact:
-                    self.assertEqual(Path(fact["path"]), meshes / "head.stl")
-                    fact["path"] = "head.stl"
-        self.assertEqual((folder / "structure.json").read_bytes(), json.dumps(structure, separators=(",", ":")).encode())
+    def test_a_robot_has_no_bundle_its_page_resolves_its_files(self) -> None:
+        from cad.engine import api
+        from cad.engine.export import ExportRefused
+        from cad.engine.ids import file_id
+        from cad_server.viewer.bundle import write
+
+        # The document as its page names it, and nothing written: its page resolves the robot from its files, which its
+        # share holds, as the engine lists them for a page of its own.
+        folder = self.out / "robot-view"
+        done = api.bundle(self.sources["urdf"], folder)
+        envelope = json.loads(self.live(f"/api/v1/documents/{file_id(self.sources['urdf'])}"))
+        self.assertEqual(done["document"], {"id": envelope["id"], "kind": "urdf", "name": "arm.urdf",
+                                            "version": envelope["version"]})
+        self.assertFalse(folder.exists(), "no bundle, no folder")
+        listed = json.loads(self.live(self.api("urdf") + "/project"))
+        self.assertEqual(listed["document"], "arm.urdf")
+        self.assertEqual([entry["name"] for entry in listed["files"]], ["arm.urdf", "meshes/head.stl"])
+        with self.assertRaisesRegex(ExportRefused, "its page resolves the robot from its files itself"):
+            write(None, str(self.sources["urdf"]), folder, release="0")
+        self.assertFalse(folder.exists())
 
     def test_a_bundle_written_again_after_an_edit_rewrites_only_what_changed(self) -> None:
         from cad.engine import api
 
-        robot, folder = self.base / "edited" / "arm.urdf", self.out / "edited"
-        (robot.parent / "meshes").mkdir(parents=True)
-        shutil.copyfile(self.base / "robot" / "meshes" / "head.stl", robot.parent / "meshes" / "head.stl")
-        robot.write_text(ROBOT.replace("NAME", "plinth"), encoding="utf-8")
-        first = api.bundle(robot, folder)
+        source, folder = self.base / "edited" / "part.stl", self.out / "edited"
+        source.parent.mkdir(parents=True)
+        shutil.copyfile(self.sources["stl"], source)
+        first = api.bundle(source, folder)
         before = self.manifest(folder)
         stamps = {path: (folder / path).stat().st_mtime_ns for path in self.files(folder)}
 
         # Written again with nothing changed: nothing is written.
-        again = api.bundle(robot, folder)
+        again = api.bundle(source, folder)
         self.assertEqual((again["written"], again["removed"]), ([], []))
         self.assertEqual(again["bytes"], first["bytes"])
+        self.assertEqual({path: (folder / path).stat().st_mtime_ns for path in self.files(folder)}, stamps)
 
-        # The head's mesh file edited, the box left alone: its mesh, named by its bytes, is a new file.
-        exported = self.base / "edited" / "finer.stl"
-        api.export(self.base / "XBF" / "pair.xbf", exported, tolerance=0.05)
-        shutil.copyfile(exported, robot.parent / "meshes" / "head.stl")
-        edited = api.bundle(robot, folder)
+        # The file edited: its bytes, and the manifest that lists them, are written. Nothing else.
+        api.export(self.base / "XBF" / "pair.xbf", source, tolerance=0.05)
+        edited = api.bundle(source, folder)
         after = self.manifest(folder)
-        kept = {path for path in after["files"] if path in before["files"] and after["files"][path] == before["files"][path]}
-        added = set(after["files"]) - set(before["files"])
-        gone = set(before["files"]) - set(after["files"])
-        self.assertEqual(({path.split("/")[0] for path in added}, {path.split("/")[0] for path in gone}),
-                         ({"meshes"}, {"meshes"}))
-        self.assertEqual(set(edited["removed"]), gone)
-        self.assertTrue({path for path in kept if path.startswith("parts/")}, "the box cad meshed is the same file")
-        # Written: the new mesh, and the structure and manifest that name it. Nothing else.
-        self.assertEqual(set(edited["written"]), added | {"manifest.json", "structure.json"})
-        for path in kept:
-            self.assertEqual((folder / path).stat().st_mtime_ns, stamps[path], f"{path} was written again")
+        self.assertNotEqual(after["files"]["source.stl"], before["files"]["source.stl"])
+        self.assertEqual((set(edited["written"]), edited["removed"]), ({"source.stl", "manifest.json"}, []))
+        self.assertEqual((folder / "source.stl").read_bytes(), source.read_bytes())
         self.assertEqual(self.files(folder), {*after["files"], "manifest.json"})
 
     def test_a_writing_that_fails_leaves_the_folder_as_it_was(self) -> None:
         from cad.engine import api
         from cad.engine.api import EngineError
 
-        # A robot of its own, bundled; then a visual of it named by the folder it is in, which no bundle holds.
-        source, folder = self.base / "robot" / "named.urdf", self.out / "named"
-        source.write_text(ROBOT.replace("NAME", "plinth"), encoding="utf-8")
+        # A file of its own, bundled; then the file gone, which no bundle is written of.
+        source, folder = self.base / "doomed" / "part.stl", self.out / "doomed-view"
+        source.parent.mkdir(parents=True)
+        shutil.copyfile(self.sources["stl"], source)
         api.bundle(source, folder)
         before = {path: ((folder / path).read_bytes(), (folder / path).stat().st_mtime_ns) for path in self.files(folder)}
-        source.write_text(ROBOT.replace("NAME", (self.base / "robot" / "plinth").as_posix()), encoding="utf-8")
+        source.unlink()
         for target in (folder, self.out / "unmade"):
             with self.subTest(folder=target.name):
-                with self.assertRaises(EngineError) as failed:
+                with self.assertRaises((EngineError, ValueError)) as failed:
                     api.bundle(source, target)
-                self.assertIn("would name a folder of this computer", str(failed.exception))
+                self.assertIn("no document", str(failed.exception))
         # The earlier bundle is byte for byte what it was, no folder was made for the new one, and nothing
         # the writing gathered is left beside them.
         self.assertEqual({path: ((folder / path).read_bytes(), (folder / path).stat().st_mtime_ns)
                           for path in self.files(folder)}, before)
         self.assertFalse((self.out / "unmade").exists())
         self.assertEqual([path.name for path in self.out.iterdir() if path.name.endswith(".tmp")], [])
-
-    def test_a_robots_mesh_is_the_one_its_share_holds_and_one_its_files_leave_out_is_left_out_of_it_too(self) -> None:
-        from cad.engine import api
-        from cad_server import sharing
-
-        # A mesh named as an STL that is a link out of the robot's project -- to a STEP, a key, an STL -- or to a file
-        # of another kind inside it, and one named by a path that leaves the project: the share's files leave each
-        # out (``sharing.file_sources``), so its view does too, and holds none of its bytes; its structure names it
-        # by a path the bundle holds no file at, which a page fails to read as it fails a missing mesh. A link to a
-        # mesh file inside the folder is the mesh it reaches. Each a robot of its own, which the engine reads once.
-        key = self.base / "id_ed25519"
-        key.write_bytes(b"a key of this test's making\n")
-        mesh = self.base / "robot" / "meshes" / "head.stl"
-        cases = [(self.base / "pair.step", "meshes/head.stl"), (key, "meshes/head.stl"), (mesh, "meshes/head.stl"),
-                 ("../tools/make.py", "meshes/head.stl"), (None, mesh.as_posix()), (None, "../robot/meshes/head.stl"),
-                 ("../real/head.stl", "meshes/head.stl")]
-        for number, (target, named) in enumerate(cases):
-            with self.subTest(target=str(target), named=named):
-                robot, folder = self.base / f"linked{number}", self.out / f"linked{number}"
-                (robot / "meshes").mkdir(parents=True)
-                (robot / ".git").mkdir()  # a checkout's root: the robot's project, the files' root
-                (robot / "tools").mkdir()
-                (robot / "tools" / "make.py").write_text("print('code')\n", encoding="utf-8")
-                (robot / "real").mkdir()
-                shutil.copyfile(mesh, robot / "real" / "head.stl")
-                (robot / "arm.urdf").write_text(ROBOT.replace("NAME", "plinth").replace("meshes/head.stl", named),
-                                                encoding="utf-8")
-                if target is not None:
-                    try:
-                        # This platform's separator, as git makes a link: Windows follows none written with "/".
-                        os.symlink(os.path.normpath(target), robot / "meshes" / "head.stl")
-                    except (OSError, NotImplementedError) as error:  # Windows without the privilege or developer mode
-                        self.skipTest(f"this platform makes no symbolic link here ({error})")
-                sources = sharing.file_sources(str(robot / "arm.urdf"), "urdf")
-                api.bundle(robot / "arm.urdf", folder)
-                held = self.files(folder) - {"manifest.json", "structure.json"}
-                structure = json.loads((folder / "structure.json").read_text(encoding="utf-8"))
-                urls = {visual["mesh"]["url"] for visual in structure["visuals"]}
-                if target == "../real/head.stl":  # a link to a mesh file inside the folder is the mesh it reaches
-                    self.assertEqual(held, self.files(self.out / "urdf") - {"manifest.json", "structure.json"})
-                    self.assertIn("meshes/head.stl", [file.path for file in sources.files])
-                    continue
-                self.assertNotIn("meshes/head.stl", [file.path for file in sources.files])
-                self.assertTrue(sources.left_out)
-                self.assertEqual([path for path in held if path.startswith("meshes/")], [])
-                self.assertIn("meshes/left-out-1.stl", urls)
-                self.assertNotIn("meshes/left-out-1.stl", self.manifest(folder)["files"])
-                facts = [fact for link in structure["links"] for fact in link["visuals"] if "path" in fact]
-                self.assertEqual({fact["path"] for fact in facts}, {"head.stl"})
-                for path in held:
-                    data = (folder / path).read_bytes()
-                    for secret in (key.read_bytes(), (self.base / "pair.step").read_bytes(), b"print('code')"):
-                        self.assertNotIn(secret, data)
 
     def test_a_bundle_holds_the_picture_a_page_kept(self) -> None:
         from cad.engine import api
@@ -462,9 +384,6 @@ class ViewBundleTest(unittest.TestCase):
                 data = (folder / path).read_bytes()
                 for needle in needles:
                     self.assertNotIn(needle, data, f"{name}/{path} names {needle!r}")
-        # The live answers do name them, where the bundle's do not: a robot's links where their mesh files are.
-        self.assertIn(json.dumps(str(self.base / "robot" / "meshes" / "head.stl")).encode(),
-                      self.live(self.api("urdf") + "/structure"))
 
     def test_what_is_no_bundle_is_refused_before_anything_is_written_and_no_export_writes_one(self) -> None:
         from cad import xbf

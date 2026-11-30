@@ -13,7 +13,7 @@ import { fixtureGlb, fixturePayload } from './__tests__/robotFixtures.js';
 
 // The robot renderer's tools and tool stack, mounted the way a host mounts it: the FileViewer over the
 // real robot registration, a real CAD client whose backend is a fetch answering what the server answers
-// (the resolved robot payload and the stored meshes it names), the
+// (the catalog and the meshes the robot names; the robot itself its recorded payload), the
 // real robot loader and the real robot scene graph (three.js objects need no WebGL). What is stood in
 // for is the WebGL viewport alone — `ShellViewport` is a box that hands the renderer's overlay its
 // viewport — and the two overlays that only draw into it: the Position knobs (present or not is the
@@ -100,15 +100,16 @@ async function openRobot({ phone = false } = {}) {
       return json({ documents: [{ entry, revision: entry.hash }] });
     }
     if (url.pathname.endsWith('/api/v1/server')) return json({ backend: 'cadgen' });
-    if (url.pathname.endsWith(`/api/v1/documents/urdf/arm-${id}/structure`)) {
-      return json(served.robot);
-    }
     if (/\/primitives\/[^/]+\.glb$/.test(url.pathname)) {
       return new Response(fixtureGlb(url.pathname), { headers: { 'content-type': 'model/gltf-binary' } });
     }
     return new Response('', { status: 404 });
   });
-  const client = createCadClient({ origin: 'http://viewer.test/one', pollIntervalMs: 0, fetch: fetch as typeof globalThis.fetch });
+  // The robot itself is the recorded payload, narrowed, as a host that answers a robot's payload hands it over (an
+  // earlier release's share): what is held here is the tools over a robot, not how its files are resolved, which
+  // `useRobotDocument.test.tsx` and the browser suite hold.
+  const client = Object.assign(createCadClient({ origin: 'http://viewer.test/one', pollIntervalMs: 0, fetch: fetch as typeof globalThis.fetch }),
+    { robotDocument: undefined, robot: async () => structuredClone(served.robot) });
   await client.refresh();
   const renderers = [createRobotRenderer({ client })];
   const destination = { kind: 'composer', available: true };

@@ -407,8 +407,9 @@ def _share(target: str, *, yes: bool, as_json: bool, prog: str, words: list[str]
 def _view(folder: Path, share: Any, kind: str, view: dict[str, Any], sources: Any) -> list[Any]:
     """The view's files, as ``share`` holds them, its document named by the share, never by this computer's id of
     it, a digest of its path: a kernel document's or a DXF's, its file (``sharing.kernel_files``); a KiCad board's or
-    schematic's, its project's files its page plots (``sharing.kicad_files``); any other's, the view bundle's files in
-    the file's folder of cad's cache (``sharing.view_files``); or the failure."""
+    schematic's, its project's files its page plots (``sharing.kicad_files``); a robot's, its files its page resolves
+    (``sharing.robot_files``); any other's, the view bundle's files in the file's folder of cad's cache
+    (``sharing.view_files``); or the failure."""
     from cad_server import sharing
     from cad_server._internal.cli_errors import Failure
 
@@ -417,19 +418,12 @@ def _view(folder: Path, share: Any, kind: str, view: dict[str, Any], sources: An
             return sharing.kernel_files(view, sources, share)
         if kind in sharing.KICAD:
             return sharing.kicad_files(view, sources, share)
+        if kind in sharing.ROBOT:
+            return sharing.robot_files(view, sources, share)
         return sharing.view_files(folder / sharing.VIEW, share)
     except (sharing.Unsharable, OSError) as error:
         raise Failure(f"the view cannot be shared: {error}") from None
 
-
-# Why a file of a document was left out of its share, in a line's words.
-_LEFT_OUT = {"outside": "left out, outside the project", "gone": "left out, no longer on the disk",
-             "name": "left out, named in a way a share cannot hold",
-             "control": "left out, a version control's file (a .git folder's), which no share holds",
-             "kind": "left out, not a design file of it (a share holds no code)",
-             "link": "left out, a link to a file that is not a design file of it inside the project (a share takes a "
-                     "link only to one)",
-             "special": "left out, not a file but a pipe, a device or a socket, which no share reads"}
 
 
 def _zip(share: Any, kind: str) -> str | None:
@@ -451,7 +445,7 @@ def _left(sources: Any) -> list[str]:
     """The files left out of a share, a line for each reason, each file by its path on this computer."""
     lines = []
     to = dict(sources.links)
-    for why, said in _LEFT_OUT.items():
+    for why, said in sharing.LEFT_OUT_SAID.items():
         paths = [path if why != "link" else f"{path} (to {to.get(path) or 'outside the project'})"
                  for path, reason in sources.left_out if reason == why]
         if paths:
@@ -537,13 +531,13 @@ def _refused(refusal: Any) -> Any:
 
 def _what(kind: str, paths: list[str], sources: Any) -> dict[str, Any]:
     """What the share holds, in words (``what``): its files (``sources``), and its view, from its files' paths, with
-    its parts (``parts``: a robot's mesh files; None for a model's, an ``.xbf``'s or a STEP's view, the file itself,
-    whose parts its page counts, and for a mesh's, a drawing's, a board's or a schematic's)."""
+    its parts (``parts``: a robot's mesh files, the files of its view but its descriptions; None for a model's, an
+    ``.xbf``'s or a STEP's view, the file itself, whose parts its page counts, and for a mesh's, a drawing's, a board's
+    or a schematic's)."""
     if kind in ("xbf", "step"):
         return {"what": f"{'its .xbf' if kind == 'xbf' else 'the file itself'}, which the viewer reads as its view",
                 "parts": None}
-    meshes = [path for path in paths if path.startswith("meshes/") or (path.startswith("parts/")
-                                                                       and path.count("/") == 1)]
+    meshes = [path for path in paths if path.startswith("files/") and not path.lower().endswith((".urdf", ".srdf"))]
     count = len(sources.files)
     if kind in PROJECT and count > 1:
         files = f"the file itself with {count - 1} file{'s' if count != 2 else ''} of its project"

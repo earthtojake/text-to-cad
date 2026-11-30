@@ -31,7 +31,9 @@ file, and shares to a link of its own.
 - **What.** Its files (**Assets, never code**, below) and its view: a model's or an `.xbf`'s `.xbf`, a STEP's
   file, which the hosted viewer reads as the viewer does (the same bytes as its files hold: nothing more travels); an
   STL's, a GLB's or a 3MF's mesh; a DXF's file, which the hosted viewer draws as the viewer does (the same bytes
-  as its files hold); a URDF's or an SRDF's links, joints and mesh files; a KiCad board's or schematic's project files its page
+  as its files hold); a URDF's or an SRDF's files, which its page resolves itself (`sharing.robot_files`: each at
+  `files/` and its path among the share's files, the same bytes as its files hold; its view's manifest names the
+  description, `document.file`, and what the page needs to find each file it names), never a robot a server resolved; a KiCad board's or schematic's project files its page
   plots itself, the board and its `.kicad_pro`, a schematic's every sheet and its project file (`sharing.kicad_files`:
   each at `files/` and its path among the share's files, the same bytes as its files hold, so nothing more travels;
   its view's manifest names the document's own file, `document.file`), never a plot; a board in 2D (its 3D is a GLB
@@ -84,7 +86,8 @@ collisions, resolved as the viewer resolves one -- a path, `package://` -- of a 
 SRDF's URDF with that one's, each at its path under the files' root, by a KiCad project's rule (below): the nearest
 folder over the description that is a project the viewer has or a checkout's root, else the deepest folder that holds
 them, never the home folder or one over it, nor a disk's root. So a ROS package goes as it is laid out (`urdf/arm.urdf`
-and `meshes/`, under the checkout that holds it). A file outside the root is left out, and said.
+and `meshes/`, under the checkout that holds it). A file outside the root is left out, and said. An SRDF that pairs with
+no URDF goes with the `.urdf` files beside it, of which its page says which robot each is.
 
 **A KiCad board or schematic**: the file itself and the design files an import needs to open it and work on it in
 KiCad, each at its path under the files' root: the nearest folder over the file that is a project the viewer has (the
@@ -124,11 +127,11 @@ share the file it names, by its own name` (`wrong_type`). Each file is opened on
 segment and never waiting on a pipe or reading a device (`Left out, not a file but a pipe, a device or a socket,
 which no share reads`), checked to be the file its path reached when it was judged, and read for its SHA-256; what is
 uploaded is those bytes, checked again as they are packed, or nothing (`<path> changed while it was shared: share it
-again`). The view bundle's copies of a robot's mesh files are its files' own (`sharing.view_meshes`): judged as they
-are, by the file each reaches, and the same bytes. A mesh its files leave out -- outside the project, named by a path
-that leaves it, a link out of it or to a file of another kind, a pipe -- the view leaves out too, said once in the
-files' line; its structure names it by a path the bundle holds no file at, so a page draws the robot as it draws one
-whose mesh is missing, naming the mesh.
+again`). A robot's view is its files themselves (`sharing.robot_files`: **View bundle**), so a mesh its files leave
+out -- outside the project, named by a path that leaves it, a link out of it or to a file of another kind, a pipe --
+its view leaves out too, said once in the files' line and in its manifest (`leftOut`), and its page refuses the robot
+as it refuses one whose mesh is missing, naming the mesh and why it was left out. The page of the robot on the engine
+reads the same files (**Wire format**: **A robot's files**), so it shows what a share of it shows.
 A share's files are 4 GiB at most in all, what an import writes.
 
 What the list promises, and what not: it is a rule of names and kinds, never of contents. No file goes whose name is of

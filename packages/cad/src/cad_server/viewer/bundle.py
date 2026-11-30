@@ -6,21 +6,20 @@ share`` uploads as a share's view, kept in the shared file's folder of the cache
 else writes. ``write`` opens the document as a page does, asks this application, in process, for every
 read of its kind, and puts each answer's bytes at the path the layout gives its route. Nothing here makes
 an answer: the engine and this application make each as they make it for a page, so a bundled answer is the
-HTTP answer, byte for byte, but where the layout says otherwise: a robot's structure names its meshes where the
-bundle holds them, and no path of the computer it was made on. What is the same for every document of a
-release is no file of a bundle.
+HTTP answer, byte for byte. What is the same for every document of a release is no file of a bundle.
 
 A kernel document -- a model's, an ``.xbf``'s, a STEP's -- has no bundle: its page reads its ``.xbf``'s bytes
 and derives everything it shows from them, so a share's view of one is that ``.xbf`` (``kernel_view``: the
 document named; a share holds its file). So has a DXF, whose page draws its file itself. Nor has a KiCad board or
-schematic: its page plots its project's files itself, which a share's view holds (``sharing.kicad_files``).
+schematic: its page plots its project's files itself, which a share's view holds (``sharing.kicad_files``); nor
+has a robot: its page resolves it from its files itself, which a share's view holds (``sharing.robot_files``). What
+is left is a mesh file's: the file itself, as the share's files hold it.
 
 Every answer is gathered into a folder made beside the bundle's (``atomic_replace.staging``) before the
 bundle's own is touched, so a writing that fails -- the engine's refusal, a document that keeps changing --
 leaves what was there as it was. A new bundle is then that folder, renamed. One written over an earlier
-bundle keeps what it can: a file named by its content (a robot's mesh) is the same bytes in every bundle that
-holds it, so only the files whose bytes changed are moved in, the manifest last, and the files the document
-no longer names are removed. A folder whose manifest names a file holds it.
+bundle moves in only the files whose bytes changed, the manifest last, and removes the files the document no
+longer names. A folder whose manifest names a file holds it.
 """
 from __future__ import annotations
 
@@ -52,41 +51,18 @@ RETRY_SECONDS = 1.0
 # The kinds a page reads from their file's bytes (an .xbf's, a STEP's, a DXF's), of which no bundle is made
 # (``kernel_view``).
 KERNEL = frozenset(entry.wire for entry in DOCUMENT_TYPES.values() if entry.view in ("document", "drawing"))
-# And those it plots itself from their project's files (a KiCad board, a schematic), of which none is made either.
+# And those it plots itself from their project's files (a KiCad board, a schematic), or resolves itself from a robot's
+# (a URDF, an SRDF), of which none is made either.
 KICAD = frozenset(entry.wire for entry in DOCUMENT_TYPES.values() if entry.view == "plot")
+ROBOT = frozenset(entry.wire for entry in DOCUMENT_TYPES.values() if entry.view == "robot")
 _JSON = "application/json"
 _CHUNK = 1 << 20
-# A path of a bundle, as a manifest of ours names one: segments of ``_segment``'s letters, joined by ``/``.
+# A path of a bundle, as a manifest of ours names one: segments of plain letters, joined by ``/``.
 _PATH = re.compile(r"[A-Za-z0-9._~-]+(?:/[A-Za-z0-9._~-]+)*")
 
 
 def _digest(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
-
-
-def _file_digest(path: Path) -> tuple[str, int] | None:
-    """A file's digest and size, or None for one that is not there."""
-    found, size = hashlib.sha256(), 0
-    try:
-        with open(path, "rb") as handle:
-            while chunk := handle.read(_CHUNK):
-                found.update(chunk)
-                size += len(chunk)
-    except OSError:
-        return None
-    return found.hexdigest(), size
-
-
-def _segment(name: str) -> str:
-    """A name (a part's key, a tessellation) as one segment of a bundle path: its ASCII letters, digits,
-    ``.``, ``_`` and ``-`` as they are, every other byte ``~`` and its two hex digits (``/Power/`` is
-    ``~2FPower~2F``). So a segment is a file name on every system, reads the
-    same in a URL as on a disk -- no ``%`` for a file server to decode -- and names one key alone."""
-    found = "".join(char if char.isascii() and (char.isalnum() or char in "._-") else
-                    "".join(f"~{byte:02X}" for byte in char.encode("utf-8")) for char in str(name))
-    if found in ("", ".", ".."):
-        raise ExportRefused(f"{name!r} names no file of a view bundle")
-    return found
 
 
 def _previous(folder: Path) -> dict:
@@ -133,15 +109,8 @@ class _Bundle:
     def __init__(self, app, folder: Path, stage: Path, previous: dict, release: str, roots: list[str],
                  shared: str = "") -> None:
         self.app, self.folder, self.stage, self.release = app, folder, stage, release
-        # The file the bundle is of, as the share names it: its files are judged from it (``sharing.view_meshes``).
+        # The file the bundle is of, as the share names it: its files are judged from it (``sharing.file_sources``).
         self.shared = shared
-        # What an earlier writing by this release, by the facts' same rules, left, by its path in the bundle: a
-        # content-named file among them is kept (a part's table is named by its key, and its facts' rules can change).
-        made = previous.get("made") if isinstance(previous.get("made"), dict) else {}
-        same = (previous.get("format") == FORMAT and made.get("release") == release
-                and made.get("facts") == FACTS_VERSION)
-        self.kept = {path: entry for path, entry in (previous.get("files") or {}).items()
-                     if _named(path) and isinstance(entry, dict)} if same else {}
         # This bundle's files, by their paths in it; ``staged``, the paths this writing put.
         self.files: dict[str, dict] = {}
         self.staged: list[str] = []
@@ -193,20 +162,6 @@ class _Bundle:
 
     # --- putting files ----------------------------------------------------------------------
 
-    def holds(self, path: str) -> bool:
-        """Whether the folder holds ``path`` already as an earlier writing by this release left it (its
-        manifest's digest is the file's): a content-named file, kept and asked of no one, and read, so its time is
-        set to now (``places.used``: a part's mesh the cache keeps longest is the one read last)."""
-        from cad.engine.places import used
-
-        entry = self.kept.get(path)
-        found = _file_digest(self.folder / path) if entry is not None else None
-        if entry is None or found != (entry.get("sha256"), entry.get("bytes")):
-            return False
-        used(self.folder / path)
-        self.files[path] = {"bytes": entry["bytes"], "sha256": entry["sha256"], "type": entry.get("type") or ""}
-        return True
-
     def _staged(self, path: str) -> Path:
         target = self.stage / path
         target.parent.mkdir(parents=True, exist_ok=True)
@@ -221,19 +176,11 @@ class _Bundle:
         self._staged(path).write_bytes(body)
         self.files[path] = {"bytes": len(body), "sha256": _digest(body), "type": kind}
 
-    def take(self, path: str, url: str, *, immutable: bool = False, waiting: str | None = None) -> None:
-        """The answer of ``url`` at ``path``; one named by its content (``immutable``) and held already
-        is not asked for."""
-        if immutable and self.holds(path):
-            return
-        kind, body = self.get(url, waiting)
-        self.put(path, body, kind)
-
     def _portable(self, path: str, body: bytes) -> None:
         """Fail, by name, a JSON file that names a folder of this computer the document comes from: a
         bundle holds no path of the machine it was made on, and nothing of one that would is written.
-        What this application adds of the computer is taken out before this (``_engine_document``,
-        ``_robot``), so what is left is the document's own words or a mistake of cad's."""
+        What this application adds of the computer is taken out before this, so what is left is the document's
+        own words or a mistake of cad's."""
         for root in self.roots:
             # As a path is written: the folder, then a separator or the end of its string.
             for spelled in {root + end for end in ("/", "\\", '"')} | {json.dumps(root)[1:-1] + "\\"}:
@@ -326,96 +273,7 @@ def _mesh_file(bundle: _Bundle, envelope: dict) -> str:
     return str(envelope["version"])
 
 
-def _robot(bundle: _Bundle, envelope: dict) -> str:
-    """A URDF's or an SRDF's: the robot resolved for its page, and every mesh it draws -- a primitive cad
-    meshed (``parts/<digest>``) and a link's mesh file (which a page reads by its path on this computer),
-    each named in the bundle by its content. The structure is the answer but for where each mesh is: a
-    visual's ``url`` is its mesh's path in the bundle, and the ``path`` a link's facts give a mesh file
-    (where it is on this computer) is the file's name alone. A mesh file is the share's files' own copy of it
-    (``sharing.view_meshes``): one they leave out is left out of the bundle too, its ``url`` a path the bundle
-    holds no file at (``meshes/left-out-<n>.<format>``), which a page fails to read as it fails a mesh that is
-    missing, and its facts' ``path`` the name its description gives it."""
-    api = envelope["api"]
-    kind, body = bundle.get(f"{api}/structure")
-    structure = json.loads(body)
-    placed: dict[str, str] = {}
-    meshes: dict | None = None
-    left = 0
-    for visual in structure.get("visuals") or []:
-        mesh = visual.get("mesh") or {}
-        url = str(mesh.get("url") or "")
-        if url not in placed:
-            if url.startswith(f"{api}/parts/"):
-                placed[url] = f"parts/{_segment(url.rsplit('/', 1)[1])}.glb"
-                bundle.take(placed[url], url, immutable=True)
-            elif url.startswith("/api/v1/local/files?"):
-                if meshes is None:
-                    meshes = _meshes(bundle.shared, envelope)
-                held = _mesh(url, meshes, envelope["name"])
-                fmt = _segment(str(mesh.get("format") or "bin"))
-                if held is None:
-                    left += 1
-                    placed[url] = f"meshes/left-out-{left}.{fmt}"
-                else:
-                    sent, data = held
-                    placed[url] = f"meshes/{_digest(data)}.{fmt}"
-                    bundle.put(placed[url], data, sent)
-            else:
-                raise RuntimeError(f"{envelope['name']}: the visual {visual.get('id')} names its mesh by {url!r}, "
-                                   "which is no read of the engine's: this is a bug in cad")
-        mesh["url"] = placed[url]
-    for link in structure.get("links") or []:
-        for fact in [*(link.get("visuals") or []), *(link.get("collisions") or [])]:
-            if isinstance(fact.get("path"), str):
-                if meshes is None:
-                    meshes = _meshes(bundle.shared, envelope)
-                held = os.path.normcase(os.path.realpath(fact["path"])) in meshes
-                fact["path"] = os.path.basename(fact["path"] if held else str(fact.get("filename") or "")) or "mesh"
-    bundle.put("structure.json", json.dumps(structure, separators=(",", ":")).encode(), kind)
-    return str(envelope["version"])
-
-
-def _held_as(url: str) -> str:
-    """The file a link's mesh ``url`` (``/api/v1/local/files?path=<abs>``) reaches, as ``sharing.view_meshes`` names
-    one: the ``os.path.normcase`` of its real path."""
-    from urllib.parse import parse_qs, urlsplit
-
-    path = (parse_qs(urlsplit(url).query).get("path") or [""])[0]
-    return os.path.normcase(os.path.realpath(path)) if path else ""
-
-
-def _meshes(shared: str, envelope: dict) -> dict:
-    """The mesh files the share's files of the robot description at ``shared`` hold (``sharing.view_meshes``), which
-    are the ones its view holds; ``ExportRefused`` where its files cannot be shared, in their words."""
-    from cad_server import sharing
-
-    try:
-        return sharing.view_meshes(shared, envelope["kind"])
-    except (sharing.Unsharable, OSError) as error:
-        raise ExportRefused(f"no view bundle of {envelope['name']}: its files cannot be shared: {error}") from None
-
-
-def _mesh(url: str, meshes: dict, name: str) -> tuple[str, bytes] | None:
-    """A link's mesh file, which a page reads by its path on this computer (``url``), as a share's view holds it: the
-    share's files' copy of the file it reaches (``meshes``, ``sharing.view_meshes``), its bytes the ones they were
-    judged by (``File.read``). Its content type and bytes; None for one the share's files leave out (outside the
-    project, a link out of it or to a file of another kind), which the view leaves out too; ``ExportRefused`` for one
-    changed since it was judged."""
-    from cad_server import sharing
-
-    from .content_types import content_type_for_path
-
-    file = meshes.get(_held_as(url))
-    if file is None:
-        return None
-    try:
-        data = file.read()
-    except sharing.Unsharable as error:
-        raise ExportRefused(f"no view bundle of {name}: {error}") from None
-    return content_type_for_path(str(file.source)), data
-
-
-_READS = {"mesh": _mesh_file, "robot": _robot}
+_READS = {"mesh": _mesh_file}
 _VIEWS = {entry.wire: entry.view for entry in DOCUMENT_TYPES.values()}
 
 
@@ -453,6 +311,9 @@ def write(app, path: str, folder, *, release: str) -> dict:
     if found is not None and found.wire in KICAD:
         raise ExportRefused(f"no view bundle is made of a {found.wire}: its page plots its project's files itself, "
                             "which are a share's view of it")
+    if found is not None and found.wire in ROBOT:
+        raise ExportRefused(f"no view bundle is made of a {found.wire}: its page resolves the robot from its files "
+                            "itself, which are a share's view of it")
     folder = Path(folder)
     previous = _previous(folder)
     roots = [os.path.dirname(path)]
@@ -491,13 +352,13 @@ def write(app, path: str, folder, *, release: str) -> dict:
 
 def kernel_view(app, path: str) -> dict:
     """What a share shows of the kernel document at ``path`` (absolute; a model's ``.xbf`` is the model a live worker
-    holds, else the file), or of the KiCad board or schematic there, through ``app``: ``{"document": {"id", "kind",
-    "name", "version"}}``, the document opened as its page opens it (nothing is read for it) and named as its envelope
-    names it. Its page reads its file, or plots its project's files, which the share holds. ``ExportRefused`` for any
-    other kind."""
+    holds, else the file), of the KiCad board or schematic there, or of the robot, through ``app``: ``{"document":
+    {"id", "kind", "name", "version"}}``, the document opened as its page opens it (nothing is read for it) and named
+    as its envelope names it. Its page reads its file, plots its project's files or resolves the robot's, which the
+    share holds. ``ExportRefused`` for any other kind."""
     opener = _Bundle(app, Path(path), Path(path), {}, "", [])
     envelope = _open(opener, path)
-    if envelope["kind"] not in KERNEL | KICAD:
+    if envelope["kind"] not in KERNEL | KICAD | ROBOT:
         raise ExportRefused(f"{Path(path).name} is a {envelope['kind']}: its share's view is its bundle (``write``)")
     return {"document": {"id": envelope["id"], "kind": envelope["kind"], "name": envelope["name"],
                          "version": str(envelope["version"])}}

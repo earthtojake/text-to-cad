@@ -621,15 +621,16 @@ or a `.3mf` as what it is: triangles, and in a 3MF a colour per object.
 ## Robot renderer
 
 `createRobotRenderer` (`@cad/ui/renderers/robot`, id `robot`) shows a
-`.urdf` or `.srdf` as its kinematic tree. One renderer, one payload: the engine
-resolves the description (its document's `structure`, `cad_server.robot_payload`) into the
-articulation the page plays, played by core's `common/articulation.js`, the visuals it
+`.urdf` or `.srdf` as its kinematic tree. One renderer, one payload: the page
+resolves the description from its files (`client.robotDocument`, core's `client/robotDocument.js` over
+`lib/urdf/robotDescription.js`, on every host: an engine's files by its routes, a share's or files in hand by their
+bundle's `files/`) into the articulation it plays, played by core's `common/articulation.js`, the visuals it
 draws (each mesh at its rest placement: a link's mesh file, or a box, cylinder or sphere
-the engine meshed, held by its digest) and the facts a person reads back. An SRDF is its paired URDF with the SRDF's
-semantics on it (group states as named poses, end effectors, planning groups). The page parses nothing: a
-description the engine refuses (its validators' findings, a mesh the page cannot draw, a `package://` or remote mesh, an SRDF
-with no single URDF beside it) is refused at the door, in the engine's words. Nothing below
-the loader asks which format it was.
+the page meshed, held by its digest) and the facts a person reads back. An SRDF is its paired URDF with the SRDF's
+semantics on it (group states as named poses, end effectors, planning groups). A
+description the resolver refuses (its validators' findings, a mesh the page cannot draw or a share leaves out, a
+remote mesh, an SRDF with no single URDF beside it) is refused before anything is drawn, in the engine's words.
+Nothing below the loader asks which format it was.
 
 - **Scene** (core's `lib/urdf/robotScene.js`, no React, no DOM): a scene GRAPH
   played from the payload. One node per joint of the articulation, nested under its
@@ -649,21 +650,23 @@ the loader asks which format it was.
   mesh's link; a named object of a link's mesh is itself.
 - **Parts** (core's `lib/urdf/robotParts.js`): built once per load. One part per visual of
   the payload, or per NAMED object of a visual's mesh (`head:v1/object/0`), with its link,
-  rest placement, source mesh and palette place. A primitive the engine meshed carries no name
+  rest placement, source mesh and palette place. A primitive the page meshed carries no name
   and is never an object. Geometries wrap the loader's arrays and are shared by visuals
   that name one mesh.
 - **Loading** (`robot/useRobotDocument.js`, over core's `lib/urdf/loadRobot.js`):
-  `loadRenderRobot` (the payload, cached by the description's
-  revision), then every distinct mesh URL it names (`loadRenderMeshByUrl`, at most six
-  at a time; a primitive is served by the engine by its digest, its document's `parts/<hash>`).
+  the robot resolved from its files (`robotDocument`'s `resolve`, held by the description's
+  revision and its files' version; a share an earlier release made answers the payload its server resolved,
+  `loadRenderRobot`), then every distinct mesh URL it names (`loadRenderMeshByUrl`, at most six
+  at a time; a mesh file by its host's URL, a primitive from the page's memory, `robotResources`). An engine's robot
+  is resolved again when its files' version moves (`useNextVersion`): a mesh file or the URDF an SRDF draws saved.
   Progress reads "Loading URDF", "Loading meshes 3/13",
   "Building robot". The robot is published once, whole. A mesh that cannot be fetched
   fails the load. A warm file is on screen on the first render; a new revision loads
   behind the robot on screen and keeps the pose it was left in while its controls and
   named poses are unchanged (`poseLogic`), and opens at its opening pose when they
-  changed. An SRDF the engine could not pair (the ONE `.urdf` in the same folder whose
-  `<robot name>` matches) raises an alert that says what was looked for, around the engine's
-  sentence; any other refusal is the load alert, with the engine's sentence as its reason.
+  changed. An SRDF the resolver could not pair (the ONE `.urdf` in the same folder whose
+  `<robot name>` matches) raises an alert that says what was looked for, around the resolver's
+  sentence; any other refusal is the load alert, with that sentence as its reason.
 - **Look**: a robot authors no finish, so Solid wears the viewer's surface and
   Render the studio's. Colour, in order: the colour the description gives the
   visual; else the colours the mesh brought (per vertex, graded as a material
@@ -1778,8 +1781,8 @@ Hidden component ids are the `visibility` slice of the file view, saved against 
 payload's revision beside the pose (`robot/useRobotVisibility.js`); a live reload
 retains only ids still present.
 
-The `tcad:four_bar` extension is a nonlinear mimic: the engine's URDF reader resolves it
-(`cad_server.robot_payload`) and core's articulation player follows it (`common/articulation.js`). Its dependent joint has no slider in the Joints tab and no joint handle.
+The `tcad:four_bar` extension is a nonlinear mimic: the page's resolver samples it
+(`lib/urdf/robotDescription.js`) and core's articulation player follows it (`common/articulation.js`). Its dependent joint has no slider in the Joints tab and no joint handle.
 The authoring contract specifies the namespace, geometry and range constraints.
 
 A link's chip card (`LinkDetails.jsx`), headed by the link's name, is the link in focus alone and a
