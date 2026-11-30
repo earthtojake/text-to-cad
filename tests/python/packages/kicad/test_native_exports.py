@@ -5,8 +5,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from cad.engine.formats.kicad import sexpr
 from tests.python.support import kicode
+from tests.python.support.kicad_reader import quote
 
 # Stable KiCad 9 syntax, so the same file loads in 9, 10 and the nightly: a 40 x 30 mm board, one 0603-like
 # resistor R1 at (20, 15) and a mounting hole H1 at (5, 5) that the placement file leaves out.
@@ -159,7 +159,7 @@ class StepWithoutModels(unittest.TestCase):
             (root / "only.wrl").write_text("#VRML V2.0 utf8\nShape { geometry Box { size 1 1 1 } }\n", encoding="utf-8")
             r1 = '(attr smd)\n  (pad "1"'
             # The paths are written as KiCad writes a string: a Windows path's backslashes escaped.
-            gone, vrml = (sexpr.quote(str(path)) for path in (root / "gone" / "missing.step", root / "only.wrl"))
+            gone, vrml = (quote(str(path)) for path in (root / "gone" / "missing.step", root / "only.wrl"))
             board = BOARD.replace(r1, f'(attr smd)\n  (model {gone})\n  (pad "1"', 1)
             board = board.replace('(attr board_only', f'(model {vrml})\n  (attr board_only', 1)
             self.assertEqual(board.count("(model "), 2)
