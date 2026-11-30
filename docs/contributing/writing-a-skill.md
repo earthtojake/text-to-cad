@@ -148,8 +148,8 @@ working tree's), each with its own copy of the skills, its fixtures, a server of
 1. **Run one fresh agent per folder** on its `BRIEF.md`, on a model weaker than the one that wrote the
    change: a skill has to work for the least capable model that loads it. Each agent sees only its
    own folder. Keep `runs.tsv`, which says which folder had which skills, from the agents.
-2. **Grade against the task's `Expect`**, with your own `cad` commands on what the agent made, never
-   the agent's word: the geometry measures what it should, the check passes, the file exists.
+2. **Grade against the task's `Expect`**, with the grader it names or your own `cad` commands on what the
+   agent made, never the agent's word: the geometry measures what it should, the check passes, the file exists.
 3. **Read the agents' skill notes.** What the new text left unclear is the next edit. What both
    versions left unclear is often a tool to fix, not a sentence to add.
 4. **Put the table in the pull request**: task, model, correct or not for each side, tool calls and

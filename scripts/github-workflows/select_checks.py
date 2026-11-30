@@ -277,8 +277,8 @@ RULES: tuple[Rule, ...] = (
 
     # Read by the light contracts alone, which every change runs -- or by nothing a test runs: the
     # runners static calls, the release scripts and workflows the contracts pin, the plugin
-    # manifests, configs and root prose, the manual benchmarks, and the sample models no test
-    # may read.
+    # manifests, configs and root prose, the manual benchmarks, and the sample models, whose tracked
+    # sources a light contract alone reads.
     Rule((
         "scripts/test/test-api.sh", "scripts/test/test.sh",
         "scripts/release/**", "scripts/github-workflows/deploy-vercel-app.sh", "scripts/look/**",
