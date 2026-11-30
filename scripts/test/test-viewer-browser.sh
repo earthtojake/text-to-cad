@@ -40,7 +40,7 @@ while [ "$#" -ne 0 ]; do
       fi
       if [ "$1" = "--out" ]; then out_dir="$2"; else only_gate="$2"; fi
       shift 2 ;;
-    # --only: one gate while working on it: format, frame, camera, prompt, names, share, step-share.
+    # --only: one gate while working on it: format, frame, camera, prompt, names, kicad, share, step-share.
     *) echo "usage: $0 [--out SCREENSHOT_DIR] [--only GATE]" >&2; exit 2 ;;
   esac
 done
@@ -396,6 +396,30 @@ fi
 plate_id="$("$PYTHON" -c 'import sys; from cad.engine.ids import file_id; print(file_id(sys.argv[1]))' \
   "$project/.share/plate.xbf")"
 
+# A KiCad board and schematic, the KiCad suite's test files, in a dot-directory a project's page skips: the board's
+# LED stands on a STEP of its project's, its resistor on one it names and has not; the schematic draws a second
+# sheet. The kicad gate opens each on the engine's page, which plots its project's files itself, and changes a sibling
+# of each; each is shared as the model is, by `cad share` while the engine runs.
+if ! PYTHONPATH="$REPO_ROOT:$PYTHONPATH" "$PYTHON" - "$project/.kicad" >"$log" 2>&1 <<'KICAD'
+import sys
+from pathlib import Path
+
+from build123d import Box, export_step
+from tests.python.support.kicad_board import BOARD, MODELS
+from tests.python.support.kicad_schematic import write_schematic
+
+folder = Path(sys.argv[1])
+(folder / "blinky" / "models").mkdir(parents=True)
+missing = '(model "${KIPRJMOD}/models/missing.step" (offset (xyz 0 0 0)) (scale (xyz 1 1 1)) (rotate (xyz 0 0 0)))'
+(folder / "blinky" / "blinky.kicad_pcb").write_text(BOARD.replace(MODELS["R1"], missing), encoding="utf-8")
+export_step(Box(1.6, 0.8, 0.6), str(folder / "blinky" / "models" / "led.step"))
+write_schematic(folder / "divider")
+KICAD
+then
+  echo "FAIL: the KiCad share fixtures did not write" >&2
+  sed 's/^/    /' "$log" >&2
+  exit 1
+fi
 # The share gate's share: the model, shared by its .xbf with `cad share --yes` as a person's agent shares one,
 # against this checkout's share service run locally (apps/share/serve.mjs: the Worker itself, over Node's http, with
 # stand-ins for its bucket and limiter), which serves the bundled client too. The command runs while the
@@ -451,29 +475,6 @@ if [ -z "$only_gate" ] || [ "$only_gate" = share ] || [ "$only_gate" = step-shar
     exit 1
   fi
   share_args=(--share "$project/share.json" --share-again "$project/share-again.json")
-  # A KiCad board and schematic, the KiCad suite's test files, in a dot-directory a project's page skips: the board's
-  # LED stands on a STEP of its project's, its resistor on one it names and has not; the schematic draws a second
-  # sheet. Each is shared as the model is, by `cad share` while the engine runs.
-  if ! PYTHONPATH="$REPO_ROOT:$PYTHONPATH" "$PYTHON" - "$project/.kicad" >"$log" 2>&1 <<'KICAD'
-import sys
-from pathlib import Path
-
-from build123d import Box, export_step
-from tests.python.support.kicad_board import BOARD, MODELS
-from tests.python.support.kicad_schematic import write_schematic
-
-folder = Path(sys.argv[1])
-(folder / "blinky" / "models").mkdir(parents=True)
-missing = '(model "${KIPRJMOD}/models/missing.step" (offset (xyz 0 0 0)) (scale (xyz 1 1 1)) (rotate (xyz 0 0 0)))'
-(folder / "blinky" / "blinky.kicad_pcb").write_text(BOARD.replace(MODELS["R1"], missing), encoding="utf-8")
-export_step(Box(1.6, 0.8, 0.6), str(folder / "blinky" / "models" / "led.step"))
-write_schematic(folder / "divider")
-KICAD
-  then
-    echo "FAIL: the KiCad share fixtures did not write" >&2
-    sed 's/^/    /' "$log" >&2
-    exit 1
-  fi
   for kicad in board:.kicad/blinky/blinky.kicad_pcb schematic:.kicad/divider/divider.kicad_sch; do
     if ! (cd "$project" && CAD_SHARE_URL="$share_origin" "$PYTHON" -m cad_server.cli share "${kicad#*:}" --json) \
          >"$project/share-${kicad%%:*}.json" 2>"$log"; then
