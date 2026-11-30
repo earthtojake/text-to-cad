@@ -71,8 +71,11 @@ the answer but for that:
 
 - A robot's structure names each visual's mesh by its path in the bundle (`mesh.url`: `parts/<digest>.glb`,
   `meshes/<sha256>.<format>`, relative to the bundle's root) where the engine's answer names the URL it
-  serves it at, and the `path` a link's facts give a mesh file is the file's name alone. A mesh file that
-  names other files (a GLB's external buffer or texture) is bundled as it is, without them.
+  serves it at, and the `path` a link's facts give a mesh file is the file's name alone. A mesh file is the
+  share's files' copy of it, judged as they judge it: one they leave out is none of the bundle's, its `url`
+  `meshes/left-out-<n>.<format>`, a path the bundle holds no file at, and its facts' `path` the name its
+  description gives it. A mesh file that names other files (a GLB's external buffer or texture) is bundled
+  as it is, without them.
 
 A JSON file that would still name the folder its document came from fails the writing rather than being
 written (law 16): what is left is the document's own text (a label, a note) or a mistake. Nothing in a
