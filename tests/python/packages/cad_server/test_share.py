@@ -797,20 +797,24 @@ class ShareTest(unittest.TestCase):
         self.assertIn(f"Next: cad viewer {os.path.join('tetra.stl', 'tetra.stl')}", imported.stdout)
         self.assertNotIn("Made with", imported.stdout)
 
-    def test_a_urdfs_mesh_files_go_and_one_outside_its_folder_is_left_out_and_said(self) -> None:
+    def test_a_urdfs_mesh_files_go_and_one_outside_its_folder_is_left_out_of_its_files_and_its_view_and_said(
+            self) -> None:
         robot = _write(self.base / "robot", {"arm.urdf": URDF, "meshes/base.stl": STL, "notes.md": "not drawn"})
-        _write(self.base, {"parts/tip.stl": STL.replace("10", "20")})
+        tip = STL.replace("10", "20")
+        _write(self.base, {"parts/tip.stl": tip})
         self.addCleanup(shutil.rmtree, robot, True)
         done = self.cad("arm.urdf", "--yes", cwd=robot)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         lines = done.stdout.splitlines()
         self.assertRegex(lines[0], r"^Shared arm\.urdf, a URDF: the file itself with 1 file it draws from and its view "
-                                   r"\(its links and joints, with 2 mesh files\); ")
+                                   r"\(its links and joints, with 1 mesh file\); ")
         self.assertEqual(lines[1], f"Its files, from {robot}: arm.urdf, meshes/base.stl")
         self.assertEqual(lines[2], f"Left out, outside the project: {self.base / 'parts' / 'tip.stl'}")
         (ident,) = self.service.shares
         manifest = self.service.shares[ident]["manifest"]
         self.assertEqual(sorted(manifest["files"]), ["arm.urdf", "meshes/base.stl"])
+        # What its files leave out, its view leaves out too: no file of the share holds the mesh said left out.
+        self.assertNotIn(_sha(tip.encode()), {entry["sha256"] for entry in _listed(manifest)})
         self.unplaced(json.loads(self.cad("arm.urdf", "--json", cwd=robot).stdout))
         self.assertEqual(self.service.read(ident, "meshes/base.stl", "files"), STL.encode())
 

@@ -133,8 +133,11 @@ class _Bundle:
     (``stage``), and what the bundle then holds (``files``: each file's ``bytes``, ``sha256`` and content
     ``type``), moved into its folder at the end (``land``)."""
 
-    def __init__(self, app, folder: Path, stage: Path, previous: dict, release: str, roots: list[str]) -> None:
+    def __init__(self, app, folder: Path, stage: Path, previous: dict, release: str, roots: list[str],
+                 shared: str = "") -> None:
         self.app, self.folder, self.stage, self.release = app, folder, stage, release
+        # The file the bundle is of, as the share names it: its files are judged from it (``sharing.view_meshes``).
+        self.shared = shared
         # What an earlier writing by this release, by the facts' same rules, left, by its path in the bundle: a
         # content-named file among them is kept (a part's table is named by its key, and its facts' rules can change).
         made = previous.get("made") if isinstance(previous.get("made"), dict) else {}
@@ -335,11 +338,16 @@ def _robot(bundle: _Bundle, envelope: dict) -> str:
     meshed (``parts/<digest>``) and a link's mesh file (which a page reads by its path on this computer),
     each named in the bundle by its content. The structure is the answer but for where each mesh is: a
     visual's ``url`` is its mesh's path in the bundle, and the ``path`` a link's facts give a mesh file
-    (where it is on this computer) is the file's name alone."""
+    (where it is on this computer) is the file's name alone. A mesh file is the share's files' own copy of it
+    (``sharing.view_meshes``): one they leave out is left out of the bundle too, its ``url`` a path the bundle
+    holds no file at (``meshes/left-out-<n>.<format>``), which a page fails to read as it fails a mesh that is
+    missing, and its facts' ``path`` the name its description gives it."""
     api = envelope["api"]
     kind, body = bundle.get(f"{api}/structure")
     structure = json.loads(body)
     placed: dict[str, str] = {}
+    meshes: dict | None = None
+    left = 0
     for visual in structure.get("visuals") or []:
         mesh = visual.get("mesh") or {}
         url = str(mesh.get("url") or "")
@@ -348,9 +356,17 @@ def _robot(bundle: _Bundle, envelope: dict) -> str:
                 placed[url] = f"parts/{_segment(url.rsplit('/', 1)[1])}.glb"
                 bundle.take(placed[url], url, immutable=True)
             elif url.startswith("/api/v1/local/files?"):
-                sent, data = _mesh(url, envelope["name"])
-                placed[url] = f"meshes/{_digest(data)}.{_segment(str(mesh.get('format') or 'bin'))}"
-                bundle.put(placed[url], data, sent)
+                if meshes is None:
+                    meshes = _meshes(bundle.shared, envelope)
+                held = _mesh(url, meshes, envelope["name"])
+                fmt = _segment(str(mesh.get("format") or "bin"))
+                if held is None:
+                    left += 1
+                    placed[url] = f"meshes/left-out-{left}.{fmt}"
+                else:
+                    sent, data = held
+                    placed[url] = f"meshes/{_digest(data)}.{fmt}"
+                    bundle.put(placed[url], data, sent)
             else:
                 raise RuntimeError(f"{envelope['name']}: the visual {visual.get('id')} names its mesh by {url!r}, "
                                    "which is no read of the engine's: this is a bug in cad")
@@ -358,27 +374,52 @@ def _robot(bundle: _Bundle, envelope: dict) -> str:
     for link in structure.get("links") or []:
         for fact in [*(link.get("visuals") or []), *(link.get("collisions") or [])]:
             if isinstance(fact.get("path"), str):
-                fact["path"] = os.path.basename(fact["path"])
+                if meshes is None:
+                    meshes = _meshes(bundle.shared, envelope)
+                held = os.path.normcase(os.path.realpath(fact["path"])) in meshes
+                fact["path"] = os.path.basename(fact["path"] if held else str(fact.get("filename") or "")) or "mesh"
     bundle.put("structure.json", json.dumps(structure, separators=(",", ":")).encode(), kind)
     return str(envelope["version"])
 
 
-def _mesh(url: str, name: str) -> tuple[str, bytes]:
-    """A link's mesh file, which a page reads by its path on this computer (``url``), as a share's view holds it:
-    the file it reaches, judged by its own name and read once (``sharing.mesh_bytes``), never through a link to a file
-    that is no mesh. Its content type and bytes; ``ExportRefused`` for anything else."""
+def _held_as(url: str) -> str:
+    """The file a link's mesh ``url`` (``/api/v1/local/files?path=<abs>``) reaches, as ``sharing.view_meshes`` names
+    one: the ``os.path.normcase`` of its real path."""
     from urllib.parse import parse_qs, urlsplit
 
+    path = (parse_qs(urlsplit(url).query).get("path") or [""])[0]
+    return os.path.normcase(os.path.realpath(path)) if path else ""
+
+
+def _meshes(shared: str, envelope: dict) -> dict:
+    """The mesh files the share's files of the robot description at ``shared`` hold (``sharing.view_meshes``), which
+    are the ones its view holds; ``ExportRefused`` where its files cannot be shared, in their words."""
+    from cad_server import sharing
+
+    try:
+        return sharing.view_meshes(shared, envelope["kind"])
+    except (sharing.Unsharable, OSError) as error:
+        raise ExportRefused(f"no view bundle of {envelope['name']}: its files cannot be shared: {error}") from None
+
+
+def _mesh(url: str, meshes: dict, name: str) -> tuple[str, bytes] | None:
+    """A link's mesh file, which a page reads by its path on this computer (``url``), as a share's view holds it: the
+    share's files' copy of the file it reaches (``meshes``, ``sharing.view_meshes``), its bytes the ones they were
+    judged by (``File.read``). Its content type and bytes; None for one the share's files leave out (outside the
+    project, a link out of it or to a file of another kind), which the view leaves out too; ``ExportRefused`` for one
+    changed since it was judged."""
     from cad_server import sharing
 
     from .content_types import content_type_for_path
 
-    path = (parse_qs(urlsplit(url).query).get("path") or [""])[0]
+    file = meshes.get(_held_as(url))
+    if file is None:
+        return None
     try:
-        data = sharing.mesh_bytes(path)
+        data = file.read()
     except sharing.Unsharable as error:
         raise ExportRefused(f"no view bundle of {name}: {error}") from None
-    return content_type_for_path(os.path.realpath(path)), data
+    return content_type_for_path(str(file.source)), data
 
 
 def _board(bundle: _Bundle, envelope: dict) -> str:
@@ -467,7 +508,7 @@ def write(app, path: str, folder, *, release: str) -> dict:
     for _attempt in range(TRIES):
         with staging(folder) as stage:
             stage.mkdir()
-            bundle = _Bundle(app, folder, stage, previous, release, roots)
+            bundle = _Bundle(app, folder, stage, previous, release, roots, str(path))
             try:
                 version = _READS[view](bundle, envelope)
             except _Changed:
