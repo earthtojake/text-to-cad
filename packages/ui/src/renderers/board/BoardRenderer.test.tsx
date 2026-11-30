@@ -7,6 +7,7 @@ import { createCadClient, openViewBundle, viewBundleMemorySource } from '@cad/co
 import { fakeCore, fixtureXbf } from '@cad/core/lib/xbf/__fixtures__/served.js';
 import { APP_THEME_COLORS } from '@cad/core/lib/appTheme.js';
 import { pageToScreen, screenToPage } from '@cad/core/lib/plot2d/plot.js';
+import { PlotError } from '@cad/core/lib/kicad/board.js';
 import { FileViewer } from '../../../dist/file-viewer/index.js';
 import { createBoardRenderer } from '../../../dist/renderers/board/index.js';
 import { createCadPreferences } from '../../../dist/renderers/workspace/index.js';
@@ -76,11 +77,11 @@ const noop = () => {};
 const FILE = '/models/blinky.kicad_pcb';
 const KEY = JSON.stringify([FILE, 'board']);
 let copied: string[] = [];
-// The snapshot packet a copied Quick Edit carries inline.
-const packetOf = (message: string | undefined) => JSON.parse(/```json\n(.*)\n```/.exec(String(message))![1]);
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const UNREADABLE = 'broken.kicad_pcb is not a KiCad board: a .kicad_pcb starts with (kicad_pcb ...)';
 let readPlot: () => Response | Promise<Response> = () => json(BOARD);
+// What the page's reader refuses the board with, where a test makes it refuse (its deadline passed).
+let plotRefusal: Error | null = null;
 const DESTINATION = { kind: 'clipboard', available: true };
 // A Select (the Layers tab's choices) asks the element under the pointer about its capture and scrolls its option in, which jsdom cannot.
 const restores: (() => void)[] = [];
@@ -94,6 +95,7 @@ beforeEach(() => {
   Object.assign(viewport3d, { camera: null, controls: null, hands: 0 });
   copied = [];
   readPlot = () => json(BOARD);
+  plotRefusal = null;
   vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => setTimeout(() => callback(performance.now()), 0));
   vi.stubGlobal('cancelAnimationFrame', (handle: number) => clearTimeout(handle));
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query, addEventListener: noop, removeEventListener: noop, addListener: noop, removeListener: noop }));
@@ -132,6 +134,9 @@ async function open(name = 'blinky.kicad_pcb', { strict = false, locale = "en", 
   report = null as ((counts: { control: string; count: number }[]) => void) | null } = {}) {
   const file = shared ? `/${name}` : `/models/${name}`;
   let revision = 'one';
+  // The version the board's project files are together, as the engine's listing and its version route say it: a
+  // sibling's edit (its .kicad_pro) moves it, the board's own revision not.
+  let together = 'p1';
   const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input));
     // A model the models table names, opened by its document id, and its (empty) structure.
@@ -148,12 +153,28 @@ async function open(name = 'blinky.kicad_pcb', { strict = false, locale = "en", 
       return json({ documents: [{ entry: { kind: 'kicad_pcb', file, url: `/${name}`, hash: revision, bytes: 4096 }, revision }] });
     }
     if (url.pathname.endsWith('/api/v1/server')) return json({ backend: 'cadgen' });
-    if (url.pathname.endsWith('/api/v1/documents/kicad_pcb/board/plot')) return readPlot();
+    // The board's project, as the engine lists it and sends its file; the page's reader is a stand-in (below).
+    if (url.pathname.endsWith('/api/v1/documents/kicad_pcb/board/project')) {
+      return json({ version: together, document: name, files: [{ name, version: revision, bytes: 11 }] });
+    }
+    if (url.pathname.endsWith('/api/v1/documents/board/version')) {
+      return json({ version: together, building: null, failed: null, progress: null, parameters: null });
+    }
+    if (url.pathname.endsWith('/api/v1/documents/kicad_pcb/board/source')) return new Response('(kicad_pcb)', { headers: { 'x-cad-version': revision } });
     if (models && url.pathname.endsWith('/api/v1/documents/kicad_pcb/board/models')) return json({ models });
     return new Response('', { status: 404 });
   });
+  // The page's KiCad reader stood in for: the payload `readPlot` answers (the committed fixture, the engine's), or its
+  // refusal, a PlotError in its words.
+  const kicadPlotter = { plot: async () => {
+    if (plotRefusal) throw plotRefusal;
+    const response = await readPlot();
+    const body = await response.json();
+    if (!response.ok) throw new PlotError(body.error);
+    return body;
+  } };
   const client = shared ? await sharedBoard(name) : createCadClient({ origin: 'http://viewer.test/one', pollIntervalMs: 0, fetch: fetch as typeof globalThis.fetch,
-    viewCore: fakeCore({ partOf: () => null }) });
+    viewCore: fakeCore({ partOf: () => null }), kicadPlotter });
   await client.refresh();
   let controller: any = null;
   const live = { bind(next: unknown) { controller = next; return () => { controller = null; }; } };
@@ -185,7 +206,9 @@ async function open(name = 'blinky.kicad_pcb', { strict = false, locale = "en", 
     background: (next: 'light' | 'dark') => act(() => preferences.update({ viewportBackground: next })),
     dispose: () => client.dispose(), fetch,
     // The board saved again: a new revision, read as the catalog's next answer says.
-    saved: async () => { revision = `${revision}+`; await act(() => client.refresh()); } };
+    saved: async () => { revision = `${revision}+`; await act(() => client.refresh()); },
+    // A sibling of the board saved (its .kicad_pro): the project's version moves, the board's catalog row does not.
+    siblingSaved: () => { together = `${together}+`; } };
 }
 
 const opened = async (pane: HTMLElement) => {
@@ -649,13 +672,14 @@ it("a drag under Select draws the shared box: over bare board it names the area 
   // A pad and an area: two references, one chip ("2 refs").
   expect([...quickEdit.querySelectorAll('[data-quick-edit-ref] button[aria-label]')].map(button => button.getAttribute('aria-label')))
     .toEqual(['2 refs', 'Remove 2 refs']);
-  // The note's packet names them, for a snapshot to light them where the person put them.
+  // The note names them, each a reference into the file; it carries no snapshot packet (cad draws no still of a board).
   const note = within(quickEdit).getByRole('textbox', { name: 'Describe your changes' });
   note.textContent = 'Keep this clear.';
   fireEvent.input(note);
   fireEvent.click(within(quickEdit).getByRole('button', { name: 'Copy Prompt' }));
   await waitFor(() => expect(copied.at(-1)).toContain(`${FILE}#F.Cu@x25y1..x35y11`));
-  expect(packetOf(copied.at(-1)).references).toEqual(['#R1.1', '#F.Cu@x25y1..x35y11']);
+  expect(copied.at(-1)).toContain(`${FILE}#R1.1`);
+  expect(copied.at(-1)).not.toMatch(/Snapshot JSON|cad snapshot|```json/);
   // A box that starts on R1 is a box all the same. It takes what it touches, even in part, as the filter
   // does (the part, its pads, the track into it), in place of the rest, whichever way it is drawn.
   const drag = (from: [number, number], to: [number, number]) => {
@@ -1050,7 +1074,7 @@ it('a preset chooses the layers; the side (Flip) and the pours are kept through 
   dispose();
 });
 
-it("Measure snaps to pad centres, in millimetres, as its row's chip, and opens no Quick Edit; a note on a pick carries the view and its Display", async () => {
+it("Measure snaps to pad centres, in millimetres, as its row's chip, and opens no Quick Edit; a note on a pick is the note, the file and the pick, with no snapshot packet", async () => {
   const { pane, dispose } = await open('blinky.kicad_pcb');
   await opened(pane);
   fireEvent.click(within(strip(pane)).getByRole('button', { name: 'Measure' }));
@@ -1068,14 +1092,11 @@ it("Measure snaps to pad centres, in millimetres, as its row's chip, and opens n
   note.textContent = 'Move this pad.';
   fireEvent.input(note);
   fireEvent.click(within(quickEdit).getByRole('button', { name: 'Copy Prompt' }));
-  await waitFor(() => expect(copied.at(-1)).toContain('Snapshot JSON (`cad snapshot --job`)'));
-  const packet = packetOf(copied.at(-1));
-  expect(JSON.stringify(packet)).not.toContain('measurements');
-  // A board's view is its plan view: no 3D framing to pin, its picture by its label.
-  expect(packet.jobs).toEqual([expect.objectContaining({ display: { mode: 'board', side: 'top', poured: true, others: 'shown', zones: 0.6, tracks: 1 },
-    outputs: [expect.objectContaining({ label: 'current view' })] })]);
-  expect(packet.jobs[0]).not.toHaveProperty('output');
-  expect(packet.jobs[0].camera).toMatchObject({ up: [0, 1, 0] });
+  await waitFor(() => expect(copied.at(-1)).toContain(`${FILE}#D1.1`));
+  // cad draws no still of a board: the message is the note, its File: and References: lines, and no packet to draw.
+  expect(copied.at(-1)!.startsWith('Move this pad.')).toBe(true);
+  expect(copied.at(-1)).toMatch(/^File: /m);
+  expect(copied.at(-1)).not.toMatch(/Snapshot JSON|cad snapshot|```json|measurements/);
   dispose();
 });
 
@@ -1602,6 +1623,38 @@ it("a part's Details say its 3D model, or why it has none, and the Parts end wit
   dispose();
 });
 
+it("a sibling's change is the board's next version: its project listed and its board plotted again, with no new revision of its file", async () => {
+  let reads = 0;
+  readPlot = () => { reads += 1; return json(BOARD); };
+  const view = await open();
+  await opened(view.pane);
+  const listings = () => view.fetch.mock.calls.filter(([input]) => new URL(String(input)).pathname.endsWith('/kicad_pcb/board/project')).length;
+  const before = [listings(), reads];
+  // The page waits on the version (its route, as a model's), at most once a second.
+  await waitFor(() => expect(view.fetch.mock.calls.some(([input]) => new URL(String(input)).pathname.endsWith('/documents/board/version'))).toBe(true),
+    { timeout: 4000 });
+  view.siblingSaved();
+  await waitFor(() => expect([listings(), reads]).toEqual([before[0] + 1, before[1] + 1]), { timeout: 4000 });
+  await waitFor(() => expect(view.pane.querySelector('[data-board-surface] [aria-busy="false"][data-board-settled="true"]')).not.toBeNull());
+  view.dispose();
+});
+
+it("a reader stopped at its deadline is said as such, in the page's language, with the seconds it ran", async () => {
+  plotRefusal = Object.assign(new Error('The KiCad reader did not finish within 60 s, so it was stopped'), { name: 'PlotError', code: 'kicad-plot-stopped', seconds: 60 });
+  const { pane, dispose } = await open('spin.kicad_pcb');
+  const alert = await within(pane).findByRole('alert');
+  expect(alert.textContent).toContain('Reading the KiCad files stopped');
+  expect(alert.textContent).toContain('The viewer stopped reading');
+  expect(alert.textContent).toContain('after 60 s');
+  dispose();
+  cleanup();
+  const turkish = await open('spin.kicad_pcb', { locale: 'tr' });
+  const said = await within(turkish.pane).findByRole('alert');
+  expect(said.textContent).toContain('KiCad dosyalarının okunması durdu');
+  expect(said.textContent).toContain('60 sn sonra durdurdu');
+  turkish.dispose();
+});
+
 it("in 3D each part's model is opened once by its document id, and a revision of the board keeps it rather than asking again", async () => {
   const id = 'b4ac0e70-0000-4000-8000-000000000002';
   const view = await open('blinky.kicad_pcb', { models: {
@@ -1611,9 +1664,9 @@ it("in 3D each part's model is opened once by its document id, and a revision of
   switchDimension(pane);
   const reads = (end: string) => fetch.mock.calls.filter(([input]) => new URL(String(input)).pathname.endsWith(end)).length;
   await waitFor(() => expect(reads(`/step/${id}/source`)).toBe(1));
-  const plots = reads('/kicad_pcb/board/plot');
+  const plots = reads('/kicad_pcb/board/project');
   await view.saved();
-  await waitFor(() => expect(reads('/kicad_pcb/board/plot')).toBeGreaterThan(plots));
+  await waitFor(() => expect(reads('/kicad_pcb/board/project')).toBeGreaterThan(plots));
   await waitFor(() => expect(reads('/kicad_pcb/board/models')).toBeGreaterThan(1));
   await waitFor(() => expect(pane.querySelector('[data-board-surface] [aria-busy="false"]')).not.toBeNull());
   // The revision's board in 3D holds the model, placed, and asked for nothing more.

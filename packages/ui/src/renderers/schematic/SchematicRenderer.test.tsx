@@ -77,10 +77,24 @@ async function open({ colorScheme = 'light', background = 'light' } = {}) {
       return json({ documents: [{ entry: { kind: 'kicad_sch', file, url: '/divider.kicad_sch', hash: 'one', bytes: 4096 }, revision: 'one' }] });
     }
     if (url.pathname.endsWith('/api/v1/server')) return json({ backend: 'cadgen' });
-    if (url.pathname.endsWith('/api/v1/documents/kicad_sch/sch/plot')) { reads.push(url.search); return sheetPayload(url); }
+    // The schematic's project, as the engine lists it and sends its file; the page's reader is a stand-in (below).
+    if (url.pathname.endsWith('/api/v1/documents/kicad_sch/sch/project')) {
+      return json({ version: 'one', document: 'divider.kicad_sch', root: 'divider.kicad_sch', files: [{ name: 'divider.kicad_sch', version: '1-1', bytes: 11 }] });
+    }
+    if (url.pathname.endsWith('/api/v1/documents/kicad_sch/sch/source')) return new Response('(kicad_sch)', { headers: { 'x-cad-version': '1-1' } });
     return new Response('', { status: 404 });
   });
-  const client = createCadClient({ origin: 'http://viewer.test/one', pollIntervalMs: 0, fetch: fetch as typeof globalThis.fetch });
+  // The page's KiCad reader stood in for: the committed payload's sheet asked for (`?sheet=`, `index=0`), each ask
+  // counted as the sheet and index it names, or its refusal in its words.
+  const kicadPlotter = { plot: async ({ sheet, index }: { sheet: string | null; index: boolean }) => {
+    const url = new URL(`http://reader.test/?${new URLSearchParams({ ...(sheet ? { sheet } : {}), ...(index ? {} : { index: '0' }) })}`);
+    reads.push(url.search);
+    const response = sheetPayload(url);
+    const body = await response.json();
+    if (!response.ok) throw new Error(body.error);
+    return body;
+  } };
+  const client = createCadClient({ origin: 'http://viewer.test/one', pollIntervalMs: 0, fetch: fetch as typeof globalThis.fetch, kicadPlotter });
   await client.refresh();
   let controller: any = null;
   const live = { bind(next: unknown) { controller = next; return () => { controller = null; }; } };
@@ -395,7 +409,7 @@ it('the sheet is drawn in the viewport\'s theme: System by default, so dark in t
   view.dispose();
 });
 
-it("a note on a pick hands over the view and its sheet, and no references: lighting them is a board's snapshot's alone", async () => {
+it("a note on a pick is the note, the file and the pick, with no snapshot packet: cad draws no still of a schematic", async () => {
   const view = await open();
   const { pane } = view;
   await onSheet(pane, '/');
@@ -408,11 +422,9 @@ it("a note on a pick hands over the view and its sheet, and no references: light
   note.textContent = 'Make R1 10k.';
   fireEvent.input(note);
   fireEvent.click(within(quickEdit).getByRole('button', { name: 'Copy Prompt' }));
-  await waitFor(() => expect(copied.at(-1)).toContain('Snapshot JSON (`cad snapshot --job`)'));
-  // `cad snapshot --job` refuses a packet's references (a schematic's still lights none): a packet that named
-  // the pick would not draw.
-  const packet = JSON.parse(/```json\n(.*)\n```/.exec(copied.at(-1)!)![1]);
-  expect(packet.jobs).toEqual([expect.objectContaining({ display: { sheet: '/', border: true }, outputs: [expect.objectContaining({ label: 'current view' })] })]);
-  expect(packet).not.toHaveProperty('references');
+  await waitFor(() => expect(copied.at(-1)).toContain('#R1'));
+  expect(copied.at(-1)!.startsWith('Make R1 10k.')).toBe(true);
+  expect(copied.at(-1)).toMatch(/^File: /m);
+  expect(copied.at(-1)).not.toMatch(/Snapshot JSON|cad snapshot|```json/);
   view.dispose();
 });

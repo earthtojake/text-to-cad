@@ -84,7 +84,7 @@ before(async () => {
     const source = () => { response.setHeader('ETag', `"${HINGE.version}"`); send(response, 'application/octet-stream', Buffer.from(fixtureXbf(HINGE))); };
     if (rest.endsWith('/source') && rest.includes('/late.step/')) { lateStructure.then(source); return; }
     if (rest.endsWith('/source')) return source();
-    if (rest.endsWith('/plot')) return json(response, BOARD);
+    if (rest.endsWith('/payload')) return json(response, BOARD);
     if (rest.endsWith('/drawing')) return Promise.resolve(held).then(() => json(response, DRAWING));
     response.statusCode = 404;
     json(response, { error: 'not found' });

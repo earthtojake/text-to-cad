@@ -3,16 +3,19 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { PLOT_SCHEMA_VERSION, layoutPlot } from "@cad/core/lib/plot2d/index.js";
 import { createSchematicIndex, createSchematicPage } from "@cad/core/lib/schematic2d/schematicIndex.js";
 import { canonicalSheetPath } from "@cad/core/lib/schematicRefs.js";
+import { kicadPlotFailure } from "@cad/core/lib/kicad/plotWorkerClient.js";
 import { failureAlert } from "../kit/status/loadAlerts.js";
+import { useNextVersion } from "../kit/status/useNextVersion.js";
 
 /**
- * The schematic on screen: the sheet shown, read from the server a sheet at a time
- * (`GET /api/v1/documents/kicad_sch/<id>/plot?sheet=<path>`, `plotPayload`'s `sheet`), the hierarchy's
- * index with the first sheet read of each revision (`index`: every sheet, part, pin and net) and each
- * sheet after it without (`index: false`). A sheet read is kept for its revision, so going back to it is
- * instant; a new revision of the file reads the sheet on screen again behind the one shown, which stays
- * (`updating`) until it arrives — or, if it will not read, stays with the error beside it. The client
- * never parses KiCad's files.
+ * The schematic on screen: the sheet shown, plotted in the page a sheet at a time from the project's files
+ * (`client.kicadDocument`'s `plot` with `sheet`: every sheet of the hierarchy and its `.kicad_pro`, which the page's
+ * KiCad reader plots in a Worker), the hierarchy's index with the first sheet read of each revision (`index`: every
+ * sheet, part, pin and net) and each sheet after it without (`index: false`). A sheet read is kept for its revision,
+ * so going back to it is instant; a new revision of the files -- the sheet's own, another sheet's, the project
+ * file's, heard where they can change (`useNextVersion`) -- reads the sheet on screen again behind the one shown,
+ * which stays (`updating`) until it arrives — or, if it will not read, stays with the error beside it. No host is
+ * asked for a plot.
  *
  * @param {{ workspace: ReturnType<typeof import("../workspace/useWorkspaceDocument.js").useWorkspaceDocument>, path: string, sheet: string }} options
  */
@@ -23,16 +26,18 @@ export function useSchematicDocument({ workspace, path, sheet }) {
   const client = workspace.client;
   const wanted = canonicalSheetPath(sheet || "/");
   // What has been read: the revision it is of, its index, and its sheets, each laid out.
-  const [read, setRead] = useState(() => ({ key: "", file: "", index: null, pages: new Map(), error: null, failed: "" }));
+  const [read, setRead] = useState(() => ({ key: "", file: "", index: null, pages: new Map(), error: null, failed: "", source: null, version: "" }));
   const readRef = useRef(read);
   readRef.current = read;
-  const key = JSON.stringify([file, revision]);
+  // The files' next version, where they can change: heard, the sheet on screen is plotted again.
+  const heard = useNextVersion(read.file === file ? read.source : null, read.file === file ? read.version : "");
+  const key = JSON.stringify([file, revision, heard]);
   // The sheet to show: the one asked for once the index has it, else the root.
   const target = read.index && !read.index.sheets.has(wanted) ? read.index.root : wanted;
   const current = read.key === key;
   useEffect(() => {
     if (!file) {
-      setRead({ key, file, index: null, pages: new Map(), error: new Error("This schematic has no file to read."), failed: "" });
+      setRead({ key, file, index: null, pages: new Map(), error: new Error("This schematic has no file to read."), failed: "", source: null, version: "" });
       return undefined;
     }
     const known = readRef.current;
@@ -41,7 +46,15 @@ export function useSchematicDocument({ workspace, path, sheet }) {
     const controller = new AbortController();
     let live = true;
     const withIndex = fresh || !known.index;
-    client.plotPayload(file, { signal: controller.signal, sheet: target, ...(withIndex ? {} : { index: false }) })
+    const asked = { signal: controller.signal, sheet: target, ...(withIndex ? {} : { index: false }) };
+    // Plotted in the page from the project's files (`kicadDocument`); a client with none answers the payload itself.
+    let source = null;
+    let version = "";
+    const plotted = typeof client.kicadDocument === "function"
+      ? client.kicadDocument(file, { signal: controller.signal }).then((found) => { source = found; return found.plot(asked); })
+        .then((answer) => { version = answer.version; return answer.payload; })
+      : client.plotPayload(file, asked);
+    plotted
       .then((payload) => {
         if (payload?.schemaVersion !== PLOT_SCHEMA_VERSION) {
           const error = new Error(`The viewer received a schematic payload at schemaVersion ${JSON.stringify(payload?.schemaVersion)}, but this `
@@ -56,12 +69,14 @@ export function useSchematicDocument({ workspace, path, sheet }) {
           const index = withIndex ? (payload.schematic ? createSchematicIndex(payload.schematic) : null) : previous.index;
           const pages = new Map(same ? previous.pages : []);
           pages.set(target, { layout, plot: { layout }, page: index ? createSchematicPage(index, layout.sheets[0]) : null });
-          return { key, file, index, pages, error: null, failed: "" };
+          return { key, file, index, pages, error: null, failed: "", source: source || previous.source, version: version || previous.version };
         });
       })
       .catch((error) => {
         if (!live || controller.signal.aborted) return;
-        setRead((previous) => ({ ...previous, error, failed: target }));
+        // The version that would not plot (the reader's refusal names it) is waited past: the next is read once it comes.
+        setRead((previous) => ({ ...previous, error, failed: target, source: source || previous.source,
+          version: error?.version || heard || previous.version }));
       });
     return () => { live = false; controller.abort(); };
   }, [client, file, key, target]);
@@ -91,7 +106,7 @@ export function useSchematicDocument({ workspace, path, sheet }) {
       return { severity: "error", kind: "version", summary: t("alert.schema.summary"), title: t("schematic.text.this_app_and_the_server_disagree_about_schematics"),
         message: error.message, recovery: t("alert.schema.recovery"), details: `File: ${workspace.modelKey || file}\nOperation: plotting\n${error.message}`, reload: true };
     }
-    const failed = failureAlert(workspace.modelKey || file, error?.message || error, error?.failure);
+    const failed = failureAlert(workspace.modelKey || file, error?.message || error, kicadPlotFailure(error), false, t);
     return failed && shown ? { ...failed, blocking: false, message: t("schematic.text.message_the_existing_schematic_remains_visible", { message: failed.message }) } : failed;
   }, [workspace.catalogError, workspace.modelKey, file, read.error, shown, t]);
 
