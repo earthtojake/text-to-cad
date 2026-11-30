@@ -29,6 +29,34 @@
    "expected": "legacy/legacy.plot.json"
   },
   {
+   "name": "extras",
+   "kind": "board",
+   "board": "extras/extras.kicad_pcb",
+   "project": null,
+   "expected": "extras/extras.plot.json"
+  },
+  {
+   "name": "empty",
+   "kind": "board",
+   "board": "empty/empty.kicad_pcb",
+   "project": null,
+   "expected": "empty/empty.plot.json"
+  },
+  {
+   "name": "far",
+   "kind": "board",
+   "board": "far/far.kicad_pcb",
+   "project": null,
+   "expected": "far/far.plot.json"
+  },
+  {
+   "name": "unrouted",
+   "kind": "board",
+   "board": "unrouted/unrouted.kicad_pcb",
+   "project": null,
+   "expected": "unrouted/unrouted.plot.json"
+  },
+  {
    "name": "divider",
    "kind": "schematic",
    "folder": "divider",

@@ -16,6 +16,15 @@ holds both current. The fixtures:
   a rule area and a teardrop, every graphic (line, rectangle, circle, arc, polygon, curve, a copper
   rectangle on a net), texts knocked out, mirrored, italic, on two lines and with markup and variables,
   and a dimension of each kind (aligned, orthogonal, leader, center, radial), on four coppers;
+- ``extras``: what the others leave out: no outline (framed on what it draws), a footprint's own pour and
+  dimension, a courtyard chained from lines, a wide oval, an unknown and a KiCad 6-filled custom pad, an unplated
+  hole with copper round it, two pads that cross, a KiCad 5 offset model, a sheet name, an arc in a polygon,
+  KiCad 5's arc, a via kept by a track, inward arrows, a circled leader, a leader's text past its end, a dimension
+  of no known type;
+- ``empty``: a board with nothing on it;
+- ``far``: copper the copper grids cannot walk cell by cell: a track 600 m long, and pads, a track and a via
+  10^17 mm out, where a double's ``x + 1`` is ``x``;
+- ``unrouted``: a net's 39 pieces apart, most on a grid, so the ratsnest's tree meets a tie at each step;
 - ``legacy``: KiCad 5's format (``module``, ``fp_text reference``, ``%R``, a ``net_class``, a via with no
   drill, a dimension as KiCad 5 stored it, renamed copper layers);
 - ``divider`` and ``busses``: the suite's two schematics (``kicad_schematic``): a root sheet and its child,
@@ -222,12 +231,123 @@ LEGACY = """(kicad_pcb (version 20171130) (host pcbnew 5.1.9)
 )
 """
 
+_Z1 = "\n    ".join((
+    f'(property "Reference" "Z1" (at 0 -3 0) (layer "F.SilkS") (uuid "{_uuid(10, 1)}") {_FONT})',
+    f'(property "Value" "ZONED" (at 0 3 0) (layer "F.Fab") (uuid "{_uuid(10, 2)}") {_FONT})',
+    # Its courtyard as four lines, drawn out of order: chained into a loop from both ends.
+    *(f'(fp_line (start {a}) (end {b}) (stroke (width 0.05) (type solid)) (layer "F.CrtYd") (uuid "{_uuid(10, n)}"))'
+      for n, (a, b) in enumerate((("-2 -2", "2 -2"), ("-2 2", "-2 -2"), ("2 2", "-2 2"), ("2 -2", "2 2")), 3)),
+    _pad("1", "smd", "oval", "-1 0", "1.8 1", _FRONT, "VCC"),
+    _pad("2", "smd", "weird", "1 0", "0.8 0.8", _FRONT, "VCC"),
+    _pad("3", "smd", "custom", "0 1.2", "0.4 0.4", '"F.Cu" "F.Mask"', "VCC",
+         "(options (clearance outline) (anchor rect)) (primitives (gr_poly (pts (xy -0.5 -0.1) (xy 0.5 -0.1) (xy 0.5 0.1) (xy -0.5 0.1))"
+         " (width 0) (fill (type solid)))) "),
+    # Its own pour, in the board's frame (placed by at), and a dimension.
+    f'(zone (net 1) (net_name "VCC") (layer "F.Cu") (uuid "{_uuid(10, 7)}") (hatch edge 0.5)'
+    ' (polygon (pts (xy 13 23) (xy 17 23) (xy 17 24) (xy 13 24)))'
+    ' (filled_polygon (layer "F.Cu") (pts (xy 13.1 23.1) (xy 16.9 23.1) (xy 16.9 23.9) (xy 13.1 23.9))))',
+    f'(dimension (type aligned) (pts (xy 13 26) (xy 17 26)) (height 1) (layer "F.Fab") (uuid "{_uuid(10, 8)}")'
+    f' (style (thickness 0.1) (arrow_length 1) (arrow_direction inward))'
+    f' (gr_text "4 mm" (at 15 25 0) (layer "F.Fab") (uuid "{_uuid(10, 9)}") {_FONT}))',
+))
+
+_H1 = "\n    ".join((
+    f'(property "Reference" "H1" (at 0 -2 0) (layer "F.SilkS") (uuid "{_uuid(11, 1)}") {_FONT})',
+    f'(property "Value" "HOLE" (at 0 2 0) (layer "F.Fab") (hide yes) (uuid "{_uuid(11, 2)}") {_FONT})',
+    f'(property "Sheetname" "/power/ldo.kicad_sch/" (at 0 0 0) (layer "F.Fab") (hide yes) (uuid "{_uuid(11, 3)}") {_FONT})',
+    # An unplated hole in a pad larger than it: copper round the hole. No courtyard: the part's outline is its box.
+    _pad("", "np_thru_hole", "circle", "0 0", "2 2", '"*.Cu" "*.Mask"', "", "(drill 1) "),
+    # Two pads of one net that cross without either holding the other's centre or a corner.
+    _pad("1", "smd", "rect", "3 0", "4 0.4", _FRONT, "GND"),
+    _pad("2", "smd", "rect", "4.5 1.5", "0.4 4", _FRONT, "GND"),
+    '(model "${KIPRJMOD}/hole.wrl" (at (xyz 0.1 0 0)) (scale (xyz 1 2 1)) (rotate (xyz 0 0 30)) (opacity 0.5) hide)',
+    '(model "${KIPRJMOD}/hidden.step" (hide yes))',
+))
+
+_O1 = "\n    ".join((
+    f'(property "Reference" "O1" (at 0 -2 0) (layer "F.SilkS") (uuid "{_uuid(13, 1)}") {_FONT})',
+    # An open courtyard, grown from both its ends: the part's outline is the hull of what it draws.
+    f'(fp_line (start 0 -1) (end 1 -1) (stroke (width 0.05) (type solid)) (layer "F.CrtYd") (uuid "{_uuid(13, 2)}"))',
+    f'(fp_line (start -1 0) (end 0 -1) (stroke (width 0.05) (type solid)) (layer "F.CrtYd") (uuid "{_uuid(13, 3)}"))',
+    f'(fp_line (start 1 -1) (end 1 1) (stroke (width 0.05) (type solid)) (layer "F.CrtYd") (uuid "{_uuid(13, 4)}"))',
+    _pad("1", "smd", "custom", "0 0", "0.4 0.4", '"F.Cu" "F.Mask"', "",
+         "(primitives (gr_bbox (start -0.3 -0.3) (end 0.3 0.3)) (gr_line (start -0.3 0) (end 0.3 0) (width 0.2))) "),
+))
+
+EXTRAS = "\n".join((
+    '(kicad_pcb (version 20241229) (generator "pcbnew") (generator_version "9.0")',
+    '  (general (thickness 1.2))',
+    '  (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (1 "F.Mask" user) (3 "B.Mask" user) (13 "F.Paste" user) (5 "F.SilkS" user)',
+    '    (17 "Dwgs.User" user) (35 "F.Fab" user) (31 "F.CrtYd" user))',
+    '  (net 0 "") (net 1 "VCC") (net 2 "GND")',
+    _footprint("fixture:Zoned", "F.Cu", "15 20", _uuid(10, 0), _Z1),
+    _footprint("fixture:Hole", "F.Cu", "30 20", _uuid(11, 0), _H1),
+    _footprint("fixture:Open", "F.Cu", "36 8", _uuid(13, 0), _O1),
+    # No outline: the sheet is everything drawn, a millimetre round it.
+    f'  (gr_poly (pts (xy 2 2) (arc (start 4 2) (mid 5 3) (end 4 4)) (xy 2 4)) (stroke (width 0.1) (type solid)) (fill no) (layer "F.Cu") (net 1) (uuid "{_uuid(12, 1)}"))',
+    f'  (gr_rect (start 6 2) (end 8 4) (stroke (width 0.1) (type solid)) (fill (type solid)) (layer "F.SilkS") (uuid "{_uuid(12, 2)}"))',
+    '  (gr_arc (start 10 3) (end 12 3) (angle 90) (layer "Dwgs.User") (width 0.1))',
+    # A via whose unused copper is removed, kept on F.Cu by the track that ends on it.
+    f'  (via (at 20 10) (size 0.8) (drill 0.4) (layers "F.Cu" "B.Cu") (net 2) (remove_unused_layers yes) (uuid "{_uuid(12, 3)}"))',
+    f'  (segment (start 20 10) (end 24 10) (width 0.25) (layer "F.Cu") (net 2) (uuid "{_uuid(12, 4)}"))',
+    # Leaders: one framed by a circle, one whose text stands past its end, and a dimension of a type KiCad has not.
+    f'  (dimension (type leader) (pts (xy 2 10) (xy 6 12)) (layer "Dwgs.User") (uuid "{_uuid(12, 5)}") (style (thickness 0.1) (arrow_length 1) (text_frame 2))',
+    f'    (gr_text "C" (at 6 12 0) (layer "Dwgs.User") (uuid "{_uuid(12, 6)}") {_FONT}))',
+    f'  (dimension (type leader) (pts (xy 2 16) (xy 6 16)) (layer "Dwgs.User") (uuid "{_uuid(12, 7)}") (style (thickness 0.1) (arrow_length 1) (text_frame 0))',
+    f'    (gr_text "FAR" (at 10 16 0) (layer "Dwgs.User") (uuid "{_uuid(12, 8)}") {_FONT}))',
+    f'  (dimension (type sideways) (pts (xy 2 20) (xy 6 20)) (layer "Dwgs.User") (uuid "{_uuid(12, 9)}")',
+    f'    (gr_text "?" (at 4 21 0) (layer "Dwgs.User") (uuid "{_uuid(12, 10)}") {_FONT}))',
+    ')',
+)) + "\n"
+
+_FAR = "1e17"  # past 2^53 cells of the copper grids: there a double's x + 1 is x
+
+FAR = "\n".join((
+    '(kicad_pcb (version 20241229) (generator "pcbnew") (generator_version "9.0")',
+    '  (layers (0 "F.Cu" signal) (2 "B.Cu" signal))',
+    '  (net 0 "") (net 1 "LONG") (net 2 "FAR") (net 3 "APART")',
+    # Two pads 600 m apart joined by one track, over more grid cells than the grids file one by one.
+    _footprint("fixture:Ends", "F.Cu", "0 0", _uuid(14, 0), "\n    ".join((
+        _pad("1", "smd", "rect", "0 0", "1 1", _FRONT, "LONG"), _pad("2", "smd", "rect", "600000 0", "1 1", _FRONT, "LONG"),
+        _pad("3", "smd", "rect", "0 5", "1 1", _FRONT, "APART"), _pad("4", "smd", "rect", "600000 5", "1 1", _FRONT, "APART")))),
+    f'  (segment (start 0 0) (end 600000 0) (width 0.25) (layer "F.Cu") (net 1) (uuid "{_uuid(14, 1)}"))',
+    # Far out: two pads a track joins, a pad apart, and a via whose unused copper goes, kept on F.Cu by its track.
+    _footprint("fixture:Far", "F.Cu", f"{_FAR} 0", _uuid(15, 0), "\n    ".join((
+        _pad("1", "smd", "rect", "0 0", "1 1", _FRONT, "FAR"), _pad("2", "smd", "rect", "0 4", "1 1", _FRONT, "FAR"),
+        _pad("3", "smd", "rect", "0 8", "1 1", _FRONT, "APART")))),
+    f'  (segment (start {_FAR} 0) (end {_FAR} 4) (width 0.25) (layer "F.Cu") (net 2) (uuid "{_uuid(15, 1)}"))',
+    f'  (via (at {_FAR} 2) (size 0.8) (drill 0.4) (layers "F.Cu" "B.Cu") (net 2) (remove_unused_layers yes) (uuid "{_uuid(15, 2)}"))',
+    ')',
+)) + "\n"
+
+# A net of 40 pads nothing joins, most on a 2.5 mm grid (a tie at each step of the ratsnest's tree), and pairs of
+# pads one track joins, so a cluster is more than one pad.
+UNROUTED = "\n".join((
+    '(kicad_pcb (version 20241229) (generator "pcbnew") (generator_version "9.0")',
+    '  (layers (0 "F.Cu" signal) (2 "B.Cu" signal))',
+    '  (net 0 "") (net 1 "GND")',
+    _footprint("fixture:Grid", "F.Cu", "10 10", _uuid(16, 0), "\n    ".join(
+        _pad(str(k + 1), "smd", "rect", f"{(k % 6) * 2.5} {(k // 6) * 2.5}", "1 1", _FRONT, "GND") for k in range(36))),
+    _footprint("fixture:Odd", "F.Cu", "30 10", _uuid(17, 0), "\n    ".join((
+        _pad("1", "smd", "rect", "0 0", "1 1", _FRONT, "GND"), _pad("2", "smd", "rect", "0 6", "1 1", _FRONT, "GND"),
+        _pad("3", "smd", "circle", "3.7 1.3", "1 1", _FRONT, "GND"), _pad("4", "smd", "rect", "-5 -5", "1 1", _FRONT, "GND")))),
+    f'  (segment (start 30 10) (end 30 16) (width 0.25) (layer "F.Cu") (net 1) (uuid "{_uuid(17, 1)}"))',
+    ')',
+)) + "\n"
+
+#: A board with nothing on it: the sheet KiCad's 10 mm square.
+EMPTY = '(kicad_pcb (version 20241229) (generator "pcbnew"))\n'
+
 #: The boards: name -> {file name: text}; the board is ``<name>.kicad_pcb``, its project ``<name>.kicad_pro``.
 BOARDS: dict[str, dict[str, str]] = {
     "blinky": {"blinky.kicad_pcb": BOARD},
     "look": {"look.kicad_pcb": LOOK_BOARD},
     "parts": {"parts.kicad_pcb": PARTS, "parts.kicad_pro": PARTS_PROJECT},
     "legacy": {"legacy.kicad_pcb": LEGACY},
+    "extras": {"extras.kicad_pcb": EXTRAS},
+    "empty": {"empty.kicad_pcb": EMPTY},
+    "far": {"far.kicad_pcb": FAR},
+    "unrouted": {"unrouted.kicad_pcb": UNROUTED},
 }
 
 

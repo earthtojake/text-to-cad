@@ -9,7 +9,8 @@
  *   as CPython snaps it.
  * - `sum` of floats (`pySum`): CPython 3.12's compensated (Neumaier) sum, not a plain loop.
  * - `math.hypot` and `math.dist` (`hypot`, `dist`): CPython's own algorithm, which is not V8's.
- * - `repr(float)` (`floatRepr`): `1.0`, `1e-05`, `1e+16`, where `String` writes `1`, `0.00001`.
+ * - `repr(float)` (`floatRepr`): `1.0`, `1e-05`, `1e+16`, where `String` writes `1`, `0.00001`; `f"{x:.4g}"`
+ *   (`formatG`), where `toPrecision` takes a tie up and keeps trailing zeros.
  * - `str.strip`, `str.split()`, `\s` (`strip`, `splitWords`, `SPACE`): Python's whitespace, which is not
  *   JavaScript's `\s`.
  * - `\d`, `int()` of Unicode digits (`DIGIT`, `digitValue`): Python's decimal digits (Unicode 15.1).
@@ -247,6 +248,61 @@ export function floatRepr(x) {
   if (point <= 0) return `${sign}0.${"0".repeat(-point)}${digits}`;
   if (point >= digits.length) return `${sign}${digits}${"0".repeat(point - digits.length)}.0`;
   return `${sign}${digits.slice(0, point)}.${digits.slice(point)}`;
+}
+
+// The exact decimal value of a finite double x > 0: [digits, exponent], x = digits * 10^exponent.
+function exactDecimal(x) {
+  view.setFloat64(0, x);
+  const high = view.getUint32(0);
+  const biased = (high >>> 20) & 0x7ff;
+  let mantissa = (BigInt(high & 0xfffff) << 32n) | BigInt(view.getUint32(4));
+  let exponent;
+  if (biased === 0) exponent = -1074;
+  else {
+    mantissa |= 1n << 52n;
+    exponent = biased - 1075;
+  }
+  if (exponent >= 0) return [(mantissa << BigInt(exponent)).toString(), 0];
+  return [(mantissa * 5n ** BigInt(-exponent)).toString(), exponent];
+}
+
+/**
+ * Python's `format(x, f".{precision}g")` of a float (`f"{x:.4g}"`): `precision` significant digits, rounded half
+ * to even on the double's exact value (`toPrecision` takes a tie up), in fixed notation for a decimal exponent
+ * from -4 to `precision` - 1 and `1.235e+04` beyond, trailing zeros dropped.
+ */
+export function formatG(x, precision = 6) {
+  if (Number.isNaN(x)) return "nan";
+  if (!Number.isFinite(x)) return x > 0 ? "inf" : "-inf";
+  const places = Math.max(1, precision);
+  const sign = x < 0 || Object.is(x, -0) ? "-" : "";
+  if (x === 0) return `${sign}0`;
+  const [digits, exponent] = exactDecimal(Math.abs(x));
+  let lead = digits.length - 1 + exponent; // the decimal exponent of the first digit
+  let kept = digits.slice(0, places);
+  const rest = digits.slice(places);
+  if (rest && /[1-9]/.test(rest)) {
+    const half = rest[0] > "5" || (rest[0] === "5" && /[1-9]/.test(rest.slice(1)));
+    const tie = rest[0] === "5" && !/[1-9]/.test(rest.slice(1));
+    if (half || (tie && Number(kept.at(-1)) % 2 === 1)) {
+      kept = (BigInt(kept) + 1n).toString();
+      if (kept.length > places) {
+        kept = kept.slice(0, places);
+        lead += 1;
+      }
+    }
+  }
+  kept = kept.padEnd(places, "0");
+  let out;
+  if (lead >= -4 && lead < places) {
+    if (lead < 0) out = `0.${"0".repeat(-lead - 1)}${kept}`;
+    else out = `${kept.slice(0, lead + 1)}.${kept.slice(lead + 1)}`;
+    out = out.replace(/\.?0*$/, "");
+  } else {
+    const mantissa = `${kept[0]}.${kept.slice(1)}`.replace(/\.?0*$/, "");
+    out = `${mantissa}e${lead < 0 ? "-" : "+"}${String(Math.abs(lead)).padStart(2, "0")}`;
+  }
+  return sign + out;
 }
 
 // --- text -----------------------------------------------------------------------------------------
