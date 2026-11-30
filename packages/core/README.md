@@ -320,8 +320,8 @@ A robot description is resolved in the page, on every host, by `lib/urdf/robotDe
 (`resolveRobotDescription`, over `robotFileSet`): the engine's former viewer payload ported with the readers and
 validators under it (`urdfValidation.js`, `srdfValidation.js`, `meshReference.js`), refused where and as the engine
 refused it. Its host hands it the robot's files (`client/robotDocument.js`, `CadRobotDocument`): an engine lists them
-(`GET <api>/project`: the files a share of the robot holds, with each ROS package's folder, the file each absolute
-reference names and each file left out, and why) and sends each by its name (`GET <api>/source?name=`), the
+(`GET <api>/project`: every file the engine reads of the robot, wherever it is, with each ROS package's folder and
+the file each absolute reference names) and sends each by its name (`GET <api>/source?name=`), the
 descriptions read as the resolver asks for them and a mesh file named by its URL and version, which its view reads
 when it draws it; a share's or a local document's are its bundle's `files/`. Its `resolve` names each mesh file by
 its host's URL and each primitive by `robot-primitive:<sha256>`, which `robotResources` (`lib/urdf/loadRobot.js`)

@@ -128,7 +128,7 @@ class ItListsAndSendsTheRobotsFiles(RobotFilesTestCase):
         stat = os.stat(folder / "meshes" / "head.stl")
         self.assertEqual(listed["files"][1], {"name": "meshes/head.stl", "version": f"{stat.st_mtime_ns}-{stat.st_size}",
                                               "bytes": stat.st_size})
-        self.assertEqual((listed["urdf"], listed["packages"], listed["references"], listed["leftOut"]), (None, {}, {}, []))
+        self.assertEqual((listed["urdf"], listed["packages"], listed["references"], listed["unsent"]), (None, {}, {}, []))
         status, headers, body = self.server.source(urdf, "meshes/head.stl")
         self.assertEqual((status, body), (200, STL))
         self.assertEqual(headers["x-cad-version"], f"{stat.st_mtime_ns}-{stat.st_size}")
@@ -173,59 +173,95 @@ class ItListsAndSendsTheRobotsFiles(RobotFilesTestCase):
         (package / "package.xml").write_bytes(b"<package><name>arm_description</name></package>")
         urdf = robot(project, "package://arm_description/meshes/head.stl", "src/arm-description-main/urdf/arm.urdf")
         listed = self.server.listing(urdf)
-        self.assertEqual([entry["name"] for entry in listed["files"]],
-                         ["src/arm-description-main/urdf/arm.urdf", "src/arm-description-main/meshes/head.stl"])
-        self.assertEqual(listed["packages"], {"arm_description": "src/arm-description-main"})
-        absolute = (package / "meshes" / "head.stl").as_posix()
+        self.assertEqual([entry["name"] for entry in listed["files"]], ["arm.urdf", "../meshes/head.stl"])
+        self.assertEqual(listed["packages"], {"arm_description": ".."})
+        absolute = str(package / "meshes" / "head.stl")
         urdf.write_bytes(ARM_URDF.replace("MESH", absolute).encode("utf-8"))
         listed = self.server.listing(urdf)
-        self.assertEqual(listed["references"], {absolute: "src/arm-description-main/meshes/head.stl"})
-        self.assertIn("src/arm-description-main/meshes/head.stl", [entry["name"] for entry in listed["files"]])
+        self.assertEqual(listed["references"], {absolute: "../meshes/head.stl"})
+        self.assertEqual([entry["name"] for entry in listed["files"]], ["arm.urdf", "../meshes/head.stl"])
 
-    def test_a_mesh_a_share_leaves_out_is_left_out_and_said_and_never_sent(self) -> None:
-        # A mesh named as an STL that is a link out of the robot's project -- to a STEP, a key, an STL -- or to a file
-        # of another kind inside it, and one named by a path that leaves the project: a share's files leave each out
-        # (``sharing.file_sources``), so its page's do too, and say why. A link to a mesh file inside the project is
-        # the mesh it reaches, by the name the description gives it.
-        outside = self.base / "outside"
+    def test_a_mesh_outside_the_robots_project_is_listed_and_sent_as_the_engine_reads_it(self) -> None:
+        # What a share would leave out is the share's to leave out: this computer's page reads every mesh the engine
+        # reads -- by an absolute path, by a path out of the robot's project, in a ROS package over it (an install's)
+        # -- each by its path from the description's folder. A file a reference names that is no CAD file is named
+        # (``unsent``) and never sent, nor is any name the listing does not hold.
+        install = self.base / "install" / "share" / "arm_meshes"
+        (install / "meshes").mkdir(parents=True)
+        (install / "package.xml").write_bytes(b"<package><name>arm_meshes</name></package>")
+        (install / "meshes" / "tip.stl").write_bytes(STL + b"tip")
+        outside = self.base / "elsewhere"
         outside.mkdir()
-        key, step, stl = outside / "id_ed25519", outside / "part.step", outside / "head.stl"
-        key.write_bytes(SECRET)
-        step.write_bytes(b"ISO-10303-21;\n" + SECRET)
-        stl.write_bytes(STL + SECRET)
-        cases = [(step, "meshes/head.stl", "link"), (key, "meshes/head.stl", "link"), (stl, "meshes/head.stl", "link"),
-                 ("../tools/make.py", "meshes/head.stl", "link"), (None, "../../outside/head.stl", "outside"),
-                 ("../real/head.stl", "meshes/head.stl", None)]
-        for number, (target, named, why) in enumerate(cases):
-            with self.subTest(target=str(target), named=named):
-                folder = self.base / "linked" / f"arm{number}"
-                (folder / "meshes").mkdir(parents=True)
-                (folder / "tools").mkdir()
-                (folder / "tools" / "make.py").write_bytes(b"print('code')\n" + SECRET)
-                (folder / "real").mkdir()
-                (folder / "real" / "head.stl").write_bytes(STL)
-                urdf = robot(folder, named)
-                if target is not None:
-                    try:
-                        # This platform's separator, as git makes a link: Windows follows none written with "/".
-                        os.symlink(os.path.normpath(target), folder / "meshes" / "head.stl")
-                    except (OSError, NotImplementedError) as error:  # Windows without the privilege or developer mode
-                        self.skipTest(f"this platform makes no symbolic link here ({error})")
-                listed = self.server.listing(urdf)
-                names = [entry["name"] for entry in listed["files"]]
-                if why is None:
-                    self.assertEqual(names, ["arm.urdf", "meshes/head.stl"])
-                    self.assertEqual(self.server.source(urdf, "meshes/head.stl")[2], STL)
-                    continue
-                self.assertEqual(names, ["arm.urdf"])
-                (left,) = listed["leftOut"]
-                self.assertEqual((left["reason"], left["name"]), (why, Path(os.path.relpath(
-                    os.path.normpath(folder / named), folder)).as_posix()))
-                self.assertTrue(left["said"].startswith("left out, "), left)
-                for name in (left["name"], "meshes/head.stl", "tools/make.py"):
-                    status, _headers, body = self.server.source(urdf, name)
-                    self.assertEqual(status, 404, body)
-                    self.assertNotIn(SECRET, body)
+        (outside / "head.stl").write_bytes(STL + b"head")
+        project = install / "description"
+        (project / "tools").mkdir(parents=True)
+        (project / "tools" / "make.py").write_bytes(b"print('code')\n" + SECRET)
+        links = "".join(f'<link name="l{index}"><visual><geometry><mesh filename="{mesh}"/></geometry></visual></link>'
+                        for index, mesh in enumerate((str(outside / "head.stl"), "../../../../elsewhere/head.stl",
+                                                      "package://arm_meshes/meshes/tip.stl", "tools/make.py")))
+        (project / ".git").mkdir()  # the robot's project, which a share's files stay inside
+        urdf = project / "arm.urdf"
+        urdf.write_bytes(f'<robot name="arm">{links}</robot>'.encode("utf-8"))
+        listed = self.server.listing(urdf)
+        self.assertEqual([entry["name"] for entry in listed["files"]],
+                         ["arm.urdf", "../../../../elsewhere/head.stl", "../meshes/tip.stl"])
+        self.assertEqual((listed["packages"], listed["references"], listed["unsent"]),
+                         ({"arm_meshes": ".."}, {str(outside / "head.stl"): "../../../../elsewhere/head.stl"}, ["tools/make.py"]))
+        self.assertEqual(self.server.source(urdf, "../../../../elsewhere/head.stl")[2], STL + b"head")
+        self.assertEqual(self.server.source(urdf, "../meshes/tip.stl")[2], STL + b"tip")
+        for name in ("tools/make.py", "../package.xml", str(outside / "head.stl")):
+            status, _headers, body = self.server.source(urdf, name)
+            self.assertEqual(status, 404, body)
+            self.assertNotIn(SECRET, body)
+        # A share of it holds none of them: its files stay inside its project.
+        from cad_server import sharing
+
+        sources = sharing.file_sources(str(urdf), "urdf", projects=[])
+        self.assertEqual([file.path for file in sources.files], ["arm.urdf"])
+        self.assertEqual(sorted(why for _path, why in sources.left_out), ["kind", "outside", "outside"])
+
+    def test_a_glbs_buffers_and_images_beside_it_are_listed_and_nothing_out_of_its_folder(self) -> None:
+        folder = self.base / "glb"
+        (folder / "meshes" / "textures").mkdir(parents=True)
+        (folder / "meshes" / "hand.bin").write_bytes(b"\x00" * 8)
+        (folder / "meshes" / "textures" / "skin.png").write_bytes(b"\x89PNG")
+        (folder / "secret.bin").write_bytes(SECRET)
+        (folder / "meshes" / "notes.txt").write_bytes(SECRET)
+        document = {"asset": {"version": "2.0"}, "buffers": [{"uri": "hand.bin", "byteLength": 8}, {"uri": "../secret.bin"},
+                                                             {"uri": "data:application/octet-stream;base64,AAAA"}],
+                    "images": [{"uri": "textures/skin.png"}, {"uri": "notes.txt"}]}
+        text = json.dumps(document).encode("utf-8")
+        text += b" " * (-len(text) % 4)
+        (folder / "meshes" / "hand.glb").write_bytes(b"glTF" + (2).to_bytes(4, "little") + (20 + len(text)).to_bytes(4, "little")
+                                                     + len(text).to_bytes(4, "little") + b"JSON" + text)
+        urdf = robot(folder, "meshes/hand.glb")
+        listed = self.server.listing(urdf)
+        self.assertEqual([entry["name"] for entry in listed["files"]],
+                         ["arm.urdf", "meshes/hand.bin", "meshes/hand.glb", "meshes/textures/skin.png"])
+        self.assertEqual(self.server.source(urdf, "meshes/hand.bin")[2], b"\x00" * 8)
+        for name in ("secret.bin", "meshes/notes.txt", "../secret.bin"):
+            status, _headers, body = self.server.source(urdf, name)
+            self.assertEqual(status, 404, body)
+            self.assertNotIn(SECRET, body)
+
+    def test_a_robot_directly_in_the_home_folder_is_read_from_its_own_folder(self) -> None:
+        # No share holds a robot in the home folder itself; this computer's page reads it all the same.
+        home = self.base / "home"
+        (home / "meshes").mkdir(parents=True)
+        (home / "meshes" / "head.stl").write_bytes(STL)
+        urdf = robot(home)
+        (home / ".git").rmdir()
+        from unittest import mock
+
+        from cad_server import sharing
+
+        with mock.patch.dict(os.environ, {"HOME": str(home), "USERPROFILE": str(home)}):
+            self.assertEqual(os.path.realpath(os.path.expanduser("~")), os.path.realpath(home))
+            listed = self.server.listing(urdf)
+            with self.assertRaisesRegex(sharing.Unsharable, "home folder"):
+                sharing.file_sources(str(urdf), "urdf", projects=[])
+        self.assertEqual([entry["name"] for entry in listed["files"]], ["arm.urdf", "meshes/head.stl"])
+        self.assertEqual(self.server.source(urdf, "meshes/head.stl")[2], STL)
 
     def test_the_version_together_moves_when_a_mesh_changes_and_a_wait_answers_it(self) -> None:
         folder = self.base / "live"

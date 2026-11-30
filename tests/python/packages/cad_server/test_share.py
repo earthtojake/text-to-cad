@@ -832,6 +832,21 @@ class ShareTest(unittest.TestCase):
         self.unplaced(json.loads(self.cad("arm.urdf", "--json", cwd=robot).stdout))
         self.assertEqual(self.service.read(ident, "meshes/base.stl", "files"), STL.encode())
 
+    def test_an_srdf_no_urdf_pairs_with_is_not_shared_and_nothing_is_uploaded(self) -> None:
+        # Its page draws the URDF it plans for, and there is none: refused in the engine's words, as before its page
+        # resolved robots itself, and nothing of it, nor of the .urdf beside it, is uploaded.
+        robot = _write(self.base / "lonely", {"lonely.srdf": "<robot name='nobody'><group name='g'><link name='l'/></group></robot>",
+                                              "arm.urdf": URDF, "meshes/base.stl": STL})
+        (robot / ".git").mkdir()
+        self.addCleanup(shutil.rmtree, robot, True)
+        refused = self.cad("lonely.srdf", "--yes", "--json", cwd=robot)
+        self.assertEqual(refused.returncode, 1, refused.stdout + refused.stderr)
+        said = json.loads(refused.stdout)
+        self.assertEqual((said["ok"], said["reason"]), (False, "failed"))
+        self.assertIn("no .urdf", said["error"])
+        self.assertEqual([seen for seen in self.service.seen if seen[0] == "PUT"], [])
+        self.assertEqual(self.service.shares, {})
+
     def test_a_robot_in_a_ros_package_goes_with_its_meshes_and_an_import_draws_it(self) -> None:
         # A ROS package in a checkout: its description in urdf/, its meshes in meshes/ beside it, one named by a path
         # out of urdf/ and one by package://. Both go, in its files and its view, at their paths under the checkout;

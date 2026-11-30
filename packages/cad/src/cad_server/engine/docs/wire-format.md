@@ -74,17 +74,20 @@ a board or a schematic answers that combined version (`building`, `failed`, `pro
 is not `after` or after `wait` seconds (at most 60), the files looked at twice a second, so a page waits on a sibling's
 save as on a model's build. What the listing found is kept by the files' stamps and found again when one changes.
 
-**A robot's files.** `GET <api>/project` of a URDF or an SRDF is the files its page resolves the robot from
-(`viewer/robot_files.py`): the files a share of it holds (`sharing.file_sources`: the description, an SRDF's URDF,
-each mesh file a visual or a collision names as the engine resolves a reference, `mesh_uri`, and of an SRDF that pairs
-with none the `.urdf` files beside it), judged as every file of a share is (**Sharing**), each named by its path under
-the robot's project, `/` between folders, the description's first, with its `version` and `bytes`, and `version`
-theirs together, as a KiCad document's are. Beside them, what the page needs to find each file its description names:
-`urdf`, an SRDF's URDF among them; `packages`, the folder of each ROS package a `package://` reference names, by its
-path from the project (`..` steps where it is over it); `references`, the file each reference by an absolute path or a
-`file:` URI names, by its path there; `leftOut`, each file a share leaves out by that path, `reason` and `said`
-(`Left out, outside the project`, as `cad share` says it), which the page says of a mesh it names. A robot in the home
-folder itself, which no share holds, is read from its own folder. `GET <api>/source?name=<name>` sends one of them by
+**A robot's files.** `GET <api>/project` of a URDF or an SRDF is the files its page on this computer resolves the robot
+from (`viewer/robot_files.py`): every file of it the engine reads, wherever it is -- the description, an SRDF's URDF
+(and of an SRDF that pairs with none the `.urdf` files beside it, so its page says which robot each is), each mesh
+file a visual or a collision names as the engine resolves a reference (`mesh_uri`: by an absolute path, out of the
+robot's project, in a ROS package over it, an install's among them), a CAD file whose own name is not hidden, and a
+GLB's buffers and images beside it -- each named by its path from the description's folder (`..` steps where it is
+outside it), `/` between folders, the description's first, with its `version` and `bytes`, and `version` theirs
+together, as a KiCad document's are. Beside them, what the page needs to find each file its description names:
+`urdf`, an SRDF's URDF among them; `packages`, the folder of each ROS package a `package://` reference names, by such a
+name; `references`, the file each reference by an absolute path or a `file:` URI names; `unsent`, a file a reference
+names that is there but is no file a page reads (an `.obj`), so its page says why it draws none. What a share of the
+robot holds is no concern of it: that is decided when it is shared (**Sharing**), and a robot in the home folder
+itself, which no share holds, is read here all the same. Nothing is read to list a file but the descriptions and a
+GLB's JSON. `GET <api>/source?name=<name>` sends one of them by
 that name, a description as data and never a page (`nosniff`, a sandbox), and a name the listing does not hold is a 404;
 the version route answers their combined version, as a KiCad document's does, so a page resolves the robot again when a
 mesh file or its URDF changes.

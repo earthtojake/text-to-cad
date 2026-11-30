@@ -275,7 +275,7 @@ export interface CadRobotDocument {
   doc: string;
   kind: 'urdf' | 'srdf' | string;
   name?: string;
-  read(options?: { signal?: AbortSignal }): Promise<{ path: string; version: string; names: string[]; urdf?: string | null;
+  read(options?: { signal?: AbortSignal }): Promise<{ path: string; version: string; names: string[]; unsent?: string[]; urdf?: string | null;
     packages?: Record<string, string> | null; references?: Record<string, string> | null;
     leftOut?: { name: string; reason: string; said?: string }[];
     bytes(name: string, options?: { signal?: AbortSignal }): Promise<Uint8Array | ArrayBuffer | null>; url(name: string): string }>;

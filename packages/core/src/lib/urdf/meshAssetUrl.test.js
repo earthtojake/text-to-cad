@@ -58,3 +58,13 @@ test("a link mesh that fails to load names its link, the mesh as written, and th
     return true;
   });
 });
+
+test("a robot's file an engine sends by its name names the files beside it by the same route, never out of its folder", () => {
+  const glb = '/api/v1/documents/urdf/d1/source?name=..%2Fmeshes%2Fhand.glb&version=1-2';
+  assert.equal(resolveCadAssetMeshUrl('hand.bin', glb), `/api/v1/documents/urdf/d1/source?name=${encodeURIComponent('../meshes/hand.bin')}`);
+  assert.equal(resolveCadAssetMeshUrl('textures/skin%20one.png', `http://127.0.0.1:4178${glb}`),
+    `http://127.0.0.1:4178/api/v1/documents/urdf/d1/source?name=${encodeURIComponent('../meshes/textures/skin one.png')}`);
+  for (const outside of ['../secret.bin', '/etc/x.bin', 'https://elsewhere.test/x.bin']) assert.equal(resolveCadAssetMeshUrl(outside, glb), '', outside);
+  assert.equal(resolveCadAssetMeshUrl('a.bin', '/api/v1/documents/urdf/d1/source?name=hand.glb'), '/api/v1/documents/urdf/d1/source?name=a.bin');
+  assert.equal(resolveCadAssetMeshUrl('../a.bin', '/api/v1/documents/urdf/d1/source?name=hand.glb'), '');
+});
