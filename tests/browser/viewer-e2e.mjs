@@ -110,6 +110,9 @@ const browser = await chromium.launch({
   args: browserFlags,
 });
 
+// Every request any page made for a plot (`<api>/plot`), by its gate: there must be none.
+const plotAsked = [];
+
 async function newPage() {
   const context = await browser.newContext({ viewport, deviceScaleFactor: 1, extraHTTPHeaders: process.env.VIEWER_TEST_TOKEN ? { Authorization: `Bearer ${process.env.VIEWER_TEST_TOKEN}` } : {} });
   const errors = [];
@@ -130,6 +133,8 @@ async function newPage() {
       return;
     }
     const parsed = new URL(url);
+    // A KiCad board or schematic is plotted in the page from its project's files: no page asks a server for a plot.
+    if (/\/plot$/.test(parsed.pathname)) plotAsked.push(`${activeGate}: ${request.method()} ${parsed.pathname}${parsed.search}`);
     // A file is named by its absolute path in every request: the page addresses documents by id
     // (`/<id>`) and asks for a file by the path its row gives.
     if (parsed.pathname === "/api/v1/documents" && parsed.searchParams.has("path")) {
@@ -1119,8 +1124,14 @@ async function kicadShares() {
       }
       await page.close();
     }
-    // What needs an engine is never asked: nothing under /api/.
+    // What needs an engine is never asked: nothing under /api/, and no plot of any host's.
     for (const pathname of asked) if (pathname.startsWith("/api/")) failures.push(`share: a KiCad share's page asked for ${pathname}, which needs an engine`);
+    for (const pathname of asked) if (/\/plot$/.test(pathname)) failures.push(`share: a KiCad share's page asked for a plot, ${pathname}`);
+    // Its view is the project's files, which the page plots: no plot.json, no sheets.
+    for (const [what, file] of [["board", args.shareBoard], ["schematic", args.shareSchematic]]) {
+      const shared = file ? JSON.parse(fs.readFileSync(file, "utf8")) : null;
+      if (shared && !/sheet file|project file/.test(String(shared.sent?.what || ""))) failures.push(`share: the ${what}'s share says it holds ${JSON.stringify(shared.sent?.what)}`);
+    }
     if (errors.length) failures.push(`share: ${errors.join(" | ")}`);
   } finally {
     await context.close();
@@ -1314,6 +1325,64 @@ async function parametersGate() {
     if (reasons.some(reason => reason !== null)) failures.push(`params: the row's reason went ${JSON.stringify(reasons)}: it turned read-only on the way`);
     if (!(await row.locator('input:not([type="range"])').first().isEnabled())) failures.push("params: the row is read-only after the rebuild");
     console.log(`  params: ${before} -> preview 60 -> saved -> rebuilt ${after}; the row's reasons ${JSON.stringify(reasons)}`);
+  } finally {
+    await context.close();
+  }
+}
+
+/** Resolves once `condition()` holds, asking every tenth of a second, or fails saying `what` after `ms`. */
+async function until(condition, what, ms = 60_000) {
+  const end = Date.now() + ms;
+  while (!condition()) {
+    if (Date.now() > end) throw new Error(`timed out waiting for ${what}`);
+    await new Promise(resolve => setTimeout(resolve, 100));
+  }
+}
+
+// A KiCad board and a schematic on the engine's page, each plotted in the page from its project's files, which the
+// engine lists (`<api>/project`) and sends (`<api>/source?name=`): never a plot. A sibling's save -- the board's
+// .kicad_pro, written beside it; the schematic's second sheet -- is the document's next version, which the page waits
+// on and plots again, reading that file alone.
+async function kicadGate() {
+  const { context, page, errors } = await newPage();
+  const asked = [];
+  page.on("request", (request) => { const url = new URL(request.url()); asked.push(`${url.pathname}${url.search}`); });
+  const settled = surface => page.locator(`[data-${surface}-surface] [aria-busy="false"][data-board-settled="true"]`).first();
+  const read = name => asked.filter(line => line.endsWith(`/source?name=${encodeURIComponent(name)}`)).length;
+  // A flat view publishes no 3D bounds: the document's page by its id, then its surface settled.
+  const open = async (file) => {
+    const base = args.url.replace(/\/$/, "");
+    const id = (await (await page.request.get(`${base}/api/v1/documents?path=${encodeURIComponent(path.join(root, file))}`,
+      { headers: { Connection: "close" } })).json()).documents?.[0]?.id;
+    if (!id) fail(`the catalog gave ${file} no document id`);
+    await page.goto(`${base}/${id}`, { waitUntil: "domcontentloaded", timeout: 60_000 });
+  };
+  try {
+    const folder = path.join(root, ".kicad", "blinky");
+    await open(path.join(".kicad", "blinky", "blinky.kicad_pcb"));
+    await settled("board").waitFor({ timeout: 120_000 });
+    if (!asked.some(line => line.endsWith("/project"))) failures.push("kicad: the board's page listed no project files");
+    if (read("blinky.kicad_pcb") !== 1) failures.push(`kicad: the board's file was read ${read("blinky.kicad_pcb")} times`);
+    // Its project file saved beside it: listed, read, and the board plotted again, its own file not read again.
+    fs.writeFileSync(path.join(folder, "blinky.kicad_pro"), JSON.stringify({ text_variables: { REV: "B" } }));
+    await until(() => read("blinky.kicad_pro") === 1, "the board's page to read its new project file");
+    await settled("board").waitFor({ timeout: 60_000 });
+    if (read("blinky.kicad_pcb") !== 1) failures.push(`kicad: the board's own file was read again for its sibling's change`);
+    if (await page.getByRole("alert").count()) failures.push(`kicad: the board says ${await page.getByRole("alert").first().textContent()}`);
+
+    const sheets = path.join(root, ".kicad", "divider");
+    await open(path.join(".kicad", "divider", "divider.kicad_sch"));
+    await page.locator('[data-schematic-sheet="/"]').waitFor({ timeout: 120_000 });
+    await settled("schematic").waitFor({ timeout: 120_000 });
+    const before = read("load.kicad_sch");
+    if (before !== 1) failures.push(`kicad: the schematic's second sheet was read ${before} times`);
+    // The sheet the root draws, saved while the root is on screen: the root is plotted again from it.
+    fs.appendFileSync(path.join(sheets, "load.kicad_sch"), "\n");
+    await until(() => read("load.kicad_sch") === before + 1, "the schematic's page to read its changed sheet");
+    await settled("schematic").waitFor({ timeout: 60_000 });
+    if (await page.getByRole("alert").count()) failures.push(`kicad: the schematic says ${await page.getByRole("alert").first().textContent()}`);
+    if (errors.length) failures.push(`kicad: ${errors.join(" | ")}`);
+    console.log(`  kicad: the board and the schematic plotted in the page, each again on a sibling's save (${asked.filter(line => line.endsWith("/project")).length} listings)`);
   } finally {
     await context.close();
   }
@@ -1748,6 +1817,7 @@ const gates = [
   ["refs", referencesGate, ["url", "plate", "python"]],
   ["params", parametersGate, ["url", "bar", "dir"]],
   ["board", boardGate, ["url", "dir"]],
+  ["kicad", kicadGate, ["url", "dir"]],
   ["failures", failuresGate, ["url", "dir"]],
   ["share", shareGate, "share"],
   ["step-share", stepShareGate, ["shareStep", "names"]],
@@ -1776,6 +1846,7 @@ try {
   await browser.close();
 }
 
+if (plotAsked.length) failures.push(`a page asked for a plot, which the page makes itself: ${plotAsked.join(", ")}`);
 for (const result of results) console.log(`  ${result.format.padEnd(5)} framebuffer coverage ${result.coverage.toFixed(4)}`);
 if (failures.length) {
   console.error("viewer browser failures:");
