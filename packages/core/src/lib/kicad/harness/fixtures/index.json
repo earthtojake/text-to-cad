@@ -29,6 +29,20 @@
    "expected": "legacy/legacy.plot.json"
   },
   {
+   "name": "extras",
+   "kind": "board",
+   "board": "extras/extras.kicad_pcb",
+   "project": null,
+   "expected": "extras/extras.plot.json"
+  },
+  {
+   "name": "empty",
+   "kind": "board",
+   "board": "empty/empty.kicad_pcb",
+   "project": null,
+   "expected": "empty/empty.plot.json"
+  },
+  {
    "name": "divider",
    "kind": "schematic",
    "folder": "divider",
