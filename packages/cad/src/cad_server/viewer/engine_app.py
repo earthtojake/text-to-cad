@@ -20,6 +20,7 @@ import time
 from urllib.parse import urlencode
 
 from cad.engine.ids import is_id
+from cad_server.engine.pages import page_url, viewer_url
 
 from .documents import EngineDocuments
 from .scanner import to_posix_path
@@ -326,7 +327,8 @@ class EngineApp:
         folder it names is opened as a project (``projects``: ``{id, name, root, made, url}``, ``projects.py``), its ``url`` the
         home at that project. The launch's ``url`` is the first file's page, else the first project's, else the home's
         (``home``), each with the link (``link``), which ``token`` is too -- the user's token itself only for the dev
-        client's ``--api-only``, whose proxy outlives a link."""
+        client's ``--api-only``, whose proxy outlives a link. Behind ``CAD_VIEWER_URL`` each page is at that address
+        with no link, and there is no ``token`` but ``--api-only``'s (``page_url``)."""
         from .main import Unopened, resolve_dist_dir
         start = os.path.abspath(options.get('start') or os.path.expanduser('~'))
         dist = '' if options.get('api_only') else resolve_dist_dir(options.get('dist') or '')
@@ -353,14 +355,18 @@ class EngineApp:
         projects = [self.project(app, root) for root in roots]
         link = self.link()
         for document in documents:
-            document['url'] = f'{self.server.url}/{document["id"]}?token={link}'
+            document['url'] = page_url(self.server.url, link, f'/{document["id"]}')
         for project in projects:
             # The page's own address for a project (``apps/web``'s ``fileParam.js``): the home at the project.
-            project['url'] = f'{self.server.url}/?' + urlencode([('project', project['id']), ('token', link)])
-        home = f'{self.server.url}/?token={link}'
+            project['url'] = page_url(self.server.url, link, '/', [('project', project['id'])])
+        home = page_url(self.server.url, link)
         pages = [*documents, *projects]
+        # The link is said beside the pages only where they carry it: behind ``CAD_VIEWER_URL`` the deployment's proxy
+        # holds the credential, so nothing printed does. The development client's ``--api-only`` is given the token
+        # either way (its proxy is on this machine).
+        token = self.token if options.get('api_only') else None if viewer_url() is not None else link
         return {'ok': True, 'url': pages[0]['url'] if pages else home, 'home': home,
-                'apiUrl': self.server.url, 'token': self.token if options.get('api_only') else link,
+                'apiUrl': self.server.url, **({'token': token} if token is not None else {}),
                 'port': self.server.port, 'pid': os.getpid(),
                 'start': app.start, 'documents': documents, 'projects': projects, 'action': 'reused' if reused else 'started'}
 

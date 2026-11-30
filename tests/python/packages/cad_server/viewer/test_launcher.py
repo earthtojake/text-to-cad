@@ -224,6 +224,53 @@ class LauncherTest(unittest.TestCase):
                 EngineApp.document(mock.Mock(), name, str(self.root))
             self.assertEqual(refused.exception.reason, reason)
 
+    def test_behind_a_viewer_url_every_page_is_at_it_with_no_credential_and_the_engine_admits_as_before(self):
+        # A deployment's proxy serves the viewer at its own address and sends the engine the credential itself: an
+        # engine started with it in its environment.
+        self.stop_engine()
+        self.env['CAD_VIEWER_URL'] = 'https://cad.example.com/cad-viewer/'
+        engine_daemon.start(self.env)
+        part = self.root / 'part.stl'
+        part.write_text('solid x\nendsolid x\n', encoding='utf-8')
+        (self.root / 'work').mkdir()
+        launched = self.launch('part.stl', 'work')
+        [document], [project] = launched['documents'], launched['projects']
+        public = 'https://cad.example.com/cad-viewer'
+        self.assertEqual((launched['url'], document['url'], project['url'], launched['home']),
+                         (f"{public}/{document['id']}", f"{public}/{document['id']}",
+                          f"{public}/?project={project['id']}", f'{public}/'))
+        self.assertNotIn('token', launched)
+        master = self.master()
+        printed = json.dumps(launched)
+        self.assertNotIn('token=', printed)
+        self.assertNotIn(master, printed)
+        # Without --json, the lines printed are those pages.
+        done = subprocess.run([sys.executable, '-m', 'cad_server.viewer', '--no-open', '--dist', str(self.dist),
+                               'part.stl'], env=self.env, cwd=self.root, capture_output=True, text=True, timeout=60)
+        self.assertEqual((done.returncode, done.stdout), (0, f"{public}/{document['id']}\n"), done.stderr)
+        # The engine listens where it did and admits what it did: nothing without a credential, the token as a Bearer
+        # header (the proxy's), and the link a page made before is still one.
+        engine = {'port': launched['port'], 'token': master}
+        self.assertEqual(urlsplit(launched['apiUrl']).hostname, '127.0.0.1')
+        self.assertEqual(self.get(engine, f"/{document['id']}", token=False)[0], 403)
+        self.assertEqual(self.get(engine, f"/{document['id']}")[0], 200)
+        self.assertEqual(self.get(engine, f"/api/v1/documents/{document['id']}")[0], 200)
+        from cad_server.viewer.engine_app import link_of
+
+        self.assertEqual(self.get(engine, f"/{document['id']}?token={link_of(master)}", token=False)[0], 200)
+        # The development client's --api-only is given the token as before.
+        api = subprocess.run([sys.executable, '-m', 'cad_server.viewer', '--json', '--api-only'], env=self.env,
+                             cwd=self.root, capture_output=True, text=True, timeout=60)
+        self.assertEqual(json.loads(api.stdout)['token'], master, api.stderr)
+
+    def test_a_viewer_url_that_is_no_page_address_is_refused_in_words_and_nothing_is_served(self):
+        self.stop_engine()
+        self.env['CAD_VIEWER_URL'] = 'https://cad.example.com/cad-viewer?tenant=a'
+        engine_daemon.start(self.env)
+        refused = self.launch(ok=False)
+        self.assertIn("CAD_VIEWER_URL='https://cad.example.com/cad-viewer?tenant=a' is not an http(s) address with an "
+                      "optional path: it may carry no query (?) or fragment (#)", refused)
+
     def test_every_route_requires_token_and_keeps_host_and_post_gates(self):
         launch = self.launch()
         for route in ('/', '/assets/app.js', '/app', '/api/v1/server', '/api/v1/documents', '/api/docs', '/mcp'):

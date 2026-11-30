@@ -109,6 +109,9 @@ cad_server/
   integrations its imports use (`_internal/extras.py`, `_internal/scan.py`), in an environment the engine
   makes.
 - **`cad viewer [FILE|FOLDER ...]`** opens a page of the running server: each file's, a folder as a project.
+  Behind a proxy of a deployment's own, `CAD_VIEWER_URL` in the server's environment is the address every page
+  it hands out is at, with no link (`cad run`'s `view:`, `cad viewer` and its `--json`, `cad_show`): the proxy
+  supplies the credential ([Architecture](engine/docs/architecture.md), **A page's address behind a proxy**).
 - **`cad doctor`**: one read-only report: this cad's release, its Python, where it runs from (the environment,
   the release installed there and who installed it), its data and cache folders and what `cad cache prune` would free,
   the CAD kernel environment and whether it loads, the integrations, whether the server runs and its release, and

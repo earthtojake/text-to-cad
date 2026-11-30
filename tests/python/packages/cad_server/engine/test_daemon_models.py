@@ -154,6 +154,35 @@ class DaemonModelTest(daemon_fixtures.DaemonCase):
         view = next(line for line in done.stdout.splitlines() if line.startswith("  view: "))
         self.assertEqual(urlsplit(view.removeprefix("  view: ")).path, f"/{ident}")
 
+    def test_behind_a_viewer_url_a_run_s_view_is_at_it_with_no_link_and_names_its_document_to_every_verb(self) -> None:
+        from unittest import mock
+        from urllib.parse import urlsplit
+
+        from cad.engine.client import request
+        from tests.python.support.ids import model_id
+
+        self.own(CAD_VIEWER_URL="https://cad.example.com/cad-viewer")
+        ident = self._bare()
+        done = self.run_script("bracket.py")
+        self.assertEqual(done.returncode, 0, done.stderr)
+        view = next(line for line in done.stdout.splitlines() if line.startswith("  view: ")).removeprefix("  view: ")
+        self.assertEqual(view, f"https://cad.example.com/cad-viewer/{ident}")
+        self.assertEqual(ident, model_id(self.folder / "bracket.py", "bracket"))
+        # A handle's page is the same address.
+        self.assertEqual(self.built("bracket")["url"], view)
+        # Given back to a verb, the page is its document.
+        measured = self.cli("inspect", f"{view}#face 1")
+        self.assertEqual(measured.returncode, 0, measured.stderr)
+        self.assertEqual(json.loads(measured.stdout)["kind"], "face")
+        # The engine's own clients still read it at the engine's address (``serve``: a render's meshes).
+        with mock.patch.dict("os.environ", self.env):
+            served = request({"op": "serve", "path": str(self.folder / "bracket.xbf")}, start=False)
+        engine = urlsplit(served["url"])
+        self.assertEqual((engine.hostname, engine.path), ("127.0.0.1", f"/{ident}"))
+        structure = get_json(f"{engine.scheme}://{engine.netloc}/api/v1/documents/xbf/{served['doc']}/structure",
+                             served["token"])
+        self.assertTrue(structure["instances"], structure)
+
     def test_main_calls_bare_and_file_models_in_order_and_keeps_its_arguments(self) -> None:
         self.script.write_text("""import sys
 from cad import xbf, step

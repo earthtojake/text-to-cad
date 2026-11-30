@@ -252,11 +252,15 @@ class Models:
         return True
 
     @staticmethod
-    def url(server: Any, ident: str) -> str:
+    def url(server: Any, ident: str, *, own: bool = False) -> str:
         """The page of document ``ident`` on ``server``: ``/<id>``, with the link that lets it in (the same text every
-        build, until the token is rotated)."""
+        build, until the token is rotated) -- at ``CAD_VIEWER_URL`` with none where that is set (``page_url``), but
+        with ``own``: the engine's own address, for a client of this machine that reads the engine there."""
+        from cad_server.engine.pages import page_url
+
         app = getattr(server.http, "app", None)
-        return f"{server.url}/{ident}" + (f"?token={app.link()}" if app is not None else "")
+        link = app.link() if app is not None else None
+        return page_url(server.url, link, f"/{ident}", public=not own)
 
     def register_page(self, ident: str) -> Any:
         server = self.daemon.serve({})

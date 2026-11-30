@@ -208,6 +208,21 @@ takes the new token as it starts again. `cad server status` says the
 port and where it came from: the default, `--port`, `CAD_ENGINE_PORT`, or `rolled from 3245
 because <name> (pid N) holds it`.
 
+**A page's address behind a proxy.** Every page address the engine hands out is made in one place
+(`engine/pages.py`, `page_url`): the engine's own origin and the page's path, with the link. Where the engine's own
+environment names `CAD_VIEWER_URL` -- the address a deployment's proxy serves the viewer at, an http(s) origin
+with an optional path -- the address is that one and the page's path, with no link: a build's `view:` and a
+handle's `.url` (`Models.url`), a launch's pages (`EngineApp.launch`: `cad viewer`, its `--json`, which then
+carries no `token` but `--api-only`'s, and the CAD app's `cad_show` and a card's `browser`). The proxy admits the
+person and sends the engine the token itself. It is the environment the engine started in that counts: a running
+engine keeps the address it started with until `cad server stop`. A CAD app card whose host carries none of its
+calls back then shows its notice that links that page, as the page carries no link to reach the engine with. The `serve` answer stays the engine's own address with its token, as
+the engine's clients on this machine read the document there (a render's meshes); the bind, the token and what
+the engine admits do not change. A value that is no such address -- another scheme, no host, a user name, a
+query or a fragment -- is refused in one line where the engine starts to serve (`daemon.bind`), as a
+`CAD_ENGINE_PORT` that names no port is. A link at that address given back to a verb is its document's id
+(`engine/cli.py`'s `_own_page`, by the command's own environment).
+
 The injected application also serves `/mcp`, the Streamable HTTP MCP transport
 (2025-11-25 and the previously supported protocol revisions). Initialization returns
 an opaque `Mcp-Session-Id`. Every subsequent request identifies that session;
