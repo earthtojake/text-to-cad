@@ -4,7 +4,7 @@ import os
 from pathlib import Path
 
 import cad
-from cad import kicad_pcb, kicad_sch
+from cad import kicad_pcb
 
 PROJ = Path(__file__).resolve().parent.parent
 os.chdir(PROJ)
@@ -16,5 +16,5 @@ with kicad_pcb.edit(BOARD) as b:
     print("dry run:", dry.report[:3000])
     result = b.import_netlist(str(Path(netlist).resolve()))
     print("errors", result.error_count, "warnings", result.warning_count, "new", result.new_footprint_count)
-board = kicad_pcb.read(BOARD)
-print(len(board.parts), "parts,", len(board.nets), "nets")
+    parts, nets = len(b.get_footprints()), len([net for net in b.get_nets() if net.name])
+print(parts, "parts,", nets, "nets")

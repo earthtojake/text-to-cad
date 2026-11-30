@@ -10,12 +10,15 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # the samples' shared code (models/electronics/shared)
+from shared import facts  # noqa: E402
 from boardlib import BOARD  # noqa: E402
 
 from cad import kicad_pcb  # noqa: E402
 
 drc = json.loads(Path(sys.argv[1]).read_text())["measurements"]["drc"]
-board = kicad_pcb.read(BOARD)
+with kicad_pcb.edit(BOARD) as _b:  # a read: a block that changes nothing saves nothing
+    board = facts.read(_b, BOARD)
 ends = [(t.net, e) for t in board.tracks for e in (t.points[0], t.points[-1])]
 drop = set()
 for f in drc:
