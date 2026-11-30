@@ -56,9 +56,11 @@ class KicadSources(unittest.TestCase):
         root = self.project("blinky", {
             "blinky.kicad_pro": "{}", "blinky.kicad_dru": "(version 1)\n", "notes.txt": "mine\n",
             "fp-lib-table": TABLE.format(head="fp_lib_table", rows=footprints),
-            "sym-lib-table": TABLE.format(head="sym_lib_table", rows=ROW.format(name="mine", uri="${KIPRJMOD}/lib/my syms.kicad_sym")),
-            "lib/my parts.pretty/R.kicad_mod": "(footprint R)\n", "lib/my parts.pretty/LED.kicad_mod": "(footprint LED)\n",
-            "lib/my parts.pretty/.hidden": "", "lib/legacy.lib": "EESchema-LIBRARY\n", "lib/legacy.dcm": "EESchema-DOCLIB\n",
+            "sym-lib-table": TABLE.format(head="sym_lib_table",
+                                          rows=ROW.format(name="mine", uri="${KIPRJMOD}/lib/my syms.kicad_sym")),
+            "lib/my parts.pretty/R.kicad_mod": "(footprint R)\n",
+            "lib/my parts.pretty/LED.kicad_mod": "(footprint LED)\n", "lib/my parts.pretty/.hidden": "",
+            "lib/legacy.lib": "EESchema-LIBRARY\n", "lib/legacy.dcm": "EESchema-DOCLIB\n",
             "lib/my syms.kicad_sym": "(kicad_symbol_lib)\n", "models/led.step": "ISO-10303-21;\n"})
         board = write_board(root)
         files, left = self.sources(board, "kicad_pcb")
@@ -74,7 +76,8 @@ class KicadSources(unittest.TestCase):
                                       r"p\303\251age.kicad_sch"),
             "Power Supply/rail one.kicad_sch": sheet("../leaf.kicad_sch"), "péage.kicad_sch": sheet("leaf.kicad_sch"),
             "leaf.kicad_sch": sheet(), "stray.kicad_sch": sheet(),
-            "sym-lib-table": TABLE.format(head="sym_lib_table", rows=ROW.format(name="mine", uri="${KIPRJMOD}/mine.kicad_sym")),
+            "sym-lib-table": TABLE.format(head="sym_lib_table",
+                                          rows=ROW.format(name="mine", uri="${KIPRJMOD}/mine.kicad_sym")),
             "mine.kicad_sym": "(kicad_symbol_lib)\n", "fp-lib-table": TABLE.format(head="fp_lib_table", rows="")})
         expected = ["Power Supply/rail one.kicad_sch", "design.kicad_pro", "design.kicad_sch", "leaf.kicad_sch",
                     "mine.kicad_sym", "péage.kicad_sch", "sym-lib-table"]
