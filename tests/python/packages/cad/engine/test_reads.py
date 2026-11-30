@@ -5,13 +5,13 @@ here, to the engine's own Python read of the same bytes (``packages/cad-occt/ben
 buffer), and what the server serializes as its compact JSON (``Server.json``: a structure, a fact, a part's
 measures) compared as those bytes. One thing is held otherwise, a part's material records (``material``,
 ``faceMaterials``): cad-occt answers each as the file holds it, its keys in the file's order, where the engine's
-Python rebuilt it (``document.material_json``) in bd_materials' field order, so they are compared as values; and of an
-``.xbf`` of cad's previous format, whose records the engine's Python migrated in memory into bd_materials' classes
-(``document_migrations``) and cad-occt reads as they are, by what every command reads of them, each one's name and
-density (``KNOWN``). The fixtures: a model of parameters, frames, painted faces, materials and declared
-masses, and one of a mechanism with states, a motion, repeated parts and a parameter, each as its ``.xbf`` and its
-STEP; an ``.xbf`` of cad's previous document format; a STEP of several roots; and a part with a face its mesher
-leaves without triangles. And the jobs as a pool's process runs them, which imports cad-occt and no kernel."""
+Python rebuilt it (``document.material_json``) in bd_materials' field order, so they are compared as values. The
+fixtures: a model of parameters, frames, painted faces, materials and declared masses, and one of a mechanism with
+states, a motion, repeated parts and a parameter, each as its ``.xbf`` and its STEP; the first's ``.xbf`` with no
+writer record, as another program's; a STEP of several roots; and a part with a face its mesher leaves without
+triangles. A document cad wrote in another format (``xbf/8``, saved by its release; the same relabelled ``xbf/7`` and
+``xbf/10``) is refused by both readers in the same words. And the jobs as a pool's process runs them, which imports
+cad-occt and no kernel."""
 
 from __future__ import annotations
 
@@ -99,8 +99,8 @@ def linkage():
 """
 
 
-# The .xbf of cad's previous document format, whose materials cad-occt reads unmigrated: held by name and density.
-KNOWN = "xbf8_materials.xbf"
+# An .xbf cad's release 0.8.0 wrote, in xbf/8: a format before the one read.
+EARLIER = REPO / "tests/python/packages/cad/engine/fixtures/xbf8_materials.xbf"
 
 
 def compact(value) -> bytes:
@@ -108,19 +108,34 @@ def compact(value) -> bytes:
     return json.dumps(value, separators=(",", ":")).encode()
 
 
-def records(structure: dict, every: bool = True) -> tuple[bytes, list]:
-    """A structure written as the server writes it with its parts' material records taken out, and those records:
-    each as its value, keys in one order (``every``), or by its name and density alone."""
+def records(structure: dict) -> tuple[bytes, list]:
+    """A structure written as the server writes it with its parts' material records taken out, and those records,
+    each as its value, keys in one order."""
     def held(record):
-        if record is None or every:
-            return json.loads(json.dumps(record, sort_keys=True))
-        return (record["material"]["name"], record["material"]["density"])
+        return json.loads(json.dumps(record, sort_keys=True))
 
     rest, taken = json.loads(json.dumps(structure)), []
     for prototype in rest["prototypes"]:
         taken.append((held(prototype.pop("material")),
                       {ordinal: held(record) for ordinal, record in prototype.pop("faceMaterials").items()}))
     return compact(rest), taken
+
+
+def rewritten(source: Path, target: Path, writer: str | None) -> Path:
+    """``source``'s document saved as ``target`` with its writer record ``writer``, or none."""
+    from OCP.Standard import Standard_GUID
+    from OCP.TCollection import TCollection_AsciiString
+    from OCP.TDataStd import TDataStd_AsciiString
+
+    from cad.engine import document
+
+    doc = document.read_bytes(source.read_bytes())
+    if writer is None:
+        doc.Main().ForgetAttribute(Standard_GUID(document.WRITER_GUID))
+    else:
+        TDataStd_AsciiString.Set_s(doc.Main(), Standard_GUID(document.WRITER_GUID), TCollection_AsciiString(writer))
+    target.write_bytes(document.to_bytes(doc))
+    return target
 
 
 def several_roots(path: Path) -> None:
@@ -162,9 +177,13 @@ class Reads(unittest.TestCase):
             script.write_text(textwrap.dedent(text), encoding="utf-8")
             reports = engine_build.build(script, [name], cwd=cls.folder)
             assert reports[-1]["ok"], reports
-        shutil.copy(REPO / "tests/python/packages/cad/engine/fixtures/xbf8_materials.xbf", cls.folder)
+        rewritten(cls.folder / "plate.xbf", cls.folder / "plain.xbf", None)
+        shutil.copy(EARLIER, cls.folder)
+        # Of another format: xbf/8 as its release saved it; the same relabelled an older and a later format.
+        cls.others = [cls.folder / EARLIER.name] + [
+            rewritten(EARLIER, cls.folder / f"xbf{n}.xbf", f"cadgen.engine xbf/{n} (cadgen 0.{n}.0)") for n in (7, 10)]
         several_roots(cls.folder / "roots.step")
-        cls.xbfs = [cls.folder / name for name in ("plate.xbf", "linkage.xbf", "xbf8_materials.xbf")]
+        cls.xbfs = [cls.folder / name for name in ("plate.xbf", "linkage.xbf", "plain.xbf")]
         cls.steps = [cls.folder / name for name in ("plate.step", "linkage.step", "roots.step")]
         cls.unmeshable = unmeshable()
         # Every part's shape bytes the reads serve, by key: what the meshing and the facts are asked of.
@@ -194,7 +213,7 @@ class Reads(unittest.TestCase):
             with self.subTest(path.name):
                 structure, version, shapes, names = serve._read_document(str(path))
                 want, want_version, want_shapes, want_names = reference.document(path)
-                self.assertEqual(records(structure, path.name != KNOWN), records(want, path.name != KNOWN))
+                self.assertEqual(records(structure), records(want))
                 if not any(p["material"] or p["faceMaterials"] for p in want["prototypes"]):
                     self.assertEqual(compact(structure), compact(want))
                 self.assertEqual((version, names), (want_version, want_names))
@@ -204,6 +223,26 @@ class Reads(unittest.TestCase):
                 # As served: the closure the file's head holds added, as for any .xbf.
                 self.assertEqual(compact(serve._closed(structure, path)["closure"]),
                                  compact(serve._closed(want, path)["closure"]))
+
+    def test_a_document_of_another_format_is_refused_as_the_engine_refuses_it(self) -> None:
+        from cad.engine.document import DocumentCompatibilityError
+
+        said = {}
+        for path in self.others:
+            with self.subTest(path.name):
+                with self.assertRaises(DocumentCompatibilityError) as served:
+                    serve._read_document(str(path))
+                with self.assertRaises(DocumentCompatibilityError) as engine:
+                    reference.document(path)
+                said[path.name] = str(served.exception)
+                self.assertEqual(said[path.name], str(engine.exception))
+                self.assertRegex(said[path.name], rf"^{path.name} was written in xbf/\d+ by cadgen 0\.\d+\.0, and this "
+                                                  r"cad reads xbf/9 alone: [^\n]+$")
+        self.assertTrue(said["xbf8_materials.xbf"].endswith(
+            "run its model's script again to write it in xbf/9, or convert the file with cad 0.11 "
+            "(`cad xbf export OLD.xbf NEW.xbf`)"))
+        self.assertTrue(said["xbf7.xbf"].endswith(": run its model's script again to write it in xbf/9"))
+        self.assertTrue(said["xbf10.xbf"].endswith(": update cad (`cad update`) to read it"))
 
     def test_a_step_reads_as_the_engine_read_it(self) -> None:
         for path in self.steps:

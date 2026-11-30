@@ -817,8 +817,15 @@ def shape_bytes(shape, **kwargs):
 def _unread(path: Path, error: Exception) -> ValueError:
     """cad-occt's refusal of a file (``cad_occt.Refused``, its core's one line) as the server says it, in the words
     and the type the engine's own reader said it in (``document.NoXbf``, a refusal of the caller's input, its module
-    the standard library's alone; ``document._read``): what a page and ``cad inspect`` show."""
+    the standard library's alone; ``document._read``), and a document of another format as the engine's reader
+    refuses it (``document.DocumentCompatibilityError``, in ``document.unsupported``'s words): what a page and
+    ``cad inspect`` show."""
     said = str(error)
+    if said.startswith("cannot read the xbf: it was written in "):  # a document of another format: the engine's words
+        from cad.engine.document import DocumentCompatibilityError
+
+        return DocumentCompatibilityError(f"{path.name} was written in "
+                                          + said.removeprefix("cannot read the xbf: it was written in "))
     if said.startswith("cannot read the xbf: "):
         from cad.engine.document import NoXbf
 

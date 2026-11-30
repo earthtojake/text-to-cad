@@ -270,7 +270,8 @@ if __name__ == "__main__":
 
 # Every read of an .xbf, in a process of its own: OCCT's reader ends its process on some input that is no document
 # (a crash is a failed test, not a failed run). Each file is read from its path and from its bytes; one line each,
-# ``refused`` with the words of the refusal, ``read`` for a document.
+# ``refused`` with the words of the refusal, ``read`` for a document (the whole one is of an earlier format: read
+# whole, then refused for its format alone).
 _READ_EACH = """
 import sys
 from pathlib import Path
@@ -280,6 +281,8 @@ for path in sys.argv[1:]:
     for read in (lambda: document.Loaded(Path(path)), lambda: document.read_bytes(Path(path).read_bytes(), path)):
         try:
             read()
+            print("read")
+        except document.DocumentCompatibilityError:
             print("read")
         except document.NoXbf as error:
             print("refused", error)

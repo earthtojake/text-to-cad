@@ -23,6 +23,7 @@ while that server runs.
 | A model's id (from its script and function) | The id of its `.xbf`. An old id, in a link or a command, names nothing: `no document <id> is held`. Running the script prints the new id and link |
 | A card's picture | Taken again the next time its page is open |
 | A file that was already gone | Not carried |
+| An `.xbf` written by cadgen 0.8.0 or earlier (format `xbf/8` or older) | Refused in one line, which names its format and what to do: run its model's script again. An `xbf/8` without its script can be converted once with 0.11, the last release that reads it: `cad xbf export OLD.xbf NEW.xbf`. Every `.xbf` written since 0.8.1 (`xbf/9`) opens as before |
 
 ## Documents and the server (tier 1)
 

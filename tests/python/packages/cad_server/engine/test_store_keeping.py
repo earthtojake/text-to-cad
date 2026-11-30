@@ -63,64 +63,37 @@ class StoreKeepingTest(store_fixtures.StoreCase):
         self.start()  # the next engine
         return ident
 
-    def test_a_legacy_xbf_opens_after_restart_without_source_or_rewriting_it(self) -> None:
-        from cad.engine import document, document_migrations, previous
-
-        fixture = FIXTURES / "xbf8_materials.xbf"
-        original = fixture.read_bytes()
-        ident = self.legacy_xbf(original)
-        original_closure = previous.read_record(document.read_bytes(original))[1]
-        partial = self.folder / "must-not-write.step"
-        refused = self.cli("export", ident, str(partial), str(self.xbf("cube")))
-        self.assertEqual(refused.returncode, 2, refused.stderr)
-        self.assertFalse(partial.exists())
-        self.assertEqual(self.xbf("cube").read_bytes(), original)
-        for suffix in ("step", "glb", "xbf"):
-            out = self.folder / f"migrated.{suffix}"
-            exported = self.cli("export", ident, str(out))
-            self.assertEqual(exported.returncode, 0, exported.stderr)
-            self.assertGreater(out.stat().st_size, 0)
-        loaded = document.Loaded(self.folder / "migrated.xbf")
-        self.assertEqual(document.written_format(loaded.writer), previous.FORMAT)
-        self.assertEqual(previous.read_record(loaded.doc)[1], original_closure)
-        self.assertEqual(document_migrations.provenance(loaded.doc)["origin"]["kind"], "file")
-        launched = engine_daemon.run([sys.executable, "-m", "cad_server.viewer", "--json", "--api-only", ident],
-                                     cwd=self.project, env=self.env)
-        self.assertEqual(launched.returncode, 0, launched.stderr)
-        self.assertEqual([row["id"] for row in json.loads(launched.stdout)["documents"]], [ident])
-        status, shown = self.page(ident)
-        self.assertEqual(status, 200, shown)
-        self.assertEqual(self.cli("stop").returncode, 0)
-        # The next daemon still opens the original file; nothing rewrites it.
-        self.start()
-        out = self.folder / "again.step"
-        exported = self.cli("export", ident, str(out))
-        self.assertEqual(exported.returncode, 0, exported.stderr)
-        self.assertEqual(self.xbf("cube").read_bytes(), original)
-        self.assertFalse(self.ran("cube"))
-
-    def test_an_xbf_of_an_unsupported_format_is_preserved_across_restarts(self) -> None:
-        from OCP.Standard import Standard_GUID
-        from OCP.TDataStd import TDataStd_AsciiString
-        from OCP.TCollection import TCollection_AsciiString
-        from cad.engine import document
-
-        fixture = FIXTURES / "xbf8_materials.xbf"
-        doc = document.read_bytes(fixture.read_bytes())
-        TDataStd_AsciiString.Set_s(doc.Main(), Standard_GUID(document.WRITER_GUID),
-                                 TCollection_AsciiString("cadgen.engine xbf/99 (cadgen 99.0.0)"))
-        original = document.to_bytes(doc)
+    def refused_across_restarts(self, original: bytes, said: str) -> None:
+        """An .xbf of another format, a model's with its source gone: refused in ``said``'s words, exit 2, by each
+        engine afresh, and its file never rewritten."""
         ident = self.legacy_xbf(original)
         out = self.folder / "unsupported.step"
         for _ in range(2):
             self.start()  # the engine each time afresh
             exported = self.cli("export", ident, str(out))
             self.assertEqual(exported.returncode, 2, exported.stderr)
-            self.assertIn("unsupported document format xbf/99", exported.stderr)
+            self.assertIn(said, exported.stderr)
             self.assertFalse(out.exists())
             self.assertEqual(self.xbf("cube").read_bytes(), original)
             self.assertEqual(self.cli("stop").returncode, 0)
         self.assertFalse(self.ran("cube"))
+
+    def test_an_xbf_of_an_earlier_format_is_refused_and_preserved_across_restarts(self) -> None:
+        self.refused_across_restarts((FIXTURES / "xbf8_materials.xbf").read_bytes(),  # as cad 0.8.0 saved it
+                                     "was written in xbf/8 by cadgen 0.8.0, and this cad reads xbf/9 alone: run its "
+                                     "model's script again")
+
+    def test_an_xbf_of_a_later_format_is_refused_and_preserved_across_restarts(self) -> None:
+        from OCP.Standard import Standard_GUID
+        from OCP.TDataStd import TDataStd_AsciiString
+        from OCP.TCollection import TCollection_AsciiString
+        from cad.engine import document
+
+        doc = document.read_bytes((FIXTURES / "xbf8_materials.xbf").read_bytes())
+        TDataStd_AsciiString.Set_s(doc.Main(), Standard_GUID(document.WRITER_GUID),
+                                 TCollection_AsciiString("cadgen.engine xbf/99 (cadgen 99.0.0)"))
+        self.refused_across_restarts(document.to_bytes(doc), "was written in xbf/99 by cadgen 99.0.0, and this cad "
+                                                             "reads xbf/9 alone: update cad (`cad update`) to read it")
 
     def test_every_document_out_of_memory_is_read_again_from_its_xbf_and_the_cache_folder_is_not_touched(self) -> None:
         # Its workers go after each build, over a memory cap of 1 MB, and its memory budget is past at

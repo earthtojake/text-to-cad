@@ -275,8 +275,9 @@ renumbers the list and every citation in the same change.
       pins the table (`cad._internal.aliases`). Its removal is the breaking change.
     - **Tier 3, a person's data**: documents, the state folder's library, settings. A release
       reads what the previous shipped release wrote, writes the current form and migrates on first
-      touch, once. Opening, viewing or exporting a saved document never needs its source or a rebuild
-      because cad was updated (the engine's **Build closure**).
+      touch, once. Opening, viewing or exporting a document the previous release wrote never needs its
+      source or a rebuild because cad was updated; a document of an older format is refused in one line,
+      saying what writes it anew (the engine's **Build closure**).
     - **Tier 4, protocols where two releases meet while both run**: the door, the HTTP API, the CAD
       app's server and page, the version feed, the installation records, the analytics schemas, the
       worker contract. Each is numbered or frozen in a golden, so a break is never silent: a change
