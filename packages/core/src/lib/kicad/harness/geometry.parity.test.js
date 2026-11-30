@@ -1,6 +1,6 @@
-// The shared arithmetic answers as the engine's does, to the bit (`geometry.parity.json`, which the engine's
-// test_kicad_plot_parity.py writes and holds current): Python's round, %, //, repr, sum and math.hypot, the
-// geometry module's angles, arcs, distances and union, and the stroke font's placing.
+// The shared arithmetic answers as the engine's Python did, to the bit (`geometry.parity.json`, recorded from it
+// before it went: README.md): Python's round, %, //, repr, sum and math.hypot, the geometry module's angles, arcs,
+// distances and union, and the stroke font's placing.
 import assert from "node:assert/strict";
 import test from "node:test";
 

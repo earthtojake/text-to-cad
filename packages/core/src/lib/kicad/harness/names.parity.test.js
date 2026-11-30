@@ -1,5 +1,5 @@
-// The JavaScript naming and text variables answer as the engine's (`names.parity.json`, which the engine's
-// test_kicad_plot_parity.py writes and holds current).
+// The JavaScript naming and text variables answer as the engine's Python did (`names.parity.json`, recorded from it
+// before it went: README.md).
 import assert from "node:assert/strict";
 import test from "node:test";
 

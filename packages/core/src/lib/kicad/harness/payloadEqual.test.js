@@ -14,7 +14,7 @@ test("numbers are equal as doubles, as JSON carries them: 1.0 is 1 and -0.0 is 0
   assert.match(off.why, /off by/);
 });
 
-test("the keys must stand in the engine's order, and none may be missing or extra", () => {
+test("the keys must stand in the golden's order, and none may be missing or extra", () => {
   const engine = { t: "poly", pts: [], w: 0.1 };
   assert.match(payloadDifference({ pts: [], t: "poly", w: 0.1 }, engine).why, /order differs/);
   assert.match(payloadDifference({ t: "poly", pts: [] }, engine).why, /missing w/);
@@ -32,8 +32,8 @@ test("what JSON cannot carry is refused, not skipped", () => {
     assert.ok(payloadDifference({ a: bad }, { a: 1 }), String(bad));
   }
   assert.match(payloadDifference([1, , 3], [1, 2, 3]).why, /hole/); // eslint-disable-line no-sparse-arrays
-  assert.match(payloadDifference([1, 2], [1, 2, 3]).why, /2 elements where the engine has 3/);
-  assert.match(payloadDifference({ a: "1" }, { a: 1 }).why, /string where the engine has a number/);
+  assert.match(payloadDifference([1, 2], [1, 2, 3]).why, /2 elements where the golden has 3/);
+  assert.match(payloadDifference({ a: "1" }, { a: 1 }).why, /string where the golden has a number/);
 });
 
 test("assertPayloadEqual reads the engine's bytes and names both values where they part", () => {
@@ -44,7 +44,7 @@ test("assertPayloadEqual reads the engine's bytes and names both values where th
     assertPayloadEqual({ schemaVersion: 4, sheets: [{ width: 40 }] }, file);
     assertPayloadEqual('{"schemaVersion":4,"sheets":[{"width":40}]}', file);
     assert.throws(() => assertPayloadEqual({ schemaVersion: 4, sheets: [{ width: 41 }] }, file),
-      /\$\.sheets\[0\]\.width: 41 is not 40[^]*port: {3}41[^]*engine: 40/);
+      /\$\.sheets\[0\]\.width: 41 is not 40[^]*reader: 41[^]*golden: 40/);
   } finally {
     rmSync(folder, { recursive: true, force: true });
   }

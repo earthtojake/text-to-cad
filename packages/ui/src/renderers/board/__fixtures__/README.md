@@ -1,9 +1,9 @@
 # Board renderer fixtures
 
-`board.plot.json` is a board's plot payload, which the page's KiCad reader makes (schema version 4, `@cad/core`'s
-`docs/plot-payload.md`): the test board of the Python suite
-(`tests/python/support/kicad_board.py`, in the format KiCad 11's headless API saves) as
-`cad.engine.formats.kicad.plot.build_plot` writes it, so the tests need neither KiCad nor a board. One
+`board.plot.json` is a board's plot payload as the page's KiCad reader makes it (schema version 4, `@cad/core`'s
+`docs/plot-payload.md`): the reader's golden of the board `blinky` (`@cad/core`'s `lib/kicad/harness/fixtures/`, the
+test board of the Python suite, `tests/python/support/kicad_board.py`, in the format KiCad 11's headless API saves),
+so the tests need neither KiCad nor a board, nor the reader. One
 40 x 30 mm sheet on `#292929` (the board's area on `area`), its layers bottom to top as KiCad draws them, and its `board` index:
 
 - `J1`, a 1x02 pin header at (5, 15): through-hole pads `1` (VBUS, at (5, 15)) and `2` (GND,
@@ -23,17 +23,9 @@
 
 `BoardRenderer.browser.test.mjs` and `BoardRenderer.test.tsx` hand it to the view in the reader's place (the
 harness's `<api>/payload`, the jsdom suite's stand-in reader): the views are what they test.
-Regenerate it when the payload's shape or the board changes (the Python suite asserts they
-agree):
+Write it again with the reader's other goldens, after a change to the reader or to the board, and read the diff
+(`--check` says whether it is current; `scripts/test/test-js.sh` runs that with @cad/core's suite):
 
 ```sh
-./.venv/bin/python -c "
-import json, pathlib, sys, tempfile
-sys.path.insert(0, 'packages/cad/src'); sys.path.insert(0, '.')
-from tests.python.support.kicad_board import write_board
-from cad.engine.formats.kicad.plot import build_plot
-with tempfile.TemporaryDirectory() as folder:
-    plot = build_plot(write_board(pathlib.Path(folder)))
-pathlib.Path('packages/ui/src/renderers/board/__fixtures__/board.plot.json').write_text(json.dumps(plot, indent=1) + '\n')
-"
+node scripts/generated/kicad-goldens.mjs
 ```
