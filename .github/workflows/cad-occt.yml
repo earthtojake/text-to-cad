@@ -249,11 +249,12 @@ jobs:
           name: cad-occt-modules
           path: packages/cad-occt/dist
 
+      # The library job's for this runner's target, by the action every job takes it with.
       - name: Take the library
-        uses: actions/download-artifact@v8
+        timeout-minutes: 5
+        uses: ./.github/actions/cad-occt-library
         with:
-          name: cad-occt-library-${{ matrix.target }}
-          path: packages/cad-occt/dist
+          from: run
 
       - name: Take the fixtures
         uses: actions/download-artifact@v8
