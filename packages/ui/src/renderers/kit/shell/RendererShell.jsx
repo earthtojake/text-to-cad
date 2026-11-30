@@ -347,6 +347,7 @@ export default function RendererShell({ shell, tools, toolPanels = null, subTool
   // takes away; a press that picks one kind lets go of the others, unless Shift keeps them.
   const pressCanvas = event => {
     onCanvasPointerDown?.(event);
+    if (event.button === 0 && shell.effectTool) shell.selectDefaultTool();
     if (!frame.selecting || event.button !== 0) return;
     const session = frame.annotation;
     if (onSelectPress?.(event)) {

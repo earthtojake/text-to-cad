@@ -573,9 +573,9 @@ a schematic. On a STEP or .xbf, Measure carries one too.
   - In hand, each hangs its row under the strip. Explode: its name, a slider, a whole percentage, Reset. Clip: an axis
     button (X, Y or Z, then Part colours and Reverse), a slider of the share cut away, a percentage, Reset. Values can
     be typed. There is no on/off switch: at 0 the effect is gone.
-  - In hand, either stands over Select: a press picks as Select does, and the camera works as always. Put down, the
-    effect stays, and the tile shows the changed dot while it is set. Reset sets the amount to 0 and keeps Clip's axis
-    and settings.
+  - In hand, either stands over Select. A primary press on the model puts the tool down and picks as Select does;
+    the camera works as always. The effect stays, and the tile shows the changed dot while it is set. Reset sets
+    the amount to 0 and keeps Clip's axis and settings.
   - Explode is offered only where parts can separate: a STEP assembly, or a GLB with two or more rigid parts.
 - **One motion at a time.** Explode, the pose and a routine (and on a GLB or a robot, Clip) replace each other:
   setting one puts the others back at rest. None disables another's controls.

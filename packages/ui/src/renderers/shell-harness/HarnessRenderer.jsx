@@ -8,6 +8,7 @@ import RendererShell from "../kit/shell/RendererShell.jsx";
 import { SHELL_TOOL, useRendererShell } from "../kit/shell/useRendererShell.js";
 import { usePreviewScene } from "../kit/shell/usePreviewScene.js";
 import { createToolModes } from "../kit/tools/toolModes.js";
+import { useModelTools } from "../kit/tools/model-effects/ModelTools.jsx";
 import ToolPanel from "../kit/tools/ToolPanel.jsx";
 import { TreeFilterInput } from "@cad/ui/primitives/tree-filter";
 import { ROW_NAME_UNDER_ACTIONS, TREE_ROW_NAME_CLASS, TreeRowActions, TreeRowGlyph, TreeRowLabel, TreeRowSurface } from "@cad/ui/primitives/tree-row";
@@ -162,11 +163,13 @@ function HarnessSurface({ view, data }) {
 
   // `panel*.harness` stands in for a file whose tool stack is full (below); it opens in Select.
   const withPanel = view.file.name.startsWith("panel");
+  const withEffects = view.file.name.startsWith("panel-effects");
+  const features = withEffects ? { ...EDGELESS_VIEW_FEATURES, settings: ["clip", "exploded"] } : EDGELESS_VIEW_FEATURES;
   // `flat*.harness` stands in for a view that is not 3D, a drawing's: its renderer does not declare Preview.
   const previewable = data.previewable ?? !view.file.name.startsWith("flat");
   const shell = useRendererShell({
     view, services: shellServices, resource, modelKey: data.modelKey ?? view.file.path, revisionKey: "harness",
-    features: EDGELESS_VIEW_FEATURES, toolModes: withPanel ? PANEL_TOOL_MODES : HARNESS_TOOL_MODES, previewable, scene: stageScene ? scene : null,
+    features, toolModes: withPanel ? PANEL_TOOL_MODES : HARNESS_TOOL_MODES, previewable, scene: stageScene ? scene : null,
     load: { busy: false, ...stageLoad },
     live, onCameraSettled, runtimeLifecycle,
     // A test's stand-in animation runtime, when it brings one.
@@ -208,6 +211,7 @@ function HarnessSurface({ view, data }) {
     : null), [view.file.name]);
   const [treeRows, referenceRows] = short ? [2, 40] : [120, 8];
   const selectTool = shell.tools.own({ id: SELECT_TOOL, label: "Select", icon: <span aria-hidden="true">S</span> });
+  const effects = useModelTools({ ...shell.viewSettings, features, mesh: scene, disabled: shell.idle, shell });
   const keepTool = { id: "keep", label: "Keep", icon: <span aria-hidden="true">K</span>, active: kept, disabled: shell.idle,
     onSelect: () => setKept(value => !value) };
   const poseTool = { id: "pose", label: "Pose", icon: <span aria-hidden="true">P</span>, active: posing, disabled: shell.idle,
@@ -250,8 +254,8 @@ function HarnessSurface({ view, data }) {
 
   // Its test controls sit at the bottom centre, just above Quick Edit's bar (always there: its measured top,
   // `--cad-quick-edit-reserve`), clear of the view cube (top-right) and the view's panel (down the left).
-  return <RendererShell shell={shell} tools={withPanel ? [selectTool, ...shell.tools.drawing, keepTool, poseTool] : shell.tools.drawing}
-    previewView={previewView}
+  return <RendererShell shell={shell} tools={withPanel ? [selectTool, ...shell.tools.drawing, keepTool, poseTool, ...effects.tools] : shell.tools.drawing}
+    subToolbar={effects.subToolbar} previewView={previewView}
     toolPanels={toolPanels} sidebar={sidebar} references={references} onClearReferences={() => setPicked("")}
     contextMenuItems={contextMenuItems} onContextMenuOpenChange={setMenuUp}
     frameProvider={frame => <HarnessFrameContext.Provider value={`frame:${stage}`}>{frame}</HarnessFrameContext.Provider>}

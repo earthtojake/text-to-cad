@@ -288,7 +288,7 @@ zoom dropdown. The strip holds tools only, and a phone's More only the tools tha
 controls hang under the strip, its sub-toolbar (`kit/tools/SubToolbar.jsx`):
 Draw's two rows of seven (the tools that put ink down; then the Eraser, Colour, Stroke width, Placement, Undo, Redo
 and Clear); Measure's chips. Explode's and
-Clip's slider rows open in a popover from their tiles, taking up no tool.
+Clip's slider rows hang under the strip. A primary press on the model returns to Select, leaving the effects applied.
 The view's one panel, docked at the left, whatever the tool
 (`kit/shell/FlatPanel.jsx`): one head row, as Figma's Layers panel's — a tab per part of the file's structure (a STEP's or
 an .xbf's Model, a robot's Links; a board's Parts, Nets and Layers, a

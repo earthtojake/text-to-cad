@@ -536,3 +536,32 @@ it('text-only Quick Edit captures the current view at Copy without any annotatio
   expect(promptFiles.create.mock.calls[0][0]).toMatchObject({ annotation: null,
     views: [{ label: 'current view', camera: { position: [0, -100, 0] } }] });
 });
+
+// A real model-effect toolbar on the shell: put the tool down without resetting its effect.
+it.each(['Clip', 'Explode'])('a primary press on the model puts %s down, leaving its value and Select in hand', (name) => {
+  const { canvas } = mount(testHost(), undefined, 'panel-effects.harness');
+  const tool = screen.getByRole('button', { name, exact: true });
+  const select = screen.getByRole('button', { name: 'Select', exact: true });
+  const row = () => screen.queryByRole('toolbar', { name: name + ' controls' });
+  fireEvent.click(tool);
+  expect([tool.getAttribute('aria-pressed'), select.getAttribute('aria-pressed')]).toEqual(['true', 'false']);
+  const slider = within(row()!).getByRole('slider');
+  fireEvent.keyDown(slider, { key: 'PageUp' });
+  const value = () => row()!.querySelector<HTMLInputElement>('[data-slider-field-value]')!.value;
+  const before = value();
+  expect(Number(before)).toBeGreaterThan(0);
+  // A press in the controls does not dismiss them.
+  pointer(row()!, 'pointerdown', { button: 0, buttons: 1, clientX: 20, clientY: 20 });
+  pointer(row()!, 'pointerup', { button: 0, clientX: 20, clientY: 20 });
+  expect(row()).not.toBeNull();
+  // A secondary press belongs to the viewport menu, not Select.
+  secondaryTap(canvas, 300, 200, { shiftKey: true });
+  expect(row()).not.toBeNull();
+  pointer(canvas, 'pointerdown', { button: 0, buttons: 1, clientX: 300, clientY: 200 });
+  pointer(canvas, 'pointerup', { button: 0, clientX: 300, clientY: 200 });
+  expect(row()).toBeNull();
+  expect([tool.getAttribute('aria-pressed'), select.getAttribute('aria-pressed'), tool.hasAttribute('data-changed')]).toEqual(['false', 'true', true]);
+  fireEvent.click(tool);
+  expect(Number(value())).toBeGreaterThan(0);
+  expect(value()).toBe(before);
+});
