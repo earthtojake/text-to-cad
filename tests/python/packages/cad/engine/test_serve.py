@@ -766,7 +766,7 @@ class MeshCacheTest(unittest.TestCase):
         server.isolated = False
         server.mesher = SimpleNamespace(submit=mock.Mock(return_value=completed), mode="inline", workers=1)
         server.shape_of = lambda doc, key: doc.shapes[key]
-        doc = SimpleNamespace(shapes={"part": b"shape"}, names={"part": "peg"})
+        doc = SimpleNamespace(shapes={"part": b"shape"}, names={"part": "peg"}, held={}, claimed=False)
         server._submit("part", b"shape", None)
         entered, release = threading.Event(), threading.Event()
         put = server.cache.put
