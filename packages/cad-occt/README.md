@@ -284,8 +284,8 @@ Two checks run in CI (`scripts/test/test-cad-occt.sh`), the second for drawings 
   174 open, 529 refused, 5 trap (0.7 %), 12 stop (1.7 %); STEP 281 open, 259 refused, 179 trap (25 %), 1 stops. The
   traps are where the engine segfaults; of the stops, the engine hangs, segfaults or runs out of memory on every one
   tried but two it reads in 17 and 23 s. The drawings (`tools/dxf_fixtures.py`: ten, one per family of what a DXF
-  holds, binary and R12 among them), under seeds 1 and 7, their numbers changed as a STEP's are (2400 reads): 275
-  open, 2125 refused, none traps or stops (`MOST_*_DXF` are 0). Most damage here breaks a group code, which refuses
+  holds, binary and R12 among them), under seeds 1 and 7, their numbers changed as a STEP's are (2400 reads): 270
+  open, 2130 refused, none traps or stops (`MOST_*_DXF` are 0). Most damage here breaks a group code, which refuses
   the file.
 
 OCCT is built with its range and null checks on (`scripts/occt.sh`).
