@@ -235,7 +235,7 @@ PREVIEW_MARK = "~preview-"
 # What each kind's collection answers, by how its document type is viewed (``cad.registry``).
 _VIEW_ROUTES = {"document": _ENGINE_ROUTES, "drawing": "drawing, source",
                 "robot": "structure, parts/<digest>, source", "mesh": "source",
-                "plot": "project, source (?name= a file of its project), plot, models"}
+                "plot": "project, source, plot, models"}
 # The status a refused change of a model's parameters is answered with, by its ``code``
 # (``cad.engine.parameters.CODES``): 400 for a request that names what the model has not or gives a value it
 # does not take -- the same request fails again --; 409 for one the model's state refuses now -- no live worker
