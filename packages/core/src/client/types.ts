@@ -385,8 +385,6 @@ export interface CadWorkspaceService {
    */
   /** `onProgress` hears each frame of the engine's import of the file while it reads it (a STEP's), as the build frames are shaped. */
   engineDocument?(file: string, options?: CadRequestOptions & { onProgress?(frame: Record<string, unknown>): void }): Promise<CadEngineDocument>;
-  /** Whether the engine holds a read of the document now (its envelope's `held`), asked without starting one. */
-  engineHolds?(file: string, options?: CadRequestOptions): Promise<boolean>;
   /**
    * `POST /api/v1/documents/xbf/<id>/parameters`: new values for a model's declared parameters, by
    * name, each a finite number. The engine rewrites them in the model's script and builds it again,
