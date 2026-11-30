@@ -81,15 +81,15 @@ const BoardPreview = props => <Suspense fallback={null}><BoardPreviewView {...pr
  * copper's net, and the framing) — Annotate, which
  * draws on the board, and Measure, between points snapped to pad, via and hole centres, track ends
  * and outline corners, in millimetres. What is picked, drawn and measured is Quick Edit's, in board
- * references (`#R1`, `#R1.2`, `#net:VBUS`, `#track:<uuid>`, `#F.Cu@x10y5..x20y15`), whose views are the window on screen as a plan-view camera with the
- * board's Display, which `cad snapshot --job` draws again, the references lit. Its panel
+ * references (`#R1`, `#R1.2`, `#net:VBUS`, `#track:<uuid>`, `#F.Cu@x10y5..x20y15`), with no snapshot packet: cad
+ * draws no still of a board. Its panel
  * (`kit/shell/FlatPanel.jsx`) is a search over three tabs, the Parts (in their schematic blocks), the
  * Nets and the Layers (each layer's eye, a row's press for the active layer), and under them the
  * picked part's or net's pads (`BoardSection.jsx`'s detail); its view
  * settings are Display's card's (`BoardDisplay.jsx`'s `boardViewGroups`): Side (top or bottom; ⇧F), Mode (2D/3D; 3)
  * and in 3D Projection, then Style (the preset) and Background, and its Reset; the corner
  * holds the zoom pill alone; the Layers tab has the
- * layers, the other layers, the pours and the opacities: one contract with `cad snapshot --display`. A payload without its
+ * layers, the other layers, the pours and the opacities: one contract, the board's Display. A payload without its
  * index (an older server's) is the picture alone: no tools, no Parts or Nets, no Quick Edit.
  *
  * The same view, drawn in 3D (2D/3D, or the key 3): the board as a slab with its two faces, each the
@@ -153,10 +153,6 @@ const NO_SELECTION = Object.freeze({ hovered: [], selected: [] });
 // How near a pick must be, in CSS pixels: a cursor's, or a fingertip's (`TOUCH_HIT_PX`).
 const PICK_PX = 6;
 const pickPx = pointerType => (pointerType === "touch" ? TOUCH_HIT_PX : PICK_PX);
-/** What a board's snapshot packet carries of its prompt's references: their selectors into the board, once each, as the box orders them. */
-const boardPacketReferences = (references, file) => [...new Set(references
-  .filter(reference => reference?.resource?.path === file && reference.target?.kind === "cad-selector")
-  .flatMap(reference => reference.target.selectors))];
 /** The board's Display as a view carries it, and a snapshot job reads it. */
 const viewDisplay = display => ({ mode: display.mode, side: display.side, poured: display.poured, ...(display.layers ? { layers: [...display.layers] } : {}),
   ...(display.active ? { active: display.active } : {}), others: display.others, zones: display.zones, tracks: display.tracks });
@@ -631,8 +627,8 @@ function BoardSurface({ view, data }) {
   // A tool put down lets go of what it lit under the pointer.
   useEffect(() => { handlers.hover(null, null); }, [toolMode, handlers]);
 
-  // The view on screen as a prompt carries it: the plan view's camera, the pane's shape, and the
-  // board's Display, so a snapshot draws the layers, the pours and the side the person saw.
+  // The view on screen as its ink is kept with: the plan view's camera, the pane's shape, and the board's Display
+  // (the layers, the pours and the side the person saw).
   const displayRef = useRef(display);
   displayRef.current = display;
   // In 3D, the window on the board the camera shows, as a plan-view camera from the side it sees.
@@ -642,7 +638,7 @@ function BoardSurface({ view, data }) {
     const transform = plan ? plan.transform : current?.transformRef.current;
     const camera = transform && size ? planCamera(transform, size.width, size.height) : null;
     const seen = camera ? promptView({ camera, width: size.width, height: size.height }) : null;
-    // The view as it was seen: its Display, never its theme (a snapshot is drawn light whatever the viewer's).
+    // The view as it was seen: its Display, never its theme.
     const shownDisplay = plan ? { ...displayRef.current, side: plan.side } : displayRef.current;
     return seen ? { ...seen, display: viewDisplay(shownDisplay) } : null;
   }, [mirrorFor]);
@@ -729,7 +725,9 @@ function BoardSurface({ view, data }) {
   const handover = useFlatHandover({
     view, data, workspace, file, shown, ready, alert, tools, selection, references, chips, nameReference,
     capture, currentView, annotationDocument: plotAnnotationDocument, runtime, live: BOARD_LIVE, onChord: cycleOthers,
-    copySelection: index ? copySelection : null, fit, captureFailed: t("alert.captureDrawingFailed"), packetReferences: boardPacketReferences,
+    // A Quick Edit of a board carries no snapshot packet (`quickEditPrompt.js`): cad draws no still of a board; its
+    // note, file and references say what the person picked.
+    copySelection: index ? copySelection : null, fit, captureFailed: t("alert.captureDrawingFailed"),
     // 3, as KiCad's Alt+3 opens its 3D viewer: the board in 3D, and back (where there is a 3D). ⇧F, Flip's: the board
     // seen from its other side (in 3D the camera turned over), as Display's Side does. Each counted as Display's are.
     onViewKey: event => {

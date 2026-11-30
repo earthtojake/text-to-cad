@@ -149,7 +149,8 @@ export function useFlatHandover({ view, data, workspace, file, shown, ready, ale
 
   // ---- Quick Edit ------------------------------------------------------------
   // A note carries a snapshot packet of the views with annotation ink and the one on screen — the window on screen as
-  // a plan-view camera, which a snapshot job frames again — and the annotation, made in the page at the press.
+  // a plan-view camera, which a snapshot job frames again — and the annotation, made in the page at the press (of a file
+  // cad draws no still of, none: `quickEditPrompt.js`).
   const promptFile = useCallback(() => (resourceRef.current?.kind === "workspace-file" ? resourceRef.current.path : null), []);
   const annotationNow = useCallback(() => documentRef.current(annotationRef.current.items), []);
   const viewNow = useCallback(() => currentViewRef.current(), []);
