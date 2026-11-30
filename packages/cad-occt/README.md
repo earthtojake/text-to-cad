@@ -105,8 +105,8 @@ closes.
 binary, and draws its modelspace when it opens; `vc_drawing` answers the drawing, JSON: schema 4, which
 `include/viewcore.h` defines whole. cad's stills of a DXF draw it, read in its server's reader process (`serve.py`'s
 `_read_drawing`); the viewer's DXF pane still draws the server's `drawing` (cad's `drawing_payload`, through ezdxf,
-schema 3). cad's test of this reader holds it to the pane's payload and to the stills' earlier reader on drawings it writes
-(`tests/python/packages/cad/engine/test_dxf_reader_parity.py`). OCCT has no DXF reader: the parser is the core's (`src/dxf_read.cpp`), OCCT makes a
+schema 3). cad's test of this reader holds it to ezdxf on drawings it writes: to the pane's payload, and each curve to
+ezdxf's own path of it (`tests/python/packages/cad/engine/test_dxf_reader_parity.py`). OCCT has no DXF reader: the parser is the core's (`src/dxf_read.cpp`), OCCT makes a
 B-spline's Bézier pieces (`Geom_BSplineCurve`, `GeomConvert_BSplineCurveToBezierCurve`, of toolkits linked already),
 and the rest is plain code, about 4,300 lines.
 

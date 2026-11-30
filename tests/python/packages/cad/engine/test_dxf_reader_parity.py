@@ -1,5 +1,5 @@
-"""cad-occt's DXF reader (vc_drawing, schema 4) held to the two Python readers it is to replace, on drawings this test
-writes: the viewer's pane's (``cad.engine.drawing_payload``, through ezdxf) and the stills' (``cad.engine.formats.dxf``).
+"""cad-occt's DXF reader (vc_drawing, schema 4) held to ezdxf on drawings this test writes: to the viewer's pane's
+payload (``cad.engine.drawing_payload``, through ezdxf's drawing add-on), and to ezdxf's own path of each curve.
 
 The drawings: cad-occt's DXF fixtures (``packages/cad-occt/tools/dxf_fixtures.py``, one per family of what a DXF holds,
 written by ezdxf), a drawing cad's own DXF export writes (lines, arcs, circles, ellipses, splines: ``export.dxf._emit``)
@@ -8,9 +8,10 @@ and an engineering sheet's (``eng_drawing._render_sheet``: dimensions, leaders, 
 Against ezdxf's payload, entity by entity (by handle): the same entities draw; each one's strokes and fills lie within
 1e-3 of the drawing's size of ezdxf's, both ways; its pens are ezdxf's; each string ezdxf sets is one of the core's (or
 inside one: the core sets a run of words where ezdxf sets each word), its baseline start within 0.25 of a cap height and
-its width within 6 %. Against the stills: every word the stills set is set, and every stroke the stills draw lies within
-1e-3 of the drawing's size of the core's. Where the core departs on purpose, the check that would fail is named in
-``DEPARTS`` with why; nothing else is excused.
+its width within 6 %. Against ezdxf's paths (``ezdxf.path.make_path``, what ezdxf itself makes of a curve, no drawing
+add-on): every modelspace curve the core strokes lies on ezdxf's path of it within 1e-3 of the drawing's size, and the
+path on the core's strokes. Where the core departs on purpose, the check that would fail is named in ``DEPARTS`` with
+why; nothing else is excused.
 """
 
 from __future__ import annotations
@@ -20,7 +21,6 @@ import json
 import math
 import tempfile
 import unittest
-from collections import Counter
 from pathlib import Path
 
 import numpy as np
@@ -38,21 +38,18 @@ BAR = 1e-3  # of the drawing's size
 ANCHOR = 0.25  # of a cap height
 WIDTH = 0.06
 
-# Where the core departs from a Python reader on purpose: (drawing, entity kind, the check it is excused from) and
-# why: against ezdxf, "geometry", "colour" or "text" of that kind's entities; against the stills, the drawing's
-# "stills strokes" or "stills words".
+# Where the core departs from ezdxf on purpose: (drawing, entity kind, the check it is excused from) and why:
+# "geometry", "colour" or "text" of that kind's entities against the pane's payload, "paths" against ezdxf's paths.
 DEPARTS = {
     # BYBLOCK inside a dimension is the dimension's own pen (AutoCAD's rule); ezdxf draws it in the default pen.
     ("*", "DIMENSION", "colour"): "ezdxf",
     # A dashed curve's dashes start where its flattening starts, which ezdxf's flattening places otherwise: its dashes
     # lie on the same curve, at another phase.
     ("pens", "CIRCLE", "geometry"): "ezdxf",
-    ("pens", "LINE", "stills strokes"): "stills drew no dashes",
-    ("sheet", "LINE", "stills strokes"): "stills drew no dashes",
-    ("sheet", "LWPOLYLINE", "stills strokes"): "stills drew no dashes",
-    ("sheet", "CIRCLE", "stills strokes"): "stills drew no dashes",
     # A polyline's widths: a band per segment here, mitred by ezdxf where segments meet.
     ("curves", "LWPOLYLINE", "geometry"): "ezdxf",
+    # A polyline with widths is filled as its band here, which no stroke of it draws: the pane's way.
+    ("curves", "LWPOLYLINE", "paths"): "widths",
     # An image: ezdxf writes its file's name in its frame.
     ("space", "IMAGE", "text"): "ezdxf",
     # A string an XCLIP boundary cuts is left out here (glyphs are the page's to clip); ezdxf outlines every string of
@@ -60,17 +57,6 @@ DEPARTS = {
     ("xclips", "INSERT", "geometry"): "ezdxf",
     # An underline ends with its word here; ezdxf runs it over the space after.
     ("text", "MTEXT", "geometry"): "ezdxf",
-    # The stills draw a pattern hatch's boundary; this reader its pattern lines, as the pane does.
-    ("fills", "HATCH", "stills strokes"): "stills drew a pattern's boundary",
-    # The stills draw no OCS but +Z and its mirror: an edge-on circle they draw round.
-    ("space", "CIRCLE", "stills strokes"): "stills drew no OCS",
-    # The stills draw a polyline's widths as its centre line; this reader fills the band, as the pane does.
-    ("curves", "LWPOLYLINE", "stills strokes"): "stills drew no widths",
-    # The stills set an MTEXT on one line, unwrapped, and its stacked words and a TEXT's mirroring as written.
-    ("text", "MTEXT", "stills words"): "stills set no wrapping",
-    # The stills draw an insert whole, unclipped, a string the boundary cuts with it.
-    ("xclips", "INSERT", "stills strokes"): "stills drew no XCLIP",
-    ("xclips", "INSERT", "stills words"): "stills drew no XCLIP",
 }
 
 
@@ -191,7 +177,6 @@ class DxfReaderParity(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         from cad.engine.drawing_payload import build_drawing_payload
-        from cad.engine.formats.dxf import read_dxf
 
         cls.folder = Path(tempfile.mkdtemp(prefix="dxf-parity-"))
         paths = _fixtures().write(cls.folder)
@@ -202,9 +187,7 @@ class DxfReaderParity(unittest.TestCase):
         for path in paths:
             with cad_occt.open(path.read_bytes(), format="dxf") as drawing:
                 core = json.loads(drawing.drawing())
-            ezdxf_payload = build_drawing_payload(path)
-            stills = None if path.name == "binary.dxf" else read_dxf(path)  # the stills read no binary DXF
-            cls.drawings[path.stem] = (core, ezdxf_payload, stills)
+            cls.drawings[path.stem] = (core, build_drawing_payload(path), path)
 
     @classmethod
     def tearDownClass(cls):
@@ -213,7 +196,7 @@ class DxfReaderParity(unittest.TestCase):
         shutil.rmtree(cls.folder, ignore_errors=True)
 
     def test_every_drawing_draws_and_says_what_it_does_not(self):
-        for name, (core, _ezdxf, _stills) in self.drawings.items():
+        for name, (core, _ezdxf, _path) in self.drawings.items():
             with self.subTest(drawing=name):
                 self.assertEqual(core["schemaVersion"], 4)
                 self.assertTrue(core["primitives"])
@@ -221,7 +204,7 @@ class DxfReaderParity(unittest.TestCase):
                     self.assertNotIn("unreadable", what)  # every entity these writers write reads
 
     def test_entity_by_entity_as_the_pane_draws_it(self):
-        for name, (core, ezdxf_payload, _stills) in self.drawings.items():
+        for name, (core, ezdxf_payload, _path) in self.drawings.items():
             kinds = {row["handle"]: row["type"] for row in core["entities"]}
             kinds.update({row["handle"]: row["type"] for row in ezdxf_payload["entities"]})
             span = max(core["bounds"][2] - core["bounds"][0], core["bounds"][3] - core["bounds"][1]) or 1.0
@@ -288,24 +271,44 @@ class DxfReaderParity(unittest.TestCase):
                 at = text.find(string["text"], at + 1)
         return best
 
-    def test_what_the_stills_draw_is_drawn(self):
-        for name, (core, _ezdxf, stills) in self.drawings.items():
-            if stills is None:
-                continue
+    def test_each_curve_lies_on_ezdxf_s_own_path_of_it(self):
+        import ezdxf
+        from ezdxf import path as paths
+
+        for name, (core, _ezdxf, path) in self.drawings.items():
             span = max(core["bounds"][2] - core["bounds"][0], core["bounds"][3] - core["bounds"][1]) or 1.0
-            excused = {check for (drawing, _kind, check) in DEPARTS if drawing in (name, "*")}
-            if "stills words" not in excused:
-                with self.subTest(drawing=name, check="words"):
-                    words = Counter(w for text in stills.texts for line in text.lines for w in line.split())
-                    core_words = Counter(w for p in core["primitives"] if p["type"] == "text" for w in p["text"].split())
-                    self.assertEqual(words - core_words, Counter())
-            if "stills strokes" in excused:
-                continue  # its strokes differ on purpose where its kinds are excused (DEPARTS)
-            with self.subTest(drawing=name, check="strokes"):
-                step = 2e-4 * span
-                theirs = _dense([points.tolist() for points, _pen in stills.lines], step)
-                ours = _dense([line for p in core["primitives"] for line in _polylines(p)], step)
-                self.assertLessEqual(_farthest(theirs, ours) / span, BAR)
+            step = 2e-4 * span
+            strokes = {}
+            for primitive in core["primitives"]:
+                strokes.setdefault(primitive["entity"], []).extend(_polylines(primitive, strokes_only=True))
+            drew = {row["handle"] for row in core["entities"]}
+            for entity in ezdxf.readfile(path).modelspace():
+                kind, handle = entity.dxftype(), entity.dxf.handle
+                if kind not in CURVES or handle not in drew or departs(name, kind, "paths") \
+                        or (kind == "POLYLINE" and (entity.is_poly_face_mesh or entity.is_polygon_mesh)):
+                    continue  # a mesh is no curve
+                theirs = np.array([(point.x, point.y) for point in paths.make_path(entity).flattening(step / 4)])
+                ours = _dense(strokes.get(handle, []), step)
+                with self.subTest(drawing=name, entity=handle, kind=kind, check="on ezdxf's path"):
+                    self.assertTrue(len(ours))
+                    self.assertLessEqual(_farthest(ours, _dense([theirs.tolist()], step)) / span, BAR)
+                if _continuous(entity):  # a dashed curve's dashes lie on the path, and leave its gaps
+                    with self.subTest(drawing=name, entity=handle, kind=kind, check="ezdxf's path drawn"):
+                        self.assertLessEqual(_farthest(_dense([theirs.tolist()], step), ours) / span, BAR)
+
+
+# The curves ezdxf makes a path of (``ezdxf.path.make_path``), drawn by the core as strokes.
+CURVES = {"LINE", "CIRCLE", "ARC", "ELLIPSE", "SPLINE", "LWPOLYLINE", "POLYLINE", "HELIX"}
+
+
+def _continuous(entity) -> bool:
+    """Whether the entity's linetype, by its layer where it says BYLAYER, draws it whole (no dashes)."""
+    linetype = entity.dxf.get("linetype", "BYLAYER")
+    if linetype.upper() == "BYLAYER":
+        name = entity.dxf.get("layer", "0")
+        layer = entity.doc.layers.get(name) if entity.doc.layers.has_entry(name) else None
+        linetype = layer.dxf.get("linetype", "CONTINUOUS") if layer is not None else "CONTINUOUS"
+    return linetype.upper() in ("CONTINUOUS", "BYBLOCK")
 
 
 _ADVANCES = None
