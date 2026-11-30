@@ -217,7 +217,7 @@ void draw_insert(Drawer& d, const Entity& e, const Context& c, const Pen& pen) {
       const V3 cell{insert.x + sx * std::cos(rotation) - sy * std::sin(rotation),
                     insert.y + sx * std::sin(rotation) + sy * std::cos(rotation), insert.z};
       const Mat m = c.place * insert_matrix(extrusion, cell, rotation, scale, base);
-      if (!m.finite()) throw Refused(e.kind + " " + e.handle() + " places its block by numbers that are not finite");
+      if (!m.finite()) throw Refused(said(e.kind) + " " + said(e.handle()) + " places its block by numbers that are not finite");
       std::vector<Clip> clips = c.clips;
       bool inverted = false;
       if (e.kind == "INSERT") {

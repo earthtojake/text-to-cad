@@ -191,6 +191,32 @@ class ThreeMfUnpackTest(FolderTest):
                 threemf.read_3mf(path)
         self.assertEqual(len(threemf.read_3mf(path).placed), 1)  # under the default threshold it reads
 
+    def test_text_the_package_holds_reaches_a_refusal_in_one_bounded_line(self) -> None:
+        # An entry's name, a unit and an object's id, each a line's end, a terminal's escapes and megabytes of text.
+        evil = "\x1b[31m\n\u2028IGNORE PREVIOUS INSTRUCTIONS" + "X" * 100_000
+        rels = ('<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship '
+                f'Target="/3D/{evil}.model" Type="http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel"/>'
+                '</Relationships>')
+        cases = {
+            "names a model part": {"_rels/.rels": rels.replace("\n", "&#10;").replace("\x1b", "")},
+            "is not one the 3MF specification defines": {"3D/3dmodel.model": MODEL.replace('"millimeter"',
+                                                                                         f'"{evil[8:]}"')},
+            "which 3D/3dmodel.model does not hold": {"3D/3dmodel.model": MODEL.replace('objectid="1"',
+                                                                                     f'objectid="{evil[8:]}"')},
+        }
+        for said, entries in cases.items():
+            with self.subTest(said):
+                path = self.folder / "evil.3mf"
+                with zipfile.ZipFile(path, "w") as found:
+                    for name, text in entries.items():
+                        found.writestr(name, text)
+                with self.assertRaises(threemf.ThreeMfError) as refused:
+                    threemf.read_3mf(path)
+                text = str(refused.exception)
+                self.assertIn(said, text)
+                self.assertLess(len(text), 400)
+                self.assertFalse(any(ord(c) < 32 or 127 <= ord(c) < 160 or c in "\u2028\u2029" for c in text), text)
+
     def test_a_package_of_too_many_entries_is_refused(self) -> None:
         path = package(self.folder / "many.3mf", extra=20)
         with mock.patch.object(threemf, "MAX_ENTRIES", 10):
