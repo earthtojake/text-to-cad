@@ -3,8 +3,9 @@
 # checkout's engine in a folder of their own, with a server of their own, and each exported to STEP by it too; then
 # every .xbf and STEP read three ways -- by the engine (bench/reference.py, and `cad export` to STEP, STL, 3MF and
 # GLB), by the core's native build (tools/smoke.py) and by its WebAssembly module under Node (tools/dump.mjs) -- and
-# compared (tools/compare.py): the native build to the engine byte for byte, exports too, and the module to the
-# native build within the parity bar, its STEP export byte for byte; a STEP's read by the module across the two
+# compared (tools/compare.py): the native build to the engine byte for byte, exports too, the engine's again on
+# two other BLAS kernels (which its own arithmetic does not reach), and the module to the native build within the parity
+# bar, its STEP export byte for byte; a STEP's read by the module across the two
 # builds' C maths libraries (compare.py --libm: a part's geometry moved a last bit counted, everything else held);
 # the bars themselves held to the far fixture's mesh (compare.py --bars: a last bit apart passes; a node moved, every
 # normal turned and a face turned over fail); the acceptance parity (tools/accept.py: every fixture, eight
@@ -123,6 +124,29 @@ node "$CORE/tools/dump.mjs" --wasm "$MODULE" --exports "$WORK/module-step" "${st
 echo "==> the native build against the engine, byte for byte"
 "$PYTHON_BIN" "$CORE/tools/compare.py" --exact "$WORK/engine" "$WORK/native"
 "$PYTHON_BIN" "$CORE/tools/compare.py" --exact "$WORK/engine-step" "$WORK/native-step"
+# The engine's answers are its own arithmetic, never its BLAS kernel's (cad/engine/arithmetic.py), so they are the same
+# bytes again on others than the runner's CPU picks: OpenBLAS's AVX2 one (Haswell: its sums and LAPACK in another order
+# than AVX-512's) and its SSE3 one (Prescott: no fused multiply-add at all). Each one's exports in one process, the
+# kernel loaded once.
+for kernel in Haswell Prescott; do
+  echo "==> the engine's answers again on another BLAS kernel (OPENBLAS_CORETYPE=$kernel), byte for byte"
+  other="$WORK/engine-$kernel"
+  OPENBLAS_CORETYPE=$kernel "$PYTHON_BIN" "$CORE/bench/reference.py" "$other" "${files[@]}"
+  OPENBLAS_CORETYPE=$kernel "$PYTHON_BIN" "$CORE/bench/reference.py" "$other-step" "${steps[@]}"
+  OPENBLAS_CORETYPE=$kernel "$PYTHON_BIN" -c '
+import pathlib, sys
+from cad.engine.api import export
+for name in sys.argv[2:]:
+    path = pathlib.Path(name)
+    out = pathlib.Path(sys.argv[1] + ("-step" if path.suffix == ".step" else "")) / path.stem
+    (out / "exports").mkdir(parents=True, exist_ok=True)
+    for suffix, kind in (("step", "step"), ("stl", "stl"), ("3mf", "threemf"), ("glb", "glb")):
+        export(str(path), str(out / f"export.{suffix}"), daemon=False, log=lambda line: None)
+        (out / f"export.{suffix}").replace(out / "exports" / kind)
+' "$other" "${files[@]}" "${steps[@]}"
+  "$PYTHON_BIN" "$CORE/tools/compare.py" --exact "$other" "$WORK/native"
+  "$PYTHON_BIN" "$CORE/tools/compare.py" --exact "$other-step" "$WORK/native-step"
+done
 echo "==> the module against the native build"
 "$PYTHON_BIN" "$CORE/tools/compare.py" "$WORK/native" "$WORK/module"
 "$PYTHON_BIN" "$CORE/tools/compare.py" --libm "$WORK/native-step" "$WORK/module-step"
