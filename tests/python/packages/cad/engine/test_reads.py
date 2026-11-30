@@ -138,6 +138,80 @@ def rewritten(source: Path, target: Path, writer: str | None) -> Path:
     return target
 
 
+def opened(data: bytes) -> bytes:
+    """What a pool process holds a part it opened by (``serve._part``): a digest of its shape bytes."""
+    import hashlib
+
+    return hashlib.blake2b(data, digest_size=16).digest()
+
+
+def one_key(source: Path, target: Path) -> Path:
+    """``source``'s document saved as ``target`` with its second part's key record naming the first's key: two
+    geometries claiming one key, which ``document._checked_keys`` keys alike."""
+    from OCP.Standard import Standard_GUID
+    from OCP.TCollection import TCollection_AsciiString
+    from OCP.TDataStd import TDataStd_AsciiString
+    from OCP.TDF import TDF_ChildIterator
+
+    from cad.engine import document
+
+    doc = document.read_bytes(source.read_bytes())
+    keyed, found = [], TDF_ChildIterator(doc.Main(), True)
+    while found.More():
+        if document._label_text(found.Value(), document.KEY_GUID):
+            keyed.append(found.Value())
+        found.Next()
+    claim = document._label_text(keyed[0], document.KEY_GUID)
+    TDataStd_AsciiString.Set_s(keyed[1], Standard_GUID(document.KEY_GUID), TCollection_AsciiString(claim))
+    target.write_bytes(document.to_bytes(doc))
+    return target
+
+
+def claimed(source: Path, target: Path, claim: str) -> Path:
+    """``source``'s document saved as ``target`` with every part's key record naming ``claim``: geometries claiming
+    one key, which ``document._checked_keys`` keys alike by the claim and their own keys."""
+    from OCP.Standard import Standard_GUID
+    from OCP.TCollection import TCollection_AsciiString
+    from OCP.TDataStd import TDataStd_AsciiString
+    from OCP.TDF import TDF_ChildIterator
+
+    from cad.engine import document
+
+    doc = document.read_bytes(source.read_bytes())
+    found = TDF_ChildIterator(doc.Main(), True)
+    while found.More():
+        if document._label_text(found.Value(), document.KEY_GUID):
+            TDataStd_AsciiString.Set_s(found.Value(), Standard_GUID(document.KEY_GUID), TCollection_AsciiString(claim))
+        found.Next()
+    target.write_bytes(document.to_bytes(doc))
+    return target
+
+
+# The plate and its knob again, the knob first: the same two geometries, in the other order.
+SWAPPED = PLATE.replace('@xbf("plate.xbf")\n@step("plate.step")\ndef plate():', '@xbf("swapped.xbf")\ndef swapped():') \
+    .replace("bd.Compound(children=[plate, knob]", "bd.Compound(children=[knob, plate]")
+
+# Parts of one geometry painted apart (a colour, a material), which their file writes as a copy of the first's topology (``document._apart``):
+# the copy's bytes are not the first's, so the two share a key the reader makes of both.
+APART = """
+import build123d as bd
+from bd_materials import metals
+from cad import xbf
+
+
+@xbf("apart.xbf")
+def apart():
+    kids = []
+    for n, shape in enumerate([bd.Box(10, 6, 4) - bd.Cylinder(1, 10), bd.fillet(bd.Box(8, 8, 8).edges(), radius=1)]):
+        painted = bd.Pos(30 * n, 0, 0) * shape
+        painted.label, painted.color = f"painted{n}", bd.Color(0.8, 0.1, 0.1)
+        metal = bd.Pos(30 * n, 30, 0) * shape
+        metal.label, metal.material = f"metal{n}", metals.aluminum()
+        kids += [painted, metal]
+    return bd.Compound(children=kids, label="apart")
+"""
+
+
 def several_roots(path: Path) -> None:
     """A STEP of three free shapes, as another CAD tool writes one: no assembly, so the document is named by its file."""
     from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox, BRepPrimAPI_MakeCylinder
@@ -290,6 +364,196 @@ class Reads(unittest.TestCase):
         self.assertIn("written in xbf/10 by cadgen 1.0.0rc1+local.7-x, and", said["later_local"])
         self.assertIn("written in xbf/8 by cadgen 0.8.0, and", said["after_close"])
         self.assertIn("written in xbf/0008 by cadgen 0.8.0, and", said["zeros"])
+
+    def test_an_install_without_a_native_reader_says_so_of_itself_never_of_the_file(self) -> None:
+        # A platform whose cad-occt wheel carries the page's module alone (and a checkout before its library is built):
+        # each read is refused in the install's words, the same cad doctor and the server's start say once.
+        from unittest import mock
+
+        import cad_occt
+        from cad_server.cli import doctor
+
+        path = self.folder / "plate.xbf"
+        for tree, said in ((None, "this cad-occt wheel carries no native library for "),
+                           (Path("/checkout/cad-occt"), "native library is not built in /checkout/cad-occt: its "
+                                                         "scripts/library.sh builds it into dist/")):
+            with self.subTest(tree=tree), mock.patch.object(cad_occt, "_loaded", None), \
+                    mock.patch.object(cad_occt, "_failed", None), mock.patch.object(cad_occt, "_TREE", tree), \
+                    mock.patch.object(cad_occt, "library", lambda: None):
+                with self.assertRaises(serve.NoNativeReader) as refused:
+                    serve._read_document(str(path))
+                text = str(refused.exception)
+                self.assertTrue(text.startswith("no native reader of kernel files in this install ("), text)
+                self.assertIn(said, text)
+                self.assertTrue(text.endswith("the server refuses every read of an .xbf or a STEP, and the viewer's "
+                                              "page still reads them itself"), text)
+                self.assertNotIn(path.name, text)
+                with self.assertRaises(serve.NoNativeReader) as meshing:
+                    serve._meshed(next(iter(self.parts.values())))
+                self.assertEqual(str(meshing.exception), text)
+                self.assertEqual(doctor._reader(), (doctor.WARNING, text))
+        self.assertEqual(doctor._reader()[0], doctor.OK)
+
+    def test_a_library_that_does_not_load_or_speaks_another_abi_is_said_of_the_install_never_of_the_file(self) -> None:
+        # A library no loader here takes (another architecture's bytes) and a stale build (another ABI than the
+        # package's): each is the install's, said in one line by each read, and by cad doctor, which loads the library
+        # in a fresh interpreter -- here a checkout of cad-occt of this test's making, its package a copy of this one.
+        import os
+        from unittest import mock
+
+        import cad_occt
+        from cad_server.cli import doctor
+
+        real = cad_occt.library()
+        self.assertIsNotNone(real)
+        path = self.folder / "plate.xbf"
+        tree = Path(tempfile.mkdtemp(prefix="cad-occt-tree-"))
+        self.addCleanup(shutil.rmtree, tree, True)
+        (tree / "include").mkdir()
+        (tree / "include" / "viewcore.h").write_text("", encoding="utf-8")
+        (tree / "dist").mkdir()
+        shutil.copytree(Path(cad_occt.__file__).parent, tree / "python" / "cad_occt",
+                        ignore=shutil.ignore_patterns("__pycache__"))
+        package = tree / "python" / "cad_occt" / "__init__.py"
+        made = tree / "dist" / real.name
+        ending = ("the server refuses every read of an .xbf or a STEP, and the viewer's page still reads them itself")
+        for case in ("does not load", "another ABI"):
+            with self.subTest(case):
+                if case == "does not load":
+                    made.write_bytes(b"no library of this platform's\n" * 64)
+                    here, there = (made, cad_occt.ABI), f"cad-occt's native library {real.name} does not load: "
+                else:
+                    shutil.copyfile(real, made)
+                    package.write_text(package.read_text(encoding="utf-8").replace(
+                        f"\nABI = {cad_occt.ABI}\n", "\nABI = 999\n"), encoding="utf-8")
+                    here = (real, 999)
+                    there = (f"cad-occt's native library {real.name} speaks ABI {cad_occt.ABI}, and this package speaks "
+                             f"ABI 999: it was built from another core (its scripts/library.sh in {tree} builds it "
+                             "again)")
+                # Each read, in the process that loads the library: refused of the install, the file unnamed.
+                with mock.patch.object(cad_occt, "_loaded", None), mock.patch.object(cad_occt, "_failed", None), \
+                        mock.patch.object(cad_occt, "library", lambda: here[0]), \
+                        mock.patch.object(cad_occt, "ABI", here[1]):
+                    with self.assertRaises(serve.NoNativeReader) as refused:
+                        serve._read_document(str(path))
+                    text = str(refused.exception)
+                    self.assertTrue(text.startswith("no native reader of kernel files in this install (cad-occt's "
+                                                    "native library "), text)
+                    self.assertTrue(text.endswith(ending), text)
+                    self.assertNotIn(path.name, text)
+                    with self.assertRaises(serve.NoNativeReader) as meshing:
+                        serve._meshed(next(iter(self.parts.values())))
+                    self.assertEqual(str(meshing.exception), text)
+                    self.assertEqual(serve.no_native_reader(), text)  # said by each read after, never loaded again
+                # cad doctor, and the server's start, load it in a fresh interpreter, never their own: said there too.
+                with mock.patch.object(cad_occt, "_failed", None), mock.patch.dict(
+                        os.environ, {"PYTHONPATH": os.pathsep.join([str(tree / "python"), *sys.path])}):
+                    self.assertIsNone(serve.no_native_reader())  # found, never loaded without asking
+                    state, said = doctor._reader()
+                self.assertEqual(state, doctor.WARNING, said)
+                self.assertTrue(said.startswith(f"no native reader of kernel files in this install ({there}"), said)
+                self.assertTrue(said.endswith(ending), said)
+
+    def test_a_pool_process_holds_parts_bounded_by_their_bytes_and_one_under_pressure(self) -> None:
+        # What a meshing process holds open for picks (serve._part): by count, by the shape bytes held, and, under the
+        # system's memory pressure, the part it answers alone; the answers are the same whatever was let go.
+        from unittest import mock
+
+        parts = sorted(self.parts.items(), key=lambda item: -len(item[1]))[:6]
+        want = {key: serve._topology_fact(key, data, "measured", ()) for key, data in parts}
+        serve._let_go_parts()
+        bound = len(parts[0][1]) + len(parts[1][1])  # the two largest fit, no third
+        calm, pressed = serve.Pressure(), serve.Pressure()
+        calm.simulate(False)
+        pressed.simulate(True)
+        with mock.patch.object(serve, "PARTS_BYTES", bound), mock.patch.object(serve, "_PRESSURE", calm):
+            for key, data in parts:
+                self.assertEqual(serve._topology_fact(key, data, "measured", ()), want[key])
+                self.assertLessEqual(sum(size for _part, size in serve._PARTS.values()), max(bound, len(data)))
+            self.assertLess(len(serve._PARTS), len(parts))
+            self.assertEqual(next(reversed(serve._PARTS)), opened(parts[-1][1]))  # the most recent is held
+        with mock.patch.object(serve, "_PRESSURE", pressed):
+            key, data = parts[0]
+            self.assertEqual(serve._topology_fact(key, data, "measured", ()), want[key])
+            self.assertEqual(list(serve._PARTS), [opened(data)])
+        serve._let_go_parts()
+        self.assertEqual(len(serve._PARTS), 0)
+
+    def test_a_pool_process_answers_a_part_by_the_bytes_it_was_given_not_the_key(self) -> None:
+        # Where a file's key claims fail, two geometries are keyed alike (a part's record copied onto another's), so
+        # a process asked one key with each geometry's bytes in turn answers each its own facts, never the first's.
+        structure = serve._read_document(str(one_key(self.folder / "plate.xbf", self.folder / "one_key.xbf")))[0]
+        self.assertEqual(len({prototype["key"] for prototype in structure["prototypes"]}), 1, "the keying holds")
+        shapes = serve._read_document(str(self.folder / "plate.xbf"))[2]
+        self.assertEqual(len(shapes), 2)
+        alone = {key: serve._topology_fact(key, data, "measured", ()) for key, data in shapes.items()}
+        serve._let_go_parts()
+        shared = structure["prototypes"][0]["key"]
+        for key, data in shapes.items():
+            self.assertEqual(serve._topology_fact(shared, data, "measured", ()), alone[key])
+            self.assertEqual(serve._topology_fact(shared, data, "face", (1,)), serve._topology_fact(key, data, "face", (1,)))
+        serve._let_go_parts()
+
+    def build(self, name: str, text: str) -> Path:
+        """``text``'s model ``name`` built into this test's folder: its ``.xbf``."""
+        script = self.folder / f"{name}.py"
+        script.write_text(textwrap.dedent(text), encoding="utf-8")
+        reports = engine_build.build(script, [name], cwd=self.folder)
+        self.assertTrue(reports[-1]["ok"], reports)
+        return self.folder / f"{name}.xbf"
+
+    def test_a_key_two_files_give_other_geometries_answers_each_file_its_own(self) -> None:
+        # Two crafted files, the same two geometries under one claim, in the other order: one key, made of the claim
+        # and both geometries' keys, in each. The server holds each file's key with the bytes it read for it (its last
+        # part's), and answers each file's mesh, measure and faces from those bytes: never another file's.
+        import hashlib
+
+        from cad.engine.serve import Server
+
+        self.assertIn("swapped.xbf", SWAPPED)
+        self.assertIn("[knob, plate]", SWAPPED)
+        claim = "0" * 32
+        files = [claimed(self.folder / "plate.xbf", self.folder / "claimed_a.xbf", claim),
+                 claimed(self.build("swapped", SWAPPED), self.folder / "claimed_b.xbf", claim)]
+        server = Server(mesh_mode="inline")
+        self.addCleanup(server.stop)
+        answered = []
+        for path in files:
+            doc = server.document(server.add(path))
+            (key,) = {prototype["key"] for prototype in server.structure(doc)["prototypes"]}
+            data = server.shape_of(doc, key)
+            self.assertNotEqual(hashlib.blake2b(data, digest_size=16).hexdigest(), key, "a key the claim made")
+            own = serve._topology_fact(key, data, "measured", ())
+            serve._let_go_parts()
+            server.mesh_all(doc, None)
+            # Within the file, the key's mesh, measure and face are all of the one geometry the server holds for it.
+            self.assertEqual(server.measure(doc)[key], own)
+            self.assertEqual(server.cache.get(server.held_as(doc, key)), serve._meshed(data)[0])
+            answered.append((key, own["volume"]))
+        (first_key, first), (second_key, second) = answered
+        self.assertEqual(first_key, second_key, "the two files' key is one")
+        self.assertNotAlmostEqual(first, second, places=3)  # the knob's in one, the plate's in the other: each its own
+        self.assertEqual(len(server.cache.keys()), 2)
+
+    def test_parts_painted_apart_share_one_mesh_and_one_measure(self) -> None:
+        # A real file's parts of one geometry painted apart: the copy's bytes are not the first's, so their key is made
+        # of both (``document._checked_keys``), and the server meshes and measures each such key once.
+        import hashlib
+
+        from cad.engine.serve import Server
+
+        path = self.build("apart", APART)
+        server = Server(mesh_mode="inline")
+        self.addCleanup(server.stop)
+        doc = server.document(server.add(path))
+        prototypes = server.structure(doc)["prototypes"]
+        keys = {prototype["key"] for prototype in prototypes}
+        self.assertEqual((len(prototypes), len(keys)), (4, 2), "two geometries, each painted twice")
+        self.assertTrue(all(hashlib.blake2b(server.shape_of(doc, key), digest_size=16).hexdigest() != key for key in keys),
+                        "each key made of a part and its copy")
+        self.assertEqual(server.mesh_all(doc, None)["meshed"], 2)
+        self.assertEqual(sorted(server.measure(doc)), sorted(keys))
+        self.assertEqual((len(server.cache.keys()), len(server.facts.items)), (2, 2))
 
     def test_a_step_reads_as_the_engine_read_it(self) -> None:
         for path in self.steps:

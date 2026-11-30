@@ -26,7 +26,7 @@ from pathlib import Path
 from urllib.parse import unquote, urlparse
 from urllib.request import url2pathname
 import xml.etree.ElementTree as ET
-from cad.engine.said import plain, quoted
+from cad.engine.bounded import plain, quoted
 
 __all__ = ["PackageError", "local_path", "package_file", "package_root", "scheme"]
 

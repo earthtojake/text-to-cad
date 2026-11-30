@@ -21,11 +21,13 @@ from __future__ import annotations
 
 import ctypes
 import sys
+import sysconfig
 import weakref
 from importlib import metadata
 from pathlib import Path
 
-__all__ = ["ABI", "OCCT_VERSION", "Document", "Refused", "library", "modules", "open", "open_shape"]
+__all__ = ["ABI", "OCCT_VERSION", "Document", "Refused", "Unavailable", "library", "modules", "open", "open_shape",
+           "unavailable"]
 
 __version__ = metadata.version("cad-occt")
 # The package's version is OCCT's release, then this package's build on it.
@@ -50,6 +52,11 @@ class Refused(Exception):
     """What the core refused, in its own line (vc_last_error)."""
 
 
+class Unavailable(Refused):
+    """This install has no native library to read with (``unavailable`` says why): a refusal of the install, never of
+    the file it was asked to read."""
+
+
 def library() -> Path | None:
     """The native library this wheel carries, or None where it carries none (the wheel of the modules alone); in a
     checkout of the package, the one its ``scripts/library.sh`` built into ``dist/``, or None before it has."""
@@ -58,32 +65,76 @@ def library() -> Path | None:
     return found if found.is_file() else None
 
 
+def unavailable(load: bool = False) -> str | None:
+    """Why this install has no native reader, in one line, or None where it has one: a checkout before its
+    ``scripts/library.sh`` has built the library, or the wheel of the page's modules alone, which a platform with no
+    wheel of its own installs; a library that does not load (the loader's reason: another architecture, a system
+    library it needs missing) or that speaks another ABI than this package's (a build from an earlier core). The
+    library is found, not loaded, unless ``load`` asks (the first read loads it, ``_core``): without it, a load is
+    said only once one has failed in this process."""
+    if library() is None:
+        if _TREE is not None:
+            return f"cad-occt's native library is not built in {_TREE}: its scripts/library.sh builds it into dist/"
+        return (f"this cad-occt wheel carries no native library for {sysconfig.get_platform()}, only the page's "
+                "WebAssembly module")
+    if load and _loaded is None and _failed is None:
+        try:
+            _core()
+        except Unavailable:
+            pass
+    return _failed
+
+
+def _stale(found: Path, what: str) -> str:
+    """A library built from another core than this package's (``what`` it is), in one line: what makes it again."""
+    again = (f"its scripts/library.sh in {_TREE} builds it again" if _TREE is not None
+             else "install cad-occt again")
+    return f"cad-occt's native library {found.name} {what}: it was built from another core ({again})"
+
+
 def modules() -> Path:
     """The folder of the page's WebAssembly module (cad-occt.wasm), its manifest (manifest.json: the module's file,
-    SHA-256 and size) and OCCT's licence texts, for whoever serves the page."""
-    return _HERE / "modules"
+    SHA-256 and size), OCCT's licence texts and the notice, for whoever serves the page; in a checkout of the package,
+    its ``dist/``, where its ``scripts/core.sh`` builds the module, with the manifest and the texts laid out there
+    (``_modules``), refused in one line before the module is built."""
+    if _TREE is None:
+        return _HERE / "modules"
+    from cad_occt import _modules
+
+    if not _modules.built(_TREE / "dist"):
+        raise Refused(f"cad-occt's page module is not built in {_TREE}: its scripts/core.sh builds it into dist/")
+    return _modules.lay_out(_TREE / "dist", _TREE / "licenses")
 
 
 _loaded: ctypes.CDLL | None = None
+# Why the library could not be taken, once that was found in this process (``_core``): ``unavailable``'s line.
+_failed: str | None = None
 
 
 def _core() -> ctypes.CDLL:
-    global _loaded
+    """The native library, loaded once and checked to speak this package's ABI; ``Unavailable`` where this install has
+    none to read with (``unavailable``), said once found and remembered."""
+    global _loaded, _failed
     if _loaded is not None:
         return _loaded
+    reason = _failed or unavailable()
+    if reason is not None:
+        raise Unavailable(reason)
     found = library()
-    if found is None and _TREE is not None:
-        raise Refused(f"cad-occt's native library is not built in {_TREE}: its scripts/library.sh builds it into dist/")
-    if found is None:
-        raise Refused(f"this cad-occt wheel carries no native library for {sys.platform}: only the page's modules")
-    lib = ctypes.CDLL(str(found))
-    lib.vc_abi_version.restype = ctypes.c_uint32
-    if lib.vc_abi_version() != ABI:
-        raise Refused(f"{found.name} speaks ABI {lib.vc_abi_version()}; this package speaks ABI {ABI}")
+    try:
+        lib = ctypes.CDLL(str(found))
+        lib.vc_abi_version.restype = ctypes.c_uint32
+        speaks = lib.vc_abi_version()
+    except (OSError, AttributeError) as error:  # not loadable here, or no library of this core's
+        _failed = f"cad-occt's native library {found.name} does not load: {error}"
+        raise Unavailable(_failed) from None
+    if speaks != ABI:
+        _failed = _stale(found, f"speaks ABI {speaks}, and this package speaks ABI {ABI}")
+        raise Unavailable(_failed)
     lacking = [name for name in ("vc_open_shape", "vc_open_dxf", *_ANSWERS) if not hasattr(lib, name)]
     if lacking:
-        raise Refused(f"{found} lacks {', '.join(lacking)}, which ABI {ABI} declares: it was built from an earlier "
-                      "core (scripts/library.sh builds it again)")
+        _failed = _stale(found, f"lacks {', '.join(lacking)}, which ABI {ABI} declares")
+        raise Unavailable(_failed)
     u32p = ctypes.POINTER(ctypes.c_uint32)
     lib.vc_last_error.restype = ctypes.c_char_p
     lib.vc_free.argtypes = [ctypes.c_void_p]

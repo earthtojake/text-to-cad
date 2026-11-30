@@ -10,6 +10,7 @@ status-code assertion.
 from __future__ import annotations
 
 import base64
+import hashlib
 import http.client
 import json
 import os
@@ -23,11 +24,14 @@ from pathlib import Path
 from unittest import mock
 from urllib.parse import quote
 
+import cad_occt
 import cad_server
 from cad_server._internal.picker import FilePicker, PickerFailed
 from cad_server.viewer import handler as handler_module
 from cad_server.viewer import reveal
+from cad_server.viewer import view_core
 from cad_server.viewer.http_app import create_cad_app, host_is_allowed, hostname_only
+from tests.python.support.view_core import modules_folder, served_from
 
 
 class ServerFixture:
@@ -48,6 +52,8 @@ class ServerFixture:
             Path(self.dist, "assets", "app.js").write_bytes(b"export const x = 1;\n")
             Path(self.dist, "favicon.ico").write_bytes(b"\x00\x00\x01\x00")
             Path(self.dist, "weird.xyz").write_text("unknown extension", encoding="utf-8")
+            # A copy of a view core in the page's build (as the viewer's build leaves one for the share service),
+            # which the server never serves: its view core is cad-occt's.
             os.makedirs(os.path.join(self.dist, "cad-occt"))
             Path(self.dist, "cad-occt", "cad-occt.0123456789abcdef.wasm").write_bytes(b"\x00asm\x01\x00\x00\x00")
             Path(self.dist, "cad-occt", "manifest.json").write_bytes(b"{}")
@@ -132,14 +138,34 @@ class HostGate(HttpLayerTestCase):
         self.assertEqual(headers["content-type"], "application/json; charset=utf-8")
         self.assertEqual(headers["cache-control"], "no-store")
 
-    def test_a_view_core_module_named_by_its_content_is_sent_immutable_and_nothing_else_is(self):
-        status, headers, body = self.fixture.request("GET", "/cad-occt/cad-occt.0123456789abcdef.wasm")
-        self.assertEqual((status, body), (200, b"\x00asm\x01\x00\x00\x00"))
-        self.assertEqual(headers["content-type"], "application/wasm")
-        self.assertEqual(headers["cache-control"], "public, max-age=31536000, immutable")
-        for path in ("/cad-occt/manifest.json", "/assets/app.js"):
-            _, plain, _ = self.fixture.request("GET", path)
-            self.assertEqual(plain["cache-control"], "no-store", path)
+    def test_the_view_core_is_cad_occt_s_module_named_by_its_content_sent_immutable_and_nothing_else_is(self):
+        module = b"\x00asm\x01\x00\x00\x00"
+        folder = modules_folder(Path(self.fixture.tmp.name, "cad-occt-modules"), module)
+        name = f"cad-occt.{hashlib.sha256(module).hexdigest()[:16]}.wasm"
+        with served_from(folder)[0], served_from(folder)[1]:
+            status, headers, body = self.fixture.request("GET", f"/cad-occt/{name}")
+            self.assertEqual((status, body), (200, module))
+            self.assertEqual(headers["content-type"], "application/wasm")
+            self.assertEqual(headers["cache-control"], "public, max-age=31536000, immutable")
+            self.assertNotIn("content-encoding", headers)
+            status, headers, body = self.fixture.request("GET", "/cad-occt/manifest.json")
+            self.assertEqual((status, json.loads(body)["module"]["wasm"]), (200, name))
+            for path in ("/cad-occt/manifest.json", "/cad-occt/NOTICE.txt", "/assets/app.js"):
+                _, plain, _ = self.fixture.request("GET", path)
+                self.assertEqual(plain["cache-control"], "no-store", path)
+            # HEAD: the headers alone.
+            status, headers, body = self.fixture.request("HEAD", f"/cad-occt/{name}")
+            self.assertEqual((status, headers["content-length"], body), (200, str(len(module)), b""))
+            # The page's build's copy is never what is served.
+            status, _, _ = self.fixture.request("GET", "/cad-occt/cad-occt.0123456789abcdef.wasm")
+            self.assertEqual(status, 404)
+
+    def test_without_a_module_the_page_s_view_core_is_refused_in_one_line(self):
+        line = "cad-occt's page module is not built in /tree: its scripts/core.sh builds it into dist/"
+        with mock.patch.object(cad_occt, "modules", side_effect=cad_occt.Refused(line)), \
+                mock.patch.object(view_core, "_held", None):
+            status, headers, body = self.fixture.request("GET", "/cad-occt/manifest.json")
+        self.assertEqual((status, headers["content-type"], body.decode()), (404, "text/plain; charset=utf-8", line))
 
     def test_the_sanitised_name_is_interpolated_not_the_raw_header(self):
         _, _, body = self.fixture.request("GET", "/api/v1/server", headers={"Host": "EVIL.example:8443"})

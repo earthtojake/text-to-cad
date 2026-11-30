@@ -45,7 +45,7 @@ dependencies = [
   # mesh, facts and measures) is answered by cad-occt's native library, in processes of the server's own, on every
   # install, with no kernel environment. Pinned exactly, to its VERSION (OCCT's release and its build on it), which a
   # policy test holds.
-  "cad-occt==8.0.1.1",
+  "cad-occt==8.0.1.2",
 ]
 
 [project.optional-dependencies]

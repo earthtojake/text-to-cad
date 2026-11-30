@@ -77,9 +77,14 @@ engine holds the model and its last run is later, that run's (a run that takes t
 writes nothing) -- goes as that run made it, in one line naming those files and `cad run` of its script, which makes it
 again (`--json`'s `edited`). Nothing is refused for it: the share holds no code for the `.xbf` to disagree with.
 
-**A file document**: the file itself, at its own name; a URDF's mesh files too (each `<mesh filename>` of its visuals
-and collisions, resolved as the viewer resolves one, of a mesh format the viewer knows), and an SRDF's URDF with that
-one's, each at its path under the file's folder: one outside it is left out, and said.
+**A file document**: the file itself, at its own name.
+
+**A robot description** (a URDF, an SRDF): the file, its mesh files (each `<mesh filename>` of its visuals and
+collisions, resolved as the viewer resolves one -- a path, `package://` -- of a mesh format the viewer knows), and an
+SRDF's URDF with that one's, each at its path under the files' root, by a KiCad project's rule (below): the nearest
+folder over the description that is a project the viewer has or a checkout's root, else the deepest folder that holds
+them, never the home folder or one over it, nor a disk's root. So a ROS package goes as it is laid out (`urdf/arm.urdf`
+and `meshes/`, under the checkout that holds it). A file outside the root is left out, and said.
 
 **A KiCad board or schematic**: the file itself and the design files an import needs to open it and work on it in
 KiCad, each at its path under the files' root: the nearest folder over the file that is a project the viewer has (the
@@ -119,8 +124,11 @@ share the file it names, by its own name` (`wrong_type`). Each file is opened on
 segment and never waiting on a pipe or reading a device (`Left out, not a file but a pipe, a device or a socket,
 which no share reads`), checked to be the file its path reached when it was judged, and read for its SHA-256; what is
 uploaded is those bytes, checked again as they are packed, or nothing (`<path> changed while it was shared: share it
-again`). The view bundle's copies of a robot's mesh files are judged the same way: a mesh that reaches a file that is
-no mesh file by its own name fails the bundle (`its mesh <name> reaches a file that is no mesh file by its own name`).
+again`). The view bundle's copies of a robot's mesh files are its files' own (`sharing.view_meshes`): judged as they
+are, by the file each reaches, and the same bytes. A mesh its files leave out -- outside the project, named by a path
+that leaves it, a link out of it or to a file of another kind, a pipe -- the view leaves out too, said once in the
+files' line; its structure names it by a path the bundle holds no file at, so a page draws the robot as it draws one
+whose mesh is missing, naming the mesh.
 A share's files are 4 GiB at most in all, what an import writes.
 
 What the list promises, and what not: it is a rule of names and kinds, never of contents. No file goes whose name is of
@@ -195,8 +203,8 @@ names each file's SHA-256, is sealed under a key the command could open only wit
 standard library has none): the zip, which the service makes from that manifest's files, is what an import judges. A share the service holds no
 more: "This shared model has expired or was deleted." (`not_found`).
 
-It finds the file the share is of among them (`sharing.shared_file`): the one SRDF at the folder's top, else the one
-URDF, else the one KiCad board, else the root of a schematic's hierarchy (the sheet beside a project file of its name,
+It finds the file the share is of among them (`sharing.shared_file`): the one SRDF, else the one URDF, wherever it
+lies under the share's root, else the one KiCad board, else the root of a schematic's hierarchy (the sheet beside a project file of its name,
 else the one no other of its sheets draws: whichever of them was shared, it draws the same pages), else its one file,
 a model's `.xbf` among them. It says what it wrote and that file; of a model, that the share holds no code: the `.xbf`
 is the model as its last run made it, to open, inspect, measure and export, with nothing to build or run. It runs

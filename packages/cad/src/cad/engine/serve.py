@@ -90,6 +90,7 @@ import itertools
 import json
 import math
 import os
+import re
 import sys
 import tempfile
 import threading
@@ -614,6 +615,56 @@ def _timed(shape: Any, parallel: bool) -> tuple[bytes, dict[int, str], float]:
 # made the server's own (``_unread``, ``_element``): no object of cad-occt's crosses into the server.
 
 
+def no_native_reader(*, load: bool = False) -> str | None:
+    """Why this install reads no kernel file natively, in the server's one line, or None where it does. A platform no
+    ``cad-occt`` wheel of its own serves installs the wheel of the page's module alone; a checkout has none before its
+    ``scripts/library.sh`` runs; a library may not load here (another architecture, a system library missing) or be a
+    build from an earlier core (another ABI). Then every read of an ``.xbf`` or a STEP is refused in these words, of the
+    install and never of a file, and the server's start and ``cad doctor`` say it once. The library is found, never
+    loaded in this process (law 3: a library that ends the process that loads it ends a pool's): ``load``, the start's
+    and doctor's, loads it in a fresh interpreter of this one's (``_loads``); without it, a load that failed in this
+    process (a pool's, as it read) is said."""
+    try:
+        import cad_occt
+    except ImportError as error:
+        return f"no native reader of kernel files in this install (cad-occt does not import: {plain(error)})"
+    reason = cad_occt.unavailable() or (_loads(Path(cad_occt.__file__).parent.parent) if load else None)
+    if reason is None:
+        return None
+    return (f"no native reader of kernel files in this install ({reason}): the server refuses every read of an .xbf "
+            "or a STEP, and the viewer's page still reads them itself")
+
+
+# What a fresh interpreter runs to load cad-occt's library (``_loads``), the folder it is imported from last on its
+# path: its one line, or nothing.
+_LOADS = "import sys\nsys.path.append(sys.argv[1])\nimport cad_occt\nprint(cad_occt.unavailable(load=True) or '')"
+
+
+def _loads(found: Path) -> str | None:
+    """Why cad-occt's library does not load, as a fresh interpreter of this one's finds by loading it
+    (``cad_occt.unavailable(load=True)``), the package found as this process finds it, else in ``found`` (the folder
+    this process imported it from), or None where it loads or could not be asked (no process started, or one that took too long): a library
+    that ends the process that loads it is said by how that process ended."""
+    import subprocess
+
+    try:
+        done = subprocess.run([sys.executable, "-P", "-B", "-c", _LOADS, str(found)], capture_output=True, text=True,
+                              encoding="utf-8", errors="backslashreplace", stdin=subprocess.DEVNULL,
+                              env={**os.environ, "PYTHONIOENCODING": "utf-8"}, timeout=60)
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if done.returncode == 0:
+        return done.stdout.strip().splitlines()[-1] if done.stdout.strip() else None
+    lines = [line.strip() for line in done.stderr.splitlines() if line.strip()]
+    return (f"cad-occt's native library ended the process that loaded it "
+            f"({lines[-1] if lines else f'exit status {done.returncode}'})")
+
+
+class NoNativeReader(ValueError):
+    """A read refused because this install has no native reader (``no_native_reader``): the install's, not the
+    file's."""
+
+
 def _meshed(data: bytes) -> tuple[bytes, dict[int, str], float]:
     """One part meshed from its shape bytes by cad-occt: its buffer (``mesh_format``'s XBM2), the faces it left
     without triangles with what is said of each (``mesh.Mesh.unmeshed``), and the seconds it took. A pool process's
@@ -625,8 +676,13 @@ def _meshed(data: bytes) -> tuple[bytes, dict[int, str], float]:
         with cad_occt.open_shape(data) as part:
             buffer = part.mesh(0)
             unmeshed = {int(ordinal): said for ordinal, said in json.loads(part.unmeshed(0)).items()}
+    except cad_occt.Unavailable:
+        raise NoNativeReader(no_native_reader()) from None
     except cad_occt.Refused as error:
         raise RuntimeError(str(error)) from None
+    finally:
+        if len(data) > GIVE_BACK_BYTES // 8:  # a mesh takes tens of times its part's bytes, all freed by now
+            _give_back()
     return buffer, unmeshed, time.perf_counter() - started
 
 
@@ -803,10 +859,34 @@ def _triangles(data: bytes) -> int:
 
 
 # Kernel jobs return only serializable values. Daemon request threads never own kernel objects. The parts a pool
-# process holds open in cad-occt, by key, the most recent last (``_part``): a part's picks and its measures share
-# one read of its bytes.
+# process holds open in cad-occt, by what it opened (a digest of the shape bytes it was given, never the key it was
+# asked by: where a file's key claims fail, ``document._checked_keys`` gives several geometries one derived key), the
+# most recent last (``_part``): a part's picks and its measures share one read of its bytes. Each is held with its shape bytes' size: an open part with its facts asked takes about 8.2
+# times its shape bytes resident (measured: 159 MB for 19.4 MB, 80 MB for 9.7 MB), so the parts held are bounded by
+# count and by those bytes (``PARTS_BYTES``, about 260 MB resident a process at most, and the meshing pool runs one
+# process a core), and under the system's memory pressure (``Pressure``) a process holds only the part it answers.
+# The most recent part is held whatever its size: its next pick needs it.
 _PARTS: OrderedDict = OrderedDict()
 PARTS_HELD = 32
+PARTS_BYTES = 32 << 20
+# A process's allocator keeps what it freed (glibc's: 709 MB resident after one 19.4 MB part's mesh, freed, measured),
+# so what a process lets go past this much is handed back to the system (``_give_back``).
+GIVE_BACK_BYTES = 4 << 20
+_PRESSURE: "Pressure | None" = None
+
+
+def _give_back() -> None:
+    """What this process's allocator freed, handed back to the system: glibc's ``malloc_trim`` (709 MB resident to
+    54 MB after a large part's mesh, measured). Elsewhere nothing: macOS's and Windows' heaps return large blocks
+    themselves."""
+    if not sys.platform.startswith("linux"):
+        return
+    import ctypes
+
+    try:
+        ctypes.CDLL(None).malloc_trim(0)
+    except (AttributeError, OSError):  # not glibc (musl has none)
+        return
 
 
 def shape_bytes(shape, **kwargs):
@@ -820,7 +900,11 @@ def _unread(path: Path, error: Exception) -> ValueError:
     and the type the engine's own reader said it in (``document.NoXbf``, a refusal of the caller's input, its module
     the standard library's alone; ``document._read``), and a document of another format as the engine's reader
     refuses it (``document.DocumentCompatibilityError``, in ``document.unsupported``'s words): what a page and
-    ``cad inspect`` show."""
+    ``cad inspect`` show. A refusal of the install (``cad_occt.Unavailable``) is said of it, never of the file."""
+    import cad_occt
+
+    if isinstance(error, cad_occt.Unavailable):
+        return NoNativeReader(no_native_reader())
     said = str(error)
     if said.startswith("cannot read the xbf: it was written in "):  # a document of another format: the engine's words
         from cad.engine.document import DocumentCompatibilityError
@@ -876,16 +960,36 @@ def _read_document(path: str) -> tuple:
 
 
 def _part(key: str, data: bytes) -> Any:
-    """Part ``key`` opened in cad-occt from its shape bytes, held for the next fact of it (``PARTS_HELD`` at most)."""
+    """Part ``key`` opened in cad-occt from its shape bytes, held for the next fact of the same bytes: the bytes
+    identify it, not the key, so one key asked of two geometries answers each its own. ``PARTS_HELD`` parts and
+    ``PARTS_BYTES`` of their shape bytes at most, the oldest let go first, and only this one under memory pressure."""
     import cad_occt
 
-    found = _PARTS.get(key)
+    global _PRESSURE
+    opened = hashlib.blake2b(data, digest_size=16).digest()  # what it is, whatever key it was asked by
+    found = _PARTS.get(opened)
     if found is None:
-        found = _PARTS[key] = cad_occt.open_shape(data)
-    _PARTS.move_to_end(key)
-    while len(_PARTS) > PARTS_HELD:
-        _PARTS.popitem(last=False)[1].close()
-    return found
+        found = _PARTS[opened] = (cad_occt.open_shape(data), len(data))
+    _PARTS.move_to_end(opened)
+    if _PRESSURE is None:
+        _PRESSURE = Pressure.from_environment()
+    under = _PRESSURE.under()
+    freed = 0
+    while len(_PARTS) > 1 and (under or len(_PARTS) > PARTS_HELD
+                               or sum(size for _part, size in _PARTS.values()) > PARTS_BYTES):
+        part, size = _PARTS.popitem(last=False)[1]
+        part.close()
+        freed += size
+    if freed > GIVE_BACK_BYTES:
+        _give_back()
+    return found[0]
+
+
+def _let_go_parts() -> None:
+    """Every part this process holds, closed, and what they held handed back."""
+    while _PARTS:
+        _PARTS.popitem(last=False)[1][0].close()
+    _give_back()
 
 
 def _topology_fact(key: str, data: bytes, method: str, args: tuple) -> Any:
@@ -897,15 +1001,36 @@ def _topology_fact(key: str, data: bytes, method: str, args: tuple) -> Any:
     try:
         part = _part(key, data)
         answer = part.measure(0) if method == "measured" else part.fact(0, method, *args)
+    except cad_occt.Unavailable:
+        raise NoNativeReader(no_native_reader()) from None
     except cad_occt.Refused as error:
         said = str(error)
         raise (KeyError(said) if said.startswith("the part has no ") else RuntimeError(said)) from None
     return json.loads(answer)
 
 
+# A geometry key (``document.geometry_key``): the digest of a part's shape bytes, or one a file's claims made of
+# several (``document._checked_keys``).
+_GEOMETRY_KEY = re.compile(r"[0-9a-f]{32}")
+
+
+def _kept_by(key: str, data: bytes) -> str:
+    """What the server keeps a part of a file's mesh and facts by (``MeshCache``, ``FactCache``), from its key and the
+    shape bytes the document holds for it (``data``): its key, where the key is the digest of those bytes (a part
+    keyed by its own geometry: every part of a good file but those below) or names no geometry by digest (a STEP's);
+    else -- a key a file's claims made of several geometries (``document._checked_keys``) -- the key and the digest
+    of the bytes held for it. So a key two crafted files give other geometries keeps each file its own mesh and
+    facts, and the parts a file paints apart, of one geometry (the copy's bytes are not the first's, and the two
+    share the key made of both), still share one of each."""
+    if not _GEOMETRY_KEY.fullmatch(key):
+        return key
+    digest = hashlib.blake2b(data, digest_size=16).hexdigest()
+    return key if digest == key else f"{key}~{digest}"
+
+
 def _held(key: str) -> str:
-    """What a part's facts are kept by (``FactCache``): its geometry key and the rules they are made by
-    (``mesh.FACTS_VERSION``), so facts made by other rules are never answered."""
+    """What a part's facts are kept by (``FactCache``): what its mesh is kept by (``_kept_by``) and the rules they are
+    made by (``mesh.FACTS_VERSION``), so facts made by other rules are never answered."""
     from cad.engine.mesh_format import FACTS_VERSION
 
     return f"{key}@facts{FACTS_VERSION}"
@@ -1028,6 +1153,10 @@ class Served:
     names: dict[str, str]
     data: dict[str, bytes] = field(default_factory=dict)  # shape bytes made from live shapes
     _size: int | None = field(default=None, repr=False, compare=False)
+    # Whether its keys are a file's (its key records, which a reader checks: ``document._checked_keys``), not a
+    # build's own; and what each part's mesh and facts are kept by (``Server.held_as``), by key, once found.
+    claimed: bool = False
+    held: dict[str, str] = field(default_factory=dict, repr=False, compare=False)
 
     @property
     def version(self) -> str:
@@ -1447,7 +1576,8 @@ class Server:
                 kept = {ident for ident in watched if ident in self.served}
                 if spare is not None:
                     kept.add(spare)
-                spared = {key for ident in kept if ident in self.served for key in self.served[ident].shapes}
+                spared = {self.served[ident].held.get(key, key) for ident in kept if ident in self.served
+                          for key in self.served[ident].shapes}
             total = self.holding()
             for held in (self.cache, self.facts):
                 for key in held.oldest():
@@ -1485,12 +1615,13 @@ class Server:
                 with self.foreign_lock:
                     self.reader = None  # the next read starts a reader afresh
                 raise ValueError(f"the reader exited reading {plain(path.name)}") from None
-            return Served(ident, path, _closed(structure, path), version, shapes, names)
+            return Served(ident, path, _closed(structure, path), version, shapes, names, claimed=True)
         from cad.engine.document import Loaded
 
         loaded = Loaded(path)
         return Served(ident, path, _closed(loaded.structure(), path), loaded.version,
-                      {p.key: p.shape for p in loaded.prototypes}, {p.key: p.name for p in loaded.prototypes})
+                      {p.key: p.shape for p in loaded.prototypes}, {p.key: p.name for p in loaded.prototypes},
+                      claimed=True)
 
     def _read_step(self, ident: str, path: Path) -> Served:
         """A STEP served: its read (``_foreign``), named and versioned as this file."""
@@ -1820,6 +1951,29 @@ class Server:
             self.generation += 1
             self.changed.notify_all()
 
+    def held_as(self, doc: Served, key: str) -> str:
+        """What part ``key`` of ``doc`` is meshed and measured as (``_kept_by``): its key, or for a key a file's
+        claims made of several geometries the key and the digest of the bytes the document holds for it. Found once
+        per document; a part the document does not hold is a ``KeyError``."""
+        found = doc.held.get(key)
+        if found is None:
+            if key not in doc.shapes:
+                raise KeyError(key)
+            found = doc.held[key] = _kept_by(key, self.shape_of(doc, key)) if doc.claimed else key
+        return found
+
+    def _unmeshed(self, doc: Served, key: str) -> dict[int, str] | None:
+        """The faces of part ``key`` of ``doc`` its mesher left without triangles (``MeshCache.unmeshed``), or None for
+        a part not meshed: what it is held as found only where that costs no shape's bytes made for it, or a mesh is
+        held under its key."""
+        kept = doc.held.get(key)
+        if kept is None:
+            shape = doc.shapes.get(key)
+            if shape is not None and not isinstance(shape, (bytes, bytearray)) and self.cache.unmeshed(key) is None:
+                return None
+            kept = self.held_as(doc, key)
+        return self.cache.unmeshed(kept)
+
     def shape_of(self, doc: Served, key: str) -> Any:
         """A part's shape bytes, from the document, or -- for one no process sent -- from
         its file, read once to fill every shape it lacks."""
@@ -1855,7 +2009,7 @@ class Server:
         found["parameters"] = parameters.served(doc.structure.get("parameters"), live=live)
         found["prototypes"] = prototypes = []
         for prototype in doc.structure["prototypes"]:
-            unmeshed = self.cache.unmeshed(prototype["key"])
+            unmeshed = self._unmeshed(doc, prototype["key"])
             if unmeshed is not None:
                 prototype = {**prototype, "unmeshed": sorted(unmeshed),
                              "unmeshedCheck": {str(ordinal): text for ordinal, text in sorted(unmeshed.items())}}
@@ -2008,16 +2162,20 @@ class Server:
         found: dict[str, Any] = {}
         waiting: dict[str, concurrent.futures.Future] = {}
         fresh: list[str] = []
+        try:
+            kept = {key: self.held_as(doc, key) for key in wanted}  # each part's facts by what it is (``_kept_by``)
+        except KeyError as error:
+            raise KeyError(f"no shape for part {error.args[0]}") from None
         with self.facts.lock:
             for key in wanted:
-                held = self.facts.items.get(_held(key))
+                held = self.facts.items.get(_held(kept[key]))
                 if held is not None:
-                    self.facts.items.move_to_end(_held(key))
+                    self.facts.items.move_to_end(_held(kept[key]))
                     found[key] = held
                     continue
-                measuring = self.facts.pending.get(_held(key))
+                measuring = self.facts.pending.get(_held(kept[key]))
                 if measuring is None:
-                    measuring = self.facts.pending[_held(key)] = concurrent.futures.Future()
+                    measuring = self.facts.pending[_held(kept[key])] = concurrent.futures.Future()
                     fresh.append(key)
                 waiting[key] = measuring
         if fresh:
@@ -2043,11 +2201,12 @@ class Server:
 
     def _measure(self, doc: Served, keys: list[str]) -> None:
         """Parts ``keys`` of ``doc``, which this call alone measures (``measure``): each one's future
-        settled with its facts, or with why it could not be."""
+        settled with its facts, or with why it could not be. Each is measured and held as what it is
+        (``held_as``)."""
         try:
-            parts = [(key, self.shape_of(doc, key)) for key in keys]
+            parts = [(self.held_as(doc, key), self.shape_of(doc, key)) for key in keys]
         except BaseException as error:  # noqa: BLE001 - a part with no shape: every asker hears why
-            self._measured(keys, None, error)
+            self._measured([doc.held.get(key, key) for key in keys], None, error)
             return
         if not self.isolated:
             for key, data in parts:
@@ -2075,7 +2234,8 @@ class Server:
 
     def _measured(self, keys: list[str], found: list[tuple[str, dict[str, Any]]] | None,
                   error: BaseException | None = None) -> None:
-        """A batch measured (``found``), or not (``error``): held by key, and every asker answered."""
+        """A batch measured (``found``), or not (``error``): held by what each part is (``keys``: ``held_as``), and
+        every asker answered."""
         facts = dict(found or [])
         with self.facts.lock:
             settled = [(key, self.facts.pending.pop(_held(key), None)) for key in keys]
@@ -2154,26 +2314,28 @@ class Server:
         future.add_done_callback(settle)
         return future
 
-    def _jobs(self, doc: Served) -> list[tuple[str, bytes]]:
-        """The document's parts not held, each once, largest first."""
+    def _jobs(self, doc: Served) -> list[tuple[str, str, bytes]]:
+        """The document's parts not held, each once by what it is (``held_as``), largest first: each its key, what
+        it is meshed as and its shape bytes."""
         jobs = {}
-        for key in doc.shapes:
-            if key not in jobs and self.cache.get(key) is None:
-                jobs[key] = self.shape_of(doc, key)
-        return sorted(jobs.items(), key=lambda item: -len(item[1]))
+        for key in list(doc.shapes):
+            kept = self.held_as(doc, key)
+            if kept not in jobs and self.cache.get(kept) is None:
+                jobs[kept] = (key, self.shape_of(doc, key))
+        return sorted(((key, kept, data) for kept, (key, data) in jobs.items()), key=lambda item: -len(item[2]))
 
     def mesh_all(self, doc: Served, mode: str | None) -> dict[str, Any]:
         """Mesh every part of a document not held yet, all at once, largest first."""
         started = time.perf_counter()
         jobs = self._jobs(doc)
-        futures = {key: self._submit(key, data, mode) for key, data in jobs}
+        futures = {(key, kept): self._submit(kept, data, mode) for key, kept, data in jobs}
         timings = []
         total_bytes = triangles = unmeshed_faces = 0
-        for key, future in futures.items():
+        for (key, kept), future in futures.items():
             data, unmeshed, seconds = future.result()
             # result() can wake before _submit's callback publishes the buffer.
             # mesh_all promises its callers every mesh is already in the cache.
-            self.cache.put(key, data, unmeshed)
+            self.cache.put(kept, data, unmeshed)
             total_bytes += len(data)
             triangles += _triangles(data)
             unmeshed_faces += len(unmeshed)
@@ -2276,7 +2438,7 @@ class Server:
         except KeyError as error:
             return self.error(handler, 404, str(error.args[0]))
         if kind == "face":
-            unmeshed = self.cache.unmeshed(key)
+            unmeshed = self._unmeshed(doc, key)
             found["meshed"] = None if unmeshed is None else ordinal not in unmeshed
         if doc.ident in self.model_loaders:
             found["made_by"] = self.made_by(doc, key, kind, ordinal)  # a file names no model: none

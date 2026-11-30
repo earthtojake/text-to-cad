@@ -325,6 +325,17 @@ with it (one change, the policy test), cad-occt's workflow publishes that versio
 cad release that carries the pin merge. A cad release that leaves cad-occt's `VERSION` alone needs nothing of it but
 the gate's check. Its publish job installs cad's wheels with that cad-occt from PyPI.
 
+**The page's module ships in cad-occt, not in cad.** The WebAssembly module the viewer's page reads every model with,
+and OCCT's licence texts and the notice that go with it, are cad-occt's (its every wheel carries them, the
+`py3-none-any` one too); cad's wheel carries none, and its server serves the pinned cad-occt's at `/cad-occt/`. So
+the module a person's page runs is the one cad-occt's workflow built, tested and published, and a cad release checks
+that it gets it: the wheel-contents check fails a cad wheel that carries any of it and a cad-occt wheel, built from the
+tree, without the module, its texts or the tree's sources' digest; the gate holds PyPI's wheels of the pinned version
+to the tree's sources; and the install test serves the page's manifest and module from the installed cad and the
+pinned cad-occt from PyPI and holds the module's digest to that wheel's manifest. The share service deploys its own
+copy of the page, the module and its texts beside it, built in its deploy from the tree
+([apps/share](../../apps/share/README.md)).
+
 The steps, for whoever ships one:
 
 1. **Choose the bump**, by [Which number a release bumps](#which-number-a-release-bumps). If the
@@ -419,11 +430,13 @@ On the merge commit, in this order (the workflow's comments say why each step is
    `bundle.sh --clean` (the release commit carries no runtime; `CAD_RELEASE` makes the pages show
    `v<VERSION>`, where every other build shows `v<VERSION>-dev.<commit>`), `check-builds.sh`, the
    pages' source maps (`scripts/release/sourcemaps.py`: a page whose maps PostHog could not use
-   stops the release), the wheel-contents check, and `python -m build` of the four projects into one
+   stops the release), the wheel-contents check (cad's wheel with no page module, cad-occt's built from the tree
+   with one), and `python -m build` of the four projects into one
    folder, which must hold a wheel and an sdist of each at the release's version and nothing else.
-4. **Install test.** The `cad`, `cad-server` and `cad-mcp` wheels together into a fresh venv
-   (`cad --help`, `cad viewer --help`, `cad-mcp --help`, `cad doctor`), then
-   `scripts/test/test-installed.sh --wheels <the built folder>`, then an `unzip -l` assertion that
+4. **Install test.** The `cad`, `cad-server` and `cad-mcp` wheels together into a fresh venv with the pinned
+   `cad-occt` from PyPI (`cad --help`, `cad viewer --help`, `cad-mcp --help`, `cad doctor`), then
+   `scripts/test/test-installed.sh --wheels <the built folder> --cad-occt <PyPI's>` (which serves the page's module
+   from them), then an `unzip -l` assertion that
    the `cad` wheel about to ship holds `_runtime/viewer` and `_runtime/mcp`. The distributions are
    kept as the workflow artifact `dist-<version>`.
 

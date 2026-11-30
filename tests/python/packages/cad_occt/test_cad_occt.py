@@ -22,6 +22,7 @@ import textwrap
 import threading
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import cad_occt
 
@@ -95,8 +96,29 @@ class CadOcct(unittest.TestCase):
             data = (folder / module["wasm"]).read_bytes()
             self.assertEqual(data[:4], b"\0asm")
             self.assertEqual((hashlib.sha256(data).hexdigest(), len(data)), (module["sha256"], module["bytes"]))
-        for text in ("LICENSE_LGPL_21.txt", "OCCT_LGPL_EXCEPTION.txt"):
-            self.assertTrue((folder / text).is_file())
+        # OCCT's licence texts and the notice go wherever the modules go.
+        for text in ("LICENSE_LGPL_21.txt", "OCCT_LGPL_EXCEPTION.txt", "NOTICE.txt"):
+            carried, held = (path.read_bytes().replace(b"\r\n", b"\n")
+                             for path in (folder / text, REPO / "packages/cad-occt/licenses" / text))
+            self.assertEqual(carried, held, text)
+
+    def test_a_checkout_s_modules_are_its_dist_laid_out_and_refused_before_one_is_built(self):
+        tree = self.work / "checkout"
+        (tree / "dist").mkdir(parents=True)
+        shutil.copytree(REPO / "packages/cad-occt/licenses", tree / "licenses")
+        with mock.patch.object(cad_occt, "_TREE", tree):
+            with self.assertRaises(cad_occt.Refused) as refused:
+                cad_occt.modules()
+            self.assertEqual(str(refused.exception),
+                             f"cad-occt's page module is not built in {tree}: its scripts/core.sh builds it into dist/")
+            for build in (b"\0asm first", b"\0asm built again"):
+                (tree / "dist" / "cad-occt.wasm").write_bytes(build)
+                self.assertEqual(cad_occt.modules(), tree / "dist")
+                listed = json.loads((tree / "dist" / "manifest.json").read_text(encoding="utf-8"))
+                module = {"wasm": "cad-occt.wasm", "sha256": hashlib.sha256(build).hexdigest(), "bytes": len(build)}
+                self.assertEqual(listed, {"modules": [module]}, "the manifest is the module's as it is")
+            for text in ("LICENSE_LGPL_21.txt", "OCCT_LGPL_EXCEPTION.txt", "NOTICE.txt"):
+                self.assertEqual((tree / "dist" / text).read_bytes(), (tree / "licenses" / text).read_bytes())
 
     def test_every_call_answers(self):
         for format in ("xbf", "step"):
@@ -162,9 +184,10 @@ class CadOcct(unittest.TestCase):
         for release in (b"\x1b[31m", b"\n\n\n\n\n", b"a b c"):
             with self.subTest(release=release), self.assertRaises(cad_occt.Refused) as refused:
                 cad_occt.open(earlier.replace(b"(cadgen 0.8.0)", b"(cadgen " + release + b")"))
-            self.assertEqual(str(refused.exception), "cannot read the xbf: it was written in xbf/8 by an unnamed release "
-                             "(an unreadable writer record), and this cad reads xbf/9 alone: run its model's script again "
-                             "to write it in xbf/9, or convert the file with cad 0.11 (`cad xbf export OLD.xbf NEW.xbf`)")
+            # Up to the remedy's command, which the engine's refusal names and its own test holds.
+            self.assertRegex(str(refused.exception), "^cannot read the xbf: it was written in xbf/8 by an unnamed release "
+                             r"\(an unreadable writer record\), and this cad reads xbf/9 alone: run its model's script "
+                             r"again to write it in xbf/9, or convert the file with cad 0\.11 \([^\x00-\x1f]+\)$")
         with self.open() as doc:
             with self.assertRaisesRegex(cad_occt.Refused, "has no part 9"):
                 doc.mesh(9)
@@ -593,6 +616,12 @@ class Drawings(unittest.TestCase):
                 self.assertIn(said, text)
                 self.assertLess(len(text.encode()), 300)
                 self.assertFalse(any(ord(c) < 32 or 127 <= ord(c) < 160 or c in "\u2028\u2029" for c in text), text)
+                # The file's text quoted at most as long as its bound, the dots of a text cut short within it.
+                quoted, most = ((text.split('("', 1)[1].split('")', 1)[0], 24) if said == "is no group code"
+                                else (text.split("the ", 1)[1].split(" section", 1)[0], 64)
+                                if said == "section never ends" else (text.split(" places", 1)[0].split(" ", 1)[1], 64))
+                self.assertTrue(quoted.endswith("..."), text)
+                self.assertLessEqual(len(quoted.encode()), most, text)
 
 
 class Sources(unittest.TestCase):

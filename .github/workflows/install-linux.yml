@@ -74,7 +74,8 @@ jobs:
         timeout-minutes: 70
         uses: ./.github/actions/cad-occt-modules
 
-      # A page without the view core opens no model: the wheel's build fails without its module.
+      # A page without the view core opens no model: the page's build fails without its module, which cad-occt's
+      # wheel, built beside cad's below, carries to the install (cad's carries none).
       - name: Bundle production outputs from clean
         env:
           CAD_VIEWCORE: required

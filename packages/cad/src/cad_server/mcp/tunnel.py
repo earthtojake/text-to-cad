@@ -35,10 +35,10 @@ again, which re-read the file and the store and hashed the whole body for every
 ``KEPT_BODY_SECONDS``, or to make room under ``KEPT_BODIES_MAX_BYTES``; a part
 asked for after that runs the route, as every part once did.
 
-The view core's files (``/cad-occt/``: its manifest and its WebAssembly module, which reads every model, ``.xbf``
-and STEP in the page) are served here too, from the viewer's build (``cad_server.assets.viewer_dist_dir``), where
-the web viewer serves them beside its page: the CAD app's page reads them through the call as it reads the
-API, the module a range at a time as any long body.
+The view core's files (``/cad-occt/``: its manifest, its WebAssembly module, which reads every model, ``.xbf``
+and STEP in the page, and the texts that go with it) are served here too, from the cad-occt distribution, as the
+web viewer serves them beside its page (``cad_server.viewer.view_core``): the CAD app's page reads them through the
+call as it reads the API, the module a range at a time as any long body, and keeps the module itself.
 
 A drawing whose bytes the viewer holds no answer for renders off the request
 (``cad_server.viewer.drawings``): here a request waits on it only briefly
@@ -67,9 +67,8 @@ _ALLOWED_METHODS = frozenset({"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE"})
 _API_PREFIXES = ("/api/v1/",)
 # Beside the API, the CAD app's module (``GET /app``), which a card's shell loads through its host.
 _APP_ROUTE = "/app"
-# And the view core's files, beside the viewer's page (the module docstring): a file of that folder, by its name.
+# And the view core's files, beside the viewer's page (the module docstring).
 _VIEW_CORE_ROUTE = "/cad-occt/"
-_VIEW_CORE_FILE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}")
 # The routes whose effect belongs to the host: a view copies through its host's frame, never
 # through the server's clipboard. (The page's link, ``local/link``, is the card's too: its Copy link.)
 _HOST_EFFECT_ROUTES = frozenset({"/api/v1/local/clipboard"})
@@ -207,20 +206,16 @@ class ViewerTunnel:
         return _result(handler.status, handler.headers, handler.wfile.getvalue())
 
     def _view_core(self, method: str, name: str, headers: dict[str, str]) -> dict[str, Any]:
-        """A file of the view core's folder in the viewer's build, the part of it a GET's range asks for."""
-        from cad_server.assets import viewer_dist_dir
-        from cad_server.viewer.content_types import content_type_for_static_asset
+        """A file of the view core (``cad_server.viewer.view_core``), the part of it a GET's range asks for. Sent
+        ``no-store``: the page keeps the module itself, since no browser cache sees what the call carries."""
+        from cad_server.viewer import view_core
 
         if method not in ("GET", "HEAD"):
             return _result(405, {"allow": "GET, HEAD", "content-length": "0"}, b"")
-        folder = viewer_dist_dir() / "cad-occt"
-        path = folder / name
-        if not _VIEW_CORE_FILE.fullmatch(name) or not path.is_file():
-            return _result(404, {"content-type": "text/plain; charset=utf-8"}, b"Not found: this build packages no such view core file")
         byte_range = {key.lower(): value for key, value in headers.items()}.get("range") if method == "GET" else None
         handler = Captured()
         response = Response(handler, head_only=method == "HEAD", byte_range=byte_range)
-        response.stream_file(path, path.stat(), content_type_for_static_asset(str(path)))
+        view_core.answer(response, name, immutable=False)
         return _result(handler.status, handler.headers, handler.wfile.getvalue())
 
     # A long body's later parts, cut from the body its first part kept (the module docstring).

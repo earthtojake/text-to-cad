@@ -387,37 +387,57 @@ class ViewBundleTest(unittest.TestCase):
         self.assertFalse((self.out / "unmade").exists())
         self.assertEqual([path.name for path in self.out.iterdir() if path.name.endswith(".tmp")], [])
 
-    def test_a_robots_mesh_is_judged_as_the_file_it_reaches_and_one_that_is_no_mesh_is_refused(self) -> None:
+    def test_a_robots_mesh_is_the_one_its_share_holds_and_one_its_files_leave_out_is_left_out_of_it_too(self) -> None:
         from cad.engine import api
-        from cad.engine.export import ExportRefused
+        from cad_server import sharing
 
-        # A mesh named as an STL that is a link to a file of another kind (a STEP, which the asset route serves; a
-        # key, which it does not): no bundle, and nothing of the file in one. Each a robot of its own, which the
-        # engine reads once.
+        # A mesh named as an STL that is a link out of the robot's project -- to a STEP, a key, an STL -- or to a file
+        # of another kind inside it, and one named by a path that leaves the project: the share's files leave each
+        # out (``sharing.file_sources``), so its view does too, and holds none of its bytes; its structure names it
+        # by a path the bundle holds no file at, which a page fails to read as it fails a missing mesh. A link to a
+        # mesh file inside the folder is the mesh it reaches. Each a robot of its own, which the engine reads once.
         key = self.base / "id_ed25519"
         key.write_bytes(b"a key of this test's making\n")
         mesh = self.base / "robot" / "meshes" / "head.stl"
-        for number, target in enumerate((self.base / "pair.step", key, mesh)):
-            with self.subTest(target=target.name):
+        cases = [(self.base / "pair.step", "meshes/head.stl"), (key, "meshes/head.stl"), (mesh, "meshes/head.stl"),
+                 ("../tools/make.py", "meshes/head.stl"), (None, mesh.as_posix()), (None, "../robot/meshes/head.stl"),
+                 ("../real/head.stl", "meshes/head.stl")]
+        for number, (target, named) in enumerate(cases):
+            with self.subTest(target=str(target), named=named):
                 robot, folder = self.base / f"linked{number}", self.out / f"linked{number}"
                 (robot / "meshes").mkdir(parents=True)
-                (robot / "arm.urdf").write_text(ROBOT.replace("NAME", "plinth"), encoding="utf-8")
-                try:
-                    os.symlink(target, robot / "meshes" / "head.stl")
-                except (OSError, NotImplementedError) as error:  # Windows without the privilege or developer mode
-                    self.skipTest(f"this platform makes no symbolic link here ({error})")
-                if target == mesh:  # a link to a mesh file is the mesh it reaches
-                    api.bundle(robot / "arm.urdf", folder)
-                    self.assertEqual(self.files(folder) - {"manifest.json", "structure.json"},
-                                     self.files(self.out / "urdf") - {"manifest.json", "structure.json"})
+                (robot / ".git").mkdir()  # a checkout's root: the robot's project, the files' root
+                (robot / "tools").mkdir()
+                (robot / "tools" / "make.py").write_text("print('code')\n", encoding="utf-8")
+                (robot / "real").mkdir()
+                shutil.copyfile(mesh, robot / "real" / "head.stl")
+                (robot / "arm.urdf").write_text(ROBOT.replace("NAME", "plinth").replace("meshes/head.stl", named),
+                                                encoding="utf-8")
+                if target is not None:
+                    try:
+                        os.symlink(target, robot / "meshes" / "head.stl")
+                    except (OSError, NotImplementedError) as error:  # Windows without the privilege or developer mode
+                        self.skipTest(f"this platform makes no symbolic link here ({error})")
+                sources = sharing.file_sources(str(robot / "arm.urdf"), "urdf")
+                api.bundle(robot / "arm.urdf", folder)
+                held = self.files(folder) - {"manifest.json", "structure.json"}
+                structure = json.loads((folder / "structure.json").read_text(encoding="utf-8"))
+                urls = {visual["mesh"]["url"] for visual in structure["visuals"]}
+                if target == "../real/head.stl":  # a link to a mesh file inside the folder is the mesh it reaches
+                    self.assertEqual(held, self.files(self.out / "urdf") - {"manifest.json", "structure.json"})
+                    self.assertIn("meshes/head.stl", [file.path for file in sources.files])
                     continue
-                with self.assertRaises(ExportRefused) as failed:
-                    api.bundle(robot / "arm.urdf", folder)
-                self.assertFalse(folder.exists())
-                self.assertRegex(str(failed.exception), r"^no view bundle of arm\.urdf: ")
-                if target.suffix == ".step":
-                    self.assertIn("its mesh pair.step reaches a file that is no mesh file by its own name",
-                                  str(failed.exception))
+                self.assertNotIn("meshes/head.stl", [file.path for file in sources.files])
+                self.assertTrue(sources.left_out)
+                self.assertEqual([path for path in held if path.startswith("meshes/")], [])
+                self.assertIn("meshes/left-out-1.stl", urls)
+                self.assertNotIn("meshes/left-out-1.stl", self.manifest(folder)["files"])
+                facts = [fact for link in structure["links"] for fact in link["visuals"] if "path" in fact]
+                self.assertEqual({fact["path"] for fact in facts}, {"head.stl"})
+                for path in held:
+                    data = (folder / path).read_bytes()
+                    for secret in (key.read_bytes(), (self.base / "pair.step").read_bytes(), b"print('code')"):
+                        self.assertNotIn(secret, data)
 
     def test_a_bundle_holds_the_picture_a_page_kept(self) -> None:
         from cad.engine import api

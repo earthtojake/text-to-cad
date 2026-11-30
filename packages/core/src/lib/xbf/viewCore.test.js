@@ -19,7 +19,7 @@ const text = bytes => new TextDecoder().decode(bytes);
  * message as `[worker, op, ...]` in `log`. `behave(message, worker)` may answer `"refuse"`, `"trap"`, `"malformed"`
  * (an answer that is not JSON), `"hang"` or `"die"` for a request.
  */
-function fakeWorkers({ abi = VIEW_CORE_ABI, behave = () => null, delayMs = 1, takes = {} } = {}) {
+function fakeWorkers({ abi = VIEW_CORE_ABI, behave = () => null, delayMs = 1, takes = {}, reportsAbi = true } = {}) {
   const log = [];
   const workers = [];
   class FakeWorker {
@@ -37,7 +37,7 @@ function fakeWorkers({ abi = VIEW_CORE_ABI, behave = () => null, delayMs = 1, ta
         if (this.ended) return;
         const reply = data => this.onmessage?.({ data: { id: message.id, ...data } });
         const { op } = message;
-        if (op === "init") return reply({ ok: true, result: { abi, memoryBytes: 16 << 20 } });
+        if (op === "init") return reply({ ok: true, result: { ...(reportsAbi ? { abi } : {}), memoryBytes: 16 << 20 } });
         const how = behave(message, this);
         if (how === "hang") return new Promise(() => {});
         if (how === "die") { this.onerror?.({ message: "the browser ended it" }); return undefined; }
@@ -273,6 +273,9 @@ test("a page that cannot run the core has every call refused with one error sayi
   const other = core({ createWorker: fakeWorkers({ abi: VIEW_CORE_ABI + 1 }).createWorker });
   await assert.rejects(other.open(new Uint8Array([1]), { digest: "x" }),
     error => error.code === VIEW_CORE_UNAVAILABLE && new RegExp(`ABI ${VIEW_CORE_ABI + 1}, this page ${VIEW_CORE_ABI}`).test(error.message));
+  const silent = core({ createWorker: fakeWorkers({ reportsAbi: false }).createWorker });
+  await assert.rejects(silent.open(new Uint8Array([1]), { digest: "x" }),
+    error => error.code === VIEW_CORE_UNAVAILABLE && new RegExp(`its module reports no ABI, this page speaks ${VIEW_CORE_ABI}`).test(error.message));
   class Refused {
     constructor() { setTimeout(() => this.onerror?.({ message: "refused by the page's policy", preventDefault() {} }), 0); }
     postMessage() {}
@@ -281,7 +284,7 @@ test("a page that cannot run the core has every call refused with one error sayi
   const unstarted = core({ createWorker: () => new Refused() });
   await assert.rejects(unstarted.open(new Uint8Array([1]), { digest: "x" }),
     error => error.code === VIEW_CORE_UNAVAILABLE && /its Worker did not start \(refused by the page's policy\)/.test(error.message));
-  for (const view of [lost, garbled, other, unstarted]) view.dispose();
+  for (const view of [lost, garbled, other, silent, unstarted]) view.dispose();
 });
 
 test("a page whose policy refuses WebAssembly or a Worker is told so before any module is fetched", async () => {
@@ -509,4 +512,37 @@ test("a document's instances share the budget, and the page's together stay with
   assert.equal(large.state, "parked", "600 MB and four of 256 MB pass twice the budget: the one used longest ago gave way");
   for (const doc of [large, ...small]) doc.release();
   view.dispose();
+});
+
+test("the module's host refuses a module that reports no ABI in its one line, as one of another", async () => {
+  const { Core, ViewCoreError } = await import("../../../../cad-occt/hosts/web/viewcore.js");
+  await assert.rejects(Core.instantiate(new WebAssembly.Module(EMPTY_MODULE), { log: () => {} }),
+    error => error instanceof ViewCoreError && /^the view core module reports no ABI; this host speaks ABI \d+: rebuild the module$/.test(error.message));
+});
+
+test("the module's host's refusal of a module that reports no ABI reaches the page across the real Worker, as unavailable", async () => {
+  // The host's own worker.js in a Node thread, `self` its port: the boundary a page's module Worker is.
+  const { Worker } = await import("node:worker_threads");
+  const script = new URL("../../../../cad-occt/hosts/web/worker.js", import.meta.url).href;
+  const boot = `const { parentPort } = require("node:worker_threads");
+    globalThis.self = { postMessage: (message, transfer) => parentPort.postMessage(message, transfer),
+      set onmessage(handler) { parentPort.on("message", data => handler({ data })); } };
+    import(${JSON.stringify(script)});`;
+  const started = [];
+  class ThreadWorker {
+    constructor() {
+      this.thread = new Worker(boot, { eval: true });
+      this.thread.on("message", data => this.onmessage?.({ data }));
+      this.thread.on("error", error => this.onerror?.({ message: error.message, preventDefault() {} }));
+      started.push(this.thread);
+    }
+    postMessage(message, transfer) { this.thread.postMessage(message, transfer); }
+    terminate() { this.thread.terminate(); }
+  }
+  const view = core({ createWorker: () => new ThreadWorker() });
+  await assert.rejects(view.open(new Uint8Array([1]), { digest: "x" }),
+    error => error.code === VIEW_CORE_UNAVAILABLE
+      && /its module was refused \(the view core module reports no ABI; this host speaks ABI \d+: rebuild the module\)\./.test(error.message));
+  view.dispose();
+  await Promise.all(started.map(thread => thread.terminate()));
 });
