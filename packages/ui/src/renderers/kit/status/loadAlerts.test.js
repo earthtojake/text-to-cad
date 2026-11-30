@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildFailedAlert, coreFailedAlert, failureAlert, unreadVersionAlert } from "./loadAlerts.js";
+import { buildFailedAlert, coreFailedAlert, drawingFailureAlert, failureAlert, unreadVersionAlert } from "./loadAlerts.js";
 
 test("a failed build is said over the model on screen: what was raised, the traceback in the details", () => {
   const failed = { model: "demo.py::demo", progress: { kind: "build", stage: "body", job: "demo.py::demo", outputs: [], detail: "base", done: 0, total: null, elapsedMs: 9 },
@@ -96,4 +96,27 @@ test("a read the person stopped asks for no report and offers Retry; a reader th
   failed.action.onInvoke();
   assert.equal(retried, 1);
   assert.equal(unreadVersionAlert("gear.xbf", { version: "2", error: new Error("x") }, undefined, () => {}).action.label, "Retry");
+});
+
+test("a drawing the page's reader refuses is said of a drawing, its card otherwise the reader's: a frame that refuses it offers the browser", () => {
+  const coded = code => Object.assign(new Error("plan.dxf: out of budget: the drawing needs 900 MB"), { code });
+  const large = drawingFailureAlert("/plans/plan.dxf", coded("view-core-too-large"));
+  assert.equal(large.title, "The drawing is too large for this device");
+  assert.equal(large.summary, "Drawing too large for this device");
+  assert.equal(large.reportable, false);
+  const unreadable = drawingFailureAlert("/plans/plan.dxf", coded("view-core-unreadable"));
+  assert.deepEqual([unreadable.title, unreadable.reload], ["The drawing could not be read", true]);
+  assert.match(unreadable.message, /The viewer’s CAD reader failed while reading “\/plans\/plan\.dxf”/);
+  assert.equal(drawingFailureAlert("/plans/plan.dxf", coded("view-core-stopped")).title, "Reading the drawing stopped");
+  assert.equal(drawingFailureAlert("/plans/plan.dxf", coded("view-core-cancelled")).title, "You stopped reading the drawing");
+  assert.equal(drawingFailureAlert("/plans/plan.dxf", coded("view-core-unavailable")).title, "This browser can’t show the drawing");
+  // Any other failure is every view's card.
+  assert.deepEqual(drawingFailureAlert("/plans/plan.dxf", new TypeError("Failed to fetch")), failureAlert("/plans/plan.dxf", "Failed to fetch"));
+  assert.equal(drawingFailureAlert("/plans/plan.dxf", null), null);
+  const opened = [];
+  const blocked = drawingFailureAlert("/plans/plan.dxf", Object.assign(coded("view-core-unavailable"), { blocked: "wasm" }), undefined,
+    { openInBrowser: () => opened.push(true) });
+  assert.deepEqual([blocked.title, blocked.reload, blocked.reportable, blocked.action.label], ["The CAD reader can’t run here", false, false, "Open in browser"]);
+  blocked.action.onInvoke();
+  assert.deepEqual(opened, [true]);
 });

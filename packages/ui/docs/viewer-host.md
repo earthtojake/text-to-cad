@@ -307,6 +307,7 @@ say its paths. What opens by itself:
 
 - **A kernel document** (a STEP, an `.xbf`): its file, read by the view core in the page, its Export the page's
   (`openKernelFile({ name, bytes | blob | read })` is this over one file in hand);
+- **A drawing** (a DXF): its file, drawn by the view core in the page;
 - **A mesh file** (an STL, a GLB, a 3MF): its file, and the files beside it a GLB names (an external buffer or image),
   read at the path the GLB gives;
 - **A robot description** (a URDF, an SRDF): resolved in the page into the payload the engine's `structure` route
@@ -316,7 +317,7 @@ say its paths. What opens by itself:
   Its primitives are meshed in the page, the engine's mesh to the byte; it is refused where the engine refuses it,
   in the engine's words.
 
-KiCad boards and schematics and DXF drawings are the engine's to read and do not open here. No page offers this yet:
+KiCad boards and schematics are the engine's to read and do not open here. No page offers this yet:
 which entry (a drop, a picker, an address) opens one is the host's to decide.
 
 ## A shared document's host

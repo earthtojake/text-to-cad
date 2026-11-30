@@ -16,7 +16,7 @@ export * from './origin.js';
 /**
  * Where the view core's module is, beside the page every server of the viewer serves (the engine's, the share
  * service's, and the CAD app's through its tunnel): a manifest naming the module's file and its SHA-256 (`module`),
- * and the module, which reads an `.xbf` or a STEP and writes a STEP, an STL, a 3MF and a GLB. The engine serves them
+ * and the module, which reads an `.xbf` or a STEP and writes a STEP, an STL, a 3MF and a GLB, and draws a DXF. The engine serves them
  * from the cad-occt package (`cad_server/viewer/view_core.py`); the share service from the viewer's build, which puts
  * a copy there (`apps/web/scripts/viewcoreAssets.mjs`).
  */
@@ -77,8 +77,6 @@ function abortError() {
   return new DOMException('The operation was aborted.', 'AbortError');
 }
 
-// The longest a drawing's 202 may ask the client to wait before it asks again.
-const DRAWING_RETRY_MAX_MS = 5000;
 // The longest an engine document's 202 (the engine still reading it) may have the client wait.
 const ENGINE_RETRY_MAX_MS = 5000;
 // How many times a KiCad project's files are listed and read before the page takes what it read: one changed as it was read.
@@ -607,24 +605,6 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
       const reply = await request(`${api}/models`, { signal, timeoutMs: 10_000, operation: 'board-models' });
       return reply?.models && typeof reply.models === 'object' ? reply.models : {};
     },
-    async drawing(file, { signal } = {}) {
-      // A `.dxf` flattened to 2D render primitives on the SERVER: ezdxf does the
-      // reading, the client only paints. A plain GET of the document's `drawing`, derived data
-      // cached by content hash: unchanged bytes are served from the store. Bytes the
-      // server has not drawn yet it renders off the request, answering
-      // 202 { state: 'drawing', retryMs } until it has, and the client asks
-      // again after `retryMs`. Each request's 10 s is the time the server may
-      // stay silent (`requestViewerJson`), so a drawing that takes a minute to
-      // render or to arrive opens, and a server that stopped answering fails.
-      if (!file) throw new Error('Missing file');
-      const api = await documentApi(file, { signal, operation: 'drawing' });
-      for (;;) {
-        const reply = await request(`${api}/drawing`, { signal, timeoutMs: 10_000, operation: 'drawing' });
-        if (reply?.state !== 'drawing') return reply;
-        await pause(Math.min(Math.max(Number(reply.retryMs) || 0, 0), DRAWING_RETRY_MAX_MS), signal);
-        if (disposed) throw abortError();
-      }
-    },
     async robot(file, { signal } = {}) {
       // A robot description resolved on the SERVER (cad_server.robot_payload): the articulation
       // the page plays and the visuals it draws, each mesh by a URL this server answers -- its
@@ -637,7 +617,8 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
     },
     async engineDocument(file, { signal, onProgress } = {}) {
       // A document the cadgen ENGINE reads -- an `.xbf`, or a STEP, or a model it holds -- is served
-      // by the engine: the client opens it (`POST /api/v1/documents`, `cad_server.viewer.documents`)
+      // by the engine, and a DXF, which the page draws, by its server alike: the client opens it
+      // (`POST /api/v1/documents`, `cad_server.viewer.documents`)
       // and answers its source (`engineKernelDocument`): its bytes and its next version, read at its kind's API
       // through this server (`/api/v1/documents/<kind>/<id>`) with this client's fetch, so the reads travel as
       // every request does (over the CAD app's tunnel too). The engine's first read of a

@@ -1,7 +1,9 @@
 /**
- * A `GET /api/v1/documents/dxf/<id>/drawing` payload, batched once and then drawn many times.
+ * A DXF's drawing, batched once and then drawn many times: what the view core reads a `.dxf` into in the page
+ * (`packages/cad-occt`'s `vc_drawing`, schema 4, which `include/viewcore.h` defines whole; `drawingDocument.js`
+ * reads it).
  *
- * The backend flattens a `.dxf` into five primitive shapes (`point`, `lines`,
+ * The core flattens a `.dxf` into five primitive shapes (`point`, `lines`,
  * `path`, `filled-paths`, `filled-polygon`) and its text (`text`) in DXF
  * modelspace coordinates, y up. This module turns the shapes into `Path2D`
  * objects ONCE, and then paints them under a view transform on every frame.
@@ -9,13 +11,13 @@
  * the 2D context and the `Path2D` constructor it is handed — which is what lets
  * the viewer and the headless snapshot bundle share it.
  *
- * Text is set with `fillText`, where the server placed it. A `text` primitive
- * carries its string, font, cap height, the advance width the server measured
- * in its own copy of the font, and the transform from the string's space
+ * Text is set with `fillText`, where the core placed it. A `text` primitive
+ * carries its string, font, cap height, the advance width the core measured
+ * by the font metrics it carries, and the transform from the string's space
  * (baseline-left at the origin, y up) to the drawing. The string is set at that
  * cap height in the face the page has under the font's name, and stretched
- * along its baseline to that width: a face that differs from the server's then
- * keeps the server's layout — a centred or right-aligned note stays where the
+ * along its baseline to that width: a face that differs from the core's metrics then
+ * keeps the core's layout — a centred or right-aligned note stays where the
  * drawing put it, and a title-block field stays inside its box.
  *
  * Two rules the payload only implies:
@@ -45,10 +47,11 @@
  */
 
 /**
- * The payload shape this module understands. Must match
- * `cad.engine.drawing_payload.DRAWING_PAYLOAD_SCHEMA_VERSION`.
+ * The payload shape this module understands: the view core's (`vc_drawing`'s `schemaVersion`). Schema 4 is the
+ * pane's schema 3 with `skipped` (what the drawing holds and does not draw, by what it is) and text laid out by the
+ * core's own metrics.
  */
-export const DRAWING_SCHEMA_VERSION = 3;
+export const DRAWING_SCHEMA_VERSION = 4;
 
 /** Stroke width in CSS pixels, at every zoom. */
 export const DRAWING_HAIRLINE_CSS_PX = 1.25;
@@ -93,6 +96,8 @@ const GENERIC_FAMILIES = new Set(["serif", "sans-serif", "monospace", "cursive",
  * @property {object} units
  * @property {DrawingBounds|null} bounds
  * @property {readonly { name: string, color: string|null, entities: number }[]} layers
+ * @property {Readonly<Record<string, number>>} skipped  What the drawing holds and does not draw, each by what it is
+ *   (an entity's kind, or what of it), with how many.
  * @property {ReadonlyMap<string, DrawingEntity>} entities  By handle, in the payload's order.
  * @property {readonly { layer: string, color: string|null, paths: readonly any[] }[]} fills
  * @property {readonly { layer: string, color: string|null, items: readonly PreparedText[] }[]} texts
@@ -292,6 +297,22 @@ function entityIndex(rows) {
   return index;
 }
 
+/** The payload's `skipped`, checked: each count a whole number above zero, by its name. */
+function skippedOf(value) {
+  if (value === undefined || value === null) return Object.freeze({});
+  if (typeof value !== "object" || isArray(value)) {
+    throw new Error(`A drawing payload's \`skipped\` is { what: count }; received ${describe(value)}.`);
+  }
+  const counts = {};
+  for (const [what, count] of Object.entries(value)) {
+    if (!Number.isSafeInteger(count) || count < 1) {
+      throw new Error(`A drawing payload's \`skipped\` counts ${describe(what)} ${describe(count)} times: a count is a whole number above zero.`);
+    }
+    counts[what] = count;
+  }
+  return Object.freeze(counts);
+}
+
 /**
  * A payload, validated and batched into drawable paths.
  *
@@ -311,8 +332,8 @@ export function prepareDrawing(payload, { Path2D: injectedPath2D } = {}) {
   if (payload.schemaVersion !== DRAWING_SCHEMA_VERSION) {
     throw new Error(
       `This drawing was rendered at payload schemaVersion ${describe(payload.schemaVersion)}, but `
-      + `this build reads version ${DRAWING_SCHEMA_VERSION}: cad-server and this page are of different `
-      + "releases. Reload the page, or restart the app that shows it."
+      + `this build reads version ${DRAWING_SCHEMA_VERSION}: the view core and this page are of different `
+      + "builds. Reload the page, or restart the app that shows it."
     );
   }
   const primitives = payload.primitives;
@@ -401,6 +422,7 @@ export function prepareDrawing(payload, { Path2D: injectedPath2D } = {}) {
     units: payload.units || null,
     bounds,
     layers: isArray(payload.layers) ? payload.layers : [],
+    skipped: skippedOf(payload.skipped),
     entities,
     fills: groups(fillGroups).map((entry) => ({ layer: entry.layer, color: entry.color, paths: entry.items })),
     texts: groups(textGroups).map((entry) => ({ layer: entry.layer, color: entry.color, items: entry.items })),

@@ -5,20 +5,9 @@ import { isAbortError } from "@cad/core/lib/renderAssetClient.js";
 import { perfEnabled } from "@cad/core/lib/viewer/perfMarks.js";
 import { loadXbfDocument } from "@cad/core/lib/xbf/xbfDocument.js";
 import { createXbfScene } from "@cad/core/lib/xbf/xbfScene.js";
-import { VIEW_CORE_STOPPED, VIEW_CORE_TOO_LARGE, VIEW_CORE_UNAVAILABLE, VIEW_CORE_UNREADABLE } from "@cad/core/lib/xbf/viewCore.js";
+import { finalForBytes, goneFromEngine, LONG_READ_MS, READ_STOPPED } from "../kit/status/pageRead.js";
 
-/** A read the person stopped (the loading line's Stop): its error's `code`. */
-export const READ_STOPPED = "view-core-cancelled";
-// How long a first read runs before the loading line says how long it has, and offers Stop.
-const LONG_READ_MS = 10_000;
-
-/**
- * Whether a read's failure is final for the bytes it read: the core trapped on them or answered what is no document's
- * (`VIEW_CORE_UNREADABLE`), they need more memory than this device lets the reader take (`VIEW_CORE_TOO_LARGE`), or
- * this page cannot run the reader at all (`VIEW_CORE_UNAVAILABLE`). Anything else -- the reader stopped (a deadline,
- * its Worker lost), the bytes did not arrive, the engine answered an error -- may read on another try.
- */
-export const finalForBytes = error => [VIEW_CORE_UNREADABLE, VIEW_CORE_TOO_LARGE, VIEW_CORE_UNAVAILABLE].includes(error?.code);
+export { finalForBytes, goneFromEngine, READ_STOPPED };
 
 const SERVING = Object.freeze({ phase: "read", label: "Opening document", done: 0, total: 0, determinate: false });
 
@@ -90,12 +79,6 @@ const pause = (ms, signal) => new Promise((resolve, reject) => {
  *   build writing the document now; `failed`: the last build of it that failed. `previewing`: the preview drawn
  *   now, else null; `sceneRevision`: the version of what is drawn (the preview's, else the document's).
  */
-/**
- * Whether a document's read failed because the engine no longer holds it (its file deleted while it is
- * open, among others): the file viewer then opens the file again, which says so in the document's
- * own words ("This model is not saved"), not as a load that failed.
- */
-export const goneFromEngine = error => Number(error?.status) === 404;
 
 export function useXbfScene({ client, file, preview = null }) {
   const [state, setState] = useState({ scene: null, document: null, drawn: null, revision: "", busy: true, progress: openingProgress(file), error: null, empty: false, update: null,
