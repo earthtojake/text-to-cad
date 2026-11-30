@@ -166,7 +166,8 @@ class ABoardsProject(ProjectTestCase):
         status, _, envelope = self.server.request("GET", f"/api/v1/documents/{resistor['document']}")
         envelope = json.loads(envelope)
         self.assertEqual((status, envelope["kind"], envelope["api"], envelope["source"]["path"]),
-                         (200, "step", resistor["api"], (library / "Resistor_SMD.3dshapes" / "R_0603_1608Metric.step").as_posix()))
+                         (200, "step", resistor["api"],
+                          Path(os.path.realpath(library / "Resistor_SMD.3dshapes" / "R_0603_1608Metric.step")).as_posix()))
         # The table is the files as they are now: the model added is the next answer's.
         (self.root / "models").mkdir()
         (self.root / "models" / "led.step").write_bytes(b"ISO-10303-21; led\n")
