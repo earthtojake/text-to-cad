@@ -30,7 +30,7 @@ from pathlib import Path
 from typing import Any
 
 __all__ = ["KICAD_PLOTS", "KICAD_READS", "KICAD_STATS", "MODEL_KINDS", "dfm", "export", "fea", "inspect",
-           "kicad_instead", "kicad_removed", "one_file", "operation", "per_type", "save", "snapshot", "source_type"]
+           "kicad_instead", "kicad_read", "kicad_removed", "one_file", "operation", "per_type", "save", "snapshot", "source_type"]
 
 #: The operations a type had that are another's now, by type: KiCad's checks are the kicad integration's.
 FORMER: dict[str, dict[str, tuple[str, str]]] = {"kicad_pcb": {"drc": ("cad.kicad", "drc")},
@@ -86,14 +86,21 @@ def article(word: str) -> str:
     return f"{'an' if word in ('xbf', 'stl', 'srdf') else 'a'} {word}"
 
 
+def kicad_read(document_type: str) -> str:
+    """How a KiCad board or schematic is read now that cad reads none (0.12), in words: through KiPy, inside the file's
+    edit (``KICAD_READS``)."""
+    noun = "board" if document_type == "kicad_pcb" else "schematic"
+    return f"a {noun} is read through KiPy inside its edit ({KICAD_READS[document_type]})"
+
+
 def kicad_instead(verb: str, document_type: str) -> str | None:
     """What does now what ``verb`` (``snapshot``, ``inspect``) did of a KiCad file until 0.12, in words; None for
     any other verb or type. cad no longer draws or reads a board or a schematic: KiCad's own plots and reports do
-    (``KICAD_PLOTS``, ``KICAD_STATS``), and KiPy reads the file inside its edit (``KICAD_READS``)."""
+    (``KICAD_PLOTS``, ``KICAD_STATS``), and KiPy reads the file inside its edit (``kicad_read``)."""
     if document_type not in KICAD_PLOTS:
         return None
     noun = "board" if document_type == "kicad_pcb" else "schematic"
-    read = f"a {noun} is read through KiPy inside its edit ({KICAD_READS[document_type]})"
+    read = kicad_read(document_type)
     if verb == "snapshot":
         return f"KiCad's own plot of a {noun} is {KICAD_PLOTS[document_type]}"
     if verb == "inspect":

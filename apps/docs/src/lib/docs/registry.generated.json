@@ -560,7 +560,7 @@
       ],
       "decorator": false,
       "held": false,
-      "reader": true,
+      "reader": false,
       "readerIntegration": null,
       "edit": {
         "integration": "kicad",
@@ -612,7 +612,7 @@
       ],
       "decorator": false,
       "held": false,
-      "reader": true,
+      "reader": false,
       "readerIntegration": null,
       "edit": {
         "integration": "kicad",

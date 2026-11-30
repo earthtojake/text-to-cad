@@ -1,23 +1,18 @@
 """``cad.kicad_pcb``: the KiCad PCB document type (``cad.registry``), a saved KiCad board.
 
 A ``.kicad_pcb`` is an AUTHORED file, edited in KiCad, as text or in place by :func:`edit`, never a
-document a model makes: the type has no decorator. Its functions take paths and our own board objects, so
-they are the type's, not the ``kicad`` integration's (the signature rule):
-
-* :func:`read` parses the file and the ``.kicad_pro`` beside it with the standard library
-  (:mod:`cad.engine.formats.kicad`), so a check script run with ``cad run`` imports it without the
-  CAD kernel and without KiCad; :func:`inside` is the even-odd test a check measures a pour or an
-  outline with, in the same millimetres.
-* :func:`edit` opens the saved board in KiCad's IPC API for a ``with`` block, the ``kicad`` integration's
-  (``cad.kicad._session``): the block gets KiPy's open board, which is saved at its end when it was changed
-  (made by KiCad when the file is not there yet) and not at all when the block raises.
+document a model makes: the type has no decorator. :func:`edit` opens the saved board in KiCad's IPC API for a
+``with`` block, the ``kicad`` integration's (``cad.kicad._session``): the block gets KiPy's open board, which is saved
+at its end when it was changed (made by KiCad when the file is not there yet) and not at all when the block raises.
+A board is read the same way, through KiPy inside the block (``b.get_footprints()``, ``b.get_nets()``,
+``b.get_tracks()``).
 
 KiCad's fabrication, assembly and 3D outputs are ``cad.export(board, dst, as_=...)`` (``cad export BOARD DST [--as
 KIND]``: ``board.step``, ``fab/gerbers/ --as gerbers``), and KiCad's design rule check ``cad.kicad.drc`` (``cad kicad
-drc BOARD``), each run by KiCad's own ``kicad-cli``, the ``kicad`` integration's (kicode, ``cad[kicad]``). cad draws
-no still of a board and says nothing of it in one look since 0.12: KiCad's own plot and summary do (``cad run
-kicad-cli pcb export png ...``, ``pcb export stats ...``), and ``inspect`` and ``snapshot`` here say so in one line
-(``REMOVED``).
+drc BOARD``), each run by KiCad's own ``kicad-cli``, the ``kicad`` integration's (kicode, ``cad[kicad]``). cad reads
+no board of its own since 0.12, draws no still of one and says nothing of it in one look: KiPy and KiCad's own plot
+and summary do (``cad run kicad-cli pcb export png ...``, ``pcb export stats ...``), and the names that did
+(``read``, ``inside``, ``inspect``, ``snapshot``) say so in one line (``REMOVED``).
 """
 
 from __future__ import annotations
@@ -27,39 +22,27 @@ from pathlib import Path
 
 from typing import Any
 
-from cad._internal.verbs import kicad_instead as _instead
+from cad._internal.verbs import kicad_instead as _instead, kicad_read as _read
 
-__all__ = ["edit", "inside", "read"]
-
-# The reader and the even-odd test load when first used: the formats package they live in imports
-# numpy, and a command's help (``cad kicad drc --help``) is made from this module without it.
-_LAZY = {"read": ("cad.engine.formats.kicad.board_index", "read_board"),
-         "inside": ("cad.engine.formats.kicad.geometry", "inside")}
+__all__ = ["edit"]
 
 #: The names this type had and has no more (0.12), each answered by the line that says what does it now: an
 #: ``ImportError``, which ``from cad.kicad_pcb import ...`` passes on as it is (``__getattr__``).
 REMOVED = {
+    "read": f"cad.kicad_pcb.read is no longer part of cad (removed in 0.12): {_read('kicad_pcb')}: "
+            "board.get_footprints(), board.get_nets(), board.get_tracks(), ...",
+    "inside": f"cad.kicad_pcb.inside, the even-odd test of kicad_pcb.read's shapes, is no longer part of cad (removed "
+              f"in 0.12): {_read('kicad_pcb')}",
+    "inspect": f"cad.kicad_pcb.inspect is no longer part of cad (removed in 0.12): {_instead('inspect', 'kicad_pcb')}",
     "snapshot": f"cad.kicad_pcb.snapshot is no longer part of cad (removed in 0.12): "
                 f"{_instead('snapshot', 'kicad_pcb')}",
-    "inspect": f"cad.kicad_pcb.inspect is no longer part of cad (removed in 0.12): {_instead('inspect', 'kicad_pcb')}",
 }
 
 
 def __getattr__(name: str) -> Any:
     if name in REMOVED:
         raise ImportError(REMOVED[name], name=f"{__name__}.{name}")
-    if name in _LAZY:
-        import importlib
-
-        module, attribute = _LAZY[name]
-        value = getattr(importlib.import_module(module), attribute)
-        globals()[name] = value
-        return value
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
-
-
-def __dir__() -> list[str]:
-    return sorted(set(globals()) | set(_LAZY))
 
 
 def edit(board: Path | str) -> AbstractContextManager[Any]:

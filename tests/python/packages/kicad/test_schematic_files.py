@@ -47,7 +47,8 @@ class SchematicFiles(unittest.TestCase):
         cls.busses = write_bus_schematic(Path(cls.folder.name) / "busses")
 
     def test_the_reader_resolves_the_nets_kicad_does(self) -> None:
-        from cad.kicad_sch import read as read_schematic
+        # The reader the viewer's schematic route reads with (``cad_server.viewer.plots``), held to KiCad's netlist.
+        from cad.engine.formats.kicad.schematic import read_schematic
 
         for root in (self.divider, self.busses):
             with self.subTest(schematic=root.name):
@@ -58,7 +59,7 @@ class SchematicFiles(unittest.TestCase):
     def test_kicad_joins_a_pin_and_a_wires_end_on_a_wires_span_as_the_reader_does(self) -> None:
         """A wire across R1's pin 1, and a wire from the middle of the MID wire with no junction, each carrying a
         global label, which names the net KiCad joins them into: the reader joins them alike."""
-        from cad.kicad_sch import read as read_schematic
+        from cad.engine.formats.kicad.schematic import read_schematic
 
         def wire(start, end, label, angle):
             (x0, y0), (x1, y1) = at(*start), at(*end)
