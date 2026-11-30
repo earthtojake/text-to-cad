@@ -40,6 +40,13 @@ from tests.python.support.paths import add_sources
 
 SRC = add_sources()  # the three packages' sources, as PYTHONPATH names them
 
+
+def opened(path: Path) -> os.stat_result:
+    """``path``'s stat as the server takes it for a file's ``etag``: of the file it opened (``os.fstat``). On Windows
+    a path's stat can say another change time than its open file's."""
+    with open(path, "rb") as handle:
+        return os.fstat(handle.fileno())
+
 MODEL = """
 import build123d as bd
 from cad.engine import step, model
@@ -259,7 +266,7 @@ finally:
         # Its bytes, the file's, named by the version its page waits on (a range is the tunnel's: over HTTP the
         # whole body answers, as RFC 9110 allows; ``test_the_cad_apps_tunnel_carries_an_engine_document``).
         status, headers, data = self.request(served["api"] + "/source")
-        stat = copied.stat()
+        stat = opened(copied)
         self.assertEqual((status, data, headers["x-cad-version"], headers["etag"]),
                          (200, copied.read_bytes(), f"{stat.st_mtime_ns}-{stat.st_size}", file_etag(stat)))
         status, answer = self.get(f"/api/v1/documents/{served['id']}/version?wait=0")
@@ -286,7 +293,7 @@ finally:
         status, headers, data = self.request(own["api"] + "/source")
         status_version, answer = self.get(f"/api/v1/documents/{own['id']}/version?wait=0")
         self.assertEqual((status, data, status_version, headers["x-cad-version"], headers["etag"]),
-                         (200, self.document.read_bytes(), 200, answer["version"], file_etag(self.document.stat())))
+                         (200, self.document.read_bytes(), 200, answer["version"], file_etag(opened(self.document))))
         self.assertEqual(answer["version"], envelope["version"])
         self.assertNotEqual(self.post(own["api"] + "/parameters", {"values": {}})[0], 404)
         status, server = self.get("/api/v1/server")
@@ -595,7 +602,7 @@ finally:
         # Its bytes, the file's, a range at a time as the page asks for them through the tunnel, every part
         # named by the version its page waits on, and by the etag of those very bytes, which the CAD app joins
         # parts by.
-        stat = copy.stat()
+        stat = opened(copy)
         version, etag = f"{stat.st_mtime_ns}-{stat.st_size}", file_etag(stat)
         status, headers, whole = ask(url + "/source")
         self.assertEqual((status, headers["x-cad-version"], headers["etag"], whole), (200, version, etag, copy.read_bytes()))
