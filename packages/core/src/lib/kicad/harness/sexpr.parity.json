@@ -7,7 +7,14 @@
   "divider/divider.kicad_sch": "56dc44407d7d0a294fe892b3996cfa91b8864723cb4ca31fb8613406a2c3f14e",
   "divider/load.kicad_sch": "1e0024d8a1bd84f624ad97aa51c7a8a2257d86eac97ff697b53cb75a4afd312c",
   "busses/busses.kicad_sch": "62ce163a53c571895f8ba9bf6adc0bf219283392b98d829d0bfd96741be3e13a",
-  "busses/child.kicad_sch": "9f659405b05eab78492f3a64a84c51962dc14a7699ad2760607c5467b782cb3a"
+  "busses/child.kicad_sch": "9f659405b05eab78492f3a64a84c51962dc14a7699ad2760607c5467b782cb3a",
+  "kitchen/child.kicad_sch": "8eae71b1ff718139971623f52b8d11ec4e2a692e6f51016a4a2be157d3143dcb",
+  "kitchen/deep.kicad_sch": "ae3c83a7b0fb492682916ef67e1174921356d19c1229623aa851affc2b9b4cce",
+  "kitchen/kitchen.kicad_sch": "332a9c1fa70983cb99606049232a2fb06812f4f9b87214a7f4e7159eb4c886b5",
+  "kitchen/orphan.kicad_sch": "5bd463c94415986cea82fe2acc261332c6ac04bcc8bda09333473f22fc76b39c",
+  "vintage/sub.kicad_sch": "42864d5856ecf03ed03aa56673365e40a298852c7093662618af3919242790c4",
+  "vintage/vintage.kicad_sch": "f86955e96863d96bba0ce7afc9088c45c774ffd4d475b8ec83ef24ab288b21e2",
+  "odd/odd.kicad_sch": "76e1c1225585a952ea56857fa65e064ef0db9a81c2dd76bdb1d597c8fc40c31d"
  },
  "atomCases": [
   {
