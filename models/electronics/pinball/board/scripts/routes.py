@@ -26,6 +26,9 @@ sys.path.insert(0, str(HERE))
 
 import numpy as np  # noqa: E402
 from cad import kicad_pcb  # noqa: E402
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))  # the samples' shared code (models/electronics/shared)
+from shared import facts  # noqa: E402
 from scipy import ndimage  # noqa: E402
 from shapely import contains_xy  # noqa: E402
 from shapely.geometry import LineString, Point, Polygon  # noqa: E402
@@ -942,7 +945,8 @@ def width_of(net):
 
 
 def run(priority):
-    board = kicad_pcb.read(str(BOARD))
+    with kicad_pcb.edit(str(BOARD)) as _b:  # a read: a block that changes nothing saves nothing
+        board = facts.read(_b, str(BOARD))
     r = Router(board)
     r.u1_stubs()
     r.u1_power()

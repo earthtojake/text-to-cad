@@ -12,13 +12,16 @@ from shapely.geometry import LineString, Polygon, box
 from shapely.ops import unary_union
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # the samples' shared code (models/electronics/shared)
+from shared import facts  # noqa: E402
 from boardlib import BOARD, H, W, X0, Y0  # noqa: E402
 
 from cad import kicad_pcb  # noqa: E402
 from kicode.geometry import Vector2  # noqa: E402
 
 SIZE, STROKE, GAP = 1.0, 0.15, 0.15    # every footprint's reference is already 1.0 mm / 0.15 mm
-board = kicad_pcb.read(BOARD)
+with kicad_pcb.edit(BOARD) as _b:  # a read: a block that changes nothing saves nothing
+    board = facts.read(_b, BOARD)
 inner = box(X0 + 0.5, Y0 + 0.5, X0 + W - 0.5, Y0 + H - 0.5)
 
 

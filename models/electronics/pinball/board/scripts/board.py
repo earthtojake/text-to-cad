@@ -23,6 +23,7 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
+sys.path.insert(0, str(Path(__file__).resolve().parents[3]))  # the samples' shared code (models/electronics/shared)
 
 import cad  # noqa: E402
 from cad import kicad_pcb, kicad_sch  # noqa: E402
@@ -32,6 +33,7 @@ from kicode.proto.board.board_types_pb2 import BoardLayer as BL, ZoneConnectionS
 from kicode.util.units import from_mm  # noqa: E402
 
 import geometry as G  # noqa: E402
+from shared import facts  # noqa: E402
 
 L = G.L
 PROJECT = G.PROJECT
@@ -161,11 +163,12 @@ def place(b):
     print(f"place: {len(moved)} moved, {len(flip)} flipped")
 
 
-def _placed_avoid():
-    """From the placed board: the pads on the top copper, and everything a through via must miss."""
+def _placed_avoid(b):
+    """From the placed board (the open one, ``b``): the pads on the top copper, and everything a through via must
+    miss."""
     from shapely.geometry import Polygon
     from shapely.ops import unary_union
-    board = kicad_pcb.read(str(BOARD))
+    board = facts.read(b, BOARD)
 
     def poly(points):
         return Polygon([G.playfield(x, y) for x, y in points]).buffer(0)
@@ -186,7 +189,7 @@ def _placed_avoid():
 
 
 def art(b):
-    avoid_top, avoid_through = _placed_avoid()
+    avoid_top, avoid_through = _placed_avoid(b)
     a = G.board_art(avoid_top=avoid_top, avoid_through=avoid_through)
     for k, val in a.report.items():
         print(f"  {k}: {val}")

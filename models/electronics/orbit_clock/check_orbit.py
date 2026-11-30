@@ -13,18 +13,21 @@ import math
 import sys
 from pathlib import Path
 
-from cad import kicad_pcb, kicad_sch
-from cad.kicad_pcb import inside
+from cad import kicad_pcb
 
 sys.path.insert(0, str(Path(__file__).resolve().parent / "scripts"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # the samples' shared code (models/electronics/shared)
 import geometry as G  # noqa: E402  (the rings' counts and the board's centre, as the board scripts placed them)
+from shared import facts  # noqa: E402
+from shared.facts import inside  # noqa: E402
 
 BOARD = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).with_name("orbit.kicad_pcb")
-board = kicad_pcb.read(BOARD)
-sch = kicad_sch.read(BOARD.with_suffix(".kicad_sch"))
+with kicad_pcb.edit(BOARD) as b:  # a read: a block that changes nothing saves nothing
+    board = facts.read(b, BOARD)
+pins = facts.schematic_pins(BOARD.with_suffix(".kicad_sch"))  # KiCad's own netlist: each pin's net
 
 # The board against the schematic: every pad on its pin's net.
-want = {(pin.ref, pin.number): pin.net for pin in sch.pins if not pin.ref.startswith("#")}
+want = {(pin.ref, pin.number): pin.net for pin in pins if not pin.ref.startswith("#")}
 have = {(pad.part, pad.number): pad.net for pad in board.pads if pad.number}
 for ref, number in sorted(set(want) | set(have)):
     drawn, laid = want.get((ref, number)), have.get((ref, number))
