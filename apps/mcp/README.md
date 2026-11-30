@@ -387,8 +387,9 @@ the launch's `_meta` first (`host/capability.ts`).
   running the route again.
 - **The view core comes through the call too.** A model, an `.xbf` and a STEP are read in the page by the view
   core, a WebAssembly module in Workers (`@cad/core`'s `lib/xbf/viewCore.js`): its manifest and module are the
-  engine's (`GET /cad-occt/manifest.json`, then the module it names, `/cad-occt/cad-occt.<digest>.wasm`, from the
-  viewer's build), read through `cad_http` a range at a time as any long body (the module is 13.3 MB, four parts), compiled in the page and handed to the Workers, which the build inlines as blob modules as it does every
+  engine's (`GET /cad-occt/manifest.json`, then the module it names, `/cad-occt/cad-occt.<digest>.wasm`, and the
+  notice and licence texts beside it, which the engine serves from the cad-occt package, as the viewer's page has
+  them), read through `cad_http` a range at a time as any long body (the module is 13.3 MB, four parts), compiled in the page and handed to the Workers, which the build inlines as blob modules as it does every
   other. The document's file comes the same way (`…/source`). The kernel needs two things of the host's frame
   policy: `script-src` with `'wasm-unsafe-eval'` (or `'unsafe-eval'`, which includes it), to compile the module, and
   `worker-src blob:` (or, with no `worker-src`, `script-src blob:`), to start its Workers. The MCP Apps
