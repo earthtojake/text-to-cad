@@ -101,7 +101,7 @@ class Dialect:
         template = self.words.get(code, WORDS[code])
         assert template is not None, f"{code} is not refused in this dialect"
         # What the file names (a joint's, a link's, a file's) said in one line, bounded, with no control character.
-        from cad.engine.said import plain
+        from cad._internal.xml_common import plain
 
         shown = {key: plain(value, 200) if isinstance(value, str) else value for key, value in fields.items()}
         return SourceError(template.format(**shown), code, fields)
