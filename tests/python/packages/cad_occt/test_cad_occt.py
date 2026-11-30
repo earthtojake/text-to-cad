@@ -595,5 +595,16 @@ class Drawings(unittest.TestCase):
                 self.assertFalse(any(ord(c) < 32 or 127 <= ord(c) < 160 or c in "\u2028\u2029" for c in text), text)
 
 
+class Sources(unittest.TestCase):
+    def test_a_wheel_names_the_sources_it_was_built_from_and_they_are_this_tree_s(self):
+        # scripts/sources.py's digest, which scripts/wheel.sh writes into the wheel; a checkout's package names none.
+        if Path(cad_occt.__file__).resolve().parent != REPO / "packages" / "cad-occt" / "python" / "cad_occt":
+            said = subprocess.run([sys.executable, str(REPO / "packages" / "cad-occt" / "scripts" / "sources.py")],
+                                  capture_output=True, text=True, check=True).stdout.strip()
+            self.assertEqual(cad_occt.SOURCES, said)
+        else:
+            self.assertIsNone(cad_occt.SOURCES)
+
+
 if __name__ == "__main__":
     unittest.main()

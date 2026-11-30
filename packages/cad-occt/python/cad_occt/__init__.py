@@ -41,6 +41,9 @@ _PARTS = ("vc_shape_bytes", "vc_mesh", "vc_unmeshed", "vc_groups", "vc_elements"
 _ANSWERS = ("vc_structure", *_PARTS, "vc_fact", *_EXPORTS.values(), "vc_drawing")
 # A checkout of the package (an editable install, ``uv sync``'s): the built files are where its scripts leave them.
 _TREE = _HERE.parents[1] if (_HERE.parents[1] / "include" / "viewcore.h").is_file() else None
+# The digest of the sources this package was built from (scripts/sources.py), which its wheel carries; None in a
+# checkout, whose sources are the tree as it is (scripts/sources.py prints their digest).
+SOURCES = (_HERE / "SOURCES").read_text(encoding="utf-8").strip() if (_HERE / "SOURCES").is_file() else None
 
 
 class Refused(Exception):
