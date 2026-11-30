@@ -333,7 +333,8 @@ class Reads(unittest.TestCase):
                            (Path("/checkout/cad-occt"), "native library is not built in /checkout/cad-occt: its "
                                                          "scripts/library.sh builds it into dist/")):
             with self.subTest(tree=tree), mock.patch.object(cad_occt, "_loaded", None), \
-                    mock.patch.object(cad_occt, "_TREE", tree), mock.patch.object(cad_occt, "library", lambda: None):
+                    mock.patch.object(cad_occt, "_failed", None), mock.patch.object(cad_occt, "_TREE", tree), \
+                    mock.patch.object(cad_occt, "library", lambda: None):
                 with self.assertRaises(serve.NoNativeReader) as refused:
                     serve._read_document(str(path))
                 text = str(refused.exception)
@@ -347,6 +348,66 @@ class Reads(unittest.TestCase):
                 self.assertEqual(str(meshing.exception), text)
                 self.assertEqual(doctor._reader(), (doctor.WARNING, text))
         self.assertEqual(doctor._reader()[0], doctor.OK)
+
+    def test_a_library_that_does_not_load_or_speaks_another_abi_is_said_of_the_install_never_of_the_file(self) -> None:
+        # A library no loader here takes (another architecture's bytes) and a stale build (another ABI than the
+        # package's): each is the install's, said in one line by each read, and by cad doctor, which loads the library
+        # in a fresh interpreter -- here a checkout of cad-occt of this test's making, its package a copy of this one.
+        import os
+        from unittest import mock
+
+        import cad_occt
+        from cad_server.cli import doctor
+
+        real = cad_occt.library()
+        self.assertIsNotNone(real)
+        path = self.folder / "plate.xbf"
+        tree = Path(tempfile.mkdtemp(prefix="cad-occt-tree-"))
+        self.addCleanup(shutil.rmtree, tree, True)
+        (tree / "include").mkdir()
+        (tree / "include" / "viewcore.h").write_text("", encoding="utf-8")
+        (tree / "dist").mkdir()
+        shutil.copytree(Path(cad_occt.__file__).parent, tree / "python" / "cad_occt",
+                        ignore=shutil.ignore_patterns("__pycache__"))
+        package = tree / "python" / "cad_occt" / "__init__.py"
+        made = tree / "dist" / real.name
+        ending = ("the server refuses every read of an .xbf or a STEP, and the viewer's page still reads them itself")
+        for case in ("does not load", "another ABI"):
+            with self.subTest(case):
+                if case == "does not load":
+                    made.write_bytes(b"no library of this platform's\n" * 64)
+                    here, there = (made, cad_occt.ABI), f"cad-occt's native library {real.name} does not load: "
+                else:
+                    shutil.copyfile(real, made)
+                    package.write_text(package.read_text(encoding="utf-8").replace(
+                        f"\nABI = {cad_occt.ABI}\n", "\nABI = 999\n"), encoding="utf-8")
+                    here = (real, 999)
+                    there = (f"cad-occt's native library {real.name} speaks ABI {cad_occt.ABI}, and this package speaks "
+                             f"ABI 999: it was built from another core (its scripts/library.sh in {tree} builds it "
+                             "again)")
+                # Each read, in the process that loads the library: refused of the install, the file unnamed.
+                with mock.patch.object(cad_occt, "_loaded", None), mock.patch.object(cad_occt, "_failed", None), \
+                        mock.patch.object(cad_occt, "library", lambda: here[0]), \
+                        mock.patch.object(cad_occt, "ABI", here[1]):
+                    with self.assertRaises(serve.NoNativeReader) as refused:
+                        serve._read_document(str(path))
+                    text = str(refused.exception)
+                    self.assertTrue(text.startswith("no native reader of kernel files in this install (cad-occt's "
+                                                    "native library "), text)
+                    self.assertTrue(text.endswith(ending), text)
+                    self.assertNotIn(path.name, text)
+                    with self.assertRaises(serve.NoNativeReader) as meshing:
+                        serve._meshed(next(iter(self.parts.values())))
+                    self.assertEqual(str(meshing.exception), text)
+                    self.assertEqual(serve.no_native_reader(), text)  # said by each read after, never loaded again
+                # cad doctor, and the server's start, load it in a fresh interpreter, never their own: said there too.
+                with mock.patch.object(cad_occt, "_failed", None), mock.patch.dict(
+                        os.environ, {"PYTHONPATH": os.pathsep.join([str(tree / "python"), *sys.path])}):
+                    self.assertIsNone(serve.no_native_reader())  # found, never loaded without asking
+                    state, said = doctor._reader()
+                self.assertEqual(state, doctor.WARNING, said)
+                self.assertTrue(said.startswith(f"no native reader of kernel files in this install ({there}"), said)
+                self.assertTrue(said.endswith(ending), said)
 
     def test_a_pool_process_holds_parts_bounded_by_their_bytes_and_one_under_pressure(self) -> None:
         # What a meshing process holds open for picks (serve._part): by count, by the shape bytes held, and, under the
