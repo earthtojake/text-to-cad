@@ -36,8 +36,10 @@ class Server:
         self.base = tempfile.mkdtemp()
         self.root = os.path.join(self.base, "project")
         os.makedirs(self.root)
-        self._engine = os.environ.get("CAD_ENGINE_DIR")
-        os.environ["CAD_ENGINE_DIR"] = os.path.join(self.base, "engine")
+        # This test's own engine folder, state and cache: nothing of another's is read or written.
+        self._saved = {name: os.environ.get(name) for name in ("CAD_ENGINE_DIR", "CAD_STATE_DIR", "CAD_CACHE_DIR")}
+        for name, folder in (("CAD_ENGINE_DIR", "engine"), ("CAD_STATE_DIR", "state"), ("CAD_CACHE_DIR", "cache")):
+            os.environ[name] = os.path.join(self.base, folder)
         self.app = create_cad_app(host="127.0.0.1", port=0, start=self.root)
         self.server = handler_module.serve(self.app, "127.0.0.1", 0)
         self.port = self.server.server_address[1]
@@ -49,10 +51,11 @@ class Server:
         self.server.shutdown()
         self.server.server_close()
         self.thread.join(timeout=5)
-        if self._engine is None:
-            os.environ.pop("CAD_ENGINE_DIR", None)
-        else:
-            os.environ["CAD_ENGINE_DIR"] = self._engine
+        for name, value in self._saved.items():
+            if value is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = value
         shutil.rmtree(self.base, ignore_errors=True)
 
     def request(self, method, target, body=None):

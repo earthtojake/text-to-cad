@@ -218,7 +218,7 @@ class PlotRoute(unittest.TestCase):
         for route in ("drawing", "drc"):
             with self.subTest(route):
                 status, _, body = self.request("GET", f"{api}/{route}")
-                self.assertEqual((status, json.loads(body)["hint"]), (404, "a kicad_pcb's routes are plot, models, source"))
+                self.assertEqual((status, json.loads(body)["hint"]), (404, "a kicad_pcb's routes are project, source, plot, models"))
 
     def test_a_boards_models_are_answered_by_document_ids_as_the_files_are_now(self) -> None:
         library = self.folder / "library"
