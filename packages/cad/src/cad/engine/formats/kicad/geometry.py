@@ -12,7 +12,8 @@ sqrt alone, which every platform rounds the same way, never the C library's sin,
 acos, which differ in the last bit between glibc, Apple's libm and the MSVC runtime. Lengths are
 CPython's ``math.hypot`` and ``math.dist``, its own code on every platform. So a reader that
 decides something from these points (the router's clearance fields above all) decides it alike
-on Linux, macOS and Windows.
+on Linux, macOS and Windows. The KiCad readers and plotters take every angle from here, never from
+``math``, so their payloads are the same bits everywhere too, and a port of them can equal them exactly.
 """
 
 from __future__ import annotations
@@ -240,8 +241,8 @@ def bezier_points(points: Sequence[XY], segments: int = 16) -> list[XY]:
         t = step / segments
         u = 1 - t
         out.append((
-            u ** 3 * x0 + 3 * u * u * t * x1 + 3 * u * t * t * x2 + t ** 3 * x3,
-            u ** 3 * y0 + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t ** 3 * y3,
+            u * u * u * x0 + 3 * u * u * t * x1 + 3 * u * t * t * x2 + t * t * t * x3,
+            u * u * u * y0 + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t * t * t * y3,
         ))
     return out
 
