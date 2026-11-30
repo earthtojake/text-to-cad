@@ -6,7 +6,7 @@ import test from "node:test";
 
 import crypto from "node:crypto";
 
-import { VIEW_CORE_LICENCES, viewCoreAssets } from "./viewcoreAssets.mjs";
+import { VIEW_CORE_LICENCES, VIEW_CORE_NOTICE, viewCoreAssets } from "./viewcoreAssets.mjs";
 
 const REPO = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../../..");
 
@@ -19,15 +19,13 @@ function checkout(t, { wasm = true, licences = true } = {}) {
     fs.writeFileSync(path.join(root, at), bytes);
   };
   if (wasm) put("packages/cad-occt/dist/cad-occt.wasm", Buffer.from([0, 97, 115, 109]));
-  if (licences) for (const name of VIEW_CORE_LICENCES) put(`packages/cad-occt/licenses/${name}`, `the text of ${name}\n`);
+  if (licences) for (const name of [VIEW_CORE_NOTICE, ...VIEW_CORE_LICENCES]) put(`packages/cad-occt/licenses/${name}`, `the text of ${name}\n`);
   return root;
 }
 
-test("the module ships with OCCT's licence texts and a notice naming them", (t) => {
+test("the module ships with OCCT's licence texts and the notice, cad-occt's own files", (t) => {
   const files = viewCoreAssets(checkout(t), {});
-  for (const name of VIEW_CORE_LICENCES) assert.equal(files[name].toString(), `the text of ${name}\n`);
-  const notice = files["NOTICE.txt"].toString();
-  for (const name of [...VIEW_CORE_LICENCES, "Open CASCADE", "V8_0_1"]) assert.match(notice, new RegExp(name));
+  for (const name of [VIEW_CORE_NOTICE, ...VIEW_CORE_LICENCES]) assert.equal(files[name].toString(), `the text of ${name}\n`);
   // The manifest the page reads first: the module by its name beside it, and its SHA-256, which names the page's
   // cache of what the module derives.
   const manifest = JSON.parse(files["manifest.json"].toString());
@@ -44,8 +42,9 @@ test("no module, nothing shipped, unless the build must ship it; a module withou
   assert.throws(() => viewCoreAssets(checkout(t, { licences: false }), {}), /ENOENT/);
 });
 
-test("the licence texts are OCCT's own, as its tag V8_0_1 holds them", () => {
+test("the licence texts are OCCT's own, as its tag V8_0_1 holds them, and the notice names them", () => {
   const held = (name) => fs.readFileSync(path.join(REPO, "packages/cad-occt/licenses", name), "utf8");
   assert.match(held("LICENSE_LGPL_21.txt"), /GNU LESSER GENERAL PUBLIC LICENSE\s+Version 2\.1, February 1999/);
   assert.match(held("OCCT_LGPL_EXCEPTION.txt"), /Open CASCADE exception \(version 1\.0\) to GNU LGPL version 2\.1/);
+  for (const name of [...VIEW_CORE_LICENCES, "Open CASCADE", "V8_0_1"]) assert.match(held(VIEW_CORE_NOTICE), new RegExp(name));
 });
