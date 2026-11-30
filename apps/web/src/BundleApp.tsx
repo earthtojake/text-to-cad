@@ -4,7 +4,7 @@ import { createLiveRegistry, type PromptSubject, type ViewerHost } from '@cad/ui
 import type { Appearance, TabStore } from '@cad/ui/tab-store';
 import type { CadViewBundleClient } from '@cad/core/client';
 import { english, translator, useLanguage } from '@cad/ui/i18n';
-import { browserClipboard, browserClipboardSupportsImages } from './host/clipboard';
+import { browserClipboardSupportsImages, pageClipboard } from './host/clipboard';
 import { createWebPromptContext } from './host/promptContext';
 import { browserLanguage } from './host/browserLanguage.js';
 import { useViewerLinks } from './host/viewerLinks.js';
@@ -20,7 +20,7 @@ const NOWHERE = () => {};
  * The viewer's page over one view bundle, a share's (`main.tsx`'s `/<id>`): the bundle's one document and nothing
  * else, read from the bundle alone with no engine behind the page. It is the shared
  * viewer with no library (no home, no Recents, no explorer, no link to another file) and only the host's
- * ports that need no engine: the clipboard (Quick Edit's Copy), this build's links, the tab's appearance and
+ * ports that need no engine: the browser's own clipboard (Quick Edit's Copy, a picture's copy), this build's links, the tab's appearance and
  * the person's language, kept in this browser (`host/browserLanguage.js`). Everything the engine answered
  * is left out where the viewer reads it: the client has no parameters to save or preview (a model's are read only), no
  * exports but a kernel document's, which the view core makes in the page (STEP, STL, 3MF, GLB and the file), no board's 3D
@@ -34,7 +34,7 @@ export default function BundleApp({ client, tabStore, language: chosenLanguage =
   language?: string | null; promptSubject: PromptSubject; sharedFiles?: { url: string } }) {
   const files = useMemo(() => createCadFileSource(client, { id: 'view-bundle' }), [client]);
   const sayRef = useRef<(key: string, params?: Record<string, unknown>) => string>(english);
-  const promptContext = useMemo(() => createWebPromptContext(browserClipboard, browserClipboardSupportsImages(),
+  const promptContext = useMemo(() => createWebPromptContext(pageClipboard, browserClipboardSupportsImages(),
     (key, params) => sayRef.current(key, params)), []);
   const live = useMemo(() => createLiveRegistry(), []);
   const links = useViewerLinks();
@@ -52,7 +52,7 @@ export default function BundleApp({ client, tabStore, language: chosenLanguage =
   // under way across a reload: a file made in the page is gone with it.
   const downloads = useMemo(() => (client.exports ? createBrowserDownloads({ storage: { getItem: () => null, setItem: () => {}, removeItem: () => {} } }) : undefined), [client]);
   const host = useMemo<Omit<ViewerHost, 'navigation'>>(() => ({
-    files, clipboard: browserClipboard, promptContext, links, promptSubject, ...(client.exports ? {} : { sharedFiles }),
+    files, clipboard: pageClipboard, promptContext, links, promptSubject, ...(client.exports ? {} : { sharedFiles }),
     ...(downloads ? { downloads } : {}),
     environment: { colorScheme: appearance.colorScheme, locale, platform: keyboardPlatform() },
   }), [files, promptContext, links, promptSubject, client, sharedFiles, downloads, appearance.colorScheme, locale]);
