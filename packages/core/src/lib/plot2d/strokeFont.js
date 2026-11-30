@@ -260,7 +260,7 @@ export function textStrokes(text, { size, at = [0, 0], angle = 0, justify = [], 
   if (justify.includes("top")) firstCentre = height / 2;
   else if (justify.includes("bottom")) firstCentre = height / 2 - blockHeight;
   const centreOffset = -(CAP_TOP + BASELINE) / 2 * scaleY;
-  const radians = (angle * Math.PI) / 180;
+  const radians = angle * (Math.PI / 180); // math.radians: the engine's bits, which angle * PI / 180 is not
   const cos = Math.cos(radians);
   const sin = Math.sin(radians);
   const out = [];
