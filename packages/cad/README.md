@@ -377,7 +377,7 @@ renumbers the list and every citation in the same change.
     when that environment holds the extra, else in the integration's own environment
     (`cad[<integration>]` at the installation's release, made once on first need), as a subprocess. No
     module of the server imports an integration's code that needs its extra: a module of it that is the standard
-    library alone (kicad's `_program`, its tables of exports, `_files`) the server imports where it lists, serves
+    library alone (kicad's `_program`, its tables of exports, `_files`, `_models3d`) the server imports where it lists, serves
     or shares the tool's files. A command line an extra installs runs the same
     way (`cad run kicad-cli …`), headless in private homes, never one on PATH. cad runs the program its
     extra pins, unless `CAD_CCX` or `CAD_KICAD_CLI` names another copy of it. An integration with no
@@ -477,7 +477,9 @@ src/cad/
                          #   route, copper for the connections a plan names, inside an edit
                          #   (_route; its search, _routing: numpy); and, the standard library alone,
                          #   what a project's own files name (_files: its root sheet, a hierarchy's
-                         #   sheet files, a library table's rows, KiCad's quoting)
+                         #   sheet files, a library table's rows, KiCad's quoting) and which STEP on
+                         #   this computer each 3D model a board names is (_models3d), which the server
+                         #   reads for the viewer's 3D and a share, and the exports for kicad-cli
   trimesh/               # the trimesh integration: a mesh's 3D printing measurements -- printing
                          #   (overhangs, walls, trapped volumes, support), orientations (ranked) -- each
                          #   taking a trimesh.Trimesh and answering its report as data (_printing), the

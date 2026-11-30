@@ -22,7 +22,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from cad.engine.formats.kicad import models3d
+from cad.kicad import _models3d as models3d
 from cad.kicad import _check as cli
 from cad.kicad import _program as install
 
