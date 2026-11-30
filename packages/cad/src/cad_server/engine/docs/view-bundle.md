@@ -37,7 +37,7 @@ for every document, are at the root likewise. So a reader maps each read of a pa
 | A page's read | In the bundle | Held by |
 | --- | --- | --- |
 | `GET /api/v1/documents/<id>` (the envelope) | `manifest.json`'s `document` (below) | every bundle |
-| `GET <api>/source` | `source.stl`, `source.glb`, `source.3mf`: the file, which its page parses | an STL, a GLB, a 3MF |
+| `GET <api>/source` | `source.stl`, `source.glb`, `source.3mf`: the file, which its page parses, the bytes the share's files judged it by | an STL, a GLB, a 3MF |
 | `GET <api>/drawing` | `drawing.json` | a DXF |
 | `GET <api>/structure` | `structure.json` | a robot description |
 | `GET <api>/parts/<digest>` | `parts/<digest>.glb`: a primitive cad meshed | a robot description |
