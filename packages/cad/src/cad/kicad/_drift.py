@@ -1,108 +1,41 @@
 """The nets KiCad moved in a ``kicad_pcb.edit``: each track, via, copper shape and zone whose net it changed.
 
-KiCad's connectivity gives an item of copper the net of a pad its copper overlaps, on any layer: when it loads
-the board, and again at each commit. A ground via through a supply pad on the far side becomes a supply via, a
-copper polygon joined to it goes with it, and the save writes them so; KiCad's DRC then sees that net's copper,
-not a short. The edit (``_session``) watches for it: at the save, every item of these kinds is held to the net
-it should have -- the one the block gave it (``create_items``, ``update_items``: a net it asked for that
-differs from the one KiCad held for the item then), else the one the file had before the edit -- and each
-whose saved net differs is a :class:`NetChange`, said on stderr and kept on the board as ``net_changes``.
+KiCad's connectivity gives an item of copper the net of a pad its copper overlaps, on any layer: when it loads the
+board, and again at each commit. A ground via dropped on a supply pad becomes a supply via, a copper polygon joined
+to it goes with it, and the save writes them so; KiCad's DRC then sees that net's copper, not a short. The edit
+(``_session``) watches for it on the KiPy board it hands the block, by each item's id: the net KiCad holds for every
+item of these kinds as the block begins; the net the block gives one (``create_items``, ``update_items``: a net it
+asked for that differs from the one KiCad held for the item then); and the one KiCad holds for each at the save,
+which it writes. Each whose saved net is not the one it should have -- the block's, else the one it had as the block
+began -- is a :class:`NetChange`, said on stderr and kept on the board as ``net_changes``. No file is read.
 
-What is not a change: an item the block deleted, one KiCad made itself (a teardrop's zone), one that carried no
-net (KiCad naming a netless track by the pad it touches is how it connects one), and a net renamed or removed
-whole (a netlist import's), whose old name no board item carries any more. The pad an item overlaps is found
-in the saved board (its index, read only when there is a change), on a copper layer they share; an item that
-overlaps none but touches a moved one is named as joined to it.
-
-The files are read by their top-level items' lines (KiCad's layout: one tab, then the item, its fields one
-tab deeper), so a 2,000-segment board costs milliseconds; a board laid out otherwise (written by hand, on one
-line) is parsed whole.
+What is not a change: an item the block deleted, one KiCad made itself (a teardrop's zone), one that carried no net
+(KiCad naming a netless track by the pad it touches is how it connects one), a net renamed or removed whole (a
+netlist import's), whose old name no item or pad carries any more, and an item KiCad moved as it loaded the board
+(the file's net is not read: the item is on the pad's net as the block begins). The pad an item overlaps is one
+of the pads KiCad's connectivity joins it to (``get_connected_items``) that KiCad's own hit test finds under its
+copper on a copper layer both are on; an item that overlaps none is named as joined to another moved item KiCad
+connects it to.
 """
 
 from __future__ import annotations
 
-import functools
-import re
 import sys
 from dataclasses import dataclass
-from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
 
-__all__ = ["NetChange", "Watch", "board_nets"]
+__all__ = ["NetChange", "Watch"]
 
-#: The kinds whose nets are watched, by the file's heads; a ``gr_*`` head but a text's is a shape.
-_KINDS = {"via": "via", "segment": "track", "arc": "track", "zone": "zone"}
-_HEAD = re.compile(r"(via|segment|arc|zone|gr_(?!text)[a-z_]+)[\s)]")
-_NET = re.compile(r'\n\t\t\(net (?:"((?:[^"\\]|\\.)*)"|(\d+))')
-_NET_NAME = re.compile(r'\n\t\t\(net_name "((?:[^"\\]|\\.)*)"')
-_UUID = re.compile(r'\n\t\t\((?:uuid|tstamp) "?([0-9A-Fa-f-]+)"?\)')
-_TABLE = re.compile(r'^\t\(net (\d+) "((?:[^"\\]|\\.)*)"\)', re.M)
-#: Every net any item names, a pad's among them: a net's name, ``(net "GND")``, or an older table's ``(net 3 "GND")``.
-_ANY_NET = re.compile(r'\(net (?:\d+ )?"((?:[^"\\]|\\.)+)"\)')
-
-
-@functools.lru_cache(maxsize=4096)
-def _name(text: str | None) -> str | None:
-    """A net's name as the file quotes it, as KiCad shows it (``TX{slash}RX`` is ``TX/RX``)."""
-    if not text:
-        return None
-    if "\\" not in text and "{" not in text:
-        return text
-    from cad.engine.formats.kicad import sexpr
-    from cad.engine.formats.kicad.naming import unescape_net_name
-
-    return unescape_net_name(sexpr.unescape(text)) or None
-
-
-def board_nets(text: str) -> tuple[dict[str, tuple[str, str | None]], set[str]]:
-    """The watched items of the board ``text``, ``{uuid: (kind, net)}`` (``net`` as KiCad shows it, ``None`` for
-    none), and every net name an item of it carries (pads, tracks, anything)."""
-    names = {name for name in (_name(found) for found in _ANY_NET.findall(text)) if name}
-    if not text.startswith("(kicad_pcb\n\t("):
-        return _parsed(text), names
-    table = {int(number): _name(name) for number, name in _TABLE.findall(text)} if "\n\t(net " in text else {}
-    items: dict[str, tuple[str, str | None]] = {}
-    for chunk in text.split("\n\t("):  # each top-level item, to the next
-        head = _HEAD.match(chunk)
-        uuid = _UUID.search(chunk) if head else None
-        if uuid is None:
-            continue
-        net = _NET.search(chunk)
-        if net is None:
-            named = _NET_NAME.search(chunk)
-            name = _name(named.group(1)) if named else None
-        elif net.group(1) is not None:
-            name = _name(net.group(1))
-        else:
-            name = table.get(int(net.group(2)))
-        items[uuid.group(1).lower()] = (_KINDS.get(head.group(1), "shape"), name)
-    return items, names
-
-
-def _parsed(text: str) -> dict[str, tuple[str, str | None]]:
-    """:func:`board_nets`'s items from the whole parsed tree: a board not in KiCad's layout."""
-    from cad.engine.formats.kicad import sexpr
-    from cad.engine.formats.kicad.board_index import item_id, net_of, net_table
-
-    tree = sexpr.parse(text)
-    table = net_table(tree)
-    items: dict[str, tuple[str, str | None]] = {}
-    for node in tree[1:]:
-        head = sexpr.head(node) if isinstance(node, list) else None
-        if head is None or not (head in _KINDS or head.startswith("gr_")) or head.startswith("gr_text"):
-            continue
-        uuid = item_id(node)
-        if uuid is not None:
-            items[uuid] = (_KINDS.get(head, "shape"), net_of(node, table))
-    return items
+#: The kinds whose nets are watched, each by the call that lists them on KiPy's board.
+_KINDS = (("track", "get_tracks"), ("via", "get_vias"), ("zone", "get_zones"), ("shape", "get_shapes"))
 
 
 @dataclass(frozen=True)
 class NetChange:
-    """An item whose net KiCad changed: its ``kind`` (track, via, shape, zone), uuid (``id``), the reference
-    ``board.resolve`` takes (``ref``, ``#via:<uuid>``), the net it should have (``was``: the block's, else the
-    file's before the edit) and the one KiCad saved (``now``); ``pad`` the pad of ``now`` its copper overlaps
-    (``#J3.1``), else ``joined`` the moved item it touches (``#via:<uuid>``), when either is found."""
+    """An item whose net KiCad changed: its ``kind`` (track, via, shape, zone), uuid (``id``), the reference that
+    names it (``ref``, ``#via:<uuid>``), the net it should have (``was``: the block's, else KiCad's as the block
+    began) and the one KiCad saved (``now``); ``pad`` the pad of ``now`` its copper overlaps (``#J3.1``), else
+    ``joined`` a moved item KiCad connects it to (``#via:<uuid>``), when either is found."""
 
     kind: str
     id: str
@@ -128,8 +61,7 @@ class NetChange:
 
 
 def _net(item: Any) -> str | None:
-    net = getattr(item, "net", None)
-    return _name(getattr(net, "name", None))
+    return getattr(getattr(item, "net", None), "name", None) or None
 
 
 def _uuid(item: Any) -> str | None:
@@ -137,15 +69,35 @@ def _uuid(item: Any) -> str | None:
     return str(value).lower() if value else None
 
 
+def _part(pad: Any) -> str:
+    """The uuid of the footprint ``pad`` is of."""
+    return str(getattr(pad.parent, "value", "")).lower()
+
+
+def _watched(board: Any) -> dict[str, tuple[str, str | None, Any]]:
+    """Every item of the watched kinds on KiPy's open ``board``: ``{uuid: (kind, net, item)}``."""
+    found: dict[str, tuple[str, str | None, Any]] = {}
+    for kind, listed in _KINDS:
+        for item in getattr(board, listed)():
+            uuid = _uuid(item)
+            if uuid is not None and hasattr(item, "net"):
+                found[uuid] = (kind, _net(item), item)
+    return found
+
+
 class Watch:
-    """One board edit's watch: the nets the block asked for, and the check at its save."""
+    """One board edit's watch: the nets as the block began, the nets the block asked for, and the check at its
+    save."""
 
     def __init__(self) -> None:
+        #: The nets KiCad held for the watched items as the block began, by uuid.
+        self.began: dict[str, str | None] = {}
         #: The nets the block gave items, by uuid: what each should be saved with.
         self.asked: dict[str, str | None] = {}
 
     def board(self, board: Any) -> Any:
-        """KiPy's open ``board``, its ``create_items`` and ``update_items`` noting the nets they ask for."""
+        """KiPy's open ``board``, its ``create_items`` and ``update_items`` noting the nets they ask for, and the nets
+        KiCad holds for its items now, as the block begins."""
         from kicode.board import Board  # pyrefly: ignore[missing-import] - the kicad extra
 
         watch = self
@@ -176,137 +128,92 @@ class Watch:
                         watch.asked[uuid] = _net(item)
                 return super().update_items(items)
 
-        return WatchedBoard(board.client, board.document)
+        watched = WatchedBoard(board.client, board.document)
+        self.began = {uuid: net for uuid, (_kind, net, _item) in _watched(watched).items()}
+        return watched
 
-    def check(self, before: str | None, path: Path) -> list[NetChange]:
-        """The items of the board saved at ``path`` whose net KiCad changed: against the nets the block asked for,
-        else the ones of ``before`` (the file's text before the edit, ``None`` for a board KiCad made)."""
-        was, _ = board_nets(before) if before else ({}, set())
-        now, carried = board_nets(path.read_text(encoding="utf-8"))
-        moved: list[tuple[str, str, str | None, str | None]] = []
-        for uuid, (kind, net) in now.items():
+    def check(self, board: Any) -> list[NetChange]:
+        """The items of the open ``board``, as KiCad holds them at the save, whose net KiCad changed (:meth:`moved`),
+        each with the pad it overlaps or the moved item it is joined to."""
+        now = _watched(board)
+        moved = self.moved(now, {_net(pad) for pad in board.get_pads()})
+        return _explained(board, moved, now) if moved else []
+
+    def moved(self, now: dict[str, tuple[str, str | None, Any]],
+              pads: set[str | None]) -> list[tuple[str, str, str | None]]:
+        """Of the items ``now`` holds (``{uuid: (kind, net, item)}``), each saved on another net than the block asked
+        for, else than it had as the block began: ``(uuid, was, now)``. A net no item and none of ``pads``' nets
+        carries any more was renamed or removed whole, and moves nothing."""
+        carried = {net for _kind, net, _item in now.values()} | pads
+        moved = []
+        for uuid, (_kind, net, _item) in now.items():
             if uuid in self.asked:
                 meant = self.asked[uuid]
-            elif uuid in was:
-                meant = was[uuid][1]
+            elif uuid in self.began:
+                meant = self.began[uuid]
             else:
                 continue  # made by KiCad itself
             if meant is None or net == meant or meant not in carried:
                 continue  # no net to lose, or a net renamed or removed whole
-            moved.append((uuid, kind, meant, net))
-        if not moved:
-            return []
-        return _explained(moved, path)
+            moved.append((uuid, meant, net))
+        return moved
 
 
-def _explained(moved: list[tuple[str, str, str | None, str | None]], path: Path) -> list[NetChange]:
-    """Each moved item with the pad of its new net its copper overlaps, else the moved item it touches."""
-    from cad.engine.formats.kicad.refs import selector_or_none
+def _explained(board: Any, moved: list[tuple[str, str, str | None]], now: dict[str, tuple[str, str | None, Any]]
+               ) -> list[NetChange]:
+    """Each moved item with the pad of its new net its copper overlaps, else a moved item KiCad connects it to."""
+    from kicode.board_types import Pad  # pyrefly: ignore[missing-import] - the kicad extra
+    from kicode.proto.board.board_types_pb2 import BoardLayer  # pyrefly: ignore[missing-import] - the kicad extra
 
-    try:
-        copper = _copper(path)
-    except (OSError, ValueError, UnicodeDecodeError):
-        copper = None
+    copper = [layer for layer in board.get_enabled_layers() if BoardLayer.Name(layer).endswith("_Cu")]
+    parts = {_uuid(footprint): footprint.reference_field.text.value for footprint in board.get_footprints()}
+    ids = {uuid for uuid, *_rest in moved}
     changes = []
-    for uuid, kind, meant, net in moved:
-        pad = joined = None
-        if copper is not None:
-            pad = copper.pad(uuid, net)
-        changes.append([uuid, kind, meant, net, pad, joined])
-    if copper is not None:
-        found = {uuid for uuid, *_rest in moved}
-        for change in changes:
-            if change[4] is None:
-                change[5] = copper.touching(change[0], found - {change[0]})
-    changes.sort(key=lambda change: (change[4] is None, change[1] != "via", change[0]))
-    return [NetChange(kind=kind, id=uuid, ref=selector_or_none(kind, id=uuid) or f"#{kind}:{uuid}", was=meant,
-                      now=net, pad=pad, joined=selector_or_none(_kind_of(copper, joined), id=joined) if joined else None)
-            for uuid, kind, meant, net, pad, joined in changes]
+    for uuid, meant, net in moved:
+        kind, _net_, item = now[uuid]
+        joined_to = board.get_connected_items(item)
+        pads = sorted((pad for pad in joined_to if isinstance(pad, Pad) and _net(pad) == net),
+                      key=lambda pad: (parts.get(_part(pad), ""), pad.number))
+        pad = next((pad for pad in pads if _overlaps(board, item, kind, pad, copper)), None)
+        joined = None if pad is not None else next(
+            (other for other in sorted(filter(None, map(_uuid, joined_to))) if other in ids and other != uuid), None)
+        changes.append(NetChange(kind=kind, id=uuid, ref=f"#{kind}:{uuid}", was=meant, now=net,
+                                 pad=f"#{parts.get(_part(pad), '?')}.{pad.number}" if pad is not None else None,
+                                 joined=f"#{now[joined][0]}:{joined}" if joined else None))
+    return sorted(changes, key=lambda change: (change.pad is None, change.kind != "via", change.id))
 
 
-def _kind_of(copper: "_Copper | None", uuid: str) -> str:
-    return copper.kinds.get(uuid, "via") if copper is not None else "via"
+def _overlaps(board: Any, item: Any, kind: str, pad: Any, copper: list[int]) -> bool:
+    """Whether ``item``'s copper lies over ``pad`` on a copper layer both are on, by KiCad's own hit tests: a via's
+    disc on the pad, a track's ends or its middle on it, a shape over the pad's centre, a zone's fill there."""
+
+    def present(padstack: Any) -> set[int]:
+        found = board.check_padstack_presence_on_layers(padstack, copper)
+        return {layer for layer, there in next(iter(found.values()), {}).items() if there}
+
+    layers = present(item) if kind == "via" else set(item.layers) if kind == "zone" else {item.layer}
+    if not layers & present(pad):
+        return False
+    if kind == "via":
+        return board.hit_test(pad, item.position, int(item.diameter) // 2)
+    if kind == "track":
+        ends = [item.start, item.end, *([item.mid] if hasattr(item, "mid") else [])]
+        return any(board.hit_test(pad, end, int(item.width) // 2) for end in ends) or board.hit_test(item, pad.position)
+    if kind == "zone":  # a zone's hit test is its outline's edge: its fill is looked at here
+        point = (pad.position.x, pad.position.y)
+        return any(_inside(point, [(node.point.x, node.point.y) for node in polygon.outline.nodes])
+                   for layer in layers & present(pad) for polygon in item.filled_polygons.get(layer, ()))
+    return board.hit_test(item, pad.position)
 
 
-class _Copper:
-    """The saved board's copper, as the board's reader sees it: each watched item's outline on its layers, and
-    each pad's."""
-
-    def __init__(self, index: Any, copper_layers: list[str]) -> None:
-        from cad.engine.formats.kicad.geometry import disc, pen_outlines
-
-        self.index = index
-        self.layers = copper_layers
-        self.outlines: dict[str, tuple[list[list[tuple[float, float]]], set[str]]] = {}
-        self.kinds: dict[str, str] = {}
-        for via in index.vias:
-            if via.id:
-                self.outlines[via.id] = ([disc(via.at, via.diameter / 2)], self._span(via.layers))
-                self.kinds[via.id] = "via"
-        for track in index.tracks:
-            if track.id:
-                self.outlines[track.id] = (pen_outlines(list(track.points), track.width), {track.layer})
-                self.kinds[track.id] = "track"
-        for shape in index.shapes:
-            if shape.id and shape.part is None and shape.layer in copper_layers:
-                outline = ([list(shape.points)] if shape.closed and shape.filled else
-                           pen_outlines(list(shape.points), shape.width, closed=shape.closed))
-                self.outlines[shape.id] = (outline, {shape.layer})
-                self.kinds[shape.id] = "shape"
-        for zone in index.zones:
-            if zone.id and not zone.rule:
-                outlines, layers = self.outlines.get(zone.id, ([], set()))
-                self.outlines[zone.id] = ([*outlines, *(list(fill) for fill in zone.fills or (zone.outline,))],
-                                          layers | {zone.layer})
-                self.kinds[zone.id] = "zone"
-
-    def _span(self, layers: Iterable[str]) -> set[str]:
-        named = [layer for layer in layers if layer in self.layers]
-        if len(named) != 2:
-            return set(self.layers)
-        low, high = sorted(self.layers.index(layer) for layer in named)
-        return set(self.layers[low:high + 1])
-
-    def _pad_layers(self, side: str) -> set[str]:
-        return {"top": {self.layers[0]}, "bottom": {self.layers[-1]}}.get(side, set(self.layers))
-
-    def pad(self, uuid: str, net: str | None) -> str | None:
-        """The first pad on ``net`` the item ``uuid`` overlaps on a layer they share, by its reference."""
-        from cad.engine.formats.kicad.geometry import polygons_overlap
-
-        if uuid not in self.outlines or net is None:
-            return None
-        outlines, layers = self.outlines[uuid]
-        for pad in self.index.pads:
-            if pad.net != net or not pad.polygon or not (layers & self._pad_layers(pad.side)):
-                continue
-            if any(polygons_overlap(outline, pad.polygon) for outline in outlines if len(outline) >= 3):
-                return pad.selector or f"{pad.part}.{pad.number}"
-        return None
-
-    def touching(self, uuid: str, others: set[str]) -> str | None:
-        """The first of ``others`` whose copper the item ``uuid`` overlaps on a layer they share."""
-        from cad.engine.formats.kicad.geometry import polygons_overlap
-
-        if uuid not in self.outlines:
-            return None
-        outlines, layers = self.outlines[uuid]
-        for other in sorted(others):
-            if other not in self.outlines:
-                continue
-            theirs, their_layers = self.outlines[other]
-            if layers & their_layers and any(polygons_overlap(mine, outline) for mine in outlines if len(mine) >= 3
-                                             for outline in theirs if len(outline) >= 3):
-                return other
-        return None
-
-
-def _copper(path: Path) -> _Copper:
-    from cad.engine.formats.kicad import sexpr
-    from cad.engine.formats.kicad.board_index import canonical_copper, copper_layers, read_index
-
-    tree = canonical_copper(sexpr.parse(path.read_text(encoding="utf-8")))
-    return _Copper(read_index(tree), copper_layers(tree))
+def _inside(point: tuple[int, int], ring: list[tuple[int, int]]) -> bool:
+    """Even-odd: whether ``point`` lies inside the closed ``ring``."""
+    x, y = point
+    inside = False
+    for (ax, ay), (bx, by) in zip(ring, ring[-1:] + ring[:-1]):
+        if (ay > y) != (by > y) and x < (bx - ax) * (y - ay) / (by - ay) + ax:
+            inside = not inside
+    return inside
 
 
 def say(changes: list[NetChange], board: str) -> None:

@@ -599,8 +599,10 @@ lacks is refused in one line naming it. The library writes no other file of KiCa
 made is removed. Exports and checks of the edited file are explicit calls after the block. A board's save is
 checked for the nets KiCad moved: KiCad gives copper the net of a pad it overlaps on any layer, as it loads
 and commits, so each track, via, copper shape and zone saved on another net than the block gave it (else the
-file had) is a warning on stderr naming it (`#via:<uuid>`), both nets and the pad it overlaps, and is on the
-board after the block, `board.net_changes` (`cad.kicad._drift`).
+one KiCad held for it as the block began) is a warning on stderr naming it (`#via:<uuid>`), both nets and the
+pad it overlaps (or a moved item KiCad joins it to), and is on the board after the block, `board.net_changes`
+(`cad.kicad._drift`, asked of KiPy's open board: no file is read, so copper KiCad moved as it loaded the board
+is on the pad's net when the block begins, and is none of them).
 
 Inside a board's edit, `cad.kicad.route(board, plan)` writes copper for the connections a plan names, in its
 order: each a net or a pair of pads, with the copper layers it may use (required; there is no default plan),
