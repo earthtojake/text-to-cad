@@ -6,9 +6,9 @@ Read this to choose a part or its footprint, to give a part a 3D model, or to dr
 
 Pad numbering, pitch, body outline, exposed pad, polarity, courtyard and connector mating direction: a name
 or a rendering does not prove a match, so read the library footprint before placing it and measure its pads
-(`kicad_pcb.read`) against the datasheet's drawing. Several pads may share one number (a shield, a thermal
-pad's islands): check connectivity and geometry across them all ([checks](checks.md#read-it)). A hole
-without copper is not an electrical pad.
+(KiPy's `definition.pads`: `position`, `padstack.copper_layers[0].size`) against the datasheet's drawing.
+Several pads may share one number (a shield, a thermal pad's islands): check connectivity and geometry
+across them all ([checks](checks.md#read-it)). A hole without copper is not an electrical pad.
 
 Derate from the maker's data, not the nominal value: a class II ceramic (X5R, X7R) keeps only part of its
 capacitance under DC bias, less in a smaller package (the maker's curve at the working voltage:
@@ -33,9 +33,9 @@ again, since a hand edit to the CSV disagrees with the board and is lost at the 
 ## 3D models
 
 A part stands on the STEP its footprint names ([where it is looked for](views.md#3d-and-part-models)).
-`cad inspect board.kicad_pcb --json` lists the missing ones (`models.missing`, each with its
-reason) before any export. Report them: an enclosure checked against a board without its parts' bodies
-establishes no component clearance.
+`cad export board.kicad_pcb tmp/board.step` names the parts it found no model for, and why (`--json`:
+`warnings`); a footprint that names none has an empty `definition.models` in KiPy. Report them: an
+enclosure checked against a board without its parts' bodies establishes no component clearance.
 
 KiCad's library has no model for many parts a case is built round (keyboard switches, EC11 encoders, 3.5 mm
 Eurorack jacks, 9 mm pots, several LEDs and USB-C receptacles): draw each from its datasheet with the cad
@@ -52,5 +52,5 @@ footprint as `${KIPRJMOD}/board.3dshapes/<name>.step`. Check its offset, scale a
 3. Draw it to IPC-7351B, *Generic Requirements for Surface Mount Design and Land Pattern Standard*
    (2010), and to KiCad's footprint conventions, the [KLC's F rules](https://klc.kicad.org/footprint/)
    (pads, courtyard, silkscreen, fabrication layer).
-4. Place it on a board, snapshot it, and compare with the datasheet's drawing, measuring the pads from
-   `kicad_pcb.read`.
+4. Place it on a board, plot its parts' layers with pad numbers ([views](views.md#board-plots)), and
+   compare with the datasheet's drawing, measuring the pads from KiPy's `Board` ([checks](checks.md#read-it)).
