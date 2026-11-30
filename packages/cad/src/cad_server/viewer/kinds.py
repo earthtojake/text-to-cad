@@ -2,12 +2,11 @@
 
 Every document the pages read is one of ``KINDS``, a lower-case word: a model's document is
 ``xbf``, whether the engine holds it built from code or it is its ``.xbf`` opened from disk; any other
-file's is named by its extension (``FILE_KINDS``: a ``.stp`` is a ``step``). A kind is a typed collection
+file's is named by its extension (``FILE_KINDS``: a ``.stp`` is a ``step``). A kind names a document's reads
 inside ``documents``: ``/api/v1/documents/<kind>/<id>/...`` is what a page reads of a document of that kind,
 and the same id under another kind is a 404 that names the right one (``http_app``). ``model``, the kind a model
 the engine holds had when it was a type of its own (0.11's pages read ``documents/model/<id>``), still answers as
-``xbf``'s (``ALIASES``): its collection, its routes and its exports, for the programs that say it. What each
-kind's collection answers:
+``xbf``'s (``ALIASES``): its routes and its exports, for the programs that say it. What each kind's routes are:
 
 * ``xbf``, ``step``: the engine's document -- its ``source``, the document's own bytes (a model's or an ``.xbf``'s
   file, a STEP's, a preview's ``.xbf``), which its page reads and derives everything it shows from; a model built from
@@ -15,9 +14,9 @@ kind's collection answers:
   preview``.
 * ``dxf``: ``source``, the drawing's own bytes, which its page reads and draws itself (the view core's
   ``vc_drawing``), as a kernel document's page does its file.
-* ``kicad_pcb``: ``plot`` (the board's geometry per layer, and its index), ``models`` (its 3D models table),
-  ``source``.
-* ``kicad_sch``: ``plot`` (every sheet of the schematic a page of layers, and its index), ``source``.
+* ``kicad_pcb``: ``project`` (the files of its project its page's KiCad reader plots, ``cad_server.viewer.kicad_project``),
+  ``source`` (each of those files, by ``?name=``, or the board's own bytes), ``models`` (its 3D models table).
+* ``kicad_sch``: ``project`` and ``source``, as a board's.
 * ``urdf``, ``srdf``: ``structure`` (the robot resolved for the page), ``parts/<digest>``
   (a primitive's mesh), ``source``.
 * ``stl``, ``glb``, ``3mf``: ``source``, which the page parses itself.

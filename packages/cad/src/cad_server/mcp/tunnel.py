@@ -9,15 +9,16 @@ person's analytics answer and language, and the update check included. The app
 keeps the server's own library and analytics, so a model a view opens is
 counted once, by this process.
 
-A body travels base64 inside the host's JSON, and a JSON body of more than
+A body travels base64 inside the host's JSON, which makes it a third longer, so a body of more than
 ``GZIP_JSON_MIN_BYTES`` travels gzipped as well, flagged ``encoding: "gzip"``: the
 page inflates it before the client sees it, and the headers describe the inflated
-body. A large model's descriptor is 1.43 MB of base64 as it is and 0.28 MB gzipped,
-for about 5 ms of level-1 compression. Any other body travels gzipped where that saves
-a tenth of it (``GZIP_SAVING``): the view core's module and a model's ``.xbf`` shrink to
-about two fifths, at about 30 ms a part; a mesh, an image or an archive does not, and
-travels as it is. A part of a long body is compressed on its own, its range the
-inflated body's.
+body. A JSON body always does: a listing (Recents, a project's folder, a robot's structure) is its keys again
+and again, and 300 rows of Recents, 166 kB, are 37 kB gzipped, for about a millisecond of level-1 compression.
+Any other body travels gzipped where that saves a tenth of it (``GZIP_SAVING``): a document's file, which the page
+reads itself (a STEP, an ``.xbf``, a drawing, a board), most often does, as does the view core's module (13.6 MB
+in four parts, 5.0 MB gzipped, about 45 ms a part) and the CAD app's own code (``/app``, 2.0 MB, one part, 1.5 MB
+gzipped); a mesh, an image or an archive does not, and travels as it is. A part of a long body is compressed on its
+own, its range the inflated body's.
 
 A reply is one message on the host's channel, and a host reads that channel with
 a ceiling on one message: past it, the connection closes, and its shim connection and
@@ -107,8 +108,8 @@ def _result(status: int, headers: dict[str, str], body: bytes) -> dict[str, Any]
         body = gzip.compress(body, compresslevel=1, mtime=0)
         reply["encoding"] = "gzip"
     elif len(body) > GZIP_JSON_MIN_BYTES and "content-encoding" not in headers:
-        # Any other body travels gzipped where that saves a tenth of it: the view core's module (6.2 MB to 2.7) and a
-        # model's .xbf (10 MB to 3.6) do; a mesh, an image, an archive does not, and travels as it is.
+        # Any other body travels gzipped where that saves a tenth of it (the module docstring): the view core's module and
+        # most documents' files do; a mesh, an image, an archive does not, and travels as it is.
         packed = gzip.compress(body, compresslevel=1, mtime=0)
         if len(packed) <= len(body) * GZIP_SAVING:
             body = packed
