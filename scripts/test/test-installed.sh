@@ -351,10 +351,10 @@ step "Serve the CAD app over MCP through the shim, as an agent host starts it"
 cat >"$WORK/host.py" <<'PY'
 import json, os, subprocess, sys, threading
 
-# Served cards through the development switch (CAD_MCP_PRESENTATION): a host that is not the Codex app is
-# offered no tools, and cards show the page and its launch with no tab to wait for.
+# Served tabs through the development switch (CAD_MCP_PRESENTATION): a host that is not the Codex app is
+# offered no tools otherwise.
 server = subprocess.Popen([sys.argv[1]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
-                          env={**os.environ, "CAD_MCP_PRESENTATION": "inline"})
+                          env={**os.environ, "CAD_MCP_PRESENTATION": "tabs"})
 # Bounds a hang, not the work.
 watchdog = threading.Timer(900, server.kill)
 watchdog.daemon = True
@@ -377,24 +377,24 @@ def call(request_id, method, params):
     sys.exit(f"FAIL: {os.path.basename(sys.argv[1])} exited during {method}")
 
 
-# As an MCP Apps host shown cards: it is served the page.
+# As an MCP Apps host shown tabs: it is served the page.
 ui = {"extensions": {"io.modelcontextprotocol/ui": {"mimeTypes": ["text/html;profile=mcp-app"]}}}
 call(1, "initialize", {"protocolVersion": "2025-06-18", "capabilities": ui, "clientInfo": {"name": "test-installed", "version": "0"}})
 send({"method": "notifications/initialized"})
 tools = {tool["name"]: tool for tool in call(2, "tools/list", {})["tools"]}
-uri = tools["cad_show"]["_meta"]["ui"]["resourceUri"]
+uri = tools["cad_open"]["_meta"]["ui"]["resourceUri"]
 page = call(3, "resources/read", {"uri": uri})["contents"][0]["text"]
 # The page is package data: a wheel without it serves a placeholder that says so.
 if "missing from this install" in page or "<script" not in page:
     sys.exit(f"FAIL: {uri} is not the packaged CAD app")
-# Showing a model mounts a view whose launch says which server serves it: the release expected.
+# Opening a model launches a view whose launch says which server serves it: the release expected.
 mesh = os.path.join(sys.argv[2], "shown.stl")
 with open(mesh, "w", encoding="utf-8") as handle:
     handle.write("solid t\nfacet normal 0 0 1\nouter loop\nvertex 0 0 0\nvertex 1 0 0\nvertex 0 1 0\nendloop\nendfacet\nendsolid t\n")
-shown = call(4, "tools/call", {"name": "cad_show", "arguments": {"source": mesh}})
+shown = call(4, "tools/call", {"name": "cad_open", "arguments": {"source": mesh}})
 launch = (shown.get("structuredContent") or {}).get("launch") or {}
 if shown.get("isError") or launch.get("version") != sys.argv[3] or launch.get("model") != os.path.abspath(mesh):
-    sys.exit(f"FAIL: cad_show answered {shown}")
+    sys.exit(f"FAIL: cad_open answered {shown}")
 server.stdin.close()
 if server.wait(30) != 0:
     sys.exit(f"FAIL: {os.path.basename(sys.argv[1])} exited {server.returncode} when the host closed its input")
