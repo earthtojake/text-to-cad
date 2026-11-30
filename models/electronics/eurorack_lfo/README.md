@@ -68,7 +68,8 @@ Hardware modelled: Davies 1900H-style knobs, M6 hex nuts (jacks), M7 hex nuts (p
 
 ## How the board was routed
 
-`scripts/board_03_route.py` routes it with `cad.kicad.route`, the library's router the pcb skill directs, as its plan directs: the
+`scripts/board_03_route.py` routes it with the samples' router ([`../router`](../router/README.md), example code, not
+part of cad), as its plan directs: the
 order of the nets (each LFO's integrator node and rate wiper and the -12 V rail first, because they walled other
 connections in when they came later; then every other net, the shortest first; last the ground ties), the layer
 each keeps to (the back, a millimetre on the front costing 2.5, but +12V on the front) and what a via costs (2.5 mm
@@ -78,7 +79,7 @@ before it writes them through the edit. A connection it cannot route is said wit
 how the plan's first five nets were chosen; its last tie, LFO A's TL074 pin 3 to pin 6, is there because DRC
 found that pin's patch of pour joined to nothing else.
 
-The plan's 115 connections route in about 2 s (the step, with KiCad's start and save, in about 5 s): 495 segments,
+The plan's 115 connections route in about 3 s (the step, with KiCad's start and save, in about 6 s): 492 segments,
 1475 mm of track and 87 vias. Before the tool, this project routed the board with a search of its own
 (`assist_route.py`, since deleted with its `routelib.py`, `route_plan.json`, `routes.json` and
 `board_03_sync.py`): about three minutes for 538 segments, 1354 mm of track and 115 vias.
@@ -119,7 +120,7 @@ cad run build.py                                # about 30 s: the steps below, i
 #   scripts/board_01_import.py                  netlist -> board (KiCad makes it beside twin_orbit.kicad_pro)
 #   scripts/board_02_place.py                   outline + placement (scripts/place_table.py)
 #   scripts/board_02_keepouts.py                the jacks' own keepouts back over the jacks
-#   scripts/board_03_route.py                   tracks + vias: the plan, routed by cad.kicad.route (about 5 s)
+#   scripts/board_03_route.py                   tracks + vias: the plan, routed by ../router (about 6 s)
 #   scripts/board_04_pour.py                    GND pours both layers + stitching
 #   scripts/board_05_islands.py                 a via in any pour piece left without one
 #   cad kicad drc ... --json                tmp/drc_before_cleanup.json, what the cleanup reads
