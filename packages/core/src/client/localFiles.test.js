@@ -40,7 +40,7 @@ test('a kernel file opens as its own catalog of one, read by the view core, its 
   assert.deepEqual([served.kind, served.name, served.next], ['xbf', 'plate', undefined]);
   assert.deepEqual([...(await served.read()).bytes], [...bytes]);
   client.dispose();
-  assert.deepEqual([...LOCAL_DOCUMENT_KINDS], ['step', 'xbf', 'stl', 'glb', '3mf', 'urdf', 'srdf']);
+  assert.deepEqual([...LOCAL_DOCUMENT_KINDS], ['step', 'xbf', 'stl', 'glb', '3mf', 'urdf', 'srdf', 'kicad_pcb', 'kicad_sch']);
 });
 
 test('a mesh file opens with its bytes as its source, a GLB with the files it names beside it', async () => {
@@ -103,8 +103,8 @@ test('a robot description is resolved in the page: its structure the engine\'s, 
 });
 
 test('what needs an engine is refused by name, and a document is opened by its path among files', async () => {
-  await assert.rejects(openLocalDocument({ path: 'board.kicad_pcb', files: {} }), /board.kicad_pcb is no document this page opens by itself/);
-  await assert.rejects(openLocalDocument({ path: 'plan.dxf', files: {} }), /no document this page opens by itself/);
+  await assert.rejects(openLocalDocument({ path: 'plan.dxf', files: {} }), /plan.dxf is no document this page opens by itself: .*a KiCad board or a KiCad schematic\./);
+  await assert.rejects(openLocalDocument({ path: 'board.kicad_pcb', files: {} }), /No file is at board.kicad_pcb/);
   await assert.rejects(openLocalDocument({ files: {} }), /by its path among the files/);
   await assert.rejects(openLocalDocument({ path: 'a.stl' }), /a map of paths to bytes, or a read\(path\)/);
   const controller = new AbortController();

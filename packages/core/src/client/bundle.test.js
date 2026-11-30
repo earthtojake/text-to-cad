@@ -77,8 +77,9 @@ test("a mesh file's bytes, a robot's meshes and a drawing are read through the s
   }
 });
 
-// A KiCad board's bundle as its writer lays one out: its plot alone, a share showing a board in 2D; and a schematic's,
-// each sheet a page and the hierarchy's index once.
+// A KiCad board's bundle as an earlier release's writer laid one out, which a share of it may still be for its last
+// days: its plot alone, a share showing a board in 2D; and a schematic's, each sheet a page and the hierarchy's index
+// once. (A share made now holds the project's files, which the page plots: `kicadDocument.test.js`.)
 const BOARD = '5b1a2f2c-2b65-5151-8299-282973f2a9fc';
 const BOARD_DOCUMENT = { id: BOARD, kind: 'kicad_pcb', name: 'blinky.kicad_pcb', version: 'b1' };
 const PLOT = { schemaVersion: 2, kind: 'board', sheets: [{ id: 'board', layers: [] }], board: { parts: [] }, pours: { refilled: true } };

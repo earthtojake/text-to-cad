@@ -19,8 +19,10 @@
 // - a drawing's (`drawing`), a robot's (`robot`) and a mesh file's bytes, through the service's
 //   resources, which read bundle paths (a mesh file's `source.<ext>`, a robot's `parts/<digest>.glb`
 //   and `meshes/<sha256>.<format>`, as its structure names them);
-// - a KiCad board's plot (`plotPayload`: `plot.json`), and a schematic's a sheet at a time (`sheets/<path>.json`), the
-//   hierarchy's index (`schematic.json`) put back where the page asks for it.
+// - a KiCad board's or schematic's project files (`kicadDocument`: its own file, `document.file`, among `files/`, by
+//   their paths in the project), which the page's KiCad reader plots (`plotPayload`, `kicadDocument.js`); a bundle an
+//   earlier release made holds a board's plot instead (`plot.json`), and a schematic's a sheet at a time
+//   (`sheets/<path>.json`, the hierarchy's index, `schematic.json`, put back where the page asks for it).
 //
 // Whatever needs an engine is no method here, so the viewer leaves out what calls it: saving or previewing
 // parameters (a kernel document's are read only), a version to wait on, another kind's exports, the library, the projects, the person's settings and everything under `/api/v1/local`. A board's 3D models
@@ -34,6 +36,7 @@ import { scopeCadResources } from './resources.js';
 import { createViewCoreAt } from './client.js';
 import { createViewCoreExports } from './viewcore.js';
 import { xbfStem } from '../lib/xbf/xbfDocument.js';
+import { bundledKicadProject, kicadDocument, KICAD_KINDS } from './kicadDocument.js';
 
 /** The one layout this reader reads: a manifest of another `format` is refused whole. */
 export const VIEW_BUNDLE_FORMAT = 'view-bundle/1';
@@ -154,13 +157,14 @@ function entryOf(manifest) {
  * it disposes `source` too, where the source has something to let go of. A kernel document's is read by the view
  * core `viewCore` gives, by default one of this page's origin's (`createViewCoreAt`).
  * `entry`: the catalog's row of the document, where it is not the one a share's manifest gives (`entryOf`: a file
- * opened in the page, `kernelFile.js`, is named by its own name whatever its kind).
+ * opened in the page, `kernelFile.js`, is named by its own name whatever its kind). `kicadPlotter`: the KiCad reader
+ * a board's or a schematic's files are plotted by, by default the page's (a test's stand-in).
  * @param {import('./types.js').ViewBundleSource} source
  * @param {import('./types.js').ViewBundleManifest} manifest
- * @param {{ viewCore?: (() => object) | null, entry?: import('./types.js').CadEntry | null }} [options]
+ * @param {{ viewCore?: (() => object) | null, entry?: import('./types.js').CadEntry | null, kicadPlotter?: { plot: Function } | null }} [options]
  * @returns {import('./types.js').CadViewBundleClient}
  */
-export function createViewBundleClient(source, manifest, { viewCore = null, entry: row = null } = {}) {
+export function createViewBundleClient(source, manifest, { viewCore = null, entry: row = null, kicadPlotter = null } = {}) {
   const document = manifest.document;
   const entry = row || entryOf(manifest);
   const files = manifest.files;
@@ -195,6 +199,13 @@ export function createViewBundleClient(source, manifest, { viewCore = null, entr
   // `pair.step`) and a model by its own (`gear v1.5`, which may hold dots): only a kernel file's suffix is its file's.
   const stem = /\.(xbf|step|stp)$/i.test(document.name) ? xbfStem(document.name) : document.name;
   const exports = kernelFile ? createViewCoreExports({ viewCore: coreOf, read: readFile, stem, format: document.kind }) : undefined;
+
+  // ---- a KiCad board or schematic: its project's files, plotted in the page ------------------------------------
+  // (A bundle an earlier release made names no file of it, and holds its plot: `plot.json`, `sheets/`.)
+  const kicad = KICAD_KINDS.includes(document.kind) && typeof document.file === 'string'
+    ? kicadDocument({ doc: document.id, kind: document.kind, name: document.name, plotter: kicadPlotter,
+      read: bundledKicadProject(manifest, read) })
+    : null;
 
   // ---- resources: what a renderer's loaders read (a mesh file, a robot's meshes) -------------------------
   /** The bundle's path a resource URL names: a path in the bundle, or one under the bundle's origin. */
@@ -261,8 +272,16 @@ export function createViewBundleClient(source, manifest, { viewCore = null, entr
       await own(file, null);
       return readJson('structure.json', { signal });
     },
+    ...(kicad ? {
+      async kicadDocument(file) {
+        await own(file, null);
+        // The document as it was shared or handed to the page: read once (no `next`: nothing it holds changes).
+        return kicad;
+      },
+    } : {}),
     async plotPayload(file, { signal, sheet, index } = {}) {
       await own(file, null);
+      if (kicad) return (await kicad.plot({ signal, sheet, index })).payload;
       if (document.kind === 'kicad_pcb') return readJson('plot.json', { signal });
       if (document.kind !== 'kicad_sch') throw new Error(`A view bundle of a ${document.kind} holds no plot.`);
       // A schematic a sheet at a time, as its page reads one: the hierarchy's index, held once, put back unless the

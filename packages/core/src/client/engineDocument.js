@@ -4,8 +4,9 @@
 // version is waited on at `<base>/api/v1/documents/<id>/version`, whose answer also says what only a live engine knows
 // of that version (whether each parameter can be written back). Nothing else of the document is asked of an engine.
 
-// `<base>/api/v1/documents/<kind>/<id>`: a document of one of the engine's kinds (`xbf`, `step`).
-const DOC_PATH = /^((.*)\/api\/v1\/documents\/([a-z0-9]+)\/([^/?#]+))\/?$/;
+// `<base>/api/v1/documents/<kind>/<id>`: a document of one of the engine's kinds (`xbf`, `step`; a KiCad board's or
+// schematic's, whose version is waited on alike: `kicadDocument.js`).
+const DOC_PATH = /^((.*)\/api\/v1\/documents\/([a-z0-9_]+)\/([^/?#]+))\/?$/;
 // How long a version request waits on the engine for a new version, in seconds (the engine caps it at 60).
 export const XBF_VERSION_WAIT_SECONDS = 25;
 // How many times a document's file is read before the page takes what it read: it changed while it was read.
