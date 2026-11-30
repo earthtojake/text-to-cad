@@ -361,18 +361,18 @@ doc.groups(i); doc.elements(i); doc.measure(i); doc.export("step" | "stl" | "3mf
 
 `scripts/wheel.sh OUT` builds the platform's wheel from `dist/` (the library, the module with a manifest naming
 it, OCCT's licence texts beside both and the notice beside the module); `scripts/wheel.sh OUT --any` the wheel of the
-module alone, for a platform no wheel of its own serves, where `cad_occt.open` refuses in one line.
+module alone, for a platform no wheel of its own serves, where `cad_occt.open` refuses in one line. The tag is the
+system's and architecture's (`linux_<arch>`, `macosx_11_0_<arch>`, `win_amd64`), or `--platform TAG`'s: a Linux wheel
+to publish names the manylinux tag its library was built for ("The wheels", below).
 
-`modules()` is what serves the page: cad's server answers the page's `/cad-occt/` from it (the page's manifest, which
-names the module `cad-occt.<the first 16 hex digits of its SHA-256>.wasm`, the module under that name, the notice
-and the licence texts), the wheel of the module alone's too. The folder is laid out one way wherever it is
-(`python/cad_occt/_modules.py`: the modules, their manifest, and beside them `licenses/`'s texts): `wheel.sh` lays out
-a wheel's `modules/`; in a checkout `modules()` is `dist/`, where `scripts/core.sh` builds the module, and it writes
-the manifest and the texts there whenever they are not already the module's and `licenses/`'s, so a module built
-again is named anew at once. Before a module is built, `modules()` is refused in one line naming `scripts/core.sh`,
-which the server answers the page's request with. The tag is the system's and architecture's
-(`linux_<arch>`, `macosx_11_0_<arch>`, `win_amd64`), or `--platform TAG`'s: a Linux wheel to publish names the
-manylinux tag its library was built for ("The wheels", below).
+`modules()` is what serves the page, from any wheel, the module's alone too: cad's server answers the page's
+`/cad-occt/` from it (the page's manifest, which names the module `cad-occt.<the first 16 hex digits of its
+SHA-256>.wasm`, the module under that name, the notice and the licence texts). The folder is laid out one way
+wherever it is (`python/cad_occt/_modules.py`: the modules, their manifest, and beside them `licenses/`'s texts):
+`wheel.sh` lays out a wheel's `modules/`; in a checkout `modules()` is `dist/`, where `scripts/core.sh` builds the
+module, and it writes the manifest and the texts there whenever they are not already the module's and `licenses/`'s,
+so a module built again is named anew at once. Before a module is built, `modules()` is refused in one line naming
+`scripts/core.sh`, which the server answers the page's request with.
 
 ## The wheels
 
