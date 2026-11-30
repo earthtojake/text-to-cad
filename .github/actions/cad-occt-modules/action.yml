@@ -4,8 +4,7 @@ description: >-
   .xbf and STEP with, so every build of the page and every wheel needs it: this run's (the cad-occt-modules artifact
   test.yml's cad-occt-build job uploads) where the run has it, else built here
   -- Emscripten, OCCT for WebAssembly restored from the cache its pins key (built when the cache has none, and saved),
-  then the core's link. Linux only where it builds. With `native`, OCCT's native static build besides, the same way
-  (cached by the runner's system and architecture and its pins), for the native library (scripts/library.sh).
+  then the core's link. Linux only where it builds.
 
 # Every install here is a download, and the OCCT build is long: a caller bounds the step with a `timeout-minutes` of its
 # own (a composite's steps take none), 70 minutes where the cache may be cold.
@@ -16,9 +15,6 @@ inputs:
     default: "false"
   occt:
     description: Leave OCCT's WebAssembly build at $RUNNER_TEMP/occt-wasm too (its headers build the core natively).
-    default: "false"
-  native:
-    description: Leave OCCT's native static build at $RUNNER_TEMP/occt-native too (scripts/occt-native.sh).
     default: "false"
   emsdk-version:
     description: The Emscripten release the module is built with (packages/cad-occt/README.md).
@@ -56,7 +52,7 @@ runs:
         fi
         echo "build=$build" >>"$GITHUB_OUTPUT"
         echo "occt=$occt" >>"$GITHUB_OUTPUT"
-        # The OCCT tag both builds fetch: the release packages/cad-occt/VERSION names.
+        # The OCCT tag the build fetches: the release packages/cad-occt/VERSION names.
         echo "tag=$(packages/cad-occt/scripts/version.sh --tag)" >>"$GITHUB_OUTPUT"
 
     - name: Set up Emscripten
@@ -95,32 +91,6 @@ runs:
       with:
         path: ${{ runner.temp }}/occt-wasm
         key: ${{ steps.occt.outputs.cache-primary-key }}
-
-    - name: Restore OCCT built natively
-      id: native
-      if: inputs.native == 'true'
-      uses: actions/cache/restore@v4
-      with:
-        path: ${{ runner.temp }}/occt-native
-        key: cad-occt-native-${{ runner.os }}-${{ runner.arch }}-${{ steps.plan.outputs.tag }}-${{ hashFiles('packages/cad-occt/scripts/occt-native.sh', 'packages/cad-occt/scripts/occt-config.sh') }}
-
-    - name: Build OCCT natively
-      if: inputs.native == 'true' && steps.native.outputs.cache-hit != 'true'
-      shell: bash
-      env:
-        OCCT_TAG: ${{ steps.plan.outputs.tag }}
-      run: |
-        [ -d "$RUNNER_TEMP/occt-src" ] || git clone --depth 1 --branch "$OCCT_TAG" https://github.com/Open-Cascade-SAS/OCCT.git "$RUNNER_TEMP/occt-src"
-        packages/cad-occt/scripts/occt-native.sh "$RUNNER_TEMP/occt-src" "$RUNNER_TEMP/occt-native-build" \
-          "$RUNNER_TEMP/occt-native"
-        rm -rf "$RUNNER_TEMP/occt-native-build"
-
-    - name: Save OCCT built natively
-      if: inputs.native == 'true' && steps.native.outputs.cache-hit != 'true'
-      uses: actions/cache/save@v4
-      with:
-        path: ${{ runner.temp }}/occt-native
-        key: ${{ steps.native.outputs.cache-primary-key }}
 
     - name: Link the module
       if: steps.plan.outputs.build == 'true'

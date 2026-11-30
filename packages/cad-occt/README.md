@@ -480,8 +480,9 @@ each as `.xbf` and as STEP: the package's library answers byte for byte what the
 answer, every part's files and the four exports, though its OCCT is built apart from the one in cad's wheel; the
 module differs from it as from the native build (on 12 of the 13 `.xbf`, meshes and tables within the bars; of the
 STEPs, 3 parts' shape bytes by a last bit, every STEP export identical). Last, the damaged files above. CI's
-`cad-occt` job runs it, OCCT's WebAssembly build cached by Emscripten's release, OCCT's tag and its scripts, and its
-native build by the runner's system and architecture, OCCT's tag and its scripts; a release's publish job runs it
+`cad-occt` job runs it, OCCT's WebAssembly build cached by Emscripten's release, OCCT's tag and its scripts, on the
+run's library for Linux x86_64, linked in the `manylinux_2_28` image as the published wheel's is
+(`.github/actions/cad-occt-library`, which every workflow links the library with); a release's publish job runs it
 again on the very module it ships (without the package's wheel), whether it came from the release's own Test run or
 was linked there because an earlier run had tested the tree.
 

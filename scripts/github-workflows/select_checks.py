@@ -50,11 +50,12 @@ FLAGS = ("core_js", "web_ui", "web_client", "web_viewer", "mcp", "docs", "packag
          "routing", "installer", "cad_occt", "cad_occt_build")
 # The jobs that take what test.yml's cad-occt-build makes for the run: the view core's module (the cad-occt-modules
 # action) -- the view core's check, the wheel's (packaging), the bundled viewer's (web_viewer) and the installers'
-# rehearsals (installer), which build wheels -- and cad-occt's native library for Linux (the cad-occt-library
-# action), which every job that reads a kernel file through cad's engine takes: the packages' suites (packages, and
-# on the floor), the integrations' (fea, bpy, kicad) and the skills'. Wherever one runs, cad_occt_build runs first.
+# rehearsals (installer), which build wheels -- and cad-occt's native library for the job's system (the
+# cad-occt-library action), which every job that installs cad takes: the packages' suites (packages, on Linux and
+# Windows, and on the floor), the integrations' (fea, bpy, kicad), the skills' and the router's on macOS (routing).
+# Wherever one runs, cad_occt_build runs first.
 CAD_OCCT_CONSUMERS = ("cad_occt", "packaging", "web_viewer", "installer", "packages", "floor", "fea", "bpy", "kicad",
-                      "skills")
+                      "skills", "routing")
 # How many jobs the packages' suites are split over when they run whole (CAD_TEST_SHARD); a
 # narrowed selection runs in one. Windows starts every process slower, so it takes one more.
 SHARDS = {"linux": 2, "windows": 3}

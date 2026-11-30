@@ -49,7 +49,7 @@ jobs:
     name: wheel
     if: ${{ !inputs.published }}
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 130
     steps:
       - name: Check out repository
         uses: actions/checkout@v7
@@ -63,9 +63,11 @@ jobs:
           npm: packages/core packages/ui apps/web apps/mcp
           playwright: "false"
 
-      # cad requires cad-occt, whose wheel is built beside cad's (check-wheel-contents.sh): its native library first.
+      # cad requires cad-occt, whose wheel is built beside cad's (check-wheel-contents.sh): its native library first,
+      # the calling run's (test.yml's cad-occt-build), else linked here (a dispatch of this workflow alone; a cold OCCT
+      # cache costs its build).
       - name: Take cad-occt's library
-        timeout-minutes: 15
+        timeout-minutes: 60
         uses: ./.github/actions/cad-occt-library
 
       # The view core's module: the calling run's (test.yml's cad-occt-build), else built here (a dispatch of this
@@ -102,7 +104,7 @@ jobs:
     needs: wheel
     if: ${{ !cancelled() && needs.wheel.result != 'failure' }}
     runs-on: windows-latest
-    timeout-minutes: 50
+    timeout-minutes: 110
     env:
       UV_NO_MODIFY_PATH: "1"
       CAD_PUBLISHED: ${{ inputs.published }}
@@ -121,10 +123,11 @@ jobs:
           name: install-windows-wheels
           path: ${{ runner.temp }}\wheel
 
-      # cad requires cad-occt, whose wheel is this system's: its native library linked here (OCCT built natively from
-      # the cache the cad-occt wheels workflow fills), beside the run's module, in the wheels' cad-occt folder.
+      # cad requires cad-occt, whose wheel is this system's: its native library, the calling run's for this system
+      # (test.yml's cad-occt-build), else linked here (a dispatch alone; a cold OCCT cache costs its build), beside the
+      # run's module, in the wheels' cad-occt folder.
       - name: Take cad-occt's library
-        timeout-minutes: 15
+        timeout-minutes: 60
         uses: ./.github/actions/cad-occt-library
 
       - name: Take the view core's module
