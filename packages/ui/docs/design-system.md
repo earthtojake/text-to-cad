@@ -503,7 +503,8 @@ with one).
   phone's sheet to the panel toggle), and a hint does not open on focus handed back.
 - **Tabs and trees.** A tab list is one Tab stop; ← and → move between tabs and wrap. Tree rows follow the WAI-ARIA
   tree pattern (`primitives/tree-keys.js`): ↓ and ↑ the next and previous row, Home and End, → opens or enters a
-  branch, ← shuts it or goes to its parent, Enter and Space press the row.
+  branch, ← shuts it or goes to its parent, Enter and Space press the row. The row draws its name's ring, 2px inside
+  its edge in `--ring` (`TreeRowSurface`): the name fades out under the row's actions by a mask, which would clip it.
 - **The panel's grip** is a separator in the Tab order: ← and → by 16px, Home and End to its bounds.
 - **Escape closes the innermost thing first**: a popup opened inside a card or the panel closes before the card or
   peek (`hasOpenPopup`), and an element marked `data-escape-owner` spends its own Escape. The rest of the order:

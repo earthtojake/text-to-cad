@@ -757,6 +757,41 @@ it('the Parts tab is the parts in their schematic blocks and the Nets tab the ne
   dispose();
 });
 
+it("the Parts walk by every tree's keys (`tree-keys`): Right opens a block and goes into it, Left goes up to it and shuts it, Home and End; the arrows never pan the board", async () => {
+  const board = JSON.parse(JSON.stringify(BOARD));
+  const sheets: Record<string, string> = { J1: 'power', R1: 'led', D1: 'led' };
+  for (const part of board.board.parts) part.sheet = sheets[part.ref];
+  readPlot = () => json(board);
+  const view = await open();
+  const { pane, dispose } = view;
+  await opened(pane);
+  const parts = await waitFor(() => { const found = tabBody(pane, 'parts'); expect(found).not.toBeNull(); return found!; });
+  const rows = () => [...parts.querySelectorAll('[data-board-row]')].map(row => row.getAttribute('data-board-row'));
+  const name = (id: string) => parts.querySelector<HTMLElement>(`[data-board-row="${id}"] [data-tree-row-name]`)!;
+  const key = (id: string, which: string) => fireEvent.keyDown(name(id), { key: which });
+  name('sheet:led').focus();
+  key('sheet:led', 'ArrowRight');
+  expect(rows()).toEqual(['sheet:led', 'part:D1', 'part:R1', 'sheet:power', 'part:J1']);
+  expect(document.activeElement).toBe(name('sheet:led'));
+  key('sheet:led', 'ArrowRight');
+  expect(document.activeElement).toBe(name('part:D1'));
+  key('part:D1', 'ArrowDown');
+  expect(document.activeElement).toBe(name('part:R1'));
+  key('part:R1', 'End');
+  expect(document.activeElement).toBe(name('part:J1'));
+  key('part:J1', 'Home');
+  expect(document.activeElement).toBe(name('sheet:led'));
+  key('sheet:led', 'ArrowDown');
+  key('part:D1', 'ArrowLeft');
+  expect(document.activeElement).toBe(name('sheet:led'));
+  // The frame the board was drawn at stays: the arrows were the list's, even with nothing above to go to.
+  const at = { ...frames.at(-1)! };
+  expect(key('sheet:led', 'ArrowUp')).toBe(false);
+  key('sheet:led', 'ArrowLeft');
+  expect([rows(), frames.at(-1)]).toEqual([['sheet:led', 'sheet:power', 'part:J1'], at]);
+  dispose();
+});
+
 it('a pick on the board brings its row into view in the list on screen, one block following it; a list not on screen waits until it is', async () => {
   // Two blocks of two parts: led (D1, R1) and power (J1, and an R2 of no pads), both shut as the tab opens.
   const board = JSON.parse(JSON.stringify(BOARD));

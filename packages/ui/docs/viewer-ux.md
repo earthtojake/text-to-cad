@@ -335,6 +335,9 @@ mounting its rows as they scroll into view (`VirtualRows`).
 
 - **A row press** selects as a click on the picture does (taking Select up first), without moving the view. Shift,
   Ctrl or Cmd adds. A double-click on an assembly's row isolates it; on a board's or schematic's row it frames it.
+- **The keys** are the WAI-ARIA tree's (`primitives/tree-keys.js`) on a STEP's Model tree, Links, Parts, Nets and
+  Hierarchy: Down and Up, Home and End; Right opens a row and then goes into it, Left shuts it and then goes up to
+  its owner; Enter and Space press the row. On a row they never orbit or pan the view.
 - **Row actions** float at the row's right end on hover or focus (always on touch): Isolate, then the eye, on an
   assembly's rows (in a part file, the eye alone); the eye on part, net, layer and link rows. An isolated row keeps an
   X, "Exit isolate". A row's menu (a right click, a long press) is the picture's menu for that item.

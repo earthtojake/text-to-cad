@@ -4,9 +4,12 @@ import { FileText } from "lucide-react";
 import { TREE_GLYPH_STROKE, TREE_ROW_DENSE_ICON_CLASS, TREE_ROW_NAME_CLASS, TreeRowDetail, TreeRowGlyph, TreeRowName, TreeRowSurface, TreeRowToggle } from "@cad/ui/primitives/tree-row";
 import { TreeFilterMatch } from "@cad/ui/primitives/tree-filter";
 import { TooltipHint } from "@cad/ui/primitives/tooltip";
+import { treeKey } from "@cad/ui/primitives/tree-keys";
 import { formatSheetSelector } from "@cad/core/lib/schematicRefs.js";
 import { useFlatPanel, useFlatPanelMatches } from "../kit/shell/FlatPanel.jsx";
 import { buildSheetTree } from "./schematicTree.js";
+
+const ROW_KEYS = new Set(["ArrowDown", "ArrowUp", "ArrowLeft", "ArrowRight", "Home", "End"]);
 
 function rowsOf(roots, collapsed) {
   const rows = [];
@@ -56,11 +59,26 @@ export default function SheetsSection({ index, shown, onShow, onHover = () => {}
   // Its file in its tooltip, as a drawing's block reference says its handle: the row has room for the name and page alone.
   const nameButton = (node, active) => <TooltipHint content={node.file} disabled={!node.file} side="right">
     <button type="button" aria-label={t("schematic.text.show_sheet", { name: node.label })} aria-current={active ? "page" : undefined}
-      className={TREE_ROW_NAME_CLASS} onClick={() => show(node.path)}>
+      className={TREE_ROW_NAME_CLASS} onClick={() => show(node.path)} data-tree-row-name="">
       <TreeRowName><TreeFilterMatch text={node.label} query={query} /></TreeRowName>
       <TreeRowDetail>{node.detail}</TreeRowDetail>
     </button>
   </TooltipHint>;
+  // The rows' keys, every tree's that walks its rows (`primitives/tree-keys.js`): from the row with the
+  // keyboard, Down and Up, Home and End, Right and Left (open, shut, into a sheet, up to the one placing
+  // it), Enter and Space its name's button's own press. Every row is drawn, top to bottom.
+  const walkRows = event => {
+    if (event.defaultPrevented || event.altKey || event.metaKey || event.ctrlKey) return;
+    const items = [...event.currentTarget.children];
+    const at = event.target instanceof Element ? items.indexOf(event.target.closest("[role=treeitem]")) : -1;
+    if (at < 0) return;
+    const action = treeKey(event.key, rows, at);
+    if (ROW_KEYS.has(event.key)) event.preventDefault();
+    if (!action) return;
+    if ("toggle" in action) { toggle(rows[action.toggle].node.id); return; }
+    items[action.focus].querySelector("[data-tree-row-name]")?.focus({ preventScroll: true });
+    items[action.focus].scrollIntoView?.({ block: "nearest" });
+  };
   const sheetGlyph = <TreeRowGlyph><FileText className={TREE_ROW_DENSE_ICON_CLASS} strokeWidth={TREE_GLYPH_STROKE} /></TreeRowGlyph>;
   if (found) {
     return found.length ? <ul className="flex flex-col" aria-label={t("schematic.text.schematic_sheets")} data-flat-panel-hit="">
@@ -73,7 +91,7 @@ export default function SheetsSection({ index, shown, onShow, onHover = () => {}
       </li>)}
     </ul> : null;
   }
-  return <ul className="flex flex-col" role="tree" aria-label={t("schematic.text.schematic_sheets")}>
+  return <ul className="flex flex-col" role="tree" aria-label={t("schematic.text.schematic_sheets")} onKeyDown={walkRows}>
     {rows.map(({ node, depth, branch, open }) => {
       const active = node.path === shown;
       return <li key={node.id} role="treeitem" aria-level={depth + 1} aria-selected={active} aria-expanded={branch ? open : undefined} className="min-w-0">
