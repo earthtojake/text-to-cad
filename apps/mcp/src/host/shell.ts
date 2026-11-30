@@ -20,6 +20,7 @@ import words from 'virtual:cad-shell-words';
 import { version } from '../../package.json';
 import { createBridge, HostError, type Bridge, type ToolResult } from './bridge';
 import { declaresOpenLinks } from './channel';
+import { ANOTHER_BODY, FIRST_PART, partOf, replyBody, TUNNEL_ORIGIN, wholeOfParts, type TunnelReply } from './parts';
 import { readLaunch, toolText, type Launch, type Refusal } from './server';
 import noticeCss from '../notice.css?inline';
 import { appCapability } from './capability';
@@ -27,10 +28,6 @@ import { OPEN_IN_VIEWER, refusalOf, unreachableKey, viewerPage } from './unreach
 
 /** The engine's route that serves the CAD app's code (`cad_server/viewer/http_app.py`). */
 export const APP_ROUTE = '/app';
-/** The origin a `cad_http` request is spelled on (`host/tunnel.ts`'s `TUNNEL_ORIGIN`): the server reads its path alone. */
-const TUNNEL_ORIGIN = 'http://cad.invalid';
-/** The most body one `cad_http` reply carries (`host/tunnel.ts`'s `TUNNEL_REPLY_MAX_BYTES`). */
-const PART_BYTES = 4 * 1024 * 1024;
 
 export interface CadShell {
   bridge: ReturnType<typeof createBridge>;
@@ -50,26 +47,12 @@ declare global {
   var __cadApp: { unmount(): void } | undefined;
 }
 
-interface Reply { status: number; headers: Record<string, string>; body: string; encoding?: string }
-
-function bytesOf(text: string): Uint8Array<ArrayBuffer> {
-  const binary = atob(text || '');
-  const bytes = new Uint8Array(binary.length);
-  for (let index = 0; index < binary.length; index += 1) bytes[index] = binary.charCodeAt(index);
-  return bytes;
-}
-
-async function bodyOf(reply: Reply): Promise<Uint8Array<ArrayBuffer>> {
-  const bytes = bytesOf(reply.body);
-  if (reply.encoding === undefined) return bytes;
-  if (reply.encoding !== 'gzip') throw new TypeError(`cad_http answered in an encoding this page cannot read: ${reply.encoding}`);
-  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream('gzip'));
-  return new Uint8Array(await new Response(stream).arrayBuffer());
-}
-
-/** The CAD app's code through the call the host carries to CAD's server: its first part, then the rest a range at a time. */
+/**
+ * The CAD app's code through the call the host carries to CAD's server: its first part, then the rest a range at a
+ * time, read as the tunnel reads any long body (`host/parts.ts`).
+ */
 export async function viaTunnel(bridge: Pick<CadShell['bridge'], 'callTool'>, token: string): Promise<string> {
-  const ask = async (range: string, etag?: string): Promise<Reply> => {
+  const ask = async (range: string, etag?: string): Promise<TunnelReply> => {
     const headers: Record<string, string> = { 'x-cad-app': token, range, ...(etag ? { 'if-range': etag } : {}) };
     const result = await bridge.callTool('cad_http', { method: 'GET', url: `${TUNNEL_ORIGIN}${APP_ROUTE}`, headers, body: '' },
       { timeoutMs: 120_000 });
@@ -77,26 +60,17 @@ export async function viaTunnel(bridge: Pick<CadShell['bridge'], 'callTool'>, to
     const refused = refusalOf(result);
     if (refused) throw new Unconnected(refused);
     if (result.isError) throw new Error(toolText(result, 'CAD could not load its app.'));
-    return result.structuredContent as unknown as Reply;
+    return result.structuredContent as unknown as TunnelReply;
   };
-  const first = await ask(`bytes=0-${PART_BYTES - 1}`);
-  if (first.status === 200) return new TextDecoder().decode(await bodyOf(first));
-  const part = /^bytes (\d+)-(\d+)\/(\d+)$/.exec(first.headers?.['content-range'] || '');
-  if (first.status !== 206 || !part) throw new Error(`CAD could not load its app (HTTP ${first.status}).`);
-  const length = Number(part[3]);
-  const parts = [await bodyOf(first)];
-  let offset = parts[0].byteLength;
-  while (offset < length) {
-    const next = await ask(`bytes=${offset}-${Math.min(length, offset + PART_BYTES) - 1}`, first.headers.etag);
-    if (next.status !== 206) throw new Error('CAD could not load its app: it changed while it was read.');
-    const bytes = await bodyOf(next);
-    parts.push(bytes);
-    offset += bytes.byteLength;
+  const first = await ask(FIRST_PART);
+  if (first.status === 200) return new TextDecoder().decode(await replyBody(first));
+  if (!partOf(first)) throw new Error(`CAD could not load its app (HTTP ${first.status}).`);
+  try {
+    return await wholeOfParts(first, ask).text();
+  } catch (error) {
+    if (error instanceof TypeError && error.message === ANOTHER_BODY) throw new Error('CAD could not load its app: it changed while it was read.');
+    throw error;
   }
-  const whole = new Uint8Array(offset);
-  let at = 0;
-  for (const bytes of parts) { whole.set(bytes, at); at += bytes.byteLength; }
-  return new TextDecoder().decode(whole);
 }
 
 /**
