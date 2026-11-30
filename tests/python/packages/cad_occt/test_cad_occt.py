@@ -162,9 +162,10 @@ class CadOcct(unittest.TestCase):
         for release in (b"\x1b[31m", b"\n\n\n\n\n", b"a b c"):
             with self.subTest(release=release), self.assertRaises(cad_occt.Refused) as refused:
                 cad_occt.open(earlier.replace(b"(cadgen 0.8.0)", b"(cadgen " + release + b")"))
-            self.assertEqual(str(refused.exception), "cannot read the xbf: it was written in xbf/8 by an unnamed release "
-                             "(an unreadable writer record), and this cad reads xbf/9 alone: run its model's script again "
-                             "to write it in xbf/9, or convert the file with cad 0.11 (`cad xbf export OLD.xbf NEW.xbf`)")
+            # Up to the remedy's command, which the engine's refusal names and its own test holds.
+            self.assertRegex(str(refused.exception), "^cannot read the xbf: it was written in xbf/8 by an unnamed release "
+                             r"\(an unreadable writer record\), and this cad reads xbf/9 alone: run its model's script "
+                             r"again to write it in xbf/9, or convert the file with cad 0\.11 \([^\x00-\x1f]+\)$")
         with self.open() as doc:
             with self.assertRaisesRegex(cad_occt.Refused, "has no part 9"):
                 doc.mesh(9)
