@@ -110,6 +110,13 @@ LEFT_OUT = frozenset({"thumbnail.png"})
 # bytes, which its files hold too, one member of a pack named twice, so nothing more travels.
 KERNEL = frozenset({"xbf", "step"})
 DOCUMENT = "document"
+# The kinds whose page reads their project's design files itself and plots them (a KiCad board, a schematic): no bundle
+# is made of one, and its share's view is its manifest and those files, each at ``files/`` and its path among the
+# share's files (``kicad_files``): the same bytes its files hold, so nothing more travels. Of each, the files its page
+# reads, by their suffixes: a board and the ``.kicad_pro`` beside it; a schematic's sheets and its project file.
+KICAD = frozenset({"kicad_pcb", "kicad_sch"})
+KICAD_FILES = "files/"
+_KICAD_READ = {"kicad_pcb": (".kicad_pcb", ".kicad_pro"), "kicad_sch": (".kicad_sch", ".kicad_pro")}
 # The layout that view's manifest is of: a view bundle's (``viewer.bundle.FORMAT``, which a page reads alike).
 VIEW_FORMAT = "view-bundle/1"
 # A robot description's mesh files, by their suffixes (``cad.urdf``'s known ones).
@@ -533,8 +540,8 @@ def bundle(path: str, folder: Path) -> dict[str, Any]:
     """The view bundle of the file at ``path`` (canonical) written into ``folder`` by the running server, from what it
     answers the file's page (``api.bundle``, the engine's **View bundle**), over the one it holds there: its
     manifest. A model's ``.xbf`` is the model a live worker holds, else the file: the same document. A kernel
-    document (``KERNEL``) has no bundle and nothing is written: its ``{"document"}``, the document as its page names
-    it, which ``kernel_files`` makes its view of."""
+    document (``KERNEL``) and a KiCad board or schematic (``KICAD``) have no bundle and nothing is written: its
+    ``{"document"}``, the document as its page names it, which ``kernel_files`` or ``kicad_files`` makes its view of."""
     from cad.engine import api
 
     done = api.bundle(path, folder)
@@ -565,6 +572,37 @@ def kernel_files(view: dict[str, Any], sources: "Sources", share: Share | None =
                                               else "application/octet-stream"}}},
                       ensure_ascii=False, indent=1) + "\n").encode("utf-8")
     return sorted([File(MANIFEST, hashlib.sha256(raw).hexdigest(), len(raw), shown.source, raw), shown], key=reading)
+
+
+def kicad_files(view: dict[str, Any], sources: "Sources", share: Share | None = None) -> list[File]:
+    """A KiCad board's or schematic's view as a share holds it (``bundle``'s ``view``), in reading order (``reading``):
+    its manifest, a view bundle's (``VIEW_FORMAT``) whose ``document`` is the share's id for it (``document_of``) and
+    names its own file among the view's (``file``), and the files of its project its page plots (``_KICAD_READ``: the
+    board and its ``.kicad_pro``; every sheet and the project file), each at ``files/`` and its path among the share's
+    files: the very files its files hold, judged as every file of a share is (``kicad_sources``, ``_gathered``), so a
+    file left out of the share is left out of its view. Its ``version`` is theirs together. ``Unsharable`` where the
+    document's own file is not among them."""
+    from cad_server import __version__
+
+    kind = sources.kind
+    if kind not in KICAD or not sources.shared:
+        raise Unsharable("the document has no file to show")
+    read = [file for file in sources.files if file.path.lower().endswith(_KICAD_READ[kind])]
+    if sources.shared not in {file.path for file in read}:
+        raise Unsharable("the document has no file to show")
+    shown = [File(KICAD_FILES + file.path, file.sha256, file.size, file.source, file.data) for file in read]
+    told = view.get("document") or {}
+    lines = sorted(f"{file.path}\0{file.sha256}" for file in shown)
+    document = {"id": document_of(share) if share is not None else str(told.get("id") or ""), "kind": kind,
+                "name": str(told.get("name") or Path(sources.shared).name),
+                "version": hashlib.sha256("\n".join(lines).encode("utf-8")).hexdigest()[:16],
+                "file": KICAD_FILES + sources.shared}
+    raw = (json.dumps({"format": VIEW_FORMAT, "document": document, "made": {"tool": "cad", "release": __version__},
+                       "files": {file.path: {"bytes": file.size, "sha256": file.sha256, "type": "text/plain"}
+                                 for file in sorted(shown, key=lambda each: each.path)}},
+                      ensure_ascii=False, indent=1) + "\n").encode("utf-8")
+    return sorted([File(MANIFEST, hashlib.sha256(raw).hexdigest(), len(raw), Path(sources.file or "."), raw), *shown],
+                  key=reading)
 
 
 # --- its files -------------------------------------------------------------------------------------------------
