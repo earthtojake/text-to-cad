@@ -13,7 +13,8 @@
 //            (fault: the module trapped on the document, which is gone with its instance; memory: it ran out of
 //            memory doing so; gone: no document is open here, or it is gone; malformed: its answer about the document
 //            is not JSON, as a number it could not write, NaN or infinite, leaves it; budget: it needs more memory than
-//            the budget lets an instance here take, a document too large for this device)
+//            the budget lets an instance here take, a document too large for this device; unavailable: the module is
+//            none this host runs, reporting no ABI or another, which no document changes)
 // ops:
 //   init   { module, budget? } | { url } -> { abi, instantiateMs, memoryBytes, occt, budgeted }
 //          (`budget`: the most memory each instance here may take, in bytes, set in every instance at its start;
@@ -121,7 +122,8 @@ async function answer(e) {
     }
     self.postMessage({ id: m.id, ok: false, error: String(err && err.message || err),
       ...(fault ? { fault: true } : {}), ...(memory ? { memory: true } : {}), ...(err?.gone ? { gone: true } : {}),
-      ...(err?.malformed ? { malformed: true } : {}), ...(overBudget ? { budget: true } : {}) });
+      ...(err?.malformed ? { malformed: true } : {}), ...(overBudget ? { budget: true } : {}),
+      ...(err?.unavailable ? { unavailable: true } : {}) });
   }
 }
 

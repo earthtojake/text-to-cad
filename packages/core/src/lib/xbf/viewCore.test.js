@@ -519,3 +519,30 @@ test("the module's host refuses a module that reports no ABI in its one line, as
   await assert.rejects(Core.instantiate(new WebAssembly.Module(EMPTY_MODULE), { log: () => {} }),
     error => error instanceof ViewCoreError && /^the view core module reports no ABI; this host speaks ABI \d+: rebuild the module$/.test(error.message));
 });
+
+test("the module's host's refusal of a module that reports no ABI reaches the page across the real Worker, as unavailable", async () => {
+  // The host's own worker.js in a Node thread, `self` its port: the boundary a page's module Worker is.
+  const { Worker } = await import("node:worker_threads");
+  const script = new URL("../../../../cad-occt/hosts/web/worker.js", import.meta.url).href;
+  const boot = `const { parentPort } = require("node:worker_threads");
+    globalThis.self = { postMessage: (message, transfer) => parentPort.postMessage(message, transfer),
+      set onmessage(handler) { parentPort.on("message", data => handler({ data })); } };
+    import(${JSON.stringify(script)});`;
+  const started = [];
+  class ThreadWorker {
+    constructor() {
+      this.thread = new Worker(boot, { eval: true });
+      this.thread.on("message", data => this.onmessage?.({ data }));
+      this.thread.on("error", error => this.onerror?.({ message: error.message, preventDefault() {} }));
+      started.push(this.thread);
+    }
+    postMessage(message, transfer) { this.thread.postMessage(message, transfer); }
+    terminate() { this.thread.terminate(); }
+  }
+  const view = core({ createWorker: () => new ThreadWorker() });
+  await assert.rejects(view.open(new Uint8Array([1]), { digest: "x" }),
+    error => error.code === VIEW_CORE_UNAVAILABLE
+      && /its module was refused \(the view core module reports no ABI; this host speaks ABI \d+: rebuild the module\)\./.test(error.message));
+  view.dispose();
+  await Promise.all(started.map(thread => thread.terminate()));
+});
