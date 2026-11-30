@@ -59,6 +59,7 @@ function fakeWorkers({ abi = VIEW_CORE_ABI, behave = () => null, delayMs = 1, ta
         if (op === "structureBytes") return reply({ ok: true, result: encode(JSON.stringify({ name: this.doc })) });
         if (op === "fact") return reply({ ok: true, result: { kind: message.kind, ordinal: message.ordinal, of: this.doc } });
         if (op === "exportBytes") return reply({ ok: true, result: encode(`${this.doc}.${message.format}`) });
+        if (op === "drawingBytes") return reply({ ok: true, result: encode(JSON.stringify({ schemaVersion: 4, of: this.doc })) });
         return reply({ ok: false, error: `unknown op ${op}` });
       });
     }
@@ -250,6 +251,29 @@ test("a Worker the browser ends is said as stopped, not as a browser that cannot
   const opened = await view.open(encode("A"), { digest: "a" });
   await assert.rejects(opened.mesh(0), error => error.code === VIEW_CORE_STOPPED && /its Worker stopped \(the browser ended it\)/.test(error.message));
   opened.release();
+  view.dispose();
+});
+
+test("a DXF is read in an instance of its own, never spread, its whole read's budget its own, and answers its drawing", async () => {
+  const MB = 2 ** 20;
+  const budgets = [];
+  const fake = fakeWorkers();
+  const createWorker = () => {
+    const worker = fake.createWorker();
+    const post = worker.postMessage.bind(worker);
+    worker.postMessage = (message, transfer) => { if (message.op === "open") budgets.push([message.format, message.budget]); post(message, transfer); };
+    return worker;
+  };
+  const view = core({ workers: 4, createWorker, budget: 2048 * MB });
+  const plan = await view.open(encode("plan"), { digest: "d", stem: "plan.dxf", format: "dxf" });
+  assert.deepEqual(JSON.parse(text(await plan.drawingBytes())), { schemaVersion: 4, of: "plan" });
+  // The module lets a DXF's read take 256 MiB and 32 times its size: what its one instance is given and counted at.
+  assert.deepEqual(budgets, [["dxf", 256 * MB + 32 * 4]]);
+  assert.deepEqual(opens(fake.log), ["plan"]);
+  plan.release();
+  // The least a DXF's read takes is 3.5 times its size over the module's own: one past the budget is refused unread.
+  const huge = new Uint8Array(1); Object.defineProperty(huge, "byteLength", { value: 600 * MB });
+  await assert.rejects(view.open(huge, { digest: "h", stem: "huge.dxf", format: "dxf" }), error => error.code === VIEW_CORE_TOO_LARGE);
   view.dispose();
 });
 
