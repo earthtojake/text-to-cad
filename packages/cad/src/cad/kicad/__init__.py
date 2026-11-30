@@ -25,9 +25,9 @@ client (as ``kicode``), one KiCad nightly's build of both. A person's own KiCad 
 * ``_destination``: where ``cad.export(file, dst, as_=KIND)`` and ``cad export FILE DST [--as KIND]`` put
   either's: DST a file by its suffix, a folder or a ``.zip``, checked before KiCad runs, and the files KiCad
   wrote put there.
-* ``route`` (``_route``, its search in ``_routing``): copper for the connections an agent names, in the order
-  it names them, written into the board a ``kicad_pcb.edit`` block has open: KiPy's board in, the copper out
-  through it, every rule the board's own; it answers a ``Routed``.
+
+cad routes no board: a board's tracks and vias are KiPy's own objects, made inside the edit. ``route`` and
+``Routed``, which routed a plan there until 0.12, are gone and say so in one line (``__getattr__``).
 
 The board readers are the document type's (``cad.kicad_pcb``), our own code for the file format: viewing,
 reading and drawing a board need no KiCad. Importing this package starts nothing and imports no kicode.
@@ -37,10 +37,25 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from cad.kicad._route import Routed, route
 from cad.results import CheckResult
 
-__all__ = ["Routed", "drc", "erc", "route"]
+__all__ = ["drc", "erc"]
+
+#: The names this integration had and has no more, each answered by the line that says what to do instead.
+_INSTEAD = ("cad routes no board; make the tracks and vias with KiPy inside the edit (with kicad_pcb.edit(path) as "
+            "board: board.create_items([...])) and check them with cad kicad drc")
+REMOVED = {
+    "route": f"cad.kicad.route is no longer part of cad (removed in 0.12): {_INSTEAD}",
+    "Routed": f"cad.kicad.Routed, what cad.kicad.route answered, is no longer part of cad (removed in 0.12): {_INSTEAD}",
+}
+
+
+def __getattr__(name: str):
+    """A name the integration had and has no more says so in one line: an ``ImportError``, which ``from cad.kicad
+    import route`` passes on as it is (an ``AttributeError`` there would become Python's own line)."""
+    if name in REMOVED:
+        raise ImportError(REMOVED[name], name=f"{__name__}.{name}")
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def _taken(path: Path | str, suffix: str, check: str) -> Path:

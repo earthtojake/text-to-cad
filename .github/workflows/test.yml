@@ -8,7 +8,7 @@
 #   static     every change, nothing installed: the version and tree checks, the light contracts,
 #              the API's and the share service's tests.
 #   unit       the packages' suites on Linux (packages), the JS workspaces (js-*), docs, skills.
-#   platform   the packages' suites on Windows; the router's unit files on macOS.
+#   platform   the packages' suites on Windows.
 #   integration  fea, kicad, blender, packaging, viewer-e2e: each with what it drives installed.
 #   release    a full run only (and a change to the thing itself): the packages' suites on their
 #              oldest Python, the installer rehearsals and the real install.
@@ -86,7 +86,6 @@ jobs:
       fea: ${{ steps.select.outputs.fea }}
       bpy: ${{ steps.select.outputs.bpy }}
       floor: ${{ steps.select.outputs.floor }}
-      routing: ${{ steps.select.outputs.routing }}
       installer: ${{ steps.select.outputs.installer }}
       packages: ${{ steps.select.outputs.packages }}
       packages_tests: ${{ steps.select.outputs.packages_tests }}
@@ -320,48 +319,6 @@ jobs:
           # shellcheck disable=SC2086
           scripts/test/test-python.sh --keep-going --select cadgen --print-weights $TESTS
         shell: bash
-
-  # The router's copper is the same bits on every OS, or it is not deterministic: its unit files hold one
-  # board's copper to a digest (test_kicad_routing_determinism.py). The packages jobs run them on Linux
-  # (glibc) and Windows (the MSVC runtime); this job runs them on macOS, the third C library, with every
-  # change to the packages. The library alone (numpy; no kernel, no KiCad): under a minute, most of it
-  # the runner and Python starting.
-  routing-macos:
-    name: routing (macOS)
-    needs: changes
-    if: needs.changes.outputs.routing == 'true'
-    runs-on: macos-latest
-    timeout-minutes: 10
-
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@v7
-        with:
-          ref: ${{ inputs.ref }}
-
-      - name: Set up Python
-        id: python
-        timeout-minutes: 5
-        uses: actions/setup-python@v7
-        with:
-          python-version: "3.14"
-
-      - name: Set up uv
-        timeout-minutes: 5
-        uses: astral-sh/setup-uv@v10.4.0
-        with:
-          enable-cache: true
-          cache-dependency-glob: uv.lock
-
-      # The workspace's members and none of its groups: the library alone, from the lock.
-      - name: Install the library alone
-        timeout-minutes: 5
-        env:
-          PYTHON_PATH: ${{ steps.python.outputs.python-path }}
-        run: uv sync --locked --no-default-groups --python "$PYTHON_PATH"
-
-      - name: Run the router's unit files
-        run: scripts/test/test-routing.sh
 
   # ---- release tier: a full run, or a change to the thing itself ---------------------------------
 
@@ -960,7 +917,6 @@ jobs:
       - static
       - packages-linux
       - packages-windows
-      - routing-macos
       - packages-floor
       - install-linux
       - install-windows
