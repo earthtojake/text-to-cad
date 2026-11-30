@@ -656,10 +656,9 @@ class CadApp:
         if head == "settings" and not rest:
             return self._methods(request, {"GET": lambda: send_json(response, 200, self.settings()),
                                            "PUT": lambda: send_json(response, 200, self._change_settings(request))})
-        if head == "look" and rest in ([], ["environment"]):
-            # The look the regular display modes draw in, and its environment, as the engine serves them.
-            return self._methods(request, {"GET": lambda: self._relay(request, response, "/api/v1/look" + "".join(
-                "/" + part for part in rest))})
+        if head == "look" and rest == ["environment"]:
+            # The environment the look of the regular display modes draws in, as the engine serves it.
+            return self._methods(request, {"GET": lambda: self._relay(request, response, "/api/v1/look/environment")})
         if head == "documents":
             return self._documents(request, response, rest)
         if head == "projects":
@@ -747,9 +746,7 @@ class CadApp:
                 "POST": lambda: self._open(request, response),
                 "PATCH": lambda: self._patch_documents(request, response)})
         first = rest[0]
-        if first in KINDS:
-            if len(rest) == 1:
-                return self._methods(request, {"GET": lambda: send_json(response, 200, self.documents(request.query, first))})
+        if first in KINDS and len(rest) > 1:
             return self._kind_route(request, response, first, rest[1], rest[2:])
         ident = first
         if PREVIEW_MARK in ident:
@@ -772,30 +769,17 @@ class CadApp:
             return self._methods(request, {"POST": lambda: self._export(request, response, ident)})
         raise ApiError(404, f"no route {request.path}", _ROUTES_HINT)
 
-    def documents(self, query, kind=None) -> dict:
+    def documents(self, query) -> dict:
         """``GET /api/v1/documents``: Recents (``recents.py``: the library's files that are there, a model its
         ``.xbf``), each its row with its document's ``id``, ``kind`` and ``api`` and the id of the project it is in
-        (``project``: ``projects.py``; null for a standalone one) -- of one ``kind``, whose name or path holds
-        ``q``, at most ``limit``. With ``path``, the file at that absolute path alone, as its envelope
-        (``envelope``), known by its id from then on; none for a file no page reads."""
+        (``project``: ``projects.py``; null for a standalone one). With ``path``, the file at that absolute path
+        alone, as its envelope (``envelope``), known by its id from then on; none for a file no page reads."""
         from .recents import listing
 
-        kind = kind or query.get("kind") or None
-        if kind is not None and kind not in KINDS:
-            raise ApiError(404, f"no kind {kind}", f"the kinds are {', '.join(KINDS)}")
-        if kind is not None:
-            kind = current_kind(kind)  # ``model``: the ``xbf`` kind's, a model's, its file and every other
         if query.get("path") is not None:
             catalog, model = self._catalog(query.get("path"), None)
-            found = [self._envelope(catalog, model)] if catalog["entries"] else []
-            return {"documents": [row for row in found if kind is None or row["kind"] == kind]}
-        limit = query.get("limit")
-        if limit is not None and not (limit.isascii() and limit.isdigit() and int(limit) > 0):
-            raise ValueError("limit is a whole number above 0")
-        needle = (query.get("q") or "").lower()
-        rows = [row for row in listing(self.library, self.notes, self.projects)
-                if (kind is None or row["kind"] == kind) and needle in f"{row['name']}\n{row['path']}".lower()]
-        return {"documents": rows[:int(limit)] if limit is not None else rows}
+            return {"documents": [self._envelope(catalog, model)] if catalog["entries"] else []}
+        return {"documents": listing(self.library, self.notes, self.projects)}
 
     def envelope(self, ident) -> dict:
         """``GET /api/v1/documents/<id>``: what the document of id ``ident`` is (``_envelope``); 404
@@ -1293,10 +1277,8 @@ class CadApp:
     # --- local: this computer's -------------------------------------------------
 
     def _local(self, request, response, rest) -> None:
-        """``/api/v1/local``: what a local engine does on this computer -- a folder's entries, files by path,
-        Reveal, Open in, the clipboard, Import's chooser, the page's link, the page's activity, cad's update (the update button)."""
-        if rest == ["folder"]:
-            return self._methods(request, {"GET": lambda: self._handle_folder(response, request.query)})
+        """``/api/v1/local``: what a local engine does on this computer -- files by path, Reveal, Open in, the clipboard, Import's chooser, the page's link, the page's activity, cad's update (the update
+        button)."""
         if rest == ["files"]:
             return self._methods(request, {"GET": lambda: self._handle_file(response, request.query)})
         if rest == ["reveal"]:
@@ -1552,22 +1534,6 @@ class CadApp:
         if png is None:
             raise ApiError(404, f"no picture of {ident}", "a document's picture is taken when its page shows it")
         response.send_bytes(200, png, "image/png", RAW_FILE_HEADERS)
-
-    def _handle_folder(self, response, query):
-        """``GET /api/v1/local/folder``: one folder's entries, or, with ``q``, the CAD files under it whose path holds
-        ``q`` (``folders.py``). A route of v1, which only ever adds one: no view of this release reads it (a view moves
-        within a project, ``projects.py``). A path that is not absolute is ``folders``' ValueError: a 400, through the
-        funnel."""
-        from .folders import list_folder, search_folder
-
-        path = query.get("path")
-        try:
-            answer = search_folder(path, query.get("q")) if query.get("q") is not None else list_folder(path)
-        except FileNotFoundError:
-            raise ApiError(404, f"No folder at {path}", "name a folder that exists, by its absolute path") from None
-        except PermissionError:
-            raise ApiError(403, f"{path} cannot be read", "choose a folder this account may read") from None
-        response.send_json(200, answer)
 
     def _handle_pick(self, request, response):
         """Import's chooser: the desktop's own, held open for as long as the person takes (one at a time:
