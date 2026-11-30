@@ -1,5 +1,5 @@
 {
- "about": "KiCad's text markup (markup_parser.h) as the stroke font reads and draws it, asserted by packages/core/src/lib/plot2d/strokeFont.js and cad/engine/formats/kicad/stroke_font.py alike: markupCases, a text and the runs it parses to (a string, or [marker, runs] for ~ overbar, _ subscript, ^ superscript); strokeCases, a text, textStrokes' options (markup on) and its strokes to the micrometre, as the engine's text_strokes lays them out. A change to the font changes both sides and these numbers together.",
+ "about": "KiCad's text markup (markup_parser.h) as the stroke font reads and draws it, asserted by packages/core/src/lib/plot2d/strokeFont.js, as the engine's font laid them out until it stopped plotting (0.12): markupCases, a text and the runs it parses to (a string, or [marker, runs] for ~ overbar, _ subscript, ^ superscript); strokeCases, a text, textStrokes' options (markup on) and its strokes to the micrometre. A change to the font changes these numbers with it.",
  "markupCases": [
   {"text": "~{RESET}", "runs": [["~", ["RESET"]]]},
   {"text": "IO_{3}", "runs": ["IO", ["_", ["3"]]]},

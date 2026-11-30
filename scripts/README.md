@@ -423,8 +423,7 @@ hand when the studio or the look changes.
 
 `bench/` — manual measurements, never run in CI ([`bench/README.md`](bench/README.md)):
 `occt_parity.py`, the viewer against OCCT, mode by mode; `dfm_bench.py`, the manufacturing checks
-over a folder of STEP files; `kicad_plot_parity.py`, `@cad/core`'s KiCad plotter against the
-engine's on the sample boards; and `skill_ab.py`, which lays out an A/B test of the skills (a Git
+over a folder of STEP files; and `skill_ab.py`, which lays out an A/B test of the skills (a Git
 ref's against the working tree's, one fresh agent a task) from the tasks in `bench/skill_ab/`, whose
 `grade.py` grades the PCB tasks' runs. Their reports are local output under `tmp/`, never committed here;
 only their pure helpers and the A/B tasks are tested (`tests/python/global/test_bench_helpers.py`,
