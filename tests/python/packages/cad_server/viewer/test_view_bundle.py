@@ -2,11 +2,10 @@
 export is), written by an engine of this test's own and held to the answers that engine gives a page over HTTP: every
 file the manifest lists is there with its size and digest, each is the live answer byte for byte (but where a robot's
 meshes are), a bundle written again after an edit rewrites only the files whose bytes changed, a writing that fails
-leaves the folder as it was, and no file of a bundle names a folder of the computer it was made on. An STL, a DXF, a
-URDF, a KiCad board (its plot alone, in 2D, whatever STEPs its 3D models table finds) and a KiCad schematic (each sheet
-a page, the hierarchy's index once, which its reader puts back) each have one; an export takes no ``.view``
-destination. A model, an ``.xbf`` and a STEP have none: their page reads the file itself, so the engine's step of
-their share names the document and writes nothing.
+leaves the folder as it was, and no file of a bundle names a folder of the computer it was made on. An STL, a DXF and
+a URDF each have one; an export takes no ``.view`` destination. A model, an ``.xbf`` and a STEP have none: their page
+reads the file itself; nor have a KiCad board and a KiCad schematic: their page plots its project's files itself. So
+the engine's step of their share names the document and writes nothing.
 
 The models are written into a fresh temporary folder and built there, the board and the schematic are the KiCad
 suite's test files (``tests/python/support``), with a STEP the model's run wrote for a 3D model of the board's project
@@ -143,7 +142,7 @@ class ViewBundleTest(unittest.TestCase):
                        "stl": cls.out / "pair.stl", "dxf": cls.base / "plate.dxf",
                        "urdf": cls.base / "robot" / "arm.urdf", "board": board, "schematic": schematic}
         cls.rows = {name: api.bundle(source, cls.out / name) for name, source in cls.sources.items()
-                    if name not in ("model", "step")}
+                    if name not in ("model", "step", "board", "schematic")}
 
     @classmethod
     def tearDownClass(cls) -> None:
@@ -281,40 +280,27 @@ class ViewBundleTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "is no .xbf cad wrote"):
             api.bundle(junk, self.out / "junk-view")
 
-    def test_a_boards_bundle_is_its_plot_alone(self) -> None:
-        folder, api = self.out / "board", self.api("board")
-        # The board's plot, the live answer byte for byte: no KiCad here, so the board as saved, which the plot says.
-        plot = self.live(api + "/plot")
-        self.assertEqual((folder / "plot.json").read_bytes(), plot)
-        self.assertEqual((json.loads(plot)["kind"], json.loads(plot)["pours"]["refilled"]), ("board", False))
-        # And nothing else: the engine's page stands the LED on its project's STEP and the resistor on the 3D library's,
-        # as the models table finds them, but a share shows a board in 2D (its 3D is a GLB of its own).
-        table = json.loads(self.live(api + "/models"))["models"]
-        self.assertEqual(sorted(row["file"] for row in table.values() if "document" in row),
-                         ["R_0603_1608Metric.step", "led.step"])
-        self.assertEqual(self.files(folder), {"manifest.json", "plot.json"})
-        # Written again unchanged, nothing is written.
-        from cad.engine import api as engine
+    def test_a_kicad_board_and_schematic_have_no_bundle_their_page_plots_their_files(self) -> None:
+        from cad.engine import api
+        from cad.engine.export import ExportRefused
+        from cad.engine.ids import file_id
+        from cad_server.viewer.bundle import write
 
-        again = engine.bundle(self.sources["board"], folder)
-        self.assertEqual((again["written"], again["removed"]), ([], []))
-
-    def test_a_schematics_bundle_is_each_sheet_a_page_and_the_hierarchys_index_once(self) -> None:
-        folder, api = self.out / "schematic", self.api("schematic")
-        index = json.loads(self.live(api + "/plot?sheet=%2F"))["schematic"]
-        sheets = [sheet["path"] for sheet in index["sheets"]]
-        self.assertEqual(sheets, ["/", "/Load/"])
-        self.assertEqual(self.files(folder), {"manifest.json", "schematic.json",
-                                              *(f"sheets/{self.segment(sheet)}.json" for sheet in sheets)})
-        self.assertEqual(json.loads((folder / "schematic.json").read_bytes()), index)
-        for sheet in sheets:
-            with self.subTest(sheet=sheet):
-                # Each sheet's page as a page reads it after the first, without the index, byte for byte; read with
-                # the index, as a page reads its first sheet, the same page with the index put back.
-                page = (folder / "sheets" / f"{self.segment(sheet)}.json").read_bytes()
-                self.assertEqual(page, self.live(f"{api}/plot?sheet={quote(sheet, safe='')}&index=0"))
-                self.assertEqual(json.loads(self.live(f"{api}/plot?sheet={quote(sheet, safe='')}")),
-                                 {**json.loads(page), "schematic": index})
+        # The document as its page names it, and nothing written: its page plots its project's files, which its share
+        # holds, as the engine lists them for a page of its own.
+        for name in ("board", "schematic"):
+            with self.subTest(source=name):
+                folder = self.out / f"kicad-{name}"
+                done = api.bundle(self.sources[name], folder)
+                envelope = json.loads(self.live(f"/api/v1/documents/{file_id(self.sources[name])}"))
+                self.assertEqual(done["document"], {"id": envelope["id"], "kind": envelope["kind"],
+                                                    "name": envelope["name"], "version": envelope["version"]})
+                self.assertFalse(folder.exists(), "no bundle, no folder")
+                listed = json.loads(self.live(self.api(name) + "/project"))
+                self.assertEqual(listed["document"], self.sources[name].name)
+                with self.assertRaisesRegex(ExportRefused, "its page plots its project's files itself"):
+                    write(None, str(self.sources[name]), folder, release="0")
+                self.assertFalse(folder.exists())
 
     def test_a_robots_bundle_holds_its_meshes_and_names_them_where_it_holds_them(self) -> None:
         folder, api = self.out / "urdf", self.api("urdf")

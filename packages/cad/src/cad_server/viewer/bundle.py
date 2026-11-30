@@ -55,6 +55,8 @@ TRIES = 3
 RETRY_SECONDS = 1.0
 # The kinds a page reads from their file's bytes (an .xbf's, a STEP's), of which no bundle is made (``kernel_view``).
 KERNEL = frozenset(entry.wire for entry in DOCUMENT_TYPES.values() if entry.view == "document")
+# And those it plots itself from their project's files (a KiCad board, a schematic), of which none is made either.
+KICAD = frozenset(entry.wire for entry in DOCUMENT_TYPES.values() if entry.view == "plot")
 _JSON = "application/json"
 _CHUNK = 1 << 20
 # A path of a bundle, as a manifest of ours names one: segments of ``_segment``'s letters, joined by ``/``.
@@ -446,6 +448,9 @@ def write(app, path: str, folder, *, release: str) -> dict:
     if found is not None and found.wire in KERNEL:
         raise ExportRefused(f"no view bundle is made of a {found.wire}: its page reads the document's .xbf itself, "
                             "which is a share's view of it")
+    if found is not None and found.wire in KICAD:
+        raise ExportRefused(f"no view bundle is made of a {found.wire}: its page plots its project's files itself, "
+                            "which are a share's view of it")
     folder = Path(folder)
     previous = _previous(folder)
     roots = [os.path.dirname(path)]
@@ -484,12 +489,13 @@ def write(app, path: str, folder, *, release: str) -> dict:
 
 def kernel_view(app, path: str) -> dict:
     """What a share shows of the kernel document at ``path`` (absolute; a model's ``.xbf`` is the model a live worker
-    holds, else the file), through ``app``: ``{"document": {"id", "kind", "name", "version"}}``, the document opened
-    as its page opens it (nothing is read for it) and named as its envelope names it. Its page reads its file, which
-    the share holds. ``ExportRefused`` for any other kind."""
+    holds, else the file), or of the KiCad board or schematic there, through ``app``: ``{"document": {"id", "kind",
+    "name", "version"}}``, the document opened as its page opens it (nothing is read for it) and named as its envelope
+    names it. Its page reads its file, or plots its project's files, which the share holds. ``ExportRefused`` for any
+    other kind."""
     opener = _Bundle(app, Path(path), Path(path), {}, "", [])
     envelope = _open(opener, path)
-    if envelope["kind"] not in KERNEL:
+    if envelope["kind"] not in KERNEL | KICAD:
         raise ExportRefused(f"{Path(path).name} is a {envelope['kind']}: its share's view is its bundle (``write``)")
     return {"document": {"id": envelope["id"], "kind": envelope["kind"], "name": envelope["name"],
                          "version": str(envelope["version"])}}
