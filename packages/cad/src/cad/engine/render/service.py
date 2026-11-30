@@ -36,11 +36,14 @@ next snapshot starts another. A render process is no worker: it does not count t
 **In process** (``draw_here``): ``daemon=False`` and a model drawn from its worker's memory serve
 the document from a server of this process, and draw it once.
 
-**A file that is not a document** -- a mesh file, a robot, a DXF (``formats/``) -- is read by its
-reader in the process that draws it, into a structure and part buffers as a document's are (a
-DXF: a drawing, ``drawing.py``): a render process of its own per file in the daemon
-(``{"op": "open", "path"}`` answered ``{"opened": {...}}``, again whenever a file it read has
-changed: ``formats.stale``), or once in this process (``draw_here``).
+**A file that is not a document** -- a mesh file, a robot (``formats/``), a board, a schematic -- is
+read by its reader in the process that draws it, into a structure and part buffers as a document's
+are: a render process of its own per file in the daemon (``{"op": "open", "path"}`` answered
+``{"opened": {...}}``, again whenever a file it read has changed: ``formats.stale``), or once in this
+process (``draw_here``). A DXF is a drawing (``drawing.py``), which cad-occt reads in a reader process
+of the server's (``serve.Server.drawing``): the daemon's hands it to the render process with the open
+(``{"op": "open", "path", "files", "bytes"}``: the file's state as read, and the drawing's JSON after
+the line); drawn here, a server of this process's own reads it.
 
 Nothing is written: the verb writes the one PNG it is given.
 """
@@ -576,8 +579,8 @@ def main() -> int:
                     held.close()
                 held = None
                 opened = holder(Path(request["path"]))
-                with pool():
-                    answer = opened.open()
+                with pool():  # a DXF's drawing as the daemon's reader read it, with the file's state, when it says
+                    answer = opened.open((payload, request["files"])) if "files" in request else opened.open()
                 held = opened
                 frames.write(protocol, {"id": ident, "opened": answer})
                 continue

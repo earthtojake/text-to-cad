@@ -6,7 +6,8 @@ document by ``file:`` and its path, leased for each picture.
 A picture of a version the process does not hold -- a model built again, a file rewritten -- sends
 it that version first (``_sync``: the structure and the buffers of the parts it lacks, every part
 meshed by the daemon's pool first; a file opened again whenever a file its reader read has
-changed), and what the process holds is kept in its ``state``. A process gone before its picture
+changed, a DXF's drawing read for it by the server's reader, ``Server.drawing``), and what the
+process holds is kept in its ``state``. A process gone before its picture
 is asked again of a fresh one, once: a picture is drawn whole or not at all.
 """
 
@@ -81,20 +82,28 @@ class Renders:
     def _open(self, render: Any, path: Path) -> dict[str, int]:
         """The process holds the file no document at ``path`` as it is now: read again by its
         reader whenever a file it read has changed (``formats.stale``)."""
-        from cad.engine.formats import stale
+        from cad.engine.formats import DRAWING, FormatError, stale
 
         timings: dict[str, int] = {}
         state = render.state
         if state.get("version") is None or stale(state.get("files") or {}):
             clock = time.perf_counter()
-            answer = render.request({"op": "open", "path": str(path)})
+            request: dict[str, Any] = {"op": "open", "path": str(path)}
+            drawing, read = b"", 0
+            if path.suffix.lower() == DRAWING:  # a DXF: read by the server's reader (cad-occt), drawn by the process
+                try:
+                    drawing, request["files"] = self.server.drawing(path)
+                except FormatError as error:
+                    raise Refused(str(error), "source") from None
+                read = round((time.perf_counter() - clock) * 1000)
+            answer = render.request(request, None, drawing)
             if "refused" in answer:
                 raise Refused(answer["refused"], answer.get("part"))
             if "opened" not in answer:
                 raise _failed(answer, f"the renderer could not read {path.name}")
             opened = answer["opened"]
             state.update(version="opened", files=opened["files"], held=opened)
-            timings.update(openMs=round((time.perf_counter() - clock) * 1000), readMs=opened["readMs"])
+            timings.update(openMs=round((time.perf_counter() - clock) * 1000), readMs=read + opened["readMs"])
         return timings
 
     def _frame(self, key: str, label: str, still: dict[str, Any], hold: Callable[[Any], dict[str, int]],
