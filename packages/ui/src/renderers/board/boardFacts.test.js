@@ -6,7 +6,7 @@ import { layoutPlot } from "@cad/core/lib/plot2d/index.js";
 import { describeBoardReference } from "./boardFacts.js";
 import { boardPickKinds, boardWorkingLayer, readBoardFilter, BOARD_DEFAULT_FILTER, BOARD_SELECT_KINDS } from "./boardPick.js";
 
-// The committed payload (`__fixtures__/README.md`): the Python suite's test board as the engine plots it,
+// The committed payload (`__fixtures__/README.md`): the test board as the page's KiCad reader plots it,
 // every item with the uuid KiCad saves it with. What each kind's card says, read as its chip's hover box shows it.
 const PLOT = layoutPlot(JSON.parse(readFileSync(new URL("./__fixtures__/board.plot.json", import.meta.url), "utf8")));
 const SHEET = PLOT.sheets[0];

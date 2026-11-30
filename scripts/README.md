@@ -411,6 +411,13 @@ nothing and names each stale file (exit 1). Run by hand after changing a command
 registry or the look, which the tests that hold each file to its source ask for; tested by
 `tests/python/global/test_regenerate.py`.
 
+`generated/kicad-goldens.mjs [--check]` — the KiCad reader's golden payloads, made again by the reader itself
+(@cad/core's `lib/kicad`, from source): each case of `packages/core/src/lib/kicad/harness/fixtures/index.json`
+beside its files, and the board and schematic renderers' fixtures (`packages/ui/src/renderers/{board,schematic}/__fixtures__/`).
+A golden is the reader's answer when it was last written, so it changes only when a change to the reader does, and
+is written again with that change, its diff the change's to argue. `--check` writes nothing and names each stale
+file (exit 1); `test/test-js.sh` runs it with @cad/core's suite.
+
 `brand/` — `export-logos.mjs` exports app and plugin icons from the committed SVGs.
 Run by hand when the brand changes; ordinary builds use the committed files. See
 [the brand recipe](brand/README.md).

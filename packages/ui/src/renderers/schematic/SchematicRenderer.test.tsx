@@ -14,7 +14,7 @@ import SCHEMATIC from './__fixtures__/schematic.plot.json';
 
 // The schematic tab's chrome and its answers to the host, mounted as a host mounts it: the FileViewer over
 // the real registration and a real CAD client, whose backend answers the committed payload a sheet at a
-// time, as the route does (`__fixtures__/schematic.plot.json`: the Python suite's divider — the root sheet,
+// time, as the page's reader plots one (`__fixtures__/schematic.plot.json`: the Python suite's divider — the root sheet,
 // R1 and R2 between +5V and GND, the MID net, J1 on VOUT, the sheet Load at (127, 57.15), 31.75 x 19.05;
 // Load holds C1 and R3). The pixels are the browser suite's; what the tab offers, what it reads, picks and
 // shows are decided here.
