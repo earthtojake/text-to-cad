@@ -374,6 +374,16 @@ rather than MSVC because the build scripts are one implementation for every targ
 library's, and static runtimes by GCC's own flags. Apple's libc++ has the double's `std::to_chars` from macOS 13.3
 only, so on Apple a number's JSON text is made from the C library to the same digits (`src/json.hpp`).
 
+Every number the core reads from text or writes as text is the C locale's, whatever locale the host process set
+(`src/numbers.hpp`; under a decimal-comma `LC_NUMERIC`, `strtod` and `printf` read and write a comma): read by
+`strtod_l` in the C locale on Linux and macOS, `_strtod_l` on Windows and musl's `strtod` in the module; written by
+`std::to_chars` with a format and a precision (printf's conversion in the C locale, by the standard's definition) but
+on macOS, by `snprintf_l` in the C locale. Character classes are ASCII's, and the streams and patterns the core makes
+are in the classic C++ locale. Measured: 10 million texts read and values printed under `de_DE` against glibc's in
+the C locale (subnormals, powers of two, halfway points, 800-digit inputs, hexadecimal), every one the same; every
+fixture's every answer under `de_DE` the same bytes as in the C locale (the package's unit tests hold it where a
+decimal-comma locale can be set or made).
+
 Each wheel is installed into a fresh environment of the platform's Python and the package's unit tests run on the
 library it installed, on fixtures Linux's engine made; then every fixture's answers are held to Linux x86_64's
 by the modules' bars (`tools/compare.py`; a STEP's with `--libm`), but that another platform's STEP export may

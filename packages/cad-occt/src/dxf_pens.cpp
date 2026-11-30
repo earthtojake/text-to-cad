@@ -33,14 +33,14 @@ const char PALETTE[] =
     "ff003fff7f9fa50029a552677f001f7f3f4f4c00134c262f260009581317000000656565666666999999ccccccffffff";
 
 std::string upper(std::string text) {
-  for (char& ch : text) ch = (char)std::toupper((unsigned char)ch);
+  for (char& ch : text) ch = (char)ascii_upper(ch);
   return text;
 }
 
 std::string trim(const std::string& text) {
   size_t a = 0, b = text.size();
-  while (a < b && std::isspace((unsigned char)text[a])) ++a;
-  while (b > a && std::isspace((unsigned char)text[b - 1])) --b;
+  while (a < b && ascii_space(text[a])) ++a;
+  while (b > a && ascii_space(text[b - 1])) --b;
   return text.substr(a, b - a);
 }
 

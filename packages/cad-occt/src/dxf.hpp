@@ -21,6 +21,7 @@
 #include <tuple>
 #include <vector>
 
+#include "numbers.hpp"
 #include "text.hpp"
 
 namespace vc::dxf {

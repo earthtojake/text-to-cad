@@ -26,13 +26,13 @@ constexpr int MAX_DEPTH = 16;
 constexpr double ARROW_ANGLE = 18.924644;  // ezdxf's closed and open arrows, in degrees
 
 std::string upper(std::string text) {
-  for (char& ch : text) ch = (char)std::toupper((unsigned char)ch);
+  for (char& ch : text) ch = (char)ascii_upper(ch);
   return text;
 }
 std::string trim(const std::string& text) {
   size_t a = 0, b = text.size();
-  while (a < b && std::isspace((unsigned char)text[a])) ++a;
-  while (b > a && std::isspace((unsigned char)text[b - 1])) --b;
+  while (a < b && ascii_space(text[a])) ++a;
+  while (b > a && ascii_space(text[b - 1])) --b;
   return text.substr(a, b - a);
 }
 

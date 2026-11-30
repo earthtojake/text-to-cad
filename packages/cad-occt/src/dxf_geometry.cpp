@@ -926,7 +926,7 @@ void draw_curves(Drawer& d, const Entity& e, const Context& c, const Pen& pen) {
   } else if (k == "POINT") {
     // A point on the layer of dimensions' definition points is not drawn, as a CAD program plots it not.
     std::string lower = pen.layer;
-    for (char& ch : lower) ch = (char)std::tolower((unsigned char)ch);
+    for (char& ch : lower) ch = (char)ascii_lower(ch);
     if (lower == "defpoints") return;
     V3 w = c.place.apply(point_of(e, 10));
     d.point(c, pen, w);

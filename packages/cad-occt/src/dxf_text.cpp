@@ -40,17 +40,17 @@ constexpr double MIN_HEIGHT = 1e-9;
 const std::string DEFAULT_FAMILY = "DejaVu Sans";
 
 std::string upper(std::string text) {
-  for (char& ch : text) ch = (char)std::toupper((unsigned char)ch);
+  for (char& ch : text) ch = (char)ascii_upper(ch);
   return text;
 }
 std::string lower(std::string text) {
-  for (char& ch : text) ch = (char)std::tolower((unsigned char)ch);
+  for (char& ch : text) ch = (char)ascii_lower(ch);
   return text;
 }
 std::string trim(const std::string& text) {
   size_t a = 0, b = text.size();
-  while (a < b && std::isspace((unsigned char)text[a])) ++a;
-  while (b > a && std::isspace((unsigned char)text[b - 1])) --b;
+  while (a < b && ascii_space(text[a])) ++a;
+  while (b > a && ascii_space(text[b - 1])) --b;
   return text.substr(a, b - a);
 }
 
@@ -99,7 +99,7 @@ double advance_of(uint32_t code, bool bold) {
 
 bool blank(const std::string& s) {
   for (char ch : s)
-    if (!std::isspace((unsigned char)ch)) return false;
+    if (!ascii_space(ch)) return false;
   return true;
 }
 
@@ -112,7 +112,7 @@ std::string unicode_escapes(const std::string& s) {
     if (s[i] == '\\' && i + 6 < s.size() + 0 && (s[i + 1] == 'U' || s[i + 1] == 'u') && s[i + 2] == '+' &&
         i + 7 <= s.size()) {
       bool hex = true;
-      for (int k = 3; k < 7; ++k) hex = hex && std::isxdigit((unsigned char)s[i + k]);
+      for (int k = 3; k < 7; ++k) hex = hex && ascii_xdigit(s[i + k]);
       if (hex) {
         append_utf8(out, (uint32_t)std::strtoul(s.substr(i + 3, 4).c_str(), nullptr, 16));
         i += 7;
@@ -145,7 +145,7 @@ std::string caret(const std::string& s) {
 }
 
 const char* special(char code) {
-  switch (std::tolower((unsigned char)code)) {
+  switch (ascii_lower(code)) {
     case 'c': return "\xC3\x98";  // Ø
     case 'd': return "\xC2\xB0";  // °
     case 'p': return "\xC2\xB1";  // ±
@@ -236,7 +236,7 @@ std::string plain_text(const std::string& raw, bool* underline, bool* overline) 
         i += 2;
         continue;
       }
-      const char c = (char)std::tolower((unsigned char)s[i + 2]);
+      const char c = (char)ascii_lower(s[i + 2]);
       if (c == 'k' || c == 'o' || c == 'u') {
         if (c == 'u' && underline) *underline = !*underline;
         if (c == 'o' && overline) *overline = !*overline;
@@ -386,7 +386,7 @@ std::vector<Paragraph> parse(const Drawer& d, const std::string& raw, const Form
     std::string v = trim(a);
     bool times = !v.empty() && (v.back() == 'x' || v.back() == 'X');
     if (times) v.pop_back();
-    double x = std::atof(v.c_str());
+    double x = atof_c(v.c_str());
     if (!(x > 0)) return current;
     return times ? current * x : x;
   };
@@ -411,7 +411,7 @@ std::vector<Paragraph> parse(const Drawer& d, const std::string& raw, const Form
         case 'k': flush(); f.strike = false; complex = true; continue;
         case 'H': flush(); f.height = relative(argument(i), f.height); complex = true; continue;
         case 'W': flush(); f.width = relative(argument(i), f.width); complex = true; continue;
-        case 'Q': flush(); f.oblique = std::atof(argument(i).c_str()); complex = true; continue;
+        case 'Q': flush(); f.oblique = atof_c(argument(i).c_str()); complex = true; continue;
         case 'T': case 'A': argument(i); complex = true; continue;
         case 'C': {
           flush();

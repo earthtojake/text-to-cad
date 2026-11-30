@@ -10,20 +10,21 @@
 #include <string>
 #include <vector>
 
+#include "numbers.hpp"
+
 namespace vc {
 
-#if defined(__APPLE__)
 // std::to_chars's shortest scientific text, from the C library alone (Apple's libc++ has the double's to_chars from
-// macOS 13.3 only): the fewest digits that read back as the same double and, of those, the closest to it. At each
-// length the correctly rounded text is the closest; where it does not read back (a power of two, whose doubles below
-// are twice as close as those above), the next text on the value's other side is the one that may.
+// macOS 13.3 only), in the C locale (numbers.hpp: printed and strtod_c, so a host's decimal comma never reaches it):
+// the fewest digits that read back as the same double and, of those, the closest to it. At each length the correctly
+// rounded text is the closest; where it does not read back (a power of two, whose doubles below are twice as close as
+// those above), the next text on the value's other side is the one that may. Compiled everywhere, used on Apple alone,
+// so the checks can hold it to std::to_chars where both exist.
 inline std::string shortest_scientific(double value) {
-  char buf[64];
   for (int precision = 0; precision < 17; ++precision) {
-    std::snprintf(buf, sizeof buf, "%.*e", precision, value);
-    double back = std::strtod(buf, nullptr);
-    if (back == value) return buf;
-    std::string text(buf);
+    std::string text = printed(value, 'e', precision);
+    double back = strtod_c(text.c_str(), nullptr);
+    if (back == value) return text;
     size_t sign = text[0] == '-' ? 1 : 0, e = text.find('e');
     std::string digits = text.substr(sign, 1);  // d0 d1 ... dp, the point dropped
     if (precision > 0) digits += text.substr(sign + 2, e - sign - 2);
@@ -44,12 +45,10 @@ inline std::string shortest_scientific(double value) {
     char ex[16];
     std::snprintf(ex, sizeof ex, "e%c%02d", exponent < 0 ? '-' : '+', std::abs(exponent));
     next += ex;
-    if (std::strtod(next.c_str(), nullptr) == value) return next;
+    if (strtod_c(next.c_str(), nullptr) == value) return next;
   }
-  std::snprintf(buf, sizeof buf, "%.16e", value);
-  return buf;
+  return printed(value, 'e', 16);
 }
-#endif
 
 // float.__repr__: shortest round-trip digits; exponent form when the point would fall before -4 or after 16 places.
 inline void append_double(std::string& out, double value) {
@@ -58,7 +57,7 @@ inline void append_double(std::string& out, double value) {
   // placement), the document is refused before anything is written (document.cpp).
   if (!std::isfinite(value)) { out += "null"; return; }
   if (value == 0) { out += std::signbit(value) ? "-0.0" : "0.0"; return; }
-#if defined(__APPLE__)
+#if defined(VC_NUMBERS_APPLE)
   std::string text = shortest_scientific(value);
 #else
   char buf[64];
@@ -96,11 +95,7 @@ inline void append_double(std::string& out, double value) {
 }
 
 // Python's round(value, 6): the correctly rounded decimal, read back.
-inline double round6(double value) {
-  char buf[512];
-  std::snprintf(buf, sizeof buf, "%.6f", value);
-  return std::strtod(buf, nullptr);
-}
+inline double round6(double value) { return round_places(value, 6); }
 
 class Json {
  public:
