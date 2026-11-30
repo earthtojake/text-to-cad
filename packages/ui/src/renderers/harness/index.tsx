@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { FileViewer } from '@cad/ui/file-viewer';
 import type { FileSource } from '@cad/ui/file-viewer';
 import { createCadClient, createHttpPromptFiles, openLocalDocument } from '@cad/core/client';
+import { createKicadPlotter } from '@cad/core/lib/kicad/plotWorkerClient.js';
 import { ENGINE_ENVIRONMENT, fakeCore } from '@cad/core/lib/xbf/__fixtures__/served.js';
 import { provideXbfLookEnvironment } from '@cad/core/lib/xbf/xbfLook.js';
 import { createTabStore, memoryTabRecord, useTabViewerState } from '@cad/ui/tab-store';
@@ -38,8 +39,13 @@ const homePresentation = showHome ? { home: <ModelLibrary library={homeLibrary a
 // default mesh) is `/models/arm.urdf`.
 // `?local=<path>`: the first pane opens <path> from files held in the page, with no engine behind it
 // (`openLocalDocument`): every file the fixture server lists at `/local/files.json`, read before it opens.
+// `&reader=spin`: a KiCad document's reader stood in for by one that never answers, held to a deadline of `&deadline=`
+// milliseconds: what the page says of a reader stopped at its deadline.
 const localPath = new URLSearchParams(location.search).get('local');
-const localClient = localPath ? await openLocalDocument({ path: localPath, files: new Map(await Promise.all(
+const spinning = new URLSearchParams(location.search).get('reader') === 'spin';
+const kicadPlotter = spinning ? createKicadPlotter({ deadline: () => Number(new URLSearchParams(location.search).get('deadline')) || 1500,
+  createWorker: () => new Worker(URL.createObjectURL(new Blob(['onmessage = () => { for (;;) {} };'], { type: 'text/javascript' }))) }) : null;
+const localClient = localPath ? await openLocalDocument({ path: localPath, kicadPlotter, files: new Map(await Promise.all(
   ((await (await fetch('/local/files.json')).json()) as string[]).map(async name => [name, await (await fetch(`/local/${name}`)).arrayBuffer()] as const))) }) : null;
 const requested = localClient ? localClient.file : new URLSearchParams(location.search).get('file') || 'part.stl';
 // A board's and a schematic's renderer suites hand the view the payload the page's KiCad reader makes, their committed
