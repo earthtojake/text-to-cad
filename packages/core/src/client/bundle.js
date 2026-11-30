@@ -201,7 +201,9 @@ export function createViewBundleClient(source, manifest, { viewCore = null, entr
   const exports = kernelFile ? createViewCoreExports({ viewCore: coreOf, read: readFile, stem, format: document.kind }) : undefined;
 
   // ---- a KiCad board or schematic: its project's files, plotted in the page ------------------------------------
-  // (A bundle an earlier release made names no file of it, and holds its plot: `plot.json`, `sheets/`.)
+  // (A bundle an earlier release made names no file of it, and holds its plot: `plot.json`, `sheets/`. 0.12 writes
+  // none, and a share lives 7 days: that reading, in `plotPayload` below, goes in the first release made 7 days or
+  // more after 0.12's, when no share holds one.)
   const kicad = KICAD_KINDS.includes(document.kind) && typeof document.file === 'string'
     ? kicadDocument({ doc: document.id, kind: document.kind, name: document.name, plotter: kicadPlotter,
       read: bundledKicadProject(manifest, read) })
