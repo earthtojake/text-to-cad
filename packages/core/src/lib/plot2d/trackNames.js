@@ -3,8 +3,7 @@
  * `renderNetNameForSegment` and its arc branch, `PCB_TRACK::ViewGetLOD`; shown by default, as names
  * on pads and tracks). They are not in the plot: how many a segment carries, and so where they fall,
  * depends on the size of the view, so a renderer lays them out from the track's own path, width and
- * net as it draws it. The engine's snapshot painter follows the same rule (`labels.py`'s
- * `track_labels`), number for number.
+ * net as it draws it.
  */
 
 import { atan2 } from "../kicad/geometry.js";

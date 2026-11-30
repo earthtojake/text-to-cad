@@ -41,8 +41,8 @@ const FORMAT_BY_EXTENSION = Object.freeze(Object.fromEntries([
 ]));
 
 // Formats the viewer shows as a PLOT: a KiCad board or schematic drawn from its files, as geometry per layer,
-// by its document's `plot` (`GET /api/v1/documents/kicad_pcb/<id>/plot`). Like a DXF, the render asset is the file itself; nothing bakes a mesh
-// for it.
+// which the page's KiCad reader plots from its project's files (`lib/kicad`). Like a DXF, the render asset is the file
+// itself; nothing bakes a mesh for it.
 export const PLOT_RENDER_FORMATS = Object.freeze(
   DOCUMENT_TYPE_REGISTRY.documentTypes.filter((type) => type.view === "plot").map((type) => type.wire)
 );

@@ -1,7 +1,7 @@
 /**
  * What Python's built-ins and `math` answer where JavaScript's namesakes answer otherwise: the
- * arithmetic, text and ordering the engine's KiCad reader (`cad.engine.formats.kicad`) is written in,
- * so the port of it here gives the same numbers, bit for bit, and the same order.
+ * arithmetic, text and ordering the engine's Python KiCad reader was written in (until 0.12), so the reader
+ * ported from it here gives the same numbers, bit for bit, and the same order, which its goldens hold.
  *
  * - `round` (`roundHalfEven`, `pyRound`): half to even on the double's exact value, not `Math.round`'s
  *   half up nor `toFixed`'s half away from zero.

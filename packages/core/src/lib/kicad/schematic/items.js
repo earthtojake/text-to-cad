@@ -1,6 +1,6 @@
 /**
- * A schematic's graphics and texts as plot items: the engine's `schematic_plot._r`, `_pt`, `_pts`, `_effects`,
- * `_stroke`, `_color`, `_fill`, `_with_color`, `_text` and `_shape`.
+ * A schematic's graphics and texts as plot items: ported from the engine's Python plotter's (until 0.12) `_r`, `_pt`,
+ * `_pts`, `_effects`, `_stroke`, `_color`, `_fill`, `_with_color`, `_text` and `_shape`.
  *
  * An item is the board's primitive (`path`, `poly`, `circle`, `text`), its keys in the engine's order, its flags
  * (`ref`, `net`, `id`, ...) after them in the order the caller gives.

@@ -133,8 +133,9 @@ no delta against the build before: the facts it compares are memory's.
 
 **The store.** A model's store is its `.xbf`; the engine keeps no copy of it. Its cache folder (`places.cache_dir`:
 `CAD_CACHE_DIR`, else `$XDG_CACHE_HOME/cad`, else `~/.cache/cad`) holds only what it derived from a document and
-can make again, under that document's folder, keyed by its bytes: a KiCad board's plot, refilled pours, DRC and
-kept exports, `documents/<id>/kicad/<key>/` (`formats/kicad/poured.folder`), a manufacturing check's kept
+can make again, under that document's folder, keyed by its bytes: a KiCad board's kept export downloads,
+`documents/<id>/kicad/<key>/exports/` (`viewer/exports.py`'s `export_key`: the board's bytes, its project file's and
+the KiCad that writes them), a manufacturing check's kept
 results, a model's and a file's (`documents/<id>/checks/`, `checks.Disk`), and the file's note: facts of the
 file's bytes, which Remove leaves (**Forgetting**). The folder is shared with any 0.7 install's store: the engine
 reads, writes and removes only under `documents/` there (its processes' bytecode is under `pycache/`), and lists,

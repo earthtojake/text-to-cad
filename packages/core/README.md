@@ -162,8 +162,8 @@ src/
                    #   Canvas 2D, text by fillText:
                    #   fit/pan/zoom maths, batched Path2D, screen-width strokes),
                    #   kicad/ (a KiCad board's and schematic's plot payload made in
-                   #   the page from the files' text: the port of the engine's
-                   #   formats/kicad, parity-tested against it in kicad/harness;
+                   #   the page from the files' text: the one reader of either,
+                   #   held to its goldens in kicad/harness;
                    #   run in a Worker held to a deadline, plotWorkerClient.js),
                    #   cadRefs (the ref grammars: the engine's, for an .xbf
                    #   and a STEP, parity-tested against engine/refs.py;
@@ -181,8 +181,9 @@ Contract mirrors that must stay in lockstep (each has a sync test):
 fixture, `lib/urdf/__fixtures__/descriptions`; `lib/cadRefs.js` ↔ `cad/engine/refs.py` (an engine document's refs, an `.xbf`'s and
 a STEP's: their parse and their canonical spelling), one fixture, `lib/cadRefs.parity.json`,
 which also holds the element names (`elementNameCases`) that the engine's `ELEMENT_NAME`
-(`cad/engine/kernel/trace.py`) must accept (`test_naming.py`). `lib/kicad/` ↔ `cad/engine/formats/kicad/`: the
-fixtures and answers in `lib/kicad/harness/`, which `test_kicad_plot_parity.py` writes and holds current.
+(`cad/engine/kernel/trace.py`) must accept (`test_naming.py`). `lib/kicad/` has no mirror: it is the one reader of
+a KiCad board and schematic, held to its goldens in `lib/kicad/harness/`, which `scripts/generated/kicad-goldens.mjs`
+writes and checks.
 
 Where the mechanism is written:
 

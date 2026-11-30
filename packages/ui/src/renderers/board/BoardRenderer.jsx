@@ -64,8 +64,8 @@ const BoardPreview = props => <Suspense fallback={null}><BoardPreviewView {...pr
  * KiCad's colours, layer by layer, on the app's canvas, in the view's theme — KiCad's own on the
  * dark canvas, the same hues darkened to read on the light one (`plot2d/theme.js`), the overlay's
  * highlight and dim too (`board2d/boardOverlay.js`); a switch of theme draws it again here, from
- * the payload it holds (the payload comes from the BACKEND, `GET /api/v1/documents/kicad_pcb/<id>/plot`,
- * geometry alone; nothing here parses KiCad's files).
+ * the payload it holds (the payload is the page's KiCad reader's, `@cad/core`'s `lib/kicad`, run in its Worker on the
+ * files the host hands it: geometry alone; nothing here parses KiCad's files).
  *
  * It is a flat view, composed exactly as a drawing's (`../dxf/DxfRenderer.jsx`), from the same
  * kit (`kit/shell/FlatViewFrame.jsx`, `useFlatView.js`): Select, as KiCad's — a click picks the most

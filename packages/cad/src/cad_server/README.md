@@ -32,7 +32,8 @@ cad_server/
                          #   projects, each shown a folder at a time (projects), the library's rows
                          #   every CAD view shares (recents), a STEP's and an .xbf's serve
                          #   by the engine and in-process document reads (documents), a DXF's
-                         #   payload, drawn in a kernel process (drawings), a KiCad board's or schematic's plot (plots), a robot's
+                         #   payload, drawn in a kernel process (drawings), a KiCad board's or schematic's project files, which its page plots (kicad_project), a board's 3D
+                         #   models (board_models), a robot's
                          #   (robots), a document's view bundle (none of a kernel document's), its page's reads written as a
                          #   folder (bundle), and the view core beside the page
                          #   (/cad-occt/: the cad-occt distribution's WebAssembly module and its texts, view_core)
@@ -393,7 +394,7 @@ The data folder (the state folder, `cad.engine.places.state_dir`) is `cad` in th
 files a person opened, starred, built, shared or imported, a shared file's entry with each share of it and an
 imported file's with the link it came from), the page token and port, the telemetry spool and the feed's last answer. The cache
 folder is `~/.cache/cad`, on Windows too, or the folder `CAD_CACHE_DIR` names: what the engine derived of a
-document (a file's count and picture, `documents/<id>/note.json`, which names the file; a board's plots and kept exports;
+document (a file's count and picture, `documents/<id>/note.json`, which names the file; a board's kept exports;
 a shared file's last view bundle, `documents/<id>/view/`, none of a model, an `.xbf` or a STEP, whose page reads the
 file), the environments, bytecode, parts' hulls and the
 integrations' private homes, all made again on demand. A file's folder goes with its file, a model's, an `.xbf`'s or a

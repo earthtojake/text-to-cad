@@ -167,16 +167,11 @@ is ASCII by default.
 **KiCad's own plots.** cad draws no still of a KiCad board or schematic: `cad snapshot` of a `.kicad_pcb` or a
 `.kicad_sch`, a Quick Edit packet of one among them, is refused before anything is read (`snapshot._kicad_refused`,
 exit 2), in one line naming KiCad's own plot, `cad run kicad-cli pcb export png ...` or `sch export png ...`
-(`cad.registry.INSTEAD`), and its telemetry counts no snapshot (`engine_telemetry.DRAWN`). The page
-shows a board from its plot payload: `formats/kicad/plot.py` builds it from the board and its sibling project, its
-pours KiCad's refill of a copy (`formats/kicad/poured.py`: the server's `_internal/boards.refill`, kicode in the
-environment of `cad[kicad]`), kept by the bytes it reads (`poured.key`) in the engine's memory
-(`viewer/plots.py`) and gzipped in the document cache beside the board's document,
-`<cache>/documents/<its id>/kicad/<key>/` (with its kept exports, `_internal/boards.py`; forgetting the board
-removes them with it). Viewing a board needs no KiCad installed: its first plot fetches kicode, the `kicad`
-integration's, for the refill (`_internal/boards.refills`: `CAD_KICAD_REFILL=0` plots the pours as saved, fetching
-nothing), and KiCad's own CLI (kicode's) performs DRC, ERC and the exports. A schematic's payload is
-`formats/kicad/schematic_plot.py`'s, its hierarchy read again from its project's root whenever a sheet file changes.
+(`cad.registry.INSTEAD`), and its telemetry counts no snapshot (`engine_telemetry.DRAWN`). The engine plots no board
+or schematic either: the page plots each itself, from the project's files the engine lists and sends it
+(`viewer/kicad_project.py`, **Wire format**), again whenever one of them changes, the pours as the file saved them
+(nothing refills them). Viewing a board needs no KiCad: KiCad's own CLI (kicode's, the `kicad` integration's)
+performs DRC, ERC and the exports, each fetching kicode on its first need.
 
 **The OCCT stills.** A document is drawn by OCCT's own OpenGL renderer from the engine's meshes
 (`render/`): one presentation per part and look, each

@@ -1,9 +1,7 @@
 /**
  * A board's Display: which of a plot's layers are drawn, with or without the pours, from which
  * side. One object serves the viewer's Display and Layers (`@cad/ui`'s
- * `renderers/board/BoardDisplay.jsx`, `LayersSection.jsx`), the file view it is kept in, the views a
- * Quick Edit carries, and `cad snapshot --display`, so a headless picture is exactly what the
- * Display shows.
+ * `renderers/board/BoardDisplay.jsx`, `LayersSection.jsx`) and the file view it is kept in.
  *
  * ```jsonc
  * { "mode": "board", "side": "top", "poured": true, "layers": ["F.Cu", "Edge.Cuts"],
@@ -77,7 +75,7 @@ const sameSet = (left, right) => left.length === right.length && left.every((id)
 
 /**
  * A stored or requested display, read leniently: the defaults where it says nothing usable.
- * `layers` keeps unknown ids (a stored set outlives a rebuild; a snapshot's is checked by the engine),
+ * `layers` keeps unknown ids (a stored set outlives a rebuild),
  * but not the drawing sheet a set stored before it was dropped names.
  *
  * @param {unknown} raw

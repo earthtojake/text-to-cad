@@ -1,6 +1,6 @@
-// What the schematic parity fixtures do not reach: the errors, the project file's oddities, and the traps of the
-// port's helpers. Each expected answer is the engine's (`cad.engine.formats.kicad.schematic`, `schematic_plot`,
-// `drawing_sheet`, `schematic_refs`, `refs`), as it answered them when this port was made.
+// What the schematic goldens do not reach: the errors, the project file's oddities, and the traps of the reader's
+// helpers. Each expected answer is the engine's Python reader's (its schematic, plot, drawing sheet and
+// references), as it answered them when this port was made, before it went (0.12).
 import assert from "node:assert/strict";
 import test from "node:test";
 
