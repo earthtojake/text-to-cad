@@ -5,7 +5,8 @@ stops keeping a record of each document, and when every command and the library'
 then a file. A document is its file: cad keeps one small library file (the project folders, the files you
 opened or pinned) and nothing else about a document. Nothing needs doing by hand: the first start of the new
 release carries what it can and removes the rest; a command line of 0.11 says what to type now, and a script
-of 0.11 keeps running, with a warning for each spelling it should change.
+of 0.11 keeps running, with a warning for each spelling it should change, but for the few changes that end
+without one ([How long an earlier spelling lasts](#how-long-an-earlier-spelling-lasts) names them).
 
 Each change names its tier of the compatibility law ([law 14](../../packages/cad/README.md#the-design-laws),
 "Compatibility, by who pays for a break"), which says what a change of its kind keeps working.
@@ -131,12 +132,29 @@ What `cad kicad drc`, `cad kicad erc` and a board's edit say, by the command and
   on that net. `pad` is a pad of the new net that KiCad connects the item to and finds under its copper; `joined`,
   for an item over no such pad, another moved item KiCad connects it to, not only one it touches.
 
+### The router is no longer part of cad
+
+| 0.11 | 0.12 |
+| --- | --- |
+| `from cad.kicad import route`, `route(b, plan)` inside a `kicad_pcb.edit` block, and its answer `cad.kicad.Routed` | Gone: either name raises `ImportError` in one line saying so. cad routes no board: make the tracks and vias with KiPy inside the edit (`Track`, `ArcTrack`, `Via`, written with `b.create_items([...])` in a commit) and check them with `cad kicad drc` |
+
+A script that called `route` stops at that line; nothing it saved before changes, and a board it routed keeps its
+copper.
+
 ## How long an earlier spelling lasts
 
 A `cad` command or option the skills used is replaced, not kept: its old spelling answers in one line with the
-new one. A library spelling keeps working, with a warning, for at least one minor release. Nothing another
-program calls (an installer, an earlier release's updater, an agent app's launch) is removed before its
-replacement ships: `cad setup --engine-update`, `cad plugin update` and `cad plugin --refresh` run as they did.
+new one. A library spelling keeps working, with a warning, for at least one minor release. Two changes of 0.12
+end without that release, because what they answered is no longer in cad to answer it:
+
+- `cad.kicad.route` and `cad.kicad.Routed` ([The router is no longer part of cad](#the-router-is-no-longer-part-of-cad)):
+  the router left the product, and cad refers to no code outside itself that could take the call;
+- the fields `cad kicad drc` and `cad kicad erc` no longer report ([KiCad's checks and edits](#kicads-checks-and-edits-tiers-1-and-2)):
+  cad worked them out from its own reading of the saved files, which it no longer does; KiCad's own report is
+  what is left.
+
+Nothing another program calls (an installer, an earlier release's updater, an agent app's launch) is removed
+before its replacement ships: `cad setup --engine-update`, `cad plugin update` and `cad plugin --refresh` run as they did.
 
 ## The viewer
 

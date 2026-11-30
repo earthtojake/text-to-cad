@@ -12,10 +12,11 @@ Usage: cad run scripts/build_libraries.py   (the stock libraries: KICAD_STOCK, d
 """
 import os
 import re
-import sys  # noqa: F401
+import sys
 from pathlib import Path
 
-from cad.engine.formats.kicad import sexpr as S  # noqa: E402
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # the samples' shared code (models/electronics/shared)
+from shared import sexpr as S  # noqa: E402
 
 STOCK = Path(os.environ.get("KICAD_STOCK", "/Applications/KiCad/KiCad.app/Contents/SharedSupport"))
 HERE = Path(__file__).resolve().parent.parent  # the project folder

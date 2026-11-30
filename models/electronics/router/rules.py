@@ -1,6 +1,6 @@
 """The board's own rules, as the router keeps them: each net's class, the board's minimums, the custom rules.
 
-They come from KiCad itself, inside the edit (``cad.kicad._route``: the netclass KiCad gives each net, the
+They come from KiCad itself, inside the edit (``route``: the netclass KiCad gives each net, the
 board's constraints, the project's custom rules), so the router keeps what DRC holds a board to, not a margin
 of its own. Millimetres throughout.
 
@@ -26,7 +26,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field, replace
 from typing import Mapping, Sequence
 
-from cad.engine.formats.kicad.geometry import CHORD_TOLERANCE
+from .geometry import CHORD_TOLERANCE
 
 __all__ = ["Bound", "Constraint", "Custom", "NetClass", "Rules", "read_custom"]
 

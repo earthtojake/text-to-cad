@@ -565,148 +565,118 @@
    "doc": 86,
    "members": [
     {
-     "name": "Routed",
-     "kind": "class",
-     "signature": "(connections: tuple[Any, ...], tracks: int, vias: int, length: float, seconds: float, warnings: tuple[str, ...] = ())",
-     "doc": 87,
-     "members": [
-      {
-       "name": "ok",
-       "kind": "property",
-       "type": "bool"
-      },
-      {
-       "name": "failed",
-       "kind": "property",
-       "type": "tuple[Any, ...]"
-      },
-      {
-       "name": "human_lines",
-       "kind": "method",
-       "signature": "() -> list[str]",
-       "doc": 88
-      }
-     ]
-    },
-    {
      "name": "drc",
      "kind": "function",
      "signature": "(board: Path) -> CheckResult",
-     "doc": 89
+     "doc": 87
     },
     {
      "name": "erc",
      "kind": "function",
      "signature": "(schematic: Path) -> CheckResult",
-     "doc": 90
-    },
-    {
-     "name": "route",
-     "kind": "function",
-     "signature": "(board: Any, connections: Sequence[Any] | None = None, *, layers: Any = None, width: float | None = None, clearance: float | None = None, vias: int | None = None, via_cost: float | None = None) -> Routed",
-     "doc": 91
+     "doc": 88
     }
    ]
   },
   {
    "name": "trimesh",
    "module": "cad.trimesh",
-   "doc": 92,
+   "doc": 89,
    "members": [
     {
      "name": "orientations",
      "kind": "function",
      "signature": "(mesh: Any, *, units: str = 'mm', angle_limit: float = 45.0) -> dict[str, Any]",
-     "doc": 93
+     "doc": 90
     },
     {
      "name": "printing",
      "kind": "function",
      "signature": "(mesh: Any, *, units: str = 'mm', samples: int = 2000, angle_limit: float = 45.0) -> dict[str, Any]",
-     "doc": 94
+     "doc": 91
     }
    ]
   },
   {
    "name": "mujoco",
    "module": "cad.mujoco",
-   "doc": 95,
+   "doc": 92,
    "members": [
     {
      "name": "check",
      "kind": "function",
      "signature": "(path: Path, *, strict: bool = False, verbose: bool = False) -> CheckResult",
-     "doc": 96
+     "doc": 93
     },
     {
      "name": "collisions",
      "kind": "function",
      "signature": "(spec, part)",
-     "doc": 97
+     "doc": 94
     },
     {
      "name": "decompose",
      "kind": "function",
      "signature": "(spec, part, *, max_hulls=16, threshold=None)",
-     "doc": 98
+     "doc": 95
     },
     {
      "name": "fit",
      "kind": "function",
      "signature": "(spec, part, kind)",
-     "doc": 99
+     "doc": 96
     },
     {
      "name": "parts",
      "kind": "function",
      "signature": "(spec)",
-     "doc": 100
+     "doc": 97
     },
     {
      "name": "save",
      "kind": "function",
      "signature": "(spec, path)",
-     "doc": 101
+     "doc": 98
     },
     {
      "name": "spec",
      "kind": "function",
      "signature": "(thing, *, assets=None, tolerance=None, zero=None)",
-     "doc": 102
+     "doc": 99
     }
    ]
   },
   {
    "name": "coacd",
    "module": "cad.coacd",
-   "doc": 103
+   "doc": 100
   },
   {
    "name": "netgen",
    "module": "cad.netgen",
-   "doc": 104
+   "doc": 101
   },
   {
    "name": "calculix",
    "module": "cad.calculix",
-   "doc": 105
+   "doc": 102
   },
   {
    "name": "blender",
    "module": "cad.blender",
-   "doc": 106,
+   "doc": 103,
    "members": [
     {
      "name": "Clip",
      "kind": "class",
      "signature": "(name: str, kind: str, duration: float)",
-     "doc": 107
+     "doc": 104
     },
     {
      "name": "Model",
      "kind": "class",
      "signature": "(root: bpy.types.Object, roots: list, objects: dict, nodes: dict, clips: dict, box: tuple, fps: int, clip: str | None = None)",
-     "doc": 108,
+     "doc": 105,
      "members": [
       {
        "name": "center",
@@ -722,13 +692,13 @@
        "name": "play",
        "kind": "method",
        "signature": "(name: str | None) -> None",
-       "doc": 109
+       "doc": 106
       },
       {
        "name": "bounds",
        "kind": "method",
        "signature": "() -> tuple",
-       "doc": 110
+       "doc": 107
       }
      ]
     },
@@ -736,7 +706,7 @@
      "name": "load",
      "kind": "function",
      "signature": "(path: str | Path, clip: str | None = None, fps: int = 24) -> Model",
-     "doc": 111
+     "doc": 108
     }
    ]
   }
@@ -828,12 +798,9 @@
   "Sheet metal's check of ``shape``: ``dfm(shape, process=\"sheet\", ...)``.",
   "BRepCheck topology/geometry faults, with affected owned entities.\n\nCodes are OCCT's ``BRepCheck_*`` status names. Open shells and reversed\nsolids can have valid topology. Closure, signed volume and expensive\nboolean self-intersection testing are separate questions.",
   "The flat pattern of a bent sheet metal part (a build123d ``Shape``): exact 2D geometry in the XY\nplane, ready to return from a ``@dxf`` model.\n\nEach flange is rotated flat about its bend and the bend replaced by a strip as wide as its bend\nallowance, ``BA = angle * (inside radius + K * thickness)``; holes and arcs stay exact. ``thickness``\n(mm) is checked against the part's measured one; ``k_factor`` is the neutral axis's place in the\nthickness (the shop's, from its bend table; default Hubs's air-bending chart by ``material`` and each\nbend's radius). One part gives its flat ``Face`` (or a ``Compound`` of the\npieces that do not join); several parts, a ``Compound`` of each one's. With ``bend_lines`` the result\nis a ``Compound`` of the cut outline labelled ``CUT`` and the bends' centre lines labelled ``BEND`` (an\nempty one for a flat plate, which has none): a DXF writes each label as its own layer. ``ValueError`` for a\nshape that is not one thickness of sheet.",
-  "``cad.kicad``: the kicad integration -- our code for KiCad: kicad-cli and its IPC API, both kicode's.\n\nKiCad's command line, ``kicad-cli``, is an external program our code runs (kind C), with a separate\nprocess; its extra, ``cad[kicad]``, is kicode, which carries that program and KiPy, the IPC API's Python\nclient (as ``kicode``), one KiCad nightly's build of both. A person's own KiCad is never run. What is here:\n\n* ``_program``: ``kicad-cli`` found and run, by the library's one helper for external programs\n  (``cad._internal.programs``): ``CAD_KICAD_CLI``, refused unless it names a ``kicad-cli``, then\n  kicode's; only ``kicad-cli`` itself is ever run, headless, in private homes (``kicode.environment``).\n* ``_command``: ``cad run kicad-cli ARGS`` -- KiCad's own command line, the environment's (kicode's console\n  script), headless in a private folder, its exit code kicad-cli's.\n* ``_session``: what ``kicad_pcb.edit`` and ``kicad_sch.edit`` run, a ``with`` block -- a private\n  ``kicad-cli api-server`` on the file (KiCad makes one not there yet), one per project, which the board's\n  and the schematic's edits share; KiPy connected to it, the open document handed over (a schematic's\n  project symbol libraries loaded first), saved at the block's end when it was changed and not when the\n  block raises, the server stopped and its folder removed; ``_drift``, the board's check at the save of the\n  nets KiCad moved onto a pad's.\n* ``drc`` and ``erc``: KiCad's own checks, its design rule check of a board (``_check``) and its electrical\n  rules check of a schematic (``_schematic``), the integration's operations on its tool's files: ``cad kicad\n  drc BOARD`` and ``cad kicad erc SCHEMATIC``, one to one.\n* ``_export``: the board's fabrication, assembly and 3D outputs by ``kicad-cli`` (``EXPORTS``: gerbers,\n  drill, pos, bom, step, glb, odb, ipc2581, pdf, dxf), each into a folder as KiCad names its files.\n* ``_schematic``: a schematic's electrical rules check and its outputs (``EXPORTS``: pdf, svg, netlist,\n  bom) by ``kicad-cli``, from its project's root sheet (``erc``).\n* ``_destination``: where ``cad.export(file, dst, as_=KIND)`` and ``cad export FILE DST [--as KIND]`` put\n  either's: DST a file by its suffix, a folder or a ``.zip``, checked before KiCad runs, and the files KiCad\n  wrote put there.\n* ``route`` (``_route``, its search in ``_routing``): copper for the connections an agent names, in the order\n  it names them, written into the board a ``kicad_pcb.edit`` block has open: KiPy's board in, the copper out\n  through it, every rule the board's own; it answers a ``Routed``.\n\nThe board readers are the document type's (``cad.kicad_pcb``), our own code for the file format: viewing,\nreading and drawing a board need no KiCad. Importing this package starts nothing and imports no kicode.",
-  "What a ``route`` call did: every connection it was asked for, in the order routed (``connections``: each\nits net, its two ends, routed or not and why not, the copper it added, the plan entry it came from), and the\ntotals. ``ok`` when every one is routed. ``warnings``: each custom rule the router does not keep (it holds where\na condition only KiCad's DRC evaluates, or is of a kind the router does not route by), and a plan whose region\nwas narrowed to fit the router's memory, said on stderr before routing too: DRC judges the rules after.",
-  "One line per warning, one per connection, then the totals.",
+  "``cad.kicad``: the kicad integration -- our code for KiCad: kicad-cli and its IPC API, both kicode's.\n\nKiCad's command line, ``kicad-cli``, is an external program our code runs (kind C), with a separate\nprocess; its extra, ``cad[kicad]``, is kicode, which carries that program and KiPy, the IPC API's Python\nclient (as ``kicode``), one KiCad nightly's build of both. A person's own KiCad is never run. What is here:\n\n* ``_program``: ``kicad-cli`` found and run, by the library's one helper for external programs\n  (``cad._internal.programs``): ``CAD_KICAD_CLI``, refused unless it names a ``kicad-cli``, then\n  kicode's; only ``kicad-cli`` itself is ever run, headless, in private homes (``kicode.environment``).\n* ``_command``: ``cad run kicad-cli ARGS`` -- KiCad's own command line, the environment's (kicode's console\n  script), headless in a private folder, its exit code kicad-cli's.\n* ``_session``: what ``kicad_pcb.edit`` and ``kicad_sch.edit`` run, a ``with`` block -- a private\n  ``kicad-cli api-server`` on the file (KiCad makes one not there yet), one per project, which the board's\n  and the schematic's edits share; KiPy connected to it, the open document handed over (a schematic's\n  project symbol libraries loaded first), saved at the block's end when it was changed and not when the\n  block raises, the server stopped and its folder removed; ``_drift``, the board's check at the save of the\n  nets KiCad moved onto a pad's.\n* ``drc`` and ``erc``: KiCad's own checks, its design rule check of a board (``_check``) and its electrical\n  rules check of a schematic (``_schematic``), the integration's operations on its tool's files: ``cad kicad\n  drc BOARD`` and ``cad kicad erc SCHEMATIC``, one to one.\n* ``_export``: the board's fabrication, assembly and 3D outputs by ``kicad-cli`` (``EXPORTS``: gerbers,\n  drill, pos, bom, step, glb, odb, ipc2581, pdf, dxf), each into a folder as KiCad names its files.\n* ``_schematic``: a schematic's electrical rules check and its outputs (``EXPORTS``: pdf, svg, netlist,\n  bom) by ``kicad-cli``, from its project's root sheet (``erc``).\n* ``_destination``: where ``cad.export(file, dst, as_=KIND)`` and ``cad export FILE DST [--as KIND]`` put\n  either's: DST a file by its suffix, a folder or a ``.zip``, checked before KiCad runs, and the files KiCad\n  wrote put there.\n\ncad routes no board: a board's tracks and vias are KiPy's own objects, made inside the edit. ``route`` and\n``Routed``, which routed a plan there until 0.12, are gone and say so in one line (``__getattr__``).\n\nThe board readers are the document type's (``cad.kicad_pcb``), our own code for the file format: viewing,\nreading and drawing a board need no KiCad. Importing this package starts nothing and imports no kicode.",
   "Check the KiCad board BOARD with KiCad's design rule check.\n\nRuns ``kicad-cli pcb drc`` on the saved file with every severity reported\nand lists each violation and unconnected item with where it is (millimetres\nfrom the board's origin). The board fails when any error-severity violation\nor any unconnected item exists; warnings are reported and do not fail it.\nThe result's ``measurements[\"drc\"]`` is every finding as KiCad reported it,\neach item with its uuid and position.\n\nboard: the .kicad_pcb to check (its .kicad_pro beside it carries the rules).",
   "Check the KiCad schematic SCHEMATIC with KiCad's electrical rules check.\n\nRuns ``kicad-cli sch erc`` on the saved hierarchy (from its project's root sheet) with every\nseverity reported, and lists each violation with its sheet and where it is (millimetres on that\nsheet's page). The schematic fails when any error-severity violation exists; warnings are reported and\ndo not fail it.\n\nschematic: the .kicad_sch to check (any sheet of its project: the check reads the whole hierarchy).",
-  "Route ``connections`` in the board an edit has open (``with kicad_pcb.edit(path) as board``), in the order\ngiven; see the module's doc. Each connection is a net (``\"/CLK\"``, ``\"#net:/CLK\"``), a pair of pads\n(``(\"U1.3\", \"C4.1\")``) or a dict of either with options; the keyword options apply to every entry that does\nnot set its own:\n\n- ``layers`` (required, here or in each entry): the copper layers it may use, a list, or a mapping of each to\n  its cost per millimetre (1 where a list names it);\n- ``width``: the track's, mm (default: the net's netclass track width);\n- ``clearance``: what it keeps from other nets, mm (default, and least: what DRC holds the net to);\n- ``vias``: the most vias each entry may place, all its connections together (default: no limit; 0 for none);\n- ``via_cost``: what a via costs, in mm of track (default 2); the search settles for a path within 1.2 times the\n  cheapest, so it trades a via for track at about that cost, not exactly.\n\nThe board's custom rules (its ``.kicad_dru``) are kept as ``cad.kicad._routing.rules`` says: each clearance\neverywhere, each size a rule holds everywhere at the entry (a track's width refused outside it, the via taken up\nto it, a net's via count lowering the entry's via limit), a ``disallow`` or ``assertion`` refused; every other\none that can bear on new copper is a warning naming the rule, on stderr (``route: warning: ...``) before routing.\n\nAnswers a ``Routed``: each connection's outcome; ``.ok``, ``.failed``, ``.warnings``, ``.human_lines()``. A\nconnection that cannot be routed is said on stderr too. ``ValueError`` for a plan or a board it cannot route by, before anything is\nrouted (see the module's doc); ``TypeError`` for a board no edit has open.",
   "``cad.trimesh``: the trimesh integration -- our measurements of a triangle mesh for 3D printing,\ntaking trimesh's ``Trimesh`` (its extra, ``cad[trimesh]``: trimesh, with rtree for its closest points,\nscipy for its connected bodies and networkx for filling the face a body shares with another; the rays are\nthe library's own, in bounded memory).\n\nEach returns the report as plain data, every figure in millimetres, degrees and square millimetres --\nfacts, never verdicts: nothing here compares a figure against a process's limit:\n\n- ``printing(mesh)``: 3D printing -- the mesh, its scale, overhangs, wall thickness (ray cast, per body)\n  and an estimate of the support volume;\n- ``orientations(mesh)``: support area and build height for six axis-aligned orientations.\n\nA family that cannot be measured leaves ``{\"error\": ...}`` where its facts would be, and the report\nsays so (``partial``, ``partial_sections``). The mesh is never changed: each measures a copy, scaled\nby ``units`` to millimetres and cleaned as a file's mesh is (``_mesh``: welded, its collapsed triangles and\ndoubled slivers and zero-area debris dropped, its tessellation's cracks closed; watertightness judged per\nbody) and put through the same gate: a mesh with no inside to measure -- no triangles, a corner that is no\nnumber, more than two million triangles, a one-sided surface, a closed one of no volume -- raises\n``cad._internal.dfm.Unmeasured`` (its ``code`` and ``message`` the check's one finding), and what the gate\nrepaired is in the report's ``mesh``.\n\nInjection molding is judged on exact geometry alone (a mesh's chords misread its draft, undercuts and walls):\ncheck the part's STEP or model. A file is measured by its manufacturing check -- ``cad.dfm(\"part.stl\")``,\n``cad.dfm(model_handle, process=\"printing\")`` -- which answers a ``CheckResult`` whose\n``measurements`` is this report and whose findings say what it shows (``cad dfm FILE --process``).\nEverything loads on first use: ``import cad.trimesh`` imports no trimesh.",
   "``printing``'s support area and build height for six axis-aligned orientations of ``mesh``.",
   "3D printing's measurements of ``mesh`` (a ``trimesh.Trimesh``) as it stands on the plate (its\nlowest point): overhangs and support counted for down-facing faces under ``angle_limit`` degrees from\nhorizontal, wall thickness from ``samples`` rays.",

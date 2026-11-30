@@ -11,9 +11,9 @@ Every result here is the same bits on every platform. The angles are this module
 sqrt alone, which every platform rounds the same way, never the C library's sin, cos, atan2 or
 acos, which differ in the last bit between glibc, Apple's libm and the MSVC runtime. Lengths are
 CPython's ``math.hypot`` and ``math.dist``, its own code on every platform. So a reader that
-decides something from these points (the router's clearance fields above all) decides it alike
-on Linux, macOS and Windows. The KiCad readers and plotters take every angle from here, never from
-``math``, so their payloads are the same bits everywhere too, and a port of them can equal them exactly.
+decides something from these points decides it alike on Linux, macOS and Windows. The KiCad readers and
+plotters take every angle from here, never from ``math``, so their payloads are the same bits everywhere too,
+and a port of them can equal them exactly.
 """
 
 from __future__ import annotations
@@ -56,7 +56,7 @@ XY = tuple[float, float]
 # runtime round some arguments differently in the last bit. These are written with + - * / and sqrt, which
 # IEEE-754 rounds correctly (so alike everywhere), and Python's round and math.fmod, which are exact. Each is
 # within a unit in the last place of the true value (measured against mpmath when they were written), and within
-# two of the C library's (the router's determinism test holds them to it).
+# two of the C library's.
 
 # Taylor's coefficients, each the double nearest (-1)^k / n! (an int over an int: correctly rounded).
 _S1, _S2, _S3, _S4, _S5, _S6, _S7, _S8, _S9 = ((-1) ** k / math.factorial(2 * k + 1) for k in range(1, 10))

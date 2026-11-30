@@ -523,7 +523,7 @@ class ChangesRunWhatCanBreak(unittest.TestCase):
         self.assertEqual(selector.scope(route(module, first)), selector.scope(route(module)))
 
     def test_each_component_reaches_what_runs_it(self):
-        packages = jobs_on("packages", "skills", "packaging", "web_viewer", "fea", "kicad", "bpy", "routing")
+        packages = jobs_on("packages", "skills", "packaging", "web_viewer", "fea", "kicad", "bpy")
         ui = jobs_on("web_ui", "web_client", "web_viewer", "mcp", "packaging")
         cases = {
             # The packages: their suites whole on both platforms, and every job that runs them.

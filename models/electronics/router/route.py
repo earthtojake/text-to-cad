@@ -1,8 +1,8 @@
-"""``cad.kicad.route``: copper for the connections an agent names, written into the board an edit has open.
+"""``route``: copper for the connections a plan names, written into the board an edit has open.
 
 ```python
 from cad import kicad_pcb
-from cad.kicad import route
+from router import route   # models/electronics on sys.path
 
 with kicad_pcb.edit("board.kicad_pcb") as b:
     routed = route(b, [
@@ -23,7 +23,7 @@ outline that does not close, a custom rule it cannot keep or read, a pad primiti
 its memory; and after only when KiCad drops what it wrote or a route fails its own exact check (a bug): the edit
 then saves nothing. A custom rule it does not keep is a warning naming the rule, said before routing. The copper
 is written in one commit into the open board, which the edit saves at the block's end; nothing else is written
-anywhere. The search and the pull-tight pass are ``cad.kicad._routing``'s.
+anywhere. The board is read through KiPy (``board``); the search and the pull-tight pass are ``plan``'s.
 """
 
 from __future__ import annotations
@@ -198,7 +198,7 @@ def complement(net: str) -> str | None:
 
 def _wants(entries: Sequence[Mapping[str, Any]], board: Any, rules: Any) -> list[Any]:
     """Each entry worked out against the board and its rules, every value checked before anything is routed."""
-    from ._routing.plan import Want
+    from .plan import Want
 
     copper = board.copper
     nets = sorted({pad.net for pad in board.pads if pad.net})
@@ -228,7 +228,7 @@ def _wants(entries: Sequence[Mapping[str, Any]], board: Any, rules: Any) -> list
                 close = [lowered[name] for name in difflib.get_close_matches(net.lower(), list(lowered), n=3)]
                 raise ValueError(f"{where}: no pad of the board is on a net {net!r}"
                                  + (f"; did you mean {', '.join(map(repr, close))}?" if close else
-                                    "; name a net one of its pads is on (kicad_pcb.read(path).nets lists them)"))
+                                    "; name a net one of its pads is on (the board's get_nets() lists them)"))
             pads, ends = pads_of[net], None
             where = f"{where} (net {net})"
         else:
@@ -250,7 +250,7 @@ def _wants(entries: Sequence[Mapping[str, Any]], board: Any, rules: Any) -> list
         partner = complement(net)
         if partner is not None and partner in pads_of:
             raise ValueError(f"{where}: {net} and {partner} are a differential pair to KiCad (its diff_pair_gap and any "
-                             "pair rule apply), and route routes no pair: route the pair by hand (layout.md), and leave "
+                             "pair rule apply), and route routes no pair: route the pair by hand, and leave "
                              "both out of the plan")
         layers = _layers(entry["layers"], copper, where)
         named = {layer for layer, _ in layers}
@@ -355,7 +355,7 @@ def _max_error(board: Any) -> float:
 def _rules(board: Any, names: Sequence[str]) -> tuple[Any, list[str]]:
     """The board's rules as KiCad holds them: each net's class, its minimums, its custom rules (refused by name
     where the router cannot keep them); and the warnings for the custom constraints it does not keep, one a rule."""
-    from ._routing.rules import Constraint, NetClass, Rules, read_custom, scale
+    from .rules import Constraint, NetClass, Rules, read_custom, scale
 
     nm = 1e-6
 
@@ -472,7 +472,7 @@ def route(board: Any, connections: Sequence[Any] | None = None, *, layers: Any =
     - ``via_cost``: what a via costs, in mm of track (default 2); the search settles for a path within 1.2 times the
       cheapest, so it trades a via for track at about that cost, not exactly.
 
-    The board's custom rules (its ``.kicad_dru``) are kept as ``cad.kicad._routing.rules`` says: each clearance
+    The board's custom rules (its ``.kicad_dru``) are kept as ``rules`` says: each clearance
     everywhere, each size a rule holds everywhere at the entry (a track's width refused outside it, the via taken up
     to it, a net's via count lowering the entry's via limit), a ``disallow`` or ``assertion`` refused; every other
     one that can bear on new copper is a warning naming the rule, on stderr (``route: warning: ...``) before routing.
@@ -480,19 +480,16 @@ def route(board: Any, connections: Sequence[Any] | None = None, *, layers: Any =
     Answers a ``Routed``: each connection's outcome; ``.ok``, ``.failed``, ``.warnings``, ``.human_lines()``. A
     connection that cannot be routed is said on stderr too. ``ValueError`` for a plan or a board it cannot route by, before anything is
     routed (see the module's doc); ``TypeError`` for a board no edit has open."""
-    from ._routing.board import read_copper
-    from ._routing.plan import Router
+    from .board import read_copper
+    from .plan import Router
 
     started = time.monotonic()
-    if not callable(getattr(board, "get_as_string", None)):
+    if not callable(getattr(board, "get_pads", None)):
         raise TypeError("route routes the board a kicad_pcb.edit block has open (with kicad_pcb.edit(path) as b: "
                         f"route(b, plan)), not {type(board).__name__} {board!r:.60}")
     entries = _entries(connections, {"layers": layers, "width": width, "clearance": clearance, "vias": vias,
                                      "via_cost": via_cost})
-    # The solder mask's clearance to copper (DRC's solder_mask_bridge) is the board's setting, which KiCad gives
-    # with its design rules, not the file's text.
-    mask_to_copper = board.get_design_rules().rules.solder_mask_paste.mask_to_copper_clearance / 1_000_000
-    copper = read_copper(board.get_as_string(), mask_to_copper=mask_to_copper)
+    copper = read_copper(board)
     if copper.open_outline or not copper.outline:
         ends = [f"({x:g}, {y:g})" for piece in copper.open_outline for x, y in (piece[0], piece[-1])][:4]
         raise ValueError("route keeps copper inside the board's outline, and this board's Edge.Cuts "

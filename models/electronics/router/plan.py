@@ -25,7 +25,7 @@ join is removed. Every segment and via is then checked once more, exactly, again
 obstacle; a route that fails that check is a bug, raised (the edit then saves nothing). The new copper becomes an
 obstacle for everything routed after it, and the tree its net grows from.
 
-Nothing here touches KiCad or a file: the caller (``cad.kicad._route``) reads the board and writes the copper.
+Nothing here touches KiCad or a file: the caller (``route``) reads the board and writes the copper.
 """
 
 from __future__ import annotations
