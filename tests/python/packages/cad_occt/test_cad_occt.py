@@ -616,6 +616,12 @@ class Drawings(unittest.TestCase):
                 self.assertIn(said, text)
                 self.assertLess(len(text.encode()), 300)
                 self.assertFalse(any(ord(c) < 32 or 127 <= ord(c) < 160 or c in "\u2028\u2029" for c in text), text)
+                # The file's text quoted at most as long as its bound, the dots of a text cut short within it.
+                quoted, most = ((text.split('("', 1)[1].split('")', 1)[0], 24) if said == "is no group code"
+                                else (text.split("the ", 1)[1].split(" section", 1)[0], 64)
+                                if said == "section never ends" else (text.split(" places", 1)[0].split(" ", 1)[1], 64))
+                self.assertTrue(quoted.endswith("..."), text)
+                self.assertLessEqual(len(quoted.encode()), most, text)
 
 
 class Sources(unittest.TestCase):

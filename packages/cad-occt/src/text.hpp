@@ -47,8 +47,8 @@ inline bool ascii_alnum(char c) { return ascii_digit(c) || (c >= 'a' && c <= 'z'
 inline char ascii_upper(char c) { return c >= 'a' && c <= 'z' ? char(c - 'a' + 'A') : c; }
 inline char ascii_lower(char c) { return c >= 'A' && c <= 'Z' ? char(c - 'A' + 'a') : c; }
 
-// `text` as one line of at most `most` bytes: each control character (and each byte of no well-formed UTF-8) a '?',
-// and a text cut short ending "...", on a character's boundary.
+// `text` as one line of at most `most` bytes (at least 3): each control character (and each byte of no well-formed
+// UTF-8) a '?', and a text cut short ending "...", on a character's boundary, the dots within the `most`.
 inline std::string one_line(const std::string& text, size_t most = 1024) {
   std::string out;
   for (size_t at = 0; at < text.size();) {
@@ -56,6 +56,11 @@ inline std::string one_line(const std::string& text, size_t most = 1024) {
     const size_t length = detail::utf8_at(text, at, code);
     const bool shown = length && !detail::control(code);
     if (out.size() + (shown ? length : 1) > most) {
+      // Room made for the dots: whole characters taken off the end (a character's continuation bytes, then its lead).
+      while (!out.empty() && out.size() + 3 > most) {
+        while (!out.empty() && ((unsigned char)out.back() >> 6) == 2) out.pop_back();
+        if (!out.empty()) out.pop_back();
+      }
       out += "...";
       break;
     }
