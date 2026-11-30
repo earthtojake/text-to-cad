@@ -110,9 +110,8 @@ runs:
       shell: bash
       env:
         DIR: ${{ steps.plan.outputs.dir }}
-        OCCT_TAG: ${{ steps.plan.outputs.tag }}
       run: |
-        [ -d "$DIR/occt-src" ] || git clone --quiet --depth 1 --branch "$OCCT_TAG" https://github.com/Open-Cascade-SAS/OCCT.git "$DIR/occt-src"
+        packages/cad-occt/scripts/fetch.sh occt "$DIR/occt-src"
         build='packages/cad-occt/scripts/occt-native.sh "$DIR/occt-src" "$DIR/occt-native-build" "$DIR/occt-native"'
         if [ "$RUNNER_OS" = Linux ]; then
           docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e DIR -e CC=gcc -e CXX=g++ \
@@ -132,11 +131,10 @@ runs:
       shell: msys2 {0}
       env:
         DIR: ${{ steps.plan.outputs.dir }}
-        OCCT_TAG: ${{ steps.plan.outputs.tag }}
         CC: gcc
         CXX: g++
       run: |
-        [ -d "$DIR/occt-src" ] || git clone --quiet --depth 1 --branch "$OCCT_TAG" https://github.com/Open-Cascade-SAS/OCCT.git "$DIR/occt-src"
+        packages/cad-occt/scripts/fetch.sh occt "$DIR/occt-src"
         packages/cad-occt/scripts/occt-native.sh "$DIR/occt-src" "$DIR/occt-native-build" "$DIR/occt-native"
         rm -rf "$DIR/occt-native-build" "$DIR/occt-src"
 
@@ -149,7 +147,7 @@ runs:
         path: ${{ runner.temp }}/occt-native
         key: ${{ steps.occt.outputs.cache-primary-key }}
 
-    # zlib compiled in (the 3MF's deflate), at the tag Emscripten's zlib port is, which the module links; then what the
+    # zlib compiled in (the 3MF's deflate), at the commit scripts/occt-config.sh pins (Emscripten's zlib port's); then what the
     # library exports and needs (tools/wheelcheck.py library: the ABI's functions alone, nothing but the system's own
     # libraries, glibc 2.28 at most on Linux), recorded beside it as dist/library.json.
     - name: Link the library
@@ -159,7 +157,7 @@ runs:
         DIR: ${{ steps.plan.outputs.dir }}
         LIBRARY: ${{ steps.plan.outputs.library }}
       run: |
-        [ -d "$DIR/zlib" ] || git clone --quiet --depth 1 --branch v1.4 https://github.com/madler/zlib.git "$DIR/zlib"
+        packages/cad-occt/scripts/fetch.sh zlib "$DIR/zlib"
         link='ZLIB_SRC="$DIR/zlib" packages/cad-occt/scripts/library.sh "$DIR/occt-native"'
         if [ "$RUNNER_OS" = Linux ]; then
           docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -e DIR -e CC=gcc -e CXX=g++ \
@@ -180,7 +178,7 @@ runs:
         CC: gcc
         CXX: g++
       run: |
-        [ -d "$DIR/zlib" ] || git clone --quiet --depth 1 --branch v1.4 https://github.com/madler/zlib.git "$DIR/zlib"
+        packages/cad-occt/scripts/fetch.sh zlib "$DIR/zlib"
         ZLIB_SRC="$DIR/zlib" packages/cad-occt/scripts/library.sh "$DIR/occt-native"
         python packages/cad-occt/tools/wheelcheck.py library "packages/cad-occt/dist/$LIBRARY" \
           --record packages/cad-occt/dist/library.json

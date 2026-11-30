@@ -39,6 +39,7 @@ rm -rf "${OBJ:?}"/*
 
 ZLIB=() LINK_ZLIB=(-lz)
 if [ -n "${ZLIB_SRC:-}" ]; then
+  check_commit zlib "$ZLIB_SRC" "$ZLIB_COMMIT"
   ZLIB=(-I"$ZLIB_SRC") LINK_ZLIB=()
   mkdir -p "$OBJ/zlib"
   for source in adler32 crc32 deflate trees zutil; do

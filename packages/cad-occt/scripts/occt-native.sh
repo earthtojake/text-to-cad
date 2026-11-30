@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Build OCCT's static libraries natively, the subset the core links, for the native library (scripts/library.sh).
 # Usage: occt-native.sh OCCT_SRC BUILD_DIR INSTALL_DIR
-#   OCCT_SRC   OCCT's source at the tag VERSION names (scripts/version.sh --tag: git clone --depth 1 --branch TAG
-#              https://github.com/Open-Cascade-SAS/OCCT.git)
+#   OCCT_SRC   a git checkout of OCCT at the commit scripts/occt-config.sh pins, the tag VERSION names
+#              (scripts/fetch.sh occt OCCT_SRC clones it)
 # OCCT's configuration is scripts/occt-config.sh's, the modules' too: the same toolkits and OCCT's checks on, and
 # natively no window system. Here besides: no signal conversion (-UOCC_CONVERT_SIGNALS: the core installs no signal
 # handler, so OCCT's exceptions are plain C++ ones, as in the modules); position-independent code with every symbol
@@ -18,6 +18,7 @@ OCCT_SRC=$1 BUILD_DIR=$2 INSTALL_DIR=$3
 HERE=$(cd "$(dirname "$0")/.." && pwd)
 source "$HERE/scripts/occt-config.sh"
 "$HERE/scripts/version.sh" --check "$OCCT_SRC"
+check_commit OCCT "$OCCT_SRC" "$OCCT_COMMIT"
 FLAGS="-fvisibility=hidden -ffp-contract=off -UOCC_CONVERT_SIGNALS"
 CXX_FLAGS="$FLAGS -fvisibility-inlines-hidden"
 case "${CXX:-}" in *cl|*cl.exe) FLAGS="" CXX_FLAGS="" ;; esac

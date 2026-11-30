@@ -30,6 +30,8 @@ rm -f "$OBJ"/*.o
 
 ZLIB=(-sUSE_ZLIB=1)
 if [ -n "${ZLIB_SRC:-}" ]; then
+  source "$HERE/scripts/occt-config.sh"
+  check_commit zlib "$ZLIB_SRC" "$ZLIB_COMMIT"
   ZLIB=(-I"$ZLIB_SRC")
   mkdir -p "$OBJ/zlib"
   for source in adler32 crc32 deflate trees zutil; do
