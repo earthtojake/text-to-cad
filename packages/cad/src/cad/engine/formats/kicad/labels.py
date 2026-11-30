@@ -27,7 +27,7 @@ from __future__ import annotations
 import math
 from typing import Sequence
 
-from cad.engine.formats.kicad.geometry import XY
+from cad.engine.formats.kicad.geometry import XY, atan2
 
 __all__ = ["KICAD_PX_PER_MM", "is_track", "pad_labels", "short_net_name", "track_labels", "track_name_detail", "via_labels"]
 
@@ -160,7 +160,7 @@ def track_name_detail(width: float) -> float:
 
 def _along(dx: float, dy: float) -> float:
     """A direction's angle as KiCad's text takes it: degrees counter-clockwise on the board (y down), read between -90 and 90."""
-    angle = -math.degrees(math.atan2(dy, dx))
+    angle = -math.degrees(atan2(dy, dx))
     while angle < -90:
         angle += 180
     while angle > 90:
