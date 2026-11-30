@@ -233,7 +233,7 @@ PREVIEW_MARK = "~preview-"
 # What each kind's collection answers, by how its document type is viewed (``cad.registry``).
 _VIEW_ROUTES = {"document": _ENGINE_ROUTES, "drawing": "drawing, source",
                 "robot": "structure, parts/<digest>, source", "mesh": "source",
-                "plot": "project, source, plot, models"}
+                "plot": "project, source, models"}
 # The status a refused change of a model's parameters is answered with, by its ``code``
 # (``cad.engine.parameters.CODES``): 400 for a request that names what the model has not or gives a value it
 # does not take -- the same request fails again --; 409 for one the model's state refuses now -- no live worker
@@ -300,13 +300,13 @@ class CadApp:
         from cad_server._internal.picker import available, takes_either
 
         from .drawings import DrawingRenders
-        from .plots import BoardAnswers
+        from .board_models import BoardModels
         from .reveal import available as reveal_available
 
         # The drawing route's renders, off the request and one per drawing (``drawings.py``).
         self.drawings = DrawingRenders(on_crash=lambda error: self._crashed(error, bugs_only=True))
-        # A board's plot and DRC, made with KiCad off the request and kept by its bytes (``plots.py``).
-        self.boards = BoardAnswers(on_crash=lambda error: self._crashed(error, bugs_only=True))
+        # A board's 3D models table (``board_models.py``).
+        self.board_models = BoardModels()
         # The engine's documents (an .xbf, a STEP): each served off the request, and the page's
         # reads dispatched directly to its document server (``documents.py``).
         self.engine_documents = documents or EngineDocuments(on_crash=lambda error: self._crashed(error, bugs_only=True))
@@ -984,12 +984,8 @@ class CadApp:
             return self._engine_route(request, response, kind, ident, rest)
         if kind == "dxf" and rest == ["drawing"]:
             return self._methods(request, {"GET": lambda: self._handle_drawing(request, response, path)})
-        if kind == "kicad_pcb" and rest == ["plot"]:
-            return self._methods(request, {"GET": lambda: self._handle_board(request, response, path)})
         if kind == "kicad_pcb" and rest == ["models"]:
             return self._methods(request, {"GET": lambda: self._handle_board_models(response, path)})
-        if kind == "kicad_sch" and rest == ["plot"]:
-            return self._methods(request, {"GET": lambda: self._handle_schematic(request, response, path)})
         if kind in ROBOT_KINDS and (rest == ["structure"] or (len(rest) == 2 and rest[0] == "parts")):
             mesh = rest[1] if len(rest) == 2 else None
             return self._methods(request, {"GET": lambda: self._handle_robot(request, response, path, mesh,
@@ -1702,49 +1698,11 @@ class CadApp:
             body = {**body, "hint": _FUNNEL_HINTS.get(status, _ROUTES_HINT)}
         response.send_json(status, body)
 
-    def _handle_schematic(self, request, response, path):
-        """``GET /api/v1/documents/kicad_sch/<id>/plot``: a KiCad schematic, its hierarchy read from its files,
-        every sheet a page of layers (``plots.py``); ``?sheet=/Power/`` that sheet's page alone, ``index=0``
-        without the hierarchy's index. Each request reads the files as they are now, and the answer is
-        compressed where the browser takes it (``compressed``). A sheet the hierarchy has not is a 400."""
-        from .compressed import send
-        from .plots import schematic_payload_response
-
-        query = request.query
-        sheet = query.get("sheet") or None
-        index = (query.get("index") or "1") not in ("0", "false")
-        status, body = schematic_payload_response(path or "", sheet=sheet, index=index)
-        if isinstance(body, bytes):
-            send(request, response, status, body, "application/json; charset=utf-8")
-            return
-        if status >= 400 and "hint" not in body:
-            body = {**body, "hint": _FUNNEL_HINTS.get(status, _ROUTES_HINT)}
-        response.send_json(status, body)
-
-    def _handle_board(self, request, response, path):
-        """``GET /api/v1/documents/kicad_pcb/<id>/plot``: the board as geometry per layer, its pours KiCad's
-        refill (``plots.py`` owns the rules). It is made off the request and kept by the board's bytes, answered 202
-        while it is made, 304 for the key a request names (``If-None-Match``), compressed where the browser takes it
-        (``compressed``). A file that is not a readable board is a 400 saying why (``PlotError``)."""
-        from .compressed import Coded, send
-
-        status, body, key = self.boards.response("plot", path or "", if_none_match=request.header("if-none-match"))
-        tag = (("etag", f'"{key}"'),) if key else ()
-        if status == 304:
-            response.send_bytes(304, b"", "", tag)
-            return
-        if isinstance(body, Coded):
-            send(request, response, status, body, "application/json; charset=utf-8", tag)
-            return
-        if status >= 400 and "hint" not in body:
-            body = {**body, "hint": _FUNNEL_HINTS.get(status, _ROUTES_HINT)}
-        response.send_json(status, body)
-
     def _handle_board_models(self, response, path):
-        """``GET /api/v1/documents/kicad_pcb/<id>/models``: the board's 3D models table (``plots.BoardAnswers.models``):
+        """``GET /api/v1/documents/kicad_pcb/<id>/models``: the board's 3D models table (``board_models.py``):
         each model a footprint names, the STEP it is by a document id (known from now on, ``remember``) or why
         it has none. It reads the board and ``stat``s the model files, and writes nothing."""
-        status, body = self.boards.models(path or "", self.remember)
+        status, body = self.board_models.response(path or "", self.remember)
         if status >= 400 and "hint" not in body:
             body = {**body, "hint": _FUNNEL_HINTS.get(status, _ROUTES_HINT)}
         response.send_json(status, body)

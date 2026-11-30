@@ -18,6 +18,7 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 from urllib.parse import quote
 
 from tests.python.support.kicad_board import write_board
@@ -136,6 +137,46 @@ class ABoardsProject(ProjectTestCase):
         board.unlink()
         status, _, _ = self.server.request("GET", f"/api/v1/documents/{ident}/version?after=&wait=0")
         self.assertEqual(status, 404)
+
+    def test_a_boards_models_are_answered_by_document_ids_as_the_files_are_now(self):
+        board = write_board(self.root)
+        library = Path(self.server.base) / "library"
+        (library / "Resistor_SMD.3dshapes").mkdir(parents=True)
+        # Bytes, with both line endings: the source route serves the file as it is, on every platform.
+        (library / "Resistor_SMD.3dshapes" / "R_0603_1608Metric.step").write_bytes(b"ISO-10303-21;\r\nresistor\n")
+        env = mock.patch.dict("os.environ", {"CAD_KICAD_3DMODELS": str(library)})
+        env.start()
+        self.addCleanup(env.stop)
+        _, api = self.server.opened(board)
+        status, _, body = self.server.request("GET", f"{api}/models")
+        self.assertEqual(status, 200, body[:400])
+        table = json.loads(body)["models"]
+        resistor = table["${KICAD9_3DMODEL_DIR}/Resistor_SMD.3dshapes/R_0603_1608Metric.wrl"]
+        self.assertEqual((resistor["file"], resistor["api"]), ("R_0603_1608Metric.step", f"/api/v1/documents/step/{resistor['document']}"))
+        # D1's model is the project's own, not there yet: missing, and no path in the answer.
+        self.assertEqual(table["${KIPRJMOD}/models/led.step"], {"file": "led.step", "missing": "not-found"})
+        self.assertNotIn(json.dumps(str(self.root))[1:-1].encode(), body)
+        # The engine's STEP routes know the resolved file by its id from now on: the page reads each one's bytes
+        # (``source``), named by the file's version, and nothing is read for it.
+        status, headers, step = self.server.request("GET", f"{resistor['api']}/source")
+        found = (library / "Resistor_SMD.3dshapes" / "R_0603_1608Metric.step").stat()
+        self.assertEqual((status, step, headers["x-cad-version"]),
+                         (200, b"ISO-10303-21;\r\nresistor\n", f"{found.st_mtime_ns}-{found.st_size}"))
+        status, _, envelope = self.server.request("GET", f"/api/v1/documents/{resistor['document']}")
+        envelope = json.loads(envelope)
+        self.assertEqual((status, envelope["kind"], envelope["api"], envelope["source"]["path"]),
+                         (200, "step", resistor["api"], (library / "Resistor_SMD.3dshapes" / "R_0603_1608Metric.step").as_posix()))
+        # The table is the files as they are now: the model added is the next answer's.
+        (self.root / "models").mkdir()
+        (self.root / "models" / "led.step").write_bytes(b"ISO-10303-21; led\n")
+        led = self.server.json(f"{api}/models")["models"]["${KIPRJMOD}/models/led.step"]
+        self.assertEqual((led["file"], led["api"].startswith("/api/v1/documents/step/")), ("led.step", True))
+        # Its routes are its project's, its source and its 3D models: the plot that 0.12 no longer makes and the
+        # DRC that 0.11 answered here (``cad kicad drc`` now) are a 404 naming them.
+        for route in ("plot", "drc", "drawing"):
+            with self.subTest(route):
+                status, _, body = self.server.request("GET", f"{api}/{route}")
+                self.assertEqual((status, json.loads(body)["hint"]), (404, "a kicad_pcb's routes are project, source, models"))
 
 
 class ASchematicsProject(ProjectTestCase):
