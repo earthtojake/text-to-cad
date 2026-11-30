@@ -1,13 +1,30 @@
 {
   "about": "The robot descriptions the page's resolver (robotDescription.js) and the engine's (cad_server.robot_payload) are held to: each case opens one description of this folder, with these placeholder mesh files beside them (made where a test runs: no mesh is committed). expected.json is what the engine resolves each to; make_expected.py writes it.",
   "meshes": [
-    "meshes/turret.stl", "meshes/arm.glb", "meshes/odd name.3mf", "meshes/part.obj",
-    "ros/arm_pkg/meshes/base.stl", "ros/arm_pkg/meshes/link.glb", "ros/tooling/meshes/tip.3mf"
+    "meshes/turret.stl", "meshes/arm.glb", "meshes/odd name.3mf", "meshes/part.obj", "ros/arm_pkg/meshes/base.stl",
+    "ros/arm_pkg/meshes/link.glb", "ros/tooling/meshes/tip.3mf", "robots/juno/3MF/ankle_link_left.3mf",
+    "robots/juno/3MF/ankle_link_right.3mf", "robots/juno/3MF/bicep_left.3mf", "robots/juno/3MF/bicep_right.3mf",
+    "robots/juno/3MF/foot_left.3mf", "robots/juno/3MF/foot_right.3mf", "robots/juno/3MF/forearm_left.3mf",
+    "robots/juno/3MF/forearm_right.3mf", "robots/juno/3MF/hand_left.3mf", "robots/juno/3MF/hand_right.3mf",
+    "robots/juno/3MF/head.3mf", "robots/juno/3MF/hip_bracket_left.3mf", "robots/juno/3MF/hip_bracket_right.3mf",
+    "robots/juno/3MF/hip_carrier_left.3mf", "robots/juno/3MF/hip_carrier_right.3mf",
+    "robots/juno/3MF/neck_collar.3mf", "robots/juno/3MF/pelvis.3mf", "robots/juno/3MF/shin_left.3mf",
+    "robots/juno/3MF/shin_right.3mf", "robots/juno/3MF/shoulder_pod_left.3mf",
+    "robots/juno/3MF/shoulder_pod_right.3mf", "robots/juno/3MF/thigh_left.3mf", "robots/juno/3MF/thigh_right.3mf",
+    "robots/juno/3MF/torso.3mf", "robots/juno/3MF/wrist_carrier_left.3mf", "robots/juno/3MF/wrist_carrier_right.3mf",
+    "robots/juno/3MF/yaw_housing_left.3mf", "robots/juno/3MF/yaw_housing_right.3mf",
+    "robots/lyra/3MF/index_distal.3mf", "robots/lyra/3MF/index_middle.3mf", "robots/lyra/3MF/index_proximal.3mf",
+    "robots/lyra/3MF/middle_distal.3mf", "robots/lyra/3MF/middle_middle.3mf", "robots/lyra/3MF/middle_proximal.3mf",
+    "robots/lyra/3MF/palm.3mf", "robots/lyra/3MF/pinky_distal.3mf", "robots/lyra/3MF/pinky_middle.3mf",
+    "robots/lyra/3MF/pinky_proximal.3mf", "robots/lyra/3MF/ring_distal.3mf", "robots/lyra/3MF/ring_middle.3mf",
+    "robots/lyra/3MF/ring_proximal.3mf", "robots/lyra/3MF/thumb_base.3mf", "robots/lyra/3MF/thumb_distal.3mf",
+    "robots/lyra/3MF/thumb_metacarpal.3mf", "robots/lyra/3MF/thumb_proximal.3mf"
   ],
   "cases": [
-    "kinds.urdf", "kinds.srdf", "linkage.urdf", "wiper.urdf", "ros/arm_pkg/urdf/arm.urdf", "ros/tooling/urdf/tool.urdf",
-    "refuse_limit.urdf", "refuse_mimic.urdf", "refuse_meshes.urdf", "refuse_missing.urdf", "refuse_package.urdf",
-    "refuse_axis.urdf", "refuse_four_bar.urdf", "refuse_state.srdf", "nobody.srdf", "numbers.urdf", "refuse_feff.urdf",
-    "refuse_feff_lead.urdf"
+    "kinds.urdf", "kinds.srdf", "linkage.urdf", "wiper.urdf", "ros/arm_pkg/urdf/arm.urdf",
+    "ros/tooling/urdf/tool.urdf", "refuse_limit.urdf", "refuse_mimic.urdf", "refuse_meshes.urdf",
+    "refuse_missing.urdf", "refuse_package.urdf", "refuse_axis.urdf", "refuse_four_bar.urdf", "refuse_state.srdf",
+    "nobody.srdf", "numbers.urdf", "refuse_feff.urdf", "refuse_feff_lead.urdf", "robots/juno/juno.urdf",
+    "robots/juno/juno.srdf", "robots/lyra/lyra.urdf", "robots/lyra/lyra.srdf"
   ]
 }
