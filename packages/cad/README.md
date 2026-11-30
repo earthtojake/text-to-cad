@@ -191,7 +191,8 @@ renumbers the list and every citation in the same change.
 3. **Three sides, by where the code runs.** *The package.* The library (`cad`: what a model imports
    and what runs in a worker) imports nothing of the server's or the transport's, so a model runs where
    only it is installed. The server (`cad_server`: the daemon, the commands, the viewer, telemetry)
-   imports the library's kernel-free modules and never the kernel or an integration's code (law 27).
+   imports the library's kernel-free modules and never the kernel or an integration's code that needs its
+   extra (law 27).
    The transport (`cad_mcp`) is the standard library, the engine's client and the server's MCP
    protocol, and loads no kernel. The server reaches into the library, never the other way: its
    telemetry is an observer the engine calls with plain facts. Inside the server two things are known
@@ -375,7 +376,9 @@ renumbers the list and every citation in the same change.
 27. **An integration runs where its extra is installed.** *The package.* In the command's own process
     when that environment holds the extra, else in the integration's own environment
     (`cad[<integration>]` at the installation's release, made once on first need), as a subprocess. No
-    module of the server imports an integration's code. A command line an extra installs runs the same
+    module of the server imports an integration's code that needs its extra: a module of it that is the standard
+    library alone (kicad's `_program`, its tables of exports, `_files`) the server imports where it lists, serves
+    or shares the tool's files. A command line an extra installs runs the same
     way (`cad run kicad-cli …`), headless in private homes, never one on PATH. cad runs the program its
     extra pins, unless `CAD_CCX` or `CAD_KICAD_CLI` names another copy of it. An integration with no
     extra (`orcaslicer`, the standard library alone) runs in the command's own process.
@@ -472,7 +475,9 @@ src/cad/
                          #   (_session), drc, KiCad's DRC of a board (_check), a board's exports
                          #   (_export), erc, a schematic's ERC, and its exports (_schematic), and
                          #   route, copper for the connections a plan names, inside an edit
-                         #   (_route; its search, _routing: numpy)
+                         #   (_route; its search, _routing: numpy); and, the standard library alone,
+                         #   what a project's own files name (_files: its root sheet, a hierarchy's
+                         #   sheet files, a library table's rows, KiCad's quoting)
   trimesh/               # the trimesh integration: a mesh's 3D printing measurements -- printing
                          #   (overhangs, walls, trapped volumes, support), orientations (ranked) -- each
                          #   taking a trimesh.Trimesh and answering its report as data (_printing), the
