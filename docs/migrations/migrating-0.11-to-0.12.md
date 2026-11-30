@@ -187,8 +187,20 @@ before its replacement ships: `cad setup --engine-update`, `cad plugin update` a
 - **Recents lists a model as its file** (`arm.xbf`), with the file's size and time, and a file that
   is gone is on no list.
 - **A KiCad board and a schematic are plotted in the page**, from the files of their project, on the engine's page,
-  the CAD app's and a share's alike: a board's pours are drawn as the file saved them (no refill), the view is drawn
-  again when the `.kicad_pro` or any sheet is saved, and a Quick Edit of either carries no snapshot packet.
+  the CAD app's and a share's alike: the view is drawn again when the `.kicad_pro` or any sheet is saved, and a Quick
+  Edit of either carries no snapshot packet. A sheet outside the schematic's folder (`../common/power.kicad_sch`) is
+  drawn as before where the server opens it (a KiCad sheet the hierarchy names); files opened in the page itself
+  hold none past their folder, and draw such a sheet as not there.
+- **A board's pours are drawn as the file saved them.** 0.11 had KiCad refill a copy's zones before it drew a board
+  (fetching kicode to do it); nothing refills them now, so a pour KiCad has not filled since the copper last moved is
+  drawn as it was saved, or not at all. Fill the zones in KiCad (`B`) and save, or refill and save them with KiCad's
+  own command line: `cad run kicad-cli pcb drc --refill-zones --save-board BOARD.kicad_pcb` (which writes its DRC
+  report too). `CAD_KICAD_REFILL`, which turned 0.11's refill off, is gone and read by nothing.
+- **A board's export downloads** are KiCad's of the board as saved, as in 0.11 (its pours the file's: no export
+  refills them). A download kept from an earlier export of the same board is answered again only for the same board
+  and project file and the same KiCad (cad's release and its `kicode`), where 0.11's key was the board, its project
+  file and rules, and cad's plotting code: the first export after an update runs KiCad again, and a change to the
+  board's `.kicad_dru` alone no longer does.
 
 ## The HTTP API (tier 4)
 
@@ -197,6 +209,7 @@ before its replacement ships: `cad setup --engine-update`, `cad plugin update` a
 | `GET /api/v1/documents` rows | `record` is always `file`; a model's row has `path` its `.xbf`, `name` the file's name, `size` the file's. `script`, `rebuild`, `shown` and `file` are gone. A file that is gone is not listed |
 | `GET /api/v1/documents/<id>` and every read by id | A 404 is `{"error", "hint"}`: no `state`, no `rebuild`. `entry.project` gains `folder` |
 | `DELETE /api/v1/documents/<id>` | 405. `PATCH /api/v1/documents` with `remove` forgets a file's entry; `delete` is refused as an unknown action |
-| `GET /api/v1/documents/kicad_pcb/<id>/project`, `GET /api/v1/documents/kicad_sch/<id>/project` | New: the files of the document's project its page reads to plot it itself -- `{"version", "document", "files": [{"name", "version", "bytes"}]}` and a schematic's `root`: the board and the `.kicad_pro` beside it, a schematic's every sheet and its root's project file, each by its name relative to the document's folder, only files inside that folder -- each sent by `GET .../source?name=<name>`, its version in `x-cad-version` (a name the listing lacks is a 404). `GET /api/v1/documents/<id>/version` of a board or a schematic answers `version`, the files' together, waited on as a model's is. The page plots the files itself: it asks for no `plot` (0.11's route still answers until a later release removes it), and a share of one holds the files (`files/`), no `plot.json` or `sheets/` |
-| `GET /api/v1/documents/kicad_pcb/<id>/drc` | Gone: a 404 naming the board's routes (`project`, `source`, `plot`, `models`), as any route a kind lacks is. No page asked for it; KiCad's design rule check of a board is `cad kicad drc BOARD` (`--json` its `CheckResult`), whose items name what they are in KiCad's words, no `ref` added |
+| `GET /api/v1/documents/kicad_pcb/<id>/project`, `GET /api/v1/documents/kicad_sch/<id>/project` | New: the files of the document's project its page reads to plot it itself -- `{"version", "document", "files": [{"name", "version", "bytes"}]}` and a schematic's `root`: the board and the `.kicad_pro` beside it, a schematic's every sheet and its root's project file, each by its name relative to the document's folder (a sheet outside it, which its hierarchy names, by its path from there: `../common/power.kicad_sch`) -- each sent by `GET .../source?name=<name>`, its version in `x-cad-version` (a name the listing lacks is a 404). `GET /api/v1/documents/<id>/version` of a board or a schematic answers `version`, the files' together, waited on as a model's is. The page plots the files itself, and a share of one holds the files (`files/`), no `plot.json` or `sheets/` |
+| `GET /api/v1/documents/kicad_pcb/<id>/plot`, `GET /api/v1/documents/kicad_sch/<id>/plot` (`?sheet=`, `index=`) | Gone: a 404 naming the routes the kind has (`project`, `source`, `models`). Read `project` and each file's `source?name=` instead, and plot them with the page's reader; the payload's shape is unchanged, but for the `pours` key 0.11's refill added, which no payload has now |
+| `GET /api/v1/documents/kicad_pcb/<id>/drc` | Gone: a 404 naming the board's routes (`project`, `source`, `models`), as any route a kind lacks is. No page asked for it; KiCad's design rule check of a board is `cad kicad drc BOARD` (`--json` its `CheckResult`), whose items name what they are in KiCad's words, no `ref` added |
 | `GET /api/v1/local/open-in`, `POST /api/v1/local/open` | A target offers the operating system's own handler only for the kinds listed for it (text, PDF, images, other CAD tools' files, cad's own formats but KiCad's), never for code, a model's script included (`default: false`), and on Linux only where `xdg-open` is installed. `POST` refuses what is not offered, and an app that cannot be started, with 400 (it was 500) |
