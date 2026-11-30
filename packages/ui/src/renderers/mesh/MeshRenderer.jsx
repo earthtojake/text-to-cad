@@ -28,15 +28,28 @@ function slicedFileAlert(fileRef, t) {
     message: t("alert.sliced.message", { file: fileRef }), recovery: t("alert.sliced.recovery") };
 }
 
+/**
+ * An STL that holds fewer whole triangles than its header counts (`useMeshScene`'s `readShort`): those it holds are
+ * drawn, and the card says part of the model may be missing. A warning the person can put away and work on under;
+ * nothing to retry or report, since reading the same bytes again reads the same triangles.
+ */
+function readShortAlert(fileRef, { held, stated }, t, locale) {
+  const number = value => new Intl.NumberFormat(locale).format(value);
+  return { severity: "warning", blocking: false, reportable: false, summary: t("alert.readShort.summary"),
+    title: t("alert.readShort.title"), message: t("alert.readShort.message", { file: fileRef, held: number(held), stated: number(stated) }),
+    recovery: t("alert.readShort.recovery") };
+}
+
 function MeshSurface({ view, data }) {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const document = useWorkspaceDocument({ view, data });
   const loaded = useMeshScene({ entry: document.entry, resources: document.client.resources, name: view.file.name });
   const scene = loaded.scene;
   const loadAlert = useMemo(() => workspaceLoadAlert({
     catalogError: document.catalogError, error: loaded.error, modelKey: document.modelKey, hasScene: Boolean(scene), t
-  }) || (loaded.sliced ? slicedFileAlert(document.modelKey, t) : loaded.empty ? noGeometryAlert(document.modelKey, t) : null),
-  [document.catalogError, loaded.error, loaded.empty, loaded.sliced, document.modelKey, scene, t]);
+  }) || (loaded.sliced ? slicedFileAlert(document.modelKey, t) : loaded.empty ? noGeometryAlert(document.modelKey, t)
+    : loaded.readShort ? readShortAlert(document.modelKey, loaded.readShort, t, locale) : null),
+  [document.catalogError, loaded.error, loaded.empty, loaded.sliced, loaded.readShort, document.modelKey, scene, t, locale]);
   // A 3MF has objects and a unit; an STL has bodies (`stlBodies.js`) and no unit, so nothing to measure in.
   const threeMf = /\.3mf$/i.test(view.file.path);
   const toolModes = threeMf ? THREE_MF_TOOL_MODES : STL_TOOL_MODES;
