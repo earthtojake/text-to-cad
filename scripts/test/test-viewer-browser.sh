@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # One self-contained browser gate for the viewer's format and camera
-# contracts, and for a model, a KiCad board and a schematic shared by `cad share`
-# and opened, with no engine running, from the share service. It runs exactly what CI runs. The project, the
+# contracts, for a model, a KiCad board, a schematic and a drawing shared by `cad share`
+# and opened, with no engine running, from the share service, and for a drawing held in the page
+# with no engine at all. It runs exactly what CI runs. The project, the
 # engine daemon, the Viewer, the share service and the browser are all owned by
 # this process.
 set -euo pipefail
@@ -40,7 +41,7 @@ while [ "$#" -ne 0 ]; do
       fi
       if [ "$1" = "--out" ]; then out_dir="$2"; else only_gate="$2"; fi
       shift 2 ;;
-    # --only: one gate while working on it: format, frame, camera, prompt, names, kicad, share, step-share.
+    # --only: one gate while working on it: format, frame, camera, prompt, names, kicad, share, step-share, dxf-share, local.
     *) echo "usage: $0 [--out SCREENSHOT_DIR] [--only GATE]" >&2; exit 2 ;;
   esac
 done
@@ -265,8 +266,8 @@ if ! (cd "$project/.names" && "$PYTHON" "gear v1.5.py") >"$log" 2>&1 || [ ! -f "
   exit 1
 fi
 
-# A closed 20 x 12 outline on layer OUTLINE, written by ezdxf (cadgen's DXF reader) so it is a
-# DXF the backend reads: a hand-written one lacks the subclass markers it requires.
+# A closed 20 x 12 outline on layer OUTLINE, written by ezdxf (the DXF library cad's export writes with), which the
+# page draws by the view core: from the engine, from its share, and held in the page with no engine.
 "$PYTHON" - "$project/smoke.dxf" <<'PY'
 import sys
 
@@ -425,7 +426,7 @@ fi
 # while the engine runs, since the engine makes the bundle it uploads; the gate opens what it printed, the engine
 # stopped.
 share_args=()
-if [ -z "$only_gate" ] || [ "$only_gate" = share ] || [ "$only_gate" = step-share ]; then
+if [ -z "$only_gate" ] || [ "$only_gate" = share ] || [ "$only_gate" = step-share ] || [ "$only_gate" = dxf-share ]; then
   share_assets="$REPO_ROOT/apps/web/dist"
   if [ ! -f "$share_assets/cad-occt/manifest.json" ]; then
     echo "FAIL: the viewer's build at $share_assets has no view core beside its page; run scripts/bundle/bundle.sh" >&2
@@ -504,6 +505,24 @@ if [ -z "$only_gate" ] || [ "$only_gate" = share ] || [ "$only_gate" = step-shar
     exit 1
   fi
   share_args+=(--share-step "$project/share-step.json,$project/share-dotted.json" --names "$project/names.json")
+  # A DXF's share: its own file, drawn in the page by the view core; its files a file document's, which `cad import`
+  # downloads as their zip and writes, the file byte for byte.
+  if ! (cd "$project" && CAD_SHARE_URL="$share_origin" "$PYTHON" -m cad_server.cli share smoke.dxf --json) \
+       >"$project/share-dxf.json" 2>"$log"; then
+    echo "FAIL: cad share did not share the drawing" >&2
+    sed 's/^/    /' "$project/share-dxf.json" "$log" >&2
+    exit 1
+  fi
+  dxf_link="$("$PYTHON" -c 'import json,sys; print(json.load(open(sys.argv[1]))["view"])' "$project/share-dxf.json")"
+  if ! (cd "$project" && CAD_STATE_DIR="$project/elsewhere/state" CAD_CACHE_DIR="$project/elsewhere/cache" \
+          CAD_SHARE_URL="$share_origin" "$PYTHON" -m cad_server.cli import "$dxf_link" "$project/imported-dxf" --json) \
+       >"$project/import-dxf.json" 2>"$log" || ! cmp -s "$project/smoke.dxf" "$project/imported-dxf/smoke.dxf"; then
+    echo "FAIL: cad import did not write the shared drawing's file" >&2
+    sed 's/^/    /' "$project/import-dxf.json" "$log" >&2
+    ls -R "$project/imported-dxf" >&2 || true
+    exit 1
+  fi
+  share_args+=(--share-dxf "$project/share-dxf.json")
 fi
 
 # What the engine names each of the names gate's STEPs: its root (`cad inspect`) and its GLB's scene, roots and their
@@ -545,11 +564,11 @@ shared_args=(--prompt "$project/prompt-local.txt" ${share_args[@]+"${share_args[
 [ -n "$out_dir" ] && e2e_args+=(--out "$out_dir") && shared_args+=(--out "$out_dir")
 [ -n "$only_gate" ] && e2e_args+=(--only "$only_gate") && shared_args+=(--only "$only_gate")
 echo "  [setup] $(( $(date +%s) - started_at ))s to fixtures, viewer and port"
-if [ "$only_gate" != share ] && [ "$only_gate" != step-share ]; then
+if [ "$only_gate" != share ] && [ "$only_gate" != step-share ] && [ "$only_gate" != dxf-share ]; then
   node "$REPO_ROOT/tests/browser/viewer-e2e.mjs" "${e2e_args[@]}"
 fi
 # The share gates run with no engine: the server is stopped first, and the page has only the share service.
-if [ -z "$only_gate" ] || [ "$only_gate" = share ] || [ "$only_gate" = step-share ]; then
+if [ -z "$only_gate" ] || [ "$only_gate" = share ] || [ "$only_gate" = step-share ] || [ "$only_gate" = dxf-share ]; then
   "$PYTHON" -m cad_server.engine stop >/dev/null 2>&1 || true
   node "$REPO_ROOT/tests/browser/viewer-e2e.mjs" "${shared_args[@]}"
 fi
