@@ -19,7 +19,10 @@ structure and parts, a part's mesh and unmeshed faces, an element's facts and a 
 its pools that imports `cad_occt` and no kernel (`packages/cad/src/cad/engine/serve.py`'s `_read_document`,
 `_read_foreign`, `_meshed`, `_topology_fact`, `_measured`). In development it is installed from the tree (a `uv`
 workspace member), and finds the library `scripts/library.sh` built into `dist/`; without one, its first read is
-refused in one line naming that script.
+refused in one line naming that script. An install with no library (that checkout, or a platform whose wheel carries
+the module alone) is said of itself, never of a file: `cad_occt.unavailable()` says why and `cad_occt.Unavailable` is
+what a read raises, and cad's server says it once as it starts, in `cad doctor`'s `reader` line and in each read it
+refuses (`serve.no_native_reader`).
 
 ## The version
 

@@ -629,6 +629,28 @@ def _timed(shape: Any, parallel: bool) -> tuple[bytes, dict[int, str], float]:
 # made the server's own (``_unread``, ``_element``): no object of cad-occt's crosses into the server.
 
 
+def no_native_reader() -> str | None:
+    """Why this install reads no kernel file natively, in the server's one line, or None where cad-occt's library is
+    there (found, never loaded here: law 3). A platform no ``cad-occt`` wheel of its own serves installs the wheel of
+    the page's module alone; a checkout has none before its ``scripts/library.sh`` runs. Then every read of an
+    ``.xbf`` or a STEP is refused in these words, of the install and never of a file, and the server's start and
+    ``cad doctor`` say it once."""
+    try:
+        import cad_occt
+    except ImportError as error:
+        return f"no native reader of kernel files in this install (cad-occt does not import: {plain(error)})"
+    reason = cad_occt.unavailable()
+    if reason is None:
+        return None
+    return (f"no native reader of kernel files in this install ({reason}): the server refuses every read of an .xbf "
+            "or a STEP, and the viewer's page still reads them itself")
+
+
+class NoNativeReader(ValueError):
+    """A read refused because this install has no native reader (``no_native_reader``): the install's, not the
+    file's."""
+
+
 def _meshed(data: bytes) -> tuple[bytes, dict[int, str], float]:
     """One part meshed from its shape bytes by cad-occt: its buffer (``mesh_format``'s XBM2), the faces it left
     without triangles with what is said of each (``mesh.Mesh.unmeshed``), and the seconds it took. A pool process's
@@ -640,6 +662,8 @@ def _meshed(data: bytes) -> tuple[bytes, dict[int, str], float]:
         with cad_occt.open_shape(data) as part:
             buffer = part.mesh(0)
             unmeshed = {int(ordinal): said for ordinal, said in json.loads(part.unmeshed(0)).items()}
+    except cad_occt.Unavailable:
+        raise NoNativeReader(no_native_reader()) from None
     except cad_occt.Refused as error:
         raise RuntimeError(str(error)) from None
     return buffer, unmeshed, time.perf_counter() - started
@@ -859,7 +883,11 @@ def _unread(path: Path, error: Exception) -> ValueError:
     and the type the engine's own reader said it in (``document.NoXbf``, a refusal of the caller's input, its module
     the standard library's alone; ``document._read``), and a document of another format as the engine's reader
     refuses it (``document.DocumentCompatibilityError``, in ``document.unsupported``'s words): what a page and
-    ``cad inspect`` show."""
+    ``cad inspect`` show. A refusal of the install (``cad_occt.Unavailable``) is said of it, never of the file."""
+    import cad_occt
+
+    if isinstance(error, cad_occt.Unavailable):
+        return NoNativeReader(no_native_reader())
     said = str(error)
     if said.startswith("cannot read the xbf: it was written in "):  # a document of another format: the engine's words
         from cad.engine.document import DocumentCompatibilityError
@@ -936,6 +964,8 @@ def _topology_fact(key: str, data: bytes, method: str, args: tuple) -> Any:
     try:
         part = _part(key, data)
         answer = part.measure(0) if method == "measured" else part.fact(0, method, *args)
+    except cad_occt.Unavailable:
+        raise NoNativeReader(no_native_reader()) from None
     except cad_occt.Refused as error:
         said = str(error)
         raise (KeyError(said) if said.startswith("the part has no ") else RuntimeError(said)) from None
