@@ -342,8 +342,10 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
       const made = await module();
       await lane.loaded;
       const init = await send(lane, { op: "init", module: made, budget }, [], deadline("init", 0));
+      // A module that reports no ABI is refused as one of another: the page cannot know what its calls mean.
       const abi = init.result?.abi;
-      if (abi !== undefined && abi !== VIEW_CORE_ABI) throw viewCoreUnavailable(`its module speaks ABI ${abi}, this page ${VIEW_CORE_ABI}.`);
+      if (abi === undefined || abi === null) throw viewCoreUnavailable(`its module reports no ABI, this page speaks ${VIEW_CORE_ABI}.`);
+      if (abi !== VIEW_CORE_ABI) throw viewCoreUnavailable(`its module speaks ABI ${abi}, this page ${VIEW_CORE_ABI}.`);
       if (stats.readyMs === null) stats.readyMs = Math.round(now() - createdAt);
       return lane;
     })();
