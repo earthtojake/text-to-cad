@@ -102,6 +102,30 @@ Windows drops, an NTFS stream, HFS+'s ignored code points, `GIT~1`) -- which is 
 (`sharing.controlled`): imported, it would make a later command in that folder, `git status` among them, run what its
 settings name. The `HEAD` of a repository's bare form is no asset of any kind.
 
+**What is judged is the file that would be read.** A file joins a share by its path in it (the path its document
+names it by, under the files' root) and by the file that path reaches, every segment resolved -- a link, a Windows
+junction, a folder reached through one: both must be inside the root and on the list (`sharing.asset`, which also
+takes no path with a hidden segment, one that begins with a `.`). So a link goes, at its own path and with the bytes
+of the file it points to, only where that file is a design file of the document inside the project (a footprint
+library linked in from a folder of the project, a package's mesh folder that is a link into its workspace's sources);
+any other is left out and said, `Left out, a link to a file that is not a design file of it inside the project (a
+share takes a link only to one): <path> (to <its file's path in the project>)`, or `(to outside the project)`, which
+names nothing outside it. A library folder that is a link out of the project is that one line, none of its files
+listed. The file the person names is judged by the file it reaches too: `<FILE> is a link to a file that is no STEP:
+share the file it names, by its own name` (`wrong_type`). Each file is opened once, never through a link at its last
+segment and never waiting on a pipe or reading a device (`Left out, not a file but a pipe, a device or a socket,
+which no share reads`), checked to be the file its path reached when it was judged, and read for its SHA-256; what is
+uploaded is those bytes, checked again as they are packed, or nothing (`<path> changed while it was shared: share it
+again`). The view bundle's copies of a robot's mesh files are judged the same way: a mesh that reaches a file that is
+no mesh file by its own name fails the bundle (`its mesh <name> reaches a file that is no mesh file by its own name`).
+A share's files are 4 GiB at most in all, what an import writes.
+
+What the list promises, and what not: it is a rule of names and kinds, never of contents. No file goes whose name is of
+no listed kind -- no `.py`, script, notebook, settings, instructions or key -- however a project, a closure or a link
+names it; a file whose name is of a listed kind goes whatever its bytes are (a `tool.py.step` is a STEP to it), and an
+import writes it as that kind's file, which nothing cad does runs. A hard link is a file like any other: it cannot be
+told from the file it shares its bytes with.
+
 **What a model's .xbf says.** The share carries the file's own bytes, and the `.xbf` holds its build closure as
 pointers and digests (law 1), so anyone with the link can read in it: the release, format and code digest of cad that
 built it, the versions of build123d, OCP and the material libraries, the Python version, the system and the
@@ -149,12 +173,23 @@ and nothing shares again on its own: a build changes no share until `cad share` 
 share's id at the service `CAD_SHARE_URL` names. The command downloads `<origin>/<id>.zip` in its own process, as `cad
 share` uploads, and writes its files into FOLDER, by default `./<name>`, the folder the zip holds. A FOLDER that is there and holds
 anything is refused (`invalid_argument`), before anything is downloaded. Every entry is refused that would land
-outside it -- an absolute path, a `..`, a drive, a link, anything but a file or a folder, a path twice, an entry
-outside the zip's one folder -- and so is the whole zip where it would write a version control's file (as `cad share`
-leaves out, the zip's one folder named `.git` too, and a repository's bare form at any depth, whoever served it), and a
-FOLDER in a version control's folder or that would make its own one (`sharing.unsafe_folder`): a later command there,
-`git status`, a shell prompt's, would run what their settings name. Every file is written into a folder made beside
-FOLDER, checked against its CRC-32, and moved in once all are whole, so a refused or broken zip leaves nothing. A share the service holds no
+outside it -- an absolute path, a `..`, a drive, a backslash, a NUL or any other control or invisible character, a
+link, anything but a file or a folder, a path twice (as any system compares names: in any case, composed or not, with
+the dots and spaces Windows drops), an entry outside the zip's one folder, files the zip says are more than 4 GiB --
+and so is the whole zip where it would write a version control's file (as `cad share` leaves out, the zip's one folder
+named `.git` too, and a repository's bare form at any depth, whoever served it), and a FOLDER in a version control's
+folder or that would make its own one (`sharing.unsafe_folder`): a later command there, `git status`, a shell
+prompt's, would run what their settings name. An import writes only what a share of its kind holds: the kind is told
+from the files' names as the shared file is (`sharing.kind_of`, below), and the whole zip is refused, naming its first
+entry of any other kind (`sharing.asset`: a hidden file or folder, a script, an agent's or an editor's settings, a
+`README` or an `AGENTS.md`): `the share's files cannot be imported: it holds x/.claude/settings.json, which is no file
+of a model's share (a share holds its file and that file's assets, never code, settings or instructions), so cad made
+no such share; nothing was written`. A share whose files are of no kind this release shares (a later release's) is
+refused the same way, naming its files, `cad update` and the browser its link opens in. Every file is written into a
+folder made beside FOLDER, checked against its CRC-32 and the size the zip says, and moved in once all are whole,
+never over a file put in FOLDER meanwhile, so a refused or broken zip leaves nothing. The share's manifest, which
+names each file's SHA-256, is sealed under a key the command could open only with an AES-GCM it does not carry (the
+standard library has none): the zip, which the service makes from that manifest's files, is what an import judges. A share the service holds no
 more: "This shared model has expired or was deleted." (`not_found`).
 
 It finds the file the share is of among them (`sharing.shared_file`): the one SRDF at the folder's top, else the one
@@ -253,13 +288,15 @@ time, the view's and its own, and, sharing it again, the share's whole size (`2 
 MiB in all)`, or `nothing changed, nothing uploaded (4.0 MiB in all)`); then the folder its files go from and each
 file's path there, as its zip holds them (`Its files, from /home/me/arm/XBF: arm.xbf`), a line for each kind of file
 left out (`Left out, outside the project: ...`, `Left out, no longer on the disk: ...`, `Left out, a version
-control's file ...`, `Left out, not a design file of it (a share holds no code): ...`) and, of a model, the line of
-its code changed since its last run.
+control's file ...`, `Left out, not a design file of it (a share holds no code): ...`, `Left out, a link to a file
+that is not a design file of it inside the project ...`, `Left out, not a file but a pipe, a device or a socket ...`)
+and, of a model, the line of its code changed since its last run.
 `--json` is one object: `view`, `zip` (null for a model, an `.xbf` or a STEP), `delete`, `expires`, `id`, `again`
 (the same link as before), `document` (`id`, `kind`, `name`, `path`), `files` (its files: `count`, `bytes`, `file` --
 the shared file's path among them --, `root`, the folder they go from, `paths`, each one's there, and `left_out`, each
-`path` and `reason` -- `outside`, `gone`, `name`, a name no share takes, `control`, a version control's file, or
-`kind`, of no kind a share of it holds), `edited` (a model's code modified since its last run, each by its path here),
+`path` and `reason` -- `outside`, `gone`, `name`, a name no share takes, `control`, a version control's file,
+`kind`, of no kind a share of it holds, `link`, with `to`, its file's path under the root or null for one outside it,
+or `special`, a pipe, a device or a socket), `edited` (a model's code modified since its last run, each by its path here),
 `sent` (`what`, `parts`, this time's `files`, `bytes` and `packs`, `format`), `stored` (the share's `files` and
 `bytes` as the service stores them) and `kept` (whether the library kept the share). `status --json` is `sharing`
 (`on` or `off`), `agreed`, `service` and `shares` (each its `document`, `view`, `zip`, `delete`, `expires`); `delete
