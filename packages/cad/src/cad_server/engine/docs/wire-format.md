@@ -60,10 +60,13 @@ plots (`viewer/kicad_project.py`): `{"version", "document", "files": [{"name", "
 schematic `"root"`, its hierarchy's root sheet. A board's are the board and the `.kicad_pro` beside it; a schematic's
 every sheet of its hierarchy from its project's root sheet, each `Sheetfile` followed (`cad.kicad._files`), and the
 root's `.kicad_pro`; the document's own first. Each is named relative to the document's folder, `/` between folders;
-its `version` is its state (`mtime_ns-size`), and `version` theirs together, which changes when any of them does. Only
-a regular file with a KiCad design file's suffix inside the document's folder, every link resolved and no segment of
-its name hidden, is listed: a sheet named outside it (`../`, an absolute path, a link out) is not, and the reader says
-it is not there. `GET <api>/source?name=<name>` sends one of them by that name, its version in `x-cad-version`; a name
+its `version` is its state (`mtime_ns-size`), and `version` theirs together, which changes when any of them does. A
+regular file with a KiCad design file's suffix inside the document's folder, every link resolved and no segment of its
+name hidden, is listed; a sheet outside it only where the hierarchy names it and it is a regular `.kicad_sch` the
+catalog opens by its path anyway (its own name not hidden, nor a folder below its `..` steps), named by its path from
+the document's folder (`../common/power.kicad_sch`), as the page's reader joins a `Sheetfile` to its sheet's folder.
+Any other file a sheet names (a key, a link to one, a file of another kind) is not listed, and the reader says the
+sheet is not there. `GET <api>/source?name=<name>` sends one of them by that name, its version in `x-cad-version`; a name
 the listing does not hold now is a 404, and no path a request names is opened. `GET /api/v1/documents/<id>/version` of
 a board or a schematic answers that combined version (`building`, `failed`, `progress` and `parameters` null), once it
 is not `after` or after `wait` seconds (at most 60), the files looked at twice a second, so a page waits on a sibling's

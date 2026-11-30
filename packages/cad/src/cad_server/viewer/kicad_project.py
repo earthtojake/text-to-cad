@@ -15,11 +15,16 @@ module says which files of the document's project it may read, and is the only w
 
 The files are the project's (``cad.kicad._files``): of a board, the board and the ``.kicad_pro`` beside it; of a
 schematic, every sheet of its hierarchy from the project's root sheet (``sheet_files``: each ``Sheetfile`` followed)
-and the root's ``.kicad_pro``. Only a file inside the document's own folder, every link on its way resolved, that is
-a regular file with a KiCad design file's suffix and no hidden segment, is listed: a sheet a hostile schematic names
-outside it (``../``, an absolute path, a link out) is not, and the page's reader says it is not there. Nothing is
-read but the sheets' own names of their sheets; a file's version is its ``stat``. What was found is kept by the
-files' stamps, and found again only when one changes.
+and the root's ``.kicad_pro``. A file inside the document's own folder, every link on its way resolved, that is a
+regular file with a KiCad design file's suffix and no hidden segment, is listed by its path there. A sheet outside
+it is listed only where the hierarchy names it (``sheet_files``, links resolved) and it is a regular ``.kicad_sch``
+the catalog would open by its path anyway (``scanner.is_catalog_file``: a CAD file, its own name not hidden, as every
+document is opened by its absolute path), no hidden folder below the ``..`` steps of its name, which is its path from
+the document's folder (``../common/power.kicad_sch``), as the page's reader joins a ``Sheetfile`` to the folder of
+the sheet naming it; any other file a hostile schematic names (a key, a link to one, a file of another suffix) is
+not, and the page's reader says the sheet is not there. ``source?name=`` sends a listed name alone. Nothing is read
+but the sheets' own names of their sheets; a file's version is its ``stat``. What was found is kept by the files'
+stamps, and found again only when one changes.
 """
 
 from __future__ import annotations
@@ -68,6 +73,25 @@ def _named(real: str, folder: str) -> str | None:
     return "/".join(parts) if parts[-1].lower().endswith(_SUFFIXES) else None
 
 
+def _outside(real: str, folder: str) -> str | None:
+    """The name of a sheet outside ``folder`` that the hierarchy names (``real``, resolved): its path from ``folder``,
+    its ``..`` steps first, ``/`` separated; None for a file a page may not read (see the module): not a
+    ``.kicad_sch``, one the catalog would not open, a hidden folder below the steps, or another drive."""
+    from .scanner import is_catalog_file
+
+    if not real.lower().endswith(".kicad_sch") or not is_catalog_file(real):
+        return None
+    try:
+        relative = os.path.relpath(real, folder)
+    except ValueError:  # another drive
+        return None
+    parts = PurePosixPath(Path(relative).as_posix()).parts
+    ups = next((index for index, part in enumerate(parts) if part != ".."), len(parts))
+    if not ups or ups == len(parts) or os.path.isabs(relative) or any(part.startswith(".") for part in parts[ups:]):
+        return None
+    return "/".join(parts)
+
+
 def _find(real: str, kind: str) -> tuple[list[str], list[tuple[str, str]]]:
     """The project files of the document at ``real`` (resolved): every path looked for, and ``(name, path)`` of
     each found that a page may read, its own first."""
@@ -75,18 +99,23 @@ def _find(real: str, kind: str) -> tuple[list[str], list[tuple[str, str]]]:
 
     folder = os.path.dirname(real)
     candidates: list[str] = [real]
+    sheets: set[str] = set()  # the hierarchy's sheets, resolved: those alone may be outside the folder
     if kind == "kicad_pcb":
         candidates.append(str(Path(real).with_suffix(".kicad_pro")))
     else:
         try:
-            candidates += [str(sheet) for sheet in sheet_files(real)]
+            named = [str(sheet) for sheet in sheet_files(real)]
         except (OSError, ValueError):  # a hierarchy that does not read: the page's reader says why, of its own file
-            pass
+            named = []
+        candidates += named
+        sheets = {os.path.realpath(sheet) for sheet in named}
         candidates.append(str(root_sheet(real).with_suffix(".kicad_pro")))
     found: dict[str, str] = {}
     for candidate in candidates:
         resolved = os.path.realpath(candidate)
         name = _named(resolved, folder)
+        if name is None and resolved in sheets:
+            name = _outside(resolved, folder)
         if name is not None and name not in found and _stamp(resolved) is not None:
             found[name] = resolved
     own = os.path.basename(real)

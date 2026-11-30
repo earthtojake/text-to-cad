@@ -155,8 +155,12 @@ The page answers only messages from its host's window.
 
 **Files from others.** A STEP, xbf, GLB, STL, 3MF, DXF, URDF, SRDF, KiCad board or
 schematic written by someone else is untrusted input. The server reads it in separate
-processes (a KiCad file off its request threads, its refill in KiCad's own process) and bounds its work: assembly, node and block expansion, archive
-unpacking, and buffer reads. It fetches nothing a file names over the network. The 3D models a KiCad
+processes and bounds its work: assembly, node and block expansion, archive
+unpacking, and buffer reads. A KiCad board or schematic is read by the page itself, in a Worker held to a deadline;
+the server reads of one only the names of the sheets and 3D models it names, and sends the page only its project's
+KiCad files: a sheet outside the schematic's folder only where its hierarchy names it and it is a KiCad sheet the server
+opens by its path anyway, never a file of another kind a sheet names nor a link to one. It fetches nothing a file
+names over the network. The 3D models a KiCad
 board names are read only as STEP files, and only inside the board's own folder, KiCad's installed 3D
 library and the folders `CAD_KICAD_3DMODELS` names, every symlink followed first; any other file a board
 names is shown as missing, and the page asks for a model's mesh by an id, never by a path. A name is
