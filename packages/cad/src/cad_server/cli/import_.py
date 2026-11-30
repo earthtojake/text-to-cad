@@ -9,9 +9,11 @@ which is refused where it is there and holds anything, and every entry is refuse
 absolute path, a ``..``, a drive, a link: ``sharing.zip_entries``); a share, or a FOLDER, that would write a version
 control's files (a ``.git``, its name the zip's folder's too, or a repository's bare form) is refused whole, since a
 later command there, such as ``git status``, would run what their settings name (``sharing.controlled``,
-``sharing.unsafe_folder``); they are written beside it first and moved in once all are whole, so a refused or broken
-zip leaves nothing (``sharing.unpack``). A share holds the file and its assets, never code: a model's is its ``.xbf``
-alone, there at once, read as any ``.xbf`` is, to open, inspect, measure and export, with nothing to build or run. The
+``sharing.unsafe_folder``); so is a share holding any file that is no asset of its kind, a hidden file, a script or
+an agent's settings among them (``sharing.Foreign``: no share cad makes holds one); they are written beside it first
+and moved in once all are whole, so a refused or broken zip leaves nothing (``sharing.unpack``). A share holds the file and its
+assets, never code: a model's is its ``.xbf`` alone, there at once, read as any ``.xbf`` is, to open, inspect, measure
+and export, with nothing to build or run. The
 shared file it wrote (``sharing.shared_file``) goes into the library with the link it came from
 (``sharing.import_record``), asked of the running server as ``cad share`` keeps a share, so that it is among the
 viewer's Recents and the share's link names it here wherever cad takes a document (``sharing.copy_of``). It says what
@@ -40,11 +42,12 @@ DEFAULT_PROG = "cad import"
 DESCRIPTION = (
     "Write the files of a shared file into a folder, as `cad share` sent them: a model's .xbf, which a share holds "
     "alone (never its code), to open, inspect, measure and export; a file document's file and the assets it draws "
-    "from (a robot's meshes, a KiCad project's design files). LINK is the share's link (https://cad.fun/<id>), its "
-    "files' link (<link>.zip) or its id. It runs nothing: it says what it wrote and the command that shows it. It adds "
-    "the shared file to the library with its link, so it is among the viewer's Recents and the share's link names it "
-    "here wherever cad takes a document. A share this computer made is not downloaded: it says where its file is, to "
-    "work on it there, and writes nothing.")
+    "from (a robot's meshes, a KiCad project's design files), and nothing else: a share holding any other file (a "
+    "script, a hidden file, an agent's settings) is refused whole and nothing is written. LINK is the share's link "
+    "(https://cad.fun/<id>), its files' link (<link>.zip) or its id. It runs nothing: it says what it wrote and "
+    "the command that shows it. It adds the shared file to the library with its link, so it is among the viewer's "
+    "Recents and the share's link names it here wherever cad takes a document. A share this computer made is not "
+    "downloaded: it says where its file is, to work on it there, and writes nothing.")
 
 
 def build_parser(prog: str = DEFAULT_PROG):
@@ -141,12 +144,18 @@ def _import(link: str, given: str | None, *, as_json: bool, prog: str) -> int:
         archive.seek(0)
         try:
             with zipfile.ZipFile(archive) as opened:
-                top, entries = sharing.zip_entries(opened)
+                top, _kind, entries = sharing.zip_entries(opened)
                 shown = given if given is not None else top
                 folder = Path(shown)
                 if given is None:
                     _refused_folder(folder)
                 written = sharing.unpack(opened, entries, folder)
+        except sharing.Foreign as error:
+            raise Failure(f"the share's files cannot be imported: {error}"
+                          + (" (a share holds its file and that file's assets, never code, settings or instructions), "
+                             "so cad made no such share; nothing was written" if error.entry is not None else
+                             "; nothing was written. A later release of cad may import it (`cad update`), and its "
+                             "link opens it in a browser")) from None
         except sharing.Unsafe as error:
             raise Failure(f"the share's files cannot be imported: {error}, which would make a later command there, "
                           "such as git status, run what it names; nothing was written") from None

@@ -2167,8 +2167,8 @@ class ImportTest(unittest.TestCase):
         shutil.rmtree(self.here)
         self.here.mkdir()
         # A file whose bytes are not its CRC's: refused once it is read, and nothing of it, or of the others, stays.
-        good = bytearray(_zipped("plate", [("a.py", gzip.compress(b"print(1)\n", mtime=0)),
-                                           ("b.py", gzip.compress(b"print(2)\n" * 50, mtime=0))]))
+        good = bytearray(_zipped("plate", [("arm.urdf", gzip.compress(URDF.encode(), mtime=0)),
+                                           ("base.stl", gzip.compress(STL.encode() * 50, mtime=0))]))
         good[good.index(b"PK\x01\x02") - 3] ^= 0xFF  # a byte of the last file's deflate stream, before the directory
         self.service.zips[self.share.id] = bytes(good)
         broken = self.import_(self.share.view, "--json")
