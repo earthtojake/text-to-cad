@@ -84,9 +84,9 @@ class NativeFiles(unittest.TestCase):
             self.assertLessEqual({p.suffix for p in root.iterdir() if p.is_file()},
                                  {'.kicad_pcb', '.kicad_prl', '.step', '.stl'})
 
-    def test_drc_names_each_item_on_the_board_and_finds_its_copper_sliver(self):
-        # KiCad's report names a finding's items by uuid and words, and a copper sliver by its layer alone: the
-        # check adds what the board says each item is, and finds the sliver in the layer's saved copper.
+    def test_drc_says_each_finding_as_kicad_reports_it(self):
+        # Each item KiCad names, by its uuid, its words (which name the part, the pad and the net) and its place; a
+        # copper sliver, which KiCad reports with no item, has no place: nothing is added to KiCad's report.
         from tests.python.support.kicad_board import write_board
 
         spike = ('(gr_poly (pts (xy 24 4) (xy 34 4.25) (xy 24 4.5) (xy 23.5 6) (xy 23 6) (xy 22.5 5) (xy 22.5 3.5) '
@@ -98,10 +98,12 @@ class NativeFiles(unittest.TestCase):
             result = kicode.call(self, "drc", board)
         by_code = {finding["code"]: finding for finding in result["findings"]}
         sliver = by_code["copper_sliver"]
-        self.assertEqual("(34, 4.25) mm", sliver["location"], sliver)
+        self.assertIsNone(sliver["location"], sliver)
         [measured] = [found for found in result["measurements"]["drc"] if found["type"] == "copper_sliver"]
-        self.assertEqual(([34.0, 4.25], "board", "F.Cu"), (measured["at"], measured["at_source"], measured["layer"]))
+        self.assertEqual({"check", "severity", "type", "description", "items", "at"}, set(measured))
         unrouted = by_code["unconnected_items"]
-        self.assertEqual({"#D1.2", "#R1.2"}, {item["ref"] for item in unrouted["items"]}, unrouted)
-        self.assertTrue(all(item["kind"] == "pad" and item["net"] == "LED" and len(item["pos"]) == 2
+        self.assertTrue(all(set(item) == {"uuid", "description", "pos"} and item["uuid"] and len(item["pos"]) == 2
                             for item in unrouted["items"]), unrouted)
+        self.assertTrue(any("of D1" in item["description"] and "[LED]" in item["description"]
+                            for item in unrouted["items"]), unrouted)
+        self.assertIn("of R1", unrouted["message"])
