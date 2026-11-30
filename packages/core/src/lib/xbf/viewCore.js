@@ -1,7 +1,8 @@
 // The view core in this page: the WebAssembly module (`packages/cad-occt`, OCCT inside) that reads a document's file
 // (an `.xbf` or a STEP) and answers what the viewer draws and asks of it -- its structure, each
-// part's mesh, an element's facts, a part's groups, the document as a STEP, an STL, a 3MF or a GLB -- run in Workers
-// (the module's web host, `packages/cad-occt/hosts/web/worker.js`, and its protocol).
+// part's mesh, an element's facts, a part's groups, the document as a STEP, an STL, a 3MF or a GLB -- and draws a
+// DXF (its drawing, the 2D view's payload), run in Workers (the module's web host,
+// `packages/cad-occt/hosts/web/worker.js`, and its protocol).
 //
 // One per page (a CAD client's): the module is fetched and compiled once (`load`), its bytes hashed (what a
 // cache of its answers is named by), and every Worker is handed the compiled module.
@@ -11,7 +12,7 @@
 // instance's memory, so no two documents ever share one. A document is opened by its bytes (`open`), once however many
 // readers hold it (by its format, SHA-256 and name), in a Worker of its own (its home: everything but meshing is asked
 // there); a large `.xbf`'s parts are also meshed by helper Workers, each holding its own copy, while several wait (a
-// STEP is never read twice: reading it costs more than its parts). A helper lets its copy go when the document's
+// STEP is never read twice: reading it costs more than its parts; a DXF has no parts: its drawing is made as it opens). A helper lets its copy go when the document's
 // parts are done; a home, when the last reader lets the document go. A Worker with no document ends after `IDLE_MS`.
 //
 // BOUNDED. The page holds at most `defaultViewCoreInstances()` instances (so Workers) at once, chosen from the device's
@@ -73,11 +74,15 @@ const SPREAD_QUEUE = 4;
 // A document is refused before it is read only where even the least its reading takes passes the budget: by the
 // module's own measure (its README, "Memory"), a STEP cannot fit where 16 MB plus 4.5 times its size passes the budget,
 // an `.xbf` where 16 MB plus 4 times its size does; neither refuses a file that would fit, and the module refuses the
-// rest as it reads.
-export const OPEN_MEMORY_FACTOR = Object.freeze({ step: 4.5, xbf: 4 });
+// rest as it reads. A DXF's read holds its tags and its drawing at once, measured at 3.5 to 47 times its size: the
+// least of that.
+export const OPEN_MEMORY_FACTOR = Object.freeze({ step: 4.5, xbf: 4, dxf: 3.5 });
 const OPEN_MEMORY_BASE = 16 * 2 ** 20;
 /** The least memory reading a document of `bytes` bytes takes, by its format. */
-export const leastOpenMemory = (bytes, format = "xbf") => OPEN_MEMORY_BASE + (format === "step" ? OPEN_MEMORY_FACTOR.step : OPEN_MEMORY_FACTOR.xbf) * bytes;
+export const leastOpenMemory = (bytes, format = "xbf") => OPEN_MEMORY_BASE + (OPEN_MEMORY_FACTOR[format] ?? OPEN_MEMORY_FACTOR.xbf) * bytes;
+// What the module lets one read of each format take at most (its README, "Memory"): 256 MiB plus this many times the
+// file's size.
+const READ_BUDGET_FACTOR = Object.freeze({ step: 16, xbf: 24, dxf: 32 });
 // A read whose least need is more than this share of the budget runs close to the device's memory: the module then
 // lets go of what it can make again and tries again rather than refusing, so it may take minutes, and is said so.
 export const NEAR_BUDGET_SHARE = 0.5;
@@ -433,17 +438,17 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
   /**
    * How many instances may read `entry` at once (its home and its helpers), so that together they stay within the
    * budget: as many as each has at least the most an `.xbf`'s read takes (`XBF_MOST_FACTOR` times its size) in an
-   * even split, up to `limit`; one for a STEP.
+   * even split, up to `limit`; one for a STEP or a DXF.
    */
-  const instancesOf = entry => (entry.format === "step" ? 1
+  const instancesOf = entry => (entry.format !== "xbf" ? 1
     : Math.max(1, Math.min(limit, Math.floor(budget / (XBF_MOST_FACTOR * Math.max(1, entry.bytes.byteLength))))));
   /**
    * Each of `entry`'s instances' budget: the budget split evenly among as many as may read it, and no more than the module
    * lets a read of its size take in any case (its README, "Memory": 256 MiB plus 24 times an `.xbf`'s size, 16 times a
-   * STEP's), which is what the page's memory counts it at.
+   * STEP's, 32 times a DXF's), which is what the page's memory counts it at.
    */
   const shareOf = entry => Math.min(Math.floor(budget / instancesOf(entry)),
-    256 * MB + (entry.format === "step" ? 16 : 24) * entry.bytes.byteLength);
+    256 * MB + (READ_BUDGET_FACTOR[entry.format] ?? READ_BUDGET_FACTOR.xbf) * entry.bytes.byteLength);
   /** What the instances live now may take together. */
   const heldBudget = () => [...lanes].reduce((sum, lane) => sum + (lane.entry ? lane.budget || 0 : 0), 0);
 
@@ -648,7 +653,7 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
       let lane = mine.find(each => each.busy === 0);
       const waiting = queue.filter(other => other.entry === entry).length;
       // A helper only from a Worker free or under the cap: no other document is parked to mesh this one faster.
-      if (!lane && entry.format !== "step" && waiting >= SPREAD_QUEUE && mine.length < instancesOf(entry)) {
+      if (!lane && entry.format === "xbf" && waiting >= SPREAD_QUEUE && mine.length < instancesOf(entry)) {
         lane = freeLane(entry);
         if (lane) entry.helpers.add(lane);
       }
@@ -684,8 +689,9 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
     /** Whether this page can run the core: null, or the error every call is refused with. */
     async unavailable() { try { await module(); return null; } catch (error) { return error; } },
     /**
-     * Open a document by its bytes (kept while a reader holds it: each Worker reads its own copy): an `.xbf`, or with
-     * `format: "step"` a STEP. `digest` is their SHA-256 (the reader has it); `stem` names the
+     * Open a document by its bytes (kept while a reader holds it: each Worker reads its own copy): an `.xbf`, with
+     * `format: "step"` a STEP, with `format: "dxf"` a DXF (which answers its drawing alone). `digest` is their SHA-256
+     * (the reader has it); `stem` names the
      * document where its file does not. One whose least need (`leastOpenMemory`) passes the budget is
      * refused before it is read; the module refuses the rest past the budget as it reads (`out of budget:`).
      */
@@ -748,6 +754,8 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
         fact: (part, kind, ordinal) => first("fact")({ part, kind: KIND[kind], ordinal: Number(ordinal) }),
         groups: part => first("groups")({ part }),
         exportBytes: format => first("exportBytes")({ format }),
+        /** A DXF's drawing (`vc_drawing`, schema 4): its JSON's bytes, as the core wrote them. */
+        drawingBytes: () => first("drawingBytes")(),
         release() { if (!released) { released = true; release(entry); } },
       };
     },
