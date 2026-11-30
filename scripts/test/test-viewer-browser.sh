@@ -315,6 +315,49 @@ facets = "".join("facet normal 0 0 0\nouter loop\n" + "".join(f"vertex {x} {y} {
 Path(sys.argv[1]).write_bytes(f"solid tool\n{facets}endsolid tool\n".encode("ascii"))
 PY
 
+# A robot of its own project (a checkout's root) whose meshes the engine's page reads though a share of it would leave
+# them out: one by an absolute path to a folder outside the project, and a GLB whose buffer is a file beside it.
+mkdir -p "$project/reach/.git" "$project/reach/meshes" "$project/outside"
+"$PYTHON" - "$project" <<'PY'
+import json
+import struct
+import sys
+from pathlib import Path
+
+project = Path(sys.argv[1])
+corners = [(0, 0, 0), (30, 0, 0), (0, 30, 0), (0, 0, 30)]
+faces = [(0, 2, 1), (0, 1, 3), (0, 3, 2), (1, 2, 3)]
+facets = "".join("facet normal 0 0 0\nouter loop\n" + "".join(f"vertex {x} {y} {z}\n" for x, y, z in (corners[i] for i in face))
+                 + "endloop\nendfacet\n" for face in faces)
+(project / "outside" / "reach_tool.stl").write_bytes(f"solid tool\n{facets}endsolid tool\n".encode("ascii"))
+# A tetrahedron in metres, its positions and indices in hand.bin beside the GLB.
+points = [(0.0, 0.0, 0.0), (0.04, 0.0, 0.0), (0.0, 0.04, 0.0), (0.0, 0.0, 0.04)]
+indices = [i for face in faces for i in face]
+data = b"".join(struct.pack("<3f", *point) for point in points) + struct.pack(f"<{len(indices)}H", *indices)
+(project / "reach" / "meshes" / "hand.bin").write_bytes(data)
+document = {"asset": {"version": "2.0"}, "scene": 0, "scenes": [{"nodes": [0]}], "nodes": [{"mesh": 0, "name": "hand"}],
+            "meshes": [{"primitives": [{"attributes": {"POSITION": 0}, "indices": 1}]}],
+            "buffers": [{"uri": "hand.bin", "byteLength": len(data)}],
+            "bufferViews": [{"buffer": 0, "byteOffset": 0, "byteLength": 48}, {"buffer": 0, "byteOffset": 48, "byteLength": 24}],
+            "accessors": [{"bufferView": 0, "componentType": 5126, "count": 4, "type": "VEC3", "min": [0, 0, 0], "max": [0.04, 0.04, 0.04]},
+                          {"bufferView": 1, "componentType": 5123, "count": 12, "type": "SCALAR"}]}
+text = json.dumps(document).encode("utf-8")
+text += b" " * (-len(text) % 4)
+(project / "reach" / "meshes" / "hand.glb").write_bytes(b"glTF" + struct.pack("<II", 2, 20 + len(text)) + struct.pack("<I", len(text))
+                                                     + b"JSON" + text)
+tool = (project / "outside" / "reach_tool.stl").as_posix()
+(project / "reach" / "reach.urdf").write_bytes(f"""<?xml version="1.0"?>
+<robot name="reach">
+  <link name="base"><visual><geometry><box size="0.10 0.08 0.02"/></geometry></visual></link>
+  <link name="tool"><visual><geometry><mesh filename="{tool}" scale="0.001 0.001 0.001"/></geometry></visual></link>
+  <link name="hand"><visual><geometry><mesh filename="meshes/hand.glb"/></geometry></visual></link>
+  <joint name="mount" type="fixed"><parent link="base"/><child link="tool"/><origin xyz="0 0 0.02"/></joint>
+  <joint name="wrist" type="revolute"><parent link="base"/><child link="hand"/><origin xyz="0.04 0 0.02"/><axis xyz="0 0 1"/>
+    <limit lower="-1" upper="1" effort="1" velocity="1"/></joint>
+</robot>
+""".encode("utf-8"))
+PY
+
 # The parameters gate's model, a bar whose length is a parameter, in a dot-directory of its own: the gate changes its
 # length on the engine's page and saves it, which writes its script and builds it again.
 mkdir -p "$project/.params"
