@@ -95,27 +95,6 @@ LINK_EXPIRED_PAGE = (_PAGE_HEAD + '<h1>This CAD link has expired.</h1>' + _ASK_A
 TOKEN_NEEDED_PAGE = (_PAGE_HEAD + "<h1>This browser can't open CAD yet.</h1>" + _ASK_AGAIN).encode('utf-8')
 
 
-# A CAD card whose host carries none of its calls back (``apps/mcp``'s direct transport) reads the
-# engine from its own sandbox's origin, with the link its launch carries as a Bearer credential.
-# That one case is answered with the card's origin's CORS allowance (``EngineApp._card``): a link in
-# the Authorization header -- which a browser never attaches by itself, so only a page already holding
-# the link can send it -- and nothing that rides by itself or in a URL: not the cookie (no
-# Access-Control-Allow-Credentials is ever sent, so a cross-origin read never carries it), not a link
-# in the query, not the user's token (a native client's, which needs no CORS), and never ``/mcp``.
-# The bind stays loopback, and the Host and token gates run first.
-CARD_METHODS = ('GET', 'HEAD', 'POST', 'PUT', 'PATCH', 'DELETE')
-CARD_HEADERS = ('authorization', 'content-type', 'range', 'if-range', 'x-cad-viewer')
-_CARD_EXPOSED = 'content-length, content-range, etag, x-cad-version'
-_PREFLIGHT_SECONDS = 600
-
-
-def _card_origin(request):
-    """The origin a cross-origin card's request names, or None: a request with no ``Origin`` is not a
-    page's from another origin, and ``/mcp`` is a client's alone (``cad_server.mcp.http`` refuses it)."""
-    origin = request.header('origin')
-    return origin if origin and request.path != '/mcp' else None
-
-
 def _navigation(request):
     """A browser's page load (a document, or HTML asked for) of a page, never a route of the engine."""
     return (request.header('sec-fetch-dest') == 'document' or 'text/html' in request.header('accept')) \
@@ -160,8 +139,7 @@ class DocumentResponse:
 
 def document_read(server, request, route, query=(), page=False):
     """The engine's answer to its read ``route``: ``(status, content type, headers, body)``. Its own
-    headers go with it but for CORS: application reads are same-origin, authenticated MCP, or a
-    card's link-bearing read, which the engine's gate alone allows (``EngineApp._card``)."""
+    headers go with it but for CORS: application reads are same-origin or authenticated MCP."""
     handler = DocumentResponse(request, route, query, page)
     server.route(handler, request.method)
     headers = {**dict(RAW_FILE_HEADERS), **{key: value for key, value in handler.response_headers.items()
@@ -484,9 +462,6 @@ class EngineApp:
             if 'expired' in offered:
                 return self._refused(request, response, True)
             return response.send_json(403, {'error': 'cross-origin request refused'})
-        origin = _card_origin(request)
-        if origin and bearer and standing(self.token, 'link', bearer) == 'ok':
-            response.also = (*response.also, *self._card(origin))
         with self.lock:
             self.active_requests += 1
         self.server.touch()
@@ -496,34 +471,6 @@ class EngineApp:
             with self.lock:
                 self.active_requests -= 1
             self.server.touch()
-
-    @staticmethod
-    def _card(origin):
-        """The CORS allowance of a card's link-bearing request from ``origin``: that origin, echoed
-        (an opaque sandbox's is ``null``), the headers its reader needs, and no credentials."""
-        return (('access-control-allow-origin', origin), ('vary', 'Origin'),
-                ('access-control-expose-headers', _CARD_EXPOSED))
-
-    def preflight(self, request, response):
-        """An ``OPTIONS`` request (``handler``): the preflight of a card's link-bearing request, which
-        carries no credential itself (the browser sends none with it), answered for exactly that
-        request -- one of ``CARD_METHODS``, asking for headers among ``CARD_HEADERS`` and for
-        ``authorization`` among them -- from a local Host. It grants nothing: the request it clears is
-        still refused without a good link. Anything else is the 405 every other method gets."""
-        origin = _card_origin(request)
-        asked = {name.strip().lower() for name in request.header('access-control-request-headers').split(',') if name.strip()}
-        if not (host_is_allowed(request.header('host'), self.host) and origin
-                and request.header('access-control-request-method').upper() in CARD_METHODS
-                and 'authorization' in asked and asked <= set(CARD_HEADERS)):
-            return response.send_empty(405, [('allow', ', '.join(CARD_METHODS))])  # every method served
-        headers = [('access-control-allow-origin', origin), ('vary', 'Origin'),
-                   ('access-control-allow-methods', ', '.join(CARD_METHODS)),
-                   ('access-control-allow-headers', ', '.join(CARD_HEADERS)),
-                   ('access-control-max-age', _PREFLIGHT_SECONDS)]
-        if request.header('access-control-request-private-network').lower() == 'true':
-            # A page of a public origin reaching loopback (Private Network Access): this one may.
-            headers.append(('access-control-allow-private-network', 'true'))
-        return response.send_empty(204, headers)
 
     def _session_cookie(self):
         return ('set-cookie', f'{self.cookie}={sign(self.token, "session", SESSION_SECONDS)}; Path=/; '
