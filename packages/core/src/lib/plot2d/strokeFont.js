@@ -21,6 +21,8 @@
  * Capitals stand 21 units tall, from y = -12 to the baseline at y = 9; descenders reach y = 16.
  */
 
+import { cosSinDegrees } from "../kicad/geometry.js";
+
 /** ASCII 32 (space) to 126 (`~`), in the Hershey distribution's encoding. */
 export const GLYPHS = Object.freeze([
   "JZ", "MWRFRT RYQZR[SZRY", "JZNFNM VFVM",
@@ -260,9 +262,7 @@ export function textStrokes(text, { size, at = [0, 0], angle = 0, justify = [], 
   if (justify.includes("top")) firstCentre = height / 2;
   else if (justify.includes("bottom")) firstCentre = height / 2 - blockHeight;
   const centreOffset = -(CAP_TOP + BASELINE) / 2 * scaleY;
-  const radians = angle * (Math.PI / 180); // math.radians: the engine's bits, which angle * PI / 180 is not
-  const cos = Math.cos(radians);
-  const sin = Math.sin(radians);
+  const [cos, sin] = cosSinDegrees(angle); // the engine's, bit for bit (not the C library's or V8's sin)
   const out = [];
   laid.forEach(({ width: lineWidth, strokes }, number) => {
     const shiftX = justify.includes("left") ? 0 : justify.includes("right") ? -lineWidth : -lineWidth / 2;

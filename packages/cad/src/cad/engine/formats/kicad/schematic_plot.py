@@ -32,7 +32,7 @@ from typing import Any, Iterable, Sequence
 
 from cad.engine.formats.kicad import PLOT_SCHEMA_VERSION, sexpr
 from cad.engine.formats.kicad.drawing_sheet import drawing_sheet_items
-from cad.engine.formats.kicad.geometry import arc_points, bezier_points
+from cad.engine.formats.kicad.geometry import arc_points, bezier_points, cos_sin, cos_sin_degrees
 from cad.engine.formats.kicad.schematic import (
     BUS_WIDTH, JUNCTION_DIAMETER, NO_CONNECT_SIZE, WIRE_WIDTH, LibPin, LibSymbol, SchematicIndex, Symbol,
     read_schematic_index, screen_transform, symbol_transform,
@@ -158,8 +158,8 @@ def _shape(node: list, place, default_width: float, *, closed_box=None, **flags)
     elif head == "circle":
         center = sexpr.pair(sexpr.find(node, "center"), (0.0, 0.0))
         radius = sexpr.number(sexpr.value(node, "radius"), 0.0)
-        points = [(center[0] + radius * math.cos(2 * math.pi * k / 48), center[1] + radius * math.sin(2 * math.pi * k / 48))
-                  for k in range(49)]
+        points = [(center[0] + radius * cos, center[1] + radius * sin) for cos, sin in (cos_sin(2 * math.pi * k / 48)
+                                                                                     for k in range(49))]
         closed = True
     elif head == "arc":
         start = sexpr.pair(sexpr.find(node, "start"), (0.0, 0.0))
@@ -194,8 +194,8 @@ def _shape(node: list, place, default_width: float, *, closed_box=None, **flags)
 def _pin_geometry(symbol: Symbol, pin: LibPin):
     """A pin's tip and body end on the sheet, and its direction from the tip to the body."""
     transform = symbol_transform(symbol.angle, symbol.mirror)
-    radians = math.radians(pin.angle)
-    end_lib = (pin.at[0] + pin.length * math.cos(radians), pin.at[1] + pin.length * math.sin(radians))
+    cos, sin = cos_sin_degrees(pin.angle)
+    end_lib = (pin.at[0] + pin.length * cos, pin.at[1] + pin.length * sin)
     tip = transform(pin.at)
     end = transform(end_lib)
     tip = (symbol.at[0] + tip[0], symbol.at[1] + tip[1])
@@ -276,7 +276,7 @@ def _field_items(symbol: Symbol, node: list) -> list[dict]:
 
     items = []
     transform = screen_transform(symbol.angle, symbol.mirror)
-    turned = abs(math.sin(math.radians(symbol.angle))) > 0.5
+    turned = abs(cos_sin_degrees(symbol.angle)[1]) > 0.5
     ref = selector_or_none("part", ref=symbol.ref)
     for prop in sexpr.find_all(node, "property"):
         if len(prop) < 3:
@@ -298,7 +298,7 @@ def _field_items(symbol: Symbol, node: list) -> list[dict]:
         cy = (min(p[1] for p in points) + max(p[1] for p in points)) / 2
         moved = transform((cx - at[0], cy - at[1]))
         center = (at[0] + moved[0], at[1] + moved[1])
-        horizontal = abs(math.sin(math.radians(own))) < 0.5
+        horizontal = abs(cos_sin_degrees(own)[1]) < 0.5
         if turned:
             horizontal = not horizontal
         item = _text(text, center, 0.0 if horizontal else 90.0, effects, justify=[],
@@ -335,7 +335,7 @@ def _symbol_items(symbol: Symbol, lib: LibSymbol | None, node: list, nets: dict[
                 at_node = sexpr.find(item, "at") or [Sym("at"), 0, 0, 0]
                 own = sexpr.number(at_node[3]) if len(at_node) > 3 else 0.0
                 own = own / 10 if abs(own) > 360 else own
-                horizontal = (abs(math.sin(math.radians(own))) < 0.5) != (abs(math.sin(math.radians(symbol.angle))) > 0.5)
+                horizontal = (abs(cos_sin_degrees(own)[1]) < 0.5) != (abs(cos_sin_degrees(symbol.angle)[1]) > 0.5)
                 text = _text(str(item[1]), place((sexpr.number(at_node[1]), sexpr.number(at_node[2]))),
                              0.0 if horizontal else 90.0, effects, justify=[], **flags)
                 if text:
@@ -352,8 +352,8 @@ def _symbol_items(symbol: Symbol, lib: LibSymbol | None, node: list, nets: dict[
 
 def _direction(angle: float) -> tuple[float, float]:
     """The way a label's body runs from its anchor: angle 0 to the right, 90 up the page."""
-    radians = math.radians(angle)
-    return round(math.cos(radians), 9), round(-math.sin(radians), 9)
+    cos, sin = cos_sin_degrees(angle)
+    return round(cos, 9), round(-sin, 9)
 
 
 def _text_length(text: str, size: float) -> float:

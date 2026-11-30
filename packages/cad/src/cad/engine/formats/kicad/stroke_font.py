@@ -36,9 +36,10 @@ viewer's twin (``@cad/core``'s ``plot2d/strokeFont.js``) reads and draws the sam
 
 from __future__ import annotations
 
-import math
 import re
 from typing import Sequence
+
+from cad.engine.formats.kicad.geometry import cos_sin_degrees
 
 __all__ = ["GLYPHS", "glyph_strokes", "parse_markup", "text_strokes"]
 
@@ -287,8 +288,7 @@ def text_strokes(
     elif "bottom" in justify:
         first_centre = height / 2 - block_height
     centre_offset = -(_CAP_TOP + _BASELINE) / 2 * scale_y  # the capitals' box centred on y = 0
-    radians = math.radians(angle)
-    cos, sin = math.cos(radians), math.sin(radians)
+    cos, sin = cos_sin_degrees(angle)
     out: list[list[tuple[float, float]]] = []
     for number, (line_width, strokes) in enumerate(laid):
         shift_x = 0.0 if "left" in justify else -line_width if "right" in justify else -line_width / 2

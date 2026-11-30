@@ -10,7 +10,7 @@
  *
  * Pure: no DOM, no Node.
  */
-import { hypot, powInt, pyMax, pyMin, pyMod, pySum, roundHalfEven, sortedBy } from "./builtins.js";
+import { hypot, pyMax, pyMin, pyMod, pySum, roundHalfEven, sortedBy } from "./builtins.js";
 
 // --- angles: IEEE arithmetic alone ----------------------------------------------------------------
 
@@ -174,8 +174,8 @@ export function bezierPoints(points, segments = 16) {
     const t = step / segments;
     const u = 1 - t;
     out.push([
-      powInt(u, 3) * x0 + 3 * u * u * t * x1 + 3 * u * t * t * x2 + powInt(t, 3) * x3,
-      powInt(u, 3) * y0 + 3 * u * u * t * y1 + 3 * u * t * t * y2 + powInt(t, 3) * y3,
+      u * u * u * x0 + 3 * u * u * t * x1 + 3 * u * t * t * x2 + t * t * t * x3,
+      u * u * u * y0 + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t * t * t * y3,
     ]);
   }
   return out;

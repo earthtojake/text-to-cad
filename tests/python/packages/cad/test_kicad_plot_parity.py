@@ -36,17 +36,17 @@ HARNESS = repo_path("packages", "core", "src", "lib", "kicad", "harness")
 FIXTURES = HARNESS / "fixtures"
 
 #: Each payload the JavaScript must make: the board's (beside its project, when it has one), or a schematic's
-#: as the viewer's route asks for it (every sheet on the drawing sheet, the index; or one sheet without it).
+#: as the viewer's route asks for it, on the drawing sheet (every sheet and the index; or one sheet without it).
 CASES = [
     *({"name": name, "kind": "board", "board": f"{name}/{name}.kicad_pcb",
        "project": f"{name}/{name}.kicad_pro" if f"{name}.kicad_pro" in files else None,
        "expected": f"{name}/{name}.plot.json"} for name, files in BOARDS.items()),
     {"name": "divider", "kind": "schematic", "folder": "divider", "root": "divider.kicad_sch", "sheets": None,
-     "index": True, "drawingSheet": True, "expected": "divider/divider.plot.json"},
+     "index": True, "expected": "divider/divider.plot.json"},
     {"name": "divider's /Load/ alone", "kind": "schematic", "folder": "divider", "root": "load.kicad_sch",
-     "sheets": ["/Load/"], "index": False, "drawingSheet": True, "expected": "divider/divider.load.plot.json"},
+     "sheets": ["/Load/"], "index": False, "expected": "divider/divider.load.plot.json"},
     {"name": "busses", "kind": "schematic", "folder": "busses", "root": "busses.kicad_sch", "sheets": None,
-     "index": True, "drawingSheet": True, "expected": "busses/busses.plot.json"},
+     "index": True, "expected": "busses/busses.plot.json"},
 ]
 #: CPython 3.12 sums floats with compensation, 3.11 (the packages' floor) does not: what reads a sum is held on 3.12.
 SUMMED = ("sum", "area")
@@ -65,7 +65,7 @@ def _payload(case: dict) -> bytes:
         if case["kind"] == "board":
             return payload_bytes(build_plot(Path(folder) / Path(case["board"]).name))
         return schematic_payload_bytes(Path(folder) / case["root"], sheets=case["sheets"], index=case["index"],
-                                       drawing_sheet=case["drawingSheet"])
+                                       drawing_sheet=True)
 
 
 # --- the trees --------------------------------------------------------------------------------------------
