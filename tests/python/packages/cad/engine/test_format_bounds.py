@@ -2,7 +2,8 @@
 A DXF block is drawn once for every insert of it and every cell of a MINSERT's grid, and a glTF
 node or a 3MF object is placed once for every parent that lists it, so a few hundred bytes can
 name an exponential drawing or build; each reader counts what it expands and refuses a file past
-its bound before it holds what it would draw. The mesh readers share the bounds of a document's
+its bound before it holds what it would draw (a DXF's reader is cad-occt's, whose bound this holds
+the still to). The mesh readers share the bounds of a document's
 assembly (``document.MAX_OCCURRENCES``, ``document.MAX_ASSEMBLY_DEPTH``). A 3MF is a zip, so what
 a read unpacks from it is bounded too: its entries, its parts' bytes in all, and how far a large
 part unpacks past the bytes it is stored in. A STEP is read as the file it is: one that names
@@ -25,7 +26,7 @@ from tests.python.support.paths import add_sources
 SRC = add_sources()  # the three packages' sources, as PYTHONPATH names them
 
 from cad.engine import document  # noqa: E402
-from cad.engine.formats import FormatError, dxf, glb, gltf, threemf  # noqa: E402
+from cad.engine.formats import FormatError, glb, gltf, threemf  # noqa: E402
 
 
 class FolderTest(unittest.TestCase):
@@ -64,34 +65,37 @@ def grid(path: Path, columns: int, rows: int) -> Path:
 
 
 class DxfExpansionTest(FolderTest):
+    """A still's DXF is read by cad-occt in a reader process (``serve._read_drawing``, run here in this process): its
+    bound is the core's (1,000,000 entities placed), said as the still's refusal of the file, in one line."""
+
+    def drawn(self, path: Path):
+        from cad.engine import serve
+        from cad.engine.render.drawing import flattened
+
+        payload, _files = serve._read_drawing(str(path))
+        return flattened(json.loads(payload))
+
     def test_shared_blocks_within_the_bound_draw_every_placement(self) -> None:
-        drawing = dxf.read_dxf(nested_blocks(self.folder / "small.dxf", 2, 3))
-        self.assertEqual(len(drawing.lines), 8)
-        drawing = dxf.read_dxf(grid(self.folder / "grid.dxf", 3, 4))
-        self.assertEqual(len(drawing.lines), 12)
+        self.assertEqual(self.drawn(nested_blocks(self.folder / "small.dxf", 2, 3)).lines, 8)
+        self.assertEqual(self.drawn(grid(self.folder / "grid.dxf", 3, 4)).lines, 12)
 
-    def test_nested_inserts_past_the_bound_are_refused(self) -> None:
-        path = nested_blocks(self.folder / "fanout.dxf", 10, 4)  # 10,000 lines
-        with mock.patch.object(dxf, "MAX_EXPANDED", 1000):
-            with self.assertRaisesRegex(dxf.DxfError, "draw more than 1,000 entities"):
-                dxf.read_dxf(path)
+    def test_nested_inserts_and_a_minsert_grid_past_the_bound_are_refused_in_one_line(self) -> None:
+        for path in (nested_blocks(self.folder / "fanout.dxf", 10, 6),  # 1,000,000 lines and more
+                     grid(self.folder / "grid.dxf", 30_000, 30_000)):  # 9e8 cells
+            with self.subTest(path.name), self.assertRaisesRegex(
+                    FormatError, rf"^cannot read {path.name}: its blocks draw more than 1000000 entities"):
+                self.drawn(path)
 
-    def test_a_minsert_grid_past_the_bound_is_refused_before_its_cells_are_placed(self) -> None:
-        path = grid(self.folder / "grid.dxf", 30_000, 30_000)  # 9e8 cells
-        with mock.patch.object(dxf.np, "eye", wraps=dxf.np.eye) as eye:
-            with self.assertRaisesRegex(dxf.DxfError, "draw more than"):
-                dxf.read_dxf(path)
-        self.assertLess(eye.call_count, 10)
-
-    def test_a_minsert_grid_of_a_count_that_is_no_number_is_refused(self) -> None:
+    def test_a_minsert_grid_of_a_count_that_is_no_number_is_skipped_and_said(self) -> None:
         path = grid(self.folder / "grid.dxf", 2, 2)
         text = path.read_text(encoding="utf-8")
         # Group code 70 (the column count) of the one MINSERT, written as an overflowing float.
         head, insert, tail = text.partition("\nINSERT\n")
         cut = tail.index("\n 70\n2\n")
         path.write_text(head + insert + tail[:cut] + "\n 70\n1e400\n" + tail[cut + len("\n 70\n2\n"):], encoding="utf-8")
-        with self.assertRaisesRegex(dxf.DxfError, "draw more than"):
-            dxf.read_dxf(path)
+        drawing = self.drawn(path)
+        self.assertEqual(drawing.lines, 0)
+        self.assertEqual(drawing.warnings, ["not drawn: 1 INSERT (unreadable: INSERT's code 70 is out of range)"])
 
 
 def shared_nodes(path: Path, fanout: int, levels: int) -> Path:
