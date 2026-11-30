@@ -2,7 +2,7 @@
 
 A page reads a kernel document's bytes itself (an ``.xbf``'s or a STEP's file, a preview's ``.xbf``,
 ``cad_server.viewer``'s ``source``) and derives what it draws from them; what it asks of this module is the
-document's version, which it waits on (``wait``), and the look. The engine's own clients -- ``cad inspect``
+document's version, which it waits on (``wait``), and the look's environment image. The engine's own clients -- ``cad inspect``
 through the daemon's door (``read``), a snapshot, an export's check -- read the document here, where it is held
 (``Served``) and measured. In this module's own vocabulary: ``GET /api/docs`` lists the documents served, each by
 its id (``ids.file_id``: a file's, and so a model's, its ``.xbf``'s, by which every map here is keyed);
@@ -29,10 +29,9 @@ answers no ``made_by``, since a file names no model, whichever model's run wrote
 volume in cubic millimetres, what its mass is weighed from, its solids and its box in its own frame
 (cad-occt's ``vc_measure``) -- each measured once and kept by its geometry key (``FactCache``), a document's parts
 measured together in batches (``Server.measure``). The structure carries the document's mechanism as
-``kinematics`` (``mechanism.block``). ``GET /api/v1/look`` is the look the regular display modes
-draw a document in (``render/look.py``), which a page lights and dresses its scene by, and
-``GET /api/v1/look/environment`` the image its environment is (the paths the record names, the
-engine's API's own). The server binds no listener of its own: these routes are answered in
+``kinematics`` (``mechanism.block``). ``GET /api/v1/look/environment`` is the image the environment of
+the look the regular display modes draw a document in (``render/look.py``) is, at the path the record
+names, the engine's API's own: a page holds the record itself, and a page with no copy of the image reads it here. The server binds no listener of its own: these routes are answered in
 process (``route``), and the page's (the version, the look) reached over HTTP only through the daemon's
 listener, which relays them.
 
@@ -2459,10 +2458,8 @@ class Server:
                 return
             if parts == ["api", "docs"]:
                 return self.json(handler, self.listing())
-            # The look, at the paths its record advertises (``LOOK.json``'s ``environment.url``): the
-            # engine's API's own, which the daemon's listener relays as they are.
-            if parts == ["api", "v1", "look"]:
-                return self.json(handler, LOOK.json())
+            # The look's environment image, at the path its record advertises (``LOOK.json``'s
+            # ``environment.url``): the engine's API's own, which the daemon's listener relays as it is.
             if parts == ["api", "v1", "look", "environment"]:
                 return self.send(handler, 200, LOOK.environment_path.read_bytes(), "image/vnd.radiance")
             ident = parts[2] if len(parts) >= 3 else ""

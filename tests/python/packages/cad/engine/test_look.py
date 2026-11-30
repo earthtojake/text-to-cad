@@ -1,5 +1,5 @@
-"""The regular display modes' look (``render/look.py``): one record, served at ``GET /api/v1/look``,
-with its environment image where the record says it is (``GET /api/v1/look/environment``), and the copy of it
+"""The regular display modes' look (``render/look.py``): one record, its environment image served where the
+record says it is (``GET /api/v1/look/environment``), and the copy of it
 @cad/core holds (``packages/core/src/lib/xbf/look.generated.js``: what every page of the viewer draws by, with its
 build's own copy of the image, and what the viewer's tests parse) the module the record makes; the image decodes as three's HDRLoader decodes it, and maps onto the cube map OCCT reads."""
 
@@ -22,17 +22,13 @@ GENERATED = Path(__file__).resolve().parents[5] / "packages" / "core" / "src" / 
 
 
 class LookTest(unittest.TestCase):
-    def test_the_engine_serves_the_record_and_its_environment(self) -> None:
+    def test_the_engine_serves_the_environment_where_the_record_names_it(self) -> None:
         server = Server(mesh_mode="inline", http_factory=listener)
         server.start()
         self.addCleanup(server.stop)
-        # As a reader of the route reads it: the record, then the image at the URL it names.
-        with urllib.request.urlopen(f"{server.url}/api/v1/look", timeout=30) as answer:
-            self.assertEqual(answer.status, 200)
-            served = json.loads(answer.read())
-        self.assertEqual(served, LOOK.json())
-        self.assertEqual(served["environment"]["url"], "/api/v1/look/environment")
-        with urllib.request.urlopen(f"{server.url}{served['environment']['url']}", timeout=30) as answer:
+        # The record is the page's own copy (below); the image is read at the URL it names.
+        self.assertEqual(LOOK.json()["environment"]["url"], "/api/v1/look/environment")
+        with urllib.request.urlopen(f"{server.url}{LOOK.json()['environment']['url']}", timeout=30) as answer:
             self.assertEqual(answer.status, 200)
             self.assertEqual(answer.read(), LOOK.environment_path.read_bytes())
 

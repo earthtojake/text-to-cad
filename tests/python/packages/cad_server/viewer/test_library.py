@@ -90,12 +90,9 @@ class LibraryTest(unittest.TestCase):
         self.assertEqual(self.request("GET", f"/api/v1/documents/{ident}/thumbnail?scheme=dark"), (200, PNG))
         status, answer = self.change("thumbnail", str(self.model), png=base64.b64encode(PNG).decode("ascii"))
         entry = answer["documents"][0]
-        # Filtered by kind, searched by name or path, at most a number.
-        for query, found in (("?kind=stl", 1), ("?kind=xbf", 0), ("?q=A.ST", 1), ("?q=nothing", 0), ("?limit=1", 1)):
-            with self.subTest(query=query):
-                self.assertEqual(len(json.loads(self.request("GET", "/api/v1/documents" + query)[1])["documents"]), found)
-        self.assertEqual(json.loads(self.request("GET", "/api/v1/documents/stl")[1])["documents"], [entry])
-        self.assertEqual(self.request("GET", "/api/v1/documents?limit=0")[0], 400)
+        self.assertEqual(json.loads(self.request("GET", "/api/v1/documents")[1])["documents"], [entry])
+        # Recents is the whole list: no kind of it, search or count is a route of its own.
+        self.assertEqual(self.request("GET", "/api/v1/documents/stl")[0], 404)
         self.assertEqual(self.change("remove", str(self.model)), (200, {"documents": []}))
         self.assertTrue(self.model.is_file(), "removing a file's entry leaves the file")
 
