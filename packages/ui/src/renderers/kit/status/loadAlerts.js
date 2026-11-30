@@ -113,6 +113,39 @@ export function failureAlert(fileRef, error, failure, compile = false, t = engli
   };
 }
 
+// The view core's refusals of a drawing, said of a drawing (`drawingFailureAlert`): each alert's name, and the words it
+// has of its own for one.
+const DRAWING_WORDS = Object.freeze({
+  "view-core-unavailable": ["viewCore", ["summary", "title"]], "view-core-too-large": ["tooLarge", ["summary", "title"]],
+  "view-core-cancelled": ["cancelled", ["title"]], "view-core-unreadable": ["coreUnreadable", ["summary", "title", "message"]],
+  "view-core-stopped": ["coreStopped", ["title", "message"]],
+});
+
+/**
+ * A drawing that would not load, read in the page by the view core as a 3D document is: `failureAlert`'s
+ * card, the core's refusals said of a drawing and of the viewer's CAD reader. A page whose frame refuses the core
+ * (`error.blocked`) says so, with the host's way to the browser where it offers one (`openInBrowser`).
+ * @param {string} fileRef
+ * @param {any} error
+ * @param {(key: string, params?: Record<string, unknown>) => string} [t]
+ * @param {{ openInBrowser?: (() => void) | null }} [options]
+ */
+export function drawingFailureAlert(fileRef, error, t = english, { openInBrowser = null } = {}) {
+  if (!error) return null;
+  if (error.blocked) {
+    return { severity: "error", kind: "status", title: t("alert.frameBlocked.drawingTitle"), message: t("alert.frameBlocked.drawingMessage"),
+      reason: String(error.message || ""), reportable: false, reload: false,
+      ...(openInBrowser ? { action: { label: t("home.openBrowser"), onInvoke: openInBrowser } } : {}) };
+  }
+  const code = String(error?.code || "");
+  const alert = failureAlert(fileRef, error?.message || error, error?.failure || (/^view-core-/.test(code) ? { kind: code } : undefined), false, t);
+  const words = DRAWING_WORDS[code];
+  if (!words) return alert;
+  const [name, fields] = words;
+  const said = Object.fromEntries(fields.map(field => [field, t(`alert.${name}.drawing${field[0].toUpperCase()}${field.slice(1)}`, { file: fileRef })]));
+  return { ...alert, ...said };
+}
+
 /**
  * The file's last build failed (`failed`: the engine's record of it -- the model, its error and the
  * stage it reached, its last progress event): over a model on screen, the last version that built,

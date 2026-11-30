@@ -42,7 +42,9 @@ asked for it). A part the browser's cache holds
 (by its geometry key and tessellation, `lib/xbf/xbfCache.js`) is read from it, and a structure by the `.xbf`'s
 digest: a document opened again meshes nothing. The viewport reads "Reading model", then "Loading geometry" with
 the parts in and the parts to come, and the scene is built once they are all in (`createXbfScene`).
-Every part is drawn at the engine's tessellation, by the engine's rule (the core's `vc_mesh`). What the
+Every part is drawn at the engine's tessellation, by the engine's rule (the core's `vc_mesh`). A DXF is opened the
+same way and drawn by the same core (`vc_drawing`, core's `lib/drawing2d/drawingDocument.js`), its drawing kept by
+the file's digest; the viewport reads "Reading drawing". What the
 kernel measures of an element is asked of the core when a person asks (the document's `facts`), never
 extracted ahead.
 

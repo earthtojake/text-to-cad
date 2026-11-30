@@ -7,6 +7,7 @@ import { createServer } from 'node:http';
 import { harnessBundle } from '../../harness/bundle.mjs';
 import { chromium } from 'playwright';
 import { PNG } from 'pngjs';
+import { fixtureDxf } from '@cad/core/lib/xbf/__fixtures__/served.js';
 import * as THREE from 'three';
 import { fitRoom, interactiveCameraFrameForBounds } from '../../../../dist/renderers/kit/camera/viewportCameraFit.js';
 import { DEFAULT_VIEW_DIRECTION, WORLD_UP } from '../../../../dist/renderers/kit/camera/viewportCameraKit.js';
@@ -450,7 +451,8 @@ test('a phone\'s tools centre on the viewport as space runs out; its Display and
 // strip is centred with no panel.
 const LAYERED = JSON.parse(await readFile(new URL('../../dxf/__fixtures__/layered.drawing.json', import.meta.url), 'utf8'));
 const drawingRoute = (url, root, response) => {
-  if (url.pathname.endsWith('/drawing')) { response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify(LAYERED)); return true; }
+  if (url.pathname.endsWith('/source')) { response.setHeader('Content-Type', 'application/octet-stream'); response.end(Buffer.from(fixtureDxf(LAYERED))); return true; }
+  if (url.pathname.endsWith('/version')) { response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify({ version: 'v1' })); return true; }
   if (!url.pathname.endsWith('/api/v1/documents')) return false;
   response.setHeader('Content-Type', 'application/json');
   response.end(JSON.stringify({ id: 'layered.dxf', kind: 'dxf', api: '/api/v1/documents/dxf/layered.dxf',

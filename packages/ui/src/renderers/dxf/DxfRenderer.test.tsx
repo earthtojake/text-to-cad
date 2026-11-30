@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createCadClient } from '@cad/core/client';
+import { fakeCore, fixtureDxf } from '@cad/core/lib/xbf/__fixtures__/served.js';
 import userEvent from '@testing-library/user-event';
 import { FileViewer } from '../../../dist/file-viewer/index.js';
 import { createDxfRenderer } from '../../../dist/renderers/dxf/index.js';
@@ -12,7 +13,8 @@ import LAYERED from './__fixtures__/layered.drawing.json';
 
 // The DXF tab's chrome and its answers to the host, mounted the way a host mounts it: the
 // FileViewer over the real DXF registration and a real CAD client, whose backend is a fetch that
-// answers with the committed drawing payload (a DXF document's `drawing`). Only the canvas's 2D context and PNG
+// answers the file's bytes and their version, read by the page's stand-in for the view core, which draws them as
+// the committed drawing (what the core makes of the fixture). Only the core, the canvas's 2D context and PNG
 // encoder are stand-ins — what is PAINTED is the browser suite's; what the tab offers, what the
 // cursor says and what a host is told are decided here, above the pixels.
 
@@ -31,16 +33,17 @@ vi.mock('@cad/core/lib/drawing2d/index.js', async (importOriginal) => {
 const noop = () => {};
 const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { 'content-type': 'application/json' } });
 
-// The file as the backend serves it: a test rewrites it, and decides how its next read answers.
+// The file as the backend serves it: a test rewrites it (its version), and decides how its next read answers: the
+// drawing the core makes of its bytes, or the server's own answer.
 let revision = 'one-sample';
-let readDrawing: () => Response | Promise<Response> = () => json(SAMPLE);
+let readDrawing: () => unknown = () => SAMPLE;
 let copied: Promise<string> | string = '';
 const context2d = new Proxy({}, { get: (_target, key) => (key === 'canvas' ? undefined : key === 'measureText' ? (text: string) => ({ width: text.length * 7 }) : noop), set: () => true });
 
 beforeEach(() => {
   painted.length = 0;
   revision = 'one-sample';
-  readDrawing = () => json(SAMPLE);
+  readDrawing = () => SAMPLE;
   copied = '';
   vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => setTimeout(() => callback(performance.now()), 0));
   vi.stubGlobal('cancelAnimationFrame', (handle: number) => clearTimeout(handle));
@@ -68,10 +71,16 @@ async function openDrawing(destinationKind = 'composer', notice: ReactNode = nul
       return json({ documents: [{ entry: { kind: 'dxf', file: FILE, url: '/sample.dxf', hash: revision, bytes: 4096 }, revision }] });
     }
     if (url.pathname.endsWith('/api/v1/server')) return json({ backend: 'cadgen' });
-    if (url.pathname.endsWith('/api/v1/documents/dxf/sample/drawing')) return readDrawing();
+    if (url.pathname.endsWith('/api/v1/documents/dxf/sample/source')) {
+      const found = await readDrawing();
+      return found instanceof Response ? found : new Response(fixtureDxf(found as object), { headers: { 'x-cad-version': revision } });
+    }
+    // The engine answers a version wait at once with the version the file is now.
+    if (url.pathname.endsWith('/api/v1/documents/sample/version')) return json({ version: revision });
     return new Response('', { status: 404 });
   });
-  const client = createCadClient({ origin: 'http://viewer.test/one', pollIntervalMs: 0, fetch: fetch as typeof globalThis.fetch });
+  const client = createCadClient({ origin: 'http://viewer.test/one', pollIntervalMs: 0, fetch: fetch as typeof globalThis.fetch,
+    viewCore: fakeCore({ partOf: () => null }) as never });
   await client.refresh();
 
   let commandSnapshot: Record<string, any> = {};
@@ -384,7 +393,7 @@ it('host commands a flat drawing cannot answer are declined in words', async () 
 });
 
 it('a drawing with layers and blocks has the docked panel and its Layers tab: a layer hidden is not drawn, a block reference is picked from it', async () => {
-  readDrawing = () => json(LAYERED);
+  readDrawing = () => LAYERED;
   const { pane, dispose } = await openDrawing();
   // The view's panel, a board's: docked at the left, its search, then its one tab, Layers, its title.
   const aside = await waitFor(() => { const element = pane.querySelector<HTMLElement>('[data-flat-panel]'); expect(element).not.toBeNull(); return element!; });
@@ -393,7 +402,7 @@ it('a drawing with layers and blocks has the docked panel and its Layers tab: a 
   expect(within(aside).getByRole('tabpanel', { name: 'Layers' })).toBeTruthy();
   const list = aside.querySelector<HTMLElement>('[data-drawing-layers]')!;
   expect([...list.querySelectorAll('[data-layer-row]')].map(row => row.getAttribute('data-layer-row')))
-    .toEqual(['CUT', 'BEND', 'ENGRAVE', 'HARDWARE', 'CENTRE', '0']);
+    .toEqual(['CUT', 'BEND', 'ENGRAVE', 'HARDWARE', 'CENTRE']);
   // The Model tree's rows: ONE glyph slot each. A layer's colour takes it; a layer with blocks under it has its
   // chevron there, and its colour after its name; its block references hang a level under it, their slot a block's glyph.
   const slots = (row: Element) => [...row.querySelectorAll('[data-tree-row-glyph]')];
@@ -472,20 +481,23 @@ it('a select-reference request is consumed without a notification', async () => 
   dispose();
 });
 
-it('an unreadable drawing shows the server\'s own sentence, and an empty one says it is empty', async () => {
-  readDrawing = () => new Response(JSON.stringify({ error: 'broken.dxf is not a readable DXF document' }),
-    { status: 400, headers: { 'content-type': 'application/json' } });
+it('a drawing the core answers no drawing of is said as a drawing the CAD reader could not read, and an empty one says it is empty', async () => {
+  readDrawing = () => ({ ...SAMPLE, primitives: [{ type: 'nurbs-surface', layer: '0', color: null, geometry: [] }] });
   const broken = await openDrawing('composer', null, undefined, { drawn: false });
   const text = (await within(broken.pane).findByRole('alert')).textContent;
-  for (const said of [/The viewer couldn’t complete the request/, /HTTP 400/, /not a readable DXF document/, /Retry/]) expect(text).toMatch(said);
+  for (const said of [/The drawing could not be read/, /The viewer’s CAD reader failed while reading “\/models\/sample\.dxf”/, /nurbs-surface/, /Retry/]) expect(text).toMatch(said);
+  expect(text).not.toMatch(/the model|other open models|3D kernel/i);
   expect(broken.pane.querySelector('[data-viewer-loading]')).toBeNull();
   broken.dispose();
   cleanup();
 
-  readDrawing = () => json({ schemaVersion: SAMPLE.schemaVersion, units: SAMPLE.units, bounds: null, layers: [], entities: [], fonts: [], primitives: [] });
+  readDrawing = () => ({ schemaVersion: SAMPLE.schemaVersion, units: SAMPLE.units, bounds: null, layers: [], entities: [], fonts: [], primitives: [],
+    skipped: { '3DSOLID': 2 } });
   const empty = await openDrawing('composer', null, undefined, { drawn: false });
   const said = await waitFor(() => { const found = empty.pane.querySelector('[data-drawing-empty]'); expect(found).not.toBeNull(); return found!; });
   expect(said.textContent).toMatch(/no geometry in its modelspace/);
+  // What it holds and does not draw is in its details, as the core names it.
+  expect(said.getAttribute('title')).toBe('3DSOLID × 2');
   expect(within(empty.pane).queryByRole('alert')).toBeNull();
   empty.dispose();
 });
@@ -494,7 +506,7 @@ it('an unreadable drawing shows the server\'s own sentence, and an empty one say
 // panel open then as it is once the drawing is on screen.
 it('a drawing has its Layers from the first frame, open as it stays once the drawing is in', async () => {
   let release = noop;
-  readDrawing = () => new Promise(resolve => { release = () => resolve(json(LAYERED)); });
+  readDrawing = () => new Promise(resolve => { release = () => resolve(LAYERED); });
   const { pane, dispose } = await openDrawing('composer', null, undefined, { drawn: false });
   const aside = await waitFor(() => { const element = pane.querySelector<HTMLElement>('aside[data-flat-panel]'); expect(element).not.toBeNull(); return element!; });
   const toggle = () => pane.querySelector('[data-viewer-navbar] [data-navbar-panel]')!.getAttribute('aria-expanded');
@@ -505,20 +517,20 @@ it('a drawing has its Layers from the first frame, open as it stays once the dra
   expect([first, aside.querySelector('[data-flat-panel-heading]')!.textContent, pane.querySelector('[aria-busy="true"]') !== null, rows(), placeholders(),
     within(aside).getByRole('status').textContent]).toEqual(['true', 'Layers', true, [], 6, 'Loading']);
   await act(async () => { release(); });
-  await waitFor(() => expect(rows()).toEqual(['CUT', 'BEND', 'ENGRAVE', 'HARDWARE', 'CENTRE', '0']));
+  await waitFor(() => expect(rows()).toEqual(['CUT', 'BEND', 'ENGRAVE', 'HARDWARE', 'CENTRE']));
   expect([placeholders(), aside.querySelector('[aria-busy="true"]')]).toEqual([0, null]);
   expect(toggle()).toBe(first);
   dispose();
 });
 
-it('a rewritten drawing stays on screen while its next revision is read, and after one that will not read', async () => {
-  const { pane, canvas, refresh, dispose } = await openDrawing();
+it('a rewritten drawing stays on screen while its next version is read, and after one that will not read', async () => {
+  const { pane, canvas, dispose } = await openDrawing();
   let release = noop;
-  readDrawing = () => new Promise(resolve => { release = () => resolve(json(SAMPLE)); });
+  readDrawing = () => new Promise(resolve => { release = () => resolve(LAYERED); });
+  // The file written again: the page hears its next version on its next wait (about a second), and reads it.
   revision = 'two-sample';
-  await refresh();
   // The same drawing on the same canvas, nothing covering it: the update is said top-centre.
-  expect(await within(pane).findByText('Updating drawing…')).toBeTruthy();
+  expect(await within(pane).findByText('Updating drawing…', {}, { timeout: 5000 })).toBeTruthy();
   expect(pane.querySelector('[data-drawing-surface] canvas')).toBe(canvas);
   expect(pane.querySelector('[aria-busy="true"]')).not.toBeNull();
   expect(pane.textContent).not.toContain('Reading drawing');
@@ -526,11 +538,10 @@ it('a rewritten drawing stays on screen while its next revision is read, and aft
   await waitFor(() => expect(pane.querySelector('[aria-busy="false"]')).not.toBeNull());
   expect(within(pane).queryByText('Updating drawing…')).toBeNull();
 
-  // A revision that will not read leaves the last drawing to use, with the failure beside it.
-  readDrawing = () => new Response('the drawing is truncated', { status: 500 });
+  // A version that will not read leaves the last drawing to use, with the failure beside it.
+  readDrawing = () => ({ ...SAMPLE, primitives: 'none' });
   revision = 'three-sample';
-  await refresh();
-  expect(await within(pane).findByText(/The existing drawing remains visible/)).toBeTruthy();
+  expect(await within(pane).findByText(/couldn’t be read in this page. You’re still viewing the previous version/, {}, { timeout: 5000 })).toBeTruthy();
   expect(pane.querySelector('[data-drawing-surface] canvas')).toBe(canvas);
   expect(pane.textContent).not.toContain('Reading drawing');
   dispose();

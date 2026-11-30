@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { createServer } from 'node:http';
 import { harnessBundle } from '../harness/bundle.mjs';
 import { chromium } from 'playwright';
+import { fixtureDxf } from '@cad/core/lib/xbf/__fixtures__/served.js';
 
 // A drawing pane that changes size in ONE layout step (a window snap) must paint the
 // drawing at its new size in the very frame that layout lands in.
@@ -46,7 +47,8 @@ async function serveHarness(t) {
     }
     if (url.pathname === '/harness.js') { response.setHeader('Content-Type', 'text/javascript'); response.end(bundle); }
     else if (url.pathname === '/styles.css') { response.setHeader('Content-Type', 'text/css'); response.end(css); }
-    else if (url.pathname.endsWith('/drawing')) { response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify(SAMPLE)); }
+    else if (url.pathname.endsWith('/source')) { response.setHeader('Content-Type', 'application/octet-stream'); response.end(Buffer.from(fixtureDxf(SAMPLE))); }
+    else if (url.pathname.endsWith('/version')) { response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify({ version: 'v1' })); }
     else if (url.pathname.endsWith('/api/v1/documents') && request.method === 'GET') {
       response.setHeader('Content-Type', 'application/json');
       response.end(JSON.stringify({ documents: ([{ kind: 'dxf', file: '/models/sample.dxf', url: '/sample.dxf', hash: `${root}-sample.dxf`, bytes: 4096 }]).map(entry => ({ entry, revision: entry.hash })) }));

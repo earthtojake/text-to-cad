@@ -8,7 +8,8 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { JSDOM } from 'jsdom';
 import { openLocalDocument, LOCAL_DOCUMENT_KINDS } from './localFiles.js';
-import { ENGINE_ENVIRONMENT, fakeCore, fixtureXbf } from '../lib/xbf/__fixtures__/served.js';
+import { ENGINE_ENVIRONMENT, fakeCore, fixtureDxf, fixtureXbf } from '../lib/xbf/__fixtures__/served.js';
+import { loadDrawingDocument } from '../lib/drawing2d/drawingDocument.js';
 import { xbfDigest } from '../lib/xbf/xbfDocument.js';
 import { provideXbfLookEnvironment } from '../lib/xbf/xbfLook.js';
 
@@ -40,7 +41,21 @@ test('a kernel file opens as its own catalog of one, read by the view core, its 
   assert.deepEqual([served.kind, served.name, served.next], ['xbf', 'plate', undefined]);
   assert.deepEqual([...(await served.read()).bytes], [...bytes]);
   client.dispose();
-  assert.deepEqual([...LOCAL_DOCUMENT_KINDS], ['step', 'xbf', 'stl', 'glb', '3mf', 'urdf', 'srdf', 'kicad_pcb', 'kicad_sch']);
+  assert.deepEqual([...LOCAL_DOCUMENT_KINDS], ['step', 'xbf', 'dxf', 'stl', 'glb', '3mf', 'urdf', 'srdf', 'kicad_pcb', 'kicad_sch']);
+});
+
+test('a DXF opens with no engine as a kernel file does: its own file, drawn by the view core in the page', async () => {
+  const drawing = { schemaVersion: 4, units: null, bounds: null, layers: [], entities: [], fonts: [], primitives: [], skipped: { IMAGE: 1 } };
+  const bytes = fixtureDxf(drawing);
+  const core = fakeCore({ partOf: () => null });
+  const client = await openLocalDocument({ path: 'sheets/Plan.DXF', files: { 'sheets/Plan.DXF': bytes }, viewCore: () => core });
+  const entry = await client.resolveEntry('/Plan.DXF');
+  assert.deepEqual([entry.kind, entry.hash, entry.bytes], ['dxf', await xbfDigest(bytes), bytes.byteLength]);
+  assert.equal(client.exports, undefined);
+  const served = await client.engineDocument('/Plan.DXF');
+  assert.deepEqual([served.kind, served.next], ['dxf', undefined]);
+  assert.deepEqual((await loadDrawingDocument(served, { cache: null })).payload, drawing);
+  client.dispose();
 });
 
 test('a mesh file opens with its bytes as its source, a GLB with the files it names beside it', async () => {
@@ -103,7 +118,6 @@ test('a robot description is resolved in the page: its structure the engine\'s, 
 });
 
 test('what needs an engine is refused by name, and a document is opened by its path among files', async () => {
-  await assert.rejects(openLocalDocument({ path: 'plan.dxf', files: {} }), /plan.dxf is no document this page opens by itself: .*a KiCad board or a KiCad schematic\./);
   await assert.rejects(openLocalDocument({ path: 'board.kicad_pcb', files: {} }), /No file is at board.kicad_pcb/);
   await assert.rejects(openLocalDocument({ files: {} }), /by its path among the files/);
   await assert.rejects(openLocalDocument({ path: 'a.stl' }), /a map of paths to bytes, or a read\(path\)/);

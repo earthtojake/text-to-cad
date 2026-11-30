@@ -2,7 +2,8 @@
 // of time as files in one folder (a share's view, which `cad share` has the server write; the engine's
 // documentation, "View bundle", gives the layout and the manifest), answered here with no engine behind the page.
 // A kernel document's bundle (a model's, an `.xbf`'s, a STEP's) is its file alone (`document.xbf`, `document.step`),
-// which the page reads by the view core as the engine's page does, with no engine behind it.
+// which the page reads by the view core as the engine's page does, with no engine behind it; so is a DXF's
+// (`document.dxf`), which the view core draws.
 //
 // The bundle is read through one small abstraction, its source: the bytes of a path of the bundle
 // (`read(path)`). A share's is `share.js`'s; the files held in the page, by path (`viewBundleMemorySource`), are
@@ -13,10 +14,10 @@
 //
 // - the catalog, which is the bundle's one document: a model by its id, a file by its own name (`/<name>`: the
 //   bundle holds the file's name and no path of the computer it was made on);
-// - a kernel document's file (`engineDocument`: its bytes, `read`, and no `next`: it is read once), the view core
-//   that reads it (`viewCore`), and its exports made by it in the
+// - a kernel document's file, or a DXF's (`engineDocument`: its bytes, `read`, and no `next`: it is read once), the
+//   view core that reads it (`viewCore`), and a kernel document's exports made by it in the
 //   page (`exports`: a STEP, an STL, a 3MF, a GLB and the file itself);
-// - a drawing's (`drawing`), a robot's (`robot`) and a mesh file's bytes, through the service's
+// - a robot's (`robot`) and a mesh file's bytes, through the service's
 //   resources, which read bundle paths (a mesh file's `source.<ext>`, a robot's `parts/<digest>.glb`
 //   and `meshes/<sha256>.<format>`, as its structure names them);
 // - a KiCad board's or schematic's project files (`kicadDocument`: its own file, `document.file`, among `files/`, by
@@ -44,8 +45,10 @@ export const VIEW_BUNDLE_MANIFEST = 'manifest.json';
 /** The origin a bundle's files are named under (its resources' URLs): a name no network has. */
 export const VIEW_BUNDLE_ORIGIN = 'http://view-bundle.invalid';
 
-// The kernel documents a bundle holds as their file alone, and that file's path in it.
-const KERNEL_FILES = Object.freeze({ xbf: 'document.xbf', step: 'document.step' });
+// The documents a bundle holds as their file alone, which the page reads by the view core, and that file's path in it:
+// the kernel documents, whose exports the core writes too, and a DXF, which it draws.
+const KERNEL_FILES = Object.freeze({ xbf: 'document.xbf', step: 'document.step', dxf: 'document.dxf' });
+const EXPORTED = Object.freeze(['xbf', 'step']);
 // Every kind a manifest may name (the API's), and the renderer's.
 const KINDS = new Set([...Object.keys(KERNEL_FILES), 'stl', 'glb', '3mf', 'dxf', 'urdf', 'srdf', 'kicad_pcb', 'kicad_sch']);
 const decoder = new TextDecoder();
@@ -198,7 +201,7 @@ export function createViewBundleClient(source, manifest, { viewCore = null, entr
   // name, so they share one reading): its file's stem. A manifest names a file by its file's name (`plate.xbf`,
   // `pair.step`) and a model by its own (`gear v1.5`, which may hold dots): only a kernel file's suffix is its file's.
   const stem = /\.(xbf|step|stp)$/i.test(document.name) ? xbfStem(document.name) : document.name;
-  const exports = kernelFile ? createViewCoreExports({ viewCore: coreOf, read: readFile, stem, format: document.kind }) : undefined;
+  const exports = EXPORTED.includes(document.kind) ? createViewCoreExports({ viewCore: coreOf, read: readFile, stem, format: document.kind }) : undefined;
 
   // ---- a KiCad board or schematic: its project's files, plotted in the page ------------------------------------
   // (A bundle an earlier release made names no file of it, and holds its plot: `plot.json`, `sheets/`. 0.12 writes
@@ -258,18 +261,14 @@ export function createViewBundleClient(source, manifest, { viewCore = null, entr
     refresh: async () => catalog,
     async resolveEntry(path) { return own(path, entry); },
     entryOf: path => (names(path) ? entry : null),
+    ...(exports ? { exports } : {}),
     ...(kernelFile ? {
-      exports,
       async engineDocument(file) {
         await own(file, null);
         // The document as it was shared: read once (no `next`: nothing it holds changes).
         return { doc: document.id, kind: document.kind, name: stem, core: coreOf(), read: readFile };
       },
     } : {}),
-    async drawing(file, { signal } = {}) {
-      await own(file, null);
-      return readJson('drawing.json', { signal });
-    },
     async robot(file, { signal } = {}) {
       await own(file, null);
       return readJson('structure.json', { signal });

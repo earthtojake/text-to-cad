@@ -251,52 +251,24 @@ test('polling keeps its two-second cadence, obeys host visibility and stops with
   client.dispose();
 });
 
-// `POST /api/v1/documents` opening a file, as the server answers it: its id, its kind and where its reads are.
-const opened = (kind, id = 'd1') => Response.json({ id, kind, api: `/api/v1/documents/${kind}/${id}` }, { status: 201 });
-
-test('a drawing is its document opened once, then one plain GET of its drawing', async () => {
+test('a drawing is opened as a kernel document is: its file\'s bytes and their version, nothing the server derives', async () => {
   const calls = [];
   const client = createCadClient({ origin: 'http://one.test', pollIntervalMs: 0, fetch: async (url, options) => {
     calls.push({ url, options });
-    if (options.method === 'POST') return opened('dxf');
-    return json({ schemaVersion: 1, bounds: [0, 0, 10, 10], layers: [], primitives: [] });
+    if (options.method === 'POST') return Response.json({ id: 'd1', kind: 'dxf', api: '/api/v1/documents/dxf/d1', name: 'plate' }, { status: 201 });
+    if (new URL(url).pathname.endsWith('/source')) return new Response(new Uint8Array([48, 10]), { headers: { 'x-cad-version': '7-2', etag: '"e"' } });
+    return Response.json({ version: '7-2', building: null, failed: null, progress: 0, parameters: null });
   } });
-  const payload = await client.drawing('/drawings/plate.dxf');
-  assert.equal(payload.schemaVersion, 1);
-  assert.equal(new URL(calls[0].url).pathname, '/api/v1/documents');
-  assert.deepEqual([calls[0].options.method, calls[0].options.headers['x-cad-viewer'], JSON.parse(calls[0].options.body)],
-    ['POST', '1', { path: '/drawings/plate.dxf' }], 'the file opened by its path, a guarded change');
-  assert.equal(new URL(calls[1].url).pathname, '/api/v1/documents/dxf/d1/drawing');
-  assert.equal(calls[1].options.method, 'GET');
-  // A GET carries no cross-site guard: this route reads and nothing else.
-  assert.equal(calls[1].options.headers['x-cad-viewer'], undefined);
-  // Opened once: the next read of it reads its drawing alone.
-  await client.drawing('/drawings/plate.dxf');
-  assert.deepEqual(calls.slice(2).map(({ url }) => new URL(url).pathname), ['/api/v1/documents/dxf/d1/drawing']);
-  await assert.rejects(client.drawing(''), /Missing file/);
+  assert.equal(client.drawing, undefined, 'no drawing route: the page draws the file itself');
+  const served = await client.engineDocument('/drawings/plate.dxf');
+  assert.deepEqual([served.doc, served.kind, served.name], ['d1', 'dxf', 'plate']);
+  assert.deepEqual([calls[0].options.method, JSON.parse(calls[0].options.body)], ['POST', { path: '/drawings/plate.dxf' }]);
+  const read = await served.read();
+  assert.deepEqual([[...read.bytes], read.version], [[48, 10], '7-2']);
+  assert.deepEqual(calls.slice(1).map(({ url }) => new URL(url).pathname),
+    ['/api/v1/documents/dxf/d1/source', '/api/v1/documents/d1/version'], 'its bytes, then the version they are');
+  assert.equal(typeof served.next, 'function', 'a file on disk changes: its next version is waited on');
   client.dispose();
-});
-
-test('a drawing still rendering is asked for again after the server\'s retryMs, until its payload comes back', async () => {
-  const replies = [{ state: 'drawing', retryMs: 0 }, { state: 'drawing', retryMs: 0 }, { schemaVersion: 2, primitives: [] }];
-  let asked = 0;
-  const client = createCadClient({ origin: 'http://one.test', pollIntervalMs: 0, fetch: async (_url, options) => {
-    if (options.method === 'POST') return opened('dxf');
-    asked += 1;
-    return Response.json(replies.shift(), { status: asked < 3 ? 202 : 200 });
-  } });
-  assert.deepEqual(await client.drawing('/m/sheet.dxf'), { schemaVersion: 2, primitives: [] });
-  assert.equal(asked, 3);
-  // The wait for the next ask ends with its owner.
-  const controller = new AbortController();
-  const waiting = createCadClient({ origin: 'http://one.test', pollIntervalMs: 0, fetch: async (_url, options) => {
-    if (options.method === 'POST') return opened('dxf');
-    queueMicrotask(() => controller.abort());
-    return Response.json({ state: 'drawing', retryMs: 60_000 }, { status: 202 });
-  } });
-  await assert.rejects(waiting.drawing('/m/sheet.dxf', { signal: controller.signal }), { name: 'AbortError' });
-  client.dispose();
-  waiting.dispose();
 });
 
 test('an engine document is read through this server, with the client\'s fetch, once the engine holds it, its import heard meanwhile', async () => {
@@ -350,7 +322,7 @@ test('an open the server stays silent on fails after its 10 s, as every read doe
   });
   const client = createCadClient({ origin: 'http://one.test', pollIntervalMs: 0, fetch: wedged });
   t.after(() => client.dispose());
-  for (const open of [() => client.engineDocument('/m/a.step'), () => client.drawing('/m/sheet.dxf')]) {
+  for (const open of [() => client.engineDocument('/m/a.step'), () => client.engineDocument('/m/sheet.dxf')]) {
     const failed = assert.rejects(open(), (error) => {
       assert.equal(error.failure.kind, 'timeout');
       assert.equal(error.failure.method, 'POST');
@@ -361,21 +333,6 @@ test('an open the server stays silent on fails after its 10 s, as every read doe
     t.mock.timers.tick(10_000);
     await failed;
   }
-});
-
-test('a drawing refused by the server raises the classified failure an alert is built from', async () => {
-  const client = createCadClient({ origin: 'http://one.test', pollIntervalMs: 0, fetch: async (_url, options) => (options.method === 'POST'
-    ? opened('dxf') : { ok: false, status: 400, statusText: 'Bad Request',
-      json: async () => ({ error: 'plate.dxf is not a readable DXF document.', hint: 'fix the request as the error says' }) }) });
-  await assert.rejects(client.drawing('/m/plate.dxf'), (error) => {
-    assert.equal(error.name, 'ViewerRequestError');
-    assert.equal(error.failure.kind, 'http');
-    assert.equal(error.failure.status, 400);
-    assert.equal(error.failure.operation, 'drawing');
-    assert.equal(error.failure.detail, 'plate.dxf is not a readable DXF document.');
-    return true;
-  });
-  client.dispose();
 });
 
 test('a change to a document the engine holds no more is the library as it now is, never a failure; any other refusal is told', async (t) => {
