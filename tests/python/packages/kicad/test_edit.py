@@ -295,8 +295,8 @@ class Edits(unittest.TestCase):
         self.assertEqual([0.8], read["widths"], "and the board")
 
     def test_symbols_placed_from_the_projects_library_and_wired_read_back_on_one_net(self) -> None:
-        from cad.engine.formats.kicad.schematic import read_schematic, read_schematic_index, span_joins
         from tests.python.packages.kicad.test_schematic_files import export, kicad_nets
+        from tests.python.support.kicad_reader import plot
 
         schematic = write_library_project(self.folder)
         self.run_edit(WIRED, str(schematic))
@@ -307,13 +307,12 @@ class Edits(unittest.TestCase):
                       .values() if len(pins) > 1)
         self.assertEqual([["R1.1", "R3.1", "R4.1"], ["R1.2", "R2.1"]], nets)
         # KiCad saves the run through R3's pin as one wire across it, the junction gone: its own drawing of a
-        # pin on a straight run, as the saved file holds it (the file's wires, read by the viewer's reader).
-        index, _ = read_schematic_index(schematic)
-        y = read_schematic(schematic).resolve("#R3.1").at[1]
-        self.assertEqual([(50.8, 76.2)], sorted(tuple(sorted(point[0] for point in wire.points))
-                                                 for wire in index.wires if wire.points[0][1] == y == wire.points[1][1]))
-        self.assertEqual((), index.junctions)
-        self.assertEqual([], span_joins(index))
+        # pin on a straight run, as the saved file holds it (the file's wires, read by the page's reader).
+        index = plot(self, schematic)["schematic"]
+        [y] = [pin["at"][1] for pin in index["pins"] if (pin["part"], pin["number"]) == ("R3", "1")]
+        self.assertEqual([(50.8, 76.2)], sorted(tuple(sorted(point[0] for point in wire["points"]))
+                                                 for wire in index["wires"] if wire["points"][0][1] == y == wire["points"][1][1]))
+        self.assertEqual([], index["junctions"])
         self.assertIn('(lib_id "parts:R")', schematic.read_text(encoding="utf-8"), "each symbol keeps its library link")
 
     def test_a_library_the_project_lacks_is_one_line_naming_it(self) -> None:

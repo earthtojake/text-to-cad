@@ -29,9 +29,9 @@ client (as ``kicode``), one KiCad nightly's build of both. A person's own KiCad 
 cad routes no board: a board's tracks and vias are KiPy's own objects, made inside the edit. ``route`` and
 ``Routed``, which routed a plan there until 0.12, are gone and say so in one line (``__getattr__``).
 
-A board and a schematic are read by a script through KiPy inside their edit; the viewer's page reads them with our
-own code for the file format (``cad.engine.formats.kicad``), so viewing one needs no KiCad. Importing this package
-starts nothing and imports no kicode.
+A board and a schematic are read by a script through KiPy inside their edit; the viewer's page reads them itself, with
+a reader of the file format of its own, so viewing one needs no KiCad. Importing this package starts nothing and
+imports no kicode.
 """
 
 from __future__ import annotations

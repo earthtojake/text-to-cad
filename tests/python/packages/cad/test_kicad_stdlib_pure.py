@@ -1,10 +1,11 @@
-"""The KiCad board reader and ``cad.kicad_pcb`` import the standard library and each other alone.
+"""``cad.kicad_pcb`` and what a KiCad project's own files name import the standard library and each other alone.
 
-A check script reads a board under ``cad run`` and the server plots one in its own process, where
-the CAD kernel is not installed; KiCad is never required to read a board. Static, over the AST, so
-a lazy or function-local import counts too. ``cad.kicad_pcb.drc``, ``export`` and ``edit`` hand the board to the
-kicad integration, imported when they run: its DRC, exports and edit, which import nothing but the standard library and
-kicode's names, and kicode only where kicad-cli is run.
+The server lists a board's or a schematic's project files for its page, shares them and answers a board's 3D models
+in its own process, where the CAD kernel and kicode are not installed: which STEP a board's 3D model is
+(``cad.kicad._models3d``) and what a project's own files name (``cad.kicad._files``) are the standard library's alone,
+and so is ``cad.kicad_pcb``, which hands its DRC, exports and edit to the kicad integration only when they run
+(``_check``, ``_export``, ``_session``: kicode's names, imported where kicad-cli runs). Static, over the AST, so a lazy
+or function-local import counts too.
 """
 
 from __future__ import annotations
@@ -16,8 +17,9 @@ import unittest
 from tests.python.support.paths import LIBRARY
 
 SOURCE = LIBRARY / "src" / "cad"
-FAMILY = sorted((SOURCE / "engine" / "formats" / "kicad").glob("*.py")) + [SOURCE / "kicad_pcb" / "__init__.py"]
-OWN = "cad.engine.formats.kicad"
+#: The kicad integration's modules of the standard library alone, which the server imports.
+INTEGRATION = ("cad.kicad._models3d", "cad.kicad._files")
+FAMILY = [SOURCE / "kicad_pcb" / "__init__.py", *(SOURCE / "kicad" / f"{name.rpartition('.')[2]}.py" for name in INTEGRATION)]
 
 
 def imported(path) -> set[str]:
@@ -30,17 +32,15 @@ def imported(path) -> set[str]:
     return found
 
 
-class KicadReaderIsStdlibPure(unittest.TestCase):
+class KicadFilesAreStdlibPure(unittest.TestCase):
     def test_the_family_imports_the_standard_library_and_itself_alone(self) -> None:
-        self.assertGreater(len(FAMILY), 8)
+        self.assertTrue(all(path.is_file() for path in FAMILY), FAMILY)
         offenders = sorted(f"{path.relative_to(SOURCE)}: {name}" for path in FAMILY for name in imported(path)
                            if name != "__future__" and name.partition(".")[0] not in sys.stdlib_module_names
-                           and name != OWN and not name.startswith(OWN + ".")
+                           and name not in INTEGRATION
                            and name not in ("cad._internal.document_type",  # cad.kicad_pcb is a DocumentType
                                             "cad.registry",  # what its removed names say does it now
-                                            "cad.results", "cad.kicad._check", "cad.kicad._export", "cad.kicad._session",
-                                            # poured's cache, under the board's document id
-                                            "cad.engine.places", "cad.engine.atomic_replace", "cad.engine.ids"))
+                                            "cad.results", "cad.kicad._check", "cad.kicad._export", "cad.kicad._session"))
         self.assertEqual(offenders, [])
 
 

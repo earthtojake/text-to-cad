@@ -1,7 +1,7 @@
 # Benchmarks
 
-Manual commands that measure the viewer's pictures against OCCT's, the manufacturing
-checks, and the JavaScript KiCad plotter against the engine's. None of them runs in CI:
+Manual commands that measure the viewer's pictures against OCCT's and the manufacturing
+checks, and lay out the skills' A/B test. None of them runs in CI:
 what they write goes under an ignored `tmp/` folder, never into the tree
 (`AGENTS.md`), and only their pure helpers and the A/B tasks are tested
 (`tests/python/global/test_bench_helpers.py`, `test_skill_ab_tasks.py`). Performance
@@ -58,18 +58,6 @@ writes `tmp/bench/dfm-<time>/rows.jsonl` (each check's wall time, `ok`, findings
 ids, families not measured, faces and parts; a check that raised records its error) and `table.md`, per
 process: parts, median, p95 and max seconds, what raised or could not measure, and the most frequent
 failing rules. Its table and file order are the pure helpers the global suite tests.
-
-## The KiCad plotter, JavaScript against Python
-
-```sh
-PYTHONPATH=packages/cad/src:. .venv/bin/python scripts/bench/kicad_plot_parity.py   # models/electronics
-```
-
-`kicad_plot_parity.py` runs `@cad/core`'s port of the KiCad plotter (`lib/kicad`) and the engine's over every
-board under `--root` (and every project's root sheet), wider than the parity tests' fixtures: per file, whether
-the JavaScript reader's trees are the engine's and the payloads' first difference (its JSON path and both
-values), by the tests' rule (`lib/kicad/harness/payloadEqual.js`), through `harness/compare.mjs`. The engine's
-payloads go to `tmp/bench/kicad-parity` (`--out`). Its choice of files is the pure helper the global suite tests.
 
 ## The skills, A/B
 

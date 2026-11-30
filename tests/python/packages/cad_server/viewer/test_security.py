@@ -22,7 +22,8 @@ import unittest
 from pathlib import Path
 from urllib.parse import quote
 
-from cad.engine.formats.kicad import sexpr
+from tests.python.support.kicad_reader import quote as kicad_quote
+
 from cad_server.viewer import handler as handler_module
 from cad_server.viewer.http_app import create_cad_app
 
@@ -249,7 +250,7 @@ class ABoardsModelsReadNothingOutsideItsFolders(SecurityTestCase):
         names = ["/etc/passwd", "../../outside.step", "${KIPRJMOD}/../outside.step", outside, "${KIPRJMOD}/models/link.step",
                  "${KIPRJMOD}/secrets.json", "${KIPRJMOD}/.env", 'C:\\Users\\x\\"evil".step', "\\\\server\\share\\x41.step"]
         board = self.fixture.write("hostile.kicad_pcb", "(kicad_pcb (version 20240108) (footprint \"x\" (at 0 0) "
-                                   + " ".join(f"(model {sexpr.quote(name)})" for name in names) + "))")
+                                   + " ".join(f"(model {kicad_quote(name)})" for name in names) + "))")
         opened = json.dumps({"path": board}).encode()
         status, _, body = self.fixture.request("POST", "/api/v1/documents", body=opened, headers={
             "x-cad-viewer": "1", "content-type": "application/json", "content-length": str(len(opened))})

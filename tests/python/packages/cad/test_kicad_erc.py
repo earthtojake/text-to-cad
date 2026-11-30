@@ -69,6 +69,21 @@ class Erc(unittest.TestCase):
                          [(found.severity, found.code) for found in result.findings])
         self.assertTrue(result.summary.endswith("ERC clean (1 warning(s))"), result.summary)
 
+    def test_the_type_runs_kicad_where_kicode_is(self) -> None:
+        import os
+
+        import cad
+        from cad._internal.document_type import DocumentType
+
+        self.assertIsInstance(cad.kicad_sch, DocumentType)
+        # KiCad's own operations run kicad-cli, the kicad integration's: without one they say how to get it.
+        with mock.patch.dict(os.environ, {"CAD_KICAD_CLI": str(self.root.parent / "no-kicad-cli")}):
+            checked = cad.kicad_sch.erc(self.root)
+            self.assertEqual([finding.code for finding in checked.findings], ["kicad_missing"])
+            self.assertIn("cad[kicad]", checked.findings[0].message)
+            with self.assertRaisesRegex(RuntimeError, r"cad\[kicad\]"):
+                cad.kicad_sch.export(self.root, "netlist", self.root.parent / "out")
+
 
 if __name__ == "__main__":
     unittest.main()
