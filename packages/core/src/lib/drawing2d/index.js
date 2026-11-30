@@ -1,8 +1,8 @@
 /**
  * 2D drawing rendering, shared by the viewer's DXF pane and the headless
- * snapshot bundle. Payload in (`GET /api/v1/documents/dxf/<id>/drawing`), Canvas 2D out.
+ * snapshot bundle. A drawing in (the view core's `vc_drawing`, `drawingDocument.js`), Canvas 2D out.
  *
- * Nothing here knows what DXF is: the backend already flattened the file into
+ * Nothing here knows what DXF is: the view core already flattened the file into
  * primitives, and this is the half that turns those primitives into pixels.
  */
 export {

@@ -17,6 +17,7 @@
 // - a kernel document's file, or a DXF's (`engineDocument`: its bytes, `read`, and no `next`: it is read once), the
 //   view core that reads it (`viewCore`), and a kernel document's exports made by it in the
 //   page (`exports`: a STEP, an STL, a 3MF, a GLB and the file itself);
+// - an earlier release's DXF bundle's drawing (`drawing`: `drawing.json`, the server's, which it no longer makes);
 // - a robot's (`robot`) and a mesh file's bytes, through the service's
 //   resources, which read bundle paths (a mesh file's `source.<ext>`, a robot's `parts/<digest>.glb`
 //   and `meshes/<sha256>.<format>`, as its structure names them);
@@ -191,7 +192,11 @@ export function createViewBundleClient(source, manifest, { viewCore = null, entr
   const readJson = async (path, options) => JSON.parse(decoder.decode(await read(path, options)));
 
   // ---- a kernel document: its file, read by the view core in the page ------------------------------------------
-  const kernelFile = KERNEL_FILES[document.kind] || null;
+  // (A DXF's bundle an earlier release made holds no file of it, and holds the server's drawing instead,
+  // `drawing.json`, which `drawing` below answers. This release writes none, and a share lives 7 days: that reading
+  // goes in the first release made 7 days or more after this one's, when no share holds one.)
+  const earlierDrawing = document.kind === 'dxf' && !Object.hasOwn(files, KERNEL_FILES.dxf) && Object.hasOwn(files, 'drawing.json');
+  const kernelFile = earlierDrawing ? null : KERNEL_FILES[document.kind] || null;
   let core = null;
   const coreOf = () => core || (core = viewCore ? viewCore() : createViewCoreAt());
   let fileBytes = null;
@@ -267,6 +272,12 @@ export function createViewBundleClient(source, manifest, { viewCore = null, entr
         await own(file, null);
         // The document as it was shared: read once (no `next`: nothing it holds changes).
         return { doc: document.id, kind: document.kind, name: stem, core: coreOf(), read: readFile };
+      },
+    } : {}),
+    ...(earlierDrawing ? {
+      async drawing(file, { signal } = {}) {
+        await own(file, null);
+        return readJson('drawing.json', { signal });
       },
     } : {}),
     async robot(file, { signal } = {}) {

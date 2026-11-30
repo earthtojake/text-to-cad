@@ -184,7 +184,8 @@ export interface CadRequestOptions { signal?: AbortSignal }
  */
 export interface CadDrawingPayload {
   schemaVersion: number;
-  skipped: Record<string, number>;
+  /** What it holds and does not draw (a drawing a share an earlier release made says nothing of it). */
+  skipped?: Record<string, number>;
   units: { insunits: number; name: string; toMillimetres: number };
   bounds: [number, number, number, number] | null;
   layers: { name: string; color: string | null; entities: number }[];
@@ -523,6 +524,8 @@ export interface CadViewBundleClient extends CadWorkspaceService {
   readonly file: string;
   /** A kernel document's (a model's, an `.xbf`'s, a STEP's) or a DXF's alone: its file, read by the view core in the page. */
   engineDocument?(file: string, options?: CadRequestOptions): Promise<CadEngineDocument>;
+  /** A DXF's bundle an earlier release made, which holds the server's drawing (schema 3) and no file of it. */
+  drawing?(file: string, options?: CadRequestOptions): Promise<CadDrawingPayload>;
   /** A kernel document's exports, made in the page by the view core. */
   exports?: ExportService & { formats: readonly string[] };
 }

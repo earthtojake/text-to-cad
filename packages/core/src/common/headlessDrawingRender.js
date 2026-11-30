@@ -1,5 +1,5 @@
 /**
- * A drawing job on the parity page: a `GET /api/v1/documents/dxf/<id>/drawing` payload, on a 2D
+ * A drawing job on the parity page: a DXF's drawing (the view core's `vc_drawing`, schema 4), on a 2D
  * canvas, as a PNG (`cad snapshot` draws by OCCT in the engine).
  *
  * This is the headless page's half of the viewer's DXF pane, and deliberately shares its
@@ -14,8 +14,8 @@
  * (`../lib/drawing2d/marks.js`): so a prompt's views come back as they were seen.
  *
  * The payload arrives over the snapshot host's loopback asset server rather
- * than inside the job: cadgen renders it with ezdxf, caches it in the store and
- * writes the bytes to a file the page fetches. A megabyte of JSON inlined in
+ * than inside the job: its host writes the drawing's bytes to a file the page
+ * fetches. A megabyte of JSON inlined in
  * the job would cross the Playwright driver pipe as one escaped protocol
  * message, which is the transport that fails on real drawings.
  */
