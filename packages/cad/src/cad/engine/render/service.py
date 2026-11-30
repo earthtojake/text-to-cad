@@ -515,7 +515,7 @@ def draw_here_each(document: Path, stills: list[Any], *, source: Any = None) -> 
         served = time.perf_counter()
         meshed = server.mesh_all(doc, None)
         structure = server.structure(doc)
-        buffers = {p["key"]: server.cache.get(p["key"]) for p in structure["prototypes"]}
+        buffers = {p["key"]: server.cache.get(server.held_as(doc, p["key"])) for p in structure["prototypes"]}
     finally:
         server.stop()
     stand_in = source is not None and getattr(source, "path", None) is None  # a build's document, no file of it
