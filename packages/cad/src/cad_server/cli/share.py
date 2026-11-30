@@ -49,24 +49,26 @@ from collections.abc import Iterator, Sequence
 from pathlib import Path
 from typing import Any
 
+from cad_server import sharing
+
 DEFAULT_PROG = "cad share"
 ACTIONS = ("status", "on", "off", "delete")
 DESCRIPTION = (
-    "Share a file: anyone with its link opens it in the hosted viewer and downloads it, with no sign-in, until 7 days "
-    "after its last share. FILE is a CAD file the viewer opens; a model is shared by its .xbf. What goes is the file "
-    "and the assets its viewing reads, never code: a model's .xbf alone (not its script, its modules or the files "
-    "its build read); a robot description's mesh files; a KiCad board's or schematic's project file, local "
-    "libraries, 3D models and sheets. Its view is a model's or an .xbf's .xbf, a STEP's file (the hosted viewer reads "
-    "either as the viewer does), a board's layers in 2D (its 3D is a GLB of its own: `cad export BOARD board.glb`, "
-    "then share that), a schematic's sheets. Never an installed library, nor a file outside its project (the folder "
-    "the viewer has as a project, or its checkout; never the home folder), which it names as it leaves it out; it says "
-    "the folder its files go from and each one's path there. A model edited since its last run goes as that run made "
-    "it, said: run it again, then share. Sharing it again keeps the link and sends only what changed. The first share "
-    "on a computer needs the person's yes (--yes). `status` says whether sharing is on and lists this computer's live "
-    "shares; `on` and `off` turn it on and off; `delete` removes a share.")
-KINDS = {"xbf": "a model", "step": "a STEP", "stl": "an STL", "glb": "a GLB", "threemf": "a 3MF", "3mf": "a 3MF",
-         "dxf": "a DXF", "urdf": "a URDF", "srdf": "an SRDF", "kicad_pcb": "a KiCad board",
-         "kicad_sch": "a KiCad schematic"}
+    "Share a file: anyone with its link opens it in the hosted viewer and downloads it, with no sign-in, until 7 "
+    "days after its last share. FILE is a CAD file the viewer opens; a model is shared by its .xbf. What goes is "
+    "the file and the assets its viewing reads, never code: a model's .xbf alone (not its script, its modules or "
+    "the files its build read); a robot description's mesh files; a KiCad board's or schematic's project file, "
+    "local libraries, 3D models and sheets. Its view is a model's or an .xbf's .xbf, a STEP's file (the hosted "
+    "viewer reads either as the viewer does), a board's layers in 2D (its 3D is a GLB of its own: `cad export "
+    "BOARD board.glb`, then share that), a schematic's sheets. Never an installed library, nor a file outside its "
+    "project (the folder the viewer has as a project, or its checkout; never the home folder), which it names as "
+    "it leaves it out; it says the folder its files go from and each one's path there. A link goes only to such a "
+    "file inside the project, and is otherwise left out and said; which files go is judged by their names and "
+    "kinds, never their contents. A model edited since its last run goes as that run made it, said: run it again, "
+    "then share. Sharing it again keeps the link and sends only what changed. The first share on a computer needs "
+    "the person's yes (--yes). `status` says whether sharing is on and lists this computer's live shares; `on` and "
+    "`off` turn it on and off; `delete` removes a share.")
+KINDS = {**sharing.KIND_WORDS, "3mf": "a 3MF"}
 MESHES = frozenset({"stl", "glb", "threemf", "3mf"})
 # What of a KiCad project a share of a board or a schematic holds beside the file itself: its design files.
 PROJECT = {"kicad_pcb": "its project file, local libraries and 3D models",
@@ -158,7 +160,15 @@ def _target(target: str) -> tuple[str, str]:
     found = type_of(path)
     if found is None or not os.path.isfile(path):
         raise Failure(f"no CAD file at {path}", "wrong_type")
-    return canonical(path), found.id
+    real = canonical(path)
+    reached = type_of(real)
+    if reached is None or reached.id != found.id:
+        # A link named as one kind's file, to a file of another or of none (a key, a script): judged by what it
+        # reaches, whose name is not said.
+        named = KINDS.get(found.id, f"a {found.id}").split(" ", 1)[1]
+        raise Failure(f"{target} is a link to a file that is no {named}: share the file it names, by its own name",
+                      "wrong_type")
+    return real, found.id
 
 
 def _located(ident: str) -> str:
@@ -366,7 +376,9 @@ def _share(target: str, *, yes: bool, as_json: bool, prog: str, words: list[str]
                           "document": {name: document[name] for name in ("id", "kind", "name", "path")},
                           "files": {"count": len(sources.files), "bytes": sources.size, "file": sources.shared,
                                     "root": sources.root, "paths": [file.path for file in sources.files],
-                                    "left_out": [{"path": left, "reason": why} for left, why in sources.left_out]},
+                                    "left_out": [{"path": left, "reason": why,
+                                                  **({"to": dict(sources.links).get(left)} if why == "link" else {})}
+                                                 for left, why in sources.left_out]},
                           "edited": edited,
                           "sent": {**what, **sent.travelled, "format": sharing.FORMAT},
                           "stored": {"files": sent.answer["files"], "bytes": sent.answer["bytes"]},
@@ -408,7 +420,10 @@ def _view(folder: Path, share: Any, kind: str, view: dict[str, Any], sources: An
 _LEFT_OUT = {"outside": "left out, outside the project", "gone": "left out, no longer on the disk",
              "name": "left out, named in a way a share cannot hold",
              "control": "left out, a version control's file (a .git folder's), which no share holds",
-             "kind": "left out, not a design file of it (a share holds no code)"}
+             "kind": "left out, not a design file of it (a share holds no code)",
+             "link": "left out, a link to a file that is not a design file of it inside the project (a share takes a "
+                     "link only to one)",
+             "special": "left out, not a file but a pipe, a device or a socket, which no share reads"}
 
 
 def _zip(share: Any, kind: str) -> str | None:
@@ -429,8 +444,10 @@ def _files(sources: Any) -> list[str]:
 def _left(sources: Any) -> list[str]:
     """The files left out of a share, a line for each reason, each file by its path on this computer."""
     lines = []
+    to = dict(sources.links)
     for why, said in _LEFT_OUT.items():
-        paths = [path for path, reason in sources.left_out if reason == why]
+        paths = [path if why != "link" else f"{path} (to {to.get(path) or 'outside the project'})"
+                 for path, reason in sources.left_out if reason == why]
         if paths:
             lines.append(f"{said[0].upper()}{said[1:]}: {', '.join(paths)}")
     return lines

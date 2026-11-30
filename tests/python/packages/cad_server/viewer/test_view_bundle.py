@@ -401,6 +401,38 @@ class ViewBundleTest(unittest.TestCase):
         self.assertFalse((self.out / "unmade").exists())
         self.assertEqual([path.name for path in self.out.iterdir() if path.name.endswith(".tmp")], [])
 
+    def test_a_robots_mesh_is_judged_as_the_file_it_reaches_and_one_that_is_no_mesh_is_refused(self) -> None:
+        from cad.engine import api
+        from cad.engine.export import ExportRefused
+
+        # A mesh named as an STL that is a link to a file of another kind (a STEP, which the asset route serves; a
+        # key, which it does not): no bundle, and nothing of the file in one. Each a robot of its own, which the
+        # engine reads once.
+        key = self.base / "id_ed25519"
+        key.write_bytes(b"a key of this test's making\n")
+        mesh = self.base / "robot" / "meshes" / "head.stl"
+        for number, target in enumerate((self.base / "pair.step", key, mesh)):
+            with self.subTest(target=target.name):
+                robot, folder = self.base / f"linked{number}", self.out / f"linked{number}"
+                (robot / "meshes").mkdir(parents=True)
+                (robot / "arm.urdf").write_text(ROBOT.replace("NAME", "plinth"), encoding="utf-8")
+                try:
+                    os.symlink(target, robot / "meshes" / "head.stl")
+                except (OSError, NotImplementedError) as error:  # Windows without the privilege or developer mode
+                    self.skipTest(f"this platform makes no symbolic link here ({error})")
+                if target == mesh:  # a link to a mesh file is the mesh it reaches
+                    api.bundle(robot / "arm.urdf", folder)
+                    self.assertEqual(self.files(folder) - {"manifest.json", "structure.json"},
+                                     self.files(self.out / "urdf") - {"manifest.json", "structure.json"})
+                    continue
+                with self.assertRaises(ExportRefused) as failed:
+                    api.bundle(robot / "arm.urdf", folder)
+                self.assertFalse(folder.exists())
+                self.assertRegex(str(failed.exception), r"^no view bundle of arm\.urdf: ")
+                if target.suffix == ".step":
+                    self.assertIn("its mesh pair.step reaches a file that is no mesh file by its own name",
+                                  str(failed.exception))
+
     def test_a_bundle_holds_the_picture_a_page_kept(self) -> None:
         from cad.engine import api
         from cad.engine.ids import file_id
