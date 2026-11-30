@@ -13,7 +13,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { JSDOM } from 'jsdom';
 import { locateRobotPayload, resolveRobotDescription, robotFileSet, RobotReadError } from './robotDescription.js';
-import { pyFloat, pyFloatRepr, pyG, pyHypot, pyMod, pyRound, round12, rootStartTag } from './pyForms.js';
+import { pyFloat, pyFloatRepr, pyG, pyHypot, pyMod, pyRepr, pyRound, pySplit, pyStrip, round12, rootStartTag } from './pyForms.js';
 import { primitiveGlb } from './primitiveMesh.js';
 
 const HERE = path.join(path.dirname(fileURLToPath(import.meta.url)), '__fixtures__', 'descriptions');
@@ -97,6 +97,13 @@ test("Python's forms: float(), round(x, 12) to even, % and round() of a float, %
   assert.deepEqual(['1_000', ' 2.5 ', '.5', '5.', '-1e-3', 'inf', '-Infinity', '0x10', '', '1,5', '1__0'].map(pyFloat),
     [1000, 2.5, 0.5, 5, -0.001, Infinity, -Infinity, null, null, null, null]);
   assert.ok(Number.isNaN(pyFloat('nan')));
+  // As CPython reads them: any script's decimal digits, its white space and not JavaScript's (U+0085 is, U+FEFF and,
+  // to float(), U+001C are not), each case CPython's answer.
+  assert.deepEqual(['\u0661.\u0665', '\u00851.5', '\ufeff1', '\uff11\uff12', '1\u00a0', '\x1c1', '\u0661e\u0662', '1\ud800'].map(pyFloat),
+    [1.5, 1.5, null, 12, 1, null, 100, null]);
+  assert.deepEqual(['1\ufeff2', '1\u00852', '1\x1c2', ' \u3000 '].map(pySplit), [['1\ufeff2'], ['1', '2'], ['1', '2'], []]);
+  assert.deepEqual(['\u0085a\ufeff', '\x1fa\u2029'].map(pyStrip), ['a\ufeff', 'a']);
+  assert.equal(pyRepr('a\ufeff\u0085\u2028\u{e0001}'), "'a\\ufeff\\x85\\u2028\\U000e0001'");
   assert.equal(round12(1 / 8192), 0.000122070312, 'a tie at the twelfth decimal goes to even');
   assert.equal(round12(3 / 8192), 0.000366210938);
   assert.equal(round12(0.1 + 0.2), 0.3);
