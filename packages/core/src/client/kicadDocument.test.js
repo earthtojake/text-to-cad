@@ -138,6 +138,49 @@ test('an engine lists the project, sends each file, and a file at the version re
   client.dispose();
 });
 
+test('a sheet outside the document\'s folder is drawn from the name each host gives it, and as not there by one that has none', async () => {
+  const project = folder('divider');
+  const root = encode(new TextDecoder().decode(project.get('divider.kicad_sch')).replace('"Sheetfile" "load.kicad_sch"', '"Sheetfile" "../common/load.kicad_sch"'));
+  const sheet = project.get('load.kicad_sch');
+  const pageOf = (payload, path) => payload.sheets.find(page => page.path === path);
+  const golden = JSON.parse(readFileSync(expected('divider/divider.load.plot.json'), 'utf8')).sheets[0];
+  const drawn = (payload) => {
+    assert.deepEqual(payload.warnings, []);
+    assert.deepEqual(pageOf(payload, '/Load/').layers, golden.layers, 'the outside sheet drawn as it is drawn inside');
+  };
+  // An engine lists it by its path from the document's folder (`viewer/kicad_project.py`), and sends it by that name.
+  const api = '/api/v1/documents/kicad_sch/d1';
+  const listed = [['divider.kicad_sch', root], ['../common/load.kicad_sch', sheet], ['divider.kicad_pro', project.get('divider.kicad_pro')]];
+  const engine = createCadClient({ origin: 'http://one.test', pollIntervalMs: 0, kicadPlotter: inPlace(), fetch: async (url, options = {}) => {
+    const { pathname, searchParams } = new URL(url);
+    if (options.method === 'POST') return Response.json({ id: 'd1', kind: 'kicad_sch', api }, { status: 201 });
+    if (pathname === `${api}/project`) {
+      return Response.json({ version: 'v1', document: 'divider.kicad_sch', root: 'divider.kicad_sch',
+        files: listed.map(([name, bytes]) => ({ name, version: '1-1', bytes: bytes.byteLength })) });
+    }
+    const found = listed.find(([name]) => name === searchParams.get('name'));
+    return found ? new Response(found[1], { headers: { 'x-cad-version': '1-1' } }) : new Response('{}', { status: 404 });
+  } });
+  drawn(await engine.plotPayload('/w/proj/divider.kicad_sch', { sheet: null }));
+  // A share holds it at its path among the share's files, the root's folder one of them.
+  const shared = { 'files/proj/divider.kicad_sch': root, 'files/proj/divider.kicad_pro': project.get('divider.kicad_pro'), 'files/common/load.kicad_sch': sheet };
+  const document = { id: '5b1a2f2c-2b65-5151-8299-282973f2a9fc', kind: 'kicad_sch', name: 'divider.kicad_sch', version: 'v1', file: 'files/proj/divider.kicad_sch' };
+  const manifest = { format: 'view-bundle/1', document, files: Object.fromEntries(Object.entries(shared).map(([path, bytes]) => [path, { bytes: bytes.byteLength, sha256: sha(bytes), type: 'text/plain' }])) };
+  const share = await openViewBundle(viewBundleMemorySource({ ...shared, 'manifest.json': encode(JSON.stringify(manifest)) }));
+  const { kicadDocument } = await import('./kicadDocument.js');
+  drawn((await kicadDocument({ ...(await share.kicadDocument(share.file)), plotter: inPlace() }).plot()).payload);
+  // Files in hand hold no file past their folder: the sheet is not there, the rest is drawn, and no read asks for it.
+  const asked = [];
+  const held = new Map([['divider.kicad_sch', root], ['divider.kicad_pro', project.get('divider.kicad_pro')]]);
+  const local = await openLocalDocument({ path: 'divider.kicad_sch', read: async (path) => { asked.push(path); return held.get(path) ?? null; },
+    kicadPlotter: inPlace() });
+  const alone = await local.plotPayload(local.file);
+  assert.deepEqual(alone.warnings, ['/: the sheet Load names ../common/load.kicad_sch, which is not there']);
+  assert.equal(pageOf(alone, '/Load/') !== undefined, true, 'its page is still there, drawn empty');
+  assert.equal(asked.some(path => path.includes('..')), false, asked.join(', '));
+  engine.dispose(); share.dispose(); local.dispose();
+});
+
 test("a file written as it was read has the engine's listing asked again, and a refusal is the engine's own", async () => {
   const board = folder('blinky').get('blinky.kicad_pcb');
   let listings = 0;

@@ -9,7 +9,9 @@
  *   every sheet of the hierarchy from the root, each `Sheetfile` followed from the sheet that names it, and from the
  *   sheet opened where the root's hierarchy does not hold it (a sheet outside it is a root of its own).
  *
- * A sheet that is no UTF-8 text or no S-expression names no others here; the reader says what is wrong with it.
+ * A sheet that is no UTF-8 text or no S-expression names no others here; the reader says what is wrong with it. A
+ * path that leaves the set's folder (`../common/power.kicad_sch` from a sheet at its top, an absolute one) is no file
+ * of the set: `read` is never asked for it, and the reader draws that sheet as not there.
  * Pure: no fetch, no DOM.
  */
 import { compareText } from "./builtins.js";
@@ -39,6 +41,7 @@ export async function kicadProjectFiles({ path, kind, read, list = null }) {
   const files = new Map();
   const take = async (file) => {
     if (files.has(file)) return files.get(file);
+    if (file === '..' || file.startsWith('../') || file.startsWith('/')) return null;
     const bytes = await read(file);
     if (bytes) files.set(file, bytes);
     return bytes || null;

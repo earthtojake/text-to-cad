@@ -2,9 +2,10 @@
 ``GET <api>/project`` lists them, ``GET <api>/source?name=`` sends one, and the document's version route answers the
 version they are together, so a page that plots a board or a schematic itself re-plots when a sibling changes.
 
-What it may read is the document's project and nothing else: a hostile schematic's sheets outside its folder, a link
-out of it, a hidden file and any name the listing does not give are never listed or sent, each denial asserting both
-the status and that the secret bytes are absent.
+What it may read is the document's project and nothing else: a sheet outside its folder only where the hierarchy names
+it and it is a KiCad sheet (named by its path from the document's folder, ``../common/load.kicad_sch``); a file of
+another kind a hostile schematic names, a link to one, a hidden file and any name the listing does not give are never
+listed or sent, each denial asserting both the status and that the secret bytes are absent.
 """
 
 from __future__ import annotations
@@ -196,18 +197,54 @@ class ASchematicsProject(ProjectTestCase):
         sheet.write_text(sheet.read_text(encoding="utf-8") + "\n", encoding="utf-8")
         self.assertNotEqual(self.server.json(f"{api}/project")["version"], listed["version"])
 
-    def test_a_hostile_schematic_reads_nothing_outside_its_folder(self):
-        outside = Path(self.server.base) / "outside.kicad_sch"
-        outside.write_text(f"(kicad_sch (version 20231120) (title_block (title \"{SECRET}\")))", encoding="utf-8")
+    def test_a_sheet_outside_the_folder_that_the_hierarchy_names_is_listed_by_its_path_from_there(self):
+        root = write_schematic(self.root)
+        common = Path(self.server.base) / "common"
+        common.mkdir()
+        (self.root / "load.kicad_sch").rename(common / "load.kicad_sch")
+        root.write_text(root.read_text(encoding="utf-8").replace('"Sheetfile" "load.kicad_sch"', '"Sheetfile" "../common/load.kicad_sch"'),
+                        encoding="utf-8")
+        ident, api = self.server.opened(root)
+        listed = self.server.json(f"{api}/project")
+        self.assertEqual([entry["name"] for entry in listed["files"]], ["divider.kicad_sch", "../common/load.kicad_sch", "divider.kicad_pro"])
+        status, headers, body = self.server.request("GET", f"{api}/source?name={quote('../common/load.kicad_sch', safe='')}")
+        self.assertEqual((status, body, headers.get("x-cad-version")), (200, (common / "load.kicad_sch").read_bytes(),
+                                                                         listed["files"][1]["version"]))
+        # Its edit is the project's new version, as a sheet's inside the folder is.
+        sheet = common / "load.kicad_sch"
+        sheet.write_text(sheet.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+        self.assertNotEqual(self.server.json(f"/api/v1/documents/{ident}/version?after=&wait=0")["version"], listed["version"])
+        # Opened at the sheet itself, the hierarchy is its own: the sheet alone, by its name in its folder.
+        _, sheet_api = self.server.opened(sheet)
+        self.assertEqual([entry["name"] for entry in self.server.json(f"{sheet_api}/project")["files"]], ["load.kicad_sch"])
+        # Only the listed spelling is sent: another path to the same file, or to a file beside it, is a 404.
+        (common / "notes.kicad_sch").write_text(f"(kicad_sch (version 20231120) (title_block (title \"{SECRET}\")))", encoding="utf-8")
+        for name in ("../common/./load.kicad_sch", "../project/../common/load.kicad_sch", str(sheet), "../common/notes.kicad_sch",
+                     "../common/", "..", "../common/load.kicad_sch/", "..\\common\\load.kicad_sch"):
+            with self.subTest(name=name):
+                status, _, body = self.server.request("GET", f"{api}/source?name={quote(name, safe='')}")
+                self.assertEqual(status, 404, body[:200])
+                self.assertNotIn(SECRET.encode(), body)
+
+    def test_a_hostile_schematic_reads_nothing_but_kicad_sheets_its_hierarchy_names(self):
+        base = Path(self.server.base)
         secret = self.root / "secrets.json"
         secret.write_text(f'{{"token": "{SECRET}"}}', encoding="utf-8")
-        (self.root / ".hidden.kicad_sch").write_text(f"(kicad_sch (version 20231120) (title_block (title \"{SECRET}\")))", encoding="utf-8")
+        key = base / "id_key"
+        key.write_text(SECRET, encoding="utf-8")
+        hidden = base / ".config" / "x.kicad_sch"
+        hidden.parent.mkdir()
+        secret_sheet = f"(kicad_sch (version 20231120) (title_block (title \"{SECRET}\")))"
+        hidden.write_text(secret_sheet, encoding="utf-8")
+        (base / ".dot.kicad_sch").write_text(secret_sheet, encoding="utf-8")
+        (self.root / ".hidden.kicad_sch").write_text(secret_sheet, encoding="utf-8")
+        (base / "unnamed.kicad_sch").write_text(secret_sheet, encoding="utf-8")  # a sheet no sheet names
+        links = {"link.kicad_sch": key, "aimed.kicad_sch": secret}
         try:
-            os.symlink(outside, self.root / "link.kicad_sch")
+            for name, target in links.items():
+                os.symlink(target, self.root / name)
         except (OSError, NotImplementedError):
-            pass
-        # Every one a schematic, which KiCad's hierarchy follows: none is inside the folder as a page may read it.
-        names = ["../outside.kicad_sch", str(outside), "link.kicad_sch", ".hidden.kicad_sch"]
+            links = {}
         root = self.root / "hostile.kicad_sch"
 
         def hostile(named):
@@ -215,15 +252,19 @@ class ASchematicsProject(ProjectTestCase):
                               for index, name in enumerate(named))
             root.write_text(f"(kicad_sch (version 20231120) {sheets})", encoding="utf-8")
 
+        # Sheets whose names are hidden, inside the folder or past it: none is listed, nor any other file beside them.
+        names = ["../.config/x.kicad_sch", "../.dot.kicad_sch", ".hidden.kicad_sch", "../../../../../../../../no/such.kicad_sch"]
         hostile(names)
         _, api = self.server.opened(root)
-        listed = self.server.json(f"{api}/project")
-        self.assertEqual([entry["name"] for entry in listed["files"]], ["hostile.kicad_sch"])
-        # And one that names a file that is no schematic: the hierarchy does not read, and its own file alone is listed.
-        names.append("secrets.json")
-        hostile(names)
         self.assertEqual([entry["name"] for entry in self.server.json(f"{api}/project")["files"]], ["hostile.kicad_sch"])
-        for name in [*names, "../project/secrets.json", "/etc/passwd", "hostile.kicad_sch/../secrets.json", ""]:
+        # A sheet that names a file of another kind, or a link to one: the hierarchy does not read, and its own file
+        # alone is listed.
+        for named in (["../id_key"], ["secrets.json"], *([name] for name in links)):
+            with self.subTest(named=named):
+                hostile(names + named)
+                self.assertEqual([entry["name"] for entry in self.server.json(f"{api}/project")["files"]], ["hostile.kicad_sch"])
+        for name in [*names, "../id_key", "secrets.json", *links, "../unnamed.kicad_sch", "../project/secrets.json", "/etc/passwd",
+                     str(key), "hostile.kicad_sch/../secrets.json", "../../../../../../../../etc/passwd", ""]:
             with self.subTest(name=name):
                 status, _, body = self.server.request("GET", f"{api}/source?name={quote(name, safe='')}")
                 self.assertEqual(status, 404, body[:200])
@@ -234,7 +275,6 @@ class ASchematicsProject(ProjectTestCase):
         status, _, body = self.server.request("GET", f"{board_api}/source?name={quote('secrets.json')}")
         self.assertEqual(status, 404)
         self.assertNotIn(SECRET.encode(), body)
-
 
 if __name__ == "__main__":
     unittest.main()
