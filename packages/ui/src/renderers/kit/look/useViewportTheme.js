@@ -1,10 +1,11 @@
+import { useViewerHost } from "../../../host/context.js";
 import { useCallback, useMemo } from "react";
 import { normalizeViewportBackground, resolveViewportTheme } from "@cad/core/lib/viewportTheme.js";
 
 /**
  * The viewport's theme, live: what the model area is drawn in, apart from the app's chrome
  * (`@cad/core/lib/viewportTheme.js`). The person's Background (the tab's settings,
- * `viewportBackground`: Light by default, or Dark), whatever the app's light or dark. A stored value
+ * `viewportBackground`: System in a CAD tab, or a fixed Light or Dark). A stored value
  * of the old Follow theme ("theme") reads as Light.
  *
  * `{ background, scheme, canvas, gradient, setBackground }`: a view draws its scene in `scheme`, on
@@ -16,12 +17,13 @@ import { normalizeViewportBackground, resolveViewportTheme } from "@cad/core/lib
  * @param {((patch: object) => void) | null | undefined} onPreferenceChange
  */
 export function useViewportTheme(preferences, onPreferenceChange = null) {
-  const background = normalizeViewportBackground(preferences?.viewportBackground);
+  const { systemColorScheme } = useViewerHost().environment;
+  const background = preferences?.viewportBackground;
   const setBackground = useCallback(value => onPreferenceChange?.({ viewportBackground: normalizeViewportBackground(value) }), [onPreferenceChange]);
-  return useMemo(() => ({ ...resolveViewportTheme(background), setBackground }), [background, setBackground]);
+  return useMemo(() => ({ ...resolveViewportTheme(background, systemColorScheme), systemColorScheme, setBackground }), [background, systemColorScheme, setBackground]);
 }
 
 /** Display's Background, as its card's group takes it (`DisplaySettings.jsx`): the choice and its change. */
 export function viewportBackgroundControl(viewport) {
-  return viewport?.setBackground ? { value: viewport.background, onChange: viewport.setBackground } : null;
+  return viewport?.setBackground ? { value: viewport.background, system: Boolean(viewport.systemColorScheme), onChange: viewport.setBackground } : null;
 }

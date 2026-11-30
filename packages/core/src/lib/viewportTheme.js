@@ -1,11 +1,10 @@
 /**
  * The model area's colours, written out ONCE: the viewport's background (the person's
- * Background setting: Light or Dark) and the scene's own colours — selection,
+ * Background setting, resolved to Light or Dark) and the scene's own colours — selection,
  * hover, the grid, the XYZ axes — that every 3D and 2D view draws with.
  *
- * The viewport is its own surface, not the app's chrome: a light model area in a dark app is
- * the default, as a CAD program's is, so nothing drawn in it may take its colours from the UI
- * theme. A view resolves its viewport theme (`resolveViewportTheme`) and draws in its `scheme`
+ * The viewport is its own surface. System follows the scheme supplied by the host. Explicit
+ * Light and Dark choices hold across changes to the host's scheme. A view resolves its viewport theme (`resolveViewportTheme`) and draws in its `scheme`
  * on its `canvas` (a 3D view's background its `gradient`, top to bottom); the chrome over it
  * keeps the app's theme. `appTheme.js` keeps the app's own colours.
  *
@@ -17,8 +16,8 @@
  */
 import { APP_THEME_COLORS } from "./appTheme.js";
 
-/** The person's choices, in the Display menu's order; Light is the default. */
-export const VIEWPORT_BACKGROUNDS = Object.freeze(["light", "dark"]);
+/** Display order. A host that supplies its scheme can offer System. */
+export const VIEWPORT_BACKGROUNDS = Object.freeze(["system", "light", "dark"]);
 export const DEFAULT_VIEWPORT_BACKGROUND = "light";
 
 /**
@@ -40,13 +39,16 @@ export function normalizeViewportBackground(value) {
 }
 
 /**
- * The viewport's theme: `{ background, scheme, canvas, gradient }`, whatever the app's theme.
+ * The viewport's choice and the concrete look used by its loading cover and renderers.
  *
- * @param {string} [background] `"light"` (default) or `"dark"`.
+ * @param {string} [background] The tab's Background setting.
+ * @param {"light" | "dark"} [systemColorScheme] The live scheme supplied by the enclosing host.
  */
-export function resolveViewportTheme(background) {
+export function resolveViewportTheme(background, systemColorScheme) {
   const choice = normalizeViewportBackground(background);
-  return { background: choice, ...VIEWPORT_LOOKS[choice] };
+  if (choice === "system" && systemColorScheme) return { background: choice, ...VIEWPORT_LOOKS[systemColorScheme] };
+  const scheme = choice === "dark" ? "dark" : "light";
+  return { background: scheme, ...VIEWPORT_LOOKS[scheme] };
 }
 
 /**

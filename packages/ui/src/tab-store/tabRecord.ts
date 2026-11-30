@@ -27,8 +27,8 @@ export const TAB_RECORD_VERSION = 2;
 export const TAB_FILE_LIMIT = 1;
 
 export type Appearance = 'system' | 'light' | 'dark';
-/** The model area's background, the person's (Display's Background): Light (the default) or Dark; a stored "theme" (the old Follow theme) reads as Light. */
-export type ViewportBackground = 'light' | 'dark';
+/** Display’s Background. System follows the enclosing host when it provides a scheme. */
+export type ViewportBackground = Appearance;
 /** How the home lays out its models: a grid of cards, or a list of rows. */
 export type LibraryLayout = 'grid' | 'list';
 export interface ToolStackLayout { panels: Record<string, { width?: number; height?: number }>; collapsed: Record<string, boolean> }
@@ -37,7 +37,7 @@ export interface TabSettings {
   toolStack: ToolStackLayout;
   /** System, Light or Dark; a new tab follows the OS until the person picks. */
   appearance: Appearance;
-  /** The viewport's background in every file and view (`@cad/core/lib/viewportTheme.js`): Light unless the person picks. */
+  /** The viewport's background in every file and view (`@cad/core/lib/viewportTheme.js`): host choice of default. */
   viewportBackground: ViewportBackground;
   /** The home's library: its models as a grid of cards (the default) or a list. */
   library: { layout: LibraryLayout };

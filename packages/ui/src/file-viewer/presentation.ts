@@ -16,16 +16,17 @@ export interface CadArtifactProgress {
 export interface ViewerLoadingOverlayProps {
   viewerLoading: boolean;
   progress?: CadArtifactProgress | null;
-  /** The viewport's Background, the tab's (`viewportBackground`: "light" or "dark"): what the cover is drawn on. */
+  /** The viewport's Background, the tab's (`viewportBackground`): what the cover is drawn on. */
   background?: string | null;
+  systemColorScheme?: 'light' | 'dark';
 }
 /**
  * The page's loading cover, available before loading the renderer: the one loading indicator (`loading/LoadingStep.jsx`:
  * a step line over a thin bar, no mark), drawn on the viewport's Background as the person has it (the view's own cover
  * and its picture are on it too), in that scheme's ink.
  */
-export function ViewerLoadingOverlay({ viewerLoading, progress, background = null }: ViewerLoadingOverlayProps) {
-  const { scheme } = resolveViewportTheme(background ?? undefined);
+export function ViewerLoadingOverlay({ viewerLoading, progress, background = null, systemColorScheme }: ViewerLoadingOverlayProps) {
+  const { scheme } = resolveViewportTheme(background ?? undefined, systemColorScheme);
   return createElement('div', { className: `contents ${scheme}`, 'data-viewport-scheme': scheme },
     createElement(Overlay, { loading: { opening: viewerLoading, headline: "Opening model", progress }, operationKey: "preparing-document" }));
 }

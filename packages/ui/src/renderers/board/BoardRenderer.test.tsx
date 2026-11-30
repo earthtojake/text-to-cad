@@ -110,7 +110,7 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); while (restores.length) restores.pop()!(); });
 
 /** One pane: a host, a workspace with one board, a live binding, and the tab. */
-async function open(name = 'blinky.kicad_pcb', { strict = false, promptFiles = undefined as any, locale = "en", state = { renderers: {} } as any, models = null as any } = {}) {
+async function open(name = 'blinky.kicad_pcb', { strict = false, systemBackground = false, promptFiles = undefined as any, locale = "en", state = { renderers: {} } as any, models = null as any } = {}) {
   const file = `/models/${name}`;
   let revision = 'one';
   const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -135,7 +135,7 @@ async function open(name = 'blinky.kicad_pcb', { strict = false, promptFiles = u
   let controller: any = null;
   const live = { bind(next: unknown) { controller = next; return () => { controller = null; }; } };
   // The tab's settings: the viewport's Background among them (Light unless a test picks).
-  const preferences = createCadPreferences();
+  const preferences = createCadPreferences({ initial: { viewportBackground: systemBackground ? 'system' : 'light' } });
   const renderers = [createBoardRenderer({ client, live, preferences })];
   const host = {
     promptFiles,
@@ -152,7 +152,7 @@ async function open(name = 'blinky.kicad_pcb', { strict = false, promptFiles = u
     const [state, setState] = useState<any>(latest);
     const [scheme, setSchemeState] = useState<'light' | 'dark'>('light');
     setScheme = setSchemeState;
-    const themed = useMemo(() => ({ ...host, environment: { ...host.environment, colorScheme: scheme } }), [scheme]);
+    const themed = useMemo(() => ({ ...host, environment: { ...host.environment, colorScheme: scheme, systemColorScheme: systemBackground ? scheme : undefined } }), [scheme]);
     latest = state;
     return <section data-testid="pane"><FileViewer file={file} host={themed as any} renderers={renderers} state={state} onStateChange={setState} /></section>;
   }
@@ -929,6 +929,28 @@ it("the board is drawn in the viewport's theme, Light by default whatever the ap
   expect(reads).toBe(plots);
   expect(pane.querySelector('[data-cad-canvas-box]')!.classList.contains('dark')).toBe(true);
   dispose();
+});
+
+it('System redraws an open board on host theme changes until a fixed background is chosen', async () => {
+  const user = userEvent.setup({ skipHover: true });
+  const view = await open('blinky.kicad_pcb', { systemBackground: true });
+  await opened(view.pane);
+  const background = () => within(openCard(view.pane)).getByRole('button', { name: 'Background' });
+  expect(displayButton(view.pane).getAttribute('data-view-background')).toBe('system');
+  await view.scheme('dark');
+  await waitFor(() => expect(canvases.at(-1)).toBe(APP_THEME_COLORS.dark.canvas));
+  await user.click(background());
+  expect(screen.getAllByRole('menuitemradio').map(row => row.textContent)).toEqual(['System', 'Light', 'Dark']);
+  await user.click(screen.getByRole('menuitemradio', { name: 'Light' }));
+  await waitFor(() => expect(canvases.at(-1)).toBe(APP_THEME_COLORS.light.canvas));
+  await view.scheme('light');
+  await view.scheme('dark');
+  expect(displayButton(view.pane).getAttribute('data-view-background')).toBe('light');
+  expect(canvases.at(-1)).toBe(APP_THEME_COLORS.light.canvas);
+  await user.click(background());
+  await user.click(screen.getByRole('menuitemradio', { name: 'System' }));
+  await waitFor(() => expect(canvases.at(-1)).toBe(APP_THEME_COLORS.dark.canvas));
+  view.dispose();
 });
 
 it("a board's card picture is drawn once, in the light theme, on nothing but the board", async () => {

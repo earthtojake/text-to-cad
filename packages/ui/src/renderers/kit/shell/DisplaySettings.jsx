@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { Moon, Sun } from "lucide-react";
+import { Monitor, Moon, Sun } from "lucide-react";
 import { ToolbarButton } from "@cad/ui/primitives/toolbar-button";
 import { useI18n, english } from "@cad/ui/i18n";
 import { VIEWPORT_BACKGROUNDS } from "@cad/core/lib/viewportTheme.js";
@@ -24,7 +24,7 @@ import { NAVBAR_VIEW_BUTTON_CLASS } from "./NavbarViewControls.jsx";
  */
 
 // The Background's icons, the app menu's Theme's own: the sun and the moon.
-const BACKGROUND_ICONS = Object.freeze({ light: Sun, dark: Moon });
+const BACKGROUND_ICONS = Object.freeze({ system: Monitor, light: Sun, dark: Moon });
 // Which section each group stands in: the camera's, then the picture's.
 const CAMERA_GROUPS = Object.freeze(["side", "dimension", "projection"]);
 
@@ -56,9 +56,10 @@ export function gridGroup(grid, t = english, reset = undefined) {
 /** The viewport's Background, the person's, the same in every file: Light or Dark (`@cad/core/lib/viewportTheme.js`). */
 export function backgroundGroup(background, t = english, used = null) {
   if (!background) return null;
+  const choices = VIEWPORT_BACKGROUNDS.filter(value => value !== "system" || background.system);
   return { id: "background", label: t("display.background"), value: background.value, data: "data-display-background",
-    options: VIEWPORT_BACKGROUNDS.map(value => ({ value, label: t(`display.background.${value}`), Icon: BACKGROUND_ICONS[value] })),
-    onChange: value => { if (value === background.value) return; used?.(`viewport_background_${value}`); background.onChange(value); } };
+    options: choices.map(value => ({ value, label: value === "system" ? t("appearance.system") : t(`display.background.${value}`), Icon: BACKGROUND_ICONS[value] })),
+    onChange: value => { if (value === background.value) return; used?.(value === "system" ? "viewport_background_theme" : `viewport_background_${value}`); background.onChange(value); } };
 }
 
 /**

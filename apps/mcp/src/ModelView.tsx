@@ -35,7 +35,7 @@ export interface ViewReporter {
  * tree is its navigation, so it has no home, no explorer and no Back or Forward, and no Open in › Browser; its navbar
  * holds the file's name, its ⋯, the panels' toggles and Full size where the host offers it.
  */
-export default function ModelView({ launch, sequence, alone = false, bridge, client, tunnel, tabStore, live, links, colorScheme, theme, locale, language, platform, reporter, sync, chat, appSettings, fullSize, update, alert, whatsNew, openInBrowser, engineOrigin }: {
+export default function ModelView({ launch, sequence, alone = false, bridge, client, tunnel, tabStore, live, links, colorScheme, systemColorScheme, theme, locale, language, platform, reporter, sync, chat, appSettings, fullSize, update, alert, whatsNew, openInBrowser, engineOrigin }: {
   launch: Launch; sequence: number; bridge: Bridge; tabStore: TabStore; live: LiveRegistry; links: ViewerLinks;
   /**
    * The view shows the one file its host opened, and nothing else (Codex's file handler): no home,
@@ -47,6 +47,7 @@ export default function ModelView({ launch, sequence, alone = false, bridge, cli
   client: CadClient;
   /** Its fetch, for the files a Quick Edit makes. */
   tunnel: typeof fetch;
+  systemColorScheme?: 'light' | 'dark';
   colorScheme: 'light' | 'dark'; platform: string; reporter: ViewReporter;
   /** The person's theme, the app menu's Theme rows. */
   theme?: ColorSchemeSetting;
@@ -156,8 +157,8 @@ export default function ModelView({ launch, sequence, alone = false, bridge, cli
     usage: { used: feature => { if (feature === 'quickEdit') client.reportActivity({ quickEdit: true }); },
       // The controls a person used, and how long a tool was up, counted by the shared viewer.
       controls: counts => client.reportActivity({ controls: counts }) },
-    environment: { colorScheme, locale, platform },
-  }), [client, source, fileActions, promptContext, promptFiles, links, colorScheme, locale, platform]);
+    environment: { colorScheme, systemColorScheme, locale, platform },
+  }), [client, source, fileActions, promptContext, promptFiles, links, colorScheme, systemColorScheme, locale, platform]);
 
   // Every view is under the navbar, the file handler's too: it carries the host's controls and the panels' toggles.
   // The file on screen joins the library every CAD view shares, with its picture.

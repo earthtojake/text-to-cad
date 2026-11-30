@@ -10,7 +10,7 @@ import { pressToolKey } from "../tools/toolShortcuts.js";
 import { useViewerHistory } from "./useViewerHistory.js";
 import { promptView, promptViews } from "../../../annotation/views.js";
 import { sceneEdgeColor } from "../look/canvasColor.js";
-import { useViewportTheme } from "../look/useViewportTheme.js";
+import { useViewportTheme, viewportBackgroundControl } from "../look/useViewportTheme.js";
 import { previewViewScene } from "../viewport/previewViewScene.js";
 import { CAD_ANNOTATION_DEFAULTS } from "../tools/annotate/AnnotationOverlay.jsx";
 import { annotationDocumentOf } from "../tools/annotate/annotation3d.js";
@@ -750,7 +750,7 @@ export function useRendererShell({
       resetDisplay: () => viewSettingsStore.patch(DISPLAY_RESET_PATCH),
       previewDesiredScene,
       // The viewport's theme, and Display's Background (the person's, every view's).
-      viewport, background: { value: viewport.background, onChange: viewport.setBackground }
+      viewport, background: viewportBackgroundControl(viewport)
     }
   };
 }

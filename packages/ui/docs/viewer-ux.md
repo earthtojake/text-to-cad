@@ -219,7 +219,7 @@ chrome that floats over the picture. The home is the navbar over the library.
   (STL, 3MF, GLB, robot) Solid, plus Parts where it has several. Render is Preview's, never a Style.
 - A board's Style: Board, Copper, Assembly, Placement (KiCad's presets), and a disabled "Custom" while the Layers tab's
   eyes have left the preset; choosing a preset goes back to it. Mode is the words "2D" and "3D" alone, with no icon
-  ([Icons](design-system.md#icons)). Show grid is off by default; Background is Light or Dark.
+  ([Icons](design-system.md#icons)). Show grid is off by default; Background offers Light and Dark, plus System where the host supplies its scheme.
 - **Reset**, at the bottom right, puts the file's settings back to what a file opened for the first time gets (3D:
   Orthographic, Solid, no grid; a board: Top, 2D, Board, Orthographic). It never touches the Background, the person's
   own and the same in every file of the tab. It is off while nothing differs.
@@ -661,8 +661,7 @@ Everything the viewer keeps is kept for one browser tab (the web page: sessionSt
 store) and forgotten with it. Nothing is in localStorage, and nothing is shared between tabs. Why: a file is looked at
 in a session, and settings that outlived it would surprise the next one.
 
-- **Tab-wide**: the appearance (System, Light or Dark; a new tab follows the system), the viewport's Background (Light
-  unless picked), the home's layout, the folder the explorer was last in, and the tool stack's layout.
+- **Tab-wide**: the appearance (System, Light or Dark; a new tab follows the system), the viewport's Background (System in CAD tabs, Light in the browser viewer), the home's layout, the folder the explorer was last in, and the tool stack's layout.
 - **Per file**, by its path and its view: the panel's open state, width and tab; the Display card's values; the
   camera; Explode and Clip; the pose; hidden and isolated parts and the tree's folds; a board's layers, side, mode and
   3D projection; Preview's settings; Speed and Loop.

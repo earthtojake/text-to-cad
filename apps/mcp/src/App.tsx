@@ -187,13 +187,18 @@ export default function App({ bridge, server, launch: initial, presentation = 't
   // Inline, the server named this view (the agent reads it by that name); a tab names itself.
   const view = useMemo(() => initial.view ?? newViewId(), [initial.view]);
   const live = useMemo(createLiveRegistry, []);
-  const tabStore = useMemo(() => createTabStore(memoryTabRecord()), []);
+  const tabStore = useMemo(() => {
+    const store = createTabStore(memoryTabRecord());
+    if (presentation === 'tabs') store.settings.update({ viewportBackground: 'system' });
+    return store;
+  }, [presentation]);
   const context = useHostContext(bridge);
   // The person's theme, from the app menu: System follows the host's; Light or Dark is theirs, over
   // it, for as long as this view is open (its tab store is the view's own).
   const tabSettings = useSyncExternalStore(tabStore.settings.subscribe, tabStore.settings.getSnapshot, tabStore.settings.getSnapshot);
   const preference = tabSettings.appearance;
-  const colorScheme = preference === 'light' || preference === 'dark' ? preference : context.theme === 'dark' ? 'dark' : 'light';
+  const systemColorScheme = context.theme === 'dark' ? 'dark' : 'light';
+  const colorScheme = preference === 'system' ? systemColorScheme : preference;
   // After every host context too: the page's first theme is the host's (`main.tsx`), and a host
   // change of theme must not undo the person's.
   useEffect(() => {
@@ -340,6 +345,6 @@ export default function App({ bridge, server, launch: initial, presentation = 't
       alert={updater.alert}
       fullSize={inline && context.availableDisplayModes?.includes('fullscreen') !== false ? <FullSizeButton bridge={bridge} /> : null}
       openInBrowser={openInBrowser} engineOrigin={engineOrigin ?? undefined}
-      colorScheme={colorScheme} theme={theme} locale={locale} language={language} platform={initial.platform || 'darwin'} reporter={reporter} sync={sync} chat={chat} />
+      colorScheme={colorScheme} systemColorScheme={presentation === 'tabs' ? systemColorScheme : undefined} theme={theme} locale={locale} language={language} platform={initial.platform || 'darwin'} reporter={reporter} sync={sync} chat={chat} />
   </Frame>;
 }
