@@ -1,28 +1,25 @@
 // The view core beside the viewer's page: `cad-occt/` in the build -- its module, `cad-occt.wasm`
 // (packages/cad-occt/dist/, built by packages/cad-occt/scripts/core.sh, never committed), which reads an `.xbf` or a
-// STEP and writes a STEP, an STL, a 3MF and a GLB -- and a manifest naming it, by a name holding its digest (`cad-occt.<16 hex>.wasm`, so it is served as immutable) and its SHA-256, which
-// the page reads (never from a cache) before it reads a kernel document (`@cad/core`'s `createViewCoreAt`; the module's Worker is bundled
-// with the page's scripts). Every server of the page serves it from there: the engine's viewer, the share service
-// (which copies this build) and, through its tunnel, the CAD app. The module links Open CASCADE Technology, so its
-// licence goes with it: the notice, the GNU LGPL 2.1 and the Open CASCADE exception (packages/cad-occt/licenses),
-// beside the module wherever the build is shipped (the server's runtime, so the wheel; the share service).
+// STEP and writes a STEP, an STL, a 3MF and a GLB -- and a manifest naming it, by a name holding its digest
+// (`cad-occt.<16 hex>.wasm`, so it is served as immutable) and its SHA-256, which the page reads (never from a cache)
+// before it reads a kernel document (`@cad/core`'s `createViewCoreAt`; the module's Worker is bundled with the page's
+// scripts). This copy is for what serves the build itself, with no Python: the share service, which deploys this
+// build, and the dev server. cad's server, and the CAD app through its tunnel, serve the same files at the same URLs
+// from the cad-occt package (`cad_server/viewer/view_core.py`), so cad's runtime leaves this folder out
+// (scripts/bundle/cadgen-runtime.sh). The module links Open CASCADE Technology, so its licence goes with it: the notice,
+// the GNU LGPL 2.1 and the Open CASCADE exception (packages/cad-occt/licenses, the files cad-occt's wheel carries too).
 //
 // A build with no module built is a build whose page opens no kernel document (it says so, in one line, where one is
-// opened): the build says so too, and `CAD_VIEWCORE=required` (the packaged builds') makes it a failure.
+// opened): the build says so too, and `CAD_VIEWCORE=required` (the builds that are shipped or served whole: the share
+// service's deploy, the packaged bundles) makes it a failure.
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
 
 // The licence texts beside the module, by the names they are shipped under: OCCT's own files at tag V8_0_1.
 export const VIEW_CORE_LICENCES = Object.freeze(["LICENSE_LGPL_21.txt", "OCCT_LGPL_EXCEPTION.txt"]);
-
-const NOTICE = `cad-occt.wasm uses Open CASCADE Technology (OCCT) 8.0.1, under the GNU Lesser General Public
-License version 2.1 (LICENSE_LGPL_21.txt, beside this file) with the Open CASCADE exception version 1.0
-(OCCT_LGPL_EXCEPTION.txt, beside this file). OCCT's source, tag V8_0_1, unchanged, is at
-https://github.com/Open-Cascade-SAS/OCCT; the view core's own source (MIT) and the scripts that build the
-module from that source are in text-to-cad's packages/cad-occt. You may modify the view core and relink it
-with a modified OCCT.
-`;
+// The notice that the module uses OCCT, beside them.
+export const VIEW_CORE_NOTICE = "NOTICE.txt";
 
 /** Where a checkout's build of the module is. */
 export const viewCoreModulePath = (repoRoot) => path.join(repoRoot, "packages/cad-occt/dist/cad-occt.wasm");
@@ -44,10 +41,12 @@ export function viewCoreAssets(repoRoot, env = process.env) {
   // Named by its content (`cad-occt.<digest>.wasm`): a server sends it as immutable, so a browser keeps it, and the
   // code it compiled from it, across visits, and a new build is a new name.
   const module = { wasm: `cad-occt.${sha256.slice(0, 16)}.wasm`, sha256, bytes: bytes.byteLength };
-  const files = { "NOTICE.txt": Buffer.from(NOTICE), [module.wasm]: bytes };
+  const files = { [module.wasm]: bytes };
   // The module is shipped with its licence or not at all: a texts' file gone is the build's failure.
-  for (const name of VIEW_CORE_LICENCES) files[name] = fs.readFileSync(path.join(repoRoot, "packages/cad-occt/licenses", name));
-  files["manifest.json"] = Buffer.from(JSON.stringify({ module, notice: "NOTICE.txt", licences: VIEW_CORE_LICENCES }));
+  for (const name of [VIEW_CORE_NOTICE, ...VIEW_CORE_LICENCES]) {
+    files[name] = fs.readFileSync(path.join(repoRoot, "packages/cad-occt/licenses", name));
+  }
+  files["manifest.json"] = Buffer.from(JSON.stringify({ module, notice: VIEW_CORE_NOTICE, licences: VIEW_CORE_LICENCES }));
   return files;
 }
 
