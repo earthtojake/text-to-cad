@@ -26,8 +26,6 @@ with kicad_pcb.edit("board.kicad_pcb") as b:         # changes nothing, so saves
 ```text
 J1 PinHeader_1x02_P2.54mm_Vertical Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical BL_F_Cu -15.0 0.0 0.0
     1 VBUS -15.0 0.0
-    2 GND -15.0 2.54
-...
 {'VBUS': 'Default', 'LED': 'Default', '': 'Default', 'GND': 'Default'}
 ```
 
@@ -58,20 +56,6 @@ the same module). What a check reads:
   `BoardPolygon`, ...) in no order; `b.get_text()` (`attributes.size.y` a text's height, `.x` its width,
   `attributes.stroke_width`); `b.get_dimensions()`; `b.get_design_rules().rules.constraints`;
   `b.get_copper_layer_count()`.
-
-There is no point-in-polygon test for a pour (`b.hit_test` answers false for a zone). Test a fill by the
-even-odd rule:
-
-```python
-def inside(x_mm, y_mm, polygon):             # a PolygonWithHoles: a zone's fill, or its outline
-    crossings = 0
-    for line in [polygon.outline, *polygon.holes]:
-        points = [(node.point.x / 1e6, node.point.y / 1e6) for node in line.nodes]
-        for (x0, y0), (x1, y1) in zip(points, points[1:] + points[:1]):
-            if (y0 > y_mm) != (y1 > y_mm) and x_mm < x0 + (y_mm - y0) * (x1 - x0) / (y1 - y0):
-                crossings += 1
-    return crossings % 2 == 1
-```
 
 The board in one look is the script above with KiCad's report, `cad run kicad-cli pcb export stats -o
 tmp/stats.txt board.kicad_pcb` (`--format json`): size, thickness, narrowest track, clearance and drill, and
@@ -118,36 +102,18 @@ item by its uuid, `(item,) = b.get_items_by_id(KIID(value=uuid))` (`from kicode.
 | `#text:<uuid>` | a board's text, or a footprint's shown field or `fp_text` | by uuid: `BoardText`, or a footprint's `Field` (`name`, `text.value`, `text.attributes`) |
 | `#dimension:<uuid>` | a dimension | by uuid: `AlignedDimension` (or `Orthogonal...`, `Radial...`, `Leader...`, `CenterDimension`): layer, `text.value` as KiCad shows it, `start`, `end` |
 | `#shape:<uuid>` | a graphic: a `gr_*` or `fp_*` line, rect, circle, arc, poly or curve | by uuid: `BoardSegment`, `BoardRectangle`, `BoardCircle`, `BoardArc`, `BoardPolygon` or `BoardBezier`: layer, its points |
-| `#@x12y8` | a point | no call answers it: below |
+| `#@x12y8` | a point | below the table |
 | `#F.Cu@x12y8` | a point on a layer | the same, kept to the items on that layer |
 | `#@x10y5..x20y15` | an area, the box between two corners | the items whose KiCad box lies wholly inside: below |
 | `#F.Cu@x10y5..x20y15` | an area on a layer | the same, kept to that layer |
 
-```python
-from cad import kicad_pcb
-from kicode.board_types import Zone
-from kicode.geometry import Vector2
-from kicode.util.units import from_mm
-
-with kicad_pcb.edit("board.kicad_pcb") as b:  # inside() as above
-    items = b.get_items()                     # footprints, pads, tracks, vias, zones, graphics, board texts
-    boxes = b.get_item_bounding_box(items)    # KiCad's box of each; it leaves out an item that has none
-    x, y = from_mm(12), from_mm(8)            # #@x12y8
-    under = [i for i, box in zip(items, boxes)
-             if box.pos.x <= x <= box.pos.x + box.size.x and box.pos.y <= y <= box.pos.y + box.size.y]
-    at = [i for i in under if not isinstance(i, Zone) and b.hit_test(i, Vector2.from_xy(x, y))]
-    at += [z for z in b.get_zones() if any(inside(12, 8, f) for fills in z.filled_polygons.values() for f in fills)]
-    x0, y0, x1, y1 = map(from_mm, (10, 5, 20, 15))   # #@x10y5..x20y15
-    within = [i for i, box in zip(items, boxes)
-              if x0 <= box.pos.x and box.pos.x + box.size.x <= x1 and y0 <= box.pos.y and box.pos.y + box.size.y <= y1]
-```
-
-`hit_test` is one call per item (about 10 ms each, so narrow by box first) and false for a zone, whose fill
-`inside` tests. A footprint's own texts and graphics are not among `get_items()` (they are its
-`texts_and_fields` and `definition.shapes`); a point on one finds its footprint. An area counts by KiCad's
-boxes, which take in a track's width and a part's whole footprint, and holds unnumbered pads, so its counts
-can differ from what the person saw boxed. On a layer, keep what has it: an item's `layer`, a pad's or via's
-`padstack.layers`, a zone's `layers`.
+No call answers a point or an area. Narrow by KiCad's boxes, `b.get_item_bounding_box(b.get_items())`
+(`pos`, `size`; an area takes the items whose box lies wholly inside), then confirm a point with
+`b.hit_test(item, Vector2.from_xy(x, y))`, one call an item (about 10 ms). A pour is never hit: its fill
+is `filled_polygons`. A footprint's own texts and graphics are not among `get_items()` (they are its
+`texts_and_fields` and `definition.shapes`), and a box takes in a track's width and a part's whole
+footprint, so an area's counts can differ from what the person saw boxed. On a layer, keep what has it:
+an item's `layer`, a pad's or via's `padstack.layers`, a zone's `layers`.
 
 - **An area** is what the viewer names when the person's box takes nothing (it names no point; a point is
   yours to write). Its layer is the one they were working on (the copper nearest them, or the layer they
@@ -161,5 +127,5 @@ can differ from what the person saw boxed. On a layer, keep what has it: an item
   ("none of the requested IDs were found").
 - **A path containing spaces** is quoted before its reference: `"my board.kicad_pcb"#U1.3`.
 - **A Quick Edit** arrives as the person's note, a `File:` line and a `References:` line: find each
-  reference as the table says, and plot the box round them ([views](views.md#board-plots)) to see the
-  place. The plot marks neither the picks nor the person's ink.
+  reference as the table says, and plot the board ([views](views.md#board-plots)) to see the place. The
+  plot marks neither the picks nor the person's ink.

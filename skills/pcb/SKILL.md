@@ -17,7 +17,6 @@ DRC and exports. There is no board model or build step; the files are the source
 | Task | Start with | Reference |
 | --- | --- | --- |
 | Read a board or a schematic | KiPy's `Board` in a `kicad_pcb.edit` block that changes nothing; the schematic's netlist (`cad run kicad-cli sch export netlist`) | [Checks](references/checks.md), [schematic](references/schematic.md#read-it) |
-| Look at a board or a sheet | KiCad's plots ([below](#look-at-it)) | [Views](references/views.md#board-plots), [schematic](references/schematic.md#look-at-it) |
 | Draw or edit a schematic | `kicad_sch.edit`, then `cad kicad erc` | [Schematic](references/schematic.md) |
 | Choose parts and footprints | The datasheet, then the project's libraries | [Parts](references/parts.md) |
 | Create or edit a board | `kicad_pcb.edit` ([below](#native-files-are-the-source)) | [Native files](references/board-api.md) |
@@ -104,22 +103,17 @@ cad.export(BOARD, "fab/board.step")                # one file, its kind by its s
   saved, so a stale one shows as `clearance` errors at 0 mm between the new copper and the zone.
 - KiCad's first start in a new environment can take a minute.
 
-A board's design starts at its schematic, which says what connects to what: read it, check it with ERC
-and look at each sheet before laying out, and hold the board to it after. Place one functional group at
-a time, then route it: cad has no router and no third-party autorouter is used, so a route is the
+A board's design starts at its schematic, which says what connects to what: read it, check it with ERC and
+look at each sheet before laying out, and hold the board to it after. Place one functional group at a
+time, then route it by hand: cad has no router and no third-party autorouter is used, so a route is the
 tracks and vias you create in the edit, with widths for each net's current
-([layout](references/layout.md#route-by-hand)). A plausible-looking layout does not
-establish electrical correctness: pin numbers, footprint orientation and connector mating side come
-from the datasheet.
+([layout](references/layout.md#route-by-hand)). A plausible-looking layout does not establish electrical
+correctness: pin numbers, footprint orientation and connector mating side come from the datasheet.
 
 For anything the typed commands do not cover, `cad run kicad-cli ...` runs the fetched KiCad's
-command line with its own subcommands and flags (`cad run kicad-cli pcb --help`); `CAD_KICAD_CLI`
-does not change which one that is:
-
-```bash
-cad run kicad-cli pcb render --side top --rotate -45,0,45 -o tmp/board.png board.kicad_pcb
-cad run kicad-cli project downgrade --dry-run --target 10.0 board.kicad_pro   # then -o DIR without --dry-run
-```
+command line with its own subcommands and flags (`cad run kicad-cli pcb --help`; `cad run kicad-cli
+project downgrade --dry-run --target 10.0 board.kicad_pro`, then `-o DIR` without `--dry-run`);
+`CAD_KICAD_CLI` does not change which one that is.
 
 Most of its commands write only their `-o` (it may leave a `.kicad_prl` beside a board it reads).
 These write over the person's source file, so run them only when the person asked for that change:
@@ -137,32 +131,26 @@ Check the saved board after every step, from the revision you will hand over:
 | Anything on the board | `cad kicad drc board.kicad_pcb` (`--json`): KiCad's DRC against the board's own rules. It exits 1 on errors or unconnected items; unconnected items are the routing still to do |
 | Placement | `cad kicad drc board.kicad_pcb --json`: each `unconnected_items` finding is one ratsnest line, its two `items`' `pos` its ends; short lines that cross no other group's mean a group is placed well. Then the parts' plot ([below](#look-at-it)) |
 | Routing | The layout's [property script](references/layout.md#a-property-check): segments off 45 degrees, detours, width for current |
-| Silkscreen and assembly | The plot of each side: the one way to see a reference designator standing by the wrong part |
 | Ready to order | The review below |
 
 - Warnings count: KiCad's silkscreen, mask and courtyard rules are warnings, and they are what a fab's
   CAM engineer flags.
 - Fix the cause; a rule weakened to get a clean report has shown nothing.
 - A clean DRC establishes the board's own rules, not the circuit's correctness and not the fab's
-  limits. A number is measured from the board read back ([checks](references/checks.md#read-it)), never
-  read off a plot.
+  limits. A number is measured from the board read back ([checks](references/checks.md#read-it)), never off a plot.
 
 ### Look at it
 
-KiCad's plots are the only pictures of a board or a sheet. Plot a board for a placement, a silkscreen
-and assembly review, a Quick Edit's region, or what the person asks to see; its copper is checked by the
-rows above. A sheet's plot after each schematic edit is a check of its own
-([schematic](references/schematic.md#look-at-it)):
+KiCad's plots are the only pictures of a board or a sheet. Plot a board for a placement, a silkscreen and
+assembly review (the one way to see a reference designator standing by the wrong part), a Quick Edit's
+region or what the person asks to see; a sheet's plot after each edit is a check
+([schematic](references/schematic.md#look-at-it)). Open the PNG it prints; the parts, the back and 3D are
+in [views](references/views.md#board-plots):
 
 ```bash
-echo '(kicad_wks (version 20231118))' > tmp/blank.kicad_wks   # an empty drawing sheet: no title block over the board
+echo '(kicad_wks (version 20231118))' > tmp/blank.kicad_wks   # an empty drawing sheet
 cad run kicad-cli pcb export png -l F.Cu --cl Edge.Cuts,F.SilkS --scale 0 --drawing-sheet tmp/blank.kicad_wks -o tmp/front/ board.kicad_pcb
-cad run kicad-cli pcb export png -l F.Fab --cl Edge.Cuts,F.CrtYd,F.SilkS --sp --spn --scale 0 --drawing-sheet tmp/blank.kicad_wks -o tmp/parts/ board.kicad_pcb
 ```
-
-Open the file each prints (`tmp/front/board-F_Cu.png`; the parts' drawings, courtyards and numbered
-pads). A plot has no ratsnest, net names or DRC markers. The back, a closer look and a 3D render:
-[views](references/views.md#board-plots).
 
 ## Before ordering
 
