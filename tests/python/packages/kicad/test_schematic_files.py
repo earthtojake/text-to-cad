@@ -56,9 +56,8 @@ class SchematicFiles(unittest.TestCase):
                 self.assertEqual(ours, kicad_nets(netlist))
 
     def test_kicad_joins_a_pin_and_a_wires_end_on_a_wires_span_as_the_reader_does(self) -> None:
-        """What ``pin_on_wire_span`` and ``wire_end_on_wire_span`` warn of: a wire across R1's pin 1, and a wire
-        from the middle of the MID wire with no junction, each carrying a global label, which names the net KiCad
-        joins them into."""
+        """A wire across R1's pin 1, and a wire from the middle of the MID wire with no junction, each carrying a
+        global label, which names the net KiCad joins them into: the reader joins them alike."""
         from cad.kicad_sch import read as read_schematic
 
         def wire(start, end, label, angle):

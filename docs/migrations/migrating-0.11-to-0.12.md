@@ -110,6 +110,27 @@ Each spelling of 0.11 still works, says once a process that it is deprecated and
 The decorators, `xbf.read` and `xbf.param` are as they were, and warn of nothing. A model's `.xbf` is written by
 every run that declares a model, at the decorator's path or, with none, `<name>.xbf` beside the script.
 
+## KiCad's checks and edits (tiers 1 and 2)
+
+What `cad kicad drc`, `cad kicad erc` and a board's edit say, by the command and the library alike:
+
+- **`cad kicad drc` says KiCad's report as KiCad wrote it.** Each item of a finding (its `items`, and
+  `measurements["drc"]`'s) is KiCad's `uuid`, `description` and `pos`: `kind`, `layers`, `net`, `ref` and `part`
+  are gone, and so are a finding's `layer`, `at_source` and `note` in `measurements["drc"]`. KiCad's words name the
+  part, the pad and the net (`Pad 2 [GND] of R1 on F.Cu`). A copper sliver, which KiCad reports with no item and no
+  position, has none: cad no longer looks for it in the saved copper.
+- **`cad kicad erc` lists KiCad's ERC alone.** The two warnings cad added from its own reading of the sheets,
+  `pin_on_wire_span` and `wire_end_on_wire_span` (a pin, or a wire's end, on another wire's span with no junction,
+  which KiCad joins and its ERC passes), are gone, and the summary's count of warnings with them. The check still
+  runs on the project's root sheet, whichever sheet it is given.
+- **A board edit's `net_changes` are asked of KiCad's open board, and no file is read.** Each item is held to the
+  net the block gave it, else the one KiCad held for it as the block began, where 0.11 took the one the file had.
+  Copper the block places or moves onto another net's pad is said as before, with the same fields (`kind`, `id`,
+  `ref`, `was`, `now`, `pad`, `joined`). Copper KiCad moved as it loaded the board (a via the file saves on `GND`
+  through a `VBUS` pad) is on the pad's net when the block begins, so it is no longer said, and the save writes it
+  on that net. `pad` is a pad of the new net that KiCad connects the item to and finds under its copper; `joined`,
+  for an item over no such pad, another moved item KiCad connects it to, not only one it touches.
+
 ## How long an earlier spelling lasts
 
 A `cad` command or option the skills used is replaced, not kept: its old spelling answers in one line with the

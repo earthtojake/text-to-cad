@@ -785,16 +785,15 @@ def _library_files(table: Path, folder: str) -> list[str]:
     the project at ``folder`` has it (``_placed``): a library folder's files (a ``.pretty``'s footprints), a library
     file (a ``.kicad_sym``; a legacy ``.lib`` with the ``.dcm`` beside it); a library gone, its place. A library of
     KiCad's or of the person's own settings is none."""
-    from cad.engine.formats.kicad import sexpr
+    from cad.kicad._files import library_uris
 
     try:
-        tree = sexpr.parse(table.read_text(encoding="utf-8"))
+        uris = library_uris(table)
     except (OSError, UnicodeDecodeError, ValueError):
         return []
     found: list[str] = []
-    for library in sexpr.find_all(tree, "lib"):
-        uri = sexpr.value(library, "uri")
-        placed = _placed(str(uri), folder, {}) if uri else None
+    for uri in uris:
+        placed = _placed(uri, folder, {})
         if placed is None:
             continue
         place = placed[0]
@@ -834,12 +833,12 @@ def _on_disk(path: str) -> str | None:
 
 
 def _model_files(board: str) -> list[str]:
-    """The 3D model files a board's footprints name in its project (``models3d.model_names``): each name that is a
+    """The 3D model files a board's footprints name in its project (``_models3d.model_names``): each name that is a
     place of the project (``_placed``), the file it names, and for a VRML name the STEP beside it, which the viewer's
     3D draws. A name in a library of KiCad's is the library's, as is a relative name the board's folder lacks (KiCad
-    looks for it in its 3D library too), and so is a file inside a 3D library (``models3d.library_roots``); a model
+    looks for it in its 3D library too), and so is a file inside a 3D library (``_models3d.library_roots``); a model
     embedded in the board is the board's. A name of the project's whose file is gone is its place."""
-    from cad.engine.formats.kicad.models3d import _project_variables, library_roots, model_names
+    from cad.kicad._models3d import _project_variables, library_roots, model_names
 
     try:
         text = Path(board).read_text(encoding="utf-8", errors="replace")
@@ -873,18 +872,18 @@ def kicad_sources(path: str, kind: str, *, home: str | None = None, projects: li
     of a board, its project file (``<board>.kicad_pro``) and custom rules (``.kicad_dru``) beside it, its project's
     footprint and symbol libraries (``fp-lib-table``, ``sym-lib-table`` and the libraries they list in it:
     ``_library_files``) and the 3D model files its footprints name in it (``_model_files``); of a schematic, every
-    sheet of the hierarchy it is drawn in (``schematic.read_schematic_index``: its project's, from the root sheet), the
-    root's project file and its project's symbol libraries. A file outside the root, and one gone from the disk, is
-    left out, each said (``left_out``); a library of KiCad's is installed, as a model's libraries are, and goes in no
-    share."""
-    from cad.engine.formats.kicad.schematic import read_schematic_index, root_of as root_sheet
+    sheet of the hierarchy it is drawn in (``cad.kicad._files.sheet_files``: its project's, from the root sheet, each
+    sheet's ``Sheetfile`` followed), the root's project file and its project's symbol libraries. A file outside the
+    root, and one gone from the disk, is left out, each said (``left_out``); a library of KiCad's is installed, as a
+    model's libraries are, and goes in no share."""
+    from cad.kicad._files import root_sheet, sheet_files
 
     real = os.path.realpath(path)
     named = [real]
     if kind == "kicad_sch":
         project_sheet = root_sheet(real)
         try:
-            named += [os.path.realpath(sheet) for sheet in read_schematic_index(real)[0].trees]
+            named += [os.path.realpath(sheet) for sheet in sheet_files(real)]
         except (OSError, ValueError):  # no readable schematic: its view bundle says why
             pass
         project, beside = project_sheet.with_suffix(".kicad_pro"), []
@@ -1585,7 +1584,7 @@ def _root_sheet(folder: Path, sheets: list[str]) -> str | None:
     one beside a project file of its name (``<project>.kicad_sch``, which KiCad opens the project at), else the one
     no other of them draws as a sheet. None where none is one alone. A share of a schematic holds every sheet of its
     hierarchy, which its root draws, whichever of them was shared: the same pages."""
-    from cad.engine.formats.kicad import sexpr
+    from cad.kicad._files import unescape
 
     if not sheets:
         return None
@@ -1599,7 +1598,7 @@ def _root_sheet(folder: Path, sheets: list[str]) -> str | None:
         except OSError:
             continue
         for match in _SHEET_FILE.finditer(text):
-            named = sexpr.unescape(match.group(1)).replace("\\", "/")
+            named = unescape(match.group(1)).replace("\\", "/")
             drawn.add(posixpath.normpath(posixpath.join(posixpath.dirname(path), named)))
     roots = [path for path in sheets if path not in drawn]
     return roots[0] if len(roots) == 1 else None

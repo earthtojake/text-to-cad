@@ -191,7 +191,8 @@ renumbers the list and every citation in the same change.
 3. **Three sides, by where the code runs.** *The package.* The library (`cad`: what a model imports
    and what runs in a worker) imports nothing of the server's or the transport's, so a model runs where
    only it is installed. The server (`cad_server`: the daemon, the commands, the viewer, telemetry)
-   imports the library's kernel-free modules and never the kernel or an integration's code (law 27).
+   imports the library's kernel-free modules and never the kernel or an integration's code that needs its
+   extra (law 27).
    The transport (`cad_mcp`) is the standard library, the engine's client and the server's MCP
    protocol, and loads no kernel. The server reaches into the library, never the other way: its
    telemetry is an observer the engine calls with plain facts. Inside the server two things are known
@@ -375,7 +376,9 @@ renumbers the list and every citation in the same change.
 27. **An integration runs where its extra is installed.** *The package.* In the command's own process
     when that environment holds the extra, else in the integration's own environment
     (`cad[<integration>]` at the installation's release, made once on first need), as a subprocess. No
-    module of the server imports an integration's code. A command line an extra installs runs the same
+    module of the server imports an integration's code that needs its extra: a module of it that is the standard
+    library alone (kicad's `_program`, its tables of exports, `_files`, `_models3d`) the server imports where it lists, serves
+    or shares the tool's files. A command line an extra installs runs the same
     way (`cad run kicad-cli …`), headless in private homes, never one on PATH. cad runs the program its
     extra pins, unless `CAD_CCX` or `CAD_KICAD_CLI` names another copy of it. An integration with no
     extra (`orcaslicer`, the standard library alone) runs in the command's own process.
@@ -472,7 +475,11 @@ src/cad/
                          #   (_session), drc, KiCad's DRC of a board (_check), a board's exports
                          #   (_export), erc, a schematic's ERC, and its exports (_schematic), and
                          #   route, copper for the connections a plan names, inside an edit
-                         #   (_route; its search, _routing: numpy)
+                         #   (_route; its search, _routing: numpy); and, the standard library alone,
+                         #   what a project's own files name (_files: its root sheet, a hierarchy's
+                         #   sheet files, a library table's rows, KiCad's quoting) and which STEP on
+                         #   this computer each 3D model a board names is (_models3d), which the server
+                         #   reads for the viewer's 3D and a share, and the exports for kicad-cli
   trimesh/               # the trimesh integration: a mesh's 3D printing measurements -- printing
                          #   (overhangs, walls, trapped volumes, support), orientations (ranked) -- each
                          #   taking a trimesh.Trimesh and answering its report as data (_printing), the
@@ -572,10 +579,8 @@ references in the board's grammar where they mean the same (`#U3`, `#U3.7`, `#ne
 board's shape, every sheet a page, drawn from the symbols' own drawings the file embeds, its text in
 the same stroke font with KiCad's text markup, each page on KiCad's default drawing sheet as the viewer
 shows it; `cad snapshot design.kicad_sch power.png --sheet /Power/` draws one page with its title block. KiCad owns
-ERC (`cad.kicad.erc`, `cad kicad erc SCHEMATIC`; beside KiCad's findings the check lists, from the reader, each pin joined some other way besides
-and each wire end that lies on a wire's span with no junction, which KiCad joins and its ERC passes:
-`pin_on_wire_span`, `wire_end_on_wire_span`, warnings whose `items` name the pin or wire and the wire; a pin
-whose one connection is a wire's span is KiCad's own straight run through a pin, not one) and the exports
+ERC (`cad.kicad.erc`, `cad kicad erc SCHEMATIC`: KiCad's findings alone, of the hierarchy from the project's root
+sheet, the `<project>.kicad_sch` beside its `.kicad_pro`, `cad.kicad._files`) and the exports
 (`cad.export(schematic, dst)`, `cad export SCHEMATIC DST`: a `.pdf`, a `.net` or a `.csv`, or its SVGs into a
 folder or a `.zip`), the `kicad` integration's, run where the board's are.
 
@@ -594,8 +599,10 @@ lacks is refused in one line naming it. The library writes no other file of KiCa
 made is removed. Exports and checks of the edited file are explicit calls after the block. A board's save is
 checked for the nets KiCad moved: KiCad gives copper the net of a pad it overlaps on any layer, as it loads
 and commits, so each track, via, copper shape and zone saved on another net than the block gave it (else the
-file had) is a warning on stderr naming it (`#via:<uuid>`), both nets and the pad it overlaps, and is on the
-board after the block, `board.net_changes` (`cad.kicad._drift`).
+one KiCad held for it as the block began) is a warning on stderr naming it (`#via:<uuid>`), both nets and the
+pad it overlaps (or a moved item KiCad joins it to), and is on the board after the block, `board.net_changes`
+(`cad.kicad._drift`, asked of KiPy's open board: no file is read, so copper KiCad moved as it loaded the board
+is on the pad's net when the block begins, and is none of them).
 
 Inside a board's edit, `cad.kicad.route(board, plan)` writes copper for the connections a plan names, in its
 order: each a net or a pair of pads, with the copper layers it may use (required; there is no default plan),

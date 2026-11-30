@@ -199,7 +199,7 @@ class Model3d:
     ``${KIPRJMOD}/...``, a relative or absolute path, ``kicad-embed://...``); ``offset`` in millimetres
     (a KiCad 5 board's ``(at ..)``, in inches, read into millimetres), ``rotate`` in degrees about x, y and
     z, ``scale`` per axis, in the footprint's frame, as KiCad places them; ``hidden`` for a model KiCad
-    does not draw. Which file on this computer the name is, if any, is :mod:`.models3d`'s."""
+    does not draw. Which file on this computer the name is, if any, is :mod:`cad.kicad._models3d`'s."""
 
     name: str
     offset: tuple[float, float, float] = (0.0, 0.0, 0.0)

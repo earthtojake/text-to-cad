@@ -437,45 +437,6 @@ class TheType(SchematicFixture):
         with self.assertRaisesRegex(ValueError, "is a kicad_pcb, not a kicad_sch"):
             cad.kicad_sch.snapshot("board.kicad_pcb", "out.png")
 
-    def test_erc_counts_the_warnings_it_lists(self) -> None:
-        # KiCad, in homes of its own, cannot see the person's global libraries: those checks are one note,
-        # and the summary counts the one warning it lists, not the 220 library checks of the demos.
-        from unittest import mock
-
-        import cad
-        from cad.kicad import _schematic
-
-        unseen = [_schematic.ErcFinding("warning", "lib_symbol_issues", f"The current configuration does not include "
-                                        f"the symbol library 'Device{index}'", "/", (), None) for index in range(220)]
-        real = _schematic.ErcFinding("warning", "label_dangling", "Label not connected", "/", ("MID",), (90.0, 51.0))
-        with mock.patch.object(_schematic, "ready", lambda: Path("kicad-cli")), \
-                mock.patch.object(_schematic, "run_erc", lambda cli, target: [*unseen, real]):
-            checked = cad.kicad_sch.erc(self.root)
-        self.assertEqual([(finding.severity, finding.code) for finding in checked.findings],
-                         [("warning", "label_dangling"), ("info", "libraries_not_checked")])
-        self.assertTrue(checked.summary.endswith("ERC clean (1 warning(s))"), checked.summary)
-
-    def test_erc_lists_a_pin_on_a_wires_span_beside_kicads_findings(self) -> None:
-        from unittest import mock
-
-        import cad
-        from cad.kicad import _schematic
-
-        with tempfile.TemporaryDirectory(prefix="kicad-sch-erc-span-") as folder:
-            root = with_on_root(write_schematic(Path(folder)), ON_SPANS["across"])
-            with mock.patch.object(_schematic, "ready", lambda: Path("kicad-cli")), \
-                    mock.patch.object(_schematic, "run_erc", lambda cli, target: []):
-                checked = cad.kicad_sch.erc(root)
-        [found] = checked.findings
-        x, y = at(80, 44)
-        self.assertEqual(("warning", "pin_on_wire_span", f"/ ({x:g}, {y:g}) mm"),
-                         (found.severity, found.code, found.location))
-        self.assertIn("Pin R1.1 lies on a wire's span with no junction, and KiCad joins it to that wire's net (+5V) as well "
-                      "as to what else meets it there",
-                      found.message)
-        self.assertEqual([("pin", "#R1.1"), ("wire", f"#wire:{ACROSS}")], [(item["kind"], item["ref"]) for item in found.items])
-        self.assertTrue(checked.ok and checked.summary.endswith("ERC clean (1 warning(s))"), checked.summary)
-
     def test_a_file_that_is_no_schematic_is_refused(self) -> None:
         folder = Path(self.folder.name)
         (folder / "board.kicad_sch").write_text("(kicad_pcb (version 1))", encoding="utf-8")

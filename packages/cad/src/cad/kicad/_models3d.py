@@ -1,8 +1,8 @@
 """A board's 3D models: which file on this computer each model a footprint names is, or why none is.
 
 A footprint names its model as KiCad writes it (``(model "${KICAD9_3DMODEL_DIR}/Resistor_SMD.3dshapes/R_0603.wrl"
-...)``, :class:`~cad.engine.formats.kicad.board_index.Model3d`). :func:`resolve_models` reads those
-names against a few folders, and nothing else:
+...)``, every name of a board's found by :func:`model_names`). :func:`resolve_models` reads those names against
+a few folders, and nothing else:
 
 - the board's own folder (KiCad's ``${KIPRJMOD}``, and where a relative name is looked for first);
 - KiCad's 3D library where an installation of KiCad keeps it (``standard_libraries``: on macOS
@@ -37,7 +37,8 @@ made for it, and a name that is a network share (``\\\\server\\share``, ``//serv
 nowhere: on Windows, opening a share connects to its server and offers it the person's credentials.
 
 Only ``stat``, ``realpath`` and ``isfile`` touch the file system, inside those folders; nothing is read or
-written. Pure standard library.
+written. Pure standard library: the server imports it for the viewer's table of a board's models and a share's
+files (law 27), as a board's STEP and GLB exports do.
 
 A name found in a library also says where it lies there (``Resolved.under``): a board's STEP or GLB export
 (the kicad integration's) gives KiCad's command line those files, at those places, as its 3D library, so
@@ -55,7 +56,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable, Mapping, Sequence
 
-from cad.engine.formats.kicad import sexpr
+from ._files import is_number, unescape
 
 __all__ = ["MAX_BYTES", "MAX_MODELS", "MAX_TOTAL_BYTES", "REASONS", "Resolved", "installations", "library_roots",
            "model_names", "resolve_models", "standard_libraries"]
@@ -150,15 +151,14 @@ def library_roots(environ: Mapping[str, str] | None = None, platform: str | None
 def model_names(text: str) -> list[str]:
     """Every model a board's text names (its footprints' ``(model ...)``), once each, as first written.
 
-    Each name is the one :func:`~cad.engine.formats.kicad.board_index.read_index` reads (a quoted name
-    unescaped as :mod:`.sexpr` unescapes it, KiCad 5's bare one as written), so the table it keys matches
-    the plot payload's ``models``. A scan, not a parse: the board's text is not parsed on a request."""
+    Each name is the one KiCad reads: a quoted name unescaped as KiCad's reader unescapes it (``_files.unescape``),
+    KiCad 5's bare one as written. A scan, not a parse: the board's text is not parsed on a request."""
     seen: dict[str, None] = {}
     for match in _MODEL.finditer(text):
         quoted, bare = match.groups()
-        if bare is not None and sexpr.is_number(bare):
+        if bare is not None and is_number(bare):
             continue  # the parser reads a number, which names no model
-        name = sexpr.unescape(quoted) if quoted is not None else bare
+        name = unescape(quoted) if quoted is not None else bare
         if name.strip():
             seen.setdefault(name, None)
     return list(seen)

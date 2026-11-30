@@ -24,7 +24,7 @@ wrote. The board is read, never rewritten. What each writes into ``out_dir``:
 A STEP or GLB holds the parts' models the board's 3D view stands its parts on: kicad-cli reads KiCad's 3D
 library (every ``${KICADn_3DMODEL_DIR}``, ``${KISYS3DMOD}``, and a relative name the board's folder lacks)
 as a folder of this run's own (``library``), holding each such model the viewer's resolver finds in a
-library (``models3d.resolve_models``: a STEP inside KiCad's installed 3D library or ``CAD_KICAD_3DMODELS``'s
+library (``_models3d.resolve_models``: a STEP inside KiCad's installed 3D library or ``CAD_KICAD_3DMODELS``'s
 folders, every symlink followed, its size bounded), at its name's place, a ``.wrl`` name's STEP under that
 name too. Nothing else of the libraries is read through them, and the person's own KiCad settings never. A
 name that is a place (``${KIPRJMOD}/...``, an absolute path) kicad-cli reads itself.
@@ -118,17 +118,17 @@ def commands(cli: Path, board: Path, to: str, out_dir: Path, scratch: Path | Non
 def library(board: Path, folder: Path) -> Path:
     """``folder`` made KiCad's 3D library as an export of ``board`` reads it: each model the board names in
     the library (by a library variable, or a relative name its own folder lacks) that the viewer's resolver
-    finds (``models3d.resolve_models``), at the place its name has there, standing for that STEP -- a
+    finds (``_models3d.resolve_models``), at the place its name has there, standing for that STEP -- a
     ``.wrl`` name's under the ``.step`` name beside it too, which ``--subst-models`` reads in its place --
     whichever library each is in. A link where the system makes one, else a copy (the resolver bounds them)."""
-    from cad.engine.formats.kicad import models3d
+    from . import _models3d
 
     folder.mkdir(parents=True, exist_ok=True)
     try:
         text = board.read_text(encoding="utf-8", errors="replace")
     except OSError:
         return folder
-    for answer in models3d.resolve_models(board, models3d.model_names(text)).values():
+    for answer in _models3d.resolve_models(board, _models3d.model_names(text)).values():
         if answer.path is None or answer.under is None:
             continue
         place = folder.joinpath(*answer.under.split("/"))

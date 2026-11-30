@@ -12,7 +12,7 @@ from pathlib import Path
 
 from cad.engine.formats.kicad import sexpr
 from cad.engine.formats.kicad.board_index import BoardView, canonical_copper, read_index
-from cad.engine.formats.kicad.models3d import resolve_models
+from cad.kicad._models3d import resolve_models
 
 __all__ = ["inspect_board"]
 
@@ -57,7 +57,7 @@ def inspect_board(path: Path | str) -> dict:
                     "without": ["H1"]}}   # the parts that name no model (none hidden)
 
     ``models`` is each 3D model the footprints name, answered as the viewer's 3D view reads it
-    (:mod:`cad.engine.formats.kicad.models3d`: the STEP on this computer it is, or why there is none).
+    (:mod:`cad.kicad._models3d`: the STEP on this computer it is, or why there is none).
 
     Raises ``FileNotFoundError`` for a missing file and ``ValueError`` for one that is not a KiCad
     board (a name that does not end in ``.kicad_pcb``, text that is not UTF-8 or not a board).
