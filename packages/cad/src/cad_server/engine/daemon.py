@@ -2459,6 +2459,12 @@ def main(argv: list[str] | None = None, *, port: int | None = None, foreground: 
         daemon.carried = daemon.models.library.carried
     except Exception as error:  # noqa: BLE001
         print(f"cad: the library could not be read: {type(error).__name__}: {error}", file=sys.stderr, flush=True)
+    # An install with no native reader of kernel files is said once, here, as well as in each read it refuses.
+    from cad.engine.serve import no_native_reader
+
+    lacking = no_native_reader()
+    if lacking is not None:
+        print(f"cad: {lacking}", file=sys.stderr, flush=True)
     daemon.stand()
     pages = resumed()  # taken whatever this start does with it: the next start's is the next stop's
     try:  # a port named comes first (``--port``, else ``CAD_ENGINE_PORT``): the pages' port where it is that one

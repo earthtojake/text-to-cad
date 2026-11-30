@@ -21,11 +21,13 @@ from __future__ import annotations
 
 import ctypes
 import sys
+import sysconfig
 import weakref
 from importlib import metadata
 from pathlib import Path
 
-__all__ = ["ABI", "OCCT_VERSION", "Document", "Refused", "library", "modules", "open", "open_shape"]
+__all__ = ["ABI", "OCCT_VERSION", "Document", "Refused", "Unavailable", "library", "modules", "open", "open_shape",
+           "unavailable"]
 
 __version__ = metadata.version("cad-occt")
 # The package's version is OCCT's release, then this package's build on it.
@@ -50,12 +52,29 @@ class Refused(Exception):
     """What the core refused, in its own line (vc_last_error)."""
 
 
+class Unavailable(Refused):
+    """This install has no native library to read with (``unavailable`` says why): a refusal of the install, never of
+    the file it was asked to read."""
+
+
 def library() -> Path | None:
     """The native library this wheel carries, or None where it carries none (the wheel of the modules alone); in a
     checkout of the package, the one its ``scripts/library.sh`` built into ``dist/``, or None before it has."""
     name = _NAMES.get(sys.platform, _NAMES["linux"])
     found = _HERE / name if _TREE is None else _TREE / "dist" / name
     return found if found.is_file() else None
+
+
+def unavailable() -> str | None:
+    """Why this install has no native reader, in one line, or None where it has its library (found, not loaded): a
+    checkout before its ``scripts/library.sh`` has built one, or the wheel of the page's modules alone, which a
+    platform with no wheel of its own installs."""
+    if library() is not None:
+        return None
+    if _TREE is not None:
+        return f"cad-occt's native library is not built in {_TREE}: its scripts/library.sh builds it into dist/"
+    return (f"this cad-occt wheel carries no native library for {sysconfig.get_platform()}, only the page's "
+            "WebAssembly module")
 
 
 def modules() -> Path:
@@ -71,11 +90,10 @@ def _core() -> ctypes.CDLL:
     global _loaded
     if _loaded is not None:
         return _loaded
+    reason = unavailable()
+    if reason is not None:
+        raise Unavailable(reason)
     found = library()
-    if found is None and _TREE is not None:
-        raise Refused(f"cad-occt's native library is not built in {_TREE}: its scripts/library.sh builds it into dist/")
-    if found is None:
-        raise Refused(f"this cad-occt wheel carries no native library for {sys.platform}: only the page's modules")
     lib = ctypes.CDLL(str(found))
     lib.vc_abi_version.restype = ctypes.c_uint32
     if lib.vc_abi_version() != ABI:

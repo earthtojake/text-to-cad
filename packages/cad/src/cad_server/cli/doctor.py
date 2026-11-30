@@ -120,7 +120,7 @@ def _report() -> list[dict]:
 
     checks = [_check("python", INFO, f"{sys.version.split()[0]} ({sys.executable})"), _check("install", *install()),
               *(_check("private", WARNING, line) for line in private_folders()),
-              _check("data", INFO, str(state_dir())), read("cache", _cache), _kernel(),
+              _check("data", INFO, str(state_dir())), read("cache", _cache), _kernel(), read("reader", _reader),
               *(_check(line.split(" ", 1)[0], status, line.split(" ", 1)[1]) for status, line in _integrations()),
               read("server", _server), read("update", _update), _newest(), *_notices(), _installer(),
               read("attempt", _attempt),
@@ -414,6 +414,20 @@ def _kernel() -> dict:
         return _check("kernel", WARNING, f"not installed — OCP is absent from {found.python} ({where})")
     return _check("kernel", FAILED, f"FAILED — {detail}", list(kernel_load_hint(detail) or system_library_hint(detail)
                                                                  or ()))
+
+
+def _reader() -> tuple[str, str]:
+    """The native reader the server reads an .xbf or a STEP with: cad-occt's library, found and never loaded here.
+    An install without one (the wheel of the page's module alone, a checkout before its build) is a warning, said in
+    the words each read it refuses says (``serve.no_native_reader``)."""
+    from cad.engine.serve import no_native_reader
+
+    lacking = no_native_reader()
+    if lacking is not None:
+        return WARNING, lacking
+    import cad_occt
+
+    return OK, f"cad-occt {cad_occt.__version__} ({cad_occt.library()})"
 
 
 def _probe_kernel(python: str | None = None) -> tuple[str, str]:
