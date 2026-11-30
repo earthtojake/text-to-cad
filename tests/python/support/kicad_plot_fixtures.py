@@ -24,6 +24,7 @@ holds both current. The fixtures:
 - ``empty``: a board with nothing on it;
 - ``far``: copper the copper grids cannot walk cell by cell: a track 600 m long, and pads, a track and a via
   10^17 mm out, where a double's ``x + 1`` is ``x``;
+- ``unrouted``: a net's 39 pieces apart, most on a grid, so the ratsnest's tree meets a tie at each step;
 - ``legacy``: KiCad 5's format (``module``, ``fp_text reference``, ``%R``, a ``net_class``, a via with no
   drill, a dimension as KiCad 5 stored it, renamed copper layers);
 - ``divider`` and ``busses``: the suite's two schematics (``kicad_schematic``): a root sheet and its child,
@@ -319,6 +320,21 @@ FAR = "\n".join((
     ')',
 )) + "\n"
 
+# A net of 40 pads nothing joins, most on a 2.5 mm grid (a tie at each step of the ratsnest's tree), and pairs of
+# pads one track joins, so a cluster is more than one pad.
+UNROUTED = "\n".join((
+    '(kicad_pcb (version 20241229) (generator "pcbnew") (generator_version "9.0")',
+    '  (layers (0 "F.Cu" signal) (2 "B.Cu" signal))',
+    '  (net 0 "") (net 1 "GND")',
+    _footprint("fixture:Grid", "F.Cu", "10 10", _uuid(16, 0), "\n    ".join(
+        _pad(str(k + 1), "smd", "rect", f"{(k % 6) * 2.5} {(k // 6) * 2.5}", "1 1", _FRONT, "GND") for k in range(36))),
+    _footprint("fixture:Odd", "F.Cu", "30 10", _uuid(17, 0), "\n    ".join((
+        _pad("1", "smd", "rect", "0 0", "1 1", _FRONT, "GND"), _pad("2", "smd", "rect", "0 6", "1 1", _FRONT, "GND"),
+        _pad("3", "smd", "circle", "3.7 1.3", "1 1", _FRONT, "GND"), _pad("4", "smd", "rect", "-5 -5", "1 1", _FRONT, "GND")))),
+    f'  (segment (start 30 10) (end 30 16) (width 0.25) (layer "F.Cu") (net 1) (uuid "{_uuid(17, 1)}"))',
+    ')',
+)) + "\n"
+
 #: A board with nothing on it: the sheet KiCad's 10 mm square.
 EMPTY = '(kicad_pcb (version 20241229) (generator "pcbnew"))\n'
 
@@ -331,6 +347,7 @@ BOARDS: dict[str, dict[str, str]] = {
     "extras": {"extras.kicad_pcb": EXTRAS},
     "empty": {"empty.kicad_pcb": EMPTY},
     "far": {"far.kicad_pcb": FAR},
+    "unrouted": {"unrouted.kicad_pcb": UNROUTED},
 }
 
 
