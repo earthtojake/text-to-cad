@@ -2,8 +2,8 @@
 //   - INSERT (and MINSERT's grid, ACAD_TABLE): its block's members, each drawn where the insert places it (its
 //     insertion point, scales, rotation, OCS; the block's base at its origin), nested blocks within (16 deep at most);
 //     its attributes where they stand; an XCLIP boundary (SPATIAL_FILTER) clips what it draws: a stroke cut at the
-//     boundary, a fill cut to it, a string kept whole inside it (one the boundary cuts is left out and counted); its boundary is drawn as the drawing's $XCLIPFRAME says; an inverted clip is not drawn,
-//     and counted.
+//     boundary, a fill cut to it, a string kept whole inside it (one the boundary cuts is left out and counted); the
+//     boundary itself drawn as the drawing's $XCLIPFRAME says; an inverted clip is not drawn, and counted.
 //   - DIMENSION (and its kinds): the block the file holds its picture in, as a CAD program draws it; BYBLOCK inside
 //     it is the dimension's own pen, as AutoCAD resolves it (ezdxf drew it in the default pen).
 //   - LEADER: its vertices (straight or the spline through them) and its arrowhead, by its dimension style and the
