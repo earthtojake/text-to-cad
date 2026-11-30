@@ -120,6 +120,15 @@ URDF = """<robot name="arm">
 </robot>
 """
 
+# A ROS package's description, in its urdf/ folder: a mesh named by a path out of it, and one by its package.
+ROS_URDF = """<robot name="arm">
+  <link name="base"><visual><geometry><mesh filename="../meshes/base.stl"/></geometry></visual></link>
+  <link name="tip"><visual><geometry><mesh filename="package://pkg/meshes/tip.stl"/></geometry></visual></link>
+  <joint name="turn" type="revolute"><parent link="base"/><child link="tip"/><axis xyz="0 0 1"/>
+    <limit lower="-1" upper="1" effort="1" velocity="1"/></joint>
+</robot>
+"""
+
 # A model of one part: a module of its project gives its width and a file of it the hole; a file beside the project,
 # which the project's .git keeps out of it, its thickness.
 PLATE = """import json
@@ -797,9 +806,10 @@ class ShareTest(unittest.TestCase):
         self.assertIn(f"Next: cad viewer {os.path.join('tetra.stl', 'tetra.stl')}", imported.stdout)
         self.assertNotIn("Made with", imported.stdout)
 
-    def test_a_urdfs_mesh_files_go_and_one_outside_its_folder_is_left_out_of_its_files_and_its_view_and_said(
+    def test_a_urdfs_mesh_files_go_and_one_outside_its_project_is_left_out_of_its_files_and_its_view_and_said(
             self) -> None:
         robot = _write(self.base / "robot", {"arm.urdf": URDF, "meshes/base.stl": STL, "notes.md": "not drawn"})
+        (robot / ".git").mkdir()  # a checkout's root: the robot's project
         tip = STL.replace("10", "20")
         _write(self.base, {"parts/tip.stl": tip})
         self.addCleanup(shutil.rmtree, robot, True)
@@ -817,6 +827,31 @@ class ShareTest(unittest.TestCase):
         self.assertNotIn(_sha(tip.encode()), {entry["sha256"] for entry in _listed(manifest)})
         self.unplaced(json.loads(self.cad("arm.urdf", "--json", cwd=robot).stdout))
         self.assertEqual(self.service.read(ident, "meshes/base.stl", "files"), STL.encode())
+
+    def test_a_robot_in_a_ros_package_goes_with_its_meshes_and_an_import_draws_it(self) -> None:
+        # A ROS package in a checkout: its description in urdf/, its meshes in meshes/ beside it, one named by a path
+        # out of urdf/ and one by package://. Both go, in its files and its view, at their paths under the checkout;
+        # imported elsewhere, the package keeps its folder's name, so both references find their files again.
+        from cad.engine import urdf_source
+
+        repo = self.base / "ros"
+        package = _write(repo / "src" / "pkg", {"urdf/arm.urdf": ROS_URDF, "meshes/base.stl": STL,
+                                                "meshes/tip.stl": STL.replace("10", "20")})
+        (repo / ".git").mkdir()
+        self.addCleanup(shutil.rmtree, repo, True)
+        found = self.shared(target=str(package / "urdf" / "arm.urdf"))
+        self.assertEqual((found["files"]["root"], found["files"]["paths"], found["files"]["left_out"]),
+                         (str(repo), ["src/pkg/meshes/base.stl", "src/pkg/meshes/tip.stl", "src/pkg/urdf/arm.urdf"], []))
+        self.assertEqual(found["sent"]["parts"], 2, "the view draws both meshes")
+        place = Path(tempfile.mkdtemp(prefix="import-", dir=self.base))
+        imported = self.import_(found["zip"], cwd=place, elsewhere=True)
+        self.assertEqual(imported.returncode, 0, imported.stdout + imported.stderr)
+        (top,) = list(place.iterdir())
+        urdf = top / "src" / "pkg" / "urdf" / "arm.urdf"
+        self.assertEqual(urdf.read_text(encoding="utf-8"), ROS_URDF)
+        for reference, mesh in (("../meshes/base.stl", "base.stl"), ("package://pkg/meshes/tip.stl", "tip.stl")):
+            self.assertEqual(urdf_source.mesh_file(reference, urdf.parent, str(urdf)),
+                             (top / "src" / "pkg" / "meshes" / mesh).resolve(), reference)
 
     # --- a model -------------------------------------------------------------------------------------------------
 
@@ -1464,6 +1499,7 @@ class SourcesTest(unittest.TestCase):
             '<link name="tip">', '<link name="tool"><visual><geometry><mesh filename="tools/make.py"/></geometry>'
                                  '</visual></link>\n  <link name="tip">'), "meshes/base.stl": STL,
             "tools/make.py": "print('a script the URDF names as a mesh')\n"})
+        (robot / ".git").mkdir()  # a checkout's root: the robot's project, which the tip's mesh lies outside
         found = sharing.file_sources(str(robot / "arm.urdf"), "urdf")
         self.assertEqual(([file.path for file in found.files], found.kind, found.shared),
                          (["arm.urdf", "meshes/base.stl"], "urdf", "arm.urdf"))
@@ -1481,6 +1517,54 @@ class SourcesTest(unittest.TestCase):
         self.assertEqual(sharing.share_name(" a\x00rm\t "), "arm")
         self.assertEqual(sharing.share_name("x" * 300), "x" * 200)
         self.assertEqual(sharing.share_name("\x07"), "share")
+
+    def ros_package(self, at: Path) -> Path:
+        """A ROS package ``pkg`` at ``at``: its manifest, its description in ``urdf/`` naming one mesh by a path and one
+        by ``package://``, both in ``meshes/``. The description."""
+        package = _write(at, {"package.xml": "<package><name>pkg</name></package>\n", "urdf/arm.urdf": ROS_URDF,
+                              "meshes/base.stl": STL, "meshes/tip.stl": STL.replace("10", "20")})
+        return package / "urdf" / "arm.urdf"
+
+    def test_a_robot_in_a_ros_package_shares_its_meshes_from_its_project(self) -> None:
+        from cad_server import sharing
+
+        ros = ["urdf/arm.urdf", "meshes/base.stl", "meshes/tip.stl"]
+        # In a checkout: its root, the package at its path under it.
+        urdf = self.ros_package(self.base / "repo" / "src" / "pkg")
+        (self.base / "repo" / ".git").mkdir()
+        found = sharing.file_sources(str(urdf), "urdf", home=self.home, projects=[])
+        self.assertEqual((found.root, [file.path for file in found.files], found.left_out, found.shared),
+                         (str(self.base / "repo"), sorted(f"src/pkg/{path}" for path in ros), (), "src/pkg/urdf/arm.urdf"))
+        # A folder the viewer has as a project: it, though a checkout lies over it.
+        package = urdf.parent.parent
+        found = sharing.file_sources(str(urdf), "urdf", home=self.home, projects=[str(package)])
+        self.assertEqual((found.root, [file.path for file in found.files]), (str(package), sorted(ros)))
+        # Neither: the deepest folder that holds them all, the package.
+        bare = self.ros_package(self.base / "bare" / "pkg")
+        found = sharing.file_sources(str(bare), "urdf", home=self.home, projects=[])
+        self.assertEqual((found.root, [file.path for file in found.files]), (str(bare.parent.parent), sorted(ros)))
+        # A mesh outside the project, and a link out of it, are left out and said; nothing of either goes.
+        (self.base / "repo" / "elsewhere.stl").write_text(STL, encoding="utf-8")
+        (self.base / "secret.stl").write_text("solid secret\nendsolid secret\n", encoding="utf-8")
+        urdf.write_text(ROS_URDF.replace("../meshes/base.stl", "../../../elsewhere.stl")
+                        .replace("package://pkg/meshes/tip.stl", "../meshes/tip.stl"), encoding="utf-8")
+        (package / ".git").mkdir()  # the package's own checkout now: the repository's file is outside it
+        os.unlink(package / "meshes" / "tip.stl")
+        try:
+            os.symlink(self.base / "secret.stl", package / "meshes" / "tip.stl")
+        except (OSError, NotImplementedError) as error:  # Windows without the privilege or its developer mode
+            self.skipTest(f"this platform makes no symbolic link here ({error})")
+        found = sharing.file_sources(str(urdf), "urdf", home=self.home, projects=[])
+        self.assertEqual((found.root, [file.path for file in found.files]), (str(package), ["urdf/arm.urdf"]))
+        self.assertEqual(sorted(found.left_out), sorted([(str(package / "meshes" / "tip.stl"), "link"),
+                                                         (str(self.base / "repo" / "elsewhere.stl"), "outside")]))
+        self.assertEqual(dict(found.links), {str(package / "meshes" / "tip.stl"): None})
+        # A description in the home folder itself: no folder but the home folder holds it, which no share takes.
+        home = _write(Path(self.home), {"arm.urdf": ROS_URDF.replace("package://pkg/meshes/tip.stl", "tip.stl"),
+                                        "tip.stl": STL})
+        with self.assertRaisesRegex(sharing.Unsharable, r"no folder but .* \(the home folder, or a folder over it\) "
+                                                        r"holds arm\.urdf"):
+            sharing.file_sources(str(home / "arm.urdf"), "urdf", home=self.home, projects=[])
 
     def test_a_kicad_projects_files_are_its_design_files_and_a_script_among_them_is_left_out(self) -> None:
         from cad_server import sharing

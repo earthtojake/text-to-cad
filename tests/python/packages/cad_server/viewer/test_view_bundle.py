@@ -405,8 +405,8 @@ class ViewBundleTest(unittest.TestCase):
         from cad.engine import api
         from cad_server import sharing
 
-        # A mesh named as an STL that is a link out of the robot's folder -- to a STEP, a key, an STL -- or to a file
-        # of another kind inside it, and one named by a path that leaves the folder: the share's files leave each
+        # A mesh named as an STL that is a link out of the robot's project -- to a STEP, a key, an STL -- or to a file
+        # of another kind inside it, and one named by a path that leaves the project: the share's files leave each
         # out (``sharing.file_sources``), so its view does too, and holds none of its bytes; its structure names it
         # by a path the bundle holds no file at, which a page fails to read as it fails a missing mesh. A link to a
         # mesh file inside the folder is the mesh it reaches. Each a robot of its own, which the engine reads once.
@@ -420,6 +420,7 @@ class ViewBundleTest(unittest.TestCase):
             with self.subTest(target=str(target), named=named):
                 robot, folder = self.base / f"linked{number}", self.out / f"linked{number}"
                 (robot / "meshes").mkdir(parents=True)
+                (robot / ".git").mkdir()  # a checkout's root: the robot's project, the files' root
                 (robot / "tools").mkdir()
                 (robot / "tools" / "make.py").write_text("print('code')\n", encoding="utf-8")
                 (robot / "real").mkdir()
