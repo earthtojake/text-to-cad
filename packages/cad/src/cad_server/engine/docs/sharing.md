@@ -31,9 +31,11 @@ file, and shares to a link of its own.
 - **What.** Its files (**Assets, never code**, below) and its view: a model's or an `.xbf`'s `.xbf`, a STEP's
   file, which the hosted viewer reads as the viewer does (the same bytes as its files hold: nothing more travels); an
   STL's, a GLB's or a 3MF's mesh; a DXF's drawing as the viewer draws
-  it; a URDF's or an SRDF's links, joints and mesh files; a KiCad board's layers as KiCad draws them, in 2D, its
-  pours KiCad's refill (its 3D is a GLB of its own, `cad export BOARD board.glb`, shared as a file of its own); a
-  KiCad schematic's sheets. The picture a page kept (`thumbnail.png`) is left out of the view: it may be of an
+  it; a URDF's or an SRDF's links, joints and mesh files; a KiCad board's or schematic's project files its page
+  plots itself, the board and its `.kicad_pro`, a schematic's every sheet and its project file (`sharing.kicad_files`:
+  each at `files/` and its path among the share's files, the same bytes as its files hold, so nothing more travels;
+  its view's manifest names the document's own file, `document.file`), never a plot; a board in 2D (its 3D is a GLB
+  of its own, `cad export BOARD board.glb`, shared as a file of its own). The picture a page kept (`thumbnail.png`) is left out of the view: it may be of an
   earlier version. A folder and a script are refused in one line each.
 - **Where.** The share service, `https://cad.fun`, which keeps everything of a share encrypted (AES-256-GCM)
   under a key it derives from the share's id, and keeps neither the id nor the key. The id is the link's: whoever

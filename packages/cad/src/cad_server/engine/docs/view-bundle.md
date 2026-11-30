@@ -11,6 +11,13 @@ hold yet (**Sharing**); the hosted viewer opens it from the share service. Nothi
 export (no `cad export` destination names one, and a `.view` folder is refused as any suffix no
 export knows), and the engine writes one only when a file is shared (law 2).
 
+**A KiCad board or schematic has none either.** Its page plots its project's files itself (**Wire format**: `GET
+<api>/project`), so the writer refuses one by name, and its share's view is a manifest naming the document, its own
+file among its files (`document.file`, below), and those files, each at `files/` and its path among the share's files
+(`sharing.kicad_files`: a board and its `.kicad_pro`, a schematic's every sheet and its project file). A plot bundle an
+earlier release kept of one (`plot.json`, `sheets/`) is a leftover `cad cache prune` removes; the viewer still reads
+one, a share an earlier release made.
+
 **A kernel document has none.** A model's, an `.xbf`'s and a STEP's page reads the document's own file (`GET
 <api>/source`: **Wire format**) and derives everything it shows from it in the browser, so no answer of the
 engine's is written ahead for one: the bundle writer refuses one by name before it reads anything, and the
@@ -35,9 +42,7 @@ for every document, are at the root likewise. So a reader maps each read of a pa
 | `GET <api>/structure` | `structure.json` | a robot description |
 | `GET <api>/parts/<digest>` | `parts/<digest>.glb`: a primitive cad meshed | a robot description |
 | `GET /api/v1/local/files?path=<a link's mesh>` | `meshes/<sha256>.<format>`: the mesh file, named by its bytes | a robot description |
-| `GET <api>/plot` | `plot.json`: the board as geometry per layer, its pours KiCad's refill where KiCad could refill them (below) | a KiCad board |
-| `GET <api>/plot?sheet=<path>&index=0` | `sheets/<path>.json`: each sheet's page | a KiCad schematic |
-| `GET <api>/plot?sheet=<path>` | `sheets/<path>.json` with `schematic.json`, the hierarchy's index, put back as its `schematic` (below) | a KiCad schematic |
+| `GET <api>/project`, `GET <api>/source?name=<name>` | `files/<path>`: the project's files the page plots, the manifest's `document.file` its own (a share's view alone, above) | a KiCad board, a KiCad schematic |
 | `GET /api/v1/documents/<id>/thumbnail` | `thumbnail.png` | a document whose page kept a picture |
 
 Nothing else a page asks has a file: a version to wait on, an export and everything under `/api/v1/local` need an
@@ -54,17 +59,11 @@ digits, `.`, `_` and `-` as they are, every other byte `~` and its two hex digit
 is `~2FPower~2F`), so a segment is a
 file name on every system and reads the same in a URL as on a disk.
 
-**A board, in 2D.** A board's bundle is its plot alone: a share shows a board in 2D, its layers as KiCad draws
-them. Its 3D -- the slab, and each part standing on the STEP its footprint names -- is a GLB of its own, an export
-(`cad export BOARD board.glb`), shared as a file of its own; so a board's 3D models table (`GET <api>/models`)
-and the STEPs it names are no files of a bundle, and its reader answers no 3D of a board. The 3D model files of a
-board's project are among its share's files, its assets, which an import writes (**Sharing**).
-
-**A schematic, a sheet at a time.** A schematic's page reads the sheet it shows, the first with the hierarchy's
-index (every sheet, part, pin and net) and each other without it (`index=0`). The index is the same in every
-sheet's answer, so a bundle holds each sheet's page without it, byte for byte, and the index once, in
-`schematic.json`: compact JSON of the answer's `schematic`. A reader answers a sheet read with the index as its
-page with `schematic.json` put back as its `schematic`, its last member, which is that answer.
+**A board, in 2D.** A share shows a board in 2D, its layers as KiCad draws them. Its 3D -- the slab, and each part
+standing on the STEP its footprint names -- is a GLB of its own, an export (`cad export BOARD board.glb`), shared as a
+file of its own; so a board's 3D models table (`GET <api>/models`) and the STEPs it names are no files of its view,
+and its reader answers no 3D of a board. The 3D model files of a board's project are among its share's files, its
+assets, which an import writes (**Sharing**).
 
 **Where a file is not the answer.** A bundle holds no path of the computer it was made on, no source code
 and nothing a kernel must read (no `.xbf`, no STEP, no shape). One answer says something of that computer, and is
@@ -101,7 +100,8 @@ ever. The files at the bundle's root are the document's own and change with it.
 `format` names the layout: a change within `view-bundle/1` only adds, and a reader of another number reads
 none of it (law 14, tier 4). `document` is the document's `id`, its `kind` (the API's: `xbf`, `step`,
 `stl`, `glb`, `3mf`, `dxf`, `urdf`, `srdf`, `kicad_pcb`, `kicad_sch`; a share's view of an `xbf` or a `step`, below),
-its `name` and the `version` its files are of (the envelope's). `files` is every other file of the
+its `name` and the `version` its files are of (the envelope's), and of a KiCad board or schematic `file`, its own
+file's path among them (`files/<path>`). `files` is every other file of the
 bundle by its path, with its size, its SHA-256 and the content type its answer was sent with, which a file
 server that knows no `.stl` or `.glb` is told from here. The manifest holds no time and no path: a document
 gives the same manifest each time it is written.
@@ -132,10 +132,3 @@ A folder that holds anything but a bundle is refused before anything is asked, a
 does not read, a kernel document, and a type no bundle is made of. A document that changes while it is read (a file
 rewritten) is read again from the start, three times at most, then the writing fails saying
 so.
-
-**A KiCad board's and schematic's.** A board's plot is made off the request, as its page waits for it (a 202
-while it is made): its pours KiCad's refill of a copy, in the kicad integration's environment, the person's file
-never written; without KiCad, or where the refill is off (`CAD_KICAD_REFILL=0`) or fails, the board as saved, the
-plot's `pours` saying so, which the shared page shows as the engine's does; and nothing else of the board (above).
-A schematic's sheets are read from its index, the root's page first: a sheet rewritten while they are read changes
-that page or the index, and the writing begins again.

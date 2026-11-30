@@ -44,16 +44,30 @@ answers as `xbf`'s, the same routes and bodies, and is still listed in `GET /api
 page made of the engine for a kernel document before -- `structure`, `parts/<key>` and everything under it,
 `measure`, `kinematics`, `POST pose`, `POST mesh` -- are gone, a 404 naming the kind's routes; the engine's own
 vocabulary keeps the reads its own clients make through the door (`cad inspect`, a snapshot). `dxf` --
-`drawing`, `source`; `kicad_pcb` -- `plot` (the
-board's geometry per layer and its index, made from the file and kept by its bytes: `viewer/plots.py`), `models` (each
-3D model its footprints name, by the document id of the STEP or `.xbf` this computer has for it, which its page
-reads at that document's `source`), `source` (0.11's `drc` is gone: `cad kicad drc` checks a board); `kicad_sch` -- `plot` (every sheet of the hierarchy a page, and
-the schematic's index; `?sheet=<path>` that sheet's page alone, `index=0` without the index; the hierarchy parsed
-once per revision of its files, `viewer/plots.py`'s `SchematicAnswers`), `source`; `urdf`, `srdf` --
+`drawing`, `source`; `kicad_pcb` and `kicad_sch` -- `project`, the files of the document's project its page reads
+and plots itself (**A KiCad document's project**, below), each sent by `source?name=<name>`, and `source`, the
+document's own file; `kicad_pcb` -- `models` (each 3D model its footprints name, by the document id of the STEP or
+`.xbf` this computer has for it, which its page reads at that document's `source`), and `plot`, 0.11's plot of the
+board, which no page asks for (0.11's `drc` is gone: `cad kicad drc` checks a board); `kicad_sch` -- `plot`, likewise;
+`urdf`, `srdf` --
 `structure`, `parts/<digest>`, `source`; `stl`, `glb`, `3mf` -- `source`. The version a page waits on is
 `serve.py`'s own, asked in process (`viewer/engine_app.py`: its `/api/doc/<id>/version`), never served over the
 engine's HTTP listener. The look is `serve.py`'s at the API's own paths (`/api/v1/look`,
 `/api/v1/look/environment`), the ones its record names, which the daemon's listener serves as they are.
+
+**A KiCad document's project.** `GET <api>/project` of a board or a schematic is the files its page's KiCad reader
+plots (`viewer/kicad_project.py`): `{"version", "document", "files": [{"name", "version", "bytes"}]}`, and of a
+schematic `"root"`, its hierarchy's root sheet. A board's are the board and the `.kicad_pro` beside it; a schematic's
+every sheet of its hierarchy from its project's root sheet, each `Sheetfile` followed (`cad.kicad._files`), and the
+root's `.kicad_pro`; the document's own first. Each is named relative to the document's folder, `/` between folders;
+its `version` is its state (`mtime_ns-size`), and `version` theirs together, which changes when any of them does. Only
+a regular file with a KiCad design file's suffix inside the document's folder, every link resolved and no segment of
+its name hidden, is listed: a sheet named outside it (`../`, an absolute path, a link out) is not, and the reader says
+it is not there. `GET <api>/source?name=<name>` sends one of them by that name, its version in `x-cad-version`; a name
+the listing does not hold now is a 404, and no path a request names is opened. `GET /api/v1/documents/<id>/version` of
+a board or a schematic answers that combined version (`building`, `failed`, `progress` and `parameters` null), once it
+is not `after` or after `wait` seconds (at most 60), the files looked at twice a second, so a page waits on a sibling's
+save as on a model's build. What the listing found is kept by the files' stamps and found again when one changes.
 
 `GET /api/v1/look` is the look the regular display modes are drawn in (**The viewer and the
 snapshot**), the same for every document; `GET /api/v1/look/environment` is its environment, the
