@@ -121,6 +121,11 @@ and the library alike:
   part, the pad and the net (`Pad 2 [GND] of R1 on F.Cu`). A copper sliver, which KiCad reports with no item and no
   position, has none: cad no longer looks for it in the saved copper.
 
+- **`cad kicad erc` lists KiCad's ERC alone.** The two warnings cad added from its own reading of the sheets,
+  `pin_on_wire_span` and `wire_end_on_wire_span` (a pin, or a wire's end, on another wire's span with no junction,
+  which KiCad joins and its ERC passes), are gone, and the summary's count of warnings with them. The check still
+  runs on the project's root sheet, whichever sheet it is given.
+
 ## How long an earlier spelling lasts
 
 A `cad` command or option the skills used is replaced, not kept: its old spelling answers in one line with the
