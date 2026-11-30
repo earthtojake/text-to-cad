@@ -9,8 +9,8 @@ import { APP_THEME_COLORS } from '@cad/core/lib/appTheme.js';
 import { SCHEMATIC_COLORS, SCHEMATIC_DARK_COLORS, fitPlotTransform, layoutPlot, pageToScreen } from '@cad/core/lib/plot2d/index.js';
 
 // A schematic's one load path, in a real browser: the COMMITTED payload (`__fixtures__/schematic.plot.json`,
-// the Python suite's divider), served a sheet at a time as `GET /api/v1/documents/kicad_sch/<id>/plot?sheet=`
-// serves it, painted on a real canvas in the host's theme — the sheet's paper on the app's canvas — and a
+// the Python suite's divider), handed to the view a sheet at a time in the page's reader's place (the harness's
+// `<api>/payload?sheet=`: `harness/index.tsx`), painted on a real canvas in the host's theme — the sheet's paper on the app's canvas — and a
 // press on a wire's pixels picking it and lighting it. What the tab offers is the jsdom suite's.
 const SCHEMATIC = JSON.parse(await readFile(new URL('./__fixtures__/schematic.plot.json', import.meta.url), 'utf8'));
 const HARNESS_SIZE = '<style>#root > div { width: var(--harness-width, 800px) !important; height: var(--harness-height, 500px) !important; }</style>';
@@ -30,7 +30,7 @@ before(async () => {
     }
     if (url.pathname === '/harness.js') { response.setHeader('Content-Type', 'text/javascript'); response.end(bundle); }
     else if (url.pathname === '/styles.css') { response.setHeader('Content-Type', 'text/css'); response.end(css); }
-    else if (url.pathname.endsWith('/plot')) {
+    else if (url.pathname.endsWith('/payload')) {
       const sheet = SCHEMATIC.sheets.find(one => one.path === (url.searchParams.get('sheet') || '/'));
       const { schematic, ...rest } = SCHEMATIC;
       json(response, { ...rest, sheets: [sheet], ...(url.searchParams.get('index') === '0' ? {} : { schematic }) });

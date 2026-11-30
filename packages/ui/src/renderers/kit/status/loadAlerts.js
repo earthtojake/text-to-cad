@@ -76,6 +76,11 @@ export function failureAlert(fileRef, error, failure, compile = false, t = engli
       message: t(`alert.${name}.message`, { file: fileRef }), reason: detail, recovery: t(`alert.${name}.recovery`),
       reload: true };
   }
+  // The page's KiCad reader ran past its deadline and its Worker was ended (`@cad/core`'s `lib/kicad/plotWorkerClient.js`):
+  // the project's files are too large for this device, or written so that reading them never ends.
+  if (kind === "kicad-plot-stopped") return { ...common, summary: t("alert.plotStopped.summary"), title: t("alert.plotStopped.title"),
+    message: t("alert.plotStopped.message", { file: fileRef, seconds: failure?.seconds ?? "" }), reason: detail,
+    recovery: t("alert.plotStopped.recovery"), reload: true };
   // The engine may not read the file (`code: "unreadable"`), so nothing is known about its contents:
   // on Windows, another program holding it, or saving, syncing or scanning it, or an account that
   // may not read it. The person's to free, and no issue of CAD's to report.
