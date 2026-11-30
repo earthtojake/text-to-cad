@@ -405,14 +405,17 @@ def _share(target: str, *, yes: bool, as_json: bool, prog: str, words: list[str]
 
 def _view(folder: Path, share: Any, kind: str, view: dict[str, Any], sources: Any) -> list[Any]:
     """The view's files, as ``share`` holds them, its document named by the share, never by this computer's id of
-    it, a digest of its path: a kernel document's, its ``.xbf`` (``sharing.kernel_files``); any other's, the view
-    bundle's files in the file's folder of cad's cache (``sharing.view_files``); or the failure."""
+    it, a digest of its path: a kernel document's, its ``.xbf`` (``sharing.kernel_files``); a KiCad board's or
+    schematic's, its project's files its page plots (``sharing.kicad_files``); any other's, the view bundle's files in
+    the file's folder of cad's cache (``sharing.view_files``); or the failure."""
     from cad_server import sharing
     from cad_server._internal.cli_errors import Failure
 
     try:
         if kind in sharing.KERNEL:
             return sharing.kernel_files(view, sources, share)
+        if kind in sharing.KICAD:
+            return sharing.kicad_files(view, sources, share)
         return sharing.view_files(folder / sharing.VIEW, share)
     except (sharing.Unsharable, OSError) as error:
         raise Failure(f"the view cannot be shared: {error}") from None
@@ -552,10 +555,11 @@ def _what(kind: str, paths: list[str], sources: Any) -> dict[str, Any]:
     elif kind == "dxf":
         view, counted = "its view (its drawing, as the viewer draws it)", None
     elif kind == "kicad_pcb":
-        view, counted = "its view (its layers, in 2D)", None
+        view, counted = "its view (the board and its project file, which the viewer draws in 2D)", None
     elif kind == "kicad_sch":
-        sheets = [path for path in paths if path.startswith("sheets/")]
-        view, counted = f"its view ({len(sheets)} sheet{'s' if len(sheets) != 1 else ''})", None
+        sheets = [path for path in paths if path.startswith("files/") and path.lower().endswith(".kicad_sch")]
+        view, counted = (f"its view ({len(sheets)} sheet file{'s' if len(sheets) != 1 else ''}, which the viewer "
+                         "draws)"), None
     else:
         view = f"its view (its links and joints, with {len(meshes)} mesh file{'s' if len(meshes) != 1 else ''})"
         counted = len(meshes)
