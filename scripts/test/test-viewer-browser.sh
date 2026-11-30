@@ -278,6 +278,7 @@ document.modelspace().add_lwpolyline([(-10, -6), (10, -6), (10, 6), (-10, 6)], c
 document.saveas(sys.argv[1])
 PY
 
+# A robot of two primitives and a link mesh file beside it, which the page reads by the name the engine lists it by.
 cat > "$project/smoke.urdf" <<'URDF'
 <?xml version="1.0"?>
 <robot name="viewer_smoke">
@@ -287,13 +288,32 @@ cat > "$project/smoke.urdf" <<'URDF'
   <link name="arm">
     <visual><geometry><cylinder radius="0.012" length="0.10"/></geometry></visual>
   </link>
+  <link name="tool">
+    <visual><geometry><mesh filename="meshes/smoke_tool.stl" scale="0.001 0.001 0.001"/></geometry></visual>
+  </link>
   <joint name="shoulder" type="revolute">
     <parent link="base"/><child link="arm"/>
     <origin xyz="0 0 0.06"/><axis xyz="0 1 0"/>
     <limit lower="-1.0" upper="1.0" effort="1" velocity="1"/>
   </joint>
+  <joint name="wrist" type="fixed">
+    <parent link="arm"/><child link="tool"/>
+    <origin xyz="0 0 0.06"/>
+  </joint>
 </robot>
 URDF
+mkdir -p "$project/meshes"
+"$PYTHON" - "$project/meshes/smoke_tool.stl" <<'PY'
+import sys
+from pathlib import Path
+
+# A tetrahedron, millimetres, as ASCII STL.
+corners = [(0, 0, 0), (20, 0, 0), (0, 20, 0), (0, 0, 20)]
+faces = [(0, 2, 1), (0, 1, 3), (0, 3, 2), (1, 2, 3)]
+facets = "".join("facet normal 0 0 0\nouter loop\n" + "".join(f"vertex {x} {y} {z}\n" for x, y, z in (corners[i] for i in face))
+                 + "endloop\nendfacet\n" for face in faces)
+Path(sys.argv[1]).write_bytes(f"solid tool\n{facets}endsolid tool\n".encode("ascii"))
+PY
 
 # The parameters gate's model, a bar whose length is a parameter, in a dot-directory of its own: the gate changes its
 # length on the engine's page and saves it, which writes its script and builds it again.
@@ -523,6 +543,25 @@ if [ -z "$only_gate" ] || [ "$only_gate" = share ] || [ "$only_gate" = step-shar
     exit 1
   fi
   share_args+=(--share-dxf "$project/share-dxf.json")
+  # A robot's share: its files alone (its description and its link mesh), which the share's page resolves; `cad import`
+  # writes them, each byte for byte.
+  if ! (cd "$project" && CAD_SHARE_URL="$share_origin" "$PYTHON" -m cad_server.cli share smoke.urdf --json) \
+       >"$project/share-robot.json" 2>"$log"; then
+    echo "FAIL: cad share did not share the robot" >&2
+    sed 's/^/    /' "$project/share-robot.json" "$log" >&2
+    exit 1
+  fi
+  robot_link="$("$PYTHON" -c 'import json,sys; print(json.load(open(sys.argv[1]))["view"])' "$project/share-robot.json")"
+  if ! (cd "$project" && CAD_STATE_DIR="$project/elsewhere/state" CAD_CACHE_DIR="$project/elsewhere/cache" \
+          CAD_SHARE_URL="$share_origin" "$PYTHON" -m cad_server.cli import "$robot_link" "$project/imported-robot" --json) \
+       >"$project/import-robot.json" 2>"$log" || ! cmp -s "$project/smoke.urdf" "$project/imported-robot/smoke.urdf" \
+       || ! cmp -s "$project/meshes/smoke_tool.stl" "$project/imported-robot/meshes/smoke_tool.stl"; then
+    echo "FAIL: cad import did not write the shared robot's files" >&2
+    sed 's/^/    /' "$project/import-robot.json" "$log" >&2
+    ls -R "$project/imported-robot" >&2 || true
+    exit 1
+  fi
+  share_args+=(--share-robot "$project/share-robot.json")
 fi
 
 # What the engine names each of the names gate's STEPs: its root (`cad inspect`) and its GLB's scene, roots and their
