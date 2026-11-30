@@ -47,7 +47,7 @@ credentials, all made from one token:
   same page. A link works only from this machine: the server listens on
   loopback (unless you bind another `--host`, below) and refuses any other Host. It never leaves in a Referer
   (every page is sent `Referrer-Policy: no-referrer`). A page's
-  and a CAD app card's **Copy link** copy that link; the card asks for it
+  and a CAD app view's **Copy link** copy that link; the view asks for it
   through its tunnel, with a capability that already reaches everything a link
   does, so this widens nothing.
 - **The session cookie** is what a browser is given for a link it opens:
@@ -139,10 +139,8 @@ itself now, as it would by itself, and nothing more.
 
 **The CAD app in agent hosts.** The page's own tools (`cad_sync`,
 `cad_capture_reply` and `cad_http`, its requests of the viewer's routes) need a
-capability, one for each host connection. The server delivers it in tool-result metadata, which
-MCP Apps hosts keep out of the model's context; to Cursor, which hands its card no result
-metadata, in the metadata of the tool that opens the card (`cad_show`), which Cursor hands the
-card and keeps out of what its agent reads of the tool. The server refuses a call without it
+capability, one for each host connection. The server delivers it in tool-result metadata alone, which
+MCP Apps hosts keep out of the model's context. The server refuses a call without it
 before anything routes the request: no host is trusted to keep the page's tools from the model.
 Agents reach none of the viewer's routes.
 The page answers only messages from its host's window.
