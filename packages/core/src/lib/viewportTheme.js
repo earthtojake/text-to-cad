@@ -60,6 +60,9 @@ export const SCENE_COLORS = Object.freeze({
   hover: "#8dc5ff",
   // A picked edge, and a picked face's outline: deep enough to read as a line on a model's light faces.
   selectedEdge: "#1a73e8",
+  // A warm line over the blue selection, with a dark casing against bright neighbours.
+  selectedOutline: "#ffe35a",
+  selectedOutlineCasing: "#18263c",
   box: Object.freeze({ border: "#2979ff", fill: "rgba(41, 121, 255, 0.12)" })
 });
 

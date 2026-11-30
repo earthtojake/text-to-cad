@@ -592,6 +592,7 @@ export function createXbfScene(THREE, document) {
   let disposed = false;
   const overlay = { hovered: null, selected: [] };
   const overlayObjects = new Map();
+  const partOutlines = new Map();
   // A lit part's edges, as a STEP part's: in the selection's colour, or the hover's.
   const partLineMaterials = {
     selected: new THREE.LineBasicMaterial({ color: INK.highlightEdgeColor, transparent: true }),
@@ -605,6 +606,7 @@ export function createXbfScene(THREE, document) {
       entry.mesh.visible = shown && surfaceStyle !== "off";
       // An isolated part's neighbours keep no edges, as a STEP's do not.
       for (const object of Object.values(entry.lines)) object.visible = shown && edgeLook.enabled && !dimmed(entry.index);
+      for (const outline of partOutlines.get(entry.index) || []) outline.visible = shown && !dimmed(entry.index);
     }
   };
   const applyEdgeLook = () => {
@@ -648,6 +650,7 @@ export function createXbfScene(THREE, document) {
         object.renderOrder = state ? 24 : 1;
       }
     }
+    syncPartOutlines(selected);
     applyVisibility();
   };
 
@@ -735,9 +738,9 @@ export function createXbfScene(THREE, document) {
     registerScreenSpaceLineMaterial: material => lineRegistry?.registerScreenSpaceLineMaterial?.(material),
     unregisterScreenSpaceLineMaterial: material => lineRegistry?.unregisterScreenSpaceLineMaterial?.(material)
   };
-  const highlightLine = (positions, onTop) => {
+  const highlightLine = (positions, onTop, color = INK.highlightEdgeColor) => {
     const line = createScreenSpaceLineSegments(lineContext, positions, {
-      color: INK.highlightEdgeColor, opacity: INK.highlightOpacity, lineWidth: EDGE_HIGHLIGHT_PIXELS, renderOrder: HIGHLIGHT_ORDER + 1,
+      color, opacity: INK.highlightOpacity, lineWidth: EDGE_HIGHLIGHT_PIXELS, renderOrder: HIGHLIGHT_ORDER + 1,
       depthTest: !onTop, depthWrite: false, depthBias: topologyLineDepthBiasForWidth(EDGE_HIGHLIGHT_PIXELS)
     }, screenSpaceLineMaterials);
     if (!line) return null;
@@ -745,6 +748,50 @@ export function createXbfScene(THREE, document) {
     syncMaterialClipPlanes(line.material, clipPlanes);
     return line;
   };
+  // Only selected occurrences need a heavier outline. Reuse their existing CAD
+  // feature-edge data; no new tessellation and no extra lines on unselected parts.
+  function dropPartOutline(lines) {
+    for (const line of lines) {
+      line.removeFromParent();
+      line.userData.beforeDispose?.();
+      line.geometry.dispose();
+      line.material.dispose();
+    }
+  }
+  function syncPartOutlines(selected) {
+    for (const [index, lines] of partOutlines) {
+      if (!selected.has(index)) { dropPartOutline(lines); partOutlines.delete(index); }
+    }
+    for (const index of selected) {
+      if (partOutlines.has(index)) continue;
+      const entry = instances[index];
+      // Prefer feature edges; a smooth part may only have tangent or seam edges.
+      const edges = entry.lines.feature?.geometry ?? entry.lines.tangent?.geometry ?? entry.lines.seam?.geometry;
+      if (!edges) continue;
+      const points = edges.getAttribute("position"), indices = edges.getIndex();
+      const positions = new Float32Array(indices.count * 3);
+      for (let i = 0; i < indices.count; i++) {
+        const at = indices.getX(i);
+        positions.set([points.getX(at), points.getY(at), points.getZ(at)], i * 3);
+      }
+      const lines = [];
+      for (const [color, width, order] of [
+        [SCENE_COLORS.selectedOutlineCasing, EDGE_HIGHLIGHT_PIXELS + 2, HIGHLIGHT_ORDER + 2],
+        [SCENE_COLORS.selectedOutline, EDGE_HIGHLIGHT_PIXELS, HIGHLIGHT_ORDER + 3]
+      ]) {
+        const line = createScreenSpaceLineSegments(lineContext, positions, {
+          color, lineWidth: width, renderOrder: order, opacity: 1, depthTest: false, depthWrite: false
+        }, screenSpaceLineMaterials);
+        if (!line) continue;
+        line.name = "selected part outline";
+        line.raycast = () => {};
+        syncMaterialClipPlanes(line.material, clipPlanes);
+        entry.group.add(line);
+        lines.push(line);
+      }
+      partOutlines.set(index, lines);
+    }
+  }
   const outlines = new Map();
   const outlineOf = (entry, ordinal) => {
     const key = `${entry.prototype.key}:${ordinal}`;
@@ -771,7 +818,7 @@ export function createXbfScene(THREE, document) {
       fill.raycast = () => {};
       object.add(fill);
       const outline = outlineOf(entry, parsed.ordinal);
-      const line = outline.length ? highlightLine(outline, false) : null;
+      const line = outline.length ? highlightLine(outline, false, state === "selected" ? SCENE_COLORS.selectedOutline : INK.highlightEdgeColor) : null;
       if (line) object.add(line);
     } else if (parsed.kind === "edge") {
       const row = xbmEdgeRow(mesh, parsed.ordinal);
@@ -780,7 +827,7 @@ export function createXbfScene(THREE, document) {
       const points = mesh.edgePoints;
       const pairs = new Float32Array(Math.max(count - 1, 0) * 6);
       for (let at = 0; at + 1 < count; at += 1) pairs.set(points.subarray((first + at) * 3, (first + at + 2) * 3), at * 6);
-      const line = highlightLine(pairs, true);
+      const line = highlightLine(pairs, true, state === "selected" ? SCENE_COLORS.selectedOutline : INK.highlightEdgeColor);
       if (line) object.add(line);
     } else {
       return null;
@@ -821,6 +868,7 @@ export function createXbfScene(THREE, document) {
     syncMaterialClipPlanes(fillMaterial, clipPlanes);
     syncMaterialClipPlanes(hoverFillMaterial, clipPlanes);
     for (const object of overlayObjects.values()) for (const child of object.children) syncMaterialClipPlanes(child.material, clipPlanes);
+    for (const lines of partOutlines.values()) for (const line of lines) syncMaterialClipPlanes(line.material, clipPlanes);
   }
 
   const unmeshed = surfaces.flatMap((surface, index) => surface.part.unmeshed.length
@@ -1455,6 +1503,8 @@ export function createXbfScene(THREE, document) {
       root.removeFromParent();
       for (const object of overlayObjects.values()) dropOverlay(object);
       overlayObjects.clear();
+      for (const lines of partOutlines.values()) dropPartOutline(lines);
+      partOutlines.clear();
       for (const found of screenSpaceLineMaterials) lineRegistry?.unregisterScreenSpaceLineMaterial?.(found);
       screenSpaceLineMaterials.clear();
       lineRegistry = null;
