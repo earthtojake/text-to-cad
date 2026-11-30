@@ -354,12 +354,11 @@ class ThePayload(SchematicFixture):
 
 
 class TheType(SchematicFixture):
-    def test_the_type_reads_and_runs_kicad_where_kicode_is(self) -> None:
+    def test_the_type_runs_kicad_where_kicode_is(self) -> None:
         import cad
         from cad._internal.document_type import DocumentType
 
         self.assertIsInstance(cad.kicad_sch, DocumentType)
-        self.assertIs(cad.kicad_sch.read, read_schematic)
         # KiCad's own operations run kicad-cli, the kicad integration's: without one they say how to get it.
         import os
         from unittest import mock

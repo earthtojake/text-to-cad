@@ -174,9 +174,9 @@ class _Work:
 def _refs(found: dict[str, Any], board: Path) -> dict[str, Any]:
     """The DRC's items, each with the board reference it names (``ref``), where the board's index has one."""
     try:
-        from cad import kicad_pcb
+        from cad.engine.formats.kicad.board_index import read_board
 
-        index = kicad_pcb.read(board)
+        index = read_board(board)
     except (OSError, ValueError):
         return found
     import re

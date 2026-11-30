@@ -3,9 +3,9 @@
 The board is the test board (``tests/python/support/kicad_board.py``), the schematic a project with a symbol
 library of its own (``tests/python/support/kicad_schematic.py``'s ``write_library_project``), each written
 into a temporary folder. Each edit runs in the Python of the environment of ``cad[kicad]``, as ``cad run``
-runs a script (``tests/python/support/kicode.py``), and the saved files are read back with the readers
-(``kicad_pcb.read``, ``kicad_sch.read``), which need no KiCad. A changed file is saved and reads back
-changed; a raise saves nothing; a block that changes nothing leaves the file byte for byte; a board and a
+runs a script (``tests/python/support/kicode.py``), and the saved files are read back as a script reads them, through
+KiPy in an edit that changes nothing (``READBACK``), and a schematic's nets from KiCad's own netlist. A changed file is
+saved and reads back changed; a raise saves nothing; a block that changes nothing leaves the file byte for byte; a board and a
 schematic of one project edited in one block share one server; a file not there yet is made; a symbol is
 placed from the project's own library, and one the project lacks is refused in one line; copper the block drops
 that KiCad takes onto a pad's net is said, with the pad, and a net the block set is not. Runs in the KiCad job;
@@ -93,6 +93,25 @@ DRIFTED = textwrap.dedent("""
     with kicad_pcb.edit(sys.argv[1]) as saved:
         held = {via.id.value: via.net.name for via in saved.get_vias()}
     print(json.dumps({"made": made, "changes": [change.as_data() for change in b.net_changes], "nets": held}))
+""")
+
+# What the saved files hold, read through KiPy in blocks that change nothing: the board's VBUS tracks' widths and its
+# parts, the schematic's symbols (``-`` for no board).
+READBACK = textwrap.dedent("""
+    import json, sys
+    from cad import kicad_pcb, kicad_sch
+    from kicode.util.units import to_mm
+
+    found = {}
+    if sys.argv[1] != "-":
+        with kicad_pcb.edit(sys.argv[1]) as b:
+            found["widths"] = sorted({round(to_mm(track.width), 4) for track in b.get_tracks()
+                                      if track.net.name == "VBUS"})
+            found["parts"] = len(b.get_footprints())
+    if len(sys.argv) > 2:
+        with kicad_sch.edit(sys.argv[2]) as s:
+            found["symbols"] = sorted(symbol.reference for symbol in s.get_symbols())
+    print(json.dumps(found))
 """)
 
 # Blocks that change nothing: a board's and a schematic's, each only read.
@@ -216,14 +235,13 @@ class Edits(unittest.TestCase):
         return json.loads(done.stdout.strip().splitlines()[-1])
 
     def test_a_changed_board_is_saved_and_reads_back_changed(self) -> None:
-        from cad import kicad_pcb
-
         board = write_board(self.folder)
         done = self.run_edit(WIDENED, str(board), "save")
         self.assertEqual({"changed": 1}, self.last(done))
-        widths = {track.width for track in kicad_pcb.read(board).tracks if track.net == "VBUS"}
-        self.assertEqual({0.8}, widths)
-        self.assertEqual(3, kicad_pcb.inspect(board)["counts"]["parts"], "the rest of the board as it was")
+        saved = board.read_bytes()
+        self.assertEqual({"widths": [0.8], "parts": 3}, self.last(self.run_edit(READBACK, str(board))),
+                         "the track widened, the rest of the board as it was")
+        self.assertEqual(saved, board.read_bytes(), "reading it back changed nothing")
         self.assertFalse(board.with_suffix(".kicad_prl").exists(), "no local settings left beside it")
 
     def test_a_raise_saves_nothing_and_a_block_that_changes_nothing_leaves_both_files_as_they_were(self) -> None:
@@ -268,34 +286,30 @@ class Edits(unittest.TestCase):
         self.assertNotIn(VIA, [change["id"] for change in ran["changes"]])
 
     def test_a_board_and_a_schematic_of_one_project_share_one_server(self) -> None:
-        from cad import kicad_pcb, kicad_sch
-
         board = write_board(self.folder, "design")
         schematic = write_library_project(self.folder)
         ran = self.last(self.run_edit(BOTH, str(schematic), str(board), str(self.folder)))
         self.assertEqual({"running": 1, "after": 0}, ran)
-        self.assertEqual(["R1"], list(kicad_sch.read(schematic).parts), "the schematic saved")
-        self.assertEqual({0.8}, {track.width for track in kicad_pcb.read(board).tracks if track.net == "VBUS"},
-                         "and the board")
+        read = self.last(self.run_edit(READBACK, str(board), str(schematic)))
+        self.assertEqual(["R1"], read["symbols"], "the schematic saved")
+        self.assertEqual([0.8], read["widths"], "and the board")
 
     def test_symbols_placed_from_the_projects_library_and_wired_read_back_on_one_net(self) -> None:
-        from cad import kicad_sch
-        from cad.engine.formats.kicad.schematic import read_schematic_index, span_joins
+        from cad.engine.formats.kicad.schematic import read_schematic, read_schematic_index, span_joins
+        from tests.python.packages.kicad.test_schematic_files import export, kicad_nets
 
         schematic = write_library_project(self.folder)
         self.run_edit(WIRED, str(schematic))
-        read = kicad_sch.read(schematic)
-        self.assertEqual(["R1", "R2", "R3", "R4"], sorted({pin.ref for pin in read.pins}))
-        self.assertEqual({"1", "2"}, {pin.number for pin in read.pins if pin.ref == "R1"})
-        net = read.resolve("#R1.2").net
-        self.assertEqual(net, read.resolve("#R2.1").net)
-        self.assertEqual({"R1.2", "R2.1"}, {f"{pin.ref}.{pin.number}" for pin in read.net(net).pins})
+        self.assertEqual({"symbols": ["R1", "R2", "R3", "R4"]}, self.last(self.run_edit(READBACK, "-", str(schematic))))
+        # The nets as KiCad's own netlist of the saved file names them: R1's pin 2 wired to R2's pin 1, and the
+        # straight run through the pins 1 of R1, R3 and R4 one net.
+        nets = sorted(sorted(pins) for pins in kicad_nets(export(self, schematic, "netlist", self.folder / "out")[0])
+                      .values() if len(pins) > 1)
+        self.assertEqual([["R1.1", "R3.1", "R4.1"], ["R1.2", "R2.1"]], nets)
         # KiCad saves the run through R3's pin as one wire across it, the junction gone: its own drawing of a
-        # pin on a straight run, which the reader's span_joins does not name.
-        run = {"R1.1", "R3.1", "R4.1"}
-        self.assertEqual(run, {f"{pin.ref}.{pin.number}" for pin in read.net(read.resolve("#R3.1").net).pins})
+        # pin on a straight run, as the saved file holds it (the file's wires, read by the viewer's reader).
         index, _ = read_schematic_index(schematic)
-        y = read.resolve("#R3.1").at[1]
+        y = read_schematic(schematic).resolve("#R3.1").at[1]
         self.assertEqual([(50.8, 76.2)], sorted(tuple(sorted(point[0] for point in wire.points))
                                                  for wire in index.wires if wire.points[0][1] == y == wire.points[1][1]))
         self.assertEqual((), index.junctions)

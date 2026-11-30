@@ -146,9 +146,9 @@ copper.
 
 ### What cad drew and read of a board or a schematic
 
-cad no longer draws a still of a KiCad board or schematic, or says what one holds. A board and a schematic are looked
-at with KiCad's own plots and reports, run by its own command line through `cad run kicad-cli`, and read through
-KiPy inside their edit; the viewer shows them as before.
+cad no longer draws a still of a KiCad board or schematic, says what one holds, or reads one for a script. A board and
+a schematic are looked at with KiCad's own plots and reports, run by its own command line through `cad run
+kicad-cli`, and read through KiPy inside their edit; the viewer shows them as before.
 
 | 0.11 | 0.12 |
 | --- | --- |
@@ -156,6 +156,7 @@ KiPy inside their edit; the viewer shows them as before.
 | `cad.kicad_pcb.snapshot(...)`, `cad.kicad_sch.snapshot(...)` (0.11's spellings of the line above) | Gone: either name raises `ImportError` in one line naming the same plot |
 | `cad.inspect(board)`, `cad.inspect(schematic, ref)`: a board's format, thickness, size, layers, parts and nets; a schematic's sheets, parts and nets, and what a reference names | Refused (`ValueError`), in one line naming what reads it now: KiCad's own summary of a board, `cad run kicad-cli pcb export stats ...`, and KiPy inside the file's edit (`with kicad_pcb.edit(path) as board:` `board.get_footprints()`, `board.get_nets()`; a schematic's `schematic.get_symbols()`) |
 | `cad.kicad_pcb.inspect(board)`, `cad.kicad_sch.inspect(schematic, ref)` (0.11's spellings of the line above) | Gone: either name raises `ImportError` in one line naming the same |
+| `cad.kicad_pcb.read(board)` (the board's index: its parts, pads, nets, tracks, vias, zones and outline, and `resolve(ref)`), `cad.kicad_pcb.inside(...)` (the even-odd test of its shapes), `cad.kicad_sch.read(schematic)` (the hierarchy's sheets, symbols, pins and nets, and `resolve(ref)`) | Gone: each name raises `ImportError` in one line saying so, and that a board or a schematic is read through KiPy inside its edit: `with kicad_pcb.edit(path) as board:` then `board.get_footprints()`, `board.get_nets()`, `board.get_tracks()`; a schematic's `schematic.get_symbols()`. A block that changes nothing saves nothing, and KiCad's netlist of a schematic is `cad export SCHEMATIC design.net` |
 
 ## How long an earlier spelling lasts
 
@@ -171,7 +172,10 @@ end without that release, because what they answered is no longer in cad to answ
 - `cad.kicad_pcb.snapshot` and `cad.kicad_sch.snapshot`, `cad.kicad_pcb.inspect` and `cad.kicad_sch.inspect`
   ([What cad drew and read of a board or a schematic](#what-cad-drew-and-read-of-a-board-or-a-schematic)): the
   painters that drew a board and a schematic, and the summaries that said what one holds, left the product, and
-  KiCad's own plots and reports and KiPy are what is left.
+  KiCad's own plots and reports and KiPy are what is left;
+- `cad.kicad_pcb.read`, `cad.kicad_pcb.inside` and `cad.kicad_sch.read` (the same section): the reader they answered
+  with is the viewer's alone now, and leaves cad when the page reads the files itself; a release that kept them working
+  would keep it in the library a script imports, and KiPy, inside the file's edit, is what is left.
 
 Nothing another program calls (an installer, an earlier release's updater, an agent app's launch) is removed
 before its replacement ships: `cad setup --engine-update`, `cad plugin update` and `cad plugin --refresh` run as they did.
