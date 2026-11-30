@@ -308,7 +308,7 @@ class TheWorkflowFollowsTheSelector(unittest.TestCase):
 
 
 class TheOneRequiredCheck(unittest.TestCase):
-    """main's branch protection requires `CI` alone (CONTRIBUTING.md, Repository settings)."""
+    """main's branch protection requires `CI` alone (docs/contributing/releases.md, Repository settings)."""
 
     def test_the_gate_needs_every_job_and_runs_whatever_became_of_them(self):
         ci = JOBS["ci"]
@@ -473,7 +473,8 @@ class ChangesRunWhatCanBreak(unittest.TestCase):
         # The light contracts read them, and static runs those on every change.
         for path in ("README.md", "CONTRIBUTING.md", "AGENTS.md", "docs/contributing/testing.md",
                      "skills/cad/SKILL.md", ".claude-plugin/plugin.json", "models/README.md",
-                     "packages/cad/src/cad_server/engine/README.md", "apps/api/package.json",
+                     "packages/cad/src/cad_server/engine/README.md",
+                     "packages/cad/src/cad_server/engine/docs/kinematics.md", "apps/api/package.json",
                      ".github/workflows/release-publish.yml", "scripts/release/bump-version.sh"):
             with self.subTest(path=path):
                 self.assertEqual(jobs_for(path), set())
@@ -559,7 +560,10 @@ class ChangesRunWhatCanBreak(unittest.TestCase):
                 "_internal/auto_update.py", "_internal/auto_update_helper.py", "_internal/installations.py",
                 "engine/daemon.py",
                 # ...and what the install command hands the apps to: `cad plugin install`, its table and its run.
-                "cli/plugin.py", "_internal/plugin_catch_up.py", "plugin/apps.py", "plugin/run.py")},
+                "cli/plugin.py", "_internal/plugin_catch_up.py", "plugin/apps.py", "plugin/run.py",
+                # ...and what a command says while the update switches releases.
+                "cli/update.py", "cli/server.py", "_internal/cli_errors.py")},
+            "packages/cad/src/cad/engine/client.py": packages | jobs_on("installer"),
             # A runner runs what it feeds.
             "scripts/test/test-js.sh": jobs_on("core_js", "web_ui", "web_client", "mcp"),
             "scripts/test/test-floor.sh": jobs_on("floor"),

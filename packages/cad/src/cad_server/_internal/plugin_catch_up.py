@@ -5,7 +5,7 @@ once.
 What cad knows of agent apps, plugins and skills lives in one place, ``cad_server.plugin``, reached only by the ``cad
 plugin`` command (``cad_server.cli.plugin``). This module names none of them: it knows that command, when the server
 runs it, the release it is up to date for, and the lock one run of it holds. The rule holds on every route by which cad
-gets newer -- its own automatic update, a typed ``cad update``, ``uv tool upgrade cad`` or ``pipx upgrade cad`` by hand
+gets newer -- its own automatic update, a typed ``cad update``, ``uv tool upgrade cad`` by hand
 -- because it is the server of the newer cad that asks, whatever brought it.
 
 **The record** (``RECORD``, in the state folder beside ``auto-update.json``): ``for``, the release of cad the plugin is
@@ -13,8 +13,8 @@ up to date for -- written by ``cad plugin install`` as it ends with every app it
 0 and no app ``failed``; a run that found no app counts), and as the switch is turned on (``noted``, from
 ``auto_update.change_plugin``), and only ever by this computer's global install of cad (``tool``): a cad run from
 anywhere else (the newest release from uv's cache, which the hosted install command runs for an installed cad with no
-``cad plugin install``) is not the cad whose server asks the rule below, and its release, which may be of a higher major
-than that cad ever reaches, is never kept. ``cad plugin install`` installs and leaves the switch as it is; the switch is
+``cad plugin install``) is not the cad whose server asks the rule below, and its release, which may be one
+that cad has not reached, is never kept. ``cad plugin install`` installs and leaves the switch as it is; the switch is
 the person's, turned on by the hosted install command they ran, as its last step (``cad plugin update auto on``), which
 says how its run is ending in the environment of that call (``FAILED_ENV``): every app gone well, the switch is turned
 on and ``for`` written; otherwise (the plugin's step ended non-zero, or an app failed), the switch is turned on and
@@ -26,35 +26,47 @@ this release on". A run that fails, or where any app failed, writes nothing of `
 release only where every app found went well. ``owed``: the release of the global install's last run that did not go
 well (an app failed, or the run did), dropped by one that went well and by the switch turned on (``noted``): the rule
 reads it as a run owed to that release and any later one, so a computer where the plugin was never up to date for any
-release (no ``for``: a fresh install whose first run had an app fail) is tried again too. 0.11.12 and 0.11.13 read only
+release (no ``for``: a fresh install whose first run had an app fail) is tried again too. BRIDGE-ONLY: the bridge's run
+of the hosted install command, done once cad is installed whatever the apps did (``install_script``), marks it too
+where its report says the plugin's step failed and no run is owed already (``owe``): the release that run was owed
+for, so the plugin is this rule's to try again even where no global install's run marked it (the step ran a cad from
+uv's cache, or could not run at all). 0.11.12 and 0.11.13 read only
 ``for`` of the record, and keep any other field as they find it. Then the last run the server began (``begin``):
 ``release``, ``at``, ``tries`` (of that release), ``outcome`` (``underway``, then ``ok`` or ``failed``), ``code`` (its
-exit status, null where it could not start) and ``ended``. It is a state record, not a choice, so it lives in the state
+exit status, null where it could not start) and ``ended``; and ``tried``, each release's runs and when its last began,
+by release, which a run of another release leaves as it is. Kept in the last run alone, the count of one release was
+set back by every run of another: two servers of two releases on one state folder (one left running from before an
+update in an engine folder no newer client reaches, as on Linux where one was started with ``XDG_RUNTIME_DIR`` set
+and the other without), where an app's step kept failing, each began a run at every tending, taking turns, with no
+end. It is a state record, not a choice, so it lives in the state
 folder, as the update's own record does, and not in the person's settings. ``cad doctor`` shows it.
 
-**The rule** (``due``), asked by the server as it tends itself, only once nothing is in flight, never in its first
+**The rule** (``due``), asked by the server as it tends itself, whatever is in flight (the run touches only the agent
+apps, never the server), never in its first
 ``START_SECONDS`` (by its monotonic clock) and never while a run holds the lock (``Catcher``): the switch on; the update
 check not turned off for this process (``updates.checking``: ``CAD_UPDATE_CHECK=0``, CI, a development build); no test
 saying to run nothing (``silenced``: ``CAD_ENGINE_UPDATE_INSTALLER`` set and empty, the variable that names the bridge's
 stand-in for the hosted install command -- ``cad plugin install`` itself runs no install command and reads no such
-variable); this cad a global install (``tool``: an installer of ``auto_update.INSTALLERS`` made its environment) of a
+variable); this cad a global install (``tool``: ``auto_update.global_install``) of a
 plain release; install mode not owed (BRIDGE-ONLY: a computer the bridge still carries gets that run,
-``install_script``, and no other); and this cad newer than ``for``, or owed a run (``owed``, of this release or an
+``install_script``, and no other, until that run is done, which it is once cad is installed: an app that failed there
+is this rule's from then on); and this cad newer than ``for``, or owed a run (``owed``, of this release or an
 earlier one). Where the record names no ``for`` (none yet, or unreadable) and owes no run, it is written for this
 release and nothing runs: the switch was turned on by hand, or no run was ever made, and a computer whose switch was on
 before is taken as up to date. Bounded: a run underway, of any release, begun less than ``RETRY_SECONDS`` ago, is waited
 for; one of this release that failed (or never said how it ended) is tried again not sooner than ``RETRY_SECONDS`` after
-it began, and at a later tending: at most ``TRIES`` runs for one release, each an hour or more after the one before.
-Never in a loop. A run where any app failed is a failed run, though the others went well and it exited 0 (``ended``), so
-an app that is broken for good costs at most ``TRIES`` runs in the background for each release, an hour or more apart,
-and then nothing until cad is newer. ``begin`` asks the record's half of it again under the state folder's lock, as it
+it began, and at a later tending: at most ``TRIES`` runs for one release, each an hour or more after the one before,
+counted for that release (``tried``) whatever runs of other releases come between. Never in a loop. A run where any
+app failed is a failed run, though the others went well and it exited 0 (``ended``), so an app that is broken for
+good costs at most ``TRIES`` runs in the background for each release, an hour or more apart, and then nothing until
+cad is newer. ``begin`` asks the record's half of it again under the state folder's lock, as it
 keeps its run (``_wanted``), so two servers on one state folder never both begin one.
 
 **A run** (``begin``): the record says ``underway`` first; then this cad's own ``cad`` command
 (``auto_update.tool_command``) runs ``cad plugin install``, detached, with no window, in an environment that points at
 nothing of this one (``auto_update._UNSET``) and names the run (``SERVER_ENV``: its ``at``), its output in
 ``install-command.log`` (``auto_update.INSTALL_LOG``). Named so, and only so, that command is a server's run: it has
-``INSTALL_SECONDS`` (``deadline``), its hard stop, a server's place at the lock, and it closes the record's run as it
+``RUN_SECONDS`` (``deadline``), its hard stop, a server's place at the lock, and it closes the record's run as it
 ends (``ended``: ``ok`` only where every app it found went well, else ``failed``). No released cad sets
 ``SERVER_ENV``. The name 0.11.12 and 0.11.13 give their server's run,
 ``ATTEMPT_ENV``, is no such mark: their run is their own ``cad plugin update``, which runs the hosted install
@@ -83,9 +95,7 @@ run waits for it -- but one a server began (``SERVER_ENV``), which ends with exi
 The server begins none while the lock is held, and none in its first ``START_SECONDS``: a person's install command
 that updated cad restarted the server, and goes on to the plugin a moment later; it takes the lock and does the work,
 and keeps this release, so the server, asking after it, finds the plugin up to date and runs nothing. Where nobody ran
-that command (cad's own update, one by hand), the run begins that much later. cad's own update begins none while the
-lock is held (``auto_update.due``, ``auto_update.asked``): it would replace this environment's files under the
-run. Whether it is held can only be asked by trying for it (``running``: neither ``flock`` nor Windows' ``locking``
+that command (cad's own update, one by hand), the run begins that much later. Whether it is held can only be asked by trying for it (``running``: neither ``flock`` nor Windows' ``locking``
 says who holds a lock without taking it), so a server that asks holds it for an instant. A run therefore tries for
 ``SETTLE_SECONDS`` before it takes the lock as another run's (``run_lock``): only then does a server's run answer
 ``BUSY``, and a person's say that it waits.
@@ -143,6 +153,8 @@ SETTLE_STEP = 0.25
 # of its tendings (``daemon.TEND_SECONDS``; on a test's computer, two of its own, ``daemon.catch_up_seconds``). A
 # person's install command that just updated cad, and with it restarted the server, goes on to the plugin within it.
 START_SECONDS = 60.0
+# How long a run a server began may take (``deadline``): 15 minutes.
+RUN_SECONDS = 15 * 60.0
 TRIES = 3  # how many runs one release gets: once, and twice more, each an hour or more after the one before
 RETRY_SECONDS = 60 * 60.0
 UNDERWAY, OK, FAILED = "underway", "ok", "failed"
@@ -161,12 +173,10 @@ def server_run() -> str | None:
 
 def deadline() -> float | None:
     """How long ``cad plugin install`` may take: where this release's server began this run (``server_run``),
-    ``INSTALL_SECONDS``, the bound cad's update helper puts on an install; any other run, none."""
+    ``RUN_SECONDS``; any other run, none."""
     if server_run() is None:
         return None
-    from cad_server._internal.auto_update_helper import INSTALL_SECONDS
-
-    return float(INSTALL_SECONDS)
+    return float(RUN_SECONDS)
 
 
 def _folder() -> Path:
@@ -291,6 +301,14 @@ def noted(release: str | None = None) -> None:
     _change(change)
 
 
+def owe(release: str) -> None:
+    """BRIDGE-ONLY. The bridge's run of the hosted install command ended done with the plugin's step failed
+    (``install_script``): a run owed for ``release`` (``owed``, see the module), unless one is owed already -- the mark
+    ``cad plugin install`` leaves where the global install ran it (``ended``), kept as it is. ``OSError`` where it
+    cannot be written."""
+    _change(lambda found: None if _numbers(found.get("owed")) is not None else {**found, "owed": release})
+
+
 def owing(found: dict[str, Any], version: str) -> bool:
     """Whether the record owes this cad, ``version``, a run: a run of the global install for it or an earlier release
     did not go well (``owed``, see the module)."""
@@ -378,14 +396,12 @@ class HardStop:
 
 
 def tool() -> Path | None:
-    """This cad's environment where it is a global install (an installer of ``auto_update.INSTALLERS`` made it), else
-    None. Only whether it is one: the installer's program need not be found, as the update's must."""
-    import sys
-
+    """This cad's environment where it is a global install (``auto_update.global_install``: uv made it), else
+    None. Only whether it is one: no uv need be found, as the update's must."""
     from cad_server._internal import auto_update
 
-    prefix = Path(sys.prefix)
-    return prefix if any(installer.owns(prefix) for installer in auto_update.INSTALLERS) else None
+    found = auto_update.global_install()
+    return found.prefix if found is not None else None
 
 
 def _stale(found: dict[str, Any], now: float) -> bool:
@@ -430,12 +446,28 @@ def _wanted(found: dict[str, Any], version: str, now: float) -> bool:
         return False
     if found.get("outcome") == UNDERWAY and not _stale(found, now):
         return False  # waited for, whichever release and whichever server began it
-    if found.get("release") != version:
-        return True
-    tries = found.get("tries")
-    if type(tries) is int and tries >= TRIES:
+    tries, at = _tried(found, version)
+    if tries >= TRIES:
         return False
-    return _stale(found, now)
+    return at is None or _stale({"at": at}, now)
+
+
+def _tried(found: dict[str, Any], version: str) -> tuple[int, float | None]:
+    """How many runs this release, ``version``, has had and when the last began (None: none): kept for each release
+    (``tried``), so a run of another release's server in between never sets them back, and the record's run where it
+    is this release's (all an earlier release kept)."""
+    tries, at = 0, None
+    kept = found.get("tried")
+    for run in (kept.get(version) if isinstance(kept, dict) else None,
+                found if found.get("release") == version else None):
+        if not isinstance(run, dict):
+            continue
+        if type(run.get("tries")) is int:
+            tries = max(tries, run["tries"])
+        began = run.get("at")
+        if isinstance(began, (int, float)) and not isinstance(began, bool):
+            at = began if at is None else max(at, began)
+    return tries, at
 
 
 def begin(told, *, now: float | None = None) -> subprocess.Popen | None:
@@ -465,11 +497,12 @@ def _begin(told, *, now: float | None = None) -> tuple[subprocess.Popen | None, 
             at = time.time() if now is None else now
             if not _wanted(kept, version, at):
                 return None
-            tries = kept.get("tries") if kept.get("release") == version else 0
+            tries = _tried(kept, version)[0] + 1
+            tried = kept.get("tried") if isinstance(kept.get("tried"), dict) else {}
             kept = {key: value for key, value in kept.items() if key not in ("code", "ended")}
             began.append(at)
-            return {**kept, "release": version, "at": at, "tries": (tries if type(tries) is int else 0) + 1,
-                    "outcome": UNDERWAY}
+            return {**kept, "release": version, "at": at, "tries": tries, "outcome": UNDERWAY,
+                    "tried": {**tried, version: {"tries": tries, "at": at}}}
 
         if _change(start) is None:
             return None, None

@@ -4,13 +4,14 @@ import { test } from "node:test";
 import en from "../i18n/locales/en.js";
 import ja from "../i18n/locales/ja.js";
 import ko from "../i18n/locales/ko.js";
+import tr from "../i18n/locales/tr.js";
 import zhCN from "../i18n/locales/zh-CN.js";
 import zhTW from "../i18n/locales/zh-TW.js";
 import { MAX_ITEMS, WHATS_NEW, whatsNewEntry, whatsNewNotes } from "./notes.js";
 
-const TABLES = { en, ja, ko, "zh-CN": zhCN, "zh-TW": zhTW };
+const TABLES = { en, ja, ko, tr, "zh-CN": zhCN, "zh-TW": zhTW };
 
-// The policy for a release's notes (CONTRIBUTING.md, Releases): user-facing features only, at most
+// The policy for a release's notes (docs/contributing/releases.md): user-facing features only, at most
 // three items, each a bold title and one or two sentences, in every locale.
 test("every release's notes are one to three items, each a title and a body of a sentence or two, in every locale", () => {
   for (const [release, items] of Object.entries(WHATS_NEW)) {

@@ -64,6 +64,9 @@ INITIALIZE_SECONDS = 20.0
 READY_SECONDS = 5.0
 ANSWER_SECONDS = 25.0
 DOOR_SECONDS = 20.0
+# How long the session's end, told to the server as this process leaves (``Proxy.close``), may take: a server that
+# answers does so at once, and the server ends the session with the hold anyway.
+CLOSE_SECONDS = 5.0
 STARTING = f"the {client.COMMAND} server is starting: try again shortly"
 # The JSON-RPC error a request answered here carries (the server's own -32000, an implementation's).
 UNAVAILABLE = -32000
@@ -308,6 +311,9 @@ class Proxy:
         self.tell = None  # what sends the host a notification (``protocol.Connection.notify``), once serving
         self.offered = False  # whether the tools the server offers were logged (once: ``_declared``'s pair)
         self.unlisted = set()  # the list-changed notifications owed once the start is done
+        self.release = None  # the release of the server whose session is open (its initialize's ``serverInfo``)
+        self.app_only = set()  # the tools the server lists for its views alone, whose results no agent reads
+        self.attended = False  # whether an agent's call was answered with ``older``'s line, once
 
     def _ready(self, wait):
         """Whether this transport's start of the server is done (``Holder.started``), waited for ``wait`` seconds at
@@ -329,8 +335,10 @@ class Proxy:
         answer = self._answer(status, data)
         headers = {name.lower(): value for name, value in reply_headers.items()}
         session = (headers["mcp-session-id"], answer["result"]["protocolVersion"])
+        server = answer["result"].get("serverInfo")
         with self.lock:
             self.session, self.protocol = session
+            self.release = server.get("version") if isinstance(server, dict) else None
         return answer["result"], session
 
     def _reopen(self, stale):
@@ -398,8 +406,12 @@ class Proxy:
                 LOG.info("the %s server is still starting: the session opens at the app's next request", client.COMMAND)
                 return _greeting(params)
             try:
-                return self._open(context.request_id, params,
-                                  timeout=max(1.0, ANSWER_SECONDS - (time.monotonic() - arrived)))[0]
+                result = self._open(context.request_id, params,
+                                    timeout=max(1.0, ANSWER_SECONDS - (time.monotonic() - arrived)))[0]
+                line = older(self.release)
+                if line is not None:
+                    result["instructions"] = "\n\n".join(filter(None, (result.get("instructions"), line)))
+                return result
             except (client.Unanswered, TimeoutError):
                 LOG.info("the %s server did not answer in time: the session opens at the app's next request",
                          client.COMMAND)
@@ -416,6 +428,15 @@ class Proxy:
             self.offered = True
             names = [tool.get("name") for tool in result.get("tools", []) if isinstance(tool, dict)]
             LOG.info("the server offers this app %s", ", ".join(map(str, names)) if names else "no tools")
+        if method == "tools/list":
+            self.app_only = {tool.get("name") for tool in result.get("tools", [])
+                             if isinstance(tool, dict) and "model" not in _visibility(tool)}
+        if method == "tools/call" and not self.attended and params.get("name") not in self.app_only:
+            # Once a session, for hosts that pass a tool's result to the agent and not the instructions.
+            self.attended = True
+            line = older(self.release)
+            if line is not None and isinstance(result.get("content"), list):
+                result["content"].append({"type": "text", "text": line})
         # A text host's cad_show: the page the server names is opened here, never by the server, and the
         # server told whether it opened before the host is answered.
         return deliver(result, self.opener, self._tell) if method == "tools/call" else result
@@ -473,11 +494,28 @@ class Proxy:
         with self.lock:
             ident = self.session
         if ident:
-            # The session's end, told to the server that holds it, where one runs: never a server started to hear it.
+            # The session's end, told to the server that holds it, where one runs: never a server started to hear it,
+            # and never waited for past ``CLOSE_SECONDS`` (a signal does not cut it short: ``_Leaving``).
             try:
-                self.call("DELETE", "/mcp", headers={"Mcp-Session-Id": ident})
+                self.call("DELETE", "/mcp", headers={"Mcp-Session-Id": ident}, timeout=CLOSE_SECONDS)
             except OSError:
                 pass
+
+
+def older(release):
+    """The line an agent is told where the server that answers, of release ``release``, is older than this transport
+    (an agent app's plugin line runs this release, the one its skills were written for, and joins the installed cad's
+    server, whatever its release: ``start_server``): the skills' own rule, ``cad update``. None otherwise."""
+    if not client.newer(version(), release):
+        return None
+    return f"{client.COMMAND} {release} is older than {version()}: run `{client.COMMAND} update`"
+
+
+def _visibility(tool):
+    """Who a listed tool is for (MCP Apps' ``_meta.ui.visibility``): the model and the app where it says nothing."""
+    ui = tool.get("_meta", {}).get("ui") if isinstance(tool.get("_meta"), dict) else None
+    seen = ui.get("visibility") if isinstance(ui, dict) else None
+    return seen if isinstance(seen, list) else ["model", "app"]
 
 
 def _declared(params, launched):
@@ -506,8 +544,25 @@ def _greeting(params):
             "serverInfo": {"name": "cad", "title": "CAD", "version": version()}}
 
 
-def _leave(number, _frame):
-    raise SystemExit(128 + number)
+class _Leaving:
+    """What ``serve`` gives SIGTERM, SIGHUP and SIGINT, the signals a host ends this process with, often two at once
+    (a stop of the process group reaches ``cad mcp`` both directly and through the ``uvx`` it runs under, which
+    passes each signal on; SIGINT then SIGTERM). The first signal while the host is served raises ``SystemExit``
+    (128 + its number), which ends the serving as the input's end does. Every later one, and any while this process
+    leaves (``leaving``: the session's end told to the server, a start under way finished), is noted and returns:
+    raised there it would cut the leaving short, and raised while ``threading`` re-acquires a lock (a thread's start,
+    an event's wait) it leaves the lock unheld, so the lock's release raises ``RuntimeError`` in the exit's place."""
+
+    def __init__(self):
+        self.number = None  # the first signal taken
+        self.leaving = False
+
+    def __call__(self, number, _frame):
+        if self.number is not None:
+            return
+        self.number = number
+        if not self.leaving:
+            raise SystemExit(128 + number)
 
 
 def serve():
@@ -533,17 +588,21 @@ def serve():
     connection = Connection(requests, output, proxy.handle, workers=64, notification=proxy.notify)
     proxy.tell = connection.notify
     # A host that ends this process with a signal rather than by closing its input (or both, at once): it
-    # leaves as at the input's end, its session ended (``proxy.close``) before it exits.
+    # leaves as at the input's end, its session ended (``proxy.close``) before it exits, whatever signals follow.
+    leave = _Leaving()
     for name in ("SIGTERM", "SIGHUP", "SIGINT"):
         if hasattr(signal, name):
-            signal.signal(getattr(signal, name), _leave)
+            signal.signal(getattr(signal, name), leave)
     try:
         connection.serve()
     finally:
+        leave.leaving = True
         proxy.close()
         # A start under way is finished before this process leaves, never left half done (cad being installed, a
         # server of another release stopped and this release's not yet started): it is bounded.
         holder.started.wait(INSTALL_SECONDS + INSTALLED_SECONDS)
+    if leave.number is not None:
+        raise SystemExit(128 + leave.number)  # the input ended, and a signal came while it left
     return 0
 
 

@@ -102,6 +102,21 @@ function covered(image) {
   }
   return drawn / (image.width * image.height);
 }
+// Where the field is drawn: the box of the pixels that are not the stage's colour, as `covered` counts them. The view
+// frames the field in what its chrome leaves, so it is not at the picture's middle, and its size follows the view.
+function drawnBox(image) {
+  const stage = image.data.subarray(0, 3);
+  let minX = image.width, maxX = -1, minY = image.height, maxY = -1;
+  for (let y = 0; y < image.height; y += 1) {
+    for (let x = 0; x < image.width; x += 1) {
+      const at = (y * image.width + x) * 4;
+      if (Math.abs(image.data[at] - stage[0]) + Math.abs(image.data[at + 1] - stage[1]) + Math.abs(image.data[at + 2] - stage[2]) > 24) {
+        minX = Math.min(minX, x); maxX = Math.max(maxX, x); minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+      }
+    }
+  }
+  return { x: (minX + maxX) / 2, y: (minY + maxY) / 2, radius: (maxY - minY) / 2 };
+}
 const pixel = (image, x, y) => { const at = (Math.round(y) * image.width + Math.round(x)) * 4; return [...image.data.subarray(at, at + 3)]; };
 
 test('a GSL model is drawn as its field, marched in the view, at the middle of the stage', async (t) => {
@@ -116,7 +131,8 @@ test('a GSL model is drawn as its field, marched in the view, at the middle of t
   const corner = pixel(image, 12, 12);
   assert.ok(middle.some((value, channel) => Math.abs(value - corner[channel]) > 12), `the middle of the view is the ball, not the stage: ${middle} against ${corner}`);
   // It is shaded by the field's gradient: lit from above, so its top is brighter than its underside.
-  const top = pixel(image, image.width / 2, image.height / 2 - 18), under = pixel(image, image.width / 2, image.height / 2 + 26);
+  const ball = drawnBox(image);
+  const top = pixel(image, ball.x, ball.y - ball.radius * 0.5), under = pixel(image, ball.x, ball.y + ball.radius * 0.7);
   assert.ok(top[0] > under[0] + 8, `the top is lit and the underside is not: ${top} against ${under}`);
   assert.deepEqual(errors, []);
   // One tool, Select, in hand; nothing a mesh's settings act on.

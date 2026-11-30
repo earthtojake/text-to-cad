@@ -4,7 +4,8 @@ The page names what a person used (`@cad/ui`'s `usage/controls.js`), cadgen note
 knows (`cad_server/analytics.py`: `CONTROLS`), and the receiver refuses any other (`apps/api/src/events.mjs`:
 `CONTROLS`). A name one of them lacks is a count lost without a word: the page's never noted, or a whole
 batch refused. The kinds a file is counted as are its document type's (the library's registry,
-`cad.registry`, kernel-free), as the schemas spell them; the causes a crash of no kernel process names are
+`cad.registry`, kernel-free), as the schemas spell them, and the receiver keeps the kinds of the types since
+removed, which released clients still send; the causes a crash of no kernel process names are
 cadgen's and the receiver's alike. Read from source, so this needs nothing installed.
 """
 
@@ -19,6 +20,8 @@ ROOT = Path(__file__).resolve().parents[3]
 PAGE = ROOT / "packages/ui/src/usage/controls.js"
 CADGEN = ROOT / "packages/cad/src/cad_server/analytics.py"
 RECEIVER = ROOT / "apps/api/src/events.mjs"
+# The kinds of document types cad no longer has: released clients count them, so the receiver keeps reading them.
+RETIRED_KINDS = {"sdf"}
 
 
 def names(path: Path, start: str, end: str) -> list[str]:
@@ -61,12 +64,13 @@ class TheKindsAreOneVocabulary(unittest.TestCase):
         receiver = set(names(RECEIVER, "const KINDS = new Set([", "]);")
                        + names(RECEIVER, "const KINDS_6 = new Set([", "]);")
                        + names(RECEIVER, "const KINDS_8 = new Set([", "]);")
-                       + names(RECEIVER, "const KINDS_13 = new Set([", "]);"))
-        self.assertEqual(formats | set(extra), receiver)
+                       + names(RECEIVER, "const KINDS_14 = new Set([", "]);"))
+        self.assertEqual(formats | set(extra) | RETIRED_KINDS, receiver)
+        self.assertFalse(RETIRED_KINDS & (formats | set(extra)), "a retired kind is no current sender's")
         self.assertIn("model", extra)
         self.assertIn("xbf", formats)
         schema = ast.literal_eval(assignments["SCHEMA"])
-        self.assertRegex(RECEIVER.read_text(encoding="utf-8"), rf"\[{schema}, \{{[^\n]*kinds: KINDS_13")
+        self.assertRegex(RECEIVER.read_text(encoding="utf-8"), rf"\[{schema}, \{{[^\n]*kinds: KINDS_14")
 
 
 class TheKernelCausesAreOneVocabulary(unittest.TestCase):
@@ -127,6 +131,35 @@ class TheInstallWordsAreOneVocabulary(unittest.TestCase):
         self.assertEqual([*events["install_failure"][0], *events["install_failure"][1]],
                          ["app" if name == "plugin_app" else name for name in fields["install_failure"]])
         self.assertEqual(fields["install_failure"], ["plugin_app", "reason", "seconds", "count"], "no status")
+
+
+
+class TheUpdateWordsAreOneVocabulary(unittest.TestCase):
+    def test_cadgen_the_receiver_and_the_update_s_record_name_the_same_outcomes_and_causes(self) -> None:
+        # How one of cad's own updates ended and, from schema 13, why it did not install a newer cad: a word the
+        # receiver does not read refuses the batch; a word of the attempt's record that cadgen cannot send is a cause
+        # never counted. Every word of the record (``auto_update_helper.CAUSES``) is sent, for one outcome or another.
+        import sys
+
+        sys.path.insert(0, str(ROOT / "packages/cad/src"))
+        from cad_server import analytics
+        from cad_server._internal import auto_update_helper
+
+        receiver = RECEIVER.read_text(encoding="utf-8")
+        self.assertEqual(sorted(names(CADGEN, "UPDATE_OUTCOMES = frozenset({", "})")),
+                         sorted(names(RECEIVER, "const UPDATE_OUTCOMES = new Set([", "]);") + ["lost", "blocked"]))
+        self.assertIn("const UPDATE_OUTCOMES_13 = new Set([...UPDATE_OUTCOMES, 'lost', 'blocked']);", receiver)
+        ended = names(CADGEN, "UPDATE_ENDED = frozenset({", "})")
+        self.assertEqual(sorted(ended), sorted(names(RECEIVER, "const UPDATE_ENDED = new Set([", "]);")))
+        self.assertEqual(set(ended), analytics.UPDATE_ENDED)
+        table = receiver.split("const UPDATE_CAUSES = {", 1)[1].split("};", 1)[0]
+        theirs = {outcome: set(re.findall(r"'([a-z_]+)'", words)) | ({*ended} if "UPDATE_ENDED" in words else set())
+                  for outcome, words in re.findall(r"(\w+): (new Set\(\[[^\]]*\]\)|UPDATE_ENDED)", table)}
+        self.assertEqual(theirs, {outcome: set(words) for outcome, words in analytics.UPDATE_CAUSES.items()})
+        self.assertEqual(set(analytics.UPDATE_CAUSES), analytics.UPDATE_OUTCOMES - {"installed"})
+        sent = set().union(*analytics.UPDATE_CAUSES.values())
+        self.assertEqual(sent - {"already", "none"}, set(auto_update_helper.CAUSES))
+        self.assertIn("updateCauses: true", receiver.split("[13, {", 1)[1].split("}],", 1)[0])
 
 
 if __name__ == "__main__":

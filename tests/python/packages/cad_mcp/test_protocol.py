@@ -9,6 +9,7 @@ import queue
 import threading
 import time
 import unittest
+from unittest import mock
 
 from cad_mcp.protocol import Connection, RpcError
 
@@ -90,6 +91,17 @@ class ConnectionTest(unittest.TestCase):
         error = self.sink.next()["error"]
         self.assertEqual(error["code"], -32603)
         self.assertIn("kaboom", error["message"])
+
+    def test_a_request_the_system_gives_no_thread_is_answered_and_the_stream_survives(self) -> None:
+        # What a process near its memory or thread limit gets (Windows): the request fails, never the transport.
+        refused = mock.patch.object(threading.Thread, "start", side_effect=RuntimeError("can't start new thread"))
+        with refused, self.assertLogs("cad_mcp", "ERROR"):
+            self.pipe.send({"jsonrpc": "2.0", "id": 4, "method": "fast"})
+            self.assertEqual(self.sink.next(), {"jsonrpc": "2.0", "id": 4, "error": {
+                "code": -32603, "message": "RuntimeError: can't start new thread"}})
+        self.pipe.send({"jsonrpc": "2.0", "id": 5, "method": "fast"})
+        self.assertEqual(self.sink.next()["id"], 5)
+        self.assertTrue(self.thread.is_alive())
 
     def test_a_notification_is_sent_unasked_as_one_frame(self) -> None:
         self.connection.notify("notifications/tools/list_changed", {})

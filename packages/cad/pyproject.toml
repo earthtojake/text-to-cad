@@ -1,10 +1,10 @@
 [build-system]
-requires = ["setuptools>=77"]
+requires = ["setuptools>=84.2.1"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "cad"
-version = "0.11.13"
+version = "0.11.21"
 description = "CAD models as Python: the library a model imports, built into documents (.xbf) and the STEP, GLB, STL, 3MF and DXF they declare, with the CAD kernel as its build123d extra; and the cad command, its server and the viewer."
 readme = "README.md"
 license = "MIT"
@@ -36,17 +36,11 @@ dependencies = [
   # wire format's buffers too, so numpy is required. build123d requires numpy 2 already; the library
   # names the same range because it imports numpy itself.
   "numpy>=2,<3",
-  # The server makes the environment its workers run in, and each release's an update installs, with
-  # uv: a dependency, so it is always there (its wheel carries the binary, `uv.find_uv_bin`), on a
-  # machine with no uv on PATH too.
-  "uv>=0.13.8",
-  # The viewer's DXF pane flattens a drawing with ezdxf in the server's own process.
-  "ezdxf",
-  # The DXF pane's raster and the Recents' previews are drawn with Pillow.
+  # Pillow. The viewer's DXF pane drew with ezdxf, whose drawing add-on imports it, in the server's
+  # own process; it draws in a kernel process now (cad.engine.drawing_payload), where the build123d
+  # extra brings both. No module of the server's imports Pillow (Recents keep the PNGs a page sends,
+  # unread), and whether the core still needs it is its own change: until then it stays.
   "pillow",
-  # The cad command on Windows, cad.exe, is distlib's console launcher (the one pip writes for every
-  # console script) in front of a zip the server writes (cad_server._internal.installations).
-  'distlib; sys_platform == "win32"',
 ]
 
 [project.optional-dependencies]
@@ -54,7 +48,7 @@ dependencies = [
 # kernel processes import beside it. shapely is kept DIRECT on purpose though it looks transitive
 # through build123d: the library imports it itself -- flatten's unions and offsets are OCC operations
 # now, with shapely only the fallback for the degenerate unions OCC refuses -- and a fallback that is
-# not installed is not a fallback.
+# not installed is not a fallback. The printing check also uses its minimum bounding circle.
 build123d = [
   "bd_materials>=0.2.5,<0.3",
   "threejs-materials>=1.2.5,<1.3",
@@ -76,10 +70,11 @@ build123d = [
   # PDF, so neither is optional. It runs in model code, where the server cannot know before the run
   # that a script wants it: so it is the kernel's.
   "matplotlib",
-  "shapely",
+  "shapely>=2",
   # The engine's DXF export writes a drawing through build123d's ExportDXF and checks it with ezdxf,
-  # and @eng_drawing lays out its sheets in it; the OCCT stills draw their annotation ink and
-  # measurements with Pillow. Both run in the kernel's processes.
+  # @eng_drawing lays out its sheets in it, and the viewer's DXF pane is flattened by it in a drawing
+  # process (cad.engine.drawing_payload); the OCCT stills draw their annotation ink and measurements
+  # with Pillow. All run in the kernel's processes.
   "ezdxf",
   "pillow",
   # A stress study (`cad <type> solve`) finds the parts of an assembly that touch with scipy (a KD-tree
@@ -124,9 +119,11 @@ calculix = [
 # family dies on a ModuleNotFoundError. Meshes are read by the library's own readers (a 3MF and a GLB
 # written as an STL first), so trimesh's 3MF loader and lxml, which it alone needs, are not ours.
 trimesh = [
-  "trimesh>=5.2.1,<6",
+  "trimesh>=5.2.2,<6",
   "rtree>=1.2,<2",
   "scipy>=1.17.1,<2",
+  # Shared printing checks use the same smallest enclosing circle for mesh and B-rep footprints.
+  "shapely>=2",
   "networkx>=3.6.1,<4",
 ]
 # The mujoco integration's extra: MuJoCo's headless core -- the compiler and the Python bindings, numpy their
@@ -223,5 +220,5 @@ cad_server = ["py.typed", "_runtime/**/*"]
 # The viewer server's catalog ordering is ICU root collation, read from this table at
 # runtime; it ships beside the code that reads it.
 "cad_server.viewer" = ["collation.json"]
-# The engine's README is the mechanisms the server's laws constrain.
-"cad_server.engine" = ["README.md"]
+# The engine's README and its pages are the mechanisms the laws constrain: an index, and a page per mechanism.
+"cad_server.engine" = ["README.md", "docs/*.md"]

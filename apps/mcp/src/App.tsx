@@ -4,6 +4,7 @@ import { useAnalyticsConsent } from '@cad/ui/consent';
 import { useWhatsNew } from '@cad/ui/whats-new';
 import { translator, useI18n, useLanguage } from '@cad/ui/i18n';
 import { viewerLinks } from '@cad/ui/links';
+import { UpdateButton, useUpdate, type UpdateCalls } from '@cad/ui/update';
 import { Button } from '@cad/ui/primitives/button';
 import { TooltipHint } from '@cad/ui/primitives/tooltip';
 import { createTabStore, memoryTabRecord } from '@cad/ui/tab-store';
@@ -16,6 +17,8 @@ import { captureSettled, fitCapture } from './host/capture';
 import { createLiveRegistry, describeView } from './host/live';
 import { watchSupersession, type Presentation } from './host/presentation';
 import { chatReach } from './host/prompt';
+import { followedUpdate, forgetFollowedUpdate, loadNextRelease } from './host/release';
+import { frameNoticeDismissals } from './host/dismissedNotices.js';
 import type { Launch, Server } from './host/server';
 import { createViewSync } from './host/sync';
 import { createTunnelClient, createTunnelFetch, TUNNEL_ORIGIN } from './host/tunnel';
@@ -65,7 +68,7 @@ export function inlineHeight(width: number, maxHeight?: number): number {
  */
 function Frame({ bridge, context, insets, inline = false, floatingComposer = false, overlay = null, children }: { bridge: Bridge; context: HostContext; insets: NonNullable<HostContext['safeAreaInsets']>; inline?: boolean; floatingComposer?: boolean; overlay?: ReactNode; children: ReactNode }) {
   // Where the host's composer floats over the page instead of taking room from it: the room it
-  // covers, which lists scroll clear of. Keep the cube in the opposite corner so a tab's
+  // covers, which lists scroll clear of. Keep the cube on the opposite side (its top-left) so a tab's
   // composer or sidebar chat button never covers it.
   const floating = {
     ...(floatingComposer ? { '--cad-host-bottom-inset': `${context.safeAreaInsets?.bottom || 0}px`,
@@ -92,16 +95,15 @@ function Frame({ bridge, context, insets, inline = false, floatingComposer = fal
 
 /**
  * Inline, the card's way to full size, where the host can show it so: in the navbar, before the
- * host's other actions, over a file and on the home; in the file handler's corner (`CardCorner`),
- * which has no navbar. Two diagonal arrows.
+ * host's other actions, over a file and on the home, in every view. Two diagonal arrows.
  */
 function FullSizeButton({ bridge }: { bridge: Bridge }) {
   const { t } = useI18n();
   const label = t('navbar.fullSize');
   const expand = () => void bridge.request('ui/request-display-mode', { mode: 'fullscreen' }).catch(() => {});
   return <TooltipHint content={label}>
-    <Button variant="ghost" size="icon-xs" className="size-6 text-muted-foreground hover:text-foreground" aria-label={label} onClick={expand}>
-      <Maximize2 className="size-3.5" aria-hidden="true" />
+    <Button variant="ghost" size="icon-xs" className="size-control shrink-0 rounded-md text-muted-foreground hover:text-foreground" aria-label={label} onClick={expand}>
+      <Maximize2 className="size-4" aria-hidden="true" />
     </Button>
   </TooltipHint>;
 }
@@ -241,9 +243,11 @@ export default function App({ bridge, server, launch: initial, presentation = 't
   }), [sync]);
   // Everything else the view asks of the server travels as viewer requests over `cad_http`: its
   // model, the library, Open, Reveal and the person's settings. The client polls
-  // nothing: the sync says when the file's catalog entry moved.
+  // nothing: the sync says when the file's catalog entry moved. Reached directly, with no sync, it reads its catalog
+  // again itself while the view is seen; a hidden one asks nothing.
   const tunnel = useMemo(() => direct ?? createTunnelFetch(server), [server, direct]);
-  const client = useMemo(() => createTunnelClient(tunnel, direct ? {} : { pollIntervalMs: 0 }), [tunnel, direct]);
+  const client = useMemo(() => createTunnelClient(tunnel, direct ? { shouldPoll: () => document.visibilityState !== 'hidden' }
+    : { pollIntervalMs: 0 }), [tunnel, direct]);
   useEffect(() => () => client.dispose(), [client]);
 
   useEffect(() => {
@@ -289,6 +293,24 @@ export default function App({ bridge, server, launch: initial, presentation = 't
   // never in a card, whose few hundred pixels in a chat are no place for a dialog, nor while the
   // card says its server is gone.
   const whatsNew = useWhatsNew(presentation === 'tabs' ? client.whatsNew : NO_WHATS_NEW);
+  // cad's own update, as the update button (`@cad/ui/update`), the same as the browser viewer's: the blue icon,
+  // outermost in the navbar, while this install is behind, from what the launch carried (what the server last knew,
+  // so the button draws with the card), read again when the person comes back to the card. A click updates;
+  // meanwhile, and through an automatic update the card finds underway, the card asks where it is and says nothing
+  // of the server's going while the release installs (the plugin's shim opens a new session with the server that
+  // comes back); once a server of another release answers, the card loads that release's app in its own place (the
+  // shell a host keeps: `host/shell.ts`'s `reload`), which says it is updated, once, and suggests restarting the
+  // host app: it reads a release's skills only as a session starts. A card whose shell cannot load another app says
+  // CAD was updated, as a card from another build does. A failure is the viewer's alert (`updater.alert`), from the
+  // server's record; put away, it stays behind its icon in the navbar.
+  const [followed] = useState(followedUpdate);
+  useEffect(() => { forgetFollowedUpdate(); }, []);
+  const [stale, setStale] = useState(false);
+  const updateCalls = useMemo<UpdateCalls>(() => ({ read: () => client.serverInfo({ fresh: true }),
+    start: () => client.startUpdate(), dismiss: at => client.dismissUpdate(at) }), [client]);
+  const updater = useUpdate(updateCalls, { release: version, cadUpdate: initial.cadUpdate ?? null }, { followed, restartForSkills: true, notices: frameNoticeDismissals,
+    onRestarted: () => { if (!loadNextRelease(version)) setStale(true); } });
+  const updating = updater.phase.phase !== 'idle';
   // The navbar's links: the same as every app's (X, Discord, GitHub and a new issue), followed through the
   // host (a frame cannot open one itself).
   const links = useMemo(() => viewerLinks({ version, build: BUILD, open: url => bridge.request('ui/open-link', { url }).then(() => {}) }),
@@ -309,10 +331,13 @@ export default function App({ bridge, server, launch: initial, presentation = 't
     return <Frame bridge={bridge} context={context} insets={insets} inline={inline} floatingComposer={floatingComposer}><Superseded still={still} label={translator(locale)('cad.superseded')} /></Frame>;
   }
   return <Frame bridge={bridge} context={context} insets={insets} inline={inline} floatingComposer={floatingComposer}
-    overlay={lost ? <Banner message={typeof lost === 'string' ? lost : lostNotice(translator(locale), presentation, bridge.hostInfo.name)} /> : null}>
+    overlay={stale ? <Banner message={translator(locale)('cad.updated.message')} />
+      : lost && !updating ? <Banner message={typeof lost === 'string' ? lost : lostNotice(translator(locale), presentation, bridge.hostInfo.name)} /> : null}>
     <ModelView launch={launch} sequence={showing.sequence} alone={alone} bridge={bridge} client={client} tunnel={tunnel}
       tabStore={tabStore} live={live} links={links} appSettings={appSettings}
-      whatsNew={presentation === 'tabs' && !lost ? { entry: whatsNew.entry, onDismiss: whatsNew.dismiss } : undefined}
+      whatsNew={presentation === 'tabs' && !lost && !updating ? { entry: whatsNew.entry, onDismiss: whatsNew.dismiss } : undefined}
+      update={updater.shown ? <UpdateButton state={updater.state} phase={updater.phase} onUpdate={updater.update} /> : null}
+      alert={updater.alert}
       fullSize={inline && context.availableDisplayModes?.includes('fullscreen') !== false ? <FullSizeButton bridge={bridge} /> : null}
       openInBrowser={openInBrowser} engineOrigin={engineOrigin ?? undefined}
       colorScheme={colorScheme} theme={theme} locale={locale} language={language} platform={initial.platform || 'darwin'} reporter={reporter} sync={sync} chat={chat} />

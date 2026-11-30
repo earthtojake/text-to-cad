@@ -46,7 +46,7 @@ MODEL_ENTRY_POINTS = ("cadgen", "cad", "cad.engine", "cad.engine.api", "cad.engi
                       "cad.engine.worker", "cad.engine.client", "cad.engine.serve", "cad.engine.reader",
                       "cad.engine.render.service", "cad.engine.snapshot", "cad.build123d", "cad.registry",
                       "cad.step", "cad.xbf",
-                      "cad.build123d._geometry", "cad.build123d._flatten", "cad.eng_drawing", "cad.urdf", "cad.sdf",
+                      "cad.build123d._geometry", "cad.build123d._flatten", "cad.eng_drawing", "cad.urdf",
                       "cad.srdf")
 
 
@@ -159,7 +159,7 @@ EXTRA_MODULES = {"build123d": {"build123d", "OCP", "bd_materials", "threejs_mate
                  "coacd": {"coacd"},
                  "netgen": {"netgen"},
                  "calculix": {"cad_ccx"},
-                 "trimesh": {"trimesh", "rtree", "scipy", "networkx"},
+                 "trimesh": {"trimesh", "rtree", "scipy", "networkx", "shapely"},
                  "omega": {"omega_core"},
                  "blender": {"bpy", "mathutils"}}  # mathutils is Blender's own, in bpy's wheel
 # A platform an integration is built for (``cad.registry.PLATFORMS``' words), as its extra's marker says it.

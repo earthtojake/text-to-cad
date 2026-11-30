@@ -4,11 +4,12 @@ import { test } from "node:test";
 import en from "./locales/en.js";
 import ja from "./locales/ja.js";
 import ko from "./locales/ko.js";
+import tr from "./locales/tr.js";
 import zhCN from "./locales/zh-CN.js";
 import zhTW from "./locales/zh-TW.js";
 import { DEFAULT_LOCALE, LOCALES, english, localeForTag, normalizeLocale, resolveLocale, translateIn, translator } from "./core.js";
 
-const TABLES = { "en": en, "zh-CN": zhCN, "zh-TW": zhTW, "ja": ja, "ko": ko };
+const TABLES = { "en": en, "zh-CN": zhCN, "zh-TW": zhTW, "ja": ja, "ko": ko, "tr": tr };
 
 test("every locale answers with the same keys as English, and agrees with it on placeholders", () => {
   assert.deepEqual(Object.keys(TABLES), [...LOCALES], "every locale has its dictionary here");
@@ -25,7 +26,7 @@ test("every locale answers with the same keys as English, and agrees with it on 
 });
 
 test("each language is named in its own language, the same in every dictionary", () => {
-  const names = { "en": "English", "zh-CN": "简体中文", "zh-TW": "繁體中文", "ja": "日本語", "ko": "한국어" };
+  const names = { "en": "English", "zh-CN": "简体中文", "zh-TW": "繁體中文", "ja": "日本語", "ko": "한국어", "tr": "Türkçe" };
   for (const table of Object.values(TABLES)) {
     for (const locale of LOCALES) assert.equal(table[`language.${locale}`], names[locale]);
   }
@@ -52,6 +53,7 @@ test("a language tag reads in its locale: Chinese by script, else region", () =>
   for (const tag of ["zh-TW", "zh-Hant", "zh-HK", "zh-MO", "zh-Hant-CN", "zh_TW"]) assert.equal(localeForTag(tag), "zh-TW", tag);
   for (const tag of ["ja", "ja-JP"]) assert.equal(localeForTag(tag), "ja", tag);
   for (const tag of ["ko", "ko-KR"]) assert.equal(localeForTag(tag), "ko", tag);
+  for (const tag of ["tr", "tr-TR", "tr_TR"]) assert.equal(localeForTag(tag), "tr", tag);
   for (const tag of ["en", "en-GB"]) assert.equal(localeForTag(tag), "en", tag);
   for (const tag of ["fr-FR", "de", "", undefined]) assert.equal(localeForTag(tag), undefined, String(tag));
 });
@@ -61,6 +63,7 @@ test("resolveLocale takes the first preference the viewer speaks", () => {
   assert.equal(resolveLocale(["fr-FR", "zh-TW", "en"]), "zh-TW");
   assert.equal(resolveLocale(["fr-FR", "en-US", "ja"]), "en");
   assert.equal(resolveLocale([undefined, "ko-KR"]), "ko", "a host with no locale falls to the browser's");
+  assert.equal(resolveLocale(["fr-FR", "tr-TR", "en"]), "tr");
   assert.equal(resolveLocale(["fr-FR", "de-DE"]), "en", "nothing understood is English");
   assert.equal(resolveLocale([]), "en");
   assert.equal(resolveLocale(undefined), "en");
@@ -88,7 +91,7 @@ test("the words the viewer's tools once spelled in English are the dictionaries'
   const read = path => readFileSync(new URL(`../${path}`, import.meta.url), "utf8");
   const spelled = {
     "renderers/kit/shell/RendererShell.jsx": [">Preparing preview…"],
-    "renderers/kit/tools/PlaybackMenu.jsx": [">Loop<", ">Autoplay<"],
+    "renderers/kit/tools/PlaybackMenu.jsx": [">Loop<"],
     "renderers/kit/tools/select/SelectionSettings.jsx": [">Filter<", ">All<"],
     "renderers/kit/tools/quick-edit/ReferenceChips.jsx": [" />Copied<"],
     "renderers/kit/tools/model-effects/ModelTools.jsx": [">Explode<"],
@@ -100,8 +103,8 @@ test("the words the viewer's tools once spelled in English are the dictionaries'
   for (const [path, words] of Object.entries(spelled)) {
     for (const word of words) assert.ok(!read(path).includes(word), `${path} spells ${word} itself`);
   }
-  for (const key of ["preview.preparing", "playback.loop", "playback.autoplay", "select.filter", "chip.copied", "explode.label",
-    "quickEdit.describe", "status.buildPreview", "tree.showAll", "tree.exitIsolate", "robot.none", "robot.meshObject"]) {
+  for (const key of ["preview.preparing", "playback.loop", "select.filter", "chip.copied", "explode.label",
+    "quickEdit.describe", "status.buildPreview", "tree.showAll", "tree.exitIsolate", "robot.none"]) {
     for (const [locale, table] of Object.entries(TABLES)) assert.ok(table[key], `${locale} has ${key}`);
     assert.notEqual(ja[key], en[key], `${key} is translated`);
   }

@@ -29,6 +29,9 @@ from pathlib import Path
 from unittest import mock
 
 LATEST = "a" * 40  # the commit of `latest`, as the stand-in git names it
+# How Codex adds our catalog: from GitHub at `latest`, checking out only what its plugin needs.
+CODEX_ADD = ["plugin", "marketplace", "add", "earthtojake/text-to-cad", "--ref", "latest", "--sparse", ".claude-plugin",
+             "--sparse", ".codex-plugin", "--sparse", "skills", "--sparse", "codex.mcp.json"]
 OURS = "---\nname: {name}\ndescription: x\nmetadata:\n  repository: earthtojake/text-to-cad\n---\n"
 # A skill of 0.5.0-0.8.4: no metadata, our provenance line in its body.
 OURS_OLD = ("---\nname: {name}\ndescription: x\nlicense: MIT\n---\n\n# X\n\n"
@@ -42,17 +45,18 @@ THEIRS = "---\nname: {name}\ndescription: someone else's\n---\n"
 # FAKE_UV_INSTALLER there (a stand-in of uv's own installer); uv's tools are FAKE_UV_STATE's ({name: version}), their commands in
 # FAKE_UV_BIN: `uv tool list` lists them, `uv tool install` records one (`cad`, unversioned: FAKE_PYPI; at
 # FAKE_NO_COMMAND, a release with no command, it fails and takes the tool away, as uv does) and writes its command, a
-# stand-in (its receipt names an `editable` requirement where it was one); `pipx environment --value` says
-# FAKE_PIPX_VENVS (PIPX_LOCAL_VENVS) and FAKE_PIPX_BIN (PIPX_BIN_DIR), or fails as pipx 1.0 does (FAKE_PIPX_1_0), whose
-# `pipx list --json` names cad's command in FAKE_PIPX_VENVS, and `pipx install --force cad` sets the release in pipx's
-# metadata of cad (FAKE_PYPI); `gemini extensions uninstall
+# stand-in (its receipt names an `editable` requirement where it was one); `gemini extensions uninstall
 # <name>` removes that extension's folder, and, with FAKE_GEMINI_RECORD, `gemini extensions install <url> --ref <ref>`
-# writes its record. Each call notes its folder and Gemini's trust.
+# writes its record; `copilot plugin` keeps its catalogs in ~/.copilot/settings.json and its plugins in
+# ~/.copilot/config.json as Copilot CLI does, its `marketplace add` failing for a catalog it has already, `install`
+# for one it has not, and `update` for a plugin not installed (as 1.0.114 does); with FAKE_SIGNED_OUT, `devin plugins`
+# refuses as Devin CLI does with nobody signed in. Each call notes its folder and Gemini's trust.
 #
 # For the install command: each call also notes the variables FAKE_LOG_ENV names and whether the file FAKE_LOG_EXISTS
 # names is there. `cad update` says a line on each stream and the lines FAKE_UPDATE_SAID names (split at `|`), waits
-# FAKE_UPDATE_SLEEP seconds, makes the tool FAKE_CAD_UPDATES (uv's record of it, else pipx's) and exits
-# FAKE_UPDATE_EXIT. `cad plugin install`, and `uv tool run ... plugin install`
+# FAKE_UPDATE_SLEEP seconds, makes the tool FAKE_CAD_UPDATES (uv's record of it), or, as cad's own update
+# does, leaves those records and has `cad --version` say FAKE_CAD_SWITCHES from then on (a file beside FAKE_UV_STATE),
+# and exits FAKE_UPDATE_EXIT. `cad plugin install`, and `uv tool run ... plugin install`
 # (the newest cad's), says a line on each stream, writes FAKE_PLUGIN_APPS as the report CAD_PLUGIN_REPORT names (no
 # report without it, nor from a cad with no such command: exit 2) and exits FAKE_PLUGIN_EXIT_CAD, or
 # FAKE_PLUGIN_EXIT_UV. `cad plugin install --help` exits FAKE_PLUGIN_HELP_CAD, else 2 (argparse's usage error, on
@@ -123,13 +127,10 @@ STAND_IN = textwrap.dedent('''\
         time.sleep(float(os.environ.get("FAKE_UPDATE_SLEEP", "0")))
         state = Path(os.environ["FAKE_UV_STATE"])
         tools = json.loads(state.read_text()) if state.exists() else {{}}
-        if os.environ.get("FAKE_CAD_UPDATES") and "cad" in tools:
+        if os.environ.get("FAKE_CAD_SWITCHES"):
+            state.with_suffix(".runs").write_text(os.environ["FAKE_CAD_SWITCHES"], encoding="utf-8")
+        elif os.environ.get("FAKE_CAD_UPDATES") and "cad" in tools:
             state.write_text(json.dumps({{**tools, "cad": os.environ["FAKE_CAD_UPDATES"]}}))
-        elif os.environ.get("FAKE_CAD_UPDATES"):
-            metadata = Path(os.environ["FAKE_PIPX_VENVS"]) / "cad" / "pipx_metadata.json"
-            found = json.loads(metadata.read_text())
-            found["main_package"]["package_version"] = os.environ["FAKE_CAD_UPDATES"]
-            metadata.write_text(json.dumps(found))
         sys.exit(int(os.environ.get("FAKE_UPDATE_EXIT", "0")))
     if name == "uv" and sys.argv[1:3] in (["tool", "dir"], ["tool", "list"], ["tool", "install"], ["tool", "uninstall"]):
         state, tools_dir = Path(os.environ["FAKE_UV_STATE"]), Path(os.environ["FAKE_UV_STATE"]).with_suffix(".tools")
@@ -159,21 +160,8 @@ STAND_IN = textwrap.dedent('''\
             (tools_dir / "cad" / "uv-receipt.toml").write_text("editable = 1" if "--editable" in sys.argv else "")
         state.write_text(json.dumps(tools))
     if name == "cad" and sys.argv[1:] == ["--version"]:
-        print("cad (stand-in)")
-    if name == "pipx" and sys.argv[1] == "environment" and os.environ.get("FAKE_PIPX_1_0"):
-        print("pipx: error: argument command: invalid choice: 'environment'")
-        sys.exit(2)
-    if name == "pipx" and sys.argv[1:3] == ["environment", "--value"]:
-        print(os.environ[{{"PIPX_LOCAL_VENVS": "FAKE_PIPX_VENVS", "PIPX_BIN_DIR": "FAKE_PIPX_BIN"}}[sys.argv[3]]])
-    if name == "pipx" and sys.argv[1:3] == ["install", "--force"]:
-        metadata = Path(os.environ["FAKE_PIPX_VENVS"]) / "cad" / "pipx_metadata.json"
-        found = json.loads(metadata.read_text())
-        found["main_package"]["package_version"] = os.environ.get("FAKE_PYPI", "0.13.0")
-        metadata.write_text(json.dumps(found))
-    if name == "pipx" and sys.argv[1:] == ["list", "--json"]:
-        own = str(Path(os.environ["FAKE_PIPX_VENVS"]) / "cad" / "bin" / "cad")
-        print("nothing to see here")
-        print(json.dumps({{"venvs": {{"cad": {{"metadata": {{"main_package": {{"app_paths": [{{"__Path__": own}}]}}}}}}}}}}))
+        runs = Path(os.environ["FAKE_UV_STATE"]).with_suffix(".runs")
+        print(f"cad {{runs.read_text(encoding='utf-8')}}" if runs.is_file() else "cad (stand-in)")
     if name == "gemini" and "uninstall" in sys.argv:
         shutil.rmtree(Path(os.environ["HOME"]) / ".gemini" / "extensions" / sys.argv[-1], ignore_errors=True)
     if name == "gemini" and sys.argv[1:3] == ["extensions", "install"] and os.environ.get("FAKE_GEMINI_RECORD"):
@@ -181,6 +169,34 @@ STAND_IN = textwrap.dedent('''\
         record.parent.mkdir(parents=True, exist_ok=True)
         ref = sys.argv[sys.argv.index("--ref") + 1]
         record.write_text(json.dumps({{"source": sys.argv[3], "type": "git", "ref": ref}}))
+    if name == "devin" and sys.argv[1:2] == ["plugins"] and os.environ.get("FAKE_SIGNED_OUT"):
+        print("Error: You must be logged in to manage plugins. Run `devin auth login` first.")
+        sys.exit(1)
+    if name == "copilot" and sys.argv[1:2] == ["plugin"]:
+        home = Path(os.environ["HOME"]) / ".copilot"
+        settings, config = home / "settings.json", home / "config.json"
+        known = json.loads(settings.read_text()) if settings.exists() else {{}}
+        installed = json.loads(config.read_text()) if config.exists() else {{"installedPlugins": []}}
+        catalogs = known.setdefault("extraKnownMarketplaces", {{}})
+        home.mkdir(parents=True, exist_ok=True)
+        if sys.argv[2:4] == ["marketplace", "add"]:
+            repo, _, ref = sys.argv[4].partition("#")
+            if "earthtojake" in catalogs:
+                print('Failed to add marketplace: Marketplace "earthtojake" already registered')
+                sys.exit(1)
+            catalogs["earthtojake"] = {{"source": {{"source": "github", "repo": repo, **({{"ref": ref}} if ref else {{}})}}}}
+            settings.write_text(json.dumps(known))
+        elif sys.argv[2] == "install":
+            plugin, _, catalog = sys.argv[3].partition("@")
+            if catalog not in catalogs:
+                print(f'Failed to install plugin: Marketplace "{{catalog}}" not found')
+                sys.exit(1)
+            installed["installedPlugins"].append({{"name": plugin, "marketplace": catalog}})
+            config.write_text(json.dumps(installed))
+        elif sys.argv[2] == "update":
+            if not any(entry["name"] == sys.argv[3] for entry in installed["installedPlugins"]):
+                print(f'Failed to update plugin: Plugin "{{sys.argv[3]}}" is not installed')
+                sys.exit(1)
     if name == "git" and "clone" in sys.argv:
         target = Path(sys.argv[-1])
         (target / ".git").mkdir(parents=True)

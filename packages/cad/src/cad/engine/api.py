@@ -7,6 +7,7 @@
     serve(source, port=0) -> Served
     inspect(source, ref=None) -> Facts (the build closure without a ref)
     check(source, check) -> dict (a manufacturing check, measured in the engine's checks processes)
+    params(source, **values) -> dict (a model's parameters written into its script, the model built again)
     status() / stop()
 
 Every one goes through the daemon (``client``), so the warm worker of the script or of the
@@ -45,8 +46,8 @@ from pathlib import Path
 from typing import Any, Callable, Iterator, TypeVar, cast
 
 __all__ = ["Document", "Drawn", "EngineError", "Facts", "IN_CALLER", "IN_ENGINE", "NoDaemon", "Outdated", "Report",
-           "Served", "Stopped", "Unanswered", "Unreached", "Written", "check", "export", "hand_over", "observers", "serve", "snapshot",
-           "status", "stop", "inspect"]
+           "Served", "Stopped", "Unanswered", "Unreached", "Written", "check", "export", "hand_over", "observers",
+           "serve", "snapshot", "status", "stop", "inspect"]
 
 class EngineError(RuntimeError):
     """A request the engine refused or could not run: its words; ``raised``: the type the engine failed with
@@ -365,8 +366,9 @@ def _failed(answer: dict[str, Any]) -> Exception:
         error = kind(text)
     except TypeError:  # a refusal whose type takes more than its words
         error = ValueError(text)
-    # A document not held: what it is, and what builds it again; a snapshot's refusal: the part it refused.
-    for key in ("state", "rebuild", "part"):
+    # A document not held: what it is, and what builds it again; a snapshot's refusal: the part it refused; a
+    # change of parameters refused: why, by one word, what to do, and a parameter's own reason.
+    for key in ("state", "rebuild", "part", "code", "hint", "reason"):
         if key in answer and hasattr(error, key):
             setattr(error, key, answer[key])
     error._engine_refusal = True  # type: ignore[attr-defined]  # the worker's, not this process's (``_error``)
@@ -649,7 +651,13 @@ def _called(source: Any, daemon: bool) -> Any:
     export or the snapshot reads that document by its handle. Any other source as it is."""
     from cad.engine.model import Model
 
-    return source() if daemon and isinstance(source, Model) else source
+    if not (daemon and isinstance(source, Model)):
+        return source
+    called = source()
+    heard = getattr(_HEARD, "facts", None)
+    if heard is not None:
+        heard.pop("worker", None)  # its build's, which its answer counts: the verb's worker is the one it runs in
+    return called
 
 
 def _exported(order: dict[str, Any], spec: dict[str, Any], shown: Callable[[str], None], daemon: bool,
@@ -1056,12 +1064,14 @@ def _inspected(source: Any, ref: str | None, query: str | None, progress: Callab
     if ref is not None:
         refs.parse(ref)  # refuse invalid refs before serving
     ident = _ask({"op": "serve", "path": str(path)})["doc"]
+    version = None
 
     def get(route: str, counted: Callable[[int, int, str], None] | None = None) -> Any:
         # Read through the engine's door, never its loopback port: a sandboxed shell has the one.
         # ``counted``: a read of the parts' facts hears each part's as the engine has it (``Server.measure``).
         heard = None if counted is None else (lambda said: counted(said["done"], said["total"], said["key"]))
-        read = _ask({"op": "read", "route": f"/api/doc/{ident}{route}", **({"progress": True} if heard else {})},
+        read = _ask({"op": "read", "route": f"/api/doc/{ident}{route}", "fresh": True,
+                     **({"version": version} if version is not None else {}), **({"progress": True} if heard else {})},
                     on_progress=heard)
         if 200 <= read["status"] < 300:
             return json.loads(read["body"])
@@ -1072,9 +1082,16 @@ def _inspected(source: Any, ref: str | None, query: str | None, progress: Callab
         raise refs.RefError(said or f"HTTP {read['status']}")
 
     structure = get("")
+    if Path(str(structure.get("path", ""))).suffix.lower() in (".step", ".stp"):
+        version = structure["version"]  # the rest of this inspection must describe the same STEP
     if query in ("summary", "structure"):
+        closure = structure.get("closure")
+        if isinstance(path, Path) and path.suffix.lower() == ".xbf":
+            from cad.engine import previous
+
+            closure = previous.of(path)
         return {"summary": _summary(structure, path, get, ident, progress, measured=query == "summary"),
-                "closure": structure.get("closure")}
+                "closure": closure}
     if ref is None:
         if not structure.get("closure"):
             raise EngineError(f"{source} holds no build closure")
@@ -1205,7 +1222,8 @@ def _summary(structure: dict[str, Any], path: Path | str, get: Callable[..., Any
     materials and their masses, where any part has one, and what the model declares a part or an assembly to weigh
     and its point masses (``declared``: the masses then as the robot description weighs them, ``weights``); the
     parts whose texture maps are not drawn (``untextured``); its joints,
-    mechanism states, configuration sequences and animations; and a model's declared files.
+    mechanism states, configuration sequences and animations; the parameters its script declares
+    (``parameters``); and a model's declared files.
     Nothing is built. Not ``measured`` (``query="structure"``): no bounds, volume, inside-out parts or
     masses, and nothing measured for them -- the lists alone."""
     from cad.engine.refs import placed_facts
@@ -1302,6 +1320,9 @@ def _summary(structure: dict[str, Any], path: Path | str, get: Callable[..., Any
         "sequences": [{"name": name, "duration": motion.get("duration")}
                       for name, motion in (kinematics.get("motions") or {}).items()],
         "animations": structure.get("animations") or [],
+        # What its script declares (``parameters.served``): each its value, kind, range and unit, and whether
+        # the viewer's Save can write it (``writable``, else ``reason``) and where (``source``).
+        "parameters": list(structure.get("parameters") or []),
         "files": list((model or {}).get("files") or []),
     }
     if not measured:
@@ -1341,7 +1362,8 @@ def stop() -> bool:
 #     models    each model a build reported, or the one an export or a snapshot of a script built first:
 #               {ok, cached (its xbf taken whole: ``cache.used``), children (models it called), parts,
 #               files (the kinds it wrote or kept)}
-#     worker    the warm worker's part: {fresh (started for it; None when no answer said), retired (over
+#     worker    the warm worker's part: {fresh (started for it -- an export's or a snapshot's, the one it ran
+#               in, never a model's it called first; None when no answer said), retired (over
 #               its memory cap after it), died (its exit status, when it died under the work; else None)}
 #     error     why it failed, or None: {type (the error's class, ``module.Name`` or a builtin's name; None
 #               when no error says), frames ([{file, line, function}], innermost last), engine (raised in
@@ -1349,7 +1371,7 @@ def stop() -> bool:
 #               here (raised in this process, as against told by the daemon or a report), part (a snapshot's
 #               refusal: the part of the request it named, ``SnapshotRefused.part``; where it named one)}
 #     source    export, snapshot: what it read -- "xbf", "step", "glb", "stl", "threemf", "dxf", "urdf",
-#               "sdf", "srdf", "model" (a script's model) or "other"
+#               "srdf", "model" (a script's model) or "other"
 #     found     snapshot: the source file is there (a model's always is)
 #     outputs   export: each destination, {kind, seconds (None for one not written)}
 #     pose      snapshot: a pose was asked for
@@ -1361,7 +1383,7 @@ observers: list[Callable[[dict[str, Any]], None]] = []
 _HEARD = threading.local()  # what the daemon's answers said while a verb ran in this thread (``_heard``)
 _ENGINE = os.path.dirname(os.path.abspath(__file__)) + os.sep
 _SUFFIXES = {".xbf": "xbf", ".step": "step", ".stp": "step", ".glb": "glb", ".stl": "stl", ".3mf": "threemf",
-             ".dxf": "dxf", ".urdf": "urdf", ".sdf": "sdf", ".srdf": "srdf", ".kicad_pcb": "kicad_pcb",
+             ".dxf": "dxf", ".urdf": "urdf", ".srdf": "srdf", ".kicad_pcb": "kicad_pcb",
              ".kicad_sch": "kicad_sch"}
 _FRAME = re.compile(r'  File "(?P<file>[^"]+)", line (?P<line>\d+), in (?P<function>\S.*)')
 _TYPE = re.compile(r"(?P<type>[A-Za-z_][A-Za-z0-9_.]*)(?::|$)")
@@ -1476,8 +1498,9 @@ def _model(report: dict[str, Any]) -> dict[str, Any]:
 def _error(error: BaseException | None, reports: list[dict[str, Any]], worker: dict[str, Any]) -> dict[str, Any] | None:
     """Why a verb failed: the first failed report's error -- a body's (the model's frames, ``build``), or
     a file the engine could not write (``trace``, the engine's) -- else what the verb raised: the worker's
-    own error as it answered it, a worker that died under the work (``worker["died"]``), a refusal, or an
-    error raised here."""
+    own error as it answered it, a worker that died under the work (``worker["died"]``) -- not one the engine
+    stopped itself, which its answer names by a type (past the ceiling on one process, ``MemoryError``) --, a
+    refusal, or an error raised here."""
     told = {"engine": True, "refused": False, "here": False}
     failed = next((report for report in reports if not report.get("ok")), None)
     if failed is not None:
@@ -1489,7 +1512,7 @@ def _error(error: BaseException | None, reports: list[dict[str, Any]], worker: d
 
         text = str(error).partition(WORKER_STDERR)[0]
         died = _DIED.search(text)
-        if died:
+        if died and not error.raised:
             worker["died"] = int(died["status"])
             return {"type": None, "frames": [], **told}
         if _TRACEBACK in text:

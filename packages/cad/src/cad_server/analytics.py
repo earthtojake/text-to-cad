@@ -51,8 +51,9 @@ exits, each batch under an id of its own and stamped with the time it was made:
 - ``feature``: how many builds made an assembly or declared mesh exports, snapshots posed joints or
   played an animation, engineering drawings were made, and CAD views' Quick Edits were sent
   (``FEATURES``);
-- ``health`` (the engine's daemon, counted with the build it answered): warm workers started, crashed and
-  retired (``refusals``, builds refused for want of memory, is always 0: nothing is refused);
+- ``health`` (the engine's daemon, counted with the build it answered, or with the export or the snapshot whose
+  answer it came with): warm workers started, crashed and retired (``refusals``, builds refused for want of
+  memory, is always 0: nothing is refused);
 - ``control`` (the apps, told by their pages): how many times a person used each of a CAD view's controls
   (``CONTROLS``: a tool, a tool's mode or setting, a Display or Preview setting, a menu item, a button), and
   for a tool that stays on (the tool in hand, Preview) the whole seconds it was on -- a name of the page's
@@ -75,8 +76,10 @@ exits, each batch under an id of its own and stamped with the time it was made:
   itself) and from which version (``from``: the one installed before it, ``none`` where none was);
 - ``update`` (``update``): one attempt of cad's own update that ended, counted once by the server that runs after it
   (``cad_server._internal.auto_update.report``) -- the release before (``from``), how it ended (``UPDATE_OUTCOMES``:
-  installed, current, failed, or failed and the release before put back), for a failure which step failed
-  (``UPDATE_FAILURES``), its ``tries``, the ``installer`` that made the global install (``uv``, ``pipx``), whether it
+  installed, current, failed, or failed and the release before put back; lost, its worker gone without saying how it
+  ended; or blocked, none could begin, counted once for each release the feed called for), for a failure which step
+  failed (``UPDATE_FAILURES``), where it did not install a newer cad why, in one word of cad's (``cause``:
+  ``UPDATE_CAUSES``), its ``tries``, the ``installer`` that made the global install (``uv``; ``pipx`` from 0.11.12 to 0.11.18, which updated pipx's too), whether it
   was typed (``asked``), and for a newer cad installed how the install command's run for it ended (``plugin``:
   ``UPDATE_PLUGIN``; ``underway`` where a new attempt began before it ended);
 - ``install`` (``install``): one run of ``cad plugin install`` (by either name) that ended, counted by the
@@ -201,7 +204,9 @@ LOG = logging.getLogger("cad_server.analytics")
 OWN = frozenset({"cad", "cadgen", "cad_server"})
 
 PRIVACY_URL = "https://www.texttocad.dev/privacy-policy"
-# 13: a GSL model, a field the page draws, is a format of its own (``gsl``);
+# 14: a GSL model, a field the page draws, is a format of its own (``gsl``);
+# 13: why an update did not install a newer cad (``update``'s ``cause``), and the updates that never said how they
+# ended (``lost``) or could not begin (``blocked``);
 # 12: each run of the plugin's install in the agent apps, which cad runs itself (``install``), and each app where one
 # failed (``install_failure``);
 # 11: where a batch comes from is one field, ``app`` (the agent app, detected), one batch per app; the channel of 10
@@ -215,7 +220,7 @@ PRIVACY_URL = "https://www.texttocad.dev/privacy-policy"
 # engine's documents (kind ``xbf``) and a command's sender (process ``cli``); 5: why builds and snapshots
 # failed, and each batch's id and time; 4: why tool calls failed; 3: the old build daemon's counts, and files as
 # numbers; 2: the install's channel replaced `source`
-SCHEMA = 13
+SCHEMA = 14
 # What a yes agreed to: the fields and events this module sends. Raise it when that grows, and a yes
 # to less counts as no answer again; a no stays a no. Restarts and updates that send nothing new keep
 # the answer: it lives in the state folder, which every release reads, not in its code. Neither schema 4, 5 nor 6 raised it
@@ -245,8 +250,13 @@ SCHEMA = 13
 # where it did not, in which of the agent apps cad puts the plugin in and why, in a word of ours -- an app named only
 # where its install failed, by cad's own key for it (the app running cad was named already, ``app``), never which
 # apps a computer has -- with a count of the apps found and failed, the run's seconds and what its terminal drew.
-# Never a path, a version of an app's, a message or anything typed, under the same ids. Nor
-# schema 13: one more format.
+# Never a path, a version of an app's, a message or anything typed, under the same ids. Nor schema 13's ``cause``: why
+# one of cad's own updates did not install a newer cad, in a word of ours as its ``reason`` is (the installer could not
+# reach the index, the disk was full, a setting of the installer's hid the release -- told from which settings are
+# there, by name, never their values), and the updates whose helper died (``lost``) or that could not begin
+# (``blocked``: no installer, no Python to run the update with) -- cad working or not, as ``update`` said already;
+# never the installer's words, a path or a setting's value, under the same ids. Nor
+# schema 14: one more format.
 DISCLOSURE = 1
 # What the notice told (``notify``): what is sent by default, without a yes. Raise it when that grows,
 # and the next ``cadgen`` command says it again; nothing is sent by default until it has.
@@ -482,7 +492,8 @@ FEATURES = frozenset({"assembly", "declared_mesh", "kinematics", "animation", "d
 # items, Export by format, and the home's. A name of this list and nothing else: a value of the page's (a render
 # mode's name) only where it is one.
 CONTROLS = frozenset({
-    "select", "pencil", "shapes", "measure", "explode", "clip", "preview",
+    # Draw is Pencil and Shapes as one tool ("draw"); "pencil" and "shapes" are older releases'.
+    "select", "pencil", "shapes", "measure", "explode", "clip", "preview", "draw",
     "select_filter_all", "select_filter_parts", "select_filter_faces", "select_filter_edges", "select_filter_position",
     "select_filter_links", "select_group_faces", "select_group_edges",
     "select_filter_annotations", "select_filter_measurements", "select_filter_texts", "select_filter_tracks", "select_filter_vias",
@@ -499,6 +510,7 @@ CONTROLS = frozenset({
     "clip_reverse", "clip_reset",
     "display_solid", "display_shaded", "display_parts", "display_xray", "display_hidden_line", "display_wireframe",
     "display_grid", "projection_orthographic", "projection_perspective",
+    "viewport_background_light", "viewport_background_dark", "viewport_background_theme", "view_home",
     "preview_settings", "preview_orbit", "preview_orbit_speed", "preview_parts_color_mode", "preview_parts_colors",
     "preview_parts_color", "preview_lighting_quality", "preview_lighting_exposure", "preview_lighting_rotation",
     "preview_lighting_size", "preview_lighting_fill", "preview_background_color", "preview_background_opacity",
@@ -512,8 +524,9 @@ CONTROLS = frozenset({
     "menu_hide", "menu_reveal", "menu_expand", "menu_collapse", "menu_expand_all", "menu_collapse_all", "menu_zoom_fit",
     "menu_zoom_selection",
     "menu_select_tangent_faces", "menu_select_tangent_edges",
+    "selection_bar_isolate", "selection_bar_hide", "hidden_undo", "hidden_show_all", "hidden_exit_isolate",
     "look_at", "isolate", "view_cube", "view_cube_drag", "fit",
-    "quick_edit_copy", "quick_edit_queue", "quick_edit_send",
+    "quick_edit_copy", "quick_edit_queue", "quick_edit_send", "quick_edit_shown", "quick_edit_dismissed", "board_side", "board_dimension",
     "navbar_back", "navbar_forward", "models", "models_open", "models_filter", "explorer", "explorer_filter",
     "file_copy_path", "file_copy_link", "file_reveal", "file_open_app", "home",
     "theme_system", "theme_light", "theme_dark", "language", "feedback",
@@ -541,19 +554,34 @@ ARRIVAL_OUTCOMES = {"setup": frozenset({"ok", "failed"}), "serving": frozenset({
 # (``uv``), no network for what uv's cache lacks (``network``), a folder it may not write (``denied``: the causes
 # ``cad setup`` met), anything else (``other``) -- and a hand-over's -- the
 # program it ran said nothing of how it went (``no_report``), its setup failed (``setup``), what it updates did not
-# take the update (``app``), anything else (``other``).
+# take the update (``app``: 0.11.12 to 0.11.14 alone; later releases count such a hand-over as done), anything else
+# (``other``).
 ARRIVAL_FAILURES = {"setup": frozenset({"uv", "network", "denied", "other"}),
                     "handover": frozenset({"no_report", "setup", "app", "other"})}
 MAX_ATTEMPTS = 1000  # a hand-over's attempts, and an update's tries, past this many are counted as this many
 # How cad's own update of itself ended (``update``, schema 11's), as its record says (``auto_update.event``): a newer
-# cad installed, nothing newer to install, failed, or failed and the release before put back; for a failure, which
-# step -- the installer's upgrade never ended well, or (``--major``) did not cross to the higher major asked for
-# (``upgrade``), ended well on a release it may not end on, older than the one that ran or of another major
-# (``older``), and for one not put back, putting back the release before failed too (``put_back``) --; the installer
-# that made the global install; and, for a newer cad installed, how the install command's run for it ended (``none``:
-# none ran for it).
-UPDATE_OUTCOMES = frozenset({"installed", "current", "failed", "restored"})
+# cad installed, nothing newer to install, failed, or failed and the release before put back; from schema 13, its
+# worker gone without saying how it ended (``lost``: the record still underway, its worker silent), or none could begin
+# (``blocked``: counted once for each release the feed calls for, ``tries`` 0); for a failure, which step -- the release
+# could not be built, did not run, or its server did not start (``upgrade``), it built a release it may not end on,
+# older than the one that ran or of another major (``older``), and for one not put back, putting back the release
+# before failed too (``put_back``) --; who made the global install (``uv``; ``pipx`` for an attempt 0.11.12 to 0.11.18 kept); and, for a newer cad installed,
+# how the install command's run for it ended (``none``: none ran for it).
+UPDATE_OUTCOMES = frozenset({"installed", "current", "failed", "restored", "lost", "blocked"})
 UPDATE_FAILURES = {"failed": frozenset({"upgrade", "older", "put_back"}), "restored": frozenset({"upgrade", "older"})}
+# Why an update did not install a newer cad (``cause``, schema 13's; on every outcome but ``installed``): a word of the
+# attempt's record (``auto_update_helper.CAUSES``, which ``auto_update.SAID`` says in plain words), chosen where the
+# attempt ended, never uv's words. An attempt that ended (``current``, ``failed``, ``restored``) names what its worker
+# told (``UPDATE_ENDED``) -- ``current`` also ``already``, the environment ran the release already (another update got
+# there first) --, or ``none`` where its record names none (a release before ``cause``'s); one that never said how it
+# ended (``lost``), whether its worker stopped with an error or without a word; one that could not begin (``blocked``),
+# why.
+UPDATE_ENDED = frozenset({"timeout", "no_program", "in_use", "denied", "disk_full", "network", "offline", "no_release",
+                          "python", "platform", "config_exclude", "config_index", "config_tls", "cad_running",
+                          "broken", "start_failed", "helper_start", "packaged", "unknown", "none"})
+UPDATE_CAUSES = {"current": UPDATE_ENDED | {"already"}, "failed": UPDATE_ENDED, "restored": UPDATE_ENDED,
+                 "lost": frozenset({"lost", "helper_crash"}),
+                 "blocked": frozenset({"no_installer", "no_switch", "pinned"})}
 UPDATE_INSTALLERS = frozenset({"uv", "pipx"})
 # The install command's run for the cad an update installed: none ran for it, it ended well or failed, or it was still
 # underway when a new attempt took the record's place (``auto_update.report``).
@@ -598,8 +626,8 @@ EVENTS: dict[str, tuple[tuple[str, ...], tuple[str, ...]]] = {
     "control": (("control",), ("count", "seconds")),
     # ``reason`` only with ``failed``, ``attempts`` only for a hand-over: a name that is None is not sent.
     "arrival": (("step", "route", "from", "outcome", "reason", "attempts"), ("count",)),
-    # ``reason`` only with ``failed`` or ``restored``.
-    "update": (("from", "outcome", "reason", "tries", "installer", "asked", "plugin"), ("count",)),
+    # ``reason`` only with ``failed`` or ``restored``; ``cause`` (schema 13's) with every outcome but ``installed``.
+    "update": (("from", "outcome", "reason", "tries", "installer", "asked", "plugin", "cause"), ("count",)),
     # Whole seconds and numbers of apps are names here, not counts: runs alike in each are one row, counted.
     "install": (("by", "outcome", "logo", "colour", "seconds", "found", "failed"), ("count",)),
     # Only an app whose install failed: an app done well is counted in its run's ``found``, never named.
@@ -623,8 +651,9 @@ CRASHES_PENDING = 16  # past this many different crashes waiting, a process coun
 BUGS = (AttributeError, LookupError, TypeError, NameError, AssertionError, ZeroDivisionError, RecursionError,
         NotImplementedError)
 _RAISED = re.compile(r"(?:^|:)\s*raise\b")
-# Errors that are never cadgen's bug: a command's own output closed by whatever read it (``cad ... | head``,
-# which the command answers by stopping quietly) -- that pipe, not another the command wrote to (``stdout_closed``);
+# Errors that are never cadgen's bug: a write to a command's own output, stdout or stderr, that failed (``cad ... |
+# head``, a reader gone, which the command answers by stopping quietly; on Windows a closed pipe or console is EINVAL,
+# a plain ``OSError``) -- that stream, not another the command wrote to (``failed_output``);
 # a page leaving a viewer route mid-reply is the response writer's to swallow (``cad_server.viewer.response``), so a
 # route's connection error that reaches here is cadgen's own connection failing, and is reported. A
 # ``RecursionError`` whose cycle is the person's: their code among its innermost frames, and of cadgen's only the
@@ -668,27 +697,46 @@ def _installation_gone(error: BaseException) -> bool:
     return not all(os.path.isfile(path) for path in needed)
 
 
-def stdout_closed() -> bool:
-    """Whether this process's own output is the pipe that closed: flushing it fails the same way, or -- a write too
-    large for the buffer leaves nothing to flush -- its descriptor reports no reader (POLLERR on Linux, POLLHUP on
-    macOS). Windows has no ``poll``, and says a closed pipe is EINVAL, not EPIPE: never there."""
-    stream = sys.stdout
-    if stream is None:
-        return False
-    try:
-        stream.flush()
-    except BrokenPipeError:
-        return True
-    except (OSError, ValueError):
-        return False
-    try:
-        import select
+# What a write says when the stream's other end has gone: a pipe closed (``BrokenPipeError``), a socket's connection
+# reset or aborted, or timed out (``TimeoutError``, macOS). Any other OSError is a stream's only when it fails again.
+_GONE = (ConnectionError, TimeoutError)
 
-        poller = select.poll()
-        poller.register(stream.fileno(), select.POLLOUT)
-        return any(events & (select.POLLERR | select.POLLHUP) for _, events in poller.poll(0))
-    except (AttributeError, OSError, ValueError):  # no poll, or not a real file
-        return False
+
+def failed_output(error: BaseException) -> Any:
+    """The process's own stream, ``sys.stdout`` or ``sys.stderr``, whose write raised ``error``, or None: flushing it
+    fails the same way (an ``OSError`` of the same type and errno: what it could not write is still in its buffer),
+    or -- for an error a reader gone gives (``_GONE``: a pipe closed, a connection reset or timed out) -- the stream is
+    gone now: its flush says the pipe is broken (a socket says why once, ETIMEDOUT or ECONNRESET, and EPIPE ever
+    after), or, where a write too large for the buffer left nothing to flush (Python before 3.14), its descriptor
+    reports no reader (POLLERR on Linux, POLLHUP on macOS). Windows has no ``poll``, and says a closed pipe or console
+    is a plain ``OSError`` (EINVAL), not ``BrokenPipeError``: there only the flush tells. A stream that would block
+    (``BlockingIOError``) is still there, and is no failure of its own."""
+    if not isinstance(error, OSError) or isinstance(error, (BlockingIOError, InterruptedError)):
+        return None
+    streams = [stream for stream in (sys.stdout, sys.stderr) if stream is not None]
+    for stream in streams:
+        try:
+            stream.flush()
+        except OSError as again:
+            if type(again) is type(error) and again.errno == error.errno:
+                return stream
+            if isinstance(error, _GONE) and isinstance(again, BrokenPipeError):
+                return stream
+        except (AttributeError, ValueError):  # not a stream, or one already closed
+            pass
+    if not isinstance(error, _GONE):
+        return None
+    for stream in streams:
+        try:
+            import select
+
+            poller = select.poll()
+            poller.register(stream.fileno(), select.POLLOUT)
+            if any(events & (select.POLLERR | select.POLLHUP) for _, events in poller.poll(0)):
+                return stream
+        except (AttributeError, OSError, ValueError):  # no poll, or not a real file
+            pass
+    return None
 
 
 USER = "<user>"  # the person's own code, a frame or an exception's type: never named
@@ -1181,7 +1229,7 @@ def signature(error: BaseException, where: str, *, tool: str | None = None, hand
     send."""
     if where not in WHERE or not isinstance(error, Exception):  # an interrupt, an exit: no crash
         return None
-    if where == "command" and isinstance(error, BrokenPipeError) and stdout_closed():  # its reader left: no crash
+    if where == "command" and failed_output(error) is not None:  # a write to its own output failed: no crash
         return None
     if _installation_gone(error):  # cadgen's own files removed under it: no crash
         return None
@@ -1578,16 +1626,18 @@ def _arrival(step: Any, route: Any, earlier: Any, outcome: Any, reason: Any = No
 
 
 def update(*, earlier: str | None, outcome: str, reason: str | None = None, tries: int = 1,
-           installer: str | None = None, asked: bool = False, plugin: str = "none") -> bool:
-    """Count one attempt of cad's own update that ended (``update``; ``auto_update.report`` calls it once per attempt):
-    from version ``earlier`` (None: ``none``), ended as ``outcome`` (``UPDATE_OUTCOMES``), a failure's ``reason``
-    (``UPDATE_FAILURES``), after ``tries`` (a whole number from 1, capped at ``MAX_ATTEMPTS``), by ``installer``
+           installer: str | None = None, asked: bool = False, plugin: str = "none", cause: str | None = None) -> bool:
+    """Count one attempt of cad's own update that ended (``update``; ``auto_update.report`` calls it once per attempt,
+    and ``auto_update.due`` once for each release no update could begin for): from version ``earlier`` (None:
+    ``none``), ended as ``outcome`` (``UPDATE_OUTCOMES``), a failure's ``reason`` (``UPDATE_FAILURES``), why it did not
+    install a newer cad (``cause``: ``UPDATE_CAUSES`` of its outcome; None, ``none``), after ``tries`` (a whole number
+    from 1, capped at ``MAX_ATTEMPTS``; 0 for an update that could not begin), by ``installer``
     (``UPDATE_INSTALLERS``), typed (``asked``) or not, and the install command's run for the cad it installed
     (``plugin``: ``UPDATE_PLUGIN``, ``none`` but where it installed one). A word outside these is not counted.
     Kept and sent as an arrival is (``arrival``): under the answer in force, only while sharing is on, a sender started
     at once. Never the network, never raises. Whether it was kept."""
     try:
-        found = _update_event(earlier, outcome, reason, tries, installer, asked, plugin)
+        found = _update_event(earlier, outcome, reason, tries, installer, asked, plugin, cause)
         if found is None or refused():
             return False
         path = settings_path()
@@ -1606,15 +1656,18 @@ def update(*, earlier: str | None, outcome: str, reason: str | None = None, trie
 
 
 def _update_event(earlier: Any, outcome: Any, reason: Any, tries: Any, installer: Any, asked: Any,
-                  plugin: Any) -> dict[str, Any] | None:
+                  plugin: Any, cause: Any = None) -> dict[str, Any] | None:
     """An update as it is kept and sent (``EVENTS``' names): ``reason`` only with ``failed`` or ``restored``, a
-    ``plugin`` other than ``none`` only with ``installed``; or None for one that is not counted."""
+    ``plugin`` other than ``none`` only with ``installed``, a ``cause`` with every other outcome (``UPDATE_CAUSES``;
+    None, as an update a release before schema 13 kept has, ``none``), ``tries`` 0 only for one that could not begin;
+    or None for one that is not counted."""
     came = "none" if earlier is None else earlier
     if outcome not in UPDATE_OUTCOMES or not (isinstance(came, str) and _EARLIER.fullmatch(came)):
         return None
     if installer not in UPDATE_INSTALLERS or type(asked) is not bool or plugin not in UPDATE_PLUGIN:
         return None
-    if type(tries) is not int or tries < 1 or (plugin != "none" and outcome != "installed"):
+    if type(tries) is not int or tries < 0 or (tries == 0) != (outcome == "blocked") \
+            or (plugin != "none" and outcome != "installed"):
         return None
     found: dict[str, Any] = {"from": came, "outcome": outcome}
     if outcome in UPDATE_FAILURES:
@@ -1622,6 +1675,12 @@ def _update_event(earlier: Any, outcome: Any, reason: Any, tries: Any, installer
             return None
         found["reason"] = reason
     found.update(tries=min(tries, MAX_ATTEMPTS), installer=installer, asked=asked, plugin=plugin)
+    if outcome == "installed":
+        return found if cause is None else None
+    word = "none" if cause is None else cause
+    if not (isinstance(word, str) and word in UPDATE_CAUSES[outcome]):
+        return None
+    found["cause"] = word
     return found
 
 

@@ -292,9 +292,10 @@ class TabServerTest(_Session):
         self.assertEqual((read["mimeType"], read["text"]), ("text/html;profile=mcp-app", "<!doctype html><title>CAD</title>"))
 
     def test_no_page_and_no_launch_says_a_newer_release_is_out(self) -> None:
-        """The update nudge is gone: ``/api/v1/server`` and each launch carry the release this server runs and no
-        ``notice``, whatever the feed as last read says, for every session alike (a launcher's ``pin`` is read for
-        nothing)."""
+        """``/api/v1/server`` and each launch carry the release this server runs and no ``notice`` or ``update`` (what
+        the pages of 0.10.0 to 0.11.11 read), whatever the feed as last read says, for every session alike (a
+        launcher's ``pin`` is read for nothing); the update button's state, ``cadUpdate``, is none where cad cannot
+        update itself (a checkout, no global install)."""
         import cad_server
         from cad_server import updates
 
@@ -303,7 +304,9 @@ class TabServerTest(_Session):
             read = self.http("GET", "/api/v1/server")[1]
             self.assertEqual(read["release"], cad_server.__version__)
             self.assertFalse({"notice", "update"} & set(read))
+            self.assertIsNone(read["cadUpdate"])
             self.assertNotIn("notice", self.launch("cad_home"))
+            self.assertNotIn("cadUpdate", self.launch("cad_home"))
             self.assertNotIn("notice", self.launch("cad_open", {"source": self.bracket}))
             store = Server(page=self.server.page, recents=self.server.recents)
             params = initialize_params({"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": CODEX})
@@ -776,7 +779,7 @@ class InlineServerTest(_Session):
                          ["data:", "blob:"])
 
     def test_a_mounted_view_warms_the_engine_s_meshing_pool_where_the_kernel_reads_it(self) -> None:
-        # The engine starts its pool with the first view, never with a build (law 19): a view the kernel reads.
+        # The engine starts its pool with the first view, never with a build (law 18): a view the kernel reads.
         # A mesh the page parses itself starts none -- it neither waits for the kernel environment to be made
         # nor fails where the machine cannot start the pool.
         warmed = []
@@ -843,8 +846,8 @@ class InlineServerTest(_Session):
     def test_a_step_and_an_engine_document_are_shown_and_the_agent_is_told_so(self) -> None:
         # The page draws both from what the cadgen engine serves of them (``cad_server.viewer.xbf``).
         tools = {tool["name"]: tool for tool in self.server.handle("tools/list", {}, None)["tools"]}
-        self.assertIn("(XBF, STEP, STL, GLB, 3MF, DXF, URDF, SRDF, SDF, KiCad PCB, KiCad schematic, GSL)", tools["cad_show"]["description"])
-        self.assertIn("(XBF, STEP, STL, GLB, 3MF, DXF, URDF, SRDF, SDF, KiCad PCB, KiCad schematic, GSL)", self.initialized["instructions"])
+        self.assertIn("(XBF, STEP, STL, GLB, 3MF, DXF, URDF, SRDF, KiCad PCB, KiCad schematic, GSL)", tools["cad_show"]["description"])
+        self.assertIn("(XBF, STEP, STL, GLB, 3MF, DXF, URDF, SRDF, KiCad PCB, KiCad schematic, GSL)", self.initialized["instructions"])
         for name in ("arm.xbf", "arm.step", "ARM.STP"):
             model = self.workspace / "parts" / name
             model.write_bytes(b"\0")

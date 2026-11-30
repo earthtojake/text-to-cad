@@ -109,10 +109,10 @@ it('a tab host gets the page it always had, down to its bottom: the home, with n
   const frame = container.firstElementChild as HTMLElement;
   expect([frame.style.paddingTop, frame.style.paddingBottom]).toEqual(['4px', '0px']);
   expect(frame.style.getPropertyValue('--cad-host-bottom-inset')).toBe('72px');
-  // The sidebar's chat button floats bottom-right: the cube uses bottom-left.
+  // The sidebar's chat button floats bottom-right: the corner stays at the left (its top-left, the bottom row Quick Edit's).
   expect(frame.style.getPropertyValue('--cad-viewport-corner-left')).toBe('2px');
   expect(frame.style.getPropertyValue('--cad-viewport-corner-right')).toBe('auto');
-  expect(frame.style.getPropertyValue('--cad-viewport-corner-bottom')).toBe('');
+  expect(frame.style.getPropertyValue('--cad-viewport-corner-top')).toBe('');
 });
 
 it.each(['tab', 'file'] as const)('a %s view keeps the cube left of the floating composer', surface => {
@@ -121,7 +121,7 @@ it.each(['tab', 'file'] as const)('a %s view keeps the cube left of the floating
   const frame = container.firstElementChild as HTMLElement;
   expect(frame.style.getPropertyValue('--cad-viewport-corner-left')).toBe('2px');
   expect(frame.style.getPropertyValue('--cad-viewport-corner-right')).toBe('auto');
-  expect(frame.style.getPropertyValue('--cad-viewport-corner-bottom')).toBe('');
+  expect(frame.style.getPropertyValue('--cad-viewport-corner-top')).toBe('');
 });
 
 it.each(['inline', 'fullscreen'] as const)('an inline host in %s mode keeps the default cube corner', displayMode => {
@@ -232,7 +232,7 @@ it('an inline host gets the whole viewer in a card of a height it is told, with 
   expect(sized(bridge.notify)).toEqual([['ui/notifications/size-changed', { height: expect.any(Number) }]]);
   // On the home too: the navbar's, before the host's other actions.
   const fullSize = () => container.querySelector<HTMLButtonElement>('[aria-label="Full size"]');
-  expect([viewer.props!.chrome, fullSize()!.closest('[data-card-corner]')]).toEqual(['page', null]);
+  expect(fullSize()!.closest('[data-card-corner]')).toBeNull();
   expect(fullSize()!.querySelector('svg.lucide-maximize-2')).not.toBeNull();
   act(() => fullSize()!.click());
   expect(bridge.request).toHaveBeenCalledWith('ui/request-display-mode', { mode: 'fullscreen' });
@@ -245,13 +245,12 @@ it('an inline host gets the whole viewer in a card of a height it is told, with 
   expect(viewer.mounts).toBe(1);
 });
 
-it('every view has the navbar but the file handler: the sidebar\'s home, a thread\'s tab, an agent\'s tab and an inline card are page chrome, with the host\'s controls in it; the file handler is bare, its corner the host\'s notice', () => {
+it('every view has the navbar, the file handler\'s too: the sidebar\'s home, a thread\'s tab, an agent\'s tab, an inline card and the file handler, with the host\'s controls in it', () => {
   const { bridge, server } = host({ displayMode: 'inline', availableDisplayModes: ['inline', 'fullscreen'] });
   const page = 'http://127.0.0.1:3245/id-p?token=t';
   // The inline card: the navbar, with Full size at its right and Open in › Browser in the file menu, and no corner.
   const { container } = render(<App bridge={bridge as any} server={server as any} presentation="inline"
     launch={{ protocol: 9, page: 'viewer', model: '/work/part.step', surface: 'inline', view: 'cad-1-c', order: { createdAt: 1, seq: 1 }, browser: page }} />);
-  expect(viewer.props!.chrome).toBe('page');
   expect([viewer.props!.fullSize, viewer.props!.notice]).toEqual([expect.anything(), undefined]);
   expect(browser()).toEqual(expect.any(Function));
   expect(screen.queryByRole('button', { name: 'Open in browser' })).toBeNull();
@@ -262,22 +261,22 @@ it('every view has the navbar but the file handler: the sidebar\'s home, a threa
     { protocol: 9, page: 'viewer', model: '/work/part.step', surface: 'agent', browser: page }] satisfies Launch[]) {
     cleanup();
     render(<App bridge={bridge as any} server={server as any} launch={launch} />);
-    expect([viewer.props!.chrome, viewer.props!.notice, document.querySelector('[data-card-corner]')]).toEqual(['page', undefined, null]);
+    expect([viewer.props!.notice, document.querySelector('[data-card-corner]')]).toEqual([undefined, null]);
     expect(browser()).toEqual(expect.any(Function));
     expect(screen.queryByRole('button', { name: 'Full size' })).toBeNull();
   }
-  // The file handler: the view alone, no navbar to hand anything, and no Open in browser even where a page is known.
+  // The file handler: under the same navbar (its name, its ⋯ and the panels' toggles), and no Open in browser even
+  // where a page is known.
   cleanup();
   render(<App bridge={bridge as any} server={server as any} launch={{ protocol: 9, page: 'viewer', model: '/work/part.step', surface: 'file', browser: page }} />);
-  expect([viewer.props!.chrome, viewer.props!.fullSize, browser()]).toEqual(['bare', undefined, undefined]);
+  expect([viewer.props!.notice, browser()]).toEqual([undefined, undefined]);
 });
 
-it('the file handler\'s corner is the viewport\'s top-right, the host\'s notice: Full size there where an inline host offers it', () => {
+it('the file handler\'s Full size is the navbar\'s, where an inline host offers it: no corner over the model', () => {
   const { bridge, server } = host({ displayMode: 'inline', availableDisplayModes: ['inline', 'fullscreen'] });
   const { container } = render(<App bridge={bridge as any} server={server as any} presentation="inline"
     launch={{ protocol: 9, page: 'viewer', model: '/work/part.step', surface: 'file' }} />);
-  expect(viewer.props!.chrome).toBe('bare');
-  expect(container.querySelector('[data-card-corner] [aria-label="Full size"]')).not.toBeNull();
+  expect([viewer.props!.fullSize, container.querySelector('[data-card-corner]')]).toEqual([expect.anything(), null]);
 });
 
 it("Open in › Browser is the file menu's where a launch carried the page: the server opens it from this computer, and only where it cannot is the launch's page opened through the host", async () => {
@@ -503,4 +502,58 @@ it('an answer is never undone by a read sent just before it, and a choice the en
   render(<App bridge={fixed.bridge as any} server={fixed.server as any} launch={home} />);
   await act(async () => {});
   expect(viewer.props!.appSettings![0]).toEqual(expect.objectContaining({ disabled: true, label: 'Telemetry (set by your environment)' }));
+});
+
+it('the update button: from the launch, outermost in the navbar; a click through the host, the server going for it no banner, and the next release loaded in the card\'s place', async () => {
+  const { bridge, server } = host({ displayMode: 'fullscreen' });
+  const reload = vi.fn(async () => {});
+  vi.stubGlobal('__cadShell', { reload });
+  let reads = 0;
+  server.answers['/api/v1/local/update'] = () => new Status(202, { release: version, instance: 'first',
+    cadUpdate: { version, latest: '99.0.0', state: 'working' } });
+  server.answers['/api/v1/server'] = () => {
+    reads += 1;
+    if (reads === 1) return { release: version, instance: 'first', cadUpdate: { version, latest: '99.0.0', state: 'working', at: 5, asked: true } };
+    if (reads === 2) throw new TypeError('the server is gone');
+    return { release: '99.0.0', instance: 'second', cadUpdate: { version: '99.0.0', latest: null, state: 'idle' } };
+  };
+  render(<App bridge={bridge as any} server={server as any}
+    launch={{ ...home, surface: 'sidebar', cadUpdate: { version, latest: '99.0.0', state: 'idle' } }} />);
+  const button = () => viewer.props!.update as any;
+  expect(button().props.state.latest).toBe('99.0.0');
+  expect(server.asked('/api/v1/server')).toEqual([]);  // it draws with the card: nothing read for it
+  await act(async () => { button().props.onUpdate(); });
+  expect(server.asked('/api/v1/local/update')).toEqual([{}]);
+  await waitFor(() => expect(button().props.phase.phase).toBe('restarting'), { timeout: 5000 });
+  expect(reload).toHaveBeenCalledOnce();
+  expect(screen.queryByText(/stopped responding/)).toBeNull();
+});
+
+it('a card whose shell cannot load another app says CAD was updated once the next release answers', async () => {
+  const { bridge, server } = host({ displayMode: 'fullscreen' });
+  vi.stubGlobal('__cadShell', {});
+  server.answers['/api/v1/server'] = () => ({ release: '99.0.0', instance: 'second', cadUpdate: { version: '99.0.0', latest: null, state: 'idle' } });
+  render(<App bridge={bridge as any} server={server as any}
+    launch={{ ...home, surface: 'sidebar', cadUpdate: { version, latest: '99.0.0', state: 'working', at: 5 } }} />);
+  await waitFor(() => expect(screen.getByText('Close this tab and open CAD again to use the new version.')).toBeTruthy(), { timeout: 5000 });
+});
+
+it('a launch that carries no update (cad cannot update itself) shows no button', () => {
+  const { bridge, server } = host({ displayMode: 'fullscreen' });
+  render(<App bridge={bridge as any} server={server as any} launch={{ ...home, surface: 'sidebar' }} />);
+  expect(viewer.props!.update).toBeNull();
+  expect(viewer.props!.alert).toBeNull();
+});
+
+it('a failed update the launch carries is the viewer\'s alert, put away through the host for every page', async () => {
+  const { bridge, server } = host({ displayMode: 'fullscreen' });
+  const failed = { version, latest: '99.0.0', state: 'failed', at: 7, cause: 'helper_crash', log: '/s/auto-update.log' };
+  server.answers['/api/v1/local/update'] = () => new Status(200, { release: version, instance: 'first', cadUpdate: { ...failed, dismissed: true } });
+  render(<App bridge={bridge as any} server={server as any} launch={{ ...home, surface: 'sidebar', cadUpdate: failed }} />);
+  const alert = () => viewer.props!.alert!;
+  expect([alert().alert.title, alert().alert.details, alert().alert.reportable, alert().dismissed]).toEqual(
+    ['Couldn’t update to 99.0.0', 'cad update\n# The update\'s log: /s/auto-update.log', undefined, false]);  // cad's own: Report Issue
+  await act(async () => { alert().onDismiss(); });
+  expect(server.asked('/api/v1/local/update')).toEqual([{ dismiss: 7 }]);
+  await waitFor(() => expect(alert().dismissed).toBe(true));
 });

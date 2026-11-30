@@ -118,6 +118,44 @@ export interface FileNavigationAction {
   active?: boolean;
   onInvoke: () => void | Promise<void>;
 }
+/**
+ * An alert as the viewer's alert card reads it (`renderers/kit/status/ViewerAlertCard.jsx`): its colour (`severity`),
+ * its title and short name (`summary`), the words under it, the whole diagnostic (`details`, English, as it is
+ * reported), whether it has Retry (`reload`, and `retryLabel` where that is said otherwise), whether Report Issue is
+ * offered (`reportable: false`: no issue of the project's) and whether the person can work on under it (`blocking:
+ * false`: it can be put away). A notice of the project's also has a link (`link`: "Learn more", opened as the viewer
+ * opens every link) and a button in words that puts it away (`dismissLabel`, in place of the X).
+ */
+export interface ViewerAlert {
+  severity: "error" | "warning";
+  kind?: string;
+  title: string;
+  summary?: string;
+  message?: string;
+  reason?: string;
+  recovery?: string;
+  details?: string;
+  reload?: boolean;
+  retryLabel?: string;
+  reportable?: boolean;
+  blocking?: boolean;
+  link?: { label: string; href: string };
+  dismissLabel?: string;
+}
+
+/**
+ * A host's own alert (`CadViewer`'s `alert`: a failed update of cad, or a notice of the project's), which the viewer shows in its alert card, with
+ * the X, the navbar's icon and Retry a file's has. Its dismissal is the host's (`dismissed`: put away; `onDismiss`, by
+ * the X or Escape; `onReopen`, by the navbar's icon), so it can outlast a page; `onRetry`, the card's Retry.
+ */
+export interface HostAlert {
+  alert: ViewerAlert;
+  dismissed: boolean;
+  onDismiss(): void;
+  onReopen(): void;
+  onRetry?(): void;
+}
+
 /** An on/off setting of the host's own, in a Settings section it names (the CAD apps' Telemetry). */
 export interface AppSetting {
   id: string;
@@ -196,6 +234,18 @@ export interface FileViewerProps {
   /** Additive host actions at the navbar right (the CAD app's Full size), and persistent feedback below it. */
   navbarActions?: ReactNode;
   /**
+   * The host's update button (`@cad/ui/update`'s `UpdateButton`), while its install is behind or an update is
+   * underway: the navbar's last control, outermost, over every file and over the home.
+   */
+  update?: ReactNode;
+  /**
+   * The host's own alert (`CadViewer`'s `alert`: a failed update of cad), wherever the navbar is -- over every file and
+   * over the home: its card (`card`, the viewer's alert card), centred over what is under the navbar, held back while
+   * a file's own card is up or the file would not open; and, put away, its icon (`action`), drawn among the navbar's
+   * right-hand controls first, after a file's own put-away card's.
+   */
+  alert?: { card?: ReactNode; action?: FileNavigationAction | null } | null;
+  /**
    * The host's own items at the end of the file's ⋯ menu, after Copy path and Open in: menu items or
    * submenus (`DropdownMenuItem`, `DropdownMenuSub`), the viewer's Export. Over a document only.
    */
@@ -203,6 +253,18 @@ export interface FileViewerProps {
   overlay?: ReactNode;
   /** The file on screen, by its absolute path; null shows the host's home. */
   file: string | null;
+  /**
+   * The file's name where the host knows it before the file is read (a CAD host's catalog row): the
+   * navbar's name while the file opens. Without it a file is named by its path's last segment, and a
+   * document named by its id is never named by the id: the name's place is empty until it is known.
+   */
+  name?: string;
+  /**
+   * The file's own path where the host knows it before the file is read (a document named by its id: the path its
+   * catalog row gives, or the id of a model's): where the tab keeps its view, read for the panel's toggle until the
+   * view is up.
+   */
+  filePath?: string | null;
   host: ViewerHost;
   renderers: readonly RendererRegistration[];
   state: FileViewerState;
@@ -234,11 +296,12 @@ export interface FileViewerProps {
   /** The host's notice, shown at the viewport's top-right once the file is on screen (`RendererViewProps.notice`). */
   notice?: ReactNode;
   /**
-   * The chrome around the view: `"page"` (the default) draws the navbar over every file and over the
-   * home; `"bare"` draws none, the view alone, for a host whose own frame is the navigation (the CAD
-   * app's file handler). The renderer's own controls over the viewport are the same either way.
+   * The viewer's layout pinned, for a viewer that is not the page's own (a picture drawn out of sight,
+   * `OffscreenPicture.tsx`): neither measured nor said to the page, so its size never changes the page's.
+   * Unset (the page's viewer): measured from its own width (`responsive.js`), and its root carries
+   * `data-viewer-layout`, which the page's stylesheet reads (a phone's type a step up: `styles/globals.css`).
    */
-  chrome?: "page" | "bare";
+  layout?: "desktop" | "mobile";
   onError?: (error: Error) => void;
   presentation?: {
     /** The host's home, shown with no file: a page of its own under the navbar, which has only its logo's menu, Back and Forward and the host's actions there. */

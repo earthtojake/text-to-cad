@@ -1,43 +1,36 @@
-import React from 'react';
-import { cleanup, render, screen, within } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import DisplayPopover from '../../../../dist/renderers/kit/shell/DisplayPopover.js';
-import { DISPLAY_MODE_OPTIONS } from '../../../../dist/renderers/kit/view-settings/DisplayModeOptions.js';
+import { expect, it, vi } from 'vitest';
+import { displaySections, shownAsGroup, viewGroups3d } from '../../../../dist/renderers/kit/shell/DisplaySettings.js';
 
-Object.assign(globalThis, { React });
-beforeEach(() => vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} }));
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+// How the parts baked from a GSL concept are shown, as a group of Display's card (`DisplaySettings.jsx`), which the
+// assembly's view hands the shell as `displayShownAs` (`XbfRenderer.jsx`).
+const MODES = { value: 'solid', options: [{ value: 'solid' }, { value: 'shaded' }], onChange: () => {} };
+const BASE = { mode: MODES, projection: { value: 'orthographic', onChange: () => {} }, grid: { value: false, onChange: () => {} },
+  background: { value: 'light', onChange: () => {} } };
 
-// The Display tile of an assembly with parts baked from a concept: its modes, the Grid switch, then how those
-// parts are shown, as the assembly's view hands it (`XbfRenderer.jsx`).
-function Harness({ shownAs }: { shownAs?: { value: string, onChange(value: string): void } | null }) {
-  return <DisplayPopover mode={{ value: 'solid', options: DISPLAY_MODE_OPTIONS, onChange: () => {} }}
-    grid={{ value: false, onChange: () => {} }} shownAs={shownAs} />;
-}
-const open = async () => {
-  await userEvent.setup({ skipHover: true }).click(screen.getByRole('button', { name: /^Display mode:/ }));
-  return document.querySelector<HTMLElement>('[role=menu][aria-label="Display"]')!;
-};
+it('ends the picture\'s rows with Show as: Exact and Concept, where the model has parts baked from a concept', () => {
+  const groups = viewGroups3d({ ...BASE, shownAs: { value: 'exact', onChange: () => {} } });
+  expect(groups.map((group: any) => group.id)).toEqual(['projection', 'display', 'background', 'grid', 'shownAs']);
+  const [camera, picture] = displaySections(groups);
+  expect(camera.map((row: any) => row.id)).toEqual(['projection']);
+  expect(picture.map((row: any) => row.id)).toEqual(['display', 'background', 'grid', 'shownAs']);
+  const row = picture.at(-1);
+  expect([row.kind, row.label, row.value, row.options.map((option: any) => [option.value, option.label])])
+    .toEqual(['select', 'Show as', 'exact', [['exact', 'Exact'], ['concept', 'Concept']]]);
+});
 
-it('ends with Show as, Exact and Concept, where the model has parts baked from a concept', async () => {
+it('is not in the card of a model with no baked part', () => {
+  expect(viewGroups3d(BASE).some((group: any) => group.id === 'shownAs')).toBe(false);
+  expect(shownAsGroup(null)).toBeNull();
+});
+
+it('asks for the other way only, and puts neither forward while the baked parts differ', () => {
   const onChange = vi.fn();
-  render(<Harness shownAs={{ value: 'exact', onChange }} />);
-  const group = within(await open()).getByRole('group', { name: 'Show as' });
-  const ways = within(group).getAllByRole('menuitemradio');
-  expect(ways.map(item => [item.textContent, item.getAttribute('aria-checked')])).toEqual([['Exact', 'true'], ['Concept', 'false']]);
-  // The one on screen chosen again changes nothing; the other is asked for by its name.
-  await userEvent.setup({ skipHover: true }).click(ways[1]);
+  const group = shownAsGroup({ value: 'exact', onChange })!;
+  group.onChange('exact');
+  expect(onChange).not.toHaveBeenCalled();
+  group.onChange('concept');
   expect(onChange.mock.calls).toEqual([['concept']]);
-});
-
-it('ticks neither while the baked parts differ', async () => {
-  render(<Harness shownAs={{ value: '', onChange: () => {} }} />);
-  const group = within(await open()).getByRole('group', { name: 'Show as' });
-  expect(within(group).getAllByRole('menuitemradio').map(item => item.getAttribute('aria-checked'))).toEqual(['false', 'false']);
-});
-
-it('is not in the list of a model with no baked part', async () => {
-  render(<Harness shownAs={null} />);
-  expect(within(await open()).queryByRole('group', { name: 'Show as' })).toBeNull();
+  // No reset: it is the model's, not the file's, so Reset leaves it alone.
+  expect(group.reset).toBeUndefined();
+  expect(shownAsGroup({ value: '', onChange })!.options.map((option: any) => option.value)).not.toContain('');
 });

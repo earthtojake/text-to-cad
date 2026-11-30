@@ -12,9 +12,9 @@ type from some input; many integrations may produce one type, each stating which
 content it provides. The **operations** are a closed set (``OPERATIONS``): ``export`` and ``snapshot``,
 shared by every type that has them, ``inspect`` where a type has it, and the rest named for what they do --
 ``dfm`` a 3D type's manufacturing check, ``interference`` a B-rep type's check that no two parts share volume,
-``solve`` a B-rep type's stress study, ``ranges`` a mechanism's joint
-stops found from its geometry, ``drc`` a board's design rule check, ``erc`` a schematic's electrical rules check,
-``validate`` a robot description's conformance check.
+``solve`` a B-rep type's stress study, ``ranges`` a mechanism's joint stops found from its geometry,
+``drc`` a board's design rule check, ``erc`` a schematic's electrical rules check, ``validate`` a robot
+description's conformance check.
 
 ``model`` is the one type with no file: a model built from code and held in the engine's memory,
 addressed by its document id or the handle its call returns (``@model`` declares one); ``xbf`` is the
@@ -114,6 +114,10 @@ class Integration:
     #: on a file take (``FILE_OPERATIONS``), and an integration with none of those names none.
     operations: tuple[Operation, ...] = ()
     files: tuple[str, ...] = ()
+    #: Set where its operations are deprecated: what to do instead, in a line. They keep working while skill
+    #: text of the last 30 days uses them (the compatibility law's first tier), ``cad --help`` no longer lists
+    #: them, and a run says this line once on stderr.
+    deprecated: str = ""
     modules: tuple[str, ...] = ()
     distributions: tuple[str, ...] = ()
     #: The distributions that ARE it (its own and the other builds of its modules), of which one a resolution
@@ -309,12 +313,12 @@ _TYPES = (
     DocumentTypeEntry(
         "model", "model", "a model built from code and held in the engine's memory, with no file behind it: "
                           "addressed by its document id (cad run SCRIPT.py prints it) or the handle its call returns",
-        (), "", "document", (*_DOCUMENT_CONTENT, "animations", "build closure"),
+        (), "", "document", (*_DOCUMENT_CONTENT, "animations", "build closure", "parameters"),
         (_EXPORT_DOCUMENT, _SNAPSHOT, _INSPECT_DOCUMENT, _DFM_EXACT, _INTERFERENCE, _SOLVE, _RANGES), decorator=True),
     DocumentTypeEntry(
         "xbf", "XBF", "the engine's own document saved as a file: an XCAF document as BinXCAF, with its build "
                       "closure", (".xbf",), "application/octet-stream", "document",
-        (*_DOCUMENT_CONTENT, "animations", "build closure"),
+        (*_DOCUMENT_CONTENT, "animations", "build closure", "parameters"),
         (_EXPORT_DOCUMENT, _SNAPSHOT, _INSPECT_DOCUMENT, _DFM_EXACT, _INTERFERENCE, _SOLVE, _RANGES), decorator=True, reader=True,
         reader_integration=_KERNEL),
     DocumentTypeEntry(
@@ -345,10 +349,6 @@ _TYPES = (
         "application/xml; charset=utf-8", "robot",
         ("planning groups", "end effectors", "group states", "disabled collision pairs", "virtual joints"),
         (Operation("validate", "check it against its URDF: every name, chain, state and disabled pair"), _SNAPSHOT)),
-    DocumentTypeEntry(
-        "sdf", "SDF", "an SDFormat world or model (Gazebo's Simulation Description Format)", (".sdf",),
-        "application/xml; charset=utf-8", "robot", ("worlds", "models", "links", "joints", "mesh references"),
-        (Operation("validate", "check it for conformance, and with gz sdf --check where it is installed"), _SNAPSHOT)),
     DocumentTypeEntry(
         "kicad_pcb", "KiCad PCB", "a KiCad printed circuit board, read with the .kicad_pro beside it", (".kicad_pcb",),
         "text/plain; charset=utf-8", "plot",
@@ -427,7 +427,7 @@ INTEGRATIONS: Mapping[str, Integration] = MappingProxyType({
         "trimesh", "trimesh, the triangle-mesh library: a mesh's manufacturing check measures it with trimesh for "
                    "3D printing -- its walls, overhangs and support; every other process is judged on exact "
                    "geometry", extra="trimesh", process="in-process",
-        modules=("trimesh",), distributions=("trimesh", "rtree", "scipy", "networkx"), identity=("trimesh",),
+        modules=("trimesh",), distributions=("trimesh", "rtree", "scipy", "networkx", "shapely"), identity=("trimesh",),
         holds="trimesh", download_mb=40),
     "mujoco": Integration(
         "mujoco", "MuJoCo, the physics engine, as its headless core (mujoco-core: the compiler and the bindings, no "
@@ -508,6 +508,8 @@ INTEGRATIONS: Mapping[str, Integration] = MappingProxyType({
         # The person's own OrcaSlicer: our code never runs it (so no probe), and reads and writes its presets, JSON
         # files, with the standard library alone (so no extra), in the process that calls it.
         extra=None, process="in-process",
+        deprecated="OrcaSlicer's own command line slices a project saved from the app (File > Save Project) as it "
+                   "is, and from OrcaSlicer 2.5 the built-in presets are binary caches this command cannot read",
         operations=(Operation("presets", "list the presets of one kind a person can select (machine, process or "
                                          "filament), from their own OrcaSlicer folders and the app's profiles",
                               "orcaslicer"),

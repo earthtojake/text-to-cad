@@ -60,18 +60,11 @@ import threading
 _EXPORTS_LOCK = threading.Lock()
 
 POST_GUARD_HEADER = "x-cad-viewer"
-# A thumbnail travels as base64 in the change's JSON: 512 KiB of PNG, its dark theme's beside it where
-# its view draws one, and room for the rest.
+# A thumbnail travels as base64 in the change's JSON: 512 KiB of PNG, and room for the rest, an earlier
+# release's page's second picture included (its dark theme's, which is not read).
 _LIBRARY_BODY_LIMIT = 1536 * 1024
 # A thumbnail's name is its content's (``recents.RecentStore.thumbnail``): nothing else is read.
 _THUMBNAIL_NAME = re.compile(r"[0-9a-f]{32}\.png")
-
-
-def _dark_thumbnail(payload):
-    """A thumbnail change's dark theme's picture (``dark``, base64, as ``png``), where its view drew one."""
-    from .recents import thumbnail_png
-
-    return thumbnail_png(payload["dark"]) if payload.get("dark") else None
 
 
 _CAD_EXTENSIONS = ", ".join(sorted(VIEWER_EXTENSIONS))
@@ -228,12 +221,25 @@ _FUNNEL_HINTS = {400: "fix the request as the error says", 404: "check the path 
 _ELEMENTS = {"faces": "face", "edges": "edge", "vertices": "vertex"}
 _ENGINE_ROUTES = ("structure, parts/<key> (/faces|edges|vertices/<ordinal>, /groups, /volume), measure, "
                   "kinematics, POST pose, POST mesh")
+# A model's own: its parameters set in its script, and a look at other values of them (a preview).
+_MODEL_ROUTES = _ENGINE_ROUTES + ", POST parameters, POST preview"
+# What a preview (``<id>~preview-<token>``, the engine's ``parameters.Previewing``) is read at: what a page draws
+# and measures of it, nothing else.
+_PREVIEW_ROUTES = "structure, parts/<key> (/faces|edges|vertices/<ordinal>, /groups, /volume), measure"
+PREVIEW_MARK = "~preview-"
 # What each kind's collection answers, by how its document type is viewed (``cad.registry``).
 _VIEW_ROUTES = {"document": _ENGINE_ROUTES + ", source", "drawing": "drawing, source",
                 "robot": "structure, parts/<digest>, source", "mesh": "source", "plot": "plot, models, drc, source",
                 "field": "field, field/textures/<name>, source"}
+# The status a refused change of a model's parameters is answered with, by its ``code``
+# (``cad.engine.parameters.CODES``): 400 for a request that names what the model has not or gives a value it
+# does not take -- the same request fails again --; 409 for one the model's state refuses now -- no live worker
+# that recorded where its parameters are, one the code does not spell as a number, a script changed since its
+# run, a build of it running, a build at the new values that failed (the script put back as it was).
+PARAMETER_STATUS = {"unknown_parameter": 400, "not_a_number": 400, "out_of_range": 400, "no_worker": 409,
+                    "not_writable": 409, "script_changed": 409, "busy": 409, "build_failed": 409}
 # A model's document has no file, so no source.
-_KIND_ROUTES = {entry.wire: _VIEW_ROUTES[entry.view] if entry.has_file else _ENGINE_ROUTES
+_KIND_ROUTES = {entry.wire: _VIEW_ROUTES[entry.view] if entry.has_file else _MODEL_ROUTES
                 for entry in DOCUMENT_TYPES.values()}
 # This start of the engine: a page that sees another one (``GET /api/v1/server``'s ``instance``) is
 # served by an engine that restarted since it loaded. One per process, the engine's.
@@ -572,7 +578,7 @@ class CadApp:
                 from cad_server._internal.launch import reinstall_command
 
                 send_json(response, 404, {"error": "this install has no CAD app build",
-                                          "hint": f"install this version again: `{reinstall_command()}`"})
+                                          "hint": f"install cad again: `{reinstall_command()}`"})
             else:
                 response.send_bytes(200, code, "text/javascript; charset=utf-8")
             return
@@ -682,6 +688,10 @@ class CadApp:
                 return self._methods(request, {"GET": lambda: send_json(response, 200, self.documents(request.query, first))})
             return self._kind_route(request, response, first, rest[1], rest[2:])
         ident = first
+        if PREVIEW_MARK in ident:
+            # A page's preview is no document: it has no envelope, version, thumbnail or export.
+            raise ApiError(404, f"no route {request.path}", f"a preview's routes are {_PREVIEW_ROUTES}, "
+                           "under /api/v1/documents/model/<id>~preview-<token>/")
         if len(rest) == 1:
             return self._methods(request, {"GET": lambda: send_json(response, 200, self.envelope(ident)),
                                            "DELETE": lambda: self._forget(response, ident)})
@@ -690,7 +700,7 @@ class CadApp:
             return self._methods(request, {"GET": lambda: self._relay(request, response, f"/api/doc/{ident}/version",
                                                                       request.query)})
         if rest[1:] == ["thumbnail"]:
-            return self._methods(request, {"GET": lambda: self._thumbnail(response, ident, request.query.get("scheme"))})
+            return self._methods(request, {"GET": lambda: self._thumbnail(response, ident)})
         if rest[1:] == ["exports"]:
             return self._methods(request, {"POST": lambda: self._export(request, response, ident)})
         raise ApiError(404, f"no route {request.path}", _ROUTES_HINT)
@@ -782,7 +792,8 @@ class CadApp:
         -- or a model the engine holds made served -- ``{"id"}`` -- answered ``201 {"id", "kind",
         "api"}``. An ``.xbf`` or a STEP is read by the engine first, off the request (``documents.py``):
         while it reads, ``202`` with the same body, its ``state`` ``reading``, the last frame of its
-        import (``building``) and when to ask again (``retryMs``, and ``Retry-After``)."""
+        import (``building``) and when to ask again (``retryMs``, and ``Retry-After``); one it may not
+        read, ``403`` with ``code`` ``unreadable``."""
         self._limit(request, 8192)
         payload = json.loads(request.body() or b"{}")
         if type(payload) is not dict or len(payload) != 1 or not set(payload) <= {"path", "id"}:
@@ -812,8 +823,10 @@ class CadApp:
                 return send_json(response, 202, {"id": ident, "kind": kind, "api": document_api(kind, ident), **body},
                                  [("retry-after", retry)])
             if status != 200:
+                # A file the engine may not read names its own remedy and ``code`` (``documents._unreadable``).
                 raise ApiError(status, str(body.get("error") or "the engine would not serve it"),
-                               "check that the file is whole, then open it again")
+                               body.get("hint") or "check that the file is whole, then open it again",
+                               **{key: body[key] for key in ("code",) if key in body})
             ident = body["doc"]
         send_json(response, 201, {"id": ident, "kind": kind, "api": document_api(kind, ident)})
 
@@ -920,6 +933,8 @@ class CadApp:
         (``cad/engine/serve.py``'s routes, in process: ``_relay``)."""
         doc = f"/api/doc/{ident}"
         query = request.query
+        if PREVIEW_MARK in ident and not (rest in (["structure"], ["measure"]) or (len(rest) >= 2 and rest[0] == "parts")):
+            raise ApiError(404, f"no route {request.path}", f"a preview's routes are {_PREVIEW_ROUTES}")
         if rest == ["structure"]:
             return self._methods(request, {"GET": lambda: self._relay(request, response, doc, query)})
         if rest == ["kinematics"]:
@@ -930,6 +945,10 @@ class CadApp:
             return self._methods(request, {"POST": lambda: self._pose(request, response, kind, doc)})
         if rest == ["mesh"]:
             return self._methods(request, {"POST": lambda: self._relay(request, response, f"{doc}/mesh", query)})
+        if rest == ["parameters"] and kind == "model":
+            return self._methods(request, {"POST": lambda: self._parameters(request, response, ident)})
+        if rest == ["preview"] and kind == "model":
+            return self._methods(request, {"POST": lambda: self._preview(request, response, ident)})
         if len(rest) >= 2 and rest[0] == "parts" and rest[1]:
             part = f"{doc}/part/{rest[1]}"
             if len(rest) == 2:
@@ -940,6 +959,72 @@ class CadApp:
                 return self._methods(request, {"GET": lambda: self._relay(
                     request, response, f"{part}/{_ELEMENTS[rest[2]]}/{rest[3]}")})
         raise ApiError(404, f"no route {request.path}", f"a {kind}'s routes are {_KIND_ROUTES[kind]}")
+
+    def _parameters(self, request, response, ident) -> None:
+        """``POST /api/v1/documents/model/<id>/parameters`` with ``{"values": {name: number, ...}}``: the
+        model's parameters written into its script and the model built again (``set_parameters``: the engine's
+        ``set``, the Parameters tab's Save), answered ``200 {"id", "written", "rebuilt"}`` once it is built.
+        A change refused is the routes' answer (``{"error", "hint"}``) with its ``code`` (``PARAMETER_STATUS``
+        says each one's status) and, for ``not_writable``, the parameter's ``reason``; ``build_failed`` carries
+        the build's whole words too (``detail``). The request names parameters and numbers alone: never a
+        path, never text."""
+        self._limit(request, 65536)
+        payload = json.loads(request.body() or b"{}")
+        if type(payload) is not dict or set(payload) != {"values"} or type(payload["values"]) is not dict:
+            raise ValueError('a change of parameters is {"values": {name: number, ...}}')
+        self._parameter_answer(response, lambda: self.set_parameters(ident, payload["values"]))
+
+    def _preview(self, request, response, ident) -> None:
+        """``POST /api/v1/documents/model/<id>/preview`` with ``{"values": {name: number, ...}, "page": token}``:
+        the model at those values, built in its worker and held for that page alone (``preview_parameters``: the
+        engine's ``parameters.Previewing``), never written to its script or its document. Answered ``200`` with
+        ``{"id", "preview": {"id", "version", "basis", "values", "seconds", "memo"}}`` -- the preview's own id, read
+        at ``/api/v1/documents/model/<that id>/structure`` and its parts' routes --, ``{"id", "preview": null}``
+        for values that are the document's (the page's previews let go: Reset, a Save that landed), or ``{"id",
+        "superseded": true}`` for a request a newer one replaced before it built. Refused as ``parameters`` is,
+        by the same ``code``s and statuses. The request names parameters, numbers and the page's own token alone:
+        never a path, never text the engine runs."""
+        self._limit(request, 65536)
+        payload = json.loads(request.body() or b"{}")
+        if type(payload) is not dict or set(payload) != {"values", "page"} or type(payload["values"]) is not dict:
+            raise ValueError('a preview is {"values": {name: number, ...}, "page": token}')
+        self._parameter_answer(response, lambda: self.preview_parameters(ident, payload["values"], payload["page"]))
+
+    def preview_parameters(self, ident, values, page) -> dict:
+        """A model's preview (``_preview``): the engine's, so an application with none under it has none."""
+        raise ApiError(404, "documents are served by the installation's engine",
+                       "open the document in the CAD Viewer: `cad viewer <file>`")
+
+    def _parameter_answer(self, response, asked) -> None:
+        """The answer of a change of parameters or a preview (``asked``), or its refusal as the routes answer one:
+        ``{"error", "hint"}`` with its ``code`` (``PARAMETER_STATUS`` says each one's status), the parameter's
+        ``reason`` for ``not_writable``, and a failed build's whole words (``detail``); a document the engine
+        does not hold, its state and what builds it again."""
+        from cad.engine.parameters import ParameterRefused
+
+        try:
+            answer = asked()
+        except ParameterRefused as refused:
+            extra = {"code": refused.code}
+            if refused.code == "not_writable":
+                extra["reason"] = refused.reason
+            if isinstance(getattr(refused, "detail", None), str):
+                extra["detail"] = refused.detail
+            raise ApiError(PARAMETER_STATUS.get(str(refused.code), 409), str(refused),
+                           refused.hint or "run the model's script again", **extra) from None
+        except ValueError as error:
+            if not hasattr(error, "state"):
+                raise
+            # A document the engine does not hold (the engine's ``NotHeld``): its state, and what builds it again.
+            raise ApiError(404, str(error), getattr(error, "rebuild", None) or "run the model's script again",
+                           state=error.state) from None
+        send_json(response, 200, answer)
+
+    def set_parameters(self, ident, values) -> dict:
+        """A model's parameters set (``_parameters``): the engine's, so an application with none under it has
+        no model to set."""
+        raise ApiError(404, "documents are served by the installation's engine",
+                       "open the document in the CAD Viewer: `cad viewer <file>`")
 
     def _read(self, request, route: str, query=(), prefetch=True) -> tuple[int, str, dict, bytes]:
         """The engine's answer to one of its document reads (``route``: ``/api/doc/<id>...``,
@@ -1005,7 +1090,7 @@ class CadApp:
     def _local(self, request, response, rest) -> None:
         """``/api/v1/local``: what a local engine does on this computer -- the explorer,
         files by path, Quick Edit's files, Reveal, Open in, the clipboard, Open's chooser, the page's link,
-        the page's activity."""
+        the page's activity, cad's update (the update button)."""
         route = rest[0] if rest else ""
         if rest == ["folder"]:
             return self._methods(request, {"GET": lambda: self._handle_folder(response, request.query)})
@@ -1029,6 +1114,8 @@ class CadApp:
             return self._methods(request, {"GET": lambda: send_json(response, 200, self.issue_link())})
         if rest == ["activity"] and self.analytics is not None:
             return self._methods(request, {"POST": lambda: self._activity(request, response)})
+        if rest == ["update"]:
+            return self._methods(request, {"POST": lambda: send_json(response, *self._update(request))})
         raise ApiError(404, f"no route {request.path}", _ROUTES_HINT)
 
     def _create_prompt_files(self, request, response) -> None:
@@ -1178,7 +1265,7 @@ class CadApp:
         return self._picker
 
     def _change_recents(self, payload) -> None:
-        """A change to the library -- ``{action, path, png?, dark?}``, a file by its absolute path, a model by
+        """A change to the library -- ``{action, path, png?}``, a file by its absolute path, a model by
         its id (its entry's ``path``). A file opened is
         also counted for analytics, and so is a model's page, under its own ``model`` kind; a model's entry
         is the engine's, written when it builds, so only when a page opened it (``open``), pinning, its
@@ -1196,7 +1283,7 @@ class CadApp:
             elif action == "delete":
                 self.delete_document(ident)
             elif action == "thumbnail":
-                self.recents.thumbnail(ident, thumbnail_png(payload.get("png")), _dark_thumbnail(payload))
+                self.recents.thumbnail(ident, thumbnail_png(payload.get("png")))
             elif action == "open":
                 # The page of a document the library holds: a file shown, as a file's is (``files``).
                 if self.recents.opened(ident) is not None and self.analytics is not None:
@@ -1219,7 +1306,7 @@ class CadApp:
         elif action == "remove":
             self.recents.remove(key)
         elif action == "thumbnail":
-            self.recents.thumbnail(key, thumbnail_png(payload.get("png")), _dark_thumbnail(payload))
+            self.recents.thumbnail(key, thumbnail_png(payload.get("png")))
         else:
             raise ValueError(f"unknown recents action {action!r}")
 
@@ -1231,16 +1318,16 @@ class CadApp:
 
         delete(self.recents.registry, ident)
 
-    def _thumbnail(self, response, ident, scheme=None):
+    def _thumbnail(self, response, ident):
         """``GET /api/v1/documents/<id>/thumbnail``: the picture the library keeps of the document, by
-        its record (the PNG named by its content: ``recents.RecentStore.thumbnail``); with
-        ``?scheme=dark``, its dark theme's where it has one, else that same picture."""
+        its record (the PNG named by its content: ``recents.RecentStore.thumbnail``), the one picture
+        in either theme."""
         try:
             record = self.recents.registry.get(ident) if is_id(ident) else None
         except OSError:
             record = None
         preview = (record or {}).get("preview") or {}
-        name = str((scheme == "dark" and preview.get("thumbnailDark")) or preview.get("thumbnail") or "")
+        name = str(preview.get("thumbnail") or "")
         png = self.recents.read_thumbnail(name) if _THUMBNAIL_NAME.fullmatch(name) else None
         if png is None:
             raise ApiError(404, f"no picture of {ident}", "a document's picture is taken when its page shows it")
@@ -1292,11 +1379,52 @@ class CadApp:
                 **({"saved": bool(changed.get("saved"))} if changed is not None else {})}
 
     def _version(self) -> dict:
-        """The release this engine runs, which a page compares with its own to reload into a new one, and the token
-        of this start of it (``instance``)."""
-        from cad_server import __version__
+        """The release this engine runs, which a page compares with its own to reload into a new one, the token
+        of this start of it (``instance``), what the update button shows (``cadUpdate``: ``auto_update.button``,
+        null where cad cannot update itself), and the project's notices for this cad, each a card until the person
+        dismisses it (``cadNotices``: ``notices.for_viewer``, ``[{id, text, url?}]``, ``[]`` where there is none)."""
+        from cad_server import __version__, notices
+        from cad_server._internal import auto_update
 
-        return {"release": __version__, "instance": INSTANCE}
+        return {"release": __version__, "instance": INSTANCE, "cadUpdate": auto_update.button(),
+                "cadNotices": notices.for_viewer()}
+
+    def _update(self, request) -> tuple[int, dict]:
+        """``POST /api/v1/local/update``: the update button. ``{}``: a person's update of cad, as ``cad update`` asks it
+        of the engine (``Daemon.update``: PyPI asked now, the attempt underway joined, else begun at once, never past
+        this cad's major; ``asked`` in its record, so it spends none of the automatic tries),
+        answered ``202`` with ``GET /api/v1/server``'s ``release``, ``instance`` and ``cadUpdate``. ``{"dismiss": at}``:
+        the failure of the attempt begun at ``at`` put away (``auto_update.dismiss``), answered ``200`` the same way.
+        Refused (409, its ``cause`` where it is one of ``auto_update.SAID``: ``no_installer``, with what
+        to do as its ``hint``, ``auto_update.advice``) where cad cannot update itself, or where no engine serves this page (a test's server of its own). Behind every check a route that changes something has."""
+        from cad_server import updates
+        from cad_server._internal import auto_update
+
+        self._limit(request, 1024)
+        payload = json.loads(request.body() or b"{}")
+        if type(payload) is not dict or not set(payload) <= {"dismiss"} or (
+                "dismiss" in payload and (type(payload["dismiss"]) not in (int, float))):
+            raise ValueError('an update is {} (update cad now) or {"dismiss": <the attempt\'s at>}')
+        if "dismiss" in payload:
+            auto_update.dismiss(payload["dismiss"])
+            return 200, self._version()
+        hint = "run `cad update` in a terminal"
+        ask = getattr(getattr(self, "server", None), "update", None)
+        if not callable(ask):
+            raise ApiError(409, "no engine serves this page: nothing to update", hint)
+        found = auto_update.global_install()
+        if found is None:
+            raise ApiError(409, auto_update.NOT_THE_TOOL, hint)
+        if not updates.checking():
+            raise ApiError(409, auto_update.CHECK_OFF, hint)
+        blocked = auto_update.blocked(found)
+        if blocked is not None:
+            said = auto_update.in_words(blocked)
+            raise ApiError(409, said, auto_update.advice(blocked), cause=blocked, said=said)
+        answer = ask(True)
+        if "failed" in answer:
+            raise ApiError(409, str(answer["failed"]), hint)
+        return 202, self._version()
 
     def _report_activity(self, payload: dict) -> None:
         """What the page did: a person touched it (``touched``), a Quick Edit was sent (``quickEdit``), used its
@@ -1415,7 +1543,7 @@ class CadApp:
         response.send_json(status, body)
 
     def _handle_robot(self, request, response, path, mesh, api):
-        """``GET /api/v1/documents/<urdf|srdf|sdf>/<id>/structure``: the robot description resolved
+        """``GET /api/v1/documents/<urdf|srdf>/<id>/structure``: the robot description resolved
         for the page, or ``.../parts/<digest>`` one of the primitive meshes cadgen made for it
         (``robots.py`` owns both rules; ``api`` is where the document's reads are). Real work on a
         miss -- the validators, the frame graph, meshing a shape -- so it is counted, as the drawing
