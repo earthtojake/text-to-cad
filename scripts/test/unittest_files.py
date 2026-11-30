@@ -608,9 +608,7 @@ def run_files(files: list[str], top: str, jobs: int, verbose: bool, print_weight
                        "CAD_LAUNCHER_DIR": os.path.join(engines, f"l{index}"),
                        # uv's tools of its own, none: a `cad mcp` a test runs starts the server of the uv tool cad
                        # installed (``cad_mcp.shim.start_server``), never a developer's.
-                       "UV_TOOL_DIR": os.path.join(engines, f"t{index}"),
-                       # A board is drawn as saved, no kicode fetched, but where a suite runs KiCad (test-kicad.sh).
-                       "CAD_KICAD_REFILL": os.environ.get("CAD_KICAD_REFILL", "0")}
+                       "UV_TOOL_DIR": os.path.join(engines, f"t{index}")}
                 register(env["CAD_STATE_DIR"])
                 futures[pool.submit(run_one, path, env)] = path
             for future in concurrent.futures.as_completed(futures):

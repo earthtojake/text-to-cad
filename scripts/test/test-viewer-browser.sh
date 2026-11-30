@@ -61,8 +61,6 @@ export CAD_STATE_DIR="$project/state"
 # The engine that builds the fixtures and serves the STEP and .xbf ones to the page: this
 # test's own daemon, one part meshed at a time, stopped on the way out.
 export CAD_ENGINE_DIR="$project/engine" CAD_ENGINE_MESH=inline CAD_CACHE_DIR="$project/no-0.7-store"
-# A board is drawn as saved, as the package suites draw one: the gates fetch no KiCad (its refill is the KiCad suite's).
-export CAD_KICAD_REFILL=0
 export CAD_VIEWER_DIST="$RUNTIME"
 share_pidfile="$project/share.pid"
 cleanup() {
