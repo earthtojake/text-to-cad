@@ -208,6 +208,9 @@ What the table leaves out:
 - A test file runs itself; anything else in a suite's folder (a helper, a fixture) runs the suite. A
   suite with a job of its own (`fea`, `kicad`, `blender`) is that job's alone.
 - A runner under `scripts/test/` runs what it feeds.
+- A change to `packages/cad-occt` runs what a change to the packages does, beside the `cad-occt` job: cad requires it,
+  reads every kernel file through its library, and the page reads every model with its module. Its suite
+  (`tests/python/packages/cad_occt`) and `test-cad-occt.sh` are that job's alone.
 - Prose and metadata run `static` alone: root prose, `docs/`, the plugin manifests and configs,
   `skills/` but for `skills/fea`, the release scripts and workflows, `apps/api`, `apps/share`, `models/`, and
   Markdown under `packages/` and `apps/`. The exceptions are what ships in a wheel
