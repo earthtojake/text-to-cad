@@ -50,7 +50,8 @@ the same module). What a check reads:
   `start`, `end` (an arc's `mid`), `length()` (a method; an arc's true length). `b.get_vias()`: `position`,
   `diameter`, `drill_diameter`, `padstack.layers`, `type`. `b.get_zones()`: `net`, `name`, `layers`,
   `priority`, `outline`, and `filled_polygons`, KiCad's fill: each layer's list of `PolygonWithHoles`
-  (`outline.nodes`, `holes`, each node's `point`). `is_rule_area()` is a method; a rule area has no net.
+  (`outline.nodes`, `holes`, each node's `point`). `is_rule_area()` is a method, and a rule area's `net` is
+  `None`: test it before reading `zone.net.name`.
 - **Nets**: `b.get_nets()` (the unnamed `""` among them), `b.get_netclass_for_nets(nets)`, and
   `b.get_items_by_net(Net(name="GND"))` (`Net` from `kicode.board_types`), everything on one.
 - **The rest**: the outline is `b.get_shapes()` on `BL_Edge_Cuts`, its pieces (`BoardSegment`, `BoardArc`,
@@ -87,13 +88,12 @@ cad kicad drc board.kicad_pcb --json
 ```
 
 `findings` are the lines it prints without `--json` (`severity`, `code`, `message`, `location`), and
-`measurements.drc` each one as KiCad reported it (`check`, `severity`, `type`, `description`, `at`, `layer`).
-Both carry the finding's `items`, each with KiCad's `uuid`, `description` and `pos`, and what the board says
-it is: `kind` (track, via, pad, zone, footprint, shape, text, field), `layers`, `net`, `part`, and `ref`, the
-reference [below](#references) names (`#track:<uuid>`, `#U3.7`, `#U3`). KiCad reports a copper sliver with no item
-and no position: the check finds it again in that layer's saved copper (`at_source: "board"`), and where it
-cannot, `note` says why. `cad.kicad.drc(path)` answers the same in a script run with `cad run` (`.ok`,
-`.findings`, `.measurements["drc"]`, `.human_lines()`).
+`measurements.drc` each one as KiCad reported it (`check`, `severity`, `type`, `description`, `at`). Both
+carry the finding's `items` as KiCad wrote them: `uuid`, `description`, whose words name the item, its net
+and layer (`Pad 2 [LED] of R1 on F.Cu`, `Track [LED] on B.Cu, length 14.8492 mm`), and `pos`. Find an item
+on the board by its uuid ([below](#references)). A copper sliver comes with no item and no position.
+`cad.kicad.drc(path)` answers the same in a script run with `cad run` (`.ok`, `.findings`,
+`.measurements["drc"]`, `.human_lines()`).
 
 DRC checks the copper as saved and refills nothing. A zone outline is not proof of connected copper: a
 missing or stale fill says nothing true of what the zone joins, so refill in an edit (`b.refill_zones()`)
@@ -160,6 +160,6 @@ can differ from what the person saw boxed. On a layer, keep what has it: an item
   (`texts_and_fields`, `definition.shapes`, `definition.pads`). An item that is gone raises `ApiError`
   ("none of the requested IDs were found").
 - **A path containing spaces** is quoted before its reference: `"my board.kicad_pcb"#U1.3`.
-- **A Quick Edit's packet** comes with the references the person picked: find each as the table says, and plot the box
-  round them ([views](views.md#board-plots)) to see the place. The plot marks neither the picks nor the
-  person's ink.
+- **A Quick Edit** arrives as the person's note, a `File:` line and a `References:` line: find each
+  reference as the table says, and plot the box round them ([views](views.md#board-plots)) to see the
+  place. The plot marks neither the picks nor the person's ink.
