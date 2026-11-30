@@ -13,7 +13,7 @@ macOS library is built for macOS 11.0 (MACOS_DEPLOYMENT_TARGET, scripts/occt-con
 platform's own tools: readelf and nm (ELF), otool, nm and codesign (Mach-O), objdump (PE).
 
 ``wheel``: the wheel's name is the package's version and its tag, it carries that very library (by its SHA-256; the
-wheel of the modules alone, none), the modules its manifest lists and OCCT's licence texts; a manylinux wheel is one
+wheel of the modules alone, none), the modules its manifest lists, OCCT's licence texts and the notice; a manylinux wheel is one
 auditwheel (on PATH) finds consistent with its tag.
 
 ``compare``: REF_DIR and OUT_DIR each hold xbf/ and step/, tools/smoke.py's folders of the same documents. Each is held
@@ -54,7 +54,8 @@ ALLOWED = {
            r"api-ms-win-core-[\w-]+\.dll", r"bcrypt\.dll"],
 }
 NAMES = {"elf": "libcad_occt.so", "macho": "libcad_occt.dylib", "pe": "cad_occt.dll"}
-LICENCES = ("LICENSE_LGPL_21.txt", "OCCT_LGPL_EXCEPTION.txt")
+# OCCT's licence texts, and the notice that the modules use OCCT, which go wherever the modules go (licenses/).
+LICENCES = ("LICENSE_LGPL_21.txt", "OCCT_LGPL_EXCEPTION.txt", "NOTICE.txt")
 
 
 def run(*command: str) -> str:
