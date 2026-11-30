@@ -221,7 +221,7 @@ jobs:
     # `test` is skipped when the gate found the tree tested; anything else but success stops here.
     if: ${{ !cancelled() && needs.gate.outputs.should_publish == 'true' && (needs.test.result == 'success' || (needs.test.result == 'skipped' && needs.gate.outputs.tested == 'true')) }}
     runs-on: ubuntu-latest
-    timeout-minutes: 145
+    timeout-minutes: 205
     permissions:
       contents: read
 
@@ -281,6 +281,13 @@ jobs:
         uses: ./.github/actions/cad-occt-modules
         with:
           occt: "true"
+
+      # cad's engine, which the step below holds the module to, reads every .xbf and STEP through cad-occt's native
+      # library: the Test call's (its cad-occt-build), else, where the gate found the tree tested and Test did not run,
+      # linked here -- OCCT from the cache its pins key, or built when the cache has none.
+      - name: Take cad-occt's library
+        timeout-minutes: 60
+        uses: ./.github/actions/cad-occt-library
 
       # The module this release ships, whichever way it came (the Test call's, or linked above where the gate found
       # the tree tested in an earlier run), held to the engine as test.yml's cad-occt job holds it: the parity, the

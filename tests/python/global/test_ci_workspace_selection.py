@@ -77,9 +77,8 @@ CALLS_TAKING_MODULES = {job for job, body in JOBS.items()
 # builds them for it.
 MODULE_TAKERS = {job for job, body in JOBS.items() if "./.github/actions/cad-occt-modules" in body} - {"cad-occt-build"}
 # The jobs that take cad-occt's native library (`.github/actions/cad-occt-library`), which the run's cad-occt-build
-# links for Linux, on a runner that may be Linux; a job on macOS or Windows alone links its own.
-LIBRARY_TAKERS = {job for job, body in JOBS.items() if "./.github/actions/cad-occt-library" in body
-                  and not re.search(r"(?m)^    runs-on: (windows|macos)-latest$", body)} - {"cad-occt-build"}
+# links for every system they run on.
+LIBRARY_TAKERS = {job for job, body in JOBS.items() if "./.github/actions/cad-occt-library" in body} - {"cad-occt-build"}
 
 
 def a_test_in(folder: str) -> str:
@@ -275,19 +274,64 @@ class TheWorkflowFollowsTheSelector(unittest.TestCase):
 
     def test_every_job_that_installs_cad_takes_cad_occt_s_library_first(self):
         # cad requires cad-occt, whose native library every read of a kernel file loads: a job that installs this
-        # tree's Python packages or wheels, or rehearses an install of them, takes the library before it runs anything
-        # (the cad-occt job links its own, scripts/library.sh). static installs nothing.
+        # tree's Python packages or wheels, or rehearses an install of them, takes the library before it runs anything,
+        # here the run's (cad-occt-build's), never a build of its own in a job timed for its tests. static installs
+        # nothing.
         for job, body in JOBS.items():
             installs = ("./.github/actions/setup-deps" in body and 'python: "false"' not in body) or "uv sync" in body \
                 or "rehearse-update.py" in body
-            if installs and job not in ("cad-occt",) and not re.search(r"(?m)^    uses: ", body):
+            if installs and not re.search(r"(?m)^    uses: ", body):
                 with self.subTest(job=job):
                     self.assertIn("./.github/actions/cad-occt-library", body)
         self.assertNotIn("cad-occt-library", JOBS["static"])
-        self.assertIn("scripts/library.sh", JOBS["cad-occt"])
-        for name in REHEARSALS:
+        for job in LIBRARY_TAKERS:
+            with self.subTest(job=job):
+                takes = re.findall(r"uses: \./\.github/actions/cad-occt-library\n((?:        .*\n)*)", JOBS[job])
+                self.assertTrue(takes)
+                self.assertTrue(all("from: run" in take for take in takes))
+        for name in (*REHEARSALS, "release-publish.yml"):
             with self.subTest(workflow=name):
                 self.assertIn("./.github/actions/cad-occt-library", (WORKFLOWS / name).read_text(encoding="utf-8"))
+
+    def test_the_run_links_cad_occt_s_library_for_every_system_its_jobs_take_it_on(self):
+        # cad-occt-build links the library once a system, each a leg of its own (`from: here`), and hands it to the run;
+        # a job on a system it has no leg for would find none. The runners a taker names (its own, its matrix's, or
+        # those of the jobs of a workflow it calls that take the library) are among the legs'.
+        build = JOBS["cad-occt-build"]
+        legs = set(re.findall(r"(?m)^            runner: (\S+)$", build))
+        self.assertTrue({"ubuntu-latest", "macos-latest", "windows-latest"} <= legs, legs)
+        self.assertRegex(build, r"uses: \./\.github/actions/cad-occt-library\n        with:\n          from: here\n")
+
+        def runners(text: str) -> set[str]:
+            named = set(re.findall(r"(?m)^    runs-on: ([\w.-]+)$", text))
+            for listed in re.findall(r"(?m)^        os: \[([^\]]+)\]$", text):
+                named |= {name.strip() for name in listed.split(",")}
+            return named
+
+        for job in LIBRARY_TAKERS | CALLS_TAKING_MODULES:
+            called = re.search(r"(?m)^    uses: \./(\.github/workflows/[\w-]+\.yml)$", JOBS[job])
+            if called:
+                text = (REPO_ROOT / called[1]).read_text(encoding="utf-8")
+                bodies = re.findall(r"^  [a-z][\w-]*:\n(.*?)(?=^  [a-z][\w-]*:\n|\Z)", text.split("\njobs:\n", 1)[1], re.M | re.S)
+                found = set().union(*(runners(body) for body in bodies if "./.github/actions/cad-occt-library" in body))
+            else:
+                found = runners(JOBS[job])
+            with self.subTest(job=job):
+                self.assertTrue(found)
+                self.assertLessEqual(found, legs)
+
+    def test_cad_occt_s_scripts_are_linked_by_one_action(self):
+        # OCCT's native build and the library's link (packages/cad-occt/scripts) run from the one action, in every
+        # workflow that needs the library, cad-occt's own wheels included: no workflow's step calls them itself.
+        action = (REPO_ROOT / ".github/actions/cad-occt-library/action.yml").read_text(encoding="utf-8")
+        for script in ("scripts/occt-native.sh", "scripts/library.sh"):
+            self.assertIn(script, action)
+            for workflow in sorted(WORKFLOWS.glob("*.yml")):
+                with self.subTest(script=script, workflow=workflow.name):
+                    code = [line for line in workflow.read_text(encoding="utf-8").splitlines()
+                            if not line.lstrip().startswith("#")]
+                    self.assertNotIn(script, "\n".join(code))
+        self.assertIn("./.github/actions/cad-occt-library", (WORKFLOWS / "cad-occt.yml").read_text(encoding="utf-8"))
 
     def test_no_step_runs_on_a_flag(self):
         # A green job ran all of itself. A step may wait on a list being there to run (a runner
