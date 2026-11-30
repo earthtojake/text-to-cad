@@ -2,12 +2,14 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { asciiDigits, compareText, digitValue, powInt, pyMax, pyMin, sortedBy, strip, truthy } from "./builtins.js";
+import { asciiDigits, compareText, digitValue, powInt, pyMax, pyMin, sortedBy, splitWords, strip, truthy } from "./builtins.js";
 
 test("Python's strip takes Python's whitespace, or the characters given", () => {
   assert.equal(strip("\u001c\u0085 a b　\t"), "a b");
   assert.equal(strip("﻿a"), "﻿a"); // a byte order mark is no whitespace to Python
   assert.equal(strip("/ /power/ /", "/ "), "power");
+  assert.deepEqual(splitWords(" SDA\u001cSCL\u00a0 RX "), ["SDA", "SCL", "RX"]);
+  assert.deepEqual(splitWords(" \t"), []);
 });
 
 test("Python's truth: empty containers and zero are false", () => {

@@ -206,6 +206,7 @@ def _geometry_document() -> dict:
         "repr": [[x, repr(x)] for x in numbers + [p[0] / 7 for p in pairs]],
         "hypot": [[x, y, math.hypot(x, y)] for x, y in pairs],
         "mod": [[x, y, x % y] for x, y in pairs if y],
+        "floorDiv": [[x, y, x // y] for x, y in pairs + [(7.0, 0.1), (-7.0, 0.1), (0.3, 0.1), (-0.0, 3.0), (0.0, -3.0), (1e-300, 1e300)] if y],
         "sum": [[values, sum(values)] for values in ([rng.uniform(-1, 1) * 10 ** rng.randint(-3, 3) for _ in range(20)]
                                                     for _ in range(10))] + [[[1e100, 1.0, -1e100], 1.0], [[], 0]],
         "cosSin": [[x, *geometry.cos_sin(x)] for x in radians],
