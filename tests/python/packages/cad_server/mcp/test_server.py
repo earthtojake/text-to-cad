@@ -363,21 +363,22 @@ class TabServerTest(_Session):
         self.assertEqual(event["launch"]["model"], str(board))
         status, opened = self.http("POST", "/api/v1/documents", {"path": str(board)})
         self.assertEqual((status, opened["kind"]), (201, "kicad_pcb"))
-        def plotted():
-            # Made off the request: a 202 while it is, asked again as the page does.
-            for _ask in range(200):
-                status, body = self.http("GET", f"{opened['api']}/plot")
-                if status != 202:
-                    return status, body
-            return status, body
+        def read():
+            # The page plots the board itself: it lists the project's files and reads each by its name, through the
+            # call, as it reads every route.
+            status, listing = self.http("GET", f"{opened['api']}/project")
+            self.assertEqual((status, [entry["name"] for entry in listing["files"]]), (200, ["blinky.kicad_pcb"]))
+            status, data = self.http("GET", f"{opened['api']}/source?name=blinky.kicad_pcb")
+            self.assertEqual(status, 200)
+            return listing["version"], data
 
-        status, first = plotted()
-        self.assertEqual(status, 200)
+        first = read()
+        self.assertEqual(first[1], board.read_bytes())
         board.write_text(BOARD.replace('(width 1) (layer "F.Cu") (net "VBUS")',
                                        '(width 0.5) (layer "F.Cu") (net "VBUS")'), encoding="utf-8")
-        status, changed = plotted()
-        self.assertEqual(status, 200)
-        self.assertNotEqual(first, changed)
+        changed = read()
+        self.assertEqual(changed[1], board.read_bytes())
+        self.assertNotEqual(first[0], changed[0], "a saved board is its project's new version")
         self.assertEqual(self.opened, [])
 
     def test_cad_show_reaches_the_polling_view_without_opening_one(self) -> None:
