@@ -467,4 +467,66 @@ for process in cnc sheet molding printing; do
 done
 echo "   a verdict for cnc, sheet, molding and printing"
 
+# The page's view core is the installed cad-occt's, an install's one copy of it (cad's wheel carries none): the
+# server serves its module by its digest's name, the page's manifest naming it and the texts beside it, and the CAD
+# app's tunnel the same files. The module's digest is the one the cad-occt wheel's manifest records.
+step "The page's view core: the installed cad-occt's module, from the server and through the CAD app's tunnel"
+"$COMMAND_PATH" viewer --json >"$WORK/viewer.json" || fail "$COMMAND viewer --json"
+"$VENV/bin/python" - "$WORK/viewer.json" "${occt[0]}" <<'PY' || exit 1
+import base64, gzip, hashlib, json, sys, urllib.request, zipfile
+from pathlib import Path
+
+import cad_occt
+from cad_server.mcp.tunnel import MAX_REPLY_BYTES, ViewerTunnel
+
+launch = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
+texts = ("NOTICE.txt", "LICENSE_LGPL_21.txt", "OCCT_LGPL_EXCEPTION.txt")
+with zipfile.ZipFile(sys.argv[2]) as archive:
+    listed = json.loads(archive.read("cad_occt/modules/manifest.json"))["modules"]
+    carried = {name: archive.read(f"cad_occt/modules/{name}") for name in texts}
+wheel = next(module for module in listed if module["wasm"] == "cad-occt.wasm")
+folder = cad_occt.modules()
+if "site-packages" not in folder.resolve().parts:
+    sys.exit(f"FAIL: cad-occt's modules are {folder}, not the installed wheel's")
+want = {"wasm": f"cad-occt.{wheel['sha256'][:16]}.wasm", "sha256": wheel["sha256"], "bytes": wheel["bytes"]}
+opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+
+
+def served(name):
+    with opener.open(f"{launch['apiUrl']}/cad-occt/{name}?token={launch['token']}", timeout=60) as answer:
+        return answer.read(), answer.headers
+
+
+tunnel = ViewerTunnel()
+
+
+def through(name):
+    """A file as the CAD app's page reads it through its tunnel: a range at a time, put together."""
+    parts, offset, total = [], 0, None
+    while total is None or offset < total:
+        answer = tunnel.serve(method="GET", url=f"http://cad.invalid/cad-occt/{name}", body=b"",
+                              headers={"Range": f"bytes={offset}-{offset + MAX_REPLY_BYTES - 1}"})
+        if answer["status"] not in (200, 206):
+            sys.exit(f"FAIL: the tunnel answered /cad-occt/{name} {answer['status']}: {base64.b64decode(answer['body'])!r}")
+        body = base64.b64decode(answer["body"])
+        parts.append(gzip.decompress(body) if answer.get("encoding") == "gzip" else body)
+        total = int(answer["headers"]["content-range"].rsplit("/", 1)[1]) if answer["status"] == 206 else len(parts[-1])
+        offset += len(parts[-1])
+    return b"".join(parts)
+
+
+manifest, _ = served("manifest.json")
+if json.loads(manifest)["module"] != want or json.loads(through("manifest.json"))["module"] != want:
+    sys.exit(f"FAIL: the page's manifest names {json.loads(manifest)['module']}, not the cad-occt wheel's {want}")
+module, headers = served(want["wasm"])
+if hashlib.sha256(module).hexdigest() != wheel["sha256"] or hashlib.sha256(through(want["wasm"])).hexdigest() != wheel["sha256"]:
+    sys.exit("FAIL: the module served is not the one the cad-occt wheel's manifest records")
+if headers["cache-control"] != "public, max-age=31536000, immutable":
+    sys.exit(f"FAIL: the module is sent {headers['cache-control']}, not immutable")
+for name in texts:
+    if served(name)[0] != carried[name] or through(name) != carried[name]:
+        sys.exit(f"FAIL: {name} served is not the cad-occt wheel's")
+print(f"   {want['wasm']}: {wheel['bytes']} bytes, the cad-occt wheel's (sha256 {wheel['sha256'][:16]}...), from {folder}")
+PY
+
 printf '\nInstalled-mode checks passed.\n'

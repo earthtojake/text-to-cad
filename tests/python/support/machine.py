@@ -11,9 +11,11 @@ from __future__ import annotations
 
 import base64
 import hashlib
+import importlib.util
 import os
 import shutil
 import stat
+import tempfile
 import tomllib
 import zipfile
 from pathlib import Path
@@ -94,18 +96,28 @@ def release(version: str, folder: Path, replace: dict[str, bytes] | None = None)
 def cad_occt(folder: Path) -> Path:
     """cad-occt as this source tree holds it, at its own version (``packages/cad-occt/VERSION``, which cad pins), as
     a wheel in ``folder``: its package, with the native library its ``scripts/library.sh`` built into its ``dist/``
-    where there is one, and OCCT's licence texts. Tagged ``py3-none-any`` though it may hold this machine's library: a
-    rehearsal installs it on the machine that built it, and no index ever holds it. Without a library, its first read
-    is refused in one line, as the source tree's is."""
+    where there is one, the page's module its ``scripts/core.sh`` built there where there is one (in ``modules/``,
+    laid out as its ``scripts/wheel.sh`` lays it out: the manifest, OCCT's licence texts and the notice beside it),
+    and OCCT's licence texts. Tagged ``py3-none-any`` though it may hold this machine's library: a rehearsal installs
+    it on the machine that built it, and no index ever holds it. Without a library, its first read is refused in one
+    line, as the source tree's is; without a module, so is a page's request for it."""
     source = REPO_ROOT / "packages" / "cad-occt"
     version = (source / "VERSION").read_text(encoding="utf-8").strip()
     info = f"cad_occt-{version}.dist-info"
-    files = {"cad_occt/__init__.py": (source / "python" / "cad_occt" / "__init__.py").read_bytes()}
+    package = source / "python" / "cad_occt"
+    files = {f"cad_occt/{module.name}": module.read_bytes() for module in sorted(package.glob("*.py"))}
     for name in ("libcad_occt.so", "libcad_occt.dylib", "cad_occt.dll"):
         if (source / "dist" / name).is_file():
             files[f"cad_occt/{name}"] = (source / "dist" / name).read_bytes()
     for text in sorted((source / "licenses").glob("*.txt")):
         files[f"cad_occt/licenses/{text.name}"] = text.read_bytes()
+    if (source / "dist" / "cad-occt.wasm").is_file():
+        with tempfile.TemporaryDirectory(prefix="cad-occt-modules-") as scratch:
+            modules = Path(scratch)
+            shutil.copy(source / "dist" / "cad-occt.wasm", modules / "cad-occt.wasm")
+            _modules_layout().lay_out(modules, source / "licenses")
+            for laid in sorted(modules.iterdir()):
+                files[f"cad_occt/modules/{laid.name}"] = laid.read_bytes()
     files[f"{info}/METADATA"] = f"Metadata-Version: 2.4\nName: cad-occt\nVersion: {version}\n".encode("utf-8")
     files[f"{info}/WHEEL"] = b"Wheel-Version: 1.0\nGenerator: text-to-cad tests\nRoot-Is-Purelib: true\nTag: py3-none-any\n"
     record = [f"{name},sha256={base64.urlsafe_b64encode(hashlib.sha256(data).digest()).rstrip(b'=').decode()},{len(data)}"
@@ -117,6 +129,16 @@ def cad_occt(folder: Path) -> Path:
         for name, data in files.items():
             archive.writestr(name, data)
     return out
+
+
+def _modules_layout():
+    """cad-occt's own layout of its modules' folder (``python/cad_occt/_modules.py``), by its file: it imports nothing
+    of the package, which needs its own installation to import."""
+    path = REPO_ROOT / "packages" / "cad-occt" / "python" / "cad_occt" / "_modules.py"
+    spec = importlib.util.spec_from_file_location("cad_occt_modules_layout", path)
+    layout = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(layout)
+    return layout
 
 
 def forget(uv_cache: Path, versions: tuple[str, ...]) -> list[str]:
