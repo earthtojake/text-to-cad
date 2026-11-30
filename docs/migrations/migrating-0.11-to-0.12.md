@@ -110,10 +110,20 @@ Each spelling of 0.11 still works, says once a process that it is deprecated and
 The decorators, `xbf.read` and `xbf.param` are as they were, and warn of nothing. A model's `.xbf` is written by
 every run that declares a model, at the decorator's path or, with none, `<name>.xbf` beside the script.
 
+### The router is no longer part of cad
+
+| 0.11 | 0.12 |
+| --- | --- |
+| `from cad.kicad import route`, `route(b, plan)` inside a `kicad_pcb.edit` block, and its answer `cad.kicad.Routed` | Gone, with no release that warns first: either name raises `ImportError` in one line saying so. cad routes no board: make the tracks and vias with KiPy inside the edit (`Track`, `ArcTrack`, `Via`, written with `b.create_items([...])` in a commit) and check them with `cad kicad drc` |
+
+A script that called `route` stops at that line; nothing it saved before changes, and a board it routed keeps its
+copper.
+
 ## How long an earlier spelling lasts
 
 A `cad` command or option the skills used is replaced, not kept: its old spelling answers in one line with the
-new one. A library spelling keeps working, with a warning, for at least one minor release. Nothing another
+new one. A library spelling keeps working, with a warning, for at least one minor release, but for
+`cad.kicad.route` (above). Nothing another
 program calls (an installer, an earlier release's updater, an agent app's launch) is removed before its
 replacement ships: `cad setup --engine-update`, `cad plugin update` and `cad plugin --refresh` run as they did.
 

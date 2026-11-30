@@ -708,8 +708,7 @@ def _stackup_json(stackup: Stackup, num: Callable[[float], float]) -> dict:
 
 
 def _circle(center: XY, radius: float, segments: int = _CIRCLE_SEGMENTS) -> list[XY]:
-    """A circle as ``segments`` points, the same bits on every platform (``cos_sin``): the router reads a board's
-    circles from here."""
+    """A circle as ``segments`` points, the same bits on every platform (``cos_sin``)."""
     return [(center[0] + radius * cos, center[1] + radius * sin)
             for cos, sin in (cos_sin(2 * math.pi * k / segments) for k in range(segments))]
 

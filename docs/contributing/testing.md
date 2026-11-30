@@ -126,7 +126,7 @@ two it leaves out.
 A test joins an existing job unless it cannot run there. A job of its own is for tests that need
 what no other job has:
 
-- another operating system (`packages (Windows)`, `routing (macOS)`);
+- another operating system (`packages (Windows)`);
 - another toolchain or environment, installed as a person has it (`fea`, `kicad`, `blender`);
 - another interpreter (`packages (Python 3.11 floor)`);
 - the built artifact in place of the source (`packaging`, `viewer-e2e`, the installer rehearsals).
@@ -192,7 +192,6 @@ In the table, the packages are `packages/cad`, `packages/aliases` and `scripts/b
 | unit | `js-mcp` | the UI; `apps/mcp` | The CAD app's type check, units and one-file build |
 | unit | `docs` | `apps/docs`; `docs/install.md` and `docs/migrations`, which the site shows as they are; `scripts/brand`; the one-line installers, which the site serves | Lint, the Next build, which resolves every link of the documentation, icon verification |
 | platform | `packages (Windows I/3)` | as `packages (Linux)` | The same suites on Windows |
-| platform | `routing (macOS)` | the packages; the router's unit files | Those files on the third C library (the router's copper is held to one digest on all three) |
 | integration | `fea` | the packages; its suite | `test-fea.sh`, with netgen and CalculiX installed (the lock's `fea` group) |
 | integration | `fea (Windows smoke)` | as `fea`, on its flag | One solve of the fea suite through the command on Windows, with the cad-ccx wheel for that platform: about 2 minutes a run, most of it installing |
 | integration | `kicad` | the packages; its suite | `test-kicad.sh`, in the environment of `cad[kicad]` |
