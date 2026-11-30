@@ -139,7 +139,10 @@ runs:
         rm -rf "$DIR/occt-native-build" "$DIR/occt-src"
 
     # Saved as soon as it is built, so a later step that fails does not cost the next run the build. Every workflow
-    # keys it alike, so a run restores what another workflow's run saved where GitHub's cache scopes allow it.
+    # keys it alike, so a run restores what another workflow's run saved where GitHub's cache scopes allow it. Two jobs
+    # that build the same key at once (Test's and cad-occt wheels' runs on one push to main) each link from their own
+    # build, never from the cache's: the save that comes second is refused by the cache service, and actions/cache/save
+    # reports any failure to save as a warning, never as the step's failure.
     - name: Save OCCT built natively
       if: steps.decide.outputs.link == 'true' && steps.occt.outputs.cache-hit != 'true'
       uses: actions/cache/save@v4
