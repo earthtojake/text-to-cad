@@ -110,6 +110,17 @@ Each spelling of 0.11 still works, says once a process that it is deprecated and
 The decorators, `xbf.read` and `xbf.param` are as they were, and warn of nothing. A model's `.xbf` is written by
 every run that declares a model, at the decorator's path or, with none, `<name>.xbf` beside the script.
 
+## KiCad's checks and edits (tiers 1 and 2)
+
+What `cad kicad drc`, `cad kicad erc`, a board's edit and a share of a KiCad project say and carry, by the command
+and the library alike:
+
+- **`cad kicad drc` says KiCad's report as KiCad wrote it.** Each item of a finding (its `items`, and
+  `measurements["drc"]`'s) is KiCad's `uuid`, `description` and `pos`: `kind`, `layers`, `net`, `ref` and `part`
+  are gone, and so are a finding's `layer`, `at_source` and `note` in `measurements["drc"]`. KiCad's words name the
+  part, the pad and the net (`Pad 2 [GND] of R1 on F.Cu`). A copper sliver, which KiCad reports with no item and no
+  position, has none: cad no longer looks for it in the saved copper.
+
 ## How long an earlier spelling lasts
 
 A `cad` command or option the skills used is replaced, not kept: its old spelling answers in one line with the
