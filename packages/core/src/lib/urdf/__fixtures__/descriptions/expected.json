@@ -23896,5 +23896,10329 @@
    },
    "sdf": null
   }
+ },
+ "payload/08ccbcb3/m.urdf": {
+  "payload": {
+   "schemaVersion": 2,
+   "kind": "urdf",
+   "name": "m",
+   "root": "base",
+   "articulation": {
+    "schemaVersion": 2,
+    "controls": [
+     {
+      "id": "ja",
+      "label": "ja",
+      "unit": "deg",
+      "min": -57.295779513082,
+      "max": 57.295779513082,
+      "default": 0.0
+     }
+    ],
+    "joints": [
+     {
+      "id": "ja",
+      "parent": null,
+      "kind": "revolute",
+      "origin": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "axis": [
+       0.0,
+       0.0,
+       1.0
+      ],
+      "turn": {
+       "bias": 0.0,
+       "terms": [
+        [
+         "ja",
+         1.0
+        ]
+       ]
+      }
+     },
+     {
+      "id": "jb",
+      "parent": "ja",
+      "kind": "revolute",
+      "origin": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "axis": [
+       0.0,
+       0.0,
+       1.0
+      ],
+      "turn": {
+       "bias": 5.729577951308,
+       "terms": [
+        [
+         "ja",
+         2.0
+        ]
+       ]
+      }
+     },
+     {
+      "id": "jc",
+      "parent": "jb",
+      "kind": "revolute",
+      "origin": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "axis": [
+       0.0,
+       0.0,
+       1.0
+      ],
+      "turn": {
+       "bias": -2.864788975654,
+       "terms": [
+        [
+         "ja",
+         -1.0
+        ]
+       ]
+      }
+     },
+     {
+      "id": "jd",
+      "parent": null,
+      "kind": "slider",
+      "origin": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "axis": [
+       0.0,
+       0.0,
+       1.0
+      ],
+      "travel": {
+       "bias": 0.02,
+       "terms": [
+        [
+         "ja",
+         0.00034906585
+        ]
+       ]
+      }
+     }
+    ],
+    "carries": {
+     "ja": [
+      "a"
+     ],
+     "jb": [
+      "b"
+     ],
+     "jc": [
+      "c"
+     ],
+     "jd": [
+      "d"
+     ]
+    },
+    "handles": [
+     {
+      "id": "ja",
+      "joint": "ja",
+      "dof": "turn",
+      "control": "ja",
+      "weight": 1.0,
+      "label": "ja",
+      "unit": "deg",
+      "min": -57.295779513082,
+      "max": 57.295779513082
+     },
+     {
+      "id": "jb",
+      "joint": "jb",
+      "dof": "turn",
+      "control": "ja",
+      "weight": 2.0,
+      "label": "jb",
+      "unit": "deg",
+      "min": -85.943669269623,
+      "max": 143.239448782706
+     },
+     {
+      "id": "jc",
+      "joint": "jc",
+      "dof": "turn",
+      "control": "ja",
+      "weight": -1.0,
+      "label": "jc",
+      "unit": "deg",
+      "min": -34.377467707849,
+      "max": 34.377467707849
+     },
+     {
+      "id": "jd",
+      "joint": "jd",
+      "dof": "travel",
+      "control": "ja",
+      "weight": 0.00034906585,
+      "label": "jd",
+      "unit": "m",
+      "min": 0.0,
+      "max": 0.05
+     }
+    ],
+    "poses": {},
+    "opening": {
+     "ja": 0.0
+    }
+   },
+   "links": [
+    {
+     "name": "base",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [],
+     "collisions": [],
+     "inertial": null
+    },
+    {
+     "name": "a",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [],
+     "collisions": [],
+     "inertial": null
+    },
+    {
+     "name": "b",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [],
+     "collisions": [],
+     "inertial": null
+    },
+    {
+     "name": "c",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [],
+     "collisions": [],
+     "inertial": null
+    },
+    {
+     "name": "d",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [],
+     "collisions": [],
+     "inertial": null
+    }
+   ],
+   "joints": [
+    {
+     "name": "ja",
+     "type": "revolute",
+     "parent": "base",
+     "child": "a",
+     "axis": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "origin": {
+      "xyz": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       0.0
+      ]
+     },
+     "limit": {
+      "lower": -1.0,
+      "upper": 1.0,
+      "effort": 1.0,
+      "velocity": 1.0
+     },
+     "mimic": null,
+     "fourBar": null
+    },
+    {
+     "name": "jb",
+     "type": "revolute",
+     "parent": "a",
+     "child": "b",
+     "axis": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "origin": {
+      "xyz": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       0.0
+      ]
+     },
+     "limit": {
+      "lower": -1.5,
+      "upper": 2.5,
+      "effort": 1.0,
+      "velocity": 1.0
+     },
+     "mimic": {
+      "joint": "ja",
+      "multiplier": 2.0,
+      "offset": 0.1
+     },
+     "fourBar": null
+    },
+    {
+     "name": "jc",
+     "type": "revolute",
+     "parent": "b",
+     "child": "c",
+     "axis": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "origin": {
+      "xyz": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       0.0
+      ]
+     },
+     "limit": {
+      "lower": -0.6,
+      "upper": 0.6,
+      "effort": 1.0,
+      "velocity": 1.0
+     },
+     "mimic": {
+      "joint": "jb",
+      "multiplier": -0.5,
+      "offset": 0.0
+     },
+     "fourBar": null
+    },
+    {
+     "name": "jd",
+     "type": "prismatic",
+     "parent": "base",
+     "child": "d",
+     "axis": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "origin": {
+      "xyz": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       0.0
+      ]
+     },
+     "limit": {
+      "lower": 0.0,
+      "upper": 0.05,
+      "effort": 1.0,
+      "velocity": 1.0
+     },
+     "mimic": {
+      "joint": "ja",
+      "multiplier": 0.02,
+      "offset": 0.02
+     },
+     "fourBar": null
+    }
+   ],
+   "visuals": [],
+   "srdf": null,
+   "sdf": null
+  }
+ },
+ "payload/0945c4e5/r.urdf": {
+  "payload": {
+   "schemaVersion": 2,
+   "kind": "urdf",
+   "name": "r",
+   "root": "base",
+   "articulation": {
+    "schemaVersion": 2,
+    "controls": [],
+    "joints": [],
+    "carries": {},
+    "handles": [],
+    "poses": {},
+    "opening": {}
+   },
+   "links": [
+    {
+     "name": "base",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "mesh",
+       "filename": "a.stl",
+       "scale": null,
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": "",
+       "path": "payload/0945c4e5/a.stl"
+      },
+      {
+       "name": "",
+       "type": "sphere",
+       "filename": "",
+       "radius": 0.1,
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": ""
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    }
+   ],
+   "joints": [],
+   "visuals": [
+    {
+     "id": "base:v1",
+     "link": "base",
+     "label": "a.stl",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "stl",
+      "path": "payload/0945c4e5/a.stl"
+     }
+    },
+    {
+     "id": "base:v2",
+     "link": "base",
+     "label": "sphere",
+     "placement": [
+      0.001,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.001,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.001,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "glb",
+      "object": "a05310adcfecc1559cc981e832c9c7189898f69184e49c26e0ca1256677898d8"
+     }
+    }
+   ],
+   "srdf": null,
+   "sdf": null
+  }
+ },
+ "payload/12a536f6/chain.urdf": {
+  "payload": {
+   "schemaVersion": 2,
+   "kind": "urdf",
+   "name": "chain",
+   "root": "a",
+   "articulation": {
+    "schemaVersion": 2,
+    "controls": [
+     {
+      "id": "lead",
+      "label": "lead",
+      "unit": "m",
+      "min": 0.0,
+      "max": 1.0,
+      "default": 0.0
+     }
+    ],
+    "joints": [
+     {
+      "id": "lead",
+      "parent": null,
+      "kind": "slider",
+      "origin": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "axis": [
+       1.0,
+       0.0,
+       0.0
+      ],
+      "travel": {
+       "bias": 0.0,
+       "terms": [
+        [
+         "lead",
+         1.0
+        ]
+       ]
+      }
+     },
+     {
+      "id": "turn",
+      "parent": "lead",
+      "kind": "revolute",
+      "origin": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "axis": [
+       0.0,
+       0.0,
+       1.0
+      ],
+      "turn": {
+       "bias": 28.647889756541,
+       "terms": [
+        [
+         "lead",
+         114.591559026165
+        ]
+       ]
+      }
+     },
+     {
+      "id": "again",
+      "parent": "turn",
+      "kind": "revolute",
+      "origin": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "axis": [
+       0.0,
+       0.0,
+       1.0
+      ],
+      "turn": {
+       "bias": -22.918311805233,
+       "terms": [
+        [
+         "lead",
+         -114.591559026165
+        ]
+       ]
+      }
+     }
+    ],
+    "carries": {
+     "lead": [
+      "b"
+     ],
+     "turn": [
+      "c"
+     ],
+     "again": [
+      "d"
+     ]
+    },
+    "handles": [
+     {
+      "id": "lead",
+      "joint": "lead",
+      "dof": "travel",
+      "control": "lead",
+      "weight": 1.0,
+      "label": "lead",
+      "unit": "m",
+      "min": 0.0,
+      "max": 1.0
+     },
+     {
+      "id": "turn",
+      "joint": "turn",
+      "dof": "turn",
+      "control": "lead",
+      "weight": 114.591559026165,
+      "label": "turn",
+      "unit": "deg",
+      "min": -171.887338539247,
+      "max": 171.887338539247
+     },
+     {
+      "id": "again",
+      "joint": "again",
+      "dof": "turn",
+      "control": "lead",
+      "weight": -114.591559026165,
+      "label": "again",
+      "unit": "deg",
+      "min": -171.887338539247,
+      "max": 171.887338539247
+     }
+    ],
+    "poses": {},
+    "opening": {
+     "lead": 0.0
+    }
+   },
+   "links": [
+    {
+     "name": "a",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [],
+     "collisions": [],
+     "inertial": null
+    },
+    {
+     "name": "b",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [],
+     "collisions": [],
+     "inertial": null
+    },
+    {
+     "name": "c",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [],
+     "collisions": [],
+     "inertial": null
+    },
+    {
+     "name": "d",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [],
+     "collisions": [],
+     "inertial": null
+    }
+   ],
+   "joints": [
+    {
+     "name": "lead",
+     "type": "prismatic",
+     "parent": "a",
+     "child": "b",
+     "axis": [
+      1.0,
+      0.0,
+      0.0
+     ],
+     "origin": {
+      "xyz": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       0.0
+      ]
+     },
+     "limit": {
+      "lower": 0.0,
+      "upper": 1.0,
+      "effort": 1.0,
+      "velocity": 1.0
+     },
+     "mimic": null,
+     "fourBar": null
+    },
+    {
+     "name": "turn",
+     "type": "revolute",
+     "parent": "b",
+     "child": "c",
+     "axis": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "origin": {
+      "xyz": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       0.0
+      ]
+     },
+     "limit": {
+      "lower": -3.0,
+      "upper": 3.0,
+      "effort": 1.0,
+      "velocity": 1.0
+     },
+     "mimic": {
+      "joint": "lead",
+      "multiplier": 2.0,
+      "offset": 0.5
+     },
+     "fourBar": null
+    },
+    {
+     "name": "again",
+     "type": "revolute",
+     "parent": "c",
+     "child": "d",
+     "axis": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "origin": {
+      "xyz": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       0.0
+      ]
+     },
+     "limit": {
+      "lower": -3.0,
+      "upper": 3.0,
+      "effort": 1.0,
+      "velocity": 1.0
+     },
+     "mimic": {
+      "joint": "turn",
+      "multiplier": -1.0,
+      "offset": 0.1
+     },
+     "fourBar": null
+    }
+   ],
+   "visuals": [],
+   "srdf": null,
+   "sdf": null
+  }
+ },
+ "payload/23a8c989/arm.srdf": {
+  "payload": {
+   "schemaVersion": 2,
+   "kind": "srdf",
+   "name": "arm",
+   "root": "base",
+   "articulation": {
+    "schemaVersion": 2,
+    "controls": [
+     {
+      "id": "shoulder",
+      "label": "shoulder",
+      "unit": "deg",
+      "min": -90.00021045915,
+      "max": 90.00021045915,
+      "default": 0.0
+     },
+     {
+      "id": "lift",
+      "label": "lift",
+      "unit": "m",
+      "min": 0.0,
+      "max": 0.6,
+      "default": 0.0
+     },
+     {
+      "id": "grip",
+      "label": "grip",
+      "unit": "m",
+      "min": 0.0,
+      "max": 0.04,
+      "default": 0.0
+     },
+     {
+      "id": "spin",
+      "label": "spin",
+      "unit": "deg",
+      "min": null,
+      "max": null,
+      "default": 0.0
+     }
+    ],
+    "joints": [
+     {
+      "id": "shoulder",
+      "parent": null,
+      "kind": "revolute",
+      "origin": [
+       0.0,
+       0.0,
+       0.2
+      ],
+      "axis": [
+       0.0,
+       1.0,
+       0.0
+      ],
+      "turn": {
+       "bias": 0.0,
+       "terms": [
+        [
+         "shoulder",
+         1.0
+        ]
+       ]
+      }
+     },
+     {
+      "id": "lift",
+      "parent": null,
+      "kind": "slider",
+      "origin": [
+       -0.15,
+       0.15,
+       0.15
+      ],
+      "axis": [
+       0.0,
+       0.0,
+       1.0
+      ],
+      "travel": {
+       "bias": 0.0,
+       "terms": [
+        [
+         "lift",
+         1.0
+        ]
+       ]
+      }
+     },
+     {
+      "id": "camera_mount",
+      "parent": null,
+      "kind": "fixed"
+     },
+     {
+      "id": "grip",
+      "parent": "lift",
+      "kind": "slider",
+      "origin": [
+       -0.15,
+       0.16,
+       0.15
+      ],
+      "axis": [
+       0.0,
+       1.0,
+       0.0
+      ],
+      "travel": {
+       "bias": 0.0,
+       "terms": [
+        [
+         "grip",
+         1.0
+        ]
+       ]
+      }
+     },
+     {
+      "id": "grip_mirror",
+      "parent": "lift",
+      "kind": "slider",
+      "origin": [
+       -0.15,
+       0.14,
+       0.15
+      ],
+      "axis": [
+       0.0,
+       1.0,
+       0.0
+      ],
+      "travel": {
+       "bias": 0.0,
+       "terms": [
+        [
+         "grip",
+         -1.0
+        ]
+       ]
+      }
+     },
+     {
+      "id": "spin",
+      "parent": null,
+      "kind": "revolute",
+      "origin": [
+       0.0,
+       2.0,
+       0.0
+      ],
+      "axis": [
+       0.0,
+       -0.999999999993,
+       -3.673205e-06
+      ],
+      "turn": {
+       "bias": 0.0,
+       "terms": [
+        [
+         "spin",
+         1.0
+        ]
+       ]
+      }
+     }
+    ],
+    "carries": {
+     "shoulder": [
+      "upper_arm"
+     ],
+     "lift": [
+      "carriage"
+     ],
+     "camera_mount": [
+      "camera"
+     ],
+     "grip": [
+      "finger_left"
+     ],
+     "grip_mirror": [
+      "finger_right"
+     ],
+     "spin": [
+      "wheel"
+     ]
+    },
+    "handles": [
+     {
+      "id": "shoulder",
+      "joint": "shoulder",
+      "dof": "turn",
+      "control": "shoulder",
+      "weight": 1.0,
+      "label": "shoulder",
+      "unit": "deg",
+      "min": -90.00021045915,
+      "max": 90.00021045915
+     },
+     {
+      "id": "lift",
+      "joint": "lift",
+      "dof": "travel",
+      "control": "lift",
+      "weight": 1.0,
+      "label": "lift",
+      "unit": "m",
+      "min": 0.0,
+      "max": 0.6
+     },
+     {
+      "id": "grip",
+      "joint": "grip",
+      "dof": "travel",
+      "control": "grip",
+      "weight": 1.0,
+      "label": "grip",
+      "unit": "m",
+      "min": 0.0,
+      "max": 0.04
+     },
+     {
+      "id": "grip_mirror",
+      "joint": "grip_mirror",
+      "dof": "travel",
+      "control": "grip",
+      "weight": -1.0,
+      "label": "grip_mirror",
+      "unit": "m",
+      "min": -0.04,
+      "max": 0.0
+     },
+     {
+      "id": "spin",
+      "joint": "spin",
+      "dof": "turn",
+      "control": "spin",
+      "weight": 1.0,
+      "label": "spin",
+      "unit": "deg",
+      "min": null,
+      "max": null
+     }
+    ],
+    "poses": {
+     "arm/home": {
+      "shoulder": -28.647889756541,
+      "lift": 0.1
+     },
+     "arm/raised": {
+      "shoulder": -57.295779513082,
+      "lift": 0.2
+     }
+    },
+    "opening": {
+     "shoulder": -28.647889756541,
+     "lift": 0.1,
+     "grip": 0.0,
+     "spin": 0.0
+    }
+   },
+   "links": [
+    {
+     "name": "base",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "box",
+       "filename": "",
+       "size": [
+        0.4,
+        0.4,
+        0.1
+       ],
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.05
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "#4d4d59",
+       "materialName": "m"
+      }
+     ],
+     "collisions": [
+      {
+       "name": "",
+       "type": "cylinder",
+       "filename": "",
+       "radius": 0.2,
+       "length": 0.1,
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       }
+      }
+     ],
+     "inertial": {
+      "mass": 2.5,
+      "origin": {
+       "xyz": [
+        0.0,
+        0.0,
+        0.05
+       ],
+       "rpy": [
+        0.0,
+        0.0,
+        0.0
+       ]
+      },
+      "inertia": {
+       "ixx": 0.01,
+       "ixy": 0.0,
+       "ixz": 0.0,
+       "iyy": 0.02,
+       "iyz": 0.0,
+       "izz": 0.03
+      }
+     }
+    },
+    {
+     "name": "upper_arm",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.2,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "box",
+       "filename": "",
+       "size": [
+        0.5,
+        0.08,
+        0.08
+       ],
+       "origin": {
+        "xyz": [
+         0.25,
+         0.0,
+         0.0
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.3
+        ]
+       },
+       "color": "#80808c",
+       "materialName": "steel"
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    },
+    {
+     "name": "carriage",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      -0.15,
+      0.0,
+      1.0,
+      0.0,
+      0.15,
+      0.0,
+      0.0,
+      1.0,
+      0.15,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "box",
+       "filename": "",
+       "size": [
+        0.1,
+        0.1,
+        0.1
+       ],
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": ""
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    },
+    {
+     "name": "camera",
+     "placement": [
+      0.87758256189,
+      0.0,
+      0.479425538604,
+      0.15,
+      0.0,
+      1.0,
+      0.0,
+      -0.15,
+      -0.479425538604,
+      0.0,
+      0.87758256189,
+      0.13,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [],
+     "collisions": [],
+     "inertial": null
+    },
+    {
+     "name": "finger_left",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      -0.15,
+      0.0,
+      1.0,
+      0.0,
+      0.16,
+      0.0,
+      0.0,
+      1.0,
+      0.15,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "box",
+       "filename": "",
+       "size": [
+        0.02,
+        0.02,
+        0.08
+       ],
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.09
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": ""
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    },
+    {
+     "name": "finger_right",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      -0.15,
+      0.0,
+      1.0,
+      0.0,
+      0.14,
+      0.0,
+      0.0,
+      1.0,
+      0.15,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "box",
+       "filename": "",
+       "size": [
+        0.02,
+        0.02,
+        0.08
+       ],
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.09
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": ""
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    },
+    {
+     "name": "wheel",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      -3.673205e-06,
+      -0.999999999993,
+      2.0,
+      0.0,
+      0.999999999993,
+      -3.673205e-06,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "cylinder",
+       "filename": "",
+       "radius": 0.3,
+       "length": 0.1,
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": ""
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    }
+   ],
+   "joints": [
+    {
+     "name": "shoulder",
+     "type": "revolute",
+     "parent": "base",
+     "child": "upper_arm",
+     "axis": [
+      0.0,
+      1.0,
+      0.0
+     ],
+     "origin": {
+      "xyz": [
+       0.0,
+       0.0,
+       0.2
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       0.0
+      ]
+     },
+     "limit": {
+      "lower": -1.5708,
+      "upper": 1.5708,
+      "effort": 1.0,
+      "velocity": 1.0
+     },
+     "mimic": null,
+     "fourBar": null
+    },
+    {
+     "name": "lift",
+     "type": "prismatic",
+     "parent": "base",
+     "child": "carriage",
+     "axis": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "origin": {
+      "xyz": [
+       -0.15,
+       0.15,
+       0.15
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       0.0
+      ]
+     },
+     "limit": {
+      "lower": 0.0,
+      "upper": 0.6,
+      "effort": 1.0,
+      "velocity": 1.0
+     },
+     "mimic": null,
+     "fourBar": null
+    },
+    {
+     "name": "camera_mount",
+     "type": "fixed",
+     "parent": "base",
+     "child": "camera",
+     "axis": null,
+     "origin": {
+      "xyz": [
+       0.15,
+       -0.15,
+       0.13
+      ],
+      "rpy": [
+       0.0,
+       0.5,
+       0.0
+      ]
+     },
+     "limit": null,
+     "mimic": null,
+     "fourBar": null
+    },
+    {
+     "name": "grip",
+     "type": "prismatic",
+     "parent": "carriage",
+     "child": "finger_left",
+     "axis": [
+      0.0,
+      1.0,
+      0.0
+     ],
+     "origin": {
+      "xyz": [
+       0.0,
+       0.01,
+       0.0
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       0.0
+      ]
+     },
+     "limit": {
+      "lower": 0.0,
+      "upper": 0.04,
+      "effort": 1.0,
+      "velocity": 1.0
+     },
+     "mimic": null,
+     "fourBar": null
+    },
+    {
+     "name": "grip_mirror",
+     "type": "prismatic",
+     "parent": "carriage",
+     "child": "finger_right",
+     "axis": [
+      0.0,
+      1.0,
+      0.0
+     ],
+     "origin": {
+      "xyz": [
+       0.0,
+       -0.01,
+       0.0
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       0.0
+      ]
+     },
+     "limit": {
+      "lower": -0.04,
+      "upper": 0.0,
+      "effort": 1.0,
+      "velocity": 1.0
+     },
+     "mimic": {
+      "joint": "grip",
+      "multiplier": -1.0,
+      "offset": 0.0
+     },
+     "fourBar": null
+    },
+    {
+     "name": "spin",
+     "type": "continuous",
+     "parent": "base",
+     "child": "wheel",
+     "axis": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "origin": {
+      "xyz": [
+       0.0,
+       2.0,
+       0.0
+      ],
+      "rpy": [
+       1.5708,
+       0.0,
+       0.0
+      ]
+     },
+     "limit": null,
+     "mimic": null,
+     "fourBar": null
+    }
+   ],
+   "visuals": [
+    {
+     "id": "base:v1",
+     "link": "base",
+     "label": "box",
+     "placement": [
+      0.001,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.001,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.001,
+      0.05,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "#4d4d59",
+     "mesh": {
+      "format": "glb",
+      "object": "609f32530d08aba46e105b45036b7dea515baf7c4762d020a9e481f2b34fa6de"
+     }
+    },
+    {
+     "id": "upper_arm:v1",
+     "link": "upper_arm",
+     "label": "box",
+     "placement": [
+      0.000955336489,
+      -0.000295520207,
+      0.0,
+      0.25,
+      0.000295520207,
+      0.000955336489,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.001,
+      0.2,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "#80808c",
+     "mesh": {
+      "format": "glb",
+      "object": "2c5b7f77723a3001a15cabc5debb1fc01fb20a4d4de8a73172c2ccd239b9e75d"
+     }
+    },
+    {
+     "id": "carriage:v1",
+     "link": "carriage",
+     "label": "box",
+     "placement": [
+      0.001,
+      0.0,
+      0.0,
+      -0.15,
+      0.0,
+      0.001,
+      0.0,
+      0.15,
+      0.0,
+      0.0,
+      0.001,
+      0.15,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "glb",
+      "object": "b549a4754a89a91336164b86bf914d7fb66314e7cd7dd9205b0ac37f382ca1b4"
+     }
+    },
+    {
+     "id": "finger_left:v1",
+     "link": "finger_left",
+     "label": "box",
+     "placement": [
+      0.001,
+      0.0,
+      0.0,
+      -0.15,
+      0.0,
+      0.001,
+      0.0,
+      0.16,
+      0.0,
+      0.0,
+      0.001,
+      0.24,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "glb",
+      "object": "21a39ddf04a4d04e0f07580d03f56bd3b88bedab633ad40c3c0084bf8dc78139"
+     }
+    },
+    {
+     "id": "finger_right:v1",
+     "link": "finger_right",
+     "label": "box",
+     "placement": [
+      0.001,
+      0.0,
+      0.0,
+      -0.15,
+      0.0,
+      0.001,
+      0.0,
+      0.14,
+      0.0,
+      0.0,
+      0.001,
+      0.24,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "glb",
+      "object": "21a39ddf04a4d04e0f07580d03f56bd3b88bedab633ad40c3c0084bf8dc78139"
+     }
+    },
+    {
+     "id": "wheel:v1",
+     "link": "wheel",
+     "label": "cylinder",
+     "placement": [
+      0.001,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      -3.673e-09,
+      -0.001,
+      2.0,
+      0.0,
+      0.001,
+      -3.673e-09,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "glb",
+      "object": "eae3f07f264387cdb2e8056ea83d82821b8519934d1461e10cb8912632831cab"
+     }
+    }
+   ],
+   "srdf": {
+    "planningGroups": [
+     {
+      "name": "arm",
+      "jointNames": [
+       "shoulder",
+       "lift"
+      ],
+      "linkNames": [],
+      "chains": [],
+      "subgroups": []
+     },
+     {
+      "name": "gripper",
+      "jointNames": [
+       "grip"
+      ],
+      "linkNames": [],
+      "chains": [],
+      "subgroups": []
+     }
+    ],
+    "endEffectors": [
+     {
+      "name": "tool",
+      "parentLink": "carriage",
+      "group": "gripper",
+      "parentGroup": "arm",
+      "link": "carriage"
+     }
+    ],
+    "groupStates": [
+     {
+      "id": "arm/home",
+      "name": "home",
+      "group": "arm"
+     },
+     {
+      "id": "arm/raised",
+      "name": "raised",
+      "group": "arm"
+     }
+    ],
+    "disabledCollisionPairs": [],
+    "groupsByLink": {
+     "carriage": [
+      "arm"
+     ],
+     "upper_arm": [
+      "arm"
+     ],
+     "finger_left": [
+      "gripper"
+     ]
+    }
+   },
+   "sdf": null
+  }
+ },
+ "payload/2b4ed9d4/bucket.urdf": {
+  "payload": {
+   "schemaVersion": 2,
+   "kind": "urdf",
+   "name": "bucket_robot",
+   "root": "bucket",
+   "articulation": {
+    "schemaVersion": 2,
+    "controls": [],
+    "joints": [],
+    "carries": {},
+    "handles": [],
+    "poses": {},
+    "opening": {}
+   },
+   "links": [
+    {
+     "name": "bucket",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "shell",
+       "type": "mesh",
+       "filename": "meshes/bucket.stl",
+       "scale": null,
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": "",
+       "path": "payload/2b4ed9d4/meshes/bucket.stl"
+      },
+      {
+       "name": "lip",
+       "type": "box",
+       "filename": "",
+       "size": [
+        0.1,
+        0.1,
+        0.01
+       ],
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": ""
+      },
+      {
+       "name": "",
+       "type": "mesh",
+       "filename": "meshes/bucket.stl",
+       "scale": null,
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": "",
+       "path": "payload/2b4ed9d4/meshes/bucket.stl"
+      },
+      {
+       "name": "",
+       "type": "cylinder",
+       "filename": "",
+       "radius": 0.01,
+       "length": 0.2,
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": ""
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    }
+   ],
+   "joints": [],
+   "visuals": [
+    {
+     "id": "bucket:v1",
+     "link": "bucket",
+     "label": "shell",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "stl",
+      "path": "payload/2b4ed9d4/meshes/bucket.stl"
+     }
+    },
+    {
+     "id": "bucket:v2",
+     "link": "bucket",
+     "label": "lip",
+     "placement": [
+      0.001,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.001,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.001,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "glb",
+      "object": "77b97a84cd87c209d7790c46280aa75a5d806716727b7b737fd8e43f6b8c934c"
+     }
+    },
+    {
+     "id": "bucket:v3",
+     "link": "bucket",
+     "label": "bucket.stl",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "stl",
+      "path": "payload/2b4ed9d4/meshes/bucket.stl"
+     }
+    },
+    {
+     "id": "bucket:v4",
+     "link": "bucket",
+     "label": "cylinder",
+     "placement": [
+      0.001,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.001,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.001,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "glb",
+      "object": "4251930cf0ab362e08f8670c4beede57b8290d46afca3e41d20fa17b6b33da87"
+     }
+    }
+   ],
+   "srdf": null,
+   "sdf": null
+  }
+ },
+ "payload/2fbbaa6e/rig.urdf": {
+  "refused": "payload/2fbbaa6e/rig.urdf link 'ground' visual 1 names 'ground.dae', a .dae the viewer cannot draw: export the link as one of .3mf, .glb, .stl and name that file; payload/2fbbaa6e/rig.urdf link 'wall' visual 1 names 'wall.dae', a .dae the viewer cannot draw: export the link as one of .3mf, .glb, .stl and name that file"
+ },
+ "payload/3515f18d/arm.urdf": {
+  "payload": {
+   "schemaVersion": 2,
+   "kind": "urdf",
+   "name": "arm",
+   "root": "base",
+   "articulation": {
+    "schemaVersion": 2,
+    "controls": [
+     {
+      "id": "shoulder",
+      "label": "shoulder",
+      "unit": "deg",
+      "min": -90.00021045915,
+      "max": 90.00021045915,
+      "default": 0.0
+     },
+     {
+      "id": "lift",
+      "label": "lift",
+      "unit": "m",
+      "min": 0.0,
+      "max": 0.3,
+      "default": 0.0
+     },
+     {
+      "id": "grip",
+      "label": "grip",
+      "unit": "m",
+      "min": 0.0,
+      "max": 0.04,
+      "default": 0.0
+     },
+     {
+      "id": "spin",
+      "label": "spin",
+      "unit": "deg",
+      "min": null,
+      "max": null,
+      "default": 0.0
+     }
+    ],
+    "joints": [
+     {
+      "id": "shoulder",
+      "parent": null,
+      "kind": "revolute",
+      "origin": [
+       0.0,
+       0.0,
+       0.2
+      ],
+      "axis": [
+       0.0,
+       1.0,
+       0.0
+      ],
+      "turn": {
+       "bias": 0.0,
+       "terms": [
+        [
+         "shoulder",
+         1.0
+        ]
+       ]
+      }
+     },
+     {
+      "id": "lift",
+      "parent": null,
+      "kind": "slider",
+      "origin": [
+       -0.15,
+       0.15,
+       0.15
+      ],
+      "axis": [
+       0.0,
+       0.0,
+       1.0
+      ],
+      "travel": {
+       "bias": 0.0,
+       "terms": [
+        [
+         "lift",
+         1.0
+        ]
+       ]
+      }
+     },
+     {
+      "id": "camera_mount",
+      "parent": null,
+      "kind": "fixed"
+     },
+     {
+      "id": "grip",
+      "parent": "lift",
+      "kind": "slider",
+      "origin": [
+       -0.15,
+       0.16,
+       0.15
+      ],
+      "axis": [
+       0.0,
+       1.0,
+       0.0
+      ],
+      "travel": {
+       "bias": 0.0,
+       "terms": [
+        [
+         "grip",
+         1.0
+        ]
+       ]
+      }
+     },
+     {
+      "id": "grip_mirror",
+      "parent": "lift",
+      "kind": "slider",
+      "origin": [
+       -0.15,
+       0.14,
+       0.15
+      ],
+      "axis": [
+       0.0,
+       1.0,
+       0.0
+      ],
+      "travel": {
+       "bias": 0.0,
+       "terms": [
+        [
+         "grip",
+         -1.0
+        ]
+       ]
+      }
+     },
+     {
+      "id": "spin",
+      "parent": null,
+      "kind": "revolute",
+      "origin": [
+       0.0,
+       2.0,
+       0.0
+      ],
+      "axis": [
+       0.0,
+       -0.999999999993,
+       -3.673205e-06
+      ],
+      "turn": {
+       "bias": 0.0,
+       "terms": [
+        [
+         "spin",
+         1.0
+        ]
+       ]
+      }
+     }
+    ],
+    "carries": {
+     "shoulder": [
+      "upper_arm"
+     ],
+     "lift": [
+      "carriage"
+     ],
+     "camera_mount": [
+      "camera"
+     ],
+     "grip": [
+      "finger_left"
+     ],
+     "grip_mirror": [
+      "finger_right"
+     ],
+     "spin": [
+      "wheel"
+     ]
+    },
+    "handles": [
+     {
+      "id": "shoulder",
+      "joint": "shoulder",
+      "dof": "turn",
+      "control": "shoulder",
+      "weight": 1.0,
+      "label": "shoulder",
+      "unit": "deg",
+      "min": -90.00021045915,
+      "max": 90.00021045915
+     },
+     {
+      "id": "lift",
+      "joint": "lift",
+      "dof": "travel",
+      "control": "lift",
+      "weight": 1.0,
+      "label": "lift",
+      "unit": "m",
+      "min": 0.0,
+      "max": 0.3
+     },
+     {
+      "id": "grip",
+      "joint": "grip",
+      "dof": "travel",
+      "control": "grip",
+      "weight": 1.0,
+      "label": "grip",
+      "unit": "m",
+      "min": 0.0,
+      "max": 0.04
+     },
+     {
+      "id": "grip_mirror",
+      "joint": "grip_mirror",
+      "dof": "travel",
+      "control": "grip",
+      "weight": -1.0,
+      "label": "grip_mirror",
+      "unit": "m",
+      "min": -0.04,
+      "max": 0.0
+     },
+     {
+      "id": "spin",
+      "joint": "spin",
+      "dof": "turn",
+      "control": "spin",
+      "weight": 1.0,
+      "label": "spin",
+      "unit": "deg",
+      "min": null,
+      "max": null
+     }
+    ],
+    "poses": {},
+    "opening": {
+     "shoulder": 0.0,
+     "lift": 0.0,
+     "grip": 0.0,
+     "spin": 0.0
+    }
+   },
+   "links": [
+    {
+     "name": "base",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "box",
+       "filename": "",
+       "size": [
+        0.4,
+        0.4,
+        0.1
+       ],
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.05
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "#4d4d59",
+       "materialName": "m"
+      }
+     ],
+     "collisions": [
+      {
+       "name": "",
+       "type": "cylinder",
+       "filename": "",
+       "radius": 0.2,
+       "length": 0.1,
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       }
+      }
+     ],
+     "inertial": {
+      "mass": 2.5,
+      "origin": {
+       "xyz": [
+        0.0,
+        0.0,
+        0.05
+       ],
+       "rpy": [
+        0.0,
+        0.0,
+        0.0
+       ]
+      },
+      "inertia": {
+       "ixx": 0.01,
+       "ixy": 0.0,
+       "ixz": 0.0,
+       "iyy": 0.02,
+       "iyz": 0.0,
+       "izz": 0.03
+      }
+     }
+    },
+    {
+     "name": "upper_arm",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.2,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "box",
+       "filename": "",
+       "size": [
+        0.5,
+        0.08,
+        0.08
+       ],
+       "origin": {
+        "xyz": [
+         0.25,
+         0.0,
+         0.0
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.3
+        ]
+       },
+       "color": "#80808c",
+       "materialName": "steel"
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    },
+    {
+     "name": "carriage",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      -0.15,
+      0.0,
+      1.0,
+      0.0,
+      0.15,
+      0.0,
+      0.0,
+      1.0,
+      0.15,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "box",
+       "filename": "",
+       "size": [
+        0.1,
+        0.1,
+        0.1
+       ],
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": ""
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    },
+    {
+     "name": "camera",
+     "placement": [
+      0.87758256189,
+      0.0,
+      0.479425538604,
+      0.15,
+      0.0,
+      1.0,
+      0.0,
+      -0.15,
+      -0.479425538604,
+      0.0,
+      0.87758256189,
+      0.13,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [],
+     "collisions": [],
+     "inertial": null
+    },
+    {
+     "name": "finger_left",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      -0.15,
+      0.0,
+      1.0,
+      0.0,
+      0.16,
+      0.0,
+      0.0,
+      1.0,
+      0.15,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "box",
+       "filename": "",
+       "size": [
+        0.02,
+        0.02,
+        0.08
+       ],
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.09
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": ""
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    },
+    {
+     "name": "finger_right",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      -0.15,
+      0.0,
+      1.0,
+      0.0,
+      0.14,
+      0.0,
+      0.0,
+      1.0,
+      0.15,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "box",
+       "filename": "",
+       "size": [
+        0.02,
+        0.02,
+        0.08
+       ],
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.09
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": ""
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    },
+    {
+     "name": "wheel",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      -3.673205e-06,
+      -0.999999999993,
+      2.0,
+      0.0,
+      0.999999999993,
+      -3.673205e-06,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "cylinder",
+       "filename": "",
+       "radius": 0.3,
+       "length": 0.1,
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": ""
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    }
+   ],
+   "joints": [
+    {
+     "name": "shoulder",
+     "type": "revolute",
+     "parent": "base",
+     "child": "upper_arm",
+     "axis": [
+      0.0,
+      1.0,
+      0.0
+     ],
+     "origin": {
+      "xyz": [
+       0.0,
+       0.0,
+       0.2
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       0.0
+      ]
+     },
+     "limit": {
+      "lower": -1.5708,
+      "upper": 1.5708,
+      "effort": 1.0,
+      "velocity": 1.0
+     },
+     "mimic": null,
+     "fourBar": null
+    },
+    {
+     "name": "lift",
+     "type": "prismatic",
+     "parent": "base",
+     "child": "carriage",
+     "axis": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "origin": {
+      "xyz": [
+       -0.15,
+       0.15,
+       0.15
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       0.0
+      ]
+     },
+     "limit": {
+      "lower": 0.0,
+      "upper": 0.3,
+      "effort": 1.0,
+      "velocity": 1.0
+     },
+     "mimic": null,
+     "fourBar": null
+    },
+    {
+     "name": "camera_mount",
+     "type": "fixed",
+     "parent": "base",
+     "child": "camera",
+     "axis": null,
+     "origin": {
+      "xyz": [
+       0.15,
+       -0.15,
+       0.13
+      ],
+      "rpy": [
+       0.0,
+       0.5,
+       0.0
+      ]
+     },
+     "limit": null,
+     "mimic": null,
+     "fourBar": null
+    },
+    {
+     "name": "grip",
+     "type": "prismatic",
+     "parent": "carriage",
+     "child": "finger_left",
+     "axis": [
+      0.0,
+      1.0,
+      0.0
+     ],
+     "origin": {
+      "xyz": [
+       0.0,
+       0.01,
+       0.0
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       0.0
+      ]
+     },
+     "limit": {
+      "lower": 0.0,
+      "upper": 0.04,
+      "effort": 1.0,
+      "velocity": 1.0
+     },
+     "mimic": null,
+     "fourBar": null
+    },
+    {
+     "name": "grip_mirror",
+     "type": "prismatic",
+     "parent": "carriage",
+     "child": "finger_right",
+     "axis": [
+      0.0,
+      1.0,
+      0.0
+     ],
+     "origin": {
+      "xyz": [
+       0.0,
+       -0.01,
+       0.0
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       0.0
+      ]
+     },
+     "limit": {
+      "lower": -0.04,
+      "upper": 0.0,
+      "effort": 1.0,
+      "velocity": 1.0
+     },
+     "mimic": {
+      "joint": "grip",
+      "multiplier": -1.0,
+      "offset": 0.0
+     },
+     "fourBar": null
+    },
+    {
+     "name": "spin",
+     "type": "continuous",
+     "parent": "base",
+     "child": "wheel",
+     "axis": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "origin": {
+      "xyz": [
+       0.0,
+       2.0,
+       0.0
+      ],
+      "rpy": [
+       1.5708,
+       0.0,
+       0.0
+      ]
+     },
+     "limit": null,
+     "mimic": null,
+     "fourBar": null
+    }
+   ],
+   "visuals": [
+    {
+     "id": "base:v1",
+     "link": "base",
+     "label": "box",
+     "placement": [
+      0.001,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.001,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.001,
+      0.05,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "#4d4d59",
+     "mesh": {
+      "format": "glb",
+      "object": "609f32530d08aba46e105b45036b7dea515baf7c4762d020a9e481f2b34fa6de"
+     }
+    },
+    {
+     "id": "upper_arm:v1",
+     "link": "upper_arm",
+     "label": "box",
+     "placement": [
+      0.000955336489,
+      -0.000295520207,
+      0.0,
+      0.25,
+      0.000295520207,
+      0.000955336489,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.001,
+      0.2,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "#80808c",
+     "mesh": {
+      "format": "glb",
+      "object": "2c5b7f77723a3001a15cabc5debb1fc01fb20a4d4de8a73172c2ccd239b9e75d"
+     }
+    },
+    {
+     "id": "carriage:v1",
+     "link": "carriage",
+     "label": "box",
+     "placement": [
+      0.001,
+      0.0,
+      0.0,
+      -0.15,
+      0.0,
+      0.001,
+      0.0,
+      0.15,
+      0.0,
+      0.0,
+      0.001,
+      0.15,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "glb",
+      "object": "b549a4754a89a91336164b86bf914d7fb66314e7cd7dd9205b0ac37f382ca1b4"
+     }
+    },
+    {
+     "id": "finger_left:v1",
+     "link": "finger_left",
+     "label": "box",
+     "placement": [
+      0.001,
+      0.0,
+      0.0,
+      -0.15,
+      0.0,
+      0.001,
+      0.0,
+      0.16,
+      0.0,
+      0.0,
+      0.001,
+      0.24,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "glb",
+      "object": "21a39ddf04a4d04e0f07580d03f56bd3b88bedab633ad40c3c0084bf8dc78139"
+     }
+    },
+    {
+     "id": "finger_right:v1",
+     "link": "finger_right",
+     "label": "box",
+     "placement": [
+      0.001,
+      0.0,
+      0.0,
+      -0.15,
+      0.0,
+      0.001,
+      0.0,
+      0.14,
+      0.0,
+      0.0,
+      0.001,
+      0.24,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "glb",
+      "object": "21a39ddf04a4d04e0f07580d03f56bd3b88bedab633ad40c3c0084bf8dc78139"
+     }
+    },
+    {
+     "id": "wheel:v1",
+     "link": "wheel",
+     "label": "cylinder",
+     "placement": [
+      0.001,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      -3.673e-09,
+      -0.001,
+      2.0,
+      0.0,
+      0.001,
+      -3.673e-09,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "glb",
+      "object": "eae3f07f264387cdb2e8056ea83d82821b8519934d1461e10cb8912632831cab"
+     }
+    }
+   ],
+   "srdf": null,
+   "sdf": null
+  }
+ },
+ "payload/3838dab9/r.urdf": {
+  "payload": {
+   "schemaVersion": 2,
+   "kind": "urdf",
+   "name": "r",
+   "root": "arm",
+   "articulation": {
+    "schemaVersion": 2,
+    "controls": [],
+    "joints": [],
+    "carries": {},
+    "handles": [],
+    "poses": {},
+    "opening": {}
+   },
+   "links": [
+    {
+     "name": "arm",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "mesh",
+       "filename": "metres.stl",
+       "scale": null,
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.11
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": "",
+       "path": "payload/3838dab9/metres.stl"
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    }
+   ],
+   "joints": [],
+   "visuals": [
+    {
+     "id": "arm:v1",
+     "link": "arm",
+     "label": "metres.stl",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.11,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "stl",
+      "path": "payload/3838dab9/metres.stl"
+     }
+    }
+   ],
+   "srdf": null,
+   "sdf": null
+  }
+ },
+ "payload/4609a96e/r.urdf": {
+  "payload": {
+   "schemaVersion": 2,
+   "kind": "urdf",
+   "name": "r",
+   "root": "arm",
+   "articulation": {
+    "schemaVersion": 2,
+    "controls": [],
+    "joints": [],
+    "carries": {},
+    "handles": [],
+    "poses": {},
+    "opening": {}
+   },
+   "links": [
+    {
+     "name": "arm",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "mesh",
+       "filename": "millimetres.3mf",
+       "scale": [
+        0.001,
+        0.001,
+        0.001
+       ],
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.11
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": "",
+       "path": "payload/4609a96e/millimetres.3mf"
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    }
+   ],
+   "joints": [],
+   "visuals": [
+    {
+     "id": "arm:v1",
+     "link": "arm",
+     "label": "millimetres.3mf",
+     "placement": [
+      0.001,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.001,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.001,
+      0.11,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "3mf",
+      "path": "payload/4609a96e/millimetres.3mf"
+     }
+    }
+   ],
+   "srdf": null,
+   "sdf": null
+  }
+ },
+ "payload/4aaf83cc/robot.urdf": {
+  "refused": "payload/4aaf83cc/robot.urdf link 'base' visual 1 names 'package://gripper_description/meshes/a.stl': no folder named 'gripper_description', nor one holding a package.xml that names it, holds payload/4aaf83cc, so its package cannot be found. Keep the description inside its package folder, or name the mesh by a path relative to the description"
+ },
+ "payload/57cc7d6b/arm.srdf": {
+  "payload": {
+   "schemaVersion": 2,
+   "kind": "srdf",
+   "name": "arm",
+   "root": "base",
+   "articulation": {
+    "schemaVersion": 2,
+    "controls": [
+     {
+      "id": "shoulder",
+      "label": "shoulder",
+      "unit": "deg",
+      "min": -90.00021045915,
+      "max": 90.00021045915,
+      "default": 0.0
+     },
+     {
+      "id": "lift",
+      "label": "lift",
+      "unit": "m",
+      "min": 0.0,
+      "max": 0.3,
+      "default": 0.0
+     },
+     {
+      "id": "grip",
+      "label": "grip",
+      "unit": "m",
+      "min": 0.0,
+      "max": 0.04,
+      "default": 0.0
+     },
+     {
+      "id": "spin",
+      "label": "spin",
+      "unit": "deg",
+      "min": null,
+      "max": null,
+      "default": 0.0
+     }
+    ],
+    "joints": [
+     {
+      "id": "shoulder",
+      "parent": null,
+      "kind": "revolute",
+      "origin": [
+       0.0,
+       0.0,
+       0.2
+      ],
+      "axis": [
+       0.0,
+       1.0,
+       0.0
+      ],
+      "turn": {
+       "bias": 0.0,
+       "terms": [
+        [
+         "shoulder",
+         1.0
+        ]
+       ]
+      }
+     },
+     {
+      "id": "lift",
+      "parent": null,
+      "kind": "slider",
+      "origin": [
+       -0.15,
+       0.15,
+       0.15
+      ],
+      "axis": [
+       0.0,
+       0.0,
+       1.0
+      ],
+      "travel": {
+       "bias": 0.0,
+       "terms": [
+        [
+         "lift",
+         1.0
+        ]
+       ]
+      }
+     },
+     {
+      "id": "camera_mount",
+      "parent": null,
+      "kind": "fixed"
+     },
+     {
+      "id": "grip",
+      "parent": "lift",
+      "kind": "slider",
+      "origin": [
+       -0.15,
+       0.16,
+       0.15
+      ],
+      "axis": [
+       0.0,
+       1.0,
+       0.0
+      ],
+      "travel": {
+       "bias": 0.0,
+       "terms": [
+        [
+         "grip",
+         1.0
+        ]
+       ]
+      }
+     },
+     {
+      "id": "grip_mirror",
+      "parent": "lift",
+      "kind": "slider",
+      "origin": [
+       -0.15,
+       0.14,
+       0.15
+      ],
+      "axis": [
+       0.0,
+       1.0,
+       0.0
+      ],
+      "travel": {
+       "bias": 0.0,
+       "terms": [
+        [
+         "grip",
+         -1.0
+        ]
+       ]
+      }
+     },
+     {
+      "id": "spin",
+      "parent": null,
+      "kind": "revolute",
+      "origin": [
+       0.0,
+       2.0,
+       0.0
+      ],
+      "axis": [
+       0.0,
+       -0.999999999993,
+       -3.673205e-06
+      ],
+      "turn": {
+       "bias": 0.0,
+       "terms": [
+        [
+         "spin",
+         1.0
+        ]
+       ]
+      }
+     }
+    ],
+    "carries": {
+     "shoulder": [
+      "upper_arm"
+     ],
+     "lift": [
+      "carriage"
+     ],
+     "camera_mount": [
+      "camera"
+     ],
+     "grip": [
+      "finger_left"
+     ],
+     "grip_mirror": [
+      "finger_right"
+     ],
+     "spin": [
+      "wheel"
+     ]
+    },
+    "handles": [
+     {
+      "id": "shoulder",
+      "joint": "shoulder",
+      "dof": "turn",
+      "control": "shoulder",
+      "weight": 1.0,
+      "label": "shoulder",
+      "unit": "deg",
+      "min": -90.00021045915,
+      "max": 90.00021045915
+     },
+     {
+      "id": "lift",
+      "joint": "lift",
+      "dof": "travel",
+      "control": "lift",
+      "weight": 1.0,
+      "label": "lift",
+      "unit": "m",
+      "min": 0.0,
+      "max": 0.3
+     },
+     {
+      "id": "grip",
+      "joint": "grip",
+      "dof": "travel",
+      "control": "grip",
+      "weight": 1.0,
+      "label": "grip",
+      "unit": "m",
+      "min": 0.0,
+      "max": 0.04
+     },
+     {
+      "id": "grip_mirror",
+      "joint": "grip_mirror",
+      "dof": "travel",
+      "control": "grip",
+      "weight": -1.0,
+      "label": "grip_mirror",
+      "unit": "m",
+      "min": -0.04,
+      "max": 0.0
+     },
+     {
+      "id": "spin",
+      "joint": "spin",
+      "dof": "turn",
+      "control": "spin",
+      "weight": 1.0,
+      "label": "spin",
+      "unit": "deg",
+      "min": null,
+      "max": null
+     }
+    ],
+    "poses": {
+     "arm/home": {
+      "shoulder": -28.647889756541,
+      "lift": 0.1
+     },
+     "arm/raised": {
+      "shoulder": -57.295779513082,
+      "lift": 0.2
+     }
+    },
+    "opening": {
+     "shoulder": -28.647889756541,
+     "lift": 0.1,
+     "grip": 0.0,
+     "spin": 0.0
+    }
+   },
+   "links": [
+    {
+     "name": "base",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "box",
+       "filename": "",
+       "size": [
+        0.4,
+        0.4,
+        0.1
+       ],
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.05
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "#4d4d59",
+       "materialName": "m"
+      }
+     ],
+     "collisions": [
+      {
+       "name": "",
+       "type": "cylinder",
+       "filename": "",
+       "radius": 0.2,
+       "length": 0.1,
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       }
+      }
+     ],
+     "inertial": {
+      "mass": 2.5,
+      "origin": {
+       "xyz": [
+        0.0,
+        0.0,
+        0.05
+       ],
+       "rpy": [
+        0.0,
+        0.0,
+        0.0
+       ]
+      },
+      "inertia": {
+       "ixx": 0.01,
+       "ixy": 0.0,
+       "ixz": 0.0,
+       "iyy": 0.02,
+       "iyz": 0.0,
+       "izz": 0.03
+      }
+     }
+    },
+    {
+     "name": "upper_arm",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.2,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "box",
+       "filename": "",
+       "size": [
+        0.5,
+        0.08,
+        0.08
+       ],
+       "origin": {
+        "xyz": [
+         0.25,
+         0.0,
+         0.0
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.3
+        ]
+       },
+       "color": "#80808c",
+       "materialName": "steel"
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    },
+    {
+     "name": "carriage",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      -0.15,
+      0.0,
+      1.0,
+      0.0,
+      0.15,
+      0.0,
+      0.0,
+      1.0,
+      0.15,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "box",
+       "filename": "",
+       "size": [
+        0.1,
+        0.1,
+        0.1
+       ],
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": ""
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    },
+    {
+     "name": "camera",
+     "placement": [
+      0.87758256189,
+      0.0,
+      0.479425538604,
+      0.15,
+      0.0,
+      1.0,
+      0.0,
+      -0.15,
+      -0.479425538604,
+      0.0,
+      0.87758256189,
+      0.13,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [],
+     "collisions": [],
+     "inertial": null
+    },
+    {
+     "name": "finger_left",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      -0.15,
+      0.0,
+      1.0,
+      0.0,
+      0.16,
+      0.0,
+      0.0,
+      1.0,
+      0.15,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "box",
+       "filename": "",
+       "size": [
+        0.02,
+        0.02,
+        0.08
+       ],
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.09
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": ""
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    },
+    {
+     "name": "finger_right",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      -0.15,
+      0.0,
+      1.0,
+      0.0,
+      0.14,
+      0.0,
+      0.0,
+      1.0,
+      0.15,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "box",
+       "filename": "",
+       "size": [
+        0.02,
+        0.02,
+        0.08
+       ],
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.09
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": ""
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    },
+    {
+     "name": "wheel",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      -3.673205e-06,
+      -0.999999999993,
+      2.0,
+      0.0,
+      0.999999999993,
+      -3.673205e-06,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "cylinder",
+       "filename": "",
+       "radius": 0.3,
+       "length": 0.1,
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": ""
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    }
+   ],
+   "joints": [
+    {
+     "name": "shoulder",
+     "type": "revolute",
+     "parent": "base",
+     "child": "upper_arm",
+     "axis": [
+      0.0,
+      1.0,
+      0.0
+     ],
+     "origin": {
+      "xyz": [
+       0.0,
+       0.0,
+       0.2
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       0.0
+      ]
+     },
+     "limit": {
+      "lower": -1.5708,
+      "upper": 1.5708,
+      "effort": 1.0,
+      "velocity": 1.0
+     },
+     "mimic": null,
+     "fourBar": null
+    },
+    {
+     "name": "lift",
+     "type": "prismatic",
+     "parent": "base",
+     "child": "carriage",
+     "axis": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "origin": {
+      "xyz": [
+       -0.15,
+       0.15,
+       0.15
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       0.0
+      ]
+     },
+     "limit": {
+      "lower": 0.0,
+      "upper": 0.3,
+      "effort": 1.0,
+      "velocity": 1.0
+     },
+     "mimic": null,
+     "fourBar": null
+    },
+    {
+     "name": "camera_mount",
+     "type": "fixed",
+     "parent": "base",
+     "child": "camera",
+     "axis": null,
+     "origin": {
+      "xyz": [
+       0.15,
+       -0.15,
+       0.13
+      ],
+      "rpy": [
+       0.0,
+       0.5,
+       0.0
+      ]
+     },
+     "limit": null,
+     "mimic": null,
+     "fourBar": null
+    },
+    {
+     "name": "grip",
+     "type": "prismatic",
+     "parent": "carriage",
+     "child": "finger_left",
+     "axis": [
+      0.0,
+      1.0,
+      0.0
+     ],
+     "origin": {
+      "xyz": [
+       0.0,
+       0.01,
+       0.0
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       0.0
+      ]
+     },
+     "limit": {
+      "lower": 0.0,
+      "upper": 0.04,
+      "effort": 1.0,
+      "velocity": 1.0
+     },
+     "mimic": null,
+     "fourBar": null
+    },
+    {
+     "name": "grip_mirror",
+     "type": "prismatic",
+     "parent": "carriage",
+     "child": "finger_right",
+     "axis": [
+      0.0,
+      1.0,
+      0.0
+     ],
+     "origin": {
+      "xyz": [
+       0.0,
+       -0.01,
+       0.0
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       0.0
+      ]
+     },
+     "limit": {
+      "lower": -0.04,
+      "upper": 0.0,
+      "effort": 1.0,
+      "velocity": 1.0
+     },
+     "mimic": {
+      "joint": "grip",
+      "multiplier": -1.0,
+      "offset": 0.0
+     },
+     "fourBar": null
+    },
+    {
+     "name": "spin",
+     "type": "continuous",
+     "parent": "base",
+     "child": "wheel",
+     "axis": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "origin": {
+      "xyz": [
+       0.0,
+       2.0,
+       0.0
+      ],
+      "rpy": [
+       1.5708,
+       0.0,
+       0.0
+      ]
+     },
+     "limit": null,
+     "mimic": null,
+     "fourBar": null
+    }
+   ],
+   "visuals": [
+    {
+     "id": "base:v1",
+     "link": "base",
+     "label": "box",
+     "placement": [
+      0.001,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.001,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.001,
+      0.05,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "#4d4d59",
+     "mesh": {
+      "format": "glb",
+      "object": "609f32530d08aba46e105b45036b7dea515baf7c4762d020a9e481f2b34fa6de"
+     }
+    },
+    {
+     "id": "upper_arm:v1",
+     "link": "upper_arm",
+     "label": "box",
+     "placement": [
+      0.000955336489,
+      -0.000295520207,
+      0.0,
+      0.25,
+      0.000295520207,
+      0.000955336489,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.001,
+      0.2,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "#80808c",
+     "mesh": {
+      "format": "glb",
+      "object": "2c5b7f77723a3001a15cabc5debb1fc01fb20a4d4de8a73172c2ccd239b9e75d"
+     }
+    },
+    {
+     "id": "carriage:v1",
+     "link": "carriage",
+     "label": "box",
+     "placement": [
+      0.001,
+      0.0,
+      0.0,
+      -0.15,
+      0.0,
+      0.001,
+      0.0,
+      0.15,
+      0.0,
+      0.0,
+      0.001,
+      0.15,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "glb",
+      "object": "b549a4754a89a91336164b86bf914d7fb66314e7cd7dd9205b0ac37f382ca1b4"
+     }
+    },
+    {
+     "id": "finger_left:v1",
+     "link": "finger_left",
+     "label": "box",
+     "placement": [
+      0.001,
+      0.0,
+      0.0,
+      -0.15,
+      0.0,
+      0.001,
+      0.0,
+      0.16,
+      0.0,
+      0.0,
+      0.001,
+      0.24,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "glb",
+      "object": "21a39ddf04a4d04e0f07580d03f56bd3b88bedab633ad40c3c0084bf8dc78139"
+     }
+    },
+    {
+     "id": "finger_right:v1",
+     "link": "finger_right",
+     "label": "box",
+     "placement": [
+      0.001,
+      0.0,
+      0.0,
+      -0.15,
+      0.0,
+      0.001,
+      0.0,
+      0.14,
+      0.0,
+      0.0,
+      0.001,
+      0.24,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "glb",
+      "object": "21a39ddf04a4d04e0f07580d03f56bd3b88bedab633ad40c3c0084bf8dc78139"
+     }
+    },
+    {
+     "id": "wheel:v1",
+     "link": "wheel",
+     "label": "cylinder",
+     "placement": [
+      0.001,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      -3.673e-09,
+      -0.001,
+      2.0,
+      0.0,
+      0.001,
+      -3.673e-09,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "glb",
+      "object": "eae3f07f264387cdb2e8056ea83d82821b8519934d1461e10cb8912632831cab"
+     }
+    }
+   ],
+   "srdf": {
+    "planningGroups": [
+     {
+      "name": "arm",
+      "jointNames": [
+       "shoulder",
+       "lift"
+      ],
+      "linkNames": [],
+      "chains": [],
+      "subgroups": []
+     },
+     {
+      "name": "gripper",
+      "jointNames": [
+       "grip"
+      ],
+      "linkNames": [],
+      "chains": [],
+      "subgroups": []
+     }
+    ],
+    "endEffectors": [
+     {
+      "name": "tool",
+      "parentLink": "carriage",
+      "group": "gripper",
+      "parentGroup": "arm",
+      "link": "carriage"
+     }
+    ],
+    "groupStates": [
+     {
+      "id": "arm/home",
+      "name": "home",
+      "group": "arm"
+     },
+     {
+      "id": "arm/raised",
+      "name": "raised",
+      "group": "arm"
+     }
+    ],
+    "disabledCollisionPairs": [],
+    "groupsByLink": {
+     "carriage": [
+      "arm"
+     ],
+     "upper_arm": [
+      "arm"
+     ],
+     "finger_left": [
+      "gripper"
+     ]
+    }
+   },
+   "sdf": null
+  }
+ },
+ "payload/57cc7d6b/arm.urdf": {
+  "payload": {
+   "schemaVersion": 2,
+   "kind": "urdf",
+   "name": "arm",
+   "root": "base",
+   "articulation": {
+    "schemaVersion": 2,
+    "controls": [
+     {
+      "id": "shoulder",
+      "label": "shoulder",
+      "unit": "deg",
+      "min": -90.00021045915,
+      "max": 90.00021045915,
+      "default": 0.0
+     },
+     {
+      "id": "lift",
+      "label": "lift",
+      "unit": "m",
+      "min": 0.0,
+      "max": 0.3,
+      "default": 0.0
+     },
+     {
+      "id": "grip",
+      "label": "grip",
+      "unit": "m",
+      "min": 0.0,
+      "max": 0.04,
+      "default": 0.0
+     },
+     {
+      "id": "spin",
+      "label": "spin",
+      "unit": "deg",
+      "min": null,
+      "max": null,
+      "default": 0.0
+     }
+    ],
+    "joints": [
+     {
+      "id": "shoulder",
+      "parent": null,
+      "kind": "revolute",
+      "origin": [
+       0.0,
+       0.0,
+       0.2
+      ],
+      "axis": [
+       0.0,
+       1.0,
+       0.0
+      ],
+      "turn": {
+       "bias": 0.0,
+       "terms": [
+        [
+         "shoulder",
+         1.0
+        ]
+       ]
+      }
+     },
+     {
+      "id": "lift",
+      "parent": null,
+      "kind": "slider",
+      "origin": [
+       -0.15,
+       0.15,
+       0.15
+      ],
+      "axis": [
+       0.0,
+       0.0,
+       1.0
+      ],
+      "travel": {
+       "bias": 0.0,
+       "terms": [
+        [
+         "lift",
+         1.0
+        ]
+       ]
+      }
+     },
+     {
+      "id": "camera_mount",
+      "parent": null,
+      "kind": "fixed"
+     },
+     {
+      "id": "grip",
+      "parent": "lift",
+      "kind": "slider",
+      "origin": [
+       -0.15,
+       0.16,
+       0.15
+      ],
+      "axis": [
+       0.0,
+       1.0,
+       0.0
+      ],
+      "travel": {
+       "bias": 0.0,
+       "terms": [
+        [
+         "grip",
+         1.0
+        ]
+       ]
+      }
+     },
+     {
+      "id": "grip_mirror",
+      "parent": "lift",
+      "kind": "slider",
+      "origin": [
+       -0.15,
+       0.14,
+       0.15
+      ],
+      "axis": [
+       0.0,
+       1.0,
+       0.0
+      ],
+      "travel": {
+       "bias": 0.0,
+       "terms": [
+        [
+         "grip",
+         -1.0
+        ]
+       ]
+      }
+     },
+     {
+      "id": "spin",
+      "parent": null,
+      "kind": "revolute",
+      "origin": [
+       0.0,
+       2.0,
+       0.0
+      ],
+      "axis": [
+       0.0,
+       -0.999999999993,
+       -3.673205e-06
+      ],
+      "turn": {
+       "bias": 0.0,
+       "terms": [
+        [
+         "spin",
+         1.0
+        ]
+       ]
+      }
+     }
+    ],
+    "carries": {
+     "shoulder": [
+      "upper_arm"
+     ],
+     "lift": [
+      "carriage"
+     ],
+     "camera_mount": [
+      "camera"
+     ],
+     "grip": [
+      "finger_left"
+     ],
+     "grip_mirror": [
+      "finger_right"
+     ],
+     "spin": [
+      "wheel"
+     ]
+    },
+    "handles": [
+     {
+      "id": "shoulder",
+      "joint": "shoulder",
+      "dof": "turn",
+      "control": "shoulder",
+      "weight": 1.0,
+      "label": "shoulder",
+      "unit": "deg",
+      "min": -90.00021045915,
+      "max": 90.00021045915
+     },
+     {
+      "id": "lift",
+      "joint": "lift",
+      "dof": "travel",
+      "control": "lift",
+      "weight": 1.0,
+      "label": "lift",
+      "unit": "m",
+      "min": 0.0,
+      "max": 0.3
+     },
+     {
+      "id": "grip",
+      "joint": "grip",
+      "dof": "travel",
+      "control": "grip",
+      "weight": 1.0,
+      "label": "grip",
+      "unit": "m",
+      "min": 0.0,
+      "max": 0.04
+     },
+     {
+      "id": "grip_mirror",
+      "joint": "grip_mirror",
+      "dof": "travel",
+      "control": "grip",
+      "weight": -1.0,
+      "label": "grip_mirror",
+      "unit": "m",
+      "min": -0.04,
+      "max": 0.0
+     },
+     {
+      "id": "spin",
+      "joint": "spin",
+      "dof": "turn",
+      "control": "spin",
+      "weight": 1.0,
+      "label": "spin",
+      "unit": "deg",
+      "min": null,
+      "max": null
+     }
+    ],
+    "poses": {},
+    "opening": {
+     "shoulder": 0.0,
+     "lift": 0.0,
+     "grip": 0.0,
+     "spin": 0.0
+    }
+   },
+   "links": [
+    {
+     "name": "base",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "box",
+       "filename": "",
+       "size": [
+        0.4,
+        0.4,
+        0.1
+       ],
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.05
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "#4d4d59",
+       "materialName": "m"
+      }
+     ],
+     "collisions": [
+      {
+       "name": "",
+       "type": "cylinder",
+       "filename": "",
+       "radius": 0.2,
+       "length": 0.1,
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       }
+      }
+     ],
+     "inertial": {
+      "mass": 2.5,
+      "origin": {
+       "xyz": [
+        0.0,
+        0.0,
+        0.05
+       ],
+       "rpy": [
+        0.0,
+        0.0,
+        0.0
+       ]
+      },
+      "inertia": {
+       "ixx": 0.01,
+       "ixy": 0.0,
+       "ixz": 0.0,
+       "iyy": 0.02,
+       "iyz": 0.0,
+       "izz": 0.03
+      }
+     }
+    },
+    {
+     "name": "upper_arm",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.2,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "box",
+       "filename": "",
+       "size": [
+        0.5,
+        0.08,
+        0.08
+       ],
+       "origin": {
+        "xyz": [
+         0.25,
+         0.0,
+         0.0
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.3
+        ]
+       },
+       "color": "#80808c",
+       "materialName": "steel"
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    },
+    {
+     "name": "carriage",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      -0.15,
+      0.0,
+      1.0,
+      0.0,
+      0.15,
+      0.0,
+      0.0,
+      1.0,
+      0.15,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "box",
+       "filename": "",
+       "size": [
+        0.1,
+        0.1,
+        0.1
+       ],
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": ""
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    },
+    {
+     "name": "camera",
+     "placement": [
+      0.87758256189,
+      0.0,
+      0.479425538604,
+      0.15,
+      0.0,
+      1.0,
+      0.0,
+      -0.15,
+      -0.479425538604,
+      0.0,
+      0.87758256189,
+      0.13,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [],
+     "collisions": [],
+     "inertial": null
+    },
+    {
+     "name": "finger_left",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      -0.15,
+      0.0,
+      1.0,
+      0.0,
+      0.16,
+      0.0,
+      0.0,
+      1.0,
+      0.15,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "box",
+       "filename": "",
+       "size": [
+        0.02,
+        0.02,
+        0.08
+       ],
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.09
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": ""
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    },
+    {
+     "name": "finger_right",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      -0.15,
+      0.0,
+      1.0,
+      0.0,
+      0.14,
+      0.0,
+      0.0,
+      1.0,
+      0.15,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "box",
+       "filename": "",
+       "size": [
+        0.02,
+        0.02,
+        0.08
+       ],
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.09
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": ""
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    },
+    {
+     "name": "wheel",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      -3.673205e-06,
+      -0.999999999993,
+      2.0,
+      0.0,
+      0.999999999993,
+      -3.673205e-06,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "cylinder",
+       "filename": "",
+       "radius": 0.3,
+       "length": 0.1,
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": ""
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    }
+   ],
+   "joints": [
+    {
+     "name": "shoulder",
+     "type": "revolute",
+     "parent": "base",
+     "child": "upper_arm",
+     "axis": [
+      0.0,
+      1.0,
+      0.0
+     ],
+     "origin": {
+      "xyz": [
+       0.0,
+       0.0,
+       0.2
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       0.0
+      ]
+     },
+     "limit": {
+      "lower": -1.5708,
+      "upper": 1.5708,
+      "effort": 1.0,
+      "velocity": 1.0
+     },
+     "mimic": null,
+     "fourBar": null
+    },
+    {
+     "name": "lift",
+     "type": "prismatic",
+     "parent": "base",
+     "child": "carriage",
+     "axis": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "origin": {
+      "xyz": [
+       -0.15,
+       0.15,
+       0.15
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       0.0
+      ]
+     },
+     "limit": {
+      "lower": 0.0,
+      "upper": 0.3,
+      "effort": 1.0,
+      "velocity": 1.0
+     },
+     "mimic": null,
+     "fourBar": null
+    },
+    {
+     "name": "camera_mount",
+     "type": "fixed",
+     "parent": "base",
+     "child": "camera",
+     "axis": null,
+     "origin": {
+      "xyz": [
+       0.15,
+       -0.15,
+       0.13
+      ],
+      "rpy": [
+       0.0,
+       0.5,
+       0.0
+      ]
+     },
+     "limit": null,
+     "mimic": null,
+     "fourBar": null
+    },
+    {
+     "name": "grip",
+     "type": "prismatic",
+     "parent": "carriage",
+     "child": "finger_left",
+     "axis": [
+      0.0,
+      1.0,
+      0.0
+     ],
+     "origin": {
+      "xyz": [
+       0.0,
+       0.01,
+       0.0
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       0.0
+      ]
+     },
+     "limit": {
+      "lower": 0.0,
+      "upper": 0.04,
+      "effort": 1.0,
+      "velocity": 1.0
+     },
+     "mimic": null,
+     "fourBar": null
+    },
+    {
+     "name": "grip_mirror",
+     "type": "prismatic",
+     "parent": "carriage",
+     "child": "finger_right",
+     "axis": [
+      0.0,
+      1.0,
+      0.0
+     ],
+     "origin": {
+      "xyz": [
+       0.0,
+       -0.01,
+       0.0
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       0.0
+      ]
+     },
+     "limit": {
+      "lower": -0.04,
+      "upper": 0.0,
+      "effort": 1.0,
+      "velocity": 1.0
+     },
+     "mimic": {
+      "joint": "grip",
+      "multiplier": -1.0,
+      "offset": 0.0
+     },
+     "fourBar": null
+    },
+    {
+     "name": "spin",
+     "type": "continuous",
+     "parent": "base",
+     "child": "wheel",
+     "axis": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "origin": {
+      "xyz": [
+       0.0,
+       2.0,
+       0.0
+      ],
+      "rpy": [
+       1.5708,
+       0.0,
+       0.0
+      ]
+     },
+     "limit": null,
+     "mimic": null,
+     "fourBar": null
+    }
+   ],
+   "visuals": [
+    {
+     "id": "base:v1",
+     "link": "base",
+     "label": "box",
+     "placement": [
+      0.001,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.001,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.001,
+      0.05,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "#4d4d59",
+     "mesh": {
+      "format": "glb",
+      "object": "609f32530d08aba46e105b45036b7dea515baf7c4762d020a9e481f2b34fa6de"
+     }
+    },
+    {
+     "id": "upper_arm:v1",
+     "link": "upper_arm",
+     "label": "box",
+     "placement": [
+      0.000955336489,
+      -0.000295520207,
+      0.0,
+      0.25,
+      0.000295520207,
+      0.000955336489,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.001,
+      0.2,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "#80808c",
+     "mesh": {
+      "format": "glb",
+      "object": "2c5b7f77723a3001a15cabc5debb1fc01fb20a4d4de8a73172c2ccd239b9e75d"
+     }
+    },
+    {
+     "id": "carriage:v1",
+     "link": "carriage",
+     "label": "box",
+     "placement": [
+      0.001,
+      0.0,
+      0.0,
+      -0.15,
+      0.0,
+      0.001,
+      0.0,
+      0.15,
+      0.0,
+      0.0,
+      0.001,
+      0.15,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "glb",
+      "object": "b549a4754a89a91336164b86bf914d7fb66314e7cd7dd9205b0ac37f382ca1b4"
+     }
+    },
+    {
+     "id": "finger_left:v1",
+     "link": "finger_left",
+     "label": "box",
+     "placement": [
+      0.001,
+      0.0,
+      0.0,
+      -0.15,
+      0.0,
+      0.001,
+      0.0,
+      0.16,
+      0.0,
+      0.0,
+      0.001,
+      0.24,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "glb",
+      "object": "21a39ddf04a4d04e0f07580d03f56bd3b88bedab633ad40c3c0084bf8dc78139"
+     }
+    },
+    {
+     "id": "finger_right:v1",
+     "link": "finger_right",
+     "label": "box",
+     "placement": [
+      0.001,
+      0.0,
+      0.0,
+      -0.15,
+      0.0,
+      0.001,
+      0.0,
+      0.14,
+      0.0,
+      0.0,
+      0.001,
+      0.24,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "glb",
+      "object": "21a39ddf04a4d04e0f07580d03f56bd3b88bedab633ad40c3c0084bf8dc78139"
+     }
+    },
+    {
+     "id": "wheel:v1",
+     "link": "wheel",
+     "label": "cylinder",
+     "placement": [
+      0.001,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      -3.673e-09,
+      -0.001,
+      2.0,
+      0.0,
+      0.001,
+      -3.673e-09,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "glb",
+      "object": "eae3f07f264387cdb2e8056ea83d82821b8519934d1461e10cb8912632831cab"
+     }
+    }
+   ],
+   "srdf": null,
+   "sdf": null
+  }
+ },
+ "payload/5d0470a1/arm.urdf": {
+  "payload": {
+   "schemaVersion": 2,
+   "kind": "urdf",
+   "name": "arm",
+   "root": "base",
+   "articulation": {
+    "schemaVersion": 2,
+    "controls": [
+     {
+      "id": "shoulder",
+      "label": "shoulder",
+      "unit": "deg",
+      "min": -90.00021045915,
+      "max": 90.00021045915,
+      "default": 0.0
+     },
+     {
+      "id": "lift",
+      "label": "lift",
+      "unit": "m",
+      "min": 0.0,
+      "max": 0.6,
+      "default": 0.0
+     },
+     {
+      "id": "grip",
+      "label": "grip",
+      "unit": "m",
+      "min": 0.0,
+      "max": 0.04,
+      "default": 0.0
+     },
+     {
+      "id": "spin",
+      "label": "spin",
+      "unit": "deg",
+      "min": null,
+      "max": null,
+      "default": 0.0
+     }
+    ],
+    "joints": [
+     {
+      "id": "shoulder",
+      "parent": null,
+      "kind": "revolute",
+      "origin": [
+       0.0,
+       0.0,
+       0.2
+      ],
+      "axis": [
+       0.0,
+       1.0,
+       0.0
+      ],
+      "turn": {
+       "bias": 0.0,
+       "terms": [
+        [
+         "shoulder",
+         1.0
+        ]
+       ]
+      }
+     },
+     {
+      "id": "lift",
+      "parent": null,
+      "kind": "slider",
+      "origin": [
+       -0.15,
+       0.15,
+       0.15
+      ],
+      "axis": [
+       0.0,
+       0.0,
+       1.0
+      ],
+      "travel": {
+       "bias": 0.0,
+       "terms": [
+        [
+         "lift",
+         1.0
+        ]
+       ]
+      }
+     },
+     {
+      "id": "camera_mount",
+      "parent": null,
+      "kind": "fixed"
+     },
+     {
+      "id": "grip",
+      "parent": "lift",
+      "kind": "slider",
+      "origin": [
+       -0.15,
+       0.16,
+       0.15
+      ],
+      "axis": [
+       0.0,
+       1.0,
+       0.0
+      ],
+      "travel": {
+       "bias": 0.0,
+       "terms": [
+        [
+         "grip",
+         1.0
+        ]
+       ]
+      }
+     },
+     {
+      "id": "grip_mirror",
+      "parent": "lift",
+      "kind": "slider",
+      "origin": [
+       -0.15,
+       0.14,
+       0.15
+      ],
+      "axis": [
+       0.0,
+       1.0,
+       0.0
+      ],
+      "travel": {
+       "bias": 0.0,
+       "terms": [
+        [
+         "grip",
+         -1.0
+        ]
+       ]
+      }
+     },
+     {
+      "id": "spin",
+      "parent": null,
+      "kind": "revolute",
+      "origin": [
+       0.0,
+       2.0,
+       0.0
+      ],
+      "axis": [
+       0.0,
+       -0.999999999993,
+       -3.673205e-06
+      ],
+      "turn": {
+       "bias": 0.0,
+       "terms": [
+        [
+         "spin",
+         1.0
+        ]
+       ]
+      }
+     }
+    ],
+    "carries": {
+     "shoulder": [
+      "upper_arm"
+     ],
+     "lift": [
+      "carriage"
+     ],
+     "camera_mount": [
+      "camera"
+     ],
+     "grip": [
+      "finger_left"
+     ],
+     "grip_mirror": [
+      "finger_right"
+     ],
+     "spin": [
+      "wheel"
+     ]
+    },
+    "handles": [
+     {
+      "id": "shoulder",
+      "joint": "shoulder",
+      "dof": "turn",
+      "control": "shoulder",
+      "weight": 1.0,
+      "label": "shoulder",
+      "unit": "deg",
+      "min": -90.00021045915,
+      "max": 90.00021045915
+     },
+     {
+      "id": "lift",
+      "joint": "lift",
+      "dof": "travel",
+      "control": "lift",
+      "weight": 1.0,
+      "label": "lift",
+      "unit": "m",
+      "min": 0.0,
+      "max": 0.6
+     },
+     {
+      "id": "grip",
+      "joint": "grip",
+      "dof": "travel",
+      "control": "grip",
+      "weight": 1.0,
+      "label": "grip",
+      "unit": "m",
+      "min": 0.0,
+      "max": 0.04
+     },
+     {
+      "id": "grip_mirror",
+      "joint": "grip_mirror",
+      "dof": "travel",
+      "control": "grip",
+      "weight": -1.0,
+      "label": "grip_mirror",
+      "unit": "m",
+      "min": -0.04,
+      "max": 0.0
+     },
+     {
+      "id": "spin",
+      "joint": "spin",
+      "dof": "turn",
+      "control": "spin",
+      "weight": 1.0,
+      "label": "spin",
+      "unit": "deg",
+      "min": null,
+      "max": null
+     }
+    ],
+    "poses": {},
+    "opening": {
+     "shoulder": 0.0,
+     "lift": 0.0,
+     "grip": 0.0,
+     "spin": 0.0
+    }
+   },
+   "links": [
+    {
+     "name": "base",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "box",
+       "filename": "",
+       "size": [
+        0.4,
+        0.4,
+        0.1
+       ],
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.05
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "#4d4d59",
+       "materialName": "m"
+      }
+     ],
+     "collisions": [
+      {
+       "name": "",
+       "type": "cylinder",
+       "filename": "",
+       "radius": 0.2,
+       "length": 0.1,
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       }
+      }
+     ],
+     "inertial": {
+      "mass": 2.5,
+      "origin": {
+       "xyz": [
+        0.0,
+        0.0,
+        0.05
+       ],
+       "rpy": [
+        0.0,
+        0.0,
+        0.0
+       ]
+      },
+      "inertia": {
+       "ixx": 0.01,
+       "ixy": 0.0,
+       "ixz": 0.0,
+       "iyy": 0.02,
+       "iyz": 0.0,
+       "izz": 0.03
+      }
+     }
+    },
+    {
+     "name": "upper_arm",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.2,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "box",
+       "filename": "",
+       "size": [
+        0.5,
+        0.08,
+        0.08
+       ],
+       "origin": {
+        "xyz": [
+         0.25,
+         0.0,
+         0.0
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.3
+        ]
+       },
+       "color": "#80808c",
+       "materialName": "steel"
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    },
+    {
+     "name": "carriage",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      -0.15,
+      0.0,
+      1.0,
+      0.0,
+      0.15,
+      0.0,
+      0.0,
+      1.0,
+      0.15,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "box",
+       "filename": "",
+       "size": [
+        0.1,
+        0.1,
+        0.1
+       ],
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": ""
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    },
+    {
+     "name": "camera",
+     "placement": [
+      0.87758256189,
+      0.0,
+      0.479425538604,
+      0.15,
+      0.0,
+      1.0,
+      0.0,
+      -0.15,
+      -0.479425538604,
+      0.0,
+      0.87758256189,
+      0.13,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [],
+     "collisions": [],
+     "inertial": null
+    },
+    {
+     "name": "finger_left",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      -0.15,
+      0.0,
+      1.0,
+      0.0,
+      0.16,
+      0.0,
+      0.0,
+      1.0,
+      0.15,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "box",
+       "filename": "",
+       "size": [
+        0.02,
+        0.02,
+        0.08
+       ],
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.09
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": ""
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    },
+    {
+     "name": "finger_right",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      -0.15,
+      0.0,
+      1.0,
+      0.0,
+      0.14,
+      0.0,
+      0.0,
+      1.0,
+      0.15,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "box",
+       "filename": "",
+       "size": [
+        0.02,
+        0.02,
+        0.08
+       ],
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.09
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": ""
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    },
+    {
+     "name": "wheel",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      -3.673205e-06,
+      -0.999999999993,
+      2.0,
+      0.0,
+      0.999999999993,
+      -3.673205e-06,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "cylinder",
+       "filename": "",
+       "radius": 0.3,
+       "length": 0.1,
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": ""
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    }
+   ],
+   "joints": [
+    {
+     "name": "shoulder",
+     "type": "revolute",
+     "parent": "base",
+     "child": "upper_arm",
+     "axis": [
+      0.0,
+      1.0,
+      0.0
+     ],
+     "origin": {
+      "xyz": [
+       0.0,
+       0.0,
+       0.2
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       0.0
+      ]
+     },
+     "limit": {
+      "lower": -1.5708,
+      "upper": 1.5708,
+      "effort": 1.0,
+      "velocity": 1.0
+     },
+     "mimic": null,
+     "fourBar": null
+    },
+    {
+     "name": "lift",
+     "type": "prismatic",
+     "parent": "base",
+     "child": "carriage",
+     "axis": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "origin": {
+      "xyz": [
+       -0.15,
+       0.15,
+       0.15
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       0.0
+      ]
+     },
+     "limit": {
+      "lower": 0.0,
+      "upper": 0.6,
+      "effort": 1.0,
+      "velocity": 1.0
+     },
+     "mimic": null,
+     "fourBar": null
+    },
+    {
+     "name": "camera_mount",
+     "type": "fixed",
+     "parent": "base",
+     "child": "camera",
+     "axis": null,
+     "origin": {
+      "xyz": [
+       0.15,
+       -0.15,
+       0.13
+      ],
+      "rpy": [
+       0.0,
+       0.5,
+       0.0
+      ]
+     },
+     "limit": null,
+     "mimic": null,
+     "fourBar": null
+    },
+    {
+     "name": "grip",
+     "type": "prismatic",
+     "parent": "carriage",
+     "child": "finger_left",
+     "axis": [
+      0.0,
+      1.0,
+      0.0
+     ],
+     "origin": {
+      "xyz": [
+       0.0,
+       0.01,
+       0.0
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       0.0
+      ]
+     },
+     "limit": {
+      "lower": 0.0,
+      "upper": 0.04,
+      "effort": 1.0,
+      "velocity": 1.0
+     },
+     "mimic": null,
+     "fourBar": null
+    },
+    {
+     "name": "grip_mirror",
+     "type": "prismatic",
+     "parent": "carriage",
+     "child": "finger_right",
+     "axis": [
+      0.0,
+      1.0,
+      0.0
+     ],
+     "origin": {
+      "xyz": [
+       0.0,
+       -0.01,
+       0.0
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       0.0
+      ]
+     },
+     "limit": {
+      "lower": -0.04,
+      "upper": 0.0,
+      "effort": 1.0,
+      "velocity": 1.0
+     },
+     "mimic": {
+      "joint": "grip",
+      "multiplier": -1.0,
+      "offset": 0.0
+     },
+     "fourBar": null
+    },
+    {
+     "name": "spin",
+     "type": "continuous",
+     "parent": "base",
+     "child": "wheel",
+     "axis": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "origin": {
+      "xyz": [
+       0.0,
+       2.0,
+       0.0
+      ],
+      "rpy": [
+       1.5708,
+       0.0,
+       0.0
+      ]
+     },
+     "limit": null,
+     "mimic": null,
+     "fourBar": null
+    }
+   ],
+   "visuals": [
+    {
+     "id": "base:v1",
+     "link": "base",
+     "label": "box",
+     "placement": [
+      0.001,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.001,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.001,
+      0.05,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "#4d4d59",
+     "mesh": {
+      "format": "glb",
+      "object": "609f32530d08aba46e105b45036b7dea515baf7c4762d020a9e481f2b34fa6de"
+     }
+    },
+    {
+     "id": "upper_arm:v1",
+     "link": "upper_arm",
+     "label": "box",
+     "placement": [
+      0.000955336489,
+      -0.000295520207,
+      0.0,
+      0.25,
+      0.000295520207,
+      0.000955336489,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.001,
+      0.2,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "#80808c",
+     "mesh": {
+      "format": "glb",
+      "object": "2c5b7f77723a3001a15cabc5debb1fc01fb20a4d4de8a73172c2ccd239b9e75d"
+     }
+    },
+    {
+     "id": "carriage:v1",
+     "link": "carriage",
+     "label": "box",
+     "placement": [
+      0.001,
+      0.0,
+      0.0,
+      -0.15,
+      0.0,
+      0.001,
+      0.0,
+      0.15,
+      0.0,
+      0.0,
+      0.001,
+      0.15,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "glb",
+      "object": "b549a4754a89a91336164b86bf914d7fb66314e7cd7dd9205b0ac37f382ca1b4"
+     }
+    },
+    {
+     "id": "finger_left:v1",
+     "link": "finger_left",
+     "label": "box",
+     "placement": [
+      0.001,
+      0.0,
+      0.0,
+      -0.15,
+      0.0,
+      0.001,
+      0.0,
+      0.16,
+      0.0,
+      0.0,
+      0.001,
+      0.24,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "glb",
+      "object": "21a39ddf04a4d04e0f07580d03f56bd3b88bedab633ad40c3c0084bf8dc78139"
+     }
+    },
+    {
+     "id": "finger_right:v1",
+     "link": "finger_right",
+     "label": "box",
+     "placement": [
+      0.001,
+      0.0,
+      0.0,
+      -0.15,
+      0.0,
+      0.001,
+      0.0,
+      0.14,
+      0.0,
+      0.0,
+      0.001,
+      0.24,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "glb",
+      "object": "21a39ddf04a4d04e0f07580d03f56bd3b88bedab633ad40c3c0084bf8dc78139"
+     }
+    },
+    {
+     "id": "wheel:v1",
+     "link": "wheel",
+     "label": "cylinder",
+     "placement": [
+      0.001,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      -3.673e-09,
+      -0.001,
+      2.0,
+      0.0,
+      0.001,
+      -3.673e-09,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "glb",
+      "object": "eae3f07f264387cdb2e8056ea83d82821b8519934d1461e10cb8912632831cab"
+     }
+    }
+   ],
+   "srdf": null,
+   "sdf": null
+  }
+ },
+ "payload/5e9e18ab/linkage.urdf": {
+  "refused": "payload/5e9e18ab/linkage.urdf joint 'input_joint' tcad:four_bar cannot close at the zero pose (its driver 'output_joint' at 0 deg): the output pin is 0.215407 m from the input pivot, outside the 0.25 to 0.35 m that input_length 0.05 and coupler_length 0.3 reach; correct the lengths so the linkage closes as written"
+ },
+ "payload/63975e2b/robot.urdf": {
+  "refused": "error: missing_mesh_file at /robot/link[@name='base']/visual/geometry/mesh: payload/63975e2b/robot.urdf references missing mesh file: 'meshes/gone.stl'"
+ },
+ "payload/695caad5/linkage.urdf": {
+  "payload": {
+   "schemaVersion": 2,
+   "kind": "urdf",
+   "name": "linkage",
+   "root": "ground",
+   "articulation": {
+    "schemaVersion": 2,
+    "controls": [
+     {
+      "id": "output_joint",
+      "label": "output_joint",
+      "unit": "deg",
+      "min": -28.647889756541,
+      "max": 28.647889756541,
+      "default": 0.0
+     }
+    ],
+    "joints": [
+     {
+      "id": "output_joint",
+      "parent": null,
+      "kind": "revolute",
+      "origin": [
+       0.2,
+       0.0,
+       0.0
+      ],
+      "axis": [
+       0.0,
+       0.0,
+       1.0
+      ],
+      "turn": {
+       "bias": 0.0,
+       "terms": [
+        [
+         "output_joint",
+         1.0
+        ]
+       ]
+      }
+     },
+     {
+      "id": "input_joint",
+      "parent": null,
+      "kind": "revolute",
+      "origin": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "axis": [
+       0.0,
+       0.0,
+       1.0
+      ],
+      "turn": {
+       "bias": 0.0,
+       "terms": [],
+       "curve": {
+        "driver": {
+         "bias": 0.0,
+         "terms": [
+          [
+           "output_joint",
+           1.0
+          ]
+         ]
+        },
+        "input": [
+         -28.647889756541,
+         -28.424078117818,
+         -28.200266479095,
+         -27.976454840372,
+         -27.752643201649,
+         -27.528831562926,
+         -27.305019924203,
+         -27.08120828548,
+         -26.857396646757,
+         -26.409773369311,
+         -25.962150091865,
+         -25.514526814419,
+         -25.066903536974,
+         -24.619280259528,
+         -24.171656982082,
+         -23.724033704636,
+         -23.27641042719,
+         -22.828787149744,
+         -22.381163872298,
+         -21.485917317406,
+         -20.590670762514,
+         -19.695424207622,
+         -18.80017765273,
+         -17.904931097838,
+         -17.009684542946,
+         -16.114437988054,
+         -15.219191433162,
+         -14.323944878271,
+         -13.428698323379,
+         -12.533451768487,
+         -11.638205213595,
+         -10.742958658703,
+         -9.847712103811,
+         -8.952465548919,
+         -8.057218994027,
+         -7.161972439135,
+         -6.266725884243,
+         -5.371479329351,
+         -4.47623277446,
+         -3.580986219568,
+         -2.685739664676,
+         -1.790493109784,
+         -0.895246554892,
+         0.0,
+         0.895246554892,
+         1.790493109784,
+         2.685739664676,
+         3.580986219568,
+         4.47623277446,
+         5.371479329351,
+         6.266725884243,
+         7.161972439135,
+         8.057218994027,
+         8.952465548919,
+         9.847712103811,
+         10.742958658703,
+         11.638205213595,
+         12.533451768487,
+         13.428698323379,
+         14.323944878271,
+         15.219191433162,
+         16.114437988054,
+         17.009684542946,
+         17.904931097838,
+         18.80017765273,
+         19.695424207622,
+         20.590670762514,
+         21.485917317406,
+         22.381163872298,
+         23.27641042719,
+         24.171656982082,
+         25.066903536974,
+         25.962150091865,
+         26.857396646757,
+         27.752643201649,
+         28.647889756541
+        ],
+        "output": [
+         -58.302478571976,
+         -57.354995325589,
+         -56.459257770832,
+         -55.606654361591,
+         -54.790698983331,
+         -54.006363011181,
+         -53.249655076617,
+         -52.517344766371,
+         -51.806774244666,
+         -50.442326625521,
+         -49.142302093049,
+         -47.896332502045,
+         -46.696493235154,
+         -45.536568126523,
+         -44.411576052777,
+         -43.31745367961,
+         -42.250835711743,
+         -41.208898369063,
+         -40.189245198134,
+         -38.208852442216,
+         -36.296269881536,
+         -34.441202607444,
+         -32.635534124056,
+         -30.872731611299,
+         -29.147444099251,
+         -27.455222250804,
+         -25.792317627176,
+         -24.155535527296,
+         -22.542124908583,
+         -20.949694573748,
+         -19.376148344299,
+         -17.819634207599,
+         -16.278503913853,
+         -14.751280500564,
+         -13.23663190873,
+         -11.733349334613,
+         -10.240329301383,
+         -8.756558680326,
+         -7.281102070522,
+         -5.813091078443,
+         -4.3517151381,
+         -2.896213587284,
+         -1.445868772603,
+         0.0,
+         1.442041818514,
+         2.880878944628,
+         4.317111121897,
+         5.751319497902,
+         7.184070233126,
+         8.615917859218,
+         10.047408441484,
+         11.479082594424,
+         12.911478394651,
+         14.345134232361,
+         15.780591640478,
+         17.218398139641,
+         18.659110137198,
+         20.103295919413,
+         21.551538778095,
+         23.004440316017,
+         24.462623979842,
+         25.926738875031,
+         27.397463924649,
+         28.875512443393,
+         30.361637210023,
+         31.856636136245,
+         33.361358648756,
+         34.876712924638,
+         36.403674149859,
+         37.943294008242,
+         39.496711656134,
+         41.065166499629,
+         42.65001317092,
+         44.252739204548,
+         45.874986051716,
+         47.518574253882
+        ]
+       }
+      }
+     }
+    ],
+    "carries": {
+     "output_joint": [
+      "rocker"
+     ],
+     "input_joint": [
+      "crank"
+     ]
+    },
+    "handles": [
+     {
+      "id": "output_joint",
+      "joint": "output_joint",
+      "dof": "turn",
+      "control": "output_joint",
+      "weight": 1.0,
+      "label": "output_joint",
+      "unit": "deg",
+      "min": -28.647889756541,
+      "max": 28.647889756541
+     }
+    ],
+    "poses": {},
+    "opening": {
+     "output_joint": 0.0
+    }
+   },
+   "links": [
+    {
+     "name": "ground",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "box",
+       "filename": "",
+       "size": [
+        0.26,
+        0.02,
+        0.01
+       ],
+       "origin": {
+        "xyz": [
+         0.1,
+         0.0,
+         -0.01
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": ""
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    },
+    {
+     "name": "rocker",
+     "placement": [
+      0.0,
+      -1.0,
+      0.0,
+      0.2,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "rocker_arm",
+       "type": "box",
+       "filename": "",
+       "size": [
+        0.08,
+        0.015,
+        0.01
+       ],
+       "origin": {
+        "xyz": [
+         0.04,
+         0.0,
+         0.0
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": ""
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    },
+    {
+     "name": "crank",
+     "placement": [
+      0.045412675088,
+      -0.998968312281,
+      0.0,
+      0.0,
+      0.998968312281,
+      0.045412675088,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "box",
+       "filename": "",
+       "size": [
+        0.05,
+        0.015,
+        0.01
+       ],
+       "origin": {
+        "xyz": [
+         0.025,
+         0.0,
+         0.0
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": ""
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    }
+   ],
+   "joints": [
+    {
+     "name": "output_joint",
+     "type": "revolute",
+     "parent": "ground",
+     "child": "rocker",
+     "axis": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "origin": {
+      "xyz": [
+       0.2,
+       0.0,
+       0.0
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       1.5707963267948966
+      ]
+     },
+     "limit": {
+      "lower": -0.5,
+      "upper": 0.5,
+      "effort": 1.0,
+      "velocity": 1.0
+     },
+     "mimic": null,
+     "fourBar": null
+    },
+    {
+     "name": "input_joint",
+     "type": "revolute",
+     "parent": "ground",
+     "child": "crank",
+     "axis": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "origin": {
+      "xyz": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       1.5253680280265103
+      ]
+     },
+     "limit": {
+      "lower": -1.5,
+      "upper": 1.5,
+      "effort": 1.0,
+      "velocity": 1.0
+     },
+     "mimic": null,
+     "fourBar": {
+      "driver": "output_joint",
+      "inputLength": 0.05,
+      "groundLength": 0.2,
+      "outputLength": 0.08,
+      "couplerLength": 0.2,
+      "inputZero": 1.5253680280265103,
+      "outputZero": 1.5707963267948966
+     }
+    }
+   ],
+   "visuals": [
+    {
+     "id": "ground:v1",
+     "link": "ground",
+     "label": "box",
+     "placement": [
+      0.001,
+      0.0,
+      0.0,
+      0.1,
+      0.0,
+      0.001,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.001,
+      -0.01,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "glb",
+      "object": "5d2ba28a9d4a86764318a4b10ff3a313c34e39129545c269832ec2c2d514dd6f"
+     }
+    },
+    {
+     "id": "rocker:v1",
+     "link": "rocker",
+     "label": "rocker_arm",
+     "placement": [
+      0.0,
+      -0.001,
+      0.0,
+      0.2,
+      0.001,
+      0.0,
+      0.0,
+      0.04,
+      0.0,
+      0.0,
+      0.001,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "glb",
+      "object": "7f1b5cec9aee73bd11b624cf4cc8ecd8fc97feb5afc888fee026a2b259e3c1f1"
+     }
+    },
+    {
+     "id": "crank:v1",
+     "link": "crank",
+     "label": "box",
+     "placement": [
+      4.5412675e-05,
+      -0.000998968312,
+      0.0,
+      0.001135316877,
+      0.000998968312,
+      4.5412675e-05,
+      0.0,
+      0.024974207807,
+      0.0,
+      0.0,
+      0.001,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "glb",
+      "object": "4d6c13a6c007ffe828d127b2c050a93c0a19dc92bdcf829e723ec8efc7785c78"
+     }
+    }
+   ],
+   "srdf": null,
+   "sdf": null
+  }
+ },
+ "payload/7eb4bb8a/linkage.urdf": {
+  "refused": "payload/7eb4bb8a/linkage.urdf joint 'input_joint' tcad:four_bar and its driver 'output_joint' must turn about parallel, same-direction axes"
+ },
+ "payload/885a8e56/parallelogram.urdf": {
+  "payload": {
+   "schemaVersion": 2,
+   "kind": "urdf",
+   "name": "linkage",
+   "root": "ground",
+   "articulation": {
+    "schemaVersion": 2,
+    "controls": [
+     {
+      "id": "output_joint",
+      "label": "output_joint",
+      "unit": "deg",
+      "min": -28.647889756541,
+      "max": 28.647889756541,
+      "default": 0.0
+     }
+    ],
+    "joints": [
+     {
+      "id": "output_joint",
+      "parent": null,
+      "kind": "revolute",
+      "origin": [
+       0.2,
+       0.0,
+       0.0
+      ],
+      "axis": [
+       0.0,
+       0.0,
+       1.0
+      ],
+      "turn": {
+       "bias": 0.0,
+       "terms": [
+        [
+         "output_joint",
+         1.0
+        ]
+       ]
+      }
+     },
+     {
+      "id": "input_joint",
+      "parent": null,
+      "kind": "revolute",
+      "origin": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "axis": [
+       0.0,
+       0.0,
+       1.0
+      ],
+      "turn": {
+       "bias": 0.0,
+       "terms": [],
+       "curve": {
+        "driver": {
+         "bias": 0.0,
+         "terms": [
+          [
+           "output_joint",
+           1.0
+          ]
+         ]
+        },
+        "input": [
+         -28.647889756541,
+         -27.752643201649,
+         -26.857396646757,
+         -25.962150091865,
+         -25.066903536974,
+         -24.171656982082,
+         -23.27641042719,
+         -22.381163872298,
+         -21.485917317406,
+         -20.590670762514,
+         -19.695424207622,
+         -18.80017765273,
+         -17.904931097838,
+         -17.009684542946,
+         -16.114437988054,
+         -15.219191433162,
+         -14.323944878271,
+         -13.428698323379,
+         -12.533451768487,
+         -11.638205213595,
+         -10.742958658703,
+         -9.847712103811,
+         -8.952465548919,
+         -8.057218994027,
+         -7.161972439135,
+         -6.266725884243,
+         -5.371479329351,
+         -4.47623277446,
+         -3.580986219568,
+         -2.685739664676,
+         -1.790493109784,
+         -0.895246554892,
+         0.0,
+         0.895246554892,
+         1.790493109784,
+         2.685739664676,
+         3.580986219568,
+         4.47623277446,
+         5.371479329351,
+         6.266725884243,
+         7.161972439135,
+         8.057218994027,
+         8.952465548919,
+         9.847712103811,
+         10.742958658703,
+         11.638205213595,
+         12.533451768487,
+         13.428698323379,
+         14.323944878271,
+         15.219191433162,
+         16.114437988054,
+         17.009684542946,
+         17.904931097838,
+         18.80017765273,
+         19.695424207622,
+         20.590670762514,
+         21.485917317406,
+         22.381163872298,
+         23.27641042719,
+         24.171656982082,
+         25.066903536974,
+         25.962150091865,
+         26.857396646757,
+         27.752643201649,
+         28.647889756541
+        ],
+        "output": [
+         -28.647889756541,
+         -27.752643201649,
+         -26.857396646757,
+         -25.962150091865,
+         -25.066903536974,
+         -24.171656982082,
+         -23.27641042719,
+         -22.381163872298,
+         -21.485917317406,
+         -20.590670762514,
+         -19.695424207622,
+         -18.80017765273,
+         -17.904931097838,
+         -17.009684542946,
+         -16.114437988054,
+         -15.219191433162,
+         -14.323944878271,
+         -13.428698323379,
+         -12.533451768487,
+         -11.638205213595,
+         -10.742958658703,
+         -9.847712103811,
+         -8.952465548919,
+         -8.057218994027,
+         -7.161972439135,
+         -6.266725884243,
+         -5.371479329351,
+         -4.47623277446,
+         -3.580986219568,
+         -2.685739664676,
+         -1.790493109784,
+         -0.895246554892,
+         0.0,
+         0.895246554892,
+         1.790493109784,
+         2.685739664676,
+         3.580986219568,
+         4.47623277446,
+         5.371479329351,
+         6.266725884243,
+         7.161972439135,
+         8.057218994027,
+         8.952465548919,
+         9.847712103811,
+         10.742958658703,
+         11.638205213595,
+         12.533451768487,
+         13.428698323379,
+         14.323944878271,
+         15.219191433162,
+         16.114437988054,
+         17.009684542946,
+         17.904931097838,
+         18.80017765273,
+         19.695424207622,
+         20.590670762514,
+         21.485917317406,
+         22.381163872298,
+         23.27641042719,
+         24.171656982082,
+         25.066903536974,
+         25.962150091865,
+         26.857396646757,
+         27.752643201649,
+         28.647889756541
+        ]
+       }
+      }
+     }
+    ],
+    "carries": {
+     "output_joint": [
+      "rocker"
+     ],
+     "input_joint": [
+      "crank"
+     ]
+    },
+    "handles": [
+     {
+      "id": "output_joint",
+      "joint": "output_joint",
+      "dof": "turn",
+      "control": "output_joint",
+      "weight": 1.0,
+      "label": "output_joint",
+      "unit": "deg",
+      "min": -28.647889756541,
+      "max": 28.647889756541
+     }
+    ],
+    "poses": {},
+    "opening": {
+     "output_joint": 0.0
+    }
+   },
+   "links": [
+    {
+     "name": "ground",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "box",
+       "filename": "",
+       "size": [
+        0.26,
+        0.02,
+        0.01
+       ],
+       "origin": {
+        "xyz": [
+         0.1,
+         0.0,
+         -0.01
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": ""
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    },
+    {
+     "name": "rocker",
+     "placement": [
+      0.0,
+      -1.0,
+      0.0,
+      0.2,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "rocker_arm",
+       "type": "box",
+       "filename": "",
+       "size": [
+        0.08,
+        0.015,
+        0.01
+       ],
+       "origin": {
+        "xyz": [
+         0.04,
+         0.0,
+         0.0
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": ""
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    },
+    {
+     "name": "crank",
+     "placement": [
+      0.0,
+      -1.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "box",
+       "filename": "",
+       "size": [
+        0.05,
+        0.015,
+        0.01
+       ],
+       "origin": {
+        "xyz": [
+         0.025,
+         0.0,
+         0.0
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": ""
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    }
+   ],
+   "joints": [
+    {
+     "name": "output_joint",
+     "type": "revolute",
+     "parent": "ground",
+     "child": "rocker",
+     "axis": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "origin": {
+      "xyz": [
+       0.2,
+       0.0,
+       0.0
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       1.5707963267948966
+      ]
+     },
+     "limit": {
+      "lower": -0.5,
+      "upper": 0.5,
+      "effort": 1.0,
+      "velocity": 1.0
+     },
+     "mimic": null,
+     "fourBar": null
+    },
+    {
+     "name": "input_joint",
+     "type": "revolute",
+     "parent": "ground",
+     "child": "crank",
+     "axis": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "origin": {
+      "xyz": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       1.5707963267948966
+      ]
+     },
+     "limit": {
+      "lower": -1.5,
+      "upper": 1.5,
+      "effort": 1.0,
+      "velocity": 1.0
+     },
+     "mimic": null,
+     "fourBar": {
+      "driver": "output_joint",
+      "inputLength": 0.08,
+      "groundLength": 0.2,
+      "outputLength": 0.08,
+      "couplerLength": 0.2,
+      "inputZero": 1.5707963267948966,
+      "outputZero": 1.5707963267948966
+     }
+    }
+   ],
+   "visuals": [
+    {
+     "id": "ground:v1",
+     "link": "ground",
+     "label": "box",
+     "placement": [
+      0.001,
+      0.0,
+      0.0,
+      0.1,
+      0.0,
+      0.001,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.001,
+      -0.01,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "glb",
+      "object": "5d2ba28a9d4a86764318a4b10ff3a313c34e39129545c269832ec2c2d514dd6f"
+     }
+    },
+    {
+     "id": "rocker:v1",
+     "link": "rocker",
+     "label": "rocker_arm",
+     "placement": [
+      0.0,
+      -0.001,
+      0.0,
+      0.2,
+      0.001,
+      0.0,
+      0.0,
+      0.04,
+      0.0,
+      0.0,
+      0.001,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "glb",
+      "object": "7f1b5cec9aee73bd11b624cf4cc8ecd8fc97feb5afc888fee026a2b259e3c1f1"
+     }
+    },
+    {
+     "id": "crank:v1",
+     "link": "crank",
+     "label": "box",
+     "placement": [
+      0.0,
+      -0.001,
+      0.0,
+      0.0,
+      0.001,
+      0.0,
+      0.0,
+      0.025,
+      0.0,
+      0.0,
+      0.001,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "glb",
+      "object": "4d6c13a6c007ffe828d127b2c050a93c0a19dc92bdcf829e723ec8efc7785c78"
+     }
+    }
+   ],
+   "srdf": null,
+   "sdf": null
+  }
+ },
+ "payload/962e1922/lonely.srdf": {
+  "refused": "lonely.srdf has no paired URDF: no .urdf in payload/962e1922 declares <robot name='nobody'>; it holds other.urdf (robot 'crane'). An SRDF renders the geometry of the same-folder .urdf whose <robot name> matches its own, and exactly one may match (check with `cad inspect lonely.srdf`)."
+ },
+ "payload/9aad8d8b/wiper.urdf": {
+  "payload": {
+   "schemaVersion": 2,
+   "kind": "urdf",
+   "name": "linkage",
+   "root": "ground",
+   "articulation": {
+    "schemaVersion": 2,
+    "controls": [
+     {
+      "id": "output_joint",
+      "label": "output_joint",
+      "unit": "deg",
+      "min": null,
+      "max": null,
+      "default": 0.0
+     }
+    ],
+    "joints": [
+     {
+      "id": "output_joint",
+      "parent": null,
+      "kind": "revolute",
+      "origin": [
+       0.2,
+       0.0,
+       0.0
+      ],
+      "axis": [
+       0.0,
+       0.0,
+       1.0
+      ],
+      "turn": {
+       "bias": 0.0,
+       "terms": [
+        [
+         "output_joint",
+         1.0
+        ]
+       ]
+      }
+     },
+     {
+      "id": "input_joint",
+      "parent": null,
+      "kind": "revolute",
+      "origin": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "axis": [
+       0.0,
+       0.0,
+       1.0
+      ],
+      "turn": {
+       "bias": 0.0,
+       "terms": [],
+       "curve": {
+        "driver": {
+         "bias": 0.0,
+         "terms": [
+          [
+           "output_joint",
+           1.0
+          ]
+         ]
+        },
+        "input": [
+         -180.0,
+         -177.1875,
+         -174.375,
+         -171.5625,
+         -168.75,
+         -165.9375,
+         -163.125,
+         -160.3125,
+         -157.5,
+         -154.6875,
+         -151.875,
+         -149.0625,
+         -146.25,
+         -143.4375,
+         -140.625,
+         -137.8125,
+         -135.0,
+         -132.1875,
+         -129.375,
+         -126.5625,
+         -123.75,
+         -120.9375,
+         -118.125,
+         -115.3125,
+         -112.5,
+         -109.6875,
+         -106.875,
+         -104.0625,
+         -101.25,
+         -98.4375,
+         -95.625,
+         -92.8125,
+         -90.0,
+         -87.1875,
+         -84.375,
+         -81.5625,
+         -78.75,
+         -75.9375,
+         -73.125,
+         -70.3125,
+         -67.5,
+         -64.6875,
+         -61.875,
+         -59.0625,
+         -56.25,
+         -53.4375,
+         -50.625,
+         -47.8125,
+         -45.0,
+         -42.1875,
+         -39.375,
+         -36.5625,
+         -33.75,
+         -30.9375,
+         -28.125,
+         -22.5,
+         -16.875,
+         -11.25,
+         -5.625,
+         0.0,
+         5.625,
+         11.25,
+         14.0625,
+         16.875,
+         19.6875,
+         22.5,
+         25.3125,
+         28.125,
+         30.9375,
+         33.75,
+         36.5625,
+         39.375,
+         42.1875,
+         45.0,
+         47.8125,
+         49.21875,
+         50.625,
+         52.03125,
+         53.4375,
+         54.84375,
+         56.25,
+         57.65625,
+         59.0625,
+         60.46875,
+         61.875,
+         63.28125,
+         64.6875,
+         66.09375,
+         67.5,
+         68.90625,
+         70.3125,
+         71.71875,
+         73.125,
+         74.53125,
+         75.9375,
+         77.34375,
+         78.75,
+         80.15625,
+         81.5625,
+         82.96875,
+         84.375,
+         85.78125,
+         87.1875,
+         88.59375,
+         90.0,
+         91.40625,
+         92.8125,
+         94.21875,
+         95.625,
+         97.03125,
+         98.4375,
+         99.84375,
+         101.25,
+         102.65625,
+         104.0625,
+         105.46875,
+         106.875,
+         108.28125,
+         109.6875,
+         112.5,
+         115.3125,
+         118.125,
+         120.9375,
+         123.75,
+         129.375,
+         135.0,
+         137.8125,
+         140.625,
+         143.4375,
+         146.25,
+         149.0625,
+         151.875,
+         154.6875,
+         157.5,
+         160.3125,
+         163.125,
+         165.9375,
+         168.75,
+         171.5625,
+         174.375,
+         177.1875,
+         180.0
+        ],
+        "output": [
+         -28.072486935853,
+         -29.46719243508,
+         -30.811013347736,
+         -32.10391936511,
+         -33.345862212166,
+         -34.536755805769,
+         -35.676458775944,
+         -36.764759129464,
+         -37.801360889204,
+         -38.785872599731,
+         -39.717797649054,
+         -40.596526417663,
+         -41.421330328279,
+         -42.191357931849,
+         -42.905633225445,
+         -43.563056453214,
+         -44.162407688616,
+         -44.702353530094,
+         -45.181457256911,
+         -45.598192780309,
+         -45.950962679726,
+         -46.238120527345,
+         -46.457997570946,
+         -46.60893366188,
+         -46.689312084015,
+         -46.697597668769,
+         -46.632377287061,
+         -46.492401515073,
+         -46.276626008168,
+         -45.98425092115,
+         -45.614756617601,
+         -45.167933944146,
+         -44.643907522371,
+         -44.043150829609,
+         -43.366492278301,
+         -42.61511202262,
+         -41.790529768261,
+         -40.894584380178,
+         -39.92940652123,
+         -38.897385872813,
+         -37.801134664834,
+         -36.643449274771,
+         -35.427271559149,
+         -34.155651383445,
+         -32.831711552451,
+         -31.458616047443,
+         -30.039542180129,
+         -28.577657000138,
+         -27.076098058831,
+         -25.537958445592,
+         -23.966275875246,
+         -22.364025513939,
+         -20.734116179661,
+         -19.079389535302,
+         -17.402621899008,
+         -13.993768616473,
+         -10.5286616385,
+         -7.027802997013,
+         -3.511442732104,
+         0.0,
+         3.485450771636,
+         6.922625989472,
+         8.615662886285,
+         10.287403816022,
+         11.934429380999,
+         13.55311134407,
+         15.139585578886,
+         16.689723909577,
+         18.199105177886,
+         19.662986072056,
+         21.07627251132,
+         22.43349271483,
+         23.728773505735,
+         24.95582191702,
+         26.10791477471,
+         26.653634175165,
+         27.177899620319,
+         27.679752644473,
+         28.158211058642,
+         28.612270647108,
+         29.040907305676,
+         29.443079665591,
+         29.817732245987,
+         30.163799175227,
+         30.480208517252,
+         30.765887232792,
+         31.0197667968,
+         31.240789482558,
+         31.427915309327,
+         31.58012963431,
+         31.69645135103,
+         31.775941635336,
+         31.817713157576,
+         31.820939655669,
+         31.784865739765,
+         31.708816775955,
+         31.5922086753,
+         31.434557396681,
+         31.235487958867,
+         30.994742750219,
+         30.712188924509,
+         30.387824679336,
+         30.02178422997,
+         29.61434131604,
+         29.165911110652,
+         28.677050440332,
+         28.148456267785,
+         27.580962436127,
+         26.975534720602,
+         26.333264279636,
+         25.655359639224,
+         24.943137381112,
+         24.198011734576,
+         23.421483292672,
+         22.615127086233,
+         21.780580252538,
+         20.919529531076,
+         20.033698806997,
+         19.124836905003,
+         17.245069495695,
+         15.294284832156,
+         13.286256688184,
+         11.23420926428,
+         9.150611045771,
+         4.934028167568,
+         0.716843537241,
+         -1.3714085507,
+         -3.437139100501,
+         -5.474786021879,
+         -7.479628408631,
+         -9.447707655275,
+         -11.375746736191,
+         -13.26107040997,
+         -15.101528322375,
+         -16.895422333248,
+         -18.641438877574,
+         -20.338586773942,
+         -21.986140597508,
+         -23.583589521801,
+         -25.130591388117,
+         -26.626931668444,
+         -28.072486935853
+        ],
+        "period": 360.0
+       }
+      }
+     }
+    ],
+    "carries": {
+     "output_joint": [
+      "rocker"
+     ],
+     "input_joint": [
+      "crank"
+     ]
+    },
+    "handles": [
+     {
+      "id": "output_joint",
+      "joint": "output_joint",
+      "dof": "turn",
+      "control": "output_joint",
+      "weight": 1.0,
+      "label": "output_joint",
+      "unit": "deg",
+      "min": null,
+      "max": null
+     }
+    ],
+    "poses": {},
+    "opening": {
+     "output_joint": 0.0
+    }
+   },
+   "links": [
+    {
+     "name": "ground",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "box",
+       "filename": "",
+       "size": [
+        0.26,
+        0.02,
+        0.01
+       ],
+       "origin": {
+        "xyz": [
+         0.1,
+         0.0,
+         -0.01
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": ""
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    },
+    {
+     "name": "rocker",
+     "placement": [
+      0.0,
+      -1.0,
+      0.0,
+      0.2,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "rocker_arm",
+       "type": "box",
+       "filename": "",
+       "size": [
+        0.08,
+        0.015,
+        0.01
+       ],
+       "origin": {
+        "xyz": [
+         0.04,
+         0.0,
+         0.0
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": ""
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    },
+    {
+     "name": "crank",
+     "placement": [
+      0.028224598334,
+      -0.999601606666,
+      0.0,
+      0.0,
+      0.999601606666,
+      0.028224598334,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "box",
+       "filename": "",
+       "size": [
+        0.05,
+        0.015,
+        0.01
+       ],
+       "origin": {
+        "xyz": [
+         0.025,
+         0.0,
+         0.0
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": ""
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    }
+   ],
+   "joints": [
+    {
+     "name": "output_joint",
+     "type": "continuous",
+     "parent": "ground",
+     "child": "rocker",
+     "axis": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "origin": {
+      "xyz": [
+       0.2,
+       0.0,
+       0.0
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       1.5707963267948966
+      ]
+     },
+     "limit": null,
+     "mimic": null,
+     "fourBar": null
+    },
+    {
+     "name": "input_joint",
+     "type": "revolute",
+     "parent": "ground",
+     "child": "crank",
+     "axis": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "origin": {
+      "xyz": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       1.5425679797000098
+      ]
+     },
+     "limit": {
+      "lower": -1.5,
+      "upper": 1.5,
+      "effort": 1.0,
+      "velocity": 1.0
+     },
+     "mimic": null,
+     "fourBar": {
+      "driver": "output_joint",
+      "inputLength": 0.08,
+      "groundLength": 0.2,
+      "outputLength": 0.05,
+      "couplerLength": 0.2,
+      "inputZero": 1.5425679797000098,
+      "outputZero": 1.5707963267948966
+     }
+    }
+   ],
+   "visuals": [
+    {
+     "id": "ground:v1",
+     "link": "ground",
+     "label": "box",
+     "placement": [
+      0.001,
+      0.0,
+      0.0,
+      0.1,
+      0.0,
+      0.001,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.001,
+      -0.01,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "glb",
+      "object": "5d2ba28a9d4a86764318a4b10ff3a313c34e39129545c269832ec2c2d514dd6f"
+     }
+    },
+    {
+     "id": "rocker:v1",
+     "link": "rocker",
+     "label": "rocker_arm",
+     "placement": [
+      0.0,
+      -0.001,
+      0.0,
+      0.2,
+      0.001,
+      0.0,
+      0.0,
+      0.04,
+      0.0,
+      0.0,
+      0.001,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "glb",
+      "object": "7f1b5cec9aee73bd11b624cf4cc8ecd8fc97feb5afc888fee026a2b259e3c1f1"
+     }
+    },
+    {
+     "id": "crank:v1",
+     "link": "crank",
+     "label": "box",
+     "placement": [
+      2.8224598e-05,
+      -0.000999601607,
+      0.0,
+      0.000705614958,
+      0.000999601607,
+      2.8224598e-05,
+      0.0,
+      0.024990040167,
+      0.0,
+      0.0,
+      0.001,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "glb",
+      "object": "4d6c13a6c007ffe828d127b2c050a93c0a19dc92bdcf829e723ec8efc7785c78"
+     }
+    }
+   ],
+   "srdf": null,
+   "sdf": null
+  }
+ },
+ "payload/9d9ab9ee/robot.urdf": {
+  "payload": {
+   "schemaVersion": 2,
+   "kind": "urdf",
+   "name": "r",
+   "root": "base",
+   "articulation": {
+    "schemaVersion": 2,
+    "controls": [],
+    "joints": [],
+    "carries": {},
+    "handles": [],
+    "poses": {},
+    "opening": {}
+   },
+   "links": [
+    {
+     "name": "base",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "mesh",
+       "filename": "meshes/a.stl",
+       "scale": [
+        0.001,
+        0.001,
+        0.001
+       ],
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": "",
+       "path": "payload/9d9ab9ee/meshes/a.stl"
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    }
+   ],
+   "joints": [],
+   "visuals": [
+    {
+     "id": "base:v1",
+     "link": "base",
+     "label": "a.stl",
+     "placement": [
+      0.001,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.001,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.001,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "stl",
+      "path": "payload/9d9ab9ee/meshes/a.stl"
+     }
+    }
+   ],
+   "srdf": null,
+   "sdf": null
+  }
+ },
+ "payload/a8a877a8/empty.urdf": {
+  "refused": "error: no_links at /robot: payload/a8a877a8/empty.urdf must define at least one link"
+ },
+ "payload/b3be5158/robot.urdf": {
+  "refused": "payload/b3be5158/robot.urdf link 'base' visual 1 names 'meshes/a.dae', a .dae the viewer cannot draw: export the link as one of .3mf, .glb, .stl and name that file"
+ },
+ "payload/b40f1734/free.urdf": {
+  "payload": {
+   "schemaVersion": 2,
+   "kind": "urdf",
+   "name": "linkage",
+   "root": "ground",
+   "articulation": {
+    "schemaVersion": 2,
+    "controls": [
+     {
+      "id": "output_joint",
+      "label": "output_joint",
+      "unit": "deg",
+      "min": -28.647889756541,
+      "max": 28.647889756541,
+      "default": 0.0
+     }
+    ],
+    "joints": [
+     {
+      "id": "output_joint",
+      "parent": null,
+      "kind": "revolute",
+      "origin": [
+       0.2,
+       0.0,
+       0.0
+      ],
+      "axis": [
+       0.0,
+       0.0,
+       1.0
+      ],
+      "turn": {
+       "bias": 0.0,
+       "terms": [
+        [
+         "output_joint",
+         1.0
+        ]
+       ]
+      }
+     },
+     {
+      "id": "input_joint",
+      "parent": null,
+      "kind": "revolute",
+      "origin": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "axis": [
+       0.0,
+       0.0,
+       1.0
+      ],
+      "turn": {
+       "bias": 0.0,
+       "terms": [],
+       "curve": {
+        "driver": {
+         "bias": 0.0,
+         "terms": [
+          [
+           "output_joint",
+           1.0
+          ]
+         ]
+        },
+        "input": [
+         -28.647889756541,
+         -28.424078117818,
+         -28.200266479095,
+         -27.976454840372,
+         -27.752643201649,
+         -27.528831562926,
+         -27.305019924203,
+         -27.08120828548,
+         -26.857396646757,
+         -26.409773369311,
+         -25.962150091865,
+         -25.514526814419,
+         -25.066903536974,
+         -24.619280259528,
+         -24.171656982082,
+         -23.724033704636,
+         -23.27641042719,
+         -22.828787149744,
+         -22.381163872298,
+         -21.485917317406,
+         -20.590670762514,
+         -19.695424207622,
+         -18.80017765273,
+         -17.904931097838,
+         -17.009684542946,
+         -16.114437988054,
+         -15.219191433162,
+         -14.323944878271,
+         -13.428698323379,
+         -12.533451768487,
+         -11.638205213595,
+         -10.742958658703,
+         -9.847712103811,
+         -8.952465548919,
+         -8.057218994027,
+         -7.161972439135,
+         -6.266725884243,
+         -5.371479329351,
+         -4.47623277446,
+         -3.580986219568,
+         -2.685739664676,
+         -1.790493109784,
+         -0.895246554892,
+         0.0,
+         0.895246554892,
+         1.790493109784,
+         2.685739664676,
+         3.580986219568,
+         4.47623277446,
+         5.371479329351,
+         6.266725884243,
+         7.161972439135,
+         8.057218994027,
+         8.952465548919,
+         9.847712103811,
+         10.742958658703,
+         11.638205213595,
+         12.533451768487,
+         13.428698323379,
+         14.323944878271,
+         15.219191433162,
+         16.114437988054,
+         17.009684542946,
+         17.904931097838,
+         18.80017765273,
+         19.695424207622,
+         20.590670762514,
+         21.485917317406,
+         22.381163872298,
+         23.27641042719,
+         24.171656982082,
+         25.066903536974,
+         25.962150091865,
+         26.857396646757,
+         27.752643201649,
+         28.647889756541
+        ],
+        "output": [
+         -58.302478571976,
+         -57.354995325589,
+         -56.459257770832,
+         -55.606654361591,
+         -54.790698983331,
+         -54.006363011181,
+         -53.249655076617,
+         -52.517344766371,
+         -51.806774244666,
+         -50.442326625521,
+         -49.142302093049,
+         -47.896332502045,
+         -46.696493235154,
+         -45.536568126523,
+         -44.411576052777,
+         -43.31745367961,
+         -42.250835711743,
+         -41.208898369063,
+         -40.189245198134,
+         -38.208852442216,
+         -36.296269881536,
+         -34.441202607444,
+         -32.635534124056,
+         -30.872731611299,
+         -29.147444099251,
+         -27.455222250804,
+         -25.792317627176,
+         -24.155535527296,
+         -22.542124908583,
+         -20.949694573748,
+         -19.376148344299,
+         -17.819634207599,
+         -16.278503913853,
+         -14.751280500564,
+         -13.23663190873,
+         -11.733349334613,
+         -10.240329301383,
+         -8.756558680326,
+         -7.281102070522,
+         -5.813091078443,
+         -4.3517151381,
+         -2.896213587284,
+         -1.445868772603,
+         0.0,
+         1.442041818514,
+         2.880878944628,
+         4.317111121897,
+         5.751319497902,
+         7.184070233126,
+         8.615917859218,
+         10.047408441484,
+         11.479082594424,
+         12.911478394651,
+         14.345134232361,
+         15.780591640478,
+         17.218398139641,
+         18.659110137198,
+         20.103295919413,
+         21.551538778095,
+         23.004440316017,
+         24.462623979842,
+         25.926738875031,
+         27.397463924649,
+         28.875512443393,
+         30.361637210023,
+         31.856636136245,
+         33.361358648756,
+         34.876712924638,
+         36.403674149859,
+         37.943294008242,
+         39.496711656134,
+         41.065166499629,
+         42.65001317092,
+         44.252739204548,
+         45.874986051716,
+         47.518574253882
+        ]
+       }
+      }
+     }
+    ],
+    "carries": {
+     "output_joint": [
+      "rocker"
+     ],
+     "input_joint": [
+      "crank"
+     ]
+    },
+    "handles": [
+     {
+      "id": "output_joint",
+      "joint": "output_joint",
+      "dof": "turn",
+      "control": "output_joint",
+      "weight": 1.0,
+      "label": "output_joint",
+      "unit": "deg",
+      "min": -28.647889756541,
+      "max": 28.647889756541
+     }
+    ],
+    "poses": {},
+    "opening": {
+     "output_joint": 0.0
+    }
+   },
+   "links": [
+    {
+     "name": "ground",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "box",
+       "filename": "",
+       "size": [
+        0.26,
+        0.02,
+        0.01
+       ],
+       "origin": {
+        "xyz": [
+         0.1,
+         0.0,
+         -0.01
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": ""
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    },
+    {
+     "name": "rocker",
+     "placement": [
+      0.0,
+      -1.0,
+      0.0,
+      0.2,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "rocker_arm",
+       "type": "box",
+       "filename": "",
+       "size": [
+        0.08,
+        0.015,
+        0.01
+       ],
+       "origin": {
+        "xyz": [
+         0.04,
+         0.0,
+         0.0
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": ""
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    },
+    {
+     "name": "crank",
+     "placement": [
+      0.045412675088,
+      -0.998968312281,
+      0.0,
+      0.0,
+      0.998968312281,
+      0.045412675088,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "box",
+       "filename": "",
+       "size": [
+        0.05,
+        0.015,
+        0.01
+       ],
+       "origin": {
+        "xyz": [
+         0.025,
+         0.0,
+         0.0
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": ""
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    }
+   ],
+   "joints": [
+    {
+     "name": "output_joint",
+     "type": "revolute",
+     "parent": "ground",
+     "child": "rocker",
+     "axis": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "origin": {
+      "xyz": [
+       0.2,
+       0.0,
+       0.0
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       1.5707963267948966
+      ]
+     },
+     "limit": {
+      "lower": -0.5,
+      "upper": 0.5,
+      "effort": 1.0,
+      "velocity": 1.0
+     },
+     "mimic": null,
+     "fourBar": null
+    },
+    {
+     "name": "input_joint",
+     "type": "continuous",
+     "parent": "ground",
+     "child": "crank",
+     "axis": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "origin": {
+      "xyz": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       1.5253680280265103
+      ]
+     },
+     "limit": null,
+     "mimic": null,
+     "fourBar": {
+      "driver": "output_joint",
+      "inputLength": 0.05,
+      "groundLength": 0.2,
+      "outputLength": 0.08,
+      "couplerLength": 0.2,
+      "inputZero": 1.5253680280265103,
+      "outputZero": 1.5707963267948966
+     }
+    }
+   ],
+   "visuals": [
+    {
+     "id": "ground:v1",
+     "link": "ground",
+     "label": "box",
+     "placement": [
+      0.001,
+      0.0,
+      0.0,
+      0.1,
+      0.0,
+      0.001,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.001,
+      -0.01,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "glb",
+      "object": "5d2ba28a9d4a86764318a4b10ff3a313c34e39129545c269832ec2c2d514dd6f"
+     }
+    },
+    {
+     "id": "rocker:v1",
+     "link": "rocker",
+     "label": "rocker_arm",
+     "placement": [
+      0.0,
+      -0.001,
+      0.0,
+      0.2,
+      0.001,
+      0.0,
+      0.0,
+      0.04,
+      0.0,
+      0.0,
+      0.001,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "glb",
+      "object": "7f1b5cec9aee73bd11b624cf4cc8ecd8fc97feb5afc888fee026a2b259e3c1f1"
+     }
+    },
+    {
+     "id": "crank:v1",
+     "link": "crank",
+     "label": "box",
+     "placement": [
+      4.5412675e-05,
+      -0.000998968312,
+      0.0,
+      0.001135316877,
+      0.000998968312,
+      4.5412675e-05,
+      0.0,
+      0.024974207807,
+      0.0,
+      0.0,
+      0.001,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "glb",
+      "object": "4d6c13a6c007ffe828d127b2c050a93c0a19dc92bdcf829e723ec8efc7785c78"
+     }
+    }
+   ],
+   "srdf": null,
+   "sdf": null
+  }
+ },
+ "payload/b6c63f41/arm-description-main/urdf/arm.urdf": {
+  "payload": {
+   "schemaVersion": 2,
+   "kind": "urdf",
+   "name": "arm",
+   "root": "base",
+   "articulation": {
+    "schemaVersion": 2,
+    "controls": [],
+    "joints": [],
+    "carries": {},
+    "handles": [],
+    "poses": {},
+    "opening": {}
+   },
+   "links": [
+    {
+     "name": "base",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "mesh",
+       "filename": "package://arm_description/meshes/base.stl",
+       "scale": null,
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": "",
+       "path": "payload/b6c63f41/arm-description-main/meshes/base.stl"
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    }
+   ],
+   "joints": [],
+   "visuals": [
+    {
+     "id": "base:v1",
+     "link": "base",
+     "label": "base.stl",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "stl",
+      "path": "payload/b6c63f41/arm-description-main/meshes/base.stl"
+     }
+    }
+   ],
+   "srdf": null,
+   "sdf": null
+  }
+ },
+ "payload/b9d1ca50/linkage.urdf": {
+  "refused": "payload/b9d1ca50/linkage.urdf joint 'input_joint' tcad:four_bar derives -58.3025 to 47.5186 deg over the range of its driver 'output_joint', outside its own limits [-5.72958, 5.72958] deg; widen them to contain the derived range"
+ },
+ "payload/bc515800/r.urdf": {
+  "payload": {
+   "schemaVersion": 2,
+   "kind": "urdf",
+   "name": "r",
+   "root": "arm",
+   "articulation": {
+    "schemaVersion": 2,
+    "controls": [],
+    "joints": [],
+    "carries": {},
+    "handles": [],
+    "poses": {},
+    "opening": {}
+   },
+   "links": [
+    {
+     "name": "arm",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "mesh",
+       "filename": "metres.glb",
+       "scale": null,
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.11
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": "",
+       "path": "payload/bc515800/metres.glb"
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    }
+   ],
+   "joints": [],
+   "visuals": [
+    {
+     "id": "arm:v1",
+     "link": "arm",
+     "label": "metres.glb",
+     "placement": [
+      0.001,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.001,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.001,
+      0.11,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "glb",
+      "path": "payload/bc515800/metres.glb"
+     }
+    }
+   ],
+   "srdf": null,
+   "sdf": null
+  }
+ },
+ "payload/c06bce9f/linkage.urdf": {
+  "refused": "payload/c06bce9f/linkage.urdf joint 'input_joint' tcad:four_bar declares ground_length 0.25, but its pivot and the pivot of its driver 'output_joint' are 0.2 metres apart; set ground_length to that distance, or move the joints' origins"
+ },
+ "payload/c5b49766/linkage.urdf": {
+  "refused": "payload/c5b49766/linkage.urdf joint 'input_joint' tcad:four_bar: the range [-51.5662, 51.5662] deg of its driver 'output_joint' includes angles where the linkage cannot close; narrow the driver's limits or correct the lengths"
+ },
+ "payload/c6432c6d/r.urdf": {
+  "payload": {
+   "schemaVersion": 2,
+   "kind": "urdf",
+   "name": "r",
+   "root": "arm",
+   "articulation": {
+    "schemaVersion": 2,
+    "controls": [],
+    "joints": [],
+    "carries": {},
+    "handles": [],
+    "poses": {},
+    "opening": {}
+   },
+   "links": [
+    {
+     "name": "arm",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "mesh",
+       "filename": "millimetres.stl",
+       "scale": [
+        0.001,
+        0.001,
+        0.001
+       ],
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.11
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": "",
+       "path": "payload/c6432c6d/millimetres.stl"
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    }
+   ],
+   "joints": [],
+   "visuals": [
+    {
+     "id": "arm:v1",
+     "link": "arm",
+     "label": "millimetres.stl",
+     "placement": [
+      0.001,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.001,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.001,
+      0.11,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "stl",
+      "path": "payload/c6432c6d/millimetres.stl"
+     }
+    }
+   ],
+   "srdf": null,
+   "sdf": null
+  }
+ },
+ "payload/ccd648a5/linkage.urdf": {
+  "refused": "payload/ccd648a5/linkage.urdf joint 'input_joint' tcad:four_bar: its pivot and the pivot of its driver 'output_joint' are not coplanar (0.01 m apart along the axis); place both joints' origins in one plane normal to the axis"
+ },
+ "payload/d3eed0bd/pointer.urdf": {
+  "payload": {
+   "schemaVersion": 2,
+   "kind": "urdf",
+   "name": "linkage",
+   "root": "ground",
+   "articulation": {
+    "schemaVersion": 2,
+    "controls": [
+     {
+      "id": "output_joint",
+      "label": "output_joint",
+      "unit": "deg",
+      "min": -28.647889756541,
+      "max": 28.647889756541,
+      "default": 0.0
+     }
+    ],
+    "joints": [
+     {
+      "id": "output_joint",
+      "parent": null,
+      "kind": "revolute",
+      "origin": [
+       0.2,
+       0.0,
+       0.0
+      ],
+      "axis": [
+       0.0,
+       0.0,
+       1.0
+      ],
+      "turn": {
+       "bias": 0.0,
+       "terms": [
+        [
+         "output_joint",
+         1.0
+        ]
+       ]
+      }
+     },
+     {
+      "id": "input_joint",
+      "parent": null,
+      "kind": "revolute",
+      "origin": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "axis": [
+       0.0,
+       0.0,
+       1.0
+      ],
+      "turn": {
+       "bias": 0.0,
+       "terms": [],
+       "curve": {
+        "driver": {
+         "bias": 0.0,
+         "terms": [
+          [
+           "output_joint",
+           1.0
+          ]
+         ]
+        },
+        "input": [
+         -28.647889756541,
+         -28.424078117818,
+         -28.200266479095,
+         -27.976454840372,
+         -27.752643201649,
+         -27.528831562926,
+         -27.305019924203,
+         -27.08120828548,
+         -26.857396646757,
+         -26.409773369311,
+         -25.962150091865,
+         -25.514526814419,
+         -25.066903536974,
+         -24.619280259528,
+         -24.171656982082,
+         -23.724033704636,
+         -23.27641042719,
+         -22.828787149744,
+         -22.381163872298,
+         -21.485917317406,
+         -20.590670762514,
+         -19.695424207622,
+         -18.80017765273,
+         -17.904931097838,
+         -17.009684542946,
+         -16.114437988054,
+         -15.219191433162,
+         -14.323944878271,
+         -13.428698323379,
+         -12.533451768487,
+         -11.638205213595,
+         -10.742958658703,
+         -9.847712103811,
+         -8.952465548919,
+         -8.057218994027,
+         -7.161972439135,
+         -6.266725884243,
+         -5.371479329351,
+         -4.47623277446,
+         -3.580986219568,
+         -2.685739664676,
+         -1.790493109784,
+         -0.895246554892,
+         0.0,
+         0.895246554892,
+         1.790493109784,
+         2.685739664676,
+         3.580986219568,
+         4.47623277446,
+         5.371479329351,
+         6.266725884243,
+         7.161972439135,
+         8.057218994027,
+         8.952465548919,
+         9.847712103811,
+         10.742958658703,
+         11.638205213595,
+         12.533451768487,
+         13.428698323379,
+         14.323944878271,
+         15.219191433162,
+         16.114437988054,
+         17.009684542946,
+         17.904931097838,
+         18.80017765273,
+         19.695424207622,
+         20.590670762514,
+         21.485917317406,
+         22.381163872298,
+         23.27641042719,
+         24.171656982082,
+         25.066903536974,
+         25.962150091865,
+         26.857396646757,
+         27.752643201649,
+         28.647889756541
+        ],
+        "output": [
+         -58.302478571976,
+         -57.354995325589,
+         -56.459257770832,
+         -55.606654361591,
+         -54.790698983331,
+         -54.006363011181,
+         -53.249655076617,
+         -52.517344766371,
+         -51.806774244666,
+         -50.442326625521,
+         -49.142302093049,
+         -47.896332502045,
+         -46.696493235154,
+         -45.536568126523,
+         -44.411576052777,
+         -43.31745367961,
+         -42.250835711743,
+         -41.208898369063,
+         -40.189245198134,
+         -38.208852442216,
+         -36.296269881536,
+         -34.441202607444,
+         -32.635534124056,
+         -30.872731611299,
+         -29.147444099251,
+         -27.455222250804,
+         -25.792317627176,
+         -24.155535527296,
+         -22.542124908583,
+         -20.949694573748,
+         -19.376148344299,
+         -17.819634207599,
+         -16.278503913853,
+         -14.751280500564,
+         -13.23663190873,
+         -11.733349334613,
+         -10.240329301383,
+         -8.756558680326,
+         -7.281102070522,
+         -5.813091078443,
+         -4.3517151381,
+         -2.896213587284,
+         -1.445868772603,
+         0.0,
+         1.442041818514,
+         2.880878944628,
+         4.317111121897,
+         5.751319497902,
+         7.184070233126,
+         8.615917859218,
+         10.047408441484,
+         11.479082594424,
+         12.911478394651,
+         14.345134232361,
+         15.780591640478,
+         17.218398139641,
+         18.659110137198,
+         20.103295919413,
+         21.551538778095,
+         23.004440316017,
+         24.462623979842,
+         25.926738875031,
+         27.397463924649,
+         28.875512443393,
+         30.361637210023,
+         31.856636136245,
+         33.361358648756,
+         34.876712924638,
+         36.403674149859,
+         37.943294008242,
+         39.496711656134,
+         41.065166499629,
+         42.65001317092,
+         44.252739204548,
+         45.874986051716,
+         47.518574253882
+        ]
+       }
+      }
+     },
+     {
+      "id": "pointer_joint",
+      "parent": null,
+      "kind": "revolute",
+      "origin": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "axis": [
+       0.0,
+       0.0,
+       1.0
+      ],
+      "turn": {
+       "bias": 5.729577951308,
+       "terms": [],
+       "curve": {
+        "driver": {
+         "bias": 0.0,
+         "terms": [
+          [
+           "output_joint",
+           1.0
+          ]
+         ]
+        },
+        "input": [
+         -28.647889756541,
+         -28.424078117818,
+         -28.200266479095,
+         -27.976454840372,
+         -27.752643201649,
+         -27.528831562926,
+         -27.305019924203,
+         -27.08120828548,
+         -26.857396646757,
+         -26.409773369311,
+         -25.962150091865,
+         -25.514526814419,
+         -25.066903536974,
+         -24.619280259528,
+         -24.171656982082,
+         -23.724033704636,
+         -23.27641042719,
+         -22.828787149744,
+         -22.381163872298,
+         -21.485917317406,
+         -20.590670762514,
+         -19.695424207622,
+         -18.80017765273,
+         -17.904931097838,
+         -17.009684542946,
+         -16.114437988054,
+         -15.219191433162,
+         -14.323944878271,
+         -13.428698323379,
+         -12.533451768487,
+         -11.638205213595,
+         -10.742958658703,
+         -9.847712103811,
+         -8.952465548919,
+         -8.057218994027,
+         -7.161972439135,
+         -6.266725884243,
+         -5.371479329351,
+         -4.47623277446,
+         -3.580986219568,
+         -2.685739664676,
+         -1.790493109784,
+         -0.895246554892,
+         0.0,
+         0.895246554892,
+         1.790493109784,
+         2.685739664676,
+         3.580986219568,
+         4.47623277446,
+         5.371479329351,
+         6.266725884243,
+         7.161972439135,
+         8.057218994027,
+         8.952465548919,
+         9.847712103811,
+         10.742958658703,
+         11.638205213595,
+         12.533451768487,
+         13.428698323379,
+         14.323944878271,
+         15.219191433162,
+         16.114437988054,
+         17.009684542946,
+         17.904931097838,
+         18.80017765273,
+         19.695424207622,
+         20.590670762514,
+         21.485917317406,
+         22.381163872298,
+         23.27641042719,
+         24.171656982082,
+         25.066903536974,
+         25.962150091865,
+         26.857396646757,
+         27.752643201649,
+         28.647889756541
+        ],
+        "output": [
+         -116.604957143952,
+         -114.709990651179,
+         -112.918515541664,
+         -111.213308723183,
+         -109.581397966663,
+         -108.012726022361,
+         -106.499310153234,
+         -105.034689532742,
+         -103.613548489332,
+         -100.884653251043,
+         -98.284604186097,
+         -95.792665004089,
+         -93.392986470307,
+         -91.073136253047,
+         -88.823152105555,
+         -86.63490735922,
+         -84.501671423485,
+         -82.417796738127,
+         -80.378490396267,
+         -76.417704884432,
+         -72.592539763072,
+         -68.882405214889,
+         -65.271068248112,
+         -61.745463222597,
+         -58.294888198501,
+         -54.910444501608,
+         -51.584635254352,
+         -48.311071054592,
+         -45.084249817166,
+         -41.899389147497,
+         -38.752296688598,
+         -35.639268415199,
+         -32.557007827706,
+         -29.502561001127,
+         -26.47326381746,
+         -23.466698669227,
+         -20.480658602766,
+         -17.513117360652,
+         -14.562204141043,
+         -11.626182156885,
+         -8.7034302762,
+         -5.792427174568,
+         -2.891737545206,
+         0.0,
+         2.884083637029,
+         5.761757889256,
+         8.634222243794,
+         11.502638995805,
+         14.368140466252,
+         17.231835718435,
+         20.094816882968,
+         22.958165188848,
+         25.822956789302,
+         28.690268464722,
+         31.561183280956,
+         34.436796279282,
+         37.318220274397,
+         40.206591838827,
+         43.10307755619,
+         46.008880632034,
+         48.925247959685,
+         51.853477750062,
+         54.794927849297,
+         57.751024886785,
+         60.723274420046,
+         63.713272272489,
+         66.722717297513,
+         69.753425849276,
+         72.807348299718,
+         75.886588016483,
+         78.993423312267,
+         82.130332999258,
+         85.30002634184,
+         88.505478409096,
+         91.749972103433,
+         95.037148507764
+        ]
+       }
+      }
+     }
+    ],
+    "carries": {
+     "output_joint": [
+      "rocker"
+     ],
+     "input_joint": [
+      "crank"
+     ],
+     "pointer_joint": [
+      "pointer"
+     ]
+    },
+    "handles": [
+     {
+      "id": "output_joint",
+      "joint": "output_joint",
+      "dof": "turn",
+      "control": "output_joint",
+      "weight": 1.0,
+      "label": "output_joint",
+      "unit": "deg",
+      "min": -28.647889756541,
+      "max": 28.647889756541
+     }
+    ],
+    "poses": {},
+    "opening": {
+     "output_joint": 0.0
+    }
+   },
+   "links": [
+    {
+     "name": "ground",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "box",
+       "filename": "",
+       "size": [
+        0.26,
+        0.02,
+        0.01
+       ],
+       "origin": {
+        "xyz": [
+         0.1,
+         0.0,
+         -0.01
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": ""
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    },
+    {
+     "name": "rocker",
+     "placement": [
+      0.0,
+      -1.0,
+      0.0,
+      0.2,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "rocker_arm",
+       "type": "box",
+       "filename": "",
+       "size": [
+        0.08,
+        0.015,
+        0.01
+       ],
+       "origin": {
+        "xyz": [
+         0.04,
+         0.0,
+         0.0
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": ""
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    },
+    {
+     "name": "crank",
+     "placement": [
+      0.045412675088,
+      -0.998968312281,
+      0.0,
+      0.0,
+      0.998968312281,
+      0.045412675088,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "box",
+       "filename": "",
+       "size": [
+        0.05,
+        0.015,
+        0.01
+       ],
+       "origin": {
+        "xyz": [
+         0.025,
+         0.0,
+         0.0
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": ""
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    },
+    {
+     "name": "pointer",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [],
+     "collisions": [],
+     "inertial": null
+    }
+   ],
+   "joints": [
+    {
+     "name": "output_joint",
+     "type": "revolute",
+     "parent": "ground",
+     "child": "rocker",
+     "axis": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "origin": {
+      "xyz": [
+       0.2,
+       0.0,
+       0.0
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       1.5707963267948966
+      ]
+     },
+     "limit": {
+      "lower": -0.5,
+      "upper": 0.5,
+      "effort": 1.0,
+      "velocity": 1.0
+     },
+     "mimic": null,
+     "fourBar": null
+    },
+    {
+     "name": "input_joint",
+     "type": "revolute",
+     "parent": "ground",
+     "child": "crank",
+     "axis": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "origin": {
+      "xyz": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       1.5253680280265103
+      ]
+     },
+     "limit": {
+      "lower": -1.5,
+      "upper": 1.5,
+      "effort": 1.0,
+      "velocity": 1.0
+     },
+     "mimic": null,
+     "fourBar": {
+      "driver": "output_joint",
+      "inputLength": 0.05,
+      "groundLength": 0.2,
+      "outputLength": 0.08,
+      "couplerLength": 0.2,
+      "inputZero": 1.5253680280265103,
+      "outputZero": 1.5707963267948966
+     }
+    },
+    {
+     "name": "pointer_joint",
+     "type": "revolute",
+     "parent": "ground",
+     "child": "pointer",
+     "axis": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "origin": {
+      "xyz": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       0.0
+      ]
+     },
+     "limit": {
+      "lower": -3.0,
+      "upper": 3.0,
+      "effort": 1.0,
+      "velocity": 1.0
+     },
+     "mimic": {
+      "joint": "input_joint",
+      "multiplier": 2.0,
+      "offset": 0.1
+     },
+     "fourBar": null
+    }
+   ],
+   "visuals": [
+    {
+     "id": "ground:v1",
+     "link": "ground",
+     "label": "box",
+     "placement": [
+      0.001,
+      0.0,
+      0.0,
+      0.1,
+      0.0,
+      0.001,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      0.001,
+      -0.01,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "glb",
+      "object": "5d2ba28a9d4a86764318a4b10ff3a313c34e39129545c269832ec2c2d514dd6f"
+     }
+    },
+    {
+     "id": "rocker:v1",
+     "link": "rocker",
+     "label": "rocker_arm",
+     "placement": [
+      0.0,
+      -0.001,
+      0.0,
+      0.2,
+      0.001,
+      0.0,
+      0.0,
+      0.04,
+      0.0,
+      0.0,
+      0.001,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "glb",
+      "object": "7f1b5cec9aee73bd11b624cf4cc8ecd8fc97feb5afc888fee026a2b259e3c1f1"
+     }
+    },
+    {
+     "id": "crank:v1",
+     "link": "crank",
+     "label": "box",
+     "placement": [
+      4.5412675e-05,
+      -0.000998968312,
+      0.0,
+      0.001135316877,
+      0.000998968312,
+      4.5412675e-05,
+      0.0,
+      0.024974207807,
+      0.0,
+      0.0,
+      0.001,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "glb",
+      "object": "4d6c13a6c007ffe828d127b2c050a93c0a19dc92bdcf829e723ec8efc7785c78"
+     }
+    }
+   ],
+   "srdf": null,
+   "sdf": null
+  }
+ },
+ "payload/d9d71589/narrow.urdf": {
+  "refused": "payload/d9d71589/narrow.urdf joint 'pointer_joint' mimics 'input_joint', the crank of a four-bar linkage, and reaches -110.875 to 100.767 deg over its driver's range, outside its own limits [-57.2958, 57.2958] deg; widen them to contain that range"
+ },
+ "payload/db54b4d0/g.urdf": {
+  "payload": {
+   "schemaVersion": 2,
+   "kind": "urdf",
+   "name": "g",
+   "root": "a",
+   "articulation": {
+    "schemaVersion": 2,
+    "controls": [
+     {
+      "id": "lead",
+      "label": "lead",
+      "unit": "deg",
+      "min": -57.295779513082,
+      "max": 57.295779513082,
+      "default": 0.0
+     }
+    ],
+    "joints": [
+     {
+      "id": "lead",
+      "parent": null,
+      "kind": "revolute",
+      "origin": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "axis": [
+       0.0,
+       0.0,
+       1.0
+      ],
+      "turn": {
+       "bias": 0.0,
+       "terms": [
+        [
+         "lead",
+         1.0
+        ]
+       ]
+      }
+     },
+     {
+      "id": "follow",
+      "parent": null,
+      "kind": "revolute",
+      "origin": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "axis": [
+       0.0,
+       0.0,
+       1.0
+      ],
+      "turn": {
+       "bias": 0.0,
+       "terms": [
+        [
+         "lead",
+         1.0
+        ]
+       ]
+      }
+     }
+    ],
+    "carries": {
+     "lead": [
+      "b"
+     ],
+     "follow": [
+      "c"
+     ]
+    },
+    "handles": [
+     {
+      "id": "lead",
+      "joint": "lead",
+      "dof": "turn",
+      "control": "lead",
+      "weight": 1.0,
+      "label": "lead",
+      "unit": "deg",
+      "min": -57.295779513082,
+      "max": 57.295779513082
+     },
+     {
+      "id": "follow",
+      "joint": "follow",
+      "dof": "turn",
+      "control": "lead",
+      "weight": 1.0,
+      "label": "follow",
+      "unit": "deg",
+      "min": 0.0,
+      "max": 28.647889756541
+     }
+    ],
+    "poses": {},
+    "opening": {
+     "lead": 0.0
+    }
+   },
+   "links": [
+    {
+     "name": "a",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [],
+     "collisions": [],
+     "inertial": null
+    },
+    {
+     "name": "b",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [],
+     "collisions": [],
+     "inertial": null
+    },
+    {
+     "name": "c",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [],
+     "collisions": [],
+     "inertial": null
+    }
+   ],
+   "joints": [
+    {
+     "name": "lead",
+     "type": "revolute",
+     "parent": "a",
+     "child": "b",
+     "axis": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "origin": {
+      "xyz": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       0.0
+      ]
+     },
+     "limit": {
+      "lower": -1.0,
+      "upper": 1.0,
+      "effort": 1.0,
+      "velocity": 1.0
+     },
+     "mimic": null,
+     "fourBar": null
+    },
+    {
+     "name": "follow",
+     "type": "revolute",
+     "parent": "a",
+     "child": "c",
+     "axis": [
+      0.0,
+      0.0,
+      1.0
+     ],
+     "origin": {
+      "xyz": [
+       0.0,
+       0.0,
+       0.0
+      ],
+      "rpy": [
+       0.0,
+       0.0,
+       0.0
+      ]
+     },
+     "limit": {
+      "lower": 0.0,
+      "upper": 0.5,
+      "effort": 1.0,
+      "velocity": 1.0
+     },
+     "mimic": {
+      "joint": "lead",
+      "multiplier": 1.0,
+      "offset": 0.0
+     },
+     "fourBar": null
+    }
+   ],
+   "visuals": [],
+   "srdf": null,
+   "sdf": null
+  }
+ },
+ "payload/e30ba684/arm_description/urdf/arm.urdf": {
+  "payload": {
+   "schemaVersion": 2,
+   "kind": "urdf",
+   "name": "arm",
+   "root": "base",
+   "articulation": {
+    "schemaVersion": 2,
+    "controls": [],
+    "joints": [],
+    "carries": {},
+    "handles": [],
+    "poses": {},
+    "opening": {}
+   },
+   "links": [
+    {
+     "name": "base",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "visuals": [
+      {
+       "name": "",
+       "type": "mesh",
+       "filename": "package://arm_description/meshes/base.stl",
+       "scale": null,
+       "origin": {
+        "xyz": [
+         0.0,
+         0.0,
+         0.0
+        ],
+        "rpy": [
+         0.0,
+         0.0,
+         0.0
+        ]
+       },
+       "color": "",
+       "materialName": "",
+       "path": "payload/e30ba684/arm_description/meshes/base.stl"
+      }
+     ],
+     "collisions": [],
+     "inertial": null
+    }
+   ],
+   "joints": [],
+   "visuals": [
+    {
+     "id": "base:v1",
+     "link": "base",
+     "label": "base.stl",
+     "placement": [
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0,
+      0.0,
+      0.0,
+      0.0,
+      0.0,
+      1.0
+     ],
+     "color": "",
+     "mesh": {
+      "format": "stl",
+      "path": "payload/e30ba684/arm_description/meshes/base.stl"
+     }
+    }
+   ],
+   "srdf": null,
+   "sdf": null
+  }
+ },
+ "payload/ead75b26/robot.urdf": {
+  "refused": "payload/ead75b26/robot.urdf link 'base' visual 1 names 'https://example.test/a.stl', which is not a local file: the viewer draws the meshes beside the description; copy the file next to it and name it by a relative path"
+ },
+ "payload/f15f7142/linkage.urdf": {
+  "refused": "payload/f15f7142/linkage.urdf joint 'input_joint' tcad:four_bar: the range [-180, 180] deg of its driver 'output_joint' includes angles where the linkage cannot close; narrow the driver's limits or correct the lengths"
+ },
+ "payload/fb404372/linkage.urdf": {
+  "refused": "payload/fb404372/linkage.urdf joint 'input_joint' tcad:four_bar zero angles do not describe an assembly branch the lengths close at: at the zero pose (its driver 'output_joint' at 0 deg) the coupler closes the crank at 87.3972 or -43.7943 deg from the ground line, not at input_zero 17.1887 deg; set input_zero to the angle of the branch the linkage is assembled on"
  }
 }
