@@ -3,7 +3,7 @@ import { createHash } from 'node:crypto';
 import test from 'node:test';
 import { openViewBundle, viewBundleMemorySource, viewBundleSegment } from './bundle.js';
 import { ENGINE_ENVIRONMENT, fakeCore, fixtureDxf, fixtureXbf } from '../lib/xbf/__fixtures__/served.js';
-import { loadDrawingDocument } from '../lib/drawing2d/drawingDocument.js';
+import { earlierDrawing, loadDrawingDocument } from '../lib/drawing2d/drawingDocument.js';
 import { provideXbfLookEnvironment } from '../lib/xbf/xbfLook.js';
 import { loadXbfDocument, xbfStem } from '../lib/xbf/xbfDocument.js';
 
@@ -210,5 +210,17 @@ test("a DXF's bundle is its file alone, drawn by the view core in the page: read
   assert.deepEqual([read.payload, read.version], [drawing, 'v3']);
   assert.deepEqual(asked.map(({ path }) => path), ['manifest.json', 'document.dxf']);
   await assert.rejects(client.engineDocument('/other.dxf'), { code: 'cad-file-missing' });
+  client.dispose();
+});
+
+test("a DXF's bundle an earlier release made answers the server's drawing it holds, which the page reads as its own", async () => {
+  const drawing = { schemaVersion: 3, units: null, bounds: null, layers: [], entities: [], fonts: [], primitives: [] };
+  const files = { 'drawing.json': encode(drawing) };
+  const client = await openViewBundle(viewBundleMemorySource({ ...files, 'manifest.json': manifestOf(files, { id: ID, kind: 'dxf', name: 'plate.dxf', version: 'g' }) }));
+  assert.equal(client.engineDocument, undefined, 'it holds no file to read');
+  const held = await client.drawing('/plate.dxf');
+  assert.deepEqual(held, drawing);
+  assert.deepEqual(earlierDrawing(held), { ...drawing, schemaVersion: 4, skipped: {} });
+  assert.equal(earlierDrawing({ schemaVersion: 4, skipped: { IMAGE: 1 } }).skipped.IMAGE, 1, "this release's drawing as it is");
   client.dispose();
 });

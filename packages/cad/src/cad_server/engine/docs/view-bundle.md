@@ -20,7 +20,8 @@ one, a share an earlier release made.
 
 **A kernel document has none, nor a DXF.** A model's, an `.xbf`'s, a STEP's and a DXF's page reads the document's
 own file (`GET <api>/source`: **Wire format**) and derives everything it shows from it in the browser (a DXF's
-drawing by the view core), so no answer of the
+drawing by the view core; a DXF's bundle an earlier release made, its `drawing.json`, the viewer still reads), so no
+answer of the
 engine's is written ahead for one: the bundle writer refuses one by name before it reads anything, and the
 `documents/<id>/view/` folder an earlier release wrote of one is a leftover `cad cache prune` and `clean` remove.
 Its share's view is a manifest naming the document and the file itself (**Sharing**). The library's half of it is

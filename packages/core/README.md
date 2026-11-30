@@ -293,7 +293,8 @@ document, as files, read with no engine behind the page from a `ViewBundleSource
 `viewBundleMemorySource(files)`, the files held in the page -- each the bytes of a path of the bundle; a source's `dispose`, where it has one, goes with the
 service's. It checks the manifest (`view-bundle/1`; a file not its listed size fails),
 and answers the catalog (the one document, a file by `/<name>`), a kernel document's source and its exports made in
-the page by the view core, a DXF's source (`document.dxf`, drawn by the core), a robot and the resources their loaders
+the page by the view core, a DXF's source (`document.dxf`, drawn by the core; a bundle an earlier release made holds
+the server's drawing instead, `drawing.json`, which it still reads), a robot and the resources their loaders
 read, and a KiCad board's or schematic's project files (`files/`, the manifest's `document.file` its own), which
 the page plots (below; a board in 2D alone: no `boardModels`, so its view has no 3D); a bundle an earlier release made
 holds a board's `plot.json` and a schematic's sheets instead, which it still reads.
