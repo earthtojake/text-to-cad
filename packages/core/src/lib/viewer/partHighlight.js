@@ -3,17 +3,16 @@ import { SCENE_COLORS } from "../viewportTheme.js";
 // scene), in the viewer and on the parity page alike.
 
 const PART_OCCLUSION_GHOST_RENDER_ORDER = 30;
-// A plain blend, not a dither: an ordered dither's pattern read as grain on
-// the hidden surface. This is the dither's old mean (0.9 opacity over 60% of
-// the pixels).
-const PART_OCCLUSION_GHOST_OPACITY = 0.54;
+// A stronger even tint keeps a selected part legible through similar-coloured
+// neighbours while still showing the occluding geometry.
+const PART_OCCLUSION_GHOST_OPACITY = 0.78;
 
 // How far the highlighted surface is pulled toward the highlight color. A blend
 // (rather than a full replace) keeps the part recognizable while still shifting
 // its hue enough to read as selected against same-colored neighbours. Edges and
 // emissive stay at the full highlight color so the cue never depends on the
 // part's own hue.
-export const PART_SELECTED_HIGHLIGHT_BLEND = 0.55;
+export const PART_SELECTED_HIGHLIGHT_BLEND = 0.85;
 export const PART_HOVER_HIGHLIGHT_BLEND = 0.35;
 
 // Hover is a transient "this is what you would pick" affordance; selection is
@@ -22,7 +21,7 @@ export const PART_HOVER_HIGHLIGHT_BLEND = 0.35;
 // hue, and hover stays subordinate: weaker glow, and no occlusion ghost. Ghosting
 // on hover would strobe as the cursor sweeps an assembly and would allocate a
 // ghost mesh for every part the cursor touches.
-export const PART_SELECTED_EMISSIVE_INTENSITY = 0.12;
+export const PART_SELECTED_EMISSIVE_INTENSITY = 0.18;
 export const PART_HOVER_EMISSIVE_INTENSITY = 0.05;
 
 function clamp(value, min, max) {
