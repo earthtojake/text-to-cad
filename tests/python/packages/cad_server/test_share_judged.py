@@ -359,7 +359,9 @@ class ImportTest(Linked):
                 ("by case", crafted(("p/a.stl", b""), ("p/A.STL", b"")), "names one file twice"),
                 ("by composition", crafted(("p/é.stl", b""), ("p/é.stl", b"")), "names one file twice"),
                 ("by a folder's case", crafted(("p/m/a.stl", b""), ("p/M/b.stl", b"")), "names one file twice"),
-                ("by Windows' trailing dot", crafted(("p/a.stl", b""), ("p/a.stl.", b"")), "names one file twice"),
+                # Windows holds no name with a dot at its end: refused there as no path, elsewhere as the same file.
+                ("by Windows' trailing dot", crafted(("p/a.stl", b""), ("p/a.stl.", b"")),
+                 "no path inside its folder" if os.name == "nt" else "names one file twice"),
                 ("a control character", crafted(("p/a\x1b[2J.stl", b""),), "no path inside its folder"),
                 ("a direction override", crafted(("p/a‮lts.py", b""),), "no path inside its folder")):
             with self.subTest(name), zipfile.ZipFile(io.BytesIO(zipped)) as opened:

@@ -1614,7 +1614,8 @@ class SourcesTest(unittest.TestCase):
         found = sharing.file_sources(str(robot / "arm.urdf"), "urdf")
         self.assertEqual([file.path for file in found.files], ["arm.urdf", "data/ok.stl", "store/objects/e.stl",
                                                                "store/refs/f.stl"])
-        self.assertEqual(sorted(found.left_out), sorted([*((str(robot / path), "control") for path in meshes[:4]),
+        # Each where this platform puts it, as an absolute path names it: on Windows ".GIT." is the folder ".GIT".
+        self.assertEqual(sorted(found.left_out), sorted([*((os.path.abspath(robot / path), "control") for path in meshes[:4]),
                                                          (str(robot / "store" / "HEAD"), "kind")]))
         self.assertIn("Left out, a version control's file (a .git folder's), which no share holds: ",
                       _notes(found, [], str(robot / "arm.urdf"))[1])
