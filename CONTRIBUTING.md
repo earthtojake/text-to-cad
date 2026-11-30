@@ -192,11 +192,9 @@ The correction ships in the next release of cad and reaches a computer when its 
 
 In Codex, the one app given the CAD server, the server's output is in Codex's log database,
 `~/.codex/logs_2.sqlite`, in lines starting `MCP server stderr`. What the CAD app is and how each
-host presents it is [apps/mcp/README.md](apps/mcp/README.md). Its inline cards, which no app is
-offered, are reached with the development switch `CAD_MCP_PRESENTATION=inline` in the environment of
-`cad mcp` (`tabs` and `text` force the others): in a server added to Cursor by hand, or in the MCP
-Apps reference host (`basic-host`, from `modelcontextprotocol/ext-apps`), which speaks Streamable
-HTTP and so needs a local bridge to the stdio server.
+host presents it is [apps/mcp/README.md](apps/mcp/README.md). Its tabs, which only the Codex app is
+offered, are reached in another host with the development switch `CAD_MCP_PRESENTATION=tabs` in the
+environment of `cad mcp` (`text` offers no tools).
 
 ## Source Boundaries
 

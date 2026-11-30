@@ -12,8 +12,8 @@ it to the server with the initialize (``launcher``): that decides. Where it cann
 wrapper), a Codex is offered tabs, and a call made in a ``codex exec`` turn says so in its metadata
 (``headless``), which comes before any declaration.
 
-``CAD_MCP_PRESENTATION=inline|tabs|text`` in the transport's environment (``told``) forces a presentation on
-any client: a development switch, for testing the page's other ways of being shown.
+``CAD_MCP_PRESENTATION=tabs|text`` in the transport's environment (``told``) forces a presentation on any
+client: a development switch, for testing the tabs outside the Codex app, or a session offered no tools.
 """
 from __future__ import annotations
 
@@ -22,13 +22,8 @@ from typing import Any
 UI_EXTENSION = "io.modelcontextprotocol/ui"
 MIME = "text/html;profile=mcp-app"  # an MCP App's page, which the ui extension lists
 CODEX_CLIENT = "codex-mcp-client"
-# Cursor's MCP client (``cursor-vscode``, from its cursor-mcp extension's ``createSdkClient``). Its card is
-# handed a result Cursor rebuilt from its transcript, ``content`` and ``structuredContent`` alone, so a
-# launch's ``_meta`` never reaches it: Cursor's card takes its capability from its tool's (``carries_capability``).
-# Reached only through the development switch: Cursor is offered no tools.
-CURSOR_CLIENT = "cursor-vscode"
 # The presentations the development switch can force (``told``).
-PRESENTATIONS = frozenset({"inline", "tabs", "text"})
+PRESENTATIONS = frozenset({"tabs", "text"})
 
 # Where a Codex call says its turn shows no app: ``codex exec`` (and its ``resume``) runs the turn
 # headless, though it greets the server as the Codex app does. Seen from the 0.163 app server's
@@ -46,7 +41,7 @@ def _declares_views(offered: dict[str, Any]) -> bool:
 def presentation(client: dict[str, Any], offered: dict[str, Any], launched: Any,
                  told: Any = None) -> tuple[str, bool | None, str]:
     """How an app is served CAD, from its initialize: ``(presentation, renders, why)``. ``presentation`` is
-    ``tabs`` (the Codex app's catalog), ``inline`` (the development switch alone) or ``text`` (no tools);
+    ``tabs`` (the Codex app's catalog) or ``text`` (no tools);
     ``renders`` whether it shows CAD views, None where nothing says yet (a Codex whose launcher is unknown and
     that declares nothing: a view reaching the server, or a call, will); ``why`` the evidence, in words for the
     log."""
@@ -64,16 +59,6 @@ def presentation(client: dict[str, Any], offered: dict[str, Any], launched: Any,
     if renders is None and _declares_views(offered):
         renders, why = True, f"{why}, declares MCP Apps"
     return "tabs", renders, why
-
-
-def carries_capability(client: dict[str, Any], presentation: str) -> bool:
-    """Whether the launching tool's own metadata carries the page's capability: Cursor's inline cards alone.
-    Cursor drops a tool result's ``_meta`` before its card sees it (it rebuilds the result from its
-    transcript), and hands the card the tool that launched it in ``ui/initialize``'s host context
-    (``toolInfo.tool``, its ``_meta`` whole). A tool's ``_meta`` is the host's, as a result's is: Cursor's agent
-    reads its tools from descriptors that carry name, description and arguments, never ``_meta``. Every
-    other host reads the capability from the launch's result, as before."""
-    return client.get("name") == CURSOR_CLIENT and presentation == "inline"
 
 
 def headless(meta: Any) -> bool:
