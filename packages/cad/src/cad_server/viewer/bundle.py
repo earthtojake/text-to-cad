@@ -30,7 +30,6 @@ import hashlib
 import json
 import os
 import re
-import shutil
 import time
 from pathlib import Path
 from urllib.parse import quote
@@ -222,16 +221,6 @@ class _Bundle:
         self._staged(path).write_bytes(body)
         self.files[path] = {"bytes": len(body), "sha256": _digest(body), "type": kind}
 
-    def copy(self, path: str, source: str, kind: str) -> None:
-        """The file ``source`` as the bundle's ``path``, never held whole in memory."""
-        target = self._staged(path)
-        try:
-            shutil.copyfile(source, target)
-        except FileNotFoundError:
-            raise ExportRefused(f"no file {source}") from None
-        digest, size = _file_digest(target) or ("", 0)
-        self.files[path] = {"bytes": size, "sha256": digest, "type": kind}
-
     def take(self, path: str, url: str, *, immutable: bool = False, waiting: str | None = None) -> None:
         """The answer of ``url`` at ``path``; one named by its content (``immutable``) and held already
         is not asked for."""
@@ -319,9 +308,21 @@ def _said(body: bytes) -> str:
 
 
 def _mesh_file(bundle: _Bundle, envelope: dict) -> str:
-    """An STL's, a GLB's or a 3MF's: the file itself, which its page parses."""
-    entry = DOCUMENT_TYPES["threemf" if envelope["kind"] == "3mf" else envelope["kind"]]
-    bundle.copy(f"source{entry.suffix}", envelope["source"]["path"], entry.mime)
+    """An STL's, a GLB's or a 3MF's: the file itself, which its page parses, as the share's files hold it: the bytes
+    it was judged by (``sharing.file_sources``, ``File.copy_to``), never what a link put at its place since."""
+    from cad_server import sharing
+
+    kind = "threemf" if envelope["kind"] == "3mf" else envelope["kind"]
+    entry = DOCUMENT_TYPES[kind]
+    try:
+        sources = sharing.file_sources(bundle.shared or envelope["source"]["path"], kind)
+        (shown,) = [file for file in sources.files if file.path == sources.shared]
+        path = f"source{entry.suffix}"
+        target = bundle._staged(path)
+        shown.copy_to(target)
+    except (sharing.Unsharable, OSError) as error:
+        raise ExportRefused(f"no view bundle of {envelope['name']}: {error}") from None
+    bundle.files[path] = {"bytes": shown.size, "sha256": shown.sha256, "type": entry.mime}
     return str(envelope["version"])
 
 

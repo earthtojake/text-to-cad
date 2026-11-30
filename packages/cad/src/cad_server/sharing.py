@@ -319,6 +319,25 @@ class File:
             raise Unsharable(f"{self.path} changed while it was shared: share it again")
         return data
 
+    def copy_to(self, target: Path) -> None:
+        """Its bytes written at ``target``, as ``read`` takes them but a block at a time, never held whole: the ones
+        it was judged by, else ``Unsharable`` (``target`` then removed), whatever is at its place now."""
+        if self.data is not None:
+            target.write_bytes(self.read())
+            return
+        found, size = hashlib.sha256(), 0
+        try:
+            with _open_regular(self.source) as handle, open(target, "wb") as out:
+                while size <= self.size and (chunk := handle.read(min(1 << 20, self.size + 1 - size))):
+                    found.update(chunk)
+                    size += len(chunk)
+                    out.write(chunk)
+        except OSError:  # gone, a link at its place, a pipe or a device (``_Special``)
+            size = -1
+        if size != self.size or found.hexdigest() != self.sha256:
+            target.unlink(missing_ok=True)
+            raise Unsharable(f"{self.path} changed while it was shared: share it again")
+
 
 class _Special(OSError):
     """A path that reaches no regular file: a pipe, a device, a socket, a folder."""
