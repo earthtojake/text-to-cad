@@ -29,6 +29,9 @@ export function unusedLayers(node) {
   return [flag(node, "keep_end_layers") ? "connected+ends" : "connected", zones];
 }
 
+// Whether every cell from these sides on is a whole number a double holds, so a walk of `+ 1` steps meets each.
+const exact = (...sides) => sides.every((side) => Math.abs(side) < 2 ** 52);
+
 /**
  * Where each track and arc ends, by copper layer: what keeps a pad's or via's copper on a layer whose unused copper
  * is removed (KiCad's `FlashLayer`: connected there by a track).
@@ -48,25 +51,45 @@ export class Ends {
       for (const key of ["start", "end"]) {
         const point = pair(find(node, key));
         if (point !== null) {
-          const cell = Ends.key(layer, Math.floor(point[0] / Ends.CELL), Math.floor(point[1] / Ends.CELL));
+          const [cx, cy] = [Ends.cell(point[0]), Ends.cell(point[1])];
+          const cell = Ends.key(layer, cx, cy);
           let found = this.cells.get(cell);
-          if (!found) this.cells.set(cell, (found = []));
+          if (!found) this.cells.set(cell, (found = Object.assign([], { layer, cx, cy })));
           found.push([point[0], point[1], half, net]);
         }
       }
     }
   }
 
+  // Python's `math.floor(value / CELL)`, which refuses infinity (OverflowError) and NaN (ValueError): a RangeError.
+  static cell(value) {
+    const cell = Math.floor(value / Ends.CELL);
+    if (!Number.isFinite(cell)) throw new RangeError(`a track's end or a pad reaches ${value}: not a place on a board`);
+    return cell;
+  }
+
   static key(layer, cx, cy) {
     return `${layer}\u0000${cx},${cy}`;
   }
 
+  /**
+   * The ends filed in the cells about a box, one cell more each way, as the engine's walk over exact integers
+   * finds them. A box over more cells than are filed, or out past 2^52 cells (where a double's `x + 1` is `x`),
+   * reads the filed cells instead, in their own order: what is near is asked only whether any end is.
+   */
   * near(layer, x0, y0, x1, y1) {
-    const cell = Ends.CELL;
-    for (let cx = Math.floor(x0 / cell) - 1; cx < Math.floor(x1 / cell) + 2; cx += 1) {
-      for (let cy = Math.floor(y0 / cell) - 1; cy < Math.floor(y1 / cell) + 2; cy += 1) {
-        yield* this.cells.get(Ends.key(layer, cx, cy)) ?? [];
+    const [left, top, right, bottom] = [Ends.cell(x0) - 1, Ends.cell(y0) - 1, Ends.cell(x1) + 1, Ends.cell(y1) + 1];
+    const across = right - left + 1;
+    const down = bottom - top + 1;
+    if (across <= 0 || down <= 0) return;
+    if (across * down > this.cells.size || !exact(left, top, right, bottom)) {
+      for (const found of this.cells.values()) {
+        if (found.layer === layer && found.cx >= left && found.cx <= right && found.cy >= top && found.cy <= bottom) yield* found;
       }
+      return;
+    }
+    for (let x = 0; x < across; x += 1) {
+      for (let y = 0; y < down; y += 1) yield* this.cells.get(Ends.key(layer, left + x, top + y)) ?? [];
     }
   }
 

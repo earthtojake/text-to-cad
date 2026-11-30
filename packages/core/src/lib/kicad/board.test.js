@@ -26,3 +26,10 @@ test("the sheet is named by the file's stem, its suffix in any case", () => {
   assert.deepEqual(payload.sheets[0].layers.map((layer) => layer.id), ["B.Cu", "F.Cu"]);
   assert.equal("pours" in payload, false); // the page draws the saved fills: no refill, no pours
 });
+
+test("copper over more cells than the grids file plots as the engine would (the far fixture holds the parity)", () => {
+  // A track 10^9 mm long: the engine's grid walks its 5 * 10^8 cells; the port pairs it by where its cells meet.
+  const payload = plotBoard({ name: "x.kicad_pcb", board: '(kicad_pcb (net 1 "A") (segment (start 0 0) (end 1e9 0) (width 0.2) (layer "F.Cu") (net 1)) (segment (start 1e9 0) (end 1e9 5) (width 0.2) (layer "F.Cu") (net 1)))' });
+  assert.equal(payload.unrouted, 0);
+  assert.equal(payload.sheets[0].width, 1e9 + 2);
+});

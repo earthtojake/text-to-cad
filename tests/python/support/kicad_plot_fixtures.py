@@ -22,6 +22,8 @@ holds both current. The fixtures:
   KiCad 5's arc, a via kept by a track, inward arrows, a circled leader, a leader's text past its end, a dimension
   of no known type;
 - ``empty``: a board with nothing on it;
+- ``far``: copper the copper grids cannot walk cell by cell: a track 600 m long, and pads, a track and a via
+  10^17 mm out, where a double's ``x + 1`` is ``x``;
 - ``legacy``: KiCad 5's format (``module``, ``fp_text reference``, ``%R``, a ``net_class``, a via with no
   drill, a dimension as KiCad 5 stored it, renamed copper layers);
 - ``divider`` and ``busses``: the suite's two schematics (``kicad_schematic``): a root sheet and its child,
@@ -297,6 +299,26 @@ EXTRAS = "\n".join((
     ')',
 )) + "\n"
 
+_FAR = "1e17"  # past 2^53 cells of the copper grids: there a double's x + 1 is x
+
+FAR = "\n".join((
+    '(kicad_pcb (version 20241229) (generator "pcbnew") (generator_version "9.0")',
+    '  (layers (0 "F.Cu" signal) (2 "B.Cu" signal))',
+    '  (net 0 "") (net 1 "LONG") (net 2 "FAR") (net 3 "APART")',
+    # Two pads 600 m apart joined by one track, over more grid cells than the grids file one by one.
+    _footprint("fixture:Ends", "F.Cu", "0 0", _uuid(14, 0), "\n    ".join((
+        _pad("1", "smd", "rect", "0 0", "1 1", _FRONT, "LONG"), _pad("2", "smd", "rect", "600000 0", "1 1", _FRONT, "LONG"),
+        _pad("3", "smd", "rect", "0 5", "1 1", _FRONT, "APART"), _pad("4", "smd", "rect", "600000 5", "1 1", _FRONT, "APART")))),
+    f'  (segment (start 0 0) (end 600000 0) (width 0.25) (layer "F.Cu") (net 1) (uuid "{_uuid(14, 1)}"))',
+    # Far out: two pads a track joins, a pad apart, and a via whose unused copper goes, kept on F.Cu by its track.
+    _footprint("fixture:Far", "F.Cu", f"{_FAR} 0", _uuid(15, 0), "\n    ".join((
+        _pad("1", "smd", "rect", "0 0", "1 1", _FRONT, "FAR"), _pad("2", "smd", "rect", "0 4", "1 1", _FRONT, "FAR"),
+        _pad("3", "smd", "rect", "0 8", "1 1", _FRONT, "APART")))),
+    f'  (segment (start {_FAR} 0) (end {_FAR} 4) (width 0.25) (layer "F.Cu") (net 2) (uuid "{_uuid(15, 1)}"))',
+    f'  (via (at {_FAR} 2) (size 0.8) (drill 0.4) (layers "F.Cu" "B.Cu") (net 2) (remove_unused_layers yes) (uuid "{_uuid(15, 2)}"))',
+    ')',
+)) + "\n"
+
 #: A board with nothing on it: the sheet KiCad's 10 mm square.
 EMPTY = '(kicad_pcb (version 20241229) (generator "pcbnew"))\n'
 
@@ -308,6 +330,7 @@ BOARDS: dict[str, dict[str, str]] = {
     "legacy": {"legacy.kicad_pcb": LEGACY},
     "extras": {"extras.kicad_pcb": EXTRAS},
     "empty": {"empty.kicad_pcb": EMPTY},
+    "far": {"far.kicad_pcb": FAR},
 }
 
 

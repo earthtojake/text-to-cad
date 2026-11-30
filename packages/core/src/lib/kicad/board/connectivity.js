@@ -105,33 +105,67 @@ class Groups {
   }
 }
 
-/** Pairs of items whose boxes share a grid cell, each pair once, in the engine's order. */
+// A box over more cells than this is not filed in the grid: it is paired with every item whose cells meet its own,
+// the pairs the grid would give it (a ratsnest's clusters do not depend on the order pairs come in).
+const WIDE = 1 << 18;
+
+/**
+ * The grid cells an item's box spans, `[left, top, right, bottom]`: Python's `math.floor` of each side, which
+ * refuses infinity (OverflowError) and NaN (ValueError), here a RangeError.
+ */
+function cellsOf(item) {
+  const span = item.box.map((value) => Math.floor(value / CELL));
+  if (!span.every(Number.isFinite)) throw new RangeError(`a piece of copper reaches ${item.box.join(", ")}: not a place on a board`);
+  return span;
+}
+
+/**
+ * Pairs of items whose boxes share a grid cell, each pair once, in the engine's order. A box over `WIDE` cells,
+ * or out where a double's `x + 1` is `x` (past 2^52 cells), is paired by where its cells meet another's: a huge or
+ * a far piece of copper costs neither every cell nor forever.
+ */
 function* candidatePairs(items) {
   const cells = new Map();
-  items.forEach((item, index) => {
-    const [left, top, right, bottom] = item.box.map((value) => Math.floor(value / CELL));
-    for (let cx = left; cx <= right; cx += 1) {
-      for (let cy = top; cy <= bottom; cy += 1) {
-        const key = `${cx},${cy}`;
+  const spans = items.map(cellsOf);
+  const wide = [];
+  spans.forEach(([left, top, right, bottom], index) => {
+    const across = right - left + 1;
+    const down = bottom - top + 1;
+    if (across * down > WIDE || ![left, top, right, bottom].every((side) => Math.abs(side) < 2 ** 52)) {
+      wide.push(index);
+      return;
+    }
+    for (let x = 0; x < across; x += 1) {
+      for (let y = 0; y < down; y += 1) {
+        const key = `${left + x},${top + y}`;
         let members = cells.get(key);
         if (!members) cells.set(key, (members = []));
-        members.push(index);
+        if (members.at(-1) !== index) members.push(index);
       }
     }
   });
   const seen = new Set();
   const count = items.length;
+  const once = (a, b) => {
+    const key = a < b ? a * count + b : b * count + a;
+    if (a === b || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  };
   for (const members of cells.values()) {
     for (let position = 0; position < members.length; position += 1) {
       const a = members[position];
       for (let other = position + 1; other < members.length; other += 1) {
         const b = members[other];
-        const key = a < b ? a * count + b : b * count + a;
-        if (!seen.has(key)) {
-          seen.add(key);
-          yield a < b ? [a, b] : [b, a];
-        }
+        if (once(a, b)) yield a < b ? [a, b] : [b, a];
       }
+    }
+  }
+  for (const a of wide) {
+    const [left, top, right, bottom] = spans[a];
+    for (let b = 0; b < count; b += 1) {
+      const [l, t, r, d] = spans[b];
+      if (l <= right && r >= left && t <= bottom && d >= top && once(a, b)) yield a < b ? [a, b] : [b, a];
     }
   }
 }
