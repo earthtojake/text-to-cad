@@ -125,9 +125,30 @@ export const CHORD_TOLERANCE = 0.005;
 export function chords(radius, sweep, tolerance = null) {
   let steps = Math.max(2, Math.ceil(Math.abs(sweep) / ARC_STEP));
   if (tolerance !== null && radius > tolerance) {
-    steps = Math.max(steps, Math.ceil(Math.abs(sweep) / (2 * acos(1 - tolerance / radius))));
+    steps = Math.max(steps, Math.ceil(Math.abs(sweep) / turn(tolerance, radius)));
   }
+  return counted(steps, radius);
+}
+
+/**
+ * The most chords one arc, circle or pen's cap is drawn with. An arc a KiCad board can hold (its coordinates are
+ * nanometres in 32 bits, under 2.2 m) takes under 2,000; one past this is refused, a RangeError, where the engine
+ * would spend minutes and gigabytes on it, or never finish.
+ */
+export const MAX_CHORDS = 2 ** 20;
+
+// A count of chords as the engine's math.ceil gives it, which refuses infinity (OverflowError) and NaN (ValueError).
+function counted(steps, radius) {
+  if (!(steps <= MAX_CHORDS)) throw new RangeError(`an arc of radius ${radius} would be ${steps} chords, over ${MAX_CHORDS}: not a shape on a board`);
   return steps;
+}
+
+// The angle a chord within `tolerance` of an arc of `radius` turns: Python's float division by it refuses zero
+// (ZeroDivisionError), the turn of an arc so large that 1 - tolerance / radius is 1.
+function turn(tolerance, radius) {
+  const angle = 2 * acos(1 - tolerance / radius);
+  if (angle === 0) throw new RangeError(`float division by zero: an arc of radius ${radius} turns by nothing in ${tolerance}`);
+  return angle;
 }
 
 /** KiCad's rotation of a point in its y-down frame: counter-clockwise on screen. */
@@ -384,7 +405,7 @@ const PROBE = 1e-5;
 export function penOutlines(points, width, { closed = false, tolerance = CHORD_TOLERANCE } = {}) {
   const half = width / 2;
   if (half <= 0 || !points.length) return [];
-  const steps = half > tolerance ? Math.max(4, Math.ceil(Math.PI / (2 * acos(1 - tolerance / half)))) : 4;
+  const steps = half > tolerance ? counted(Math.max(4, Math.ceil(Math.PI / turn(tolerance, half))), half) : 4;
   const pts = [...points];
   const pairs = pts.slice(1).map((b, index) => [pts[index], b]);
   if (closed && pts.length > 2) pairs.push([pts.at(-1), pts[0]]);

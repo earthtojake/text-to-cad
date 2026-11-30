@@ -212,6 +212,23 @@ export class NetClasses {
 }
 
 /**
+ * The most hatch lines one edge of a zone crosses: a zone a KiCad board can hold (under 2.2 m across, its hatch
+ * every 0.1 mm or more) crosses under 50,000; past this, or where a line's number is past what a double counts
+ * one by one (2^52), the zone is refused, a RangeError, where the engine would take minutes and gigabytes over
+ * it, or never finish.
+ */
+export const MAX_HATCH = 2 ** 20;
+
+// The first and last line an edge crosses, as the engine's math.ceil and math.floor give them: they refuse
+// infinity (OverflowError) and NaN (ValueError).
+function hatchSteps(first, last, start) {
+  if (!(Number.isFinite(first) && Number.isFinite(last))) throw new RangeError(`a zone's hatch reaches ${first} to ${last}: not a place on a board`);
+  if (start <= last && (last - start >= MAX_HATCH || Math.abs(last) >= 2 ** 52)) {
+    throw new RangeError(`a zone's edge crosses hatch lines ${start} to ${last}, over ${MAX_HATCH}: not a zone on a board`);
+  }
+}
+
+/**
  * A zone's border hatch, as KiCad's `SHAPE_POLY_SET::GenerateHatchLines` lays it: lines of `slope` every `spacing`
  * (in their intercept) across the outline, each cut to the outline, or only its two ends `length` long (measured
  * along x) for an edge hatch; as point pairs.
@@ -242,7 +259,9 @@ export function hatch(outline, spacing, length, slope) {
     const ib = by - slope * bx;
     const first = Math.ceil((lesser(ia, ib) - low) / spacing);
     const last = Math.floor((greater(ia, ib) - low) / spacing);
-    for (let step = greater(first, 0); step < last + 1; step += 1) {
+    const start = greater(first, 0);
+    hatchSteps(first, last, start);
+    for (let step = start; step < last + 1; step += 1) {
       const a = low + step * spacing;
       if (a >= top) break;
       let x;
