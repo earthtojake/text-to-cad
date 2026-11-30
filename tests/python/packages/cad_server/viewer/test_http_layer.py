@@ -802,7 +802,8 @@ class Streaming(unittest.TestCase):
         model = Path(fixture.root, "part.stl")
         payload = b"original contents"
         model.write_bytes(payload)
-        stat = model.stat()
+        with open(model, "rb") as handle:  # as the server takes it (on Windows a path's change time can be another)
+            stat = os.fstat(handle.fileno())
         original = Response._begin
 
         def replace(response, status, headers):
