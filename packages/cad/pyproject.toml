@@ -37,9 +37,9 @@ dependencies = [
   # names the same range because it imports numpy itself.
   "numpy>=2,<3",
   # Pillow. The viewer's DXF pane drew with ezdxf, whose drawing add-on imports it, in the server's
-  # own process; it draws in a kernel process now (cad.engine.drawing_payload), where the build123d
-  # extra brings both. No module of the server's imports Pillow (Recents keep the PNGs a page sends,
-  # unread), and whether the core still needs it is its own change: until then it stays.
+  # own process, then in a kernel process; the page draws it now, by cad-occt's module. No module of
+  # the server's imports Pillow (Recents keep the PNGs a page sends, unread), and whether the core
+  # still needs it is its own change: until then it stays.
   "pillow",
   # The reader of kernel files: what the server reads of an .xbf or a STEP (its structure, a part's shape bytes,
   # mesh, facts and measures) is answered by cad-occt's native library, in processes of the server's own, on every
@@ -77,9 +77,8 @@ build123d = [
   "matplotlib",
   "shapely>=2",
   # The engine's DXF export writes a drawing through build123d's ExportDXF and checks it with ezdxf,
-  # @eng_drawing lays out its sheets in it, and the viewer's DXF pane is flattened by it in a drawing
-  # process (cad.engine.drawing_payload); the OCCT stills draw their annotation ink and measurements
-  # with Pillow. All run in the kernel's processes.
+  # and @eng_drawing lays out its sheets in it; the OCCT stills draw their annotation ink and
+  # measurements with Pillow. All run in the kernel's processes.
   "ezdxf",
   "pillow",
   # A stress study (`cad fea`) finds the parts of an assembly that touch with scipy (a KD-tree

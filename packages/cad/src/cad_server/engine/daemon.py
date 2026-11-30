@@ -1723,10 +1723,10 @@ class Daemon:
             from cad.registry import type_of
 
             found = type_of(Path(path))
-            if found is not None and found.view in ("document", "plot"):
-                # A kernel document has no bundle: its page reads its file (``bundle.kernel_view``); nor has a KiCad
-                # board or schematic, whose page plots its project's files. An .xbf is checked to be one, as a read of
-                # it would refuse it, without reading it.
+            if found is not None and found.view in ("document", "drawing", "plot"):
+                # A kernel document, or a DXF, has no bundle: its page reads its file (``bundle.kernel_view``); nor has a
+                # KiCad board or schematic, whose page plots its project's files. An .xbf is checked to be one, as a
+                # read of it would refuse it, without reading it.
                 done = application.kernel_view(path)
                 if done["document"]["kind"] == "xbf":
                     from cad.engine.document import refuse_unwhole

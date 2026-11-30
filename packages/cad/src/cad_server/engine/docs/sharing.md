@@ -30,8 +30,8 @@ file, and shares to a link of its own.
 
 - **What.** Its files (**Assets, never code**, below) and its view: a model's or an `.xbf`'s `.xbf`, a STEP's
   file, which the hosted viewer reads as the viewer does (the same bytes as its files hold: nothing more travels); an
-  STL's, a GLB's or a 3MF's mesh; a DXF's drawing as the viewer draws
-  it; a URDF's or an SRDF's links, joints and mesh files; a KiCad board's or schematic's project files its page
+  STL's, a GLB's or a 3MF's mesh; a DXF's file, which the hosted viewer draws as the viewer does (the same bytes
+  as its files hold); a URDF's or an SRDF's links, joints and mesh files; a KiCad board's or schematic's project files its page
   plots itself, the board and its `.kicad_pro`, a schematic's every sheet and its project file (`sharing.kicad_files`:
   each at `files/` and its path among the share's files, the same bytes as its files hold, so nothing more travels;
   its view's manifest names the document's own file, `document.file`), never a plot; a board in 2D (its 3D is a GLB
@@ -160,7 +160,7 @@ agreement says this in one line.
    line, waits for it 60 seconds at most, then is refused in one.
 3. The running server writes the bundle into the file's folder in cad's cache (`{"op": "bundle"}`, `api.bundle`),
    over the one it wrote there last: only what that bundle lacks is asked of the engine, so sharing a file again costs
-   what changed. Of a model, an `.xbf` or a STEP it writes nothing and names the document, as its page names it
+   what changed. Of a model, an `.xbf`, a STEP or a DXF it writes nothing and names the document, as its page names it
    (refusing an `.xbf` that is no document cad wrote); the command makes its view itself, a manifest and the file
    (`sharing.kernel_files`, **The view**). A model made again meanwhile has its file read again.
 4. The command takes the view's files (a bundle's as its `manifest.json` lists them), packs the files the share lacks, the view's
@@ -327,9 +327,10 @@ The view link is `<origin>/<id>`, the files' link `<origin>/<id>.zip`, the delet
 `<origin>/<id>#delete=<delete secret>`. The origin is `https://cad.fun`; `CAD_SHARE_URL`, an http or https origin,
 names another (a test's stand-in, a local run of the service), as `CAD_API_URL` names another receiver of telemetry.
 
-**The view.** Of a model, an `.xbf` or a STEP: a `manifest.json` of the view bundle's layout (**View bundle**,
-`view-bundle/1`) whose `document` names the document (its `kind` `xbf` or `step`) and whose one file is the
-document a page reads, `document.xbf` or `document.step`: the shared file itself, the same bytes as its entry among
+**The view.** Of a model, an `.xbf`, a STEP or a DXF (`sharing.VIEWED_AS_FILE`): a `manifest.json` of the view
+bundle's layout (**View bundle**, `view-bundle/1`) whose `document` names the document (its `kind` `xbf`, `step` or
+`dxf`) and whose one file is the document a page reads, `document.xbf`, `document.step` or `document.dxf`: the shared
+file itself, the same bytes as its entry among
 the files, so the share's manifest says which file is the document to show and nothing more travels. Of any other
 file: the bundle's `manifest.json`, and every file it lists but `thumbnail.png`, by its path in the
 bundle: relative, `/` separated, with no empty, `.` or `..` segment, at most 1024 bytes; each a regular file inside

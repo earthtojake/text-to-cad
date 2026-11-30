@@ -2,10 +2,10 @@
 export is), written by an engine of this test's own and held to the answers that engine gives a page over HTTP: every
 file the manifest lists is there with its size and digest, each is the live answer byte for byte (but where a robot's
 meshes are), a bundle written again after an edit rewrites only the files whose bytes changed, a writing that fails
-leaves the folder as it was, and no file of a bundle names a folder of the computer it was made on. An STL, a DXF and
-a URDF each have one; an export takes no ``.view`` destination. A model, an ``.xbf`` and a STEP have none: their page
-reads the file itself; nor have a KiCad board and a KiCad schematic: their page plots its project's files itself. So
-the engine's step of their share names the document and writes nothing.
+leaves the folder as it was, and no file of a bundle names a folder of the computer it was made on. An STL and a
+URDF each have one; an export takes no ``.view`` destination. A model, an ``.xbf``, a STEP and a DXF have none: their
+page reads the file itself; nor have a KiCad board and a KiCad schematic: their page plots its project's files itself.
+So the engine's step of their share names the document and writes nothing.
 
 The models are written into a fresh temporary folder and built there, the board and the schematic are the KiCad
 suite's test files (``tests/python/support``), with a STEP the model's run wrote for a 3D model of the board's project
@@ -142,7 +142,7 @@ class ViewBundleTest(unittest.TestCase):
                        "stl": cls.out / "pair.stl", "dxf": cls.base / "plate.dxf",
                        "urdf": cls.base / "robot" / "arm.urdf", "board": board, "schematic": schematic}
         cls.rows = {name: api.bundle(source, cls.out / name) for name, source in cls.sources.items()
-                    if name not in ("model", "step", "board", "schematic")}
+                    if name not in ("model", "step", "dxf", "board", "schematic")}
 
     @classmethod
     def tearDownClass(cls) -> None:
@@ -230,15 +230,14 @@ class ViewBundleTest(unittest.TestCase):
                 self.assertEqual(set(row["written"]), self.files(folder))
         from cad.engine.ids import file_id
 
-        files = ("stl", "dxf", "urdf")
+        files = ("stl", "urdf")
         self.assertEqual([self.manifest(self.out / name)["document"] for name in files],
                          [{"id": file_id(self.sources[name]), "kind": name, "name": self.sources[name].name,
                            "version": json.loads(self.live(f"/api/v1/documents/{file_id(self.sources[name])}"))["version"]}
                           for name in files])
-        # A mesh file's bundle is the file, which its page parses; a drawing's, its drawing; a robot's, its
+        # A mesh file's bundle is the file, which its page parses; a robot's, its
         # structure, the one primitive cad meshed for it and the one mesh file its links draw, each once.
         self.assertEqual(self.files(self.out / "stl"), {"manifest.json", "source.stl"})
-        self.assertEqual(self.files(self.out / "dxf"), {"manifest.json", "drawing.json"})
         mesh = hashlib.sha256((self.base / "robot" / "meshes" / "head.stl").read_bytes()).hexdigest()
         robot = self.files(self.out / "urdf")
         self.assertLessEqual({"manifest.json", "structure.json", f"meshes/{mesh}.stl"}, robot)
@@ -249,9 +248,6 @@ class ViewBundleTest(unittest.TestCase):
         source = self.live(self.api("stl") + "/source")
         self.assertEqual((self.out / "stl" / "source.stl").read_bytes(), source)
         self.assertEqual(source, self.sources["stl"].read_bytes())
-        drawing = self.live(self.api("dxf") + "/drawing")
-        self.assertEqual(json.loads(drawing)["schemaVersion"] > 0, True, drawing[:200])
-        self.assertEqual((self.out / "dxf" / "drawing.json").read_bytes(), drawing)
 
     def test_a_kernel_document_has_no_bundle_and_its_share_s_view_is_its_xbf(self) -> None:
         from cad.engine import api
@@ -259,9 +255,9 @@ class ViewBundleTest(unittest.TestCase):
         from cad.engine.ids import file_id
         from cad_server.viewer.bundle import write
 
-        # A model's (by its .xbf, which a live worker holds) and a STEP's: the document as its page names it, and
-        # nothing written -- its page reads the file, which its share holds.
-        for name in ("model", "step"):
+        # A model's (by its .xbf, which a live worker holds), a STEP's and a DXF's: the document as its page names it,
+        # and nothing written -- its page reads the file, which its share holds.
+        for name in ("model", "step", "dxf"):
             with self.subTest(source=name):
                 folder = self.out / f"kernel-{name}"
                 done = api.bundle(self.sources[name], folder)
@@ -271,7 +267,7 @@ class ViewBundleTest(unittest.TestCase):
                 self.assertFalse(folder.exists(), "no bundle, no folder")
                 self.assertEqual(self.live(self.api(name) + "/source"), self.sources[name].read_bytes())
                 # Nor does the bundle writer make one of it, before it reads anything.
-                with self.assertRaisesRegex(ExportRefused, "its page reads the document's .xbf itself"):
+                with self.assertRaisesRegex(ExportRefused, "its page reads the document's file itself"):
                     write(None, str(self.sources[name]), folder, release="0")
                 self.assertFalse(folder.exists())
         # An .xbf that is no document cad wrote is refused as a read of it refuses it, before anything is shared.
@@ -443,8 +439,8 @@ class ViewBundleTest(unittest.TestCase):
         from cad.engine import api
         from cad.engine.ids import file_id
 
-        source = self.base / "pictured.dxf"
-        shutil.copyfile(self.sources["dxf"], source)
+        source = self.base / "pictured.stl"
+        shutil.copyfile(self.sources["stl"], source)
         picture = b"\x89PNG\r\n\x1a\n a page's picture of it"
         for change in ({"action": "open"}, {"action": "thumbnail", "png": base64.b64encode(picture).decode()}):
             self.live("/api/v1/documents", "PATCH", {**change, "path": str(source)})
@@ -474,7 +470,7 @@ class ViewBundleTest(unittest.TestCase):
         from cad.engine import api
         from cad.engine.export import ExportRefused
 
-        source = self.sources["dxf"]
+        source = self.sources["stl"]
         junk = self.out / "junk"
         junk.mkdir()
         (junk / "notes.txt").write_text("mine", encoding="utf-8")
