@@ -149,6 +149,9 @@ src/
                    #   drawing2d/ (the server's drawing payload, a DXF's ->
                    #   Canvas 2D, text by fillText:
                    #   fit/pan/zoom maths, batched Path2D, screen-width strokes),
+                   #   kicad/ (a KiCad board's and schematic's plot payload made in
+                   #   the page from the files' text: the port of the engine's
+                   #   formats/kicad, parity-tested against it in kicad/harness),
                    #   cadRefs (the ref grammars: the engine's, for an .xbf
                    #   and a STEP, parity-tested against engine/refs.py;
                    #   a label, for any other file), documentPages (a
@@ -164,7 +167,8 @@ Contract mirrors that must stay in lockstep (each has a sync test):
 `lib/cadRefs.js` ↔ `cad/engine/refs.py` (an engine document's refs, an `.xbf`'s and
 a STEP's: their parse and their canonical spelling), one fixture, `lib/cadRefs.parity.json`,
 which also holds the element names (`elementNameCases`) that the engine's `ELEMENT_NAME`
-(`cad/engine/kernel/trace.py`) must accept (`test_naming.py`).
+(`cad/engine/kernel/trace.py`) must accept (`test_naming.py`). `lib/kicad/` ↔ `cad/engine/formats/kicad/`: the
+fixtures and answers in `lib/kicad/harness/`, which `test_kicad_plot_parity.py` writes and holds current.
 
 Where the mechanism is written:
 
