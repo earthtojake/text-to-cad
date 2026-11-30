@@ -1,10 +1,10 @@
 // The shared arithmetic answers as the engine's does, to the bit (`geometry.parity.json`, which the engine's
-// test_kicad_plot_parity.py writes and holds current): Python's round, %, repr, sum and math.hypot, the
+// test_kicad_plot_parity.py writes and holds current): Python's round, %, //, repr, sum and math.hypot, the
 // geometry module's angles, arcs, distances and union, and the stroke font's placing.
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { floatRepr, hypot, pyMod, pyRound, pySum, roundHalfEven } from "../builtins.js";
+import { floatRepr, hypot, pyFloorDiv, pyMod, pyRound, pySum, roundHalfEven } from "../builtins.js";
 import * as geometry from "../geometry.js";
 import { textStrokes } from "../../plot2d/strokeFont.js";
 import { harnessText } from "./fixtures.js";
@@ -42,6 +42,7 @@ holds("roundInt", ([x]) => roundHalfEven(x));
 holds("repr", ([x]) => floatRepr(x));
 holds("hypot", ([x, y]) => hypot(x, y));
 holds("mod", ([x, y]) => pyMod(x, y));
+holds("floorDiv", ([x, y]) => pyFloorDiv(x, y));
 holds("sum", ([values]) => pySum(values));
 holds("cosSin", ([x]) => geometry.cosSin(x), 2);
 holds("cosSinDegrees", ([x]) => geometry.cosSinDegrees(x), 2);

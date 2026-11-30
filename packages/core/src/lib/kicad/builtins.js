@@ -5,13 +5,15 @@
  *
  * - `round` (`roundHalfEven`, `pyRound`): half to even on the double's exact value, not `Math.round`'s
  *   half up nor `toFixed`'s half away from zero.
- * - `%` (`pyMod`): the sign of the divisor, not of the dividend.
+ * - `%` and `//` (`pyMod`, `pyFloorDiv`): the sign of the divisor, not of the dividend; a float's floor quotient
+ *   as CPython snaps it.
  * - `sum` of floats (`pySum`): CPython 3.12's compensated (Neumaier) sum, not a plain loop.
  * - `math.hypot` and `math.dist` (`hypot`, `dist`): CPython's own algorithm, which is not V8's.
  * - `x ** n` for a small whole `n` (`powInt`): the C library's `pow`, which glibc rounds correctly and
  *   V8 does not always.
  * - `repr(float)` (`floatRepr`): `1.0`, `1e-05`, `1e+16`, where `String` writes `1`, `0.00001`.
- * - `str.strip`, `\s` (`strip`, `SPACE`): Python's whitespace, which is not JavaScript's `\s`.
+ * - `str.strip`, `str.split()`, `\s` (`strip`, `splitWords`, `SPACE`): Python's whitespace, which is not
+ *   JavaScript's `\s`.
  * - `\d`, `int()` of Unicode digits (`DIGIT`, `digitValue`): Python's decimal digits (Unicode 15.1).
  * - `<` between strings and tuples (`compareText`, `pyCompare`): code points, not UTF-16 units.
  * - `if x:`, `x or y` (`truthy`): an empty list, dict or string is false, as are 0 and None.
@@ -68,6 +70,24 @@ export function pyMod(a, b) {
     mod = b < 0 ? -0 : 0;
   }
   return mod;
+}
+
+/** Python's `a // b` of floats: CPython's floor quotient (fmod, then the quotient snapped to a whole number). */
+export function pyFloorDiv(a, b) {
+  let mod = a % b;
+  let div = (a - mod) / b;
+  if (mod) {
+    if ((b < 0) !== (mod < 0)) {
+      mod += b;
+      div -= 1;
+    }
+  }
+  if (div) {
+    let floor = Math.floor(div);
+    if (div - floor > 0.5) floor += 1;
+    return floor;
+  }
+  return (a / b < 0 || Object.is(a / b, -0)) ? -0 : 0; // a zero with the sign of the true quotient
 }
 
 // --- sums and lengths -----------------------------------------------------------------------------
@@ -268,6 +288,12 @@ export function strip(text, chars = null) {
   while (start < end && set.has(text[start])) start += 1;
   while (end > start && set.has(text[end - 1])) end -= 1;
   return text.slice(start, end);
+}
+
+/** Python's `text.split()` with no separator: the runs between Python's whitespace, none empty. */
+export function splitWords(text) {
+  const trimmed = strip(text);
+  return trimmed ? trimmed.split(new RegExp(`[${SPACE}]+`)) : [];
 }
 
 /** Python's `text.isspace()`... of one character: whether `\s` matches it. */
