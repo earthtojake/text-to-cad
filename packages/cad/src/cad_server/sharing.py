@@ -41,8 +41,10 @@ What is here is the client's half of the protocol, ``cad-share/2``, the standard
 - **an import** (``import_link``, ``zip_entries``, ``unpack``, ``shared_file``, ``import_record``): a share's zip
   read as the service makes one, one folder of files, and written into a folder through one made beside it, refusing
   any entry that would land outside it, and any that would make a later command there run what a version control's
-  settings name (a ``.git``: ``controlled``, ``unsafe_folder``); nothing of it is run; the shared file found among them (a model's ``.xbf``, a
-  file document's file), which the library keeps with the link it came from;
+  settings name (a ``.git``: ``controlled``, ``unsafe_folder``), and the whole zip where any entry is no asset of the
+  share's kind (``kind_of``, ``asset``, ``Foreign``: a hidden file, a script, an agent's settings); nothing of it is
+  run; the shared file found among them (a model's ``.xbf``, a file document's file), which the library keeps with
+  the link it came from;
 - **a share's link as a document's name** (``document_link``, ``copy_of``, ``local``): wherever cad takes a
   document, a share's view link of the service this computer shares with or of cad.fun names this computer's copy of
   it -- the file it shared under that link, else the file an import of it wrote, as the library holds them --, a
@@ -216,6 +218,19 @@ class Unsafe(Damaged):
     version control's settings name (``controlled``, ``unsafe_folder``): the path, in its words."""
 
 
+class Foreign(Damaged):
+    """A share's zip that holds a file no share of its kind holds (``zip_entries``: ``asset``), or whose files are of
+    no kind this release shares: the first such entry (``entry``, by its name in the zip, None where its files are of
+    no kind) and the kind (``kind``, None for none). No share cad makes holds one: nothing of the zip is written."""
+
+    def __init__(self, entry: str | None, kind: str | None, paths: list[str] = ()) -> None:
+        if entry is not None and kind is not None:
+            words = f"it holds {entry}, which is no file of {KIND_WORDS.get(kind, 'a document')}'s share"
+        else:
+            named = ", ".join(list(paths)[:5]) + (", ..." if len(paths) > 5 else "")
+            words = f"its files ({named or 'none'}) are of no kind this release of cad shares"
+        super().__init__(words)
+        self.entry, self.kind = entry, kind
 
 
 def _token(size: int) -> str:
@@ -1470,14 +1485,18 @@ def _plain(segment: str) -> bool:
     return True
 
 
-def zip_entries(archive: zipfile.ZipFile) -> tuple[str, list[tuple[str, zipfile.ZipInfo]]]:
-    """A share's zip read as the service makes one: the name of its one folder, and each file in it by its path
-    there (``/`` separated), in the zip's order. ``Damaged`` for anything else: an entry outside the folder; a path
-    that is absolute, names a drive or holds a segment no folder here takes (``_plain``); a link, or anything but a
-    file or a folder; an encrypted entry; a path twice, or a file where another's folder is; more entries than a
-    share's. ``Unsafe`` for a folder or a file that would make a later command in the folder written, or below it,
-    run what a version control's settings name (``controlled``): one of a ``.git`` (its own name ``.git`` too), a
-    repository's bare form. Whoever made the zip, nothing of it is written then."""
+def zip_entries(archive: zipfile.ZipFile) -> tuple[str, str, list[tuple[str, zipfile.ZipInfo]]]:
+    """A share's zip read as the service makes one: the name of its one folder, the kind of document its files are a
+    share of (``kind_of``), and each file in it by its path there (``/`` separated), in the zip's order. ``Damaged``
+    for anything else: an entry outside the folder; a path that is absolute, names a drive or holds a segment no
+    folder here takes (``_plain``: a control character among them); a link, or anything but a file or a folder; an
+    encrypted entry; a path twice, as this system or another compares names (``_folded``: case, composition, Windows'
+    trailing dots and spaces), or a file where another's folder is; more entries than a share's, or files it says are
+    more than ``IMPORT_BYTES``. ``Unsafe`` for a folder or a file that would make a later command in the folder
+    written, or below it, run what a version control's settings name (``controlled``): one of a ``.git`` (its own name
+    ``.git`` too), a repository's bare form. ``Foreign`` for a zip whose files are of no kind this release shares, and
+    for the first entry that is no asset of its kind (``asset``: a hidden file or folder, code, an agent's settings or
+    instructions): no share cad makes holds one. Whoever made the zip, nothing of it is written then."""
     infos = archive.infolist()
     if len(infos) > 2 * MOST_FILES + 1:
         raise Damaged(f"it holds {len(infos)} entries, more than a share's files")
@@ -1515,12 +1534,60 @@ def zip_entries(archive: zipfile.ZipFile) -> tuple[str, list[tuple[str, zipfile.
         raise Unsafe(f"it holds {unsafe} beside objects and refs, a repository's bare form")
     if len(set(paths)) != len(paths):
         raise Damaged("it names a file twice")
+    folded: dict[str, str] = {}
+    for path in paths:
+        for end in range(1, len(path.split("/")) + 1):
+            prefix = "/".join(path.split("/")[:end])
+            seen = folded.setdefault("/".join(_folded(part) for part in prefix.split("/")), prefix)
+            if seen != prefix:
+                raise Damaged(f"it names one file twice, as {seen!r} and {prefix!r}, which a computer that compares "
+                              "names without their case, their composition or a dot at their end takes for one")
     named = set(paths)
     for path in paths:
         parts = path.split("/")
         if any("/".join(parts[:end]) in named for end in range(1, len(parts))):
             raise Damaged(f"{path!r} lies in a folder that is a file of it")
-    return top, found
+    declared = sum(info.file_size for _path, info in found)
+    if declared > IMPORT_BYTES:
+        raise Damaged(f"it says its files are {_bytes(declared)}, more than the {IMPORT_BYTES // 1024 ** 3} GiB an "
+                      "import writes")
+    kind = kind_of(paths)
+    if kind is None:
+        raise Foreign(None, None, paths)
+    stranger = next((path for path in paths if not asset(kind, path)), None)
+    if stranger is not None or not _plain(top) or top.startswith("."):
+        raise Foreign(f"{top}/{stranger}" if stranger is not None else top, kind)
+    return top, kind, found
+
+
+def _bytes(count: int) -> str:
+    for unit, scale in (("GiB", 1024 ** 3), ("MiB", 1024 * 1024), ("KiB", 1024)):
+        if count >= scale:
+            return f"{count / scale:.1f} {unit}"
+    return f"{count} B"
+
+
+def kind_of(paths: list[str]) -> str | None:
+    """The kind of document a share's files are of, by their names alone, as ``shared_file`` finds the file among them
+    (``/`` separated): an SRDF's, where one SRDF is at their top; else a URDF's, where one URDF is; else a KiCad
+    board's, where one board is among them; else a schematic's, where any sheet is; else the kind of its one file of a
+    kind this release shares (``ASSETS``: a model's ``.xbf``, a STEP, a mesh, a drawing), which a share of it holds
+    alone. None where none of those is: two such files, or none, as a share of a kind a later release makes."""
+    from cad.registry import type_of
+
+    def kind(path: str) -> str | None:
+        return getattr(type_of(path), "id", None)
+
+    kinds = [kind(path) for path in paths]
+    for wanted in ("srdf", "urdf"):
+        if sum(1 for path, found in zip(paths, kinds) if found == wanted and "/" not in path) == 1:
+            return wanted
+    if kinds.count("kicad_pcb") == 1:
+        return "kicad_pcb"
+    if "kicad_sch" in kinds:
+        return "kicad_sch"
+    known = [found for found in kinds if found in ASSETS]
+    return known[0] if len(known) == 1 else None
 
 
 def unsafe_folder(folder: Path | str) -> str | None:
@@ -1554,6 +1621,8 @@ def _place(stage: Path, folder: Path) -> None:
         if not folder.is_dir() or any(folder.iterdir()):
             raise
     for entry in os.listdir(stage):
+        if os.path.lexists(folder / entry):  # put there since the folder was found empty: never written over
+            raise FileExistsError(f"{folder / entry} is there now")
         replace_atomic(stage / entry, folder / entry)
     stage.rmdir()
 
@@ -1591,6 +1660,8 @@ def unpack(archive: zipfile.ZipFile, entries: list[tuple[str, zipfile.ZipInfo]],
                 raise Damaged(f"two of its files are one file on this computer: {path}") from None
             except (zipfile.BadZipFile, zlib.error, EOFError) as error:
                 raise Damaged(f"{path}: {error}") from None
+            if size != info.file_size:
+                raise Damaged(f"{path} is {size} bytes; the zip says {info.file_size}")
             written.append((path, size))
         _place(stage, folder)
     except BaseException:
