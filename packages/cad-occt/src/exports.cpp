@@ -75,14 +75,15 @@ std::vector<std::pair<Look, std::vector<uint32_t>>> look_groups(const MeshArrays
 std::string stl_bytes(Document& doc) {
   std::vector<MeshArrays> meshes(doc.parts.size());
   std::vector<bool> made(doc.parts.size(), false);
-  uint32_t total = 0;
+  uint64_t counted = 0;
   for (const Instance& placed : doc.instances) {
     if (!made[placed.prototype]) {
       meshes[placed.prototype] = mesh_arrays(part_mesh(*doc.parts[placed.prototype]));
       made[placed.prototype] = true;
     }
-    total += meshes[placed.prototype].triangles();
+    counted += meshes[placed.prototype].triangles();
   }
+  const uint32_t total = size32(counted, "the STL's triangle count");
   std::string header;
   // name.encode("ascii", "replace"): each character not ASCII one '?' (a UTF-8 sequence is one character).
   for (size_t i = 0; i < doc.name.size(); ++i) {
@@ -241,28 +242,30 @@ std::string zipped(const std::vector<std::pair<std::string, std::string>>& entri
     z_stream z{};
     if (deflateInit2(&z, Z_DEFAULT_COMPRESSION, Z_DEFLATED, -15, 8, Z_DEFAULT_STRATEGY) != Z_OK)
       throw std::runtime_error("deflate failed to start");
-    std::string packed(deflateBound(&z, (uLong)text.size()) + 16, '\0');
+    const uint32_t size = size32(text.size(), "a 3MF part");  // zlib takes it at once, and zip32 says it in 32 bits
+    std::string packed(deflateBound(&z, (uLong)size) + 16, '\0');
     z.next_in = reinterpret_cast<Bytef*>(const_cast<char*>(text.data()));
-    z.avail_in = (uInt)text.size();
+    z.avail_in = size;
     z.next_out = reinterpret_cast<Bytef*>(packed.data());
-    z.avail_out = (uInt)packed.size();
+    z.avail_out = size32(packed.size(), "a 3MF part packed");
     if (deflate(&z, Z_FINISH) != Z_STREAM_END) throw std::runtime_error("deflate failed");
     packed.resize(z.total_out);
     deflateEnd(&z);
-    uint32_t crc = (uint32_t)crc32(0, reinterpret_cast<const Bytef*>(text.data()), (uInt)text.size());
-    uint32_t offset = (uint32_t)out.size();
+    uint32_t crc = (uint32_t)crc32(0, reinterpret_cast<const Bytef*>(text.data()), size);
+    uint32_t offset = size32(out.size(), "the 3MF");
     u32(out, 0x04034b50); out += (char)20; out += (char)0; u16(out, 0); u16(out, 8); u16(out, DOS_TIME); u16(out, DOS_DATE);
-    u32(out, crc); u32(out, (uint32_t)packed.size()); u32(out, (uint32_t)text.size()); u16(out, (uint32_t)name.size()); u16(out, 0);
+    u32(out, crc); u32(out, (uint32_t)packed.size()); u32(out, size); u16(out, (uint32_t)name.size()); u16(out, 0);
     out += name;
     out += packed;
     u32(central, 0x02014b50); central += (char)20; central += (char)3; central += (char)20; central += (char)0;
     u16(central, 0); u16(central, 8); u16(central, DOS_TIME); u16(central, DOS_DATE); u32(central, crc);
-    u32(central, (uint32_t)packed.size()); u32(central, (uint32_t)text.size()); u16(central, (uint32_t)name.size());
+    u32(central, (uint32_t)packed.size()); u32(central, size); u16(central, (uint32_t)name.size());
     u16(central, 0); u16(central, 0); u16(central, 0); u16(central, 0); u32(central, 0600u << 16); u32(central, offset);
     central += name;
   }
-  uint32_t at = (uint32_t)out.size();
+  uint32_t at = size32(out.size(), "the 3MF");
   out += central;
+  size32(out.size() + 22, "the 3MF");
   u32(out, 0x06054b50); u16(out, 0); u16(out, 0); u16(out, (uint32_t)entries.size()); u16(out, (uint32_t)entries.size());
   u32(out, (uint32_t)central.size()); u32(out, at); u16(out, 0);
   return out;

@@ -13,6 +13,7 @@
 #include <locale>
 #include <regex>
 #include <set>
+#include <stdexcept>
 #include <streambuf>
 #include <string>
 #include <vector>
@@ -56,6 +57,15 @@ Stream& classic(Stream& stream) {
   stream.imbue(std::locale::classic());
   return stream;
 }
+// A size written in 32 bits (an answer's length in the ABI, a GLB's and its chunks', a zip's sizes and offsets, an
+// XBM2 array's, an STL's triangle count, what zlib is handed at once): refused in one line past 4 GiB, never wrapped.
+inline uint32_t size32(uint64_t size, const char* what) {
+  if (size > 0xFFFFFFFFull)
+    throw std::length_error(std::string(what) + " would be " + std::to_string(size >> 20) +
+                            " MB: past the 4 GiB a 32-bit length holds, so it is refused rather than cut short");
+  return (uint32_t)size;
+}
+
 inline std::regex classic_regex(const char* pattern, std::regex::flag_type flags = std::regex::ECMAScript) {
   std::regex made;
   made.imbue(std::locale::classic());

@@ -325,6 +325,11 @@ on Linux x86-64 (GCC 13): OCCT's native build takes about 20 minutes on four cor
 minute; the library is 29.9 MB stripped, and `nm -D` lists the 25 `vc_*`
 functions and no other.
 
+The ABI's lengths are 32 bits, so an input past 4 GiB is refused before it is given (`cad_occt.open`, the page's
+host), and an answer past 4 GiB in one line rather than its length wrapped; so are a GLB, a 3MF's zip (no ZIP64) and
+a mesh's XBM2 arrays past the 32-bit lengths their formats write, and an STL past 2^32 triangles (`size32`,
+`src/core.hpp`).
+
 The library is called from several threads at once (ctypes lets go of the GIL), so the ABI's state is per thread or
 per document (`src/viewcore.cpp`): `vc_last_error` is the calling thread's; each document has a lock, so calls on
 different documents run at once and calls on one take turns; a read and a STEP written also take one lock for the

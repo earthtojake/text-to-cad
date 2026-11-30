@@ -73,10 +73,11 @@ int32_t opened(std::unique_ptr<vc::Document> doc, std::unique_ptr<std::string> d
 }
 
 uint8_t* result(const std::string& data, uint32_t* out_len) {
+  const uint32_t length = vc::size32(data.size(), "the answer");
   uint8_t* out = static_cast<uint8_t*>(std::malloc(data.size() ? data.size() : 1));
   if (!out) throw std::bad_alloc();
   std::memcpy(out, data.data(), data.size());
-  if (out_len) *out_len = (uint32_t)data.size();
+  if (out_len) *out_len = length;
   return out;
 }
 

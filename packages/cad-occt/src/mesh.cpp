@@ -339,10 +339,15 @@ std::string mesh_bytes(const std::string& data, std::set<int>* unmeshed, std::ma
   }
 
   // mesh_format.Mesh.to_bytes: the 80-byte header, then the seven arrays.
+  // Each array's size is a u32 of the header (struct.pack's "<I", which refuses past it): refused, never wrapped.
   const uint32_t nfaces = (uint32_t)face_rows.size(), nedges = (uint32_t)edge_rows.size();
   const uint32_t npoints = (uint32_t)(lines.size() / 3), nvertices = (uint32_t)vertex_map.Extent();
-  const uint32_t sizes[7] = {(uint32_t)nnodes * 12, (uint32_t)nnodes * 12, (uint32_t)ntri * 12, nfaces * 12,
-                             nedges * 16, npoints * 12, nvertices * 16};
+  const char* what = "a part's mesh array";
+  const uint32_t sizes[7] = {size32(uint64_t(nnodes) * 12, what), size32(uint64_t(nnodes) * 12, what),
+                             size32(uint64_t(ntri) * 12, what), size32(uint64_t(nfaces) * 12, what),
+                             size32(uint64_t(nedges) * 16, what), size32(uint64_t(npoints) * 12, what),
+                             size32(uint64_t(nvertices) * 16, what)};
+  size32(uint64_t(80) + sizes[0] + sizes[1] + sizes[2] + sizes[3] + sizes[4] + sizes[5] + sizes[6], "a part's mesh");
   std::string out;
   out.reserve(80 + sizes[0] + sizes[1] + sizes[2] + sizes[3] + sizes[4] + sizes[5] + sizes[6]);
   out.append("XBM2", 4);
