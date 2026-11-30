@@ -70,10 +70,8 @@ until the token is rotated and the same text every time it is printed (its expir
 stays in the page's address, which the page gives one where it has none: `GET /api/v1/local/link`), one name on every port of
 the host, that lasts 30 days from its last use (a page load renews it, as any request does once it
 is a day old): both are the token's signatures of an expiry, checked by signing again, so no engine
-keeps a session (`viewer.engine_app`: `EngineApp.link`, `sign`, `standing`). A request whose
-`Authorization` Bearer is a link -- a CAD card reading the engine from its host's sandbox -- is the
-one cross-origin read answered, for the origin that sent it and with no credentials, as is its
-preflight (`EngineApp.preflight`); the cookie, a link in a URL, the token and `/mcp` never are. All routes
+keeps a session (`viewer.engine_app`: `EngineApp.link`, `sign`, `standing`). No request is answered
+with CORS headers. All routes
 retain the application's Host and cross-site mutation checks. Explicit host/port
 requests must match an existing listener. Every client reaches the one engine of the device, in the engine
 folder (`places.engine_dir`; **Starting and updating**): its door, lock and port file are named `engine`

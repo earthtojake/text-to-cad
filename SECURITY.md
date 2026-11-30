@@ -70,14 +70,8 @@ when it restarts. Behind the credentials:
   page on another port of this host, cannot use it.
 - A state-changing request also needs a custom header, so a cross-site form or
   fetch cannot make one.
-- One cross-origin case is answered, and only that one: a request whose
-  `Authorization` header carries a link, and that request's
-  preflight, get CORS headers for the origin that sent it, so a CAD card whose
-  host carries none of its calls back can read the server from its sandbox
-  (`cad_server.viewer.engine_app`). A browser never sends that header by itself, so
-  only a page already holding the link can; no credentials header is ever sent,
-  so the session cookie never rides a cross-origin read. A link in a URL, the
-  cookie, your own token and `/mcp` get no CORS headers.
+- No route answers with CORS headers, so another site can make the browser
+  send a request but never read the answer.
 
 **The credentials are the boundary.** Whoever holds the token, a link, or a session cookie can read any CAD file on your machine by its path, list
 folders, export, and use every Viewer action. So keep links private: treat a
