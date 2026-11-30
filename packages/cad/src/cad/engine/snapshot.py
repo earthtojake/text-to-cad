@@ -13,7 +13,7 @@ drawn by OCCT as the viewer draws it. One dispatcher by SRC's suffix:
 - ``.dxf``: a drawing, from above, in its pens, in the viewer's 2D look (``render/drawing.py``).
 
 A KiCad board or schematic, which cad drew until 0.12, is refused by name, naming KiCad's own plot of it (``cad run
-kicad-cli pcb export png ...``, ``sch export png``: ``cad._internal.verbs.kicad_instead``).
+kicad-cli pcb export png ...``, ``sch export png``: ``cad.registry.INSTEAD``).
 
 Through the daemon each file drawn gets a render process of its own, warm, read again when a file
 it read changes; ``daemon=False`` (Python's alone) draws in this process. An engine that cannot make an
@@ -916,12 +916,12 @@ def _checked(document: Path, out: Path, source: Any = None) -> str:
 
 def _kicad_refused(document: Path) -> None:
     """A KiCad board or schematic refused by name, before anything else of the request is read: cad drew one until
-    0.12, and KiCad's own plot of it draws it now (``cad._internal.verbs.kicad_removed``)."""
+    0.12, and KiCad's own plot of it draws it now (``cad.registry.removed``)."""
     document_type = KICAD.get(Path(os.fspath(document)).suffix.lower())
     if document_type is not None:
-        from cad._internal.verbs import kicad_removed
+        from cad.registry import removed
 
-        raise SnapshotRefused(kicad_removed("snapshot", document_type, Path(os.fspath(document)).name, "cad snapshot"),
+        raise SnapshotRefused(removed("snapshot", document_type, Path(os.fspath(document)).name, "cad snapshot"),
                               part="source")
 
 

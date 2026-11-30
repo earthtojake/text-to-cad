@@ -1631,9 +1631,9 @@ class CadApp:
 
     def _handle_board(self, request, response, path):
         """``GET /api/v1/documents/kicad_pcb/<id>/plot``: the board as geometry per layer, its pours KiCad's
-        refill (``plots.py`` owns the rules). It is made off the request and kept by the board's bytes, answered 202 while it is made, 304 for the key a
-        request names (``If-None-Match``), compressed where the browser takes it (``compressed``). A file
-        that is not a readable board is a 400 saying why (``PlotError``)."""
+        refill (``plots.py`` owns the rules). It is made off the request and kept by the board's bytes, answered 202
+        while it is made, 304 for the key a request names (``If-None-Match``), compressed where the browser takes it
+        (``compressed``). A file that is not a readable board is a 400 saying why (``PlotError``)."""
         from .compressed import Coded, send
 
         status, body, key = self.boards.response("plot", path or "", if_none_match=request.header("if-none-match"))
