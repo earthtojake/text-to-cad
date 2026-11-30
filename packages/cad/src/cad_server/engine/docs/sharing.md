@@ -117,8 +117,11 @@ share the file it names, by its own name` (`wrong_type`). Each file is opened on
 segment and never waiting on a pipe or reading a device (`Left out, not a file but a pipe, a device or a socket,
 which no share reads`), checked to be the file its path reached when it was judged, and read for its SHA-256; what is
 uploaded is those bytes, checked again as they are packed, or nothing (`<path> changed while it was shared: share it
-again`). The view bundle's copies of a robot's mesh files are judged the same way: a mesh that reaches a file that is
-no mesh file by its own name fails the bundle (`its mesh <name> reaches a file that is no mesh file by its own name`).
+again`). The view bundle's copies of a robot's mesh files are its files' own (`sharing.view_meshes`): judged as they
+are, by the file each reaches, and the same bytes. A mesh its files leave out -- outside the project, named by a path
+that leaves it, a link out of it or to a file of another kind, a pipe -- the view leaves out too, said once in the
+files' line; its structure names it by a path the bundle holds no file at, so a page draws the robot as it draws one
+whose mesh is missing, naming the mesh.
 A share's files are 4 GiB at most in all, what an import writes.
 
 What the list promises, and what not: it is a rule of names and kinds, never of contents. No file goes whose name is of

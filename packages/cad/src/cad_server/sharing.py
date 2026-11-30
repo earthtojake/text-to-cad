@@ -416,24 +416,15 @@ def reading(file: File) -> tuple[int, str]:
     return place, path
 
 
-def mesh_bytes(path: str) -> bytes:
-    """The bytes of a robot's mesh file at ``path`` as a share's view holds them (``viewer.bundle``): the file it
-    reaches, every segment resolved, judged by its own name -- a mesh file's suffix (``_MESHES``), no hidden name --
-    and read once as ``_open_regular`` opens it, ``IMPORT_BYTES`` at most. ``Unsharable`` for anything else: a link
-    named as a mesh to a key or a script, a pipe, a device."""
-    real = os.path.realpath(path)
-    name = os.path.basename(real)
-    if name.startswith(".") or os.path.splitext(name)[1].lower() not in _MESHES:
-        raise Unsharable(f"its mesh {os.path.basename(path)} reaches a file that is no mesh file by its own name: a "
-                         "share's view draws mesh files alone")
-    try:
-        with _open_regular(real) as handle:
-            data = handle.read(IMPORT_BYTES + 1)
-    except OSError:
-        raise Unsharable(f"its mesh {os.path.basename(path)} is no regular file to read") from None
-    if len(data) > IMPORT_BYTES:
-        raise Unsharable(f"its mesh {os.path.basename(path)} is larger than a share holds")
-    return data
+def view_meshes(path: str, kind: str) -> dict[str, File]:
+    """The mesh files of the robot description at ``path`` (``kind``: ``urdf`` or ``srdf``) that a share's view holds
+    a copy of (``viewer.bundle``), each by the file it is (``os.path.normcase`` of its real path): its share's files'
+    own (``file_sources``), each judged as every file of a share is, as the file it reaches (``_judged``), and read
+    once (``_read_judged``); its bytes are ``File.read``'s, the ones its files hold. A mesh its files leave out --
+    outside the project, a link out of it or to a file of another kind, a pipe -- is none: the view leaves it out too,
+    and the files' line says why."""
+    return {os.path.normcase(os.path.realpath(file.source)): file for file in file_sources(path, kind).files
+            if posixpath.splitext(file.path)[1].lower() in _MESHES}
 
 
 def _digest_of(path: Path | str) -> tuple[str, int]:
