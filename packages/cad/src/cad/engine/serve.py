@@ -830,8 +830,9 @@ def _triangles(data: bytes) -> int:
 
 
 # Kernel jobs return only serializable values. Daemon request threads never own kernel objects. The parts a pool
-# process holds open in cad-occt, by key, the most recent last (``_part``): a part's picks and its measures share
-# one read of its bytes. Each is held with its shape bytes' size: an open part with its facts asked takes about 8.2
+# process holds open in cad-occt, by what it opened (a digest of the shape bytes it was given, never the key it was
+# asked by: where a file's key claims fail, ``document._checked_keys`` gives several geometries one derived key), the
+# most recent last (``_part``): a part's picks and its measures share one read of its bytes. Each is held with its shape bytes' size: an open part with its facts asked takes about 8.2
 # times its shape bytes resident (measured: 159 MB for 19.4 MB, 80 MB for 9.7 MB), so the parts held are bounded by
 # count and by those bytes (``PARTS_BYTES``, about 260 MB resident a process at most, and the meshing pool runs one
 # process a core), and under the system's memory pressure (``Pressure``) a process holds only the part it answers.
@@ -930,15 +931,17 @@ def _read_document(path: str) -> tuple:
 
 
 def _part(key: str, data: bytes) -> Any:
-    """Part ``key`` opened in cad-occt from its shape bytes, held for the next fact of it: ``PARTS_HELD`` parts and
+    """Part ``key`` opened in cad-occt from its shape bytes, held for the next fact of the same bytes: the bytes
+    identify it, not the key, so one key asked of two geometries answers each its own. ``PARTS_HELD`` parts and
     ``PARTS_BYTES`` of their shape bytes at most, the oldest let go first, and only this one under memory pressure."""
     import cad_occt
 
     global _PRESSURE
-    found = _PARTS.get(key)
+    opened = hashlib.blake2b(data, digest_size=16).digest()  # what it is, whatever key it was asked by
+    found = _PARTS.get(opened)
     if found is None:
-        found = _PARTS[key] = (cad_occt.open_shape(data), len(data))
-    _PARTS.move_to_end(key)
+        found = _PARTS[opened] = (cad_occt.open_shape(data), len(data))
+    _PARTS.move_to_end(opened)
     if _PRESSURE is None:
         _PRESSURE = Pressure.from_environment()
     under = _PRESSURE.under()
