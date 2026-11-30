@@ -319,6 +319,31 @@ class Reads(unittest.TestCase):
                 self.assertEqual(doctor._reader(), (doctor.WARNING, text))
         self.assertEqual(doctor._reader()[0], doctor.OK)
 
+    def test_a_pool_process_holds_parts_bounded_by_their_bytes_and_one_under_pressure(self) -> None:
+        # What a meshing process holds open for picks (serve._part): by count, by the shape bytes held, and, under the
+        # system's memory pressure, the part it answers alone; the answers are the same whatever was let go.
+        from unittest import mock
+
+        parts = sorted(self.parts.items(), key=lambda item: -len(item[1]))[:6]
+        want = {key: serve._topology_fact(key, data, "measured", ()) for key, data in parts}
+        serve._let_go_parts()
+        bound = len(parts[0][1]) + len(parts[1][1])  # the two largest fit, no third
+        calm, pressed = serve.Pressure(), serve.Pressure()
+        calm.simulate(False)
+        pressed.simulate(True)
+        with mock.patch.object(serve, "PARTS_BYTES", bound), mock.patch.object(serve, "_PRESSURE", calm):
+            for key, data in parts:
+                self.assertEqual(serve._topology_fact(key, data, "measured", ()), want[key])
+                self.assertLessEqual(sum(size for _part, size in serve._PARTS.values()), max(bound, len(data)))
+            self.assertLess(len(serve._PARTS), len(parts))
+            self.assertEqual(next(reversed(serve._PARTS)), parts[-1][0])  # the most recent is held
+        with mock.patch.object(serve, "_PRESSURE", pressed):
+            key, data = parts[0]
+            self.assertEqual(serve._topology_fact(key, data, "measured", ()), want[key])
+            self.assertEqual(list(serve._PARTS), [key])
+        serve._let_go_parts()
+        self.assertEqual(len(serve._PARTS), 0)
+
     def test_a_step_reads_as_the_engine_read_it(self) -> None:
         for path in self.steps:
             with self.subTest(path.name):
