@@ -9,6 +9,7 @@ per entity type, and the only way to hold it to that is to feed it one of each.
 from __future__ import annotations
 
 import json
+import types
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -452,6 +453,83 @@ class UnreadableDrawings(DrawingFixture):
         garbage = b"this is not a DXF\n" * 20
         with self.assertRaisesRegex(DrawingReadError, "garbage.dxf.*audit"):
             build_drawing_payload(self.tmp / "garbage.dxf", garbage)
+
+    def test_degenerate_geometry_is_refused_naming_its_entity_never_a_crash(self) -> None:
+        """Geometry with no size where ezdxf divides by one is the drawing's to fix: a read error
+        naming the modelspace entity, never a ``ZeroDivisionError`` nor a drawing drawn without it."""
+        def flattened(doc, msp):  # a block placed at x scale 0: its circle is an ellipse of axis ratio 0
+            doc.blocks.new("PART").add_circle((0, 0), 1)
+            msp.add_blockref("PART", (10, 10)).dxf.unprotected_set("xscale", 0)
+
+        def pattern_at_scale_zero(doc, msp):
+            hatch = msp.add_hatch()
+            hatch.set_pattern_fill("ANSI31", scale=1)
+            hatch.paths.add_polyline_path([(0, 0), (5, 0), (5, 5)], is_closed=True)
+            hatch.dxf.unprotected_set("pattern_scale", 0)
+
+        def flat_elliptic_edge(doc, msp):
+            edges = msp.add_hatch().paths.add_edge_path()
+            edges.add_ellipse((0, 0), major_axis=(5, 0), ratio=0, start_angle=0, end_angle=180)
+            edges.add_line((-5, 0), (5, 0))
+
+        def fit_point_twice(doc, msp):
+            msp.add_spline([(0, 0), (5, 5), (10, 0), (10, 0)])
+
+        def coincident_knots(doc, msp):
+            msp.add_open_spline([(0, 0), (5, 5), (10, 0), (15, 5)]).knots = [0] * 8
+
+        self.assertRefusedNaming(((flattened, "INSERT"), (pattern_at_scale_zero, "HATCH"),
+                                  (flat_elliptic_edge, "HATCH"), (fit_point_twice, "SPLINE"),
+                                  (coincident_knots, "SPLINE")))
+
+    def test_a_code_ezdxf_takes_on_trust_is_refused_naming_its_entity_never_a_crash(self) -> None:
+        """Codes no CAD program writes, which ezdxf reads as they are and fails on drawing, are the
+        drawing's to fix as degenerate geometry is."""
+        def two_equal_fit_points(doc, msp):  # IndexError
+            msp.add_spline([(0, 0), (0, 0)])
+
+        def mtext_attached_at_zero(doc, msp):  # KeyError
+            mtext = msp.add_mtext("AB CD", dxfattribs={"char_height": 1, "width": 5})
+            mtext.dxf.unprotected_set("attachment_point", 0)
+
+        def polyline_with_every_flag(doc, msp):  # AttributeError: a polyface without its faces
+            msp.add_polyline2d([(0, 0), (2, 0), (2, 2)]).dxf.unprotected_set("flags", -1)
+
+        def face_record_that_is_not_one(doc, msp):  # IndexError
+            polyface = msp.add_polyface()
+            polyface.append_face([(0, 0, 0), (1, 0, 0), (1, 1, 0)])
+            polyface.vertices[0].dxf.unprotected_set("flags", 0)
+
+        self.assertRefusedNaming(((two_equal_fit_points, "SPLINE"), (mtext_attached_at_zero, "MTEXT"),
+                                  (polyline_with_every_flag, "POLYLINE"), (face_record_that_is_not_one, "POLYLINE")))
+
+    def test_an_error_in_this_modules_own_code_is_ours_never_the_drawings(self) -> None:
+        """Raised in a hook of ours that ezdxf calls while it draws an entity, it goes on as it is: a
+        crash telemetry hears, not a read error that hides it."""
+        module = compile("def get(self, key, default=None):\n    raise KeyError(key)\n", drawing_payload.__file__, "exec")
+        broken = types.FunctionType(next(code for code in module.co_consts if isinstance(code, types.CodeType)),
+                                    vars(drawing_payload))
+        path = self.write_drawing("ours.dxf", lambda doc, msp: msp.add_line((0, 0), (1, 1)))
+        with mock.patch.object(drawing_payload._DefaultPenLayers, "get", broken):
+            with self.assertRaises(KeyError) as caught:
+                build_drawing_payload(path)
+        self.assertNotIsInstance(caught.exception, DrawingReadError)
+
+    def assertRefusedNaming(self, cases) -> None:
+        """Each ``(build, type)``: drawn after a line, refused naming the entity ``build`` added."""
+        for build, kind in cases:
+            with self.subTest(build.__name__):
+                def drawing(doc, msp):
+                    msp.add_line((0, 0), (1, 1))  # drawn before it, and not the one named
+                    build(doc, msp)
+
+                path = self.write_drawing(f"{build.__name__}.dxf", drawing)
+                handle = ezdxf.readfile(str(path)).modelspace()[1].dxf.handle
+                with self.assertRaises(DrawingReadError) as caught:
+                    build_drawing_payload(path)
+                message = str(caught.exception)
+                self.assertIn(f"{kind} #{handle}", message)
+                self.assertIn("program that made it", message, "the error must say what to do about it")
 
     def test_an_unknown_primitive_type_is_a_loud_failure_not_a_dropped_shape(self) -> None:
         path = self.write_drawing("kind.dxf", lambda doc, msp: msp.add_line((0, 0), (1, 1)))

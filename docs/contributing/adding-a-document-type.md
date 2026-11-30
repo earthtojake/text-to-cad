@@ -101,7 +101,7 @@ The steps:
 3. **Keep parity with the server**: `cad <type> snapshot` draws the same view server-side, and the
    renderer listed in `cadRenderers` also draws the home's picture of a model, off screen
    (`OffscreenPicture`).
-4. **Say every string in all five locales** (`scripts/test/check-ui-strings.mjs` holds it).
+4. **Say every string in all six locales** (`scripts/test/check-ui-strings.mjs` holds it).
 5. **Respect the kit's boundaries** (`scripts/test/check-kit-boundaries.mjs`) and the design system's
    checks.
 6. **Test at the cheapest level**: jsdom and unit tests first; one browser spec, through the shared
