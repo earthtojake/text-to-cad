@@ -415,7 +415,7 @@ class ServerUrlTest(unittest.TestCase):
         server.start()
         self.addCleanup(server.stop)
         self.assertEqual((server.http, server.port, server.url), (None, None, None))
-        status, body = server.read("/api/v1/look")
+        status, body = server.read("/api/v1/look/environment")
         self.assertEqual(status, 200, body)
 
 

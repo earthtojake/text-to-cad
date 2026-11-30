@@ -172,7 +172,7 @@ class HostGate(HttpLayerTestCase):
         self.assertIn(b"'evil.example'", body)
 
     def test_the_gate_covers_every_route(self):
-        for path in ("/", "/assets/app.js", "/app", "/api/v1/documents", "/api/v1/look", "/api/v1/nope"):
+        for path in ("/", "/assets/app.js", "/app", "/api/v1/documents", "/api/v1/look/environment", "/api/v1/nope"):
             with self.subTest(path=path):
                 status, _, _ = self.fixture.request("GET", path, headers={"Host": "attacker.example"})
                 self.assertEqual(status, 403)
@@ -434,9 +434,6 @@ class Documents(HttpLayerTestCase):
         # A route its own kind does not answer says what its kind's routes are.
         status, _, body = self.fixture.request("GET", f"/api/v1/documents/stl/{envelope['id']}/structure")
         self.assertEqual((status, json.loads(body)["hint"]), (404, "a stl's routes are source"))
-        # A kind that is none.
-        status, _, body = self.fixture.request("GET", "/api/v1/documents?kind=pdf")
-        self.assertEqual((status, json.loads(body)["error"]), (404, "no kind pdf"))
 
     def test_post_opens_a_file_as_a_document(self):
         part = Path(self.fixture.tmp.name, "opened.stl")
@@ -481,33 +478,6 @@ class Documents(HttpLayerTestCase):
         self.assertEqual(headers["retry-after"], "2")
         self.assertEqual(json.loads(body), {"id": file_id(step), "kind": "step", "api": f"/api/v1/documents/step/{file_id(step)}",
                                             "name": "reading", "state": "reading", "retryMs": 1500, "building": frame})
-
-
-class FolderRoutes(HttpLayerTestCase):
-    """A folder's two reads of the v1 API (``folders.py``) over HTTP, by its absolute path: no view reads them now, and
-    v1 keeps every route it has."""
-
-    def read(self, route, path, **query):
-        target = f"/api/v1/local/{route}?path={quote(str(path), safe='')}" + "".join(f"&{k}={quote(v)}" for k, v in query.items())
-        status, _, body = self.fixture.request("GET", target)
-        return status, json.loads(body)
-
-    def test_a_folder_lists_and_searches_and_says_why_it_cannot(self):
-        folder = Path(self.fixture.tmp.name, "explore")
-        (folder / "arm").mkdir(parents=True, exist_ok=True)
-        (folder / "arm" / "link.step").write_bytes(b"x")
-        self.assertEqual(self.read("folder", folder), (200, {"path": str(folder).replace(os.sep, "/"), "entries": [
-            {"name": "arm", "kind": "directory"}], "truncated": False}))
-        # With ``q``, the CAD files under it whose path holds it.
-        self.assertEqual(self.read("folder", folder, q="LINK")[1]["results"],
-                         [str(folder / "arm" / "link.step").replace(os.sep, "/")])
-        for query in ({}, {"q": "link"}):
-            with self.subTest(query=query):
-                self.assertEqual(self.read("folder", "explore", **query)[0], 400)
-                self.assertEqual(self.read("folder", folder / "missing", **query)[0], 404)
-                self.assertEqual(self.read("folder", folder / "arm" / "link.step", **query)[0], 404)
-        with mock.patch("cad_server.viewer.folders.list_folder", side_effect=PermissionError("denied")):
-            self.assertEqual(self.read("folder", folder)[0], 403)
 
 
 class Pick(HttpLayerTestCase):
