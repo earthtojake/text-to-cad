@@ -42,7 +42,9 @@ call as it reads the API, the module a range at a time as any long body, and kee
 
 A STEP or an ``.xbf`` the engine is still reading is waited on only briefly
 (``cad_server.viewer.documents``: ``ENGINE_HOLD_SECONDS``), since calls share a host's few
-slots, and the 202 has the page ask again a moment later (``ENGINE_RETRY_MS``); and the page's wait for its next
+slots, and the 202 has the page ask again a moment later (``ENGINE_RETRY_MS``): so says every app a tunnel
+serves, the one it makes and the one each engine session gives it (``cad_server.mcp.http``), which is that
+session's own, never the browser page's, whose hold stays its own. And the page's wait for its next
 version is answered at once rather than held: the page asks again a second later.
 """
 
@@ -91,6 +93,13 @@ ENGINE_RETRY_MS = 750
 _CONTENT_RANGE = re.compile(r"bytes [0-9]+-([0-9]+)/([0-9]+)")
 
 
+def _held_briefly(app):
+    """``app`` with the tunnel's brief hold of a document the engine is still reading (the module docstring)."""
+    documents = app.engine_documents
+    documents.hold_seconds, documents.retry_ms = ENGINE_HOLD_SECONDS, ENGINE_RETRY_MS
+    return app
+
+
 def _result(status: int, headers: dict[str, str], body: bytes) -> dict[str, Any]:
     reply: dict[str, Any] = {"status": status, "headers": headers}
     media_type = headers.get("content-type", "").split(";", 1)[0].strip().lower()
@@ -116,7 +125,7 @@ class ViewerTunnel:
     """The viewer backend every view of this server shares, made when the first one asks."""
 
     def __init__(self, *, library=None, analytics=None, clock=time.monotonic, app=None) -> None:
-        self._app = app
+        self._app = None if app is None else _held_briefly(app)
         self._library = library
         self._analytics = analytics
         self._lock = threading.Lock()
@@ -136,8 +145,7 @@ class ViewerTunnel:
                     app.library = self._library
                 # The server's recorder: a person's answer on a card here is the CAD app's.
                 app.analytics, app.consent_by = self._analytics, "app"
-                app.engine_documents.hold_seconds, app.engine_documents.retry_ms = ENGINE_HOLD_SECONDS, ENGINE_RETRY_MS
-                self._app = app
+                self._app = _held_briefly(app)
             return self._app
 
     # What a view watches, answered on its sync (``cad_sync``) rather than as requests of its own.
