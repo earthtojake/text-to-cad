@@ -1279,7 +1279,7 @@ class TunnelBoundTest(_Session):
         self.assertEqual((reply["status"], size < 1024), (502, True))
 
     def test_an_engine_part_read_in_parts_is_the_engines_one_answer(self) -> None:
-        # A part's buffer the engine answered, relayed: read a range at a time, every later range
+        # A preview's .xbf, which the engine answers from memory: read a range at a time, every later range
         # cut from the body the first kept, never asked of the engine again.
         body = os.urandom(2 * MAX_REPLY_BYTES + 11)
         asked = []
@@ -1288,7 +1288,8 @@ class TunnelBoundTest(_Session):
             asked.append(request.path)
             response.send_bytes(200, body, "application/octet-stream")
 
-        url = "http://cad.invalid/api/v1/documents/xbf/abc/parts/k1"
+        preview = "/api/v1/documents/xbf/6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab~preview-p1/source"
+        url = f"http://cad.invalid{preview}"
         whole, sizes, etag = b"", [], ""
         with mock.patch.object(self.server.tunnel.app, "handle", handle):
             while len(whole) < len(body):
@@ -1299,7 +1300,7 @@ class TunnelBoundTest(_Session):
                 self.assertEqual(reply["headers"]["etag"], etag)
                 whole += base64.b64decode(reply["body"])
                 sizes.append(size)
-        self.assertEqual((whole, asked), (body, ["/api/v1/documents/xbf/abc/parts/k1"]))
+        self.assertEqual((whole, asked), (body, [preview]))
         self.assertEqual(len(sizes), 3)
         self.assertLessEqual(max(sizes), MESSAGE_BOUND)
 
@@ -1348,7 +1349,7 @@ class TunnelBodyTest(unittest.TestCase):
         self.assertEqual(int(reply["headers"]["content-length"]), len(written))
         self.assertLess(len(reply["body"]), len(base64.b64encode(written)) // 4)
         for path, method, body in (("/api/v1/documents/abc/version", "GET", b'{"version":"1-1"}'),
-                                   ("/api/v1/documents/xbf/abc/parts/k1", "GET", binary), ("/api/v1/documents", "HEAD", b"")):
+                                   ("/api/v1/local/files?path=/parts/a.stl", "GET", binary), ("/api/v1/documents", "HEAD", b"")):
             reply = call(path, method)
             self.assertNotIn("encoding", reply)
             self.assertEqual(base64.b64decode(reply["body"]), body)
