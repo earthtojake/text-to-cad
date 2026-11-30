@@ -26,6 +26,20 @@ it('the shell reads the engine\'s app through the call the host carries, a part 
   expect(ranges[0]).toBe(`bytes=0-${4 * 1024 * 1024 - 1}`);
 });
 
+it('a part of another body fails the read, as the tunnel fails it: the app changed while it was read', async () => {
+  // The second part names another etag (the engine's app was rebuilt between the two), or is not the next range.
+  for (const later of [{ etag: '"e2"', first: 4 }, { etag: '"e1"', first: 5 }]) {
+    const callTool = vi.fn(async (_name: string, args: Record<string, any>) => {
+      const at = /bytes=(\d+)-/.exec(args.headers.range)![1] === '0' ? { etag: '"e1"', first: 0 } : later;
+      return { structuredContent: { status: 206, body: encode('abcd'), headers: { 'content-range': `bytes ${at.first}-${at.first + 3}/10`, etag: at.etag } } };
+    });
+    await expect(viaTunnel({ callTool } as any, 't')).rejects.toThrow('CAD could not load its app: it changed while it was read.');
+  }
+  // A first part that is not a part (no range it names) is the route's own failure.
+  const missing = { structuredContent: { status: 404, body: '', headers: {} } };
+  await expect(viaTunnel({ callTool: async () => missing } as any, 't')).rejects.toThrow('CAD could not load its app (HTTP 404).');
+});
+
 it('a whole body comes in one reply, and a refusal of the server\'s is said', async () => {
   const whole = { structuredContent: { status: 200, body: encode('app()'), headers: {} } };
   expect(await viaTunnel({ callTool: async () => whole } as any, 't')).toBe('app()');
