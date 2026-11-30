@@ -98,7 +98,7 @@ class ViewCore(unittest.TestCase):
 
     def test_a_module_without_its_texts_or_its_manifest_is_not_served(self) -> None:
         for broken, said in ((lambda folder: (folder / "NOTICE.txt").unlink(), "NOTICE.txt"),
-                             (lambda folder: (folder / "manifest.json").write_text("{}"), "manifest.json listing"),
+                             (lambda folder: (folder / "manifest.json").write_text("{}", encoding="utf-8"), "manifest.json listing"),
                              (lambda folder: (folder / "cad-occt.wasm").write_bytes(b"\0asm other"), "that its manifest")):
             with self.subTest(said=said):
                 folder = modules_folder(self.scratch / said.split()[0], b"\0asm the module")
