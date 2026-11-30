@@ -1,7 +1,6 @@
 /**
- * What a KiCad schematic holds, as the engine's `cad.engine.formats.kicad.schematic` records it: its constants,
- * the point key the nets are joined on, the records (plain objects here, the engine's dataclasses' fields in
- * camelCase) and the index as the plot payload's `schematic` (`SchematicIndex.as_json`). Beside them, how the
+ * What a KiCad schematic holds, as the engine's Python reader recorded it (until 0.12): its constants, the point
+ * key the nets are joined on, the records (plain objects here, that reader's dataclasses' fields in camelCase) and the index as the plot payload's `schematic` (`SchematicIndex.as_json`). Beside them, how the
  * port reads an atom as Python's `str()` and `"yes"` do, and names a part, a pin and a sheet as the engine's
  * references do.
  *

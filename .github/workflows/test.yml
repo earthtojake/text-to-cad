@@ -651,8 +651,9 @@ jobs:
 
   # Native KiCad boards through kicode's kicad-cli and KiPy, in the environment of cad[kicad] the server
   # makes, as on a person's computer: DRC, every export, a STEP and mesh round trip of a saved board, and a
-  # board's and a schematic's edit through the headless api-server. It runs with every change to
-  # the packages, as fea and blender do: viewing and drawing a board need no KiCad and are the package suites'.
+  # board's and a schematic's edit through the headless api-server, and the page's KiCad reader (run by Node,
+  # no package installed) held to KiCad's netlist. It runs with every change to the packages, as fea and
+  # blender do: viewing and drawing a board need no KiCad and are the JavaScript suites'.
   # kicode is ~110 MB from PyPI for Linux (kicode-pcb and kicode-sch), some 10 s; no apt, no PPA.
   kicad:
     name: kicad

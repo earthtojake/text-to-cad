@@ -1,7 +1,7 @@
 /**
- * Points and polygons the KiCad readers share: a port of the engine's `cad.engine.formats.kicad.geometry`,
- * function for function (camelCase), the same bits from the same numbers (`harness/geometry.parity.test.js`
- * holds it to the engine's). A point is `[x, y]` in millimetres, in whatever frame the caller works in.
+ * Points and polygons the KiCad readers share: ported from the engine's Python geometry (until 0.12), function for
+ * function (camelCase), the same bits from the same numbers (`harness/geometry.parity.test.js` holds it to the
+ * answers recorded from it). A point is `[x, y]` in millimetres, in whatever frame the caller works in.
  *
  * The angles are the engine's own (`cosSin`, `cosSinDegrees`, `atan2`), IEEE-754's + - * / and sqrt alone,
  * never `Math.sin`, `Math.cos` or `Math.atan2`; lengths are CPython's `math.hypot` (`builtins.hypot`). So

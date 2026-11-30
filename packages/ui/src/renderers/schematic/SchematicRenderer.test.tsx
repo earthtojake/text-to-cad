@@ -36,7 +36,7 @@ const context2d = new Proxy({}, { get: (_target, key) => (key === 'canvas' ? und
 let reads: string[] = [];
 const DESTINATION = { kind: 'clipboard', available: true };
 
-/** What the route answers for `?sheet=` and `index=0`: the one page, with or without the hierarchy's index. */
+/** What the reader answers for a sheet and `index=0`: the one page, with or without the hierarchy's index. */
 function sheetPayload(url: URL) {
   const sheet = url.searchParams.get('sheet') || '/';
   const page = SCHEMATIC.sheets.find(one => one.path === sheet);

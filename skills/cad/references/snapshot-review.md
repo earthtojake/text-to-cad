@@ -67,7 +67,7 @@ perspective. It is the picture for a person, and the one that shows form on a pa
 gloss-black shell, a white fairing. Review geometry in the display modes, where edges are drawn.
 The first preview of a document takes some seconds longer than a mode. It is drawn by the same
 renderer, not a path tracer: glass is a see-through tint, a polished metal reads lighter than the
-viewer's, and nothing is reflected in the floor. A drawing, a board and a schematic have none.
+viewer's, and nothing is reflected in the floor. A drawing has none.
 
 `--camera` is a preset (`iso`, `front`, `back`, `left`, `right`, `top`, `bottom`), an
 `azimuth:elevation` pair in degrees (`--camera 45:30`; `0:90` looks straight down), a camera
@@ -126,9 +126,10 @@ cad snapshot model.xbf tmp/frame.png --display '{"hidden": ["*skin*", "*/skin_sc
 
 ## Annotations and Quick Edit views
 
-A Quick Edit prompt carries a snapshot packet, inline JSON after its references. The prompt names
-files relative to your workspace, else from `~/`, or a shared model by its cad.fun link (`cad import
-LINK` first: then `cad snapshot` reads the link as the copy it wrote). The packet holds:
+A Quick Edit prompt carries a snapshot packet, inline JSON after its references (one of a KiCad board or
+schematic carries none: cad draws neither). The prompt names files relative to your workspace, else from
+`~/`, or a shared model by its cad.fun link (`cad import LINK` first: then `cad snapshot` reads the link as
+the copy it wrote). The packet holds:
 
 - `input`: what the person looked at: a model's id, a file's path, or a cad.fun link;
 - `jobs`: one per view they captured (the current view and each view they drew

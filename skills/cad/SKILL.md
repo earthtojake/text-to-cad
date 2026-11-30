@@ -146,10 +146,10 @@ cad export src/bracket.xbf STL/bracket.stl --tolerance 0.02
 A reference such as `0dc50a92-...#bracket/face 7` is what the viewer copies when the person picks
 something: a document, a part by its labels, then an element. Resolve it with `inspect`, then edit the
 code `made_by` names. A Quick Edit prompt carries its document under `File:`, its picks under
-`References:` and a snapshot packet, inline JSON. Where the person drew on the view, look at what they
-drew before editing: `cad snapshot --job '<packet>'` draws each view with their ink
-([annotations](references/snapshot-review.md#annotations-and-quick-edit-views)). A cad.fun
-link names a shared model: on the computer that shared it, the link is its file (`cad inspect LINK`
+`References:` and, but for a KiCad board's or schematic's, a snapshot packet, inline JSON. Where the
+person drew on the view, look at what they drew before editing: `cad snapshot --job '<packet>'` draws
+each view with their ink ([annotations](references/snapshot-review.md#annotations-and-quick-edit-views)).
+A cad.fun link names a shared model: on the computer that shared it, the link is its file (`cad inspect LINK`
 names its script); elsewhere `cad import LINK` writes its `.xbf` alone, to inspect, snapshot and
 export: a share holds no code to edit or run.
 

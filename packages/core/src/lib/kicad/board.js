@@ -1,12 +1,11 @@
 /**
- * A KiCad board as the picture the viewer draws, made in the page from the file's text: the port of the
- * engine's `cad.engine.formats.kicad.plot` (`build_plot`), whose payload (schema 4, `docs/plot-payload.md`) it
- * makes from the same text: the same structure and key order, the same strings, every number the same double.
- * `harness/board.parity.test.js` holds it to the engine's own payloads (`harness/fixtures`, the equality rule in
- * `harness/payloadEqual.js`). The pours are drawn as the file saved them: there is no refill here, and no `pours`
- * key (the engine's route adds one for its own refill; `build_plot` has none).
+ * A KiCad board as the picture the viewer draws, made in the page from the file's text: the page's one reader of a
+ * board, first ported from the engine's Python plotter (removed in 0.12), whose payload (schema 4,
+ * `docs/plot-payload.md`) it makes. `harness/board.parity.test.js` holds it to its goldens (`harness/fixtures`, the
+ * equality rule in `harness/payloadEqual.js`). The pours are drawn as the file saved them: nothing refills them, and
+ * there is no `pours` key (release 0.11's engine added one for its own refill).
  *
- * The port's parts, bottom up, in `board/`: the index (`board/index/`, `board_index.py`), the names over copper
+ * Its parts, bottom up, in `board/`: the index (`board/index/`), the names over copper
  * (`labels.js`), the ratsnest (`connectivity.js`), the dimensions (`dimensions.js`), the sheet and its stack
  * (`sheet.js`), the copper's rules (`copperRules.js`) and the builder (`builder.js`, its copper in `copper.js`).
  *
@@ -153,15 +152,14 @@ function build(name, tree, project) {
 
 /**
  * The plot payload of a board (`build_plot(path, data)`): the sheet and its layers, `board` (the index, in
- * sheet millimetres), `unrouted`, as the engine makes them from the same bytes.
+ * sheet millimetres), `unrouted`.
  *
  * @param {{ name: string, board: string, project?: string | null }} files `name` the board's file name
  *   (`blinky.kicad_pcb`: the sheet's name and `${FILENAME}`), `board` its text, and `project` the text of the
  *   `.kicad_pro` beside it (net classes, text variables), null for none
- * @returns {object} the payload, plain JSON data: `JSON.stringify` of it is what the engine's route answers,
- *   but for the spelling of its numbers and the route's `pours`
+ * @returns {object} the payload, plain JSON data
  * @throws {PlotError} for a name that is no `.kicad_pcb` or text that is not a KiCad board, and for a board or
- *   project the engine cannot plot either: where the engine raises Python's own error (a number past a float's
+ *   project the engine's Python could not plot either: where it raised Python's own error (a number past a float's
  *   range, an arc too large to draw, a project's `net_settings` of the wrong shape, nesting past its recursion
  *   limit), the port's RangeError or TypeError is a PlotError here, the error its `cause`
  */

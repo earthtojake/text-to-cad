@@ -1,6 +1,6 @@
 /**
- * KiCad's default drawing sheet (its page frame and title block) as plot items, for one page: a port of the
- * engine's `cad.engine.formats.kicad.drawing_sheet`, all of it.
+ * KiCad's default drawing sheet (its page frame and title block) as plot items, for one page: ported from the
+ * engine's Python drawing sheet (until 0.12), all of it.
  *
  * KiCad prints every schematic page on a drawing sheet, by default the one built into KiCad (pl_editor's default,
  * `drawing_sheet_default_description.cpp`): the frame (two rectangles, at the 10 mm margin and 2 mm inside it,

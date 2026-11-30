@@ -1,25 +1,26 @@
 # The plot payload (schema 4)
 
 A KiCad board is drawn from one payload, which the page makes itself from the board's text and its project's
-(`.kicad_pro`): `@cad/core/lib/kicad`'s `plotBoard({ name, board, project })`, the port of the engine's
-`cad.engine.formats.kicad.plot` (`build_plot`), run in a Worker of the page's (`lib/kicad/plotWorkerClient.js`) on the
-files every host hands it (an engine's `GET <api>/project` and `<api>/source?name=`, a share's view, the files in
-hand: `client/kicadDocument.js`), and drawn by `@cad/core/lib/plot2d` on a 2D canvas. No host makes a plot for a page.
-`lib/kicad/harness` holds the port to the engine's own payloads (the same structure and key order, every number the
-same double). Its pours are the fills the file saved, as KiCad saved them: nothing refills them. The payload is
-geometry per layer; what colour a layer is drawn in is the renderer's (`plot2d/theme.js`, KiCad's default theme). It
-is a function of the board's and its project's bytes (and the plotting code). `schemaVersion` is
-`plot2d.PLOT_SCHEMA_VERSION`, the reader's and the drawer's; a payload of another is refused by name. (Release 0.11's
-engine served it at `GET /api/v1/documents/kicad_pcb/<id>/plot`, its pours KiCad's refill, with a `pours` key saying
-whether they were; the reader adds no `pours` key.) The committed fixtures the renderers' suites draw
-(`packages/ui/src/renderers/{board,schematic}/__fixtures__`) are payloads the engine wrote, which the reader makes alike.
+(`.kicad_pro`): `@cad/core/lib/kicad`'s `plotBoard({ name, board, project })`, the one reader of a board (first
+ported from the engine's Python plotter, which 0.12 removed), run in a Worker of the page's
+(`lib/kicad/plotWorkerClient.js`) on the files every host hands it (an engine's `GET <api>/project` and
+`<api>/source?name=`, a share's view, the files in hand: `client/kicadDocument.js`), and drawn by
+`@cad/core/lib/plot2d` on a 2D canvas. No host makes a plot for a page. `lib/kicad/harness` holds the reader to its
+goldens (the same structure and key order, every number the same double), which
+`scripts/generated/kicad-goldens.mjs` writes from the reader and checks. Its pours are the fills the file saved, as
+KiCad saved them: nothing refills them. The payload is geometry per layer; what colour a layer is drawn in is the
+renderer's (`plot2d/theme.js`, KiCad's default theme). It is a function of the board's and its project's bytes (and
+the reader). `schemaVersion` is `plot2d.PLOT_SCHEMA_VERSION`, the reader's and the drawer's; a payload of another is
+refused by name. (Release 0.11's engine served it at `GET /api/v1/documents/kicad_pcb/<id>/plot`, its pours KiCad's
+refill, with a `pours` key saying whether they were; the reader adds no `pours` key.) The committed fixtures the
+renderers' suites draw (`packages/ui/src/renderers/{board,schematic}/__fixtures__`) are two of those goldens.
 
 The picture is KiCad's PCB editor's with the display it opens a board with: every layer shown, the
 front copper the active layer, KiCad's drawing order for that (`pcbnew/pcb_draw_panel_gal.cpp`), its
 colours, zones at its 60% opacity, a plated hole seen through to the board's background, a pad's
 number and net name over it, every text in the stroke font with KiCad's markup drawn as KiCad draws it
 (`~{RESET}` overbarred, `IO_{3}` and `x^{2}` sub- and superscripts, the markers never drawn; one reading
-of it on both sides, `plot2d/strokeFont.parity.json`). No drawing sheet (KiCad's page border and title
+of it, `plot2d/strokeFont.parity.json`). No drawing sheet (KiCad's page border and title
 block) is drawn: the board is the board alone, which the fit frames.
 
 ```jsonc
@@ -133,7 +134,7 @@ What each thing becomes:
 - **Tracks and arcs** are `path`s of their width on their layer, with `net`; an arc is sampled.
   A track's net name is not in the payload: where KiCad writes it (`renderNetNameForSegment`)
   depends on the size of the view, so the renderer lays it out from the track as it draws it
-  (`plot2d/trackNames.js`; the engine's `labels.py` `track_labels`, by the same rule): the short
+  (`plot2d/trackNames.js`): the short
   net name, 0.55 of the width tall, along the track at its middle (one per view a long segment
   spans), once the view shows 4 mm over its width at KiCad's zoom 1, on top of its copper.
 - **Vias** are a ring on each copper layer they flash on (`circle`, `w` the annular width, `via`
@@ -152,7 +153,7 @@ What each thing becomes:
   the dimension's line width, its crossbar stopped at its text's box, and the text KiCad last wrote
   for it where it wrote it.
 - **Text** (footprint fields and `fp_text` that are not hidden, `gr_text`) is its strokes in Hershey
-  Simplex (`cad.engine.formats.kicad.stroke_font`: public domain; KiCad's own font is GPL) at KiCad's
+  Simplex (`plot2d/strokeFont.js`: public domain; KiCad's own font is GPL) at KiCad's
   position, size, thickness, angle, justification, mirroring and slant; a footprint's kept upright
   unless unlocked, as KiCad keeps it. `${REFERENCE}`, `${VALUE}`, a footprint's fields and the
   title block's variables are substituted, and KiCad 5's `%R` and `%V`. Same places, different glyphs.
@@ -160,7 +161,7 @@ What each thing becomes:
   margin (the pad's, its footprint's, else the board's `pad_to_mask_clearance`), as a `poly`
   with `w` = twice the margin; a pad's outline for paste, grown by a positive paste margin or
   scaled in by a negative one. Close to KiCad's plotter, not its offsets.
-- **The ratsnest** is the engine's connectivity over the copper (`cad.engine.formats.kicad.connectivity`): per net,
+- **The ratsnest** is the reader's connectivity over the copper (`lib/kicad/board/connectivity.js`): per net,
   the pieces of copper that touch on a shared layer form a cluster, and the clusters that hold a
   pad are joined by their shortest tree, one hairline `path` per line between the nearest pads.
   No DRC, no clearance: touching copper is joined.
@@ -171,7 +172,7 @@ clearance outlines of tracks.
 
 ## The board index
 
-`board` is `cad.engine.formats.kicad.board_index.BoardIndex.as_json()` in sheet millimetres: `parts` (ref,
+`board` is the reader's board index (`lib/kicad/board/index/`) in sheet millimetres: `parts` (ref,
 value, footprint, side, `at`, `rotation`, `fields`, `dnp`, `outline`), `pads` (part, number, name,
 net, type, side, `at`, `polygon`: a custom pad's the outline of its largest piece, `drill`), `tracks` (net, layer, width, `points`, `arc` for an arc),
 `vias` (net, `at`, diameter, drill, the two `layers` it joins, `type`: `through`, `blind`, `buried`,
@@ -208,8 +209,8 @@ read through `GET /api/v1/documents/step/<id>/structure` and `/parts/<key>`), or
 ## The schematic payload
 
 A KiCad schematic is drawn from the same shape, which the page makes itself from its sheet files and its
-project's `.kicad_pro`: `lib/kicad`'s `plotSchematic({ root, files, sheets, index })`, the port of the engine's
-`cad.engine.formats.kicad.schematic_plot`, in the same Worker, on the files every host hands it (the hierarchy's every
+project's `.kicad_pro`: `lib/kicad`'s `plotSchematic({ root, files, sheets, index })`, the one reader of a schematic
+(first ported from the engine's Python plotter, which 0.12 removed), in the same Worker, on the files every host hands it (the hierarchy's every
 sheet, from its root):
 `kind: "schematic"`, one entry of `sheets` per sheet instance, in page order, each a page; `sheets` draws the sheets
 it names alone and `index: false` leaves the `schematic` index out (the viewer reads the sheet on screen, the index
@@ -263,7 +264,7 @@ the width measured on what is), a field centred in the box KiCad gives
 it and read horizontally or vertically as KiCad turns it; a pin's name and number sit as the
 symbol's `pin_names` offset places them.
 
-`schematic` is `cad.engine.formats.kicad.schematic.SchematicIndex.as_json()`: `sheets` (path, name,
+`schematic` is the reader's index of the hierarchy (`lib/kicad/schematic/model.js`): `sheets` (path, name,
 file, page, parent, `at` and `size` on the parent, `pins` with their nets), `parts` (ref, value,
 footprint, lib id, `mpn`, fields, `units`: each placed unit's sheet, `at`, angle, mirror, id), `pins`
 (part, number, name, electrical type, sheet, `at`, net), `wires` (kind `wire` or `bus`, sheet, points,

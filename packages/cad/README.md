@@ -553,12 +553,11 @@ The server and the transport say their own shapes and commands in their own READ
 
 ## Native KiCad files
 
-A `.kicad_pcb` is source, edited in KiCad or as text and read directly for each plot the viewer's page draws:
-the library never builds, caches or writes back an XCAF model of a board. The parser and read-only
-board index live under `src/cad/engine/formats/kicad/`, the standard library alone, so the server
-imports them without the CAD kernel; they are the viewer's, and no library name reads with them. A script reads a
-board or a schematic through KiPy inside its edit (below): `cad.kicad_pcb.read`, `inside` and `cad.kicad_sch.read`,
-removed in 0.12, say so in one line. cad draws no still of either and says nothing of one in one look: `cad snapshot
+A `.kicad_pcb` is source, edited in KiCad or as text: the library never builds, caches or writes back an XCAF model
+of a board, and reads no board or schematic in Python. The viewer's page reads each itself, with a reader of the file
+format of its own, from the project's files the server lists and sends it (`cad_server/viewer/kicad_project.py`),
+the pours as the file saved them. A script reads a board or a schematic through KiPy inside its edit (below):
+`cad.kicad_pcb.read`, `inside` and `cad.kicad_sch.read`, removed in 0.12, say so in one line. cad draws no still of either and says nothing of one in one look: `cad snapshot
 BOARD OUT.png` answers in one line with KiCad's own plot, `cad run kicad-cli pcb export png ...` (a schematic's `sch
 export png`), and `cad inspect BOARD` with KiCad's own summary, `cad run kicad-cli pcb export stats ...`, and KiPy;
 the library's `cad.snapshot` and `cad.inspect` of one alike. `cad.kicad_pcb` is the document type. KiCad owns
@@ -570,15 +569,9 @@ run with `cad run` that calls them gets the extra; the command runs them in the 
 exported STEP enters the ordinary foreign-file path. A board's GLB holds its copper, mask and silkscreen
 as well as the board and its parts, each KiCad's own mesh; its STEP the board and its parts alone.
 
-A `.kicad_sch` is source too, read the same way for the viewer's page. Its reader
-(`engine/formats/kicad/schematic.py`) reads the whole hierarchy from its project's root sheet (whichever of its sheets
-it is given): its sheets, symbols and pins, wires, buses, labels and junctions, and the nets they make, resolved as
-KiCad's connection graph resolves them -- the names `kicad-cli sch export netlist` gives, which are the board's -- and
-answers references in the board's grammar where they mean the same (`#U3`, `#U3.7`, `#net:VBUS`) and its own
-(`#sheet:/Power/`, `#wire:<uuid>`). Its plot payload (`engine/formats/kicad/schematic_plot.py`) is the
-board's shape, every sheet a page, drawn from the symbols' own drawings the file embeds, its text in
-the same stroke font with KiCad's text markup, each page on KiCad's default drawing sheet as the viewer
-shows it. KiCad owns
+A `.kicad_sch` is source too, read the same way by the viewer's page: the whole hierarchy from its project's root
+sheet (whichever of its sheets it is given; the server lists every sheet the hierarchy names, `cad.kicad._files`),
+its nets the names `kicad-cli sch export netlist` gives, which are the board's. KiCad owns
 ERC (`cad.kicad.erc`, `cad kicad erc SCHEMATIC`: KiCad's findings alone, of the hierarchy from the project's root
 sheet, the `<project>.kicad_sch` beside its `.kicad_pro`, `cad.kicad._files`) and the exports
 (`cad.export(schematic, dst)`, `cad export SCHEMATIC DST`: a `.pdf`, a `.net` or a `.csv`, or its SVGs into a

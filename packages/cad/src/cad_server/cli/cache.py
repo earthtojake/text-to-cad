@@ -4,7 +4,7 @@ The cache is what cad makes again when it needs it, in its cache folder (``place
 else ``~/.cache/cad``): the CAD kernel environment and the environments ``cad run`` makes (``base/``, one per release
 and set of integrations, ``cad_server._internal.base``), the engine's bytecode, hulls, MJCF assets, integrations'
 homes and kept interference measurements (``OWN``), and what the engine derived of each document (``documents/<id>/``:
-the file's note and picture, a KiCad board's plots, kept checks, a shared file's view bundle and where its share's
+the file's note and picture, a KiCad board's kept exports, kept checks, a shared file's view bundle and where its share's
 files are). A model, an ``.xbf`` and a STEP have no view bundle: their page reads the ``.xbf`` itself, and so does
 their share, so the bundle an earlier release wrote of one is a leftover (``views``). The library and the settings in the state folder stay, and anything else in the folder, which may be
 another program's.
@@ -50,7 +50,7 @@ COMMANDS = ("dir", "prune", "clean")
 #: How long a document's folder whose note names no file -- one a build wrote before a note named its file, or one with
 #: no note -- goes unwritten before ``prune`` removes it: a month, longer than a share lives (7 days) and than a
 #: project is left for a holiday, so what goes is what a person has left behind. Its file may be there still: what the
-#: folder held (the file's count and picture, kept checks, a board's plots, a share's view) is made again as the file
+#: folder held (the file's count and picture, kept checks, a board's kept exports, a share's view) is made again as the file
 #: is next opened, built, checked or shared, and the note it writes then names it.
 UNUSED_DAYS = 30
 #: The most disk the parts' convex hulls (``hulls/``) may take. A gibibyte is about what the CAD kernel's own
