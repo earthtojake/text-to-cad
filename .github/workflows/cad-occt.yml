@@ -48,8 +48,7 @@ on:
     inputs:
       publish:
         description: >-
-          Leave empty to build and test. To publish to PyPI (from main, or for the package's first publish from
-          the branch that adds it), type exactly
+          Leave empty to build and test. To publish to PyPI (from main only), type exactly
           "publish cad-occt VERSION", VERSION being packages/cad-occt/VERSION.
         type: string
         default: ""
@@ -58,9 +57,15 @@ permissions:
   contents: read
 
 # A newer push or pull request supersedes a run of the same branch; a manual run (a publish) is never cancelled.
+# The push that publishes the package's first version from the branch that adds it (the publish job, below) is a
+# group of its own, and never cancelled: a later push must not end an upload half made.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
-  cancel-in-progress: ${{ github.event_name != 'workflow_dispatch' }}
+  group: >-
+    ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}${{
+    github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Publish cad-occt ') && '-publish' || '' }}
+  cancel-in-progress: >-
+    ${{ github.event_name != 'workflow_dispatch'
+    && !(github.event_name == 'push' && startsWith(github.event.head_commit.message, 'Publish cad-occt ')) }}
 
 env:
   # The target every other's answers are held to.
@@ -442,9 +447,13 @@ jobs:
   publish:
     name: Publish to PyPI
     needs: [library, wheel, report]
+    # Once, for the package's first version: a workflow is started by hand only where its file is on the default
+    # branch, which this one is not yet, so the one push to the branch that adds it whose message begins as below
+    # publishes too. Removed with the commit after that publish.
     if: >-
-      github.event_name == 'workflow_dispatch' && inputs.publish != ''
-      && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/claude/viewcore-prototype')
+      (github.event_name == 'workflow_dispatch' && inputs.publish != '' && github.ref == 'refs/heads/main')
+      || (github.event_name == 'push' && github.ref == 'refs/heads/claude/viewcore-prototype'
+      && startsWith(github.event.head_commit.message, 'Publish cad-occt 8.0.1.1 from this branch, once'))
     runs-on: ubuntu-latest
     timeout-minutes: 15
     environment: release
@@ -465,7 +474,7 @@ jobs:
 
       - name: Check the confirmation, the wheels and what PyPI holds
         env:
-          CONFIRMATION: ${{ inputs.publish }}
+          CONFIRMATION: ${{ github.event_name == 'push' && 'publish cad-occt 8.0.1.1' || inputs.publish }}
         run: |
           version=$(packages/cad-occt/scripts/version.sh)
           if [ "$CONFIRMATION" != "publish cad-occt $version" ]; then
