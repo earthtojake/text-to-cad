@@ -15,11 +15,12 @@ signature rule):
   integration's (``cad.kicad._session``): its project's symbol libraries loaded, saved at the block's end
   when it was changed and not at all when the block raises.
 
-The schematic in one look, and what a reference names, is ``cad.inspect`` (``cad inspect SCHEMATIC [REF]``),
-one sheet drawn flat ``cad.snapshot`` (``cad snapshot SCHEMATIC OUT.png --sheet /Power/``), KiCad's outputs of it
-(a ``.pdf``, the ``.net`` netlist, a ``.csv`` BOM, its SVGs into a folder or a ``.zip``) ``cad.export(schematic,
-dst)``, and KiCad's electrical rules check ``cad.kicad.erc`` (``cad kicad erc SCHEMATIC``): the last two run KiCad's
-own ``kicad-cli``, the ``kicad`` integration's (kicode, ``cad[kicad]``), as the board's do.
+KiCad's outputs of it (a ``.pdf``, the ``.net`` netlist, a ``.csv`` BOM, its SVGs into a folder or a ``.zip``) are
+``cad.export(schematic, dst)``, and KiCad's electrical rules check ``cad.kicad.erc`` (``cad kicad erc SCHEMATIC``),
+each run by KiCad's own ``kicad-cli``, the ``kicad`` integration's (kicode, ``cad[kicad]``), as the board's are. cad
+draws no sheet and says nothing of the schematic in one look since 0.12: KiCad's own plot does (``cad run kicad-cli
+sch export png ...``), KiPy reads it inside its edit, and ``inspect`` and ``snapshot`` here say so in one line
+(``REMOVED``).
 """
 
 from __future__ import annotations
@@ -38,6 +39,7 @@ __all__ = ["edit", "read"]
 REMOVED = {
     "snapshot": f"cad.kicad_sch.snapshot is no longer part of cad (removed in 0.12): "
                 f"{_instead('snapshot', 'kicad_sch')}",
+    "inspect": f"cad.kicad_sch.inspect is no longer part of cad (removed in 0.12): {_instead('inspect', 'kicad_sch')}",
 }
 
 

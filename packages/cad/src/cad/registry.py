@@ -379,8 +379,7 @@ _TYPES = (
         ("board outline", "layers", "footprints", "pads", "nets", "tracks", "vias", "zones", "design rules"),
         (Operation("export", "write its fabrication and 3D outputs with KiCad: a .step, .glb, .dxf (its outline), .xml "
                              "(IPC-2581) or .csv (--as pos or bom); its gerbers, drill, odb or pdf into a folder or a "
-                             ".zip, --as naming which", "kicad"),
-         Operation("inspect", "what the board holds: its format, thickness, size, layers, parts and nets")),
+                             ".zip, --as naming which", "kicad"),),
         reader=True,
         edit=Edit("kicad", "board", "the open board, through KiCad's IPC API (kicode's KiPy)",
                   ("board outline", "layers", "footprints", "pads", "nets", "tracks", "vias", "zones", "design rules"))),
@@ -389,8 +388,7 @@ _TYPES = (
         (".kicad_sch",), "text/plain; charset=utf-8", "plot",
         ("sheets", "symbols", "pins", "fields", "wires", "buses", "labels", "junctions", "no-connects", "nets"),
         (Operation("export", "write it with KiCad: a .pdf of every sheet, its .net netlist or a .csv BOM; an SVG a "
-                             "sheet into a folder or a .zip", "kicad"),
-         Operation("inspect", "what the schematic holds: its sheets, parts and nets; with a ref, what that names")),
+                             "sheet into a folder or a .zip", "kicad"),),
         reader=True,
         edit=Edit("kicad", "schematic", "the open schematic, its project's symbol libraries loaded, through KiCad's IPC API "
                            "(kicode's KiPy)",

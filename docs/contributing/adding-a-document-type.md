@@ -135,19 +135,19 @@ runs KiCad's own command, `kicad-cli`. Where each item of the two checklists lan
    a board command needs it.
 3. **The type's entry** (`DOCUMENT_TYPES["kicad_pcb"]`): `.kicad_pcb`, viewed as a `plot`, its content
    (the board's layers, footprints and pads, nets, tracks, vias and zones, its outline), and its
-   operations: `inspect` our own code's, `drc` and `export` the `kicad` integration's. Its still was our own
-   code's too, until 0.12: KiCad's own plot draws one (`cad run kicad-cli pcb export png`), and `cad snapshot` of a
-   board says so in one line.
+   operation: `export`, the `kicad` integration's, and KiCad's `drc` the integration's own. Its still and its
+   summary were our own code's too, until 0.12: KiCad's own plot and summary give them (`cad run kicad-cli pcb export
+   png`, `pcb export stats`), KiPy reads the board inside its edit, and `cad snapshot` and `cad inspect` of a board
+   say so in one line.
    It has no decorator: a board is no model's output but a file changed in place, so its entry names
    its edit (`Edit("kicad", ...)`).
 4. **The type's package**, `cad/kicad_pcb/`: `read(path)` and `inside(...)`, which take paths and our
-   own board objects, so they are the type's (the signature rule); `inspect`, the library's board summary. `drc`, `export` and `edit` hand the board to the `kicad`
+   own board objects, so they are the type's (the signature rule). `drc`, `export` and `edit` hand the board to the `kicad`
    integration (`cad.kicad._check`, `_export`, `_session`), imported when they run, so the type's
    package still imports no third-party library.
 5. **The commands**: `cad kicad drc BOARD`, `cad export BOARD DST [--as
    gerbers|drill|pos|bom|step|glb|odb|ipc2581|pdf|dxf]` (DST a file by its suffix, a folder or a
-   `.zip`: `cad/kicad/_destination.py`) and `cad inspect`, each with a parser of its own in
-   `cli/document_types.py`.
+   `.zip`: `cad/kicad/_destination.py`), with a parser of its own in `cli/document_types.py`.
 6. **The external program and the edit**: `cad/kicad/_program.py` finds and runs `kicad-cli` through
    the library's one helper (`cad/_internal/programs.py`), and `cad/kicad/_session.py` is the edit;
    each module's docstring is its mechanism. Every rule that keeps a desktop app out holds and is

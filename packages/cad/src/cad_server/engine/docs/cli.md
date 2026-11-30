@@ -67,10 +67,9 @@ cad inspect FILE --ranges [--step STEP] [--clearance MM] [--joint NAME]... [--ve
 cad inspect ROBOT.urdf|ROBOT.srdf [--strict] [--json] [the type's own options]
                                              a robot description's conformance check: its findings, each
                                              a severity, a code and a location
-cad inspect BOARD [--json] | SCHEMATIC [REF] [--json]
-                                             the board in one look, by the library's reader; a
-                                             schematic's sheets, parts and nets, with REF (#U3, #U3.7,
-                                             #net:VBUS, #sheet:/Power/, #wire:<uuid>) what that names
+cad inspect BOARD|SCHEMATIC ...              refused in one line naming what reads it: KiCad's own
+                                             summary of a board, cad run kicad-cli pcb export stats ...,
+                                             and KiPy inside the file's edit
 cad dfm SRC [--process cnc] [--axes 3|4|5] [--turning] [--tools D,D] [--stock XxYxZ]
 cad dfm SRC [--process sheet] [--thickness T] [--k-factor K] [--bend-radius R] [--kerf W]
                 [--sheet-size XxY]
@@ -158,7 +157,8 @@ A spelling the command had runs nothing (law 14's first tier): `cad xbf export a
 `cad step solve`, `cad urdf validate`, `cad kicad_pcb drc`, `cad kicad_pcb export`, `cad status`, `cad stop`, bare
 `cad server` and `cad orcaslicer` are each answered in one line with the spelling the command has now, exit 2
 (`usage`): `'cad xbf export' is 'cad export SRC DST' now; 'cad export --help' says its options`; `cad kicad_pcb
-snapshot` with what does it now, KiCad's own plot (`_KICAD_REMOVED`). One table holds them (`cad_server.cli._hint`:
+snapshot` and `cad kicad_pcb inspect` with what does it now, KiCad's own plot and summary and KiPy
+(`_KICAD_REMOVED`). One table holds them (`cad_server.cli._hint`:
 `_RENAMED`, `_BARE`, `_OPERATIONS_NOW`, `_KICAD_EXPORT`, `_KICAD_REMOVED`, and a deprecated integration's words).
 
 Every `SRC` and `FILE` is an on-disk CAD file's path, a model's its `.xbf`, which `cad run SCRIPT.py` writes,

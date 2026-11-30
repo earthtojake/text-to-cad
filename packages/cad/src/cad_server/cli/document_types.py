@@ -532,33 +532,28 @@ def _ranges(document_type: str) -> Callable[[list[str], str], int]:
     return run
 
 
-# --- the KiCad board's own operations: the kicad integration's, and the library's summary ---------------
+# --- the KiCad board's own operation: its export, the kicad integration's ---------------------------------
 
 
 def _board_parser(prog: str, operation: str) -> argparse.ArgumentParser:
+    from cad.kicad._export import EXPORTS
     from cad_server._internal.cli_from_function import JSON_FLAG_DEST
     from cad_server._internal.cli_parser import parser as command_parser
 
-    descriptions = {
-        "export": "Write a saved KiCad board's fabrication, assembly or 3D output with KiCad's kicad-cli, headless: "
-                  "what DST says, --as naming it where DST cannot.",
-        "inspect": "What a saved KiCad board holds: its format, thickness, size, layers, parts and nets.",
-    }
-    parser = command_parser(prog, description=descriptions[operation])
+    parser = command_parser(prog, description="Write a saved KiCad board's fabrication, assembly or 3D output with "
+                                              "KiCad's kicad-cli, headless: what DST says, --as naming it where DST "
+                                              "cannot.")
     parser.add_argument("board", metavar="BOARD", type=Path, help="the .kicad_pcb (its .kicad_pro beside it)")
-    if operation == "export":
-        from cad.kicad._export import EXPORTS
-
-        parser.add_argument("dst", metavar="DST",
-                            help="where to write it: a .step (or .stp) or a .glb (its 3D), a .dxf (the outline and "
-                                 "holes), an .xml (IPC-2581) or a .csv (--as pos, the placement, or --as bom); or a "
-                                 "folder (ending in /, or one that is there: made when missing) or a .zip for the "
-                                 "Gerbers, the drill files, the ODB++ (a .zip is KiCad's compressed ODB++, a folder "
-                                 "its tree) or the PDF (a drawing of each side, the back mirrored), --as naming which")
-        parser.add_argument("--as", dest="as_", choices=EXPORTS, metavar="KIND",
-                            help="what to write, where DST cannot say it: gerbers, drill, odb or pdf into a folder or "
-                                 "a .zip; pos or bom into a .csv. Given where DST says it (step, glb, dxf, ipc2581), "
-                                 "the two must agree")
+    parser.add_argument("dst", metavar="DST",
+                        help="where to write it: a .step (or .stp) or a .glb (its 3D), a .dxf (the outline and "
+                             "holes), an .xml (IPC-2581) or a .csv (--as pos, the placement, or --as bom); or a "
+                             "folder (ending in /, or one that is there: made when missing) or a .zip for the "
+                             "Gerbers, the drill files, the ODB++ (a .zip is KiCad's compressed ODB++, a folder "
+                             "its tree) or the PDF (a drawing of each side, the back mirrored), --as naming which")
+    parser.add_argument("--as", dest="as_", choices=EXPORTS, metavar="KIND",
+                        help="what to write, where DST cannot say it: gerbers, drill, odb or pdf into a folder or "
+                             "a .zip; pos or bom into a .csv. Given where DST says it (step, glb, dxf, ipc2581), "
+                             "the two must agree")
     parser.add_argument("--json", dest=JSON_FLAG_DEST, action="store_true",
                         help="print the answer as one JSON line on stdout")
     return parser
@@ -726,97 +721,28 @@ def _kicad_export(document_type: str) -> Callable[[list[str], str], int]:
     return run
 
 
-def _board_inspect(argv: list[str], prog: str) -> int:
-    from cad_server._internal.cli_from_function import JSON_FLAG_DEST
-
-    args = _typed(_board_parser(prog, "inspect"), "kicad_pcb", "inspect", "board").parse_args(argv)
-    as_json = bool(getattr(args, JSON_FLAG_DEST))
-    if not args.board.is_file():
-        return _failed(as_json, prog, f"no board {args.board}", "not_found")
-    from cad.kicad_pcb import inspect
-
-    try:
-        board = inspect(args.board)
-    except (OSError, ValueError) as error:
-        return _failed(as_json, prog, f"{type(error).__name__}: {error}")
-    size = board.get("size")
-    counts = board.get("counts") or {}
-    lines = [f"{board['file']}: KiCad {board['format'].get('generator_version') or board['format'].get('version')}"
-             + (f", {size[0]:g} x {size[1]:g} mm" if size else "")
-             + (f", {board['thickness']:g} mm thick" if board.get("thickness") else ""),
-             "counts: " + ", ".join(f"{name} {value}" for name, value in counts.items()),
-             "copper: " + ", ".join(board["layers"].get("copper") or [])]
-    lines.append("parts:")
-    lines += [f"  {part['ref']:<8} {part['value']}  {part['side']}  at {part['at'][0]:g}, {part['at'][1]:g}"
-              for part in board.get("parts") or []]
-    lines.append("nets:")
-    lines += [f"  {net['name']:<12} {net['pads']} pads, {net['tracks']} tracks, {net['vias']} vias, {net['zones']} zones"
-              for net in board.get("nets") or []]
-    return _answer(as_json, board, lines)
-
-
-# --- the KiCad schematic's own operations: the kicad integration's, and the library's summary ---------
+# --- the KiCad schematic's own operation: its export, the kicad integration's ----------------------------
 
 
 def _schematic_parser(prog: str, operation: str) -> argparse.ArgumentParser:
+    from cad.kicad._schematic import EXPORTS
     from cad_server._internal.cli_from_function import JSON_FLAG_DEST
     from cad_server._internal.cli_parser import parser as command_parser
 
-    descriptions = {
-        "export": "Write a saved KiCad schematic's outputs with KiCad's kicad-cli, headless, what DST says: a PDF of "
-                  "every sheet, the netlist (the board imports it), a BOM, or an SVG per sheet.",
-        "inspect": "What a saved KiCad schematic holds: its sheets, parts and nets, read from its project's root; "
-                   "with REF, what that reference names (#U3, #U3.7, #net:VBUS, #sheet:/Power/, #wire:<uuid>).",
-    }
-    parser = command_parser(prog, description=descriptions[operation])
+    parser = command_parser(prog, description="Write a saved KiCad schematic's outputs with KiCad's kicad-cli, "
+                                              "headless, what DST says: a PDF of every sheet, the netlist (the board "
+                                              "imports it), a BOM, or an SVG per sheet.")
     parser.add_argument("schematic", metavar="SCHEMATIC", type=Path,
                         help="the .kicad_sch (any sheet of its project: the whole hierarchy is read)")
-    if operation == "export":
-        from cad.kicad._schematic import EXPORTS
-
-        parser.add_argument("dst", metavar="DST",
-                            help="where to write it: a .pdf (every sheet), a .net (the netlist) or a .csv (the BOM); "
-                                 "or a folder (ending in /, or one that is there: made when missing) or a .zip for its "
-                                 "SVGs, one a sheet")
-        parser.add_argument("--as", dest="as_", choices=EXPORTS, metavar="KIND",
-                            help="what to write (pdf, svg, netlist or bom): DST says it, and the two must agree")
-    else:
-        parser.add_argument("ref", metavar="REF", nargs="?", help="a reference to resolve: #U3, #U3.7, #net:GND")
+    parser.add_argument("dst", metavar="DST",
+                        help="where to write it: a .pdf (every sheet), a .net (the netlist) or a .csv (the BOM); "
+                             "or a folder (ending in /, or one that is there: made when missing) or a .zip for its "
+                             "SVGs, one a sheet")
+    parser.add_argument("--as", dest="as_", choices=EXPORTS, metavar="KIND",
+                        help="what to write (pdf, svg, netlist or bom): DST says it, and the two must agree")
     parser.add_argument("--json", dest=JSON_FLAG_DEST, action="store_true",
                         help="print the answer as one JSON line on stdout")
     return parser
-
-
-def _schematic_inspect(argv: list[str], prog: str) -> int:
-    from cad_server._internal.cli_from_function import JSON_FLAG_DEST
-
-    args = _typed(_schematic_parser(prog, "inspect"), "kicad_sch", "inspect", "schematic").parse_args(argv)
-    as_json = bool(getattr(args, JSON_FLAG_DEST))
-    if not args.schematic.is_file():
-        return _failed(as_json, prog, f"no schematic {args.schematic}", "not_found")
-    from cad.kicad_sch import inspect
-
-    try:
-        found = inspect(args.schematic, args.ref)
-    except (OSError, ValueError) as error:
-        return _failed(as_json, prog, f"{type(error).__name__}: {error}")
-    counts = found["counts"]
-    lines = [f"{found['file']}: KiCad {found['format'].get('generator') or found['format'].get('version')}"
-             + (f", in {found['root']}'s hierarchy" if found["root"] != found["file"] else ""),
-             "counts: " + ", ".join(f"{name} {value}" for name, value in counts.items()), "sheets:"]
-    lines += [f"  {sheet['path']:<16} page {sheet['page']:<4} {sheet['file']}  {sheet['symbols']} symbols"
-              for sheet in found["sheets"]]
-    lines.append("parts:")
-    lines += [f"  {part['ref']:<8} {part['value']}  {part['footprint'] or '(no footprint)'}  on {part['sheet']}"
-              for part in found["parts"]]
-    lines.append("nets:")
-    lines += [f"  {net['name']:<20} {', '.join(net['pins'])}" for net in found["nets"]]
-    lines += [f"warning: {warning}" for warning in found["warnings"]]
-    if "resolved" in found:
-        import json
-
-        lines.append(f"{args.ref}: {json.dumps(found['resolved'])}")
-    return _answer(as_json, found, lines)
 
 
 #: The KiCad files' exports, as ``cad export`` runs them.
@@ -825,9 +751,7 @@ kicad_export = {"kicad_pcb": _kicad_export("kicad_pcb"), "kicad_sch": _kicad_exp
 # A type's operations its own code runs, in place of the engine's verb of that name.
 _OWN: dict[tuple[str, str], Callable[[list[str], str], int]] = {
     ("kicad_pcb", "export"): kicad_export["kicad_pcb"],
-    ("kicad_pcb", "inspect"): _board_inspect,
     ("kicad_sch", "export"): kicad_export["kicad_sch"],
-    ("kicad_sch", "inspect"): _schematic_inspect,
 }
 
 
@@ -860,7 +784,7 @@ def build_parser(document_type: str, operation: str, prog: str | None = None) ->
     prog = prog or f"cad {operation}"
     if (document_type, operation) not in OPERATIONS:
         raise KeyError(f"{document_type} has no operation {operation!r}")
-    if document_type == "kicad_pcb" and operation in ("export", "inspect"):
+    if document_type == "kicad_pcb":
         return _board_parser(prog, operation)
     if document_type == "kicad_sch":
         return _schematic_parser(prog, operation)

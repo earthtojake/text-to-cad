@@ -121,7 +121,7 @@ _OPERATIONS_NOW: dict[str, str] = {
     "erc": "cad kicad erc SCHEMATIC"}
 # A KiCad file's operations that left cad in 0.12, each with what it did: answered with what does it now
 # (``cad._internal.verbs.kicad_instead``), never with the verb, which refuses a KiCad file.
-_KICAD_REMOVED = {"snapshot": "draws"}
+_KICAD_REMOVED = {"snapshot": "draws", "inspect": "reads"}
 # A KiCad file's export as the command spelled it (``cad kicad_pcb export``, then ``cad export FILE DIR --to KIND``),
 # and as it is now: the destination says what is written, ``--as`` naming it where the destination cannot.
 _KICAD_EXPORT = "cad export FILE DST --as KIND"
@@ -234,7 +234,7 @@ def _hint(argv: list[str]) -> str | None:
         if word in ("kicad_pcb", "kicad_sch") and operation == "export":
             now = _KICAD_EXPORT
         if word in ("kicad_pcb", "kicad_sch") and operation in _KICAD_REMOVED:
-            # What cad drew of a KiCad file until 0.12 (``cad snapshot``): KiCad's own plot of it now.
+            # What cad drew or read of a KiCad file until 0.12 (``cad snapshot``, ``cad inspect``): what does it now.
             from cad._internal.verbs import kicad_instead
 
             noun = "board" if word == "kicad_pcb" else "schematic"
