@@ -337,8 +337,9 @@ std::optional<Mechanism> read(const TDF_Label& main, const std::map<std::string,
 
 // --- mechanism.block ---
 
-// numpy's dot of two 3-vectors (its float64 dot is a chain of fused multiply-adds), and linalg.norm (sqrt of the dot).
-double dot3(const double a[3], const double b[3]) { return std::fma(a[2], b[2], std::fma(a[1], b[1], a[0] * b[0])); }
+// The dot of two 3-vectors, as cad's engine takes it (cad/engine/arithmetic.py: in index order, never fused), and the
+// norm, the square root of it.
+double dot3(const double a[3], const double b[3]) { return (a[0] * b[0] + a[1] * b[1]) + a[2] * b[2]; }
 
 // mechanism.frame_matrix: Z the axis, X the ref_direction made normal to Z, Y their cross product.
 std::array<double, 16> frame_matrix(const std::vector<double>& ax2) {

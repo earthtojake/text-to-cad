@@ -1,8 +1,8 @@
 // glb.cpp: an .xbf's GLB, as cad's export/glb.py writes it: a mesh per part (positions and normals one accessor
 // pair, a primitive per look), a glTF material per look (threejs_materials' to_gltf, then glb._material), the
 // assembly as nodes under one root in glTF's frame, and every configuration sequence and animation() as a glTF
-// animation (glb_motion.cpp). numpy's arithmetic is mirrored where it reaches the bytes: its small matrix products
-// are chains of fused multiply-adds, its reductions along an axis plain sums in order (glb.hpp).
+// animation (glb_motion.cpp). Its arithmetic is the engine's where it reaches the bytes: plain products and sums in
+// index order, never fused (glb.hpp).
 #include <algorithm>
 #include <cmath>
 #include <cstring>

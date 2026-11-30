@@ -9,6 +9,7 @@ from typing import Any
 
 import numpy as np
 
+from cad.engine.arithmetic import norm
 from cad.engine.export import within
 from cad.engine.export.mesh import meshes, placed_points
 
@@ -37,7 +38,7 @@ def write(view: Any, path: Path) -> None:
                 continue
             corners = placed_points(mesh.positions, placed.matrix)[mesh.indices.reshape(-1, 3)]
             normal = np.cross(corners[:, 1] - corners[:, 0], corners[:, 2] - corners[:, 0])
-            lengths = np.linalg.norm(normal, axis=1, keepdims=True)
+            lengths = norm(normal)[:, None]
             rows = np.zeros(len(corners), dtype=_RECORD)
             rows["normal"] = normal / np.where(lengths > 0, lengths, 1)
             rows["corners"] = corners

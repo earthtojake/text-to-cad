@@ -55,6 +55,7 @@ from typing import Any
 
 import numpy as np
 
+from cad.engine.arithmetic import inverse, matmul, norm
 from cad.engine.export.mesh import groups, meshes, placed_points, shaded
 from cad.engine.export.motion import Target, quaternion
 
@@ -248,9 +249,9 @@ def tangents(normals: Any) -> np.ndarray:
     normal is Z itself; ``w`` 1. The viewer's scene draws the same."""
     normal = np.asarray(normals, dtype=np.float32).reshape(-1, 3)
     tangent = np.cross(normal, np.array([0.0, 0.0, 1.0], dtype=np.float32))
-    flat = np.linalg.norm(tangent, axis=1) < 1e-3
+    flat = norm(tangent) < 1e-3
     tangent[flat] = np.cross(normal[flat], np.array([1.0, 0.0, 0.0], dtype=np.float32))
-    length = np.linalg.norm(tangent, axis=1, keepdims=True)
+    length = norm(tangent)[:, None]
     tangent = np.where(length > 0, tangent / np.maximum(length, 1e-12), np.array([1.0, 0.0, 0.0], dtype=np.float32))
     return np.hstack([tangent, np.ones((len(tangent), 1), dtype=np.float32)]).astype(np.float32)
 
@@ -269,7 +270,7 @@ def _size(held: dict[int, Any], shown: list[Any]) -> float:
                  for i in (0, 1) for j in (0, 1) for k in (0, 1)], dtype=np.float32)
         moved = placed_points(corners, placed.matrix)
         low, high = np.minimum(low, moved.min(axis=0)), np.maximum(high, moved.max(axis=0))
-    return float(np.linalg.norm(high - low)) if np.all(np.isfinite(low)) else 1.0
+    return float(norm(high - low)) if np.all(np.isfinite(low)) else 1.0
 
 
 def _tree(view: Any, drawn: dict[int, int]) -> tuple[list[dict], list[Target]]:
@@ -297,15 +298,15 @@ def _tree(view: Any, drawn: dict[int, int]) -> tuple[list[dict], list[Target]]:
         local = np.eye(4) if given is None else np.array(given, dtype=float).reshape(4, 4).T
         if "children" in tree:
             name = "/".join(names[1:])
-            world = within @ local
+            world = matmul(within, local)
         else:
             placed = placed_at[tree["instance"]]
             name = "/".join(placed.path[1:]) or placed.path[-1]
             world = np.asarray(placed.matrix, dtype=float)
             # A part stands where the document places it: at its own placement in its assembly where that
             # puts it there, else (a posed structure) where its instance stands, in its assembly's frame.
-            if given is None or not np.allclose(within @ local, world, rtol=0.0, atol=1e-9):
-                local = world if np.array_equal(within, np.eye(4)) else np.linalg.inv(within) @ world
+            if given is None or not np.allclose(matmul(within, local), world, rtol=0.0, atol=1e-9):
+                local = world if np.array_equal(within, np.eye(4)) else matmul(inverse(within), world)
         node: dict[str, Any] = {"name": name}
         if "children" not in tree:
             node["mesh"] = drawn[tree["instance"]]
@@ -343,14 +344,14 @@ def _local_rows(path: str, interpolation: str, rows: np.ndarray, within: np.ndar
         return rows
     rows = np.asarray(rows, dtype=float)
     if path == "translation":
-        turned = rows @ within[:3, :3]
-        offset = within[:3, 3] @ within[:3, :3]
+        turned = matmul(rows, within[:3, :3])
+        offset = matmul(within[None, :3, 3], within[:3, :3])[0]
         if interpolation == "CUBICSPLINE":
             turned = turned.copy()
             turned[:, 1] -= offset
             return turned
         return turned - offset
-    return rows @ _conjugate_left(quaternion(within)).T
+    return matmul(rows, _conjugate_left(quaternion(within)).T)
 
 
 def _animations(view: Any, held: dict[int, Any], shown: list[Any], targets: list[Target], nodes: list[dict],
@@ -406,7 +407,7 @@ def _animations(view: Any, held: dict[int, Any], shown: list[Any], targets: list
         prototype = placed_at[target_of[index].members[0]].prototype
         if prototype not in reaches:
             points = np.asarray(held[prototype].positions, dtype=float).reshape(-1, 3)
-            reaches[prototype] = float(np.max(np.linalg.norm(points, axis=1))) if len(points) else 0.0
+            reaches[prototype] = float(np.max(norm(points))) if len(points) else 0.0
         return reaches[prototype]
 
     def keyed(index: int, path: str, interpolation: str, times: np.ndarray, rows: np.ndarray,

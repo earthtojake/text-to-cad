@@ -27,8 +27,8 @@ furthest from a polyline at the polyline's corners.
   so a scale is held to the millimetres its part moves.
 
 STEP tracks (a hide) are written as baked, key for key. The choice is numpy arithmetic in a
-fixed order over the bake's float64 keys, so a document gives the same keys, and the GLB the
-same bytes, every time.
+fixed order over the bake's float64 keys (``engine/arithmetic.py``), so a document gives the
+same keys, and the GLB the same bytes, every time and on every computer.
 """
 
 from __future__ import annotations
@@ -36,6 +36,8 @@ from __future__ import annotations
 import math
 
 import numpy as np
+
+from cad.engine.arithmetic import acos, dot, norm
 
 __all__ = ["KEY_DEGREES", "KEY_MM", "linear"]
 
@@ -52,26 +54,25 @@ _WINDOW = 16  # candidate ends tried at once from a kept key, before galloping f
 def _slerp(a: np.ndarray, b: np.ndarray, s: np.ndarray) -> np.ndarray:
     """Rows of quaternions slerped from ``a`` to ``b`` (rows, or one) by fractions ``s``, the
     short way, as glTF's LINEAR rotation (three.js: ``Quaternion.slerpFlat``)."""
-    dot = np.sum(a * b, axis=-1, keepdims=True)
-    b = np.where(dot < 0, -b, b)
-    theta = np.arccos(np.clip(np.abs(dot), 0.0, 1.0))
+    along = dot(a, b)[..., None]
+    b = np.where(along < 0, -b, b)
+    theta = acos(np.clip(np.abs(along), 0.0, 1.0))
     sin = np.sin(theta)
     near = sin < 1e-6
     safe = np.where(near, 1.0, sin)
     first = np.where(near, 1.0 - s, np.sin((1.0 - s) * theta) / safe)
     second = np.where(near, s, np.sin(s * theta) / safe)
     found = first * a + second * b
-    return found / np.linalg.norm(found, axis=-1, keepdims=True)
+    return found / norm(found)[..., None]
 
 
 def _apart(path: str, got: np.ndarray, truth: np.ndarray) -> np.ndarray:
     """How far each row of ``got`` is from ``truth``: radians for a rotation, else the distance."""
     if path == "rotation":
-        dot = np.abs(np.sum(got * truth, axis=-1))
-        return 2.0 * np.arccos(np.clip(dot, 0.0, 1.0))
+        return 2.0 * acos(np.clip(np.abs(dot(got, truth)), 0.0, 1.0))
     if path == "scale":
         return np.max(np.abs(got - truth), axis=-1)
-    return np.linalg.norm(got - truth, axis=-1)
+    return norm(got - truth)
 
 
 def linear(times: np.ndarray, rows: np.ndarray, interpolation: str, path: str, duration: float,
@@ -101,8 +102,7 @@ def linear(times: np.ndarray, rows: np.ndarray, interpolation: str, path: str, d
     if interpolation == "CUBICSPLINE" and math.isfinite(limit):
         p0, m0 = values[:-1], rows[:-1, 2] * spans[:, None]
         p1, m1 = values[1:], rows[1:, 0] * spans[:, None]
-        bend = np.maximum(np.linalg.norm(-6 * p0 - 4 * m0 + 6 * p1 - 2 * m1, axis=1),
-                          np.linalg.norm(6 * p0 + 2 * m0 - 6 * p1 + 4 * m1, axis=1))
+        bend = np.maximum(norm(-6 * p0 - 4 * m0 + 6 * p1 - 2 * m1), norm(6 * p0 + 2 * m0 - 6 * p1 + 4 * m1))
         bend = bend * (2.0 if rotation else 1.0)  # a unit quaternion's angle is twice its chord
         each = np.maximum(each, np.ceil(np.sqrt(bend / (8 * SLACK * limit))))
     jumps = np.flatnonzero(spans < JUMP * duration)
@@ -120,7 +120,7 @@ def linear(times: np.ndarray, rows: np.ndarray, interpolation: str, path: str, d
         truth = ((2 * s ** 3 - 3 * s ** 2 + 1) * rows[step, 1] + span * (s ** 3 - 2 * s ** 2 + s) * rows[step, 2]
                  + (-2 * s ** 3 + 3 * s ** 2) * rows[step + 1, 1] + span * (s ** 3 - s ** 2) * rows[step + 1, 0])
         if rotation:
-            truth = truth / np.linalg.norm(truth, axis=1, keepdims=True)
+            truth = truth / norm(truth)[:, None]
     elif rotation:
         truth = _slerp(values[step], values[step + 1], s)
     else:
@@ -135,7 +135,7 @@ def linear(times: np.ndarray, rows: np.ndarray, interpolation: str, path: str, d
     else:
         loose = np.zeros(count - 1, dtype=bool)
     if rotation:
-        turn = 2.0 * np.arccos(np.clip(np.abs(np.sum(values[:-1] * values[1:], axis=1)), 0.0, 1.0))
+        turn = 2.0 * acos(np.clip(np.abs(dot(values[:-1], values[1:])), 0.0, 1.0))
         loose |= turn > most_turn
     loose[jumps] = False
     whole = np.concatenate([np.repeat(loose, each), [False]])
@@ -159,7 +159,7 @@ def linear(times: np.ndarray, rows: np.ndarray, interpolation: str, path: str, d
         bs = candidates[ends]
         ok = np.ones(len(ends), dtype=bool)
         if rotation:
-            ok &= 2.0 * np.arccos(np.clip(np.abs(truth[bs] @ truth[a]), 0.0, 1.0)) <= most_turn
+            ok &= 2.0 * acos(np.clip(np.abs(dot(truth[bs], truth[a])), 0.0, 1.0)) <= most_turn
         inside = np.arange(a + 1, bs[-1])
         if not len(inside):
             return ok
@@ -203,6 +203,6 @@ def linear(times: np.ndarray, rows: np.ndarray, interpolation: str, path: str, d
     out = truth[chosen].copy()
     if rotation:  # each key on its predecessor's side, so the way between two is the short one
         for at_key in range(1, len(out)):
-            if float(np.dot(out[at_key], out[at_key - 1])) < 0:
+            if float(dot(out[at_key], out[at_key - 1])) < 0:
                 out[at_key] = -out[at_key]
     return at[chosen].copy(), out

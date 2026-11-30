@@ -38,7 +38,8 @@ if [ -n "${ZLIB_SRC:-}" ]; then
     emcc -O2 -c "$ZLIB_SRC/$source.c" -o "$OBJ/zlib/$source.o"
   done
 fi
-CXXFLAGS=(-std=c++17 -O2 -ffp-contract=off -fwasm-exceptions -include mutex -DOCCT_NO_PLUGINS -DVC_ALLOCATION_LIMIT "${ZLIB[@]}"
+source "$HERE/scripts/flags.sh"
+CXXFLAGS=("${CORE_FLAGS[@]}" -fwasm-exceptions -include mutex -DOCCT_NO_PLUGINS -DVC_ALLOCATION_LIMIT "${ZLIB[@]}"
           -I"$OCCT/include/opencascade" -Wall -Wno-deprecated-declarations ${DEFINES[@]+"${DEFINES[@]}"})
 pids=()
 for source in "$HERE"/src/*.cpp; do
