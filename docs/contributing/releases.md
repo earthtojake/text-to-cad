@@ -603,6 +603,19 @@ build 1 (`8.0.2.1`), with that release's commit beside it in `scripts/occt-confi
 by commit: every build refuses a checkout at another one, so a tag moved upstream builds nothing. PyPI never takes a
 file name twice, so a version once published is not published again.
 
+A version names its sources. Every wheel carries the digest of the sources it was built from
+(`scripts/sources.py`: the core, the build scripts and their pins, the Python package, its metadata and the licence
+texts; `cad_occt.SOURCES`), and the tree computes the same one, so a change to them is a new version, held two ways,
+each asking PyPI:
+
+- `cad-occt wheels`' `Sources and VERSION` job fails a change to the sources that leaves `VERSION` at a version PyPI
+  already holds (`sources.py --pypi`): bump the build number with it.
+- `Publish Release`'s gate, beside its check that PyPI holds the pinned version's five platform wheels, checks that
+  each was built from this tree's sources (`sources.py --pypi --require`), so cad never ships a page whose module is
+  this tree's beside a native library PyPI built from other sources under the same version.
+
+A wheel published before the digest was recorded carries none, and counts as built from other sources.
+
 A release is six wheels (no sdist: building one needs OCCT and Emscripten), all from one run of
 `cad-occt wheels` (`.github/workflows/cad-occt.yml`, [Testing](testing.md#cad-occts-wheels)): Linux
 x86_64 and aarch64 (`manylinux_2_28`), macOS arm64 and x86_64 (`macosx_11_0`), Windows amd64 and the

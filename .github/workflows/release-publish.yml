@@ -156,6 +156,15 @@ jobs:
           print(f"PyPI holds cad-occt {version}: {', '.join(sorted(files))}")
           PY
 
+      # ...and built from this tree's sources: every cad-occt wheel carries the digest of the sources it was built from
+      # (packages/cad-occt/scripts/sources.py), so a release whose page's module is built from this tree never pins a
+      # cad-occt whose native library was built from other sources under the same version.
+      - name: Check PyPI's cad-occt is built from this tree's sources
+        if: steps.gate.outputs.should_publish == 'true'
+        run: >-
+          python3 packages/cad-occt/scripts/sources.py --pypi --require
+          --tags manylinux_2_28_x86_64,manylinux_2_28_aarch64,macosx_11_0_arm64,macosx_11_0_x86_64,win_amd64
+
       # Only a deploy key may update the install branches (docs/contributing/releases.md, "Repository settings"),
       # and they are pushed after the PyPI upload: a release without the key stops here, before it.
       - name: Check the install branches' deploy key

@@ -45,6 +45,8 @@ mkdir -p "$PACKAGE/modules" "$PACKAGE/licenses"
 cp "$HERE"/licenses/*.txt "$PACKAGE/licenses/"
 cp "$HERE"/licenses/*.txt "$PACKAGE/modules/"
 for module in "${MODULES[@]}"; do cp "$DIST/$module" "$PACKAGE/modules/"; done
+# The digest of the sources this wheel is built from (scripts/sources.py: the tree's), as cad_occt.SOURCES.
+"${PYTHON:-python3}" "$HERE/scripts/sources.py" >"$PACKAGE/SOURCES"
 "${PYTHON:-python3}" - "$PACKAGE/modules" "${MODULES[@]}" <<'PY'
 import hashlib, json, sys
 from pathlib import Path
