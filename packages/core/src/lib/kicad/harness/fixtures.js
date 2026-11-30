@@ -19,8 +19,8 @@ export function harnessText(path) {
 
 /**
  * Every case of `fixtures/index.json`, of `kind` when given, with what the entry point takes and the file its
- * payload must equal: a board's `{ name, board, project }`, a schematic's `{ root, files, sheets, index,
- * drawingSheet }` (`files` its folder's every KiCad file).
+ * payload must equal: a board's `{ name, board, project }`, a schematic's `{ root, files, sheets, index }` (`files`
+ * its folder's every KiCad file).
  */
 export function parityCases(kind = null) {
   const { cases } = JSON.parse(readFileSync(new URL("index.json", FIXTURES), "utf8"));
@@ -33,7 +33,7 @@ export function parityCases(kind = null) {
     const folder = new URL(`${item.folder}/`, FIXTURES);
     const files = Object.fromEntries(readdirSync(folder).filter((name) => /\.kicad_(sch|pro)$/.test(name))
       .map((name) => [name, readFileSync(new URL(name, folder), "utf8")]));
-    return { ...item, expected, input: { root: item.root, files, sheets: item.sheets, index: item.index, drawingSheet: item.drawingSheet } };
+    return { ...item, expected, input: { root: item.root, files, sheets: item.sheets, index: item.index } };
   });
 }
 

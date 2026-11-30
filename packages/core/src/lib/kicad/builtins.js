@@ -9,8 +9,6 @@
  *   as CPython snaps it.
  * - `sum` of floats (`pySum`): CPython 3.12's compensated (Neumaier) sum, not a plain loop.
  * - `math.hypot` and `math.dist` (`hypot`, `dist`): CPython's own algorithm, which is not V8's.
- * - `x ** n` for a small whole `n` (`powInt`): the C library's `pow`, which glibc rounds correctly and
- *   V8 does not always.
  * - `repr(float)` (`floatRepr`): `1.0`, `1e-05`, `1e+16`, where `String` writes `1`, `0.00001`; `f"{x:.4g}"`
  *   (`formatG`), where `toPrecision` takes a tie up and keeps trailing zeros.
  * - `str.strip`, `str.split()`, `\s` (`strip`, `splitWords`, `SPACE`): Python's whitespace, which is not
@@ -228,28 +226,6 @@ function hypot2(a, b) {
 export function dist(p, q) {
   if (p.length !== q.length) throw new RangeError("both points must have the same number of dimensions");
   return hypot(...p.map((value, index) => value - q[index]));
-}
-
-/**
- * Python's `x ** n` for a float `x` and a whole `n` from 0 to 8, which is C's `pow`: the exact power rounded
- * once (a double-double product). glibc's `pow` is within 0.52 of a unit in the last place, so it agrees on
- * all but about one cube in a thousand; V8's `**` disagrees with it on about one in fourteen. Exact on both
- * sides where the power is exact (a Bezier's `t = k / 16`).
- */
-export function powInt(x, n) {
-  if (!Number.isInteger(n) || n < 0 || n > 8) throw new RangeError(`powInt takes a whole power from 0 to 8, not ${n}`);
-  if (n === 0) return 1;
-  // Far from 1 the product's error term would underflow or overflow: no length in millimetres is there.
-  if (n === 1 || !(Math.abs(x) > 2 ** -100 && Math.abs(x) < 2 ** 100)) return x ** n;
-  let hi = x;
-  let lo = 0;
-  for (let step = 1; step < n; step += 1) {
-    const [p, e] = twoProduct(hi, x);
-    const tail = lo * x + e;
-    hi = p + tail; // the power so far, rounded once
-    lo = tail - (hi - p); // and what that rounding left out, exactly
-  }
-  return hi;
 }
 
 // --- numbers as text ------------------------------------------------------------------------------

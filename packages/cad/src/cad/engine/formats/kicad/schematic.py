@@ -53,6 +53,7 @@ from pathlib import Path
 from typing import Any, Iterable, Mapping, Sequence
 
 from cad.engine.formats.kicad import sexpr
+from cad.engine.formats.kicad.geometry import cos_sin_degrees
 from cad.engine.formats.kicad.naming import natural
 from cad.engine.formats.kicad.ref_path import ref_prefix_names
 from cad.engine.formats.kicad.sexpr import Sym
@@ -545,8 +546,7 @@ def symbol_transform(angle: float, mirror: str | None):
     the sheet (mm, y down): KiCad's ``TRANSFORM``, its angle (counter-clockwise on the page) applied,
     then its mirror (``x``: about the horizontal axis, ``y``: about the vertical one)."""
     quarter = round(angle / 90) % 4
-    cos, sin = ((1, 0), (0, 1), (-1, 0), (0, -1))[quarter] if abs(angle / 90 - round(angle / 90)) < 1e-9 else (
-        math.cos(math.radians(angle)), math.sin(math.radians(angle)))
+    cos, sin = ((1, 0), (0, 1), (-1, 0), (0, -1))[quarter] if abs(angle / 90 - round(angle / 90)) < 1e-9 else cos_sin_degrees(angle)
 
     def apply(point: XY) -> XY:
         x, y = point[0], -point[1]

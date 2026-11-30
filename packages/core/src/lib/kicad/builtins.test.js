@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { asciiDigits, compareText, digitValue, formatG, powInt, pyMax, pyMin, sortedBy, splitWords, strip, truthy } from "./builtins.js";
+import { asciiDigits, compareText, digitValue, formatG, pyMax, pyMin, sortedBy, splitWords, strip, truthy } from "./builtins.js";
 
 test("Python's strip takes Python's whitespace, or the characters given", () => {
   assert.equal(strip("\u001c\u0085 a b　\t"), "a b");
@@ -29,12 +29,6 @@ test("Python's min and max keep the first of equals, where Math.min takes -0 und
   assert.ok(Object.is(pyMin([0, -0]), 0) && Object.is(pyMax([-0, 0]), -0));
   assert.deepEqual(pyMin([[1, "x"], [0, "y"], [0, "z"]], ([n]) => n), [0, "y"]);
   assert.throws(() => pyMax([]), RangeError);
-});
-
-test("a power is rounded once from the exact value", () => {
-  assert.equal(powInt(-91.28994924773346, 3), -760797.1848022292); // the exact cube, rounded (V8's ** is a bit off)
-  assert.equal(powInt(0.5, 3), 0.125);
-  assert.equal(powInt(3, 0), 1);
 });
 
 test("decimal digits of any script read as Python's int() reads them", () => {
