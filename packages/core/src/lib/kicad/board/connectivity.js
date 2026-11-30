@@ -215,20 +215,24 @@ export function ratsnest(items) {
   for (const net of [...byNet.keys()].sort(compareText)) {
     const found = clusters(byNet.get(net)).map(anchorsOf).filter((anchors) => anchors.length);
     if (found.length < 2) continue;
-    // Prim's tree over the clusters, each step the nearest pair of anchors to the tree.
-    const joined = [0];
+    // Prim's tree over the clusters, each step the nearest pair of anchors to the tree. The engine measures every
+    // cluster apart against every one joined at each step, k^3 / 6 measures for k clusters (an unrouted net of a
+    // thousand pads: minutes); each cluster apart here keeps its nearest to the tree so far, the first joined of
+    // those as near, and meets only the one joined last: the same step, ties and all, from k^2 / 2 measures.
     const apart = found.slice(1).map((_cluster, index) => index + 1);
+    const near = new Map(apart.map((index) => [index, nearest(found[0], found[index])]));
     while (apart.length) {
       let best = null;
       for (const index of apart) {
-        for (const member of joined) {
-          const [distance, p, q] = nearest(found[member], found[index]);
-          if (best === null || distance < best[0]) best = [distance, p, q, index];
-        }
+        const [distance, p, q] = near.get(index);
+        if (best === null || distance < best[0]) best = [distance, p, q, index];
       }
       lines.push([best[1], best[2]]);
-      joined.push(best[3]);
       apart.splice(apart.indexOf(best[3]), 1);
+      for (const index of apart) {
+        const measured = nearest(found[best[3]], found[index]);
+        if (measured[0] < near.get(index)[0]) near.set(index, measured);
+      }
     }
   }
   return lines;
