@@ -290,10 +290,10 @@ export function peekRender3Mf(url, { resources } = {}) {
 }
 
 /**
- * A robot as cadgen resolved it (`cad_server.robot_payload`, `GET /api/v1/documents/<urdf|srdf>/<id>/structure`): the articulation
- * to play and the visuals to draw. Cached for the page by file and revision, as a description
- * once was, so a warm reopen is whole on the first render; the page validates nothing of it but
- * the schema it reads.
+ * A robot a host hands over resolved (`client.robot`: an earlier release's share, whose server resolved it, or a
+ * test's stand-in): the articulation to play and the visuals to draw. Cached for the page by file and revision, so a
+ * warm reopen is whole on the first render; the page validates nothing of it but the schema it reads. A robot the page
+ * resolves from its files is the robot renderer's (`useRobotDocument`, `client.robotDocument`).
  *
  * @param {string} file  The description's absolute path, as the catalog names it.
  * @param {{ client: { robot: Function }, revision?: string, signal?: AbortSignal }} options
@@ -318,10 +318,10 @@ function robotCacheKey(file, revision) {
   return `${String(file || "")}::${String(revision || "")}`;
 }
 
-/** The payload shape this build reads (`cad_server.robot_payload.ROBOT_PAYLOAD_SCHEMA_VERSION`). */
+/** The payload shape this build reads (`lib/urdf/robotDescription.js`'s `ROBOT_PAYLOAD_SCHEMA_VERSION`). */
 export const ROBOT_PAYLOAD_SCHEMA_VERSION = 2;
 
-/** A payload from a cadgen that does not agree with this build about the shape. */
+/** A payload from a host that does not agree with this build about the shape. */
 export class RobotSchemaError extends Error {
   constructor(received) {
     super(`The viewer received a robot payload at schemaVersion ${JSON.stringify(received)}, but this `

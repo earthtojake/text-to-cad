@@ -4,7 +4,7 @@
 // SRDF's paired URDF that is no tree says the SRDF's); a validator run with no `--packages`, as the payload's is,
 // leaves a `package://` mesh to the payload.
 
-import { classifyReference, folderOf, joinPath } from './meshReference.js';
+import { classifyReference, folderOf, joinPath, leftOutClause } from './meshReference.js';
 import { attr, find, findAll, parseXml, pyFloat, pyRepr, pySplit, stripped } from './pyForms.js';
 
 const SUPPORTED_JOINT_TYPES = new Set(['fixed', 'continuous', 'revolute', 'prismatic']);
@@ -229,9 +229,14 @@ async function validateMeshReference(mesh, { result, display, source, files, pat
   }
   // An uncommon extension, and a reference the validator resolves to no file (a package's, a remote one), are warnings.
   if (reference.kind === 'package' || reference.kind === 'remote') return;
-  const found = reference.kind === 'relative' ? joinPath(folderOf(source), reference.path) : reference.path;
+  // A reference by an absolute path names the file its host says it names (`files.references`), where it says one.
+  const found = files.references?.get(filename)
+    ?? (reference.kind === 'relative' ? joinPath(folderOf(source), reference.path) : reference.path);
   if (!await files.exists(found)) {
-    result.add('error', 'missing_mesh_file', `${display} references missing mesh file: ${pyRepr(filename)}`, { path });
+    // A file its host leaves out (a share's files, which a robot's page reads) is said as the host says it.
+    const left = leftOutClause(files, found);
+    if (left) result.add('error', 'left_out_mesh_file', `${display} references mesh file ${pyRepr(filename)}, ${left}`, { path });
+    else result.add('error', 'missing_mesh_file', `${display} references missing mesh file: ${pyRepr(filename)}`, { path });
   }
 }
 

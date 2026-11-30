@@ -7,10 +7,11 @@
 // - a DXF: its file alone (`document.dxf`), drawn by the view core in the page;
 // - a mesh file (an STL, a GLB, a 3MF): its file (`source.<ext>`), and the files beside it a GLB names (an external
 //   buffer or image, by its URI relative to the GLB), each read from the file set at the path the GLB gives;
-// - a robot description (a URDF, an SRDF): resolved in the page (`lib/urdf/robotDescription.js`, the engine's
-//   `structure` answer to the number) from the description and the files it names (its paired URDF, its link
-//   meshes, a `package.xml`), its primitives meshed in the page, and drawn from `structure.json`, which names a link
-//   mesh `files/<its path in the set>` and a primitive `parts/<sha256>.glb`, as a share's names them;
+// - a robot description (a URDF, an SRDF): the description and the files it names (its paired URDF, its link
+//   meshes and the files beside a GLB it names, a `package.xml`), under `files/` by their paths in the set, as a
+//   share's view holds a robot's files, which the page's resolver resolves (`robotDocument.js`,
+//   `lib/urdf/robotDescription.js`); they are found by resolving it here once, so a description that does not
+//   resolve is refused as it opens;
 // - a KiCad board or schematic (a `.kicad_pcb`, a `.kicad_sch`): its project's files the page's reader plots, under
 //   `files/` by their paths in the set, as a share's view holds them (`kicadDocument.js`): the board and the
 //   `.kicad_pro` beside it; the schematic's project file and every sheet of its hierarchy from the root, which is found
@@ -24,10 +25,11 @@
 
 import { createViewBundleClient, readViewBundleManifest, VIEW_BUNDLE_FORMAT, viewBundleMemorySource, VIEW_BUNDLE_ORIGIN } from './bundle.js';
 import { xbfDigest } from '../lib/xbf/xbfDocument.js';
-import { locateRobotPayload, resolveRobotDescription, robotFileSet } from '../lib/urdf/robotDescription.js';
+import { resolveRobotDescription, robotFileSet } from '../lib/urdf/robotDescription.js';
 import { folderOf, joinPath, normalizePath, posixName } from '../lib/urdf/meshReference.js';
 import { kicadProjectFiles } from '../lib/kicad/projectFiles.js';
 import { KICAD_FILES, KICAD_KINDS } from './kicadDocument.js';
+import { ROBOT_FILES } from './robotDocument.js';
 
 // The kinds a page opens with no engine, by suffix, and how the bundle holds the document's own file.
 const SUFFIXES = Object.freeze({ step: 'step', stp: 'step', xbf: 'xbf', dxf: 'dxf', stl: 'stl', glb: 'glb', '3mf': '3mf', urdf: 'urdf', srdf: 'srdf',
@@ -119,19 +121,27 @@ export async function openLocalDocument({ path, files, read, list, kind, package
     bundle.set(source, bytes);
     if (found === 'glb') await addGlbDependencies(bundle, source, bytes, documentPath, readFile);
   } else {
-    const set = robotFileSet({ files: held || undefined, read: held ? undefined : file => readFile(file), list, packages,
-      ...(DOMParser ? { DOMParser } : {}) });
-    const { payload, primitives } = await resolveRobotDescription(set, documentPath, { urdf });
-    for (const [digest, bytes] of primitives) bundle.set(`parts/${digest}.glb`, bytes);
+    // Every file the resolver reads (the descriptions, a URDF it pairs an SRDF with, a `package.xml`) and every mesh
+    // file its visuals name, by their paths in the set.
+    const read = new Set();
+    const reading = async (file) => {
+      const bytes = held ? (held.has(file) ? held.get(file) : null) : await readFile(file);
+      if (bytes !== null && bytes !== undefined) read.add(file);
+      return bytes;
+    };
+    const set = robotFileSet({ read: reading, list: held ? () => held.keys() : list, packages, ...(DOMParser ? { DOMParser } : {}) });
+    const { payload } = await resolveRobotDescription(set, documentPath, { urdf });
+    for (const file of [...read].sort()) bundle.set(`${ROBOT_FILES}${file}`, await ownBytes(await set.bytes(file)));
+    const meshes = new Set();
     for (const visual of payload.visuals) {
       const meshPath = visual.mesh.path;
-      if (!meshPath || bundle.has(`files/${meshPath}`)) continue;
-      const bytes = await set.bytes(meshPath);
-      bundle.set(`files/${meshPath}`, bytes);
-      if (visual.mesh.format === 'glb') await addGlbDependencies(bundle, `files/${meshPath}`, bytes, meshPath, file => set.bytes(file));
+      if (!meshPath || meshes.has(meshPath)) continue;
+      meshes.add(meshPath);
+      const bytes = bundle.get(`${ROBOT_FILES}${meshPath}`) || await ownBytes(await set.bytes(meshPath));
+      if (!bytes) throw new Error(`No file is at ${meshPath}.`);
+      bundle.set(`${ROBOT_FILES}${meshPath}`, bytes);
+      if (visual.mesh.format === 'glb') await addGlbDependencies(bundle, `${ROBOT_FILES}${meshPath}`, bytes, meshPath, file => set.bytes(file));
     }
-    const located = locateRobotPayload(payload, { fileUrl: file => bundleUrl(`files/${file}`), objectUrl: digest => `parts/${digest}.glb` });
-    bundle.set('structure.json', new TextEncoder().encode(JSON.stringify(located)));
     manifestKind = payload.kind;
   }
   if (signal?.aborted) throw signal.reason ?? abortError();
@@ -145,13 +155,16 @@ export async function openLocalDocument({ path, files, read, list, kind, package
   // A kernel file's version is its bytes' digest (its own, as a share's is); any other's, the digest of all it read.
   const digest = KERNEL_FILES[found] ? listed[KERNEL_FILES[found]].sha256 : await xbfDigest(new TextEncoder().encode(lines.join('\n')));
   const id = `${digest.slice(0, 8)}-${digest.slice(8, 12)}-${digest.slice(12, 16)}-${digest.slice(16, 20)}-${digest.slice(20, 32)}`;
+  const robot = !KERNEL_FILES[found] && !KICAD_KINDS.includes(found) && !MESH_KINDS.includes(found);
   const manifest = readViewBundleManifest({ format: VIEW_BUNDLE_FORMAT, document: { id, kind: manifestKind, name, version: digest,
-    ...(KICAD_KINDS.includes(found) ? { file: `${KICAD_FILES}${documentPath}` } : {}) }, files: listed });
+    ...(KICAD_KINDS.includes(found) ? { file: `${KICAD_FILES}${documentPath}` } : {}),
+    ...(robot ? { file: `${ROBOT_FILES}${documentPath}`, ...(urdf ? { urdf: `${ROBOT_FILES}${normalizePath(urdf)}` } : {}),
+      ...(packages ? { packages } : {}) } : {}) }, files: listed });
   // A file is named by its own name, whatever its kind (a share names a model's `.xbf` by its id).
   const source = MESH_KINDS.includes(found) ? { url: `source.${found}`, bytes: listed[`source.${found}`].bytes } : {};
   const entry = { id, file: `/${name}`, name, kind: manifestKind, hash: digest,
     ...(KERNEL_FILES[found] ? { bytes: listed[KERNEL_FILES[found]].bytes } : source) };
-  return createViewBundleClient(viewBundleMemorySource(bundle), manifest, { viewCore, entry, kicadPlotter });
+  return createViewBundleClient(viewBundleMemorySource(bundle), manifest, { viewCore, entry, kicadPlotter, ...(DOMParser ? { DOMParser } : {}) });
 }
 
 /** The files beside a GLB that it names, put in the bundle where the bundle's resources resolve them from `at`

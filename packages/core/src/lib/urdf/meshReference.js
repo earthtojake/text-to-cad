@@ -151,11 +151,22 @@ export async function packageFile(files, reference, base, where) {
   return { path: found };
 }
 
-/** `urdf_source.mesh_file`: the set's path a mesh reference names for a description in `base`, or null. */
+/** `urdf_source.mesh_file`: the set's path a mesh reference names for a description in `base`, or null. A reference
+ * by an absolute path names the file its host says it names (`files.references`), where it says one. */
 export async function meshFile(files, reference, base, where) {
   if (referenceScheme(reference) === 'package') return (await packageFile(files, reference, base, where)).path ?? null;
   const local = localPath(reference);
   if (local === null) return null;
+  // (A Windows drive path among them, which the page reads as no absolute path: the host's listing says its file.)
+  if (files.references?.has(reference)) return files.references.get(reference);
   return local.startsWith('/') ? normalizePath(local) : joinPath(base, local);
 }
 
+
+/** Why the host left out the file at `path` (`robotFileSet`'s `leftOut`), as a clause of a sentence naming it, or ""
+ * for none, or one gone from the disk, which is a missing file. */
+export function leftOutClause(files, path) {
+  const left = files.leftOut?.get(path);
+  if (!left || left.reason === 'gone') return '';
+  return `${left.said || `left out (${left.reason})`}, so the viewer does not read it, as a share of the robot would not hold it`;
+}

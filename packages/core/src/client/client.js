@@ -14,6 +14,7 @@ import { createXbfCache } from '../lib/xbf/xbfCache.js';
 import { xbfStem } from '../lib/xbf/xbfDocument.js';
 import { engineKernelDocument, readXbfSource, waitForXbfVersion } from './engineDocument.js';
 import { kicadDocument, KICAD_KINDS } from './kicadDocument.js';
+import { robotDocument, ROBOT_KINDS } from './robotDocument.js';
 export * from './origin.js';
 
 /**
@@ -375,6 +376,9 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
   // Each KiCad document's project files as last read, by its API: by name, the version and bytes, so a file the
   // engine lists at the version read before is not read again.
   const kicadFiles = new Map();
+  // Each robot's descriptions as last read, by its API: by name, the version and bytes, so a description the engine
+  // lists at the version read before is not read again.
+  const robotFiles = new Map();
 
   /**
    * A KiCad document's project files as the engine has them now (`GET <api>/project`, then each file not held at its
@@ -412,6 +416,48 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
       for (const name of [...held.keys()]) if (!files.has(name)) held.delete(name);
       return { path: listing.document, files, version: String(listing.version || '') };
     }
+  }
+  /**
+   * A robot's files as the engine has them now (`GET <api>/project`: each by its name among the robot's files, with
+   * its version, and what the page needs beside them to find each file its description names), as a robot document
+   * reads them (`robotDocument.js`): a file's bytes (`GET <api>/source?name=`) are read when the resolver asks for
+   * them (a description), and a mesh file is named by its URL with its version in it, which its view reads when it
+   * draws it. A description the engine lists at the version read before is not read again.
+   */
+  async function readRobotFiles(api, held, signal) {
+    const listing = await request(`${api}/project`, { signal, timeoutMs: 10_000, operation: 'robot' });
+    const listed = Array.isArray(listing?.files) ? listing.files.filter(entry => typeof entry?.name === 'string' && entry.name) : [];
+    if (!listed.length || typeof listing.document !== 'string') throw new Error('The engine listed no file of this robot.');
+    const versions = new Map(listed.map(entry => [entry.name, String(entry.version || '')]));
+    for (const name of [...held.keys()]) if (!versions.has(name)) held.delete(name);
+    const sourceOf = name => `${api}/source?name=${encodeURIComponent(name)}`;
+    return {
+      path: listing.document,
+      version: String(listing.version || ''),
+      names: [...versions.keys()],
+      urdf: typeof listing.urdf === 'string' ? listing.urdf : null,
+      packages: listing.packages && typeof listing.packages === 'object' ? listing.packages : null,
+      references: listing.references && typeof listing.references === 'object' ? listing.references : null,
+      leftOut: Array.isArray(listing.leftOut) ? listing.leftOut : [],
+      async bytes(name, { signal: stop } = {}) {
+        const version = versions.get(name);
+        const kept = held.get(name);
+        if (kept && version && kept.version === version) return kept.bytes;
+        const response = await fetchImpl(viewerOriginUrl(origin, sourceOf(name)), { signal: stop, cache: 'no-store' });
+        if (response.status === 404) return null;
+        if (!response.ok) {
+          let said = '';
+          try { said = (await response.json())?.error || ''; } catch { /* not JSON */ }
+          throw Object.assign(new Error(`${name} could not be read: the engine answered ${response.status}${said ? ` (${said})` : ''}`), { status: response.status });
+        }
+        const bytes = new Uint8Array(await response.arrayBuffer());
+        const sent = (response.headers.get('x-cad-version') || '').trim().replace(/^"|"$/g, '');
+        held.set(name, { version: sent || version, bytes });
+        return bytes;
+      },
+      // A mesh file by its URL, its version in it: a mesh changed on disk is another URL, so it is read and decoded anew.
+      url: name => `${sourceOf(name)}&version=${encodeURIComponent(versions.get(name) || '')}`,
+    };
   }
   /** The API of the document `file` names: a file opened by its path (`POST /api/v1/documents`), an id's envelope. */
   async function documentApi(file, { signal, operation }) {
@@ -630,15 +676,25 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
       const reply = await request(`${api}/models`, { signal, timeoutMs: 10_000, operation: 'board-models' });
       return reply?.models && typeof reply.models === 'object' ? reply.models : {};
     },
-    async robot(file, { signal } = {}) {
-      // A robot description resolved on the SERVER (cad_server.robot_payload): the articulation
-      // the page plays and the visuals it draws, each mesh by a URL this server answers -- its
-      // document's `structure`. Derived data cached by the description's bytes, so a second
-      // request is one object read; a cold read validates, resolves frames and meshes primitives
-      // within the 10 s.
+    async robotDocument(file, { signal } = {}) {
+      // A `.urdf` or an `.srdf`, resolved in the PAGE from its files (`robotDocument.js`): the engine lists the
+      // robot's files the page may read (`GET <api>/project`: the files a share of it would hold, each by its name
+      // among them, and the version they are together) and sends each (`GET <api>/source?name=`), and the page's
+      // resolver makes the robot of them. Its next version is waited on as a kernel document's is (`next`: the
+      // document's version route, which the engine answers for a robot with that combined version), so a mesh
+      // file's change is the page's too.
       if (!file) throw new Error('Missing file');
       const api = await documentApi(file, { signal, operation: 'robot' });
-      return request(`${api}/structure`, { signal, timeoutMs: 10_000, operation: 'robot' });
+      const where = /\/api\/v1\/documents\/([a-z_0-9]+)\/([^/?#]+)$/.exec(String(api));
+      const kind = where?.[1] || '';
+      if (!ROBOT_KINDS.includes(kind)) throw new Error(`${String(file).split('/').pop()} is no robot description.`);
+      let held = robotFiles.get(api);
+      if (!held) robotFiles.set(api, held = new Map());
+      const doc = decodeURIComponent(where[2]);
+      return robotDocument({ doc, kind, name: String(file).split('/').pop() || doc,
+        read: ({ signal: stop } = {}) => readRobotFiles(api, held, stop),
+        next: (after, { signal: stop, wait, progress } = {}) => waitForXbfVersion(viewerOriginUrl(origin, api), after,
+          { fetch: fetchImpl, signal: stop, wait, progress }) });
     },
     async engineDocument(file, { signal, onProgress } = {}) {
       // A document the cadgen ENGINE reads -- an `.xbf`, or a STEP, or a model it holds -- is served

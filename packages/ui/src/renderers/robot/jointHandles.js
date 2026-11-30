@@ -9,7 +9,7 @@ import { armOffset, normalize, subtract, wrapTurn } from "../kit/tools/pose/join
 //   { id, label, kind: "revolute" | "continuous" | "prismatic", pivot, axis, toward,
 //     value, min, max, unit, onChange(value) }
 //
-// The articulation cadgen resolved says what there is to hold and what a drag writes
+// The articulation the page resolved says what there is to hold and what a drag writes
 // (`handles`: one per moving joint row; a mimic follower's writes its leader, and the
 // player solves the write, `controlWriteForHandle`). This file only places each one: a
 // joint's axis is written in rest space, and its node's world matrix in the scene — the

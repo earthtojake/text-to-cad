@@ -5,7 +5,7 @@ hold it: every link visual's mesh a part, placed where its link stands at the po
 group states over it by ``cad.engine.urdf_source``, into
 the one articulation (``cad.engine.robot_model``: every link's frame at rest in the robot's space, in
 metres -- the description as written, every joint at zero -- its visuals, its joints with their mimics
-and four-bars, its named poses), which the viewer's payload (``cad_server.robot_payload``) takes its own view of. This is the
+and four-bars, its named poses), which the viewer's payload took its own view of (made in the viewer's page now, ``@cad/core``'s port of it). This is the
 stills' view: numpy frames, each visual's shape as the stills draw it (``_drawn``), its colour, the
 joints the stills pose (fixed, revolute, continuous, prismatic), an SRDF's group states the poses and its
 ``home`` the opening. Where the stills have always read a detail differently from the payload, the stills'
@@ -498,7 +498,7 @@ def robot_file(path: Path) -> Foreign:
     made: dict[tuple, list[tuple[int, np.ndarray]]] = {}
     visuals: list[tuple[str, np.ndarray, str, str]] = []  # link, placement in the link's frame (mm), path, colour
     rows: list[tuple[int, int]] = []  # each instance: its part, its visual
-    # Each instance's visual as the viewer names it (``robot_payload``: ``link:v1``), and its place
+    # Each instance's visual as the viewer names it (``link:v1``), and its place
     # among the visual's objects when it draws several (the viewer's ``link:v1/object/0``): what a
     # view of the robot says it hid (``selection.hide``), which the stills leave out alike.
     named: list[tuple[str, int | None]] = []

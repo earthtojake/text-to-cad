@@ -120,6 +120,20 @@ DOCUMENT = "document"
 KICAD = frozenset({"kicad_pcb", "kicad_sch"})
 KICAD_FILES = "files/"
 _KICAD_READ = {"kicad_pcb": (".kicad_pcb", ".kicad_pro"), "kicad_sch": (".kicad_sch", ".kicad_pro")}
+# Why a file of a document was left out of its share (``Sources.left_out``), in a line's words: what ``cad share``
+# says of each, and a robot's page of a file its description names (``robot_view``).
+LEFT_OUT_SAID = {"outside": "left out, outside the project", "gone": "left out, no longer on the disk",
+                 "name": "left out, named in a way a share cannot hold",
+                 "control": "left out, a version control's file (a .git folder's), which no share holds",
+                 "kind": "left out, not a design file of it (a share holds no code)",
+                 "link": "left out, a link to a file that is not a design file of it inside the project (a share "
+                         "takes a link only to one)",
+                 "special": "left out, not a file but a pipe, a device or a socket, which no share reads"}
+# The kinds whose page resolves a robot from its files itself (a URDF, an SRDF): no bundle is made of one, and its
+# share's view is its manifest and the robot's files, each at ``files/`` and its path among the share's files
+# (``robot_files``): the same bytes its files hold, so nothing more travels.
+ROBOT = frozenset({"urdf", "srdf"})
+ROBOT_FILES = "files/"
 # The layout that view's manifest is of: a view bundle's (``viewer.bundle.FORMAT``, which a page reads alike).
 VIEW_FORMAT = "view-bundle/1"
 # A robot description's mesh files, by their suffixes (``cad.urdf``'s known ones).
@@ -446,18 +460,6 @@ def reading(file: File) -> tuple[int, str]:
     return place, path
 
 
-def view_meshes(path: str, kind: str) -> dict[str, File]:
-    """The mesh files of the robot description at ``path`` (``kind``: ``urdf`` or ``srdf``) that a share's view holds
-    a copy of (``viewer.bundle``), each by the file it is (``os.path.normcase`` of its real path): its share's files'
-    own (``file_sources``), each judged as every file of a share is, as the file it reaches (``_judged``), and read
-    once (``_read_judged``); its bytes are ``File.read``'s, the ones its files hold. A mesh its files leave out --
-    outside the project, a link out of it or to a file of another kind, a pipe -- is none: the view leaves it out too,
-    and the files' line says why."""
-    return {os.path.normcase(os.path.realpath(file.source)): file
-            for file in file_sources(path, kind, projects=project_roots()).files
-            if posixpath.splitext(file.path)[1].lower() in _MESHES}
-
-
 def _digest_of(path: Path | str) -> tuple[str, int]:
     """The SHA-256 and size of the regular file at ``path``, read as ``_open_regular`` opens it."""
     with _open_regular(path) as handle:
@@ -483,24 +485,13 @@ def document_of(share: Share) -> str:
                          version=4))
 
 
-def _named(raw: bytes, local: str, ident: str, members: tuple[str, ...]) -> bytes:
-    """A bundle's JSON object (``raw``) with each of its ``members`` that names the document by ``local`` naming it by
-    ``ident``, written compactly, as the bundle writes it; ``raw`` as it is where none does."""
-    found = json.loads(raw.decode("utf-8"))
-    if not isinstance(found, dict) or not any(found.get(member) == local for member in members):
-        return raw
-    return json.dumps({name: ident if name in members and value == local else value for name, value in found.items()},
-                      separators=(",", ":")).encode("utf-8")
-
-
 def view_files(folder: Path, share: Share | None = None) -> list[File]:
     """The files of the bundle in ``folder`` that a share holds, in reading order (``reading``): ``manifest.json``, and
     every file it lists but ``LEFT_OUT``'s, each a path a share takes (``sharable``), a regular file inside the folder
     and the bytes the manifest says (its ``sha256`` and ``bytes``). Anything else is ``Unsharable``, in its words.
 
     For ``share``, the bundle names its document as the share does (``document_of``), never as this computer does:
-    the manifest's ``document.id`` and the structure's ``path`` and ``id`` that are the file's id here, a digest of
-    its path, are the share's id for it, the manifest listing the structure's bytes as they are then."""
+    the manifest's ``document.id``, the file's id here, a digest of its path, is the share's id for it."""
     manifest = folder / MANIFEST
     try:
         raw = manifest.read_bytes()
@@ -531,16 +522,6 @@ def view_files(folder: Path, share: Share | None = None) -> list[File]:
         sha256, size = _digest_of(source)
         if not isinstance(entry, dict) or (entry.get("sha256"), entry.get("bytes")) != (sha256, size):
             raise Unsharable(f"the view bundle's {path} is not what its manifest says: share it again")
-        if renamed and path == "structure.json":
-            data = File(path, sha256, size, source).read()
-            try:
-                made = _named(data, str(local), document_of(share), ("path", "id"))
-            except (UnicodeDecodeError, ValueError):
-                made = data
-            if made != data:
-                listed = {**listed, path: {**entry, "sha256": hashlib.sha256(made).hexdigest(), "bytes": len(made)}}
-                found.append(File(path, listed[path]["sha256"], len(made), source, made))
-                continue
         found.append(File(path, sha256, size, source))
     if renamed:
         raw = json.dumps({**told, "document": {**told["document"], "id": document_of(share)}, "files": listed},
@@ -555,8 +536,9 @@ def bundle(path: str, folder: Path) -> dict[str, Any]:
     """The view bundle of the file at ``path`` (canonical) written into ``folder`` by the running server, from what it
     answers the file's page (``api.bundle``, the engine's **View bundle**), over the one it holds there: its
     manifest. A model's ``.xbf`` is the model a live worker holds, else the file: the same document. A kernel
-    document (``KERNEL``) and a KiCad board or schematic (``KICAD``) have no bundle and nothing is written: its
-    ``{"document"}``, the document as its page names it, which ``kernel_files`` or ``kicad_files`` makes its view of."""
+    document (``KERNEL``), a KiCad board or schematic (``KICAD``) and a robot (``ROBOT``) have no bundle and nothing is
+    written: its ``{"document"}``, the document as its page names it, which ``kernel_files``, ``kicad_files`` or
+    ``robot_files`` makes its view of."""
     from cad.engine import api
 
     done = api.bundle(path, folder)
@@ -614,6 +596,39 @@ def kicad_files(view: dict[str, Any], sources: "Sources", share: Share | None = 
                 "file": KICAD_FILES + sources.shared}
     raw = (json.dumps({"format": VIEW_FORMAT, "document": document, "made": {"tool": "cad", "release": __version__},
                        "files": {file.path: {"bytes": file.size, "sha256": file.sha256, "type": "text/plain"}
+                                 for file in sorted(shown, key=lambda each: each.path)}},
+                      ensure_ascii=False, indent=1) + "\n").encode("utf-8")
+    return sorted([File(MANIFEST, hashlib.sha256(raw).hexdigest(), len(raw), Path(sources.file or "."), raw), *shown],
+                  key=reading)
+
+
+def robot_files(view: dict[str, Any], sources: "Sources", share: Share | None = None) -> list[File]:
+    """A robot's view as a share holds it (``bundle``'s ``view``), in reading order (``reading``): its manifest, a view
+    bundle's (``VIEW_FORMAT``) whose ``document`` is the share's id for it (``document_of``), names its description
+    among the view's (``file``) and says what the page needs beside them to find each file its description names
+    (``robot_view``: an SRDF's ``urdf``, ``packages``, ``references``, ``leftOut``, each name at ``files/``'s
+    path where it is a file's), and the robot's files, each at ``files/`` and its path among the share's files: the
+    very files its files hold, judged as every file of a share is (``file_sources``), so a file left out of the share
+    is left out of its view, and said. Its ``version`` is theirs together. ``Unsharable`` where the description is not
+    among them."""
+    from cad_server import __version__
+
+    kind = sources.kind
+    if kind not in ROBOT or not sources.shared or sources.shared not in {file.path for file in sources.files}:
+        raise Unsharable("the document has no file to show")
+    shown = [File(ROBOT_FILES + file.path, file.sha256, file.size, file.source, file.data) for file in sources.files]
+    told = view.get("document") or {}
+    lines = sorted(f"{file.path}\0{file.sha256}" for file in shown)
+    described = robot_view(sources)
+    document = {"id": document_of(share) if share is not None else str(told.get("id") or ""), "kind": kind,
+                "name": str(told.get("name") or Path(sources.shared).name),
+                "version": hashlib.sha256("\n".join(lines).encode("utf-8")).hexdigest()[:16],
+                "file": ROBOT_FILES + sources.shared,
+                "urdf": ROBOT_FILES + described["urdf"] if described["urdf"] else None,
+                "packages": described["packages"], "references": described["references"],
+                "leftOut": described["leftOut"]}
+    raw = (json.dumps({"format": VIEW_FORMAT, "document": document, "made": {"tool": "cad", "release": __version__},
+                       "files": {file.path: {"bytes": file.size, "sha256": file.sha256, "type": "application/octet-stream"}
                                  for file in sorted(shown, key=lambda each: each.path)}},
                       ensure_ascii=False, indent=1) + "\n").encode("utf-8")
     return sorted([File(MANIFEST, hashlib.sha256(raw).hexdigest(), len(raw), Path(sources.file or "."), raw), *shown],
@@ -762,37 +777,102 @@ def _untaken(path: str, root: str) -> str:
     return "control" if any(controls(part) for part in relative.split("/")) else "name"
 
 
-def _described(path: str, kind: str) -> list[str]:
-    """The files a robot description is drawn from beside itself: a URDF's mesh files, each ``<mesh filename>`` of
-    its visuals and its collisions resolved as the engine resolves one (``urdf_source.mesh_file``); an SRDF's URDF,
-    the one it plans for (``urdf_source.read_srdf``), and that one's. None of a file that does not read: its view
-    bundle says why."""
+def _paired(path: str) -> Path | None:
+    """The URDF the SRDF at ``path`` plans for, as the engine pairs one (``urdf_source.read_srdf``: the one
+    same-folder ``.urdf`` whose ``<robot name>`` is its own), or None where it pairs with none."""
+    from cad.engine import urdf_source
+
+    try:
+        described = urdf_source.read_srdf(Path(path)).sources
+    except Exception:  # noqa: BLE001 - any refusal of it is its page's to say
+        return None
+    return Path(described[1]) if len(described) > 1 else None
+
+
+def _mesh_references(urdf: Path) -> list[str]:
+    """Each ``<mesh filename>`` of a URDF's visuals and collisions, as written (stripped); none of one that does not
+    read: its page says why."""
     import xml.etree.ElementTree as ET
 
-    from cad.engine import urdf_source
     from cad.engine.robot_model import local_name
+
+    try:
+        root = ET.parse(urdf).getroot()
+    except (OSError, ET.ParseError):
+        return []
+    return [name for element in root.iter() if local_name(element.tag) == "mesh"
+            for name in [str(element.get("filename") or "").strip()] if name]
+
+
+def _described(path: str, kind: str, paired: Path | None = None) -> list[str]:
+    """The files a robot description is drawn from beside itself: a URDF's mesh files, each ``<mesh filename>`` of
+    its visuals and its collisions resolved as the engine resolves one (``urdf_source.mesh_file``); an SRDF's URDF,
+    the one it plans for (``paired``, ``_paired``), and that one's. Of an SRDF that pairs with none, the ``.urdf``
+    files beside it, of which its page says which robot each is."""
+    from cad.engine import urdf_source
 
     found: list[str] = []
     urdf = Path(path)
     if kind == "srdf":
-        try:
-            described = urdf_source.read_srdf(urdf).sources
-        except Exception:  # noqa: BLE001 - any refusal of it is its view bundle's to say
-            return found
-        if len(described) < 2:
-            return found
-        urdf = Path(described[1])
+        if paired is None:
+            try:
+                return sorted(str(entry) for entry in urdf.parent.iterdir()
+                              if entry.suffix.lower() == ".urdf" and entry.is_file())
+            except OSError:
+                return found
+        urdf = paired
         found.append(str(urdf))
-    try:
-        root = ET.parse(urdf).getroot()
-    except (OSError, ET.ParseError):
-        return found
-    for element in root.iter():
-        name = str(element.get("filename") or "").strip() if local_name(element.tag) == "mesh" else ""
-        mesh = urdf_source.mesh_file(name, urdf.parent, str(urdf)) if name else None
+    for name in _mesh_references(urdf):
+        mesh = urdf_source.mesh_file(name, urdf.parent, str(urdf))
         if mesh is not None:
             found.append(_as_named(name, urdf.parent) or str(mesh))
     return found
+
+
+def robot_view(sources: Sources) -> dict[str, Any]:
+    """What a page needs beside a robot's files (``file_sources``: each at its path under ``sources.root``) to find
+    each file its description names, as the engine finds it: ``urdf``, an SRDF's URDF among them (None for none);
+    ``packages``, the folder of each ROS package a ``package://`` reference names (``mesh_uri.package_root``), by its
+    path from the root (``..`` steps where it is over it); ``references``, the file each reference that names one
+    by an absolute path or a ``file:`` URI names (or by a relative path spelt with ``\\``), by its path from the
+    root; and ``leftOut``, each file left out of them by its path from the root, why (``reason``, ``left_out``'s)
+    and that said in words (``said``, ``LEFT_OUT_SAID``). A share's manifest of a robot holds the same
+    (``robot_files``), and a robot's page reads its files with it (``viewer.robot_files``)."""
+    from urllib.parse import unquote, urlparse
+
+    from cad.engine import mesh_uri
+
+    root = sources.root or os.path.dirname(sources.file or ".")
+
+    def under(path: str) -> str | None:
+        try:
+            return Path(os.path.relpath(path, root)).as_posix()
+        except ValueError:  # another drive
+            return None
+
+    names = {file.path for file in sources.files}
+    urdf = _paired(sources.file) if sources.kind == "srdf" and sources.file else Path(sources.file or ".")
+    shown = under(os.path.normpath(os.path.abspath(urdf))) if urdf is not None else None
+    packages: dict[str, str] = {}
+    references: dict[str, str] = {}
+    for reference in _mesh_references(urdf) if urdf is not None else []:
+        if mesh_uri.scheme(reference) == "package":
+            name = unquote(urlparse(reference).netloc).strip()
+            folder = mesh_uri.package_root(name, urdf.parent.resolve()) if name else None
+            placed = under(str(folder)) if folder is not None else None
+            if placed is not None:
+                packages.setdefault(name, placed)
+            continue
+        local = mesh_uri.local_path(reference)
+        # An absolute path, and a relative one spelt with Windows' separator, which a page reads as no path of its.
+        if local is not None and (os.path.isabs(local) or "\\" in local):
+            placed = under(os.path.normpath(os.path.join(urdf.parent, local)))
+            if placed is not None:
+                references.setdefault(reference, placed)
+    left = [{"name": name, "reason": why, "said": LEFT_OUT_SAID.get(why, why)}
+            for path, why in sources.left_out for name in [under(path)] if name is not None]
+    return {"urdf": shown if sources.kind == "srdf" and shown in names else None, "packages": packages,
+            "references": references, "leftOut": left}
 
 
 def _as_named(reference: str, base: Path) -> str | None:
@@ -1102,8 +1182,9 @@ def file_sources(path: str, kind: str, *, home: str | None = None, projects: lis
     real = os.path.realpath(path)
     if kind not in ("urdf", "srdf"):
         return _gathered(real, kind, [real], os.path.dirname(real))
-    described = [os.path.abspath(more) for more in _described(real, kind)]
-    core = [real, *described[:1]] if kind == "srdf" and described else [real]
+    paired = _paired(real) if kind == "srdf" else None
+    described = [os.path.abspath(more) for more in _described(real, kind, paired)]
+    core = [real, *described[:1]] if paired is not None else [real]
     candidates = _once([real, *described])
     root = root_of(core, [each for each in candidates if os.path.isfile(each)], home=home, projects=projects)
     return _gathered(real, kind, candidates, root)

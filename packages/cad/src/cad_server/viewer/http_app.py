@@ -232,7 +232,7 @@ _PREVIEW_ROUTES = "source"
 PREVIEW_MARK = "~preview-"
 # What each kind's collection answers, by how its document type is viewed (``cad.registry``).
 _VIEW_ROUTES = {"document": _ENGINE_ROUTES, "drawing": "source (the drawing's file, which its page draws)",
-                "robot": "structure, parts/<digest>, source", "mesh": "source",
+                "robot": "project, source (the robot's files, which its page resolves)", "mesh": "source",
                 "plot": "project, source, models"}
 # The status a refused change of a model's parameters is answered with, by its ``code``
 # (``cad.engine.parameters.CODES``): 400 for a request that names what the model has not or gives a value it
@@ -247,6 +247,23 @@ _KIND_ROUTES.update({named: _KIND_ROUTES[current_kind(named)] for named in KINDS
 # This start of the engine: a page that sees another one (``GET /api/v1/server``'s ``instance``) is
 # served by an engine that restarted since it loaded. One per process, the engine's.
 INSTANCE = secrets.token_hex(8)
+
+
+# The documents whose page reads their files itself, by a listing of them (``GET <api>/project``) and each by its
+# name (``GET <api>/source?name=``): a KiCad board's or schematic's project (``kicad_project``), a robot's
+# (``robot_files``).
+FILES_KINDS = KICAD_KINDS | ROBOT_KINDS
+
+
+def _files_of(kind: str):
+    """The module that says which files of a document of ``kind`` its page reads (``FILES_KINDS``)."""
+    if kind in KICAD_KINDS:
+        from . import kicad_project
+
+        return kicad_project
+    from . import robot_files
+
+    return robot_files
 
 
 def send_json(response, status: int, payload, headers=()) -> None:
@@ -744,9 +761,10 @@ class CadApp:
                            "under /api/v1/documents/model/<id>~preview-<token>/")
         if len(rest) == 1:
             return self._methods(request, {"GET": lambda: send_json(response, 200, self.envelope(ident))})
-        if rest[1:] == ["version"] and self.kind_of(ident) in KICAD_KINDS:
-            # A KiCad document's: its project files' version together (``kicad_project``), answered here.
-            return self._methods(request, {"GET": lambda: self._kicad_version(request, response, ident)})
+        if rest[1:] == ["version"] and self.kind_of(ident) in FILES_KINDS:
+            # A KiCad document's, a robot's: its files' version together (``kicad_project``, ``robot_files``),
+            # answered here.
+            return self._methods(request, {"GET": lambda: self._files_version(request, response, ident)})
         if rest[1:] == ["version"]:
             # Waited on by a page: answered as soon as the document's version is not ``after``.
             return self._methods(request, {"GET": lambda: self._relay(request, response, f"/api/doc/{ident}/version",
@@ -973,18 +991,14 @@ class CadApp:
         path = self._file_of(ident.split("~", 1)[0])
         if rest == ["source"] and kind in PAGE_KINDS:
             return self._methods(request, {"GET": lambda: self._engine_source(request, response, kind, ident, path)})
-        if kind in KICAD_KINDS and (rest == ["project"] or (rest == ["source"] and request.query.get("name") is not None)):
-            return self._methods(request, {"GET": lambda: self._kicad_project(request, response, kind, path, rest)})
+        if kind in FILES_KINDS and (rest == ["project"] or (rest == ["source"] and request.query.get("name") is not None)):
+            return self._methods(request, {"GET": lambda: self._document_files(request, response, kind, path, rest)})
         if rest == ["source"] and path is not None:
             return self._methods(request, {"GET": lambda: self._stream(response, path)})
         if kind in ENGINE_KINDS:
             return self._engine_route(request, response, kind, ident, rest)
         if kind == "kicad_pcb" and rest == ["models"]:
             return self._methods(request, {"GET": lambda: self._handle_board_models(response, path)})
-        if kind in ROBOT_KINDS and (rest == ["structure"] or (len(rest) == 2 and rest[0] == "parts")):
-            mesh = rest[1] if len(rest) == 2 else None
-            return self._methods(request, {"GET": lambda: self._handle_robot(request, response, path, mesh,
-                                                                             document_api(kind, ident))})
         raise ApiError(404, f"no route {request.path}", f"a {kind}'s routes are {_KIND_ROUTES[kind]}")
 
     def _engine_source(self, request, response, kind, ident, path) -> None:
@@ -1023,38 +1037,43 @@ class CadApp:
                 raise
             raise ApiError(refused[0], refused[1]["error"], refused[1]["hint"], code=refused[1]["code"]) from None
 
-    def _kicad_project(self, request, response, kind, path, rest) -> None:
-        """A KiCad document's project files as its page reads them (``kicad_project``): ``GET .../project``, their
-        listing, and ``GET .../source?name=<name>``, one of them by the name the listing gives it, its version in
-        ``x-cad-version``. A name the listing does not hold is a 404: the path opened is the listing's own."""
-        from . import kicad_project
+    def _document_files(self, request, response, kind, path, rest) -> None:
+        """A document's files as its page reads them, a KiCad document's project (``kicad_project``) or a robot's
+        (``robot_files``): ``GET .../project``, their listing, and ``GET .../source?name=<name>``, one of them by the
+        name the listing gives it, its version in ``x-cad-version``. A name the listing does not hold is a 404: the
+        path opened is the listing's own."""
+        from cad_server.sharing import Unsharable
 
+        files = _files_of(kind)
         if path is None:
             raise ApiError(404, "the document's file is not there", "the file was moved or deleted: open it from where it is now")
         try:
             if rest == ["project"]:
-                return send_json(response, 200, kicad_project.listing(path, kind))
+                return send_json(response, 200, files.listing(path, kind))
             name = request.query.get("name") or ""
-            found = kicad_project.file_of(path, kind, name)
+            found = files.file_of(path, kind, name)
         except FileNotFoundError:
             raise ApiError(404, f"No file at {path}", "the file was moved or deleted: open it from where it is now") from None
+        except Unsharable as error:  # a robot whose files cannot be named (``sharing.file_sources``), in its words
+            raise ApiError(400, str(error), "rename or move the file as it says") from None
         if found is None:
-            raise ApiError(404, f"{name} is no file of this document's project",
-                           "read the files its project listing names (GET <api>/project)")
+            raise ApiError(404, f"{name} is no file of this document's {'project' if kind in KICAD_KINDS else 'robot'}",
+                           "read the files its listing names (GET <api>/project)")
         try:
             stat_result = os.stat(found)
         except OSError:
-            raise ApiError(404, f"{name} is no file of this document's project", "list its project's files again") from None
+            raise ApiError(404, f"{name} is no file of this document's {'project' if kind in KICAD_KINDS else 'robot'}",
+                           "list its files again") from None
         response.stream_file(found, stat_result, content_type_for_path(found), RAW_FILE_HEADERS,
                              version_of=lambda opened: f"{opened.st_mtime_ns}-{opened.st_size}")
 
-    def _kicad_version(self, request, response, ident) -> None:
-        """``GET /api/v1/documents/<id>/version?after=V&wait=S`` of a KiCad document: its project files' version
-        together (``kicad_project.wait``), in the shape the engine answers a kernel document's in (no build, no
-        parameters)."""
+    def _files_version(self, request, response, ident) -> None:
+        """``GET /api/v1/documents/<id>/version?after=V&wait=S`` of a KiCad document or a robot: its files' version
+        together (``kicad_project.wait``, ``robot_files.wait``), in the shape the engine answers a kernel document's
+        in (no build, no parameters)."""
         import math
 
-        from . import kicad_project
+        from cad_server.sharing import Unsharable
 
         path = self._file_of(ident)
         if path is None:
@@ -1066,10 +1085,13 @@ class CadApp:
             raise ValueError("wait is a number of seconds") from None
         if not math.isfinite(seconds):
             raise ValueError("wait is a number of seconds")
+        kind = self.kind_of(ident)
         try:
-            found = kicad_project.wait(path, self.kind_of(ident), request.query.get("after"), seconds)
+            found = _files_of(kind).wait(path, kind, request.query.get("after"), seconds)
         except FileNotFoundError:
             raise ApiError(404, f"No file at {path}", "the file was moved or deleted: open it from where it is now") from None
+        except Unsharable as error:
+            raise ApiError(400, str(error), "rename or move the file as it says") from None
         send_json(response, 200, {"version": found, "building": None, "failed": None, "progress": None, "parameters": None})
 
     def _source_version(self, ident, found) -> str:
@@ -1680,26 +1702,6 @@ class CadApp:
         each model a footprint names, the STEP it is by a document id (known from now on, ``remember``) or why
         it has none. It reads the board and ``stat``s the model files, and writes nothing."""
         status, body = self.board_models.response(path or "", self.remember)
-        if status >= 400 and "hint" not in body:
-            body = {**body, "hint": _FUNNEL_HINTS.get(status, _ROUTES_HINT)}
-        response.send_json(status, body)
-
-    def _handle_robot(self, request, response, path, mesh, api):
-        """``GET /api/v1/documents/<urdf|srdf>/<id>/structure``: the robot description resolved
-        for the page, or ``.../parts/<digest>`` one of the primitive meshes cadgen made for it
-        (``robots.py`` owns both rules; ``api`` is where the document's reads are). Real work on a
-        miss -- the validators, the frame graph, meshing a shape -- so it is counted."""
-        from .robots import robot_response
-
-        status, body, content_type = robot_response(path or "", mesh, api=api)
-        if isinstance(body, bytes) and content_type.startswith("application/json"):
-            from .compressed import send
-
-            send(request, response, status, body, content_type)
-            return
-        if isinstance(body, bytes):
-            response.send_bytes(status, body, content_type, RAW_FILE_HEADERS if content_type.startswith("model/") else ())
-            return
         if status >= 400 and "hint" not in body:
             body = {**body, "hint": _FUNNEL_HINTS.get(status, _ROUTES_HINT)}
         response.send_json(status, body)

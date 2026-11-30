@@ -823,8 +823,12 @@ class ShareTest(unittest.TestCase):
         (ident,) = self.service.shares
         manifest = self.service.shares[ident]["manifest"]
         self.assertEqual(sorted(manifest["files"]), ["arm.urdf", "meshes/base.stl"])
-        # What its files leave out, its view leaves out too: no file of the share holds the mesh said left out.
+        # What its files leave out, its view leaves out too, and says: no file of the share holds the mesh said left out.
         self.assertNotIn(_sha(tip.encode()), {entry["sha256"] for entry in _listed(manifest)})
+        view = json.loads(self.service.read(ident, "manifest.json"))
+        self.assertEqual(sorted(view["files"]), ["files/arm.urdf", "files/meshes/base.stl"])
+        self.assertEqual(view["document"]["leftOut"], [{"name": "../parts/tip.stl", "reason": "outside",
+                                                       "said": "left out, outside the project"}])
         self.unplaced(json.loads(self.cad("arm.urdf", "--json", cwd=robot).stdout))
         self.assertEqual(self.service.read(ident, "meshes/base.stl", "files"), STL.encode())
 
@@ -843,6 +847,13 @@ class ShareTest(unittest.TestCase):
         self.assertEqual((found["files"]["root"], found["files"]["paths"], found["files"]["left_out"]),
                          (str(repo), ["src/pkg/meshes/base.stl", "src/pkg/meshes/tip.stl", "src/pkg/urdf/arm.urdf"], []))
         self.assertEqual(found["sent"]["parts"], 2, "the view draws both meshes")
+        # Its view is its files alone, which the page resolves: each at files/ and its path among them, its document
+        # naming its description and the folder of the package its package:// mesh is in; nothing the server resolved.
+        view = json.loads(self.service.read(found["id"], "manifest.json"))
+        self.assertEqual(sorted(view["files"]), [f"files/{path}" for path in found["files"]["paths"]])
+        self.assertEqual({key: view["document"][key] for key in ("kind", "file", "urdf", "packages", "references", "leftOut")},
+                         {"kind": "urdf", "file": "files/src/pkg/urdf/arm.urdf", "urdf": None, "packages": {"pkg": "src/pkg"},
+                          "references": {}, "leftOut": []})
         place = Path(tempfile.mkdtemp(prefix="import-", dir=self.base))
         imported = self.import_(found["zip"], cwd=place, elsewhere=True)
         self.assertEqual(imported.returncode, 0, imported.stdout + imported.stderr)
