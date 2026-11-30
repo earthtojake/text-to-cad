@@ -229,7 +229,7 @@ _PREVIEW_ROUTES = "structure, parts/<key> (/faces|edges|vertices/<ordinal>, /ele
 PREVIEW_MARK = "~preview-"
 # What each kind's collection answers, by how its document type is viewed (``cad.registry``).
 _VIEW_ROUTES = {"document": _ENGINE_ROUTES + ", source", "drawing": "drawing, source",
-                "robot": "structure, parts/<digest>, source", "mesh": "source", "plot": "plot, models, drc, source"}
+                "robot": "structure, parts/<digest>, source", "mesh": "source", "plot": "plot, models, source"}
 # The status a refused change of a model's parameters is answered with, by its ``code``
 # (``cad.engine.parameters.CODES``): 400 for a request that names what the model has not or gives a value it
 # does not take -- the same request fails again --; 409 for one the model's state refuses now -- no live worker
@@ -953,8 +953,8 @@ class CadApp:
             return self._engine_route(request, response, kind, ident, rest)
         if kind == "dxf" and rest == ["drawing"]:
             return self._methods(request, {"GET": lambda: self._handle_drawing(request, response, path)})
-        if kind == "kicad_pcb" and rest in (["plot"], ["drc"]):
-            return self._methods(request, {"GET": lambda: self._handle_board(request, response, path, rest[0])})
+        if kind == "kicad_pcb" and rest == ["plot"]:
+            return self._methods(request, {"GET": lambda: self._handle_board(request, response, path)})
         if kind == "kicad_pcb" and rest == ["models"]:
             return self._methods(request, {"GET": lambda: self._handle_board_models(response, path)})
         if kind == "kicad_sch" and rest == ["plot"]:
@@ -1629,15 +1629,14 @@ class CadApp:
             body = {**body, "hint": _FUNNEL_HINTS.get(status, _ROUTES_HINT)}
         response.send_json(status, body)
 
-    def _handle_board(self, request, response, path, product):
-        """``GET /api/v1/documents/kicad_pcb/<id>/plot`` (the board as geometry per layer, its pours KiCad's
-        refill) and ``.../drc`` (KiCad's design rule check of it): ``plots.py`` owns the rules. Each is made
-        off the request and kept by the board's bytes, answered 202 while it is made, 304 for the key a
+    def _handle_board(self, request, response, path):
+        """``GET /api/v1/documents/kicad_pcb/<id>/plot``: the board as geometry per layer, its pours KiCad's
+        refill (``plots.py`` owns the rules). It is made off the request and kept by the board's bytes, answered 202 while it is made, 304 for the key a
         request names (``If-None-Match``), compressed where the browser takes it (``compressed``). A file
         that is not a readable board is a 400 saying why (``PlotError``)."""
         from .compressed import Coded, send
 
-        status, body, key = self.boards.response(product, path or "", if_none_match=request.header("if-none-match"))
+        status, body, key = self.boards.response("plot", path or "", if_none_match=request.header("if-none-match"))
         tag = (("etag", f'"{key}"'),) if key else ()
         if status == 304:
             response.send_bytes(304, b"", "", tag)
