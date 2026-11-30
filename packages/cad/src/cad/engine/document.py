@@ -504,13 +504,17 @@ def _checked_keys(prototypes: list, claims: dict[int, str]) -> None:
     """Each prototype keyed by what its file names (``claims``, by index) only where the
     file's word holds: a key every part naming it makes again from its own geometry
     (``geometry_key``) is kept, and is shared with every document of that geometry. Where
-    one part naming a key does not make it, the parts naming it are keyed apart, by the
-    key and their own geometry's keys together: a file never lends its part the key of
-    another document's, so the daemon's caches -- meshes, facts, shapes -- never answer
-    one document's part with another's geometry. A part's look kept apart from another
-    of its geometry is a copy of its topology (``_apart``), whose bytes are not the
-    first's: the two keep one key all the same, the one made of both. A part the file
-    names no key for keeps its own geometry's."""
+    one part naming a key does not make it, the parts naming it are keyed together by one
+    key made of the claim and their own geometry's keys (sorted): a file never lends its
+    part the key of a good document's. A part's look kept apart from another of its
+    geometry is a copy of its topology (``_apart``), whose bytes are not the first's: the
+    two keep that one key, the one made of both, and share one mesh and one set of facts.
+    So does a crafted claim over other geometries, which the key cannot tell from that:
+    within its document the parts naming it are one part, drawn and measured as one of
+    them. Across documents the server keeps such a key's mesh and facts by the key and
+    the digest of the bytes it holds for it (``serve._kept_by``; its pool's open parts by
+    their bytes), so two files with one such key are each answered of their own geometry.
+    A part the file names no key for keeps its own geometry's."""
     named: dict[str, list] = {}
     for prototype in prototypes:
         claim = claims.get(prototype.index)

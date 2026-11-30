@@ -25,7 +25,7 @@ def engine_meshes(path: Path) -> tuple[dict[str, Any], dict[str, bytes], dict[st
         doc = server.document(server.add(Path(path).resolve()))
         meshed = server.mesh_all(doc, None)
         structure = server.structure(doc)
-        buffers = {p["key"]: server.cache.get(p["key"]) for p in structure["prototypes"]}
+        buffers = {p["key"]: server.cache.get(server.held_as(doc, p["key"])) for p in structure["prototypes"]}
     finally:
         server.stop()
     return structure, buffers, {"mesh": time.perf_counter() - started, "pool_seconds": meshed.get("seconds", 0.0)}
