@@ -66,6 +66,7 @@ ALLOWED_CADGEN = {
     "cad.mujoco._compile",
     "cad_server.cli",  # shared CLI plumbing, itself lazy
     "cad.results",  # the typed line protocol: dataclasses and pathlib only
+    "cad.engine.said",  # the words a run's lines are said in: json, os, re and sys only
     "cad.registry",  # the document types and integrations: stdlib only
     "cad._internal.document_type",  # cad.<type> as one object, every name loaded on first use
     "cad.engine.ids",  # what a document id is: re and os alone
