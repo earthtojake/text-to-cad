@@ -346,7 +346,7 @@ def _robot(bundle: _Bundle, envelope: dict) -> str:
                 placed[url] = f"parts/{_segment(url.rsplit('/', 1)[1])}.glb"
                 bundle.take(placed[url], url, immutable=True)
             elif url.startswith("/api/v1/local/files?"):
-                sent, data = bundle.get(url)
+                sent, data = _mesh(url, envelope["name"])
                 placed[url] = f"meshes/{_digest(data)}.{_segment(str(mesh.get('format') or 'bin'))}"
                 bundle.put(placed[url], data, sent)
             else:
@@ -359,6 +359,24 @@ def _robot(bundle: _Bundle, envelope: dict) -> str:
                 fact["path"] = os.path.basename(fact["path"])
     bundle.put("structure.json", json.dumps(structure, separators=(",", ":")).encode(), kind)
     return str(envelope["version"])
+
+
+def _mesh(url: str, name: str) -> tuple[str, bytes]:
+    """A link's mesh file, which a page reads by its path on this computer (``url``), as a share's view holds it:
+    the file it reaches, judged by its own name and read once (``sharing.mesh_bytes``), never through a link to a file
+    that is no mesh. Its content type and bytes; ``ExportRefused`` for anything else."""
+    from urllib.parse import parse_qs, urlsplit
+
+    from cad_server import sharing
+
+    from .content_types import content_type_for_path
+
+    path = (parse_qs(urlsplit(url).query).get("path") or [""])[0]
+    try:
+        data = sharing.mesh_bytes(path)
+    except sharing.Unsharable as error:
+        raise ExportRefused(f"no view bundle of {name}: {error}") from None
+    return content_type_for_path(os.path.realpath(path)), data
 
 
 def _board(bundle: _Bundle, envelope: dict) -> str:

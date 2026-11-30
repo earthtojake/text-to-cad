@@ -22,7 +22,10 @@ What is here is the client's half of the protocol, ``cad-share/2``, the standard
   schematic's sheets, at their paths under the files' root (``root_of``: its project, never the home folder; a file
   outside it is left out, and said). Only assets, never code: a file of no kind ``ASSETS`` lists for the document's
   kind is left out, and said, and ``send`` refuses a share that would hold one (``asset``). Never an installed library
-  (KiCad's are KiCad's), nor a version control's file (``controlled``);
+  (KiCad's are KiCad's), nor a version control's file (``controlled``). Each is judged as the file it would read, every
+  segment of its path resolved (``_judged``): through a link only to a file inside the root that is an asset too, read
+  once (``_open_regular``: never a pipe or a device), and sent as the bytes it was judged by or not at all
+  (``File.read``);
 - **the packs** (``Packer``): each file the share lacks as one gzip member (RFC 1952: mtime 0, no name), back to
   back, the view's files first, a pack closed at ``PACK_BYTES`` and a member that does not fit the room left going
   on into the next, so a file of any size travels; a pack is named by the lowercase hex SHA-256 of its bytes; two
@@ -122,6 +125,9 @@ ASSETS: dict[str, frozenset[str]] = {
                             ".kicad_sym", ".lib", ".dcm", ".step", ".stp", ".wrl", ".wrz", ".igs", ".iges"}),
     "kicad_sch": frozenset({".kicad_sch", ".kicad_pro", "sym-lib-table", ".kicad_sym", ".lib", ".dcm"}),
 }
+# Each kind in a line's words: what a share of it is of.
+KIND_WORDS = {"xbf": "a model", "step": "a STEP", "stl": "an STL", "glb": "a GLB", "threemf": "a 3MF", "dxf": "a DXF",
+              "urdf": "a URDF", "srdf": "an SRDF", "kicad_pcb": "a KiCad board", "kicad_sch": "a KiCad schematic"}
 # Where a pack is closed: half the most a pack may be by the service's default (``MAX_PACK_BYTES``, 8 MiB).
 PACK_BYTES = 4 * 1024 * 1024
 # How many packs are uploaded at a time.
@@ -210,6 +216,8 @@ class Unsafe(Damaged):
     version control's settings name (``controlled``, ``unsafe_folder``): the path, in its words."""
 
 
+
+
 def _token(size: int) -> str:
     return base64.urlsafe_b64encode(secrets.token_bytes(size)).rstrip(b"=").decode("ascii")
 
@@ -280,11 +288,46 @@ class File:
     data: bytes | None = None
 
     def read(self) -> bytes:
-        """Its bytes, still the ones that were read of it (``Unsharable`` for a file changed since)."""
-        data = self.source.read_bytes() if self.data is None else self.data
+        """Its bytes, still the ones that were judged and read of it (``Unsharable`` for a file changed since: other
+        bytes, a link where the file was, a pipe or a device), never more than its size: whatever is at its place
+        now, what is sent is the bytes the share's files were judged by, or nothing."""
+        if self.data is not None:
+            data = self.data
+        else:
+            try:
+                with _open_regular(self.source) as handle:
+                    data = handle.read(self.size + 1)
+            except OSError:  # gone, a link at its place, a pipe or a device (``_Special``)
+                raise Unsharable(f"{self.path} changed while it was shared: share it again") from None
         if len(data) != self.size or hashlib.sha256(data).hexdigest() != self.sha256:
             raise Unsharable(f"{self.path} changed while it was shared: share it again")
         return data
+
+
+class _Special(OSError):
+    """A path that reaches no regular file: a pipe, a device, a socket, a folder."""
+
+
+@contextlib.contextmanager
+def _open_regular(path: Path | str) -> Iterator[BinaryIO]:
+    """The regular file at ``path`` open to read, as the one file it is: never through a link at its last segment
+    (``O_NOFOLLOW``, where the system has it), never waiting on a pipe or reading a device (``O_NONBLOCK``, and the
+    opened file's own ``fstat``: ``_Special`` for anything but a regular file). What is judged of a file, and then read
+    of it, is the file this opened."""
+    flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0) \
+        | getattr(os, "O_CLOEXEC", 0)
+    descriptor = os.open(path, flags)
+    try:
+        if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+            raise _Special(f"{path} is no regular file")
+        if getattr(os, "O_NONBLOCK", 0) and hasattr(os, "set_blocking"):
+            os.set_blocking(descriptor, True)
+        handle = os.fdopen(descriptor, "rb")
+    except BaseException:
+        os.close(descriptor)
+        raise
+    with handle:
+        yield handle
 
 
 def sharable(path: object) -> bool:
@@ -358,12 +401,37 @@ def reading(file: File) -> tuple[int, str]:
     return place, path
 
 
-def _digest_of(path: Path) -> tuple[str, int]:
+def mesh_bytes(path: str) -> bytes:
+    """The bytes of a robot's mesh file at ``path`` as a share's view holds them (``viewer.bundle``): the file it
+    reaches, every segment resolved, judged by its own name -- a mesh file's suffix (``_MESHES``), no hidden name --
+    and read once as ``_open_regular`` opens it, ``IMPORT_BYTES`` at most. ``Unsharable`` for anything else: a link
+    named as a mesh to a key or a script, a pipe, a device."""
+    real = os.path.realpath(path)
+    name = os.path.basename(real)
+    if name.startswith(".") or os.path.splitext(name)[1].lower() not in _MESHES:
+        raise Unsharable(f"its mesh {os.path.basename(path)} reaches a file that is no mesh file by its own name: a "
+                         "share's view draws mesh files alone")
+    try:
+        with _open_regular(real) as handle:
+            data = handle.read(IMPORT_BYTES + 1)
+    except OSError:
+        raise Unsharable(f"its mesh {os.path.basename(path)} is no regular file to read") from None
+    if len(data) > IMPORT_BYTES:
+        raise Unsharable(f"its mesh {os.path.basename(path)} is larger than a share holds")
+    return data
+
+
+def _digest_of(path: Path | str) -> tuple[str, int]:
+    """The SHA-256 and size of the regular file at ``path``, read as ``_open_regular`` opens it."""
+    with _open_regular(path) as handle:
+        return _digested(handle)
+
+
+def _digested(handle: BinaryIO) -> tuple[str, int]:
     found, size = hashlib.sha256(), 0
-    with open(path, "rb") as handle:
-        while chunk := handle.read(1 << 20):
-            found.update(chunk)
-            size += len(chunk)
+    while chunk := handle.read(1 << 20):
+        found.update(chunk)
+        size += len(chunk)
     return found.hexdigest(), size
 
 
@@ -492,9 +560,11 @@ class Sources:
     """A share's files (``file_sources``), the document's ``kind`` (its type's id) beside them: each a ``File`` by its
     path under the files' ``root``, in path order, every one an asset of that kind (``asset``); each file left out and
     why (``left_out``: ``(path, why)``, ``outside`` the files' root, ``gone`` from the disk, a ``name`` no share takes,
-    a version control's file, ``control`` (``controlled``), or of a ``kind`` no share of it holds: code, above all);
-    and the file shared, a model's ``.xbf`` or a file document's own file: its absolute path (``file``) and its path
-    among ``files`` (``shared``)."""
+    a version control's file, ``control`` (``controlled``), of a ``kind`` no share of it holds: code, above all, a
+    ``link`` that reaches no file a share of it takes (``_judged``), or ``special``, a pipe, a device or a socket);
+    where each link left out points (``links``: ``(path, to)``, ``to`` its file's path under the root, or None for one
+    outside it, which no line names); and the file shared, a model's ``.xbf`` or a file document's own file: its
+    absolute path (``file``) and its path among ``files`` (``shared``)."""
 
     files: tuple[File, ...] = ()
     kind: str = ""
@@ -502,6 +572,7 @@ class Sources:
     left_out: tuple[tuple[str, str], ...] = ()
     file: str | None = None
     shared: str | None = None
+    links: tuple[tuple[str, str | None], ...] = ()
 
     @property
     def size(self) -> int:
@@ -509,9 +580,15 @@ class Sources:
 
 
 def asset(kind: str, path: str) -> bool:
-    """Whether a share of a document of ``kind`` (its type's id) holds the file at ``path`` among its files: its
-    suffix, or its whole name, is one ``ASSETS`` lists for that kind, in any case. Nothing else is, code above all."""
-    name = posixpath.basename(path.replace("\\", "/")).lower()
+    """Whether a share of a document of ``kind`` (its type's id) holds the file at ``path`` (its path in the share,
+    ``/`` separated) among its files: its suffix, or its whole name, is one ``ASSETS`` lists for that kind, in any
+    case, and no segment of its path is hidden (begins with a ``.``: an agent's, an editor's or a shell's settings, a
+    ``.envrc``) or names a stream (a ``:``). Nothing else is, code above all. It judges names, never contents: a file of
+    a listed suffix goes whatever its bytes are, and is written as that kind's file, which nothing runs."""
+    parts = path.replace("\\", "/").split("/")
+    if any(not part or part.startswith(".") or ":" in part for part in parts):
+        return False
+    name = parts[-1].lower()
     allowed = ASSETS.get(kind, frozenset())
     return name in allowed or posixpath.splitext(name)[1] in allowed
 
@@ -646,8 +723,25 @@ def _described(path: str, kind: str) -> list[str]:
         name = str(element.get("filename") or "").strip() if local_name(element.tag) == "mesh" else ""
         mesh = urdf_source.mesh_file(name, urdf.parent, str(urdf)) if name else None
         if mesh is not None:
-            found.append(str(mesh))
+            found.append(_as_named(name, urdf.parent) or str(mesh))
     return found
+
+
+def _as_named(reference: str, base: Path) -> str | None:
+    """Where a mesh reference that names a file (``urdf_source.mesh_file``) puts it, as it is named, never resolved: a
+    ``package://`` one in its package's folder, any other beside the description, so that a link on the way is judged
+    as the file it reaches (``_judged``). None where the reference names no place this way."""
+    from urllib.parse import unquote, urlparse
+
+    from cad.engine import mesh_uri
+
+    if mesh_uri.scheme(reference) == "package":
+        parsed = urlparse(reference)
+        name, rest = unquote(parsed.netloc).strip(), unquote(parsed.path).lstrip("/")
+        package = mesh_uri.package_root(name, Path(base).resolve()) if name and rest else None
+        return os.path.normpath(os.path.join(package, rest)) if package is not None else None
+    local = mesh_uri.local_path(reference)
+    return os.path.normpath(os.path.join(base, local)) if local is not None else None
 
 
 # A KiCad project's library tables, beside its project file: a board's footprint and symbol libraries, a
@@ -682,14 +776,33 @@ def _placed(name: str, folder: str, variables: dict[str, str]) -> tuple[str, boo
     if unknown or not place or "\0" in place or place.startswith("//") or _DRIVE_RELATIVE.match(place):
         return None
     relative = not os.path.isabs(place)
-    return os.path.realpath(os.path.join(folder, place) if relative else place), relative
+    # As it is named, never resolved: a link on the way is judged as the file it reaches (``_judged``).
+    return os.path.normpath(os.path.join(folder, place) if relative else place), relative
+
+
+def _resolves_as_named(path: str) -> bool:
+    """Whether ``path`` (absolute) reaches what it names with no link on the way: its every segment resolved
+    (``os.path.realpath``: a link, a junction, a folder reached through one) is itself."""
+    return os.path.normcase(os.path.realpath(path)) == os.path.normcase(os.path.normpath(os.path.abspath(path)))
+
+
+def _listed(folder: str) -> list[str]:
+    """The entries of a library folder a share may take, each by its path through ``folder``: every one but a folder
+    (KiCad reads none inside a library) and a hidden one, sorted; each judged later as the file it reaches."""
+    try:
+        names = os.listdir(folder)
+    except OSError:
+        return []
+    return sorted(os.path.join(folder, name) for name in names
+                  if not name.startswith(".") and not os.path.isdir(os.path.join(folder, name)))
 
 
 def _library_files(table: Path, folder: str) -> list[str]:
     """The files of the libraries a KiCad library table lists (``fp-lib-table``, ``sym-lib-table``), each URI where
     the project at ``folder`` has it (``_placed``): a library folder's files (a ``.pretty``'s footprints), a library
     file (a ``.kicad_sym``; a legacy ``.lib`` with the ``.dcm`` beside it); a library gone, its place. A library of
-    KiCad's or of the person's own settings is none."""
+    KiCad's or of the person's own settings is none. A library folder reached through a link is that folder, named,
+    which ``_gathered`` judges as the folder it reaches (no folder outside the project is listed)."""
     from cad.engine.formats.kicad import sexpr
 
     try:
@@ -703,9 +816,10 @@ def _library_files(table: Path, folder: str) -> list[str]:
         if placed is None:
             continue
         place = placed[0]
-        if os.path.isdir(place):
-            found += sorted(os.path.join(place, name) for name in os.listdir(place)
-                            if not name.startswith(".") and os.path.isfile(os.path.join(place, name)))
+        if os.path.isdir(place) and _resolves_as_named(place):
+            found += _listed(place)
+        elif os.path.isdir(place):
+            found.append(place)
         else:
             found.append(place)
             documentation = _on_disk(place[:-4] + ".dcm") if place.lower().endswith(".lib") else None
@@ -758,7 +872,7 @@ def _model_files(board: str) -> list[str]:
         if placed is None:
             continue
         place, relative = placed
-        if any(_inside(place, library) for library in libraries):
+        if any(_inside(place, library) or _inside(os.path.realpath(place), library) for library in libraries):
             continue
         stem, suffix = os.path.splitext(place)
         beside = [stem + ending for ending in (".step", ".stp", ".STEP", ".STP")] if suffix.lower() in _VRML else []
@@ -789,7 +903,7 @@ def kicad_sources(path: str, kind: str, *, home: str | None = None, projects: li
     if kind == "kicad_sch":
         project_sheet = root_sheet(real)
         try:
-            named += [os.path.realpath(sheet) for sheet in read_schematic_index(real)[0].trees]
+            named += [os.path.abspath(sheet) for sheet in read_schematic_index(real)[0].trees]
         except (OSError, ValueError):  # no readable schematic: its view bundle says why
             pass
         project, beside = project_sheet.with_suffix(".kicad_pro"), []
@@ -816,32 +930,95 @@ def _once(paths: list[str]) -> list[str]:
     return list(found.values())
 
 
+def _judged(each: str, root: str, kind: str) -> tuple[str, str | None]:
+    """What of ``each`` (absolute, as a document names it, inside ``root`` and an asset of ``kind`` by its own name)
+    a share would read: the file it reaches, every segment resolved (``os.path.realpath``: a link, a junction, a
+    folder reached through one), which must be inside ``root`` and an asset of ``kind`` by its own path there too.
+    ``(the file, None)`` where it is; else why not: ``("link", to)``, ``to`` the file's path under the root, or None
+    for one outside it."""
+    resolved = os.path.realpath(each)
+    if _resolves_as_named(each):
+        return resolved, None
+    if not _inside(resolved, root):
+        return "link", None
+    to = Path(os.path.relpath(resolved, root)).as_posix()
+    if _taken(resolved, root) is None or not asset(kind, to):
+        return "link", to
+    return resolved, to
+
+
+def _read_judged(each: str, resolved: str) -> tuple[str, int]:
+    """The SHA-256 and size of the file at ``resolved``, which ``each`` reached when it was judged, read once as
+    ``_open_regular`` opens it: ``Unsharable`` where ``each`` reaches another file now (a link put in its place, or on
+    its way, as it was judged), ``_Special`` for one that is no regular file."""
+    with _open_regular(resolved) as handle:
+        opened = os.fstat(handle.fileno())
+        try:
+            now, there = os.stat(each), os.stat(resolved)
+        except OSError:
+            now = there = None
+        if now is None or os.path.realpath(each) != resolved or \
+                not (os.path.samestat(opened, now) and os.path.samestat(opened, there)):
+            raise Unsharable(f"{each} changed while it was shared: share it again")
+        return _digested(handle)
+
+
 def _gathered(real: str, kind: str, candidates: list[str], root: str) -> Sources:
     """The share's files of the file at ``real`` (of ``kind``, its type's id), of ``candidates`` (absolute, each once,
     the file first), at their paths under ``root``: each that is on the disk, inside the root, named as a share takes
-    it, of no version control's and an asset of ``kind`` (``asset``); each other left out, and why. ``Unsharable``
-    where the file itself is not among them."""
+    it, of no version control's and an asset of ``kind`` (``asset``), and reaching, through any link on its way, a
+    regular file that is all of those too (``_judged``), its bytes read once (``_read_judged``); each other left out,
+    and why. A folder among them (a library reached through a link) is judged as the folder it reaches, and its files
+    are judged in turn at their paths through it. ``Unsharable`` where the file itself is not among them, and for
+    files of more than ``IMPORT_BYTES`` in all, which no import writes."""
     left: list[tuple[str, str]] = []
-    chosen: dict[str, str] = {}
-    for each in candidates:
-        if not os.path.isfile(each):
+    links: list[tuple[str, str | None]] = []
+    chosen: dict[str, File] = {}
+    waiting = list(candidates)
+    while waiting:
+        each = os.path.normpath(os.path.abspath(waiting.pop(0)))
+        taken = _taken(each, root) if _inside(each, root) else None
+        if not os.path.lexists(each):
             left.append((each, "gone"))
         elif not _inside(each, root):
             left.append((each, "outside"))
-        elif _taken(each, root) is None:
+        elif taken is None:
             left.append((each, _untaken(each, root)))
-        elif not asset(kind, each):
+        elif os.path.isdir(each) and not _resolves_as_named(each):
+            # A library folder through a link: its files at their paths through it, each judged, where it reaches a
+            # folder inside the root; else left out whole, none of its files listed.
+            resolved = os.path.realpath(each)
+            if _inside(resolved, root) and _taken(resolved, root) is not None:
+                waiting[:0] = _listed(each)
+            else:
+                left.append((each, "link"))
+                links.append((each, Path(os.path.relpath(resolved, root)).as_posix()
+                               if _inside(resolved, root) else None))
+        elif os.path.isdir(each):
+            left.append((each, "gone"))  # a folder where a file was named
+        elif not asset(kind, taken):
             left.append((each, "kind"))
+        elif not os.path.exists(each):  # a link to nothing
+            left.append((each, "gone"))
         else:
-            chosen[os.path.normcase(each)] = each
-    found = []
-    for each in chosen.values():
-        sha256, size = _digest_of(Path(each))
-        found.append(File(str(_taken(each, root)), sha256, size, Path(each)))
+            judged = _judged(each, root, kind)
+            if judged[0] == "link":
+                left.append((each, "link"))
+                links.append((each, judged[1]))
+                continue
+            try:
+                sha256, size = _read_judged(each, judged[0])
+            except _Special:
+                left.append((each, "special"))
+                continue
+            chosen.setdefault(os.path.normcase(each), File(taken, sha256, size, Path(judged[0])))
+    found = sorted(chosen.values(), key=lambda file: file.path)
     own = _taken(real, root)
     if not any(file.path == own for file in found):
         raise Unsharable(f"{os.path.basename(real)} is named in a way a share cannot hold: rename it")
-    return Sources(tuple(sorted(found, key=lambda file: file.path)), kind, root, tuple(left), real, own)
+    if sum(file.size for file in found) > IMPORT_BYTES:
+        raise Unsharable(f"its files are more than the {IMPORT_BYTES // 1024 ** 3} GiB an import writes")
+    return Sources(tuple(found), kind, root, tuple(left), real, own, tuple(links))
 
 
 def file_sources(path: str, kind: str, *, projects: list[str] | None = None) -> Sources:
@@ -854,7 +1031,7 @@ def file_sources(path: str, kind: str, *, projects: list[str] | None = None) -> 
         return kicad_sources(path, kind, projects=projects)
     real = os.path.realpath(path)
     described = _described(real, kind) if kind in ("urdf", "srdf") else []
-    return _gathered(real, kind, _once([real, *(os.path.realpath(more) for more in described)]), os.path.dirname(real))
+    return _gathered(real, kind, _once([real, *(os.path.abspath(more) for more in described)]), os.path.dirname(real))
 
 
 def edited(xbf: str, built: float) -> list[str]:
