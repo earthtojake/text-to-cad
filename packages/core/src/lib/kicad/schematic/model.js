@@ -70,8 +70,25 @@ export function str(node, index) {
   if (Array.isArray(atom)) return `[${atom.map((_, i) => repr(atom, i)).join(", ")}]`;
   if (atom instanceof Sym) return atom.name;
   if (typeof atom === "string") return atom;
-  if (typeof atom === "number") return isFloat(node, index) ? floatRepr(atom) : String(atom);
-  return String(atom);
+  return isFloat(node, index) ? floatRepr(atom) : String(atom);
+}
+
+/**
+ * Python's `str()` of a value `json.loads` made (a whole number taken for an int: `JSON.parse` cannot tell `1.0`
+ * from `1`): a string itself, anything else its repr.
+ */
+export function jsonStr(value) {
+  if (typeof value === "string") return value;
+  return jsonRepr(value);
+}
+
+function jsonRepr(value) {
+  if (typeof value === "string") return stringRepr(value);
+  if (value === null) return "None";
+  if (typeof value === "boolean") return value ? "True" : "False";
+  if (typeof value === "number") return Number.isInteger(value) ? String(value) : floatRepr(value);
+  if (Array.isArray(value)) return `[${value.map(jsonRepr).join(", ")}]`;
+  return `{${Object.entries(value).map(([name, item]) => `${stringRepr(name)}: ${jsonRepr(item)}`).join(", ")}}`;
 }
 
 /** Python's `str(sexpr.value(node, name, fallback))` where the value is there: `str` of the child's first atom. */

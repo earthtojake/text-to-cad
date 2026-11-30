@@ -11,14 +11,14 @@
  * Pure: no fetch, no DOM, no Node; the caller has the files' text in hand.
  */
 import { PLOT_SCHEMA_VERSION } from "../plot2d/plot.js";
-import { floatRepr, sortedBy, strip, truthy } from "./builtins.js";
+import { sortedBy, strip, truthy } from "./builtins.js";
 import { Sym, find, head, number, pair, value } from "./sexpr.js";
 import { titleVariables } from "./textVariables.js";
 import { drawingSheetItems } from "./schematic/drawingSheet.js";
 import { readSchematicIndex } from "./schematic/index.js";
 import { effectsOf, pt, pts, r, shapeItems, textItem } from "./schematic/items.js";
 import { labelItems, sheetItems } from "./schematic/labels.js";
-import { BUS_WIDTH, JUNCTION_DIAMETER, NO_CONNECT_SIZE, WIRE_WIDTH, indexJson, nth, plainObject, str } from "./schematic/model.js";
+import { BUS_WIDTH, JUNCTION_DIAMETER, NO_CONNECT_SIZE, WIRE_WIDTH, indexJson, jsonStr, nth, plainObject, str } from "./schematic/model.js";
 import { nameOf, normalize, withSuffix } from "./schematic/reader.js";
 import { symbolItems } from "./schematic/symbols.js";
 
@@ -139,14 +139,6 @@ export function sheetValues(index, sheet, project) {
   values.set("#", String(sheet.page));
   values.set("##", String(index.sheets.length));
   return values;
-}
-
-// Python's str() of a JSON value, for the one place a project's value is shown: a drawing sheet's name.
-function jsonStr(value) {
-  if (typeof value === "string") return value;
-  if (typeof value === "boolean") return value ? "True" : "False";
-  if (typeof value === "number") return Number.isInteger(value) ? String(value) : floatRepr(value); // 1.0 reads as 1
-  return JSON.stringify(value);
 }
 
 /**
