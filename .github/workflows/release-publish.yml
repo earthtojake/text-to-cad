@@ -298,9 +298,11 @@ jobs:
         timeout-minutes: 60
         uses: ./.github/actions/cad-occt-library
 
-      # The module this release ships, whichever way it came (the Test call's, or linked above where the gate found
-      # the tree tested in an earlier run), held to the engine as test.yml's cad-occt job holds it: the parity, the
-      # bars and the damaged files (scripts/test/test-cad-occt.sh), on these bytes, before anything is published.
+      # The module built from this release's tree, whichever way it came (the Test call's, or linked above where the
+      # gate found the tree tested in an earlier run), which the pinned cad-occt's wheels carry, built from the same
+      # sources (the gate holds them to the tree's), and this release's server serves the page: held to this release's
+      # engine as test.yml's cad-occt job holds it, the parity, the bars and the damaged files
+      # (scripts/test/test-cad-occt.sh), on these bytes, before anything is published.
       - name: Hold the shipped view core to the engine
         timeout-minutes: 35
         run: |
@@ -311,7 +313,8 @@ jobs:
       - name: Bundle production outputs
         env:
           CAD_RELEASE: ${{ needs.gate.outputs.version }}
-          # A page without the view core opens no model: the release's build fails without its module.
+          # A page without the view core opens no model: the release's build of the page fails without its module
+          # (which cad's wheel leaves out: the server serves cad-occt's).
           CAD_VIEWCORE: required
         run: scripts/bundle/bundle.sh --clean
 
