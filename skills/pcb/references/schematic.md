@@ -141,8 +141,11 @@ with kicad_sch.edit("board.kicad_sch") as s:  # any sheet of the project
   file and keeps its library link. A `SchematicSymbolInstance` made from a library id alone and created
   comes out hollow, with no pins or drawing.
 - **Change an item as it was read back**: `s.get_symbols()`, `s.get_lines()`, `s.get_labels()` (and
-  `s.for_sheet(sheet)` for a sheet of `s.get_hierarchy()`), sent with `s.update_items(...)`. Make wires,
-  labels, junctions and no-connects with `s.create_items(...)`, a group of edits in one commit
+  `s.for_sheet(sheet)` for a sheet of `s.get_hierarchy()`), sent with `s.update_items(...)`. A symbol's
+  `value` sets its value, `footprint_field.text.value` its footprint, and a field's `text.position`
+  (`value_field`, `reference_field`) places its text on the sheet. Make wires, labels, junctions (a
+  `Junction()` from `kicode.schematic_types`, its `position` set) and no-connects with
+  `s.create_items(...)`, a group of edits in one commit
   (`commit = s.begin_commit()`, `s.push_commit(commit)`). `s.get_netlist()` says what connects while the
   script runs.
 - **A wire's ends must land exactly on a pin's end** (`pin_at` above; turn the pin's offset with the

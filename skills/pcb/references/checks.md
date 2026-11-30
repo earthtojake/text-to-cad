@@ -36,8 +36,9 @@ the same module). What a check reads:
 
 - **Parts**, `b.get_footprints()`: `reference_field.text.value`, `value_field.text.value`, `definition.id`,
   `position`, `orientation.degrees` (-180 to 180: the file's 270 reads -90), `layer`,
-  `attributes.do_not_populate`, the fields (each `Field` of `texts_and_fields`: `name`, `text.value`), the
-  courtyard among `definition.shapes` (on `BL_F_CrtYd` or `BL_B_CrtYd`), the 3D models (`definition.models`).
+  `attributes.do_not_populate`, the fields (`texts_and_fields` also holds nameless `BoardText`: keep each
+  `isinstance(t, Field)`, `Field` from `kicode.board_types`; `name`, `text.value`), the courtyard among
+  `definition.shapes` (on `BL_F_CrtYd` or `BL_B_CrtYd`), the 3D models (`definition.models`).
 - **Pads**, `f.definition.pads`: `number`, `net.name`, `position` (placed on the board, though KiPy's
   docstring calls it relative), `pad_type` (`PT_SMD`, `PT_PTH`), `padstack.copper_layers[0].size`, and
   `symbol_pin.type`, the schematic pin's type (`ElectricalPinType.EPT_POWER_INPUT`, from
