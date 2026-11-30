@@ -2374,6 +2374,19 @@ def _restarted(starter: int | None = None) -> dict[str, Any] | None:
         return None
 
 
+def _say_no_native_reader() -> None:
+    """An install with no native reader of kernel files said once, on the server's start (``serve.no_native_reader``,
+    its library loaded in a fresh interpreter): nothing where it has one."""
+    from cad.engine.serve import no_native_reader
+
+    try:
+        lacking = no_native_reader(load=True)
+    except Exception:  # noqa: BLE001 - what cannot be asked is said by the reads themselves
+        return
+    if lacking is not None:
+        print(f"cad: {lacking}", file=sys.stderr, flush=True)
+
+
 def main(argv: list[str] | None = None, *, port: int | None = None, foreground: bool = False,
          rotated: bool = False) -> int:
     """Run the engine here. ``port``: the HTTP port it must take (``cad server start --port``, which hands a server
@@ -2459,12 +2472,9 @@ def main(argv: list[str] | None = None, *, port: int | None = None, foreground: 
         daemon.carried = daemon.models.library.carried
     except Exception as error:  # noqa: BLE001
         print(f"cad: the library could not be read: {type(error).__name__}: {error}", file=sys.stderr, flush=True)
-    # An install with no native reader of kernel files is said once, here, as well as in each read it refuses.
-    from cad.engine.serve import no_native_reader
-
-    lacking = no_native_reader()
-    if lacking is not None:
-        print(f"cad: {lacking}", file=sys.stderr, flush=True)
+    # An install with no native reader of kernel files is said once, here, as well as in each read it refuses: its
+    # library loaded in a fresh interpreter (``no_native_reader``'s ``load``), beside the start, never delaying it.
+    threading.Thread(target=_say_no_native_reader, name="cad-native-reader", daemon=True).start()
     daemon.stand()
     pages = resumed()  # taken whatever this start does with it: the next start's is the next stop's
     try:  # a port named comes first (``--port``, else ``CAD_ENGINE_PORT``): the pages' port where it is that one

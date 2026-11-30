@@ -65,16 +65,31 @@ def library() -> Path | None:
     return found if found.is_file() else None
 
 
-def unavailable() -> str | None:
-    """Why this install has no native reader, in one line, or None where it has its library (found, not loaded): a
-    checkout before its ``scripts/library.sh`` has built one, or the wheel of the page's modules alone, which a
-    platform with no wheel of its own installs."""
-    if library() is not None:
-        return None
-    if _TREE is not None:
-        return f"cad-occt's native library is not built in {_TREE}: its scripts/library.sh builds it into dist/"
-    return (f"this cad-occt wheel carries no native library for {sysconfig.get_platform()}, only the page's "
-            "WebAssembly module")
+def unavailable(load: bool = False) -> str | None:
+    """Why this install has no native reader, in one line, or None where it has one: a checkout before its
+    ``scripts/library.sh`` has built the library, or the wheel of the page's modules alone, which a platform with no
+    wheel of its own installs; a library that does not load (the loader's reason: another architecture, a system
+    library it needs missing) or that speaks another ABI than this package's (a build from an earlier core). The
+    library is found, not loaded, unless ``load`` asks (the first read loads it, ``_core``): without it, a load is
+    said only once one has failed in this process."""
+    if library() is None:
+        if _TREE is not None:
+            return f"cad-occt's native library is not built in {_TREE}: its scripts/library.sh builds it into dist/"
+        return (f"this cad-occt wheel carries no native library for {sysconfig.get_platform()}, only the page's "
+                "WebAssembly module")
+    if load and _loaded is None and _failed is None:
+        try:
+            _core()
+        except Unavailable:
+            pass
+    return _failed
+
+
+def _stale(found: Path, what: str) -> str:
+    """A library built from another core than this package's (``what`` it is), in one line: what makes it again."""
+    again = (f"its scripts/library.sh in {_TREE} builds it again" if _TREE is not None
+             else "install cad-occt again")
+    return f"cad-occt's native library {found.name} {what}: it was built from another core ({again})"
 
 
 def modules() -> Path:
@@ -92,24 +107,34 @@ def modules() -> Path:
 
 
 _loaded: ctypes.CDLL | None = None
+# Why the library could not be taken, once that was found in this process (``_core``): ``unavailable``'s line.
+_failed: str | None = None
 
 
 def _core() -> ctypes.CDLL:
-    global _loaded
+    """The native library, loaded once and checked to speak this package's ABI; ``Unavailable`` where this install has
+    none to read with (``unavailable``), said once found and remembered."""
+    global _loaded, _failed
     if _loaded is not None:
         return _loaded
-    reason = unavailable()
+    reason = _failed or unavailable()
     if reason is not None:
         raise Unavailable(reason)
     found = library()
-    lib = ctypes.CDLL(str(found))
-    lib.vc_abi_version.restype = ctypes.c_uint32
-    if lib.vc_abi_version() != ABI:
-        raise Refused(f"{found.name} speaks ABI {lib.vc_abi_version()}; this package speaks ABI {ABI}")
+    try:
+        lib = ctypes.CDLL(str(found))
+        lib.vc_abi_version.restype = ctypes.c_uint32
+        speaks = lib.vc_abi_version()
+    except (OSError, AttributeError) as error:  # not loadable here, or no library of this core's
+        _failed = f"cad-occt's native library {found.name} does not load: {error}"
+        raise Unavailable(_failed) from None
+    if speaks != ABI:
+        _failed = _stale(found, f"speaks ABI {speaks}, and this package speaks ABI {ABI}")
+        raise Unavailable(_failed)
     lacking = [name for name in ("vc_open_shape", "vc_open_dxf", *_ANSWERS) if not hasattr(lib, name)]
     if lacking:
-        raise Refused(f"{found} lacks {', '.join(lacking)}, which ABI {ABI} declares: it was built from an earlier "
-                      "core (scripts/library.sh builds it again)")
+        _failed = _stale(found, f"lacks {', '.join(lacking)}, which ABI {ABI} declares")
+        raise Unavailable(_failed)
     u32p = ctypes.POINTER(ctypes.c_uint32)
     lib.vc_last_error.restype = ctypes.c_char_p
     lib.vc_free.argtypes = [ctypes.c_void_p]
