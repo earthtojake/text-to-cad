@@ -2,8 +2,9 @@
 the renderer -- a structure (prototypes, instances, a tree) and a part buffer per prototype
 (``mesh.Mesh``, XBM2) -- so a mesh file or a robot is drawn by the documents' own path
 (``render/service.py``'s ``Held``): the look, the modes, the camera fit, the grid, clip,
-Explode, Preview, the annotation and the size are theirs. A DXF is a drawing, read here and
-drawn by ``render/drawing.py``.
+Explode, Preview, the annotation and the size are theirs. A DXF is a drawing, which cad-occt reads
+(``serve.Server.drawing``) and ``render/drawing.py`` draws; a board and a schematic are drawn by their
+own (``render/board.py``, ``render/schematic.py``).
 
 The structure's numbers are millimetres whatever the file's unit, and each reader says what one of
 the file's units is in them (``millimetresPerUnit``: a robot's and a GLB's metre 1000, a 3MF's
@@ -22,7 +23,6 @@ and a still reads them through it (``render/occt.py`` ``camera_in_millimetres``,
 | ``.3mf`` | ``threemf.py`` (zip + XML) | its objects placed by its build, each triangle's colour, its unit |
 | ``.glb`` | ``glb.py`` (OCCT's ``RWGltf_CafReader``) | its node tree, meshes, materials and textures |
 | ``.urdf``, ``.srdf`` | ``robot.py`` (XML) | the link meshes placed by forward kinematics |
-| ``.dxf`` | ``dxf.py`` (text) | lines, arcs, circles, polylines, splines, ellipses, solids |
 
 A conversion reads a mesh file with these readers' numpy halves and no kernel
 (``export/mesh_file.py``): a GLB through ``gltf.py``, not OCCT's reader.
@@ -172,8 +172,8 @@ def assemble(kind: str, path: Path, name: str, parts: list[Part], placed: list[P
 
 
 def read(path: Path) -> Any:
-    """The file at ``path`` read by its suffix's reader: a ``Foreign`` (a mesh file, a robot), or a
-    ``dxf.Drawing``. Raises ``FormatError`` naming what it cannot read."""
+    """The file at ``path`` read by its suffix's reader: a ``Foreign`` (a mesh file, a robot). Raises
+    ``FormatError`` naming what it cannot read."""
     path = Path(path).resolve()
     suffix = path.suffix.lower()
     if suffix not in KINDS:
@@ -196,6 +196,4 @@ def read(path: Path) -> Any:
         from cad.engine.formats.robot import robot_file
 
         return robot_file(path)
-    from cad.engine.formats.dxf import read_dxf
-
-    return read_dxf(path)
+    raise FormatError(f"{path.name}: a {suffix} is drawn by its own holder, not read here (render/service.py's holder)")

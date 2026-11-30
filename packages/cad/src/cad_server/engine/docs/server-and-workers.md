@@ -134,8 +134,8 @@ Measured (before the standby) on a 24-part model (5 shapes) on a 10-core machine
 against 12 and 3.2 GB when the pool started with the server.
 
 **The pools.** What the engine reads of a kernel file -- an `.xbf`'s or a STEP's structure and each part's shape
-bytes, a part's mesh and the faces it leaves without triangles, an element's facts, a part's measures -- is
-answered by cad-occt (`cad_occt`, the distribution cad requires): one C++ implementation on OCCT, the one the
+bytes, a part's mesh and the faces it leaves without triangles, an element's facts, a part's measures -- and a
+DXF's drawing for its still (by the reader or a helper, as a STEP is read) is answered by cad-occt (`cad_occt`, the distribution cad requires): one C++ implementation on OCCT, the one the
 viewer's page runs too, loaded as a native library. It is loaded in the pools' processes alone, never in the
 daemon's: the reader (one read a process, the next started meanwhile), its helpers (small files beside it) and the
 meshing pool, each process importing `cad_occt` and no kernel, so one starts in about 0.1 s at 25 MB (measured on a
