@@ -20,7 +20,7 @@ const { chromium } = createRequire(path.join(REPO, "packages/core/package.json")
 const { PNG } = createRequire(path.join(REPO, "apps/web/package.json"))("pngjs");
 
 function parseArgs(argv) {
-  const args = { url: "", dir: "", out: "", only: "", share: "", shareAgain: "", shareBoard: "", shareSchematic: "", shareStep: "", shareDxf: "", names: "", python: "", bar: "", plate: "", prompt: "" };
+  const args = { url: "", dir: "", out: "", only: "", share: "", shareAgain: "", shareBoard: "", shareSchematic: "", shareRobot: "", shareStep: "", shareDxf: "", names: "", python: "", bar: "", plate: "", prompt: "" };
   for (let i = 0; i < argv.length; i += 1) {
     const flag = argv[i];
     if (flag === "--url") args.url = argv[++i] || "";
@@ -30,6 +30,8 @@ function parseArgs(argv) {
     else if (flag === "--share-again") args.shareAgain = argv[++i] || "";
     else if (flag === "--share-board") args.shareBoard = argv[++i] || "";
     else if (flag === "--share-schematic") args.shareSchematic = argv[++i] || "";
+    // A robot shared (the format gate's URDF, with its link mesh): its files alone, which the share's page resolves.
+    else if (flag === "--share-robot") args.shareRobot = argv[++i] || "";
     // A STEP shared (the names gate's two-root one), and what the engine names each of the names gate's STEPs: its
     // root (`cad inspect`) and its GLB's (`cad export`).
     else if (flag === "--share-step") args.shareStep = argv[++i] || "";
@@ -336,11 +338,18 @@ async function formatGate() {
     const opened = await newPage();
     const { context, errors } = opened;
     let { page } = opened;
-    // What the page asks of a kernel document or a drawing: its file and its version, nothing the engine derives from it.
+    // What the page asks of a kernel document or a drawing: its file and its version, nothing the engine derives from it;
+    // of a robot, its files' listing and each file by its name (a mesh file's read in a Worker, which is the context's).
     const routes = new Set();
+    const robotReads = [];
     page.on("request", (request) => {
       const found = /\/api\/v1\/documents\/(?:xbf|step|dxf)\/[^/]+\/([^?]+)/.exec(new URL(request.url()).pathname);
       if (found) routes.add(found[1]);
+    });
+    context.on("request", (request) => {
+      const url = new URL(request.url());
+      const found = /\/api\/v1\/documents\/(?:urdf|srdf)\/[^/]+\/([^?]+)/.exec(url.pathname);
+      if (found) robotReads.push(`${found[1]}${url.searchParams.has("name") ? `:${url.searchParams.get("name")}` : ""}`);
     });
     try {
       if (fixture.kernel || fixture.drawn) {
@@ -398,6 +407,7 @@ async function formatGate() {
       if (fixture.parts) {
         for (const item of presentTree) if (!menu.includes(item)) failures.push(`${fixture.format}: parts menu missing ${item}`);
       }
+      if (fixture.format === "urdf") robotReadGate(robotReads);
       if (errors.length) failures.push(`${fixture.format}: ${errors.join(" | ")}`);
       results.push({ format: fixture.format, coverage: drawn });
       if (args.out) {
@@ -407,6 +417,19 @@ async function formatGate() {
     } finally {
       await context.close();
     }
+  }
+}
+
+/**
+ * A robot is resolved in the page from its files: the engine is asked for their listing (`project`) and each file by the
+ * name it gives (`source?name=`): the description, then its link mesh, which its view draws. Nothing the engine
+ * resolves (no `structure`, no `parts/<digest>`): the robot's primitives are meshed in the page.
+ */
+function robotReadGate(reads) {
+  const routes = new Set(reads.map((read) => read.split(":")[0]));
+  for (const route of routes) if (route !== "project" && route !== "source") failures.push(`urdf: the page asked the engine for ${route}`);
+  for (const wanted of ["project", "source:smoke.urdf", "source:meshes/smoke_tool.stl"]) {
+    if (!reads.includes(wanted)) failures.push(`urdf: the page did not read ${wanted} (it read ${reads.join(", ")})`);
   }
 }
 
@@ -552,7 +575,8 @@ async function dxfShareGate() {
 /**
  * A DXF held in the page, opened with no engine (`openLocalDocument`, the local-files host): the renderers' harness
  * (`packages/ui`'s, `?local=`) over the file, its view core the real one beside the page -- the engine's own
- * `/cad-occt/` relayed, its Worker the module's web host -- and no CAD API answered at all.
+ * `/cad-occt/` relayed, its Worker the module's web host -- and no CAD API answered at all. Then a robot held in the
+ * page the same way, its description and its link mesh: resolved in the page and drawn, its Links and Joints the view's.
  */
 async function localDxfGate() {
   const { buildHarness } = await import(path.join(REPO, "packages/ui/src/renderers/harness/bundle.mjs"));
@@ -562,6 +586,8 @@ async function localDxfGate() {
   const hosts = path.join(REPO, "packages/cad-occt/hosts/web");
   const css = fs.readFileSync(path.join(REPO, "packages/ui/dist/styles.css"));
   const file = "smoke.dxf";
+  // The files held in the page now, as the fixture server lists them (`/local/files.json`).
+  let held = [file];
   const asked = [];
   let server;
   try {
@@ -574,8 +600,9 @@ async function localDxfGate() {
       try {
         if (url.pathname === "/harness.js") return send("text/javascript", bundle);
         if (url.pathname === "/styles.css") return send("text/css", css);
-        if (url.pathname === "/local/files.json") return send("application/json", JSON.stringify([file]));
-        if (url.pathname === `/local/${file}`) return send("application/octet-stream", fs.readFileSync(path.join(root, file)));
+        if (url.pathname === "/local/files.json") return send("application/json", JSON.stringify(held));
+        const local = held.find((name) => url.pathname === `/local/${name}`);
+        if (local) return send("application/octet-stream", fs.readFileSync(path.join(root, ...local.split("/"))));
         // The module's web host, as the page's build bundles it beside the page.
         const host = /^\/cad-occt\/hosts\/web\/(viewcore|worker)\.js$/.exec(url.pathname);
         if (host) return send("text/javascript", fs.readFileSync(path.join(hosts, `${host[1]}.js`)));
@@ -622,6 +649,37 @@ async function localDxfGate() {
       console.log("  local: smoke.dxf drawn in the page by the view core with no engine, picked");
     } finally {
       await context.close();
+    }
+    // A robot held in the page: its description and its link mesh, resolved in the page and drawn, no engine asked.
+    held = ["smoke.urdf", "meshes/smoke_tool.stl"];
+    asked.length = 0;
+    errors.length = 0;
+    const robotContext = await browser.newContext({ viewport: { width: 800, height: 1000 }, deviceScaleFactor: 1 });
+    try {
+      const page = await robotContext.newPage();
+      page.setDefaultTimeout(60_000);
+      page.on("pageerror", (error) => errors.push(`page: ${error.message || error}`));
+      await page.addInitScript(MODEL_BOUNDS_SCRIPT);
+      await page.goto(`http://127.0.0.1:${server.address().port}/?local=smoke.urdf`, { waitUntil: "domcontentloaded" });
+      const pane = page.getByTestId("one");
+      await pane.locator('[aria-busy="false"]').first().waitFor({ timeout: 120_000 });
+      await page.waitForFunction(() => {
+        const bounds = window.__cadModelBounds?.();
+        return Array.isArray(bounds?.min) && bounds.min.some((value, axis) => Number(bounds.max[axis]) - Number(value) > 0);
+      }, null, { timeout: 120_000 });
+      await painted(page);
+      const drawn = coverage(PNG.sync.read(await pane.locator("canvas").first().screenshot()));
+      if (drawn < 0.03) failures.push(`local: the robot drew nothing (${drawn.toFixed(4)})`);
+      results.push({ format: "local-robot", coverage: drawn });
+      const tabs = await pane.locator("[data-flat-panel] [data-flat-panel-section]").evaluateAll((sections) =>
+        sections.map((section) => section.getAttribute("aria-label")));
+      for (const label of ["Links", "Joint controls"]) if (!tabs.includes(label)) failures.push(`local: the robot has no ${label} tab (${tabs.join(", ")})`);
+      for (const name of held) if (!asked.includes(`/local/${name}`)) failures.push(`local: the robot's ${name} was not read`);
+      if (asked.some((pathname) => pathname.startsWith("/one/"))) failures.push("local: the pane over the robot asked an engine");
+      if (errors.length) failures.push(`local: ${errors.slice(0, 3).join("; ")}`);
+      console.log("  local: smoke.urdf resolved in the page from its files and drawn with no engine");
+    } finally {
+      await robotContext.close();
     }
   } finally {
     if (server) await new Promise((resolve) => server.close(resolve));
@@ -1255,6 +1313,7 @@ async function shareGate() {
     await context.close();
   }
   if (args.shareBoard || args.shareSchematic) await kicadShares();
+  if (args.shareRobot) await robotShare();
 }
 
 // The board's view settings, the navbar's Display: its card's Side, and on the engine's page its Mode, 2D or 3D.
@@ -1324,6 +1383,53 @@ async function kicadShares() {
       if (shared && !/sheet file|project file/.test(String(shared.sent?.what || ""))) failures.push(`share: the ${what}'s share says it holds ${JSON.stringify(shared.sent?.what)}`);
     }
     if (errors.length) failures.push(`share: ${errors.join(" | ")}`);
+  } finally {
+    await context.close();
+  }
+}
+
+async function robotShare() {
+  // A robot shared as the model is (`--share-robot`: what `cad share --json` printed), opened from the share service
+  // with no engine: its files alone (its description and its link mesh), which the page resolves and draws, its Links
+  // and Joints in the view's panel, and nothing asked of an engine: nothing under /api/, and no robot a server resolved.
+  const shared = JSON.parse(fs.readFileSync(args.shareRobot, "utf8"));
+  if (shared.ok !== true || typeof shared.view !== "string") {
+    failures.push(`share: --share-robot names no share the command made: ${args.shareRobot}`);
+    return;
+  }
+  if (!/with 1 mesh file/.test(String(shared.sent?.what || ""))) failures.push(`share: the robot's share says it holds ${JSON.stringify(shared.sent?.what)}`);
+  const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
+  const asked = [];
+  context.on("request", (request) => asked.push(new URL(request.url()).pathname));
+  const errors = [];
+  try {
+    const page = await context.newPage();
+    page.setDefaultTimeout(120_000);
+    page.on("pageerror", (error) => errors.push(`robot: ${error.message || error}`));
+    page.on("console", (message) => { if (message.type() === "error") errors.push(`robot: console: ${message.text()}`); });
+    await page.addInitScript(MODEL_BOUNDS_SCRIPT);
+    await page.goto(shared.view, { waitUntil: "domcontentloaded" });
+    await page.locator('[data-slot="cad-file-view"] [aria-busy="false"]').first().waitFor();
+    await page.waitForFunction(() => {
+      const bounds = window.__cadModelBounds?.();
+      return Array.isArray(bounds?.min) && bounds.min.some((value, axis) => Number(bounds.max[axis]) - Number(value) > 0);
+    });
+    await painted(page);
+    const drawn = coverage(PNG.sync.read(await page.locator("canvas").first().screenshot()));
+    results.push({ format: "robot-share", coverage: drawn });
+    if (drawn < 0.03) failures.push(`share: the shared robot drew nothing (${drawn.toFixed(4)})`);
+    const tabs = await page.locator("[data-flat-panel] [data-flat-panel-section]").evaluateAll((sections) =>
+      sections.map((section) => section.getAttribute("aria-label")));
+    for (const label of ["Links", "Joint controls"]) if (!tabs.includes(label)) failures.push(`share: the shared robot has no ${label} tab (${tabs.join(", ")})`);
+    if (await page.title() !== shared.document.name) failures.push(`share: the shared robot is titled ${JSON.stringify(await page.title())}`);
+    if (diagnosticDir) {
+      fs.mkdirSync(diagnosticDir, { recursive: true });
+      await page.screenshot({ path: path.join(diagnosticDir, "diagnostic-share-robot.png"), timeout: 3000 }).catch(() => {});
+    }
+    for (const pathname of asked) if (pathname.startsWith("/api/")) failures.push(`share: the robot's page asked for ${pathname}, which needs an engine`);
+    for (const pathname of asked) if (/\/(structure\.json|parts\/[0-9a-f]{64}\.glb)$/.test(pathname)) failures.push(`share: the robot's page asked for ${pathname}, a robot a server resolved`);
+    if (errors.length) failures.push(`share: ${errors.join(" | ")}`);
+    console.log(`  share: ${shared.document?.name} resolved in the page from its files and drawn, with no engine`);
   } finally {
     await context.close();
   }
