@@ -102,10 +102,31 @@ export function resolveLocalAssetFileRef(sourceFileRef, reference) {
   return normalizeFileRefSegments(`${dirnameFileRef(sourceFileRef)}${rawReference}`);
 }
 
+// A robot's file an engine sends by its name in the robot's listing (`<api>/source?name=<name>`): the name, a path from
+// the description's folder, is in the query too.
+const ROBOT_SOURCE = /^\/api\/v1\/documents\/(?:urdf|srdf)\/[^/]+\/source$/;
+
+/** The same route's URL for the file `reference` names beside a robot's file the engine sends by its name, or "" for
+ * a reference that leaves that file's folder or names another host: the engine sends only the names it lists. */
+function robotSourceUrl(reference, source, sourceUrl) {
+  const name = source.searchParams.get("name") || "";
+  const rawReference = String(reference || "").trim();
+  if (!rawReference || /^[a-z][a-z0-9+.-]*:/i.test(rawReference) || rawReference.startsWith("/")) return "";
+  const folder = dirnameFileRef(name);
+  const joined = normalizeFileRefSegments(`${folder}${decoded(rawReference.split(/[?#]/)[0])}`);
+  if (!joined || (folder && !joined.startsWith(normalizeFileRefSegments(folder) + "/")) || (!folder && joined.startsWith(".."))) return "";
+  const route = `${source.pathname}?name=${encodeURIComponent(joined)}`;
+  return /^[a-z][a-z0-9+.-]*:\/\//i.test(String(sourceUrl)) ? `${source.origin}${route}` : route;
+}
+
 /** The files route's URL (`FILES_ROUTE`) for a file named relative to one served from it, or "" when
- * the source did not come from it (a plain static host, a test fixture). */
+ * the source did not come from it (a plain static host, a test fixture). A robot's file sent by its name
+ * (`<api>/source?name=`) names a file beside it by the same route. */
 export function resolveCadAssetMeshUrl(reference, sourceUrl) {
   const source = new URL(normalizeAbsoluteUrl(sourceUrl));
+  if (ROBOT_SOURCE.test(source.pathname) && source.searchParams.has("name")) {
+    return robotSourceUrl(reference, source, sourceUrl);
+  }
   if (source.pathname !== FILES_ROUTE) {
     return "";
   }

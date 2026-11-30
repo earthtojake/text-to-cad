@@ -31,7 +31,7 @@ function engine({ kind, document, files, extra = () => ({}), version = () => 'v1
     if (options.method === 'POST') return Response.json({ id: 'd1', kind, api }, { status: 201 });
     if (pathname === `${api}/project`) {
       return Response.json({ version: version(), document, files: files().map(([name, bytes, stamp]) => ({ name, version: stamp, bytes: bytes.byteLength })),
-        urdf: null, packages: {}, references: {}, leftOut: [], ...extra() });
+        urdf: null, packages: {}, references: {}, unsent: [], ...extra() });
     }
     if (pathname === `${api}/source`) {
       const found = files().find(([name]) => name === searchParams.get('name'));
@@ -77,7 +77,7 @@ test('an engine lists the robot, sends each description, names each mesh by its 
   client.dispose();
 });
 
-test("a mesh the engine leaves out is said as it says it, and a package's folder and an absolute reference are the engine's", async () => {
+test("a package's folder and an absolute reference are the engine's, and a file it sends none of is there", async () => {
   const description = '<robot name="r"><link name="a"><visual><geometry><mesh filename="package://arm/meshes/a.stl"/></geometry></visual>'
     + '<visual><geometry><mesh filename="/opt/robot/b.stl"/></geometry></visual></link></robot>';
   const files = () => [['desc/r.urdf', encode(description), '1-1'], ['vendor/arm-1.2/meshes/a.stl', encode('a'), '1-1'], ['opt/b.stl', encode('b'), '1-1']];
@@ -87,15 +87,11 @@ test("a mesh the engine leaves out is said as it says it, and a package's folder
   assert.deepEqual(robot.visuals.map(visual => decodeURIComponent(new URL(visual.mesh.url, 'http://x').searchParams.get('name'))),
     ['vendor/arm-1.2/meshes/a.stl', 'opt/b.stl']);
   found.client.dispose();
-  const left = engine({ kind: 'urdf', document: 'desc/r.urdf', files: () => files().slice(0, 2),
-    extra: () => ({ packages: { arm: 'vendor/arm-1.2' }, references: { '/opt/robot/b.stl': '../opt/b.stl' },
-      leftOut: [{ name: '../opt/b.stl', reason: 'outside', said: 'left out, outside the project' }] }) });
-  await assert.rejects((await left.client.robotDocument('/w/desc/r.urdf')).resolve(), (error) => {
-    assert.match(error.message, /^error: left_out_mesh_file at \/robot\/link\[@name='a'\]\/visual\/geometry\/mesh: desc\/r.urdf references mesh file '\/opt\/robot\/b.stl', left out, outside the project, so the viewer does not read it, as a share of the robot would not hold it$/);
-    assert.equal(error.version, 'v1', 'a refusal names the version it is of');
-    return true;
-  });
-  left.client.dispose();
+  // A file the engine reads none of (an .obj): there, so the resolver says it cannot draw it rather than that it is missing.
+  const obj = '<robot name="r"><link name="a"><visual><geometry><mesh filename="part.obj"/></geometry></visual></link></robot>';
+  const unsent = engine({ kind: 'urdf', document: 'r.urdf', files: () => [['r.urdf', encode(obj), '1-1']], extra: () => ({ unsent: ['part.obj'] }) });
+  await assert.rejects((await unsent.client.robotDocument('/w/r.urdf')).resolve(), /names 'part.obj', a .obj the viewer cannot draw/);
+  unsent.client.dispose();
 });
 
 test("a share holds a robot's files alone, which the page resolves; an earlier release's holds the robot its server resolved", async () => {
@@ -118,6 +114,20 @@ test("a share holds a robot's files alone, which the page resolves; an earlier r
   const primitive = robot.visuals.find(visual => visual.mesh.url.startsWith(ROBOT_PRIMITIVE));
   assert.deepEqual(new Uint8Array(await resources.readBytes(primitive.mesh.url)), primitives.get(primitive.mesh.url.slice(ROBOT_PRIMITIVE.length)));
   share.dispose();
+
+  // A mesh a share left out is said as `cad share` said it, by the path its description's reference leads to.
+  const description = '<robot name="r"><link name="a"><visual><geometry><mesh filename="../parts/tip.stl"/></geometry></visual></link></robot>';
+  const held = { 'files/r.urdf': encode(description) };
+  const leftOut = [{ name: '../parts/tip.stl', reason: 'outside', said: 'left out, outside the project' }];
+  const leaving = await openViewBundle(viewBundleMemorySource({ ...held, 'manifest.json': encode(JSON.stringify({ format: 'view-bundle/1',
+    document: { id: document.id, kind: 'urdf', name: 'r.urdf', version: 'v2', file: 'files/r.urdf', urdf: null, packages: {}, references: {}, leftOut },
+    files: { 'files/r.urdf': { bytes: held['files/r.urdf'].byteLength, sha256: sha(held['files/r.urdf']) } } })) }));
+  await assert.rejects((await leaving.robotDocument(leaving.file)).resolve(), (error) => {
+    assert.match(error.message, /^error: left_out_mesh_file at \/robot\/link\[@name='a'\]\/visual\/geometry\/mesh: r.urdf references mesh file '..\/parts\/tip.stl', left out, outside the project, so the viewer does not read it, as a share of the robot would not hold it$/);
+    assert.equal(error.version, 'v2', 'a refusal names the version it is of');
+    return true;
+  });
+  leaving.dispose();
 
   // An earlier release's share: no file of the robot, its structure (`structure.json`) the page draws as it is.
   // (Goes with `bundle.js`'s reading of it.)

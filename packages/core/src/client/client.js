@@ -418,8 +418,9 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
     }
   }
   /**
-   * A robot's files as the engine has them now (`GET <api>/project`: each by its name among the robot's files, with
-   * its version, and what the page needs beside them to find each file its description names), as a robot document
+   * A robot's files as the engine has them now (`GET <api>/project`: every file the engine reads of it, wherever it
+   * is on this computer, by its name from the description's folder, with its version, and what the page needs beside
+   * them to find each file its description names), as a robot document
    * reads them (`robotDocument.js`): a file's bytes (`GET <api>/source?name=`) are read when the resolver asks for
    * them (a description), and a mesh file is named by its URL with its version in it, which its view reads when it
    * draws it. A description the engine lists at the version read before is not read again.
@@ -438,7 +439,7 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
       urdf: typeof listing.urdf === 'string' ? listing.urdf : null,
       packages: listing.packages && typeof listing.packages === 'object' ? listing.packages : null,
       references: listing.references && typeof listing.references === 'object' ? listing.references : null,
-      leftOut: Array.isArray(listing.leftOut) ? listing.leftOut : [],
+      unsent: Array.isArray(listing.unsent) ? listing.unsent.filter(name => typeof name === 'string') : [],
       async bytes(name, { signal: stop } = {}) {
         const version = versions.get(name);
         const kept = held.get(name);
@@ -678,8 +679,9 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
     },
     async robotDocument(file, { signal } = {}) {
       // A `.urdf` or an `.srdf`, resolved in the PAGE from its files (`robotDocument.js`): the engine lists the
-      // robot's files the page may read (`GET <api>/project`: the files a share of it would hold, each by its name
-      // among them, and the version they are together) and sends each (`GET <api>/source?name=`), and the page's
+      // robot's files the page may read (`GET <api>/project`: every file the engine reads of it, a mesh outside its
+      // project and a GLB's buffers among them, each by its name, and the version they are together) and sends each
+      // (`GET <api>/source?name=`), and the page's
       // resolver makes the robot of them. Its next version is waited on as a kernel document's is (`next`: the
       // document's version route, which the engine answers for a robot with that combined version), so a mesh
       // file's change is the page's too.
