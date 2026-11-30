@@ -15,7 +15,8 @@ solders by hand, and say so.
 
 The BOM is written from the schematic beside the board ([manufacturing](manufacturing.md#exports)); a
 board with no schematic has only its footprints' fields. Review it against the board read back
-(`kicad_pcb.read`: each part's `value`, `footprint`, `fields` and `dnp`):
+(KiPy, [checks](checks.md#read-it): each part's `value_field`, `definition.id`, fields and
+`attributes.do_not_populate`):
 
 | Check | Read it as |
 | --- | --- |

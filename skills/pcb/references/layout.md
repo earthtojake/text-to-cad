@@ -70,11 +70,11 @@ the last saved.
        region would not fit the router's memory is narrowed (a warning says so) or refused.
 
      Say in the handover which nets the router placed.
-   - **Then fix by hand** whatever reads badly in DRC and the copper snapshots: a detour, a needless via,
+   - **Then fix by hand** whatever reads badly in DRC and the copper plots: a detour, a needless via,
      a track crowding a pad. KiCad's DRC on the saved board, not the plan, says the result is clear.
 6. **Refill and check after every routing step.** `b.refill_zones()` in the edit, then DRC (its
-   unconnected items are the routing still to do) and a snapshot of each side's copper
-   ([views](views.md#board-snapshots)). Two things to look for:
+   unconnected items are the routing still to do) and a plot of each side's copper
+   ([views](views.md#board-plots)). Two things to look for:
    - A pour's thermal reliefs round dense small pads can neck below the minimum connection width
      (`connection_width`): connect such a pour to its pads solid (the zone's pad connection).
    - KiCad gives copper that overlaps another net's pad, on any layer the copper spans (a through via
@@ -103,7 +103,7 @@ IPC-2141A, *Design Guide for High-Speed Controlled Impedance Circuit Boards* (20
   ground plane to a power plane, or a split cannot be avoided, a stitching capacitor between the two at
   the crossing (SPRAAR7J: 1 µF or less, as close as it can go).
 - **The plane kept whole.** The anti-pads round a dense row of vias (a BGA's fan-out, a connector's pins)
-  can merge into one slot across it: look at that layer's copper snapshot and space the vias so the webs
+  can merge into one slot across it: look at that layer's copper plot and space the vias so the webs
   between them survive. A pour necked down to a strip between parts, or an island held by one via, is no
   plane: widen the neck, stitch the island or remove it. On a two-layer board the plane is the other
   side's pour: a track cut into it under a fast signal is short and runs along the signal, not across.
@@ -138,32 +138,41 @@ import sys
 from collections import defaultdict
 
 from cad import kicad_pcb
+from kicode.board_types import ArcTrack
+from kicode.proto.board.board_types_pb2 import BoardLayer
+from kicode.util.units import to_mm
 
-board = kicad_pcb.read(sys.argv[1] if len(sys.argv) > 1 else "board.kicad_pcb")
+with kicad_pcb.edit(sys.argv[1] if len(sys.argv) > 1 else "board.kicad_pcb") as b:  # changes nothing
+    tracks = b.get_tracks()
+    pads = defaultdict(list)  # each net's pad centres, mm
+    for footprint in b.get_footprints():
+        for pad in footprint.definition.pads:
+            if pad.number and pad.net.name:
+                pads[pad.net.name].append((to_mm(pad.position.x), to_mm(pad.position.y)))
 
 # 1. Octolinear: every straight segment runs at a multiple of 45 degrees (arcs excluded). On a board
 # whose parts are turned to their place (a ring of LEDs on a round board), measure a part's escapes
 # against its own rotation instead.
 off_angle = []
-for track in board.tracks:
-    if track.arc:
+for track in tracks:
+    if isinstance(track, ArcTrack):
         continue
-    for (x0, y0), (x1, y1) in zip(track.points, track.points[1:]):
-        angle = math.degrees(math.atan2(y1 - y0, x1 - x0)) % 45
-        if min(angle, 45 - angle) > 0.5:
-            off_angle.append((track.net, track.layer, (round(x0, 2), round(y0, 2))))
+    (x0, y0), (x1, y1) = (to_mm(track.start.x), to_mm(track.start.y)), (to_mm(track.end.x), to_mm(track.end.y))
+    angle = math.degrees(math.atan2(y1 - y0, x1 - x0)) % 45
+    if min(angle, 45 - angle) > 0.5:
+        off_angle.append((track.net.name, BoardLayer.Name(track.layer), (round(x0, 2), round(y0, 2))))
 print(f"{len(off_angle)} segment(s) off 45-degree steps", off_angle[:5])
 
 # 2. Detours: a two-pad net's copper length against the straight line between its pads.
 length = defaultdict(float)
-for track in board.tracks:
-    length[track.net] += sum(math.dist(a, b) for a, b in zip(track.points, track.points[1:]))
-for net in board.nets:
-    straight = math.dist(net.pads[0].at, net.pads[1].at) if len(net.pads) == 2 else 0
-    if straight > 1 and length[net.name]:  # pads 1 mm or more apart
-        ratio = length[net.name] / straight
+for track in tracks:
+    length[track.net.name] += to_mm(track.length())
+for net, at in pads.items():
+    straight = math.dist(*at) if len(at) == 2 else 0
+    if straight > 1 and length[net]:  # pads 1 mm or more apart
+        ratio = length[net] / straight
         if ratio > 1.6:
-            print(f"detour: {net.name} is {ratio:.1f}x its straight line")
+            print(f"detour: {net} is {ratio:.1f}x its straight line")
 
 # 3. Width for current (IPC-2221, outer layers, 10 C rise, 35 um copper): I = 0.048 * dT^0.44 * A^0.725.
 def amps(width_mm, rise_c=10.0, copper_um=35.0):
@@ -171,12 +180,13 @@ def amps(width_mm, rise_c=10.0, copper_um=35.0):
     return 0.048 * rise_c ** 0.44 * area_mil2 ** 0.725
 
 needs = {"+5V": 1.0, "GND": 1.0}  # amps, from the circuit: fill in per net
-for track in board.tracks:
-    if track.net in needs and amps(track.width) < needs[track.net]:
-        print(f"narrow: {track.net} {track.width} mm carries {amps(track.width):.2f} A < {needs[track.net]} A")
+for track in tracks:
+    width = to_mm(track.width)
+    if track.net.name in needs and amps(width) < needs[track.net.name]:
+        print(f"narrow: {track.net.name} {width} mm carries {amps(width):.2f} A < {needs[track.net.name]} A")
 ```
 
-Grow it with the board's own properties as they come up, each measured from `kicad_pcb.read`
+Grow it with the board's own properties as they come up, each measured from the open `Board`
 ([checks](checks.md#read-it)), every threshold from the board's netclasses, its `.kicad_pro` rules and
 the datasheets, never a built-in number:
 
@@ -186,9 +196,9 @@ the datasheets, never a built-in number:
   straight or at 45°, each sized as [placement](placement.md#keep-every-pad-reachable) says;
 - a crystal's two gaps to its pins, and their difference;
 - an RF or filter chain, link by link, with each shunt's branch length from the line;
-- the ground under each fast net: points along its tracks `inside` a fill of the ground zone on the layer
-  that references it (the fills are KiCad's, so refill and save first);
-- each pair's skew (the difference of its legs' `track.length`), its legs' via counts, and the gap from
+- the ground under each fast net: points along its tracks inside a fill of the ground zone on the layer
+  that references it (checks' `inside`; the fills are KiCad's, so refill and save first);
+- each pair's skew (the difference of its legs' `track.length()`), its legs' via counts, and the gap from
   one leg's points to the other, edge to edge, which stays at the netclass's where the pair runs coupled
   and opens only at the pads.
 

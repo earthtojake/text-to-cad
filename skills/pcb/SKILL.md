@@ -8,20 +8,21 @@ metadata:
 
 # PCB design
 
-A board is its native KiCad files: the `.kicad_pcb`, its schematic and its project. text-to-cad reads,
-draws and inspects them itself, and runs KiCad headless for everything KiCad owns: ERC, DRC, exports
-and edits through its IPC API. There is no board model or build step; the files are the source.
+A board is its native KiCad files: the `.kicad_pcb`, its schematic and its project. text-to-cad runs
+KiCad headless on them: its plots to look at them, its IPC API (KiPy) to read and edit them, its ERC,
+DRC and exports. There is no board model or build step; the files are the source.
 
 ## Start with the task
 
 | Task | Start with | Reference |
 | --- | --- | --- |
-| Read a board or a schematic | `kicad_pcb.read`, `kicad_sch.read` in a script; `cad inspect board.kicad_pcb` | [Checks](references/checks.md), [schematic](references/schematic.md#read-it) |
+| Read a board or a schematic | KiPy's `Board` in a `kicad_pcb.edit` block that changes nothing; the schematic's netlist (`cad run kicad-cli sch export netlist`) | [Checks](references/checks.md), [schematic](references/schematic.md#read-it) |
+| Look at a board or a sheet | KiCad's plots ([below](#look-at-it)) | [Views](references/views.md#board-plots), [schematic](references/schematic.md#look-at-it) |
 | Draw or edit a schematic | `kicad_sch.edit`, then `cad kicad erc` | [Schematic](references/schematic.md) |
 | Choose parts and footprints | The datasheet, then the project's libraries | [Parts](references/parts.md) |
 | Create or edit a board | `kicad_pcb.edit` ([below](#native-files-are-the-source)) | [Native files](references/board-api.md) |
 | Place and route | The schematic's netlist, one functional group at a time | [Layout](references/layout.md), [placement](references/placement.md) |
-| Check a change | `cad kicad drc`, snapshots | [Check each change](#check-each-change) |
+| Check a change | `cad kicad drc`, the property script | [Check each change](#check-each-change) |
 | Review before ordering | DRC, then measurements, then the checklist | [Before ordering](#before-ordering) |
 | Export fabrication files, a BOM, or a STEP for an enclosure | `cad export board.kicad_pcb DST [--as KIND]` | [Manufacturing](references/manufacturing.md) |
 | Show a board or a schematic; what the person can see or pick in it; a missing 3D model | `cad viewer --json FILE` | [Show the model](#show-the-model), [views](references/views.md) |
@@ -37,13 +38,12 @@ https://github.com/earthtojake/text-to-cad
 A project written for an earlier version may need changes; the migration guides say what:
 https://github.com/earthtojake/text-to-cad/tree/main/docs/migrations
 
-Reading and inspecting a board or schematic needs no KiCad. DRC, ERC, exports, edits, and drawing a
-board (its copper pours are refilled on a copy first) run KiCad's own `kicad-cli` and IPC API, which
-`cad` fetches the first time one is needed (kicode: about 100 MB to download, 340 MB on disk, once);
-`cad run` gives a script the same. Things to know about that KiCad:
+Reading, plotting, DRC, ERC, exports and edits of a board or schematic all run KiCad's own `kicad-cli`
+and IPC API, which `cad` fetches the first time one is needed (kicode: about 100 MB to download, 340 MB
+on disk, once); `cad run` gives a script the same. Things to know about that KiCad:
 
 - **It is a nightly (10.99).** A file it saves is in the nightly's format, which a stable KiCad app
-  refuses to open; viewing and snapshots still work, and the viewer tells the person which KiCad on
+  refuses to open; viewing and plotting still work, and the viewer tells the person which KiCad on
   this computer can open the file. Say so before the first save of a board the person opens in a
   stable KiCad.
 - **It runs headless with private settings**, never the person's KiCad app or its settings: never open
@@ -51,15 +51,14 @@ board (its copper pours are refilled on a copy first) run KiCad's own `kicad-cli
   tables do (`${KICAD10_SYMBOL_DIR}/Device.kicad_sym`) is read from the KiCad the person installed;
   with none installed, ERC warns `lib_symbol_issues` and DRC `lib_footprint_issues`. A project that
   carries its libraries (`${KIPRJMOD}`) needs no KiCad installed.
-- **An edit needs a local socket.** It runs KiCad's edit server on a Unix socket in a private folder
-  in the temporary folder (`TMPDIR`; a named pipe on Windows), and reaches no network host. A shell
-  sandbox that refuses local sockets (an agent app's default) stops an edit at once, saying so: ask
-  the person to approve that one `cad run`, through the app's own approval prompt, for that socket
-  alone. Inspecting, DRC, exports and snapshots run inside the sandbox.
+- **A read through KiPy, or an edit, needs a local socket.** It runs KiCad's edit server on a Unix socket
+  in a private folder in the temporary folder (`TMPDIR`; a named pipe on Windows), and reaches no network
+  host. A shell sandbox that refuses local sockets (an agent app's default) stops a read or an edit at
+  once, saying so: ask the person to approve that one `cad run`, through the app's own approval prompt,
+  for that socket alone. KiCad's command line (DRC, ERC, exports, plots, the netlist) runs inside the
+  sandbox.
 - **A KiCad the person installed is never run.** Where the fetched one does not run on a computer,
-  `CAD_KICAD_CLI` names another `kicad-cli` (KiCad 9 or newer; a nightly's for an edit).
-- **`CAD_KICAD_REFILL=0` in the server's environment turns the refill off**: showing a board then
-  downloads nothing, and its pours are drawn as the file saved them.
+  `CAD_KICAD_CLI` names another `kicad-cli` (KiCad 9 or newer; a nightly's for a read or an edit).
 
 ## Native files are the source
 
@@ -132,19 +131,37 @@ Check the saved board after every step, from the revision you will hand over:
 
 | The change | Check it with |
 | --- | --- |
-| The schematic | `cad kicad erc board.kicad_sch`, and `cad snapshot board.kicad_sch tmp/sheet.png --sheet /Power/` for each sheet changed |
+| The schematic | `cad kicad erc board.kicad_sch`, and the plot of each sheet changed, opened and read ([schematic](references/schematic.md#look-at-it)) |
 | Board against schematic | The pin-by-pin comparison in [schematic](references/schematic.md#into-the-board-and-back): every pad on its schematic pin's net |
 | Anything on the board | `cad kicad drc board.kicad_pcb` (`--json`): KiCad's DRC against the board's own rules. It exits 1 on errors or unconnected items; unconnected items are the routing still to do |
-| Placement | `cad snapshot board.kicad_pcb tmp/placement.png --display placement`: short, uncrossed ratsnest lines mean a group is placed well |
+| Placement | `cad kicad drc board.kicad_pcb --json`: each `unconnected_items` finding is one ratsnest line, its two `items`' `pos` its ends; short lines that cross no other group's mean a group is placed well. Then the parts' plot ([below](#look-at-it)) |
 | Routing | The layout's [property script](references/layout.md#a-property-check): segments off 45 degrees, detours, width for current |
-| How copper and silkscreen look | `cad snapshot board.kicad_pcb tmp/copper.png --display copper` ([more views](references/views.md#board-snapshots)) |
+| Silkscreen and assembly | The plot of each side: the one way to see a reference designator standing by the wrong part |
 | Ready to order | The review below |
 
 - Warnings count: KiCad's silkscreen, mask and courtyard rules are warnings, and they are what a fab's
   CAM engineer flags.
 - Fix the cause; a rule weakened to get a clean report has shown nothing.
 - A clean DRC establishes the board's own rules, not the circuit's correctness and not the fab's
-  limits. A number is measured from the board (`kicad_pcb.read`), never read off a snapshot.
+  limits. A number is measured from the board read back ([checks](references/checks.md#read-it)), never
+  read off a plot.
+
+### Look at it
+
+KiCad's plots are the only pictures of a board or a sheet. Plot a board for a placement, a silkscreen
+and assembly review, a Quick Edit's region, or what the person asks to see; its copper is checked by the
+rows above. A sheet's plot after each schematic edit is a check of its own
+([schematic](references/schematic.md#look-at-it)):
+
+```bash
+echo '(kicad_wks (version 20231118))' > tmp/blank.kicad_wks   # an empty drawing sheet: no title block over the board
+cad run kicad-cli pcb export png -l F.Cu --cl Edge.Cuts,F.SilkS --scale 0 --drawing-sheet tmp/blank.kicad_wks -o tmp/front/ board.kicad_pcb
+cad run kicad-cli pcb export png -l F.Fab --cl Edge.Cuts,F.CrtYd,F.SilkS --sp --spn --scale 0 --drawing-sheet tmp/blank.kicad_wks -o tmp/parts/ board.kicad_pcb
+```
+
+Open the file each prints (`tmp/front/board-F_Cu.png`; the parts' drawings, courtyards and numbered
+pads). A plot has no ratsnest, net names or DRC markers. The back, a closer look and a 3D render:
+[views](references/views.md#board-plots).
 
 ## Before ordering
 
@@ -171,7 +188,7 @@ physical limit.
 
 Scope first (board file and revision, fab and service, layers, copper, finish, assembled or bare),
 then the findings, errors first, each naming its parts by board reference (`U2`, `C8`, `#net:VBUS`;
-`kicad_pcb.read(path).resolve(ref)` says where one is), with the evidence, the rule and its source,
+[checks](references/checks.md#references) finds one), with the evidence, the rule and its source,
 the result and the fix. Then the coverage: checks run, and checks not run with what they need.
 
 | Item | Evidence | Rule | Result | Fix |
@@ -210,6 +227,8 @@ them. Show a page with the first of these you have:
 The page follows every run of the model. A file you export is a download: give its path. Showing is
 for the person: to check your own work, review with `cad snapshot`, never a screenshot
 of the page. If it fails to launch, say so.
+
+`cad snapshot` draws no board or schematic: look at your own with KiCad's plots ([look at it](#look-at-it)).
 
 A shared board opens in 2D. For its 3D, run `cad export board.kicad_pcb board.glb`, then `cad share board.glb`.
 An import of the board's share gets the whole project, its 3D models included.

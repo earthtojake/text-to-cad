@@ -37,13 +37,14 @@ not in their name:
 | `starved_thermal` | a pad reaches its pour through too few spokes and may not solder well: add spokes, connect the pad solid, or add a track |
 | `courtyards_overlap` | spread the parts: an assembler needs the courtyard |
 
-Then by inspection, with a snapshot and the board read back (`kicad_pcb.read`):
+Then by inspection, with KiCad's plots ([views](views.md#board-plots)) and the board read back
+(KiPy, [checks](checks.md#read-it)):
 
 - Outline: closed, one `Edge.Cuts` loop per board, internal cutouts with inside corners no tighter than the
   fab's router cuts.
 - Layer count, thickness, copper weight and finish match what will be ordered; ENIG for fine pitch or gold
   fingers, HASL otherwise.
-- Silkscreen text height (`text.size`) and stroke meet the fab's minimum
+- Silkscreen text height (`attributes.size.y`, a footprint field's `text.attributes`) and stroke meet the fab's minimum
   ([its limits](manufacturing.md#standard-tier-limits)), or it prints as a smear.
 - Mounting holes: plated or not as intended, clearance to copper on both sides.
 - Panelization, V-score or mouse bites only if the person panels it; a fab panels a single board itself.
