@@ -1639,7 +1639,7 @@ feedback, the links, the version), Back and Forward where the host keeps the vie
 (which goes to the home at it), the file's name and its ⋯ menu at the left (the web viewer's Export is a submenu of the
 ⋯); at the right only what a host or a file adds: the renderer's actions, then the view's own controls, Display
 and Preview, which the view portals into the navbar's view slot, then, outermost, the host's actions
-(the CAD app's Full size). Every host has the navbar; only Preview, which draws its own bar, and a compact view are
+(none now). Every host has the navbar; only Preview, which draws its own bar, and a compact view are
 without it. The CAD renderers publish one navbar action, and only while a person has put away an
 alert card the model survives: the card's own icon, which brings it back (see
 [Inspect, Render and live revisions](#inspect-render-and-live-revisions)). What a person
