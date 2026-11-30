@@ -281,7 +281,7 @@ class BoardAnswers:
         ``remember``-ed, so the engine's STEP routes serve its mesh by that id (that document's structure and
         catalog entry name its file, as every document's do), the table itself carrying no path -- else
         ``{"file", "missing": <reason>}``. Nothing is read but the board and nothing is written."""
-        from cad.engine.formats.kicad.models3d import model_names, resolve_models
+        from cad.kicad._models3d import model_names, resolve_models
 
         from .kinds import document_api
 
