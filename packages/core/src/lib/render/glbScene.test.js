@@ -167,3 +167,44 @@ test("a GLB's node tree is the view's panel's Model tab: every node under the on
   const shape = nodes => nodes.map(({ id, label, part, children }) => [id, label, part, shape(children)]);
   assert.deepEqual(shape(scene.nodeTree), [["n2", "assembly", null, [["n0", "part (n0)", "n0", []], ["n1", "part (n1)", "n1", []]]]]);
 });
+
+test("a GLB's nodes hide and isolate with what is under them, out of the picture, the pick and the fit, the hierarchy untouched", () => {
+  const { document, lit, unlit } = nodeDocument();
+  // A node that draws and holds another: n1 hangs from n0, two metres to its right.
+  lit.add(unlit);
+  const scene = createGlbScene(THREE, document);
+  scene.object3D.updateMatrixWorld(true);
+  const ray = x => new THREE.Ray(new THREE.Vector3(x, 0, 5000), new THREE.Vector3(0, 0, -1));
+  const drawn = mesh => mesh.layers.test(new THREE.Layers());
+  const span = () => { const box = scene.shownBounds(); return box && [Math.round(box.min[0]), Math.round(box.max[0])]; };
+  assert.deepEqual(span(), [-500, 2500]);
+
+  scene.setHiddenParts(["n1", "n9"]);
+  assert.deepEqual(scene.hiddenParts(), ["n1"], "a node that does not draw is ignored");
+  assert.deepEqual([drawn(lit), drawn(unlit), unlit.parent, unlit.visible], [true, false, lit, true], "left out, not moved or made invisible");
+  assert.equal(scene.pick(ray(2000)), null, "a ray passes through what is hidden");
+  assert.deepEqual([span(), scene.selectionBounds(["n1"])], [[-500, 500], null]);
+
+  // Hiding a node takes what is under it, as selecting it lights what is under it.
+  scene.setHiddenParts(["n0"]);
+  assert.deepEqual([drawn(lit), drawn(unlit)], [false, false]);
+  assert.equal(scene.shownBounds(), null);
+
+  // Isolating the node under another leaves its owner out and draws it, which `visible` on the owner could not.
+  scene.setHiddenParts([]);
+  scene.setFocusedParts(["n1"]);
+  assert.deepEqual([drawn(lit), drawn(unlit)], [false, true]);
+  assert.deepEqual([scene.pick(ray(0)), scene.pick(ray(2000))?.id], [null, "n1"]);
+  assert.deepEqual(span(), [1500, 2500]);
+  scene.setFocusedParts([]);
+  assert.deepEqual([drawn(lit), drawn(unlit), span()], [true, true, [-500, 2500]]);
+
+  // Preview's scene is the model as authored: nothing hidden.
+  scene.setHiddenParts(["n1"]);
+  const sibling = scene.createSibling();
+  const copies = [];
+  sibling.object3D.traverse(object => { if (object.isMesh) copies.push(object); });
+  assert.deepEqual([sibling.hiddenParts(), copies.length, copies.every(drawn)], [[], 2, true], "its copies drawn, the hidden one's too");
+  sibling.dispose();
+  scene.dispose();
+});

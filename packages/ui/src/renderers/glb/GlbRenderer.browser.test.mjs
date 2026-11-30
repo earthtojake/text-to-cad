@@ -516,6 +516,45 @@ test('a GLB\'s tools: Select picks a node into Quick Edit, Measure reads metres 
   assert.deepEqual(errors, []);
 });
 
+test('a GLB\'s nodes hide and isolate from the view\'s menu, and on a phone the row under the strip brings them back, Undo picking them again', async (t) => {
+  // Narrow, so the view is a phone's: what is hidden is said under the strip.
+  const { page, pane, errors } = await open(t, 'static.glb', { width: 500 });
+  await ready(pane);
+  await page.waitForFunction(() => window.cadHarness.a.controller?.readState().loading === false);
+  await display(page, { grid: false });
+  await settle(page);
+  const at = projector(await page.evaluate(() => window.__cadCamera()), await pane.locator('[data-cad-surface] canvas').first().boundingBox());
+  const picked = () => page.evaluate(() => window.cadHarness.a.controller.readState().selectedNodes?.join() || '');
+  const row = pane.locator('[data-visibility-row]');
+  // The base, n1, picked, then hidden from the menu over it.
+  const base = [10, -10, 20];
+  await page.mouse.click(...at(base));
+  await page.waitForFunction(() => window.cadHarness.a.controller.readState().selectedNodes?.join() === 'n1');
+  await page.mouse.click(...at(base), { button: 'right' });
+  await page.getByRole('menuitem', { name: 'Hide', exact: true }).click();
+  await row.locator('[data-hidden-count]').filter({ hasText: '1 hidden' }).waitFor();
+  assert.equal(await picked(), '', 'what is hidden is let go of');
+  await page.mouse.click(...at(base));
+  await settle(page);
+  assert.notEqual(await picked(), 'n1', 'a press passes through it');
+  // Undo brings it back, picked again.
+  await row.locator('[data-action="undo-hide"]').click();
+  await page.waitForFunction(() => window.cadHarness.a.controller.readState().selectedNodes?.join() === 'n1');
+  assert.equal(await row.count(), 0, 'nothing left out: no row');
+
+  // Isolate from the menu over it: the other node is out of reach until the row's Exit isolate.
+  await page.mouse.click(...at(base), { button: 'right' });
+  await page.getByRole('menuitem', { name: 'Isolate', exact: true }).click();
+  const exit = row.locator('[data-action="exit-isolate"]');
+  await exit.waitFor();
+  await page.mouse.click(...at(base), { button: 'right' });
+  assert.equal(await page.getByRole('menuitem', { name: 'Exit isolate', exact: true }).count(), 1, 'the menu over an isolated node leaves isolation');
+  await page.keyboard.press('Escape');
+  await exit.click();
+  assert.equal(await row.count(), 0);
+  assert.deepEqual(errors, []);
+});
+
 // While the file loads, a structure tab with no row shows the panel's placeholder rows, its tabpanel busy.
 const loadingRows = scope => scope.locator('aside[data-flat-panel] [role="tabpanel"][aria-busy="true"] [data-tree-row-placeholder]');
 
