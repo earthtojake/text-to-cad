@@ -434,6 +434,35 @@ function robotReadGate(reads) {
 }
 
 /**
+ * A robot on this computer's page draws every mesh the engine reads of it, though a share of it would hold neither: one
+ * named by an absolute path to a folder outside the robot's project, and a GLB whose buffer is a file beside it, each
+ * read by the name the engine lists it by (`source?name=`).
+ */
+async function robotReachGate() {
+  const { context, page, errors } = await newPage();
+  const reads = [];
+  context.on("request", (request) => {
+    const url = new URL(request.url());
+    if (/\/api\/v1\/documents\/urdf\/[^/]+\/source$/.test(url.pathname)) reads.push(url.searchParams.get("name") || "");
+  });
+  try {
+    const canvas = await openFile(page, "reach/reach.urdf");
+    const drawn = coverage(PNG.sync.read(await canvas.screenshot()));
+    results.push({ format: "robot-reach", coverage: drawn });
+    if (drawn < 0.03) failures.push(`robot-reach: nothing drawn (${drawn.toFixed(4)})`);
+    for (const wanted of [/(^|\/)outside\/reach_tool\.stl$/, /^meshes\/hand\.glb$/, /^meshes\/hand\.bin$/]) {
+      if (!reads.some((name) => wanted.test(name))) failures.push(`robot-reach: the page read no ${wanted} (it read ${reads.join(", ")})`);
+    }
+    const alerts = await page.locator('[data-slot="cad-file-view"] [role="alert"]').count();
+    if (alerts) failures.push(`robot-reach: the robot's view shows ${alerts} alert(s)`);
+    if (errors.length) failures.push(`robot-reach: ${errors.join(" | ")}`);
+    console.log("  robot-reach: a mesh outside the robot's project and a GLB's buffer beside it drawn on the engine's page");
+  } finally {
+    await context.close();
+  }
+}
+
+/**
  * A kernel document is read in the page: the engine is asked for its `.xbf` alone (`source`), the view core meshes
  * every part the first time, and the same document opened again in another page of the browser, the first closed the
  * moment it drew, meshes nothing: its structure and parts are the browser's cache's (IndexedDB).
@@ -2119,6 +2148,7 @@ const gates = [
   ["share", shareGate, "share"],
   ["step-share", stepShareGate, ["shareStep", "names"]],
   ["dxf-share", dxfShareGate, "shareDxf"],
+  ["robot-reach", robotReachGate, ["url", "dir"]],
   ["local", localDxfGate, ["url", "dir"]],
 ];
 
