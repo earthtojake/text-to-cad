@@ -14,10 +14,10 @@ history, never by a day.
 A KiCad board's exports (``BOARD``) are KiCad's: the job runs ``cad.kicad_pcb.export`` in the environment
 of ``cad[kicad]`` (kicode's kicad-cli, ``cad_server._internal.integration_env``, made on first need), on the
 job's own thread, never a request's, from the board's bytes the page shows (the catalog's hash of them,
-checked before and, by ``mtime_ns-size``, after). One file is downloaded as it is; a folder of files (the
-Gerbers, the drill files, the PDF's two pages) as one ``.zip``. A download of the board's key is kept
-(``boards.KEPT``: every kind but those reading files outside the key -- 3D models, schematic sheets) and
-answered again for the same bytes without KiCad. A KiCad schematic's (``SCHEMATIC``) are KiCad's the same
+checked before and, by ``mtime_ns-size``, after), as the file saved them: its zones' fills are the file's, never
+refilled. One file is downloaded as it is; a folder of files (the Gerbers, the drill files, the PDF's two pages) as
+one ``.zip``. A download of a kind that reads nothing but the board, its project file and KiCad (``KEPT``) is kept by
+those (``export_key``) and answered again for the same key without KiCad. A KiCad schematic's (``SCHEMATIC``) are KiCad's the same
 way (``cad.kicad_sch.export``: the PDF, the SVGs a sheet each, the netlist, the BOM), from the hierarchy the
 sheet on screen belongs to, never kept: a schematic is many files.
 """
@@ -41,6 +41,10 @@ BOARD_SUFFIX = ".kicad_pcb"
 # A KiCad schematic's (``cad.kicad._schematic.EXPORTS``): the PDF of every sheet, an SVG a sheet (zipped).
 SCHEMATIC = {"pdf": ".pdf", "svg": "-svg.zip", "netlist": ".net", "bom": "-bom.csv"}
 SCHEMATIC_SUFFIX = ".kicad_sch"
+#: The board exports whose downloads are kept (``kept``, ``keep``): those that read nothing but the board, its project
+#: file and KiCad -- not ``step`` and ``glb``, whose 3D models are files of their own, nor a BOM, whose schematic's
+#: sheets are too.
+KEPT = frozenset({"gerbers", "drill", "pos", "odb", "ipc2581", "pdf", "dxf"})
 
 
 def is_board(spec) -> bool:
@@ -89,6 +93,71 @@ def pack(written, folder, target):
     with zipfile.ZipFile(target, "w", compression=zipfile.ZIP_DEFLATED) as archive:
         for path in sorted(Path(path).resolve() for path in written):
             archive.write(path, path.relative_to(folder).as_posix())
+
+
+def export_key(board: Path) -> str:
+    """The key a board's kept downloads are kept by: what a kind ``KEPT`` reads -- the board's bytes as saved, its
+    project file's beside it (``.kicad_pro``: its text variables and net classes), and the KiCad that writes it, the
+    environment of ``cad[kicad]`` its exports run in (``integration_env.found``: its folder is keyed by cad's release
+    and its extra's pins, kicode's among them; kicode's own version where this process carries it) -- and the code
+    that writes KiCad's command lines (``cad.kicad._export``), so a checkout's change to one is a new key."""
+    import hashlib
+    from importlib import metadata
+
+    from cad.kicad import _export
+    from cad_server._internal import integration_env
+
+    digest = hashlib.sha256()
+    for file in (board, board.with_suffix(".kicad_pro")):
+        digest.update(file.suffix.encode())
+        digest.update(file.read_bytes() if file.is_file() else b"\0none")
+    state, folder, release = integration_env.found("kicad")
+    if state == "carried":
+        try:
+            folder = f"kicode {metadata.version('kicode')}"
+        except metadata.PackageNotFoundError:
+            folder = "kicode"
+    digest.update(f"\0{folder}\0{release}\0".encode("utf-8", "surrogateescape"))
+    digest.update(Path(_export.__file__).read_bytes())
+    return digest.hexdigest()
+
+
+def _kept_folder(board: Path, key: str) -> Path:
+    """Where the downloads of the board at ``board`` with ``key`` are kept: under its document in the engine's document
+    cache, ``<cache>/documents/<the file's document id>/kicad/<key>/exports``, which forgetting the document removes."""
+    from cad.engine.ids import file_id
+    from cad.engine.places import cache_dir
+
+    return cache_dir() / "documents" / file_id(board) / "kicad" / key / "exports"
+
+
+def kept(board: Path, key: str, kind: str, filename: str) -> Path | None:
+    """The download an earlier export of the board with ``key`` as ``kind`` made, kept; None for none."""
+    if kind not in KEPT:
+        return None
+    path = _kept_folder(board, key) / kind / filename
+    return path if path.is_file() else None
+
+
+def keep(board: Path, key: str, kind: str, made: Path) -> None:
+    """The download ``made`` kept for the board with ``key`` as ``kind``, and every other key's removed: a board's
+    document keeps what was made of it as it is now (an earlier release's plots beside them too)."""
+    from cad._internal.atomic_replace import replace_atomic
+
+    if kind not in KEPT:
+        return
+    folder = _kept_folder(board, key)
+    target = folder / kind / made.name
+    try:
+        target.parent.mkdir(parents=True, exist_ok=True)
+        partial = target.with_name(f".{target.name}.part")
+        shutil.copyfile(made, partial)
+        replace_atomic(partial, target)
+    except OSError:
+        return
+    for other in folder.parent.parent.iterdir():
+        if other != folder.parent and other.is_dir():
+            shutil.rmtree(other, ignore_errors=True)
 
 
 class ExportJobs(Jobs):
@@ -216,18 +285,17 @@ class ExportJobs(Jobs):
         """KiCad's ``spec["format"]`` of the board or the schematic, run where kicode is (``integration_env``),
         into a folder of its own beside ``target``; then the one file it wrote moved to ``target``, or every
         file it wrote zipped into it. A file whose bytes changed while KiCad read it is refused."""
-        from cad.engine.formats.kicad.poured import key
-        from cad_server._internal import boards, integration_env
+        from cad_server._internal import integration_env
 
         source, expected, _name = self._source(spec)
         board = Path(source["path"])
         schematic = is_schematic(spec)
-        # An export of a board's bytes made before is the same file (``boards.KEPT``): answered without
-        # KiCad. A schematic's reads every sheet of its hierarchy: never kept.
-        board_key = None if schematic else key(board)
-        kept = None if schematic else boards.exported(board, board_key, spec["format"], target.name)
-        if kept is not None:
-            shutil.copyfile(kept, target)
+        # An export of the same key made before is the same file (``KEPT``, ``export_key``): answered without KiCad.
+        # A schematic's reads every sheet of its hierarchy: never kept.
+        board_key = None if schematic or spec["format"] not in KEPT else export_key(board)
+        held = None if board_key is None else kept(board, board_key, spec["format"], target.name)
+        if held is not None:
+            shutil.copyfile(held, target)
             return {"written": [str(target)], "warnings": [], "kept": True}
         progress({"kind": "export", "stage": "Preparing KiCad"})
         python = integration_env.environment("kicad", lambda line: None, engine=False)
@@ -244,8 +312,8 @@ class ExportJobs(Jobs):
         written = [Path(path) for path in found.get("written") or ()]
         pack(written, out, target)
         shutil.rmtree(out, ignore_errors=True)
-        if board_key is not None and key(board) == board_key:
-            boards.keep_export(board, board_key, spec["format"], target)
+        if board_key is not None and export_key(board) == board_key:
+            keep(board, board_key, spec["format"], target)
         return {"written": [str(target)], "warnings": list(found.get("warnings") or ())}
 
     def create(self, payload):
