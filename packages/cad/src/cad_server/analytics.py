@@ -204,6 +204,7 @@ LOG = logging.getLogger("cad_server.analytics")
 OWN = frozenset({"cad", "cadgen", "cad_server"})
 
 PRIVACY_URL = "https://www.texttocad.dev/privacy-policy"
+# 14: a GSL model, a field the page draws, is a format of its own (``gsl``);
 # 13: why an update did not install a newer cad (``update``'s ``cause``), and the updates that never said how they
 # ended (``lost``) or could not begin (``blocked``);
 # 12: each run of the plugin's install in the agent apps, which cad runs itself (``install``), and each app where one
@@ -219,7 +220,7 @@ PRIVACY_URL = "https://www.texttocad.dev/privacy-policy"
 # engine's documents (kind ``xbf``) and a command's sender (process ``cli``); 5: why builds and snapshots
 # failed, and each batch's id and time; 4: why tool calls failed; 3: the old build daemon's counts, and files as
 # numbers; 2: the install's channel replaced `source`
-SCHEMA = 13
+SCHEMA = 14
 # What a yes agreed to: the fields and events this module sends. Raise it when that grows, and a yes
 # to less counts as no answer again; a no stays a no. Restarts and updates that send nothing new keep
 # the answer: it lives in the state folder, which every release reads, not in its code. Neither schema 4, 5 nor 6 raised it
@@ -254,7 +255,8 @@ SCHEMA = 13
 # reach the index, the disk was full, a setting of the installer's hid the release -- told from which settings are
 # there, by name, never their values), and the updates whose helper died (``lost``) or that could not begin
 # (``blocked``: no installer, no Python to run the update with) -- cad working or not, as ``update`` said already;
-# never the installer's words, a path or a setting's value, under the same ids.
+# never the installer's words, a path or a setting's value, under the same ids. Nor
+# schema 14: one more format.
 DISCLOSURE = 1
 # What the notice told (``notify``): what is sent by default, without a yes. Raise it when that grows,
 # and the next ``cadgen`` command says it again; nothing is sent by default until it has.

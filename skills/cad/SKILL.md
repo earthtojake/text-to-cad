@@ -1,6 +1,6 @@
 ---
 name: cad
-description: Designs and edits 3D CAD - parametric parts, assemblies, mechanisms and 2D cut profiles, written as build123d Python and shown live in the text-to-cad viewer. Use for any request to model, change, measure, inspect, animate, export or convert a part or a CAD file (STEP, STL, 3MF, GLB, DXF, xbf), for references and Quick Edit prompts copied from the viewer, and to check whether a part can be machined, cut and bent, molded or printed. Not for robot descriptions, which the robot-simulation skill writes.
+description: Designs and edits 3D CAD - parametric parts, assemblies, mechanisms and 2D cut profiles, written as build123d Python and shown live in the text-to-cad viewer. Use for any request to model, change, measure, inspect, animate, export or convert a part or a CAD file (STEP, STL, 3MF, GLB, DXF, xbf), for references and Quick Edit prompts copied from the viewer, and to check whether a part can be machined, cut and bent, molded or printed. Also writes GSL implicit models (`.gsl`) and answers questions about one (mass, walls, clearances, interference, slider ranges) by querying the field. Not for robot descriptions, which the robot-simulation skill writes.
 license: MIT
 metadata:
   repository: earthtojake/text-to-cad
@@ -15,6 +15,13 @@ Files are exports, written when asked.
 
 ## Start with the task
 
+A new part is an **exact** part, built in build123d, unless the request asks for a concept. A **concept** is a
+shape to see and change quickly while its form is still being settled, roughed out in GSL. Make one only where
+the request asks for it: a concept, a rough or quick look, GSL, omega or an implicit model, work on an existing
+`.gsl`, or a lattice, an infill or a blended organic shape. A request that names none of these gets build123d,
+and no concept is made first. Making a settled concept exact is a bake, checked against the concept's
+field: [From concept to exact geometry](references/omega-gsl.md#from-concept-to-exact-geometry).
+
 | Task | Start with | Reference |
 | --- | --- | --- |
 | Create or edit a part or assembly | A model script ([below](#write-a-model-and-run-it)) | [Models](references/model-contract.md), [build123d](references/build123d-modeling.md), [positioning](references/positioning.md) |
@@ -28,6 +35,7 @@ Files are exports, written when asked.
 | See a model, a view or a pose | `cad model snapshot <id> out.png` | [Snapshots](references/snapshot-review.md) |
 | Articulate a mechanism, find joint limits | build123d joints in the body; `cad model ranges <id>` | [Kinematics](references/kinematics.md) |
 | Explode, reveal or showcase a model | `animation()` in the body | [Animation](references/animation.md) |
+| Rough out a part as a quick concept, where one is asked for; or a lattice, an infill or a blended organic shape (GSL) | A `.gsl` with `@scene(size)`; after every edit its picture, `bounds` and a few `eval` points (`cad run gsl render`, `cad run gsl eval`); `cad gsl mesh part.gsl part.glb` only when a file is wanted | [GSL](references/omega-gsl.md) |
 | Can it be machined, bent, molded or printed? | `cad model dfm <id> --process ...` | [Can it be made?](#can-it-be-made) |
 | Open an existing CAD file | Show it | [Show the model](#show-the-model) |
 

@@ -217,6 +217,9 @@ chrome that floats over the picture. The home is the navbar over the library.
 - A 3D file's Style: Solid (the default: shaded, with CAD edges), Shaded, Parts, X-ray, Hidden line, Wireframe, each
   where the file can draw it. A STEP assembly has all six, a STEP part all but Parts, and a file without CAD edges
   (STL, 3MF, GLB, robot) Solid, plus Parts where it has several. Render is Preview's, never a Style.
+- **Show as** ends a 3D file's picture rows only where the file is an assembly with parts baked from a GSL concept:
+  Exact or Concept, every such part at once, neither selected while the parts differ. A part's own row still sets that
+  part alone, and is where it is shown as both. Reset leaves it alone: it is the model's, not the file's.
 - A board's Style: Board, Copper, Assembly, Placement (KiCad's presets), and a disabled "Custom" while the Layers tab's
   eyes have left the preset; choosing a preset goes back to it. Mode is the words "2D" and "3D" alone, with no icon
   ([Icons](design-system.md#icons)). Show grid is off by default; Background is Light or Dark.
