@@ -19,7 +19,7 @@ before a change. Keep it that short. Detail belongs in the document a row below 
 | `apps/mcp/` | The CAD app the Codex app shows as tabs |
 | `apps/docs/`, `apps/api/` | The site, texttocad.dev (the homepage, and the documentation under `/docs`: a page per skill, the references generated from the code, and `docs/`'s install and migration guides shown as they are), and `api.texttocad.dev` (the version feed, analytics and a failed install's one report) |
 | `apps/share/` | `cad.fun`, the share service: a Cloudflare Worker that keeps a shared document's view (a model's `.xbf` itself, a file's view bundle) and its files (the file and its assets, never code), encrypted, for 7 days, and serves the viewer that opens it and the files as a zip |
-| `models/` | Sample models, built by hand; no test reads them |
+| `models/` | Sample models, built by hand; no test reads what they build |
 | `scripts/` | Durable repo commands, by purpose: `test/`, `bundle/`, `release/`, `install/`, `bench/` |
 | `tests/` | Every test suite, grouped by what it tests; `tests/python/global/` holds the policy tests |
 | `.claude-plugin/` and the other `.*-plugin/` folders, `codex.mcp.json`, `gemini-extension.json` | Plugin manifests: the repository root is the plugin |
@@ -91,7 +91,8 @@ Read the one document for what you are changing, then the link it gives you. Not
 **Tests**
 
 - Every test runs in CI; one that no job runs is wired in or deleted. No manual-only gates.
-- A test makes its own fixtures in a temporary folder with its own server. It never reads `models/`.
+- A test makes its own fixtures in a temporary folder with its own server. It never reads `models/`, but a
+  policy test may read a source file tracked there.
 - Test a contract once, at the cheapest level that exercises the real path. Await the condition,
   never a fixed sleep. A flaky test is fixed or deleted, never retried.
 - Benchmarks under `scripts/bench/` are run by hand, and their output is never committed.
