@@ -19,7 +19,9 @@ holds both current. The fixtures:
 - ``legacy``: KiCad 5's format (``module``, ``fp_text reference``, ``%R``, a ``net_class``, a via with no
   drill, a dimension as KiCad 5 stored it, renamed copper layers);
 - ``divider`` and ``busses``: the suite's two schematics (``kicad_schematic``): a root sheet and its child,
-  and a bus into a child sheet.
+  and a bus into a child sheet;
+- ``kitchen`` and ``vintage`` (``kicad_plot_schematics``): what the schematic reader and plotter handle besides,
+  KiCad 9's format and KiCad 6's, and a page of what KiCad always writes left out.
 """
 
 from __future__ import annotations
@@ -31,6 +33,7 @@ from pathlib import Path
 
 from tests.python.support.kicad_board import BOARD
 from tests.python.support.kicad_look_board import LOOK_BOARD
+from tests.python.support.kicad_plot_schematics import write_kitchen, write_odd, write_vintage
 from tests.python.support.kicad_schematic import write_bus_schematic, write_schematic
 
 __all__ = ["BOARDS", "SCHEMATICS", "canonical_tree", "fixture_files", "tree_digest"]
@@ -235,7 +238,8 @@ def _written(write) -> dict[str, str]:
 
 
 #: The schematics: name -> what writes its project into a folder; the root sheet is ``<name>.kicad_sch``.
-SCHEMATICS = {"divider": write_schematic, "busses": write_bus_schematic}
+SCHEMATICS = {"divider": write_schematic, "busses": write_bus_schematic, "kitchen": write_kitchen, "vintage": write_vintage,
+              "odd": write_odd}
 
 
 def fixture_files() -> dict[str, dict[str, str]]:

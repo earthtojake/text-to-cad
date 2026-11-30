@@ -47,6 +47,17 @@ CASES = [
      "sheets": ["/Load/"], "index": False, "expected": "divider/divider.load.plot.json"},
     {"name": "busses", "kind": "schematic", "folder": "busses", "root": "busses.kicad_sch", "sheets": None,
      "index": True, "expected": "busses/busses.plot.json"},
+    {"name": "kitchen", "kind": "schematic", "folder": "kitchen", "root": "kitchen.kicad_sch", "sheets": None,
+     "index": True, "expected": "kitchen/kitchen.plot.json"},
+    {"name": "kitchen's Repeat B and Deep, opened at its child", "kind": "schematic", "folder": "kitchen",
+     "root": "child.kicad_sch", "sheets": ["Repeat B", "/Repeat B/Deep"], "index": False,
+     "expected": "kitchen/kitchen.repeat.plot.json"},
+    {"name": "kitchen's orphan", "kind": "schematic", "folder": "kitchen", "root": "orphan.kicad_sch", "sheets": None,
+     "index": True, "expected": "kitchen/kitchen.orphan.plot.json"},
+    {"name": "vintage", "kind": "schematic", "folder": "vintage", "root": "vintage.kicad_sch", "sheets": None,
+     "index": True, "expected": "vintage/vintage.plot.json"},
+    {"name": "odd", "kind": "schematic", "folder": "odd", "root": "odd.kicad_sch", "sheets": None, "index": True,
+     "expected": "odd/odd.plot.json"},
 ]
 #: CPython 3.12 sums floats with compensation, 3.11 (the packages' floor) does not: what reads a sum is held on 3.12.
 SUMMED = ("sum", "area")
