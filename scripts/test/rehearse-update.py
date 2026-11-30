@@ -44,6 +44,9 @@ names a newer release (the start becomes the update). So an update ends, whereve
 ``cad-<release>.dist-info``, whole, and nothing left without its ``RECORD``, uv's receipt requiring what it did (no
 pin written), ``cad --version`` saying it and, where a server runs, the server answering as it from the environment.
 
+- ``self-own-command``: ``self-at-start``'s update at a start, but the server started by the environment's own ``cad``
+  (``Scripts\\cad.exe`` on Windows), as the MCP transport starts it: that command is spared and runs the program uv
+  replaces, which Windows refuses to delete; the update installs all the same.
 - ``self-at-start``: the next release out and an hour passed: the start goes by the feed as last read (nothing newer)
   and starts the release installed; the server reads the feed and the button offers the next release, nothing begun;
   then the server's next start is the update (``start_updates``): ``cad server start`` says the next release runs (exit
@@ -1103,18 +1106,19 @@ class Watch:
         return list(self.seen)
 
 
-def start_updates(box: Box, before: Tool, was: str, target: str, *, repaired: bool = False) -> tuple[dict, str]:
+def start_updates(box: Box, before: Tool, was: str, target: str, *, repaired: bool = False,
+                  starter: Path | None = None) -> tuple[dict, str]:
     """The server's next start, with the feed as last read naming ``target`` newer than ``was``: stopped by its own
     command, then ``cad server start``, which becomes the update -- the server of ``was`` it starts begins it and
     serves nothing, the worker upgrades cad in place and starts ``target``'s, and the command returns once that one
     answers, saying it runs (``UPDATED``), exit 0. No server of ``was`` answered the door from the stop until
     ``target``'s did, as a client looking every 50 ms sees it (``Watch``). The update is automatic (not typed). The
-    record, and the route's line."""
+    record, and the route's line. ``starter``: the command that starts the server (uv's bin ``cad`` by default)."""
     box.run([box.cad(), "server", "stop"])
     watch = Watch(box, before.env)
     try:
         began = time.time()
-        done = box.run([box.cad(), "server", "start"], check=False)
+        done = box.run([starter or box.cad(), "server", "start"], check=False)
         took = time.time() - began
         record = updated(box, target, after=began - 1)
         box.until(lambda: watch.saw(target), f"the watch on the door seeing {target}'s server", seconds=60)
@@ -1158,6 +1162,23 @@ def self_at_start(box: Box) -> None:
     caught_up(box, NEXT)
     say(f"        {viewer(box, NEXT)}; the new server ran `cad plugin install`, once, exit 0 (tries {record['tries']})")
     pages(box, NEXT)
+
+
+def self_own_command(box: Box) -> None:
+    """The server's next start is the update where the command that starts it is the environment's own ``cad``
+    (``Scripts\\cad.exe`` on Windows), as the MCP transport starts the installed cad's server
+    (``cad_mcp.shim.installed``), not uv's bin one: that command is spared and runs the very program uv replaces, which
+    Windows refuses to delete. The update installs all the same (seen in the field and on a VM as `denied`)."""
+    box.set_up("on")
+    before = Tool(box)
+    box.out(NEXT)
+    started = box.hour_later()
+    if started != STARTED.format(release=NEW):
+        raise Failed(f"{box.label}: cad server start, the feed as last read naming nothing newer, said {started!r}")
+    reads_the_feed(box, NEXT)
+    own = before.env / ("Scripts/cad.exe" if WINDOWS else "bin/cad")
+    record, line = start_updates(box, before, NEW, NEXT, starter=own)
+    say(f"        by the environment's own {own.name}: {line}; {NEW} -> {NEXT} in place (tries {record['tries']})")
 
 
 def clicked(box: Box, was: str, target: str) -> dict:
@@ -2310,7 +2331,7 @@ def plugin_update(box: Box) -> None:
         f"exit 0, the plugin up to date for {old}, no server started")
 
 
-SELF = {"self-at-start": self_at_start, "self-button": self_button, "self-typed": self_typed, "self-waits": self_waits,
+SELF = {"self-at-start": self_at_start, "self-own-command": self_own_command, "self-button": self_button, "self-typed": self_typed, "self-waits": self_waits,
         "self-rollback": self_rollback, "self-uninstallable": self_uninstallable, "self-held": self_held,
         "self-called": self_called, "self-pinned": self_pinned, "self-major": self_major,
         "self-stopped-midway": self_stopped_midway, "self-hop": self_hop, "self-forced": self_forced,

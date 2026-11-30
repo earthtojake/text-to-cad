@@ -351,7 +351,7 @@ it('the reinstall sentences name the one command that installs cad again, from t
 });
 
 it('every language\'s reinstall sentences take the command as a value, never spelling one', () => {
-  for (const locale of ['en', 'ja', 'ko', 'zh-CN', 'zh-TW']) {
+  for (const locale of ['en', 'ja', 'ko', 'tr', 'zh-CN', 'zh-TW']) {
     const source = readFileSync(`src/i18n/locales/${locale}.js`, 'utf8');
     for (const cause of ['python', 'no_installer', 'no_switch', 'broken', 'pinned']) {
       const line = source.split('\n').find(row => row.includes(`"update.cause.${cause}"`))!;

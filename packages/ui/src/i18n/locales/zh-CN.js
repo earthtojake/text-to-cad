@@ -244,6 +244,7 @@ export default {
   "language.zh-TW": "繁體中文",
   "language.ja": "日本語",
   "language.ko": "한국어",
+  "language.tr": "Türkçe",
 
   "explorer.folders": "文件夹",
   "explorer.foldersAbove": "上层文件夹",

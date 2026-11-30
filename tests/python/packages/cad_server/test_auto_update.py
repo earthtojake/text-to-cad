@@ -1633,6 +1633,63 @@ class WorkerTest(unittest.TestCase):
             found = helper.switch({**self.told, "spare": []}, refused, helper.Log(None), system=FakeWindows({}))
         self.assertEqual((found["cause"], len(tried)), ("denied", 1))
 
+    def test_on_windows_a_spared_starter_running_the_environment_s_own_cad_exe_never_holds_the_upgrade_back(self):
+        """Something started the server by the environment's own ``Scripts\\cad.exe`` (the MCP transport does,
+        ``cad_mcp.shim.installed``), and the start became the update: that command is spared and runs the file uv
+        deletes, which Windows refuses (``Access is denied``, seen on a VM). It is moved aside before uv runs, as
+        Windows lets a running program be renamed: uv finds none to delete and writes the new one; the one moved
+        aside goes, or stays for the tidying where it still runs."""
+        scripts, folder = self.prefix / "Scripts", self.tmp / "bin"
+        scripts.mkdir()
+        folder.mkdir()
+        own = scripts / "cad.exe"
+        own.write_bytes(b"old launcher")
+        (folder / "cad.exe").write_bytes(b"old launcher")
+        starter = {70: (1, str(own)), 71: (70, str(scripts / "python.exe")), 72: (71, r"C:\uv\python\python.exe")}
+        system = FakeWindows(dict(starter))
+        upgrade, seen = self.cad, {}
+
+        def run(command, timeout):
+            if command == ["uv", "tool", "dir", "--bin"]:
+                return 0, f"{folder}\n"
+            if command[:3] == ["uv", "tool", "upgrade"]:
+                seen["own at the upgrade"] = sorted(path.name for path in scripts.iterdir())
+                if own.exists():  # what Windows does to the program a running process runs
+                    return 2, "error: Failed to upgrade cad\n  Caused by: failed to remove file " \
+                              "`Scripts/cad.exe`: Access is denied. (os error 5)\n"
+                own.write_bytes(b"new launcher")  # uv writes the new release's
+            return upgrade(command, timeout)
+
+        log = self.tmp / "switch.log"
+        with mock.patch.object(helper, "WINDOWS", True), mock.patch.object(helper.os, "getpid", return_value=60):
+            found = helper.switch({**self.told, "spare": [70, 71, 72]}, run, helper.Log(log), system=system)
+        self.assertEqual((found["outcome"], found["release"]), ("installed", "0.2.0"), found)
+        self.assertEqual(seen["own at the upgrade"], [".cad-60.exe.old"], "moved aside before uv ran")
+        self.assertEqual(system.ended, [], "the starter spared, as before")
+        self.assertEqual(own.read_bytes(), b"new launcher", "uv's new one kept")
+        self.assertEqual(sorted(path.name for path in scripts.iterdir()), ["cad.exe"], "the one moved aside removed")
+        self.assertEqual((folder / "cad.exe").read_bytes(), b"new launcher", "the bin one: the environment's new one")
+        self.assertIn(f"{own} moved aside", log.read_text(encoding="utf-8"))
+
+    def test_the_environment_s_own_command_is_put_back_where_the_installer_wrote_none_and_kept_where_it_runs(self):
+        own = self.tmp / "Scripts" / "cad.exe"
+        own.parent.mkdir()
+        own.write_bytes(b"old launcher")
+        log = helper.Log(None)
+        self.assertIsNone(helper.own_back(own, None, log), "nothing moved: nothing to do")
+        moved = helper.aside(own, log)
+        self.assertIsNone(helper.own_back(own, moved, log), "uv failed before writing one: put back")
+        self.assertEqual((own.read_bytes(), moved.exists()), (b"old launcher", False))
+        moved = helper.aside(own, log)
+        own.write_bytes(b"new launcher")
+        self.assertIsNone(helper.own_back(own, moved, log), "uv wrote the new one: the old one removed")
+        self.assertEqual((own.read_bytes(), moved.exists()), (b"new launcher", False))
+        moved = helper.aside(own, log)
+        own.write_bytes(b"newer launcher")
+        with mock.patch.object(helper.os, "unlink", side_effect=PermissionError(13, "in use")):
+            self.assertEqual(helper.own_back(own, moved, log), moved, "still run by a process: left for the tidying")
+        self.assertEqual(own.read_bytes(), b"newer launcher")
+
     def test_where_the_win32_api_cannot_list_the_processes_powershell_does(self) -> None:
         """``listed``: PowerShell's ``Get-CimInstance Win32_Process`` read as the Toolhelp snapshot is, one process (an
         object, not a list) too; None where it fails or says no JSON. ``Windows.processes`` takes it where the snapshot
@@ -2600,15 +2657,24 @@ class StartTest(Case):
             self.assertEqual(tidy.call_count, 2, "at the first tending after it ended, once")
 
     def test_the_tidying_removes_on_windows_each_command_an_update_moved_aside(self) -> None:
-        folder = self.tmp / "uvbin"
+        """uv's bin folder's and the environment's own Scripts folder's: the worker moves both aside."""
+        folder, env = self.tmp / "uvbin", self.tmp / "env"
         folder.mkdir()
+        (env / "Scripts").mkdir(parents=True)
         for name in (".cad-12.exe.old", ".cad-13.exe.old", "cad.exe", ".cad.exe.1-2.0.old"):
             (folder / name).write_bytes(b"")
-        with mock.patch.object(auto_update, "tool_bin", return_value=folder):
+        for name in (".cad-14.exe.old", "cad.exe", "python.exe"):
+            (env / "Scripts" / name).write_bytes(b"")
+        with mock.patch.object(auto_update, "tool_bin", return_value=folder), \
+                mock.patch.object(auto_update, "uv_tool", return_value=env):
             self.assertEqual(auto_update.tidy(windows=False), [], "elsewhere nothing")
-            self.assertEqual(auto_update.tidy(windows=True),
-                             [str(folder / ".cad-12.exe.old"), str(folder / ".cad-13.exe.old")])
+            self.assertEqual(sorted(auto_update.tidy(windows=True)),
+                             sorted([str(folder / ".cad-12.exe.old"), str(folder / ".cad-13.exe.old"),
+                                     str(env / "Scripts" / ".cad-14.exe.old")]))
         self.assertEqual(sorted(path.name for path in folder.iterdir()), [".cad.exe.1-2.0.old", "cad.exe"])
+        self.assertEqual(sorted(path.name for path in (env / "Scripts").iterdir()), ["cad.exe", "python.exe"])
+        with mock.patch.object(auto_update, "uv_tool", return_value=None):
+            self.assertEqual(auto_update.tidy(windows=True), [], "no global install: nothing")
 
 
 class ServerUpdateTest(Case):

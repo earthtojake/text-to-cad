@@ -19,7 +19,7 @@ LOG = logging.getLogger("cad_server.language")
 
 SECTION = "language"  # this module's part of the settings file
 # Every locale the views speak, as their dictionaries name them (`@cad/ui/i18n`).
-LOCALES: tuple[str, ...] = ("en", "zh-CN", "zh-TW", "ja", "ko")
+LOCALES: tuple[str, ...] = ("en", "zh-CN", "zh-TW", "ja", "ko", "tr")
 
 
 def read(*, path: Path | None = None) -> dict[str, str | None]:
