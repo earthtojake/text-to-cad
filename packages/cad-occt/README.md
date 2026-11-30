@@ -42,7 +42,8 @@ parameters, the build closure); reading a STEP as the engine reads and serves th
 meshing a part by cad's rule into the XBM2 buffer, one element's facts and a part's groups (what a pick asks), a
 part's whole table, a part's measures, and the whole document exported as `cad export` writes it: STEP (OCCT's STEP
 writer, then cad's settling of its bytes), STL, 3MF and GLB (`src/exports.cpp`, `src/step.cpp`, `src/glb.cpp`); and
-reading a DXF into the drawing a 2D view draws (`src/dxf_*.cpp`, below), which cad's stills of a DXF draw.
+reading a DXF into the drawing a 2D view draws (`src/dxf_*.cpp`, below), which cad's stills of a DXF and the viewer's
+DXF pane draw by.
 
 An `.xbf` is read in the one format cad writes, `xbf/9` (cad's `previous.FORMAT`; `FORMAT` in `src/document.cpp`,
 which moves with it in the same change). A document cad wrote in another, an earlier one or a later one, is refused as
@@ -104,9 +105,11 @@ closes.
 `vc_open_dxf` (a worker's `open` with `format: "dxf"`; `cad_occt.open(data, format="dxf")`) reads a DXF, ASCII or
 binary, and draws its modelspace when it opens; `vc_drawing` answers the drawing, JSON: schema 4, which
 `include/viewcore.h` defines whole. cad's stills of a DXF draw it, read in its server's reader process (`serve.py`'s
-`_read_drawing`); the viewer's DXF pane still draws the server's `drawing` (cad's `drawing_payload`, through ezdxf,
-schema 3). cad's test of this reader holds it to ezdxf on drawings it writes: to the pane's payload, and each curve to
-ezdxf's own path of it (`tests/python/packages/cad/engine/test_dxf_reader_parity.py`). OCCT has no DXF reader: the parser is the core's (`src/dxf_read.cpp`), OCCT makes a
+`_read_drawing`); the viewer's DXF pane draws it in the page: the file's bytes, read as a kernel document's are, opened
+in an instance of their own and let go once the drawing is in hand (`@cad/core`'s `lib/drawing2d/drawingDocument.js`;
+the server's `drawing` route, cad's `drawing_payload` through ezdxf, schema 3, is gone). cad's test of this reader
+holds each curve to ezdxf's own path of it on drawings it writes (`tests/python/packages/cad/engine/test_dxf_reader_parity.py`;
+it held the core to the pane's ezdxf payload too, until the pane drew by the core). OCCT has no DXF reader: the parser is the core's (`src/dxf_read.cpp`), OCCT makes a
 B-spline's Bézier pieces (`Geom_BSplineCurve`, `GeomConvert_BSplineCurveToBezierCurve`, of toolkits linked already),
 and the rest is plain code, about 4,300 lines.
 
@@ -131,7 +134,7 @@ an unknown character a full em (`src/dxf_tables.inc`, made by `tools/dxf_tables.
 fonts' notice: the numbers are carried, no glyph is, so no font file ships). A string's `width` is what who draws it
 stretches it to, in any face. Measured: where ezdxf measured in DejaVu Sans, every width is ezdxf's to the 4th decimal.
 
-**Departs on purpose.** From ezdxf (the pane): BYBLOCK inside a dimension is the dimension's pen (AutoCAD's rule; ezdxf
+**Departs on purpose.** From ezdxf (the pane's former reader): BYBLOCK inside a dimension is the dimension's pen (AutoCAD's rule; ezdxf
 drew it in the default pen); bold is measured bold; an MTEXT of no column width never wraps (ezdxf wrapped at its
 estimate of a width); a stacked fraction at 70 % of the height; TEXT's oblique angle is drawn; an underline ends with
 its word; a non-cubic B-spline is drawn exactly; a polyline's widths are a band per segment, unmitred; units have

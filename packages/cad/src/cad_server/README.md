@@ -31,10 +31,9 @@ cad_server/
                          #   absolute path (backend), a file's catalog row (scanner), the folders a person opened as
                          #   projects, each shown a folder at a time (projects), the library's rows
                          #   every CAD view shares (recents), a STEP's and an .xbf's serve
-                         #   by the engine and in-process document reads (documents), a DXF's
-                         #   payload, drawn in a kernel process (drawings), a KiCad board's or
+                         #   by the engine and in-process document reads (documents), a KiCad board's or
                          #   schematic's project files, which its page plots (kicad_project), a board's 3D
-                         #   models (board_models), a robot's (robots), a document's view bundle (none of a kernel document's),
+                         #   models (board_models), a robot's (robots), a document's view bundle (none of a kernel document's or a DXF's),
                          #   its page's reads written as a folder (bundle), and the view core beside the page
                          #   (/cad-occt/: the cad-occt distribution's WebAssembly module and its texts, view_core)
   plugin/                # the plugin in the agent apps, and the one place that names an app, a plugin or

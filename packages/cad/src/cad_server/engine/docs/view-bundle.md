@@ -18,14 +18,15 @@ file among its files (`document.file`, below), and those files, each at `files/`
 earlier release kept of one (`plot.json`, `sheets/`) is a leftover `cad cache prune` removes; the viewer still reads
 one, a share an earlier release made.
 
-**A kernel document has none.** A model's, an `.xbf`'s and a STEP's page reads the document's own file (`GET
-<api>/source`: **Wire format**) and derives everything it shows from it in the browser, so no answer of the
+**A kernel document has none, nor a DXF.** A model's, an `.xbf`'s, a STEP's and a DXF's page reads the document's
+own file (`GET <api>/source`: **Wire format**) and derives everything it shows from it in the browser (a DXF's
+drawing by the view core), so no answer of the
 engine's is written ahead for one: the bundle writer refuses one by name before it reads anything, and the
 `documents/<id>/view/` folder an earlier release wrote of one is a leftover `cad cache prune` and `clean` remove.
 Its share's view is a manifest naming the document and the file itself (**Sharing**). The library's half of it is
 `api.bundle(path, folder)`, the request `{"op": "bundle", "path", "folder"}`; its answer is what was written:
 the folder, its `document`, how many `files` it holds, and the paths this writing `written` and `removed`. Of a
-kernel document it writes nothing and answers `{"document"}`, the document as its page names it, refusing an `.xbf`
+kernel document or a DXF it writes nothing and answers `{"document"}`, the document as its page names it, refusing an `.xbf`
 that is no document cad wrote (`document.refuse_unwhole`) as a read of it would.
 
 ## Layout
@@ -38,7 +39,6 @@ for every document, are at the root likewise. So a reader maps each read of a pa
 | --- | --- | --- |
 | `GET /api/v1/documents/<id>` (the envelope) | `manifest.json`'s `document` (below) | every bundle |
 | `GET <api>/source` | `source.stl`, `source.glb`, `source.3mf`: the file, which its page parses, the bytes the share's files judged it by | an STL, a GLB, a 3MF |
-| `GET <api>/drawing` | `drawing.json` | a DXF |
 | `GET <api>/structure` | `structure.json` | a robot description |
 | `GET <api>/parts/<digest>` | `parts/<digest>.glb`: a primitive cad meshed | a robot description |
 | `GET /api/v1/local/files?path=<a link's mesh>` | `meshes/<sha256>.<format>`: the mesh file, named by its bytes | a robot description |

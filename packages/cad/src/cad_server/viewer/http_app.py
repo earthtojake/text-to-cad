@@ -41,7 +41,7 @@ from .scanner import CAD_CATALOG_SCHEMA_VERSION, VIEWER_EXTENSIONS, catalog_entr
 from .documents import EngineDocuments
 from cad.registry import DOCUMENT_TYPES
 
-from .kinds import API, ENGINE_KINDS, EXPORTS, KINDS, ROBOT_KINDS, XBF, document_api, exports_of, file_format, file_kind
+from .kinds import API, ENGINE_KINDS, EXPORTS, KINDS, PAGE_KINDS, ROBOT_KINDS, XBF, document_api, exports_of, file_format, file_kind
 from .kicad_project import KINDS as KICAD_KINDS
 from .kinds import kind as current_kind
 from .projects import NoFolder, Projects, Refused, locate, public
@@ -231,7 +231,7 @@ _MODEL_ROUTES = _ENGINE_ROUTES + ", POST parameters, POST preview (built from co
 _PREVIEW_ROUTES = "source"
 PREVIEW_MARK = "~preview-"
 # What each kind's collection answers, by how its document type is viewed (``cad.registry``).
-_VIEW_ROUTES = {"document": _ENGINE_ROUTES, "drawing": "drawing, source",
+_VIEW_ROUTES = {"document": _ENGINE_ROUTES, "drawing": "source (the drawing's file, which its page draws)",
                 "robot": "structure, parts/<digest>, source", "mesh": "source",
                 "plot": "project, source, models"}
 # The status a refused change of a model's parameters is answered with, by its ``code``
@@ -299,12 +299,9 @@ class CadApp:
     def __init__(self, *, host: str, port: int, dist_dir: str = "", start: str | None = None, identity: str | None = None, documents=None):
         from cad_server._internal.picker import available, takes_either
 
-        from .drawings import DrawingRenders
         from .board_models import BoardModels
         from .reveal import available as reveal_available
 
-        # The drawing route's renders, off the request and one per drawing (``drawings.py``).
-        self.drawings = DrawingRenders(on_crash=lambda error: self._crashed(error, bugs_only=True))
         # A board's 3D models table (``board_models.py``).
         self.board_models = BoardModels()
         # The engine's documents (an .xbf, a STEP): each served off the request, and the page's
@@ -965,7 +962,7 @@ class CadApp:
         kind = actual  # an alias (``model``) answers as the kind it names: the same bodies
         # A preview's id (``<id>~preview-<token>``) names its document's file: a model's its .xbf.
         path = self._file_of(ident.split("~", 1)[0])
-        if rest == ["source"] and kind in ENGINE_KINDS:
+        if rest == ["source"] and kind in PAGE_KINDS:
             return self._methods(request, {"GET": lambda: self._engine_source(request, response, kind, ident, path)})
         if kind in KICAD_KINDS and (rest == ["project"] or (rest == ["source"] and request.query.get("name") is not None)):
             return self._methods(request, {"GET": lambda: self._kicad_project(request, response, kind, path, rest)})
@@ -973,8 +970,6 @@ class CadApp:
             return self._methods(request, {"GET": lambda: self._stream(response, path)})
         if kind in ENGINE_KINDS:
             return self._engine_route(request, response, kind, ident, rest)
-        if kind == "dxf" and rest == ["drawing"]:
-            return self._methods(request, {"GET": lambda: self._handle_drawing(request, response, path)})
         if kind == "kicad_pcb" and rest == ["models"]:
             return self._methods(request, {"GET": lambda: self._handle_board_models(response, path)})
         if kind in ROBOT_KINDS and (rest == ["structure"] or (len(rest) == 2 and rest[0] == "parts")):
@@ -984,9 +979,9 @@ class CadApp:
         raise ApiError(404, f"no route {request.path}", f"a {kind}'s routes are {_KIND_ROUTES[kind]}")
 
     def _engine_source(self, request, response, kind, ident, path) -> None:
-        """``GET .../source`` of a kernel document: its bytes, which its page reads itself -- a model's or an
-        ``.xbf``'s file, a STEP's file, a preview's document as an ``.xbf``'s bytes, which the worker that built it
-        serialised. Every answer names the version its bytes are, as the version route spells it, in
+        """``GET .../source`` of a kernel document, or a drawing (``PAGE_KINDS``): its bytes, which its page reads
+        itself -- a model's or an ``.xbf``'s file, a STEP's file, a DXF's, a preview's document as an ``.xbf``'s bytes,
+        which the worker that built it serialised. Every answer names the version its bytes are, as the version route spells it, in
         ``x-cad-version`` (``VERSION_HEADER``): a page that waited for a version and reads other bytes reads again
         once the version moves. Its ``etag``, on a 200 and on each part of a ranged read (``Range``), names the bytes
         themselves (a file's ``file_etag``, a preview's token, which is its alone): a file replaced with the same
@@ -1672,24 +1667,6 @@ class CadApp:
 
     # --- routes ----------------------------------------------------------
 
-    def _handle_drawing(self, request, response, path):
-        """``GET /api/v1/documents/dxf/<id>/drawing``: the ``.dxf`` flattened to 2D primitives
-        (``drawings.py`` owns the rules); 202 while it renders.
-
-        The payload is already JSON bytes, held in memory by the file's bytes,
-        so it goes out through ``send_bytes`` rather than being decoded and
-        re-encoded on the way past, compressed where the browser takes it (``compressed``).
-        """
-        from .compressed import send
-
-        status, body = self.drawings.response(path or "")
-        if isinstance(body, bytes):
-            send(request, response, status, body, "application/json; charset=utf-8")
-            return
-        if status >= 400 and "hint" not in body:
-            body = {**body, "hint": _FUNNEL_HINTS.get(status, _ROUTES_HINT)}
-        response.send_json(status, body)
-
     def _handle_board_models(self, response, path):
         """``GET /api/v1/documents/kicad_pcb/<id>/models``: the board's 3D models table (``board_models.py``):
         each model a footprint names, the STEP it is by a document id (known from now on, ``remember``) or why
@@ -1703,8 +1680,7 @@ class CadApp:
         """``GET /api/v1/documents/<urdf|srdf>/<id>/structure``: the robot description resolved
         for the page, or ``.../parts/<digest>`` one of the primitive meshes cadgen made for it
         (``robots.py`` owns both rules; ``api`` is where the document's reads are). Real work on a
-        miss -- the validators, the frame graph, meshing a shape -- so it is counted, as the drawing
-        route is."""
+        miss -- the validators, the frame graph, meshing a shape -- so it is counted."""
         from .robots import robot_response
 
         status, body, content_type = robot_response(path or "", mesh, api=api)

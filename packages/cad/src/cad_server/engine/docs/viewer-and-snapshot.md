@@ -12,7 +12,9 @@ The view core comes from the same listener, beside the page at `/cad-occt/` (`ca
 module the cad-occt distribution carries (`cad_occt.modules()`), the installation's one copy of it, named by its
 digest and sent as immutable, the page's manifest naming it, and OCCT's licence texts and the notice beside it; the
 CAD app's page reads the same files through its tunnel. Where cad-occt holds no module, each is refused in one line.
-The engine's own XBF/STEP reads (an inspection's, a snapshot's), a DXF's read for its still, the DXF pane's drawing (`drawing_payload.py`) and geometry facts run in child processes. A launcher starts or reuses the
+The engine's own XBF/STEP reads (an inspection's, a snapshot's), a DXF's read for its still and geometry facts run in
+child processes; the DXF pane's drawing is the page's own, by the view core, of the file's bytes (`source`), as a
+kernel document is read. A launcher starts or reuses the
 engine's one page, prints its authenticated URL -- a file's page, `/<id>`, for each file it names,
 else the home's -- and exits. A library server made without the daemon's listener (a render
 process's) binds nothing and is read in process.

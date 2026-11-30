@@ -1,14 +1,12 @@
-"""cad-occt's DXF reader (vc_drawing, schema 4) held to ezdxf on drawings this test writes: to the viewer's pane's
-payload (``cad.engine.drawing_payload``, through ezdxf's drawing add-on), and to ezdxf's own path of each curve.
+"""cad-occt's DXF reader (vc_drawing, schema 4) held to ezdxf on drawings this test writes: to ezdxf's own path of each
+curve. (It held the core to the viewer's pane's earlier payload too, ezdxf's drawing add-on's, until the pane drew by
+the core and that payload was gone.)
 
 The drawings: cad-occt's DXF fixtures (``packages/cad-occt/tools/dxf_fixtures.py``, one per family of what a DXF holds,
 written by ezdxf), a drawing cad's own DXF export writes (lines, arcs, circles, ellipses, splines: ``export.dxf._emit``)
 and an engineering sheet's (``eng_drawing._render_sheet``: dimensions, leaders, text, linetypes).
 
-Against ezdxf's payload, entity by entity (by handle): the same entities draw; each one's strokes and fills lie within
-1e-3 of the drawing's size of ezdxf's, both ways; its pens are ezdxf's; each string ezdxf sets is one of the core's (or
-inside one: the core sets a run of words where ezdxf sets each word), its baseline start within 0.25 of a cap height and
-its width within 6 %. Against ezdxf's paths (``ezdxf.path.make_path``, what ezdxf itself makes of a curve, no drawing
+Against ezdxf's paths (``ezdxf.path.make_path``, what ezdxf itself makes of a curve, no drawing
 add-on): every modelspace curve the core strokes lies on ezdxf's path of it within 1e-3 of the drawing's size, and the
 path on the core's strokes. Where the core departs on purpose, the check that would fail is named in ``DEPARTS`` with
 why; nothing else is excused.
@@ -35,28 +33,12 @@ import cad_occt  # noqa: E402
 REPO = Path(__file__).resolve().parents[5]
 FIXTURES = REPO / "packages" / "cad-occt" / "tools" / "dxf_fixtures.py"
 BAR = 1e-3  # of the drawing's size
-ANCHOR = 0.25  # of a cap height
-WIDTH = 0.06
 
-# Where the core departs from ezdxf on purpose: (drawing, entity kind, the check it is excused from) and why:
-# "geometry", "colour" or "text" of that kind's entities against the pane's payload, "paths" against ezdxf's paths.
+# Where the core departs from ezdxf on purpose: (drawing, entity kind, the check it is excused from: "paths", against
+# ezdxf's paths) and why.
 DEPARTS = {
-    # BYBLOCK inside a dimension is the dimension's own pen (AutoCAD's rule); ezdxf draws it in the default pen.
-    ("*", "DIMENSION", "colour"): "ezdxf",
-    # A dashed curve's dashes start where its flattening starts, which ezdxf's flattening places otherwise: its dashes
-    # lie on the same curve, at another phase.
-    ("pens", "CIRCLE", "geometry"): "ezdxf",
-    # A polyline's widths: a band per segment here, mitred by ezdxf where segments meet.
-    ("curves", "LWPOLYLINE", "geometry"): "ezdxf",
     # A polyline with widths is filled as its band here, which no stroke of it draws: the pane's way.
     ("curves", "LWPOLYLINE", "paths"): "widths",
-    # An image: ezdxf writes its file's name in its frame.
-    ("space", "IMAGE", "text"): "ezdxf",
-    # A string an XCLIP boundary cuts is left out here (glyphs are the page's to clip); ezdxf outlines every string of
-    # a clipped insert into filled paths, which are no strokes of this reader's.
-    ("xclips", "INSERT", "geometry"): "ezdxf",
-    # An underline ends with its word here; ezdxf runs it over the space after.
-    ("text", "MTEXT", "geometry"): "ezdxf",
 }
 
 
@@ -176,8 +158,6 @@ def _farthest(a, b):
 class DxfReaderParity(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        from cad.engine.drawing_payload import build_drawing_payload
-
         cls.folder = Path(tempfile.mkdtemp(prefix="dxf-parity-"))
         paths = _fixtures().write(cls.folder)
         _emitted(cls.folder / "export.dxf")
@@ -187,7 +167,7 @@ class DxfReaderParity(unittest.TestCase):
         for path in paths:
             with cad_occt.open(path.read_bytes(), format="dxf") as drawing:
                 core = json.loads(drawing.drawing())
-            cls.drawings[path.stem] = (core, build_drawing_payload(path), path)
+            cls.drawings[path.stem] = (core, path)
 
     @classmethod
     def tearDownClass(cls):
@@ -196,86 +176,18 @@ class DxfReaderParity(unittest.TestCase):
         shutil.rmtree(cls.folder, ignore_errors=True)
 
     def test_every_drawing_draws_and_says_what_it_does_not(self):
-        for name, (core, _ezdxf, _path) in self.drawings.items():
+        for name, (core, _path) in self.drawings.items():
             with self.subTest(drawing=name):
                 self.assertEqual(core["schemaVersion"], 4)
                 self.assertTrue(core["primitives"])
                 for what in core["skipped"]:
                     self.assertNotIn("unreadable", what)  # every entity these writers write reads
 
-    def test_entity_by_entity_as_the_pane_draws_it(self):
-        for name, (core, ezdxf_payload, _path) in self.drawings.items():
-            kinds = {row["handle"]: row["type"] for row in core["entities"]}
-            kinds.update({row["handle"]: row["type"] for row in ezdxf_payload["entities"]})
-            span = max(core["bounds"][2] - core["bounds"][0], core["bounds"][3] - core["bounds"][1]) or 1.0
-            step = 2e-4 * span
-
-            def drawn(payload, strokes_only=False):
-                geometry, colours, texts = {}, {}, {}
-                for primitive in payload["primitives"]:
-                    handle = primitive["entity"]
-                    if primitive["type"] == "text":
-                        texts.setdefault(handle, []).append(primitive)
-                        continue
-                    geometry.setdefault(handle, []).extend(_polylines(primitive, strokes_only))
-                    colours.setdefault(handle, set()).add(primitive["color"])
-                return geometry, colours, texts
-
-            cg, cc, ct = drawn(core)
-            eg, ec, et = drawn(ezdxf_payload)
-            eg_strokes, _, _ = drawn(ezdxf_payload, strokes_only=True)
-            cg_strokes, _, _ = drawn(core, strokes_only=True)
-            with self.subTest(drawing=name, check="the same entities draw"):
-                self.assertEqual(set(cg) | set(ct), set(eg) | set(et))
-            for handle in sorted(set(cg) | set(eg)):
-                kind = kinds.get(handle, "")
-                if departs(name, kind, "geometry"):
-                    a, b = _dense(cg_strokes.get(handle, []), step), _dense(eg_strokes.get(handle, []), step)
-                    if kind == "INSERT":  # its strokes, not ezdxf's outlined glyphs: one way, the core's to ezdxf's
-                        with self.subTest(drawing=name, entity=handle, kind=kind, check="strokes"):
-                            self.assertLessEqual(_farthest(a, b) / span, BAR)
-                    continue
-                with self.subTest(drawing=name, entity=handle, kind=kind, check="geometry"):
-                    a, b = _dense(cg.get(handle, []), step), _dense(eg.get(handle, []), step)
-                    self.assertLessEqual(max(_farthest(a, b), _farthest(b, a)) / span, BAR)
-                if not departs(name, kind, "colour"):
-                    with self.subTest(drawing=name, entity=handle, kind=kind, check="pens"):
-                        self.assertEqual(cc.get(handle, set()), ec.get(handle, set()))
-            for handle, strings in et.items():
-                kind = kinds.get(handle, "")
-                if departs(name, kind, "text"):
-                    continue
-                for string in strings:
-                    with self.subTest(drawing=name, entity=handle, kind=kind, text=string["text"][:30]):
-                        self.assertLessEqual(self._placed(string, ct.get(handle, [])), (ANCHOR, WIDTH))
-
-    def _placed(self, string, candidates):
-        """The best place among the core's strings of the entity for one of ezdxf's: (anchor apart, in cap heights;
-        width apart, of its width); (inf, inf) where none holds it."""
-        a, b, c, d, e, f = string["transform"]
-        cap = string["height"] * math.hypot(c, d)
-        best = (math.inf, math.inf)
-        for candidate in candidates:
-            text = candidate["text"]
-            at = text.find(string["text"])
-            while at >= 0:
-                # The run's width shares its natural width by its characters' measures: its prefix's share of it.
-                qa, qb, qc, qd, qe, qf = candidate["transform"]
-                total = _measure(text)
-                pre = candidate["width"] * (_measure(text[:at]) / total if total else 0.0)
-                x, y = qe + qa * pre, qf + qb * pre
-                own = candidate["width"] * (_measure(string["text"]) / total if total else 0.0) * math.hypot(qa, qb)
-                apart = (math.hypot(x - e, y - f) / max(cap, 1e-12),
-                         abs(own - string["width"] * math.hypot(a, b)) / max(string["width"] * math.hypot(a, b), 1e-12))
-                best = min(best, apart)
-                at = text.find(string["text"], at + 1)
-        return best
-
     def test_each_curve_lies_on_ezdxf_s_own_path_of_it(self):
         import ezdxf
         from ezdxf import path as paths
 
-        for name, (core, _ezdxf, path) in self.drawings.items():
+        for name, (core, path) in self.drawings.items():
             span = max(core["bounds"][2] - core["bounds"][0], core["bounds"][3] - core["bounds"][1]) or 1.0
             step = 2e-4 * span
             strokes = {}
@@ -309,27 +221,6 @@ def _continuous(entity) -> bool:
         layer = entity.doc.layers.get(name) if entity.doc.layers.has_entry(name) else None
         linetype = layer.dxf.get("linetype", "CONTINUOUS") if layer is not None else "CONTINUOUS"
     return linetype.upper() in ("CONTINUOUS", "BYBLOCK")
-
-
-_ADVANCES = None
-
-
-def _measure(text: str) -> float:
-    """A string's advance in DejaVu Sans's units, as the core measures it (src/dxf_tables.inc)."""
-    global _ADVANCES
-    if _ADVANCES is None:
-        import re
-
-        source = (REPO / "packages" / "cad-occt" / "src" / "dxf_tables.inc").read_text(encoding="utf-8")
-        runs = {int(index): [int(v) for v in body.split(",")]
-                for index, body in re.findall(r"REGULAR_(\d+)\[\] = \{([\d,]+)\};", source)}
-        firsts = [int(v) for v in re.findall(r"\{(\d+), \d+, REGULAR_\d+\}", source)]
-        _ADVANCES = {}
-        for index, first in enumerate(firsts):
-            for offset, value in enumerate(runs[index]):
-                if value != 0xFFFF:
-                    _ADVANCES[first + offset] = value
-    return float(sum(_ADVANCES.get(ord(ch), 2048) for ch in text))
 
 
 if __name__ == "__main__":

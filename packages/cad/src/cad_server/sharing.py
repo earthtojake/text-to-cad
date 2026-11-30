@@ -109,6 +109,9 @@ LEFT_OUT = frozenset({"thumbnail.png"})
 # share's view is its manifest and that file, ``document`` and its suffix (``kernel_files``): the shared file's own
 # bytes, which its files hold too, one member of a pack named twice, so nothing more travels.
 KERNEL = frozenset({"xbf", "step"})
+# The kinds whose share's view is the shared file alone, as a kernel document's is (``kernel_files``): those, and a
+# DXF, whose page draws its file itself. A DXF's files are still a file document's, its zip among them.
+VIEWED_AS_FILE = KERNEL | {"dxf"}
 DOCUMENT = "document"
 # The kinds whose page reads their project's design files itself and plots them (a KiCad board, a schematic): no bundle
 # is made of one, and its share's view is its manifest and those files, each at ``files/`` and its path among the

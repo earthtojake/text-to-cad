@@ -6,8 +6,8 @@
 //   dxf_blocks.cpp    INSERT (nesting, arrays, attributes, XCLIP), DIMENSION, LEADER and MULTILEADER, arrowheads
 //   dxf_text.cpp      TEXT, ATTRIB and MTEXT laid out by the carried metrics (dxf_tables.inc)
 //   dxf_payload.cpp   the walk of the modelspace and the payload's JSON
-// The page's and the stills' rules are cad's Python readers' (cad.engine.drawing_payload, through ezdxf, and
-// cad.engine.formats.dxf); where this reader departs from them on purpose, the README says which and why.
+// The page's and the stills' rules were those of cad's two earlier Python readers (the pane's, through ezdxf's
+// drawing add-on, and the stills' own); where this reader departs from them on purpose, the README says which and why.
 #pragma once
 
 #include <array>

@@ -211,7 +211,7 @@ document of another kind is a 404 naming the right one (`"<id> is a step"`).
 | `GET /api/v1/documents/<id>/version` | Its version, waited on (`?after=&wait=&progress=`): the engine's version wait. |
 | `GET /api/v1/documents/<id>/thumbnail` | Its picture, of the file as it now is, or a 404 (`?v=` the row's `thumbnail`, which the page sends to keep an older one out of a cache). |
 | `POST /api/v1/documents/<id>/exports` | An export of it (below). |
-| `GET /api/v1/documents/<kind>/<id>/...` | Its kind's reads: a model's, an `.xbf`'s and a STEP's `structure`, `parts/<key>` (and `faces\|edges\|vertices/<ordinal>`, `groups`, `volume`), `measure`, `kinematics`, `POST pose`, `POST mesh`; a DXF's `drawing` (below); a KiCad board's and a schematic's `project` (the files of its project the page reads, each its `source?name=`, which the page's KiCad reader plots: `cad_server.viewer.kicad_project`; the payload is `@cad/core`'s `docs/plot-payload.md`) and a board's `models`; a robot description's `structure` (`cad_server.robot_payload`: its articulation, its visuals at rest) and `parts/<hash>`, a primitive the engine meshed, by its digest; and every file's `source`, its bytes. |
+| `GET /api/v1/documents/<kind>/<id>/...` | Its kind's reads: a model's, an `.xbf`'s and a STEP's `structure`, `parts/<key>` (and `faces\|edges\|vertices/<ordinal>`, `groups`, `volume`), `measure`, `kinematics`, `POST pose`, `POST mesh`; a KiCad board's and a schematic's `project` (the files of its project the page reads, each its `source?name=`, which the page's KiCad reader plots: `cad_server.viewer.kicad_project`; the payload is `@cad/core`'s `docs/plot-payload.md`) and a board's `models`; a robot description's `structure` (`cad_server.robot_payload`: its articulation, its visuals at rest) and `parts/<hash>`, a primitive the engine meshed, by its digest; and every file's `source`, its bytes. |
 | `GET /api/v1/local/files?path=...` | A CAD file's bytes, by its absolute path (a robot's link mesh, a file a model's file names beside it). |
 | `GET /api/v1/local/folder?path=...[&q=...]` | One folder's subfolders and CAD files; with `q`, the CAD files under it whose path holds `q`, bounded (`cad_server.viewer.folders`). The explorer's, which projects replaced: no view reads it, and v1 keeps every route it has. |
 | `POST /api/v1/local/reveal` | `{path}`: show a file in the desktop's file manager; 404 for a file that is not there, 501 where the machine has no file manager to open (`reveal` in `/api/v1/server`). |
@@ -244,89 +244,18 @@ Backend tests live in `tests/python/packages/cad_server/viewer` and are run by
 `scripts/test/test-python.sh`. The web app's `npm run test` covers its JavaScript
 host only.
 
-## A DXF's `drawing`
+## A DXF
 
-A 2D drawing is rendered on the SERVER. `cad.engine.drawing_payload` runs ezdxf's
-drawing add-on over the `.dxf`'s modelspace, in a kernel process (ezdxf is the kernel
-environment's, never the server's own), and returns what every entity flattens to — text placed, dimensions exploded, hatches filled or patterned,
-block inserts placed — so the client draws primitives and never parses DXF.
+A 2D drawing is read in the PAGE, as a kernel document is: the server derives nothing of it. The page opens it
+(`POST /api/v1/documents`, by its absolute path, as every file is: a relative ref, or anything that is not a CAD
+file, is 400, and a missing file 404), reads its bytes at its kind's `source`
+(`GET /api/v1/documents/dxf/<id>/source`, the version they are in `x-cad-version` and their `etag`, as a kernel
+document's), and waits on its next version at the version route; the view core in the page draws them
+(cad-occt's `vc_open_dxf` and `vc_drawing`, schema 4: `@cad/core`'s `lib/drawing2d/drawingDocument.js`). The
+drawing's shape is cad-occt's to define (its `include/viewcore.h`): coordinates in modelspace, y up; `color: null`
+the default pen; five primitive shapes and `text`, each string laid out by the core's own font metrics; and
+`skipped`, what the drawing holds and does not draw. No route draws a drawing on the server: its `drawing` is a 404
+naming the routes a DXF has.
 
-`cad snapshot` draws a drawing by OCCT in the engine (`engine/render/drawing.py`),
-from the engine's own reading of the file, as this pane draws it: from above, fitted,
-hairlines in their pens, on white paper (every snapshot is light). This route
-(`GET /api/v1/documents/dxf/<id>/drawing`) is the pane's alone.
-
-The drawing is opened by its absolute path (`POST /api/v1/documents`), as every file is: a
-relative ref, or anything that is not a CAD file, is 400, and a missing file 404. An unreadable drawing is 400 with the
-reason and the repair; the server retries a damaged file through
-`ezdxf.recover` before giving up. Where no kernel process can start, the drawing is 400 with the
-engine's one line, as a STEP's open is, and the next request tries again. The answer is `application/json;
-charset=utf-8`, uncompressed (the backend has no gzip helper and this route did
-not add one).
-
-```jsonc
-{
-  "schemaVersion": 3,
-  "units": { "insunits": 4, "name": "Millimeters", "toMillimetres": 1.0 },
-  "bounds": [minX, minY, maxX, maxY],        // null when nothing was drawn
-  "layers": [{ "name": "CUT", "color": "#ff0000", "count": 12 }],
-  "fonts": [{ "family": "Arial", "weight": 400, "italic": false }],
-  "primitives": [{ "type": "lines", "layer": "CUT", "color": "#ff0000",
-                   "geometry": [[0, 0, 40, 0]] },
-                 { "type": "text", "layer": "0", "color": null, "text": "NOTE 1",
-                   "font": 0, "height": 2.5, "width": 12.94,
-                   "transform": [1, 0, 0, 1, 10, 20] }]
-}
-```
-
-- **Coordinates** are DXF modelspace coordinates, **y up**, rounded to 4
-  decimals and written as integers where they are whole. `bounds` is computed
-  from those same rounded numbers and includes Bezier control points and each
-  string's box, so it is a conservative box that never clips.
-- **`color: null`** means the drawing's default pen (ACI 7 — "whatever
-  contrasts with the background"). The client paints those with the theme's
-  foreground, which is why one payload serves both the light and the dark
-  theme. Every other ACI and every true colour is a literal `#rrggbb`. A layer
-  row's `color` is null on the same rule. Lineweights are not in the payload:
-  the client draws hairlines, as AutoCAD does with LWDISPLAY off.
-- **`primitives[].type`** is ezdxf's own vocabulary: `point` (`[x, y]`),
-  `lines` (`[[x0,y0,x1,y1], …]`), `path` (SVG-like `["M"|"L"|"Q"|"C"|"Z", …]`
-  commands), `filled-paths` (a list of those command lists, even-odd filled)
-  and `filled-polygon` (an explicitly closed `[[x, y], …]` ring) — and `text`.
-- **`text`** is one line of text where ezdxf placed it (a TEXT, an MTEXT line or
-  word, a dimension's measurement): the string, its face (`font`, an index into
-  `fonts`), its cap `height`, the advance `width` ezdxf measured in that face, and
-  `transform`, `[a, b, c, d, e, f]` in Canvas 2D's order, from the string's own
-  space (baseline-left at the origin, y up) to the drawing — alignment, rotation,
-  width factor, mirroring and block transforms already in it. The client sets the
-  string at that cap height in the face it has under that name and stretches it to
-  `width`, so a face that differs from the server's keeps the server's layout.
-  Text inside a clipped block reference arrives outlined (`filled-paths`), since
-  only paths can be clipped. Outlined, a line of text was ~23 KB; as `text` it is
-  ~150 bytes.
-- **`layers`** lists only layers that drew something, in first-seen order.
-
-The route reads the file whole on every request and holds each answer in the
-viewer's memory by those bytes — the last 8, the one asked for least recently
-going first; nothing is written. A second request for unchanged bytes (the file
-touched, copied or put back) is answered from memory without entering — or
-importing — ezdxf, and other bytes are rendered from the bytes read, so an
-answer is always the payload of the bytes it is held by. Every DXF takes this one
-path, one a model wrote and a vendor's alike.
-
-Bytes it holds no answer for are rendered OFF the request
-(`cad_server/viewer/drawings.py`): the request starts the render on a thread of its
-own, or joins the one already running for those bytes, and waits on it at most
-2 s. A render that ends within that is the answer; one still running answers
-`202 {"state": "drawing", "retryMs": 0}`, and the client asks again after
-`retryMs` (the CAD app's tunnel holds 0.25 s and asks for 750 ms, since its calls
-share the host's few slots). The client bounds each request by how long the
-server stays silent — 10 s to the headers, then 10 s between parts of the body —
-never by how long a drawing takes, so a drawing that renders for a minute opens,
-and a server that stopped answering still fails. One render per drawing: every
-request for the same bytes joins it, and its answer is held when it ends.
-Rendering is CPU-bound Python (~0.2 s for 2,000 lines of text, ~1 s for 6,000,
-~3 s for 100,000 LINEs on a warm laptop) and still holds the GIL against the
-server's other threads while it runs. If drawings that size become routine, the
-escalation is a process of its own — as the engine reads a STEP — not a thread
-pool here.
+`cad snapshot` draws a drawing by OCCT in the engine (`engine/render/drawing.py`), as the pane draws it: from above,
+fitted, hairlines in their pens, on white paper (every snapshot is light).

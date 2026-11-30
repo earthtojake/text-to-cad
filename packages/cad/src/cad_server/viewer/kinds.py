@@ -13,7 +13,8 @@ kind's collection answers:
   file, a STEP's, a preview's ``.xbf``), which its page reads and derives everything it shows from; a model built from
   code also ``POST parameters`` (its parameters set in its script, ``http_app.CadApp._parameters``) and ``POST
   preview``.
-* ``dxf``: ``drawing`` (the 2D payload), ``source``.
+* ``dxf``: ``source``, the drawing's own bytes, which its page reads and draws itself (the view core's
+  ``vc_drawing``), as a kernel document's page does its file.
 * ``kicad_pcb``: ``plot`` (the board's geometry per layer, and its index), ``models`` (its 3D models table),
   ``source``.
 * ``kicad_sch``: ``plot`` (every sheet of the schematic a page of layers, and its index), ``source``.
@@ -42,6 +43,9 @@ KINDS = tuple(named for entry in DOCUMENT_TYPES.values()
 FORMATS = FILE_KINDS
 # The kernel documents: their page reads their bytes (``source``) and waits on their version, the engine's.
 ENGINE_KINDS = frozenset(entry.wire for entry in DOCUMENT_TYPES.values() if entry.view == "document")
+# The documents whose page reads their file's bytes itself and waits on their version: the kernel documents, and a
+# drawing, which the page draws (its ``source`` is answered as theirs is, naming the version its bytes are).
+PAGE_KINDS = ENGINE_KINDS | frozenset(entry.wire for entry in DOCUMENT_TYPES.values() if entry.view == "drawing")
 # A model's document: built from code and held, or its .xbf opened from disk.
 XBF = DOCUMENT_TYPES["xbf"].wire
 ROBOT_KINDS = frozenset(entry.wire for entry in DOCUMENT_TYPES.values() if entry.view == "robot")
