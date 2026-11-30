@@ -527,7 +527,7 @@ std::string glb_document(Document& doc) {
   auto u32 = [&](uint32_t x) { out.append(reinterpret_cast<const char*>(&x), 4); };
   u32(MAGIC);
   u32(VERSION);
-  u32((uint32_t)(12 + 8 + text.size() + 8 + blob.size()));
+  u32(size32(uint64_t(12 + 8) + text.size() + 8 + blob.size(), "the GLB"));  // glTF's lengths are 32 bits
   u32((uint32_t)text.size());
   u32(JSON_CHUNK);
   out += text;
