@@ -11,7 +11,8 @@ import { boardPalette } from '@cad/core/lib/plot2d/theme.js';
 import { fixtureXbf } from '@cad/core/lib/xbf/__fixtures__/served.js';
 
 // A board's one load path, in a real browser: the COMMITTED payload (`__fixtures__/README.md`: the
-// test board as the engine draws it from its file), served as `GET /api/v1/documents/kicad_pcb/<id>/plot` serves it, painted from
+// test board as the reader draws it from its file), handed to the view in the page's reader's place (the harness's
+// `<api>/payload`: `harness/index.tsx`), painted from
 // its rasters on a real canvas, and a press on a pad's pixels picking it and lighting it. What the
 // tab offers and what it hands over are the jsdom suite's (`BoardRenderer.test.tsx`).
 const BOARD = JSON.parse(await readFile(new URL('./__fixtures__/board.plot.json', import.meta.url), 'utf8'));
@@ -67,7 +68,7 @@ before(async () => {
     }
     if (url.pathname === '/harness.js') { response.setHeader('Content-Type', 'text/javascript'); response.end(bundle); }
     else if (url.pathname === '/styles.css') { response.setHeader('Content-Type', 'text/css'); response.end(css); }
-    else if (url.pathname.endsWith('/plot')) { response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify(served.plot)); }
+    else if (url.pathname.endsWith('/payload')) { response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify(served.plot)); }
     else if (url.pathname.endsWith('/api/v1/documents') && request.method === 'GET') {
       response.setHeader('Content-Type', 'application/json');
       const entry = { kind: 'kicad_pcb', file: '/models/blinky.kicad_pcb', url: '/blinky.kicad_pcb', hash: `${root}-blinky${served.revision ? `-${served.revision}` : ''}`, bytes: 4096 };
