@@ -631,7 +631,7 @@ bundle's `files/`) into the articulation it plays, played by core's `common/arti
 draws (each mesh at its rest placement: a link's mesh file, or a box, cylinder or sphere
 the page meshed, held by its digest) and the facts a person reads back. An SRDF is its paired URDF with the SRDF's
 semantics on it (group states as named poses, end effectors, planning groups). A
-description the resolver refuses (its validators' findings, a mesh the page cannot draw or a share leaves out, a
+description the resolver refuses (its validators' findings, a mesh the page cannot draw or a share left out, a
 remote mesh, an SRDF with no single URDF beside it) is refused before anything is drawn, in the engine's words.
 Nothing below the loader asks which format it was.
 

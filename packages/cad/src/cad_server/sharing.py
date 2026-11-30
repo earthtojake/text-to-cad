@@ -121,7 +121,7 @@ KICAD = frozenset({"kicad_pcb", "kicad_sch"})
 KICAD_FILES = "files/"
 _KICAD_READ = {"kicad_pcb": (".kicad_pcb", ".kicad_pro"), "kicad_sch": (".kicad_sch", ".kicad_pro")}
 # Why a file of a document was left out of its share (``Sources.left_out``), in a line's words: what ``cad share``
-# says of each, and a robot's page of a file its description names (``robot_view``).
+# says of each, and a shared robot's page of a file its description names (``robot_view``).
 LEFT_OUT_SAID = {"outside": "left out, outside the project", "gone": "left out, no longer on the disk",
                  "name": "left out, named in a way a share cannot hold",
                  "control": "left out, a version control's file (a .git folder's), which no share holds",
@@ -616,6 +616,15 @@ def robot_files(view: dict[str, Any], sources: "Sources", share: Share | None = 
     kind = sources.kind
     if kind not in ROBOT or not sources.shared or sources.shared not in {file.path for file in sources.files}:
         raise Unsharable("the document has no file to show")
+    if kind == "srdf" and paired_urdf(sources.file or "") is None:
+        # An SRDF is drawn as the URDF it plans for: one that pairs with none has nothing to show, and is not shared.
+        from cad.engine import urdf_source
+
+        try:
+            urdf_source.read_srdf(Path(sources.file or ""))
+        except Exception as error:  # noqa: BLE001 - its words, whatever refused it
+            raise Unsharable(str(error)) from None
+        raise Unsharable(f"{Path(sources.file or '').name} pairs with no URDF beside it")
     shown = [File(ROBOT_FILES + file.path, file.sha256, file.size, file.source, file.data) for file in sources.files]
     told = view.get("document") or {}
     lines = sorted(f"{file.path}\0{file.sha256}" for file in shown)
@@ -777,19 +786,29 @@ def _untaken(path: str, root: str) -> str:
     return "control" if any(controls(part) for part in relative.split("/")) else "name"
 
 
-def _paired(path: str) -> Path | None:
-    """The URDF the SRDF at ``path`` plans for, as the engine pairs one (``urdf_source.read_srdf``: the one
-    same-folder ``.urdf`` whose ``<robot name>`` is its own), or None where it pairs with none."""
-    from cad.engine import urdf_source
+def paired_urdf(path: str) -> Path | None:
+    """The URDF the SRDF at ``path`` plans for, as ``cad inspect`` and the viewer pair one
+    (``cad.srdf._validation.find_paired_urdf``: the one same-folder ``.urdf``, in any case, whose ``<robot name>`` is
+    its own), or None where it pairs with none. Pairing reads names alone: whether either description reads whole
+    is its page's to say."""
+    import xml.etree.ElementTree as ET
 
+    from cad.engine.robot_model import local_name
+    from cad.srdf._validation import find_paired_urdf
+
+    name = None
     try:
-        described = urdf_source.read_srdf(Path(path)).sources
-    except Exception:  # noqa: BLE001 - any refusal of it is its page's to say
+        for _event, element in ET.iterparse(str(path), events=("start",)):
+            name = str(element.get("name") or "").strip() if local_name(element.tag) == "robot" else None
+            break
+    except (OSError, ET.ParseError):
         return None
-    return Path(described[1]) if len(described) > 1 else None
+    if not name:
+        return None
+    return find_paired_urdf(name, Path(path).parent)[0]
 
 
-def _mesh_references(urdf: Path) -> list[str]:
+def mesh_references(urdf: Path) -> list[str]:
     """Each ``<mesh filename>`` of a URDF's visuals and collisions, as written (stripped); none of one that does not
     read: its page says why."""
     import xml.etree.ElementTree as ET
@@ -807,25 +826,21 @@ def _mesh_references(urdf: Path) -> list[str]:
 def _described(path: str, kind: str, paired: Path | None = None) -> list[str]:
     """The files a robot description is drawn from beside itself: a URDF's mesh files, each ``<mesh filename>`` of
     its visuals and its collisions resolved as the engine resolves one (``urdf_source.mesh_file``); an SRDF's URDF,
-    the one it plans for (``paired``, ``_paired``), and that one's. Of an SRDF that pairs with none, the ``.urdf``
-    files beside it, of which its page says which robot each is."""
+    the one it plans for (``paired``, ``paired_urdf``), and that one's. None of an SRDF that pairs with no URDF, which
+    no share holds (``robot_files``)."""
     from cad.engine import urdf_source
 
     found: list[str] = []
     urdf = Path(path)
     if kind == "srdf":
         if paired is None:
-            try:
-                return sorted(str(entry) for entry in urdf.parent.iterdir()
-                              if entry.suffix.lower() == ".urdf" and entry.is_file())
-            except OSError:
-                return found
+            return found
         urdf = paired
         found.append(str(urdf))
-    for name in _mesh_references(urdf):
+    for name in mesh_references(urdf):
         mesh = urdf_source.mesh_file(name, urdf.parent, str(urdf))
         if mesh is not None:
-            found.append(_as_named(name, urdf.parent) or str(mesh))
+            found.append(as_named(name, urdf.parent) or str(mesh))
     return found
 
 
@@ -836,8 +851,8 @@ def robot_view(sources: Sources) -> dict[str, Any]:
     path from the root (``..`` steps where it is over it); ``references``, the file each reference that names one
     by an absolute path or a ``file:`` URI names (or by a relative path spelt with ``\\``), by its path from the
     root; and ``leftOut``, each file left out of them by its path from the root, why (``reason``, ``left_out``'s)
-    and that said in words (``said``, ``LEFT_OUT_SAID``). A share's manifest of a robot holds the same
-    (``robot_files``), and a robot's page reads its files with it (``viewer.robot_files``)."""
+    and that said in words (``said``, ``LEFT_OUT_SAID``): what a share's manifest of a robot holds beside its files
+    (``robot_files``), which the share's page reads them with."""
     from urllib.parse import unquote, urlparse
 
     from cad.engine import mesh_uri
@@ -851,11 +866,11 @@ def robot_view(sources: Sources) -> dict[str, Any]:
             return None
 
     names = {file.path for file in sources.files}
-    urdf = _paired(sources.file) if sources.kind == "srdf" and sources.file else Path(sources.file or ".")
+    urdf = paired_urdf(sources.file) if sources.kind == "srdf" and sources.file else Path(sources.file or ".")
     shown = under(os.path.normpath(os.path.abspath(urdf))) if urdf is not None else None
     packages: dict[str, str] = {}
     references: dict[str, str] = {}
-    for reference in _mesh_references(urdf) if urdf is not None else []:
+    for reference in mesh_references(urdf) if urdf is not None else []:
         if mesh_uri.scheme(reference) == "package":
             name = unquote(urlparse(reference).netloc).strip()
             folder = mesh_uri.package_root(name, urdf.parent.resolve()) if name else None
@@ -875,7 +890,7 @@ def robot_view(sources: Sources) -> dict[str, Any]:
             "references": references, "leftOut": left}
 
 
-def _as_named(reference: str, base: Path) -> str | None:
+def as_named(reference: str, base: Path) -> str | None:
     """Where a mesh reference that names a file (``urdf_source.mesh_file``) puts it, as it is named, never resolved: a
     ``package://`` one in its package's folder, any other beside the description, so that a link on the way is judged
     as the file it reaches (``_judged``). None where the reference names no place this way."""
@@ -1182,7 +1197,7 @@ def file_sources(path: str, kind: str, *, home: str | None = None, projects: lis
     real = os.path.realpath(path)
     if kind not in ("urdf", "srdf"):
         return _gathered(real, kind, [real], os.path.dirname(real))
-    paired = _paired(real) if kind == "srdf" else None
+    paired = paired_urdf(real) if kind == "srdf" else None
     described = [os.path.abspath(more) for more in _described(real, kind, paired)]
     core = [real, *described[:1]] if paired is not None else [real]
     candidates = _once([real, *described])

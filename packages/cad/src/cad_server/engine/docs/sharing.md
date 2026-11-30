@@ -87,7 +87,7 @@ SRDF's URDF with that one's, each at its path under the files' root, by a KiCad 
 folder over the description that is a project the viewer has or a checkout's root, else the deepest folder that holds
 them, never the home folder or one over it, nor a disk's root. So a ROS package goes as it is laid out (`urdf/arm.urdf`
 and `meshes/`, under the checkout that holds it). A file outside the root is left out, and said. An SRDF that pairs with
-no URDF goes with the `.urdf` files beside it, of which its page says which robot each is.
+no URDF is not shared: it has nothing to show, and `cad share` says why in the engine's words.
 
 **A KiCad board or schematic**: the file itself and the design files an import needs to open it and work on it in
 KiCad, each at its path under the files' root: the nearest folder over the file that is a project the viewer has (the
@@ -130,8 +130,9 @@ uploaded is those bytes, checked again as they are packed, or nothing (`<path> c
 again`). A robot's view is its files themselves (`sharing.robot_files`: **View bundle**), so a mesh its files leave
 out -- outside the project, named by a path that leaves it, a link out of it or to a file of another kind, a pipe --
 its view leaves out too, said once in the files' line and in its manifest (`leftOut`), and its page refuses the robot
-as it refuses one whose mesh is missing, naming the mesh and why it was left out. The page of the robot on the engine
-reads the same files (**Wire format**: **A robot's files**), so it shows what a share of it shows.
+as it refuses one whose mesh is missing, naming the mesh and why it was left out. The robot's page on the engine reads
+every file the engine reads of it (**Wire format**: **A robot's files**): what a share holds is decided only as it is
+shared.
 A share's files are 4 GiB at most in all, what an import writes.
 
 What the list promises, and what not: it is a rule of names and kinds, never of contents. No file goes whose name is of

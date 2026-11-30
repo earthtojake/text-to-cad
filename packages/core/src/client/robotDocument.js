@@ -21,7 +21,7 @@ export const ROBOT_FILES = 'files/';
 
 /**
  * The files of a robot, as a host reads them (`read`'s answer).
- * @typedef {{ path: string, version: string, names: string[], urdf?: string | null, packages?: Record<string, string>,
+ * @typedef {{ path: string, version: string, names: string[], unsent?: string[], urdf?: string | null, packages?: Record<string, string>,
  *   references?: Record<string, string>, leftOut?: { name: string, reason: string, said?: string }[],
  *   bytes(name: string, options?: { signal?: AbortSignal }): Promise<Uint8Array | ArrayBuffer | null>,
  *   url(name: string): string }} RobotFiles
@@ -42,8 +42,10 @@ export function robotDocument({ doc, kind, name = '', read, next, DOMParser }) {
     async resolve({ signal } = {}) {
       const files = await read({ signal });
       const names = new Set(files.names);
+      // A file there that its host sends none of (an engine's `unsent`: an .obj) is there all the same, so the
+      // resolver says why it draws none rather than that it is missing.
       const set = robotFileSet({
-        read: file => (names.has(file) ? files.bytes(file, { signal }) : null), names: files.names,
+        read: file => (names.has(file) ? files.bytes(file, { signal }) : null), names: [...files.names, ...(files.unsent || [])],
         packages: files.packages || null, references: files.references || null, leftOut: files.leftOut || null,
         ...(DOMParser ? { DOMParser } : {}),
       });
