@@ -21,6 +21,8 @@
 #include <tuple>
 #include <vector>
 
+#include "text.hpp"
+
 namespace vc::dxf {
 
 // The whole file refused, in one line (its structure does not read, or it would draw past what is bounded).

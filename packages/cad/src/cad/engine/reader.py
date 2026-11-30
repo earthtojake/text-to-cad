@@ -51,6 +51,8 @@ import threading
 from contextlib import contextmanager
 from typing import Any, Iterator
 
+from cad.engine.said import plain
+
 __all__ = ["MESH_SUFFIXES", "Mesh", "Reader", "assemble", "describe", "main", "read_mesh", "read_step", "read_xbf",
            "refuse_written", "session", "written_by_build"]
 
@@ -365,7 +367,7 @@ def _parse(path: str) -> tuple[dict[str, Any], bytes]:
     reader.SetMatMode(True)
     Interface_Static.SetIVal_s("read.stepcaf.subshapes.name", 1)  # the names the file gives elements
     if reader.ReadFile(os.fspath(path)) != IFSelect_RetDone:
-        raise ValueError(f"cannot read the STEP file {path}")
+        raise ValueError(f"cannot read the STEP file {plain(path)}")
     from cad.engine.document import correct_step_densities, forget_step_attributes, refuse_external_files
 
     refuse_external_files(reader, path)
@@ -416,17 +418,17 @@ class Reader:
             if not line:
                 self.process = None
                 code = process.wait()
-                raise ValueError(f"the STEP reader exited ({code}) reading {path}")
+                raise ValueError(f"the STEP reader exited ({code}) reading {plain(path)}")
             answer = json.loads(line)
             if "error" in answer:
-                raise ValueError(answer["error"])
+                raise ValueError(plain(answer["error"]))
             size = int(answer["bytes"])
             chunks, left = [], size
             while left:
                 chunk = process.stdout.read(left)
                 if not chunk:
                     self.process = None
-                    raise ValueError(f"the STEP reader exited inside its answer for {path}")
+                    raise ValueError(f"the STEP reader exited inside its answer for {plain(path)}")
                 chunks.append(chunk)
                 left -= len(chunk)
             self.reads += 1
@@ -520,7 +522,7 @@ def refuse_other_file(path: Any, verb: str, *suffixes: str) -> None:
     name = os.path.basename(os.fspath(path))
     suffix = os.path.splitext(name)[1].lower()
     if suffix not in suffixes:
-        raise ValueError(f"{verb} reads {' or '.join(f'an {item}' for item in suffixes)}, not {name}"
+        raise ValueError(f"{verb} reads {' or '.join(f'an {item}' for item in suffixes)}, not {plain(name)}"
                          + (f": read {_READERS[suffix]}" if suffix in _READERS else ""))
 
 

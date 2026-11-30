@@ -173,8 +173,7 @@ void read_ascii(const uint8_t* data, size_t size, std::vector<Tag>& tags, bool& 
     char* end = nullptr;
     long code = std::strtol(code_text.c_str(), &end, 10);
     if (code_text.empty() || *end != 0 || code < -9999 || code > 9999) {
-      if (code_text.size() > 24) code_text = code_text.substr(0, 24) + "...";
-      throw Refused("line " + std::to_string(line) + " is no group code (\"" + code_text + "\"): it does not read as a DXF");
+      throw Refused("line " + std::to_string(line) + " is no group code (\"" + said(code_text, 24) + "\"): it does not read as a DXF");
     }
     const char* vp;
     size_t vn;
@@ -383,9 +382,9 @@ double number(const std::string& value, const std::string& where) {
   while (*p == ' ' || *p == '\t') ++p;
   char* end = nullptr;
   double out = std::strtod(p, &end);
-  if (end == p) throw Unreadable(where + " is no number (\"" + value.substr(0, 24) + "\")");
+  if (end == p) throw Unreadable(where + " is no number (\"" + one_line(value.substr(0, 24), 24) + "\")");
   while (*end == ' ' || *end == '\t') ++end;
-  if (*end) throw Unreadable(where + " is no number (\"" + value.substr(0, 24) + "\")");
+  if (*end) throw Unreadable(where + " is no number (\"" + one_line(value.substr(0, 24), 24) + "\")");
   return out;
 }
 
@@ -486,11 +485,11 @@ File read(const uint8_t* data, size_t size) {
       size_t j = i + 2;
       while (j < tags.size() && !(tags[j].code == 0 && upper(trim(tags[j].value)) == "ENDSEC")) {
         if (tags[j].code == 0 && upper(trim(tags[j].value)) == "SECTION")
-          throw Refused("the " + name + " section never ends (a SECTION opens inside it): it does not read as a DXF");
+          throw Refused("the " + said(name) + " section never ends (a SECTION opens inside it): it does not read as a DXF");
         ++j;
       }
       if (j >= tags.size())
-        throw Refused("the file ends inside its " + name + " section: it is cut short");
+        throw Refused("the file ends inside its " + said(name) + " section: it is cut short");
       if (!sections.count(name)) sections[name] = {i + 2, j};
       i = j;
     }

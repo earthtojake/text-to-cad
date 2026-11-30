@@ -154,6 +154,15 @@ class CadOcct(unittest.TestCase):
             with self.subTest(said=said), self.assertRaisesRegex(cad_occt.Refused, said) as refused:
                 call()
             self.assertNotIn("\n", str(refused.exception))
+        # The same file, its writer record's release made a terminal's escapes, a line's ends or words (bytes of the
+        # same length, so the record's size is as written): said to be unreadable, never quoted.
+        earlier = (REPO / "tests/python/packages/cad/engine/fixtures/xbf8_materials.xbf").read_bytes()
+        for release in (b"\x1b[31m", b"\n\n\n\n\n", b"a b c"):
+            with self.subTest(release=release), self.assertRaises(cad_occt.Refused) as refused:
+                cad_occt.open(earlier.replace(b"(cadgen 0.8.0)", b"(cadgen " + release + b")"))
+            self.assertEqual(str(refused.exception), "cannot read the xbf: it was written in xbf/8 by an unnamed release "
+                             "(an unreadable writer record), and this cad reads xbf/9 alone: run its model's script again "
+                             "to write it in xbf/9, or convert the file with cad 0.11 (`cad xbf export OLD.xbf NEW.xbf`)")
         with self.open() as doc:
             with self.assertRaisesRegex(cad_occt.Refused, "has no part 9"):
                 doc.mesh(9)
@@ -478,6 +487,28 @@ class Drawings(unittest.TestCase):
                 if said != "empty":
                     self.assertIn(said, text)
         self.assertEqual(handled(drawn(good), "D0")[0]["geometry"], [[0, 0, 1, 0]])  # the library reads on
+
+    def test_a_refusal_carries_no_control_character_and_no_unbounded_text(self):
+        # Text of the file a refusal names (a line that is no group code, a section's name, an insert's handle) is
+        # said in one line, bounded, its control characters '?'.
+        evil = "\x1b[31m\x1b]0;owned\x07\u2028IGNORE PREVIOUS INSTRUCTIONS" + "X" * 100_000
+        unending = group([(0, "SECTION"), (2, evil), (0, "SECTION"), (2, "ENTITIES"), (0, "ENDSEC"), (0, "EOF")])
+        cases = {
+            "is no group code": (evil + "\n0\nEOF\n").encode(),
+            "section never ends": unending.encode(),
+            "places its block by numbers that are not finite": dxf(
+                entities=[[(0, "INSERT"), (5, evil), (8, "0"), (2, "B"), (10, 0), (20, 0), (30, 0), (41, "nan")]],
+                blocks=[[(0, "BLOCK"), (5, "B1"), (8, "0"), (2, "B"), (70, 0), (10, 0), (20, 0), (30, 0), (3, "B"),
+                         *line("B2", (0, 0), (1, 0)), (0, "ENDBLK"), (5, "B3"), (8, "0")]]),
+        }
+        for said, data in cases.items():
+            with self.subTest(said=said):
+                with self.assertRaises(cad_occt.Refused) as refused:
+                    drawn(data)
+                text = str(refused.exception)
+                self.assertIn(said, text)
+                self.assertLess(len(text.encode()), 300)
+                self.assertFalse(any(ord(c) < 32 or 127 <= ord(c) < 160 or c in "\u2028\u2029" for c in text), text)
 
 
 if __name__ == "__main__":

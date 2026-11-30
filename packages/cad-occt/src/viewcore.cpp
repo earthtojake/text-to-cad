@@ -24,6 +24,7 @@
 #include "dxf.hpp"
 #include "exports.hpp"
 #include "profile.hpp"
+#include "text.hpp"
 
 namespace {
 
@@ -146,6 +147,8 @@ T attempt(T fallback, F& call) {
   if (vc::budget_refused() && last_error.rfind("out of budget", 0) != 0)
     last_error = out_of_memory() + " (" + last_error.substr(0, last_error.find('\n')) + ")";
   if (last_error.empty()) last_error = "error";
+  // One line, bounded, no control character, whatever text of the file the refusal carries (text.hpp).
+  last_error = vc::one_line(last_error);
   return fallback;
 }
 
