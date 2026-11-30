@@ -126,6 +126,14 @@ and the library alike:
   which KiCad joins and its ERC passes), are gone, and the summary's count of warnings with them. The check still
   runs on the project's root sheet, whichever sheet it is given.
 
+- **A board edit's `net_changes` are asked of KiCad's open board, and no file is read.** Each item is held to the
+  net the block gave it, else the one KiCad held for it as the block began, where 0.11 took the one the file had.
+  Copper the block places or moves onto another net's pad is said as before, with the same fields (`kind`, `id`,
+  `ref`, `was`, `now`, `pad`, `joined`). Copper KiCad moved as it loaded the board (a via the file saves on `GND`
+  through a `VBUS` pad) is on the pad's net when the block begins, so it is no longer said, and the save writes it
+  on that net. `pad` is a pad of the new net that KiCad connects the item to and finds under its copper; `joined`,
+  for an item over no such pad, another moved item KiCad connects it to, not only one it touches.
+
 ## How long an earlier spelling lasts
 
 A `cad` command or option the skills used is replaced, not kept: its old spelling answers in one line with the
