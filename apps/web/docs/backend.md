@@ -146,12 +146,8 @@ and `content-security-policy: default-src 'none'; sandbox`, so a file opened
 straight in the browser (a robot description's XML can carry an XHTML
 `<script>`) runs no script and has an origin of its own. The renderers fetch the
 bytes, which neither header affects. No `Access-Control-*` header is ever
-served to a page by its cookie or a link in its URL, so another site can make the
-browser send a request but never read the answer. The one exception is the
-engine's, before any route: a request carrying a link as its `Authorization`
-Bearer (a CAD card reading the engine directly, `apps/mcp`), and its preflight,
-are answered for the origin that sent them, with no credentials
-(`cad_server.viewer.engine_app.EngineApp.preflight`).
+served, so another site can make the browser send a request but never read the
+answer.
 
 ## Engine documents: a STEP and an `.xbf`
 
@@ -223,9 +219,7 @@ document of another kind is a 404 naming the right one (`"<id> is a step"`).
 | `GET /app` | The CAD app's module (`app.js`), which the shell a host keeps loads (`cad_server.mcp.ui`); 404 with none built. |
 
 Every request that changes something (POST, PUT, PATCH, DELETE) must send `x-cad-viewer: 1`.
-The custom header forces a browser preflight for cross-origin requests, and the engine answers that preflight only when it asks for
-`authorization` among the card's headers; the request it clears must then carry a link as
-its Bearer credential (above). When
+The custom header forces a browser preflight for cross-origin requests, which no route answers. When
 bound to loopback, Host validation also refuses non-local names as a
 DNS-rebinding defense. The trust model is documented in
 `cad_server.viewer.http_app`; keep these gates intact.
