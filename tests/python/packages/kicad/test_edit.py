@@ -7,8 +7,8 @@ runs a script (``tests/python/support/kicode.py``), and the saved files are read
 (``kicad_pcb.read``, ``kicad_sch.read``), which need no KiCad. A changed file is saved and reads back
 changed; a raise saves nothing; a block that changes nothing leaves the file byte for byte; a board and a
 schematic of one project edited in one block share one server; a file not there yet is made; a symbol is
-placed from the project's own library, and one the project lacks is refused in one line; copper KiCad takes
-onto a pad's net as it saves is said, with the pad, and a net the block set is not. Runs in the KiCad job;
+placed from the project's own library, and one the project lacks is refused in one line; copper the block drops
+that KiCad takes onto a pad's net is said, with the pad, and a net the block set is not. Runs in the KiCad job;
 anywhere the environment cannot be made it says why it skips.
 """
 
@@ -58,31 +58,41 @@ WIDENED = textwrap.dedent("""
         print(json.dumps({"raised": str(error)}))
 """)
 
-# Copper KiCad takes onto a pad's net: the block widens the VBUS track (so the board is saved) and gives a via clear
-# of every pad the LED net, deliberately, then sends every via back as it reads them; its ground via through R1's
-# VBUS pad, and the polygon joined to it, it does not touch. What the edit found is printed.
-VIA, RING, LONE = ("7a1c0000-0000-4000-8000-0000000000a1", "7a1c0000-0000-4000-8000-0000000000a2",
-                   "7a1c0000-0000-4000-8000-0000000000a3")
+# Copper KiCad takes onto a pad's net: the board's file holds a ground via through R1's VBUS pad (which KiCad takes
+# onto VBUS as it loads the board) and a ground via clear of every pad. The block drops a ground via on R1's VBUS pad
+# and a ground polygon on B.Cu joined to it, gives the clear via the LED net, deliberately, then sends every via back
+# as it reads them. What the edit found, the ids of what the block made, and each via's net as the file is saved
+# (read by a second edit, which changes nothing) are printed.
+VIA, LONE = "7a1c0000-0000-4000-8000-0000000000a1", "7a1c0000-0000-4000-8000-0000000000a3"
 ON_A_PAD = (f'(via (at 34.175 15) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net "GND") (uuid "{VIA}"))'
-            f'(gr_poly (pts (xy 33.5 14) (xy 35.5 14) (xy 35.5 16) (xy 33.5 16)) (stroke (width 0) (type solid))'
-            f' (fill yes) (layer "B.Cu") (net "GND") (uuid "{RING}"))'
             f'(via (at 30 5) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net "GND") (uuid "{LONE}"))')
 DRIFTED = textwrap.dedent("""
     import json, sys
     from cad import kicad_pcb
+    from kicode.board_types import BoardPolygon, Via
+    from kicode.geometry import PolyLine, PolyLineNode, Vector2
+    from kicode.proto.board.board_types_pb2 import BoardLayer
     from kicode.util.units import from_mm
 
     with kicad_pcb.edit(sys.argv[1]) as b:
-        power = [track for track in b.get_tracks() if track.net.name == "VBUS"]
-        for track in power:
-            track.width = from_mm(0.8)
-        b.update_items(power)
-        led = next(net for net in b.get_nets() if net.name == "LED")
+        nets = {net.name: net for net in b.get_nets()}
+        via = Via()
+        via.position, via.diameter, via.drill_diameter = Vector2.from_xy_mm(34.175, 15), from_mm(0.6), from_mm(0.3)
+        via.net = nets["GND"]
+        outline = PolyLine()
+        for x, y in ((33.5, 14), (35.5, 14), (35.5, 16), (33.5, 16)):
+            outline.append(PolyLineNode.from_xy(from_mm(x), from_mm(y)))
+        ring = BoardPolygon.from_outline(outline)
+        ring.layer, ring.net = BoardLayer.BL_B_Cu, nets["GND"]
+        ring.attributes.fill.filled = True
+        made = [item.id.value for item in b.create_items([via, ring])]
         lone = next(via for via in b.get_vias() if via.id.value == sys.argv[2])
-        lone.net = led
+        lone.net = nets["LED"]
         b.update_items(lone)
-        b.update_items(list(b.get_vias()))  # every via sent back as read: the moved one's new net is not asked for
-    print(json.dumps([change.as_data() for change in b.net_changes]))
+        b.update_items(list(b.get_vias()))  # every via sent back as read: the moved ones' new nets are not asked for
+    with kicad_pcb.edit(sys.argv[1]) as saved:
+        held = {via.id.value: via.net.name for via in saved.get_vias()}
+    print(json.dumps({"made": made, "changes": [change.as_data() for change in b.net_changes], "nets": held}))
 """)
 
 # Blocks that change nothing: a board's and a schematic's, each only read.
@@ -239,20 +249,23 @@ class Edits(unittest.TestCase):
         self.assertEqual(before, _files(self.folder), "the root as it was, no new sheet file, nothing beside them")
 
     def test_copper_kicad_moves_onto_a_pads_net_is_said_and_what_the_block_set_is_not(self) -> None:
-        from cad import kicad_pcb
-
         board = write_board(self.folder)
         board.write_text(board.read_text(encoding="utf-8").rstrip()[:-1] + ON_A_PAD + ")\n", encoding="utf-8")
         done = self.run_edit(DRIFTED, str(board), LONE)
+        ran = self.last(done)
+        dropped, polygon = ran["made"]
         said = [(change["kind"], change["id"], change["was"], change["now"], change["pad"], change["joined"])
-                for change in self.last(done)]
-        self.assertEqual([("via", VIA, "GND", "VBUS", "#R1.1", None),
-                          ("shape", RING, "GND", "VBUS", None, f"#via:{VIA}")], said)
+                for change in ran["changes"]]
+        self.assertEqual([("via", dropped, "GND", "VBUS", "#R1.1", None),
+                          ("shape", polygon, "GND", "VBUS", None, f"#via:{dropped}")], said)
         warned = [line for line in done.stderr.splitlines() if "KiCad saved" in line]
         self.assertEqual(2, len(warned), done.stderr)
-        self.assertIn(f"KiCad saved via #via:{VIA} on VBUS, not GND: it overlaps pad #R1.1 of VBUS", warned[0])
-        nets = {via.id: via.net for via in kicad_pcb.read(board).vias}
-        self.assertEqual(("VBUS", "LED"), (nets[VIA], nets[LONE]), "the board as KiCad saved it; the block's net kept")
+        self.assertIn(f"KiCad saved via #via:{dropped} on VBUS, not GND: it overlaps pad #R1.1 of VBUS", warned[0])
+        self.assertEqual(("VBUS", "VBUS", "LED"), (ran["nets"][dropped], ran["nets"][VIA], ran["nets"][LONE]),
+                         "the board as KiCad saved it; the block's net kept")
+        # The file's own via KiCad took onto R1.1's net as it loaded the board: the block began with it there, and the
+        # edit does not read the file, so it is none of the changes.
+        self.assertNotIn(VIA, [change["id"] for change in ran["changes"]])
 
     def test_a_board_and_a_schematic_of_one_project_share_one_server(self) -> None:
         from cad import kicad_pcb, kicad_sch
