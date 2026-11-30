@@ -43,7 +43,10 @@ result without killing a worker shared with another caller.
 The xbf is the model's result; STEP, GLB, STL, 3MF and DXF are exports of a document, and an
 xbf can be one too. One writer, `export.translate(document, kind, path)`,
 writes every one, whether a decorator declares the file or `cad export` asks for it: the
-same document writes the same bytes. The file holds what the code built. Every file is written beside its
+same document writes the same bytes, on every computer: what the writers work out (a GLB's tree, bake
+and keys, the points an STL places) is `arithmetic.py`'s plain products and sums in index order, never
+numpy's BLAS or LAPACK, which sum and fuse as the CPU's kernel does. The file holds what the code
+built. Every file is written beside its
 target and moved over it, and only when its bytes change (`atomic_replace.put`): a target that
 holds them already is left as it is (`cad export` says `unchanged`). In a folder that takes no
 new file (read-only), the bytes are made aside and compared, so an unchanged file passes, and a

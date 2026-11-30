@@ -136,11 +136,11 @@ Tree build_tree(const Document& doc, const std::map<int, int>& drawn) {
   return tree;
 }
 
-// --- numpy's linear algebra on 4x4s ----------------------------------------------------------------------------
+// --- the engine's linear algebra on 4x4s (cad/engine/arithmetic.py) ---------------------------------------------
 
-// np.linalg.inv: LAPACK's dgesv (A X = I) as numpy's OpenBLAS runs it: a left-looking (Crout) LU with partial pivoting,
-// each entry less its dot product (fused multiply-adds from zero), a column scaled by its pivot's reciprocal; then
-// X solved a column at a time, forward through L and back through U (fused updates, the diagonal's reciprocal).
+// arithmetic.inverse: a left-looking (Crout) LU with partial pivoting, each entry less its dot product with those
+// above, a column below its pivot scaled by the pivot's reciprocal; then X solved a column at a time, forward through L
+// and back through U.
 Mat4 inverse(const Mat4& m) {
   double a[4][4];
   for (int r = 0; r < 4; ++r)
@@ -151,12 +151,12 @@ Mat4 inverse(const Mat4& m) {
     for (int i = 0; i < 4; ++i) b[i] = a[i][j];
     for (int i = 1; i < j; ++i) {
       double s = 0.0;
-      for (int k = 0; k < i; ++k) s = std::fma(a[i][k], b[k], s);
+      for (int k = 0; k < i; ++k) s = s + a[i][k] * b[k];
       b[i] -= s;
     }
     for (int i = j; i < 4; ++i) {
       double s = 0.0;
-      for (int k = 0; k < j; ++k) s = std::fma(a[i][k], b[k], s);
+      for (int k = 0; k < j; ++k) s = s + a[i][k] * b[k];
       b[i] -= s;
     }
     int p = j;
@@ -182,10 +182,10 @@ Mat4 inverse(const Mat4& m) {
     double v[4];
     for (int i = 0; i < 4; ++i) v[i] = x[i][c];
     for (int j = 0; j < 4; ++j)
-      for (int i = j + 1; i < 4; ++i) v[i] = std::fma(-a[i][j], v[j], v[i]);
+      for (int i = j + 1; i < 4; ++i) v[i] = v[i] - a[i][j] * v[j];
     for (int j = 3; j >= 0; --j) {
       v[j] = v[j] * (1.0 / a[j][j]);
-      for (int i = 0; i < j; ++i) v[i] = std::fma(-a[i][j], v[j], v[i]);
+      for (int i = 0; i < j; ++i) v[i] = v[i] - a[i][j] * v[j];
     }
     for (int i = 0; i < 4; ++i) x[i][c] = v[i];
   }
@@ -202,18 +202,12 @@ constexpr double PI = 3.141592653589793;
 const double DEG = PI / 180.0;  // math.radians' factor
 const double INF = std::numeric_limits<double>::infinity();
 
-double dot_fma(const double* a, const double* b, int n) {  // np.dot of 1-D vectors
-  double s = a[0] * b[0];
-  for (int k = 1; k < n; ++k) s = std::fma(a[k], b[k], s);
-  return s;
-}
-double norm_fma(const double* a, int n) { return std::sqrt(dot_fma(a, a, n)); }  // np.linalg.norm of a 1-D vector
-double sum_axis(const double* a, const double* b, int n) {  // np.sum(a * b, axis=-1)
+double dot(const double* a, const double* b, int n) {  // arithmetic.dot
   double s = a[0] * b[0];
   for (int k = 1; k < n; ++k) s = s + a[k] * b[k];
   return s;
 }
-double norm_axis(const double* a, int n) { return std::sqrt(sum_axis(a, a, n)); }  // np.linalg.norm(..., axis=-1)
+double norm(const double* a, int n) { return std::sqrt(dot(a, a, n)); }  // arithmetic.norm
 
 // motion.quaternions: a rotation matrix's unit quaternion (x, y, z, w), w >= 0, Shepperd's method.
 std::array<double, 4> quaternion(const Mat4& m) {
@@ -234,7 +228,7 @@ std::array<double, 4> quaternion(const Mat4& m) {
     double s = std::sqrt(((1.0 + d2) - d0) - d1) * 2;
     q = {(M(0, 2) + M(2, 0)) / s, (M(1, 2) + M(2, 1)) / s, 0.25 * s, (M(1, 0) - M(0, 1)) / s};
   }
-  double length = std::sqrt(dot_fma(q.data(), q.data(), 4));
+  double length = std::sqrt(dot(q.data(), q.data(), 4));
   for (double& v : q) v = v / length;
   if (q[3] < 0)
     for (double& v : q) v = -v;
@@ -721,7 +715,7 @@ struct Motion {
   }
 };
 
-double sign_against(const Vec& a, const Vec& b) { return sum_axis(a.data(), b.data(), (int)a.size()) < 0 ? -1.0 : 1.0; }
+double sign_against(const Vec& a, const Vec& b) { return dot(a.data(), b.data(), (int)a.size()) < 0 ? -1.0 : 1.0; }
 
 // motion._Keys
 struct ClipKeys {
@@ -777,7 +771,7 @@ const double CHECKS[7] = {1 / 8.0, 2 / 8.0, 3 / 8.0, 4 / 8.0, 5 / 8.0, 6 / 8.0, 
 std::pair<double, double> deviation(ClipKeys& keys, double a, double b) {
   KeyRows first = keys.key(a), second = keys.key(b);
   for (size_t i = 0; i < second.rotation.size(); ++i)
-    if (sum_axis(first.rotation[i][1].data(), second.rotation[i][1].data(), 4) < 0)
+    if (dot(first.rotation[i][1].data(), second.rotation[i][1].data(), 4) < 0)
       for (Vec& row : second.rotation[i])
         for (double& v : row) v = v * -1.0;
   double span = b - a, worst_t = 0, worst_r = 0;
@@ -787,13 +781,13 @@ std::pair<double, double> deviation(ClipKeys& keys, double a, double b) {
     for (size_t i = 0; i < translation.size(); ++i) {
       Vec got_t = hermite(first.translation[i].data(), second.translation[i].data(), span, s);
       Vec got_r = hermite(first.rotation[i].data(), second.rotation[i].data(), span, s);
-      double length = norm_axis(got_r.data(), 4);
+      double length = norm(got_r.data(), 4);
       for (double& v : got_r) v = v / length;
       Vec off(3);
       for (int c = 0; c < 3; ++c) off[c] = got_t[c] - translation[i][c];
-      worst_t = std::max(worst_t, norm_axis(off.data(), 3));
-      double dot = std::min(std::max(std::fabs(sum_axis(got_r.data(), rotation[i].data(), 4)), 0.0), 1.0);
-      worst_r = std::max(worst_r, 2 * std::acos(dot));
+      worst_t = std::max(worst_t, norm(off.data(), 3));
+      double along = std::min(std::max(std::fabs(dot(got_r.data(), rotation[i].data(), 4)), 0.0), 1.0);
+      worst_r = std::max(worst_r, 2 * std::acos(along));
     }
   }
   return {worst_t, worst_r};
@@ -851,7 +845,7 @@ std::vector<Clip> clips(const Kinematics& k, const std::vector<Target>& all, dou
           rotations.push_back(row->rotation[at]);
         }
         for (size_t key = 1; key < rotations.size(); ++key)
-          if (dot_fma(rotations[key][1].data(), rotations[key - 1][1].data(), 4) < 0)
+          if (dot(rotations[key][1].data(), rotations[key - 1][1].data(), 4) < 0)
             for (Vec& row : rotations[key])
               for (double& v : row) v = -v;
         clip.translations.push_back(translations);
@@ -870,9 +864,7 @@ Mat4 about(const double rotation[3][3], const double pivot[3]) {
   Mat4 m = eye();
   for (int r = 0; r < 3; ++r) {
     for (int c = 0; c < 3; ++c) m[r * 4 + c] = rotation[r][c];
-    double turned = rotation[r][0] * pivot[0];
-    turned = std::fma(rotation[r][1], pivot[1], turned);
-    turned = std::fma(rotation[r][2], pivot[2], turned);
+    double turned = (rotation[r][0] * pivot[0] + rotation[r][1] * pivot[1]) + rotation[r][2] * pivot[2];
     m[r * 4 + 3] = pivot[r] - turned;
   }
   return m;
@@ -890,7 +882,7 @@ Mat4 turn(const Vec& axis, double radians, const Vec& pivot) {
 
 // animation._rotation: a quaternion's rotation matrix.
 void rotation_of(const Vec& given, double r[3][3]) {
-  double length = norm_fma(given.data(), 4);
+  double length = norm(given.data(), 4);
   double x = given[0] / length, y = given[1] / length, z = given[2] / length, w = given[3] / length;
   double m[3][3] = {{1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)},
                     {2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)},
@@ -900,19 +892,19 @@ void rotation_of(const Vec& given, double r[3][3]) {
 
 // animation._slerp
 Vec slerp1(const Vec& a, Vec b, double s) {
-  double dot = dot_fma(a.data(), b.data(), (int)a.size());
-  if (dot < 0) {
+  double along = dot(a.data(), b.data(), (int)a.size());
+  if (along < 0) {
     for (double& v : b) v = -v;
-    dot = -dot;
+    along = -along;
   }
   Vec found(a.size());
-  if (dot > 0.9995) {
+  if (along > 0.9995) {
     for (size_t i = 0; i < a.size(); ++i) found[i] = a[i] + s * (b[i] - a[i]);
-    double length = norm_fma(found.data(), (int)found.size());
+    double length = norm(found.data(), (int)found.size());
     for (double& v : found) v = v / length;
     return found;
   }
-  double theta = std::acos(std::min(1.0, dot));
+  double theta = std::acos(std::min(1.0, along));
   double first = std::sin((1 - s) * theta), second = std::sin(s * theta), whole = std::sin(theta);
   for (size_t i = 0; i < a.size(); ++i) found[i] = (first * a[i] + second * b[i]) / whole;
   return found;
@@ -933,7 +925,7 @@ struct Keyed {
     }
     if (q)
       for (size_t at = 1; at < values.size(); ++at)
-        if (dot_fma(values[at].data(), values[at - 1].data(), (int)values[at].size()) < 0)
+        if (dot(values[at].data(), values[at - 1].data(), (int)values[at].size()) < 0)
           for (double& v : values[at]) v = -v;
   }
   double start() const { return times[0]; }
@@ -954,7 +946,7 @@ struct Keyed {
     double w = s * s * (3.0 - 2.0 * s);
     for (size_t i = 0; i < a.size(); ++i) found[i] = a[i] + w * (b[i] - a[i]);
     if (is_quaternion) {
-      double length = norm_fma(found.data(), (int)found.size());
+      double length = norm(found.data(), (int)found.size());
       for (double& v : found) v = v / length;
     }
     return found;
@@ -1098,7 +1090,7 @@ std::array<float, 24> moved_corners(const MeshArrays& mesh, const double* column
       for (int k = 0; k < 2; ++k) {
         float p[3] = {i ? most[0] : least[0], j ? most[1] : least[1], k ? most[2] : least[2]};
         for (int row = 0; row < 3; ++row)
-          found[n * 3 + row] = std::fmaf(p[2], r[row][2], std::fmaf(p[1], r[row][1], p[0] * r[row][0])) + t[row];
+          found[n * 3 + row] = ((p[0] * r[row][0] + p[1] * r[row][1]) + p[2] * r[row][2]) + t[row];
         ++n;
       }
   return found;
@@ -1247,7 +1239,7 @@ struct Animation {
           std::vector<size_t> ranked(held_groups.size());
           for (size_t i = 0; i < ranked.size(); ++i) ranked[i] = i;
           std::vector<double> along(held_groups.size());
-          for (size_t i = 0; i < ranked.size(); ++i) along[i] = dot_fma(held_groups[i]->centre.data(), axis.data(), 3);
+          for (size_t i = 0; i < ranked.size(); ++i) along[i] = dot(held_groups[i]->centre.data(), axis.data(), 3);
           std::stable_sort(ranked.begin(), ranked.end(), [&](size_t a, size_t b) {
             return std::make_pair(along[a], a) < std::make_pair(along[b], b);
           });
@@ -1270,7 +1262,7 @@ struct Animation {
           for (size_t at = 0; at < held_groups.size(); ++at) {
             Vec away(3);
             for (int c = 0; c < 3; ++c) away[c] = held_groups[at]->centre[c] - middle[c];
-            double length = norm_fma(away.data(), 3);
+            double length = norm(away.data(), 3);
             Vec move(3, 0.0);
             if (length > 1e-9)
               for (int c = 0; c < 3; ++c) move[c] = away[c] / length * distance;
@@ -1315,7 +1307,7 @@ struct Animation {
             if (absolute) {
               double before = 0;  // Python's sum from 0
               for (const auto& r : item->rotations)
-                if (r.axis) before = before + r.curve.last()[0] * dot_fma(r.axis->data(), turned.data(), 3);
+                if (r.axis) before = before + r.curve.last()[0] * dot(r.axis->data(), turned.data(), 3);
               keys = ramp(keys, Vec{0.0}, Vec{keys.back().second[0] - before});
             }
             Vec pivot = given.kind != Value::NUL ? numbers(given) : item->centre;
@@ -1435,9 +1427,9 @@ struct Animation {
 // animation._distance
 double distance(const std::string& path, Vec got, const Vec& truth) {
   if (path == "rotation") {
-    double length = norm_fma(got.data(), (int)got.size());
+    double length = norm(got.data(), (int)got.size());
     for (double& v : got) v = v / length;
-    return 2 * std::acos(std::min(1.0, std::fabs(dot_fma(got.data(), truth.data(), (int)got.size()))));
+    return 2 * std::acos(std::min(1.0, std::fabs(dot(got.data(), truth.data(), (int)got.size()))));
   }
   Vec off(got.size());
   for (size_t i = 0; i < got.size(); ++i) off[i] = got[i] - truth[i];
@@ -1446,7 +1438,7 @@ double distance(const std::string& path, Vec got, const Vec& truth) {
     for (double v : off) worst = std::max(worst, std::fabs(v));
     return worst;
   }
-  return norm_fma(off.data(), (int)off.size());
+  return norm(off.data(), (int)off.size());
 }
 
 // animation._signed: each rotation key on its predecessor's side.
@@ -1455,7 +1447,7 @@ void signed_rows(const std::string& path, std::vector<std::vector<Vec>>& rows) {
   for (size_t at = 1; at < rows.size(); ++at) {
     const Vec& here = rows[at].size() == 3 ? rows[at][1] : rows[at][0];
     const Vec& before = rows[at - 1].size() == 3 ? rows[at - 1][1] : rows[at - 1][0];
-    if (dot_fma(here.data(), before.data(), (int)here.size()) < 0)
+    if (dot(here.data(), before.data(), (int)here.size()) < 0)
       for (Vec& row : rows[at])
         for (double& v : row) v = -v;
   }
@@ -1494,7 +1486,7 @@ Channel channel_of(Animation& motion, int index, const std::string& path, const 
     if (ease == "linear") return keys[t] = {value};
     auto near = [&](double u) {
       Vec other = at(u);
-      if (path == "rotation" && dot_fma(other.data(), value.data(), (int)value.size()) < 0)
+      if (path == "rotation" && dot(other.data(), value.data(), (int)value.size()) < 0)
         for (double& v : other) v = -v;
       return other;
     };
@@ -1519,13 +1511,13 @@ Channel channel_of(Animation& motion, int index, const std::string& path, const 
     const Vec& f = ease == "cubic" ? first[1] : first[0];
     const Vec& s2 = ease == "cubic" ? second[1] : second[0];
     if (path == "rotation") {
-      double dot = dot_fma(f.data(), s2.data(), (int)f.size());
-      if (dot < 0) {
+      double along = dot(f.data(), s2.data(), (int)f.size());
+      if (along < 0) {
         for (Vec& row : second)
           for (double& v : row) v = -v;
-        dot = -dot;
+        along = -along;
       }
-      if (2 * std::acos(std::min(1.0, dot)) > 120.0 * DEG) return INF;
+      if (2 * std::acos(std::min(1.0, along)) > 120.0 * DEG) return INF;
     }
     for (double s : CHECKS) {
       double t = a + (b - a) * s;
@@ -1564,7 +1556,7 @@ bool moves(const Channel& c, const Vec& rest) {
   for (const auto& row : c.values) {
     const Vec& value = row.size() == 3 ? row[1] : row[0];
     if (c.path == "rotation") {
-      if (std::fabs(std::fabs(dot_fma(value.data(), rest.data(), 4)) - 1.0) > 1e-9) return true;
+      if (std::fabs(std::fabs(dot(value.data(), rest.data(), 4)) - 1.0) > 1e-9) return true;
     } else {
       for (size_t i = 0; i < value.size(); ++i)
         if (std::fabs(value[i] - rest[i]) > 1e-9) return true;
@@ -1622,10 +1614,10 @@ using Rows = std::vector<Vec>;
 
 // keys._slerp, one row: glTF's LINEAR rotation from a to b by s (three.js's slerpFlat), numpy's elementwise way.
 Vec slerp_row(const Vec& a, Vec b, double s) {
-  double dot = sum_axis(a.data(), b.data(), 4);
-  if (dot < 0)
+  double along = dot(a.data(), b.data(), 4);
+  if (along < 0)
     for (double& v : b) v = -v;
-  double theta = std::acos(std::min(std::max(std::fabs(dot), 0.0), 1.0));
+  double theta = std::acos(std::min(std::max(std::fabs(along), 0.0), 1.0));
   double sine = std::sin(theta);
   bool near = sine < 1e-6;
   double safe = near ? 1.0 : sine;
@@ -1633,7 +1625,7 @@ Vec slerp_row(const Vec& a, Vec b, double s) {
   double second = near ? s : std::sin(s * theta) / safe;
   Vec found(4);
   for (int i = 0; i < 4; ++i) found[i] = first * a[i] + second * b[i];
-  double length = norm_axis(found.data(), 4);
+  double length = norm(found.data(), 4);
   for (double& v : found) v = v / length;
   return found;
 }
@@ -1641,8 +1633,8 @@ Vec slerp_row(const Vec& a, Vec b, double s) {
 // keys._apart
 double apart(const std::string& path, const Vec& got, const Vec& truth) {
   if (path == "rotation") {
-    double dot = std::fabs(sum_axis(got.data(), truth.data(), 4));
-    return 2.0 * std::acos(std::min(std::max(dot, 0.0), 1.0));
+    double along = std::fabs(dot(got.data(), truth.data(), 4));
+    return 2.0 * std::acos(std::min(std::max(along, 0.0), 1.0));
   }
   Vec off(got.size());
   for (size_t i = 0; i < got.size(); ++i) off[i] = got[i] - truth[i];
@@ -1651,7 +1643,7 @@ double apart(const std::string& path, const Vec& got, const Vec& truth) {
     for (double v : off) worst = std::max(worst, std::fabs(v));
     return worst;
   }
-  return norm_axis(off.data(), (int)off.size());
+  return norm(off.data(), (int)off.size());
 }
 
 // keys.linear: a baked track's LINEAR keys. `rows` per key: one row, or three (CUBICSPLINE: in-tangent, value,
@@ -1679,7 +1671,7 @@ std::pair<Vec, Rows> linear_keys(const Vec& times, const std::vector<std::vector
         a[c] = ((-6 * p0 - 4 * m0) + 6 * p1) - 2 * m1;
         b[c] = ((6 * p0 + 2 * m0) - 6 * p1) + 4 * m1;
       }
-      double bend = std::max(norm_axis(a.data(), (int)width), norm_axis(b.data(), (int)width));
+      double bend = std::max(norm(a.data(), (int)width), norm(b.data(), (int)width));
       bend = bend * (rotation ? 2.0 : 1.0);
       each[i] = std::max(each[i], std::ceil(std::sqrt(bend / (8 * SLACK * limit))));
     }
@@ -1727,7 +1719,7 @@ std::pair<Vec, Rows> linear_keys(const Vec& times, const std::vector<std::vector
       for (size_t c = 0; c < width; ++c)
         truth[j][c] = ((c0 * rows[k][1][c] + c1 * rows[k][2][c]) + c2 * rows[k + 1][1][c]) + c3 * rows[k + 1][0][c];
       if (rotation) {
-        double length = norm_axis(truth[j].data(), (int)width);
+        double length = norm(truth[j].data(), (int)width);
         for (double& v : truth[j]) v = v / length;
       }
     } else if (rotation) {
@@ -1752,7 +1744,7 @@ std::pair<Vec, Rows> linear_keys(const Vec& times, const std::vector<std::vector
   }
   if (rotation)
     for (size_t i = 0; i + 1 < count; ++i) {
-      double turned = 2.0 * std::acos(std::min(std::max(std::fabs(sum_axis(values[i].data(), values[i + 1].data(), 4)), 0.0), 1.0));
+      double turned = 2.0 * std::acos(std::min(std::max(std::fabs(dot(values[i].data(), values[i + 1].data(), 4)), 0.0), 1.0));
       loose[i] = loose[i] || turned > most_turn;
     }
   for (size_t i : jumps) loose[i] = false;
@@ -1793,7 +1785,7 @@ std::pair<Vec, Rows> linear_keys(const Vec& times, const std::vector<std::vector
     if (rotation)
       for (size_t e = 0; e < ends.size(); ++e) {
         long b = candidates[ends[e]];
-        double turned = 2.0 * std::acos(std::min(std::max(std::fabs(dot_fma(truth[b].data(), truth[a].data(), 4)), 0.0), 1.0));
+        double turned = 2.0 * std::acos(std::min(std::max(std::fabs(dot(truth[b].data(), truth[a].data(), 4)), 0.0), 1.0));
         ok[e] = ok[e] && turned <= most_turn;
       }
     long last_b = candidates[ends.back()];
@@ -1856,7 +1848,7 @@ std::pair<Vec, Rows> linear_keys(const Vec& times, const std::vector<std::vector
   }
   if (rotation)
     for (size_t k = 1; k < out.size(); ++k)
-      if (dot_fma(out[k].data(), out[k - 1].data(), 4) < 0)
+      if (dot(out[k].data(), out[k - 1].data(), 4) < 0)
         for (double& v : out[k]) v = -v;
   return {out_times, out};
 }
@@ -1882,7 +1874,7 @@ double model_size(const Document& doc, const std::map<int, MeshArrays>& held, co
   }
   if (!(std::isfinite(low[0]) && std::isfinite(low[1]) && std::isfinite(low[2]))) return 1.0;
   double d[3] = {high[0] - low[0], high[1] - low[1], high[2] - low[2]};
-  return norm_fma(d, 3);
+  return norm(d, 3);
 }
 
 // glb._conjugate_left: the 4x4 that multiplies a quaternion on the left by q's conjugate.
@@ -1896,15 +1888,10 @@ std::vector<std::vector<Vec>> local_rows(const std::string& path, const std::str
                                          std::vector<std::vector<Vec>> rows, const Mat4& within) {
   if (path == "scale" || within == eye()) return rows;
   if (path == "translation") {
-    // rows @ within[:3, :3]: each row times the matrix (fused, in order); the offset within[:3, 3] @ within[:3, :3].
+    // rows @ within[:3, :3]: each row times the matrix, in order; the offset within[:3, 3] @ within[:3, :3].
     auto turned = [&](const Vec& v) {
       Vec found(3);
-      for (int j = 0; j < 3; ++j) {
-        double s = v[0] * within[0 * 4 + j];
-        s = std::fma(v[1], within[1 * 4 + j], s);
-        s = std::fma(v[2], within[2 * 4 + j], s);
-        found[j] = s;
-      }
+      for (int j = 0; j < 3; ++j) found[j] = (v[0] * within[0 * 4 + j] + v[1] * within[1 * 4 + j]) + v[2] * within[2 * 4 + j];
       return found;
     };
     Vec origin = {within[3], within[7], within[11]};
@@ -1926,7 +1913,7 @@ std::vector<std::vector<Vec>> local_rows(const std::string& path, const std::str
       Vec found(4);
       for (int j = 0; j < 4; ++j) {
         double s = row[0] * m[j * 4 + 0];
-        for (int k = 1; k < 4; ++k) s = std::fma(row[k], m[j * 4 + k], s);
+        for (int k = 1; k < 4; ++k) s = s + row[k] * m[j * 4 + k];
         found[j] = s;
       }
       row = found;
@@ -1998,7 +1985,7 @@ std::vector<Value> bake_animations(const Document& doc, const std::map<int, Mesh
     double far = 0.0;
     for (uint32_t v = 0; v < mesh.nodes; ++v) {
       double p[3] = {mesh.positions[3 * v], mesh.positions[3 * v + 1], mesh.positions[3 * v + 2]};
-      double d = norm_axis(p, 3);
+      double d = norm(p, 3);
       far = v == 0 ? d : std::max(far, d);
     }
     return reaches[prototype] = mesh.nodes ? far : 0.0;

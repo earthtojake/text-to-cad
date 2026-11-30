@@ -35,6 +35,7 @@ from typing import Any
 
 import numpy as np
 
+from cad.engine.arithmetic import dot, inverse, matmul, norm
 from cad.engine.export.motion import CHECKS, Target, chosen, hermite, quaternion
 
 __all__ = ["Baked", "Channel", "bake"]
@@ -78,25 +79,25 @@ def _turn(axis: np.ndarray, radians: float, pivot: np.ndarray) -> np.ndarray:
 def _about(rotation: np.ndarray, pivot: np.ndarray) -> np.ndarray:
     matrix = np.eye(4)
     matrix[:3, :3] = rotation
-    matrix[:3, 3] = pivot - rotation @ pivot
+    matrix[:3, 3] = pivot - dot(rotation, pivot)
     return matrix
 
 
 def _rotation(q: np.ndarray) -> np.ndarray:
-    x, y, z, w = q / np.linalg.norm(q)
+    x, y, z, w = q / norm(q)
     return np.array([[1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w)],
                      [2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w)],
                      [2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)]])
 
 
 def _slerp(a: np.ndarray, b: np.ndarray, s: float) -> np.ndarray:
-    dot = float(np.dot(a, b))
-    if dot < 0:
-        b, dot = -b, -dot
-    if dot > 0.9995:
+    along = float(dot(a, b))
+    if along < 0:
+        b, along = -b, -along
+    if along > 0.9995:
         found = a + s * (b - a)
-        return found / np.linalg.norm(found)
-    theta = math.acos(min(1.0, dot))
+        return found / norm(found)
+    theta = math.acos(min(1.0, along))
     return (math.sin((1 - s) * theta) * a + math.sin(s * theta) * b) / math.sin(theta)
 
 
@@ -112,7 +113,7 @@ class _Keyed:
         self.interpolation, self.quaternion = interpolation, quaternion
         if quaternion:
             for at in range(1, len(self.values)):
-                if float(np.dot(self.values[at], self.values[at - 1])) < 0:
+                if float(dot(self.values[at], self.values[at - 1])) < 0:
                     self.values[at] = -self.values[at]
 
     @property
@@ -137,7 +138,7 @@ class _Keyed:
             return _slerp(values[k], values[k + 1], s) if self.quaternion else values[k] + s * (values[k + 1] - values[k])
         w = s * s * (3.0 - 2.0 * s)
         found = values[k] + w * (values[k + 1] - values[k])
-        return found / np.linalg.norm(found) if self.quaternion else found
+        return found / norm(found) if self.quaternion else found
 
 
 class _Group:
@@ -159,7 +160,7 @@ class _Group:
                 continue
             turn = _turn(axis, math.radians(float(value[0])), pivot) if axis is not None else \
                 _about(_rotation(value), pivot)
-            found = turn @ found
+            found = matmul(turn, found)
         for curve in self.translations:
             value = curve.at(t)
             if value is not None:
@@ -190,7 +191,7 @@ class _Pose:
         self.labels = sorted(kinematics["asBuilt"])
         rest = {label: mechanism._as_tuple(value) for label, value in kinematics["asBuilt"].items()}
         self.sizes = [len(rest[label]) for label in self.labels]
-        self.unrest = [np.linalg.inv(matrix) for matrix in mechanism.link_worlds(kinematics, rest)]
+        self.unrest = [inverse(matrix) for matrix in mechanism.link_worlds(kinematics, rest)]
         self.tables = []
         for track in self.tracks:
             times = np.array([when for when, _values in track.keys], dtype=float)
@@ -224,7 +225,7 @@ class _Pose:
             from cad.engine import mechanism
 
             worlds = mechanism.link_worlds(self.kinematics, self.values(t))
-            found = self.held[t] = [now @ unrest for now, unrest in zip(worlds, self.unrest)]
+            found = self.held[t] = [matmul(now, unrest) for now, unrest in zip(worlds, self.unrest)]
         return found
 
     @property
@@ -310,15 +311,17 @@ class _Animation:
                 held_groups = [group(leaves, track.order) for leaves in track.groups]
                 if how == "direction":
                     axis = vector(given)
-                    ranked = sorted(range(len(held_groups)), key=lambda at: (float(held_groups[at].centre @ axis), at))
+                    ranked = sorted(range(len(held_groups)),
+                                    key=lambda at: (float(dot(held_groups[at].centre, axis)), at))
                     moves = {at: axis * distance * rank for rank, at in enumerate(ranked)}
                 else:
+                    # The centres' mean: their sum in order, over their count.
                     middle = point(given) if given is not None else \
-                        np.mean([item.centre for item in held_groups], axis=0)
+                        sum((item.centre for item in held_groups), np.zeros(3)) / len(held_groups)
                     moves = {}
                     for at, item in enumerate(held_groups):
                         away = item.centre - middle
-                        length = float(np.linalg.norm(away))
+                        length = float(norm(away))
                         moves[at] = away / length * distance if length > 1e-9 else np.zeros(3)
                 for at, item in enumerate(held_groups):
                     item.translations.append(_Keyed(_ramp(track.keys, np.zeros(3), moves[at]), track.interpolation))
@@ -343,7 +346,7 @@ class _Animation:
                         turned = vector(axis)
                         keys = track.keys
                         if absolute:
-                            before = sum(float(curve.last[0]) * float(np.dot(other, turned))
+                            before = sum(float(curve.last[0]) * float(dot(other, turned))
                                          for curve, other, _pivot in item.rotations if other is not None)
                             keys = _ramp(keys, 0.0, keys[-1][1] - before)
                         item.rotations.append((_Keyed(keys, track.interpolation), turned,
@@ -427,12 +430,12 @@ class _Animation:
         held = self.held_at.setdefault(t, {})
         found, of, link = self.targets[key]
         if link is not None:
-            found = self.pose.deltas(t)[link] @ found
+            found = matmul(self.pose.deltas(t)[link], found)
         for item in reversed(of):
             moved = held.get(id(item))
             if moved is None:
                 moved = held[id(item)] = item.matrix(t)
-            found = moved @ found
+            found = matmul(moved, found)
         return found
 
     def value(self, key: int, path: str, t: float) -> np.ndarray:
@@ -447,9 +450,9 @@ class _Animation:
 
 def _distance(path: str, got: np.ndarray, truth: np.ndarray) -> float:
     if path == "rotation":
-        got = got / np.linalg.norm(got)
-        return 2 * math.acos(min(1.0, abs(float(np.dot(got, truth)))))
-    return float(np.max(np.abs(got - truth))) if path == "scale" else float(np.linalg.norm(got - truth))
+        got = got / norm(got)
+        return 2 * math.acos(min(1.0, abs(float(dot(got, truth)))))
+    return float(np.max(np.abs(got - truth))) if path == "scale" else float(norm(got - truth))
 
 
 def _channel(motion: _Animation, index: int, path: str, kinds: set[str], breaks: set[float],
@@ -483,7 +486,7 @@ def _channel(motion: _Animation, index: int, path: str, kinds: set[str], breaks:
 
             def near(u: float) -> np.ndarray:
                 other = at(u)
-                return -other if path == "rotation" and float(np.dot(other, value)) < 0 else other
+                return -other if path == "rotation" and float(dot(other, value)) < 0 else other
 
             before = (3 * value - 4 * near(t - h) + near(t - 2 * h)) / (2 * h) if t - 2 * h >= 0 else None
             after = (-3 * value + 4 * near(t + h) - near(t + 2 * h)) / (2 * h) if t + 2 * h <= duration else None
@@ -496,12 +499,12 @@ def _channel(motion: _Animation, index: int, path: str, kinds: set[str], breaks:
         first, second = key(a), key(b)
         worst = 0.0
         if path == "rotation":
-            dot = float(np.dot(first[1] if ease == "cubic" else first, second[1] if ease == "cubic" else second))
-            if dot < 0:
-                second, dot = -second, -dot
+            along = float(dot(first[1] if ease == "cubic" else first, second[1] if ease == "cubic" else second))
+            if along < 0:
+                second, along = -second, -along
             # Two keys turn less than this apart, well short of the half turn where the way between them
             # stops being one rotation (the old clip baker's bound).
-            if 2 * math.acos(min(1.0, dot)) > math.radians(MOST_TURN_DEGREES):
+            if 2 * math.acos(min(1.0, along)) > math.radians(MOST_TURN_DEGREES):
                 return math.inf
         for s in CHECKS:
             t = a + (b - a) * s
@@ -542,7 +545,7 @@ def _signed(path: str, rows: np.ndarray) -> np.ndarray:
     rows = rows.copy()
     middle = (lambda row: row[1]) if rows.ndim == 3 else (lambda row: row)
     for at in range(1, len(rows)):
-        if float(np.dot(middle(rows[at]), middle(rows[at - 1]))) < 0:
+        if float(dot(middle(rows[at]), middle(rows[at - 1]))) < 0:
             rows[at] = -rows[at]
     return rows
 
@@ -582,5 +585,5 @@ def _moves(channel: Channel, rest: np.ndarray) -> bool:
     names but never changes (the translation of a part turned about its own origin) has none."""
     values = channel.values if channel.values.ndim == 2 else channel.values[:, 1]
     if channel.path == "rotation":
-        return bool(np.any(np.abs(np.abs(values @ rest) - 1.0) > 1e-9))
+        return bool(np.any(np.abs(np.abs(dot(values, rest)) - 1.0) > 1e-9))
     return bool(np.any(np.abs(values - rest) > 1e-9))

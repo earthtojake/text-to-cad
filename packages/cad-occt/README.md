@@ -82,7 +82,11 @@ ordinals are the engine's for the same file, and a reference the page shows reso
 Measured on the fixtures' STEPs and a large robot's (249 parts, 363 instances, 24 MB):
 
 - The core built natively (`tools/native.sh`, on the kernel cad's wheel carries) answers the engine byte for byte:
-  the structure, every part's shape bytes, mesh, table, groups and measure, and the STEP's four exports.
+  the structure, every part's shape bytes, mesh, table, groups and measure, and the STEP's four exports. The two
+  compute what they share in one plain order, each product and sum rounded on its own in index order (`src/glb.hpp`;
+  the engine's `cad/engine/arithmetic.py`, which calls no BLAS), and every build compiles the core with
+  floating-point contraction off (`scripts/flags.sh`), so the bytes are the same on any CPU: the parity holds the
+  engine's answers again on another BLAS kernel.
 - The module's structure is the engine's exactly, keys and placements too, and its element tables have the
   engine's ordinals and names. A part's geometry can differ in a last bit: OCCT's STEP transfer calls the C maths
   library (an angle through `acos`, `atan2`), and the module's (Emscripten's musl) rounds some inputs apart from the

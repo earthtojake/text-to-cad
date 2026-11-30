@@ -131,6 +131,8 @@ from typing import Any, Callable
 
 import numpy as np
 
+from cad.engine.arithmetic import dot, inverse, matmul, norm
+
 __all__ = ["CONFIGURATIONS", "COUPLINGS", "GUID", "MOTIONS", "Coupling", "KinematicsError", "Link", "LinkWorlds", "Mechanism",
            "Motion", "Pair", "Timeline", "block", "configuration_sequence", "gear_pair", "harvest", "mechanism_state",
            "posed", "posed_structure", "rack_and_pinion_pair", "read", "resolve", "screw_pair", "write"]
@@ -282,9 +284,9 @@ def frame_matrix(ax2: tuple[float, ...] | list[float]) -> np.ndarray:
     """The placement an AXIS2_PLACEMENT_3D stands for, as AP242 builds it: Z its axis, X its
     ref_direction made normal to Z, Y their cross product."""
     origin, z, x = np.array(ax2[0:3], float), np.array(ax2[3:6], float), np.array(ax2[6:9], float)
-    z = z / np.linalg.norm(z)
-    x = x - np.dot(x, z) * z
-    x = x / np.linalg.norm(x)
+    z = z / norm(z)
+    x = x - dot(x, z) * z
+    x = x / norm(x)
     found = np.eye(4)
     found[:3, 0], found[:3, 1], found[:3, 2], found[:3, 3] = x, np.cross(z, x), z, origin
     return found
@@ -312,7 +314,7 @@ def pair_motion(kind: str, values: tuple[float, ...] | list[float]) -> np.ndarra
         found[2, 3] = values[1]
         return found
     if kind == "spherical":
-        return _rotation(0, values[0]) @ _rotation(1, values[1]) @ _rotation(2, values[2])
+        return matmul(matmul(_rotation(0, values[0]), _rotation(1, values[1])), _rotation(2, values[2]))
     raise KinematicsError(f"a {kind} pair has no value")
 
 
@@ -2548,9 +2550,9 @@ class LinkWorlds:
         for pair in self.pairs:
             first, second = pair["links"]
             item_1, item_2 = (_from_column(frame) for frame in pair["frames"])
-            self.posed.append((item_1, np.linalg.inv(item_2), item_2, np.linalg.inv(item_1)))
-            item_1, item_2 = np.linalg.inv(self.built[first]), np.linalg.inv(self.built[second])
-            self.held.append((item_1, np.linalg.inv(item_2), item_2, np.linalg.inv(item_1)))
+            self.posed.append((item_1, inverse(item_2), item_2, inverse(item_1)))
+            item_1, item_2 = inverse(self.built[first]), inverse(self.built[second])
+            self.held.append((item_1, inverse(item_2), item_2, inverse(item_1)))
         self.orders: dict[frozenset, list[tuple[int, bool, bool]]] = {}
 
     def _order(self, valued: frozenset) -> list[tuple[int, bool, bool]]:
@@ -2592,9 +2594,9 @@ class LinkWorlds:
             item_1, unitem_2, item_2, unitem_1 = (self.posed if posed else self.held)[at]
             moved = pair_motion(pair["type"], values[pair["label"]]) if posed else self.eye
             if forward:
-                found[second] = found[first] @ item_1 @ moved @ unitem_2
+                found[second] = matmul(matmul(matmul(found[first], item_1), moved), unitem_2)
             else:
-                found[first] = found[second] @ item_2 @ np.linalg.inv(moved) @ unitem_1
+                found[first] = matmul(matmul(matmul(found[second], item_2), inverse(moved)), unitem_1)
         return [matrix if matrix is not None else self.built[at].copy() for at, matrix in enumerate(found)]
 
 

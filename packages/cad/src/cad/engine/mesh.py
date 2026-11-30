@@ -93,6 +93,7 @@ __all__ = ["ANGULAR", "BOUNDARY", "DEVIATION", "FACTS_VERSION", "FEATURE", "HEAD
 
 
 _G1 = int(GeomAbs_G1)
+from cad.engine.arithmetic import dot, norm
 from cad.engine.kernel.bounds import box_limits
 
 # BRepMesh_Status bits, as the mesher's GetStatusFlags reports them.
@@ -499,6 +500,13 @@ def _read_accessors(held: list, polygons: list) -> tuple[list, list]:
     return triangulations, found
 
 
+def _turned(points: np.ndarray, transform: np.ndarray) -> np.ndarray:
+    """Points (n x 3) times a placement's rotation (``transform[:, :3]``), each row's sum from +0 in index order
+    (``arithmetic.py``): a normal's zero keeps the sign it is given."""
+    return np.stack([0.0 + points[:, 0] * transform[row, 0] + points[:, 1] * transform[row, 1]
+                     + points[:, 2] * transform[row, 2] for row in range(3)], axis=1)
+
+
 def _assemble(face_rows: list[_Face], edge_rows: list, polygon_list: list, triangulations: list,
               polygons: list, vertices: np.ndarray) -> Mesh:
     """The part's arrays from its faces' triangulations, joined first and computed on as one:
@@ -513,8 +521,8 @@ def _assemble(face_rows: list[_Face], edge_rows: list, polygon_list: list, trian
         has = stored is not None and len(stored) == len(points)
         normals = stored if has else np.zeros((len(points), 3), dtype=np.float32)
         if face.transform is not None:
-            points = points @ face.transform[:, :3].T + face.transform[:, 3]
-            normals = normals @ face.transform[:, :3].T
+            points = _turned(points, face.transform) + face.transform[:, 3]
+            normals = _turned(normals, face.transform)
         points_list.append(points)
         corners_list.append(corners)
         normals_list.append(normals)
@@ -537,14 +545,14 @@ def _assemble(face_rows: list[_Face], edge_rows: list, polygon_list: list, trian
         starts = np.concatenate(([0], np.cumsum(triangles)[:-1]))
         # A triangulation is shared by both orientations of its face: its normals point
         # whichever way the first one to compute them faced.
-        facing = np.add.reduceat(np.einsum("ij,ij->i", geometric, normals[corners[:, 0]]), starts)
+        facing = np.add.reduceat(dot(geometric, normals[corners[:, 0]]), starts)
         normals[np.repeat(stored & (facing < 0), nodes)] *= -1
         if not stored.all():
             mine = np.repeat(~stored, triangles)
             summed = np.zeros_like(positions)
             for column in range(3):
                 np.add.at(summed, corners[mine, column], geometric[mine])
-            lengths = np.linalg.norm(summed, axis=1, keepdims=True)
+            lengths = norm(summed)[:, None]
             computed = np.repeat(~stored, nodes)
             normals[computed] = (summed / np.where(lengths > 0, lengths, 1))[computed]
         counts = np.zeros(len(face_rows), dtype=np.int64)
@@ -567,7 +575,7 @@ def _assemble(face_rows: list[_Face], edge_rows: list, polygon_list: list, trian
         points, _corners, _normals = triangulations[polygon_list[index][1]]
         line = points[polygon.astype(np.int64) - 1]
         if transform is not None:
-            line = line @ transform[:, :3].T + transform[:, 3]
+            line = _turned(line, transform) + transform[:, 3]
         lines.append(line.astype(np.float32))
         edge_table[row] = (ordinal, point_base, len(line), kind)
         point_base += len(line)
