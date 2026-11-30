@@ -38,26 +38,6 @@ block) is drawn: the board is the board alone, which the fit frames.
 }
 ```
 
-## The DRC beside it
-
-`GET /api/v1/documents/kicad_pcb/<id>/drc` is KiCad's design rule check of the saved board, kept by the
-same key and made off the request the same way (202 `{"state": "checking", "retryMs"}` while it runs):
-the `CheckResult` `cad kicad drc --json` prints, as data.
-
-```jsonc
-{
-  "ok": false, "path": "/boards/blinky.kicad_pcb", "summary": "",
-  "findings": [ { "severity": "error", "code": "unconnected_items", "message": "...", "location": "(20, 23.175) mm", "hint": null } ],
-  "measurements": { "drc": [ {
-    "check": "unconnected",          // violation, unconnected or parity
-    "severity": "error", "type": "unconnected_items", "description": "Missing connection between items",
-    "at": [20.0, 23.175],            // the first item's position: millimetres in KiCad's frame, y down
-    "items": [ { "uuid": "...", "description": "Pad 2 [LED] of D1 on F.Cu", "pos": [20.0, 23.175],
-                 "ref": "#D1.2" } ]   // the board reference it names, where the index has one
-  } ] }
-}
-```
-
 ## The sheet
 
 One sheet, in millimetres, y DOWN: KiCad's own frame moved so the board's outline (`Edge.Cuts`)

@@ -167,7 +167,7 @@ shows a board from its plot payload: `formats/kicad/plot.py` builds it from the 
 pours KiCad's refill of a copy (`formats/kicad/poured.py`: the server's `_internal/boards.refill`, kicode in the
 environment of `cad[kicad]`), kept by the bytes it reads (`poured.key`) in the engine's memory
 (`viewer/plots.py`) and gzipped in the document cache beside the board's document,
-`<cache>/documents/<its id>/kicad/<key>/` (with its DRC and its kept exports, `_internal/boards.py`; forgetting the board
+`<cache>/documents/<its id>/kicad/<key>/` (with its kept exports, `_internal/boards.py`; forgetting the board
 removes them with it). Viewing a board needs no KiCad installed: its first plot fetches kicode, the `kicad`
 integration's, for the refill (`_internal/boards.refills`: `CAD_KICAD_REFILL=0` plots the pours as saved, fetching
 nothing), and KiCad's own CLI (kicode's) performs DRC, ERC and the exports. A schematic's payload is

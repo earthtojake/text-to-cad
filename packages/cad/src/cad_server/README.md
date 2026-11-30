@@ -385,7 +385,7 @@ The data folder (the state folder, `cad.engine.places.state_dir`) is `cad` in th
 files a person opened, starred, built, shared or imported, a shared file's entry with each share of it and an
 imported file's with the link it came from), the page token and port, the telemetry spool and the feed's last answer. The cache
 folder is `~/.cache/cad`, on Windows too, or the folder `CAD_CACHE_DIR` names: what the engine derived of a
-document (a file's count and picture, `documents/<id>/note.json`, which names the file; a board's plots, kept checks;
+document (a file's count and picture, `documents/<id>/note.json`, which names the file; a board's plots and kept exports;
 a shared file's last view bundle, `documents/<id>/view/`), the environments, bytecode, parts' hulls and the
 integrations' private homes, all made again on demand. A file's folder goes with its file, and the meshes are held to
 a size, the least recently used first, a read counting as a use (`cad cache prune`). A model's document is its `.xbf`, which the engine keeps no copy of. On Windows neither
