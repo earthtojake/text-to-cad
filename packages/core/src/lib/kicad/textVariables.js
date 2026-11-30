@@ -1,8 +1,8 @@
 /**
  * The text variables a board's or a sheet's texts name (`${TITLE}`, `${REVISION}`, a project's own): its
- * title block, its file and paper, and the project's `.kicad_pro` `text_variables`. A port of the engine's
- * `cad.engine.formats.kicad.text_variables`; a project is its text (null for none) where the engine reads the
- * file, and the answer a Map (a project may name a variable `__proto__`), in the engine's order.
+ * title block, its file and paper, and the project's `.kicad_pro` `text_variables`. Ported from the engine's
+ * Python text variables (until 0.12); a project is its text (null for none), and the answer a Map (a project may
+ * name a variable `__proto__`), in that reader's order.
  *
  * Pure: no DOM, no Node.
  */

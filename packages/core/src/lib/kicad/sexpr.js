@@ -1,7 +1,7 @@
 /**
- * KiCad S-expressions, read: the one syntax every KiCad document is written in. A port of the engine's
- * `cad.engine.formats.kicad.sexpr` (its reader and reading helpers; the writer stays the engine's, which no
- * plot needs), the same tree from the same text (`harness/sexpr.parity.test.js` holds it to the engine's).
+ * KiCad S-expressions, read: the one syntax every KiCad document is written in. Ported from the engine's Python
+ * reader (until 0.12: its reader and reading helpers; no plot needs a writer), the same tree from the same text
+ * (`harness/sexpr.parity.test.js` holds it to the trees recorded from it).
  *
  * The tree: a list is an array whose first element is its head, a `Sym`. An unquoted atom is a `Sym`
  * (`Sym.of("yes")`: one object per name, so `===` compares two), a quoted string a string, a number a

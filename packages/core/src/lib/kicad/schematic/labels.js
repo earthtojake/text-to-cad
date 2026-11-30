@@ -1,6 +1,7 @@
 /**
  * Labels and hierarchical sheets as plot items: a label's text and flag, a sheet's box, its fields and its pins.
- * The engine's `schematic_plot._direction`, `_text_length`, `_flag`, `_label_items` and `_sheet_items`.
+ * Ported from the engine's Python plotter's (until 0.12) `_direction`, `_text_length`, `_flag`, `_label_items` and
+ * `_sheet_items`.
  *
  * Pure: no DOM, no Node.
  */

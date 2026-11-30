@@ -1,14 +1,14 @@
 /**
  * Text as stroke polylines in a permissive font: what the board view lays its labels out with — a
- * pad's number and net name, a via's net (`docs/plot-payload.md`'s `label` items) — so the pane and
- * the headless snapshot draw the same strokes.
+ * pad's number and net name, a via's net (`docs/plot-payload.md`'s `label` items) — in the strokes the
+ * payload's texts are drawn in.
  *
- * This is a port of the engine's `cad.engine.formats.kicad.stroke_font` (the same table, the same
- * layout; the Python suite holds the two tables equal). KiCad draws text with its own stroke font
+ * It was ported from the engine's Python stroke font (until 0.12: the same table, the same layout, which
+ * `strokeFont.parity.json` holds). KiCad draws text with its own stroke font
  * (newstroke), which is GPL, so the board's picture draws text with Hershey Simplex instead: the
  * same positions, sizes, rotations, mirroring and justification, different glyphs. With `markup`, KiCad's
- * text markup is drawn as KiCad draws it (`parseMarkup`: the engine's `parse_markup`, the one reading of
- * it both sides hold to `strokeFont.parity.json`): `~{...}` overbarred, `_{...}` and `^{...}` sub- and
+ * text markup is drawn as KiCad draws it (`parseMarkup`, the one reading of it, held to
+ * `strokeFont.parity.json`): `~{...}` overbarred, `_{...}` and `^{...}` sub- and
  * superscripts, the markers never drawn and the width measured on what is.
  *
  * Hershey Simplex is one of the Hershey fonts, created by Dr. A. V. Hershey while working at the

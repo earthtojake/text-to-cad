@@ -1,7 +1,7 @@
 /**
- * Names as KiCad gives them: the order it sorts them in, a net's shown name and class. A port of the
- * engine's `cad.engine.formats.kicad.naming`, function for function; a project is its `.kicad_pro`'s text
- * (null for none) where the engine reads the file.
+ * Names as KiCad gives them: the order it sorts them in, a net's shown name and class. Ported from the
+ * engine's Python naming (until 0.12), function for function; a project is its `.kicad_pro`'s text (null for
+ * none).
  *
  * Pure: no DOM, no Node.
  */

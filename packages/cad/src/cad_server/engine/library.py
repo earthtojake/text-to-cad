@@ -68,7 +68,7 @@ SCHEMA = 1
 # The library holds the keys of the person's shares: this user's alone to read or write.
 MODE = 0o600
 # Where the cache keeps what it derived of the file of an id: its note and picture here, its kept checks and a
-# board's plots beside them.
+# board's kept exports beside them.
 DOCUMENTS = "documents"
 NOTE = "note.json"
 PICTURE = "picture.png"

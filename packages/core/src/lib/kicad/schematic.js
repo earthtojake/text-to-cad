@@ -1,12 +1,11 @@
 /**
- * A KiCad schematic as the pages the viewer draws, made in the page from the sheets' text: the port of the
- * engine's `cad.engine.formats.kicad.schematic_plot` (`build_schematic_plot` and `schematic_payload_bytes`, as the
- * viewer's route asks for them: every page on KiCad's drawing sheet), whose payload (schema 4,
- * `docs/plot-payload.md`'s schematic) it makes from the same files. `harness/schematic.parity.test.js` holds it to
- * the engine's own payloads.
+ * A KiCad schematic as the pages the viewer draws, made in the page from the sheets' text: the page's one reader of
+ * a schematic, first ported from the engine's Python plotter (removed in 0.12; every page on KiCad's drawing
+ * sheet), whose payload (schema 4, `docs/plot-payload.md`'s schematic) it makes. `harness/schematic.parity.test.js`
+ * holds it to its goldens.
  *
- * The reader, the nets and the index are under `schematic/`, a file per part of the engine's module, its function
- * boundaries and names kept (camelCase), so the two read side by side.
+ * The reader, the nets and the index are under `schematic/`, a file per part of the module it was ported from, its
+ * function boundaries and names kept (camelCase).
  *
  * Pure: no fetch, no DOM, no Node; the caller has the files' text in hand.
  */
@@ -168,8 +167,7 @@ export function canonical(path) {
 
 /**
  * The plot payload of the schematic hierarchy `root` belongs to: every sheet instance a page, in page order, each
- * on KiCad's default drawing sheet, the hierarchy's index (`schematic`) and what could not be read (`warnings`),
- * as the engine's route makes them.
+ * on KiCad's default drawing sheet, the hierarchy's index (`schematic`) and what could not be read (`warnings`).
  *
  * `files` is the project's folder as text, by path relative to it with `/` between folders: every sheet file the
  * hierarchy names (a sheet's `Sheetfile` is read relative to the sheet that names it; one missing is a warning, as

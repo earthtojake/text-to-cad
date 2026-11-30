@@ -145,8 +145,8 @@ runs KiCad's own command, `kicad-cli`. Where each item of the two checklists lan
    (`cad.kicad._export`, `_session`), imported when they run, so the type's package still imports no third-party
    library. It held `read(path)` and `inside(...)` too until 0.12, which took paths and our own board objects, so
    they were the type's (the signature rule); a script reads a board through KiPy inside its edit now, and the
-   names say so in one line (`REMOVED`). Our reader of the file format is the viewer's
-   (`cad/engine/formats/kicad/`).
+   names say so in one line (`REMOVED`). Our reader of the file format is the viewer's page's alone
+   (`@cad/core`'s `lib/kicad`); cad reads none in Python.
 5. **The commands**: `cad kicad drc BOARD`, `cad export BOARD DST [--as
    gerbers|drill|pos|bom|step|glb|odb|ipc2581|pdf|dxf]` (DST a file by its suffix, a folder or a
    `.zip`: `cad/kicad/_destination.py`), with a parser of its own in `cli/document_types.py`.
@@ -167,10 +167,11 @@ runs KiCad's own command, `kicad-cli`. Where each item of the two checklists lan
        ...
    cad.export("board.kicad_pcb", "STEP/board.step")
    ```
-7. **The viewer**: the board renderer (`packages/ui/src/renderers/board/`), the plot payload the
-   server resolves (`cad_server/viewer/plots.py`), its icon, and the `plot` route of its kind.
-8. **Tests and CI**: board fixtures written by the tests, the commands' refusals, the parity of the
-   board-reference grammar between Python and JavaScript, the edit's lifecycle with the server
+7. **The viewer**: the board renderer (`packages/ui/src/renderers/board/`), the plot payload the page's
+   KiCad reader makes (`packages/core/src/lib/kicad/`) from the project's files the server lists and sends
+   (`cad_server/viewer/kicad_project.py`: the `project` and `source?name=` routes of its kind), and its icon.
+8. **Tests and CI**: board fixtures written by the tests, the commands' refusals, the reader's goldens
+   (`scripts/generated/kicad-goldens.mjs`), the edit's lifecycle with the server
    and KiPy stood in for, and a CI job (`kicad`, `scripts/test/test-kicad.sh`) that makes the
    environment of `cad[kicad]` as the server does and runs the real round trip and every export in
    it, its cost stated in the pull request.

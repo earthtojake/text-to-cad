@@ -1,7 +1,7 @@
 /**
  * A placed symbol as plot items: its body from the drawing the file embeds, its pins (their names and numbers as
- * the symbol shows them) and its shown fields. The engine's `schematic_plot._pin_geometry`, `_pin_items`,
- * `_plain`, `_field_items` and `_symbol_items`.
+ * the symbol shows them) and its shown fields. Ported from the engine's Python plotter's (until 0.12)
+ * `_pin_geometry`, `_pin_items`, `_plain`, `_field_items` and `_symbol_items`.
  *
  * Pure: no DOM, no Node.
  */
