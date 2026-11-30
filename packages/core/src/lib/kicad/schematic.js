@@ -19,13 +19,14 @@ export { PLOT_SCHEMA_VERSION };
  * warning, as the engine's), and the `.kicad_pro` (the project's root sheet is `<project>.kicad_sch`
  * beside it, the engine's `root_of`; its text variables and drawing sheet).
  *
- * @param {{ root: string, files: Record<string, string>, sheets?: string[] | null, index?: boolean,
- *   drawingSheet?: boolean }} options `root` the path, in `files`, of the sheet opened; `sheets` the sheet
- *   paths to draw (`/Power/`), null for all; `index` false leaves the index out; `drawingSheet` puts each page
- *   on KiCad's default drawing sheet (the route always does)
+ * Every page is on KiCad's default drawing sheet, as the engine's route draws it (`drawing_sheet=True`).
+ *
+ * @param {{ root: string, files: Record<string, string>, sheets?: string[] | null, index?: boolean }} options
+ *   `root` the path, in `files`, of the sheet opened; `sheets` the sheet paths to draw (`/Power/`), null for all;
+ *   `index` false leaves the index out
  * @returns {object} the payload, plain JSON data
  * @throws {Error} for a file that is not a KiCad schematic, or a sheet the hierarchy does not have
  */
-export function plotSchematic({ root, files, sheets = null, index = true, drawingSheet = true }) {
+export function plotSchematic({ root, files, sheets = null, index = true }) {
   throw new Error("plotSchematic is not ported yet");
 }
