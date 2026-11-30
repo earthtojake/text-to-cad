@@ -18,6 +18,8 @@
 #   report    every target's answers held to Linux x86_64's by the modules' bars (tools/compare.py, through
 #             tools/wheelcheck.py compare), the wheel of the modules alone built and checked, the six wheels uploaded
 #             as one artifact (cad-occt-wheels), and the run's summary.
+#   sources   PyPI's cad-occt at VERSION, where it holds one, built from this tree's sources (scripts/sources.py): a
+#             change to them is a new VERSION.
 #   publish   a manual run on main alone, with the typed confirmation: the six wheels this run built and tested, to
 #             PyPI by trusted publishing, unless PyPI already holds the version (docs/contributing/releases.md,
 #             "cad-occt").
@@ -100,6 +102,23 @@ jobs:
             packages/cad-occt/dist/*.json
           if-no-files-found: error
           retention-days: 7
+
+  # A version names its sources: every wheel carries the digest of the sources it was built from (scripts/sources.py,
+  # cad_occt.SOURCES), so a change to them under a VERSION PyPI already holds, which no publish could ship, fails here
+  # in one line: the build number in VERSION is bumped with it. PyPI holding no such version passes (a new one).
+  sources:
+    name: Sources and VERSION
+    if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name != github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: PyPI's cad-occt at this VERSION, if it holds one, is this tree's
+        run: python3 packages/cad-occt/scripts/sources.py --pypi --tags any
 
   # The engine reads every kernel file through cad-occt's library (the tree's, which the development environment
   # installs), so the fixtures wait for Linux x86_64's: whatever became of another target's.

@@ -40,6 +40,8 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(HERE / "tools"))
+sys.path.insert(0, str(HERE / "scripts"))
+import sources  # noqa: E402 - scripts/sources.py, the digest a wheel carries
 
 # What a library may need, per format: the system's C library and the libraries every installation of the system
 # has. Everything else -- a C++ runtime, a compiler's runtime, a window system, OpenGL, fonts -- fails.
@@ -156,6 +158,10 @@ def wheel(path: Path, built: dict | None) -> dict:
                 wrong.append(f"{folder} lacks {missing}")
         if not manifest:
             wrong.append("its manifest lists no module")
+        # The digest of the sources it was built from (scripts/sources.py): the tree's, which built it.
+        record["sources"] = archive.read("cad_occt/SOURCES").decode().strip() if "cad_occt/SOURCES" in names else None
+        if record["sources"] != sources.digest():
+            wrong.append(f"carries the sources' digest {record['sources']}, not this tree's {sources.digest()}")
     if tag.startswith("manylinux_"):
         # auditwheel names the most compatible tag the wheel's symbols allow; the wheel's own must be that or newer.
         said = run("auditwheel", "show", str(path))

@@ -444,6 +444,7 @@ picture comes from the browser's store at 845 ms, before the module is ready, ag
 | `src/` | The core |
 | `scripts/occt-config.sh` | OCCT's configuration and the toolkits the core links, for every build; the commits OCCT and zlib are built from |
 | `scripts/fetch.sh` | OCCT or zlib cloned at the commit `occt-config.sh` pins |
+| `scripts/sources.py` | The digest of the sources the binaries and the package are built from, which the wheel carries (`cad_occt.SOURCES`) |
 | `scripts/occt.sh`, `scripts/core.sh` | OCCT for WebAssembly; the core linked into `dist/cad-occt.wasm` |
 | `scripts/occt-native.sh`, `scripts/library.sh` | OCCT natively, static; the core linked into `dist/libcad_occt.so` (`.dylib`, `cad_occt.dll`) |
 | `python/cad_occt/`, `pyproject.toml`, `setup.py`, `scripts/wheel.sh` | The Python package, its metadata, its wheel's tag, its wheel |

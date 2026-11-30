@@ -4,11 +4,14 @@ on every install, so the pin is a required dependency, never an extra's, and it 
 cad-occt is a workspace member, its source the workspace."""
 from __future__ import annotations
 
+import importlib.util
 import re
 import tomllib
 import unittest
+from pathlib import Path
 
 from tests.python.support.paths import REPO_ROOT
+from tests.python.support.tmp_root import temporary_directory
 
 CAD = tomllib.loads((REPO_ROOT / "packages/cad/pyproject.toml").read_text(encoding="utf-8"))
 ROOT = tomllib.loads((REPO_ROOT / "pyproject.toml").read_text(encoding="utf-8"))
@@ -61,6 +64,45 @@ class ItsSourcesArePinnedByCommit(unittest.TestCase):
             with self.subTest(path=path.name):
                 text = path.read_text(encoding="utf-8")
                 self.assertNotRegex(text, r"git clone[^\n]*(Open-Cascade-SAS/OCCT|madler/zlib)")
+
+
+class AVersionNamesItsSources(unittest.TestCase):
+    """Every cad-occt wheel carries the digest of the sources it was built from (scripts/sources.py), so a version on
+    PyPI is held to the tree: by the wheel workflow (a change under a version PyPI holds fails) and by Publish
+    Release's gate (a release pins a cad-occt built from its own tree's sources). Both ask PyPI; here, the wiring."""
+
+    def setUp(self):
+        spec = importlib.util.spec_from_file_location("cad_occt_sources", REPO_ROOT / "packages/cad-occt/scripts/sources.py")
+        self.sources = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.sources)
+
+    def test_the_digest_covers_the_sources_and_reads_a_windows_checkout_alike(self):
+        files = self.sources.files()
+        for folder in ("src/", "include/", "scripts/", "python/cad_occt/", "licenses/"):
+            self.assertTrue(any(name.startswith(folder) for name in files), folder)
+        self.assertNotIn("VERSION", files)
+        with temporary_directory(prefix="cad-occt-sources-") as temp:
+            copy = Path(temp) / "cad-occt"
+            for name in files:
+                (copy / name).parent.mkdir(parents=True, exist_ok=True)
+                data = (REPO_ROOT / "packages/cad-occt" / name).read_bytes()
+                (copy / name).write_bytes(data.replace(b"\n", b"\r\n") if name.endswith((".sh", ".py", ".h")) else data)
+            self.assertEqual(self.sources.digest(copy), self.sources.digest())
+            (copy / "src" / "viewcore.cpp").write_bytes(b"// another core\n")
+            self.assertNotEqual(self.sources.digest(copy), self.sources.digest())
+
+    def test_every_wheel_carries_it_and_both_checks_ask_pypi(self):
+        package = REPO_ROOT / "packages/cad-occt"
+        self.assertIn('scripts/sources.py" >"$PACKAGE/SOURCES"', (package / "scripts/wheel.sh").read_text(encoding="utf-8"))
+        self.assertIn("SOURCES", tomllib.loads((package / "pyproject.toml").read_text(encoding="utf-8"))
+                      ["tool"]["setuptools"]["package-data"]["cad_occt"])
+        wheels = (REPO_ROOT / ".github/workflows/cad-occt.yml").read_text(encoding="utf-8")
+        self.assertIn("run: python3 packages/cad-occt/scripts/sources.py --pypi --tags any", wheels)
+        publish = (REPO_ROOT / ".github/workflows/release-publish.yml").read_text(encoding="utf-8")
+        held = re.search(r"sources\.py --pypi --require\s+--tags (\S+)", publish)
+        platforms = re.search(r"platforms = \(([^)]*)\)", publish)
+        self.assertTrue(held and platforms)
+        self.assertEqual(held[1].split(","), re.findall(r'"([\w.]+)"', platforms[1]))
 
 
 if __name__ == "__main__":

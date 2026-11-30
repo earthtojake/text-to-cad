@@ -24,6 +24,7 @@ package-dir = { "" = "python" }
 packages = ["cad_occt"]
 
 # The built files scripts/wheel.sh puts in the package before it is built: the native library (where the wheel is a
-# platform's), the page's modules with their manifest, and OCCT's licence texts beside each.
+# platform's), the page's modules with their manifest, OCCT's licence texts beside each, and the digest of the
+# sources it was built from (SOURCES).
 [tool.setuptools.package-data]
-cad_occt = ["libcad_occt.so", "libcad_occt.dylib", "cad_occt.dll", "modules/*", "licenses/*"]
+cad_occt = ["libcad_occt.so", "libcad_occt.dylib", "cad_occt.dll", "modules/*", "licenses/*", "SOURCES"]
