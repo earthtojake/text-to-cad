@@ -36,8 +36,8 @@ const UNDER = [["area", "area"]];
 
 /** A file that could not be read as a KiCad board (the engine's `PlotError`): its message names the file. */
 export class PlotError extends Error {
-  constructor(message) {
-    super(message);
+  constructor(message, options) {
+    super(message, options);
     this.name = "PlotError";
   }
 }
@@ -95,6 +95,23 @@ function shifted(item, dx, dy) {
   return out;
 }
 
+// The engine's payload_bytes refuses a payload that holds infinity or NaN (json.dumps' allow_nan=False), and its
+// route with it: so does the port, a RangeError (the arithmetic of numbers near a double's limit makes them).
+function assertFinite(payload) {
+  const pending = [payload];
+  while (pending.length) {
+    const entry = pending.pop();
+    if (typeof entry === "number") {
+      if (!Number.isFinite(entry)) throw new RangeError(`Out of range float values are not JSON compliant: ${entry}`);
+    } else if (Array.isArray(entry)) {
+      for (const item of entry) pending.push(item);
+    } else if (entry !== null && typeof entry === "object") {
+      for (const key in entry) pending.push(entry[key]);
+    }
+  }
+  return payload;
+}
+
 function build(name, tree, project) {
   const index = readIndex(tree, { project });
   const builder = new Builder(tree, name, project);
@@ -124,14 +141,14 @@ function build(name, tree, project) {
   // How thick the board is (its stack-up's `(general (thickness ..))`): what a 3D view stands it at.
   const thickness = value(find(tree, "general") ?? [], "thickness");
   if (isNum(thickness) && thickness > 0 && thickness < 100) board.thickness = num(thickness);
-  return {
+  return assertFinite({
     schemaVersion: PLOT_SCHEMA_VERSION,
     kind: "board",
     generator: generatorOf(tree),
     unrouted: lines.length,
     sheets: [{ name: stemOf(name), width: num(right - left), height: num(bottom - top), background: BOARD_BACKGROUND, layers }],
     board,
-  };
+  });
 }
 
 /**
@@ -143,9 +160,19 @@ function build(name, tree, project) {
  *   `.kicad_pro` beside it (net classes, text variables), null for none
  * @returns {object} the payload, plain JSON data: `JSON.stringify` of it is what the engine's route answers,
  *   but for the spelling of its numbers and the route's `pours`
- * @throws {PlotError} for a name that is no `.kicad_pcb` or text that is not a KiCad board
+ * @throws {PlotError} for a name that is no `.kicad_pcb` or text that is not a KiCad board, and for a board or
+ *   project the engine cannot plot either: where the engine raises Python's own error (a number past a float's
+ *   range, an arc too large to draw, a project's `net_settings` of the wrong shape, nesting past its recursion
+ *   limit), the port's RangeError or TypeError is a PlotError here, the error its `cause`
  */
 export function plotBoard({ name, board, project = null }) {
   if (suffixOf(name).toLowerCase() !== ".kicad_pcb") throw new PlotError(`${name} is not a KiCad board (.kicad_pcb)`);
-  return build(name, treeOf(name, board), project);
+  try {
+    return build(name, treeOf(name, board), project);
+  } catch (error) {
+    if (error instanceof RangeError || error instanceof TypeError) {
+      throw new PlotError(`${name} could not be plotted: ${error.message}`, { cause: error });
+    }
+    throw error;
+  }
 }
