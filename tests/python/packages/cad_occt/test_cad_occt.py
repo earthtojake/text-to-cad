@@ -17,6 +17,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import textwrap
 import threading
 import unittest
 from pathlib import Path
@@ -218,6 +219,65 @@ class CadOcct(unittest.TestCase):
         self.assertEqual(len(got), THREADS)
         for case, result in got.values():
             self.assertEqual(result, alone[case], case)
+
+    def test_reads_answer_the_same_under_a_decimal_comma_locale(self):
+        # A host process may set a locale whose decimal point is a comma (setlocale's LC_NUMERIC moves strtod's and
+        # printf's): every document and drawing answers what it answers in the C locale, byte for byte (the core's
+        # numbers are the C locale's, src/numbers.hpp). In a process of its own, since the locale is the process's.
+        # Skipped where no such locale can be set: none installed, and none made (Linux's localedef, into a folder of
+        # its own, LOCPATH naming it).
+        folder = self.work / "locale"
+        folder.mkdir(exist_ok=True)
+        names = []
+        for (model, format), data in self.files.items():
+            (folder / f"{model}.{format}").write_bytes(data)
+            names.append(f"{model}.{format}")
+        (folder / "drawing.dxf").write_bytes(dxf(entities=[line("1", (0.125, 0), (1.5, 2.75)), [
+            (0, "TEXT"), (5, "2"), (8, "0"), (10, 0.5), (20, 0.25), (30, 0), (40, 2.5), (1, "1,5 or 1.5"), (50, 12.5)]]))
+        names.append("drawing.dxf")
+        child = textwrap.dedent("""
+            import hashlib, json, locale, sys
+            from pathlib import Path
+            import cad_occt
+            sys.path.insert(0, sys.argv[1])
+            from test_cad_occt import answers
+
+            def everything():
+                found = {}
+                for name in sys.argv[4:]:
+                    data, format = (Path(sys.argv[2]) / name).read_bytes(), name.rsplit(".", 1)[1]
+                    with cad_occt.open(data, format=format, stem=name.split(".")[0]) as doc:
+                        found[name] = hashlib.sha256(b"".join([doc.drawing()] if format == "dxf" else answers(doc))).hexdigest()
+                return found
+
+            before = everything()
+            try:
+                chosen = locale.setlocale(locale.LC_ALL, sys.argv[3])
+            except locale.Error:
+                print(json.dumps({"locale": None}))
+                raise SystemExit
+            point = locale.localeconv()["decimal_point"]
+            print(json.dumps({"locale": chosen, "point": point, "before": before, "after": everything()}))
+        """)
+        candidates = ["de_DE.UTF-8", "de_DE.utf8", "fr_FR.UTF-8", "de_DE", "de-DE", "German_Germany.1252"]
+        env = dict(os.environ)
+        made = self.work / "locales"
+        if sys.platform.startswith("linux") and shutil.which("localedef"):
+            made.mkdir(exist_ok=True)
+            subprocess.run(["localedef", "-i", "de_DE", "-f", "UTF-8", str(made / "de_DE.UTF-8")], capture_output=True)
+            if (made / "de_DE.UTF-8").is_dir():
+                env["LOCPATH"] = str(made)
+                candidates.insert(0, "de_DE.UTF-8")
+        for name in candidates:
+            run = subprocess.run([sys.executable, "-c", child, str(Path(__file__).parent), str(folder), name, *names],
+                                 capture_output=True, text=True, env=env)
+            self.assertEqual(run.returncode, 0, run.stderr)
+            found = json.loads(run.stdout.strip().splitlines()[-1])
+            if found["locale"] and found["point"] == ",":
+                break
+        else:
+            self.skipTest(f"no decimal-comma locale can be set here (tried {', '.join(candidates)})")
+        self.assertEqual(found["after"], found["before"], found["locale"])
 
     def test_a_document_and_a_drawing_each_refuse_what_the_other_answers(self):
         with self.open() as doc, self.assertRaisesRegex(cad_occt.Refused, "not a drawing"):

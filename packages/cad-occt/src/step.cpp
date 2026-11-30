@@ -192,20 +192,20 @@ struct Look {
 std::vector<occ::handle<Standard_Transient>> reflectance_records(const std::vector<Look>& looks) {
   std::string text = "ISO-10303-21;\nHEADER;\nFILE_DESCRIPTION((''),'2;1');\nFILE_NAME('','',(''),(''),'','','');\n"
                      "FILE_SCHEMA(('AP242_MANAGED_MODEL_BASED_3D_ENGINEERING_MIM_LF'));\nENDSEC;\nDATA;\n";
-  char line[512];
   for (size_t i = 0; i < looks.size(); ++i) {
     const Look& l = looks[i];
     int a = 2 * (int)i + 1, b = 2 * (int)i + 2;
-    std::snprintf(line, sizeof line, "#%d=SURFACE_STYLE_REFLECTANCE_AMBIENT_DIFFUSE_SPECULAR(%.12e,%.12e,%.12e,%.12e,#%d);",
-                  a, l.ambient, l.diffuse, l.specular, l.exponent, b);
-    text += line;
+    // printf's %.12e in the C locale (numbers.hpp), whatever the host's decimal point.
+    auto e12 = [](double value) { return printed(value, 'e', 12); };
+    text += "#" + std::to_string(a) + "=SURFACE_STYLE_REFLECTANCE_AMBIENT_DIFFUSE_SPECULAR(" + e12(l.ambient) + "," +
+            e12(l.diffuse) + "," + e12(l.specular) + "," + e12(l.exponent) + ",#" + std::to_string(b) + ");";
     text += '\n';
-    std::snprintf(line, sizeof line, "#%d=COLOUR_RGB('',%.12e,%.12e,%.12e);", b, l.rgb[0], l.rgb[1], l.rgb[2]);
-    text += line;
+    text += "#" + std::to_string(b) + "=COLOUR_RGB(''," + e12(l.rgb[0]) + "," + e12(l.rgb[1]) + "," + e12(l.rgb[2]) + ");";
     if (i + 1 < looks.size()) text += '\n';
   }
   text += "\nENDSEC;\nEND-ISO-10303-21;";
   std::istringstream stream(text);
+  classic(stream);
   STEPCAFControl_Reader reader;
   if (reader.ReadStream("appearance", stream) != IFSelect_RetDone)
     throw std::runtime_error("could not construct STEP appearance records");
@@ -640,9 +640,9 @@ std::string occurrences(const std::string& data) {
 std::string density_units(std::string data) {
   if (data.find("DERIVED_UNIT_ELEMENT") == std::string::npos) return data;
   // The patterns, each tried where its first word stands, on a window of the text after it (a record or two).
-  static const std::regex VALUE(R"(^(MEASURE_REPRESENTATION_ITEM\s*\(\s*'density'\s*,\s*)([-+]?[0-9.]+(?:[eE][-+]?[0-9]+)?)(\s*,))");
-  static const std::regex MASS(R"(^(DERIVED_UNIT_ELEMENT\s*\(\s*#(\d+)\s*,\s*)3\.(\s*\)\s*;\s*#\2\s*=\s*)\(\s*MASS_UNIT\s*\(\s*\)\s*NAMED_UNIT\s*\(\s*\*\s*\)\s*SI_UNIT\s*\(\s*\$\s*,\s*\.GRAM\.\s*\)\s*\))");
-  static const std::regex LENGTH(R"(^(DERIVED_UNIT_ELEMENT\s*\(\s*#(\d+)\s*,\s*)2\.(\s*\)\s*;\s*#\2\s*=\s*\(\s*LENGTH_UNIT\s*\(\s*\)\s*NAMED_UNIT\s*\(\s*\*\s*\)\s*SI_UNIT\s*\(\s*\.CENTI\.\s*,\s*\.METRE\.\s*\)\s*\)))");
+  static const std::regex VALUE = classic_regex(R"(^(MEASURE_REPRESENTATION_ITEM\s*\(\s*'density'\s*,\s*)([-+]?[0-9.]+(?:[eE][-+]?[0-9]+)?)(\s*,))");
+  static const std::regex MASS = classic_regex(R"(^(DERIVED_UNIT_ELEMENT\s*\(\s*#(\d+)\s*,\s*)3\.(\s*\)\s*;\s*#\2\s*=\s*)\(\s*MASS_UNIT\s*\(\s*\)\s*NAMED_UNIT\s*\(\s*\*\s*\)\s*SI_UNIT\s*\(\s*\$\s*,\s*\.GRAM\.\s*\)\s*\))");
+  static const std::regex LENGTH = classic_regex(R"(^(DERIVED_UNIT_ELEMENT\s*\(\s*#(\d+)\s*,\s*)2\.(\s*\)\s*;\s*#\2\s*=\s*\(\s*LENGTH_UNIT\s*\(\s*\)\s*NAMED_UNIT\s*\(\s*\*\s*\)\s*SI_UNIT\s*\(\s*\.CENTI\.\s*,\s*\.METRE\.\s*\)\s*\)))");
   const size_t WINDOW = 512;
   auto substitute = [&](const std::string& text, const char* word, const std::regex& pattern,
                         const std::function<std::string(const std::smatch&)>& replace, int* count) {
@@ -702,6 +702,7 @@ std::string step_bytes(Document& doc) {
   if (doc.xcaf.IsNull()) throw std::runtime_error("the document holds no XCAF document to write");
   quiet();
   std::ostringstream stream(std::ios::out | std::ios::binary);
+  classic(stream);
   bool changed_styles = false;
   {
     // The writer defines the translator's parameters: set them once it exists.

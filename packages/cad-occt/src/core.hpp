@@ -10,6 +10,8 @@
 #include <memory>
 #include <optional>
 #include <istream>
+#include <locale>
+#include <regex>
 #include <set>
 #include <streambuf>
 #include <string>
@@ -29,6 +31,7 @@
 #include <TDocStd_Document.hxx>
 
 #include "json.hpp"
+#include "text.hpp"
 #include "value.hpp"
 
 // The facts' rules, version 2 (cad's mesh.FACTS_VERSION): a part's shape read once for all its facts, its box the union
@@ -45,6 +48,20 @@
 #endif
 
 namespace vc {
+
+// The C++ classic locale, whatever global locale a host set (std::locale::global): what a stream's << and >> of a
+// number and a pattern's \s, \d and icase read by. A stream or a pattern the core makes is made in it.
+template <typename Stream>
+Stream& classic(Stream& stream) {
+  stream.imbue(std::locale::classic());
+  return stream;
+}
+inline std::regex classic_regex(const char* pattern, std::regex::flag_type flags = std::regex::ECMAScript) {
+  std::regex made;
+  made.imbue(std::locale::classic());
+  made.assign(pattern, flags);
+  return made;
+}
 
 using ShapeMap = NCollection_IndexedMap<TopoDS_Shape, TopTools_ShapeMapHasher>;
 using AncestorMap =

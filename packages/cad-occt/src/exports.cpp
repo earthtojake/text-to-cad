@@ -137,18 +137,11 @@ std::string stl_bytes(Document& doc) {
 
 namespace {
 
-std::string format(const char* spec, double value) {
-  char buf[64];
-  std::snprintf(buf, sizeof buf, spec, value);
-  return buf;
-}
+// threemf.py's f"{value:.<precision>g}": printf's %g in the C locale (numbers.hpp).
+std::string format(int precision, double value) { return printed(value, 'g', precision); }
 
 // Python's round(value, n): the correctly rounded decimal, read back.
-double round_to(double value, int places) {
-  char buf[512];
-  std::snprintf(buf, sizeof buf, "%.*f", places, value);
-  return std::strtod(buf, nullptr);
-}
+double round_to(double value, int places) { return round_places(value, places); }
 
 // xml.sax.saxutils.escape
 std::string xml_escape(const std::string& text) {
@@ -305,8 +298,8 @@ std::string threemf_bytes(Document& doc) {
     std::string vertices;
     for (uint32_t v : kept) {
       const float* p = mesh.positions + 3 * v;
-      vertices += "<vertex x=\"" + format("%.6g", p[0]) + "\" y=\"" + format("%.6g", p[1]) + "\" z=\"" +
-                  format("%.6g", p[2]) + "\"/>";
+      vertices += "<vertex x=\"" + format(6, p[0]) + "\" y=\"" + format(6, p[1]) + "\" z=\"" +
+                  format(6, p[2]) + "\"/>";
     }
     std::string rows;
     for (const auto& [look, indices] : look_groups(mesh, part, color, true)) {
@@ -331,7 +324,7 @@ std::string threemf_bytes(Document& doc) {
     if (!ident) continue;
     const double* m = placed.matrix;
     std::string transform;
-    for (int k : {0, 1, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14}) transform += (transform.empty() ? "" : " ") + format("%.9g", m[k]);
+    for (int k : {0, 1, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14}) transform += (transform.empty() ? "" : " ") + format(9, m[k]);
     items += "<item objectid=\"" + std::to_string(ident) + "\" transform=\"" + transform + "\"/>";
   }
   std::string bases, metallic;
@@ -347,8 +340,8 @@ std::string threemf_bytes(Document& doc) {
       const Value* values = path_of(given, {"pbr", "values"});
       rgba[3] = drawn_alpha(rgba[3], values);
       metallic += "<m:pbmetallic name=" + quoteattr(name) + " metallicness=\"" +
-                  format("%.6g", number_or(values ? values->get("metalness") : nullptr, 0.0)) + "\" roughness=\"" +
-                  format("%.6g", number_or(values ? values->get("roughness") : nullptr, 0.5)) + "\"/>";
+                  format(6, number_or(values ? values->get("metalness") : nullptr, 0.0)) + "\" roughness=\"" +
+                  format(6, number_or(values ? values->get("roughness") : nullptr, 0.5)) + "\"/>";
     } else {
       name = "colour " + std::to_string(at + 1);
       metallic += "<m:pbmetallic name=" + quoteattr(name) + " metallicness=\"0\" roughness=\"0.6\"/>";

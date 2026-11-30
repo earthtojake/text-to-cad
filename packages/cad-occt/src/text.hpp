@@ -38,6 +38,15 @@ inline bool control(uint32_t code) {
 
 }  // namespace detail
 
+// The C locale's character classes and cases, whatever locale the host process set: a single-byte locale's isalpha
+// and toupper take UTF-8's bytes for letters, and would change a name's bytes or what reads as a number.
+inline bool ascii_space(char c) { return c == ' ' || (c >= '\t' && c <= '\r'); }
+inline bool ascii_digit(char c) { return c >= '0' && c <= '9'; }
+inline bool ascii_xdigit(char c) { return ascii_digit(c) || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F'); }
+inline bool ascii_alnum(char c) { return ascii_digit(c) || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z'); }
+inline char ascii_upper(char c) { return c >= 'a' && c <= 'z' ? char(c - 'a' + 'A') : c; }
+inline char ascii_lower(char c) { return c >= 'A' && c <= 'Z' ? char(c - 'A' + 'a') : c; }
+
 // `text` as one line of at most `most` bytes: each control character (and each byte of no well-formed UTF-8) a '?',
 // and a text cut short ending "...", on a character's boundary.
 inline std::string one_line(const std::string& text, size_t most = 1024) {

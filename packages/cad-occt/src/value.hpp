@@ -33,7 +33,7 @@ struct Value {
     return nullptr;
   }
   bool is_number() const { return kind == INT || kind == REAL; }
-  double number() const { return kind == INT ? std::strtod(text.c_str(), nullptr) : real; }
+  double number() const { return kind == INT ? strtod_c(text.c_str(), nullptr) : real; }
 
   // Python's ==: ints and floats compare by value, dicts whatever their order.
   bool operator==(const Value& other) const {
@@ -258,7 +258,7 @@ class Parser {
       } else {
         v.kind = Value::REAL;
         char* end = nullptr;
-        v.real = std::strtod(digits.c_str(), &end);
+        v.real = strtod_c(digits.c_str(), &end);
         if (end != digits.c_str() + digits.size()) fail("a malformed number");
       }
     }
