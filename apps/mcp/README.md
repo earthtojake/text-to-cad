@@ -562,10 +562,6 @@ sits at the top-left, mirrored, clear of the sidebar chat button's side. `App.ts
 `--cad-viewport-corner-left: 2px` and `--cad-viewport-corner-right: auto`;
 inline hosts (including full-size cards) retain the default top-right placement.
 
-A tab starts with **Display → Background → System**. The loading cover and model follow the
-enclosing app’s light or dark scheme as it changes. Light and Dark fix the background for that tab.
-The app menu’s Theme setting controls the CAD interface independently.
-
 ## Engine transport
 
 The engine exposes authenticated Streamable HTTP at `/mcp`. Its door (`cad.engine.door`: a

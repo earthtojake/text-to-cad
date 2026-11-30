@@ -150,7 +150,7 @@ tab — is the file's, kept in its view as its camera is (`file-viewer/filePanel
 into the renderer's record by `FileViewer`).
 The model area is drawn in **the viewport's theme**, not the host's `colorScheme`: the person's Background
 (`settings.viewportBackground` of the tab record). Hosts can supply `environment.systemColorScheme` to offer
-System alongside Light and Dark. A CAD tab starts on System. The choice is resolved by
+System alongside Light and Dark. The choice is resolved by
 `kit/look/useViewportTheme.js` over `@cad/core/lib/viewportTheme.js`; a renderer draws its scene and its picture in
 its `scheme` and hands it to its frame, which scopes the canvas box and the corner to it
 ([the viewport's scheme](design-system.md#the-viewports-scheme)). A host's appearance still themes the chrome.
