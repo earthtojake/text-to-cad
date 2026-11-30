@@ -1,16 +1,18 @@
-// A robot as cadgen resolved it (`cad_server.robot_payload`: the articulation to play and the
-// visuals to draw) and every mesh those visuals name, loaded into the once-built part list
-// its scene is made from (`robotParts.js`, then `robotScene.js`). No React and no DOM
-// beyond fetch: the viewer's robot renderer (`useRobotDocument`, which adds its progress,
-// its warm reopen and its abort) and the parity page's headless stage both load a robot
-// through these, so they draw the same payload, fetch the same meshes and fail on the
-// same missing one. The page reads no description: a URDF and an SRDF are one payload.
+// A robot as the page resolved it (`lib/urdf/robotDescription.js`, through a host's `robotDocument`: the articulation
+// to play and the visuals to draw) and every mesh those visuals name, loaded into the once-built part list its scene
+// is made from (`robotParts.js`, then `robotScene.js`). No React and no DOM beyond fetch: the viewer's robot renderer
+// (`useRobotDocument`, which adds its progress, its warm reopen and its abort) and the parity page's headless stage
+// both load a robot through these, so they draw the same payload, fetch the same meshes and fail on the same missing
+// one. A mesh file is read by the URL its host names it by, a primitive the page meshed from its memory
+// (`robotResources`).
 
 import { isAbortError } from "../renderAssetClient.js";
 import { loadRenderMeshByUrl, peekRenderMeshByUrl } from "../render/meshLoaders.js";
 import { buildRobotParts } from "./robotParts.js";
 
 const DEFAULT_MESH_CONCURRENCY = 6;
+/** The URL a primitive the page meshed is named by in a robot it resolved: this and the sha256 of its GLB. */
+export const ROBOT_PRIMITIVE = 'robot-primitive:';
 
 /** Every distinct mesh URL the payload's visuals name, with the decoder the payload says each takes. */
 export function robotMeshUrls(robot) {
@@ -106,4 +108,37 @@ export async function loadRobot({ robot, resources, signal, concurrency } = {}) 
   }
   const urls = robotMeshUrls(robot);
   return robotModel(robot, urls, await loadRobotMeshes(urls, { robot, resources, signal, concurrency }));
+}
+
+/**
+ * `resources` answering a resolved robot's primitives too (`robot-primitive:<sha256>`, `primitives` their GLBs by
+ * sha256) from the page's memory: every other URL is `resources`'s. A primitive is named by its bytes, so its
+ * decoded mesh is one for every robot and every host.
+ * @param {import('../../client/types.js').CadResourceProvider} resources
+ * @param {Map<string, Uint8Array>} [primitives]
+ * @returns {import('../../client/types.js').CadResourceProvider}
+ */
+export function robotResources(resources, primitives = new Map()) {
+  const digestOf = url => (String(url).startsWith(ROBOT_PRIMITIVE) ? String(url).slice(ROBOT_PRIMITIVE.length) : null);
+  const bytesOf = (url) => {
+    const found = primitives.get(digestOf(url));
+    if (!found) throw Object.assign(new Error(`This robot holds no primitive ${digestOf(url)}: open it again.`), { status: 404 });
+    return found.slice().buffer;
+  };
+  const wrapped = Object.create(resources);
+  return Object.assign(wrapped, {
+    cacheKey: url => (digestOf(url) !== null ? String(url) : resources.cacheKey ? resources.cacheKey(url) : String(url)),
+    async readBytes(url, options) { return digestOf(url) !== null ? bytesOf(url) : resources.readBytes(url, options); },
+    async readJson(url, options) {
+      return digestOf(url) !== null ? JSON.parse(new TextDecoder().decode(bytesOf(url))) : resources.readJson(url, options);
+    },
+    async byteLength(url, options) { return digestOf(url) !== null ? bytesOf(url).byteLength : resources.byteLength(url, options); },
+    resolveDependency(source, reference) {
+      if (digestOf(source) !== null) throw new Error(`a primitive names no file beside it, not ${reference}`);
+      return resources.resolveDependency(source, reference);
+    },
+    async workerTicket(url, options) {
+      return digestOf(url) !== null ? { kind: 'bytes', bytes: bytesOf(url) } : resources.workerTicket(url, options);
+    },
+  });
 }

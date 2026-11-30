@@ -8,10 +8,12 @@ A STEP and an `.xbf` open in the engine document renderer (`renderers/xbf`): the
 the STEP itself), from wherever the client has them, read in the page by the view core. A triangle mesh (STL, 3MF) and a
 GLB are drawn as they are: their renderers load the file whole, parse it once per revision
 (an STL in a worker) and keep the decode cached, so reopening one fetches and parses nothing
-(see [Mesh renderer](cad-renderer.md#mesh-renderer)). A robot description (URDF, SRDF) is drawn from what its client
-resolved of it, the robot payload: an engine's client reads it at its kind's `structure` route, a share's from its
-`structure.json`, and the local-files host resolves it in the page from the description and the files it names
-(`@cad/core`'s `lib/urdf/robotDescription.js`, the engine's resolver ported and held to it by one fixture).
+(see [Mesh renderer](cad-renderer.md#mesh-renderer)). A robot description (URDF, SRDF) is resolved in the page
+from its files on every host (`client.robotDocument`, `@cad/core`'s `client/robotDocument.js` over
+`lib/urdf/robotDescription.js`, the engine's former resolver ported and held to its record by one fixture): an
+engine's client reads the robot's listing (`GET <api>/project`) and each file by its name (`source?name=`), a share's
+and the local-files host's are their bundle's `files/`; an engine's robot is resolved again at its files' next version.
+A share an earlier release made holds the robot its server resolved (`structure.json`), which `client.robot` reads.
 
 The observable promises are in [the web app README](../../../apps/web/README.md#the-laws-that-bind-the-app);
 this file is the mechanism behind them. None of it may change **exact**

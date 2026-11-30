@@ -310,12 +310,11 @@ say its paths. What opens by itself:
 - **A drawing** (a DXF): its file, drawn by the view core in the page;
 - **A mesh file** (an STL, a GLB, a 3MF): its file, and the files beside it a GLB names (an external buffer or image),
   read at the path the GLB gives;
-- **A robot description** (a URDF, an SRDF): resolved in the page into the payload the engine's `structure` route
-  answers, from the description and every file it names (an SRDF's URDF, found beside it by listing, or named by
-  `urdf`; its link meshes; a `package.xml`), a `package://NAME/` mesh in the folder `packages` names for NAME or, as
-  the engine finds one, the nearest folder above the description named NAME or holding a `package.xml` naming it.
-  Its primitives are meshed in the page, the engine's mesh to the byte; it is refused where the engine refuses it,
-  in the engine's words.
+- **A robot description** (a URDF, an SRDF): its files, resolved in the page as an engine's or a share's are, from
+  the description and every file it names (an SRDF's URDF, found beside it by listing, or named by `urdf`; its link
+  meshes; a `package.xml`), a `package://NAME/` mesh in the folder `packages` names for NAME or, as the engine finds
+  one, the nearest folder above the description named NAME or holding a `package.xml` naming it. Its primitives are
+  meshed in the page, the engine's former mesh to the byte; it is refused where the engine refused it, in its words.
 
 KiCad boards and schematics are the engine's to read and do not open here. No page offers this yet:
 which entry (a drop, a picker, an address) opens one is the host's to decide.

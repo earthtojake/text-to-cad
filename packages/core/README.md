@@ -20,8 +20,8 @@ protocol relationship never imports Python or discovers an interpreter.
 ## The laws that live here
 
 - **Viewer three-input law**: a client renders from the file, what the server
-  resolved of it, and the bytes the engine made — never source, never a build (a robot description opened with no
-  engine is resolved in the page instead, by the engine's resolver ported and held to it: below). A
+  resolved of it, and the bytes the engine made — never source, never a build (a robot description is resolved in
+  the page from its files, by the engine's former resolver ported and held to its record: below). A
   kernel document (a model's `.xbf`, an `.xbf`, or a STEP) is its file's bytes (a STEP's own), read in the page by
   the view core (`lib/xbf/viewCore.js`, the WebAssembly module
   `packages/cad-occt` builds): its structure and one buffer per part derived from those bytes
@@ -69,13 +69,13 @@ protocol relationship never imports Python or discovers an interpreter.
   saved-shape migrations. The contract and rendering mechanism:
   [docs/render-pipeline.md](docs/render-pipeline.md).
 - **Kinematics and choreography are data, independently**: the articulation
-  player (`articulation.js`) plays a robot's articulation as the server resolved it —
+  player (`articulation.js`) plays a robot's articulation as the page's resolver resolved it —
   controls with their limits, joints with affine rows over the controls (and, where
-  a joint follows its driver nonlinearly, a curve the server sampled from the
+  a joint follows its driver nonlinearly, a curve the resolver sampled from the
   mechanism's closed form, played by linear interpolation as a glTF sampler is),
   what a drag writes — by dot products into one motion per joint, which the robot's
   scene writes as the joint node's matrix; it mints no id, decides no default or
-  ownership, solves no mechanism, and checks nothing the server checked. A GLB's clips
+  ownership, solves no mechanism, and checks nothing the resolver checked. A GLB's clips
   are played as the file carries them (`lib/render/glbAnimationRuntime.js`, three's
   `AnimationMixer`), and an engine document's motions by `lib/xbf/xbfMotion.js`, whose
   `values(t)` is the engine's `mechanism.Timeline.values`: an evaluation is a pure function
@@ -90,7 +90,7 @@ protocol relationship never imports Python or discovers an interpreter.
   for that family and the OCCT parity bench's headless page (`common/headlessScene.js`)
   both call; the look they wear is resolved in one place (`resolveSceneSurfaceLook`,
   `common/sceneSettings.js`) and a robot opens at one pose: the opening of the
-  articulation the server resolved for it (`cad_server.robot_payload`, played by
+  articulation the page resolved for it (`lib/urdf/robotDescription.js`, played by
   `common/articulation.js`). The
   parity page therefore cannot draw one of them differently from the viewer (the engine's own
   stills are OCCT's), and none is flattened into mesh data for a render. They are cut, exploded and measured the same
@@ -123,7 +123,7 @@ protocol relationship never imports Python or discovers an interpreter.
   core reads those meshes and draws them. The GLBs its tests and the UI's open
   are files the engine wrote, and one compressed sample (`lib/render/fixtures`): no
   JS writes a GLB but one, a robot primitive's (`lib/urdf/primitiveMesh.js`) for a description resolved in the
-  page with no engine, which is the engine's own mesher ported and writes its GLB to the byte.
+  page, which is the engine's former mesher ported and writes its GLB to the byte.
 - **Loud failure**: unresolved refs, unknown labels, and unknown presets
   throw with the known set listed; nothing renders a plausible wrong frame.
 
@@ -179,8 +179,7 @@ docs/              # subsystem docs (the map below)
 ```
 
 Contract mirrors that must stay in lockstep (each has a sync test):
-`lib/urdf/robotDescription.js` ↔ `cad_server/robot_payload.py` (a robot description's payload and refusals), one
-fixture, `lib/urdf/__fixtures__/descriptions`; `lib/cadRefs.js` ↔ `cad/engine/refs.py` (an engine document's refs, an `.xbf`'s and
+`lib/cadRefs.js` ↔ `cad/engine/refs.py` (an engine document's refs, an `.xbf`'s and
 a STEP's: their parse and their canonical spelling), one fixture, `lib/cadRefs.parity.json`,
 which also holds the element names (`elementNameCases`) that the engine's `ELEMENT_NAME`
 (`cad/engine/kernel/trace.py`) must accept (`test_naming.py`). `lib/kicad/` has no mirror: it is the one reader of
@@ -294,8 +293,10 @@ document, as files, read with no engine behind the page from a `ViewBundleSource
 service's. It checks the manifest (`view-bundle/1`; a file not its listed size fails),
 and answers the catalog (the one document, a file by `/<name>`), a kernel document's source and its exports made in
 the page by the view core, a DXF's source (`document.dxf`, drawn by the core; a bundle an earlier release made holds
-the server's drawing instead, `drawing.json`, which it still reads), a robot and the resources their loaders
-read, and a KiCad board's or schematic's project files (`files/`, the manifest's `document.file` its own), which
+the server's drawing instead, `drawing.json`, which it still reads), a mesh file and the resources its loader reads, a
+robot's files (`files/`, the manifest's `document.file` its description; `robotDocument`), which the page resolves
+(below; a bundle an earlier release made holds the robot its server resolved instead, `structure.json`, which it still
+reads), and a KiCad board's or schematic's project files (`files/`, the manifest's `document.file` its own), which
 the page plots (below; a board in 2D alone: no `boardModels`, so its view has no 3D); a bundle an earlier release made
 holds a board's `plot.json` and a schematic's sheets instead, which it still reads.
 What needs an engine it leaves out ([workspace resources](docs/workspace-resources.md)).
@@ -304,8 +305,10 @@ host, is the same service over ONE document opened from files in the page's hand
 makes the bundle in memory and answers its catalog of one (`/<name>`), with no `next`, its version a digest of what
 it read. A kernel file (a STEP, an `.xbf`) is read by the view core, its exports the page's, its parameters read only,
 its version its bytes' SHA-256, and a DXF is drawn by it alike; a mesh file (an STL, a GLB, a 3MF) is its `source.<ext>`, with the files beside it a
-GLB names; a robot description (a URDF, an SRDF) is resolved in the page (below) into `structure.json`, a link mesh
-named `files/<its path>` and a primitive `parts/<sha256>.glb`. `files` maps paths to bytes or Blobs; `read(path)`
+GLB names; a robot description (a URDF, an SRDF) is its files under `files/` as a share's view holds them -- the
+description and every file the resolver reads of it (its paired URDF, a `package.xml`), each mesh file it names and
+the files beside a GLB it names -- which the page resolves (below); they are found by resolving it once as it opens.
+`files` maps paths to bytes or Blobs; `read(path)`
 answers a path's bytes or null, `list()` its paths where it can (an SRDF's URDF is found beside it by listing, or
 named by `urdf`); `packages` names a ROS package's folder for `package://`. A KiCad board (a `.kicad_pcb`) or
 schematic (a `.kicad_sch`) is its project's files the page plots, under `files/` as a share's view holds them: the
@@ -313,16 +316,23 @@ board and the `.kicad_pro` beside it; the schematic's project file and every she
 found as the reader finds it (`lib/kicad/projectFiles.js`).
 `openKernelFile({ name, bytes | blob | read })` (`client/kernelFile.js`) is it over one kernel file in hand.
 
-A robot description is resolved in the page by `lib/urdf/robotDescription.js` (`resolveRobotDescription`, over
-`robotFileSet`): the engine's `cad_server.robot_payload` ported with the readers and validators under it
-(`urdfValidation.js`, `srdfValidation.js`, `meshReference.js`), into the payload the `structure` route answers
-before its host names each mesh by a URL (`locateRobotPayload`), and refused where and as the engine refuses it. Its
+A robot description is resolved in the page, on every host, by `lib/urdf/robotDescription.js`
+(`resolveRobotDescription`, over `robotFileSet`): the engine's former viewer payload ported with the readers and
+validators under it (`urdfValidation.js`, `srdfValidation.js`, `meshReference.js`), refused where and as the engine
+refused it. Its host hands it the robot's files (`client/robotDocument.js`, `CadRobotDocument`): an engine lists them
+(`GET <api>/project`: the files a share of the robot holds, with each ROS package's folder, the file each absolute
+reference names and each file left out, and why) and sends each by its name (`GET <api>/source?name=`), the
+descriptions read as the resolver asks for them and a mesh file named by its URL and version, which its view reads
+when it draws it; a share's or a local document's are its bundle's `files/`. Its `resolve` names each mesh file by
+its host's URL and each primitive by `robot-primitive:<sha256>`, which `robotResources` (`lib/urdf/loadRobot.js`)
+answers from the page's memory; an engine's robot is resolved again at its files' next version (`next`). Its
 numbers are Python's (`pyForms.js`: `float()`, `round(x, 12)` to even, `%g`, `repr`, CPython's `hypot`, to the bit)
 and a primitive's GLB the engine's to the byte (`primitiveMesh.js`), so it has the engine's digest. Its XML is read
-by the platform's `DOMParser` (jsdom's in Node's tests). The command line keeps the engine's: the two are held to
-each other by one fixture, `lib/urdf/__fixtures__/descriptions` (the descriptions and `expected.json`, what the engine
-resolves each to), which `test_robot_page_parity.py` holds current and `robotDescription.test.js` holds the port to,
-every number within one unit of its twelfth decimal or 1e-9 of itself.
+by the platform's `DOMParser` (jsdom's in Node's tests). The command line keeps the engine's reader for its stills
+and inspection. The resolver is held to the engine's record by one fixture, `lib/urdf/__fixtures__/descriptions`
+(the descriptions, among them juno's and lyra's and the robots of the engine's former payload tests, and
+`expected.json`, what the engine resolved each to before the page became the one resolver), which
+`robotDescription.test.js` holds it to, every number within one unit of its twelfth decimal or 1e-9 of itself.
 
 `openShare(id, service)` (`client/share.js`) opens a shared view bundle (`cad-share/2`), whose link is
 the share's address alone: the AES-256-GCM key every object of it is sealed with is derived from its id

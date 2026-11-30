@@ -1,9 +1,8 @@
-// The mesh of a robot description's primitive shape (box, cylinder, sphere), made in the page for a description
-// opened with no engine behind it: the engine's own mesher (`cad_server._internal.primitive_mesh.primitive_glb`)
-// ported step for step -- the same segments at the same tolerance, the same vertices, normals and triangles in the
-// same order, the same glTF binary to the byte (its JSON's keys sorted and its numbers written as Python writes
-// them) -- so a shape is the same GLB, and the same sha256, whichever host made it. The robot fixtures hold the
-// two to each other (`robotDescription.test.js`). It is read back by the page's own GLB loader, as the engine's
+// The mesh of a robot description's primitive shape (box, cylinder, sphere), made in the page as it resolves a
+// robot: the engine's former mesher ported step for step -- the same segments at the same tolerance, the same
+// vertices, normals and triangles in the same order, the same glTF binary to the byte (its JSON's keys sorted and its
+// numbers written as Python writes them) -- so a shape is the GLB, and the sha256, the engine's record names. The
+// robot fixtures hold it to that record (`robotDescription.test.js`). It is read back by the page's own GLB loader, as the engine's
 // is: positions and normals in glTF's Y-up metres, which the page decodes into millimetres.
 
 import { pyFloatRepr } from './pyForms.js';

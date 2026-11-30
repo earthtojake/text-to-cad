@@ -228,13 +228,12 @@ per file (read again when a file it read changes) or with `daemon=False` in this
   lines a pixel apart that hide its colour; the line modes draw them. A URDF (and an SRDF's group states over it) is read
   once, in the engine (`urdf_source.py`, into the one
   articulation of `robot_model.py`: every link's frame at rest, its visuals, its joints with their
-  mimics and four-bars, its named poses), and the viewer's payload (the server's
-  `robot_payload.py`) and the stills (`formats/robot.py`) are two views of that read, each
-  translating shapes and units and deciding what it can draw; where the two have always read a
-  detail differently, each consumer's `Dialect` keeps its own (its words for a refusal, among
-  them). The viewer's page has a second implementation of the payload, for a description it opens with no engine
-  behind it: a fixture of descriptions and the payloads `robot_payload.py` resolves them to, which a test here holds
-  current, holds the two to each other. The stills place the links by forward kinematics held to a golden its own code made
+  mimics and four-bars, its named poses), and the stills (`formats/robot.py`) are a view of that read,
+  translating shapes and units and deciding what they can draw. The viewer's page resolves a robot itself, from its
+  files (**Wire format**: `GET <api>/project`), on every host: `@cad/core`'s port of the payload the engine once
+  resolved for it, held by a fixture of descriptions to the payloads the engine resolved them to then, its record;
+  where the stills and the page have always read a detail differently, each keeps its own (the stills' `Dialect`, its
+  words for a refusal among them). The stills place the links by forward kinematics held to a golden its own code made
   (mimic joints and four-bar linkages followed, the linkage solved as `fourBarCoupling.js` solves
   it) where the viewer opens the robot -- every control at zero, an SRDF's `home`
   group state over that. `--pose` names an SRDF group state (`group/name`, or a name one group

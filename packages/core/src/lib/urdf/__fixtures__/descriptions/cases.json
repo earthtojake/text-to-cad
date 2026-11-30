@@ -1,5 +1,5 @@
 {
-  "about": "The robot descriptions the page's resolver (robotDescription.js) and the engine's (cad_server.robot_payload) are held to: each case opens one description of this folder (payload/ holds the robots the engine's payload tests read, robots/ the descriptions of juno and lyra), with these placeholder mesh files beside them (made where a test runs: no mesh is committed). expected.json is what the engine resolves each to; make_expected.py writes it.",
+  "about": "The robot descriptions the page's resolver (robotDescription.js) is held to: each case opens one description of this folder, with these placeholder mesh files beside them (made where a test runs: no mesh is committed). expected.json is what the engine's robot payload resolved each to when the engine still resolved robots for the page (it no longer does): the record the resolver keeps to. payload/ holds the robots the engine's payload tests read, robots/ the descriptions of juno and lyra.",
   "meshes": [
     "meshes/turret.stl", "meshes/arm.glb", "meshes/odd name.3mf", "meshes/part.obj", "ros/arm_pkg/meshes/base.stl",
     "ros/arm_pkg/meshes/link.glb", "ros/tooling/meshes/tip.3mf", "robots/juno/3MF/ankle_link_left.3mf",

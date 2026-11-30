@@ -221,14 +221,17 @@ class CacheTest(unittest.TestCase):
         return view
 
     def test_a_kernel_documents_view_an_earlier_release_kept_is_a_leftover(self) -> None:
-        """A model, an ``.xbf`` and a STEP have no view bundle now (their page reads the file, and so does their share):
-        one an earlier release wrote goes, by ``prune`` and by ``clean``, its document's folder kept. Any other kind's
-        view stays, the base of its next share; and so does a kernel one whose share holds its folder's lock now."""
+        """A model, an ``.xbf``, a STEP and a robot have no view bundle now (their page reads the file, or resolves the
+        robot's, and so does their share): one an earlier release wrote goes, by ``prune`` and by ``clean``, its
+        document's folder kept. Any other kind's view stays, the base of its next share; and so does a kernel one whose
+        share holds its folder's lock now."""
         from cad_server import sharing
 
-        model, step, stl, busy = (self.note(name) for name in ("model.xbf", "part.step", "part.stl", "busy.xbf"))
+        model, step, robot, stl, busy = (self.note(name) for name in ("model.xbf", "part.step", "arm.urdf", "part.stl",
+                                                                       "busy.xbf"))
         leftovers = [self.view(model, "xbf", {"parts/k/0.25-28.5.xbm": b"m" * 8192, "structure.json": b"{}"}),
-                     self.view(step, "step", {"parts/k/elements.json": b"{}"})]
+                     self.view(step, "step", {"parts/k/elements.json": b"{}"}),
+                     self.view(robot, "urdf", {"structure.json": b"{}", "parts/d.glb": b"glTF"})]
         kept, held = self.view(stl, "stl", {"source.stl": b"solid"}), self.view(busy, "xbf")
         with sharing.held(busy):
             code, out, err = _run("prune")

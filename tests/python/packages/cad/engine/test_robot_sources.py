@@ -1,14 +1,13 @@
 """A URDF is read once, in the engine (``cad.engine.urdf_source``, the one articulation of
-``cad.engine.robot_model``), and the viewer's payload (``cad_server.robot_payload``)
-and the stills (``cad.engine.formats.robot``) are two views of that read: every link frame at rest, and every
-joint -- its type, its links, its anchor, its axis, its range -- is the engine's in each.
+``cad.engine.robot_model``), and the stills (``cad.engine.formats.robot``: ``cad snapshot``'s) are a view of that
+read: every link frame at rest, and every joint -- its type, its links, its anchor, its axis, its range -- is the
+engine's. (The viewer's page resolves a robot itself, held to the engine's record by its own fixtures.)
 
 The fixtures are made here, small, in a folder of the test's own.
 """
 
 from __future__ import annotations
 
-import math
 import shutil
 import tempfile
 import unittest
@@ -18,7 +17,6 @@ import numpy as np
 
 from cad.engine import urdf_source
 from cad.engine.formats.robot import read_robot
-from cad_server.robot_payload import prepare_robot_description
 
 # A turret, an arm on a tilted shoulder, a slide on it with a mimic twin, a tool fixed to the slide, and
 # a link mesh: rpy origins all the way down, an axis that is no unit vector.
@@ -62,15 +60,12 @@ class OneSourceTwoViews(unittest.TestCase):
         return path
 
     def assert_one_source(self, path: Path, articulation) -> None:
-        payload = prepare_robot_description(path)
         robot = read_robot(path)
         engine = {name: np.asarray(frame, float) for name, frame in articulation.links.items()}
-        self.assertEqual([link["name"] for link in payload["links"]], list(engine))
         self.assertEqual(list(robot.links), list(engine))
-        for link in payload["links"]:
-            with self.subTest(link=link["name"]):
-                np.testing.assert_allclose(np.asarray(link["placement"]).reshape(4, 4), engine[link["name"]], atol=1e-9)
-                np.testing.assert_allclose(robot.links[link["name"]], engine[link["name"]], atol=1e-12)
+        for name, frame in engine.items():
+            with self.subTest(link=name):
+                np.testing.assert_allclose(robot.links[name], frame, atol=1e-12)
         # The stills place every link where the engine does at the opening pose (their millimetres).
         opened = robot.placements(robot.opening())
         for name, frame in engine.items():
@@ -78,13 +73,9 @@ class OneSourceTwoViews(unittest.TestCase):
             moved[:3, 3] /= 1000
             np.testing.assert_allclose(moved, frame, atol=1e-9, err_msg=name)
 
-        rows = {row["id"]: row for row in payload["articulation"]["joints"]}
-        facts = {joint["name"]: joint for joint in payload["joints"]}
         stills = {joint.name: joint for joint in robot.joints}
         for joint in articulation.joints:
             with self.subTest(joint=joint.name):
-                row, fact = rows[joint.name], facts[joint.name]
-                self.assertEqual((fact["type"], fact["parent"], fact["child"]), (joint.type, joint.parent, joint.child))
                 if joint.parent:  # a joint to the world holds its child where it is, in the stills
                     held = stills[joint.name]
                     self.assertEqual((held.type, held.parent, held.child, held.mimic), (joint.type, joint.parent, joint.child,
@@ -92,19 +83,11 @@ class OneSourceTwoViews(unittest.TestCase):
                     np.testing.assert_allclose(held.frame, np.asarray(joint.frame, float), atol=1e-12)
                     self.assertEqual((held.lower, held.upper), (joint.lower, joint.upper))
                 if joint.type == "fixed":
-                    self.assertEqual(row["kind"], "fixed")
                     continue
-                np.testing.assert_allclose(row["origin"], [joint.frame[i][3] for i in range(3)], atol=1e-9)
-                np.testing.assert_allclose(row["axis"], joint.axis, atol=1e-9)
                 np.testing.assert_allclose(stills[joint.name].axis, joint.axis, atol=1e-12)
                 self.assertAlmostEqual(np.linalg.norm(joint.axis), 1.0)
-                control = next((control for control in payload["articulation"]["controls"] if control["id"] == joint.name), None)
-                if control is not None and joint.lower is not None:
-                    unit = 180 / math.pi if joint.type in ("revolute", "continuous") else 1.0
-                    self.assertAlmostEqual(control["min"], joint.lower * unit)
-                    self.assertAlmostEqual(control["max"], joint.upper * unit)
 
-    def test_a_urdf_is_one_read_the_payload_and_the_stills_view(self) -> None:
+    def test_a_urdf_is_one_read_the_stills_view(self) -> None:
         path = self.write("rig.urdf", URDF)
         articulation = urdf_source.read_urdf(path)
         self.assertEqual(articulation.root, "base")

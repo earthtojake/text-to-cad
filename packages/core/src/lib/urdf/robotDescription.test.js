@@ -1,11 +1,12 @@
-// The page's robot resolver is the engine's: every description of `__fixtures__/descriptions` resolves here to
-// the payload the engine resolves it to (`expected.json`, which `make_expected.py` writes and the Python suite holds
-// current), or is refused in the same sentence. A payload is compared whole: the same keys in the same order, the
-// same strings, arrays and digests, and every number within ONE unit of its twelfth decimal or 1e-9 of itself,
-// whichever is larger. The payload rounds every number it derives to twelve decimals, so a sine or an arctangent
-// that V8 and the platform's C library round one bit apart can at most move that last decimal; everything else
-// (the parse, the rounding, `math.hypot`) is ported to the bit. A primitive's mesh is the same GLB to the byte,
-// so it is named by the same sha256.
+// The page's robot resolver keeps to the record of the engine's: every description of `__fixtures__/descriptions` resolves
+// here to the payload the engine's robot payload resolved it to when the engine still resolved robots for the page
+// (`expected.json`, recorded then; the page is the one resolver now, and the record is its contract), or is refused in
+// the same sentence. A payload is compared whole: the same keys in the same order, the same strings, arrays and digests,
+// and every number within ONE unit of its twelfth decimal or 1e-9 of itself, whichever is larger. The payload rounds
+// every number it derives to twelve decimals, so a sine or an arctangent that V8 and the platform's C library round
+// one bit apart can at most move that last decimal; everything else (the parse, the rounding, `math.hypot`) is ported
+// to the bit. A primitive's mesh is the same GLB to the byte, so it is named by the same sha256. A change of what the
+// resolver answers changes the record with it, in the same change, saying why.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -46,7 +47,7 @@ function differences(found, want, where = '$', out = []) {
 }
 
 test('every fixture description resolves to the payload the engine resolves it to, or is refused in its words', async () => {
-  assert.deepEqual(Object.keys(EXPECTED), CASES.cases, 'expected.json is current with cases.json: regenerate it (make_expected.py)');
+  assert.deepEqual(Object.keys(EXPECTED), CASES.cases, 'expected.json records every case of cases.json, in its order');
   const files = robotFileSet({ files: fixtureFiles(), DOMParser });
   for (const name of CASES.cases) {
     const want = EXPECTED[name];

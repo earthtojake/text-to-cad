@@ -264,6 +264,25 @@ export interface CadKicadDocument {
   next?(after: string, options?: { signal?: AbortSignal; wait?: number; progress?: number }): Promise<CadVersionAnswer>;
 }
 /**
+ * A URDF or an SRDF as a client serves it (`robotDocument`): its id and kind, the name it is shown by, its files the
+ * page reads (`read`: the description, an SRDF's URDF and every mesh file it names, each by its path among them, the
+ * `version` they are together, and what the page needs beside them to find each one its description names), the robot
+ * the page's resolver makes of them (`resolve`: the payload, each mesh file by its host's URL and each primitive by
+ * `robot-primitive:<sha256>`, the primitives' GLBs, and the version it is of), and, only where the files can change
+ * (an engine's), the wait for their next version (`next`, a kernel document's: the version route).
+ */
+export interface CadRobotDocument {
+  doc: string;
+  kind: 'urdf' | 'srdf' | string;
+  name?: string;
+  read(options?: { signal?: AbortSignal }): Promise<{ path: string; version: string; names: string[]; urdf?: string | null;
+    packages?: Record<string, string> | null; references?: Record<string, string> | null;
+    leftOut?: { name: string; reason: string; said?: string }[];
+    bytes(name: string, options?: { signal?: AbortSignal }): Promise<Uint8Array | ArrayBuffer | null>; url(name: string): string }>;
+  resolve(options?: { signal?: AbortSignal }): Promise<{ robot: CadRobotPayload; primitives: Map<string, Uint8Array>; version: string }>;
+  next?(after: string, options?: { signal?: AbortSignal; wait?: number; progress?: number }): Promise<CadVersionAnswer>;
+}
+/**
  * What a save of a model's parameters answers (`POST /api/v1/documents/xbf/<id>/parameters`): each
  * value the engine wrote into the script (one equal to the script's is not written, and not listed),
  * with the script's absolute path and the line it is on, and the models it built again.
@@ -295,10 +314,9 @@ export interface CadParametersPreview {
  */
 export interface CadParametersRefusal extends Error { code: string; hint: string; reason?: string; detail?: string }
 /**
- * What `GET /api/v1/documents/<urdf|srdf>/<id>/structure` answers: a URDF or an SRDF resolved by the server into the articulation
- * the page plays (`common/articulation.js`), the visuals it draws (each at its rest placement,
- * with its colour and the URL of the mesh it draws), and what the description says about its
- * links and joints, as written. See `packages/cad/src/cad_server/robot_payload.py`.
+ * A URDF or an SRDF resolved by the page (`lib/urdf/robotDescription.js`) into the articulation the page plays
+ * (`common/articulation.js`), the visuals it draws (each at its rest placement, with its colour and the URL of the
+ * mesh it draws), and what the description says about its links and joints, as written.
  */
 export interface CadRobotPayload {
   schemaVersion: number;
@@ -369,8 +387,14 @@ export interface CadWorkspaceService {
    * service without an engine (a view bundle's) has none, and its board is drawn in 2D alone.
    */
   boardModels?(file: string, options?: CadRequestOptions): Promise<Record<string, CadBoardModel>>;
-  /** A robot description resolved for the page (`cad_server.robot_payload`): its document's `structure`. */
-  robot(file: string, options?: CadRequestOptions): Promise<CadRobotPayload>;
+  /**
+   * A `.urdf` or an `.srdf` as the page reads it (`robotDocument.js`): its files, which the page's resolver resolves,
+   * and where they can change, the wait for their next version. Every host has it: an engine's files by its routes,
+   * a view bundle's (a share's, the files in hand) by its `files/`.
+   */
+  robotDocument?(file: string, options?: CadRequestOptions): Promise<CadRobotDocument>;
+  /** The robot an earlier release's share holds, which its server resolved (`structure.json`): such a bundle's alone. */
+  robot?(file: string, options?: CadRequestOptions): Promise<CadRobotPayload>;
   /**
    * `POST /api/v1/documents`: where the page reads a document the engine serves (an `.xbf`, a STEP, a model),
    * through this server (`lib/xbf/xbfDocument.js`), once the engine holds it, or a DXF, which the page draws

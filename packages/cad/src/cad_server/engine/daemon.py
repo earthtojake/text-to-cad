@@ -1706,8 +1706,8 @@ class Daemon:
         file at ``path`` (a model's ``.xbf`` is the model a live worker holds, else the file) written into ``folder``
         by the page's own application, from what it answers a page (its ``bundle``: ``viewer/bundle.py``).
         Answered ``{"done": {...}}``: the folder, its document and what was written. A kernel document has no
-        bundle (its page reads its file), nor has a KiCad board or schematic (its page plots its project's files): its
-        answer is ``{"done": {"document"}}``, the document named
+        bundle (its page reads its file), nor has a KiCad board or schematic (its page plots its project's files), nor a
+        robot (its page resolves its files): its answer is ``{"done": {"document"}}``, the document named
         (``bundle.kernel_view``), nothing written, and an ``.xbf`` that is no document cad wrote is refused. A refusal as its type (``refused``), anything else ``failed``
         in its words."""
         path, folder = request.get("path"), request.get("folder")
@@ -1723,10 +1723,10 @@ class Daemon:
             from cad.registry import type_of
 
             found = type_of(Path(path))
-            if found is not None and found.view in ("document", "drawing", "plot"):
+            if found is not None and found.view in ("document", "drawing", "plot", "robot"):
                 # A kernel document, or a DXF, has no bundle: its page reads its file (``bundle.kernel_view``); nor has a
-                # KiCad board or schematic, whose page plots its project's files. An .xbf is checked to be one, as a
-                # read of it would refuse it, without reading it.
+                # KiCad board or schematic, whose page plots its project's files, nor a robot, whose page resolves its
+                # files. An .xbf is checked to be one, as a read of it would refuse it, without reading it.
                 done = application.kernel_view(path)
                 if done["document"]["kind"] == "xbf":
                     from cad.engine.document import refuse_unwhole

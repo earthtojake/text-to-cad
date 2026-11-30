@@ -50,7 +50,9 @@ document's own file; `kicad_pcb` -- `models` (each 3D model its footprints name,
 `.xbf` this computer has for it, which its page reads at that document's `source`), and `plot`, 0.11's plot of the
 board, which no page asks for (0.11's `drc` is gone: `cad kicad drc` checks a board); `kicad_sch` -- `plot`, likewise;
 `urdf`, `srdf` --
-`structure`, `parts/<digest>`, `source`; `stl`, `glb`, `3mf` -- `source`. The version a page waits on is
+`project`, the robot's files its page reads and resolves itself (**A robot's files**, below), each sent by
+`source?name=<name>`, and `source`, the description's own file (0.11's `structure` and `parts/<digest>`, the robot
+the server resolved, are gone); `stl`, `glb`, `3mf` -- `source`. The version a page waits on is
 `serve.py`'s own, asked in process (`viewer/engine_app.py`: its `/api/doc/<id>/version`), never served over the
 engine's HTTP listener. The look is `serve.py`'s at the API's own paths (`/api/v1/look`,
 `/api/v1/look/environment`), the ones its record names, which the daemon's listener serves as they are.
@@ -71,6 +73,21 @@ the listing does not hold now is a 404, and no path a request names is opened. `
 a board or a schematic answers that combined version (`building`, `failed`, `progress` and `parameters` null), once it
 is not `after` or after `wait` seconds (at most 60), the files looked at twice a second, so a page waits on a sibling's
 save as on a model's build. What the listing found is kept by the files' stamps and found again when one changes.
+
+**A robot's files.** `GET <api>/project` of a URDF or an SRDF is the files its page resolves the robot from
+(`viewer/robot_files.py`): the files a share of it holds (`sharing.file_sources`: the description, an SRDF's URDF,
+each mesh file a visual or a collision names as the engine resolves a reference, `mesh_uri`, and of an SRDF that pairs
+with none the `.urdf` files beside it), judged as every file of a share is (**Sharing**), each named by its path under
+the robot's project, `/` between folders, the description's first, with its `version` and `bytes`, and `version`
+theirs together, as a KiCad document's are. Beside them, what the page needs to find each file its description names:
+`urdf`, an SRDF's URDF among them; `packages`, the folder of each ROS package a `package://` reference names, by its
+path from the project (`..` steps where it is over it); `references`, the file each reference by an absolute path or a
+`file:` URI names, by its path there; `leftOut`, each file a share leaves out by that path, `reason` and `said`
+(`Left out, outside the project`, as `cad share` says it), which the page says of a mesh it names. A robot in the home
+folder itself, which no share holds, is read from its own folder. `GET <api>/source?name=<name>` sends one of them by
+that name, a description as data and never a page (`nosniff`, a sandbox), and a name the listing does not hold is a 404;
+the version route answers their combined version, as a KiCad document's does, so a page resolves the robot again when a
+mesh file or its URDF changes.
 
 `GET /api/v1/look` is the look the regular display modes are drawn in (**The viewer and the
 snapshot**), the same for every document; `GET /api/v1/look/environment` is its environment, the

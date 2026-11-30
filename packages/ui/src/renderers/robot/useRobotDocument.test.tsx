@@ -1,8 +1,8 @@
 import { cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { createHttpCadResourceProvider } from '@cad/core/client';
+import { createHttpCadResourceProvider, robotDocument } from '@cad/core/client';
 import { useRobotDocument } from '../../../dist/renderers/robot/useRobotDocument.js';
-import { fixtureGlb as glb, fixturePayload, fixtureRefusal } from './__tests__/robotFixtures.js';
+import { fixtureBytes, fixtureGlb as glb, fixturePayload, fixtureRefusal } from './__tests__/robotFixtures.js';
 
 // The hook over the server's answer for a description (its document's `structure`, here a client whose `robot`
 // is a stub) and the meshes that answer names, fetched as the page fetches them.
@@ -93,4 +93,57 @@ it('a mesh that cannot be fetched fails the robot, and an SRDF cadgen could not 
   expect(lonely.result.current.error.alert.message).toContain("no .urdf in /models declares <robot name='nobody'>");
   expect(lonely.result.current.error.alert.recovery).toMatch(/^Put the robot's URDF next to this SRDF/);
   expect(lonely.result.current.error.message).toContain('/models/lonely.srdf');
+});
+
+// ---- a robot resolved in the page from its files (`client.robotDocument`: an engine's, a share's, files in hand) ----
+
+/** A robot document over the fixture `name` and its files as they are now (`text()`, `version()`), as an engine
+ * serves one: its files listed with their version, a mesh file named by its URL, and a version wait. */
+function engineRobot(name: string, text: () => string, version: () => string) {
+  const read = async () => ({
+    path: name, version: version(), names: [name, 'meshes/head.glb'], urdf: null, packages: null, references: null, leftOut: [],
+    bytes: async (file: string) => (file === name ? new TextEncoder().encode(text()) : glb(`/meshes/head.glb`)),
+    url: (file: string) => `https://robot-assets.test/${file}?version=${version()}`,
+  });
+  const next = vi.fn(async (after: string) => ({ version: version() === after ? after : version() }));
+  return { source: robotDocument({ doc: name, kind: name.split('.').pop() as string, name, read, next }), next };
+}
+
+it('resolves a robot in the page from its files, its primitives meshed there and its mesh files read by their URLs', async () => {
+  const fetch = vi.fn(async (url: string) => new Response(glb(url)));
+  vi.stubGlobal('fetch', fetch);
+  const resources = createHttpCadResourceProvider();
+  const text = fixtureBytes('linkage.urdf').toString('utf8');
+  const { source } = engineRobot('linkage.urdf', () => text, () => 'v1');
+  const asked = { robotDocument: vi.fn(async () => source) };
+  const hook = renderHook(() => useRobotDocument({ entry: entry('linkage.urdf', { hash: 'files-linkage' }), client: asked, resources }));
+  await waitFor(() => expect(hook.result.current.robot).not.toBeNull());
+  expect(hook.result.current.robot).toMatchObject({ file: '/models/linkage.urdf', kind: 'urdf', revision: 'files-linkage:v1' });
+  expect(hook.result.current.robot.robot.articulation).toEqual(fixturePayload('linkage.urdf').articulation);
+  expect(hook.result.current.robot.parts.map((part: any) => part.id)).toEqual(['ground:v1', 'rocker:v1', 'crank:v1']);
+  expect(asked.robotDocument).toHaveBeenCalledWith('/models/linkage.urdf', expect.anything());
+  expect(fetch).not.toHaveBeenCalled();
+});
+
+it("resolves the robot again when its files' next version is heard, and keeps it on screen meanwhile", async () => {
+  vi.stubGlobal('fetch', vi.fn(async (url: string) => new Response(glb(url))));
+  const resources = createHttpCadResourceProvider();
+  const first = fixtureBytes('linkage.urdf').toString('utf8');
+  let text = first;
+  let version = 'v1';
+  const { source, next } = engineRobot('linkage.urdf', () => text, () => version);
+  const hook = renderHook(() => useRobotDocument({ entry: entry('linkage.urdf', { hash: 'live-files' }), client: { robotDocument: async () => source }, resources }));
+  await waitFor(() => expect(hook.result.current.robot?.revision).toBe('live-files:v1'));
+  // A refusal of the next version stays beside the robot on screen, and the version after it is resolved in turn.
+  text = '<robot name="broken"><link';
+  version = 'v2';
+  await waitFor(() => expect(hook.result.current.error).not.toBeNull(), { timeout: 4000 });
+  expect(hook.result.current.robot?.revision).toBe('live-files:v1');
+  expect(String(hook.result.current.error.message)).toMatch(/invalid_xml/);
+  text = first.replace('<robot name="linkage"', '<robot name="linkage2"');
+  version = 'v3';
+  await waitFor(() => expect(hook.result.current.robot?.revision).toBe('live-files:v3'), { timeout: 4000 });
+  expect(hook.result.current.error).toBeNull();
+  expect(hook.result.current.robot.robot.name).toBe('linkage2');
+  expect(next).toHaveBeenCalledWith('v1', expect.anything());
 });

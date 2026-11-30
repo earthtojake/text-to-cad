@@ -1,20 +1,20 @@
-// A robot description resolved in the page, with no engine behind it: a URDF, or an SRDF with the URDF it plans
-// for, and the files they name, read from the files the page holds into EXACTLY the payload the engine's
-// `structure` route answers (`cad_server.robot_payload`, over `cad.engine.urdf_source` and
-// `cad.engine.robot_model`): the articulation the page plays (`common/articulation.js`), the visuals it draws and
-// the facts as written. It is that code ported, the same reads in the same order of operations, and it refuses
-// what the engine refuses (its validators' findings, `urdfValidation.js` and `srdfValidation.js`, and what the page
-// cannot draw), in the engine's words where they name nothing only the engine has. The engine stays the reader for
-// the command line; the two are held to each other by the robot fixtures (`__fixtures__/descriptions`, which the
-// Python suite holds current and `robotDescription.test.js` holds this to).
+// A robot description resolved in the page, on every host: a URDF, or an SRDF with the URDF it plans for, and the
+// files they name, read from the files the page holds (an engine's listing of the robot's files, a share's, files in
+// hand: `client/robotDocument.js`) into the payload the page plays and draws: the articulation
+// (`common/articulation.js`), the visuals and the facts as written. It is the engine's former viewer payload ported
+// (over `cad.engine.urdf_source` and `cad.engine.robot_model`, which still read a description for the command line's
+// stills and inspection), the same reads in the same order of operations, and it refuses what the engine refuses (its
+// validators' findings, `urdfValidation.js` and `srdfValidation.js`, and what the page cannot draw), in the engine's
+// words where they name nothing only the engine has. The robot fixtures hold it to the engine's record
+// (`__fixtures__/descriptions/expected.json`, `robotDescription.test.js`).
 //
 // A file of the set is named by its path in it (`meshReference.js`); a refusal names a file by that path, as the
 // engine names one by its path from where it runs. A visual's mesh is `{ format, path }` for a link mesh file
 // (its path in the set, where the engine gives the file's path on its computer) or `{ format: 'glb', object }` for
 // a primitive, the sha256 of the GLB `primitiveMesh.js` makes for it (byte for byte the engine's); the host names
-// each by its URL (`locateRobotPayload`), as the engine's `locate_robot_payload` does.
+// each by its URL (`locateRobotPayload`).
 
-import { folderOf, meshFile, packageFile, posixName, posixSuffix, referenceScheme, splitUrl, displayFolder } from './meshReference.js';
+import { folderOf, leftOutClause, meshFile, packageFile, posixName, posixSuffix, referenceScheme, splitUrl, displayFolder } from './meshReference.js';
 import { primitiveGlb } from './primitiveMesh.js';
 import { byCodePoint, formatFindings, validateUrdfText } from './urdfValidation.js';
 import { groupLinkNames, pairedUrdfRobot, parseSrdfText, validateSrdfAgainstUrdf } from './srdfValidation.js';
@@ -98,12 +98,17 @@ const flat = m => m.flatMap(row => row.map(round12));
 /**
  * The files a description is read from: `files`, its paths to their bytes (a Map or a record of ArrayBuffers,
  * typed arrays or Blobs), or `read(path)`, the bytes of a path or null where the set holds no such file (and
- * `list()`, its paths, where it can say them); `packages`, a ROS package's folder in the set by its name.
- * Every file is read once.
+ * `list()`, its paths, where it can say them, or `names`, every path it holds, so that a file is known to be there
+ * without reading it); `packages`, a ROS package's folder in the set by its name. Where a host says which files a
+ * description names (an engine's listing of a robot's files, a share's manifest), `references` is the path of the
+ * file each reference by an absolute path names (as written), and `leftOut` each file it leaves out, by its path,
+ * with why (`reason`) and that in words (`said`). Every file is read once.
  */
-export function robotFileSet({ files, read, list, packages = null, DOMParser = globalThis.DOMParser } = {}) {
+export function robotFileSet({ files, read, list, names = null, packages = null, references = null, leftOut = null,
+  DOMParser = globalThis.DOMParser } = {}) {
   const held = files instanceof Map ? files : files ? new Map(Object.entries(files)) : null;
   if (!held && typeof read !== 'function') throw new TypeError('A robot description is read from its files: a map of paths to bytes, or a read(path) of them.');
+  const listed = names ? new Set(names) : null;
   const reads = new Map();
   const bytes = path => {
     if (!reads.has(path)) {
@@ -121,9 +126,14 @@ export function robotFileSet({ files, read, list, packages = null, DOMParser = g
   const decoder = new TextDecoder('utf-8', { fatal: true });
   return {
     packages,
+    references: references && typeof references === 'object' ? new Map(Object.entries(references)) : null,
+    leftOut: Array.isArray(leftOut) ? new Map(leftOut.filter(each => typeof each?.name === 'string').map(each => [each.name, each])) : null,
     DOMParser,
     bytes,
-    async exists(path) { return held && !reads.has(path) ? held.has(path) : (await bytes(path)) !== null; },
+    async exists(path) {
+      if (listed) return listed.has(path);
+      return held && !reads.has(path) ? held.has(path) : (await bytes(path)) !== null;
+    },
     /** The file's text (UTF-8), null where there is no file; a file that is no UTF-8 is refused, as the engine's
      * validator refuses it (`unreadable_file`). */
     async text(path) {
@@ -136,7 +146,7 @@ export function robotFileSet({ files, read, list, packages = null, DOMParser = g
           message: `${path} could not be read: ${error.message}` }]));
       }
     },
-    list: () => (held ? [...held.keys()] : typeof list === 'function' ? [...list()] : null),
+    list: () => (held ? [...held.keys()] : listed ? [...listed] : typeof list === 'function' ? [...list()] : null),
   };
 }
 
@@ -388,7 +398,7 @@ function readGroupStates(articulation, srdfPath, root) {
   }
 }
 
-// ---- the page's view of it (the engine's `robot_payload`) -------------------------------------------------------
+// ---- the page's view of it (the engine's former viewer payload) -------------------------------------------------
 
 function meshScale(format, written = [1, 1, 1]) {
   const factor = DECODED_TO_METRES[format];
@@ -415,7 +425,10 @@ async function meshOfFile(files, visual, where, base) {
     throw new RobotReadError(`${where} names ${pyRepr(reference)}, which is not a local file: the viewer draws the meshes beside `
       + 'the description; copy the file next to it and name it by a relative path');
   }
-  if (!await files.exists(path)) throw new RobotReadError(`${where} names ${pyRepr(reference)}, and no file is at ${path}`);
+  if (!await files.exists(path)) {
+    const left = leftOutClause(files, path);
+    throw new RobotReadError(left ? `${where} names ${pyRepr(reference)}, ${left}` : `${where} names ${pyRepr(reference)}, and no file is at ${path}`);
+  }
   return { format, path };
 }
 
@@ -906,7 +919,7 @@ async function sha256(bytes) {
   return [...hash].map(byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
-/** `locate_robot_payload`: the payload as a host serves it, every visual's mesh named by the URL that host answers
+/** The payload as a host serves it, every visual's mesh named by the URL that host answers
  * for it -- `fileUrl(path)` for a mesh file, `objectUrl(digest)` for a primitive. */
 export function locateRobotPayload(payload, { fileUrl, objectUrl }) {
   const located = structuredClone(payload);
