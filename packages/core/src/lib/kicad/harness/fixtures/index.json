@@ -1,0 +1,64 @@
+{
+ "cases": [
+  {
+   "name": "blinky",
+   "kind": "board",
+   "board": "blinky/blinky.kicad_pcb",
+   "project": null,
+   "expected": "blinky/blinky.plot.json"
+  },
+  {
+   "name": "look",
+   "kind": "board",
+   "board": "look/look.kicad_pcb",
+   "project": null,
+   "expected": "look/look.plot.json"
+  },
+  {
+   "name": "parts",
+   "kind": "board",
+   "board": "parts/parts.kicad_pcb",
+   "project": "parts/parts.kicad_pro",
+   "expected": "parts/parts.plot.json"
+  },
+  {
+   "name": "legacy",
+   "kind": "board",
+   "board": "legacy/legacy.kicad_pcb",
+   "project": null,
+   "expected": "legacy/legacy.plot.json"
+  },
+  {
+   "name": "divider",
+   "kind": "schematic",
+   "folder": "divider",
+   "root": "divider.kicad_sch",
+   "sheets": null,
+   "index": true,
+   "drawingSheet": true,
+   "expected": "divider/divider.plot.json"
+  },
+  {
+   "name": "divider's /Load/ alone",
+   "kind": "schematic",
+   "folder": "divider",
+   "root": "load.kicad_sch",
+   "sheets": [
+    "/Load/"
+   ],
+   "index": false,
+   "drawingSheet": true,
+   "expected": "divider/divider.load.plot.json"
+  },
+  {
+   "name": "busses",
+   "kind": "schematic",
+   "folder": "busses",
+   "root": "busses.kicad_sch",
+   "sheets": null,
+   "index": true,
+   "drawingSheet": true,
+   "expected": "busses/busses.plot.json"
+  }
+ ]
+}
