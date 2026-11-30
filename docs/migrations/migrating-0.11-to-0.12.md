@@ -112,20 +112,17 @@ every run that declares a model, at the decorator's path or, with none, `<name>.
 
 ## KiCad's checks and edits (tiers 1 and 2)
 
-What `cad kicad drc`, `cad kicad erc`, a board's edit and a share of a KiCad project say and carry, by the command
-and the library alike:
+What `cad kicad drc`, `cad kicad erc` and a board's edit say, by the command and the library alike:
 
 - **`cad kicad drc` says KiCad's report as KiCad wrote it.** Each item of a finding (its `items`, and
   `measurements["drc"]`'s) is KiCad's `uuid`, `description` and `pos`: `kind`, `layers`, `net`, `ref` and `part`
   are gone, and so are a finding's `layer`, `at_source` and `note` in `measurements["drc"]`. KiCad's words name the
   part, the pad and the net (`Pad 2 [GND] of R1 on F.Cu`). A copper sliver, which KiCad reports with no item and no
   position, has none: cad no longer looks for it in the saved copper.
-
 - **`cad kicad erc` lists KiCad's ERC alone.** The two warnings cad added from its own reading of the sheets,
   `pin_on_wire_span` and `wire_end_on_wire_span` (a pin, or a wire's end, on another wire's span with no junction,
   which KiCad joins and its ERC passes), are gone, and the summary's count of warnings with them. The check still
   runs on the project's root sheet, whichever sheet it is given.
-
 - **A board edit's `net_changes` are asked of KiCad's open board, and no file is read.** Each item is held to the
   net the block gave it, else the one KiCad held for it as the block began, where 0.11 took the one the file had.
   Copper the block places or moves onto another net's pad is said as before, with the same fields (`kind`, `id`,
