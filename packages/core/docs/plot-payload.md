@@ -1,19 +1,18 @@
 # The plot payload (schema 4)
 
-`GET /api/v1/documents/kicad_pcb/<id>/plot` (the board opened by its absolute path) draws a KiCad board from
-one payload, built by `cad.engine.formats.kicad.plot` from the `.kicad_pcb` and drawn by
-`@cad/core/lib/plot2d` on a 2D canvas. Its pours are KiCad's refill of them, not the fills the file
-saved, which go stale: KiCad refills the zones of a temporary copy of the board (kicode's headless
-api-server, in the environment of `cad[kicad]`) and the plot is drawn from the copy's bytes, under the
-board's own name and project (`cad.engine.formats.kicad.poured`); the person's file is never written. The payload is geometry per layer; what
-colour a layer is drawn in is the renderer's (`plot2d/theme.js`, KiCad's default theme). It is a
-function of the board's, its project's and its rules' bytes (and the plotting code): the engine keeps
-it by a sha256 of them (`poured.key`; in memory, and gzipped under `<cache>/kicad/<key>/`), so a changed
-file is a new key. The route answers 202 `{"state": "plotting", "retryMs"}`
-while it is made (the client asks again), `etag: "<key>"` with every 200 and 304 to a request naming it,
-`cache-control: no-store` as every engine answer, and the body zstd- or gzip-coded for a browser that
-accepts it. `schemaVersion` is `cad.engine.formats.kicad.PLOT_SCHEMA_VERSION` = `plot2d.PLOT_SCHEMA_VERSION`;
-a mismatch is refused by name on both sides.
+A KiCad board is drawn from one payload, which the page makes itself from the board's text and its project's
+(`.kicad_pro`): `@cad/core/lib/kicad`'s `plotBoard({ name, board, project })`, the port of the engine's
+`cad.engine.formats.kicad.plot` (`build_plot`), run in a Worker of the page's (`lib/kicad/plotWorkerClient.js`) on the
+files every host hands it (an engine's `GET <api>/project` and `<api>/source?name=`, a share's view, the files in
+hand: `client/kicadDocument.js`), and drawn by `@cad/core/lib/plot2d` on a 2D canvas. No host makes a plot for a page.
+`lib/kicad/harness` holds the port to the engine's own payloads (the same structure and key order, every number the
+same double). Its pours are the fills the file saved, as KiCad saved them: nothing refills them. The payload is
+geometry per layer; what colour a layer is drawn in is the renderer's (`plot2d/theme.js`, KiCad's default theme). It
+is a function of the board's and its project's bytes (and the plotting code). `schemaVersion` is
+`plot2d.PLOT_SCHEMA_VERSION`, the reader's and the drawer's; a payload of another is refused by name. (Release 0.11's
+engine served it at `GET /api/v1/documents/kicad_pcb/<id>/plot`, its pours KiCad's refill, with a `pours` key saying
+whether they were; the reader adds no `pours` key.) The committed fixtures the renderers' suites draw
+(`packages/ui/src/renderers/{board,schematic}/__fixtures__`) are payloads the engine wrote, which the reader makes alike.
 
 The picture is KiCad's PCB editor's with the display it opens a board with: every layer shown, the
 front copper the active layer, KiCad's drawing order for that (`pcbnew/pcb_draw_panel_gal.cpp`), its
@@ -33,8 +32,7 @@ block) is drawn: the board is the board alone, which the fit frames.
     "name": "blinky", "width": 40.0, "height": 30.0, "background": "#292929",
     "layers": [ { "id": "area", "kind": "area", "side": "both", "items": [ ... ] }, ... ]
   }],
-  "board": { ... },                // the board's index, in sheet millimetres
-  "pours": { "refilled": true }    // KiCad refilled them; else { "refilled": false, "warning": "why" }: as saved
+  "board": { ... }                 // the board's index, in sheet millimetres
 }
 ```
 
@@ -143,8 +141,7 @@ What each thing becomes:
   a white wall; a blind or buried via's hole the two colours of its end layers), and their net (a
   blind via's layer pair too, `2-3`) a `label` on `names`. A via that names no drill (KiCad 5) takes
   its net class's.
-- **Pours** are the fills of the bytes the plot is drawn from (KiCad's refill; the fills the file
-  saved where the refill failed, which `pours` says), `poly` with `pour: true` and `net`, and their
+- **Pours** are the fills the file saved, `poly` with `pour: true` and `net`, and their
   drawn outline as a closed hairline `path` with KiCad's border hatch (`pairs`: an edge hatch's short
   strokes or a full hatch's lines, every pitch). A teardrop has no outline. A rule area (keepout) is
   its outline and hatch on every layer it keeps out of, and no fill.
@@ -210,21 +207,21 @@ read through `GET /api/v1/documents/step/<id>/structure` and `/parts/<key>`), or
 
 ## The schematic payload
 
-`GET /api/v1/documents/kicad_sch/<id>/plot` draws a KiCad schematic
-from the same shape, built by `cad.engine.formats.kicad.schematic_plot` from the sheet files alone:
-`kind: "schematic"`, one entry of `sheets` per sheet instance, in page order, each a page; the
-route's `?sheet=<path>` answers that sheet's page alone and `index=0` leaves the `schematic` index out
-(the viewer reads the sheet on screen, the index with the first it reads). The engine parses the
-hierarchy once per revision of its files, stamped by every sheet file and folder it read, and keeps
-each page it answered beside it. The colours are the
+A KiCad schematic is drawn from the same shape, which the page makes itself from its sheet files and its
+project's `.kicad_pro`: `lib/kicad`'s `plotSchematic({ root, files, sheets, index })`, the port of the engine's
+`cad.engine.formats.kicad.schematic_plot`, in the same Worker, on the files every host hands it (the hierarchy's every
+sheet, from its root):
+`kind: "schematic"`, one entry of `sheets` per sheet instance, in page order, each a page; `sheets` draws the sheets
+it names alone and `index: false` leaves the `schematic` index out (the viewer reads the sheet on screen, the index
+with the first it reads). The colours are the
 reader's: the viewer's theme (`plot2d/theme.js`'s `schematicColors`, KiCad's light paper or a dark
 sheet). A
 schematic's frame is KiCad's own: millimetres, y down, the page's top-left corner at (0, 0), so a
 point the viewer reads off a page is the one the file holds; `width` and `height` are the page's
 (`page` its box, as a board's), and `background` KiCad's schematic canvas. A page adds `path` (the
 sheet's, `/` the root, `/Power/`), `number` (its page number), `file` and `title` (its title block's
-fields, as data). Every page the route answers is on KiCad's drawing sheet (`drawing_sheet`, below), which
-the viewer draws always, as KiCad's schematic editor shows it. `build_schematic_plot` leaves it out unless asked.
+fields, as data). Every page is on KiCad's drawing sheet (`drawing_sheet`, below), which the viewer draws always, as
+KiCad's schematic editor shows it.
 
 ```jsonc
 {
@@ -243,7 +240,7 @@ the viewer draws always, as KiCad's schematic editor shows it. `build_schematic_
 
 The layers, bottom to top, each present only where it draws something but `page`: `page` (kind
 `sheet`: the page's edge, a hairline flagged `page`; a view leaves it off unless asked),
-`drawing_sheet` (`drawing_sheet`, on every page the route answers: KiCad's default drawing sheet, its built-in
+`drawing_sheet` (`drawing_sheet`, on every page: KiCad's default drawing sheet, its built-in
 `.kicad_wks`, at its positions -- the frame, two rectangles at the 10 mm margin and 2 mm inside it with
 the column numbers and row letters every 50 mm, each item flagged `frame`, and the title block in the
 bottom-right corner, its box, rows and texts with their `${...}` filled from the sheet's own title

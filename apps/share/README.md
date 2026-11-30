@@ -2,7 +2,9 @@
 
 `cad.fun`: where a shared model lives. A share is two things under one id: its **view**, what a
 browser reads to draw the document -- a model's, an `.xbf`'s or a STEP's file itself (`document.xbf`,
-`document.step`, with a manifest naming it), any other document's view bundle -- and **its files**: the
+`document.step`, with a manifest naming it), a KiCad board's or schematic's project files the page plots itself
+(`files/<path>`: the board and its `.kicad_pro`, a schematic's every sheet and its project file; never a plot), any
+other document's view bundle -- and **its files**: the
 file and the assets its viewing reads, never code -- a model's `.xbf` alone, or a file document's file with
 what it draws from (a robot description's meshes; a KiCad board's or schematic's design files). `cad share`
 uploads the files of both that its share does not hold yet, in packs, then commits a manifest that says

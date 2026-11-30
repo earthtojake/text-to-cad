@@ -156,6 +156,7 @@ drawn in, a stroke within half a pixel of its line, and what it touches as the s
 over within the file. No images are rendered at handoff. `cad snapshot --job` draws each view
 with the ink from the packet as it is (or `-`, on standard input), and
 `cad snapshot <document> <out.png> --annotation - --camera authored` the view the ink was
-last drawn in, over the model or over an edit of it.
+last drawn in, over the model or over an edit of it. A file cad draws no still of (a KiCad board, a schematic) has
+no packet: its Quick Edit is the note, its `File:` and `References:` lines.
 The Annotation chip does not copy references or save individual files.
 Queue and Send clear the annotation with the note; Copy Prompt keeps it.

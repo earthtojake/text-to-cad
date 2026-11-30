@@ -1,6 +1,6 @@
 # Board renderer fixtures
 
-`board.plot.json` is a `GET /api/v1/documents/kicad_pcb/<id>/plot` payload (schema version 4, `@cad/core`'s
+`board.plot.json` is a board's plot payload, which the page's KiCad reader makes (schema version 4, `@cad/core`'s
 `docs/plot-payload.md`): the test board of the Python suite
 (`tests/python/support/kicad_board.py`, in the format KiCad 11's headless API saves) as
 `cad.engine.formats.kicad.plot.build_plot` writes it, so the tests need neither KiCad nor a board. One
@@ -21,7 +21,8 @@
   the VBUS track `…0001`, the GND track `…0002`, the via `…0003`, the pour `…0004`, `blinky`
   `…0005`, the outline `…0006`; a footprint and its items `f00d0000-…` in the order written).
 
-`BoardRenderer.browser.test.mjs` and `BoardRenderer.test.tsx` serve it as the route would.
+`BoardRenderer.browser.test.mjs` and `BoardRenderer.test.tsx` hand it to the view in the reader's place (the
+harness's `<api>/payload`, the jsdom suite's stand-in reader): the views are what they test.
 Regenerate it when the payload's shape or the board changes (the Python suite asserts they
 agree):
 
