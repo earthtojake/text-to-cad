@@ -96,17 +96,13 @@ ADAPTERS: dict[str, frozenset[str]] = {
     # A B-rep type's interference check: its poses and fits repeat, lists no signature derives; its flag picked it.
     **{f"inspect {document_type} --interference": frozenset({"document", "interference", "pose", "fit", "min_volume"})
        for document_type in ("xbf", "step")},
-    # A KiCad board's still: the engine's snapshot with the box of the board to frame.
-    "snapshot kicad_pcb": SNAPSHOT | {"window"},
     # A KiCad board's exports, kicad-cli's, from a fixed list, to a file, a folder or a .zip (--as naming the kind
     # where it cannot); and its summary, the library's.
     "export kicad_pcb": frozenset({"board", "dst", "as_"}),
     "inspect kicad_pcb": frozenset({"board"}),
-    # A KiCad schematic's: its exports, kicad-cli's; its summary and what a reference names; its still, the
-    # engine's snapshot with the sheet to draw and its page's edge.
+    # A KiCad schematic's: its exports, kicad-cli's; its summary and what a reference names.
     "export kicad_sch": frozenset({"schematic", "dst", "as_"}),
     "inspect kicad_sch": frozenset({"schematic", "ref"}),
-    "snapshot kicad_sch": SNAPSHOT | {"sheet", "border"},
     **{f"inspect {document_type}": frozenset({"document", "ref", "query", "json"})
        for document_type in ("xbf", "step", "glb")},
     # The server's commands (start, stop, status), and the page token replaced, asking first.

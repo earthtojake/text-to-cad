@@ -978,9 +978,8 @@ def _snapshot(source: Any, out: Path, *, display: Any, camera: Any, grid: bool, 
             found["document"] = spec["id"]  # what was drawn, by the id it was named by
         return Drawn(out, found["width"], found["height"], found)
     _whole(source)
-    shown, framed, size = drawing.options(display, camera, grid, width, height, size_profile,
-                                          board=Path(os.fspath(source)).suffix.lower() == ".kicad_pcb",
-                                          schematic=Path(os.fspath(source)).suffix.lower() == ".kicad_sch")
+    drawing._kicad_refused(Path(os.fspath(source)))  # before its options, which a KiCad file's were its own
+    shown, framed, size = drawing.options(display, camera, grid, width, height, size_profile)
     found = drawing.snapshot(Path(os.fspath(source)), out, display=shown, camera=framed, preview=bool(preview),
                              size=None if width is None and height is None and size_profile is None else size,
                              daemon=daemon, pose=drawing.parse_pose(pose) if isinstance(pose, str) else pose,

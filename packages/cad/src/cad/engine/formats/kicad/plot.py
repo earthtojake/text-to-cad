@@ -1,9 +1,9 @@
-"""A KiCad board as the picture the viewer and ``cad snapshot`` draw: geometry per layer.
+"""A KiCad board as the picture the viewer draws: geometry per layer.
 
 The payload (``cad.engine.formats.kicad.PLOT_SCHEMA_VERSION`` 4; its contract is the core
 package's ``docs/plot-payload.md``) is built from the ``.kicad_pcb`` alone: no
 KiCad runs here. The file is KiCad's own, and everything the picture needs is in it,
-the pours' saved fills included -- which the viewer and the snapshot replace with KiCad's refill of
+the pours' saved fills included -- which the viewer replaces with KiCad's refill of
 them, drawing from a refilled copy's bytes (``build_plot(path, data)``, :mod:`.poured`).
 
 The picture is KiCad's PCB editor's, with its default display: every layer shown,
@@ -85,7 +85,7 @@ __all__ = ["BOARD_BACKGROUND", "build_plot", "payload_bytes", "plot_payload_byte
 
 #: The canvas behind a board in the payload: the viewer's neutral dark grey (its dark `--background`,
 #: `#292929`), in place of KiCad's default theme's navy. The viewer draws on its theme's own canvas (core's
-#: `plot2d/theme.js`), and a snapshot on the light one (`render/board.py`'s ``BACKGROUND``); this is the dark one.
+#: `plot2d/theme.js`); this is the dark one.
 BOARD_BACKGROUND = "#292929"
 _DIGITS = 4
 _GRAPHICS = ("line", "rect", "poly", "circle", "arc", "curve")
@@ -1017,7 +1017,7 @@ def _build(path: Path, tree: list) -> dict:
 
 
 def payload_bytes(payload: dict) -> bytes:
-    """A payload as the JSON bytes the viewer and the snapshot read: compact, one shape, one order."""
+    """A payload as the JSON bytes the viewer reads: compact, one shape, one order."""
     return json.dumps(payload, separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode("utf-8")
 
 

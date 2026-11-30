@@ -83,6 +83,12 @@ class TheVerbs(unittest.TestCase):
                                                      "made; KiCad's own check of it is cad.kicad.drc"),
                 (lambda: cad.dfm("sheet.kicad_sch"), "sheet.kicad_sch is a kicad_sch: cad.dfm checks that a part can be "
                                                      "made; KiCad's own check of it is cad.kicad.erc"),
+                (lambda: cad.snapshot("board.kicad_pcb", "board.png"),
+                 "board.kicad_pcb is a kicad_pcb: cad.snapshot no longer draws a board (removed in 0.12); KiCad's own "
+                 "plot of a board is cad run kicad-cli pcb export png ..."),
+                (lambda: cad.snapshot("sheet.kicad_sch", "sheet.png"),
+                 "sheet.kicad_sch is a kicad_sch: cad.snapshot no longer draws a schematic (removed in 0.12); KiCad's "
+                 "own plot of a schematic is cad run kicad-cli sch export png ..."),
                 (lambda: cad.dfm("arm.py"), "arm.py is a model's script, not a document: running it builds its models "
                                             "(cad run arm.py), and cad.dfm takes the handle a model's call returns or "
                                             "the .xbf it writes")):
@@ -157,6 +163,25 @@ class TheEarlierSpellings(unittest.TestCase):
             board = write_board(Path(folder))
             with Said(self):
                 self.assertEqual(cad.inspect(board), cad.kicad_pcb.inspect(board))
+
+    def test_what_cad_drew_and_read_of_a_kicad_file_says_in_one_line_what_does_it_now(self) -> None:
+        # Gone in 0.12 with no release of warnings: what each did is no longer in cad to do (the migration guide).
+        removed = {"kicad_pcb": {"snapshot": "KiCad's own plot of a board is cad run kicad-cli pcb export png ..."},
+                   "kicad_sch": {"snapshot": "KiCad's own plot of a schematic is cad run kicad-cli sch export png ..."}}
+        for document_type, names in removed.items():
+            module = getattr(cad, document_type)
+            self.assertEqual(sorted(names), sorted(module.REMOVED))
+            for name, instead in names.items():
+                said = f"cad.{document_type}.{name} is no longer part of cad (removed in 0.12): {instead}"
+                with self.subTest(f"from cad.{document_type} import {name}"), self.assertRaises(ImportError) as caught:
+                    exec(f"from cad.{document_type} import {name}", {})  # noqa: S102 - the import a script spells
+                self.assertEqual(said, str(caught.exception))
+                with self.subTest(f"cad.{document_type}.{name}"), self.assertRaises(ImportError) as caught:
+                    getattr(module, name)
+                self.assertEqual(said, str(caught.exception))
+                self.assertNotIn(name, module.__all__)
+        with self.assertRaises(AttributeError):
+            cad.kicad_pcb.no_such_name  # noqa: B018 - any other name is the type's own refusal
 
     def test_the_library_and_the_server_calling_their_own_say_nothing(self) -> None:
         """A spelling one of the library's, the server's or the transport's own modules calls is no program's: the

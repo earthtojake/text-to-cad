@@ -6,8 +6,8 @@ declare (XBF, STEP, GLB, STL, 3MF, DXF). The same distribution, `cad`, holds the
 Viewer, the CAD app's MCP endpoint and the `cad` command that runs them all; and the stdio transport
 an agent app starts (`cad_mcp`, run as `cad mcp`). The server ships what is not Python: the CAD
 Viewer's client and the CAD app page, which it serves, built from their JavaScript packages and
-bundled in at build time (the JS *source* never ships). Snapshots are drawn by OCCT (a KiCad board's
-flat, with Pillow), never in a browser. This file holds the laws of all three parts.
+bundled in at build time (the JS *source* never ships). Snapshots are drawn by OCCT, never in a browser. This
+file holds the laws of all three parts.
 
 Install it as a uv tool, which gives the computer its one `cad`:
 
@@ -462,13 +462,12 @@ src/cad/
   urdf/, srdf/           # the robot descriptions' types: the check `cad inspect` runs of one
                          #   (_check.py) and what it reads and checks (_source.py, _validation.py)
   kicad_pcb/             # a saved KiCad board: read, inside and its inspection (the reader is
-                         #   engine/formats/kicad, the standard library alone, and its flat
-                         #   still engine/render/board.py); its exports and edit (a with
-                         #   block), the kicad integration's
+                         #   engine/formats/kicad, the standard library alone); its exports and
+                         #   edit (a with block), the kicad integration's
   kicad_sch/             # a saved KiCad schematic: read (its hierarchy, its nets and
                          #   references; engine/formats/kicad/schematic, the standard library
-                         #   alone) and its inspection; its flat still engine/render/schematic.py;
-                         #   its exports and edit, the kicad integration's
+                         #   alone) and its inspection; its exports and edit, the kicad
+                         #   integration's
   kicad/                 # the kicad integration, kicode: its kicad-cli found and run (_program,
                          #   on _internal/programs), `cad run kicad-cli` (_command), an edit of
                          #   a board or a schematic through its headless api-server and KiPy
@@ -554,11 +553,12 @@ The server and the transport say their own shapes and commands in their own READ
 
 ## Native KiCad files
 
-A `.kicad_pcb` is source, edited in KiCad or as text and read directly for each plot or snapshot:
+A `.kicad_pcb` is source, edited in KiCad or as text and read directly for each plot the viewer's page draws:
 the library never builds, caches or writes back an XCAF model of a board. The parser and read-only
 board index live under `src/cad/engine/formats/kicad/`, the standard library alone, so the server
-and a script run with `cad run` import them without the CAD kernel; the flat renderer is
-`src/cad/engine/render/board.py`, which imports Pillow only when it draws. `cad.kicad_pcb` is
+and a script run with `cad run` import them without the CAD kernel. cad draws no still of a board or a
+schematic: `cad snapshot BOARD OUT.png` and `cad.snapshot(board, ...)` answer in one line with KiCad's own plot,
+`cad run kicad-cli pcb export png ...` (a schematic's `sch export png`). `cad.kicad_pcb` is
 the document type: `kicad_pcb.read` exposes the inspection index, `inside` the even-odd test a check measures
 with, and `cad inspect` the board in one look. KiCad owns authoring, DRC (`cad.kicad.drc`, `cad kicad drc
 BOARD`) and the fabrication, assembly and 3D exports (`cad.export(board, dst, as_=kind)`, `cad export BOARD DST
@@ -577,7 +577,7 @@ references in the board's grammar where they mean the same (`#U3`, `#U3.7`, `#ne
 (`#sheet:/Power/`, `#wire:<uuid>`). Its plot payload (`engine/formats/kicad/schematic_plot.py`) is the
 board's shape, every sheet a page, drawn from the symbols' own drawings the file embeds, its text in
 the same stroke font with KiCad's text markup, each page on KiCad's default drawing sheet as the viewer
-shows it; `cad snapshot design.kicad_sch power.png --sheet /Power/` draws one page with its title block. KiCad owns
+shows it. KiCad owns
 ERC (`cad.kicad.erc`, `cad kicad erc SCHEMATIC`: KiCad's findings alone, of the hierarchy from the project's root
 sheet, the `<project>.kicad_sch` beside its `.kicad_pro`, `cad.kicad._files`) and the exports
 (`cad.export(schematic, dst)`, `cad export SCHEMATIC DST`: a `.pdf`, a `.net` or a `.csv`, or its SVGs into a

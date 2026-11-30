@@ -249,22 +249,18 @@ class MissingInputs(unittest.TestCase):
             root = Path(folder)
             (root / "robot.srdf").write_text('<robot name="r"/>\n', encoding="utf-8")
             (root / "part.stl").write_text("solid t\nendsolid t\n", encoding="utf-8")
-            (root / "board.kicad_sch").write_text("(kicad_sch (version 20231120))\n", encoding="utf-8")
             gone, out = str(root / "gone.json"), str(root / "out.png")
             for argv, said in (
                     (["inspect", str(root / "robot.srdf"), "--urdf", str(root / "gone.urdf")],
                      f"--urdf {root / 'gone.urdf'}: no such file"),
                     (["snapshot", str(root / "part.stl"), out, "--annotation", gone], f"--annotation {gone}: no such file"),
-                    (["snapshot", "--job", gone], f"--job {gone}: no such file"),
-                    (["snapshot", str(root / "board.kicad_sch"), out, "--sheet", "/", "--display", gone],
-                     f"--display {gone}: no such file")):
+                    (["snapshot", "--job", gone], f"--job {gone}: no such file")):
                 with self.subTest(argv=argv[:2]), mock.patch.object(cli, "_tell"):
                     code, stdout, stderr = _cad([*argv, "--json"])
                     self.assertEqual((code, stderr), (2, ""))
                     self.assertEqual(json.loads(stdout), {"ok": False, "error": said, "reason": "not_found"})
             self.assertFalse(os.path.exists(out), "nothing was drawn")
-            code, stdout, _ = _cad(["snapshot", str(root / "board.kicad_sch"), out, "--border", "--display",
-                                    "{not json", "--json"])
+            code, stdout, _ = _cad(["snapshot", str(root / "part.stl"), out, "--display", "{not json", "--json"])
             self.assertEqual((code, json.loads(stdout)["reason"]), (2, "invalid_argument"))
 
 

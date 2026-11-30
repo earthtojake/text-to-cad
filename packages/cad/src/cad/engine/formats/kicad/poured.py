@@ -1,4 +1,4 @@
-"""A board's plot with its pours as KiCad fills them now: the one function the viewer and the snapshot share.
+"""A board's plot with its pours as KiCad fills them now, as the viewer's board page draws it.
 
 A ``.kicad_pcb`` saves its zones' fills, which go stale when an edit moves copper and nobody refills them.
 So before a board is plotted, KiCad refills the zones of a temporary copy of it (``refill``: the kicad
@@ -13,9 +13,8 @@ bytes, its ``.kicad_pro``'s and its ``.kicad_dru``'s, and the source of the code
 package's modules). A changed file is a new key, so nothing stale is ever read. It is kept on disk, gzipped,
 in the engine's document cache beside the board's own document, under its document id (the board file's,
 ``ids.file_id``) and its key (``<cache>/documents/<id>/kicad/<key>/plot.json.gz``: ``folder``, ``cached``), so
-forgetting the document (the home's Remove) removes it too, and where the snapshot's render
-process reads what the engine plotted; a plot as saved (no refill) is never kept there, so a later run with
-KiCad refills it.
+forgetting the document (the home's Remove) removes it too; a plot as saved (no refill) is never kept there, so a
+later run with KiCad refills it.
 """
 
 from __future__ import annotations
@@ -29,7 +28,7 @@ from functools import cache
 from pathlib import Path
 from typing import Any
 
-__all__ = ["Refill", "cached", "folder", "key", "payload", "plot", "warning_of"]
+__all__ = ["Refill", "cached", "folder", "key", "payload", "warning_of"]
 
 #: What refills a copy: ``refill(board, out_dir)`` writes KiCad's refill of ``board`` into ``out_dir`` and
 #: answers the refilled file's path; it raises (any ``Exception``) when it cannot.
@@ -148,10 +147,3 @@ def warning_of(body: bytes) -> str | None:
     except ValueError:
         return None
     return None if pours.get("refilled") else str(pours.get("warning") or "the pours are drawn as saved")
-
-
-def plot(path: Path | str) -> dict[str, Any]:
-    """The plot payload of the board at ``path`` as data, for a process that runs no KiCad (the snapshot's
-    render process): the refilled one the engine kept for its key, else the board as saved (``pours`` says so)."""
-    body, _refilled = payload(path)
-    return json.loads(body)
