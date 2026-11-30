@@ -162,7 +162,7 @@ is ASCII by default.
 **KiCad's own plots.** cad draws no still of a KiCad board or schematic: `cad snapshot` of a `.kicad_pcb` or a
 `.kicad_sch`, a Quick Edit packet of one among them, is refused before anything is read (`snapshot._kicad_refused`,
 exit 2), in one line naming KiCad's own plot, `cad run kicad-cli pcb export png ...` or `sch export png ...`
-(`cad._internal.verbs.kicad_instead`), and its telemetry counts no snapshot (`engine_telemetry.DRAWN`). The page
+(`cad.registry.INSTEAD`), and its telemetry counts no snapshot (`engine_telemetry.DRAWN`). The page
 shows a board from its plot payload: `formats/kicad/plot.py` builds it from the board and its sibling project, its
 pours KiCad's refill of a copy (`formats/kicad/poured.py`: the server's `_internal/boards.refill`, kicode in the
 environment of `cad[kicad]`), kept by the bytes it reads (`poured.key`) in the engine's memory

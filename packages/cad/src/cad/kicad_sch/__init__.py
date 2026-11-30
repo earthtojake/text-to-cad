@@ -23,18 +23,17 @@ from pathlib import Path
 
 from typing import Any
 
-from cad._internal.verbs import kicad_instead as _instead, kicad_read as _read
+from cad.registry import INSTEAD as _INSTEAD
 
 __all__ = ["edit"]
 
 #: The names this type had and has no more (0.12), each answered by the line that says what does it now: an
 #: ``ImportError``, which ``from cad.kicad_sch import ...`` passes on as it is (``__getattr__``).
 REMOVED = {
-    "read": f"cad.kicad_sch.read is no longer part of cad (removed in 0.12): {_read('kicad_sch')}: "
+    "read": f"cad.kicad_sch.read is no longer part of cad (removed in 0.12): {_INSTEAD['kicad_sch']['read']}: "
             "schematic.get_symbols(), ...",
-    "inspect": f"cad.kicad_sch.inspect is no longer part of cad (removed in 0.12): {_instead('inspect', 'kicad_sch')}",
-    "snapshot": f"cad.kicad_sch.snapshot is no longer part of cad (removed in 0.12): "
-                f"{_instead('snapshot', 'kicad_sch')}",
+    "inspect": f"cad.kicad_sch.inspect is no longer part of cad (removed in 0.12): {_INSTEAD['kicad_sch']['inspect']}",
+    "snapshot": f"cad.kicad_sch.snapshot is no longer part of cad (removed in 0.12): {_INSTEAD['kicad_sch']['snapshot']}",
 }
 
 

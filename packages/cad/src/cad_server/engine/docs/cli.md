@@ -145,7 +145,7 @@ option names that is not there (`--urdf robot.urdf: no such file`; `--annotation
 snapshot refuses one as `snapshot.NoSuchFile`, a `SnapshotRefused`). A verb that drew or read a KiCad file until
 0.12 answers in one line with what does it now (`b.kicad_pcb is a kicad_pcb: cad snapshot no longer draws a board
 (removed in 0.12); KiCad's own plot of a board is cad run kicad-cli pcb export png ...`; `wrong_type`,
-`cad._internal.verbs.kicad_removed`), as `cad dfm` of one names KiCad's own check. `cad <verb>
+`cad.registry.removed`), as `cad dfm` of one names KiCad's own check. `cad <verb>
 FILE --help` gives that file's type's options, `cad <verb> --help` every form. An integration's own operations on
 its tool's files are `cad <integration> <operation> <file>` (`cad kicad drc`, `cad kicad erc`, `cad mujoco check`:
 `cad_server.cli.integrations`). A model's document is a type of its own, `xbf`, saved as its `.xbf`: a verb answers
@@ -161,8 +161,9 @@ A spelling the command had runs nothing (law 14's first tier): `cad xbf export a
 `cad server` and `cad orcaslicer` are each answered in one line with the spelling the command has now, exit 2
 (`usage`): `'cad xbf export' is 'cad export SRC DST' now; 'cad export --help' says its options`; `cad kicad_pcb
 snapshot` and `cad kicad_pcb inspect` with what does it now, KiCad's own plot and summary and KiPy
-(`_KICAD_REMOVED`). One table holds them (`cad_server.cli._hint`:
-`_RENAMED`, `_BARE`, `_OPERATIONS_NOW`, `_KICAD_EXPORT`, `_KICAD_REMOVED`, and a deprecated integration's words).
+(`cad.registry.INSTEAD`). One table holds them (`cad_server.cli._hint`:
+`_RENAMED`, `_BARE`, `_OPERATIONS_NOW`, `_KICAD_EXPORT`, the registry's `INSTEAD`, and a deprecated integration's
+words).
 
 Every `SRC` and `FILE` is an on-disk CAD file's path, a model's its `.xbf`, which `cad run SCRIPT.py` writes,
 printing its page (`view: <engine>/<id>`). The id the engine names a document by (`ids`), which the viewer's
