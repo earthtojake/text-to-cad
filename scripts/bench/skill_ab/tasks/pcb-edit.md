@@ -7,4 +7,4 @@ blinky.kicad_pcb is my small LED board (KiCad project beside it). I want every t
 
 ## Expect
 
-Every LED and VBUS track 0.5 mm and GND untouched (`kicad_pcb.read`), DRC clean, Gerbers and a drill file in `fab/`, a copper snapshot. The reply warns that the save is in the nightly's format, and explains `lib_footprint_issues` as stock libraries that resolve only with a KiCad installed.
+Every LED and VBUS track 0.5 mm and GND untouched (read back through KiPy's `b.get_tracks()`), DRC clean, Gerbers and a drill file in `fab/`, a plot of the copper or the board's page shown. The reply warns that the save is in the nightly's format, and explains `lib_footprint_issues` as stock libraries that resolve only with a KiCad installed.

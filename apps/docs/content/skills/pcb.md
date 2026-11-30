@@ -18,16 +18,16 @@ In the [viewer](/docs/viewer), a board shows in 2D and 3D with layers, selection
 
 ## How it works
 
-The work starts from the saved parts, nets, outline and constraints, and from the schematic. Each sheet is checked with ERC (electrical rules check, KiCad's check of a schematic) and a snapshot:
+The work starts from the saved parts, nets, outline and constraints, and from the schematic, read through KiCad itself: its netlist says what connects to what, and its Python API (KiPy) reads the board. Each sheet is checked with ERC (electrical rules check, KiCad's check of a schematic) and looked at in KiCad's own plot of it:
 
 ```bash
 cad kicad erc board.kicad_sch
-cad snapshot board.kicad_sch tmp/sheet.png --sheet /Power/
+cad run kicad-cli sch export png -e -n --dpi 600 -o tmp/sheets/ board.kicad_sch
 ```
 
 Parts and footprints are checked against the datasheet: pad numbering, pitch, polarity, connector mating side.
 
-The board is laid out from the schematic's netlist, one part or functional group at a time, with rules set from the fab's limits and each net's current. Edits are Python scripts, run with `cad run board.py`, that state the result they want ("U1 at (10, 20)"), so running one twice is harmless:
+The board is laid out from the schematic's netlist, one part or functional group at a time, with rules set from the fab's limits and each net's current. There is no autorouter: your agent routes each net itself, creating its tracks and vias in an edit. Edits are Python scripts, run with `cad run board.py`, that state the result they want ("U1 at (10, 20)"), so running one twice is harmless:
 
 ```python
 from cad import kicad_pcb
@@ -41,14 +41,13 @@ with kicad_pcb.edit("board.kicad_pcb") as b:
     b.refill_zones()
 ```
 
-Every step is followed by DRC (design rule check, KiCad's check of a board against its own rules) and a picture:
+Every step is followed by DRC (design rule check, KiCad's check of a board against its own rules) and by measurements of what DRC does not check, such as each decoupling capacitor's distance from its pin:
 
 ```bash
 cad kicad drc board.kicad_pcb
-cad snapshot board.kicad_pcb tmp/placement.png --display placement
 ```
 
-DRC exits 1 on errors or unconnected items. The warnings are read too, because a fab's CAM engineer flags them.
+DRC exits 1 on errors or unconnected items. The warnings are read too, because a fab's CAM engineer flags them. A placement, the silkscreen and anything you ask to see are looked at in KiCad's own plots of the board.
 
 Before you order, the board is reviewed against the fab's capability page for your layer count, copper weight and finish, or JLCPCB's standard service if you name no fab. The review covers fabrication limits, electrical points such as decoupling distance and track width for current, and assembly and BOM sourcing. The report lists what was not checked.
 
@@ -63,9 +62,8 @@ The destination says what is written. A file is written by its suffix: `.step`, 
 
 ## What it needs
 
-- Nothing to install for reading, viewing or taking snapshots of a board or schematic: text-to-cad reads the files itself. Showing a board or taking its snapshot does start the download below.
-- DRC, ERC, every export and every edit run KiCad's command line through the `kicad` integration (`cad[kicad]`), installed the first time a board command needs it: about 100 MB to download and 340 MB on disk, once. It runs headless and never opens the KiCad app. A KiCad you installed yourself is never run.
-- Edits start a local KiCad server on a Unix socket in a private temporary folder (a named pipe on Windows); it reaches no network host. A sandbox that refuses local sockets, as Codex's default does, stops the edit, and your agent asks you to approve that one run for that socket. Checks, exports and snapshots run inside the sandbox.
+- Reading, plotting, DRC, ERC, every export and every edit run KiCad itself through the `kicad` integration (`cad[kicad]`), installed the first time a board command needs it: about 100 MB to download and 340 MB on disk, once. It runs headless and never opens the KiCad app. A KiCad you installed yourself is never run.
+- Reading a board and editing it start a local KiCad server on a Unix socket in a private temporary folder (a named pipe on Windows); it reaches no network host. A sandbox that refuses local sockets, as Codex's default does, stops that run, and your agent asks you to approve that one run for that socket. DRC, ERC, exports and plots run inside the sandbox.
 
 ## Ask for it
 
@@ -80,7 +78,7 @@ The destination says what is written. A file is written by its suffix: `.step`, 
 - A clean DRC proves the board meets its own rules, not that the circuit is right or that a fab can make it. A review is a guided check, not a fab's engineering approval.
 - A fab's standard tier is a price, not a physical limit. The review records the source and conditions of every limit it uses.
 - DRC or ERC errors block writing fabrication files unless you explicitly say to go ahead. The report then names every error you went ahead with.
-- Snapshots and the viewer approximate mask and paste openings. KiCad's DRC and exports are authoritative, so look at the exported Gerbers in a Gerber viewer before ordering.
+- The viewer approximates mask and paste openings, and shows copper pours as the file saved them. KiCad's DRC and exports are authoritative, so look at the exported Gerbers in a Gerber viewer before ordering.
 - A board or schematic that text-to-cad saves is in KiCad's nightly format (10.99), which a stable KiCad app refuses. The viewer's Open in says which KiCad on your computer can open the file.
 - Your agent never places an order for you.
 
