@@ -291,6 +291,34 @@ class Reads(unittest.TestCase):
         self.assertIn("written in xbf/8 by cadgen 0.8.0, and", said["after_close"])
         self.assertIn("written in xbf/0008 by cadgen 0.8.0, and", said["zeros"])
 
+    def test_an_install_without_a_native_reader_says_so_of_itself_never_of_the_file(self) -> None:
+        # A platform whose cad-occt wheel carries the page's module alone (and a checkout before its library is built):
+        # each read is refused in the install's words, the same cad doctor and the server's start say once.
+        from unittest import mock
+
+        import cad_occt
+        from cad_server.cli import doctor
+
+        path = self.folder / "plate.xbf"
+        for tree, said in ((None, "this cad-occt wheel carries no native library for "),
+                           (Path("/checkout/cad-occt"), "native library is not built in /checkout/cad-occt: its "
+                                                         "scripts/library.sh builds it into dist/")):
+            with self.subTest(tree=tree), mock.patch.object(cad_occt, "_loaded", None), \
+                    mock.patch.object(cad_occt, "_TREE", tree), mock.patch.object(cad_occt, "library", lambda: None):
+                with self.assertRaises(serve.NoNativeReader) as refused:
+                    serve._read_document(str(path))
+                text = str(refused.exception)
+                self.assertTrue(text.startswith("no native reader of kernel files in this install ("), text)
+                self.assertIn(said, text)
+                self.assertTrue(text.endswith("the server refuses every read of an .xbf or a STEP, and the viewer's "
+                                              "page still reads them itself"), text)
+                self.assertNotIn(path.name, text)
+                with self.assertRaises(serve.NoNativeReader) as meshing:
+                    serve._meshed(next(iter(self.parts.values())))
+                self.assertEqual(str(meshing.exception), text)
+                self.assertEqual(doctor._reader(), (doctor.WARNING, text))
+        self.assertEqual(doctor._reader()[0], doctor.OK)
+
     def test_a_step_reads_as_the_engine_read_it(self) -> None:
         for path in self.steps:
             with self.subTest(path.name):
