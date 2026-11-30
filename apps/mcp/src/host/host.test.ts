@@ -147,16 +147,14 @@ describe('a view\'s one call each second', () => {
         { requestId: 'c1', png: encodeBase64(new Uint8Array([1, 2, 3])) },
         { requestId: 'c2', error: 'nothing to capture' },
       ]));
-      // A touch is said at once; a newer view's taking over is the last sync.
+      // A touch is said at once; the host's teardown is the last sync.
       sync.focus();
       await vi.advanceTimersByTimeAsync(0);
       expect(requests.at(-1)).toMatchObject({ focused: true });
-      await sync.close();
-      expect(requests.at(-1)).toMatchObject({ closed: true });
+      stop.abort();
       const count = requests.length;
       await vi.advanceTimersByTimeAsync(SYNC_MS * 3);
       expect(requests).toHaveLength(count);
-      stop.abort();
     } finally { vi.useRealTimers(); }
   });
 
@@ -417,9 +415,8 @@ describe('a Quick Edit in the chat', () => {
   const edit = (...parts: any[]) => createPromptContext([{ id: 'text', kind: 'text', text: 'Round it.' }, file, ...parts]);
 
   it('reaches what the host declared: a tab host queues whatever it declares, and messages only need text', () => {
-    expect(chatReach({}, 'tabs')).toEqual({ queue: true, send: false });
-    expect(chatReach({ message: { text: {} } }, 'inline')).toEqual({ queue: false, send: true });
-    expect(chatReach({ updateModelContext: {}, message: { text: {}, image: {} } }, 'inline')).toEqual({ queue: true, send: true });
+    expect(chatReach({ message: { text: {} } })).toEqual({ queue: true, send: true });
+    expect(chatReach({})).toEqual({ queue: true, send: false });
   });
 
   it('queues into the composer as one titled message and its annotation, keeping what it queued until the host clears it', async () => {

@@ -44,7 +44,7 @@ export interface ViewReporter {
  * holds the logo, which opens the app's menu there (a view with no home has no foot in its panel), the panel's toggle,
  * the file's name, its ⋯ and Full size where the host offers it.
  */
-export default function ModelView({ launch, sequence, alone = false, bridge, client, tunnel, tabStore, live, links, colorScheme, theme, locale, language, platform, reporter, sync, chat, appSettings, fullSize, update, alert, whatsNew, openInBrowser, engineOrigin }: {
+export default function ModelView({ launch, sequence, alone = false, bridge, client, tunnel, tabStore, live, links, colorScheme, theme, locale, language, platform, reporter, sync, chat, appSettings, update, alert, whatsNew, openInBrowser, engineOrigin }: {
   launch: Launch; sequence: number; bridge: Bridge; tabStore: TabStore; live: LiveRegistry; links: ViewerLinks;
   /**
    * The view shows the one file its host opened, and nothing else (Codex's file handler): no home,
@@ -70,8 +70,6 @@ export default function ModelView({ launch, sequence, alone = false, bridge, cli
   appSettings?: readonly AppSetting[];
   /** What's new, where the view has the page to say it over (a tab): `CadViewerProps.whatsNew`. */
   whatsNew?: { entry: string | null; onDismiss(): void };
-  /** Inline, the card's way to full size, where the host can show it so: in the navbar; the corner's in the file handler. */
-  fullSize?: ReactNode;
   /** The update button (`@cad/ui/update`), outermost in the navbar: `CadViewerProps.update`. */
   update?: ReactNode;
   /** A failed update of cad, in the viewer's alert card: `CadViewerProps.alert`. */
@@ -82,7 +80,7 @@ export default function ModelView({ launch, sequence, alone = false, bridge, cli
    */
   openInBrowser?: (document: string) => void;
   /**
-   * The engine's own HTTP origin (the launch's `engine`), where a launch named one: Copy link's
+   * The engine's own HTTP origin (of a page a launch carried), where a launch carried one: Copy link's
    * address, `<origin>/<id>?token=<fresh link>`, the link asked for through the tunnel. Never the tunnel's.
    */
   engineOrigin?: string;
@@ -205,6 +203,6 @@ export default function ModelView({ launch, sequence, alone = false, bridge, cli
   return <CadViewer client={client} host={host} tabStore={tabStore} live={live} file={file} onShow={navigate} place={place}
     onShown={path => { if (path) void client.changeRecents({ action: 'open', path }).catch(() => {}); }}
     library={library} appSettings={appSettings} colorScheme={theme} language={language} history={viewerHistory} whatsNew={whatsNew}
-    fullSize={fullSize} update={update} alert={alert}
+    update={update} alert={alert}
     onThumbnail={(png, pictured) => client.keepThumbnail(png, pictured)} />;
 }

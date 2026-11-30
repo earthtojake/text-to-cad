@@ -230,7 +230,6 @@ export default {
   "navbar.back": "Geri",
   "navbar.forward": "İleri",
   "navbar.fileActions": "Dosya işlemleri",
-  "navbar.fullSize": "Tam boyut",
 
   // The file's actions: a home card's ⋯, and the navbar's ⋯ (Copy path, and Open in: Browser, the
   // file manager by its name — Finder, a product's, is the same in every language and no key).
@@ -1061,9 +1060,7 @@ export default {
   "cad.unreachable.staleViewer": "Bu görünüm, CAD yeniden başlamadan önce açıldığı için bağlanamıyor. Ajanınızdan CAD'i yeniden açmasını isteyin ya da CAD'i tarayıcınızda açın.",
   "cad.openInViewer": "Tarayıcıda aç",
   "cad.lost.tabs": "CAD eklentisi bu sohbette yanıt vermeyi kesti. Yeniden başlatmak için {host} uygulamasından çıkıp yeniden açın.",
-  "cad.lost.inline": "CAD eklentisi yanıt vermeyi kesti. Yeniden başlatmak için {host} uygulamasından çıkıp yeniden açın, sonra ajanınızdan modeli yeniden göstermesini isteyin.",
   "cad.lost.thisApp": "bu uygulama",
-  "cad.superseded": "Aşağıda daha yeni bir görünüm var",
   "cad.stopped.title": "CAD durdu",
   "cad.stopped.message": "Bu görünümde bir şeyler ters gitti. Sekmeyi kapatıp CAD'i yeniden açın.",
   "cad.updated.title": "CAD güncellendi",
@@ -1103,8 +1100,6 @@ export default {
   "update.cause.pinned": "cad bir sürüme sabitlenmiş, bu yüzden kendini güncellemiyor: `{command}` komutuyla sabitleme olmadan kurun.",
   "update.cause.unknown": "uv, cad'ın tanımadığı bir nedenle başarısız oldu: nedenini görmek için bir uçbirimde `cad update` çalıştırın.",
   "update.cause.other": "Güncelleme kurulmadı: nedenini görmek için bir uçbirimden güncelleyin.",
-  "cad.nothingToShow": "CAD'e gösterilecek bir şey ulaşmadı. Bu sekmeyi kapatıp CAD'i yeniden açın.",
-  "cad.couldNotOpen": "CAD açılamadı.",
   "cad.couldNotOpenTitle": "CAD açılamadı",
   "cad.outsideAgent": "Bu sayfa bir ajan uygulamasının içinde çalışır. Onu kullanmak için CAD eklentisini kurun.",
   "cad.prompt.noContext": "Bu sohbet ek bağlam kabul etmiyor.",

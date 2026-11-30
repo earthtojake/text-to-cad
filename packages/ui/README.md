@@ -365,8 +365,8 @@ Export, a submenu of the formats; then Search documents (⌘K) where the host ha
 project, `[` and `]`, or for a document in no project
 Import its folder as a project; a model's Copy path and file manager act on its script). They share one look: transparent until the
 pointer is on them or their menu is open, with no tooltip but the logo's "Home". At the right is only what a host
-or a file adds: a dismissed alert's icon, the host's actions (the
-CAD app's Full size), after the view's own, which it portals into the navbar's view slot (Display, then a 3D view's
+or a file adds: a dismissed alert's icon, the host's actions (none
+now), after the view's own, which it portals into the navbar's view slot (Display, then a 3D view's
 or a board's Preview). The navbar is there in every host; only Preview, which draws its own bar, and a compact view
 are without it. With no
 file a view shows the host's home under the same navbar (the logo, which goes to Recents, its sidebar's toggle,
