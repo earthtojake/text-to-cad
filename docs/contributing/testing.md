@@ -26,7 +26,8 @@ two it leaves out.
 2. **Tests are self-contained.** What `models/` builds is generated and absent in CI, so a test that
    reads it fails on a fresh clone or passes only on what a developer built earlier. Nor does a test
    build on your own server. (`tests/python/global/test_tests_are_self_contained.py`, and the runner:
-   step 3 below)
+   step 3 below) A policy test may read a source file tracked there, which every clone has:
+   `test_skill_ab_tasks.py` holds the A/B bench's seeds to the sample boards they edit.
 3. **The cheapest level, once.** A unit or jsdom test first; the CAD kernel, a daemon or a real
    browser only where the subject is geometry, a process or WebGL. A test protects a contract, a user
    flow or a fixed bug that no other test does.
