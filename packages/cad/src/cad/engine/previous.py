@@ -419,8 +419,8 @@ def recipe(record: dict[str, Any], folder: Path, within: Path | str | None = Non
     where the record holds none, as an earlier schema's does), and the command that builds it (``run``), quoted for
     this system's shell. Only what lies in ``within`` (``folder`` where none is given), by its text alone
     (``contained``); every other path it names is ``outside``, never touched: ``recorded``, as the record spells it,
-    and ``path``, absolute where ``recorded_path`` makes one of it, else None. None for a record of no script (a shape handed
-    over), or one whose script lies outside.
+    and ``path``, absolute where ``recorded_path`` makes one of it, else None; its script among them where it lies
+    outside, ``script`` and ``run`` None then. None for a record of no script (a shape handed over).
     Nothing here reads a file."""
     import shlex
     import subprocess
@@ -430,8 +430,6 @@ def recipe(record: dict[str, Any], folder: Path, within: Path | str | None = Non
     if source.get("kind") != "script" or not isinstance(source.get("path"), str):
         return None
     script = contained(source["path"], folder, within)
-    if script is None:
-        return None
     named: list[tuple[object, object]] = [(source["path"], source.get("sha256"))]
     for row in record.get("modules") or []:
         if isinstance(row, list) and row:
@@ -454,6 +452,8 @@ def recipe(record: dict[str, Any], folder: Path, within: Path | str | None = Non
         elif os.path.normcase(path) not in seen:
             seen.add(os.path.normcase(path))
             files.append({"path": path, "sha256": sha256 if isinstance(sha256, str) else None})
+    if script is None:
+        return {"script": None, "function": source.get("function"), "files": files, "outside": outside, "run": None}
     quoted = subprocess.list2cmdline([script]) if os.name == "nt" else shlex.quote(script)
     return {"script": script, "function": source.get("function"), "files": files, "outside": outside,
             "run": f"cad run {quoted}"}

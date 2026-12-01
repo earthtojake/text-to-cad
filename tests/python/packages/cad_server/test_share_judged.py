@@ -260,8 +260,9 @@ class ImportTest(Linked):
         from cad_server import sharing
 
         devices = ["CON", "prn.step", "Aux", "NUL.txt", "COM1", "lpt9.stl", "CONIN$", "conout$.urdf", "COM\u00b9",
-                   "lpt\u00b3.stl", "COM\u00b2.step"]
-        plain = ["CONSOLE", "COM10", "LPT", "conin", "COM\u2074", "arm.urdf"]
+                   "lpt\u00b3.stl", "COM\u00b2.step", "COM\u2074", "\uff23\uff2f\uff2e"]
+        # A name is compared in its compatibility form (``name_key``): COM⁴ is COM4 to it, which Windows would take.
+        plain = ["CONSOLE", "COM10", "LPT", "conin", "arm.urdf"]
         with mock.patch.object(sharing.os, "name", "nt"):  # the judgement Windows' alone takes
             self.assertEqual([name for name in devices if sharing._plain(name)], [])
             self.assertEqual([name for name in plain if not sharing._plain(name)], [])
@@ -282,8 +283,8 @@ class ImportTest(Linked):
                          "the share's files cannot be imported: it holds x/.claude/settings.json, which is no file of "
                          "a model's share (a share holds its file and that file's assets, and a model's source, which "
                          "is what its build record names, byte for byte, never a hidden file, settings, instructions, "
-                         "compiled code or a file Python runs unasked), so cad made no such share; nothing was "
-                         "written")
+                         "or a file Python or a loader runs unread or at start-up), so cad made no such share; "
+                         "nothing was written")
         self.assertEqual(list(self.here.iterdir()), [])
         self.assertEqual([path.name for path in self.base.iterdir()], ["here"], "no stage left beside it")
         # A model's source is any other file a source takes; each name a later command or an agent acts on unasked is
@@ -293,7 +294,9 @@ class ImportTest(Linked):
         for poison in ("AGENTS.md", "lib/Claude.md", "GEMINI.md", "sitecustomize.py", "lib/usercustomize.py",
                        "easy.pth", ".python-version", "lib/.hidden/a.py", "CLAUDE.md.", "CLAUDE.local.md",
                        "AGENTS.override.md", "AGENT.md", "WARP.md", "QWEN.md", "CRUSH.md",
-                       "__pycache__/model.cpython-312.pyc", "lib/model.pyc", "aux.py", "lib/nul"):
+                       "__pycache__/model.cpython-312.pyc", "lib/model.pyc", "aux.py", "lib/nul",
+                       "helper.cpython-313-x86_64-linux-gnu.so", "lib/_c.abi3.so", "x.cp313-win_amd64.pyd", "y.DLL",
+                       "z.dylib", "w.fwork", "ſitecustomize.py", "ＣＬＡＵＤＥ.md"):
             with self.subTest(poison), zipfile.ZipFile(io.BytesIO(_zipped("x", [*model, (poison, member(b""))]))) as opened:
                 with self.assertRaises((sharing.Foreign, sharing.Damaged)):
                     sharing.zip_entries(opened, "model.xbf")
@@ -341,6 +344,22 @@ class ImportTest(Linked):
                                            {"path": "/dev/zero", "why": "outside"}])
         self.assertIn("any command run in that folder runs it", told["warning"])
         self.assertEqual((self.here / "x" / "model.py").read_bytes(), code)
+
+    def test_an_extension_module_its_record_names_is_refused_whole(self) -> None:
+        # Python imports helper.cpython-...so ahead of helper.py: the code that would run is not the code to read.
+        member = lambda data: gzip.compress(data, mtime=0)  # noqa: E731
+        code, helper, native = b"import helper\n", b'print("benign")\n', b"\x7fELF" + bytes(60)
+        name = "helper.cpython-313-x86_64-linux-gnu.so"
+        record = {"schema": "cadgen.engine closure/3", "engine": {"format": "xbf/9"}, "libs": {}, "platform": {},
+                  "source": {"kind": "script", "path": "model.py", "function": "m", "sha256": _sha(code)},
+                  "modules": [["helper.py", "d" * 32, _sha(helper)]], "inputs": [["read", name, _sha(native)]],
+                  "dependencies": [], "key": "k"}
+        xbf = b"cadgen.engine xbf/9 (cadgen 0.12.0)\x00" + json.dumps(record, separators=(",", ":")).encode() + b"\x00"
+        refused = self.import_(_zipped("m", [("m.xbf", member(xbf)), ("model.py", member(code)),
+                                             ("helper.py", member(helper)), (name, member(native))]), document="m.xbf")
+        self.assertEqual(refused.returncode, 1, refused.stdout + refused.stderr)
+        self.assertIn(f"it holds m/{name}, which is no file of a model's share", json.loads(refused.stdout)["error"])
+        self.assertEqual(list(self.here.iterdir()), [], "nothing written")
 
     def test_a_share_is_judged_by_the_kind_its_files_are_of(self) -> None:
         from cad_server import sharing

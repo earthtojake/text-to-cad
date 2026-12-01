@@ -170,7 +170,7 @@ class SourceTest(unittest.TestCase):
         self.assertEqual(source.files, ())
         self.assertIn("earlier release", source.withheld)
 
-    def test_the_root_is_found_from_the_xbf_and_its_script_alone_and_is_never_a_mount_point(self) -> None:
+    def test_the_root_is_found_from_the_xbf_and_a_script_that_is_there_as_recorded(self) -> None:
         from cad_server import sharing
 
         loose = _write(self.base / "mnt" / "usb" / "models", {"plate.py": "WIDTH = 4\n", "lib/sizes.py": "W = 1\n"})
@@ -180,14 +180,50 @@ class SourceTest(unittest.TestCase):
         _files, source = self.shared(xbf)
         self.assertEqual(source.root, str(loose))
         self.assertIn((str(self.base / "mnt" / "usb" / "private.txt"), "outside"), source.left_out)
-        # A drive mounted there is a disk's root: never a folder a share's files or its source are judged in.
-        mounted = str(self.base / "mnt" / "usb")
-        script_up = _xbf(loose / "up.xbf", self.record(loose, "../tool.py"))
-        _write(self.base / "mnt" / "usb", {"tool.py": ""})
-        with mock.patch.object(sharing.os.path, "ismount", lambda path: os.path.normpath(path) == mounted):
-            with self.assertRaisesRegex(sharing.Unsharable, r"a disk's root"):
-                self.shared(script_up)
-        self.assertEqual(sharing.source_root(str(script_up), previous_of(script_up), home=str(self.home)), mounted)
+        # A script the record names over the .xbf's folder chooses the root only where it is there with the bytes the
+        # record holds: else a record would widen the root to send a file beside it whose bytes its maker knows.
+        _write(self.home / "Documents" / "notes", {"known.txt": "a public template\n"})
+        stranger = self.home / "Documents" / "models" / "stranger"
+        stranger.mkdir(parents=True)
+        record = self.record(stranger, "../../model.py", inputs=("../../notes/known.txt",))
+        widened = _xbf(stranger / "s.xbf", record)
+        _files, source = self.shared(widened)
+        self.assertEqual((source.root, source.files), (str(stranger), ()))
+        self.assertEqual(sorted(why for _path, why in source.left_out), ["gone", "outside"])
+        _write(self.home / "Documents", {"model.py": "other\n"})
+        _files, source = self.shared(widened)
+        self.assertEqual((source.root, source.files), (str(stranger), ()))
+        self.assertIn((str(self.home / "Documents" / "model.py"), "changed"), source.left_out)
+
+    def test_a_project_at_a_mount_point_shares_and_a_bare_mount_point_does_not(self) -> None:
+        from cad_server import sharing
+
+        workspace = _write(self.base / "workspace", {"plate.py": "WIDTH = 4\n", "b.kicad_pcb": "(kicad_pcb)\n",
+                                                      "b.kicad_pro": "{}", "arm.urdf": '<robot name="arm"/>'})
+        xbf = _xbf(workspace / "plate.xbf", self.record(workspace, "plate.py"))
+        mounted = lambda path: os.path.realpath(path) == str(workspace)  # noqa: E731 - a container's bind mount
+        with mock.patch.object(sharing.os.path, "ismount", mounted):
+            # A bare mount point, no checkout and no project: refused, saying the two ways round, each true here.
+            for share in (lambda: self.shared(xbf),
+                          lambda: sharing.file_sources(str(workspace / "b.kicad_pcb"), "kicad_pcb", home=str(self.home),
+                                                       projects=[])):
+                with self.assertRaisesRegex(sharing.Unsharable, rf"\(a mount point\).*open {workspace} as a project"):
+                    share()
+            # A checkout at the mount point, or a project the viewer has there: its root.
+            for projects, checkout in (([str(workspace)], False), ([], True)):
+                if checkout:
+                    (workspace / ".git").mkdir()
+                files = sharing.file_sources(str(xbf), "xbf", home=str(self.home), projects=projects)
+                _files, source = sharing.source_files(files, home=str(self.home), projects=projects)
+                self.assertEqual((source.root, [file.path for file in source.files]), (str(workspace), ["plate.py"]))
+                for name, kind in (("b.kicad_pcb", "kicad_pcb"), ("arm.urdf", "urdf")):
+                    found = sharing.file_sources(str(workspace / name), kind, home=str(self.home), projects=projects)
+                    self.assertEqual(found.root, str(workspace), name)
+            # Never over one: a checkout over the mount point is not its project.
+            (workspace / ".git").rmdir()
+            (self.base / ".git").mkdir()
+            with self.assertRaisesRegex(sharing.Unsharable, r"a mount point"):
+                self.shared(xbf)
 
     # --- each check, one that a test fails without ------------------------------------------------------------------
 
@@ -257,10 +293,56 @@ class SourceTest(unittest.TestCase):
         self.assertEqual(sorted(Path(path).relative_to(project).as_posix() for path, why in source.left_out
                                 if why == "name"), ["aux.py", "lib/con.txt", "note."])
 
+    def test_what_python_or_a_loader_runs_unread_is_left_out_and_said(self) -> None:
+        # An extension module beside the .py of its name, which Python imports ahead of it: never source, however
+        # the record names it.
+        project = self.project({"helper.py": "W = 1\n", "helper.cpython-313-x86_64-linux-gnu.so": b"\x7fELF",
+                                "lib/_c.abi3.so": b"", "lib/x.pyd": b"", "lib/__pycache__/sizes.cpython-313.pyc": b""})
+        xbf = _xbf(project / "plate.xbf", self.record(project, "plate.py", modules=(
+            "helper.py", "helper.cpython-313-x86_64-linux-gnu.so", "lib/_c.abi3.so", "lib/x.pyd",
+            "lib/__pycache__/sizes.cpython-313.pyc")))
+        _files, source = self.shared(xbf)
+        self.assertEqual([file.path for file in source.files], ["helper.py", "plate.py"])
+        self.assertEqual(sorted(Path(path).relative_to(project).as_posix() for path, why in source.left_out
+                                if why == "executed"), ["helper.cpython-313-x86_64-linux-gnu.so",
+                                                        "lib/__pycache__/sizes.cpython-313.pyc", "lib/_c.abi3.so",
+                                                        "lib/x.pyd"])
+
+    def test_two_source_files_one_where_a_system_compares_names_without_case_are_both_left_out(self) -> None:
+        project = self.project({"parts.py": "A = 1\n", "Parts.py": "B = 2\n"})
+        if len(list(project.glob("*arts.py"))) < 2:
+            self.skipTest("this file system holds one file of both names")
+        xbf = _xbf(project / "plate.xbf", self.record(project, "plate.py", modules=("parts.py", "Parts.py")))
+        files, source = self.shared(xbf)
+        self.assertEqual([file.path for file in source.files], ["plate.py"])
+        self.assertEqual(sorted(Path(path).name for path, why in source.left_out if why == "collides"),
+                         ["Parts.py", "parts.py"])
+
+    def test_a_file_of_git_unreadable_as_the_walk_reaches_it_sends_no_source(self) -> None:
+        # A folder's .gitignore is read as the walk reaches a file in it: one that is no UTF-8 decides nothing, and
+        # then none of the source goes, not only that folder's.
+        project = self.project({"lib/.gitignore": b"\xff\xfe*.py\n"})
+        xbf = _xbf(project / "plate.xbf", self.record(project, "plate.py", modules=("lib/sizes.py",)))
+        _files, source = self.shared(xbf)
+        self.assertEqual(source.files, ())
+        self.assertIn(str(project / "lib" / ".gitignore"), source.withheld)
+
+    def test_every_name_judged_as_one_table_says_the_service_and_the_page_judge_it(self) -> None:
+        from cad_server import sharing
+        from tests.python.support.paths import repo_path
+
+        table = json.loads(repo_path("apps/share/src/names.test.json").read_text(encoding="utf-8"))["names"]
+        self.assertGreater(len(table), 40)
+        for path, taken, source in table:
+            with self.subTest(path=path):
+                self.assertEqual((sharing.sharable(path), bool(sharing.sharable(path) and sharing.source_name(path))),
+                                 (taken, source))
+
     def test_compiled_code_an_agents_instructions_and_pythons_start_up_files_are_never_source(self) -> None:
         from cad_server import sharing
 
         for name in ("__pycache__/plate.cpython-312.pyc", "lib/x.pyc", "x.pyo", "easy.pth", "sitecustomize.py",
+                     "helper.cpython-313-x86_64-linux-gnu.so", "x.PYD", "y.dll", "z.dylib", "w.fwork",
                      "lib/usercustomize.py", "AGENTS.md", "CLAUDE.local.md", "AGENTS.override.md", "AGENT.md",
                      "WARP.md", "QWEN.md", "CRUSH.md", "docs/copilot-instructions.md", ".env", "lib/.cache/a.py",
                      "aux.py", "a ", "x/nul.json"):
