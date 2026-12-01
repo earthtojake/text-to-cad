@@ -126,8 +126,8 @@ def form_encode(pairs: Iterable[tuple[str, str]]) -> str:
 def local_asset_url_for_path(file_path: str, version: str = "") -> str:
     """``/api/v1/local/files?path=<abs>[&v=<token>]``.
 
-    The client rewrites ONLY the ``path`` param (meshAssetUrl.js), so the
-    shape must stay exactly this. ``v`` is omitted when it trims to empty.
+    The address a catalog row carries for its file (``scanner.py``'s ``url``), which no page reads now: a page
+    reads a document's files by name. ``v`` is omitted when it trims to empty.
     """
     import os
 
