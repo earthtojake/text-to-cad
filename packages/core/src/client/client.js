@@ -93,14 +93,14 @@ const folderOf = (reply) => ({ project: reply?.project, path: typeof reply?.path
  * @returns {import("./types.js").CadClient}
  */
 export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fetch, pollIntervalMs = 2000, shouldPoll = () => true, resources: resourceProvider,
-  viewCore = null, keepViewCore = false, kicadPlotter = null, events = null, store = null } = {}) {
+  viewCore = null, keepViewCore = false, kicadPlotter = null, events = null, store = null, given = null } = {}) {
   origin = normalizeViewerOrigin(origin);
   let disposed = false;
   // The view core every kernel document of this client is read by (made on its first document), its module beside the page.
   let core = viewCore;
   const coreOf = () => core || (core = createViewCoreAt({ origin, fetch: fetchImpl, keep: keepViewCore }));
   // Its documents, by the engine's document routes, followed through the host's events port.
-  const documents = createEngineDocuments({ origin, fetch: fetchImpl, events, store });
+  const documents = createEngineDocuments({ origin, fetch: fetchImpl, events, store, given });
   const resourceLifetime = new AbortController();
   const resources = scopeCadResources(resourceProvider || createHttpCadResourceProvider({ origin, fetch: fetchImpl }), resourceLifetime.signal);
   let snapshot = { entries: [], revision: 0, hydrated: false, refreshing: false, error: '', engineGone: false, engineRefused: false, catalogRevision: '' };

@@ -189,3 +189,13 @@ test("a document's exports are the engine's jobs, each made at its own route at 
   assert.deepEqual(asked.at(-1), ['POST', `/api/documents/${ID}/exports`, request, '1']);
   assert.equal(document.exports.fileUrl('job'), 'http://one.test/api/exports/job/file');
 });
+
+test('a read its host holds already (a launch carried it) is taken by the first open of its document, the engine not asked', async () => {
+  const { asked, fetch } = engine(() => Response.json({ ...READ, version: 'doc-2' }));
+  const held = new Map([[ID, READ]]);
+  const documents = createEngineDocuments({ origin: 'http://one.test', fetch, given: { take: ref => { const read = held.get(ref) ?? null; held.delete(ref); return read; } } });
+  assert.equal((await documents.open(ID)).version, 'doc-1');
+  assert.equal(asked.length, 0, 'its first request is for its bytes');
+  assert.equal((await documents.open(ID)).version, 'doc-2', 'taken once: the next open asks the engine');
+  assert.equal(asked.length, 1);
+});
