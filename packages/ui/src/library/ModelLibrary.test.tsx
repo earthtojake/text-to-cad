@@ -19,8 +19,11 @@ import type { LibraryFolder, LibraryModel, LibraryNavigation, LibraryProject, Mo
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 const NOW = Date.UTC(2026, 8, 30, 12);
+// Every fixture changed at one moment, read once: a clock read per file would set two files a millisecond apart on a
+// slow machine, and a listing that ties them (the host's order) would sort them by it.
+const EDITED = Date.now() / 1000 - 16 * 3600;
 const model = (name: string, extra: Partial<LibraryModel> = {}): LibraryModel =>
-  ({ path: `/work/parts/${name}`, name, folder: '/work/parts', opened: 1, updated: Date.now() / 1000 - 16 * 3600, created: null, pinned: false, missing: false, thumbnail: null, pictured: null, ...extra });
+  ({ path: `/work/parts/${name}`, name, folder: '/work/parts', opened: 1, updated: EDITED, created: null, pinned: false, missing: false, thumbnail: null, pictured: null, ...extra });
 
 function library(models: LibraryModel[], extra: Partial<ModelLibrarySource> = {}): ModelLibrarySource {
   return {
