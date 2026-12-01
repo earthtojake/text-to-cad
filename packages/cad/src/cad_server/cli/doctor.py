@@ -345,22 +345,19 @@ def _catch_up() -> tuple[str, str]:
 
 def _cache() -> tuple[str, str]:
     """The cache folder, and what ``cad cache prune`` would remove there and free: the folders of other releases, the
-    documents' folders no file needs, the views an earlier release kept of a kernel document, the hulls past their
-    cap."""
+    documents' folders no file needs, the hulls past their cap."""
     from cad_server.cli import cache
 
     going, _kept = cache.prunable()
     documents = cache.documents()
-    views = cache.views(path for path, _what, _kind in documents)
     over, _held = cache.hulls()
     said = [f"{count} {one if count == 1 else many}" for count, one, many in (
         (len(going), "folder of other releases", "folders of other releases"),
         (len(documents), "document's folder no file needs", "documents' folders no file needs"),
-        (len(views), "view an earlier release kept", "views an earlier release kept"),
         (len(over), "hull past the cap", "hulls past the cap")) if count]
     if not said:
         return INFO, f"{cache.folder()}: nothing for `cad cache prune` to remove"
-    space = cache.freed(path for path, _what, _kind in [*going, *documents, *views]) + sum(disk for _path, disk in over)
+    space = cache.freed(path for path, _what, _kind in [*going, *documents]) + sum(disk for _path, disk in over)
     listed = said[0] if len(said) == 1 else f"{', '.join(said[:-1])} and {said[-1]}"
     return INFO, f"{cache.folder()}: `cad cache prune` would remove {listed} and free {cache.size(space)}"
 
