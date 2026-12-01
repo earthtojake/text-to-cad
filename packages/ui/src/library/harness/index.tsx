@@ -5,12 +5,15 @@ import { viewerLinks } from "../../file-viewer/navigation/links.js";
 import { testHost } from "../../host/testing/host.js";
 import { english } from "../../i18n/index.js";
 import type { HomeLocation, NavigationTarget } from "../../host/types.js";
-import { ModelLibrary, type LibraryFolder, type LibraryModel, type LibraryProject } from "../ModelLibrary.js";
+import type { HomeProject, HomeRead, HomeRow } from "@cad/core/client";
+import { ModelLibrary } from "../ModelLibrary.js";
+import { fakeWorkspace } from "../../host/testing/workspace.js";
 
 // The home under the viewer's navbar, as a host shows it, for the home's browser spec (`ModelLibrary.browser.test.mjs`)
 // and for a look at the page: a few documents in no project and three projects: gearbox, a tree of folders; an empty one;
-// and one whose folder is gone. A project's folder is answered as a CAD host answers it (`GET /api/v1/projects/<id>`):
-// its subfolders that hold a file somewhere below, then its files; with words, every file below it that holds them all. gearbox holds an engineer's other files too (a datasheet, a script,
+// and one whose folder is gone. Each place is answered as the engine's home answers it (`GET /api/home?place=`), its rows
+// the engine's: a project's folder its subfolders that hold a file somewhere below, then its files; with words, every
+// file below it that holds them all. gearbox holds an engineer's other files too (a datasheet, a script,
 // notes, another tool's native file, a file of an unknown kind and one with no extension): files the viewer does not open,
 // listed with the rest and opened in the computer's apps (`fileActions`: Open in's apps as a CAD host answers them).
 // The page's address chooses what is on screen: `?place=pinned|<project id>` the place (Starred, or a project; `&path=` a folder
@@ -30,23 +33,23 @@ const state = params.get("state");
 const HOUR = 3600, NOW = Date.now() / 1000;
 const ROOT = "/home/me/work/gearbox";
 const KINDS: Record<string, string> = { xbf: "xbf", step: "step", dxf: "dxf", stl: "stl", glb: "glb", urdf: "urdf" };
-const row = (path: string, index: number, extra: Partial<LibraryModel> = {}): LibraryModel => {
+const row = (path: string, index: number, extra: Partial<HomeRow> = {}): HomeRow => {
   const name = path.split("/").pop()!;
-  return { path, id: `id-${name}`, name, folder: path.slice(0, path.lastIndexOf("/")), documentKind: KINDS[name.split(".").pop()!] ?? null,
-    pinned: false, missing: false, opened: NOW - (index + 1) * HOUR, updated: NOW - (index + 3) * HOUR, created: NOW - 60 * HOUR,
-    thumbnail: null, pictured: null, project: path.startsWith(`${ROOT}/`) ? "gearbox" : null, ...extra };
+  return { id: `id-${name}`, kind: KINDS[name.split(".").pop()!] ?? null, name, path,
+    project: path.startsWith(`${ROOT}/`) ? { id: "gearbox", path: path.slice(ROOT.length + 1) } : null, folder: false, gone: false, version: "v1",
+    size: 1, opened: NOW - (index + 1) * HOUR, updated: NOW - (index + 3) * HOUR, starred: false, picture: null, parts: null, ...extra };
 };
-// gearbox's files, by their path below its root; a file no page opened has no opened or created time.
-const TREE: LibraryModel[] = [
+// gearbox's files, by their path below its root; a file no page opened has no opened time.
+const TREE: HomeRow[] = [
   row(`${ROOT}/gearbox.xbf`, 0, { parts: 14 }), row(`${ROOT}/spur_gear.xbf`, 1, { parts: 1 }),
-  row(`${ROOT}/housing/v3/housing.xbf`, 2, { pinned: true, parts: 3 }), row(`${ROOT}/housing/v3/lid.step`, 3, { opened: null, created: null }),
-  row(`${ROOT}/housing/v3/drawings/housing-plan.dxf`, 4, { opened: null, created: null }),
-  row(`${ROOT}/housing/v2/housing.xbf`, 5, { opened: null, created: null }),
+  row(`${ROOT}/housing/v3/housing.xbf`, 2, { starred: true, parts: 3 }), row(`${ROOT}/housing/v3/lid.step`, 3, { opened: null }),
+  row(`${ROOT}/housing/v3/drawings/housing-plan.dxf`, 4, { opened: null }),
+  row(`${ROOT}/housing/v2/housing.xbf`, 5, { opened: null }),
   row(`${ROOT}/exports/housing.step`, 6),
-  ...Array.from({ length: 9 }, (_, index) => row(`${ROOT}/dxf/plate_${index}.dxf`, index + 7, { opened: null, created: null })),
+  ...Array.from({ length: 9 }, (_, index) => row(`${ROOT}/dxf/plate_${index}.dxf`, index + 7, { opened: null })),
 ];
 // The files of gearbox the viewer does not open, as a CAD host lists them: no document kind, no picture, never opened.
-const other = (path: string, index: number) => row(path, index, { opened: null, created: null });
+const other = (path: string, index: number) => row(path, index, { opened: null });
 TREE.push(other(`${ROOT}/bearing-6204-datasheet.pdf`, 21), other(`${ROOT}/build.py`, 22), other(`${ROOT}/NOTES.md`, 23),
   other(`${ROOT}/gearbox.f3d`, 24), other(`${ROOT}/tolerances.dat`, 25), other(`${ROOT}/Makefile`, 26), other(`${ROOT}/housing/v3/run.sh`, 27));
 // Open in's apps for a file that is no document: one target, the file itself; none and no default handler for a program.
@@ -64,15 +67,16 @@ const fileActions = params.get("actions") === "0" ? undefined : {
   openApp: (entry: { path: string }, target: string, app: string) => { const page = window as unknown as { homeOpenedIn?: unknown[] }; (page.homeOpenedIn ??= []).push({ path: entry.path, target, app }); },
 };
 // Folders whose names are long, for a look at a deep path in the heading.
-TREE.push(row(`${ROOT}/housing/v3/drawings/assembly instructions for the second production batch/step 01 exploded view.dxf`, 20, { opened: null, created: null }));
-const PROJECTS: LibraryProject[] = [
-  { id: "gearbox", name: "gearbox", root: ROOT, opened: NOW, missing: false },
-  { id: "bare", name: "bare", root: "/home/me/work/bare", opened: NOW - 30 * HOUR, missing: false },
-  { id: "lamp", name: "lamp", root: "/home/me/work/lamp", opened: NOW - 90 * HOUR, missing: true },
+TREE.push(row(`${ROOT}/housing/v3/drawings/assembly instructions for the second production batch/step 01 exploded view.dxf`, 20, { opened: null }));
+const PROJECTS: HomeProject[] = [
+  { id: "gearbox", name: "gearbox", root: ROOT, created: null, opened: NOW, missing: false },
+  { id: "bare", name: "bare", root: "/home/me/work/bare", created: null, opened: NOW - 30 * HOUR, missing: false },
+  { id: "lamp", name: "lamp", root: "/home/me/work/lamp", created: null, opened: NOW - 90 * HOUR, missing: true },
 ];
 const asked: unknown[] = ((window as unknown as { homeFolders?: unknown[] }).homeFolders = []);
 const collator = new Intl.Collator("en", { numeric: true });
-async function folder(project: string, { path = "", q = "" }: { path?: string; q?: string }): Promise<LibraryFolder> {
+/** One folder of a project, or a search below it, as the engine's read of its place answers it. */
+async function folder(project: string, { path = "", q = "" }: { path?: string; q?: string }) {
   asked.push({ project, path, q });
   const found = PROJECTS.find(entry => entry.id === project);
   if (!found) throw new Error(`no project ${project}`);
@@ -83,11 +87,13 @@ async function folder(project: string, { path = "", q = "" }: { path?: string; q
   const words = q.trim().toLowerCase().split(/\s+/).filter(Boolean);
   if (words.length) {
     const documents = below.filter(({ rest }) => words.every(word => rest.toLowerCase().includes(word))).map(({ file }) => file);
-    return { project: found, path, folders: [], documents, truncated: false };
+    return { rows: documents, truncated: false };
   }
   const names = [...new Set(below.filter(({ rest }) => rest.includes("/")).map(({ rest }) => rest.split("/")[0]))].sort(collator.compare);
-  return { project: found, path, folders: names.map(name => ({ name, path: path ? `${path}/${name}` : name })),
-    documents: below.filter(({ rest }) => !rest.includes("/")).map(({ file }) => file).sort((a, b) => collator.compare(a.name, b.name)), truncated: state === "partial" };
+  const folders = names.map(name => ({ ...row(`${base}/${name}`, 0), id: `folder-${path ? `${path}/${name}` : name}`, kind: null, folder: true,
+    version: null, size: null, opened: null, updated: null, project: { id: found.id, path: path ? `${path}/${name}` : name } }));
+  return { rows: [...folders, ...below.filter(({ rest }) => !rest.includes("/")).map(({ file }) => file).sort((a, b) => collator.compare(a.name, b.name))],
+    truncated: state === "partial" };
 }
 // gearbox's recents: housing/v3/housing.xbf and exports/housing.step below its top, gearbox.xbf at it; with
 // `?recents=many`, six of its dxf plates too, opened in the last hours.
@@ -97,14 +103,30 @@ const OLD_PICTURE = params.get("picture") === "4x3";
 const oldPicture = () => { const canvas = document.createElement("canvas"); canvas.width = 640; canvas.height = 480;
   const context = canvas.getContext("2d")!; context.fillStyle = "#ff0000"; context.fillRect(0, 0, 640, 480); return canvas.toDataURL("image/png"); };
 const RECENTS = [TREE[2], TREE[0], TREE[6], ...MORE, ...["bracket.step", "hinge.step", "layered.dxf", "arm.urdf", "pair.glb"]
-  .map((name, index) => row(`/home/me/parts/${name}`, index + 3, { pinned: index === 0 }))]
-  .map(entry => OLD_PICTURE ? { ...entry, thumbnail: "old", pictured: NOW - HOUR } : entry);
+  .map((name, index) => row(`/home/me/parts/${name}`, index + 3, { starred: index === 0 }))]
+  .map(entry => OLD_PICTURE ? { ...entry, picture: "old" } : entry);
 const never = new Promise<never>(() => {});
 const chose = (chooser: "file" | "folder" | "any") => { const page = window as unknown as { homeChoosers?: string[] }; (page.homeChoosers ??= []).push(chooser); return null; };
-const library = { list: () => state === "reading" ? never : Promise.resolve(state === "empty" ? [] : RECENTS), change: async () => RECENTS, thumbnail: async () => OLD_PICTURE ? oldPicture() : null,
-  open: async () => { if (state === "failing") throw new Error("The file could not be opened."); },
-  projects: async () => state === "empty" ? [] : PROJECTS, folder, removeProject: async () => PROJECTS,
-  pick: async () => { chose("file"); }, importFolder: async () => chose("folder"), ...(params.get("chooser") === "one" ? { importAny: async () => chose("any") } : null) };
+// The engine's home over these: each place one read; a project's top folder leads with the library's files below it.
+const projects = () => (state === "empty" ? [] : PROJECTS);
+async function read(place: string, q: string): Promise<HomeRead> {
+  if (state === "reading") return never;
+  const recent = state === "empty" ? [] : RECENTS;
+  const answer = (rows: HomeRow[], more: Partial<HomeRead> = {}): HomeRead =>
+    ({ place, q: q || null, rows, recent: [], projects: projects(), truncated: false, revision: q ? null : "r1", ...more });
+  if (place === "recents") return answer(recent);
+  if (place === "starred") return answer(recent.filter(entry => entry.starred));
+  if (place === "projects") return answer([]);
+  const [, project, ...below] = place.split("/");
+  const { rows, truncated } = await folder(project, { path: below.join("/"), q });
+  const top = PROJECTS.find(entry => entry.id === project);
+  const leads = !q && !below.length && top ? recent.filter(entry => entry.project?.id === project && entry.project.path.includes("/"))
+    .sort((a, b) => Math.max(b.opened ?? 0, b.updated ?? 0) - Math.max(a.opened ?? 0, a.updated ?? 0)) : [];
+  return answer(rows, { recent: leads, truncated });
+}
+const workspace = fakeWorkspace({ read, capabilities: { pick: true, pickAny: params.get("chooser") === "one" },
+  picture: async () => OLD_PICTURE ? oldPicture() : null, pick: async what => chose(what) });
+const open = async () => { if (state === "failing") throw new Error("The file could not be opened."); };
 // A host with addresses: a document's page by its id, a place's on the home.
 const navigation = params.get("links") === "0" ? undefined : {
   hrefOf: (target: NavigationTarget) => "document" in target ? (target.document.startsWith("/") ? null : `/${target.document}`)
@@ -131,7 +153,7 @@ function Home() {
   const [sort, setSort] = useState<"activity" | "name" | "viewed" | "edited">("activity");
   const from = params.get("from");
   showPlace = setPlace;
-  return <ModelLibrary library={library} fileActions={fileActions} layout={layout} onLayoutChange={setLayout} sort={sort} onSortChange={setSort}
+  return <ModelLibrary workspace={workspace} onOpen={open} fileActions={fileActions} layout={layout} onLayoutChange={setLayout} sort={sort} onSortChange={setSort}
     place={place} onPlaceChange={setPlace} navigation={navigation} from={from ? { path: `/elsewhere/${from}`, id: `id-${from}`, name: from } : null} onBack={() => {}}
     panel={keptPanel} onPanelChange={panel => { (window as unknown as { homePanel?: object }).homePanel = panel; }} />;
 }

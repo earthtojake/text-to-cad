@@ -81,11 +81,6 @@ async function openRobot({ phone = false } = {}) {
   const served = { version: 1, text: armUrdf() };
   const fetch = vi.fn(async (input: RequestInfo | URL) => {
     const url = new URL(String(input), 'http://viewer.test');
-    if (url.pathname.endsWith('/api/v1/documents')) {
-      const entry = { id, kind: 'urdf', file: FILE, hash: `tools-${id}-${served.version}`, bytes: 1 };
-      return json({ documents: [{ id, entry, revision: entry.hash }] });
-    }
-    if (url.pathname.endsWith('/api/v1/server')) return json({ backend: 'cadgen' });
     const bytes = new TextEncoder().encode(served.text);
     if (url.pathname.endsWith('/api/documents')) {
       expect(url.searchParams.get('path')).toBe(FILE);

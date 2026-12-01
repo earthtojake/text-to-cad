@@ -632,7 +632,7 @@ const file = (of: LibraryProject, below: string, extra: Partial<LibraryModel> = 
   path: `${of.root}/${below}`, id: `file-${of.id}-${below}`, folder: `${of.root}/${below}`.replace(/\/[^/]*$/, ''), project: of.id,
   opened: null, created: null, ...extra });
 // A host's projects, and each one's folder answered from the files below it as a CAD host answers it
-// (`GET /api/v1/projects/<id>`): its subfolders that hold a file, then its files; with words, every file below that
+// (`GET /api/home?place=project/<id>`): its subfolders that hold a file, then its files; with words, every file below that
 // holds them all, and no folders. A folder that holds nothing is not there.
 function hosted(projects: LibraryProject[], files: LibraryModel[] = [], extra: Partial<LibraryFolder> = {}) {
   const folder = vi.fn(async (id: string, { path = '', q = '' }: { path?: string; q?: string }): Promise<LibraryFolder> => {

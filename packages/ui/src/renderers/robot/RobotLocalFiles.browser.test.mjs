@@ -28,9 +28,6 @@ before(async () => {
     else if (url.pathname === '/local/files.json') { response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify(FILES)); }
     else if (url.pathname.startsWith('/local/') && FILES.includes(decodeURIComponent(url.pathname.slice('/local/'.length)))) {
       response.end(readFileSync(new URL(decodeURIComponent(url.pathname.slice('/local/'.length)), FIXTURES)));
-    } else if (url.pathname === '/two/api/v1/documents') {
-      // The harness's second pane is an engine's client, which reads its empty catalog once: the pane under test is the first.
-      response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify({ documents: [] }));
     } else if (url.pathname.startsWith('/one/') || url.pathname.startsWith('/two/') || url.pathname.startsWith('/api/')) { response.statusCode = 404; response.end(); }
     else if (/\.(woff2|ttf|stl|glb|json)$/.test(url.pathname)) { response.statusCode = 404; response.end(); }
     else {
