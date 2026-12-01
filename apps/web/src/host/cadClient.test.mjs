@@ -11,7 +11,7 @@ test('the page asks its engine at the root, whichever document path it is at: it
   assert.equal(engine.client.origin, '');
   const server = await engine.read();
   assert.equal(server.capabilities.pick, true);
-  assert.equal(engine.workspace.capabilities.pick, true, 'the workspace is what the engine said it is');
+  assert.equal(engine.workspace.server.capabilities.pick, true, 'the workspace is what the engine said it is');
   await engine.workspace.home('recents');
   assert.deepEqual(calls, ['/api/server', '/api/home?place=recents']);
   engine.dispose();

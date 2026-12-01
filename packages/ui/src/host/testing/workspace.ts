@@ -10,7 +10,7 @@ export interface FakeWorkspace extends Workspace {
   readonly asked: [string, string][];
   /** Each change asked, as its action and its arguments. */
   readonly changed: unknown[][];
-  /** What its watches hear: a change of a place, the engine, the settings. */
+  /** What its watches hear, as the real one tells them: a place's revision to the watches naming that place, the engine, the settings and the connection to every watch. */
   say(change: WorkspaceChange): void;
 }
 
@@ -31,48 +31,58 @@ export function homeRead(place: string, rows: HomeRow[] = [], { projects = [], r
 }
 
 export function fakeWorkspace({ read = async (place: string) => homeRead(place), capabilities = {}, platform = 'linux',
-  picture = async () => null, pick = async () => null, server = {} }: {
+  picture = async () => null, pick = async () => null, star, add, forget, server = {} }: {
   read?: (place: string, q: string) => Promise<HomeRead>;
   capabilities?: Partial<WorkspaceCapabilities>;
   platform?: 'darwin' | 'win32' | 'linux';
   picture?: (row: Pick<HomeRow, 'id' | 'picture'>) => Promise<string | null>;
-  pick?: (what: 'file' | 'folder' | 'any') => Promise<unknown>;
+  /** Import's chooser: what the person chose (a path; for `any`, `{ path, folder }`), or null, opening in `start`. */
+  pick?: (what: 'file' | 'folder' | 'any', start: string | null) => Promise<unknown>;
+  /** A star or an unstar, as the engine answers it: the row as it is now. */
+  star?: (id: string, on: boolean) => Promise<HomeRow>;
+  /** A folder opened as a project, and a project forgotten, as the engine answers them. */
+  add?: (folder: string) => Promise<{ project: HomeProject; made: boolean }>;
+  forget?: (id: string) => Promise<HomeProject[]>;
   server?: Record<string, unknown>;
 } = {}): FakeWorkspace {
   const asked: [string, string][] = [];
   const changed: unknown[][] = [];
-  const listeners = new Set<(change: WorkspaceChange) => void>();
+  const listeners = new Set<{ places: Set<string>; onChange: (change: WorkspaceChange) => void }>();
   const rowOf = (id: string, patch: Partial<HomeRow>) => homeRow(id, { id, ...patch });
   const settings = { language: { locale: null }, telemetry: null, whats_new: null, notices: { dismissed: [] as string[] } };
   const workspace = {
     asked, changed,
-    say(change: WorkspaceChange) { for (const listener of [...listeners]) listener(change); },
-    server: { app: 'cad-viewer', instance: 'i1', identityToken: 't1', release: '0.0.0', update: null, notices: [], platform, home: '/home/me',
-      start: '/home/me/work', capabilities: { pick: false, pickAny: false, reveal: false, link: false, openInBrowser: false, activity: false, ...capabilities },
-      kinds: { reads: [], exports: {} }, ...server },
-    get capabilities() { return this.server.capabilities; },
+    say(change: WorkspaceChange) {
+      for (const listener of [...listeners]) {
+        if (!listeners.has(listener) || (change.type === 'home' && !listener.places.has(change.place))) continue;
+        listener.onChange(change);
+      }
+    },
+    server: { instance: 'i1', identityToken: 't1', release: '0.0.0', update: null, notices: [], platform, home: '/home/me',
+      start: '/home/me/work', capabilities: { pick: false, pickAny: false, reveal: false, link: false, activity: false, ...capabilities }, ...server },
     home: async (place: string, { q = '' }: { q?: string } = {}) => { asked.push([place, q]); return read(place, q); },
     picture,
-    star: async (id: string, on: boolean) => { changed.push(['star', id, on]); return rowOf(id, { starred: on }); },
+    star: async (id: string, on: boolean) => { changed.push(['star', id, on]); return star ? star(id, on) : rowOf(id, { starred: on }); },
     opened: async (id: string) => { changed.push(['opened', id]); return rowOf(id, {}); },
-    remove: async (id: string) => { changed.push(['remove', id]); return rowOf(id, {}); },
     keepPicture: async (id: string, _png: Blob, version: string) => { changed.push(['picture', id, version]); return rowOf(id, {}); },
     count: async (id: string, parts: number, version: string) => { changed.push(['count', id, parts, version]); return rowOf(id, {}); },
     projects: {
       add: async (folder: string) => { changed.push(['add', folder]); const name = folder.split('/').pop() ?? folder;
-        return { project: { id: `project-${name}`, name, root: folder, created: null, opened: null, missing: false }, made: true }; },
-      remove: async (id: string) => { changed.push(['forget', id]); return []; },
+        return add ? add(folder) : { project: { id: `project-${name}`, name, root: folder, created: null, opened: null, missing: false }, made: true }; },
+      remove: async (id: string) => { changed.push(['forget', id]); return forget ? forget(id) : []; },
     },
-    pick: async (what: 'file' | 'folder' | 'any' = 'file') => { changed.push(['pick', what]); return pick(what); },
+    pick: async (what: 'file' | 'folder' | 'any' = 'file', { start = null }: { start?: string | null } = {}) => {
+      changed.push(['pick', what, start]); return pick(what, start); },
     reveal: async (path: string) => { changed.push(['reveal', path]); },
     openIn: { apps: async () => ({ targets: [] }), open: async (id: string, target: string, app: string) => { changed.push(['open', id, target, app]); } },
     link: async () => ({ link: '1.mac', expires: 1 }),
     settings: { read: async () => settings, write: async () => settings },
     engine: { read: async () => workspace.server, update: async () => workspace.server, dismissUpdate: async () => workspace.server },
     activity: (activity: unknown) => { changed.push(['activity', activity]); },
-    watch(_watched: { places?: readonly string[] }, onChange: (change: WorkspaceChange) => void) {
-      listeners.add(onChange);
-      return () => { listeners.delete(onChange); };
+    watch(watched: { places?: readonly string[] }, onChange: (change: WorkspaceChange) => void) {
+      const listener = { places: new Set((watched.places ?? []).map(String)), onChange };
+      listeners.add(listener);
+      return () => { listeners.delete(listener); };
     },
   };
   return workspace as unknown as FakeWorkspace;

@@ -4,22 +4,20 @@
 // chooser, Reveal, Open in, the page's link), the person's settings, and the engine itself (who it is, what it does
 // for who asks, its update) -- with the fetch the host sends every request with (the CAD app's goes through its
 // tunnel). What changes is heard on the host's events port (`CadEventsPort`: the web's stream, the CAD app's sync),
-// never asked again on a timer: a place is read again only when its revision is another than the one its last read
-// answered, and the engine's facts and the settings come as they change. A page with no engine (a share's, files in
-// hand) has no workspace, not part of one.
+// never asked again on a timer: every revision of a place the engine says is told to whoever watches that place (who
+// compares it with the read it shows: `@cad/ui`'s `usePlace`), and the engine's facts and the settings come as they
+// change. The workspace keeps nothing of a place. A page with no engine (a share's, files in hand) has no workspace,
+// not part of one.
 
 import { encodeBase64 } from './base64.js';
+import { READ_TIMEOUT_MS } from './engineDocuments.js';
 import { requestViewerJson } from './request.js';
 import { normalizeViewerOrigin, viewerOriginUrl } from '../lib/origin.js';
 
-/** The engine's routes of the workspace. */
-export const HOME = '/api/home';
-/** What a page reads a place's rows again for: the place a home event names, and its revision. */
-const READ_TIMEOUT_MS = 10_000;
+/** The engine's route of the home. */
+const HOME = '/api/home';
 // A guarded JSON change: the engine refuses a POST, PUT or DELETE without its header (no cross-site form can send one).
 const JSON_POST = Object.freeze({ 'content-type': 'application/json', 'x-cad-viewer': '1' });
-/** The place a watch names where it names none: the cheapest there is, so the engine's facts and the settings come. */
-export const LEAST_PLACE = 'projects';
 
 const record = value => (value && typeof value === 'object' && !Array.isArray(value) ? value : null);
 const text = value => (typeof value === 'string' ? value : '');
@@ -27,29 +25,29 @@ const textOrNull = value => (typeof value === 'string' ? value : null);
 const numberOrNull = value => (typeof value === 'number' && Number.isFinite(value) ? value : null);
 
 /** What the engine does for who asks, as `GET /api/server` says it: false for anything it does not say. */
-export function capabilitiesOf(value) {
+function capabilitiesOf(value) {
   const said = record(value) || {};
   return Object.freeze({ pick: said.pick === true, pickAny: said.pick === true && said.pickAny === true, reveal: said.reveal === true,
-    link: said.link === true, openInBrowser: said.openInBrowser === true, activity: said.activity === true });
+    link: said.link === true, activity: said.activity === true });
 }
 
 /** The engine's own facts, as its `engine` event and `GET /api/server` say them (`instance`, `release`, `update`, `notices`). */
-export function engineOf(value) {
+function engineOf(value) {
   const said = record(value) || {};
   return Object.freeze({ instance: text(said.instance), identityToken: text(said.identityToken), release: text(said.release),
     update: record(said.update), notices: Array.isArray(said.notices) ? said.notices.filter(notice => typeof notice?.id === 'string') : [] });
 }
 
 /** `GET /api/server`, as a page keeps it: the engine's facts, the system, the folders, what it does for who asks. */
-export function serverOf(value) {
+function serverOf(value) {
   const said = record(value) || {};
   const platform = ['darwin', 'win32', 'linux'].includes(said.platform) ? said.platform : 'linux';
-  return Object.freeze({ app: text(said.app), ...engineOf(said), platform, home: text(said.home), start: text(said.start),
-    capabilities: capabilitiesOf(said.capabilities), kinds: record(said.kinds) || { reads: [], exports: {} } });
+  return Object.freeze({ ...engineOf(said), platform, home: text(said.home), start: text(said.start),
+    capabilities: capabilitiesOf(said.capabilities) });
 }
 
 /** One row of the home, as the engine lists it in every list (`docs/wire-format.md`, "The home"). */
-export function rowOf(value) {
+function rowOf(value) {
   const said = record(value) || {};
   const project = record(said.project);
   return Object.freeze({ id: text(said.id), kind: textOrNull(said.kind), name: text(said.name), path: text(said.path),
@@ -59,7 +57,7 @@ export function rowOf(value) {
 }
 
 /** One project, as the home's read lists them. */
-export function projectOf(value) {
+function projectOf(value) {
   const said = record(value) || {};
   return Object.freeze({ id: text(said.id), name: text(said.name), root: text(said.root), created: numberOrNull(said.created),
     opened: numberOrNull(said.opened), missing: said.missing === true });
@@ -68,7 +66,7 @@ export function projectOf(value) {
 const rowsOf = value => Object.freeze((Array.isArray(value) ? value : []).map(rowOf));
 
 /** The home's read of a place, as `GET /api/home` answers it. */
-export function homeReadOf(value) {
+function homeReadOf(value) {
   const said = record(value) || {};
   return Object.freeze({ place: text(said.place), q: textOrNull(said.q), rows: rowsOf(said.rows), recent: rowsOf(said.recent),
     projects: Object.freeze((Array.isArray(said.projects) ? said.projects : []).map(projectOf)), truncated: said.truncated === true,
@@ -76,7 +74,7 @@ export function homeReadOf(value) {
 }
 
 /** The person's settings, as `GET /api/settings` and the `settings` event say them. */
-export function settingsOf(value) {
+function settingsOf(value) {
   const said = record(value) || {};
   const whatsNew = record(said.whats_new);
   return Object.freeze({
@@ -103,22 +101,11 @@ export function createWorkspace({ origin = '', fetch: fetchImpl = globalThis.fet
   origin = normalizeViewerOrigin(origin);
   const at = path => viewerOriginUrl(origin, path);
   let known = serverOf(server);
-  // The revision each place's last read answered (a search's answers none), and what a watch heard of a place while a
-  // read of it was under way: compared as that read answers.
-  const revisions = new Map();
-  const reading = new Map();
-  const listeners = new Set();
-  let settings = null;
   const held = new Map(given.map(homeReadOf).filter(read => read.place && read.q === null).map(read => [read.place, read]));
 
   const json = (path, { method = 'GET', body, signal, operation = 'workspace' } = {}) => requestViewerJson(at(path),
     { method, signal, cache: 'no-store', ...(body === undefined ? (method === 'GET' ? {} : { headers: { 'x-cad-viewer': '1' } })
       : { headers: JSON_POST, body: JSON.stringify(body) }) }, operation, { timeoutMs: method === 'GET' ? READ_TIMEOUT_MS : 0, fetch: fetchImpl });
-
-  // A place's revision heard while a read of it was under way, other than the one that read answered: told as it lands.
-  const tell = (change, place) => {
-    for (const listener of [...listeners]) if (listener.places.has(place)) listener.onChange(change);
-  };
 
   const change = (body) => json(HOME, { method: 'POST', body, operation: 'home' }).then(answer => rowOf(answer?.row));
   const engineChange = (body) => json('/api/local/update', { method: 'POST', body, operation: 'update' }).then(answer =>
@@ -126,31 +113,16 @@ export function createWorkspace({ origin = '', fetch: fetchImpl = globalThis.fet
 
   return {
     get server() { return known; },
-    get capabilities() { return known.capabilities; },
     async home(place, { q = '', signal } = {}) {
       const words = String(q || '').trim();
       const kept = words ? null : held.get(place);
       if (kept) {
         held.delete(place);
-        revisions.set(place, kept.revision);
         return kept;
       }
       const query = new URLSearchParams({ place: String(place) });
       if (words) query.set('q', words);
-      const pending = words ? null : { heard: undefined };
-      if (pending) reading.set(place, pending);
-      try {
-        const read = homeReadOf(await json(`${HOME}?${query}`, { signal, operation: 'home' }));
-        if (pending && reading.get(place) === pending) {
-          revisions.set(place, read.revision);
-          reading.delete(place);
-          if (pending.heard !== undefined && pending.heard !== read.revision) tell({ type: 'home', place, revision: pending.heard }, place);
-        }
-        return read;
-      } catch (error) {
-        if (pending && reading.get(place) === pending) reading.delete(place);
-        throw error;
-      }
+      return homeReadOf(await json(`${HOME}?${query}`, { signal, operation: 'home' }));
     },
     async picture(row, { signal } = {}) {
       if (!row?.id || !row.picture) return null;
@@ -162,7 +134,6 @@ export function createWorkspace({ origin = '', fetch: fetchImpl = globalThis.fet
     },
     star: (id, on) => change({ action: on ? 'star' : 'unstar', id }),
     opened: id => change({ action: 'opened', id }),
-    remove: id => change({ action: 'remove', id }),
     async keepPicture(id, png, version) {
       return change({ action: 'picture', id, png: encodeBase64(new Uint8Array(await png.arrayBuffer())), version });
     },
@@ -198,22 +169,10 @@ export function createWorkspace({ origin = '', fetch: fetchImpl = globalThis.fet
       },
     }),
     link: () => json('/api/local/link', { operation: 'link' }),
+    // The person's settings, read and written as asked: the one who holds them (`@cad/ui/shell`) keeps them.
     settings: Object.freeze({
-      // One read shared by every reader, until the settings change: a `settings` event, or a change made here.
-      read() {
-        if (!settings) {
-          const read = json('/api/settings', { operation: 'settings' }).then(settingsOf);
-          settings = read;
-          read.catch(() => { if (settings === read) settings = null; });
-        }
-        return settings;
-      },
-      write(changed) {
-        const written = json('/api/settings', { method: 'PUT', body: changed, operation: 'settings' }).then(settingsOf);
-        settings = written;
-        written.catch(() => { if (settings === written) settings = null; });
-        return written;
-      },
+      read: () => json('/api/settings', { operation: 'settings' }).then(settingsOf),
+      write: changed => json('/api/settings', { method: 'PUT', body: changed, operation: 'settings' }).then(settingsOf),
     }),
     engine: Object.freeze({
       async read({ signal } = {}) {
@@ -227,35 +186,28 @@ export function createWorkspace({ origin = '', fetch: fetchImpl = globalThis.fet
       if (!known.capabilities.activity) return;
       void Promise.resolve(fetchImpl(at('/api/local/activity'), { method: 'POST', headers: JSON_POST, body: JSON.stringify(activity) })).catch(() => {});
     },
+    // Every revision of a place it names, as the engine says it (the read that one shows is the watcher's to compare
+    // with), the engine's facts, the settings and the connection; nothing to a watch once it is stopped, even by an
+    // earlier watch told the same event.
     watch({ places = [] } = {}, onChange) {
       if (!events) return () => {};
-      const named = [...new Set(places.map(String))];
-      const listener = { places: new Set(named), onChange };
-      listeners.add(listener);
-      const stop = events.subscribe({ places: named.length ? named : [LEAST_PLACE] }, ({ event, data } = {}) => {
-        if (!listeners.has(listener)) return;
-        if (event === 'home' && listener.places.has(String(data?.place))) {
-          // Heard once for every watch of the place: told to this one alone.
-          const place = String(data.place);
-          const pending = reading.get(place);
-          if (pending) { pending.heard = textOrNull(data.revision); return; }
-          if (revisions.has(place) && revisions.get(place) === textOrNull(data.revision)) return;
-          onChange({ type: 'home', place, revision: textOrNull(data.revision) });
+      const named = new Set(places.map(String));
+      let live = true;
+      const stop = events.subscribe({ places: [...named] }, ({ event, data } = {}) => {
+        if (!live) return;
+        if (event === 'home' && named.has(String(data?.place))) {
+          onChange({ type: 'home', place: String(data.place), revision: textOrNull(data.revision) });
         } else if (event === 'engine') {
           const engine = engineOf(data);
           known = Object.freeze({ ...known, ...engine });
           onChange({ type: 'engine', engine });
         } else if (event === 'settings') {
-          const said = settingsOf(data);
-          settings = Promise.resolve(said);
-          onChange({ type: 'settings', settings: said });
+          onChange({ type: 'settings', settings: settingsOf(data) });
         } else if (event === 'connection') {
           onChange({ type: 'connection', connected: Boolean(data?.connected), ...(data?.refused === true ? { refused: true } : {}) });
-        } else if (event === 'refused' && (data?.kind === 'watch' || (data?.kind === 'place' && listener.places.has(String(data.name))))) {
-          onChange({ type: 'refused', ...(data.kind === 'place' ? { place: String(data.name) } : {}), error: text(data.error) });
         }
       });
-      return () => { listeners.delete(listener); stop(); };
+      return () => { live = false; stop(); };
     },
   };
 }

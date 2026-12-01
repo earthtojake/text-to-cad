@@ -61,7 +61,7 @@ export function createCadFileSource(documents: CadDocuments, { id = 'local', ope
 export function createCadFileActions({ workspace, clipboard, origin }: {
   workspace: Workspace; clipboard: Pick<ClipboardPort, 'writeText'>; origin?: string | (() => string) | null;
 }): FileActions {
-  const { capabilities } = workspace;
+  const { capabilities } = workspace.server;
   const idOf = (entry: { id?: string }) => {
     if (!entry.id) throw new Error('This document has no page to link to yet.');
     return entry.id;
