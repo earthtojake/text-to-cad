@@ -265,10 +265,15 @@ plugin install` installs, is `latest`, the newest of all.
   and builds nothing. It writes only the assets of the share's kind (the same closed list
   `cad share` sends by) and, beside a model's `.xbf`, the source its build record names,
   each file byte for byte: a zip that holds anything else -- a file the record does not
-  name or of other bytes than it holds, a hidden file or folder, compiled code
-  (`__pycache__`, `.pyc`), a file Python runs at start-up (`sitecustomize.py`,
-  `usercustomize.py`, a `.pth`), an agent's instructions (`AGENTS.md`, `CLAUDE.md` and the
-  like, in any case) -- is refused whole, and nothing is written. A model's source is the
+  name or of other bytes than it holds, a hidden file or folder, a file Python or a loader
+  runs without reading it as text (a name ending in `.pyc`, `.pyo`, `.so`, `.pyd`,
+  `.fwork`, `.dll`, `.dylib` or `.pth`, or under a `__pycache__`: an extension module is
+  imported ahead of the `.py` of its name), a file Python runs at start-up
+  (`sitecustomize.py`, `usercustomize.py`), an agent's instructions (`AGENTS.md`,
+  `CLAUDE.md` and the like) -- each name compared by one recipe of `cad share`'s, the
+  service's and the page's too (its compatibility form, ASCII letters in any case) -- is
+  refused whole, and nothing is written. A folder of the source with an `__init__.py` is
+  imported ahead of a `.py` of its name too, but it is code to read like any other. A model's source is the
   code of whoever shared it: any command the person then runs in that folder (the printed
   `cad run`, a test runner, an install from its dependency files) runs it. The import says
   so; and that the source matches the build record proves only that its files are the ones
@@ -280,12 +285,19 @@ plugin install` installs, is `latest`, the newest of all.
   whatever a project or a reference in a file names; and, of a model, unless the person says
   `--no-source`, its source: exactly what made it, each file its `.xbf`'s build record names
   (its script, its modules, the files its build read, its project's dependency files)
-  inside its project -- found from the `.xbf` and its script alone, never the home folder or
-  a folder over it, a disk's root or a mount point -- whose bytes are the ones the record
-  holds for it, less what the project's ignore rules skip (`.gitignore`, `info/exclude`,
-  every global excludes file, `export-ignore`, another repository inside it; a file the
-  index holds goes, as `git ls-files` lists it), a hidden file, a file of more than one
-  name, and a name an import refuses. A file of git's those rules come from that cannot be
+  inside its project -- found from the `.xbf`, and from its script only where that is there
+  with the bytes the record holds; a checkout's root or a project the viewer has, a mount
+  point among them, else the deepest folder holding them, never the home folder or a
+  folder over it, a disk's root, a mount point that is no project, nor a folder over a
+  mount point -- whose bytes are the ones the record holds for it, less what the project's
+  ignore rules skip (`.gitignore`, `info/exclude`, `$XDG_CONFIG_HOME/git/ignore` and every
+  `core.excludesFile` that `/etc/gitconfig` (or `GIT_CONFIG_SYSTEM`), the person's and the
+  repository's configuration name, `export-ignore`, another repository inside it; a file
+  the index holds goes, as `git ls-files` lists it; a system configuration git keeps
+  elsewhere, such as Git for Windows' beside the program, is not read), a hidden file, a
+  file of more than one name, two files one where a system compares names without their
+  case, and a name an import refuses (a file the loader runs unread among them, left out
+  and said). A file of git's those rules come from that cannot be
   read sends no source at all. A record names any path it likes: one outside the project is
   never read, so an `.xbf` from elsewhere can send no file but one whose bytes its maker
   already knew. Each file of the source is listed before anything is uploaded, on every
