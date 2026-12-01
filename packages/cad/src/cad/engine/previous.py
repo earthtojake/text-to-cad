@@ -417,7 +417,9 @@ def recipe(record: dict[str, Any], folder: Path, within: Path | str | None = Non
     document's): its script and function, every file the record names -- the script, its modules, the files its build
     read and its dependency files -- each by its path here with the SHA-256 of its bytes as the build recorded it (None
     where the record holds none, as an earlier schema's does), and the command that builds it (``run``), quoted for
-    this system's shell. Only what lies in ``within`` (``folder`` where none is given), by its text alone
+    this system's shell. Each path once as the record spells it, on every system alike: where names are compared
+    without their case, two spellings of one file are two, for the reader to judge, never one taken for the other.
+    Only what lies in ``within`` (``folder`` where none is given), by its text alone
     (``contained``); every other path it names is ``outside``, never touched: ``recorded``, as the record spells it,
     and ``path``, absolute where ``recorded_path`` makes one of it, else None; its script among them where it lies
     outside, ``script`` and ``run`` None then. None for a record of no script (a shape handed over).
@@ -449,8 +451,8 @@ def recipe(record: dict[str, Any], folder: Path, within: Path | str | None = Non
             shown = recorded if isinstance(recorded, str) else repr(recorded)
             if all(row["recorded"] != shown for row in outside):
                 outside.append({"recorded": shown, "path": recorded_path(recorded, folder)})
-        elif os.path.normcase(path) not in seen:
-            seen.add(os.path.normcase(path))
+        elif path not in seen:  # a file named twice, once; two spellings of one file are two (they collide)
+            seen.add(path)
             files.append({"path": path, "sha256": sha256 if isinstance(sha256, str) else None})
     if script is None:
         return {"script": None, "function": source.get("function"), "files": files, "outside": outside, "run": None}
