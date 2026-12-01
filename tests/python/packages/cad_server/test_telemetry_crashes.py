@@ -422,12 +422,11 @@ class ServerCrashTest(_Recording):
     """The CAD app: a request that fails for no reason its client gave is a crash; a tool's own failure is not."""
 
     def serve(self):
-        from cad_server.mcp.server import Server
         from cad_server.mcp.ui import AppPage
-        from cad_server.engine.library import Library
+        from tests.python.support.mcp_session import session
 
         (self.tmp / "app").mkdir(exist_ok=True)
-        server = Server(page=AppPage(self.tmp / "app"), library=Library(self.tmp / "state"), analytics=self.recorder)
+        server = session(self.tmp / "state", page=AppPage(self.tmp / "app"), analytics=self.recorder)
         server.handle("initialize", {"protocolVersion": "2025-06-18", "capabilities": {},
                                      "clientInfo": {"name": "codex-mcp-client", "version": "0.159.0"}}, None)
         return server
