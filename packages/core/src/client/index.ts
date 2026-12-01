@@ -11,7 +11,6 @@ export type * from "./types.js";
 export { requestViewerJson, ViewerRequestError, serverErrorMessage, isEngineGone, isEngineRefused } from "./request.js";
 
 export { openFilesDocument, openLocalDocument, LOCAL_DOCUMENT_KINDS } from './localFiles.js';
-export { kicadDocument, KICAD_KINDS } from './kicadDocument.js';
 export { provideXbfLookEnvironment } from '../lib/xbf/xbfLook.js';
 export { deriveShareBits, isShareSecret, openShare, openShareFiles, readShareAddress,
   SHARE_DAMAGED, SHARE_FORMAT, SHARE_ID_PATTERN, SHARE_PREFETCH, SHARE_UNAVAILABLE, SHARE_UNSUPPORTED } from './share.js';

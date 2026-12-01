@@ -42,26 +42,24 @@ const homePresentation = showHome ? { home: <ModelLibrary library={homeLibrary a
 // milliseconds: what the page says of a reader stopped at its deadline.
 const localPath = new URLSearchParams(location.search).get('local');
 const spinning = new URLSearchParams(location.search).get('reader') === 'spin';
-const kicadPlotter = spinning ? createKicadPlotter({ deadline: () => Number(new URLSearchParams(location.search).get('deadline')) || 1500,
+const spinningPlotter = spinning ? createKicadPlotter({ deadline: () => Number(new URLSearchParams(location.search).get('deadline')) || 1500,
   createWorker: () => new Worker(URL.createObjectURL(new Blob(['onmessage = () => { for (;;) {} };'], { type: 'text/javascript' }))) }) : null;
-const localClient = localPath ? await openLocalDocument({ path: localPath, kicadPlotter, files: new Map(await Promise.all(
+const localClient = localPath ? await openLocalDocument({ path: localPath, files: new Map(await Promise.all(
   ((await (await fetch('/local/files.json')).json()) as string[]).map(async name => [name, await (await fetch(`/local/${name}`)).arrayBuffer()] as const))) }) : null;
 const requested = localClient ? localClient.file : new URLSearchParams(location.search).get('file') || 'part.stl';
 // A board's and a schematic's renderer suites hand the view the payload the page's KiCad reader makes, their committed
-// fixtures, which the fixture server answers at the document's `<api>/payload` (`sheet`, `index=0`), in the reader's
-// place: the views are what they test. The reader itself, over files in hand (`?local=`), is the local-files suite's,
-// and over an engine's routes the viewer's browser suite's (`tests/browser/viewer-e2e.mjs`).
-function withFixturePayloads(client: ReturnType<typeof createCadClient>, origin: string) {
-  const plotPayload = async (path: string, { signal, sheet, index }: { signal?: AbortSignal; sheet?: string; index?: boolean } = {}) => {
-    const opened = await (await fetch(`${origin}/api/v1/documents`, { method: 'POST', signal, headers: { 'content-type': 'application/json', 'x-cad-viewer': '1' },
-      body: JSON.stringify({ path }) })).json();
+// fixtures, which the fixture server answers at `<pane>/api/v1/kicad/payload` (`sheet`, `index=0`), in the reader's
+// place: the views are what they test, their documents read through the engine's document routes as any is. The reader
+// itself, over files in hand (`?local=`), is the local-files suite's, and over an engine's routes the viewer's browser
+// suite's (`tests/browser/viewer-e2e.mjs`).
+const fixturePlotter = (origin: string) => ({
+  async plot({ sheet, index }: { sheet: string | null; index: boolean }, { signal }: { signal?: AbortSignal } = {}) {
     const query = new URLSearchParams({ ...(sheet ? { sheet } : {}), ...(index === false ? { index: '0' } : {}) });
-    const answer = await fetch(`${origin}${opened.api}/payload${query.size ? `?${query}` : ''}`, { signal });
+    const answer = await fetch(`${origin}/api/v1/kicad/payload${query.size ? `?${query}` : ''}`, { signal });
     if (!answer.ok) throw new Error((await answer.json().catch(() => ({})))?.error || `the fixture answered ${answer.status}`);
     return answer.json();
-  };
-  return Object.assign(client, { kicadDocument: undefined, plotPayload });
-}
+  },
+});
 const file = requested.startsWith('/') ? requested : `/models/${requested}`;
 // `?project=1`: the first pane's file is in a project, between two other documents of its folder, as a host's is,
 // so `[` and `]` have somewhere to go (the host records the file asked for in `opened`).
@@ -127,10 +125,13 @@ function workspace(id: string, store: TabStore) {
   // A kernel document's .xbf is read by a stand-in for the view core (`@cad/core`'s fixture): its structure is in the
   // bytes the harness serves, its parts the harness's fixture files. The browser suite runs the real module.
   const viewCore = fakeCore({ partOf: key => fetch(`${location.origin}/fixtures/${key}.xbm`).then(answer => answer.arrayBuffer()) });
-  const client = id === 'one' && localClient ? localClient as unknown as ReturnType<typeof createCadClient>
-    : withFixturePayloads(createCadClient({ origin: `${location.origin}/${id}`, pollIntervalMs: 0, viewCore,
+  const local = id === 'one' && localClient;
+  const client = local ? localClient as unknown as ReturnType<typeof createCadClient>
+    : createCadClient({ origin: `${location.origin}/${id}`, pollIntervalMs: 0, viewCore,
       // The pane's documents are followed by the fixture server's stream, as the web's are by the engine's.
-      events: createEventStream({ origin: `${location.origin}/${id}`, EventSource }) }), `${location.origin}/${id}`);
+      events: createEventStream({ origin: `${location.origin}/${id}`, EventSource }) });
+  // Files in hand are plotted by the page's own reader (or one that spins, `reader=spin`); an engine's pane by the fixture's.
+  const kicadPlotter = local ? spinningPlotter : fixturePlotter(`${location.origin}/${id}`);
   // The pane's files: the one it shows.
   const source: FileSource = {
     id,
@@ -159,7 +160,7 @@ function workspace(id: string, store: TabStore) {
   const registry = createLiveRegistry<LiveViewController>();
   const live = registry.binding;
   // One live binding per pane: whichever renderer the file selects binds the mounted view.
-  const services = { client, preferences: store.settings, commands, live };
+  const services = { client, preferences: store.settings, commands, live, kicadPlotter };
   // `harness` is test scaffolding for the shell's own tools; it ships nowhere.
   const renderers = [createBoardRenderer(services), createSchematicRenderer(services), createDxfRenderer(services), createMeshRenderer(services), createRobotRenderer(services), createXbfRenderer(services), createHarnessRenderer(services)];
   return { client, source, host, renderers, commands, capture, selectReference, registry, get controller() { return registry.current(); } };

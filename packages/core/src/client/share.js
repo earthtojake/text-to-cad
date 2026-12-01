@@ -471,16 +471,16 @@ export async function openShareFiles(id, service, { signal } = {}) {
  * a failure of `service.manifest` as it is. Disposing the service stops the share's fetches and lets its packs go.
  * @param {string} id
  * @param {import('./types.js').ShareService} service
- * @param {{ signal?: AbortSignal, viewCore?: (() => object) | null, kicadPlotter?: { plot: Function } | null, DOMParser?: any }} [options]
+ * @param {{ signal?: AbortSignal, viewCore?: (() => object) | null, DOMParser?: any }} [options]
  * @returns {Promise<import('./types.js').CadFilesClient>}
  */
-export async function openShare(id, service, { signal, viewCore = null, kicadPlotter = null, DOMParser } = {}) {
+export async function openShare(id, service, { signal, viewCore = null, DOMParser } = {}) {
   const shared = await openShareFiles(id, service, { signal });
   const { kind, file, urdf, packages, references, leftOut } = shared.document;
   try {
     if (!LOCAL_DOCUMENT_KINDS.includes(kind)) throw new Error(`this viewer opens no ${kind}`);
     return await openLocalDocument({ id: shared.id, path: file, kind, read: shared.read, list: () => shared.files.keys(),
-      versions: shared.files, urdf, packages, references, leftOut, dispose: shared.dispose, signal, viewCore, kicadPlotter,
+      versions: shared.files, urdf, packages, references, leftOut, dispose: shared.dispose, signal, viewCore,
       ...(DOMParser ? { DOMParser } : {}) });
   } catch (error) {
     shared.dispose();
