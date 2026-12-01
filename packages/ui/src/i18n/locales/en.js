@@ -133,6 +133,8 @@ export default {
   "schematic.text.schematic_file": "Schematic: {file}, sheet {sheet}",
   "schematic.text.couldn_t_open_the_schematic": "Couldn't open the schematic",
   "schematic.text.message_the_existing_schematic_remains_visible": "{message} The schematic shown is still the one before.",
+  "schematic.text.couldn_t_read_the_sheet": "Couldn’t read the sheet",
+  "schematic.text.sheet_could_not_be_read": "Sheet “{sheet}” could not be read ({reason}).",
   "schematic.text.schematic_parts": "Schematic parts",
   "schematic.text.schematic_nets": "Schematic nets",
   "schematic.text.schematic_search_results": "Schematic search results",

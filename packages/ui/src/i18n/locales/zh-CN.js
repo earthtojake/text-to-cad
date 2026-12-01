@@ -131,6 +131,8 @@ export default {
   "schematic.text.schematic_file": "原理图：{file}，图纸 {sheet}",
   "schematic.text.couldn_t_open_the_schematic": "无法打开原理图",
   "schematic.text.message_the_existing_schematic_remains_visible": "{message} 显示的仍是之前的原理图。",
+  "schematic.text.couldn_t_read_the_sheet": "无法读取图纸",
+  "schematic.text.sheet_could_not_be_read": "无法读取图纸“{sheet}”（{reason}）。",
   "schematic.text.schematic_parts": "原理图元件",
   "schematic.text.schematic_nets": "原理图网络",
   "schematic.text.schematic_search_results": "原理图搜索结果",

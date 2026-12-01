@@ -130,6 +130,8 @@ export default {
   "schematic.text.schematic_file": "회로도: {file}, 시트 {sheet}",
   "schematic.text.couldn_t_open_the_schematic": "회로도를 열 수 없습니다",
   "schematic.text.message_the_existing_schematic_remains_visible": "{message} 표시된 회로도는 이전 그대로입니다.",
+  "schematic.text.couldn_t_read_the_sheet": "시트를 읽을 수 없습니다",
+  "schematic.text.sheet_could_not_be_read": "시트 “{sheet}”을(를) 읽을 수 없습니다({reason}).",
   "schematic.text.schematic_parts": "회로도 부품",
   "schematic.text.schematic_nets": "회로도 넷",
   "schematic.text.schematic_search_results": "회로도 검색 결과",
