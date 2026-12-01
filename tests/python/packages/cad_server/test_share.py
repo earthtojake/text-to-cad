@@ -607,7 +607,8 @@ class ShareTest(unittest.TestCase):
         for said in ("cad share tetra.stl --yes", "the file itself, which anyone with the link can open in the hosted "
                      "viewer and download",
                      "Never an installed library",
-                     "Which files go is judged by their names and kinds, never by what they hold",
+                     "Which of its files go is judged by their names and kinds, never by what they hold",
+                     "A source file is read only to check that its bytes are the ones the build record holds",
                      f"\n  Its files, from {self.base}: tetra.stl\n",
                      self.service.url, "anyone with the link can open it and download what goes", "7 days", "delete link",
                      "Ask the person"):
