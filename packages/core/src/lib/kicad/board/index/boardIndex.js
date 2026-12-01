@@ -65,7 +65,7 @@ export class BoardIndex {
         ref: part.ref, value: part.value, footprint: part.footprint, side: part.side, at: xy(part.at), rotation: num(part.rotation),
         fields: plainObject(part.fields), dnp: part.dnp, outline: path(part.outline), ...(part.locked ? { locked: true } : {}),
         ...(part.sheet ? { sheet: part.sheet } : {}),
-        ...(part.models.length ? { models: part.models.map((model) => modelJson(model, num)) } : {}),
+        ...(part.models.length ? { models: part.models.map(modelJson) } : {}),
       })),
       pads: this.pads.map((pad) => ({
         part: pad.part, number: pad.number, name: pad.name, net: pad.net, type: pad.type, side: pad.side, at: xy(pad.at),
@@ -110,17 +110,5 @@ function stackupJson(stackup, num) {
   return { layers, ...(stackup.finish ? { finish: stackup.finish } : {}) };
 }
 
-// Python's `any(values)` of numbers: NaN is true there.
-const anyNumber = (values) => values.some((value) => value !== 0);
-
-/** A model as the plot payload's part carries it (`models`): what differs from KiCad's default, written. */
-function modelJson(model, num) {
-  return {
-    name: model.name,
-    ...(anyNumber(model.offset) ? { offset: model.offset.map(num) } : {}),
-    ...(!(model.scale[0] === 1 && model.scale[1] === 1 && model.scale[2] === 1) ? { scale: model.scale.map(num) } : {}),
-    ...(anyNumber(model.rotate) ? { rotate: model.rotate.map(num) } : {}),
-    ...(model.hidden ? { hidden: true } : {}),
-    ...(model.opacity < 1 ? { opacity: num(model.opacity) } : {}),
-  };
-}
+/** A model as the plot payload's part carries it (`models`): its name, and `hidden` where the file hides it. */
+const modelJson = (model) => ({ name: model.name, ...(model.hidden ? { hidden: true } : {}) });
