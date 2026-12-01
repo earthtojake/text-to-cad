@@ -21,7 +21,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { isAbortError } from "@cad/core/lib/renderAssetClient.js";
 import { perfEnabled } from "@cad/core/lib/viewer/perfMarks.js";
 import { prepareDrawing } from "@cad/core/lib/drawing2d/index.js";
-import { earlierDrawing, loadDrawingDocument } from "@cad/core/lib/drawing2d/drawingDocument.js";
+import { loadDrawingDocument } from "@cad/core/lib/drawing2d/drawingDocument.js";
 import { VIEW_CORE_UNREADABLE } from "@cad/core/lib/xbf/viewCore.js";
 import { finalForBytes, goneFromEngine, LONG_READ_MS, READ_STOPPED } from "../kit/status/pageRead.js";
 
@@ -87,17 +87,6 @@ export function useDrawingDocument({ client, file }) {
     }, 1000);
     signal.addEventListener("abort", () => clearInterval(ticker), { once: true });
     (async () => {
-      if (typeof client?.engineDocument !== "function" && typeof client?.drawing === "function") {
-        // A share an earlier release made holds the server's drawing, not the file: drawn as it is, once.
-        const payload = earlierDrawing(await client.drawing(file, { signal }));
-        if (signal.aborted) return;
-        const document = { source: { doc: "", kind: "dxf" }, payload, version: "", digest: "", load: { cached: false } };
-        const drawing = prepared(document, file);
-        clearInterval(ticker);
-        shown.current = { file, document };
-        setState({ file, drawing, document, error: null, busy: false, progress: null, unread: null });
-        return;
-      }
       if (typeof client?.engineDocument !== "function") {
         throw new Error("This viewer cannot open a drawing: its host reads no document's file.");
       }

@@ -74,7 +74,7 @@ _COMMANDS: dict[str, tuple[str, str]] = {
     # BRIDGE-ONLY, never listed: what the updaters of 0.10.0 to 0.11.11 run of the release they bring
     # (``cad_server.cli.setup``).
     "setup": ("cad_server.cli.setup", "the bridge from releases 0.10.0 to 0.11.11"),
-    # A file, its files and its view bundle uploaded, by this process, for anyone with its link to open in the hosted
+    # A file and the files it draws from uploaded, by this process, for anyone with its link to open in the hosted
     # viewer and to download; and a share's files downloaded, by this process, into a folder, its file then the
     # library's (the module is ``import_``: ``import`` is Python's).
     "share": ("cad_server.cli.share", "share a file (a model by its .xbf) by a link anyone can open for 7 days: "

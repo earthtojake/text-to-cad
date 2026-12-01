@@ -76,7 +76,7 @@ function peekRobot(entry, resources) {
  * A robot resolved in the page from its files (`client.robotDocument`: its description, an SRDF's URDF and every
  * mesh file it names, which the page's resolver makes the articulation to play, the visuals to draw and the facts a
  * person reads back of, `@cad/core`'s `robotDocument.js`), and every mesh its visuals name, as the once-built part
- * list a scene is made from. A host that resolves no robot (an earlier release's share) answers its payload
+ * list a scene is made from. A host that resolves no robot (a test's stand-in) answers its payload
  * (`client.robot`). A URDF and an SRDF (its paired URDF, with the SRDF's semantics on it) are one payload: nothing
  * here asks which it was. The robot is published ONCE, complete: a half-drawn robot with the loading card gone
  * reads as a broken model, so the counted stage is the progress signal instead. A missing mesh fails the load. A

@@ -251,8 +251,7 @@ class Topology:
         """The part's whole table: every face's, edge's and vertex's facts (``face``, ``edge``,
         ``vertex``: each what asking for that one answers, but that a face says its checker's verdict only
         where its mesh left it without triangles, ``unmeshed``'s ordinals), keyed by ordinal as text, and how
-        a pick grows (``groups``). A function of the part's shape bytes and its mesh: what a view bundle
-        holds of a part, since no kernel answers its reader."""
+        a pick grows (``groups``). A function of the part's shape bytes and its mesh."""
         unmeshed = set(unmeshed)
         faces = {str(ordinal): self.face(ordinal, ordinal in unmeshed)
                  for ordinal in range(1, self.maps["face"].Extent() + 1)}
