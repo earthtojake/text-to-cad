@@ -785,7 +785,7 @@ it('puts Open in › Browser and the host\'s own items (Export) in the file menu
   expect(perform.browser).toHaveBeenLastCalledWith({ path: FILE, kind: 'file', id: FILE });
 });
 
-// The contract's example (`GET /api/v1/local/open-in`): a model with its script and a STEP its last build wrote.
+// The contract's example (`GET /api/local/open-in`): a model with its script and a STEP its last build wrote.
 const OPEN_IN = { fileManager: 'finder', targets: [
   { target: 'source', kind: 'script', name: 'bracket.py', present: true, apps: [{ id: 'vscode', name: 'Visual Studio Code' }, { id: 'cursor', name: 'Cursor' }] },
   { target: 'export:step', kind: 'step', name: 'bracket.step', present: true, apps: [{ id: 'freecad', name: 'FreeCAD' }, { id: 'bambu', name: 'Bambu Studio' }] },

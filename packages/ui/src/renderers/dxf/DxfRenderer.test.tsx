@@ -72,10 +72,6 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 async function openDrawing(destinationKind = 'composer', notice: ReactNode = null, promptFiles?: any, { drawn = true, subject = null as object | null } = {}) {
   const fetch = vi.fn(async (input: RequestInfo | URL) => {
     const url = new URL(String(input));
-    if (url.pathname.endsWith('/api/v1/documents')) {
-      return json({ documents: [{ entry: { kind: 'dxf', file: FILE, url: '/sample.dxf', hash: revision, bytes: 4096 }, revision }] });
-    }
-    if (url.pathname.endsWith('/api/v1/server')) return json({ backend: 'cadgen' });
     // The document's read: its one file at the version it is now.
     if (url.pathname.endsWith('/api/documents') && url.searchParams.get('path') === FILE) {
       return json({ id: 'sample', kind: 'dxf', name: 'sample.dxf', version: revision, files: [{ name: 'sample.dxf', size: 4096, version: revision }], exports: [] });

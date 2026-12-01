@@ -6,7 +6,7 @@ test('the page asks its engine at the root, whichever document path it is at: it
   const calls = [];
   const engine = createWebEngine({ document: { visibilityState: 'visible' }, EventSource: null,
     fetch: async url => { calls.push(String(url)); return Response.json(String(url).startsWith('/api/server')
-      ? { app: 'cad-viewer', instance: 'a', capabilities: { pick: true } } : { place: 'recents', rows: [], recent: [], projects: [], revision: 'r' }); },
+      ? { instance: 'a', capabilities: { pick: true } } : { place: 'recents', rows: [], recent: [], projects: [], revision: 'r' }); },
   });
   assert.equal(engine.client.origin, '');
   const server = await engine.workspace.engine.read();

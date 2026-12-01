@@ -79,10 +79,6 @@ async function open({ colorScheme = 'light', background = 'light', exports = nul
   const events = { subscribe(_watched: unknown, onEvent: (event: { event: string, data: unknown }) => void) { hearing.add(onEvent); return () => { hearing.delete(onEvent); }; } };
   const fetch = vi.fn(async (input: RequestInfo | URL) => {
     const url = new URL(String(input));
-    if (url.pathname.endsWith('/api/v1/documents')) {
-      return json({ documents: [{ entry: { kind: 'kicad_sch', file, url: '/divider.kicad_sch', hash: 'one', bytes: 4096 }, revision: 'one' }] });
-    }
-    if (url.pathname.endsWith('/api/v1/server')) return json({ backend: 'cadgen' });
     // The schematic's document, as the engine reads it and sends its file; the page's reader is a stand-in (below).
     if (url.pathname.endsWith('/api/documents') && url.searchParams.get('path') === file) {
       return json({ id: 'sch', kind: 'kicad_sch', name: 'divider.kicad_sch', version: together, exports: ['pdf', 'svg', 'netlist', 'bom'],

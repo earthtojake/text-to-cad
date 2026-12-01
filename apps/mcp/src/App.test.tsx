@@ -52,9 +52,9 @@ type Answer = (body: any, url: URL) => unknown;
 class Status { constructor(readonly status: number, readonly body: unknown) {} }
 
 /** What the engine says of itself to this session (`GET /api/server`), as a launch carries it, with `more`. */
-const facts = (more: Record<string, unknown> = {}) => ({ app: 'cad-viewer', instance: 'first', identityToken: 't1', release: version, update: null,
+const facts = (more: Record<string, unknown> = {}) => ({ instance: 'first', identityToken: 't1', release: version, update: null,
   notices: [], platform: 'darwin', home: '/Users/me', start: '/work', capabilities: { pick: true, pickAny: false, reveal: true, link: true,
-    openInBrowser: true, activity: true }, kinds: { reads: [], exports: {} }, ...more });
+    activity: true }, ...more });
 /** A launch of protocol 11, with `more`: the engine's facts in its UI-only metadata, as `readLaunch` puts them. */
 // Each file's document id, as the engine derives it, made up here once per path.
 const ids = new Map<string, string>();
