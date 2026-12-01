@@ -1,18 +1,13 @@
-import type { CadClient, CadEntry, CadWorkspaceService } from '@cad/core/client';
-import { isDocumentId } from '@cad/core/lib/cadRefs.js';
+import type { CadDocument, CadDocuments, Workspace } from '@cad/core/client';
 import { documentPage } from '@cad/core/lib/documentPages.js';
 import type { ClipboardPort } from '../host/types.js';
 import type { FileActions, FileMetadata, FileSource } from '../file-viewer/types.js';
 
 /**
- * `@cad/ui/catalog`: CAD files as the viewer reads them, by absolute path, and documents the
- * engine holds by their id alone (a model's), which have no file of their own. Pure — no React
- * and no transport — so a host's adapters and their unit tests import it alone.
- *
- * A view shows one file. The source a host hands the viewer (`createCadFileSource`) reads the
- * file's catalog entry through a CAD client; the file menu (`createCadFileActions`) copies a file's
- * path and reveals it. Moving between files is a project's (the server's projects, which a host's
- * library reads). Every path is absolute, in forward slashes, in every app.
+ * `@cad/ui/catalog`: CAD documents as the viewer reads them -- by the ref a view names (a document's id; a share's
+ * `/<its name>`), opened through the page's documents (`CadDocuments`) -- and what a host does with a file on this
+ * computer. Pure -- no React and no transport -- so a host's adapters and their unit tests import it alone. Every path is
+ * absolute, in forward slashes, in every app.
  */
 
 /** `path` in the viewer's one spelling: forward slashes, and no trailing one but the top's (`/`, `C:/`). */
@@ -34,86 +29,57 @@ export function joinPath(folder: string, name: string): string {
   return base.endsWith('/') ? `${base}${name}` : `${base}/${name}`;
 }
 
-/** Render-affecting revisions, not transient compiler progress, invalidate a document. */
-export function contentRevision(entry: CadEntry): string {
-  return JSON.stringify([entry.hash, entry.documentHash, entry.animationHash, entry.appearanceHash, entry.url, entry.relations, entry.articulation, entry.display, entry.mtime, entry.bytes]);
-}
-
 /**
- * The files a view reads, through a CAD client: a file's metadata from its catalog entry. A file's
- * revision is its content's (`contentRevision`), never compiler progress. (A renderer follows its
- * file's updates through the client itself.)
+ * The files a view reads: a document, opened by the ref the view names it by -- ONE read, which the view's renderer
+ * takes as its own first open (`keep`) -- told to `opened` as it is, and described for the file viewer: its file (its
+ * path on this computer where the backend knows one, else the ref), its name, its own file's size, its version. A
+ * model whose script is gone is `sourceMissing`: its menu draws what acts on the script disabled.
  */
-export function createCadFileSource(client: Pick<CadWorkspaceService, 'resolveEntry'>,
-  { id = 'local' }: { id?: string } = {}): FileSource {
+export function createCadFileSource(documents: CadDocuments, { id = 'local', opened }: { id?: string; opened?(ref: string, document: CadDocument): void } = {}): FileSource {
   return {
     id,
-    async stat(path, { signal }): Promise<FileMetadata> {
-      const entry = await client.resolveEntry(path, { signal });
+    async stat(ref, { signal }): Promise<FileMetadata> {
+      const document = await documents.open(ref, { signal, keep: true });
       signal.throwIfAborted();
-      // A document known by its id alone (a model's) keeps its id for a path, is named by its
-      // function, and has no file to browse from (`navigationPath: null`); its file menu acts on
-      // the script that builds it (`sourceFile`). A source the envelope says is gone (a model's script
-      // moved or deleted, a file gone) is `sourceMissing`: its menu draws what acts on it disabled.
-      const byId = entry.sourcePath === null;
-      const file = byId ? entry.file : normalizePath(entry.file);
-      // A document known by its id alone is never named by its id.
-      const name = entry.name || (byId ? '' : baseName(file));
-      const script = byId && typeof entry.script === 'string' && entry.script ? normalizePath(entry.script) : null;
-      return { path: file, name, ...(byId ? { navigationPath: null } : {}), ...(script ? { sourceFile: script } : {}),
-        ...(entry.sourcePresent === false ? { sourceMissing: true } : {}), kind: 'file', size: Number(entry.bytes || 0),
-        extension: byId ? 'xbf' : name.split('.').pop()?.toLowerCase() || '', mediaType: byId ? 'cad-document' : 'cad',
-        revision: contentRevision(entry) };
+      opened?.(ref, document);
+      const path = document.local?.path ? normalizePath(document.local.path) : ref;
+      const scripted = Boolean(document.local?.producers.some(producer => producer.script));
+      return { path, name: document.name, kind: 'file', size: document.files[0]?.size ?? 0,
+        extension: document.name.split('.').pop()?.toLowerCase() || '', mediaType: 'cad', revision: document.version,
+        ...(scripted && document.local && !document.local.sourcePresent ? { sourceMissing: true } : {}) };
     },
   };
 }
 
 /**
- * The file menu's host actions for a file on this machine: its path to the clipboard, and the
- * file shown in the system's file manager where the host can reveal one.
+ * The file menu's host actions for a file on this computer, through its engine's workspace: its path to the clipboard;
+ * the file shown in the file manager where the computer has one (`capabilities.reveal`); Copy link, the page's own
+ * address with a fresh link (`<origin>/<document id>?token=<link>`, `origin` the engine's own: the page's on the web,
+ * the launch's in the CAD app, never a tunnel's), where the engine gives links and the host knows that origin; and Open
+ * in's apps. A file is named by the id its row or its view carries.
  */
-export function createCadFileActions({ platform, clipboard, reveal, openIn, link }: {
-  platform?: string; clipboard: Pick<ClipboardPort, 'writeText'>; reveal?: (path: string) => Promise<void>;
-  /**
-   * Copy link: the engine's origin (the page's own on the web, the launch's in the CAD app, never a
-   * tunnel's) and the client that makes a fresh link (`link()`, `GET /api/v1/local/link`) and names a
-   * file's document (`entryOf`). The link copied is `<origin>/<document id>?token=<fresh link>`, the
-   * page's own address. Without it, no Copy link.
-   */
-  link?: { origin: string | (() => string); client: Pick<CadClient, 'link' | 'entryOf'> };
-  /**
-   * Open in's apps, through a CAD client (`openInApps`, `openIn`): a document is asked for by its id,
-   * a file's from the client's row of it (`entryOf`).
-   */
-  openIn?: Pick<CadClient, 'openInApps' | 'openIn' | 'entryOf'>;
+export function createCadFileActions({ workspace, clipboard, origin }: {
+  workspace: Workspace; clipboard: Pick<ClipboardPort, 'writeText'>; origin?: string | (() => string) | null;
 }): FileActions {
-  const clientOf = openIn?.entryOf ? openIn : link?.client;
-  const idOf = (path: string, given?: string) => given || (isDocumentId(path) ? path : String(clientOf?.entryOf?.(normalizePath(path))?.id || '') || null);
+  const { capabilities } = workspace;
+  const idOf = (entry: { id?: string }) => {
+    if (!entry.id) throw new Error('This document has no page to link to yet.');
+    return entry.id;
+  };
   return {
-    platform: platform === 'darwin' || platform === 'win32' || platform === 'linux' ? platform : 'linux',
+    platform: workspace.server.platform,
     perform: {
       'copy-path': (entry: { path: string }) => clipboard.writeText(normalizePath(entry.path)),
-      ...(reveal ? { reveal: (entry: { path: string }) => reveal(normalizePath(entry.path)) } : {}),
-      ...(link ? { 'copy-link': async (entry: { path: string; id?: string }) => {
-        const id = idOf(entry.path, entry.id);
-        if (!id) throw new Error('This document has no page to link to yet.');
-        const origin = (typeof link.origin === 'function' ? link.origin() : link.origin).replace(/\/+$/, '');
-        // The address still on its way: a host's clipboard starts the write inside the press that
-        // asked for it (a browser refuses one begun after the link's request), then fills it in.
-        await clipboard.writeText(link.client.link().then(({ link: fresh }) =>
-          `${origin}${documentPage(id)}?token=${encodeURIComponent(fresh)}`));
+      ...(capabilities.reveal ? { reveal: (entry: { path: string }) => workspace.reveal(normalizePath(entry.path)) } : {}),
+      ...(capabilities.link && origin ? { 'copy-link': async (entry: { path: string; id?: string }) => {
+        const id = idOf(entry);
+        const at = (typeof origin === 'function' ? origin() : origin).replace(/\/+$/, '');
+        // The address still on its way: a host's clipboard starts the write inside the press that asked for it (a
+        // browser refuses one begun after the link's request), then fills it in.
+        await clipboard.writeText(workspace.link().then(({ link }) => `${at}${documentPage(id)}?token=${encodeURIComponent(link)}`));
       } } : {}),
     },
-    ...(openIn ? {
-      apps: async (entry: { path: string; id?: string }, options: { signal?: AbortSignal } = {}) => {
-        const id = idOf(entry.path, entry.id);
-        return id ? openIn.openInApps(id, options) : null;
-      },
-      openApp: async (entry: { path: string; id?: string }, target: string, app: string) => {
-        const id = idOf(entry.path, entry.id);
-        if (!id) throw new Error('This document has no id to open it by.');
-        await openIn.openIn(id, target, app);
-      },
-    } : {}),
+    apps: async (entry: { id?: string }, options: { signal?: AbortSignal } = {}) => (entry.id ? workspace.openIn.apps(entry.id, options) : null),
+    openApp: async (entry: { id?: string }, target: string, app: string) => workspace.openIn.open(idOf(entry), target, app),
   };
 }

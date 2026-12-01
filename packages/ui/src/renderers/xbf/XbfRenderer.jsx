@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { EyeOff, Focus } from "lucide-react";
 import { viewFeaturesForKind } from "@cad/core/common/viewSettings.js";
 import { sceneFramingBounds } from "@cad/core/lib/viewer/sceneContract.js";
@@ -6,7 +6,7 @@ import { boundsInUnits } from "@cad/core/lib/viewer/sceneUnits.js";
 import { XBF_PICK_PIXELS, parseXbfElementId } from "@cad/core/lib/xbf/xbfScene.js";
 import { useExportView } from "../../export/context.js";
 import { useViewerMobile } from "../../file-viewer/responsive.js";
-import { useViewerHost } from "../../host/context.js";
+import { useViewerHost, WorkspaceContext } from "../../host/context.js";
 import { readFileView } from "../kit/shell/fileView.js";
 import RendererShell from "../kit/shell/RendererShell.jsx";
 import { usePreviewState, useRendererShell } from "../kit/shell/useRendererShell.js";
@@ -28,7 +28,7 @@ import { TOOL_SHORTCUTS } from "../kit/tools/toolShortcuts.js";
 import { usePointerPick } from "../kit/tools/select/usePointerPick.js";
 import { prefersCoarsePointer } from "../kit/viewport/dom.js";
 import { DOUBLE_TAP_MS, DOUBLE_TAP_SLOP_PX } from "../kit/viewport/touchGestures.js";
-import { useDeclinedSelectReference, useWorkspaceDocument } from "../workspace/useWorkspaceDocument.js";
+import { useDeclinedSelectReference, useDocumentResource, useViewServices } from "../workspace/viewServices.js";
 import { useDocument } from "../workspace/useDocument.js";
 import { createClickActivation } from "./clickActivation.js";
 import XbfMeasureOverlay from "./XbfMeasure.jsx";
@@ -99,17 +99,19 @@ function pickElements(current, ids, multiSelect) {
   return multiSelect ? [...nodes, ...next] : next;
 }
 
-/** The picture the library keeps of `file` (a data URL), read once `wanted`; null where it has none. */
-function useFilePicture(client, file, wanted) {
+/** The picture the library keeps of `document` (an address it can show), read once `wanted`; null where it has none. */
+function useFilePicture(document, wanted) {
+  const workspace = useContext(WorkspaceContext);
   const [picture, setPicture] = useState(null);
+  const id = document?.id ?? null;
   useEffect(() => {
-    if (!wanted || typeof client?.thumbnail !== "function") return undefined;
-    const row = client.entryOf?.(file);
-    if (!row?.id || !row.thumbnail) return undefined;
+    if (!wanted || !workspace || !id) return undefined;
     let live = true;
-    client.thumbnail(row).then(found => { if (live) setPicture(found); }, () => {});
+    // The picture kept of the file, whatever its version: the page asks by the version it read, which keeps a picture
+    // of another out of a cache.
+    workspace.picture({ id, picture: document.version }).then(found => { if (live) setPicture(found); }, () => {});
     return () => { live = false; };
-  }, [client, file, wanted]);
+  }, [workspace, id, wanted]);
   return picture;
 }
 
@@ -135,7 +137,7 @@ function subtreeIds(tree, ids) {
 function XbfSurface({ view, data }) {
   const { t } = useI18n();
   const host = useViewerHost();
-  const document = useWorkspaceDocument({ view, data });
+  const document = useViewServices({ view, data });
   // A preview of other values of the model's parameters, drawn in the document's place while the Parameters tab holds
   // drafts (`useXbfParameters`'s `onPreview`): the preview's own document, else null.
   const [parameterPreview, setParameterPreview] = useState(null);
@@ -145,7 +147,8 @@ function XbfSurface({ view, data }) {
   const read = useMemo(() => xbfReader(client.viewCore()), [client]);
   const adopt = useMemo(() => adoptXbf({ client, file: view.file.path }), [client, view.file.path]);
   const loaded = useDocument({ documents: client.documents, file: view.file.path, read, release: releaseXbf, adopt,
-    preview: parameterPreview, opening: openingProgress(view.file.path), onGone: document.reopen });
+    preview: parameterPreview, opening: openingProgress(view.file.path), onGone: view.reload });
+  const resource = useDocumentResource(view.file, loaded.version);
   // The scene drawn now, and its document (a preview's while one is drawn): what a pick's facts and a part's groups are
   // asked of, by the core in the page that read it. The document's own, on screen whatever is drawn: its parameters,
   // its exports, its tab's values.
@@ -160,12 +163,11 @@ function XbfSurface({ view, data }) {
   // A frame whose policy refuses the view core (an app host's that allows no WebAssembly): the file's picture, the
   // reason in one sentence, and the host's way to the browser, where the page has no such restriction.
   const blocked = Boolean(loaded.failure?.error?.blocked);
-  const picture = useFilePicture(client, view.file.path, blocked);
+  const picture = useFilePicture(loaded.document, blocked);
   const openBeside = host.navigation?.openBeside;
-  const loadAlert = useMemo(() => documentAlert(loaded, { name: document.modelKey, t, catalogError: document.catalogError,
-    empty: own ? own.structure.instances.length === 0 : false, picture,
+  const loadAlert = useMemo(() => documentAlert(loaded, { name: document.modelKey, t, empty: own ? own.structure.instances.length === 0 : false, picture,
     openInBrowser: openBeside?.kind === "browser" ? () => { void openBeside.open({ document: view.file.path }); } : null }),
-  [loaded, own, document.catalogError, document.modelKey, t, picture, openBeside, view.file.path]);
+  [loaded, own, document.modelKey, t, picture, openBeside, view.file.path]);
   const tree = useMemo(() => presentXbfTree(scene?.structure || null), [scene?.structure]);
   // The model's two readiness moments, as a STEP's are published (`window.__cadViewerLoad`): its
   // first scene, and the whole of it -- one moment here, every part is in the first scene.
@@ -359,7 +361,7 @@ function XbfSurface({ view, data }) {
   // shell resolves them; until then a view draws them, as every display mode but Shaded does).
   const [edgesDrawn, setEdgesDrawn] = useState(true);
   const shell = useRendererShell({
-    view, services: document.services, resource: document.resource, modelKey: document.modelKey, revisionKey: loaded.version,
+    view, services: document.services, resource: resource, modelKey: document.modelKey, revisionKey: loaded.version,
     features, toolModes: XBF_TOOL_MODES, tool, previewable: true, preview, scene, sceneEffects: true, animation: motion,
     // A build writing the file is the model on screen updating, its stage the progress
     // (`progress.py`'s frame), until it lands or fails.

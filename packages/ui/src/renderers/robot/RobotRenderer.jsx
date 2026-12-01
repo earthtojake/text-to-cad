@@ -21,7 +21,7 @@ import SelectFilterMenu from "../kit/tools/select/SelectFilterMenu.jsx";
 import { filterBadge, selects } from "../kit/tools/select/selectFilter.js";
 import { ToolModeIcon } from "../kit/tools/select/modeGlyphs.jsx";
 import { useDocument } from "../workspace/useDocument.js";
-import { useDeclinedSelectReference, useWorkspaceDocument } from "../workspace/useWorkspaceDocument.js";
+import { useDeclinedSelectReference, useDocumentResource, useViewServices } from "../workspace/viewServices.js";
 import PositionControls from "./PositionControls.jsx";
 import { useRobotDescribe, useRobotInspect, useRobotReferences, useRobotTip } from "./robotReferences.jsx";
 import LinksSection from "./LinksSection.jsx";
@@ -60,7 +60,7 @@ function PositionSection({ pose, previewPose, revision }) {
 
 function RobotSurface({ view, data }) {
   const { t } = useI18n();
-  const document = useWorkspaceDocument({ view, data });
+  const document = useViewServices({ view, data });
   // The robot on screen, resolved in the page from its document's files and followed as any of them changes
   // (`useDocument`): a new version is read behind the robot on screen, only what moved read again. One no longer there
   // has the host reopen it, once.
@@ -70,7 +70,8 @@ function RobotSurface({ view, data }) {
   const { documents } = document.client;
   const [warm] = useState(() => heldRobot(documents, view.file.path));
   const adopt = useCallback((value, source) => { rememberRobot(documents, view.file.path, source, value); }, [documents, view.file.path]);
-  const loaded = useDocument({ documents, file: view.file.path, read, adopt, opening, onGone: document.reopen, initial: () => warm });
+  const loaded = useDocument({ documents, file: view.file.path, read, adopt, opening, onGone: view.reload, initial: () => warm });
+  const resource = useDocumentResource(view.file, loaded.version);
   const robot = loaded.value;
   // The version on screen: what the file's view's pose and visibility are written against.
   const revision = loaded.version;
@@ -106,7 +107,7 @@ function RobotSurface({ view, data }) {
   const previewing = preview.previewing;
   // The tool in hand, and Measure's session (`kit/tools/sceneTools.jsx`): Quick Edit reads it.
   const tools = useSceneToolState({ toolModes: ROBOT_TOOL_MODES, previewing, fileKey: document.modelKey, revision,
-    measurable: true, resource: document.resource });
+    measurable: true, resource: resource });
   const { measure } = tools;
   const measureRef = useRef(measure);
   measureRef.current = measure;
@@ -124,8 +125,8 @@ function RobotSurface({ view, data }) {
 
   // The SRDF without its URDF says what was looked for (its reader's refusal says itself); any other refusal is the
   // load's, with the resolver's sentence as its reason.
-  const loadAlert = useMemo(() => documentAlert(loaded, { name: document.modelKey, t, catalogError: document.catalogError }),
-    [loaded, document.catalogError, document.modelKey, t]);
+  const loadAlert = useMemo(() => documentAlert(loaded, { name: document.modelKey, t }),
+    [loaded, document.modelKey, t]);
 
   // ---- selection -------------------------------------------------------------------------
   const shellRef = useRef(null);
@@ -178,7 +179,7 @@ function RobotSurface({ view, data }) {
   // Parts where the robot draws several link meshes to colour.
   const features = useMemo(() => viewFeaturesForKind("urdf", { parts: scenePartCount(scene) }), [scene]);
   const shell = useRendererShell({
-    view, services: document.services, resource: document.resource, modelKey: document.modelKey, revisionKey: revision,
+    view, services: document.services, resource: resource, modelKey: document.modelKey, revisionKey: revision,
     features, toolModes: ROBOT_TOOL_MODES, tool: tools.tool, previewable: true, preview, scene, sceneEffects: true,
     sceneScaleMode: VIEWER_SCENE_SCALE.URDF, deleteSelection: measure.removeSelected,
     load: { busy: (loaded.busy && !scene) || (Boolean(robot) && !scene), updating: loaded.updating && Boolean(scene), progress: loaded.progress, alert: loadAlert },

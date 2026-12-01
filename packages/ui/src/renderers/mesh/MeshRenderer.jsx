@@ -18,7 +18,7 @@ import { sceneMenuEntries } from "../kit/tools/select/sceneMenu.js";
 import { useSceneSelection } from "../kit/tools/select/useSceneSelection.js";
 import SceneTreeSection from "../kit/inspector/SceneTreeSection.jsx";
 import { useDocument } from "../workspace/useDocument.js";
-import { useDeclinedSelectReference, useWorkspaceDocument } from "../workspace/useWorkspaceDocument.js";
+import { useDeclinedSelectReference, useDocumentResource, useViewServices } from "../workspace/viewServices.js";
 import { GLB_DECLINED_LIVE_COMMANDS, MEASURED_TOOL_MODES, MESH_DECLINED_LIVE_COMMANDS, MESH_TOOL, STL_TOOL_MODES } from "./tools.js";
 import { useGlbAnimation } from "./useGlbAnimation.js";
 import { MESH_OPENING, heldMesh, meshReader, rememberMesh, releaseMesh } from "./meshReader.js";
@@ -61,7 +61,7 @@ function useStlBodies(value, name) {
 function MeshSurface({ view, data }) {
   const { t } = useI18n();
   const host = useViewerHost();
-  const workspace = useWorkspaceDocument({ view, data });
+  const workspace = useViewServices({ view, data });
   const { client } = workspace;
   // The file on screen, read from its document and followed as it changes (`useDocument`): a GLB changes when any of
   // its files does, its own or one it names beside it. One no longer there has the host reopen it, once.
@@ -69,15 +69,15 @@ function MeshSurface({ view, data }) {
   const read = useMemo(() => meshReader({ name: view.file.name }), [view.file.name]);
   const adopt = useCallback((_value, document) => { rememberMesh(client.documents, view.file.path, document); }, [client, view.file.path]);
   const loaded = useDocument({ documents: client.documents, file: view.file.path, read, release: releaseMesh, adopt, opening: MESH_OPENING,
-    onGone: workspace.reopen, initial: () => heldMesh(client.documents, view.file.path, view.file.name) });
+    onGone: view.reload, initial: () => heldMesh(client.documents, view.file.path, view.file.name) });
+  const resource = useDocumentResource(view.file, loaded.version);
   const value = loaded.value;
   const kind = value?.kind || loaded.document?.kind || suffixKind(view.file.path);
   const glb = kind === "glb";
   // An STL draws its bodies once they are split; anything else its value's scene.
   const bodies = useStlBodies(value, view.file.name);
   const scene = bodies || value?.scene || null;
-  const loadAlert = useMemo(() => documentAlert(loaded, { name: workspace.modelKey, t, catalogError: workspace.catalogError,
-    empty: Boolean(value?.empty), sliced: Boolean(value?.sliced) }), [loaded, value, workspace.catalogError, workspace.modelKey, t]);
+  const loadAlert = useMemo(() => documentAlert(loaded, { name: workspace.modelKey, t, empty: Boolean(value?.empty), sliced: Boolean(value?.sliced) }), [loaded, value, workspace.modelKey, t]);
   // A GLB and a 3MF have a unit; an STL has bodies (`stlBodies.js`) and no unit, so nothing to measure in.
   const measurable = kind !== "stl";
   const toolModes = measurable ? MEASURED_TOOL_MODES : STL_TOOL_MODES;
@@ -107,7 +107,7 @@ function MeshSurface({ view, data }) {
 
   // ---- tools: Select (its parts), Draw, Measure where the file has a unit, Explode where it moves apart, Clip ------
   const tools = useSceneToolState({ toolModes, previewing, fileKey: workspace.modelKey, revision: loaded.version,
-    measurable, resource: workspace.resource });
+    measurable, resource: resource });
   const { measure } = tools;
   const requestHighlightFrame = useCallback(() => shellRef.current?.requestFrame?.(), []);
   const selection = useSceneSelection({ scene, requestRender: requestHighlightFrame });
@@ -141,7 +141,7 @@ function MeshSurface({ view, data }) {
   }), [selection.active, measure.drafting, measure.selected.length]);
 
   const shell = useRendererShell({
-    view, services: workspace.services, resource: workspace.resource, modelKey: workspace.modelKey, revisionKey: loaded.version,
+    view, services: workspace.services, resource: resource, modelKey: workspace.modelKey, revisionKey: loaded.version,
     features, toolModes, tool: tools.tool, previewable: true, preview, scene, sceneEffects: true,
     load: { busy: loaded.busy && !scene, updating: loaded.updating, progress: loaded.progress, alert: loadAlert },
     animation: routine, live, escape, deleteSelection: measure.removeSelected,

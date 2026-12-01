@@ -125,10 +125,8 @@ test("a drawing the page's reader refuses is said of a drawing, its card otherwi
   assert.deepEqual(opened, [true]);
 });
 
-test("a family's own words say its opening that failed and a failure over the value on screen; a refusal that says what it is is said as that", () => {
-  const words = { opening: "Couldn’t open the plan", kept: message => `${message} The plan shown is still the one before.` };
-  const catalog = documentAlert({ value: null, failure: null }, { name: "a.plan", catalogError: "offline", words });
-  assert.equal(catalog.title, "Couldn’t open the plan");
+test("a family's own words say a failure over the value on screen; a refusal that says what it is is said as that", () => {
+  const words = { kept: message => `${message} The plan shown is still the one before.` };
   const refused = Object.assign(new Error("a.plan is not a readable plan"), { name: "PlotError" });
   const over = documentAlert({ value: {}, failure: { error: refused, version: "" } }, { name: "a.plan", words });
   assert.equal(over.blocking, false);
