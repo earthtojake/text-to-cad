@@ -265,14 +265,16 @@ the engine refuses (an id that is no document's, a place that is none, a job it 
 A show (`requests`' `launch`) is the page's alone and carries the document's read, `document`. A capture's PNG is at
 most 4 MiB, the most one host message carries with room to spare (the page shrinks the picture to fit), and rides
 whole on the sync after the view drew it; a sync carrying it that fails is sent again once, then the answer is the
-words that it could not be sent, then nothing. A launch that shows a document carries its read, `document` (what `GET
-/api/documents/<id>` answers), so the page's first request is for the document's bytes; the home's launch carries its
-`recents` and `projects`. An agent's tool result shows the model the launch alone (`structuredContent.launch`: its
-`protocol`, `page`, `model`, `surface` and what the server is); the read, which names the file's path and a model's
-producers and parameters, rides in the result's UI-only metadata, `_meta["dev.texttocad/document"]`, beside the
-view's capability, which hosts keep from the model.
+words that it could not be sent, then nothing. A launch (protocol 11) carries what its page starts on, so the page
+asks nothing before it draws: the engine's description as it answers this session (what `GET /api/server` answers),
+a document's launch its read, `document` (what `GET /api/documents/<id>` answers), so the page's first request is for
+the document's bytes, and the home's launch its read of Recents (what `GET /api/home?place=recents` answers, every
+project with it). An agent's tool result shows the model the launch alone (`structuredContent.launch`: its
+`protocol`, `page`, `model`, `surface` and the server's `version`); what the page starts on names the person's files,
+so it rides in the result's UI-only metadata beside the view's capability, which hosts keep from the model:
+`_meta["dev.texttocad/server"]`, `_meta["dev.texttocad/document"]` and `_meta["dev.texttocad/home"]`.
 
-**The routes under `/api/v1`**, which the page read before the routes above. The families:
+**The routes under `/api/v1`**, which the pages of an earlier release read; no page of this release reads them. The families:
 
 | Route | What it answers |
 | --- | --- |
