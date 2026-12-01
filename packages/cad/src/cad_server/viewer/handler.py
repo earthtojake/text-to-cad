@@ -220,7 +220,7 @@ def make_handler_class(app):
 
             NOT ``self.path``: ``parse_request`` collapses a leading ``//`` to
             ``/`` (a 3.11 open-redirect fix for SimpleHTTPRequestHandler), which
-            turns ``//evil.example/api/v1/server`` into a path segment instead of
+            turns ``//evil.example/api/server`` into a path segment instead of
             an authority Node would discard. Routing on it would answer the SPA
             where Node answers the API.
             """

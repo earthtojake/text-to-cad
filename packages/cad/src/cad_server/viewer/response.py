@@ -24,11 +24,9 @@ tunnel gives it one, to carry a long body in parts). Every writer of a 200
 answers ``bytes=<first>-<last>`` inside the body with ``206``, that part,
 ``content-range: bytes <first>-<last>/<length>`` and an ``etag`` naming the
 whole body, so parts put together can be told to be of one body. Any other
-range is ignored, as RFC 9110 allows: the body is sent whole. ``on_parts``
-hears the whole of an in-memory body that went out as a part (its etag, bytes,
-type and extra headers), so the tunnel can cut the later parts from it instead
-of producing it again; ``send_bytes(etag=...)`` sends such a kept body without
-hashing it again.
+range is ignored, as RFC 9110 allows: the body is sent whole.
+``send_bytes(etag=...)`` names a body whose own name is known (a preview's, its
+token) without hashing it.
 
 HEAD suppression lives in each writer rather than at method dispatch. Under
 HTTP/1.1 keep-alive a HEAD that ships a body does not merely waste bytes — it
@@ -138,13 +136,12 @@ class Captured:
 class Response:
     """Writes one response onto a ``BaseHTTPRequestHandler``."""
 
-    __slots__ = ("_handler", "_head_only", "_range", "_on_parts", "written", "gone", "also")
+    __slots__ = ("_handler", "_head_only", "_range", "written", "gone", "also")
 
-    def __init__(self, handler, head_only: bool = False, byte_range: str | None = None, on_parts=None):
+    def __init__(self, handler, head_only: bool = False, byte_range: str | None = None):
         self._handler = handler
         self._head_only = head_only
         self._range = byte_range
-        self._on_parts = on_parts
         self.written = False
         self.gone = False  # the client hung up: nothing more is written
         self.also: tuple[tuple[str, Any], ...] = ()  # headers whatever is sent carries too (a renewed cookie)
@@ -177,8 +174,6 @@ class Response:
         headers.extend(extra)
         self._begin(206, headers)
         self._write(data[first:last + 1])
-        if self._on_parts is not None:
-            self._on_parts(etag, data, content_type, extra)
         return True
 
     # --- header plumbing ---------------------------------------------------
