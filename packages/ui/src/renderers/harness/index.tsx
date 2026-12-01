@@ -22,10 +22,18 @@ import type { ViewerCommands as CadCommands } from '@cad/ui/renderers/workspace'
 // The module the built renderers publish their export view through (the viewer's ExportControls
 // provides it): the same built file, so this harness's provider is the one they reach.
 import { ExportContext } from '../../../dist/export/context.js';
-import { useModelThumbnail } from '@cad/ui/library';
+import { ModelLibrary, useModelThumbnail } from '@cad/ui/library';
 import { createLiveRegistry } from '@cad/ui/host';
+import { fakeWorkspace, homeRead, homeRow } from '../../host/testing/workspace.js';
 // A kernel document's look is the page's own, as every host's: its environment image, here one texel, provided once.
 provideXbfLookEnvironment(async () => ENGINE_ENVIRONMENT);
+// `?file=home`: no file, the host's home (Recents, read from an engine's workspace of the harness's own), as the web
+// viewer's is, for a look at the home page.
+const showHome = new URLSearchParams(location.search).get('file') === 'home';
+const HOME_ROWS = ['bracket.step', 'hinge.step', 'blinky.kicad_pcb', 'layered.dxf', 'arm.urdf', 'pair.glb'].map((name, index) =>
+  homeRow(`/models/${name}`, { starred: index === 0, updated: Date.now() / 1000 - index * 3600, size: 4096 * (index + 1) }));
+const homeWorkspace = fakeWorkspace({ read: async place => homeRead(place, place === 'recents' ? HOME_ROWS : []) });
+const homePresentation = showHome ? { home: <ModelLibrary workspace={homeWorkspace} onOpen={async () => {}} onLayoutChange={() => {}} /> } : undefined;
 
 // The one file both panes open, by its absolute path, as a viewer names files: a fixture server
 // lists each of its files under `/models`, so `?file=arm.urdf` (for a test whose fixture is not the
@@ -179,7 +187,7 @@ function App() {
   return <div className="dark" style={{ display: 'flex', width: '1200px', height: '720px' }}>
     <Pictures />
     <section data-testid="one" style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-      {mounted && <ExportContext.Provider value={publishExportView}><FileViewer file={file} host={a.host} renderers={a.renderers} state={state} onStateChange={onStateChange} project={project} /></ExportContext.Provider>}
+      {mounted && <ExportContext.Provider value={publishExportView}><FileViewer file={showHome ? null : file} host={a.host} renderers={a.renderers} state={state} onStateChange={onStateChange} presentation={homePresentation} project={project} /></ExportContext.Provider>}
     </section>
     {second && <section data-testid="two" style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
       <FileViewer file={file} host={b.host} renderers={b.renderers} state={otherState} onStateChange={onOtherStateChange} />
