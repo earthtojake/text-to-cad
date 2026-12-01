@@ -323,6 +323,9 @@ export default {
   "home.projectTruncated": "未列出全部文件：此文件夹中的文件超出了一次可列出的数量。",
 
 
+  "home.listTruncated": "未列出全部文件：仅显示最近的文件。",
+
+
   "home.place.recents": "最近",
 
 

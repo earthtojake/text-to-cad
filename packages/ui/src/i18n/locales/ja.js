@@ -322,6 +322,9 @@ export default {
   "home.projectTruncated": "一部のファイルだけを表示しています。このフォルダーには一度に表示できる数より多くのファイルがあります。",
 
 
+  "home.listTruncated": "一部のファイルだけを表示しています。最近のものだけが表示されています。",
+
+
   "home.place.recents": "最近",
 
 
