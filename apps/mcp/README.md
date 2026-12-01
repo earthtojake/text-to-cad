@@ -199,10 +199,14 @@ list CAD twice in the Code tab.
   UI-only metadata, beside the capability, it carries the engine's description as it answers this session
   (`_meta["dev.texttocad/server"]`, what `GET /api/server` answers: what the engine does for the page as data, its
   `capabilities`, its platform, its folders, its update and its notices), a document's the document's read
-  (`_meta["dev.texttocad/document"]`, what `GET /api/documents/<id>` answers, kept for whoever opens that document
-  first: `host/launched.ts`), so the page's first request is for its bytes, and the home's its read of Recents
-  (`_meta["dev.texttocad/home"]`, what `GET /api/home?place=recents` answers, every project with it), so the page
-  asks nothing before it draws. They name the person's files, so they are the page's alone: never in the launch
+  (`_meta["dev.texttocad/document"]`, what `GET /api/documents/<id>` answers, kept for the view's first open of that
+  document: `host/launched.ts`, one read, the next launch's in its place, dropped by an open of another document and
+  taken only within a read's timeout), so the page's first request is for its bytes and its step is the document's
+  id, and the home's its read of Recents (`_meta["dev.texttocad/home"]`, what `GET /api/home?place=recents` answers,
+  every project with it), so the page asks nothing before it draws. A launch that carried no description of the
+  engine has the page read it once (`GET /api/server`); one with no read of its document has the view ask the engine
+  for the document's id before it names its step (a file the engine has no document for is named by its path, so the
+  view says it is not there). They name the person's files, so they are the page's alone: never in the launch
   the model reads; in a show, only the sync carries the document's read. A launch from another build (a tab
   the host restored after another release was installed) says so: the page
   reads only its own protocol's.
@@ -271,7 +275,7 @@ list CAD twice in the Code tab.
   and sends the counts at most every five minutes (`cad_server/analytics.py`): never a path,
   an argument or a file. A Quick Edit that went is counted through the host's `usage`, and
   crashes are reported too: a tool's call or a route that failed for no reason its caller
-  gave, and the page's own (`main.tsx`, its frames named by the chunks the inline loader
+  gave, and the page's own (`main.tsx`, sent through the app's one workspace once it is up, `host/crashes.ts`; its frames named by the chunks the inline loader
   made blob URLs of, and by each chunk's debug id), as their type and frames, never a message.
   The build keeps a source map of each chunk as the page runs it (`dist/sourcemaps`, which a
   release uploads to PostHog), leading into the shared packages' own source, whose modules
@@ -505,7 +509,9 @@ values have no reader and cannot hide it. Settings files need no conversion.
 | `tunnel.ts` | the `fetch` over `cad_http`, a long body read whole by `parts.ts`, and the CAD client over it (`App.tsx` makes one per view): the library, Open, Reveal and the person's settings among its requests |
 | `prompt.ts` | Quick Edit's chat: `chatReach`, what the host's chat takes, and the prompt port over it — Queue through `ui/update-model-context` (a text block titled `Quick edit · <file>`, its snapshot packet inline, kept until the host clears its model context), Send through `ui/message` — with references as absolute paths (Copy Prompt spells them as copied references are) |
 | `live.ts`, `sync.ts` | the mounted view's live controller (`@cad/ui/host`'s registry), and its sync (`cad_sync`), every second: its state for the agent and its answers to captures, the agent's requests (`show`, `capture`), and the engine's events of what its subscribers watch (`subscribe({documents, places, exports}, onEvent)`, each change once, and `refused` for a name the engine refused) |
-| `launched.ts` | the document reads the view's launches carried, kept for whoever opens each document first (`take`) |
+| `launched.ts` | the document read the view's latest launch carried, ONE, kept for the view's first open of its document (`take`) within a read's timeout, dropped by an open of another |
+| `crashes.ts` | the page's crashes, kept until the app's workspace takes them (`sendCrashesTo`), the page's one way to the engine |
+| `theme.ts` | the document's appearance following the host's theme until the app is up (`followHostTheme`), then the app's alone: the person's Light or Dark holds through any change of the host's context |
 | `files.ts` | a document's files kept in the frame by version (`createDocumentFiles`: `read(id, name, version, {signal})`): kept bytes, else `GET /api/documents/<id>/file?name=` through `cad_http`, a part at a time, each part checked to be that version (its `etag`), and kept; in the store the view core's module is kept in (IndexedDB, one bound, the entries used longest ago going first), and nothing kept where the frame has none |
 | `shell.ts` | the shell a host keeps (`src/shell.ts` starts it): the engine's app read through `cad_http` (`APP_ROUTE`, `/app`), a long one a part at a time (`parts.ts`), and imported; what it hands the app (`__cadShell`: the bridge, the launch and the opening result, and `reload`, the engine's app loaded again in place after an update); where the call is refused, the no-channel notice (`unconnected`) |
 | `release.ts` | an update's end in the view: the next release's app loaded in place of this one (`loadNextRelease`, through the shell's `reload`), and the note the app loaded reads to say it is updated (`followedUpdate`) |
