@@ -136,9 +136,8 @@ src/
                    #   fileCache.js, its changes from a host's events port: eventStream.js
                    #   is the web's), localFiles.js (one document read from a set of
                    #   files, with no engine: files in hand or a share's), share.js (a
-                   #   share opened by its link); kicadDocument.js: a KiCad board's or
-                   #   schematic's project files on every host; viewcore.js: a kernel
-                   #   document's exports made in the page (a share's, a file's)
+                   #   share opened by its link); viewcore.js: a kernel document's
+                   #   exports made in the page (a share's, a file's)
   prompt/          # typed context bundles, identity/targets and pure serialization, and
                    #   snapshotPacket (a Quick Edit's snapshot packet, made in the page)
   common/          # rendering + runtime entries shared by every consumer:
@@ -311,9 +310,8 @@ lists its files and whose robot does not resolve opens with every file listed, a
 reader finds it (`lib/kicad/projectFiles.js`). An SRDF's URDF is found beside it by listing, or named by `urdf`;
 `packages` names a ROS package's folder for `package://`, `references` the file each absolute reference names, and
 `leftOut` each file a share left out, why and in words (a share's manifest's): the document's `facts`. The service
-answers the catalog (the one document, by `/<name>`), the document itself (`documents`, which every renderer of a
-kernel document, a drawing, a mesh file and a robot reads) and a KiCad board's or schematic's project
-(`kicadDocument`, `plotPayload`). What needs an engine it leaves out ([workspace services](docs/workspace-services.md)).
+answers the catalog (the one document, by `/<name>`) and the document itself (`documents`, which every renderer
+reads). What needs an engine it leaves out ([workspace services](docs/workspace-services.md)).
 
 A robot description is resolved in the page, on every host, by `lib/urdf/robotDescription.js`
 (`resolveRobotDescription`, over `robotFileSet`): the engine's former viewer payload ported with the readers and
@@ -429,15 +427,13 @@ carries it whole where Windows PowerShell 5.1, which takes the double quotes out
 ASCII by default.
 
 A KiCad board or schematic is drawn from the payload of [plot-payload](docs/plot-payload.md), which the page makes
-itself from the project's files: no host is asked for a plot. Every host serves the document as a `CadKicadDocument`
-(`kicadDocument(file)`, `client/kicadDocument.js`): its project's files (`read`: the board and the `.kicad_pro` beside
-it; a schematic's every sheet and its project file; by their paths relative to one folder, and the version they are
-together), the plot the page's reader makes of them (`plot({ sheet, index })`: the payload and its version), and, only
-where they can change, the wait for their next version (`next`, a kernel document's). An engine lists them (`GET
-<api>/project`), sends each not held at its version (`GET <api>/source?name=`) and is waited on at the document's
-version route, which it answers with that combined version, so a sibling's save is the page's too; files read in the
-page (a share's, the files in hand) are read by their paths and have no `next`. `plotPayload(file, { sheet, index })` is the
-plot's payload on every host. The reader (`lib/kicad`) runs in a Worker (`plotWorkerClient.js`, started as every
+itself from the project's files: no host is asked for a plot. It is a `CadDocument` as every document is
+([documents](docs/documents.md)): its files are the board and the `.kicad_pro` beside it, or a schematic's sheet, its
+project file and every other sheet of its hierarchy, by their paths from one folder, and its version theirs together,
+so a sibling's save is a new version of the document. `plotKicadDocument(document, { plotter, sheet, index })`
+(`lib/kicad/kicadDocument.js`) reads them (`read(name)`: an engine's through the page's one memory of files, so a file
+whose own version did not move is not read again) and hands them to the page's reader, which answers the payload (a
+schematic's `sheet` alone, `index: false` without its index). The reader (`lib/kicad`) runs in a Worker (`plotWorkerClient.js`, started as every
 Worker here is, so each host's build bundles it), one request at a time, each file decoded as the engine read it
 (UTF-8, nothing replaced, a byte-order mark kept); a request past its deadline (`kicadPlotDeadline`: a minute, and
 two seconds a megabyte more) ends its Worker and is refused with `KICAD_PLOT_STOPPED`, as one given up on ends it
