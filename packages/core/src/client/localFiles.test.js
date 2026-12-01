@@ -153,3 +153,18 @@ test('what needs an engine is refused by name, and a document is opened by its p
   controller.abort();
   await assert.rejects(openLocalDocument({ path: 'a.stl', files: { 'a.stl': encode('x') }, signal: controller.signal }), error => error.name === 'AbortError');
 });
+
+test('a STEP in hand opens from a Blob or a read of its bytes, its kind its suffix\'s; a file of a kind this page does not open is refused', async () => {
+  const bytes = encode('ISO-10303-21;\nEND-ISO-10303-21;\n');
+  for (const given of [{ files: { 'Bracket.STP': new Blob([bytes]) } }, { read: async path => (path === 'Bracket.STP' ? bytes.buffer.slice(0) : null) }]) {
+    const client = await openLocalDocument({ path: 'Bracket.STP', viewCore: () => fakeCore({ partOf: () => null }), ...given });
+    const document = await client.documents.open('/Bracket.STP');
+    assert.deepEqual([document.kind, document.name, document.files[0].size], ['step', 'Bracket.STP', bytes.byteLength]);
+    assert.deepEqual([...await document.read('Bracket.STP')], [...bytes]);
+    // Lent: the same bytes to every reader of them.
+    assert.equal(await document.read('Bracket.STP'), await document.read('Bracket.STP'));
+    assert.deepEqual([...document.exports.formats], ['step', 'stl', 'threemf', 'glb']);
+    client.dispose();
+  }
+  await assert.rejects(openLocalDocument({ path: 'notes.txt', files: { 'notes.txt': encode('x') } }), /no document this page opens by itself/);
+});
