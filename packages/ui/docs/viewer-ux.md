@@ -339,8 +339,11 @@ mounting its rows as they scroll into view (`VirtualRows`).
   Hierarchy: Down and Up, Home and End; Right opens a row and then goes into it, Left shuts it and then goes up to
   its owner; Enter and Space press the row. On a row they never orbit or pan the view.
 - **Row actions** float at the row's right end on hover or focus (always on touch): Isolate, then the eye, on an
-  assembly's rows (in a part file, the eye alone); the eye on part, net, layer and link rows. An isolated row keeps an
-  X, "Exit isolate". A row's menu (a right click, a long press) is the picture's menu for that item.
+  assembly's rows (in a part file, the eye alone); the eye on part, net, layer and link rows. A GLB's, an STL's and a
+  3MF's rows are an assembly's where the file has several parts: a row hides or isolates what it draws and what is
+  under it, as a pick of it lights them, and an isolation leaves the rest out of the picture (a STEP's dims it). An
+  isolated row keeps an X, "Exit isolate". A row's menu (a right click, a long press) is the picture's menu for that
+  item.
 - **A link's eye** hides the link's own visuals, never its child links. A partly hidden link counts as shown, so its
   eye hides the rest; a row that draws nothing has no eye.
 - **A pick in the picture shows its row** once, opening what it must. The selected row is lit, and a row that holds
@@ -552,9 +555,10 @@ a schematic. On a STEP or .xbf, Measure carries one too.
 - **One tool in hand,** and only it lit (the pressed fill, its glyph in brand blue, no tooltip). Pressing it again
   does nothing. A tool goes down when another is taken up, or with Escape, which goes back to Select.
 - **Select** is every file's default, and every open starts in it: the tool in hand is never kept. A pick in a panel
-  tree takes Select up before it acts. Select has no row under the strip, but on a phone (a STEP or .xbf), while
-  something is hidden or isolated: an eye crossed out and the count ("2 hidden"), Undo while the last hide can be undone
-  (the parts come back, picked again), and Show all; then Exit isolate (Exit all isolates for several). Why: a phone's
+  tree takes Select up before it acts. Select has no row under the strip, but on a phone (a STEP, .xbf, GLB, STL or
+  3MF), while something is hidden or isolated: an eye crossed out and the count ("2 hidden"), Undo while the last hide
+  can be undone (the parts come back, picked again), and Show all; then Exit isolate (Exit all isolates for several).
+  Why: a phone's
   panel is a sheet over the model, so a part hidden from the bar over it comes back without opening the sheet; a
   desktop's panel says what is hidden beside the model.
 - **The bar over a pick.** On a STEP or .xbf assembly, the parts Select has picked get a small bar just above them
