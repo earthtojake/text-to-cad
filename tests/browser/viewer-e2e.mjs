@@ -1016,7 +1016,8 @@ async function modeCameraGate() {
     await openFile(revision.page, "hinge.step");
     await settledCameraFrame(revision.page, { stage: "hinge before its revision" });
     const firstFit = await cameraState(revision.page);
-    const firstAim = aimPoint(firstFit, await stripReach(revision.page));
+    const firstReach = await stripReach(revision.page);
+    const firstAim = aimPoint(firstFit, firstReach);
     if (firstFit?.untouched !== true) failures.push(`step revision: the opening fit does not read as untouched (${firstFit?.untouched})`);
     if (await rebuilt("hinge.step", "grown")) {
       const refit = await cameraState(revision.page);
@@ -1046,6 +1047,14 @@ async function modeCameraGate() {
         // left (the ruler's 100% is the default angle's, so it is not read here), and the camera
         // is untouched again. Each fit aims at the box's centre (`aimPoint`: its target stands above
         // it along that angle's screen up, under the strip).
+        // A fit keeps clear of what stands under the strip as it is made, and the frame measures that room
+        // (`--cad-tools-bottom`) a frame after the update's status leaves: F is pressed once the room is the strip's
+        // alone again, as it was at the opening fit this one is compared with.
+        await revision.page.waitForFunction((clear) => {
+          const frame = document.querySelector("canvas")?.closest("[data-slot=cad-file-view]");
+          return Boolean(frame) && !document.querySelector("[data-view-update-status]")
+            && Number.parseFloat(getComputedStyle(frame).getPropertyValue("--cad-tools-bottom")) === clear;
+        }, firstReach.clear, { timeout: 30_000 });
         await revision.page.keyboard.press("f");
         await settledCameraFrame(revision.page, { stage: "the fit F makes" });
         const fitted = await cameraState(revision.page);
