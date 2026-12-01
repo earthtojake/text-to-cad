@@ -285,8 +285,8 @@ The view's layers, bottom to top (`kit/shell/ViewFrame.jsx`). New chrome joins o
   document is lucide's Box (a model) or File, 16px.
 - **No icon for decoration.** An icon says what the words do not: a tool, a kind, a tone (the alert card's red or
   amber). There is none beside a card's title and none on a status screen.
-- **An option's icon shows only where it adds information**: Projection, Style, Side, Background and Navigation keep theirs; the
-  board's Mode (2D, 3D) has none. Why: an icon of the same words says them twice.
+- **An option's icon shows only where it adds information**: Projection, Style, Side and Background keep theirs; an
+  option whose icon would be its own words has none. Why: an icon of the same words says them twice.
 - **Display and Preview are a pair**: Display is the plain orthographic cube on every file, Preview a play triangle
   (`PreviewIcon.jsx`, lucide's path at 15/16). Both have a 1.45 stroke on the 24-unit grid, so each shows 12.5px of
   ink, and Preview's settings button wears the cube. Why: lucide's own Play stood taller and heavier than the cube.

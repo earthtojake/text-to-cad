@@ -23,8 +23,8 @@ const NOWHERE = () => {};
  * ports that need no engine: the browser's own clipboard (Quick Edit's Copy, a picture's copy), this build's links, the tab's appearance and
  * the person's language, kept in this browser (`host/browserLanguage.js`). Everything the engine answered
  * is left out where the viewer reads it: the client has no parameters to save or preview (a model's are read only), no
- * exports but a kernel document's, which the view core makes in the page (STEP, STL, 3MF, GLB and the file), no board's 3D
- * models table (a board is drawn in 2D) and no next version, and the host no file actions, no folders to name files
+ * exports but a kernel document's, which the view core makes in the page (STEP, STL, 3MF, GLB and the file) and no next
+ * version, and the host no file actions, no folders to name files
  * from, no Telemetry and no What's new. A Quick Edit carries its snapshot packet as on any page (the page makes it). A
  * prompt from the page names the document by the share's link, not as the view does (`promptSubject`): the host's.
  * The document's ⋯ offers a file document's files, the share's zip of the file and its assets (`sharedFiles`), where the

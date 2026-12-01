@@ -114,7 +114,7 @@ cad run build.py                               # about eight minutes: the steps 
 #   scripts/routes.py                          tmp/routes.json: the plan (most of the build)
 #   scripts/board.py route zones silk finish   the tracks and vias, the pours (filled), the legends, the stackup
 
-cad run scripts/part_models.py                 # pinball.3dshapes/: before opening the board in 3D
+cad run scripts/part_models.py                 # pinball.3dshapes/: before exporting its STEP or GLB
 
 # check the board
 cad kicad erc pinball.kicad_sch

@@ -582,8 +582,6 @@ const ShellViewport = forwardRef(function ShellViewport({
     // Frame the model again, from where the camera looks now. A renderer's "Zoom to
     // fit" and the live `resetCamera` command are both this one act.
     resetZoom() { return resetZoomAndPan({ animate: true }); },
-    // Home (`goHome`, above): the view it opened with, framed whole.
-    goHome,
     // The zoom's reading (`ZoomControl.jsx`'s `viewportZoom`): the zoom against the authored box (100%, which
     // nothing shown redefines), a step of it about the camera's target, and word of the camera moving.
     zoomPercent() { return runtimeRef.current?.camera ? readRuntimeZoomPercent(runtimeRef.current) : 100; },

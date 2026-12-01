@@ -202,9 +202,8 @@ viewer's colours for those names; the 2D view keeps the layers' colours), and a 
 the file writes them: `name` (as written: `${KICAD9_3DMODEL_DIR}/…/R_0603.wrl`, `${KIPRJMOD}/…`, a
 relative or absolute path, `kicad-embed://…`), and where it differs from KiCad's default `offset`
 (millimetres), `rotate` (degrees about x, y, z), `scale`, `hidden: true` and `opacity`. Which file on the
-computer a name is, if any, is not the payload's (it is a function of the board's bytes alone): the board's
-`GET /api/v1/documents/kicad_pcb/<id>/models` answers it, each name a STEP by its document id (its mesh
-read through `GET /api/v1/documents/step/<id>/structure` and `/parts/<key>`), or the reason it has none.
+computer a name is, if any, is not the payload's (it is a function of the board's bytes alone); the viewer names
+each shown model's file on its part's card.
 
 ## The schematic payload
 

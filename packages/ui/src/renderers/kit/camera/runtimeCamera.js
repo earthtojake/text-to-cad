@@ -534,9 +534,8 @@ export function applyPerspectiveSnapshot(runtime, perspective, { scheduleIdle = 
  * How an eased camera move turns: the camera's whole orientation, from the one on screen to the one it
  * ends at (its eye on the destination, looking at its target, with its up), interpolated on the shortest
  * turn, the eye kept on the camera's own back axis from the moving target at the moving distance. So the
- * eye goes round its target, never through it: a chord from a camera to the camera turned over (Flip
- * from straight above, or from any camera square to the board's left-to-right axis) passed through the
- * target and the view jumped a half turn in one frame, and near it whipped round. And the up turns with
+ * eye goes round its target, never through it: a chord from a camera to the camera turned over (from
+ * straight above, or from any camera square to an axis it is turned about) passed through the target and the view jumped a half turn in one frame, and near it whipped round. And the up turns with
  * the view, so a camera at a pole, where the world's up gives no direction, keeps the screen's up of
  * the moment. Null where there is nothing to turn about (an eye on its target).
  *

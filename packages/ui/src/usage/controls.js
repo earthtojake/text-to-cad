@@ -83,7 +83,8 @@ export const CONTROLS = Object.freeze(/** @type {const} */ ([
   'look_at', 'isolate', 'view_cube', 'view_cube_drag', 'fit',
   // Quick Edit's Copy, Queue and Send.
   'quick_edit_copy', 'quick_edit_queue', 'quick_edit_send',
-  // Quick Edit's bar coming, and put away by its X: whether it is in the way.
+  // Quick Edit's bar coming, and put away by its X: whether it is in the way. Then a board's Side (Display's, and ⇧F);
+  // `board_dimension`, its 2D/3D Mode, gone with the board's 3D view: no view sends it now, but older releases do.
   'quick_edit_shown', 'quick_edit_dismissed', 'board_side', 'board_dimension',
   // The navbar, its file menu (Open in new tab, a standalone document's Import its folder as a project, a shared
   // document's Download files, Previous and Next in project, which [ and ] count too), the project's name before the document's, the logo (`home`: the way home) and the app menu. The name

@@ -515,29 +515,15 @@ rule below holds on both pages; "the view" is the page it stands beside, "the mo
 
 **The corner** (`viewportLayout.js`) holds only the camera's own navigation:
 
-- A 3D view: the person's navigation, Display's Navigation, one choice for every file and every CAD view (kept in their
-  settings beside the language: [viewer-host.md](viewer-host.md#host-chrome-slots)). A new person gets the axis balls.
-  - **The axis balls** (`AxisGizmo.jsx`, the default), the viewer's first orientation sphere's balls with nothing
-    behind them, in a 100px box whose opening-view balls stand 12px off the view's top and right edges. A stem from the
-    centre to each of the six axis ends, solid in the axis's colour (`axisColors`, the grid's). A positive end is a
-    large ball of the colour with its letter in bold white; a negative end a smaller ring of the colour dimmed on a
-    thinner stem, which fills and says "−X" under the pointer. They turn with the camera, drawn back to front, those
-    turned away a little dimmer and smaller. The yellow centre ball, drawn at its depth, is **Home**: it eases back to
-    the opening view, framed whole. A click on a ball looks down its axis at the model (X: the right view), eased as a
-    cube's face is; on the axis already looked down, from the other side. A drag anywhere within the balls' circle
-    orbits, as the cube's does. Under the pointer a ball grows a little in a soft ring of its colour; the view on
-    screen's ball is ringed.
-  - **The view cube** (`ViewPlaneControl.js`), in a 6rem box 2px from the right edge, its top level with the strip's. A
-    click on a face, edge or corner turns the view there; a drag across it orbits.
-- A flat view (a drawing, a schematic, a board in 2D or 3D): one zoom control, "100%" and a small chevron, 28px tall,
+- A 3D view: the orientation cube alone, in a 6rem box 2px from the right edge, its top level with the strip's. A click
+  on a face, edge or corner turns the view there; a drag across it orbits.
+- A flat view (a drawing, a schematic, a board): one zoom control, "100%" and a small chevron, 28px tall,
   centred on the strip's middle line, 12px in. Its menu: Zoom in, Zoom out, Zoom to 100%, then Zoom to fit and Zoom to
-  selection (off with nothing picked), each with its key. On a board in 3D it zooms the 3D camera.
-- Nothing else, ever: no +/−, no Display, no tool. Nothing at all in Preview, while the file loads or after it failed,
-  or in a compact view. On a phone a 3D view's corner is the axis balls alone, a 144px box under the strip (the cube's
-  faces and corners are too small for a finger, so a phone shows none where the cube is chosen); a flat view's has no
-  zoom (a pinch zooms; a long press opens the view's menu, with its framing).
-- A host whose own control floats over that corner may lower it, or move it in from the right edge: the axis balls,
-  the cube and the zoom all follow ([viewer-host.md](viewer-host.md)).
+  selection (off with nothing picked), each with its key.
+- Nothing else, ever: no +/−, no Home, no Display, no tool. And nothing at all on a phone (a pinch zooms; a long press
+  opens the view's menu, with its framing), in Preview, while the file loads or after it failed, or in a compact view.
+- A host whose own control floats over that corner may lower it, or anchor it at the top left, where the cube or the
+  zoom stand mirrored ([viewer-host.md](viewer-host.md)).
 
 ### The Display card
 
@@ -555,8 +541,8 @@ rule below holds on both pages; "the view" is the page it stands beside, "the mo
 
   | File | The file's rows | The person's rows |
   |---|---|---|
-  | 3D: STEP, .xbf, GLB, STL, 3MF, robot | Projection, Style | Background, Navigation, Show grid |
-  | KiCad board | Side, Mode, Projection (in 3D), Style | Background |
+  | 3D: STEP, .xbf, GLB, STL, 3MF, robot | Projection | Style, Background, Show grid |
+  | KiCad board | Side | Style, Background |
   | Drawing (DXF), schematic | none | Background, with no hairline and no Reset |
 
 - Projection, the row changed most, leads a 3D file's card: Orthographic first (the default), then Perspective.
@@ -660,26 +646,12 @@ The bar where a person writes a note to their agent about what is on screen (`Qu
 - A tree always shows, even with one row (a STEP part, a 3MF of one object); a GLB with no node shows one row named
   after the file.
 
-### A board in 3D
+### A board
 
-- **It is the same view.** Display's Mode (or the key 3) draws the board in 3D, as KiCad's Alt+3 opens its 3D viewer.
-  The strip, the panel, Quick Edit, the selection, ink, measurements and the corner's zoom all stay, and the zoom then
-  zooms the 3D camera (`Board3dView.jsx`; 2D loads no 3D code). There is no cube and no Home: Projection is the
-  Display card's row (Orthographic by default), and Zoom to fit is the way back.
-- **What it draws**: a slab cut to the board's outline, with the 2D pictures as its faces. KiCad's stack-up colours
-  show only in the Board style; Copper, Assembly, Placement and a focused layer keep the layer colours, as 2D always
-  does. Parts are the footprints' STEP models in their own colours; a missing model is a see-through 1mm block.
-- **Working in it**: a pick lands on the face the ray meets, under the same filter; a drag orbits (box select is
-  2D's); Measure works on the board's plane; ink sits on the face and is shared by both modes. The hover tip, the menu
-  and the double-click are the same.
-- **Side** (or ⇧F) turns the camera over the board's left-right axis, eased, never through the board.
-- **Entering** starts head-on at the 2D window, the 2D picture held until 3D has drawn the same picture, then eases to
-  the opening tilt (or the last 3D camera) on the same side. **Leaving** restores 2D's own window. Each mode keeps its
-  own last view; only the side carries over. The home's picture of a board is the flat board. Its Preview:
+- **It is drawn flat, from its project's files alone**, as KiCad's PCB editor draws it; it asks a backend for nothing
+  else, so a shared board is the same view. **Side** (or ⇧F) shows it from the back, mirrored. The home's picture of a
+  board is the flat board. Its Preview, the board as it is made in 3D:
   [Camera, animation and Preview](#camera-animation-and-preview).
-- **A shared board is 2D alone**: the card has no Mode, 3 does nothing, and there is no Preview and no 3D models row;
-  a view left in 3D opens in 2D. Why: a share shows a board in 2D, and its 3D is a GLB of its own, shared as a file of
-  its own.
 
 ## The panel's tabs
 
@@ -710,8 +682,8 @@ mounting its rows as they scroll into view (`VirtualRows`).
   elsewhere; blocks the person opened or shut stay theirs. Why: the list stays the shape the person left it.
 - While parts are hidden, a line over the Model rows says "3 hidden · Show all". Select's filter shapes the tree: Parts
   alone opens assemblies and shuts parts, Faces or Edges open assemblies, Parts with either keeps the person's folds.
-- **A board's Parts** are grouped by the schematic block each footprint records (else by kind: ICs, Resistors…), and
-  end with a shut "No 3D model" group that says why for each part. Its **Nets** are flat, with pad and pin counts, and
+- **A board's Parts** are grouped by the schematic block each footprint records (else by kind: ICs, Resistors…). Its
+  **Nets** are flat, with pad and pin counts, and
   unconnected pins in a shut group of their own, as Altium's PCB panel lists them. A block's name opens or shuts it and
   selects nothing; its menu has "Select all N parts" and "Zoom to" it.
 - **A schematic's Hierarchy** (KiCad's Hierarchy Navigator) lists the root and its sheets in page order. The sheet on
@@ -795,7 +767,6 @@ A GLB with animations, or an engine document's motions without joints (the tab i
 
 - Grouped Front, Inner, Back and Other, under muted headings. Each row has a colour swatch, the name, a count and the
   eye. A press makes a layer active: a 6px dot after its name, the layer drawn on top.
-- Last in Other, "3D models" (a count of the parts that have one, and its eye) shows or hides the parts in 3D.
 - **Layer display**, under one hairline and its heading: Others (Shown, Dimmed or Hidden; ⌘H cycles it), Pours (a
   switch, only while copper is drawn), and the Zones (60%) and Tracks (100%) opacities. Why: they are changed now and
   then, so they are the panel's, as in KiCad's Appearance panel; how the board is drawn as a whole (Side, Mode,
@@ -870,7 +841,7 @@ not open, CAD not running, a replaced link, a server that does not answer.
   go (the selected thing pressed again, or taken out with Shift or a finger) waits the double-click window: 220ms for a
   mouse (`DOUBLE_CLICK_WAIT_MS`), 300ms for a finger. A double-click drops it; a click on something else lets it act
   first. A press on empty space clears at once, since what a double-click there does needs no selection. The same in
-  every view, 2D and 3D, a board in 3D included.
+  every view, 2D and 3D.
 - **A double-click** under Select (under Draw or Measure it is the tool's):
   - On a STEP or .xbf: on a part of an assembly it isolates the part and shows its row, keeping the selection; on a
     face, an edge or ink it turns the view square to it, keeping what the first click picked; on empty space it leaves
@@ -887,7 +858,7 @@ not open, CAD not running, a replaced link, a server that does not answer.
   Hide; the view's own items; and last, Zoom to fit and Zoom to selection.
 - **Touch.** One finger orbits a 3D view, two fingers pan and zoom, and a tap picks. A tap adds to the selection (a
   finger has no Shift), a tap on a selected item takes it out (after the double-tap window), and a tap on empty space
-  clears at once, in every view (a board in 3D too). A tap takes a measurement or ink the same way. A double tap is a
+  clears at once, in every view. A tap takes a measurement or ink the same way. A double tap is a
   double-click, and a long press
   is a right click: the menu opens at the finger, and what the press started is cancelled
   ([Touch](design-system.md#touch)).
@@ -1032,8 +1003,9 @@ Draw is the one drawing tool: ink on the model, for a note to the agent ([its me
   is in the tools view: the routines (where there are two or more),
   Play/Pause, the scrubber and a Playback settings menu (Speed, Loop). It plays Preview's own routine; in the tools
   view a routine plays only from its tab ([Animation](#animation)), one motion at a time ([Tools](#tools)).
-- **A board's Preview** draws the whole board in 3D with the default Display, whatever the Layers tab shows: its parts
-  (but missing models), with no highlight, isolation, ink or measurements.
+- **A board's Preview** draws the whole board in 3D, a lit slab with the default Display on its faces, whatever the
+  Layers tab shows, with no highlight, isolation, ink or measurements. Its parts' 3D models are KiCad's to draw
+  (`cad export` a board to a GLB or a STEP).
 
 ## Settings memory
 
@@ -1123,7 +1095,7 @@ A file shown in a page of its own takes the keyboard where nothing else has it, 
 
 - **A cluster of view controls in the corner.** The corner navigates the camera; how the picture is drawn is the
   Display card's, the same for every file.
-- **A board's Side and Mode in the Layers tab, or as navbar switches.** They are how the board is drawn, so they are
+- **A board's Side in the Layers tab, or as a navbar switch.** They are how the board is drawn, so they are
   Display's, and the navbar is the same for every file.
 - **Tools other than zoom in the "100%" menu.** A zoom menu that does other things is a surprise.
 - **+/− buttons in the corner.** The zoom menu and its keys already do their work.

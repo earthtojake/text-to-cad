@@ -12,12 +12,11 @@ import { NAVBAR_VIEW_BUTTON_CLASS } from "./NavbarViewControls.jsx";
 /**
  * The view's **Display** (`docs/viewer-ux.md`, "The Display card"): how the picture is looked at, one card for every
  * kind of file, opened by the navbar's Display button (the plain cube, left of Preview). Its rows are the view's groups, in two
- * sections and ONE hairline between them: the file's own, kept with its view (a board's **Side** and **Mode**, then
- * **Projection** where the view has one, then **Style**, the display mode or a board's preset), and the person's, the same
- * in every file and every CAD view, kept in their settings (the **Background**, a 3D view's **Navigation** and **Show
- * grid**). A drawing's or a schematic's is its Background alone. **Reset** puts the file's own settings back to what a
- * file opened for the first time gets, never the person's: the Background, the Navigation and, where the host keeps it,
- * the grid. It stays open while the person works in the view; its X, its button, Escape, another file and Preview close it.
+ * sections and ONE hairline between them: the camera's (a board's **Side**, or **Projection** where the
+ * view has one) and the picture's (**Style**, the display mode or a board's preset, then the **Background** and a 3D
+ * view's **Show grid**). A drawing's or a schematic's is its Background alone. **Reset** puts the file's own settings
+ * back to what a file opened for the first time gets, never the Background, which is the person's, the same in every
+ * file. It stays open while the person works in the view; its X, its button, Escape, another file and Preview close it.
  *
  * A group is `{ id, label, value, options, onChange, data, reset? }` (a choice: `options` `{ value, label, Icon?,
  * disabled? }`, `data` the attribute each option carries) or `{ id, label, value, onChange, toggle: true, reset? }` (a

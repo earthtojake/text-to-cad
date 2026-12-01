@@ -30,9 +30,7 @@
 //   (`sheets/<path>.json`, the hierarchy's index, `schematic.json`, put back where the page asks for it).
 //
 // Whatever needs an engine is no method here, so the viewer leaves out what calls it: saving or previewing
-// parameters (a kernel document's are read only), a version to wait on, another kind's exports, the library, the projects, the person's settings and everything under `/api/v1/local`. A board's 3D models
-// table (`boardModels`) is no method either, so a board's view offers no 3D: a share shows a board in 2D, and its 3D
-// is a GLB of its own, shared as a file of its own. A path the manifest does not list is answered 404, and a file
+// parameters (a kernel document's are read only), a version to wait on, another kind's exports, the library, the projects, the person's settings and everything under `/api/v1/local`. A path the manifest does not list is answered 404, and a file
 // whose size is not what the manifest says fails loudly.
 
 import { retainGlbMeshWorker } from '../lib/render/glbMeshWorkerClient.js';

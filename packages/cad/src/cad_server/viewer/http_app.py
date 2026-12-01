@@ -244,7 +244,7 @@ _STREAM_LOOK = 0.5
 # What each kind's collection answers, by how its document type is viewed (``cad.registry``).
 _VIEW_ROUTES = {"document": _ENGINE_ROUTES, "drawing": "source (the drawing's file, which its page draws)",
                 "robot": "project, source (the robot's files, which its page resolves)", "mesh": "source",
-                "plot": "project, source, models"}
+                "plot": "project, source"}
 # The status a refused change of a model's parameters is answered with, by its ``code``
 # (``cad.engine.parameters.CODES``): 400 for a request that names what the model has not or gives a value it
 # does not take -- the same request fails again --; 409 for one the model's state refuses now -- no live worker
@@ -329,11 +329,8 @@ class CadApp:
     def __init__(self, *, host: str, port: int, dist_dir: str = "", start: str | None = None, identity: str | None = None, documents=None):
         from cad_server._internal.picker import available, takes_either
 
-        from .board_models import BoardModels
         from .reveal import available as reveal_available
 
-        # A board's 3D models table (``board_models.py``).
-        self.board_models = BoardModels()
         # The engine's documents (an .xbf, a STEP): each served off the request, and the page's
         # reads dispatched directly to its document server (``documents.py``).
         self.engine_documents = documents or EngineDocuments(on_crash=lambda error: self._crashed(error, bugs_only=True))
@@ -1349,8 +1346,6 @@ class CadApp:
             return self._methods(request, {"GET": lambda: self._stream(response, path)})
         if kind in ENGINE_KINDS:
             return self._engine_route(request, response, kind, ident, rest)
-        if kind == "kicad_pcb" and rest == ["models"]:
-            return self._methods(request, {"GET": lambda: self._handle_board_models(response, path)})
         raise ApiError(404, f"no route {request.path}", f"a {kind}'s routes are {_KIND_ROUTES[kind]}")
 
     def _engine_source(self, request, response, kind, ident, path) -> None:
@@ -2032,15 +2027,6 @@ class CadApp:
             self.analytics.crashed(crash)
 
     # --- routes ----------------------------------------------------------
-
-    def _handle_board_models(self, response, path):
-        """``GET /api/v1/documents/kicad_pcb/<id>/models``: the board's 3D models table (``board_models.py``):
-        each model a footprint names, the STEP it is by a document id (known from now on, ``remember``) or why
-        it has none. It reads the board and ``stat``s the model files, and writes nothing."""
-        status, body = self.board_models.response(path or "", self.remember)
-        if status >= 400 and "hint" not in body:
-            body = {**body, "hint": _FUNNEL_HINTS.get(status, _ROUTES_HINT)}
-        response.send_json(status, body)
 
     def _handle_file(self, response, query):
         """``GET /api/v1/local/files?path=<abs>``: a CAD file's bytes, by absolute path (a robot's link

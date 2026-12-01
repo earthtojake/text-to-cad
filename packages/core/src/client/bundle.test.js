@@ -92,7 +92,7 @@ const SCHEMATIC_FILES = { 'schematic.json': encode(INDEX),
 const SCHEMATIC_BUNDLE = { ...SCHEMATIC_FILES,
   'manifest.json': manifestOf(SCHEMATIC_FILES, { id: BOARD, kind: 'kicad_sch', name: 'divider.kicad_sch', version: 's1' }) };
 
-test("a board's plot is its bundle's, and the board has no 3D: no models table, no model read by its id", async () => {
+test("a board's plot is its bundle's, and no model is read by its id", async () => {
   // A bundle that holds a models table and a STEP's bundle beside the plot is read the same: nothing of them is read.
   const more = { ...BOARD_FILES, 'models.json': encode({ models: { '${KIPRJMOD}/models/led.step': { file: 'led.step', document: ID } } }),
     [`documents/${viewBundleSegment(ID)}/source.step`]: encode('ISO-10303-21;') };
@@ -102,8 +102,7 @@ test("a board's plot is its bundle's, and the board has no 3D: no models table, 
       assert.equal(client.file, '/blinky.kicad_pcb');
       assert.equal((await client.resolveEntry('/blinky.kicad_pcb')).kind, 'kicad_pcb');
       assert.deepEqual(await client.plotPayload(client.file), PLOT);
-      // No models table, so the board's view offers no 3D, and no STEP is a document of the bundle.
-      assert.equal(client.boardModels, undefined);
+      // No STEP is a document of the bundle.
       assert.equal(client.engineDocument, undefined, 'and no kernel document: a view bundle holds none');
       if (asked) assert.deepEqual(asked.map(({ path }) => path), ['manifest.json', 'plot.json']);
       client.dispose();

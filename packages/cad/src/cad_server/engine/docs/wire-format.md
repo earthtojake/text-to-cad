@@ -119,8 +119,7 @@ page made of the engine for a kernel document before -- `structure`, `parts/<key
 vocabulary keeps the reads its own clients make through the door (`cad inspect`, a snapshot). `dxf` --
 `drawing`, `source`; `kicad_pcb` and `kicad_sch` -- `project`, the files of the document's project its page reads
 and plots itself (**A KiCad document's project**, below), each sent by `source?name=<name>`, and `source`, the
-document's own file; `kicad_pcb` -- `models` (each 3D model its footprints name, by the document id of the STEP or
-`.xbf` this computer has for it, which its page reads at that document's `source`), and `plot`, 0.11's plot of the
+document's own file; `kicad_pcb` -- `plot`, 0.11's plot of the
 board, which no page asks for (0.11's `drc` is gone: `cad kicad drc` checks a board); `kicad_sch` -- `plot`, likewise;
 `urdf`, `srdf` --
 `project`, the robot's files its page reads and resolves itself (**A robot's files**, below), each sent by

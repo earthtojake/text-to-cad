@@ -668,15 +668,6 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
       // index), made in the page from the project's files (`kicadDocument`).
       return (await (await client.kicadDocument(file, { signal })).plot({ signal, sheet, index })).payload;
     },
-    async boardModels(file, { signal } = {}) {
-      // A `.kicad_pcb`'s 3D models table (`GET <board>/models`): each model its footprints name, answered by the
-      // SERVER as this computer has it now -- `{ file, document, api, stamp }`, a STEP the engine serves by that
-      // document id (`engineDocument`), or `{ file, missing }` with the reason. The page names no path.
-      if (!file) throw new Error('Missing file');
-      const api = await documentApi(file, { signal, operation: 'board-models' });
-      const reply = await request(`${api}/models`, { signal, timeoutMs: 10_000, operation: 'board-models' });
-      return reply?.models && typeof reply.models === 'object' ? reply.models : {};
-    },
     async robotDocument(file, { signal } = {}) {
       // A `.urdf` or an `.srdf`, resolved in the PAGE from its files (`robotDocument.js`): the engine lists the
       // robot's files the page may read (`GET <api>/project`: every file the engine reads of it, a mesh outside its

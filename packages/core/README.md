@@ -297,7 +297,7 @@ the server's drawing instead, `drawing.json`, which it still reads), a mesh file
 robot's files (`files/`, the manifest's `document.file` its description; `robotDocument`), which the page resolves
 (below; a bundle an earlier release made holds the robot its server resolved instead, `structure.json`, which it still
 reads), and a KiCad board's or schematic's project files (`files/`, the manifest's `document.file` its own), which
-the page plots (below; a board in 2D alone: no `boardModels`, so its view has no 3D); a bundle an earlier release made
+the page plots (below); a bundle an earlier release made
 holds a board's `plot.json` and a schematic's sheets instead, which it still reads.
 What needs an engine it leaves out ([workspace resources](docs/workspace-resources.md)).
 `openLocalDocument({ path, files | read, list?, kind?, packages?, urdf? })` (`client/localFiles.js`), the local-files
@@ -441,7 +441,5 @@ Worker here is, so each host's build bundles it), one request at a time, each fi
 (UTF-8, nothing replaced, a byte-order mark kept); a request past its deadline (`kicadPlotDeadline`: a minute, and
 two seconds a megabyte more) ends its Worker and is refused with `KICAD_PLOT_STOPPED`, as one given up on ends it
 too. `lib/plot2d` draws its layers; `lib/board2d` handles picking and nets; `lib/board3d` stands the
-bare board in 3D (a slab cut to the outline, its faces `plot2d`'s own pictures of the two sides,
-three.js passed in, the sheet-to-world frame and the rays' picks; `lit`, the same board for a
-presentation render, its faces lit surfaces and its slab and parts casting shadows); its parts' 3D models are an
-engine's (`boardModels`, `GET <api>/models`), so a board in hand or a share's is drawn in 2D.
+bare board in 3D for a presentation render, the viewer's Preview (a slab cut to the outline, casting shadows, its
+faces `plot2d`'s own pictures of the two sides as lit surfaces; three.js passed in).

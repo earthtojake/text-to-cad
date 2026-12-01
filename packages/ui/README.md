@@ -396,14 +396,13 @@ copies all of them through the host's clipboard.
 The native `.kicad_pcb` renderer lives in `src/renderers/board/`, using the same file service,
 selection, Measure, annotation and Quick Edit host capabilities as the other renderers. A board has Preview as a 3D
 file has (the same button right of Display, bar, settings, less Part colours, and camera), showing the board as it is
-made, lit, in a view of its own (`board/BoardPreviewView.jsx` over the kit's `usePreviewFrame.jsx`); its 2D/3D Mode
-and its tools are untouched by it ([a board in 3D](docs/viewer-ux.md#a-board-in-3d)).
+made, lit, in a view of its own (`board/BoardPreviewView.jsx` over the kit's `usePreviewFrame.jsx`); its tools are
+untouched by it.
 It draws the core plot payload, which the page makes itself from the board's project files on every host (the
 client's `kicadDocument`: `@cad/core`'s KiCad reader in its Worker; no server is asked for a plot), and plots again
 when any of them changes where they can (an engine's: `kit/status/useNextVersion.js`); a reader stopped at its
-deadline is its own alert. Its 3D models are an engine's (`boardModels`), so a board a share holds or files in hand
-are drawn in 2D. Authoring and DRC belong to KiCad and the `cad` command; a Quick Edit of a board or a schematic
-carries no snapshot packet (cad draws no still of either).
+deadline is its own alert. It needs nothing of a host but those files. Authoring and DRC belong to KiCad and the
+`cad` command; a Quick Edit of a board or a schematic carries no snapshot packet (cad draws no still of either).
 The `.kicad_sch` renderer, `src/renderers/schematic/`, is the same flat plot view from the kit
 (`kit/viewport/usePlotView.js`, `kit/inspector/CircuitTree.jsx`, `kit/tools/select/SelectFilterMenu.jsx`),
 plotted in the page a sheet at a time from its hierarchy's sheet files (`kicadDocument`'s `plot({ sheet })`, the

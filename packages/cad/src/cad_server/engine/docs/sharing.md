@@ -99,7 +99,7 @@ naming the two ways to share it: a folder of its own, or its folder opened as a 
   footprint and symbol libraries -- `fp-lib-table` and `sym-lib-table` and each library they list there (a
   `.pretty`'s footprints, `.kicad_mod`; a `.kicad_sym`; a legacy `.lib` with its `.dcm`) -- and the 3D model files its
   footprints name in the project (`${KIPRJMOD}`'s, a variable the project defines, a path: STEP, VRML or IGES), a VRML
-  name with the STEP beside it, which the viewer's 3D draws;
+  name with the STEP beside it;
 - of a schematic, every sheet of the hierarchy it is drawn in (from its project's root sheet, which a sheet shared
   on its own is drawn from too), the root's project file, its `sym-lib-table` and its project's symbol libraries;
 - never a library of KiCad's (`${KICAD9_FOOTPRINT_DIR}`, `${KICAD9_3DMODEL_DIR}`, a variable the project does not

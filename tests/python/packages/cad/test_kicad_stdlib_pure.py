@@ -1,7 +1,7 @@
 """``cad.kicad_pcb`` and what a KiCad project's own files name import the standard library and each other alone.
 
-The server lists a board's or a schematic's project files for its page, shares them and answers a board's 3D models
-in its own process, where the CAD kernel and kicode are not installed: which STEP a board's 3D model is
+The server lists a board's or a schematic's project files for its page and shares them, its 3D models among them, in
+its own process, where the CAD kernel and kicode are not installed: which STEP a board's 3D model is
 (``cad.kicad._models3d``) and what a project's own files name (``cad.kicad._files``) are the standard library's alone,
 and so is ``cad.kicad_pcb``, which hands its DRC, exports and edit to the kicad integration only when they run
 (``_check``, ``_export``, ``_session``: kicode's names, imported where kicad-cli runs). Static, over the AST, so a lazy

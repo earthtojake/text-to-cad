@@ -1321,14 +1321,13 @@ async function shareGate() {
   if (args.shareRobot) await robotShare();
 }
 
-// The board's view settings, the navbar's Display: its card's Side, and on the engine's page its Mode, 2D or 3D.
+// The board's view settings, the navbar's Display: its card's Side.
 const DISPLAY = "[data-navbar-view-controls] [data-display-settings]";
 
 async function kicadShares() {
   // A KiCad board and schematic shared as the model is (`--share-board`, `--share-schematic`: what `cad share --json`
-  // printed), opened from the share service with no engine: the board drawn on its canvas in 2D alone, though its LED
-  // stands on a STEP its project holds (a share shows a board in 2D: its 3D is a GLB of its own); the schematic's root
-  // sheet, then the sheet the Hierarchy shows, read on its own.
+  // printed), opened from the share service with no engine: the board drawn on its canvas from its project's files, as
+  // on any page; the schematic's root sheet, then the sheet the Hierarchy shows, read on its own.
   const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
   const asked = [];
   context.on("request", (request) => asked.push(new URL(request.url()).pathname));
@@ -1348,22 +1347,15 @@ async function kicadShares() {
       await page.goto(shared.view, { waitUntil: "domcontentloaded" });
       if (what === "board") {
         await page.locator('[data-board-surface] [aria-busy="false"][data-board-settled="true"]').first().waitFor();
-        // Display's card has the board's Side and no Mode, and the navbar no Preview.
+        // Display's card has the board's Side; ⇧F turns the board over.
         const card = page.locator("[data-display-settings-card]");
         await page.locator(DISPLAY).click();
         await card.locator('[data-settings-select="side"]').waitFor();
-        if (await card.locator('[data-settings-select="dimension"]').count()) failures.push("share: the shared board's Display offers 2D/3D");
         await card.getByRole("button", { name: "Close display settings", exact: true }).click();
         await card.waitFor({ state: "detached" });
-        if (await page.locator("[data-navbar-view-controls]").getByRole("button", { name: "Preview", exact: true }).count()) {
-          failures.push("share: the shared board offers Preview");
-        }
-        // 3, which draws a board in 3D on the engine's page, does nothing here: ⇧F after it turns the board over, in 2D.
         await page.locator("[data-board-surface] canvas[role=img]").click();
-        await page.keyboard.press("3");
         await page.keyboard.press("Shift+F");
         await page.locator(`${DISPLAY}[data-view-side="bottom"]`).waitFor();
-        if (await page.locator("[data-board-3d]").count()) failures.push("share: 3 drew the shared board in 3D");
       } else {
         await page.locator('[data-schematic-sheet="/"]').waitFor();
         await page.locator('[data-schematic-surface] [aria-busy="false"][data-board-settled="true"]').first().waitFor();
@@ -1685,46 +1677,6 @@ async function kicadGate() {
     if (await page.getByRole("alert").count()) failures.push(`kicad: the schematic says ${await page.getByRole("alert").first().textContent()}`);
     if (errors.length) failures.push(`kicad: ${errors.join(" | ")}`);
     console.log(`  kicad: the board and the schematic plotted in the page, each again on a sibling's save (${asked.filter(line => line.endsWith("/project")).length} listings)`);
-  } finally {
-    await context.close();
-  }
-}
-
-// A KiCad board's 3D view on the engine's page, its footprints' STEP read by the view core: one model under five
-// footprints, turned and on either side, each body where the board places it. The expected boxes are the model's
-// (an L of 3 by 2 by 0.8 mm, offset 0.2, 0.1) turned about its footprint, a back one mirrored in y under the board,
-// in the board's millimetres (x right, y up, the top face at z 0, the board 1.6 thick): what KiCad's own 3D export
-// (`cad export board.kicad_pcb board.glb`, kicad-cli) places them at, in x and y to the micrometre.
-async function boardGate() {
-  const { context, page } = await newPage();
-  try {
-    const base = args.url.replace(/\/$/, "");
-    const id = (await (await page.request.get(`${base}/api/v1/documents?path=${encodeURIComponent(path.join(root, ".boards", "chips.kicad_pcb"))}`,
-      { headers: { Connection: "close" } })).json()).documents?.[0]?.id;
-    await page.goto(`${base}/${id}`, { waitUntil: "domcontentloaded" });
-    await page.locator('[data-board-surface] [aria-busy="false"][data-board-settled="true"]').first().waitFor({ timeout: 120_000 });
-    await page.locator("[data-board-surface] canvas[role=img]").click();
-    await page.keyboard.press("3");
-    await page.locator("[data-board-3d]").first().waitFor({ timeout: 60_000 });
-    await page.waitForFunction(() => (window.__cadBoardBodies?.() || []).filter(body => /^U\d$/.test(body.ref)).length === 5, null, { timeout: 120_000 });
-    const bodies = (await page.evaluate(() => window.__cadBoardBodies())).filter(body => /^U\d$/.test(body.ref));
-    // The model's footprint of the L (x, y, board up), its corners turned about the footprint and placed.
-    const local = [[0.2, 0.1], [3.2, 0.1], [3.2, 2.1], [0.2, 2.1]];
-    const expected = { U1: [10, 8, 0, "F"], U2: [18, 8, 90, "F"], U3: [26, 8, 45, "F"], U4: [10, 20, 0, "B"], U5: [22, 20, 270, "B"] };
-    const boxOf = ([x, y, turn, side]) => {
-      const a = turn * Math.PI / 180;
-      const points = local.map(([u, v]) => [u, side === "B" ? -v : v]).map(([u, v]) => [x + u * Math.cos(a) - v * Math.sin(a), -y + u * Math.sin(a) + v * Math.cos(a)]);
-      return { min: [Math.min(...points.map(p => p[0])), Math.min(...points.map(p => p[1])), side === "B" ? -2.4 : 0],
-        max: [Math.max(...points.map(p => p[0])), Math.max(...points.map(p => p[1])), side === "B" ? -1.6 : 0.8] };
-    };
-    const keys = new Set(bodies.map(body => body.key));
-    if (keys.size !== 1) failures.push(`board: five footprints of one STEP stand on ${keys.size} models`);
-    for (const body of bodies) {
-      const want = boxOf(expected[body.ref]);
-      const off = Math.max(...[0, 1, 2].flatMap(axis => [Math.abs(body.box.min[axis] - want.min[axis]), Math.abs(body.box.max[axis] - want.max[axis])]));
-      if (!(off < 0.01)) failures.push(`board: ${body.ref} stands at ${JSON.stringify(body.box)}, not ${JSON.stringify(want)} (off by ${off.toFixed(3)} mm)`);
-    }
-    console.log(`  board: ${bodies.length} bodies of ${keys.size} model, placed as KiCad places them`);
   } finally {
     await context.close();
   }
@@ -2118,7 +2070,6 @@ const gates = [
   ["names", namesGate, ["url", "names"]],
   ["refs", referencesGate, ["url", "plate", "python"]],
   ["params", parametersGate, ["url", "bar", "dir"]],
-  ["board", boardGate, ["url", "dir"]],
   ["kicad", kicadGate, ["url", "dir"]],
   ["failures", failuresGate, ["url", "dir"]],
   ["share", shareGate, "share"],

@@ -281,8 +281,6 @@ a tool the document cannot use is absent, never drawn disabled:
 - **Export is the page's own**: a kernel document's service makes its STEP, STL, 3MF, GLB and the file itself with
   the view core (`exports`, its `formats` the only ones offered), and the host saves them as any download
   (`downloads`); any other kind's bundle has no Export.
-- **A board in 2D alone**: the service has no `boardModels`, so a board's view has no Mode, no 3D and no Preview
-  (a share's 3D is a GLB of its own, shared as a file of its own).
 - **The look is the page's own**, as on every host: no bundle holds the look a kernel document is drawn in, a
   constant of the release. The page draws it from @cad/core's record and the environment image the host's build
   holds, which the host provides once (`provideXbfLookEnvironment`); a host that provides none shows no kernel
@@ -775,7 +773,8 @@ it over the model as a floating card, pushing nothing, and only the toggle pins 
 (the panel never moves the strip; where they meet it the strip sits above it, and the bar centres on the model's area beside a pinned panel), the bottom row Quick Edit's alone, and at the
 top-right the camera's own control alone: the view cube (a 6rem box, 2px from the right edge and 8px off the top), or a flat view's
 "100%" zoom dropdown. Under a file's navbar the view's settings are its right end for every kind of file — **Display**,
-a toggle whose card docks under the navbar at the view's right edge, over the corner (a 3D view's Projection, Style | Background, Navigation, Show grid; a board's Side, Mode, in 3D Projection, Style | Background; a drawing's Background,
+a toggle whose card docks under the navbar at the view's right edge, over the cube (a 3D view's Projection | Style,
+Background, Show grid; a board's Side | Style, Background; a drawing's Background,
 `DisplaySettings.jsx`), then a 3D view's or a board's Preview: the
 file viewer draws a view slot there (`file-viewer/navbarSlots.js`'s `NavbarViewSlotContext`) and the view portals them
 in (`NavbarViewControls.jsx`). On a phone the slot holds the same Display and Preview, the picture has no cube or zoom (a 3D view's corner is the

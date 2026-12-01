@@ -56,7 +56,7 @@ silkscreen 1.0/0.15 mm. Netclasses Default, Power (+5V, VBUS 0.8 mm) and USB in 
 **The libraries.** The project carries its own symbols and footprints (`orbit.kicad_sym`, `power.kicad_sym`,
 `orbit.pretty`), copied from KiCad's stock ones by `scripts/build_libraries.py`, so ERC and DRC need no library of
 the person's. Each footprint names the stock 3D model KiCad's library holds for it (`${KICAD10_3DMODEL_DIR}/...`),
-which the board's 3D view and its exports find, but for the two KiCad names and does not ship: the WS2812B-2020
+which the board's exports find, but for the two KiCad names and does not ship: the WS2812B-2020
 and the LTR-303ALS-01, whose models `src/part_models.py` draws into `orbit.3dshapes/` (`${KIPRJMOD}`).
 
 **The printed parts** (`src/orbit.py`) read the board: the outline (its arc's circle and its flat), the four M3
@@ -103,7 +103,7 @@ cad run build.py                                 # about 30 s: the steps below, 
 #   scripts/schematic.py                         the schematic (a sheet that holds symbols is left alone)
 #   scripts/board.py all                         setup, place, route, zones, silk
 
-# the two 3D models KiCad's library lacks: run this before opening the board in 3D or exporting its STEP or GLB
+# the two 3D models KiCad's library lacks: run this before exporting the board's STEP or GLB
 cad run src/part_models.py                       # orbit.3dshapes/
 
 # check the board
@@ -198,7 +198,7 @@ cells that line up because the CAD reads the same board."*
 | 2 | "Place the LEDs on the board from a radius and a count, each with its capacitor beside it." | The board in 2D, `placement` view: 72 LEDs and 72 caps snapping into two perfect rings, ratsnest lines | 25 s | Parametric placement: change `R_MINUTE` and the ring moves |
 | 3 | "Route the LED data chain round the rings as arcs." | Copper view, zoom on the ring: the smooth arcs, DOUT to DIN, the hop between the rings at 12 | 30 s | Arcs, not jagged segments, all from code |
 | 4 | "Show me the back." | Flip, to the bottom: the ESP32 at the top edge with its antenna keep-out, USB-C on the flat, the regulator, level shifter | 20 s | Two-sided, 4 layers, a real power design (3 A worst case in the planes) |
-| 5 | "Show it in 3D." | The corner's 2D/3D button: the board with every part's 3D model, orbiting round the LED rings | 30 s | THE shot: 144 tiny parts in two rings, in 3D, in the browser |
+| 5 | "Show it in 3D." | `GLB/orbit.glb`, the board exported with its parts: the board with every part's 3D model, orbiting round the LED rings | 30 s | THE shot: 144 tiny parts in two rings, in 3D, in the browser |
 | 6 | "Now design a baffle with a cell for every LED, read from the board, and a diffuser and a stand." | The baffle: 60 wedge cells and 12 light pipes; the stand with its slot | 25 s | The cells come from the board file, not a copy of its numbers |
 | 7 | "Prove it fits." | Terminal: interference 0 mm3 between the board's 172 parts and the baffle, diffuser and stand | 15 s | A measured fit, not a picture |
 | 8 | "Play the explode." | The assembly: the diffuser flies forward, then the baffle, then the board rises out of the stand | 25 s | The 72 cells over the 72 LEDs, visible as the parts separate |

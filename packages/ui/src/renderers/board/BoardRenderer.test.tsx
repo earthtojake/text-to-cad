@@ -2,9 +2,8 @@ import { StrictMode, useMemo, useState } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import * as THREE from 'three';
 import { createCadClient, openViewBundle, viewBundleMemorySource } from '@cad/core/client';
-import { fakeCore, fixtureXbf } from '@cad/core/lib/xbf/__fixtures__/served.js';
+import { fakeCore } from '@cad/core/lib/xbf/__fixtures__/served.js';
 import { APP_THEME_COLORS } from '@cad/core/lib/appTheme.js';
 import { pageToScreen, screenToPage } from '@cad/core/lib/plot2d/plot.js';
 import { PlotError } from '@cad/core/lib/kicad/board.js';
@@ -38,11 +37,9 @@ vi.mock('@cad/core/lib/plot2d/index.js', async (importOriginal) => {
     drawPlotImages: (_ctx: unknown, _layout: unknown, { transform }: { transform: any }) => { frames.push({ ...transform }); }
   };
 });
-// The board in 3D mounts the 3D views' viewport, which needs WebGL: a stand-in here, which says it has
-// presented and answers the camera calls; the pixels and the picks through it are the browser suite's.
-// `homes`: what each Home was asked to frame from (its direction and up). `camera`, `controls` and `hands`: a
-// camera for the runtime to hold, its orbit's target and the hands on it (none unless a test sets them).
-const viewport3d = vi.hoisted(() => ({ props: null as any, calls: [] as string[], homes: [] as any[], camera: null as any, controls: null as any, hands: 0 }));
+// The board's Preview mounts the 3D views' viewport, which needs WebGL: a stand-in here, which says it has
+// presented and answers the camera calls; its pixels are the browser suite's.
+const viewport3d = vi.hoisted(() => ({ props: null as any, calls: [] as string[] }));
 vi.mock('../../../dist/renderers/kit/shell/ShellViewport.js', async () => {
   const React = await import('react');
   return {
@@ -52,7 +49,6 @@ vi.mock('../../../dist/renderers/kit/shell/ShellViewport.js', async () => {
         captureScreenshotBlob: async () => new Blob(['pixels'], { type: 'image/png' }),
         getPerspective: () => ({ position: [10, -40, 30], target: [10, 0, 0], up: [0, 0, 1] }),
         setPerspective: (camera: any) => { viewport3d.calls.push(`setPerspective ${JSON.stringify(camera.position)}`); return true; },
-        goHome: (from?: any) => { viewport3d.calls.push('goHome'); viewport3d.homes.push(from ?? null); return true; },
         resetZoom: () => { viewport3d.calls.push('resetZoom'); return true; },
         zoomToBounds: () => true, zoomPercent: () => 100, subscribeCamera: () => () => {}, zoomBy: () => true, zoomTo100: () => true
       }));
@@ -61,8 +57,7 @@ vi.mock('../../../dist/renderers/kit/shell/ShellViewport.js', async () => {
       React.useEffect(() => { props.onPresentationChange?.({ key: props.modelKey, preparing: false }); }, [props.modelKey]);
       const context = { hostRef, runtimeRef, mountRef: hostRef, viewerReadyTick: 1, commitScene: () => true };
       return <div ref={hostRef} data-stand-in-viewport="">
-        <canvas ref={canvas => { runtimeRef.current = canvas ? { renderer: { domElement: canvas, capabilities: { maxTextureSize: 4096 }, initTexture() {} }, requestRender() {},
-          get camera() { return viewport3d.camera; }, get controls() { return viewport3d.controls; }, get cameraHands() { return viewport3d.hands; } } : null; }} />
+        <canvas ref={canvas => { runtimeRef.current = canvas ? { renderer: { domElement: canvas, capabilities: { maxTextureSize: 4096 }, initTexture() {} }, requestRender() {} } : null; }} />
         {typeof props.children === 'function' ? props.children(context) : props.children}
       </div>;
     })
@@ -92,7 +87,6 @@ beforeEach(() => {
   drawn.length = 0;
   themes.length = 0;
   canvases.length = 0;
-  Object.assign(viewport3d, { camera: null, controls: null, hands: 0 });
   copied = [];
   readPlot = () => json(BOARD);
   plotRefusal = null;
@@ -117,7 +111,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); while 
 
 /**
  * A share's client: the board's view bundle, its plot alone (the engine's documentation, "View bundle"), read from the
- * files held in the page. It answers the board's own name, `/<name>`, and no models table.
+ * files held in the page. It answers the board's own name, `/<name>`.
  */
 async function sharedBoard(name: string) {
   const plot = new TextEncoder().encode(JSON.stringify(BOARD));
@@ -130,7 +124,7 @@ async function sharedBoard(name: string) {
  * One pane: a host, a workspace with one board, a live binding, and the tab. `shared`: the board a share's view bundle
  * holds, read through its client, in place of the engine's; `report`: what a host that counts the controls is told.
  */
-async function open(name = 'blinky.kicad_pcb', { strict = false, locale = "en", state = { renderers: {} } as any, models = null as any, shared = false,
+async function open(name = 'blinky.kicad_pcb', { strict = false, locale = "en", state = { renderers: {} } as any, shared = false,
   report = null as ((counts: { control: string; count: number }[]) => void) | null } = {}) {
   const file = shared ? `/${name}` : `/models/${name}`;
   let revision = 'one';
@@ -139,13 +133,6 @@ async function open(name = 'blinky.kicad_pcb', { strict = false, locale = "en", 
   let together = 'p1';
   const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input));
-    // A model the models table names, opened by its document id, and its (empty) structure.
-    const opened = init?.method === 'POST' ? JSON.parse(String(init.body || '{}')).id : null;
-    if (url.pathname.endsWith('/api/v1/documents') && opened) return json({ id: opened, kind: 'step', api: `/api/v1/documents/step/${opened}` }, 201);
-    // A model's STEP, as the engine answers it: its .xbf (here a stand-in the stand-in core reads, an empty document).
-    if (url.pathname.includes('/api/v1/documents/step/') && url.pathname.endsWith('/source')) {
-      return new Response(fixtureXbf({ version: '1', prototypes: [], instances: [] }), { headers: { etag: '"1"' } });
-    }
     if (url.pathname.endsWith('/api/v1/documents') && init?.method === 'POST') {
       return json({ id: 'board', kind: 'kicad_pcb', api: '/api/v1/documents/kicad_pcb/board' }, 201);
     }
@@ -161,7 +148,6 @@ async function open(name = 'blinky.kicad_pcb', { strict = false, locale = "en", 
       return json({ version: together, building: null, failed: null, progress: null, parameters: null });
     }
     if (url.pathname.endsWith('/api/v1/documents/kicad_pcb/board/source')) return new Response('(kicad_pcb)', { headers: { 'x-cad-version': revision } });
-    if (models && url.pathname.endsWith('/api/v1/documents/kicad_pcb/board/models')) return json({ models });
     return new Response('', { status: 404 });
   });
   // The page's KiCad reader stood in for: the payload `readPlot` answers (the committed fixture, the engine's), or its
@@ -217,13 +203,13 @@ const opened = async (pane: HTMLElement) => {
 };
 const strip = (pane: HTMLElement) => within(pane).getByRole('group', { name: 'Interaction tools' });
 // The board's view settings, the navbar's Display (`kit/shell/DisplaySettings.jsx`, `BoardDisplay.jsx`'s `boardViewGroups`):
-// its card Side, Mode (2D/3D), in 3D Projection, Style (its presets) | Background, and Reset.
+// its card Side | Style (its presets), Background, and Reset.
 const cornerStack = (pane: HTMLElement) => pane.querySelector<HTMLElement>('[data-navbar-view-controls]');
 const viewButtons = (pane: HTMLElement) => [...(cornerStack(pane)?.querySelectorAll('button') ?? [])]
   .map(button => button.getAttribute('aria-label') || button.textContent);
 const displayButton = (pane: HTMLElement) => within(cornerStack(pane)!).getByRole('button', { name: 'Display' });
-// The state Display says each group is in: the side, 2D or 3D, the preset.
-const viewValue = (pane: HTMLElement, id: 'side' | 'dimension' | 'display') => displayButton(pane).getAttribute(`data-view-${id}`);
+// The state Display says each group is in: the side, the preset.
+const viewValue = (pane: HTMLElement, id: 'side' | 'display') => displayButton(pane).getAttribute(`data-view-${id}`);
 const displayCard = () => document.querySelector<HTMLElement>('[data-settings-card-slide="in"] [data-display-settings-card]');
 // Display's card, opened by its button where it is not; it stays open while the person works.
 const openCard = (pane: HTMLElement) => { if (!displayCard()) fireEvent.click(displayButton(pane)); return displayCard()!; };
@@ -237,7 +223,7 @@ const cardSections = (pane: HTMLElement) => {
   return sections;
 };
 // Each option's attribute, its dropdown's row.
-const ROW_OF: Record<string, string> = { 'data-board-side-option': 'side', 'data-board-dimension-option': 'dimension', 'data-display-mode-option': 'display',
+const ROW_OF: Record<string, string> = { 'data-board-side-option': 'side', 'data-display-mode-option': 'display',
   'data-display-projection': 'projection', 'data-display-background': 'background' };
 // A dropdown of the card, opened as a tap opens it: its list, or null where the card has no such row.
 const viewSub = (pane: HTMLElement, id: string) => {
@@ -251,9 +237,8 @@ const closeSub = () => { const list = document.querySelector('[role=menu]'); if 
 // A choice of Display's, made as a person makes it: its dropdown opened, the option chosen.
 const pickView = (pane: HTMLElement, attribute: string, value: string) =>
   fireEvent.click(viewSub(pane, ROW_OF[attribute])!.querySelector<HTMLElement>(`[${attribute}="${value}"]`)!);
-// Flip and 2D/3D: the other side, the other mode.
+// Flip: the other side.
 const flip = (pane: HTMLElement) => pickView(pane, 'data-board-side-option', viewValue(pane, 'side') === 'top' ? 'bottom' : 'top');
-const switchDimension = (pane: HTMLElement) => pickView(pane, 'data-board-dimension-option', viewValue(pane, 'dimension') === '2d' ? '3d' : '2d');
 // A dropdown's options as its list draws them: each its name, whether it is the one chosen, and whether it has its icon.
 const viewRows = (pane: HTMLElement, attribute: string) => {
   const rows = [...(viewSub(pane, ROW_OF[attribute])?.querySelectorAll<HTMLElement>(`[${attribute}]`) ?? [])]
@@ -294,9 +279,8 @@ const pickPreset = async (_user: ReturnType<typeof userEvent.setup>, pane: HTMLE
   fireEvent.click([...viewSub(pane, 'display')!.querySelectorAll<HTMLElement>('[data-display-mode-option]')].find(option => option.textContent === name)!);
 const presetChoice = async (_user: ReturnType<typeof userEvent.setup>, pane: HTMLElement) =>
   (await presets(pane)).find(([, chosen]) => chosen === 'true')?.[0] ?? null;
-// Display's other choices after the presets: in 3D the projection's options, then the Background's.
-const displayChoices = async (_user: ReturnType<typeof userEvent.setup>, pane: HTMLElement) =>
-  [...viewRows(pane, 'data-display-projection'), ...viewRows(pane, 'data-display-background')];
+// Display's other choices after the presets: the Background's.
+const displayChoices = async (_user: ReturnType<typeof userEvent.setup>, pane: HTMLElement) => viewRows(pane, 'data-display-background');
 const controllerOf = (view: { controller: any }) => waitFor(() => { expect(view.controller).not.toBeNull(); return view.controller; });
 // An open menu, by its accessible name (portalled under the body, as every dropdown is).
 const openMenu = (name: string) => waitFor(() => { const found = document.querySelector<HTMLElement>(`[role=menu][aria-label="${name}"]`); expect(found).not.toBeNull(); return found!; });
@@ -330,7 +314,7 @@ const tap = (pane: HTMLElement, at: [number, number], init: Record<string, unkno
   fireEvent.pointerUp(canvas, event);
 };
 
-it("a board's strip is a drawing's — Select (in hand), Draw, Measure; its view settings (Side, Mode, Style | Background) the navbar's Display card; its panel is docked, open, the Parts, the Nets, then the Layers", async () => {
+it("a board's strip is a drawing's — Select (in hand), Draw, Measure; its view settings (Side | Style, Background) the navbar's Display card; its panel is docked, open, the Parts, the Nets, then the Layers", async () => {
   const { pane, dispose } = await open();
   await opened(pane);
   const tools = strip(pane);
@@ -338,18 +322,17 @@ it("a board's strip is a drawing's — Select (in hand), Draw, Measure; its view
   expect(within(tools).getByRole('button', { name: 'Select' }).getAttribute('aria-pressed')).toBe('true');
   expect(within(tools).getByRole('button', { name: 'Filter: everything' })).toBeTruthy();
   // Its view settings are the navbar's, at its right end — Display, the plain cube, no chevron, a toggle whose card is
-  // Side and Mode | Style and Background, with Reset — the navbar's 28px button; the corner holds the zoom alone, and
+  // Side | Style and Background, with Reset — the navbar's 28px button; the corner holds the zoom alone, and
   // the strip has no rule.
   expect([viewButtons(pane), displayButton(pane).querySelector('.lucide-chevron-down')]).toEqual([['Display', 'Preview'], null]);
-  expect([viewValue(pane, 'side'), viewValue(pane, 'dimension'), viewValue(pane, 'display')]).toEqual(['top', '2d', 'board']);
+  expect([viewValue(pane, 'side'), viewValue(pane, 'display')]).toEqual(['top', 'board']);
   for (const button of cornerStack(pane)!.querySelectorAll('button')) expect(button.className.includes('size-control')).toBe(true);
   expect([cornerStack(pane)!.closest('[data-viewer-navbar]') !== null, pane.querySelector('[data-view-corner-stack]')]).toEqual([true, null]);
-  // Each dropdown shows its choice with its icon (Mode its words alone); its options each theirs, the one on screen chosen. In 2D there is no
+  // Each dropdown shows its choice with its icon; its options each theirs, the one on screen chosen. There is no
   // Projection; Reset is off while the board is as it opened for the first time.
-  expect(cardSections(pane)).toEqual([[['side', 'Top'], ['dimension', '2D'], ['display', 'Board']], [['background', 'System']]]);
+  expect(cardSections(pane)).toEqual([[['side', 'Top']], [['display', 'Board'], ['background', 'Light']]]);
   expect(within(displayCard()!).getByRole('button', { name: 'Reset' }).hasAttribute('disabled')).toBe(true);
-  expect([viewRows(pane, 'data-board-side-option'), viewRows(pane, 'data-board-dimension-option')])
-    .toEqual([[['Top', 'true', true], ['Bottom', 'false', true]], [['2D', 'true', false], ['3D', 'false', false]]]);
+  expect(viewRows(pane, 'data-board-side-option')).toEqual([['Top', 'true', true], ['Bottom', 'false', true]]);
   expect(await presets(pane)).toEqual([['Board', 'true', true], ['Copper', 'false', true], ['Assembly', 'false', true], ['Placement', 'false', true]]);
   expect(await displayChoices(userEvent.setup({ skipHover: true, pointerEventsCheck: 0 }), pane)).toEqual([['System', 'true', true], ['Light', 'false', true], ['Dark', 'false', true]]);
   expect(tools.querySelector('[data-strip-rule]')).toBeNull();
@@ -960,10 +943,10 @@ it("a layer's eye hides it: the Display contract's layers, which reads as Custom
   showTab(pane, 'Layers');
   const layers = await waitFor(() => { const found = pane.querySelector<HTMLElement>('[data-board-layers]'); expect(found).not.toBeNull(); return found!; });
   expect([...layers.querySelectorAll('[data-layer-group]')].map(group => group.getAttribute('data-layer-group'))).toEqual(['front', 'back', 'other']);
-  expect([...layers.querySelectorAll('[data-layer-row]:not([data-layer-row="models-3d"])')].map(row => row.getAttribute('data-layer-row')))
+  expect([...layers.querySelectorAll('[data-layer-row]')].map(row => row.getAttribute('data-layer-row')))
     .toEqual(['F.CrtYd', 'F.Fab', 'F.SilkS', 'F.Paste', 'F.Mask', 'F.Cu', 'B.Cu', 'B.Mask', 'Edge.Cuts', 'area', 'vias', 'drills', 'ratsnest', 'names']);
   // One glyph a row: a layer has nothing under it, so its glyph is its colour, and nothing stands before it.
-  for (const row of layers.querySelectorAll('[data-layer-row]:not([data-layer-row="models-3d"])')) {
+  for (const row of layers.querySelectorAll('[data-layer-row]')) {
     expect([...row.querySelectorAll('[data-layer-glyph]')].map(glyph => glyph.getAttribute('data-layer-glyph'))).toEqual(['swatch']);
     expect(row.firstElementChild!.getAttribute('data-layer-glyph')).toBe('swatch');
   }
@@ -1227,7 +1210,7 @@ it("at 900px the panel pushes the board aside, and below 700px it starts collaps
   await waitFor(() => expect(document.querySelector('[data-panel-sheet]')).toBeNull());
   expect(viewButtons(phone.pane)).toEqual(['Display', 'Preview']);
   expect([cardSections(phone.pane).map(rows => rows.map(([id]) => id)), document.querySelector('[data-vaul-drawer], [data-view-sheet]')])
-    .toEqual([[['side', 'dimension', 'display'], ['background']], null]);
+    .toEqual([[['side'], ['display', 'background']], null]);
   pickView(phone.pane, 'data-board-side-option', 'bottom');
   await waitFor(() => expect(drawn.at(-1)).toMatchObject({ side: 'bottom' }));
   expect([viewValue(phone.pane, 'side'), displayCard() !== null]).toEqual(['bottom', true]);
@@ -1274,93 +1257,13 @@ it("a panel docking beside a board is a resize of its pane: a board still at its
   dispose();
 });
 
-it("2D/3D is one view: the strip, its view controls, the panel and the corner stay the same mounted controls, Projection is Display's in 3D, and what is picked and measured stays; 3 switches; the file keeps it", async () => {
-  const user = userEvent.setup({ skipHover: true, pointerEventsCheck: 0 });
+it("Display's Side chooses the state on screen; ⇧F flips as F still fits", async () => {
   const view = await open();
   const { pane, dispose } = view;
   await opened(pane);
-  // A pick and a measurement in 2D.
-  tap(pane, [35.825, 15]);
-  fireEvent.click(within(strip(pane)).getByRole('button', { name: 'Measure' }));
-  tap(pane, [34.2, 15.1]);
-  tap(pane, [35.8, 14.9]);
-  await within(pane).findByRole('button', { name: 'Measurement 1: 1.65 mm' });
-  fireEvent.click(within(strip(pane)).getByRole('button', { name: 'Select' }));
-  const controller = await controllerOf(view);
-  expect(selected(controller)).toEqual(['#R1.2']);
-  // What the strip (its view controls among it), the panel and the corner (its pill) are, by their names and by the elements themselves.
-  const controls = () => ({
-    strip: strip(pane), panel: panel(pane), views: cornerStack(pane), pill: pane.querySelector<HTMLElement>('[data-zoom-pill]'),
-    names: [...pane.querySelectorAll<HTMLElement>('[data-cad-tool-groups] button, [data-flat-panel] [role=tab], [data-zoom-pill] button, [data-navbar-view-controls] button')]
-      .map(button => (button.getAttribute('aria-label') || button.textContent)!.replace(/^(Display mode): .*/, '$1'))
-  });
-  const flat = controls();
-  expect(flat.pill).not.toBeNull();
-  // In 2D Display has no Projection: a flat board has none.
-  expect(await displayChoices(user, pane)).toEqual([['System', 'true', true], ['Light', 'false', true], ['Dark', 'false', true]]);
-  const dimension = displayButton(pane);
-  expect(viewValue(pane, 'dimension')).toBe('2d');
-  switchDimension(pane);
-  await waitFor(() => expect(pane.querySelector('[data-board-3d]')).not.toBeNull());
-  // Its first frame up, the flat canvas is put away (and lets its rasters go); the camera eases to Home.
-  await waitFor(() => expect(pane.querySelector('[data-board-surface] canvas[role=img]')!.classList.contains('invisible')).toBe(true));
-  await waitFor(() => expect(viewport3d.calls).toContain('goHome'));
-  // The same controls, by name and by element: the same Display button, reading 3D.
-  const solid = controls();
-  expect(solid.names).toEqual(flat.names);
-  for (const key of ['strip', 'panel', 'views', 'pill'] as const) expect(solid[key], key).toBe(flat[key]);
-  expect(displayButton(pane)).toBe(dimension);
-  expect(viewValue(pane, 'dimension')).toBe('3d');
-  // The corner is the one it was: the zoom (the 3D camera's now), and no cube, Home or Projection of a 3D view's.
-  expect(viewport3d.props.viewCube).toBe(false);
-  expect([within(pane).queryAllByRole('button', { name: /^Projection/ }).filter(button => !button.hasAttribute('data-value-dropdown')), pane.querySelector('[data-view-home]')]).toEqual([[], null]);
-  // The pick and the measurement are where they were; a camera is the 3D view's to pose.
-  expect(selected(controller)).toEqual(['#R1.2']);
-  fireEvent.click(within(strip(pane)).getByRole('button', { name: 'Measure' }));
-  expect(within(pane).getByRole('button', { name: 'Measurement 1: 1.65 mm' })).toBeTruthy();
-  await controller.setCamera({ position: [0, 0, 100], target: [0, 0, 0], up: [0, 1, 0] });
-  expect(viewport3d.calls.at(-1)).toBe('setPerspective [0,0,100]');
-  // Display's card in 3D: the camera's Projection after Side and Mode, the one on screen chosen; the presets as in 2D.
-  expect(viewButtons(pane)).toEqual(['Display', 'Preview']);
-  expect(cardSections(pane)).toEqual([[['side', 'Top'], ['dimension', '3D'], ['projection', 'Orthographic'], ['display', 'Board']], [['background', 'System']]]);
-  expect((await displayChoices(user, pane)).map(([name, checked]) => [name, checked])).toEqual([['Orthographic', 'true'], ['Perspective', 'false'], ['System', 'true'], ['Light', 'false'], ['Dark', 'false']]);
-  pickView(pane, 'data-display-projection', 'perspective');
-  await waitFor(() => expect(view.state.renderers?.[KEY]?.renderer?.board3d?.value?.projection).toBe('perspective'));
-  await pickPreset(user, pane, 'Copper');
-  await waitFor(() => expect(view.state.renderers?.[KEY]?.renderer?.board?.value?.mode).toBe('copper'));
-  // The file keeps it: 3D, opened again in 3D.
-  await waitFor(() => expect(view.state.renderers?.[KEY]?.renderer?.board3d?.value).toMatchObject({ mode: '3d', projection: 'perspective' }));
-  // Reset: the board as it opens for the first time — the top, 2D, Board and Orthographic — the same pill, the flat canvas
-  // shown, the pick kept; the Background, the person's, left.
-  fireEvent.click(within(displayCard()!).getByRole('button', { name: 'Reset' }));
-  await waitFor(() => expect(pane.querySelector('[data-board-3d]')).toBeNull());
-  expect(cardSections(pane)).toEqual([[['side', 'Top'], ['dimension', '2D'], ['display', 'Board']], [['background', 'System']]]);
-  expect(within(displayCard()!).getByRole('button', { name: 'Reset' }).hasAttribute('disabled')).toBe(true);
-  expect(pane.querySelector('[data-zoom-pill]')).toBe(flat.pill);
-  expect(pane.querySelector('[data-board-surface] canvas[role=img]')!.classList.contains('invisible')).toBe(false);
-  expect(selected(controller)).toEqual(['#R1.2']);
-  await waitFor(() => expect(view.state.renderers?.[KEY]?.renderer?.board3d?.value).toMatchObject({ mode: '2d', projection: 'orthographic' }));
-  // 3, as KiCad's Alt+3: 3D again.
-  fireEvent.keyDown(pane.querySelector('[data-board-surface] canvas')!, { key: '3' });
-  await waitFor(() => expect(view.state.renderers?.[KEY]?.renderer?.board3d?.value?.mode).toBe('3d'));
-  const stored = view.state;
-  dispose();
-  cleanup();
-  const again = await open('blinky.kicad_pcb', { state: stored });
-  await waitFor(() => expect(again.pane.querySelector('[data-board-3d]')).not.toBeNull());
-  expect(viewValue(again.pane, 'dimension')).toBe('3d');
-  again.dispose();
-});
-
-it("Display's Side and Mode choose the state on screen; ⇧F flips as F still fits", async () => {
-  const view = await open();
-  const { pane, dispose } = view;
-  await opened(pane);
-  // Display's Side and Mode: the state on screen chosen.
-  const user = userEvent.setup({ skipHover: true, pointerEventsCheck: 0 });
-  const rows = async () => [viewRows(pane, 'data-board-side-option'), viewRows(pane, 'data-board-dimension-option')]
-    .map(list => list.map(([name, chosen]) => [name, chosen]));
-  expect(await rows()).toEqual([[['Top', 'true'], ['Bottom', 'false']], [['2D', 'true'], ['3D', 'false']]]);
+  // Display's Side: the state on screen chosen.
+  const rows = async () => [viewRows(pane, 'data-board-side-option').map(([name, chosen]) => [name, chosen])];
+  expect(await rows()).toEqual([[['Top', 'true'], ['Bottom', 'false']]]);
   // Moved off the fit (a middle-button pan), so F's fit would show.
   const canvas = pane.querySelector<HTMLCanvasElement>('[data-board-surface] canvas')!;
   const fitted = { ...frames.at(-1)! };
@@ -1400,199 +1303,38 @@ it("Display's Side and Mode choose the state on screen; ⇧F flips as F still fi
 const counted = (reports: { control: string; count: number }[][], control: string) =>
   reports.flat().filter(row => row.control === control).reduce((sum, row) => sum + row.count, 0);
 
-it("3 and ⇧F are counted as Display's Mode and Side are: board_dimension and board_side", async () => {
+it("⇧F is counted as Display's Side is: board_side", async () => {
   const reports: { control: string; count: number }[][] = [];
   const view = await open('blinky.kicad_pcb', { report: counts => reports.push(counts) });
   const { pane } = view;
   await opened(pane);
   const canvas = pane.querySelector<HTMLCanvasElement>('[data-board-surface] canvas')!;
-  // ⇧F turns the board over; 3 draws it in 3D, and 3 again flat; then Display's Side and Mode do the same.
+  // ⇧F turns the board over; then Display's Side does the same.
   fireEvent.keyDown(canvas, { key: 'F', code: 'KeyF', shiftKey: true });
   await waitFor(() => expect(viewValue(pane, 'side')).toBe('bottom'));
-  fireEvent.keyDown(canvas, { key: '3' });
-  await waitFor(() => expect(pane.querySelector('[data-board-3d]')).not.toBeNull());
-  fireEvent.keyDown(pane.querySelector('[data-board-3d] canvas')!, { key: '3' });
-  await waitFor(() => expect(pane.querySelector('[data-board-3d]')).toBeNull());
   flip(pane);
-  switchDimension(pane);
-  await waitFor(() => expect(pane.querySelector('[data-board-3d]')).not.toBeNull());
+  await waitFor(() => expect(viewValue(pane, 'side')).toBe('top'));
   view.dispose();
   cleanup();
-  // Told as the view went: each key once a press, as Display's choice of the same.
-  expect([counted(reports, 'board_side'), counted(reports, 'board_dimension')]).toEqual([2, 3]);
+  // Told as the view went: the key once a press, as Display's choice of the same.
+  expect(counted(reports, 'board_side')).toBe(2);
 });
 
-it("a board a share's view bundle holds is 2D alone: Display has no Mode, 3 does nothing, no Preview, no 3D models row, a view left in 3D opens in 2D; the engine's has them", async () => {
-  // Through the engine's client the board offers its 3D: Display's Mode, Preview, and the Layers tab's 3D models row.
-  const local = await open();
-  await opened(local.pane);
-  expect([viewButtons(local.pane), cardSections(local.pane)[0]]).toEqual([['Display', 'Preview'], [['side', 'Top'], ['dimension', '2D']]]);
-  showTab(local.pane, 'Layers');
-  await waitFor(() => expect(local.pane.querySelector('[data-layer-row="models-3d"]')).not.toBeNull());
-  local.dispose();
-  cleanup();
-  // A share's client has no models table: its board in 2D alone, though its view was left in 3D, in perspective.
-  const key = JSON.stringify(['/blinky.kicad_pcb', 'board']);
-  const left = { renderers: { [key]: { version: 2,
-    renderer: { board3d: { signature: '1', value: { mode: '3d', camera: null, projection: 'perspective', models: true } } } } } };
-  const reports: { control: string; count: number }[][] = [];
-  Object.assign(viewport3d, { props: null });
-  frames.length = 0;
-  drawn.length = 0;
-  const shared = await open('blinky.kicad_pcb', { shared: true, state: left, report: counts => reports.push(counts) });
+it("a board a share's view bundle holds is drawn as any board, from its files alone: the same Display and Preview", async () => {
+  const shared = await open('blinky.kicad_pcb', { shared: true });
   const { pane } = shared;
   await opened(pane);
-  const canvas = pane.querySelector<HTMLCanvasElement>('[data-board-surface] canvas')!;
-  expect([pane.querySelector('[data-board-3d]'), ['pointer-events-none', 'invisible'].map(name => canvas.classList.contains(name))]).toEqual([null, [false, false]]);
-  // Display is its Side, then its Style and Background: no Mode, no Projection, and no Preview beside it.
-  expect(viewButtons(pane)).toEqual(['Display']);
+  expect(viewButtons(pane)).toEqual(['Display', 'Preview']);
   expect(cardSections(pane)).toEqual([[['side', 'Top']], [['display', 'Board'], ['background', 'Light']]]);
-  expect(displayButton(pane).hasAttribute('data-view-dimension')).toBe(false);
-  showTab(pane, 'Layers');
-  expect(pane.querySelector('[data-layer-row="models-3d"]')).toBeNull();
-  // 3 does nothing (the flat canvas would give up the pointer to a board in 3D at once); ⇧F turns the board over, flat.
-  fireEvent.keyDown(canvas, { key: '3' });
-  expect(canvas.classList.contains('pointer-events-none')).toBe(false);
-  fireEvent.keyDown(canvas, { key: 'F', code: 'KeyF', shiftKey: true });
-  await waitFor(() => expect(drawn.at(-1)).toMatchObject({ side: 'bottom' }));
-  // The file's view is 2D now, and no 3D viewport was ever mounted: neither the board in 3D nor Preview.
-  await waitFor(() => expect(shared.state.renderers?.[key]?.renderer?.board3d?.value?.mode).toBe('2d'));
-  expect([pane.querySelector('[data-board-3d]'), viewport3d.props]).toEqual([null, null]);
   shared.dispose();
-  cleanup();
-  expect([counted(reports, 'board_side'), counted(reports, 'board_dimension')]).toEqual([1, 0]);
 });
 
-it("in 3D Flip turns the camera over, and its icon is the side the camera is on: turned by Flip, by ⇧F or by hand, and after a reload on a camera below the board", async () => {
+it("a part's Details say the 3D model its footprint names, or that it names none", async () => {
   const view = await open();
-  const { pane, dispose } = view;
-  await opened(pane);
-  switchDimension(pane);
-  await waitFor(() => expect(viewport3d.calls).toContain('goHome'));
-  // The camera as the 3D view reports it: above the board, or turned over it, below.
-  const camera = (below: boolean) => ({ position: [10, below ? 40 : -40, below ? -30 : 30], target: [10, 0, 0], up: [0, 0, 1] });
-  const report = (below: boolean) => act(() => { viewport3d.props.onPerspectiveChange(camera(below)); });
-  // From above (the stand-in's camera), Flip turns the camera over the board's left-to-right axis, eased; the
-  // icon is the camera's side, so it stays the top until the camera passes the board's plane.
-  viewport3d.calls.length = 0;
-  flip(pane);
-  expect(viewport3d.calls).toEqual(['setPerspective [10,40,-30]']);
-  expect(viewValue(pane, 'side')).toBe('top');
-  report(true);
-  expect(viewValue(pane, 'side')).toBe('bottom');
-  // Turned back over by hand (an orbit past the board's plane): the icon follows.
-  report(false);
-  expect(viewValue(pane, 'side')).toBe('top');
-  // ⇧F is Flip's key in 3D too.
-  viewport3d.calls.length = 0;
-  fireEvent.keyDown(pane.querySelector('[data-board-3d] canvas')!, { key: 'F', code: 'KeyF', shiftKey: true });
-  expect(viewport3d.calls).toEqual(['setPerspective [10,40,-30]']);
-  report(true);
-  await waitFor(() => expect(view.state.renderers?.[KEY]?.renderer?.board3d?.value?.camera?.position).toEqual([10, 40, -30]));
-  // A reload opens on that camera, below the board: Flip says so from the first frame, whatever side the
-  // file's Display was left at.
-  const stored = structuredClone(view.state);
-  stored.renderers[KEY].renderer.board.value.side = 'top';
-  dispose();
-  cleanup();
-  const again = await open('blinky.kicad_pcb', { state: stored });
-  await waitFor(() => expect(again.pane.querySelector('[data-board-3d]')).not.toBeNull());
-  expect(viewValue(again.pane, 'side')).toBe('bottom');
-  again.dispose();
-});
-
-it("entering 3D eases to a camera on the side 2D showed, so Flip keeps it: Home's tilt from below for the bottom, the camera left in 3D turned over to the top", async () => {
-  const view = await open();
-  const { pane, dispose } = view;
-  await opened(pane);
-  const side = () => viewValue(pane, 'side');
-  // Seen from the bottom in 2D, then in 3D: Home framed from the 3D views' Home direction turned over the board.
-  flip(pane);
-  await waitFor(() => expect(drawn.at(-1)).toMatchObject({ side: 'bottom' }));
-  viewport3d.homes.length = 0;
-  switchDimension(pane);
-  await waitFor(() => expect(viewport3d.homes).toHaveLength(1));
-  expect([viewport3d.homes[0], side()]).toEqual([{ direction: [1, 1, -1], up: [0, 0, 1] }, 'bottom']);
-  // The camera at rest under the board, kept with the file; back in 2D, still the bottom, which Flip turns to the top.
-  act(() => { viewport3d.props.onPerspectiveChange({ position: [10, 40, -30], target: [10, 0, 0], up: [0, 0, 1] }); });
-  await waitFor(() => expect(view.state.renderers?.[KEY]?.renderer?.board3d?.value?.camera?.position).toEqual([10, 40, -30]));
-  switchDimension(pane);
-  await waitFor(() => expect(pane.querySelector('[data-board-3d]')).toBeNull());
-  expect(side()).toBe('bottom');
-  flip(pane);
-  await waitFor(() => expect(drawn.at(-1)).toMatchObject({ side: 'top' }));
-  // In 3D again, from the top: the camera it was left at, turned over the board to the top about its target, and no Home.
-  viewport3d.calls.length = 0;
-  switchDimension(pane);
-  await waitFor(() => expect(viewport3d.calls).toContain('setPerspective [10,-40,30]'));
-  expect([viewport3d.homes.length, side()]).toEqual([1, 'top']);
-  dispose();
-});
-
-it("leaving 3D gives the 2D view its own window back, whatever the camera did there: an orbit's zoom and centre never reach the plan, after a reload in 3D too", async () => {
-  const view = await open();
-  const { pane, dispose } = view;
-  await opened(pane);
-  // The 2D view panned off its fit (a middle-button drag): its own window.
-  const canvas = pane.querySelector<HTMLCanvasElement>('[data-board-surface] canvas')!;
-  const at = ([x, y]: [number, number]) => { const [clientX, clientY] = pageToScreen(frames.at(-1)!, x, y); return { clientX, clientY }; };
-  const middle = { pointerId: 2, pointerType: 'mouse', button: 1 };
-  const fitted = { ...frames.at(-1)! };
-  fireEvent.pointerDown(canvas, { ...middle, ...at([20, 15]) });
-  fireEvent.pointerMove(canvas, { ...middle, ...at([28, 18]) });
-  fireEvent.pointerUp(canvas, { ...middle, ...at([28, 18]) });
-  await waitFor(() => expect(frames.at(-1)!.offsetX).not.toBe(fitted.offsetX));
-  const own = { ...frames.at(-1)! };
-  // In 3D, a hand orbits and zooms the camera: tilted, zoomed in threefold, centred far off the 2D window.
-  const orbit = (where: HTMLElement) => {
-    const camera = new THREE.OrthographicCamera(-600, 600, 350, -350, 0.1, 1000);
-    camera.position.set(60, -80, 40);
-    camera.up.set(0, 0, 1);
-    camera.zoom = 3;
-    camera.lookAt(60, -20, 0);
-    camera.updateProjectionMatrix();
-    camera.updateMatrixWorld();
-    Object.assign(viewport3d, { camera, controls: { target: new THREE.Vector3(60, -20, 0) }, hands: viewport3d.hands + 1 });
-    const solid = where.querySelector<HTMLCanvasElement>('[data-board-3d] canvas')!;
-    Object.defineProperties(solid, { clientWidth: { configurable: true, value: 1200 }, clientHeight: { configurable: true, value: 700 } });
-    act(() => { viewport3d.props.onPerspectiveChange({ position: [60, -80, 40], target: [60, -20, 0], up: [0, 0, 1] }); });
-  };
-  switchDimension(pane);
-  await waitFor(() => expect(viewport3d.calls).toContain('goHome'));
-  orbit(pane);
-  switchDimension(pane);
-  await waitFor(() => expect(pane.querySelector('[data-board-3d]')).toBeNull());
-  // Back in 2D: the window it was left at, exactly, from the side Flip showed.
-  expect(frames.at(-1)).toEqual(own);
-  expect(drawn.at(-1)).toMatchObject({ side: 'top' });
-  // Into 3D again and left there; reopened in 3D, the camera orbited, then back to 2D: the 2D window the file
-  // was left at, never the camera's.
-  switchDimension(pane);
-  await waitFor(() => expect(view.state.renderers?.[KEY]?.renderer?.board3d?.value?.mode).toBe('3d'));
-  const stored = view.state;
-  dispose();
-  cleanup();
-  frames.length = 0;
-  const again = await open('blinky.kicad_pcb', { state: stored });
-  await waitFor(() => expect(again.pane.querySelector('[data-board-3d]')).not.toBeNull());
-  orbit(again.pane);
-  switchDimension(again.pane);
-  await waitFor(() => expect(again.pane.querySelector('[data-board-3d]')).toBeNull());
-  await waitFor(() => expect(frames.length).toBeGreaterThan(0));
-  for (const key of ['scale', 'offsetX', 'offsetY'] as const) expect(frames.at(-1)![key], key).toBeCloseTo(own[key], 6);
-  again.dispose();
-});
-
-it("a part's Details say its 3D model, or why it has none, and the Parts end with the parts that have none; the Layers' 3D models eye is kept with the file", async () => {
-  // The models table as the server answers it: R1's STEP found by its document id, D1's named and not found (J1 names none).
-  const view = await open('blinky.kicad_pcb', { models: {
-    '${KICAD9_3DMODEL_DIR}/Resistor_SMD.3dshapes/R_0603_1608Metric.wrl': { file: 'R_0603_1608Metric.step', document: 'r0603', api: '/api/v1/documents/step/r0603', stamp: '1-2' },
-    '${KIPRJMOD}/models/led.step': { file: 'led.step', missing: 'not-found' } } });
   const { pane, dispose } = view;
   await opened(pane);
   showTab(pane, 'Parts');
-  const parts = await waitFor(() => { const found = tabBody(pane, 'parts').querySelector<HTMLElement>('[data-board-row="block:no-3d-model"]'); expect(found).not.toBeNull(); return tabBody(pane, 'parts'); });
-  expect(parts.querySelector('[data-board-row="block:no-3d-model"]')!.textContent).toContain('No 3D model');
+  const parts = tabBody(pane, 'parts');
   // Read in its Quick Edit chip's list: a press on the chip opens it, the part's row with its key facts under it.
   const fact = async (ref: string) => {
     fireEvent.click(within(parts).getAllByRole('button', { name: `Select ${ref}` })[0]);
@@ -1605,21 +1347,9 @@ it("a part's Details say its 3D model, or why it has none, and the Parts end wit
       return found;
     });
   };
-  expect(await fact('R1')).toBe('3D modelR_0603_1608Metric.step');
-  expect(await fact('D1')).toBe('3D modelNot found · led.step');
+  expect(await fact('R1')).toBe('3D modelR_0603_1608Metric.wrl');
+  expect(await fact('D1')).toBe('3D modelled.step');
   expect(await fact('J1')).toBe('3D modelNone named');
-  // The block's rows are D1 and J1, each saying why, once the block is opened.
-  fireEvent.click(within(parts).getByRole('button', { name: 'Expand No 3D model' }));
-  await waitFor(() => expect([...parts.querySelectorAll('[data-board-row^="nomodel:"]')].map(row => row.textContent))
-    .toEqual([expect.stringContaining('Not found'), expect.stringContaining('None named')]));
-  // The Layers' 3D models row: how many parts stand on a model, and an eye, in 2D too; kept with the file's view.
-  showTab(pane, 'Layers');
-  const row = await waitFor(() => { const found = pane.querySelector<HTMLElement>('[data-layer-row="models-3d"]'); expect(found).not.toBeNull(); return found!; });
-  expect(row.textContent).toBe('3D models1');
-  // Its one glyph, a box, in the row's slot as every tree's kind icon is.
-  expect([row.querySelectorAll('[data-tree-row-glyph]').length, row.firstElementChild!.hasAttribute('data-tree-row-glyph'), row.firstElementChild!.querySelector('svg')]).toEqual([1, true, expect.anything()]);
-  fireEvent.click(within(row).getByRole('button', { name: 'Hide 3D models' }));
-  await waitFor(() => expect(view.state.renderers?.[KEY]?.renderer?.board3d?.value?.models).toBe(false));
   dispose();
 });
 
@@ -1655,26 +1385,6 @@ it("a reader stopped at its deadline is said as such, in the page's language, wi
   turkish.dispose();
 });
 
-it("in 3D each part's model is opened once by its document id, and a revision of the board keeps it rather than asking again", async () => {
-  const id = 'b4ac0e70-0000-4000-8000-000000000002';
-  const view = await open('blinky.kicad_pcb', { models: {
-    '${KICAD9_3DMODEL_DIR}/Resistor_SMD.3dshapes/R_0603_1608Metric.wrl': { file: 'R_0603_1608Metric.step', document: id, api: `/api/v1/documents/step/${id}`, stamp: '1-2' } } });
-  const { pane, dispose, fetch } = view;
-  await opened(pane);
-  switchDimension(pane);
-  const reads = (end: string) => fetch.mock.calls.filter(([input]) => new URL(String(input)).pathname.endsWith(end)).length;
-  await waitFor(() => expect(reads(`/step/${id}/source`)).toBe(1));
-  const plots = reads('/kicad_pcb/board/project');
-  await view.saved();
-  await waitFor(() => expect(reads('/kicad_pcb/board/project')).toBeGreaterThan(plots));
-  await waitFor(() => expect(reads('/kicad_pcb/board/models')).toBeGreaterThan(1));
-  await waitFor(() => expect(pane.querySelector('[data-board-surface] [aria-busy="false"]')).not.toBeNull());
-  // The revision's board in 3D holds the model, placed, and asked for nothing more.
-  await waitFor(() => expect(pane.querySelector('[data-board-3d][data-board-models="1"][data-board-models-waiting="0"]')).not.toBeNull());
-  expect(reads(`/step/${id}/source`)).toBe(1);
-  dispose();
-});
-
 it("a board has Preview as a 3D file has: its button right of Display, the page Preview's while it is up (its bar, no navbar, no tools, no Part colours), Escape back to the view as it was, its settings kept with the file", async () => {
   const view = await open();
   const { pane } = view;
@@ -1690,7 +1400,7 @@ it("a board has Preview as a 3D file has: its button right of Display, the page 
   await waitFor(() => expect(pane.querySelector('[data-viewer-navbar]')).toBeNull());
   expect(pane.querySelector('[data-view-top-layer]')!.hasAttribute('hidden')).toBe(true);
   await waitFor(() => expect(pane.querySelector('[data-preview-view] [data-stand-in-viewport]')).not.toBeNull());
-  expect([viewport3d.props.preview, viewport3d.props.renderMode, pane.querySelector('[data-board-3d]')]).toEqual([true, true, null]);
+  expect([viewport3d.props.preview, viewport3d.props.renderMode]).toEqual([true, true]);
   // Its settings: Orbit, then Render's lighting, background and floor; no Part colours. An edit is the file's.
   fireEvent.click(within(bar).getByRole('button', { name: 'Display' }));
   const settings = pane.querySelector<HTMLElement>('[data-preview-settings-panel]')!;
