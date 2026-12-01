@@ -157,6 +157,18 @@ it('opens on the root sheet, read with the index, drawn in the theme, its panel 
   expect((await screen.findByRole('tooltip')).textContent).toMatch(/\.kicad_sch$/);
   fireEvent.pointerLeave(loadButton, { pointerType: 'mouse' });
   await waitFor(() => expect(screen.queryByRole('tooltip')).toBeNull());
+  // Its rows walk by every tree's keys (`tree-keys`): Down to Load, Left up to the root, Left again shuts it, Right opens it.
+  const rootButton = within(rows[0]).getByRole('button', { name: 'Show sheet divider' });
+  const sheets = () => [...pane.querySelectorAll<HTMLElement>('[data-schematic-sheet-row]')].map(row => row.dataset.schematicSheetRow);
+  rootButton.focus();
+  fireEvent.keyDown(rootButton, { key: 'ArrowDown' });
+  expect(document.activeElement).toBe(loadButton);
+  fireEvent.keyDown(loadButton, { key: 'ArrowLeft' });
+  expect(document.activeElement).toBe(rootButton);
+  fireEvent.keyDown(rootButton, { key: 'ArrowLeft' });
+  expect(sheets()).toEqual(['/']);
+  fireEvent.keyDown(rootButton, { key: 'ArrowRight' });
+  expect(sheets()).toEqual(['/', '/Load/']);
   // The Parts: a block per sheet, shut while it holds several parts; the Nets a list of their own.
   const blocks = [...pane.querySelectorAll<HTMLElement>('[data-flat-panel-section="parts"] [data-schematic-row]')].map(row => row.dataset.schematicRow);
   expect(blocks).toEqual(['sheet:/', 'sheet:/Load/']);

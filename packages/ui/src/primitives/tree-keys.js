@@ -1,8 +1,9 @@
 /**
- * The keys of a tree's rows, one rule for every tree here that walks its rows by the keyboard (the Model
- * tree, the name menu's Files): the WAI-ARIA tree pattern's. From the row that has the keyboard, Down
- * and Up move to the next and the previous row on screen, Home and End to the first and the last; Right
- * opens a shut branch, and on an open one moves to its first row; Left shuts an open branch, and on any
+ * The keys of a tree's rows, one rule for every tree here that walks its rows by the keyboard (a STEP's
+ * Model tree, a robot's Links, a board's or a schematic's Parts and Nets, a schematic's Hierarchy, the
+ * name menu's Files): the WAI-ARIA tree pattern's. From the row that has the keyboard, Down and Up move
+ * to the next and the previous row on screen, Home and End to the first and the last; Right opens a shut
+ * branch, and on an open one moves to its first row; Left shuts an open branch, and on any
  * other row moves to the row it hangs from. Enter and Space are the row's own button's, as a press is.
  * From outside the rows (`at` -1: a filter over them), Down moves to the first.
  *
