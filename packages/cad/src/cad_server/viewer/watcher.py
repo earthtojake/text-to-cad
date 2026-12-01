@@ -10,8 +10,9 @@ read from (``home.Read``) -- and states them again twice a second (``LOOK``); it
 condition (``serve.Server.changed``), which a build's every frame moves, and on an export job's change
 (``jobs.Jobs.heard``). A place is read again (``home.read``, which digests it into the revision its ``home`` event
 says) only when one of its paths moved: its records (the library's file, each project's folder, a project folder's
-own folder, whose entries changing moves it) at every look, and its rows' files ``HOME_LOOKS`` a look, in turn, so a
-folder of thousands of files costs that many stats a look and no walk; or when the cache's notes say something new
+own folder, whose entries changing moves it, and moves it again at every look for ``RACY_NS`` after) at every look,
+and its rows' files ``HOME_LOOKS`` a look, in turn, so a folder of thousands of files costs that many stats a look
+and no walk; or when the cache's notes say something new
 (``library.notes_written``, counted in this process, which alone writes them), or at once after a change this engine
 made to what a place shows (``refresh_home``). The engine's facts and the person's settings, records with no notice
 of their own, are read again every ``FACTS`` seconds while a stream is open, and at once after a change this engine
@@ -63,8 +64,21 @@ FACTS = 2.0
 # How long what a caller without a stream names stays watched after its read (``Watcher.since``).
 LEASE = 10.0
 
+# How long after a folder's time it is read again at every look all the same, in nanoseconds: a system keeps a
+# folder's time to a grain (a few milliseconds, a second on some), so an entry added in the grain of the change a look
+# saw leaves its time as it was ("racy" as git calls it), and is seen by a read made once the grain has passed.
+RACY_NS = 2_000_000_000
+
 # Guards the one watcher an engine's server holds (``Watcher.of``).
 _WATCHERS_LOCK = threading.Lock()
+
+
+def _racy(state: str | None, now: int) -> bool:
+    """Whether a path's state (``document_files.state``) is a folder's changed less than ``RACY_NS`` before ``now``
+    (``time.time_ns``): one whose entries may have changed again since with its time kept."""
+    if not state or not state.startswith("folder-"):
+        return False
+    return 0 <= now - int(state[len("folder-"):]) < RACY_NS
 
 
 def _digest(value: Any) -> str:
@@ -489,7 +503,9 @@ class Watcher:
             looked = self._look(None, [], [], states=states)
             documents_again, places_again = [], places if homing else []
             if states is not None:
-                moved = {path for path, state in looked.states.items() if path not in before or before[path] != state}
+                wall = time.time_ns()
+                moved = {path for path, state in looked.states.items()
+                         if path not in before or before[path] != state or _racy(state, wall)}
                 documents_again = [document for document in documents if moved.intersection(document.looked)]
                 places_again = places_again or [known for known in places if not moved.isdisjoint(known.watched)]
             if documents_again or places_again:
