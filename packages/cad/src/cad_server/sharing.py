@@ -634,15 +634,21 @@ def root_of(core: list[str], paths: list[str], *, home: str | None = None, proje
 
 
 def _taken(path: str, root: str) -> str | None:
-    """``path``'s path under ``root``, as a share's manifest names it (``/`` separated), where a share takes it."""
-    relative = Path(os.path.relpath(path, root)).as_posix()
+    """``path``'s path under ``root``, as a share's manifest names it (``/`` separated), where a share takes it. Both
+    are absolute and normalized, and the path is judged by its text as named: never as Windows completes a path
+    (``os.path.relpath`` there drops a last segment's trailing dots and spaces, so ``note.`` would be judged as the
+    ``note`` Windows opens for it)."""
+    try:
+        relative = Path(path).relative_to(root).as_posix()
+    except ValueError:  # not under the root
+        return None
     return relative if sharable(relative) else None
 
 
 def _untaken(path: str, root: str) -> str:
     """Why a share does not take ``path``, which lies under ``root``: ``control``, in a version control's folder
     (``controls``), else ``name``, a name no share holds."""
-    relative = Path(os.path.relpath(path, root)).as_posix()
+    relative = Path(path).relative_to(root).as_posix()
     return "control" if any(controls(part) for part in relative.split("/")) else "name"
 
 
