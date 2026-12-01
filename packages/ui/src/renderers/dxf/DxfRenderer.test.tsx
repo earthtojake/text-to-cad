@@ -70,7 +70,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 /** One pane of the harness: a host, a workspace, host commands and a live binding, and the tab. */
 async function openDrawing(destinationKind = 'composer', notice: ReactNode = null, promptFiles?: any, { drawn = true, subject = null as object | null } = {}) {
-  const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+  const fetch = vi.fn(async (input: RequestInfo | URL) => {
     const url = new URL(String(input));
     if (url.pathname.endsWith('/api/v1/documents')) {
       return json({ documents: [{ entry: { kind: 'dxf', file: FILE, url: '/sample.dxf', hash: revision, bytes: 4096 }, revision }] });

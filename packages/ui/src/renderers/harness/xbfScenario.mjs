@@ -5,21 +5,20 @@ import { dirname, join } from 'node:path';
 import { createServer } from 'node:http';
 import { fixtureXbf } from '@cad/core/lib/xbf/__fixtures__/served.js';
 import { harnessBundle } from './bundle.mjs';
+import { documentRoutes } from './documents.mjs';
 import { chromium } from 'playwright';
 
 // An engine document the harness can open: core's bracket (`lib/xbf/__fixtures__/bracket`, a
 // document's structure and its two part buffers, as the view core derives them: a filleted plate and
 // two instances of one peg), served as the engine's API serves it under each pane's origin
-// (`cad_server/viewer/http_app.py`): `GET /api/v1/documents?path=` its envelope, `POST /api/v1/documents`
-// where the page reads the document, and its `.xbf` under `/api/v1/documents/xbf/bracket/source` -- a
-// stand-in the harness's stand-in core reads its structure from, its parts from `/fixtures/<key>.xbm`
-// (`harness/index.tsx`) -- with the version a page waits on. The look is the page's own (`harness/index.tsx`
+// (`cad_server/viewer/http_app.py`): `GET /api/v1/documents?path=` its envelope (the catalog's row), and its read and
+// its `.xbf` by the document routes (`documents.mjs`) -- a stand-in the harness's stand-in core reads its structure
+// from, its parts from `/fixtures/<key>.xbm` (`harness/index.tsx`) -- with the stream that says its next version. The look is the page's own (`harness/index.tsx`
 // provides its environment image, of one texel): no engine is asked for it.
 const FIXTURES = join(dirname(createRequire(import.meta.url).resolve('@cad/core/lib/xbf/xbfDocument.js')), '__fixtures__');
 const STRUCTURE = readFileSync(join(FIXTURES, 'bracket', 'structure.json'));
 const VERSION = JSON.parse(STRUCTURE).version;
 const FILE = 'bracket.xbf';
-const DOC = '/api/v1/documents/xbf/bracket';
 
 /**
  * The page a spec opens, and so the viewer: it fills the page. Small, because a software renderer
@@ -55,6 +54,13 @@ export async function serveXbfHarness(t, { transmission = false } = {}) {
   const json = (response, body) => { response.setHeader('Content-Type', 'application/json'); response.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body)); };
   const binary = (response, bytes) => { response.setHeader('Content-Type', 'application/octet-stream'); response.end(bytes); };
   const notFound = (response) => { response.statusCode = 404; json(response, { error: 'not found' }); };
+  // The document's routes: its read, its `.xbf` (held back while a page opened with `hold` waits), its stream.
+  const routes = documentRoutes([{ path: `/models/${FILE}`, id: 'bracket', version: () => served.version,
+    bytes: () => new Promise((resolve) => {
+      const answer = () => resolve(Buffer.from(fixtureXbf(JSON.parse(served.structure))));
+      if (held) held.push(answer); else answer();
+    }) }]);
+  t.after(() => routes.close());
 
   server = createServer((request, response) => {
     const url = new URL(request.url, 'http://test');
@@ -62,39 +68,19 @@ export async function serveXbfHarness(t, { transmission = false } = {}) {
     if (path === '/harness.js') { response.setHeader('Content-Type', 'text/javascript'); response.end(bundle); return; }
     if (path === '/styles.css') { response.setHeader('Content-Type', 'text/css'); response.end(css); return; }
     if (path === '/harness.css') { response.setHeader('Content-Type', 'text/css'); response.end(bundledCss); return; }
+    if (routes.answer(request, response, url)) return;
     // The API under each pane's origin (`/one/api/v1/...`).
     const at = path.indexOf('/api/v1/');
     if (at >= 0) {
       const rest = path.slice(at);
       // The file's envelope, by its absolute path under the `/models` the harness opens a bare `?file=` in.
-      const envelope = { id: 'bracket', kind: 'xbf', api: DOC, held: true, revision: VERSION,
+      const envelope = { id: 'bracket', kind: 'xbf', revision: VERSION,
         entry: { file: `/models/${FILE}`, kind: 'xbf', hash: VERSION, bytes: STRUCTURE.length } };
       if (rest === '/api/v1/documents' && request.method === 'GET') {
         json(response, { documents: url.searchParams.get('path') === `/models/${FILE}` ? [envelope] : [] });
         return;
       }
-      if (rest === '/api/v1/documents' && request.method === 'POST') {
-        let body = '';
-        request.on('data', chunk => { body += chunk; });
-        request.on('end', () => {
-          if (JSON.parse(body || '{}').path !== `/models/${FILE}`) { notFound(response); return; }
-          response.statusCode = 201;
-          json(response, { id: 'bracket', kind: 'xbf', api: DOC });
-        });
-        return;
-      }
       if (rest === '/api/v1/server') { json(response, { app: 'cad-viewer' }); return; }
-      if (rest === `${DOC}/source`) {
-        const answer = () => {
-          response.setHeader('Content-Type', 'application/octet-stream');
-          response.setHeader('ETag', `"${served.version}"`);
-          response.end(Buffer.from(fixtureXbf(JSON.parse(served.structure))));
-        };
-        if (held) held.push(answer); else answer();
-        return;
-      }
-      // The engine answers a version wait at once with the version it holds: the page paces its next ask.
-      if (rest === '/api/v1/documents/bracket/version') { json(response, { version: served.version, patch: null }); return; }
       notFound(response);
       return;
     }
@@ -133,7 +119,8 @@ export async function serveXbfHarness(t, { transmission = false } = {}) {
       const next = JSON.parse(initial);
       next.version = `${VERSION}-${(updates += 1)}`;
       served = { version: next.version, structure: Buffer.from(JSON.stringify(next)) };
-      // The page hears it on its next wait (about a second), reads it and puts it on screen.
+      // The stream says it; the page reads it and puts it on screen.
+      routes.changed('bracket');
       await page.waitForFunction(version => window.__cadViewerLoad?.complete && window.__cadViewerLoad.modelKey.endsWith(`:${version}`), next.version);
     };
     const release = () => { const waiting = held || []; held = null; for (const answer of waiting) answer(); };

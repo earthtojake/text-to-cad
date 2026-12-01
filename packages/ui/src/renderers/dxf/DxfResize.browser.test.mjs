@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createServer } from 'node:http';
 import { harnessBundle } from '../harness/bundle.mjs';
+import { documentRoutes } from '../harness/documents.mjs';
 import { chromium } from 'playwright';
 import { fixtureDxf } from '@cad/core/lib/xbf/__fixtures__/served.js';
 
@@ -30,25 +31,14 @@ async function serveHarness(t) {
   t.after(async () => { await browser?.close(); if (server) await new Promise(resolve => server.close(resolve)); });
   const { bundle } = await harnessBundle();
   const css = await readFile(new URL('../../../dist/styles.css', import.meta.url));
+  // The drawing's read, its file's bytes (the drawing, for the stand-in core) and its stream.
+  const routes = documentRoutes([{ path: '/models/sample.dxf', id: 'sample.dxf', version: () => 'v1', bytes: () => Buffer.from(fixtureDxf(SAMPLE)) }]);
   server = createServer((request, response) => {
     const url = new URL(request.url, 'http://test');
     const root = url.pathname.split('/')[1];
-    if (url.pathname.endsWith('/api/v1/documents') && request.method === 'POST') {
-      // A file opened by its path: its document's reads are under its kind, by an id (here its name).
-      let body = '';
-      request.on('data', chunk => { body += chunk; });
-      request.on('end', () => {
-        const file = String(JSON.parse(body || '{}').path || '').split('/').pop();
-        response.statusCode = 201;
-        response.setHeader('Content-Type', 'application/json');
-        response.end(JSON.stringify({ id: file, kind: file.split('.').pop(), api: `/api/v1/documents/${file.split('.').pop()}/${file}` }));
-      });
-      return;
-    }
+    if (routes.answer(request, response, url)) return;
     if (url.pathname === '/harness.js') { response.setHeader('Content-Type', 'text/javascript'); response.end(bundle); }
     else if (url.pathname === '/styles.css') { response.setHeader('Content-Type', 'text/css'); response.end(css); }
-    else if (url.pathname.endsWith('/source')) { response.setHeader('Content-Type', 'application/octet-stream'); response.end(Buffer.from(fixtureDxf(SAMPLE))); }
-    else if (url.pathname.endsWith('/version')) { response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify({ version: 'v1' })); }
     else if (url.pathname.endsWith('/api/v1/documents') && request.method === 'GET') {
       response.setHeader('Content-Type', 'application/json');
       response.end(JSON.stringify({ documents: ([{ kind: 'dxf', file: '/models/sample.dxf', url: '/sample.dxf', hash: `${root}-sample.dxf`, bytes: 4096 }]).map(entry => ({ entry, revision: entry.hash })) }));
