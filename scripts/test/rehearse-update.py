@@ -38,7 +38,7 @@ automatic updates on). uv installed cad, and cad's update has the computer's own
 newest release uv finds (``uv tool upgrade cad``, by the worker, ``auto_update_helper``, which uv runs from that
 release in its cache: built first as ``cad@latest``, then run ``--from "cad==<the release built>"``; the computer's
 folder of releases resolves it as it does the upgrade, and the record names it as the ``worker``), at two moments alone: a person's ask (the viewer's
-button, ``POST /api/v1/local/update``; a typed ``cad update``) and the server's next start, where the feed as last read
+button, ``POST /api/local/update``; a typed ``cad update``) and the server's next start, where the feed as last read
 names a newer release (the start becomes the update). So an update ends, wherever it is checked
 (``in_place``), with uv listing the new release as its tool in the same environment, that environment holding its one
 ``cad-<release>.dist-info``, whole, and nothing left without its ``RECORD``, uv's receipt requiring what it did (no
@@ -578,7 +578,9 @@ class Box:
         return found if isinstance(found, dict) else None
 
     def serving(self, version: str) -> dict | None:
-        """The server answering on the pages' port, with their token, as ``version``; its answer, else None."""
+        """The server answering on the pages' port, with their token, as ``version``; its answer, else None. Asked at
+        the address every release answers it at, a shipped one's and this build's alike: ``GET /api/v1/server``, which
+        a page of a shipped release reads to reload into the next (this build's hand-over to it, ``release``)."""
         status, answer = self.http("GET", "/api/v1/server")
         return answer if status == 200 and answer.get("release") == version else None
 
@@ -1040,15 +1042,15 @@ def reads_the_feed(box: Box, latest: str) -> None:
 
 
 def button(box: Box) -> tuple[int | None, dict]:
-    """What the viewer's update button shows (``GET /api/v1/server``'s ``cadUpdate``), and the status."""
-    status, answer = box.http("GET", "/api/v1/server")
-    return status, answer.get("cadUpdate") or {}
+    """What this build's viewer's update button shows (``GET /api/server``'s ``update``), and the status."""
+    status, answer = box.http("GET", "/api/server")
+    return status, answer.get("update") or {}
 
 
 def click(box: Box) -> tuple[int | None, dict]:
-    """The viewer's update button clicked: ``POST /api/v1/local/update`` ``{}``, as a page posts it, answered once uv
-    has built the release the worker runs from."""
-    return box.http("POST", "/api/v1/local/update", body=b"{}",
+    """This build's viewer's update button clicked: ``POST /api/local/update`` ``{}``, as a page posts it, answered once
+    uv has built the release the worker runs from."""
+    return box.http("POST", "/api/local/update", body=b"{}",
                     headers={"x-cad-viewer": "1", "Content-Type": "application/json"}, timeout=SECONDS)
 
 
@@ -1223,7 +1225,7 @@ def self_button(box: Box) -> None:
     now = box.ask(rc.interpreter(before.env), "status") or {}
     if now.get("pid") == first.get("pid"):
         raise Failed(f"{box.label}: the server was not restarted: {first}, {now}")
-    say(f"        PyPI out of reach: the button's `POST /api/v1/local/update` {{}}: 202; {NEW} -> {NEXT} in place "
+    say(f"        PyPI out of reach: the button's `POST /api/local/update` {{}}: 202; {NEW} -> {NEXT} in place "
         f"({record['detail']!r}), the server restarted on it")
     pages(box, NEXT)
     box.out(AFTER)
@@ -1278,8 +1280,8 @@ def self_typed(box: Box) -> None:
 
 
 class Page:
-    """A viewer page open on the computer's port, and shown: it asks ``GET /api/v1/server`` every ``every`` seconds
-    until ``stop``. ``seen``: the release each question was answered by, None where none answered."""
+    """A viewer page of this build open on the computer's port, and shown: it asks ``GET /api/server`` every ``every``
+    seconds until ``stop``. ``seen``: the release each question was answered by, None where none answered."""
 
     def __init__(self, box: Box, every: float = 2.0) -> None:
         self.box, self.every, self.done = box, every, threading.Event()
@@ -1289,7 +1291,7 @@ class Page:
 
     def look(self) -> None:
         while True:
-            status, answer = self.box.http("GET", "/api/v1/server")
+            status, answer = self.box.http("GET", "/api/server")
             self.seen.append(answer.get("release") if status == 200 else None)
             if self.done.wait(self.every):
                 return
