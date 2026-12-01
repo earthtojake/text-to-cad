@@ -14,17 +14,13 @@ reached in: one in a linked folder inside a project's is that project's, as one 
 folder opened inside a project is that project (``Projects.add`` answers it and makes no entry: projects
 do not nest by accident), and a project opened around another leaves the inner one its own.
 
-A project's page is one folder of it (``Projects.folder``): every subfolder and every file directly in it
-whose name is not hidden, a CAD file the library's row where it has an entry, any other file a row with no
-kind: it is no document, and has no entry, no note and no page. The folder is the disk's: a file another
-program drops in is listed, one deleted is gone, and no file is read to list it. A search
-(``Projects.search``) is the one place the levels are flattened: the files anywhere below the folder whose
-path holds every word, found by a walk that no folder can hold up -- it stops at ``WALK_LIMIT`` files,
-``WALK_DEPTH`` folders down and ``WALK_SECONDS``, skips hidden and build folders, and never walks a folder
-twice (a link back into one is how a walk would never end). Either says when it stopped early
-(``truncated``), and is kept for ``WALK_KEPT_SECONDS`` after it ends -- longer than any page waits between
-two reads -- and read by one reader at a time, so the Home and every page asking again and again cost one
-read.
+A project's page under ``/api/v1`` is one folder of it (``Projects.folder``), listed by the one folder walker
+(``walker.scan``): a CAD file the library's row where it has an entry, any other file a row with no kind: it is no
+document, and has no entry, no note and no page. The folder is the disk's: a file another program drops in is
+listed, one deleted is gone, and no file is read to list it. A search (``Projects.search``) is the walker's
+(``walker.walk``, ``walker.matching``). Either says when it stopped early (``truncated``), and is kept for
+``WALK_KEPT_SECONDS`` after it ends -- longer than any page of that release waits between two reads -- and read by
+one reader at a time.
 
 An id names a file with no record of it (``locate``): the files the engine was named since it started, then
 the library's, then the CAD files of the project folders, walked.
@@ -40,7 +36,6 @@ from __future__ import annotations
 import os
 import threading
 import time
-from collections import deque
 from typing import Any, Callable
 
 from cad.engine.ids import canonical, derived_id, file_id
@@ -48,21 +43,13 @@ from cad_server.engine.state import stamp
 
 from .backend import absolute_path
 from .content_types import extension_of
-from .natural_sort import collation_key
 from .recents import row
-from .scanner import VIEWER_EXTENSIONS, VIEWER_SKIPPED_DIRECTORIES, is_hidden_name, to_posix_path
+from .scanner import VIEWER_EXTENSIONS, to_posix_path
+from .walker import matching, scan, walk
 
-# A folder this full lists its first entries and says so.
-LIST_LIMIT = 2000
-# The most files a walk lists, how deep it goes, and for how long it walks.
-WALK_LIMIT = 1000
-WALK_DEPTH = 24
-WALK_SECONDS = 1.5
 # How long a folder's read answers again, from when it ended, before the folder is read anew: longer than a page
 # waits between two reads (the home's two seconds, a document's three), so that readers share one.
 WALK_KEPT_SECONDS = 4.0
-# How many of a folder's entries are read between two looks at the clock.
-WALK_CLOCK_ENTRIES = 512
 
 
 class Refused(ValueError):
@@ -211,10 +198,8 @@ class Projects:
         every word of ``words``, whatever its case, in the walk's order; no folders."""
         answer, folder = self._place(record, path)
         if folder is not None:
-            needles = words.casefold().split()
             paths, answer["truncated"] = self._read("search", folder, lambda: walk(folder, every=True))
-            matched = [found for found in paths if all(
-                needle in to_posix_path(os.path.relpath(found, folder)).casefold() for needle in needles)]
+            matched = matching(paths, folder, words)
             answer["documents"] = self._rows(record["id"], ((found, file_id(found)) for found in matched), notes)
         return answer
 
@@ -290,96 +275,3 @@ def locate(ident: str, server, library, projects: Projects) -> str | None:
         if path is not None and os.path.isfile(path):
             return server.file_of(server.remember(path))
     return None
-
-
-def scan(folder: str) -> tuple[list[str], list[tuple[str, str]], bool]:
-    """What a project's page lists of ``folder``: the names of its subfolders, each file directly in it with its
-    id, both in natural order and none with a hidden name, and whether that is not all of it: it holds more than
-    ``LIST_LIMIT`` entries, of which the first are listed, folders first."""
-    folders, files = [], []
-    try:
-        with os.scandir(folder) as found:
-            for entry in found:
-                try:
-                    if is_hidden_name(entry.name):
-                        continue
-                    if entry.is_dir():
-                        folders.append(entry.name)
-                    elif entry.is_file():
-                        files.append(entry.name)
-                except OSError:  # a broken link or an entry that went away while it was read
-                    continue
-    except OSError:  # a folder that cannot be read lists nothing
-        pass
-    folders.sort(key=collation_key)
-    files.sort(key=collation_key)
-    kept = max(LIST_LIMIT - len(folders), 0)
-    return (folders[:LIST_LIMIT], [(name, file_id(os.path.join(folder, name))) for name in files[:kept]],
-            len(folders) + len(files) > LIST_LIMIT)
-
-
-def walk(root: str, *, every: bool = False, limit: int = WALK_LIMIT, depth: int = WALK_DEPTH,
-         seconds: float = WALK_SECONDS, clock: Callable[[], float] = time.monotonic) -> tuple[list[str], bool]:
-    """The CAD files under the folder ``root`` (the module docstring) -- with ``every``, every file --,
-    ``/``-separated: the folder's own first, then each folder's under it by its path below ``root``, each
-    folder's in natural order; and whether it stopped early: at ``limit`` files, past ``depth`` or past
-    ``seconds``."""
-    deadline = clock() + seconds
-    folders: list[tuple[str, list[str]]] = []
-    count = 0
-    truncated = False
-    walked: set[str] = set()
-    late = False  # the clock ran out inside a folder
-    queue = deque([(root, 0)])
-    while queue and not late:
-        current, level = queue.popleft()
-        if clock() > deadline:
-            truncated = True
-            break
-        names, children = [], []
-        try:
-            real = os.path.realpath(current)
-            if real in walked:
-                continue
-            walked.add(real)
-            with os.scandir(current) as found:
-                # Read unsorted, and only what is kept is sorted: a folder of a hundred thousand other files costs
-                # its read, never their order. The clock is looked at as it is read, so one such folder ends the walk.
-                for read, entry in enumerate(found, 1):
-                    if read % WALK_CLOCK_ENTRIES == 0 and clock() > deadline:
-                        late = True
-                        break
-                    try:
-                        if entry.is_dir():
-                            if not (is_hidden_name(entry.name) or entry.name in VIEWER_SKIPPED_DIRECTORIES):
-                                children.append(entry.name)
-                        elif entry.is_file() and not is_hidden_name(entry.name) \
-                                and (every or extension_of(entry.name) in VIEWER_EXTENSIONS):
-                            names.append(entry.name)
-                    except OSError:  # a broken link or an entry that went away while it was read
-                        continue
-        except OSError:  # a folder that cannot be read is passed over, as a person would
-            continue
-        truncated = truncated or late
-        if children and level + 1 > depth:
-            truncated = True
-        elif not late:
-            queue.extend((os.path.join(current, name), level + 1) for name in sorted(children, key=collation_key))
-        if not names:
-            continue
-        names.sort(key=collation_key)
-        room = limit - count
-        if len(names) > room:
-            names, truncated = names[:room], True
-        folders.append((current, names))
-        count += len(names)
-        if count >= limit:
-            truncated = truncated or bool(queue)
-            break
-
-    def under(folder: str) -> tuple:
-        """A folder's place among the folders: by its path below ``root``, a name at a time (``a/b`` before ``a b``)."""
-        return () if folder == root else tuple(collation_key(part) for part in _key(os.path.relpath(folder, root)).split("/"))
-
-    folders.sort(key=lambda item: under(item[0]))
-    return [to_posix_path(os.path.join(folder, name)) for folder, names in folders for name in names], truncated
