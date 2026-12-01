@@ -5,6 +5,7 @@ builds, and writes the cold build's bytes. No other declared file plays a part."
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import platform
@@ -159,9 +160,10 @@ class PreviousTest(unittest.TestCase):
         self.assertEqual(report["cache"], {"used": True, "from": "xbf"})
         self.assertEqual(report["bodies"], {"kit.py::kit": "loaded"})
         self.assertEqual(self.kit()["cache"], {"used": True, "from": "memory"})
-        # A state neither holds is built, and says what changed since this worker's own.
+        # A state neither holds is built, and says what changed since the state it took: the module, as the names the
+        # other worker's build reached are that process's alone, never in the record.
         self.source(peg=14)
-        self.assertEqual(self.kit()["cache"]["reason"], "../kit.py: peg changed")
+        self.assertEqual(self.kit()["cache"]["reason"], "../kit.py changed")
 
     def test_an_edit_after_a_restart_writes_the_cold_bytes(self) -> None:
         self.cold()
@@ -256,7 +258,10 @@ class PreviousTest(unittest.TestCase):
         self.assertFalse(peg.exists(), "nothing ran peg: its file is written when its own model is")
         self.source(plate=44)  # an edit that runs the kit runs peg, its child, which writes its file
         self.kit()
-        self.assertEqual(peg.read_bytes(), written)
+        # Its own model's file again: the same key; its record names the script's bytes as they are now.
+        again = previous.of(peg)
+        self.assertEqual(again["key"], previous._head(written)[1] and json.loads(previous._head(written)[1])["key"])
+        self.assertEqual(again["source"]["sha256"], hashlib.sha256(self.script.read_bytes()).hexdigest())
 
     def test_a_verifying_warm_build_runs_every_body(self) -> None:
         self.cold()
@@ -296,7 +301,11 @@ class PreviousTest(unittest.TestCase):
         self.assertEqual([row[:2] for row in record["inputs"]], [["read", "../peg.json"], ["file", "../inputs/cap.step"],
                                                                  ["read", "../kit.json"]])
         self.assertTrue(all(len(row[2]) == 64 for row in record["inputs"]))
-        self.assertEqual(record["source"], {"kind": "script", "path": "../kit.py", "function": "kit"})
+        self.assertEqual(record["source"], {"kind": "script", "path": "../kit.py", "function": "kit",
+                                            "sha256": hashlib.sha256(self.script.read_bytes()).hexdigest()})
+        # Each input by the SHA-256 of its bytes, whichever way it was read: what a tree is checked against unrun.
+        for kind, path, digest in record["inputs"]:
+            self.assertEqual(digest, hashlib.sha256((self.xbf.parent / path).read_bytes()).hexdigest(), path)
         self.assertNotIn(str(self.folder).encode(), text)
         self.assertNotIn(b"thickness", text, "no source text")
         self.assertEqual(writer, document._writer())
@@ -467,17 +476,22 @@ class ClosureTest(unittest.TestCase):
 
         self.plate()
         record = previous.of(self.xbf)
-        self.assertEqual(list(record), ["schema", "engine", "libs", "platform", "source", "modules", "symbols",
-                                        "inputs", "bodies", "key"])
-        self.assertEqual(record["schema"], "cadgen.engine closure/2")
+        self.assertEqual(list(record), ["schema", "engine", "libs", "platform", "source", "modules", "inputs",
+                                        "dependencies", "bodies", "key"])
+        self.assertEqual(record["schema"], "cadgen.engine closure/3")
         version = (Path(__file__).resolve().parents[5] / "VERSION").read_text(encoding="utf-8").strip()
         self.assertEqual(record["engine"]["release"], f"cadgen {version}", "the release VERSION stamps")
         self.assertEqual((record["engine"]["format"], len(record["engine"]["digest"])), ("xbf/9", 32))
         self.assertEqual(set(record["libs"]), {"build123d", "OCP", "bd_materials", "threejs_materials"})
         self.assertEqual(record["platform"], {"python": platform.python_version(), "system": platform.system(),
                                               "arch": platform.machine()}, "the Python and the machine it ran on")
-        self.assertEqual(record["source"], {"kind": "script", "path": "../plate.py", "function": "plate"})
-        self.assertEqual([path for path, _digest in record["modules"]], ["../dims.py", "../plate.py"])
+        self.assertEqual(record["source"], {"kind": "script", "path": "../plate.py", "function": "plate",
+                                            "sha256": hashlib.sha256(self.script.read_bytes()).hexdigest()})
+        # Each module with what the model reaches in it, and its bytes' SHA-256; no name of the code's.
+        self.assertEqual([row[0] for row in record["modules"]], ["../dims.py", "../plate.py"])
+        for path, _digest, sha256 in record["modules"]:
+            self.assertEqual(sha256, hashlib.sha256((self.xbf.parent / path).read_bytes()).hexdigest(), path)
+        self.assertNotIn(b"WIDTH", self.xbf.read_bytes(), "no binding's name")
         self.assertEqual([row[:2] for row in record["inputs"]], [["read", "../depth.json"]])
         self.assertEqual(record["bodies"], 1)
         self.assertEqual(record["key"], previous.key(record))
@@ -486,16 +500,49 @@ class ClosureTest(unittest.TestCase):
         self.assertEqual(api.inspect(self.xbf), record)
         self.assertIn(b"cadgen " + version.encode(), self.xbf.read_bytes()[:4096])
 
+    def test_the_dependency_files_are_recorded_unkeyed_and_inspect_says_how_to_build_it_again(self) -> None:
+        import subprocess
+        import sys
+
+        from tests.python.support.paths import SOURCE_PATH
+
+        (self.folder / "pyproject.toml").write_text('[project]\nname = "plate"\nversion = "1"\n', encoding="utf-8")
+        (self.folder / "uv.lock").write_text("version = 1\n", encoding="utf-8")
+        self.plate()
+        record = previous.of(self.xbf)
+        self.assertEqual(record["dependencies"], [
+            ["../pyproject.toml", hashlib.sha256((self.folder / "pyproject.toml").read_bytes()).hexdigest()],
+            ["../uv.lock", hashlib.sha256((self.folder / "uv.lock").read_bytes()).hexdigest()]])
+        # A lock edited builds nothing again: the dependencies are recorded, never keyed.
+        (self.folder / "uv.lock").write_text("version = 1\n# edited\n", encoding="utf-8")
+        self.assertEqual(self.plate()["cache"], {"used": True, "from": "xbf"})
+        # The recipe: the script and its function, each file the record names by its path here, and its run.
+        found = previous.recipe(record, self.xbf.parent)
+        self.assertEqual((found["script"], found["function"]), (str(self.script), "plate"))
+        self.assertEqual([entry["path"] for entry in found["files"]],
+                         [str(self.folder / name) for name in ("plate.py", "dims.py", "depth.json", "pyproject.toml",
+                                                               "uv.lock")])
+        self.assertTrue(found["run"].startswith("cad run ") and found["run"].endswith("plate.py"))
+        said = subprocess.run([sys.executable, "-m", "cad_server.cli", "inspect", str(self.xbf)], capture_output=True,
+                              text=True, encoding="utf-8", cwd=self.folder,
+                              env={**os.environ, "PYTHONPATH": SOURCE_PATH, "CAD_TELEMETRY": "0"})
+        self.assertEqual(said.returncode, 0, said.stdout + said.stderr)
+        lines = said.stdout.splitlines()
+        at = next(index for index, line in enumerate(lines) if line.startswith("rebuild "))
+        self.assertIn(found["run"], lines[at])
+        self.assertEqual([line.split()[0] for line in lines[at + 1:at + 6]], ["as", "as", "as", "as", "changed"])
+        self.assertTrue(lines[at + 5].endswith("uv.lock"))
+
     def test_a_comment_changes_no_module_and_a_code_edit_names_its_module(self) -> None:
         self.plate()
-        before = dict(map(tuple, previous.of(self.xbf)["modules"]))
+        before = {row[0]: row[1] for row in previous.of(self.xbf)["modules"]}
         # A comment, and an edit to a function the model does not reach: nothing it is made of.
         self.helper(comment=", in millimetres", unused=2)
         self.assertEqual(self.plate()["cache"], {"used": True, "from": "xbf"})
         self.helper(width=24)
         report = self.plate()
         self.assertEqual(report["cache"]["changed"], ["../dims.py: WIDTH changed"])
-        after = dict(map(tuple, previous.of(self.xbf)["modules"]))
+        after = {row[0]: row[1] for row in previous.of(self.xbf)["modules"]}
         self.assertEqual({path for path in before if before[path] != after[path]}, {"../dims.py"})
 
     def test_an_input_edit_names_its_file_and_a_missing_one_builds_cleanly(self) -> None:
@@ -582,8 +629,8 @@ class ClosureTest(unittest.TestCase):
             with self.subTest(field=field), mock.patch.object(previous, f"_{field}", lambda: value):
                 report = self.plate()
                 key, changes = previous.again(record, SimpleNamespace(script=self.script, name="plate"),
-                                              self.xbf.parent, {previous.absolute(path, self.xbf.parent): digest
-                                                                for path, digest in record["modules"]})
+                                              self.xbf.parent, {previous.absolute(row[0], self.xbf.parent): row[1]
+                                                                for row in record["modules"]})
             self.assertEqual((report["cache"], report["memo"]["bodies_run"]),
                              ({"used": True, "from": "xbf"}, 0))
             self.assertEqual((key, changes), (record["key"], []))

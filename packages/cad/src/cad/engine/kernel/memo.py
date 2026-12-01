@@ -575,8 +575,8 @@ def _audited(event: str, args: tuple) -> None:
 
 
 class _ReadInput:
-    """A file a body read itself (``_audited``), held to its bytes: the stat and blake2b
-    digest it had when the body returned, or ``None`` for a file the body found missing.
+    """A file a body read itself (``_audited``), held to its bytes: the stat and the SHA-256 of
+    the bytes it had when the body returned, or ``None`` for a file the body found missing.
     Called on the next build (``_replayable``) it answers the file's digest now: the stat
     first -- the same size and mtime are the same bytes, no read -- else the bytes hashed
     again, and a same digest under a new stat keeps the new stat."""
@@ -604,7 +604,7 @@ class _ReadInput:
 
 
 def _read_digest(path: str) -> str:
-    hasher = hashlib.blake2b(digest_size=32)
+    hasher = hashlib.sha256()
     try:
         with open(path, "rb") as handle:
             for chunk in iter(lambda: handle.read(1 << 22), b""):
