@@ -23,8 +23,8 @@
 // `build`): its version is its own file's of a kernel document, else a digest of its files' paths and versions. A
 // kernel document's exports are made in the page by the view core (`viewcore.js`); its parameters are the file's own,
 // read only, which its reader reads from it (no `parameters`: nothing here can build a preview). The viewer's CAD
-// service over it (`openLocalDocument`) is that one document's `documents` and what the renderers not yet reading a
-// `CadDocument` (a KiCad board's, a schematic's) ask of a CAD client, from those files alone.
+// service over it (`openLocalDocument`) is that one document's `documents` and its catalog of one, from those files
+// alone.
 
 import { createViewCoreAt } from '../lib/xbf/viewCore.js';
 import { createViewCoreExports } from './viewcore.js';
@@ -255,13 +255,7 @@ export async function openLocalDocument({ viewCore = null, ...options } = {}) {
 function filesClient(document, { coreOf, dispose: disposeCore }) {
   const { id, kind, name, version } = document;
   const own = document.files[0];
-  const lifetime = new AbortController();
   let disposed = false;
-  // What the readers not yet taking a `CadDocument` read: a copy of their own, as they may hand it to a Worker.
-  const read = (file, { signal } = {}) => {
-    if (disposed) throw abortError();
-    return document.read(file, { signal: signal ? AbortSignal.any([signal, lifetime.signal]) : lifetime.signal }).then(bytes => bytes.slice());
-  };
   // A file is named by its own name, whatever its kind.
   const entry = { id, file: `/${name}`, name, kind, hash: version, ...(KERNEL_KINDS.includes(kind) || MESH_KINDS.includes(kind) ? { bytes: own.size } : {}) };
   // The one document, by any name the page has for it: its id, `/<its name>`, its path among the files.
@@ -299,7 +293,6 @@ function filesClient(document, { coreOf, dispose: disposeCore }) {
     dispose() {
       if (disposed) return;
       disposed = true;
-      lifetime.abort();
       document.dispose();
       disposeCore();
     },
