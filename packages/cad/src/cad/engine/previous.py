@@ -2,7 +2,7 @@
 digests, and the key a restart compares.
 
 When a build writes a model's xbf, the document's main label carries its closure
-(``manifest``, schema ``cadgen.engine closure/2``):
+(``manifest``, schema ``cadgen.engine closure/3``):
 
 - ``engine``: the keyed xbf format (``FORMAT``); as information only, the release that wrote it
   (``cadgen <VERSION>``, the version declared beside this very code: ``version``) and a digest of
@@ -12,30 +12,37 @@ When a build writes a model's xbf, the document's main label carries its closure
 - ``platform``: the keyed system and architecture (``platform.system()``, ``platform.machine()``):
   an arm64 kernel and an x86-64 one write other bytes of one model; the Python version is recorded
   as information only;
-- ``source``: ``{"kind": "script", "path", "function"}`` -- the script relative to the
-  document's folder and the model's function;
-- ``modules``: ``[path, digest]`` per first-party module the script's load imported or the
-  model reaches, each a digest of what the model reaches in it (its functions' code objects
-  with no line tables, its classes, the values its bindings hold: ``sources.Symbols.modules``);
-  a comment or a blank line changes none;
-- ``symbols``: per module of ``modules``, a short digest of each binding and each function and
-  class the model reaches in it, by name (``sources.Symbols.symbols``): not in the key, what a
-  build names when that module changed (``lib/geometry.py: _CACHE changed``);
+- ``source``: ``{"kind": "script", "path", "function", "sha256"}`` -- the script relative to the
+  document's folder, the model's function and the SHA-256 of the script's bytes;
+- ``modules``: ``[path, digest, sha256]`` per first-party module the script's load imported or
+  the model reaches: a digest of what the model reaches in it (its functions' code objects with
+  no line tables, its classes, the values its bindings hold: ``sources.Symbols.modules``), which a
+  comment or a blank line changes none of, and the SHA-256 of its bytes, which every edit changes:
+  what a tree of source is checked against without running it;
 - ``inputs``: ``[kind, path, digest]`` per file a body read -- through the engine
   (``file``: ``read_step``, ``read_xbf``, the importers) or itself (``read``) -- by its path
-  relative to the document's folder (``null`` digest: a file it found missing), and a text's
-  font (``font``);
+  relative to the document's folder, its digest the SHA-256 of its bytes (``null``: a file it
+  found missing), and a text's font (``font``);
+- ``dependencies``: ``[path, sha256]`` per file that says what the script's environment is
+  made of (``DEPENDENCY_FILES``: a ``pyproject.toml``, a ``uv.lock``, a ``uv.toml``, a
+  ``requirements.txt``), in the script's folder and each folder over it up to its project's
+  (``dependencies``);
 - ``bodies``: how many bodies the model is;
 - ``key``: one digest over the format, the libraries, the system and the architecture, and the
-  code: the source, the modules and the inputs; ``null`` where the closure
-  cannot say all the model is made of (a body read a pipe, or reaches what cannot be keyed).
+  code: the source (its path and function), the modules (their digests) and the inputs; ``null``
+  where the closure cannot say all the model is made of (a body read a pipe, or reaches what
+  cannot be keyed). Not the byte SHA-256s nor the dependencies: a comment or a lock edited
+  builds nothing again.
   Not the engine's code digest: an engine edit that leaves the document alone keeps every xbf
   current. ``FORMAT`` is what moves when the written document, or what the key covers, changes
   (``xbf/1`` to ``xbf/2``), and every xbf then builds once, cleanly. A cadgen release or Python
   version change alone leaves the key current.
 
-No source text, no line, no input's contents (**the file is the document**, **names are the
-durable tie to code**).
+No source text, no line, no input's contents, and no name of the code's bindings
+(**the file is the document**, **names are the durable tie to code**): what a build reaches by
+name in a module (``sources.Symbols.symbols``, which a rebuild's reason names: ``lib/geometry.py:
+_CACHE changed``) is kept in this process's memory alone (``_NAMED``), never written, as a short
+digest of a small constant could be guessed.
 
 A build asks the document before it runs a model's body (``build._previous``): the closure
 made again now -- the script loaded, its modules digested, each input hashed again -- against
@@ -67,7 +74,7 @@ import os
 from pathlib import Path
 from typing import Any
 
-SCHEMA = "cadgen.engine closure/2"
+SCHEMA = "cadgen.engine closure/3"
 # Bumped deliberately, never by a release: when the document an engine writes, or what the
 # key covers, changes. A document of another format is built again once (``build._previous``).
 # xbf/2: the key covers the format alone of the engine, and no numpy; the closure holds no commit.
@@ -90,6 +97,13 @@ _PREFIX = f'{{"schema":"{SCHEMA}",'.encode()
 _HEAD_BYTES = 1 << 20
 # The library's distribution, whose release this code is.
 DISTRIBUTION = "cad"
+# The files that say what a script's environment is made of, as ``cad run`` reads them: a uv project's (its
+# ``pyproject.toml``, its lock and its configuration) and a requirements file.
+DEPENDENCY_FILES = ("pyproject.toml", "uv.lock", "uv.toml", "requirements.txt")
+# What a build reaches by name in each module, by the key of the closure it is of (``manifest``): this process's
+# alone, so a rebuild here names what changed in a module (``again``), and never written.
+_NAMED: dict[str, dict[str, dict[str, str]]] = {}
+_NAMED_HELD = 256
 
 
 @functools.cache
@@ -186,8 +200,37 @@ def absolute(path: str | None, folder: Path) -> str | None:
     return None if path is None else os.path.normpath(os.path.join(folder, path))
 
 
+def _bytes_digest(path: str | os.PathLike | None) -> str | None:
+    """The SHA-256 of the bytes of the file at ``path``, or None where none can be read."""
+    if path is None:
+        return None
+    found = hashlib.sha256()
+    try:
+        with open(path, "rb") as handle:
+            for chunk in iter(lambda: handle.read(1 << 20), b""):
+                found.update(chunk)
+    except OSError:
+        return None
+    return found.hexdigest()
+
+
 def _source(model: Any, folder: Path) -> dict[str, Any]:
-    return {"kind": "script", "path": _relative(str(model.script), folder), "function": model.name}
+    return {"kind": "script", "path": _relative(str(model.script), folder), "function": model.name,
+            "sha256": _bytes_digest(model.script)}
+
+
+def dependencies(script: Path) -> list[Path]:
+    """The files that say what ``script``'s environment is made of (``DEPENDENCY_FILES``), in its folder and each
+    folder over it, up to the first that holds a ``pyproject.toml`` (its project's, as ``cad run`` finds one) or a
+    ``.git`` (a checkout's root), never past the home folder or a disk's root."""
+    home = Path(os.path.expanduser("~")).resolve()
+    found: list[Path] = []
+    at = Path(script).resolve().parent
+    while True:
+        found += [at / name for name in DEPENDENCY_FILES if (at / name).is_file()]
+        if (at / "pyproject.toml").is_file() or (at / ".git").exists() or at == home or at.parent == at:
+            return found
+        at = at.parent
 
 
 def _input(recipe: tuple, value: Any, folder: Path) -> list:
@@ -219,7 +262,9 @@ def manifest(keys: dict[str, tuple], name: str, folder: Path, model: Any, module
              unkeyable: bool, symbols: dict[str, dict[str, str]] | None = None) -> dict[str, Any]:
     """The closure a model's document carries (see the module), its paths relative to
     ``folder``, the document's: ``keys`` the run's bodies (``memo``), ``name`` the model's
-    body, ``modules`` and ``unkeyable`` its closure by file (``sources.Symbols.modules``)."""
+    body, ``modules`` and ``unkeyable`` its closure by file (``sources.Symbols.modules``);
+    ``symbols``, what it reaches in each by name, is kept in memory by the record's key
+    (``_NAMED``), never in the record."""
     from cad.engine.kernel import memo
 
     found = keys.get(name)
@@ -238,10 +283,15 @@ def manifest(keys: dict[str, tuple], name: str, folder: Path, model: Any, module
     record: dict[str, Any] = {
         "schema": SCHEMA, "engine": _engine(), "libs": _libraries(), "platform": _platform(),
         "source": _source(model, folder),
-        "modules": sorted([_relative(path, folder), digest] for path, digest in modules.items()),
-        "symbols": _named(symbols or {}, folder),
-        "inputs": inputs, "bodies": len(closure(keys, name)) if found is not None else None}
+        "modules": sorted([_relative(path, folder), digest, _bytes_digest(path)] for path, digest in modules.items()),
+        "inputs": inputs,
+        "dependencies": [[_relative(str(path), folder), _bytes_digest(path)] for path in dependencies(model.script)],
+        "bodies": len(closure(keys, name)) if found is not None else None}
     record["key"] = key(record) if keyed else None
+    if record["key"] is not None:
+        _NAMED[record["key"]] = _named(symbols or {}, folder)
+        while len(_NAMED) > _NAMED_HELD:
+            del _NAMED[next(iter(_NAMED))]
     return record
 
 
@@ -253,12 +303,14 @@ def _named(symbols: dict[str, dict[str, str]], folder: Path) -> dict[str, dict[s
 
 def key(record: dict[str, Any]) -> str:
     """The digest a restart compares: the format, the libraries, the system and the architecture,
-    and the code: the source, the modules and the inputs. The release, Python version and engine's
-    code digest are recorded but not keyed; the format moves when what an engine writes does."""
+    and the code: the source's path and function, the modules' digests and the inputs. The release,
+    Python version, engine's code digest, the byte SHA-256s and the dependencies are recorded but
+    not keyed; the format moves when what an engine writes does."""
     libs = {name: record["libs"].get(name) for name in KEYED_LIBRARIES}
     platform = {name: record["platform"].get(name) for name in KEYED_PLATFORM}
-    return _digest([SCHEMA, record["engine"]["format"], libs, platform,
-                    record["source"], record["modules"], record["inputs"]])
+    source = {name: record["source"].get(name) for name in ("kind", "path", "function")}
+    return _digest([SCHEMA, record["engine"]["format"], libs, platform, source,
+                    [list(row[:2]) for row in record["modules"]], record["inputs"]])
 
 
 def text(record: dict[str, Any]) -> str:
@@ -271,12 +323,14 @@ def again(record: dict[str, Any], model: Any, folder: Path, modules: dict[str, s
     """The closure ``record`` names, made again now: its key, and what differs from the
     record, each said by name (``../src/arm.py: WIDTH, plate changed``, ``../STEP/gripper.step
     is missing``). ``modules`` is the model's closure by file now, ``symbols`` what it reaches in
-    each by name (a changed module names what changed in it where the record holds its names)."""
+    each by name (a changed module names what changed in it where this process holds the names the
+    record's build reached, ``_NAMED``; else the module alone)."""
     from cad.engine.kernel import memo
 
     now = {"schema": SCHEMA, "engine": _engine(), "libs": _libraries(), "platform": _platform(),
            "source": _source(model, folder),
            "modules": sorted([_relative(path, folder), digest] for path, digest in modules.items())}
+    told = {name: record["source"].get(name) for name in ("kind", "path", "function")}
     changes: list[str] = []
     if now["engine"]["format"] != record["engine"].get("format"):
         changes.append(f"the xbf format changed ({record['engine'].get('format')} to {now['engine']['format']})")
@@ -287,18 +341,18 @@ def again(record: dict[str, Any], model: Any, folder: Path, modules: dict[str, s
     for name in KEYED_PLATFORM:
         if now["platform"][name] != held_platform.get(name):
             changes.append(f"{held_platform.get(name)} became {now['platform'][name]}")
-    if now["source"] != record["source"]:
+    if {name: now["source"][name] for name in ("kind", "path", "function")} != told:
         source = now["source"]
         changes.append(f"the model is now {source['path']}::{source['function']}")
-    held, current = dict(map(tuple, record["modules"])), dict(map(tuple, now["modules"]))
-    named = _named(symbols or {}, folder)
+    held, current = {row[0]: row[1] for row in record["modules"]}, dict(map(tuple, now["modules"]))
+    named, previously = _named(symbols or {}, folder), _NAMED.get(str(record.get("key")), {})
     for path in sorted(set(held) | set(current)):
         if path not in current:
             changes.append(f"{path} is no longer imported")
         elif path not in held:
             changes.append(f"{path} is new")
         elif held[path] != current[path]:
-            was, now_named = (record.get("symbols") or {}).get(path), named.get(path, {})
+            was, now_named = previously.get(path), named.get(path, {})
             differ = [] if was is None else sorted(name for name in set(was) | set(now_named)
                                                    if was.get(name) != now_named.get(name))
             changes.append(f"{path}: {', '.join(differ)} changed" if differ else f"{path} changed")
@@ -317,6 +371,32 @@ def again(record: dict[str, Any], model: Any, folder: Path, modules: dict[str, s
     return key(now), changes
 
 
+def recipe(record: dict[str, Any], folder: Path) -> dict[str, Any] | None:
+    """How to build again the document whose closure is ``record`` (its paths relative to ``folder``, the
+    document's): its script and function, every file the record names -- the script, its modules, the files its build
+    read and its dependency files -- each by its path here with the SHA-256 of its bytes as the build recorded it (None
+    where the record holds none, as an earlier schema's does), and the command that builds it (``run``). None for a
+    record of no script (a shape handed over)."""
+    import shlex
+
+    source = record.get("source") if isinstance(record.get("source"), dict) else {}
+    if source.get("kind") != "script" or not isinstance(source.get("path"), str):
+        return None
+    script = str(absolute(source["path"], folder))
+    files = [{"path": script, "sha256": source.get("sha256")}]
+    for row in record.get("modules") or []:
+        files.append({"path": str(absolute(row[0], folder)), "sha256": row[2] if len(row) > 2 else None})
+    for row in record.get("inputs") or []:
+        if row and row[0] in ("file", "read") and row[-1] is not None:
+            files.append({"path": str(absolute(row[1], folder)), "sha256": row[2]})
+    for row in record.get("dependencies") or []:
+        files.append({"path": str(absolute(row[0], folder)), "sha256": row[1]})
+    seen: set[str] = set()
+    files = [entry for entry in files if not (entry["path"] in seen or seen.add(entry["path"]))]
+    return {"script": script, "function": source.get("function"), "files": files,
+            "run": f"cad run {shlex.quote(script) if os.name != 'nt' else script}"}
+
+
 def located(record: dict[str, Any], folder: Path) -> dict[str, Any]:
     """What a build's report says of its closure (``record``, its paths relative to ``folder``):
     its key, and its modules and inputs by absolute path -- what the engine's registry records."""
@@ -326,7 +406,7 @@ def located(record: dict[str, Any], folder: Path) -> dict[str, Any]:
         at = 1 if row[0] in ("file", "read") else 2
         row[at] = absolute(row[at], folder)
         inputs.append(row)
-    return {"key": record.get("key"), "modules": [[absolute(path, folder), digest] for path, digest in record.get("modules") or []],
+    return {"key": record.get("key"), "modules": [[absolute(row[0], folder), row[1]] for row in record.get("modules") or []],
             "inputs": inputs}
 
 

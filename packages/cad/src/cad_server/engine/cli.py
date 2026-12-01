@@ -697,9 +697,27 @@ def _inspect(args: argparse.Namespace, prog: str) -> int:
         else:
             print("closure")
             print(json.dumps(found["closure"], indent=2))
+            _rebuild(found["closure"], path)
     else:
         print(json.dumps(found, indent=2))
     return 0
+
+
+def _rebuild(closure: dict, path: Path) -> None:
+    """What ``cad inspect`` prints after an ``.xbf``'s closure: how to build that document again
+    (``previous.recipe``), the files it reads each by its path here and whether it is there with
+    the bytes the build recorded, which a person or an agent checks before running anything."""
+    from cad.engine import previous
+
+    found = previous.recipe(closure, path.parent) if path.suffix.lower() == ".xbf" else None
+    if found is None:
+        return
+    print(f"rebuild     {found['run']}  (its function {found['function']})")
+    for entry in found["files"]:
+        here = previous._bytes_digest(entry["path"])
+        state = ("missing" if here is None else "unrecorded" if entry["sha256"] is None
+                 else "as built" if here == entry["sha256"] else "changed since")
+        print(f"  {state:<11} {entry['path']}")
 
 
 # Precision::Confusion: a joint value below it is the kernel's zero, and reads as one.
