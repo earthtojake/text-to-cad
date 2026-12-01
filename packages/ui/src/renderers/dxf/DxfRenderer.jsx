@@ -365,7 +365,7 @@ function DxfSurface({ view, data }) {
   };
   const annotationDocument = useCallback(items => drawingAnnotationDocument(items, unitsRef.current.unit), []);
   const handover = useFlatHandover({
-    view, data, workspace, file, shown, ready, alert, tools, selection, references, chips, nameReference,
+    view, data, workspace, resource, file, shown, ready, alert, tools, selection, references, chips, nameReference,
     capture, currentView, annotationDocument, runtime, live: DXF_LIVE, fit, captureFailed: t("alert.captureDrawingFailed")
   });
 

@@ -544,7 +544,7 @@ function BoardSurface({ view, data }) {
     return true;
   }, [layered, setDisplay]);
   const handover = useFlatHandover({
-    view, data, workspace, file, shown, ready, alert, tools, selection, references, chips, nameReference,
+    view, data, workspace, resource, file, shown, ready, alert, tools, selection, references, chips, nameReference,
     capture, currentView, annotationDocument: plotAnnotationDocument, runtime, live: BOARD_LIVE, onChord: cycleOthers,
     // A Quick Edit of a board carries no snapshot packet (`quickEditPrompt.js`): cad draws no still of a board; its
     // note, file and references say what the person picked.

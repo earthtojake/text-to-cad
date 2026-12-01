@@ -86,9 +86,8 @@ async function openDrawing(destinationKind = 'composer', notice: ReactNode = nul
     }
     return new Response('', { status: 404 });
   });
-  const client = createCadClient({ origin: 'http://viewer.test/one', pollIntervalMs: 0, fetch: fetch as typeof globalThis.fetch,
+  const client = createCadClient({ origin: 'http://viewer.test/one', fetch: fetch as typeof globalThis.fetch,
     viewCore: fakeCore({ partOf: () => null }) as never, events });
-  await client.refresh();
 
   let commandSnapshot: Record<string, any> = {};
   const listeners = new Set<() => void>();
@@ -145,7 +144,6 @@ async function openDrawing(destinationKind = 'composer', notice: ReactNode = nul
   });
   // The fitted picture is on the canvas.
   await waitFor(() => expect(painted.length).toBeGreaterThan(0));
-  const refresh = () => act(async () => { await client.refresh(); });
   // A press that lets go where it went down, at a drawing point under the fitted view (the pane is
   // 1200 × 700 at the page's origin).
   const tap = (x: number, y: number, init: Record<string, unknown> = {}) => {
@@ -154,7 +152,7 @@ async function openDrawing(destinationKind = 'composer', notice: ReactNode = nul
     fireEvent.pointerDown(canvas, at);
     fireEvent.pointerUp(canvas, at);
   };
-  return { pane, canvas, commands, request, delivered, refresh, tap, get controller() { return controller; }, dispose: () => client.dispose() };
+  return { pane, canvas, commands, request, delivered, tap, get controller() { return controller; }, dispose: () => client.dispose() };
 }
 
 it('Select draws the shared box on a plain drag, one solid blue box taking what it touches whichever way it is drawn, and a Shift drag pans, with the 3D views\' cursor; a tap does not move the view', async () => {

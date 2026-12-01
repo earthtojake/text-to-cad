@@ -162,9 +162,8 @@ async function open(name = 'blinky.kicad_pcb', { strict = false, locale = "en", 
     if (!response.ok) throw new PlotError(body.error);
     return body;
   } };
-  const client = shared ? await sharedBoard(name) : createCadClient({ origin: 'http://viewer.test/one', pollIntervalMs: 0, fetch: fetch as typeof globalThis.fetch,
+  const client = shared ? await sharedBoard(name) : createCadClient({ origin: 'http://viewer.test/one', fetch: fetch as typeof globalThis.fetch,
     viewCore: fakeCore({ partOf: () => null }), events });
-  await client.refresh();
   let controller: any = null;
   const live = { bind(next: unknown) { controller = next; return () => { controller = null; }; } };
   // The tab's settings: the viewport's Background among them (Light unless a test picks).
