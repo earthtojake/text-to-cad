@@ -178,6 +178,34 @@ class IdsTest(unittest.TestCase):
         self.assertTrue(is_id(str(uuid.uuid4())), "the version is never a rule")
 
 
+class StampTest(unittest.TestCase):
+    """A file's state token (``ids.stamp``): what moves it, and what a system that answers two change times for one
+    file (Windows: a ``stat`` by name and an ``fstat``) leaves out of it."""
+
+    @staticmethod
+    def state(ino: int = 7, size: int = 13, mtime: int = 1_700_000_000_000_000_000, ctime: int = 1_700_000_000_000_000_000):
+        return os.stat_result((0o100644, ino, 0, 1, 0, 0, size, mtime // 10**9, mtime // 10**9, ctime // 10**9,
+                               mtime / 1e9, mtime / 1e9, ctime / 1e9, mtime, mtime, ctime))
+
+    def test_a_change_time_moves_the_token_but_on_windows_where_one_file_answers_two(self) -> None:
+        from unittest import mock
+
+        from cad.engine import ids
+
+        created, changed = self.state(ctime=1_600_000_000_000_000_000), self.state()
+        with mock.patch.object(ids, "WINDOWS", False):
+            self.assertNotEqual(ids.stamp(created), ids.stamp(changed), "a rewrite in place is another state")
+            self.assertEqual(ids.stamp(changed), "7-d-17979cfe362a0000-17979cfe362a0000")
+        with mock.patch.object(ids, "WINDOWS", True):
+            self.assertEqual(ids.stamp(created), ids.stamp(changed), "a creation time and a change time: one file")
+            self.assertEqual(ids.stamp(changed), "7-d-17979cfe362a0000")
+        for system in (False, True):
+            with mock.patch.object(ids, "WINDOWS", system):
+                self.assertNotEqual(ids.stamp(self.state(ino=8)), ids.stamp(changed), "a rename is another state")
+                self.assertNotEqual(ids.stamp(self.state(size=14)), ids.stamp(changed))
+                self.assertNotEqual(ids.stamp(self.state(mtime=1_700_000_000_000_000_001)), ids.stamp(changed))
+
+
 class ServedByIdTest(unittest.TestCase):
     def setUp(self) -> None:
         from cad.engine.serve import Server

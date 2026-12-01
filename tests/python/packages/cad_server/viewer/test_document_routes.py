@@ -137,6 +137,31 @@ class AFileDocument(DocumentRoutesTestCase):
                                                  "sourcePresent": False})
                 self.assert_sends(read, lambda listed: self.root / listed)
 
+    def test_a_files_version_is_one_token_whichever_way_its_state_is_asked(self) -> None:
+        """By its name and from a handle open on it (the served file's), by every reader the product has: one token for
+        one file left alone, on every system. A file whose change time is not its creation time any more (written
+        again, its time set) is the one Windows would name two ways if the token held a change time there."""
+        from cad_server.engine.state import file_version
+        from cad_server.viewer.document_files import file_stamp
+
+        path = self.root / "part.step"
+        path.write_bytes(b"ISO-10303-21;")
+        with open(path, "r+b") as handle:
+            handle.seek(0, os.SEEK_END)
+            handle.write(b"\n")
+        os.utime(path, ns=(1_700_000_000_000_000_000, 1_700_000_000_000_000_000))
+        read = self.server.read(path)
+        with open(path, "rb") as handle:
+            opened = stamp(os.fstat(handle.fileno()))
+        status, headers, _body = self.server.file(read["id"], "part.step")
+        status_v1, headers_v1, _body_v1 = self.server.request("GET", f"/api/v1/documents/step/{read['id']}/source")
+        self.assertEqual((status, status_v1), (200, 200))
+        tokens = {"os.stat": stamp(os.stat(path)), "Path.stat": stamp(path.stat()), "os.fstat": opened,
+                  "state.file_version": file_version(path), "document_files.file_stamp": file_stamp(str(path)),
+                  "the read's version": read["files"][0]["version"], "its x-cad-version": headers["x-cad-version"],
+                  "its etag": headers["etag"].strip('"'), "/api/v1's x-cad-version": headers_v1["x-cad-version"]}
+        self.assertEqual(len(set(tokens.values())), 1, tokens)
+
     def test_an_xbf_exports_as_the_file_it_is_whoever_made_it(self) -> None:
         path = self.root / "part.xbf"
         path.write_bytes(b"XBF")

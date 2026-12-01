@@ -137,10 +137,18 @@ def stamp(found: os.stat_result) -> str:
     """The state of a file as one ``stat`` found it, as one opaque token: its inode, size, modification time and
     change time, hexadecimal (``<ino>-<size>-<mtime_ns>-<ctime_ns>``). Every reader of a file's version says this one:
     a page's (a file's ``version``, ``x-cad-version``, its ``etag``), an export's check that the file is still the one
-    a page showed, the cache's note of a file. A file rewritten in place moves its change time, which no program sets,
-    and one replaced by another (a rename) is another inode: either is another state, even where its size and time
-    were kept (``cp -p``, ``rsync -t``, a restore). Where the system has no inode or change time as POSIX means them
-    (Windows: the file's index, and its creation time), the token is still the same for a file left alone, and other
-    for every change of its size or time."""
+    a page showed, the cache's note of a file -- each from a ``stat`` of the file by its name or of a handle open on it
+    (``os.fstat``, a served file's), never a folder's entry (``os.DirEntry.stat``, which names no inode on Windows).
+    A file rewritten in place moves its change time, which no program sets, and one replaced by another (a rename) is
+    another inode: either is another state, even where its size and time were kept (``cp -p``, ``rsync -t``, a
+    restore).
+
+    On Windows the token has no change time (``<ino>-<size>-<mtime_ns>``): Python's ``st_ctime`` there is the
+    creation time from one call and the change time from another (a ``stat`` by name and an ``fstat`` of the same
+    file, unchanged, answer two), so it would name one file two ways. Its inode, the file's index on its volume, is the
+    same from either: a rename is another state there too, and a rewrite in place that keeps its size and time is not
+    seen, as it was not before the change time was in the token."""
+    if WINDOWS:
+        return f"{found.st_ino:x}-{found.st_size:x}-{found.st_mtime_ns:x}"
     return f"{found.st_ino:x}-{found.st_size:x}-{found.st_mtime_ns:x}-{found.st_ctime_ns:x}"
 
