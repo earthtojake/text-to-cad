@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useMemo, useState } from "react";
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { readFileView } from "../kit/shell/fileView.js";
 import { changeRobotVisibility } from "./visibility.js";
 
@@ -7,9 +7,11 @@ const EMPTY = Object.freeze([]);
 /**
  * Which visuals are hidden: React state, since the Links rows draw it, scoped to this file. The
  * `visibility` slice of the file's view restores it against the robot's version (`revision`), and a live
- * reload keeps only the ids the loaded part list still has. The scene is told on every change.
+ * reload keeps only the ids the loaded part list still has; the version read in place of the robot the page still
+ * held as the file opened (`warm`) is a file opened afresh, and takes what was stored against it alone. The scene is
+ * told on every change.
  */
-export function useRobotVisibility({ robot, revision, scene, requestRender, stored }) {
+export function useRobotVisibility({ robot, revision, warm = null, scene, requestRender, stored }) {
   const [visibility, setVisibility] = useState(null);
   const restored = useMemo(() => {
     if (!robot) return EMPTY;
@@ -22,9 +24,14 @@ export function useRobotVisibility({ robot, revision, scene, requestRender, stor
   const changeVisibility = useCallback((partIds, visible) => {
     setVisibility(current => ({ hiddenPartIds: changeRobotVisibility(current?.hiddenPartIds || restored, partIds, visible, validIds) }));
   }, [validIds, restored]);
+  const shown = useRef(null);
   useLayoutEffect(() => {
-    if (robot) setVisibility(current => ({ hiddenPartIds: (current?.hiddenPartIds || restored).filter(id => validIds.has(id)) }));
-  }, [robot, restored, validIds]);
+    const before = shown.current;
+    shown.current = robot;
+    if (!robot) return;
+    const afresh = Boolean(warm) && before === warm && robot !== warm;
+    setVisibility(current => ({ hiddenPartIds: ((afresh ? null : current?.hiddenPartIds) || restored).filter(id => validIds.has(id)) }));
+  }, [robot, restored, validIds, warm]);
   useLayoutEffect(() => {
     if (!scene) return;
     scene.setHiddenPartIds(hiddenPartIds);

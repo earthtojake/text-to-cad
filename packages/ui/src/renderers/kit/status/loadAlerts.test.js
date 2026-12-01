@@ -142,3 +142,17 @@ test("the one composer says a load in its order: a failed build, then a value la
   assert.equal(refused.blocking, false);
   assert.equal(documentAlert({ ...shown, gone: true, failure: unread.failure }, { name: "arm.urdf" }), null, "a document gone says nothing: its host reloads");
 });
+
+test("the one composer says a file with nothing to draw, a print file as such, and a reader's refusal that says itself in its own words", () => {
+  const held = { value: { scene: null }, failure: null, retry() {} };
+  assert.equal(documentAlert(held, { name: "/m/part.file", empty: true }).title, "No geometry to display");
+  // A slicer's print file: a warning, with nothing to retry or report.
+  const sliced = documentAlert(held, { name: "/m/plate.file", empty: true, sliced: true });
+  assert.deepEqual([sliced.severity, sliced.reportable, "reload" in sliced], ["warning", false, false]);
+  assert.ok(sliced.message.includes("/m/plate.file"));
+  // A refusal that says itself (`alertIn`): its title, message and recovery over the failure's card, its reason dropped.
+  const error = Object.assign(new Error("nothing pairs with it"), { alertIn: t => ({ title: t("alert.retry"), message: "looked beside it", recovery: "put one there" }) });
+  const said = documentAlert({ value: null, failure: { error, version: "" }, retry() {} }, { name: "/m/lonely.file" });
+  assert.deepEqual([said.title, said.message, said.recovery, said.reason, said.severity, said.reload], ["Retry", "looked beside it", "put one there", undefined, "error", true]);
+  assert.ok(said.details.includes("nothing pairs with it"));
+});

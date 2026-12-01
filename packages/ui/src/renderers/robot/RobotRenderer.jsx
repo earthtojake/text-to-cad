@@ -66,11 +66,11 @@ function RobotSurface({ view, data }) {
   // has the host reopen it, once.
   const read = useMemo(() => robotReader({ file: view.file.path }), [view.file.path]);
   const opening = useMemo(() => robotOpening(view.file.path), [view.file.path]);
-  // A robot opened again is on screen on the first render, as it was last drawn, and read only where it moved.
+  // A robot opened again is on screen on the first render, as it was last drawn (`warm`), and read only where it moved.
   const { documents } = document.client;
+  const [warm] = useState(() => heldRobot(documents, view.file.path));
   const adopt = useCallback((value, source) => { rememberRobot(documents, view.file.path, source, value); }, [documents, view.file.path]);
-  const loaded = useDocument({ documents, file: view.file.path, read, adopt, opening, onGone: document.reopen,
-    initial: () => heldRobot(documents, view.file.path) });
+  const loaded = useDocument({ documents, file: view.file.path, read, adopt, opening, onGone: document.reopen, initial: () => warm });
   const robot = loaded.value;
   // The version on screen: what the file's view's pose and visibility are written against.
   const revision = loaded.version;
@@ -86,16 +86,18 @@ function RobotSurface({ view, data }) {
     // A new revision of the file keeps the pose it was left in, and the named pose it was chosen
     // as, while what poses it — its controls and named poses — is unchanged; when that changed it
     // opens at its own opening pose: the old pose is never fitted onto other controls. The first
-    // load takes the stored pose, written against this very revision.
+    // load takes the stored pose, written against this very revision; and so does the version read
+    // in place of the robot the page still held as the file opened (`warm`): the file changed while
+    // it was away, which is a file opened afresh, not a revision behind the robot a person is posing.
     const previous = poseRef.current;
-    if (previous) {
-      const { values, groupStateId } = previous.getSnapshot();
-      return previous.logic === poseLogic(robot.robot)
+    if (previous && previous.robot !== warm?.value) {
+      const { values, groupStateId } = previous.pose.getSnapshot();
+      return previous.pose.logic === poseLogic(robot.robot)
         ? createPoseStore(robot.robot, values, groupStateId) : createPoseStore(robot.robot);
     }
     return createPoseStore(robot.robot, readFileView(stored, { pose: revision }).renderer.pose?.jointValues || null);
-  }, [robot, stored, revision]);
-  poseRef.current = pose;
+  }, [robot, stored, revision, warm]);
+  poseRef.current = pose ? { pose, robot } : null;
   const robotRef = useRef(robot);
   robotRef.current = robot;
 
@@ -164,7 +166,7 @@ function RobotSurface({ view, data }) {
     shellRef.current?.syncSceneBounds();
     shellRef.current?.scheduleStateSave();
   }, []);
-  const { hiddenPartIds, changeVisibility } = useRobotVisibility({ robot, revision, scene, requestRender: requestVisibilityRender, stored, shown: true });
+  const { hiddenPartIds, changeVisibility } = useRobotVisibility({ robot, revision, warm: warm?.value || null, scene, requestRender: requestVisibilityRender, stored });
   // The slices are read when the view is WRITTEN: the pose lives outside React; the hidden ids
   // are React state, both against the robot's version. Until the robot has loaded there is
   // nothing to say, and what was stored is kept.
