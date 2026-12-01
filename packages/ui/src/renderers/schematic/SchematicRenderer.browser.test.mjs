@@ -33,11 +33,7 @@ before(async () => {
       const sheet = SCHEMATIC.sheets.find(one => one.path === (url.searchParams.get('sheet') || '/'));
       const { schematic, ...rest } = SCHEMATIC;
       json(response, { ...rest, sheets: [sheet], ...(url.searchParams.get('index') === '0' ? {} : { schematic }) });
-    } else if (url.pathname.endsWith('/api/v1/documents') && request.method === 'GET') {
-      const entry = { kind: 'kicad_sch', file: '/models/divider.kicad_sch', url: '/divider.kicad_sch', hash: `${root}-divider`, bytes: 4096 };
-      json(response, { documents: [{ entry, revision: entry.hash }] });
-    } else if (url.pathname.endsWith('/api/v1/server')) json(response, { backend: 'cadgen' });
-    else { response.setHeader('Content-Type', 'text/html'); response.end(`<!doctype html><html><head><link rel="stylesheet" href="/styles.css">${HARNESS_SIZE}</head><body><div id="root"></div><script type="module" src="/harness.js"></script></body></html>`); }
+    } else { response.setHeader('Content-Type', 'text/html'); response.end(`<!doctype html><html><head><link rel="stylesheet" href="/styles.css">${HARNESS_SIZE}</head><body><div id="root"></div><script type="module" src="/harness.js"></script></body></html>`); }
   });
   await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
   browser = await chromium.launch({ headless: true });
