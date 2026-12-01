@@ -4,7 +4,8 @@ import { FileViewer, defineFileRenderer } from "../index.js";
 import { UpdateButton, updateAlert } from "../../update/index.js";
 import { hostAlertSlot } from "../../cad-viewer/hostAlert.js";
 import { english } from "../../i18n/index.js";
-import { ModelLibrary, type LibraryModel } from "../../library/index.js";
+import { ModelLibrary } from "../../library/index.js";
+import { fakeWorkspace, homeRead, homeRow } from "../../host/testing/workspace.js";
 import type { FileActions, FileMetadata, FileProject, FileRendererProps, FileSource, FileViewerState, JsonValue } from "../types.js";
 
 const events: string[] = [];
@@ -63,11 +64,11 @@ const renderer = defineFileRenderer({
     dispose: () => { events.push(`${source.id}:${file.path}:disposed`); } }),
 });
 const renderers = [renderer];
-// The host's home (`harness.open(null)`): a library of two models and Import, its controls at the navbar's right end.
-const shelf: LibraryModel[] = ["bracket.step", "plate.step"].map(name => ({ path: `${FOLDER}/${name}`, name, folder: FOLDER, opened: 1,
-  updated: 1, created: 1, pinned: false, missing: false, thumbnail: null, pictured: null }));
-const presentation = { home: <ModelLibrary library={{ list: async () => shelf, change: async () => shelf, thumbnail: async () => null,
-  open: async () => {}, pick: async () => {} }} /> };
+// The host's home (`harness.open(null)`): Recents of two models and Import, its controls at the navbar's right end, over
+// an engine's workspace of the harness's own.
+const shelf = ["bracket.step", "plate.step"].map(name => homeRow(`${FOLDER}/${name}`, { opened: 1, updated: 1 }));
+const workspace = fakeWorkspace({ read: async (place) => homeRead(place, place === "recents" ? shelf : []), capabilities: { pick: true } });
+const presentation = { home: <ModelLibrary workspace={workspace} onOpen={async () => {}} /> };
 const clipboard = { writeText: async () => {}, writeImage: async () => {} };
 function host(root: ReturnType<typeof memorySource>, openFile: (path: string) => void) {
   return { files: root.source, fileActions: root.actions, clipboard, promptContext: unavailablePromptContext, environment: { colorScheme: "light" as const }, navigation: { openFile } };
