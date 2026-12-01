@@ -118,8 +118,9 @@ cad viewer [FILE|FOLDER ...] [--json] [--no-open]
 cad server start [--port N] [--foreground] | stop [--json] | status [--json]; cad server --rotate-token [--yes]
 cad share FILE [--yes] [--no-source] [--json]
                                              one file shared, by its canonical path: a model by its .xbf, with
-                                             its source (what its build record names, inside its project, less
-                                             what the project's ignore rules skip) unless --no-source; any other
+                                             its source (what its build record names, inside its project, of the
+                                             bytes it records, less what the project's ignore rules skip, each
+                                             listed before upload) unless --no-source; any other
                                              file with the assets its viewing reads; uploaded by this process
                                              for anyone with its link to open and download, 7 days from its last
                                              share; a .py is refused; the first share on a computer is refused
@@ -130,9 +131,10 @@ cad share delete FILE|LINK [--yes] [--json]
                                              deleted from the service; asked first
 cad import LINK [FOLDER] [--json]            a share's files and source downloaded by this process into FOLDER
                                              (./<name>; one that holds files is refused), every entry kept inside
-                                             it, the file it is of added to the library; a model's source checked
-                                             against its .xbf's build record; runs and builds nothing, and says
-                                             the cad run that builds it again; of a share this computer made,
+                                             it, the file it is of added to the library; a model's source only
+                                             where its .xbf's build record names it, byte for byte, else refused
+                                             whole; runs and builds nothing, and says the cad run that builds it
+                                             again and that it is its sharer's code; of a share this computer made,
                                              where its file is, nothing downloaded (Importing)
 ```
 

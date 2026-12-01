@@ -9,8 +9,9 @@ engine's **Sharing**).
   project file, its local libraries, a board's 3D models, a schematic's sheets --; any other file alone. Its page reads
   those files themselves, nothing made of them: the share's manifest names the document's own file among them
   (``sharing.document``). Beside a model's ``.xbf`` goes its source, unless ``--no-source``: the files its build record
-  names, inside its project, less what the project's own rules skip (``sharing.source_files``), each said; no other
-  document has one, as no other file names what made it. This process uploads the files the share lacks, in packs, and commits the share
+  names, inside its project, each whose bytes are the ones the record holds for it, less what the project's own rules
+  skip (``sharing.source_files``), each said before anything is uploaded; no other document has one, as no other file
+  names what made it. This process uploads the files the share lacks, in packs, and commits the share
   (``sharing.send``) -- never the server, so an agent app's sandbox sees the connection and its network rules apply. A model whose script or a module was modified after its ``.xbf`` was last made goes as that run
   made it, a line saying so and naming ``cad run`` of its script (``sharing.edited``). A script is refused in a line
   naming the ``.xbf`` to share. It prints one line of what travelled, the folder its files go from with each file's
@@ -57,9 +58,10 @@ DESCRIPTION = (
     "the file and the assets its viewing reads: a model's .xbf; a robot description's mesh files; a KiCad board's or "
     "schematic's project file, local libraries, 3D models and sheets. Beside a model's .xbf goes its source, which "
     "anyone with the link can download to build and edit it: the files its build record names (its script, modules, "
-    "the files its build read, its dependency files) inside its project, less what the project's own rules skip "
-    "(.gitignore, git's excludes, export-ignore) and hidden files; --no-source leaves it out, and it says each file "
-    "of it. The hosted viewer reads those files as the viewer does (a board in 2D; "
+    "the files its build read, its dependency files) inside its project, each only where its bytes are the ones the "
+    "record holds, less what the project's own rules skip (.gitignore, git's excludes, export-ignore, another "
+    "repository inside it) and hidden files; --no-source leaves it out, and it says each file of it before anything "
+    "is uploaded. The hosted viewer reads those files as the viewer does (a board in 2D; "
     "its 3D is a GLB of its own: `cad export BOARD board.glb`, then share that). Never an installed library, nor a file outside its "
     "project (the folder the viewer has as a project, or its checkout; never the home folder), which it names as "
     "it leaves it out; it says the folder its files go from and each one's path there. A link goes only to such a "
@@ -220,6 +222,7 @@ def agreement_lines(service: str, command: str, goes: str, sources: Any = None, 
         "another kind (a script, a hidden or a settings file), and a link goes only to such a file inside the project.",
         *(f"  {line}" for line in (_files(sources) if sources is not None else [])),
         *(f"  {line}" for line in ([SOURCE, *_source(source)] if source is not None and source.files else
+                                   [CODE, *_source(source)] if source is not None and sources.kind == "xbf" else
                                    [CODE] if sources is not None and sources.kind == "xbf" else [])),
         f"  Where: {service}, which keeps it encrypted under a key made from the link, and keeps neither the link "
         "nor the key.",
@@ -237,9 +240,10 @@ CODE = ("Its code does not go. The .xbf names it: its script and function, its m
         "its parts, faces and parameters have, and the versions that built it.")
 # What its source is, where it goes: its build record's files, less what the project's own rules skip.
 SOURCE = ("Its source goes too, for anyone with the link to read, build and edit: the files its build record names "
-          "(its script, its modules, the files its build read, its dependency files) inside its project, less what the "
-          "project's own rules skip (a .gitignore, git's excludes, an export-ignore attribute) and any hidden file. "
-          "`--no-source` shares its files alone.")
+          "(its script, its modules, the files its build read, its dependency files) inside its project, each only if "
+          "its bytes are the ones the record holds for it, less what the project's own rules skip (a .gitignore, git's "
+          "excludes, an export-ignore attribute, another repository inside it) and any hidden file. Each file is listed "
+          "before anything is uploaded, on every share. `--no-source` shares its files alone.")
 
 
 def _made(xbf: str) -> float:
@@ -289,7 +293,7 @@ def _sources(path: str, kind: str, with_source: bool) -> tuple[Any, Any, list[st
         except (sharing.Unsharable, OSError) as error:
             raise Failure(f"{os.path.basename(path)}'s source cannot be shared: {error}; `--no-source` shares its files "
                           "alone") from None
-    return found, source, sharing.edited(path, _made(path)) if kind == "xbf" else []
+    return found, source, sharing.edited(path, _made(path), projects=projects) if kind == "xbf" else []
 
 
 def _share(target: str, *, yes: bool, with_source: bool, as_json: bool, prog: str, words: list[str]) -> int:
@@ -319,6 +323,11 @@ def _share(target: str, *, yes: bool, with_source: bool, as_json: bool, prog: st
             sharing.keep(agree=True)
         except OSError as error:
             raise Failure(f"could not keep the person's agreement, so nothing was uploaded: {error}") from None
+    # What of this computer's goes as source is said before anything is uploaded, on every share that sends any.
+    listed = source is not None and bool(source.files)
+    if listed:
+        for line in _source(source):
+            print(line if not as_json else f"{prog}: {line}", file=sys.stderr if as_json else sys.stdout, flush=True)
     ident = file_id(path)
     try:
         rows = sharing.records()
@@ -351,7 +360,7 @@ def _share(target: str, *, yes: bool, with_source: bool, as_json: bool, prog: st
     again = earlier is not None and earlier["id"] == share.id
     what = _what(kind, sources) + (f", and its source ({_count(len(source.files))})"
                                    if source is not None and source.files else "")
-    notes = _notes(sources, source, edited, path)
+    notes = _notes(sources, source, edited, path, listed=listed and not as_json)
     if as_json:
         print(json.dumps({"ok": True, "view": share.view, "zip": share.zip, "delete": share.remove,
                           "expires": sent.answer["expires"], "id": share.id, "again": again,
@@ -361,10 +370,11 @@ def _share(target: str, *, yes: bool, with_source: bool, as_json: bool, prog: st
                                     "left_out": [{"path": left, "reason": why,
                                                   **({"to": dict(sources.links).get(left)} if why == "link" else {})}
                                                  for left, why in sources.left_out]},
-                          "source": None if source is None or not source.files else {
+                          "source": None if source is None or not (source.files or source.withheld) else {
                               "count": len(source.files), "bytes": source.size, "root": source.root,
                               "script": source.shared, "paths": [file.path for file in source.files],
-                              "left_out": [{"path": left, "reason": why} for left, why in source.left_out]},
+                              "left_out": [{"path": left, "reason": why} for left, why in source.left_out],
+                              "withheld": source.withheld or None},
                           "edited": edited,
                           "sent": {"what": what, **sent.travelled, "format": sharing.FORMAT},
                           "stored": {"files": sent.answer["files"], "bytes": sent.answer["bytes"]},
@@ -408,11 +418,17 @@ def _left(sources: Any) -> list[str]:
 def _source(source: Any) -> list[str]:
     """What of this computer's goes as the source, a line each: its root and each file's path under it, as the share's
     zip holds them beside its files; then the files of it left out, by why."""
+    from cad_server.cli.import_ import _command
+
     lines = [f"Its source, from {source.root}: {', '.join(file.path for file in source.files)}"] if source.files else []
+    if source.withheld:
+        lines.append(f"Its source does not go: {source.withheld}")
     for why, said in sharing.LEFT_OUT_SAID.items():
         paths = [path for path, reason in source.left_out if reason == why]
         if paths:
-            lines.append(f"Of its source, {said}: {', '.join(paths)}")
+            lines.append(f"Of its source, {said}: {', '.join(paths)}"
+                         + (f"; `{_command('run', source.file)}` makes the model again from them"
+                            if why == "changed" and source.file else ""))
     return lines
 
 
@@ -420,14 +436,14 @@ def _count(files: int) -> str:
     return f"{files} file{'s' if files != 1 else ''}"
 
 
-def _notes(sources: Any, source: Any, edited: list[str], path: str) -> list[str]:
+def _notes(sources: Any, source: Any, edited: list[str], path: str, *, listed: bool = False) -> list[str]:
     """What the share's files are, and are not, a line each: the files' root and their paths under it, the files left
     out, by why (``_files``); its source and what of it was left out (``_source``); of a model whose code was modified
     after it was last made (``edited``), that the share holds its last run, and the run that makes it again."""
     from cad.engine import previous
     from cad_server.cli.import_ import _command
 
-    lines = _files(sources) + (_source(source) if source is not None else [])
+    lines = _files(sources) + (_source(source) if source is not None and not listed else [])
     if edited:
         try:
             told = (previous.of(Path(path)) or {}).get("source") or {}
