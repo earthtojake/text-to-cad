@@ -22,14 +22,15 @@ export interface LanguageSetting {
  * first one this viewer speaks, else English. A language chosen in the app menu overrides that,
  * and Automatic clears the override; the choice is kept by the host's server (`language()`
  * reads, `language(locale | null)` answers: `settings.json` in text-to-cad's state directory, one
- * choice for every CAD view of the person's). It is read once, read again whenever the person
- * comes back to the page (another view may have changed it meanwhile), and only the latest
+ * choice for every CAD view of the person's). It is read once, read again whenever the host says
+ * the settings changed (`changes`: another view, a command, may have changed it meanwhile), and only the latest
  * read's reply is kept, so a read sent just before a change can never undo it; an answer that did
  * not arrive is read back. `initial` is a choice the host already read, so the first paint is in
  * it.
  */
 export function useLanguage(language: (locale?: string | null) => Promise<LanguageChoice>,
-  { preferred = [], initial = null }: { preferred?: readonly (string | undefined)[]; initial?: string | null } = {}) {
+  { preferred = [], initial = null, changes }: { preferred?: readonly (string | undefined)[]; initial?: string | null;
+    changes?: (onChange: () => void) => () => void } = {}) {
   const [choice, setChoice] = useState<string | null>(() => normalizeLocale(initial) ?? null);
   const turn = useRef(0);
   const read = useCallback(function read(change?: string | null) {
@@ -39,11 +40,7 @@ export function useLanguage(language: (locale?: string | null) => Promise<Langua
       () => { if (change !== undefined && mine === turn.current) read(); });
   }, [language]);
   useEffect(() => { read(); }, [read]);
-  useEffect(() => {
-    const recheck = () => read();
-    window.addEventListener("focus", recheck);
-    return () => window.removeEventListener("focus", recheck);
-  }, [read]);
+  useEffect(() => changes?.(() => read()), [changes, read]);
   const key = preferred.join("\n");
   const inferred = useMemo(() => resolveLocale(key.split("\n")), [key]);
   const locale = choice ?? inferred;

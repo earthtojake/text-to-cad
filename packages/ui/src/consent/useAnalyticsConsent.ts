@@ -15,14 +15,15 @@ export interface AnalyticsConsent {
 
 /**
  * The app menu's Telemetry toggle, from the host's server (`consent()` reads, `consent(share)`
- * answers): read once, read again whenever the person comes back to the page (another view, the agent or
- * the CLI may have changed it meanwhile), and changed by a click. Nothing asks: text-to-cad's telemetry is on
+ * answers): read once, read again whenever the host says the settings changed (`changes`: another view, the agent
+ * or the CLI may have changed it meanwhile), and changed by a click. Nothing asks: text-to-cad's telemetry is on
  * by default once a `cad` command has said so. Each read and answer takes a number and only the latest
  * one's reply is kept, so a read sent just before a click (the click's own focus) can never undo it. An
  * answer that did not arrive is read back rather than shown as kept. A choice the environment made shows
  * as fixed. Its label is in `locale`, the language the host hands the view (`environment.locale`).
  */
-export function useAnalyticsConsent(consent: (share?: boolean) => Promise<AnalyticsConsent>, locale?: string) {
+export function useAnalyticsConsent(consent: (share?: boolean) => Promise<AnalyticsConsent | null>, locale?: string,
+  changes?: (onChange: () => void) => () => void) {
   const t = translator(locale);
   const [state, setState] = useState<AnalyticsConsent | null>(null);
   const turn = useRef(0);
@@ -33,11 +34,7 @@ export function useAnalyticsConsent(consent: (share?: boolean) => Promise<Analyt
       () => { if (share !== undefined && mine === turn.current) read(); });
   }, [consent]);
   useEffect(() => { read(); }, [read]);
-  useEffect(() => {
-    const recheck = () => read();
-    window.addEventListener("focus", recheck);
-    return () => window.removeEventListener("focus", recheck);
-  }, [read]);
+  useEffect(() => changes?.(() => read()), [changes, read]);
   const answer = useCallback((share: boolean) => {
     setState(previous => previous && { ...previous, share });
     read(share);
