@@ -551,6 +551,170 @@ export interface CadClientOptions {
   shouldPoll?: () => boolean;
 }
 
+/**
+ * What a local engine does for who asks (`GET /api/server`'s `capabilities`), as data: a chooser for the home's Import
+ * (`pick`), one chooser of a file or a folder (`pickAny`, a Mac's), a file manager Reveal opens (`reveal`), the page's
+ * link (`link`), the web viewer's page opened in the person's browser by the asker's own server (`openInBrowser`),
+ * usage counted (`activity`).
+ */
+export interface WorkspaceCapabilities {
+  pick: boolean; pickAny: boolean; reveal: boolean; link: boolean; openInBrowser: boolean; activity: boolean;
+}
+/** The engine's own facts, as its `engine` event says them: this start of it, its code's token, its release, its update and the project's notices. */
+export interface EngineFacts {
+  instance: string;
+  identityToken: string;
+  release: string;
+  /** What the update button shows; null where cad cannot update itself. */
+  update: CadUpdateState | null;
+  notices: CadNotice[];
+}
+/** `GET /api/server`: the engine's facts, the system its file manager is, the person's home and the latest launch's folder, what it does for who asks. */
+export interface WorkspaceServer extends EngineFacts {
+  app: string;
+  platform: 'darwin' | 'win32' | 'linux';
+  home: string;
+  start: string;
+  capabilities: WorkspaceCapabilities;
+  kinds: { reads: string[]; exports: Record<string, string[]> };
+}
+/**
+ * A place of the home, as the engine names it: `recents`, `starred`, `projects` (the projects alone), `project/<id>` (a
+ * project's top folder) or `project/<id>/<path below its root>`.
+ */
+export type HomePlace = string;
+/**
+ * One row of the home, the same in every list (`docs/wire-format.md` of cad's engine, "The home"): a file's or a
+ * folder's, by its id (a file's document id; a folder's by the same formula), its kind (null for a folder and a file no
+ * page reads), its name and absolute path (`/`-separated), the project it is in and its path below that project's
+ * root, whether it is gone (a file the library keeps that is not there now), its version, size and times (seconds),
+ * whether it is starred, its picture's token (`Workspace.picture`) and its count of part occurrences.
+ */
+export interface HomeRow {
+  id: string;
+  kind: string | null;
+  name: string;
+  path: string;
+  project: { id: string; path: string } | null;
+  folder: boolean;
+  gone: boolean;
+  version: string | null;
+  size: number | null;
+  updated: number | null;
+  opened: number | null;
+  starred: boolean;
+  picture: string | null;
+  parts: number | null;
+}
+/** A folder a person opened as a project: when it was first and last opened as one (seconds), and whether its folder is gone. */
+export interface HomeProject {
+  id: string;
+  name: string;
+  root: string;
+  created: number | null;
+  opened: number | null;
+  missing: boolean;
+}
+/**
+ * The home's read of a place (`GET /api/home?place=`): its words (`q`, null with none), its rows, what a project's top
+ * folder leads with (`recent`: `[]` elsewhere), every project, whether it held more than it lists, and its revision
+ * (null for a search), which the place's `home` event says when it moves.
+ */
+export interface HomeRead {
+  place: HomePlace;
+  q: string | null;
+  rows: HomeRow[];
+  recent: HomeRow[];
+  projects: HomeProject[];
+  truncated: boolean;
+  revision: string | null;
+}
+/** The person's settings (`GET /api/settings`), one for every view of both apps. */
+export interface CadSettings {
+  language: { locale: string | null };
+  /** Null where the engine keeps no usage stats. */
+  telemetry: CadConsent | null;
+  whats_new: CadWhatsNew | null;
+  notices: { dismissed: string[] };
+}
+/** A change of the settings (`PUT /api/settings`): what it names; `seen` and `dismissed` are added to, never taken from. */
+export interface CadSettingsChange {
+  language?: { locale: string | null };
+  telemetry?: { share: boolean };
+  whats_new?: { seen: readonly string[] };
+  notices?: { dismissed: readonly string[] };
+}
+/**
+ * What a workspace's watch hears: a place whose revision is another than its last read's (read it again), the engine's
+ * facts or the settings as they are now, the engine going away and coming back, or a place it would not watch.
+ */
+export type WorkspaceChange =
+  | { type: 'home'; place: HomePlace; revision: string | null }
+  | { type: 'engine'; engine: EngineFacts }
+  | { type: 'settings'; settings: CadSettings }
+  | { type: 'connection'; connected: boolean }
+  | { type: 'refused'; place?: HomePlace; error: string };
+/**
+ * A local engine's workspace (`createWorkspace`): the home, a place at a time, and what a person does to it; this
+ * computer's actions; the person's settings; the engine itself; and their changes, heard on the host's events port. A
+ * page with no engine (a share's, files in hand) has none.
+ */
+export interface Workspace {
+  /** `GET /api/server`, as last read (the host's boot read, or its launch's), its engine's facts kept current by `watch`. */
+  readonly server: WorkspaceServer;
+  readonly capabilities: WorkspaceCapabilities;
+  /** A place's read; with `q`, a search of it (no revision). */
+  home(place: HomePlace, options?: CadRequestOptions & { q?: string }): Promise<HomeRead>;
+  /** A row's picture (`GET /api/documents/<id>/thumbnail?v=<picture>`): its address, or its bytes as a `data:` address in a page that cannot load the engine's; null for none. */
+  picture(row: Pick<HomeRow, 'id' | 'picture'>, options?: CadRequestOptions): Promise<string | null>;
+  /** `POST /api/home`: each answers the document's row as it is now. */
+  star(id: string, on: boolean): Promise<HomeRow>;
+  opened(id: string): Promise<HomeRow>;
+  remove(id: string): Promise<HomeRow>;
+  /** A picture of the document as the page drew it, kept only while its file is `version` (the version it was read at). */
+  keepPicture(id: string, png: Blob, version: string): Promise<HomeRow>;
+  /** How many part occurrences the page read in the document at `version`, kept likewise. */
+  count(id: string, parts: number, version: string): Promise<HomeRow>;
+  readonly projects: {
+    /** A folder opened as a project: the project, and whether it was made now (false: it was one, or is inside the one answered). */
+    add(folder: string): Promise<{ project: HomeProject; made: boolean }>;
+    /** A project forgotten, nothing in its folder: the projects as they now are. */
+    remove(id: string): Promise<HomeProject[]>;
+  };
+  /** Import's chooser: a file, a folder (opening in `start`), or either where `capabilities.pickAny`; null when the person cancels. */
+  pick(what?: 'file'): Promise<string | null>;
+  pick(what: 'folder', options?: { start?: string | null }): Promise<string | null>;
+  pick(what: 'any'): Promise<{ path: string; folder: boolean } | null>;
+  /** Show a file or a folder, by its absolute path, in this computer's file manager. */
+  reveal(path: string): Promise<void>;
+  /** Open in: a document's files and the apps this computer has for each, and one opened in one of them (`"default"`: the system's own). */
+  readonly openIn: {
+    apps(id: string, options?: CadRequestOptions): Promise<CadOpenInApps>;
+    open(id: string, target: string, app: string): Promise<void>;
+  };
+  /** A fresh link for the page's address (`<expires>.<mac>`), and when it expires (Unix seconds). */
+  link(): Promise<{ link: string; expires: number }>;
+  readonly settings: {
+    read(): Promise<CadSettings>;
+    write(change: CadSettingsChange): Promise<CadSettings>;
+  };
+  readonly engine: {
+    /** `GET /api/server` read again. */
+    read(options?: CadRequestOptions): Promise<WorkspaceServer>;
+    /** The update button: a person's update of cad; refused where cad cannot update itself. */
+    update(): Promise<EngineFacts>;
+    /** A failed update put away for every page, by its attempt's start. */
+    dismissUpdate(at: number): Promise<EngineFacts>;
+  };
+  /** What the page did, counted where the engine counts usage (`capabilities.activity`). Never fails. */
+  activity(activity: CadActivity): void;
+  /**
+   * Hear what changes: each place named whose revision is another than its last read's, and the engine's facts and the
+   * settings whatever is named (a watch naming no place names the cheapest, `projects`). Answers how to stop.
+   */
+  watch(watched: { places?: readonly HomePlace[] }, onChange: (change: WorkspaceChange) => void): () => void;
+}
+
 /** A page's crash, as telemetry takes one (`crashOf`): never its message, a value or a URL. */
 export interface CadPageCrash {
   where: 'page';
