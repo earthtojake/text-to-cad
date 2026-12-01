@@ -175,7 +175,7 @@ export function documentAlert(load, { name, t = english, catalogError = null, dr
     return shown ? { ...alert, blocking: false, message: t(drawing ? "alert.drawingStillShown" : "alert.modelStillShown", { message: alert.message }) } : alert;
   }
   if (load.build?.state === "failed" && load.build.failure) return buildFailedAlert(name, load.build.failure, shown, t);
-  // A value on screen that lacks some of its parts (a robot's mesh that would not read): said in the family's words.
+  // A value on screen that lacks some of its parts (one of its files would not read): said in the family's words.
   if (partial && shown) return { severity: "warning", kind: "partial", title: partial.title, message: partial.message,
     ...(partial.details ? { details: partial.details } : {}), blocking: false };
   // A later version that could not be read: the one on screen stays, and the view updates when a newer one reads.
