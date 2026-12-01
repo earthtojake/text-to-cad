@@ -153,6 +153,19 @@ claude plugin marketplace update earthtojake
 claude plugin update text-to-cad@earthtojake
 ```
 
+#### Claude's plugin directory
+
+text-to-cad is also in [Claude's plugin directory](https://claude.ai/plugins/id/80d71e82-7e48-4162-9c65-fa193d3dc283%40anthropic-plugin-directory).
+In Claude, open **Customize**, then **Plugins**, find **text-to-cad** and add it. That adds it to your
+account: to Claude's chats, and to Claude Code signed in to the same account, where the plugin from
+this repository, if it is installed too, is the one Claude Code uses. The directory updates its copy.
+
+In a chat, Claude runs cad in a sandbox of its own, not on your computer. It installs cad there from
+PyPI, which the sandbox reaches only where its network access to package sources is on: where it is
+off, cad cannot be installed, and the skills stop and say so. You get pictures of the model and the
+files you ask for. The viewer does not open from a chat, since its page is served inside the sandbox:
+for the viewer, use Claude Code.
+
 ### Codex
 
 #### Codex app
@@ -494,6 +507,7 @@ Remove the plugin from each app with that app's own command:
 | App | Remove |
 | --- | --- |
 | Claude Code | `claude plugin uninstall text-to-cad@earthtojake`, then `claude plugin marketplace remove earthtojake` |
+| Claude's plugin directory | remove text-to-cad under **Customize**, **Plugins** in Claude |
 | Codex | `codex plugin remove text-to-cad@earthtojake`, then `codex plugin marketplace remove earthtojake` |
 | Cursor | `rm -rf ~/.cursor/plugins/local/text-to-cad` |
 | Gemini CLI | `gemini extensions uninstall text-to-cad` |
