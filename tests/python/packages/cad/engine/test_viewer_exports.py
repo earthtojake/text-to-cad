@@ -167,12 +167,13 @@ class ViewerExportHttpTest(unittest.TestCase):
             self.assertEqual(json.loads(http('/api/documents/' + doc)[2])['version'], source['revision'])
             job = export('http-export-request-0002')
             self.assertEqual(job['state'], 'ready', job)
-            # An edit is a new version: the revision the page showed is refused.
+            # An edit is a new version: the revision the page showed is refused at once (409), and no job runs.
             script.write_text(script.read_text(encoding='utf-8').replace('Box(2, 3, 4)', 'Box(2, 3, 5)'), encoding='utf-8')
             api.build_script(script, ['export_http'])
-            job = export('http-export-request-0003')
-            self.assertEqual(job['state'], 'failed', job)
-            self.assertIn('source changed', job['error'])
+            payload['requestId'] = 'http-export-request-0003'
+            code, _, data = http(f'/api/documents/{doc}/exports', payload)
+            self.assertEqual(code, 409, data)
+            self.assertIn('source changed', json.loads(data)['error'])
             _, _, data = http('/api/documents/' + doc)
             self.assertNotEqual((json.loads(data).get('build') or {}).get('state'), 'failed',
                                 'an export failure is not a model build failure')
@@ -243,10 +244,11 @@ class ViewerExportHttpTest(unittest.TestCase):
         zs = [struct.unpack_from('<3f', stl, 84 + 50 * index + 12 + 12 * corner)[2]
               for index in range(count) for corner in range(3)]
         self.assertAlmostEqual(max(zs) - min(zs), 9.0, places=3)
-        # The version the page showed before the rewrite is refused: those bytes are gone.
-        job = export('step-export-request-0002', before)
-        self.assertEqual(job['state'], 'failed', job)
-        self.assertIn('source changed', job['error'])
+        # The version the page showed before the rewrite is refused at once (409): those bytes are gone.
+        status, data = http(f'/api/documents/{doc}/exports', {'requestId': 'step-export-request-0002', 'epoch': epoch,
+                                                               'source': {'doc': doc, 'revision': before}, 'format': 'stl'})
+        self.assertEqual(status, 409, data)
+        self.assertIn('source changed', json.loads(data)['error'])
 
 
 def setUpModule() -> None:

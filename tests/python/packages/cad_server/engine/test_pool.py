@@ -356,7 +356,7 @@ class StandbyTest(unittest.TestCase):
 class ConnectedPoolTest(unittest.TestCase):
     """The real version-wait lifecycle holds the builder, not unrelated workers."""
 
-    def test_version_wait_and_recent_sync_keep_the_builder_warm(self) -> None:
+    def test_an_open_stream_and_a_recent_sync_keep_the_builder_warm(self) -> None:
         from cad.engine.serve import LIVE, Server
 
         daemon = Daemon(cap=2)
@@ -368,29 +368,17 @@ class ConnectedPoolTest(unittest.TestCase):
         builder, other = daemon.supervisor.lease("worker", "a.py", {}), daemon.supervisor.lease("worker", "b.py", {})
         daemon.builders[ident] = builder
         daemon.supervisor.release(builder)  # the least recently used, and under the cap alone
-        waiting = threading.Event()
-        original = server.changed.wait_for
-
-        def wait_for(*args, **kwargs):
-            waiting.set()
-            return original(*args, **kwargs)
-
-        with mock.patch.object(server.changed, "wait_for", side_effect=wait_for):
-            thread = threading.Thread(target=server.wait, args=(ident, "one", 60), daemon=True)
-            thread.start()
-            try:
-                self.assertTrue(waiting.wait(5), "the page is waiting on the version")
-                # Past LIVE and a day on: an outstanding wait still marks it watched.
-                daemon.supervisor.memory = lambda: 150.0  # two workers of 100 MB: one is over
-                with mock.patch("time.monotonic", return_value=builder.used + 24 * 3600):
-                    daemon.supervisor.release(other)
-                    self.assertTrue(other.stopped, "over the cap, the unwatched worker goes")
-                    self.assertFalse(builder.stopped, "the watched one, least recently used, stays")
-            finally:
-                server.put(path, {"version": "two", "prototypes": []}, {})
-                thread.join(5)
-            self.assertFalse(thread.is_alive())
-        self.assertFalse(server.watchers, "the completed wait releases its watcher")
+        server.watch(ident, page=True)  # a page's event stream names the document
+        try:
+            # Past LIVE and a day on: a stream still open still marks it watched.
+            daemon.supervisor.memory = lambda: 150.0  # two workers of 100 MB: one is over
+            with mock.patch("time.monotonic", return_value=builder.used + 24 * 3600):
+                daemon.supervisor.release(other)
+                self.assertTrue(other.stopped, "over the cap, the unwatched worker goes")
+                self.assertFalse(builder.stopped, "the watched one, least recently used, stays")
+        finally:
+            server.unwatch(ident, page=True)
+        self.assertFalse(server.watchers, "the stream closed releases its watcher")
         synced = server.synced[ident]
         with mock.patch("time.monotonic", return_value=synced + LIVE - 1):
             self.assertTrue(daemon.connected(builder), "a recent sync keeps it watched")
