@@ -566,6 +566,19 @@ def _round(loop: plane.Loop) -> tuple[float, float, float] | None:
     return (float(centre[0]), float(centre[1]), radius)
 
 
+def _own_tolerances(face: Any) -> Any:
+    """A face laid into the flat with the tolerances its own edges need: what it had in the part was the
+    part's, set by edges that are not in the flat (Linux's fillet of an elliptical notch leaves 0.9 mm on a
+    vertex), and the flat's fuse would take the breaks within it as touching."""
+    from OCP.BRepLib import BRepLib
+    from OCP.Precision import Precision
+    from OCP.ShapeFix import ShapeFix_ShapeTolerance
+
+    ShapeFix_ShapeTolerance().SetTolerance(face.wrapped, Precision.Confusion_s())
+    BRepLib.UpdateTolerances_s(face.wrapped, True)
+    return face
+
+
 def _unslivered(face: Any) -> Any:
     """A flat face without the slivers between a break's projected chords and the skin's exact arc beside it:
     inner wires a few chords' sag wide (twice their area over their length under 0.01 mm)."""
@@ -1927,7 +1940,7 @@ class _Analysis:
                 continue
             trsf = _trsf(flange.to_flat)
             for a in flange.faces:
-                moved = bd.Face(BRepBuilderAPI_Transform(self.faces[a - 1].wrapped, trsf, True).Shape())
+                moved = _own_tolerances(bd.Face(BRepBuilderAPI_Transform(self.faces[a - 1].wrapped, trsf, True).Shape()))
                 pieces.append(moved)
                 self._flange_regions(a, flange)
             # a chamfered or rounded edge: the skin stops short of the cut, so the flat is the cut outline, the
