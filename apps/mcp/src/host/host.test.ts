@@ -195,6 +195,9 @@ describe('a view\'s one call each second', () => {
         show: () => {}, capture: async () => new Blob(), state: () => ({}),
         connection: connected => said.push(connected),
       });
+      // Every subscriber is told too, as every host's events port tells it.
+      const heard: unknown[] = [];
+      sync.subscribe({ documents: ['d1'] }, ({ event, data }) => { if (event === 'connection') heard.push(data.connected); });
       sync.run(stop.signal);
       // The backoff between failures doubles from a second: 1, 2, 4, 8 s.
       await vi.advanceTimersByTimeAsync(0);
@@ -207,6 +210,7 @@ describe('a view\'s one call each second', () => {
       down = false;
       await vi.advanceTimersByTimeAsync(8_000);
       expect(said).toEqual([false, true]);
+      expect(heard).toEqual([false, true]);
       stop.abort();
     } finally { vi.useRealTimers(); }
   });
@@ -525,7 +529,8 @@ describe('a document rewritten while the CAD app reads it in parts', () => {
     }, 'app-capability');
     const documents = createEngineDocuments({ origin: TUNNEL_ORIGIN, fetch: createTunnelFetch(server) });
     const before = await documents.open(DOC);
-    await expect(before.read('doc.xbf')).rejects.toThrow(TypeError);
+    // Its parts of two bodies (its etag moved): refused as a file that moved, which its reader opens again.
+    await expect(before.read('doc.xbf')).rejects.toMatchObject({ name: 'TypeError', code: 'cad-document-moved' });
     // Opened again, it is the version the engine has now, read whole.
     const after = await documents.open(DOC);
     expect(after.version).toBe('d-v2');
