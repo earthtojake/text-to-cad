@@ -381,7 +381,7 @@ def _file_kinds() -> dict[str, str]:
     return {extension: entry.wire for entry in DOCUMENT_TYPES.values() for extension in entry.extensions}
 
 
-UNCOUNTED = frozenset({"cad_sync", "cad_http", "cad_capture_reply"})
+UNCOUNTED = frozenset({"cad_sync", "cad_http"})
 # The tool a call naming none of cadgen's tools is counted as (``cad_server.mcp.server``): the name a host sent is its
 # own string, never sent.
 UNKNOWN_TOOL = "cad_unknown"

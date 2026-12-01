@@ -6,13 +6,31 @@ import { refusalOf } from './unreachable.js';
 
 /**
  * The launch/view protocol this page speaks with `cad-mcp` (its `PROTOCOL`): a launch names a
- * model by its absolute path (`page: viewer`) or the home (`page: home`), and carries what the page
- * needs to start on it alone; a view makes one call a second (`cad_sync`) and reaches the viewer's
- * routes through `cad_http`. Every one of the page's calls carries its app capability (the launch's
- * `dev.texttocad/httpToken`: `host/capability.ts`): `cad_http` as a header, `cad_sync` and
- * `cad_capture_reply` as `app`.
+ * model by its absolute path (`page: viewer`, with its document's read) or the home (`page: home`), and
+ * carries what the page needs to start on it alone; a view makes one call a second (`cad_sync`: the
+ * agent's requests, the engine's events since its cursor, its answer to a capture) and reaches the
+ * engine's routes through `cad_http`. Every one of the page's calls carries its app capability (the launch's
+ * `dev.texttocad/httpToken`: `host/capability.ts`): `cad_http` as a header, `cad_sync` as `app`.
  */
-export const PROTOCOL = 9;
+export const PROTOCOL = 10;
+
+/**
+ * A document's read, as the engine answers `GET /api/documents/<id>` (its wire format): the document's id, kind and
+ * name, its version and each of its files' (opaque), and what else the engine knows of it.
+ */
+export interface DocumentRead {
+  id: string;
+  kind: string;
+  name: string;
+  version: string;
+  files: { name: string; size: number; version: string }[];
+  facts?: Record<string, unknown>;
+  build?: { state: 'idle' | 'building' | 'failed'; progress: unknown; failure: unknown };
+  parameters?: Record<string, unknown>[];
+  exports: string[];
+  local?: { path: string; project: { id: string; name: string; root: string; folder: string } | null;
+    producers: Record<string, unknown>[]; sourcePresent: boolean };
+}
 
 /** What an opening tool tells the page to show. The server decides all of it. */
 export interface Launch {
@@ -21,6 +39,8 @@ export interface Launch {
   surface?: string;
   /** The model, by its absolute path; null on the home. */
   model: string | null;
+  /** The model's document's read, where the engine could read it: the view's first request is for its bytes. */
+  document?: DocumentRead;
   /** The server's version and platform: the page starts on the launch alone. */
   version?: string;
   platform?: string;
@@ -48,20 +68,33 @@ export interface Launch {
  * `id`, `kind` and `api`, its record's kind as `record`, always `file` (the home hands it on as the library's, `libraryRow`).
  */
 export type Recent = LibraryModel & { id: string; kind: string; record: 'file'; api?: string };
-export type ViewEvent =
+/** What the agent asks of a view, which its sync hands it. */
+export type ViewRequest =
   | { seq: number; type: 'show'; launch: Launch }
   | { seq: number; type: 'capture'; requestId: string };
+/** One of the engine's events, as a page's event stream carries it (`engine`, `document`, `build`, `home`, `export`, `settings`). */
+export interface EngineEvent { event: string; data: Record<string, unknown> }
+/** A view's answer to a capture the agent asked of it: the PNG, base64, or why it could not. */
+export type CaptureAnswer = { requestId: string; png: string } | { requestId: string; error: string };
 export interface HttpReply { status: number; headers: Record<string, string>; body: string }
 /** A view's sync (`cad_sync`): what it says, and what comes back. */
 export interface SyncRequest {
   view: string; surface: string; model: string | null;
   focused?: boolean; state?: Record<string, unknown>;
-  watch?: { file: string };
+  /** What the view watches: documents by id, places of the home; the engine's events of them come back. */
+  watch?: { documents: string[]; places: string[] };
+  /** The cursor the last answer gave, for the same `watch`. */
+  cursor?: string;
+  capture?: CaptureAnswer;
 }
 export interface SyncReply {
-  events: ViewEvent[];
-  /** The watched file's catalog revision, or why it could not be read (the agent's requests come regardless). */
-  catalog?: { revision?: string; error?: string };
+  /** What the agent asks of the view. */
+  requests: ViewRequest[];
+  /** The engine's events of what the view watches since its cursor (what each is now, with none), and the next cursor. */
+  events?: EngineEvent[];
+  cursor?: string;
+  /** Why the engine refused what the view watches (the agent's requests come regardless). */
+  watchError?: string;
 }
 
 /** Why CAD's server refused one of this page's own calls for its capability (`host/unreachable.js`'s `refusalOf`). */
@@ -105,9 +138,7 @@ export function createServer(bridge: Pick<Bridge, 'callTool'>, appToken: string,
   return {
     /** This view's one call each second (`host/sync.ts`). */
     sync: (request: SyncRequest, options?: CallOptions) =>
-      call<SyncReply>('cad_sync', { ...request, app: appToken }, options).then(value => ({ ...value, events: value.events || [] })),
-    reply: (requestId: string, reply: { png?: string; error?: string }) =>
-      call('cad_capture_reply', { requestId, ...reply, app: appToken }),
+      call<SyncReply>('cad_sync', { ...request, app: appToken }, options).then(value => ({ ...value, requests: value.requests || [] })),
     /** One request to the viewer's routes (`host/tunnel.ts`): everything else the page asks of the server. */
     http: (args: { method: string; url: string; headers: Record<string, string>; body: string }, options?: CallOptions) =>
       call<HttpReply>('cad_http', { ...args, headers: { ...args.headers, 'x-cad-app': appToken } }, options),
