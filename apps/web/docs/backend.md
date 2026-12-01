@@ -111,10 +111,9 @@ the engine's: `live`, `held`, `building`, `failed`; a file's `live`), `source` (
 function, a file's path), `producers`, `api` (where its kind's reads are,
 `/api/v1/documents/<kind>/<id>`), `exports` (the formats its Export offers), and for a document
 the engine serves, `held` (whether the engine holds its read now, asked without starting one). A row is computed from the file when it is asked for. It also carries `revision`, a digest of its entries that moves whenever
-anything a client would see in them does: a host that cannot afford to read the
-catalog on a timer (the CAD app relays every request through its host's few
-shared slots) compares the revision it is told with the client's
-`catalogRevision`, and reads the catalog again only when they differ.
+anything a client would see in them does (the client keeps it as `catalogRevision`). The CAD app, which
+relays every request through its host's few shared slots, reads the catalog again when the engine's events of
+the document on screen, which its sync carries, say its files changed.
 
 Every format's row is its file's: `kind` (its extension), `url`, `hash` and
 `bytes`, and an SRDF's paired URDF. A STEP's and an `.xbf`'s say no more than that:
