@@ -118,8 +118,9 @@ ADAPTERS: dict[str, frozenset[str]] = {
     # line) is not a function signature to mirror.
     "viewer": frozenset({"files", "host", "port", "json", "no_open", "dist", "api_only"}),
     # A file shared by its link, or the words status, on, off and delete with the file or link it deletes: the
-    # person's agreement (--yes, which a delete asks too) and an upload this process makes mirror no function.
-    "share": frozenset({"target", "link", "yes", "json"}),
+    # person's agreement (--yes, which a delete asks too), a model's source left out (--no-source) and an upload this
+    # process makes mirror no function.
+    "share": frozenset({"target", "link", "yes", "no_source", "json"}),
     # A share's files written into a folder: a download this process makes, and a folder it writes, mirror no function.
     "import": frozenset({"link", "folder", "json"}),
 }
