@@ -66,7 +66,7 @@ export function useDocument({ documents, file, read, release = () => {}, adopt =
   const [attempt, setAttempt] = useState(0);
   const retry = useCallback(() => setAttempt(at => at + 1), []);
   // What the hook holds across reads and attempts: the value on screen and what to undo when it goes, the preview's.
-  const held = useRef({ value: null, version: "", undo: null, previewValue: null, previewId: null, document: null });
+  const held = useRef({ value: null, version: "", undo: null, previewValue: null, previewId: null, document: null, toldGone: false });
   const live = useRef(null);
   live.current = { read, release, adopt, onGone, opening, retry, failure: state.failure };
 
@@ -131,6 +131,8 @@ export function useDocument({ documents, file, read, release = () => {}, adopt =
     signal.addEventListener("abort", () => clearInterval(ticker), { once: true });
     const goneNow = () => {
       setState(current => ({ ...current, busy: false, progress: null, failure: null, gone: true }));
+      if (held.current.toldGone) return;
+      held.current.toldGone = true;
       live.current.onGone?.();
     };
     const follow = (document) => {
@@ -160,6 +162,7 @@ export function useDocument({ documents, file, read, release = () => {}, adopt =
           heard = null;
           document = await documents.open(file, { signal });
           if (signal.aborted) return;
+          held.current.toldGone = false;
           follow(document);
           setState(current => ({ ...current, document: current.value === null ? document : current.document, gone: false, build: document.build ?? null }));
         }

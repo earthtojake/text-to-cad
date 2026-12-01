@@ -13,7 +13,8 @@ import LAYERED from './__fixtures__/layered.drawing.json';
 
 // The DXF tab's chrome and its answers to the host, mounted the way a host mounts it: the
 // FileViewer over the real DXF registration and a real CAD client, whose backend is a fetch that
-// answers the file's bytes and their version, read by the page's stand-in for the view core, which draws them as
+// answers the document's read and its file's bytes at their version, and an events port that says when the file is
+// written again (`rewrite`), read by the page's stand-in for the view core, which draws them as
 // the committed drawing (what the core makes of the fixture). Only the core, the canvas's 2D context and PNG
 // encoder are stand-ins — what is PAINTED is the browser suite's; what the tab offers, what the
 // cursor says and what a host is told are decided here, above the pixels.
@@ -37,6 +38,13 @@ const json = (body: unknown) => new Response(JSON.stringify(body), { headers: { 
 // drawing the core makes of its bytes, or the server's own answer.
 let revision = 'one-sample';
 let readDrawing: () => unknown = () => SAMPLE;
+// What hears the engine's events (the client's events port): `rewrite` writes the file again and says so, as a stream does.
+const hearing = new Set<(event: { event: string, data: unknown }) => void>();
+const rewrite = (next: string) => {
+  revision = next;
+  for (const onEvent of [...hearing]) onEvent({ event: 'document', data: { id: 'sample', version: next, files: [] } });
+};
+const events = { subscribe(_watched: unknown, onEvent: (event: { event: string, data: unknown }) => void) { hearing.add(onEvent); return () => { hearing.delete(onEvent); }; } };
 let copied: Promise<string> | string = '';
 const context2d = new Proxy({}, { get: (_target, key) => (key === 'canvas' ? undefined : key === 'measureText' ? (text: string) => ({ width: text.length * 7 }) : noop), set: () => true });
 
@@ -64,23 +72,22 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 async function openDrawing(destinationKind = 'composer', notice: ReactNode = null, promptFiles?: any, { drawn = true, subject = null as object | null } = {}) {
   const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = new URL(String(input));
-    if (url.pathname.endsWith('/api/v1/documents') && init?.method === 'POST') {
-      return new Response(JSON.stringify({ id: 'sample', kind: 'dxf', api: '/api/v1/documents/dxf/sample' }), { status: 201, headers: { 'content-type': 'application/json' } });
-    }
     if (url.pathname.endsWith('/api/v1/documents')) {
       return json({ documents: [{ entry: { kind: 'dxf', file: FILE, url: '/sample.dxf', hash: revision, bytes: 4096 }, revision }] });
     }
     if (url.pathname.endsWith('/api/v1/server')) return json({ backend: 'cadgen' });
-    if (url.pathname.endsWith('/api/v1/documents/dxf/sample/source')) {
+    // The document's read: its one file at the version it is now.
+    if (url.pathname.endsWith('/api/documents') && url.searchParams.get('path') === FILE) {
+      return json({ id: 'sample', kind: 'dxf', name: 'sample.dxf', version: revision, files: [{ name: 'sample.dxf', size: 4096, version: revision }], exports: [] });
+    }
+    if (url.pathname.endsWith('/api/documents/sample/file') && url.searchParams.get('name') === 'sample.dxf') {
       const found = await readDrawing();
       return found instanceof Response ? found : new Response(fixtureDxf(found as object), { headers: { 'x-cad-version': revision } });
     }
-    // The engine answers a version wait at once with the version the file is now.
-    if (url.pathname.endsWith('/api/v1/documents/sample/version')) return json({ version: revision });
     return new Response('', { status: 404 });
   });
   const client = createCadClient({ origin: 'http://viewer.test/one', pollIntervalMs: 0, fetch: fetch as typeof globalThis.fetch,
-    viewCore: fakeCore({ partOf: () => null }) as never });
+    viewCore: fakeCore({ partOf: () => null }) as never, events });
   await client.refresh();
 
   let commandSnapshot: Record<string, any> = {};
@@ -527,8 +534,8 @@ it('a rewritten drawing stays on screen while its next version is read, and afte
   const { pane, canvas, dispose } = await openDrawing();
   let release = noop;
   readDrawing = () => new Promise(resolve => { release = () => resolve(LAYERED); });
-  // The file written again: the page hears its next version on its next wait (about a second), and reads it.
-  revision = 'two-sample';
+  // The file written again: the page hears its next version, and reads it.
+  rewrite('two-sample');
   // The same drawing on the same canvas, nothing covering it: the update is said top-centre.
   expect(await within(pane).findByText('Updating drawing…', {}, { timeout: 5000 })).toBeTruthy();
   expect(pane.querySelector('[data-drawing-surface] canvas')).toBe(canvas);
@@ -540,7 +547,7 @@ it('a rewritten drawing stays on screen while its next version is read, and afte
 
   // A version that will not read leaves the last drawing to use, with the failure beside it.
   readDrawing = () => ({ ...SAMPLE, primitives: 'none' });
-  revision = 'three-sample';
+  rewrite('three-sample');
   expect(await within(pane).findByText(/couldn’t be read in this page. You’re still viewing the previous version/, {}, { timeout: 5000 })).toBeTruthy();
   expect(pane.querySelector('[data-drawing-surface] canvas')).toBe(canvas);
   expect(pane.textContent).not.toContain('Reading drawing');
