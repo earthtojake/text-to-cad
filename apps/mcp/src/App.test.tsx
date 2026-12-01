@@ -110,7 +110,7 @@ it('a tab host gets the page down to its bottom: the home, with no card to size'
   const { bridge, server } = host({ displayMode: 'fullscreen', safeAreaInsets: { top: 4, bottom: 72 } });
   const { container } = render(<App bridge={bridge as any} server={server as any} launch={{ ...home, surface: 'sidebar' }} />);
   // The home is the viewer with nothing open, at Recents, over an engine with this computer's chooser.
-  expect([step(), viewer.props!.home, viewer.props!.workspace!.capabilities.pick]).toEqual([{ document: '', place: { view: 'recents' } }, true, true]);
+  expect([step(), viewer.props!.home, viewer.props!.workspace!.server.capabilities.pick]).toEqual([{ document: '', place: { view: 'recents' } }, true, true]);
   expect(sized(bridge.notify)).toEqual([]);
   // The host's composer floats over the page's bottom: no strip is kept for it, and lists scroll
   // clear of it.
@@ -142,7 +142,7 @@ it("the home's first read and the engine's facts came with its launch: nothing i
     truncated: false, revision: 'r1' } }} />);
   const workspace = viewer.props!.workspace!;
   // The engine as the launch said it is: its platform, its folders, what it can do here.
-  expect([workspace.server.platform, workspace.server.start, workspace.capabilities.reveal]).toEqual(['darwin', '/work', true]);
+  expect([workspace.server.platform, workspace.server.start, workspace.server.capabilities.reveal]).toEqual(['darwin', '/work', true]);
   // The launch's read of Recents is the home's first; the next is the engine's.
   expect((await workspace.home('recents')).rows).toEqual([expect.objectContaining({ id: ID, kind: 'step', picture: 'a.png' })]);
   expect(server.asked('/api/home')).toEqual([]);
@@ -183,7 +183,7 @@ it('every view has the home, but the host\'s file handler shows its file alone',
   render(<App bridge={bridge as any} server={server as any} launch={launchOf({ page: 'home', model: null, surface: 'tab',
     server: facts({ capabilities: { pick: false, reveal: true } }) })} />);
   // A thread's empty tab is the home; a computer with no chooser has no Import.
-  expect([step().document, viewer.props!.home, viewer.props!.workspace!.capabilities.pick]).toEqual(['', true, false]);
+  expect([step().document, viewer.props!.home, viewer.props!.workspace!.server.capabilities.pick]).toEqual(['', true, false]);
   cleanup();
   render(<App bridge={bridge as any} server={server as any} launch={launchOf({ page: 'viewer', model: '/work/a.step', surface: 'file' })} />);
   // No home, and so no project: a file handler's own file tree is its navigation.
