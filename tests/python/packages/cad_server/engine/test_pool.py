@@ -354,7 +354,8 @@ class StandbyTest(unittest.TestCase):
 
 
 class ConnectedPoolTest(unittest.TestCase):
-    """The real version-wait lifecycle holds the builder, not unrelated workers."""
+    """A document watched -- a page's stream open on it, an app's view that synced within LIVE -- holds its builder,
+    not unrelated workers."""
 
     def test_an_open_stream_and_a_recent_sync_keep_the_builder_warm(self) -> None:
         from cad.engine.serve import LIVE, Server
@@ -378,12 +379,15 @@ class ConnectedPoolTest(unittest.TestCase):
                 self.assertFalse(builder.stopped, "the watched one, least recently used, stays")
         finally:
             server.unwatch(ident, page=True)
-        self.assertFalse(server.watchers, "the stream closed releases its watcher")
+        # The stream closed (a page reloading, its connection dropped): the builder stays connected LIVE seconds more,
+        # then is as any other worker. (That a stream's close ends its watch is ``test_event_stream``'s.)
         synced = server.synced[ident]
         with mock.patch("time.monotonic", return_value=synced + LIVE - 1):
-            self.assertTrue(daemon.connected(builder), "a recent sync keeps it watched")
+            self.assertTrue(daemon.connected(builder), "a stream closed LIVE seconds ago keeps it watched")
         with mock.patch("time.monotonic", return_value=synced + LIVE + 1):
             self.assertFalse(daemon.connected(builder))
+        server.sync(ident)  # an app's view, syncing on it
+        self.assertTrue(daemon.connected(builder), "a view's recent sync keeps it watched")
         builder.rss = 200.0
         self.assertEqual(daemon.supervisor.shed(), [builder], "alone over the cap, a watched one goes too")
 
