@@ -1,7 +1,7 @@
 """The regular display modes' look: one frozen record that both renderers draw by.
 
 ``occt.py`` draws it on OCCT's PBR raster (``finish.py``; X-ray on its Phong program), the engine
-serves its environment image at ``GET /api/v1/look/environment`` (``serve.py``), and the viewer draws an engine document's regular modes by it through three's
+serves its environment image at ``GET /api/look/environment`` (``cad_server.viewer``), and the viewer draws an engine document's regular modes by it through three's
 physical materials (core's ``lib/xbf/xbfLook.js``). It is a constant of the release, the same for every
 document, so a page with no engine carries its own copy (``as_js``: the bundled ``@cad/core``'s
 ``lib/xbf/look.generated.js``, and its build's own ``studio.hdr``), and no share holds it. Preview's
@@ -178,7 +178,7 @@ class Look:
 
     @property
     def environment_path(self) -> Path:
-        """The environment's image, which ``GET /api/v1/look/environment`` serves."""
+        """The environment's image, which ``GET /api/look/environment`` serves."""
         return Path(__file__).resolve().parent / self.environment.file
 
     def edge(self, line: str) -> str:
@@ -189,12 +189,12 @@ class Look:
 
     def json(self) -> dict[str, Any]:
         """The record as a page holds it (camelCase, as the structure is: ``as_js``); the environment's image is
-        ``GET /api/v1/look/environment``."""
+        ``GET /api/look/environment``."""
         return {
             "version": self.version, "backdrop": self.backdrop,
             "lights": [{"name": light.name, "direction": list(light.direction), "intensity": light.intensity}
                        for light in self.lights],
-            "environment": {"url": "/api/v1/look/environment", "intensity": self.environment.intensity},
+            "environment": {"url": "/api/look/environment", "intensity": self.environment.intensity},
             "colourPower": self.colour_power,
             "plain": {"metallic": self.plain.metallic, "roughness": self.plain.roughness, "ior": self.plain.ior},
             "brdf": self.brdf, "tone": self.tone, "exposure": self.exposure, "fill": self.fill,

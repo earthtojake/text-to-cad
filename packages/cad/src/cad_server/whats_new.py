@@ -3,7 +3,7 @@ brought. The notes are the views' own copy, in their language, shipped in the pa
 (nothing is read from the network); this module keeps which releases' notes the person has seen: the
 ``whats_new`` section of their settings (``cad_server/settings.py``: ``settings.json`` in the state
 directory), ``{"seen": ["0.11"]}``, each release by its minor version, so a dismissal in one view holds
-in every view of both apps. ``/api/v1/settings`` answers it with the minor this installation runs
+in every view of both apps. ``/api/settings`` answers it with the minor this installation runs
 (``release``), and a view shows the notes of the newest release at or before it that is newer than every
 one seen (``@cad/ui/whats-new``).
 

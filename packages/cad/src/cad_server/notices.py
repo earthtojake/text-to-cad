@@ -8,10 +8,10 @@ updates are set to: a notice is the project's word to everyone it is for.
 
 Three places say them, and with none posted, none says anything: a ``cad`` command, after its own output, one line on
 stderr per notice at most once a day (``lines``, ``cad_server.cli``); ``cad doctor``, a line of its report each
-(``applying``); and the viewer, a card each until the person dismisses it (``GET /api/v1/server``'s ``cadNotices``,
-``for_viewer``). The notices the person dismissed are the ``notices`` section of their settings (``cad_server/settings.py``:
+(``applying``); and the viewer, a card each until the person dismisses it (the engine's ``notices``, which ``GET /api/server`` and
+the ``engine`` event say: ``for_viewer``). The notices the person dismissed are the ``notices`` section of their settings (``cad_server/settings.py``:
 ``settings.json`` in the state folder), ``{"dismissed": ["<id>", ...]}``, which the views read and add to through
-``/api/v1/settings`` (``dismissed``, ``dismiss``), so a dismissal in one view holds in every view of both apps. A
+``/api/settings`` (``dismissed``, ``dismiss``), so a dismissal in one view holds in every view of both apps. A
 notice is only ever shown as text: nothing in it is run.
 
 Nothing here raises but ``dismiss``, refusing what is no dismissal and saying when the settings cannot be written.
@@ -59,7 +59,7 @@ def said(notice: dict[str, str]) -> str:
 
 
 def for_viewer() -> list[dict[str, str]]:
-    """The notices for this cad as the viewer shows them (``GET /api/v1/server``'s ``cadNotices``): ``{"id", "text",
+    """The notices for this cad as the viewer shows them (the engine's ``notices``: ``GET /api/server``, the ``engine`` event): ``{"id", "text",
     "url"?}`` each; ``[]`` where there is none."""
     return [{key: notice[key] for key in ("id", "text", "url") if key in notice} for notice in applying()]
 

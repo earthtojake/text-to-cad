@@ -1,6 +1,6 @@
-// One part's tessellation as cadgen's engine serves it (`GET /api/v1/documents/<kind>/<id>/parts/<key>`): the
-// XBM2 wire format (`cad/engine/mesh.py`, `Mesh.to_bytes`). It is read the way the engine
-// writes it for: typed-array views over the fetched bytes, no parse and no copy. A face is a
+// One part's tessellation as the view core makes it from a document's bytes in the page (`xbfDocument.js`), and as
+// the engine's mesher writes it (`cad/engine/mesh.py`, `Mesh.to_bytes`): the XBM2 format. It is read as typed-array
+// views over the bytes, no parse and no copy. A face is a
 // range of the index buffer, an edge a range of the polyline buffer, a vertex a row of the
 // vertex table; every element is named by its ordinal, the part's `TopExp.MapShapes` ordinal,
 // which the document's element names use too.

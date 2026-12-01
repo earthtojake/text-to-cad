@@ -231,9 +231,9 @@ class DocumentTypeEntry:
     whether its file is a model's own document (``held``: ``xbf``'s alone), which every run of the model writes and
     which is the build a live worker holds while that file is the one the build wrote.
 
-    ``wire`` is the spelling the frozen protocols carry for it -- the HTTP API's document kinds
-    (``/api/v1/documents/<kind>/...``) and the analytics schemas -- which is the id but for
-    ``threemf``, whose protocols say ``3mf``: a released page and a released receiver read them."""
+    ``wire`` is the spelling the protocols carry for it -- the HTTP API's document kinds (a document's read, a
+    row of the home) and the analytics schemas -- which is the id but for ``threemf``, whose protocols say ``3mf``:
+    a released receiver reads them."""
 
     id: str
     title: str
