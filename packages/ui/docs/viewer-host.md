@@ -83,7 +83,8 @@ are for reading and maintaining the contracts.
 | `ViewerHost`, `ClipboardPort`, `PromptFiles` (the folders a Quick Edit's message names files from), `usage` | [Host types](../src/host/types.ts) | `@cad/ui/host` |
 | `FileSource` (`stat`, and `list` and `search` where the host has them), `FileActions`, `FileViewerState` | [File viewer types](../src/file-viewer/types.ts) | `@cad/ui/file-viewer` |
 | `PromptContextPort` (`deliver`, `send`), bundles, references, delivery receipts, `formatPromptMessage` (the one message a Quick Edit is) and `snapshotPacket` (its snapshot packet, made in the page) | [Prompt types](../../core/src/prompt/types.ts) | `@cad/core/prompt` |
-| `CadWorkspaceService` (the catalog of the files on screen, and what a renderer reads of a document; `projectFolder`, the folder of its project a document is in; `previewModelParameters`, the model drawn at the Params tab's drafts, optional: a host that cannot carry it leaves it out, and the tab shows the values read only), `CadClient` (the HTTP one, `createCadClient` (`{ origin, fetch, … }`), with what only a server and its engine answer: the library, the projects, the person's settings), `openLocalDocument` (the same service over one document read from a set of files: [below](#a-host-with-no-engine)), `isMissingFileError`, `CadResourceProvider`, worker tickets | [CAD service types](../../core/src/client/types.ts) | `@cad/core/client` |
+| `CadWorkspaceService` (the catalog of the files on screen; `documents`, where a renderer opens a document, `CadDocuments`, and `viewCore()`, the page's view core they are read by; `projectFolder`, the folder of its project a document is in), `CadClient` (the HTTP one, `createCadClient` (`{ origin, fetch, events, store, given, … }`), with what only a server and its engine answer: the library, the projects, the person's settings), `openLocalDocument` (the same service over one document read from a set of files: [below](#a-host-with-no-engine)), `isMissingFileError`, `CadResourceProvider`, worker tickets | [CAD service types](../../core/src/client/types.ts) | `@cad/core/client` |
+| `CadDocuments`, `CadDocument` (one document, whatever holds it: its files, `read`, `watch`, its extras), `CadEventsPort` (how a host hears its engine's events), `CadFileStore` (a host's store of file bytes behind the page's memory of them), `createEventStream` (the web's port: one stream per tab) | [Documents](../../core/docs/documents.md) | `@cad/core/client` |
 | `createHttpPromptFiles` (the viewer server's `PromptFiles`: its workspace and the person's home, from `GET /api/v1/server`) | [Prompt files](../../core/src/client/promptFiles.js) | `@cad/core/client` |
 | `createXbfRenderer` and its `XbfRendererOptions` (a model, held or its `.xbf`, and a STEP), `LiveViewBinding`, `LiveViewController` | [Xbf registration](../src/renderers/xbf/index.ts) | `@cad/ui/renderers/xbf` |
 | `TabStore`, `TabRecordStorage`, `createTabStore`, `useTabViewerState` (the tab's one store: its settings, the view of the file on screen, and `FileViewer`'s state from both) | [Tab store](../src/tab-store/tabStore.ts), [the record](../src/tab-store/tabRecord.ts) | `@cad/ui/tab-store` |
@@ -120,12 +121,14 @@ never a file, handle or server path. A request names the session's epoch
 restarted is refused, never run again. No shared UI detects a browser or writes to the host
 filesystem.
 
-`CadViewer` combines that port with `CadWorkspaceService.exports` (`ExportService`).
-Both are required to show Export. A host whose page cannot make a browser download
-omits the port: the MCP host has no HTTP origin (every request is a `cad_http` call), so
-it has no Export. The XBF renderer publishes only the displayed document and revision:
+`CadViewer` combines that port with the displayed document's own exports (`CadDocument.exports`, which a renderer
+that reads a `CadDocument` publishes in its export view: its formats, and jobs made at the document's version, each
+followed by its own job's events where the backend hears them) or else `CadWorkspaceService.exports`
+(`ExportService`). The port and one of them are required to show Export. A host whose page cannot make a browser
+download omits the port: the MCP host has no HTTP origin (every request is a `cad_http` call), so
+it has no Export. The XBF renderer publishes only the displayed document, its version and its exports:
 Export writes the document as its code built it, so the menu offers formats alone, never a
-selection or a pose, and the formats follow from the file's kind (`export/formats.ts`), so it
+selection or a pose, and the formats follow from the file's kind (`export/formats.ts`) and the document's own, so it
 has nothing to load; it says too whether its scene lies flat on z=0 (`planar`), which adds DXF. The GLB and mesh renderers publish the file shown: its path as the
 document and the catalog hash of the bytes on screen as the revision, which the server checks
 before it converts the file to the other mesh kinds. `FileViewer.navbarActions`, `fileMenuItems` and `overlay` are named
@@ -261,6 +264,21 @@ renders in Codex (the sidebar, a tab beside each thread and a file handler) and 
 Claude Desktop and other MCP Apps hosts, shows it in the view that asked or, from the
 home, launches it.
 
+## A host's documents: events and stored files
+
+A renderer opens its file through the CAD service's `documents` and never knows what holds it
+([documents](../../core/docs/documents.md)). An engine's documents change: a host hands the client the port it hears
+its engine's events on (`events`, `CadEventsPort`: `subscribe({ documents, places, exports }, onEvent)`), without
+which a document has no `watch` and an export is followed by its status route; and, where its page can keep bytes
+across opens, a store behind the page's memory of files (`store`, `CadFileStore`: `get` and `put` by document id,
+file name and file version). What each host gives:
+
+| Host | `events` | `store` |
+| --- | --- | --- |
+| The web page | ONE stream per tab (`createEventStream`): closed while the page is hidden and opened again, a resync, when it is shown; tried again, longer each time, while the engine is away, and says so (`connection`) | none: the page reads a file's bytes again on a new open |
+| The CAD app | its view's once-a-second sync (`subscribe`: the same events, by the cursor the last answer gave), which also hands over a launch's document read (`given`), taken by the first open | the frame's IndexedDB (its store of the view core's answers, one budget) |
+| A share, files in hand | none: the document never changes | none: the files are the page's for its life |
+
 ## A host with no engine
 
 A document read from a set of files is shown with no engine behind the page, through `openLocalDocument({ path,
@@ -270,8 +288,7 @@ drop or pick, or any host's bytes) or a share's (below). `files` maps paths to b
 path's bytes, or null for none, with `list()` where it can say its paths. The view is `CadViewer` with no `library`:
 one document and nothing else. What opens by itself:
 
-- **A kernel document** (a STEP, an `.xbf`): its file, read by the view core in the page, its Export the page's
-  (`openKernelFile({ name, bytes | blob | read })` is this over one file in hand);
+- **A kernel document** (a STEP, an `.xbf`): its file, read by the view core in the page, its Export the page's;
 - **A drawing** (a DXF): its file, drawn by the view core in the page;
 - **A mesh file** (an STL, a GLB, a 3MF): its file, and the files beside it a GLB names (an external buffer or image),
   read at the path the GLB gives;
@@ -283,16 +300,17 @@ one document and nothing else. What opens by itself:
 - **A KiCad board or schematic**: the files of its project the page plots, the board and its `.kicad_pro`, a
   schematic's every sheet and its project file.
 
-A kernel document's file is handed to the view core in the page (`engineDocument`'s `read`), so every tool works as
+Its `documents` open that one document, a `CadDocument` as an engine's is, which the renderers that read one take as
+they take any. A kernel document's file is handed to the view core in the page (its `read`), so every tool works as
 over an engine (the display styles, Explode, Clip, Select and selection by name, Measure and its exact values, the
 joints, poses and motions, Draw and Preview). What needs an engine is left out where it is read, by the capability
 each already rests on, so a tool the document cannot use is absent, never drawn disabled:
 
-- **Parameters** are read only ("This view can't preview"): no engine stands behind the page, and the service has no
-  `previewModelParameters`.
-- **No next version**: its source has no `next`, so the view reads it once and waits on nothing.
-- **Export is the page's own**: a kernel document's service makes its STEP, STL, 3MF, GLB and the file itself with
-  the view core (`exports`, its `formats` the only ones offered), and the host saves them as any download
+- **Parameters** are read only ("This view can't preview"): no engine stands behind the page, and the document has
+  no `parameters`.
+- **No next version**: the document has no `watch`, so the view reads it once and waits on nothing.
+- **Export is the page's own**: a kernel document makes its STEP, STL, 3MF, GLB and the file itself with
+  the view core (its `exports`, their `formats` the only ones offered), and the host saves them as any download
   (`downloads`); any other kind has no Export.
 - **The look is the page's own**, as on every host: no file holds the look a kernel document is drawn in, a
   constant of the release. The page draws it from @cad/core's record and the environment image the host's build
