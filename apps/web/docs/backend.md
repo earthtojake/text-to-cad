@@ -151,36 +151,28 @@ answer.
 ## Engine documents: a STEP and an `.xbf`
 
 A STEP (`.step`, `.stp`) and an `.xbf` open in the engine document renderer
-(`@cad/ui`'s `renderers/xbf`), drawn from what the engine serves
-of them (`cad_server.viewer.documents`). `POST /api/v1/documents` with `{"path": <abs>}` (or
-`{"id"}`) acquires the file, or the document of that id as the engine holds it (never built), in
-the already-running engine and answers `201 {id, kind, api}`, where `api` is
-`/api/v1/documents/<kind>/<id>` on this same origin. The page never asks the engine for its reading of a kernel
-document: it reads the file's own bytes (`<api>/source`) and their version (`/api/v1/documents/<id>/version`) and
-derives everything it draws in the page. The engine reads a file once and holds it for what it does itself (its
-exports, snapshots, `cad inspect`). XBF and STEP reads run in child processes; their kernel objects never
-enter the HTTP process. A request waits at most two seconds before returning
-`202 {"id", "kind", "api", "state": "reading", "retryMs": 0, "building"}` with `Retry-After` (a CAD app
-view's request, through its MCP session, waits a quarter second and is told to ask again in 750 ms: its host's
-call slots are few). The envelope's `held` answers whether the engine holds it, without starting a read.
+(`@cad/ui`'s `renderers/xbf`), read by the page from their files. The page reads the document
+(`GET /api/documents?path=<abs>`, or `/api/documents/<id>`: its id, kind, files and their versions, its build, its
+parameters where a live worker holds its build, its exports), then its file's bytes
+(`GET /api/documents/<id>/file?name=`, its version in `x-cad-version`), and derives everything it draws in the page:
+the engine is never asked for its reading of a kernel document. A model built from code is its `.xbf`, read the same
+whether it is named by its id or its path. The engine reads a file once and holds it for what it does itself (its
+exports, snapshots, `cad inspect`, a preview at other values). XBF and STEP reads run in child processes; their kernel
+objects never enter the HTTP process.
 
-A kernel document's routes (`/api/v1/documents/<kind>/<id>/source`, and a model's `parameters` and `preview`),
-the look's `environment` (which no page reads: a page draws in the look its build holds), and
-`/api/v1/documents/<id>/version` dispatch directly to the engine's own reads, in process: the file's bytes, the
-look, its environment image and the version wait. There is no network relay or separate viewer port.
-The web page uses bounded version waits; the MCP page asks with `wait=0` so a
-version check occupies no host call slot while waiting for an edit. The same
-router handles reads tunneled through `cad_http`, in process. Document buffers
+The page hears a document's changes on one event stream a tab (`GET /api/events?doc=<id>&home=<place>&export=<job>`),
+which it closes while the tab is hidden and opens again, a resync, when it is shown; the CAD app hears the same events
+on its once-a-second sync. A model's preview (`POST /api/documents/<id>/preview`) is a document of its own id, read by
+the same two routes. The same router handles reads tunneled through `cad_http`, in process. Document buffers
 and routes retain the raw-file response headers and engine authentication.
 The wire format is the engine's **Wire format** page
 (`packages/cad/src/cad_server/engine/docs/wire-format.md`).
 
-The browser host constructs a `CadClient` from `@cad/core/client` and
+The browser host constructs a `CadClient` from `@cad/core/client` with its event stream (`createEventStream`) and
 injects it into the viewer renderers. Catalog subscriptions share the client's
 two-second poll and stop when its last subscriber leaves. The client's
-`engineDocument(file)` answers the document's source (`CadEngineDocument`): its bytes' `read` and its next version's
-`next`, each made at the document's API URL on the client's origin with the client's fetch (the CAD app's goes over
-its tunnel).
+`documents` open a document (`CadDocument`): its read, its files' bytes at their versions and, through the stream, its
+changes, each made on the client's origin with the client's fetch (the CAD app's goes over its tunnel).
 
 ## HTTP routes
 
@@ -238,11 +230,11 @@ host only.
 
 ## A DXF
 
-A 2D drawing is read in the PAGE, as a kernel document is: the server derives nothing of it. The page opens it
-(`POST /api/v1/documents`, by its absolute path, as every file is: a relative ref, or anything that is not a CAD
-file, is 400, and a missing file 404), reads its bytes at its kind's `source`
-(`GET /api/v1/documents/dxf/<id>/source`, the version they are in `x-cad-version` and their `etag`, as a kernel
-document's), and waits on its next version at the version route; the view core in the page draws them
+A 2D drawing is read in the PAGE, as a kernel document is: the server derives nothing of it. The page reads it
+(`GET /api/documents?path=`, by its absolute path, as every file is: a relative ref, or anything that is not a CAD
+file, is 400, and a missing file 404), reads its bytes
+(`GET /api/documents/<id>/file?name=`, the version they are in `x-cad-version` and their `etag`, as a kernel
+document's), and follows its next version on the event stream; the view core in the page draws them
 (cad-occt's `vc_open_dxf` and `vc_drawing`, schema 4: `@cad/core`'s `lib/drawing2d/drawingDocument.js`). The
 drawing's shape is cad-occt's to define (its `include/viewcore.h`): coordinates in modelspace, y up; `color: null`
 the default pen; five primitive shapes and `text`, each string laid out by the core's own font metrics; and
