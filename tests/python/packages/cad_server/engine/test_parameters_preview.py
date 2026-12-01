@@ -86,7 +86,7 @@ class PreviewCase(unittest.TestCase):
                 return error.code, json.loads(error.read() or b"{}")
 
     def preview(self, values: dict, page: str = "page-a", ident: str | None = None) -> tuple[int, dict]:
-        return self.call("POST", f"model/{ident or self.ident}/preview", {"values": values, "page": page})
+        return self.call("POST", f"xbf/{ident or self.ident}/preview", {"values": values, "page": page})
 
     def shown(self, values: dict, ident: str | None = None) -> dict:
         status, said = self.preview(values, ident=ident)
@@ -113,7 +113,7 @@ class PreviewCase(unittest.TestCase):
         """Document (or preview) ``ident`` as its page reads it: its bytes (``source``), read into a document."""
         from cad.engine import document
 
-        status, _headers, data = self.bytes(f"model/{ident}/source")
+        status, _headers, data = self.bytes(f"xbf/{ident}/source")
         self.assertEqual(status, 200, data[:200])
         return document.Loaded(Path("read.xbf"), document.read_bytes(data))
 
@@ -152,15 +152,15 @@ class PreviewTest(PreviewCase):
         self.assertEqual(self.size(self.ident), [2.0])
         self.assertEqual(self.wall(), (2.0, True))
         self.assertEqual(api.inspect(self.ident, query="summary", progress=False)["summary"]["bounds"]["size"][2], 2.0)
-        for route in (f"{shown['id']}", f"{shown['id']}/version", f"model/{shown['id']}/kinematics"):
+        for route in (f"{shown['id']}", f"{shown['id']}/version", f"xbf/{shown['id']}/kinematics"):
             self.assertEqual(self.call("GET", route)[0], 404, route)
         self.assertEqual(self.call("POST", f"{shown['id']}/exports", {"source": {"doc": shown["id"]}})[0], 404)
-        self.assertEqual(self.call("POST", f"model/{shown['id']}/parameters", {"values": {"wall": 3}})[0], 404)
+        self.assertEqual(self.call("POST", f"xbf/{shown['id']}/parameters", {"values": {"wall": 3}})[0], 404)
         # The last run is the worker's still: a set writes the literal where that run recorded it, from 2.0.
         answer = save(self.ident, wall=2.5)
         self.assertEqual([(row["from"], row["to"]) for row in answer["written"]], [(2.0, 2.5)])
         self.assertEqual(self.script.read_bytes(), before.replace(b'"wall", 2.0', b'"wall", 2.5'))
-        self.assertEqual(self.bytes(f"model/{shown['id']}/source")[0], 404, "a new version lets it go")
+        self.assertEqual(self.bytes(f"xbf/{shown['id']}/source")[0], 404, "a new version lets it go")
 
     def test_a_page_reads_a_preview_as_an_xbf_and_hears_what_it_may_change_with_the_version(self) -> None:
         from cad.engine import document
@@ -172,12 +172,12 @@ class PreviewTest(PreviewCase):
         self.assertEqual({row["name"]: (row["writable"], row["reason"], row["source"]) for row in answer["parameters"]},
                          {"wall": (True, None, "bracket.py"), "holes": (True, None, "bracket.py"),
                           "pitch": (False, "shared", "spec.py")})
-        status, _headers, data = self.bytes(f"model/{self.ident}/source")
+        status, _headers, data = self.bytes(f"xbf/{self.ident}/source")
         recorded = document.Loaded(Path("bracket.xbf"), document.read_bytes(data)).parameters
         self.assertEqual(sorted(row["name"] for row in recorded), sorted(row["name"] for row in answer["parameters"]))
         # A preview: the model at those values, as the worker that built it serialised it, named by its version.
         shown = self.shown({"wall": 3.25})
-        status, headers, data = self.bytes(f"model/{shown['id']}/source")
+        status, headers, data = self.bytes(f"xbf/{shown['id']}/source")
         self.assertEqual((status, headers["etag"], headers["x-cad-version"]), (200, f'"{shown["version"]}"', shown["version"]))
         read = document.Loaded(Path("preview.xbf"), document.read_bytes(data))
         self.assertEqual({row["name"]: row["value"] for row in read.parameters}["wall"], 3.25)
@@ -196,7 +196,7 @@ class PreviewTest(PreviewCase):
         self.assertAlmostEqual(box["max"][2] - box["min"][2], 3.25, places=6)
         # Gone with the preview: a new version lets it go.
         save(self.ident, wall=2.5)
-        self.assertEqual(self.bytes(f"model/{shown['id']}/source")[0], 404)
+        self.assertEqual(self.bytes(f"xbf/{shown['id']}/source")[0], 404)
 
     def test_a_value_tried_before_is_the_memo_s(self) -> None:
         first = self.shown({"wall": 3.0})
@@ -208,7 +208,7 @@ class PreviewTest(PreviewCase):
         # The document's own values again: nothing built, the page's previews let go.
         status, said = self.preview({"wall": 2.0})
         self.assertEqual((status, said), (200, {"id": self.ident, "preview": None}))
-        self.assertEqual(self.bytes(f"model/{again['id']}/source")[0], 404)
+        self.assertEqual(self.bytes(f"xbf/{again['id']}/source")[0], 404)
 
     def test_a_body_keyed_by_its_module_s_bytes_is_built_at_the_values_asked(self) -> None:
         self.assertEqual(self.size(self.plate), [2.0])
@@ -234,7 +234,7 @@ class PreviewTest(PreviewCase):
         self.assertEqual(self.script.read_bytes(), before + b"# edited, and not run\n")
 
     def test_the_route_needs_the_guard_and_takes_values_and_a_page_alone(self) -> None:
-        route = f"model/{self.ident}/preview"
+        route = f"xbf/{self.ident}/preview"
         self.assertEqual(self.call("POST", route, {"values": {"wall": 3}, "page": "p"}, guard=False)[0], 403)
         self.assertEqual(self.call("POST", route, {"values": {"wall": 3}})[0], 400, "a page token is needed")
         self.assertEqual(self.call("POST", route, {"values": {"wall": 3}, "page": "../x"})[0], 400)
