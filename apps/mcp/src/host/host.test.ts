@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { encodeBase64, engineKernelDocument } from '@cad/core/client';
+import { createEngineDocuments, encodeBase64 } from '@cad/core/client';
 import { createPromptContext, referencePart } from '@cad/core/prompt';
 import { createBridge, HostError, type ToolResult } from './bridge';
 import { frameClipboard } from './clipboard';
@@ -329,16 +329,19 @@ describe('the fetch tunnel', () => {
 
 describe('a document rewritten while the CAD app reads it in parts', () => {
   it('fails that read by its validator, and the page reads the version the engine then has', async () => {
+    const DOC = '6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab';
     // The file at v1, rewritten (v2) after its first part went: each body is served by its own validator and version.
     const bodies = { v1: pattern(TUNNEL_REPLY_MAX_BYTES + 10), v2: pattern(TUNNEL_REPLY_MAX_BYTES + 99).map(byte => byte ^ 1) };
     let now: 'v1' | 'v2' = 'v1';
     let parts = 0;
+    const json = (value: unknown) => ({ structuredContent: { status: 200, body: encodeBase64(new TextEncoder().encode(JSON.stringify(value))),
+      headers: { 'content-type': 'application/json' } } });
     const server = createServer({
       callTool: async (_name, args: any) => {
         const url = new URL(args.url);
-        if (url.pathname.endsWith('/version')) {
-          return { structuredContent: { status: 200, body: encodeBase64(new TextEncoder().encode(JSON.stringify({ version: now }))),
-            headers: { 'content-type': 'application/json' } } };
+        // The document's read: its one file at the version it is now.
+        if (url.pathname === `/api/documents/${DOC}`) {
+          return json({ id: DOC, kind: 'xbf', name: 'doc.xbf', version: `d-${now}`, files: [{ name: 'doc.xbf', size: bodies[now].length, version: now }], exports: [] });
         }
         const asked = /^bytes=(\d+)-(\d+)$/.exec(args.headers.range)!;
         const first = Number(asked[1]);
@@ -352,10 +355,14 @@ describe('a document rewritten while the CAD app reads it in parts', () => {
         } } };
       },
     }, 'app-capability');
-    const source = engineKernelDocument({ url: `${TUNNEL_ORIGIN}/api/v1/documents/xbf/doc`, fetch: createTunnelFetch(server), core: {} as never });
-    const read = await source.read() as Awaited<ReturnType<typeof source.read>> & { reads: number };
-    expect([read.version, read.bytes.length, read.reads]).toEqual(['v2', bodies.v2.length, 2]);
-    expect(same(read.bytes, bodies.v2)).toBe(true);
+    const documents = createEngineDocuments({ origin: TUNNEL_ORIGIN, fetch: createTunnelFetch(server) });
+    const before = await documents.open(DOC);
+    await expect(before.read('doc.xbf')).rejects.toThrow(TypeError);
+    // Opened again, it is the version the engine has now, read whole.
+    const after = await documents.open(DOC);
+    expect(after.version).toBe('d-v2');
+    const bytes = await after.read('doc.xbf');
+    expect([bytes.length, same(bytes, bodies.v2)]).toEqual([bodies.v2.length, true]);
   }, PARTS_SECONDS * 1000);
 });
 

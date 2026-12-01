@@ -50,15 +50,16 @@ const SCHEMATIC: ExportChoice[] = [
 /**
  * What the file on screen saves as, from its kind and what the view already holds, so the menu has
  * nothing to wait for: an engine document (a STEP, a model held by its id, a model's .xbf) as STEP, STL,
- * 3MF, GLB and XBF (a model's .xbf: the file itself), and DXF where the view draws it flat (`planar`); a mesh file as the other two
+ * 3MF, GLB and XBF (a model's .xbf, however it is named: the file itself), and DXF where the view draws it flat (`planar`); a mesh file as the other two
  * mesh kinds; a KiCad board as each of KiCad's fabrication, assembly and 3D files; a KiCad schematic as
  * KiCad's PDF, SVGs, netlist and BOM. A format a document
  * cannot be written in is its job's to refuse, saying why. Any other file has none.
  */
 export function exportChoices({ file, planar }: Pick<ExportView, 'file' | 'planar'>): ExportChoice[] {
   const drawing = planar ? [DXF] : [];
-  if (isDocumentId(file) || /\.(?:step|stp)$/i.test(file)) return [STEP, STL, THREEMF, ANIMATED_GLB, ...drawing, XBF];
-  if (/\.xbf$/i.test(file)) return [STEP, STL, THREEMF, ANIMATED_GLB, ...drawing, ORIGINAL];
+  if (/\.(?:step|stp)$/i.test(file)) return [STEP, STL, THREEMF, ANIMATED_GLB, ...drawing, XBF];
+  // A model held by its id is its `.xbf`: its XBF is the file itself.
+  if (isDocumentId(file) || /\.xbf$/i.test(file)) return [STEP, STL, THREEMF, ANIMATED_GLB, ...drawing, ORIGINAL];
   if (/\.glb$/i.test(file)) return [STL, THREEMF];
   if (/\.stl$/i.test(file)) return [THREEMF, GLB];
   if (/\.3mf$/i.test(file)) return [STL, GLB];

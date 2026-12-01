@@ -1,4 +1,5 @@
 import { createCadClient, encodeBase64 } from '@cad/core/client';
+import { createPolledEvents } from './documentEvents';
 import type { CadClientOptions } from '@cad/core/client';
 import { HostError } from './bridge';
 import { isHostRefusal } from './channel';
@@ -53,8 +54,15 @@ export function createTunnelFetch(server: Pick<Server, 'http'>): typeof fetch {
   };
 }
 
-/** A CAD client whose requests travel over `cad_http` (`tunnel`). */
+/**
+ * A CAD client whose requests travel over `cad_http` (`tunnel`), its documents followed by reading them again once a
+ * second through it (`createPolledEvents`, the frame's events port).
+ */
 export function createTunnelClient(tunnel: typeof fetch, options: Omit<CadClientOptions, 'origin' | 'fetch'> = {}) {
+  const events = createPolledEvents(tunnel);
   // No HTTP cache sees the tunnel: the view core's module is kept in the browser's store, where the frame has one.
-  return createCadClient({ ...options, origin: TUNNEL_ORIGIN, fetch: tunnel, keepViewCore: true });
+  const client = createCadClient({ events, ...options, origin: TUNNEL_ORIGIN, fetch: tunnel, keepViewCore: true });
+  const dispose = client.dispose;
+  client.dispose = () => { dispose(); events.dispose(); };
+  return client;
 }
