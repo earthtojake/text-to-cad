@@ -110,7 +110,6 @@ Each spelling of 0.11 still works, says once a process that it is deprecated and
 | `from cad import xbf`, `@xbf`, `@xbf("XBF/arm.xbf")` | `from cad import model` and `@model` (`cad.model is deprecated; use cad.xbf`) |
 | `xbf.param(...)`, `xbf.read(path)` | the same on `model` |
 | `cad.xbf.read(path)` | `cad.read_xbf(path)` |
-| Kind `xbf` in `GET /api/v1/documents` and the routes `/api/v1/documents/xbf/<id>/...` | Kind `model` and `/api/v1/documents/model/<id>/...`: answered as the same documents |
 
 The decorators, `xbf.read` and `xbf.param` are as they were, and warn of nothing. A model's `.xbf` is written by
 every run that declares a model, at the decorator's path or, with none, `<name>.xbf` beside the script.
@@ -212,3 +211,5 @@ before its replacement ships: `cad setup --engine-update`, `cad plugin update` a
 | `GET /api/v1/documents/kicad_pcb/<id>/plot`, `GET /api/v1/documents/kicad_sch/<id>/plot` (`?sheet=`, `index=`) | Gone: a 404 naming the routes the kind has (`project`, `source`, `models`). Read `project` and each file's `source?name=` instead, and plot them with the page's reader; the payload's shape is unchanged, but for the `pours` key 0.11's refill added, which no payload has now |
 | `GET /api/v1/documents/kicad_pcb/<id>/drc` | Gone: a 404 naming the board's routes (`project`, `source`, `models`), as any route a kind lacks is. No page asked for it; KiCad's design rule check of a board is `cad kicad drc BOARD` (`--json` its `CheckResult`), whose items name what they are in KiCad's words, no `ref` added |
 | `GET /api/v1/local/open-in`, `POST /api/v1/local/open` | A target offers the operating system's own handler only for the kinds listed for it (text, PDF, images, other CAD tools' files, cad's own formats but KiCad's), never for code, a model's script included (`default: false`), and on Linux only where `xdg-open` is installed. `POST` refuses what is not offered, and an app that cannot be started, with 400 (it was 500) |
+| Kind `model`, `/api/v1/documents/model/<id>/...`, and `model` among `GET /api/v1/server`'s `kinds` | Gone: a model's document is its `.xbf`, kind `xbf`, whoever made it, read at `/api/v1/documents/xbf/<id>/...` and exporting what an `.xbf` exports (its own bytes as `original`) |
+| `GET /api/documents/<id>`, `GET /api/documents?path=`, `GET /api/documents/<id>/file?name=`, `GET /api/events` | New: a document's one read for every type (its files, each with its size and version), each file's bytes by its listed name, and one event stream of what a page shows, the engine and the home. The API is the release's own: its page, the CAD app and the engine ship together |

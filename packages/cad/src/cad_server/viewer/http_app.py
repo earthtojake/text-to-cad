@@ -1,4 +1,5 @@
-"""The HTTP contract: both browser gates, the API's routes (``/api/v1``, ``kinds.py``), and the SPA.
+"""The HTTP contract: both browser gates, the API's routes (``/api``, and ``/api/v1`` with its ``kinds.py`` until the
+page reads the former), the event stream (``watcher.py``) and the SPA.
 
 The engine authenticates network requests before this router runs. MCP calls
 reach the same router in process through an authenticated session. Two additional

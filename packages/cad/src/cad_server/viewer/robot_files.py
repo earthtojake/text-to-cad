@@ -10,6 +10,8 @@ names as the engine resolves a reference (``urdf_source.mesh_file``: a path, an 
 names beside it (its external buffers and images). What a share of the robot holds is ``sharing.file_sources``'s
 alone, and decided only when it is shared: a file a share would leave out is read here all the same.
 
+* ``GET /api/documents/<id>`` (``found``): the files as every document's are listed (``document_files``), each sent
+  by ``GET /api/documents/<id>/file?name=``, the rest of the listing its ``facts``.
 * ``GET /api/v1/documents/<urdf|srdf>/<id>/project`` (``listing``): ``{"version", "document", "files", "urdf",
   "packages", "references", "unsent"}``: each file by its ``name``, its path from the description's folder (``/`` between
   folders, ``..`` steps where it is outside it; a file on another drive by its own path), its ``version``
