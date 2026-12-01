@@ -46,6 +46,24 @@ test('one stream names everything subscribed, and is opened again when that chan
   port.dispose();
 });
 
+test('a subscription that names nothing opens the stream with nothing named, and hears the engine, the settings and the connection', async () => {
+  const { FakeSource, live } = fakeEventSource();
+  const port = createEventStream({ origin: 'http://one.test', EventSource: FakeSource });
+  const heard = [];
+  const stop = port.subscribe({}, ({ event, data }) => heard.push([event, data?.instance ?? data?.connected ?? null]));
+  await settled();
+  assert.equal(live()[0].url, 'http://one.test/api/events');
+  live()[0].answer();
+  live()[0].say('engine', { instance: 'i1' });
+  live()[0].say('settings', { language: { locale: null } });
+  live()[0].drop();
+  assert.deepEqual(heard, [['engine', 'i1'], ['settings', null], ['connection', false]]);
+  stop();
+  await settled();
+  assert.equal(live().length, 0, 'no subscription: no stream');
+  port.dispose();
+});
+
 test('a subscriber that joins an open stream hears what it said already, as its first events would', async () => {
   const { FakeSource, live } = fakeEventSource();
   const port = createEventStream({ EventSource: FakeSource });

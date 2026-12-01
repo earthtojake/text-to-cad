@@ -1,6 +1,7 @@
 // A page's one stream of its engine's events (`GET /api/events?doc=<id>&home=<place>&export=<job>`, server-sent
 // events): the events port (`CadEventsPort`) of a page that can hold a connection open (the web's). Every subscription
-// names documents, places and export jobs; the stream names them all, and is opened again when what they name changes. It is closed
+// names documents, places and export jobs, or nothing (the engine's facts, the settings and the connection alone, which
+// every stream says); the stream names them all, and is opened again when what they name changes. It is closed
 // while the page is hidden (a browser gives an origin few connections, and a hidden page needs none) and opened again
 // when it is shown. Its first events are the current state of all it names, so a stream opened again is a page told
 // everything again: nothing missed while it was closed stays missed. Where the engine is away the stream is tried
@@ -81,12 +82,14 @@ export function createEventStream({ origin = '', EventSource: Source = globalThi
       if (!set?.has(String(data.name))) refusedNames.delete(key);
       else set.delete(String(data.name));
     }
-    if (!documents.size && !places.size && !exports.size) return '';
+    // A subscription that names nothing still hears the engine's facts, the settings and the connection: the stream
+    // opens with nothing named. Only no subscription at all is no stream.
+    if (!subscriptions.size) return '';
     const query = new URLSearchParams();
     for (const id of [...documents].sort()) query.append('doc', id);
     for (const place of [...places].sort()) query.append('home', place);
     for (const job of [...exports].sort()) query.append('export', job);
-    return viewerOriginUrl(origin, `/api/events?${query}`);
+    return viewerOriginUrl(origin, query.size ? `/api/events?${query}` : '/api/events');
   }
 
   function close() {
@@ -166,7 +169,7 @@ export function createEventStream({ origin = '', EventSource: Source = globalThi
    * drop it would tear down every document's watch on each export's end).
    */
   function serves(held, next) {
-    const [open, asked] = [held, next].map(url => new URLSearchParams(url.slice(url.indexOf('?') + 1)));
+    const [open, asked] = [held, next].map(url => new URL(url, 'http://stream.invalid').searchParams);
     const same = key => JSON.stringify(open.getAll(key)) === JSON.stringify(asked.getAll(key));
     return same('doc') && same('home') && asked.getAll('export').every(job => open.getAll('export').includes(job));
   }

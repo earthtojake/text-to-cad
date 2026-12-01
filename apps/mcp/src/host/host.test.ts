@@ -234,6 +234,28 @@ describe('a view\'s one call each second', () => {
     } finally { vi.useRealTimers(); }
   });
 
+  it('a subscriber that names nothing is watched as such: the engine\'s facts and the settings come back to it', async () => {
+    vi.useFakeTimers();
+    try {
+      const engine = { event: 'engine', data: { instance: 'i1' } };
+      const settings = { event: 'settings', data: { language: { locale: null } } };
+      const asked: SyncRequest[] = [];
+      const server = { sync: vi.fn(async (request: SyncRequest): Promise<SyncReply> => { asked.push(request);
+        return { requests: [], events: asked.length === 1 ? [engine, settings] : [], cursor: 'c1' }; }) };
+      const stop = new AbortController();
+      const sync = createViewSync(server, { id: 'v1', surface: 'tab', model: () => null }, {
+        show: () => {}, capture: async () => new Blob(), state: () => ({}), connection: () => {},
+      });
+      const heard: string[] = [];
+      sync.subscribe({}, ({ event }) => heard.push(event));
+      sync.run(stop.signal);
+      await vi.advanceTimersByTimeAsync(0);
+      expect(asked[0].watch).toEqual({ documents: [], places: [], exports: [] });
+      expect(heard).toEqual(['engine', 'settings']);
+      stop.abort();
+    } finally { vi.useRealTimers(); }
+  });
+
   it('hands each subscriber the engine\'s events of what it watches, once each change, over the one call', async () => {
     vi.useFakeTimers();
     try {
