@@ -450,8 +450,8 @@ as in the browser (`CadViewer`'s `alert`), from the server's record; its X puts 
 `cad_http`, behind its icon in the navbar.
 The project's notices for this cad (`cadNotices` in the same answer) are said in that view too, one at a time,
 after a failure on screen, as in the browser: their words as text, Learn more to their link (opened through the
-host), and Dismiss, which the view's frame keeps (`host/dismissedNotices.ts`, its local storage; a frame that keeps
-nothing shows it again in the next view).
+host), and Dismiss, which the person's settings keep (`/api/v1/settings`' `notices`, through `cad_http`), so a notice
+dismissed in a view is dismissed in every view of both apps.
 
 ## Protocol migration
 

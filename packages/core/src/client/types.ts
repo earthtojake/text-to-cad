@@ -451,6 +451,8 @@ export interface CadClient extends CadWorkspaceService {
   language(locale?: string | null): Promise<{ locale: string | null }>;
   /** What's new: the releases whose notes the person has seen and the one the engine runs (null from a server before it); with `seen`, releases to add to them. */
   whatsNew(seen?: readonly string[]): Promise<CadWhatsNew | null>;
+  /** The project's notices the person dismissed (`/api/v1/settings`' `notices`), by id; with `dismissed`, the ids added. */
+  dismissedNotices(dismissed?: readonly string[]): Promise<string[]>;
   /** A fresh link (`<expires>.<mac>`) for the page's own address, and when it expires (Unix seconds). */
   link(): Promise<{ link: string; expires: number }>;
   /**

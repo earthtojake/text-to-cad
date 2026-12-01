@@ -602,6 +602,12 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
       return (seen === undefined ? readSettings() : changeSettings({ whats_new: { seen } }, 'whats-new'))
         .then((settings) => settings.whats_new ?? null);
     },
+    // The project's notices the person dismissed, by their ids; with `dismissed`, the ids to add (the server adds,
+    // never takes away). Kept in the person's settings, so a dismissal holds in every view of both apps.
+    dismissedNotices(dismissed) {
+      return (dismissed === undefined ? readSettings() : changeSettings({ notices: { dismissed } }, 'notices'))
+        .then((settings) => (Array.isArray(settings.notices?.dismissed) ? settings.notices.dismissed.filter((id) => typeof id === 'string') : []));
+    },
     // A fresh link for the page's own address (`GET /api/v1/local/link`): `{ link, expires }`.
     link() {
       return request(`${API}/local/link`, { operation: 'link' });

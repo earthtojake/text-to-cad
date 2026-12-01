@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { unavailablePromptContext } from '@cad/core/prompt';
 // The built package, as a host has it: the file viewer, the alert card and its context are one copy of each.
@@ -29,11 +29,16 @@ const ports = (locale: string, framed: boolean) => ({
   ...(framed ? { links: { open } } : {}),
 });
 
-// Where the host keeps what was dismissed: the viewer's browser storage, as every page of the browser shares it.
+// Where what was dismissed is kept: the person's settings (the client's `dismissedNotices`), as every view of both apps
+// shares them, answered a moment later, as a request is.
 let kept: string[] = [];
-const browser: NoticeDismissals = { dismissed: () => [...kept], dismiss: id => { kept = [...kept, id]; } };
+const settings: NoticeDismissals = async (dismissed) => {
+  await Promise.resolve();
+  if (dismissed) kept = [...new Set([...kept, ...dismissed])];
+  return [...kept];
+};
 
-function Host({ server, initial, locale = 'en', framed = false, dismissals = browser }: { server: UpdateCalls; initial: UpdateReply | null;
+function Host({ server, initial, locale = 'en', framed = false, dismissals = settings }: { server: UpdateCalls; initial: UpdateReply | null;
   locale?: string; framed?: boolean; dismissals?: NoticeDismissals | null }) {
   const updater = useUpdate(server, initial, { instance: initial?.instance, ...(dismissals ? { notices: dismissals } : {}) });
   const host = useMemo(() => ports(locale, framed), [locale, framed]);
@@ -45,6 +50,10 @@ function Host({ server, initial, locale = 'en', framed = false, dismissals = bro
 const show = (server: UpdateCalls, initial: UpdateReply | null, more: { locale?: string; framed?: boolean; dismissals?: NoticeDismissals | null } = {}) =>
   render(<I18nProvider locale={more.locale ?? 'en'}><Host server={server} initial={initial} {...more} /></I18nProvider>);
 const cards = () => screen.queryAllByRole('alert');
+// The cards once the settings have said what was dismissed.
+const shown = async (count: number) => { await waitFor(() => expect(cards()).toHaveLength(count)); return cards(); };
+// Nothing more to come: the settings' read answered, and still no card.
+const settled = async () => { await act(async () => { await Promise.resolve(); await Promise.resolve(); }); };
 
 beforeEach(() => {
   kept = [];
@@ -63,9 +72,9 @@ it('no notice, no card: an empty list, an older server that says none, or nothin
   }
 });
 
-it('a notice is the viewer\'s alert card: its words as text, Learn more to its link, and Dismiss, which this browser keeps', async () => {
+it('a notice is the viewer\'s alert card: its words as text, Learn more to its link, and Dismiss, which the person\'s settings keep', async () => {
   show(calls(async () => reply([MOVED, PLAIN])), reply([MOVED, PLAIN]));
-  const [card] = cards();
+  const [card] = await shown(1);
   expect(card.closest('[data-host-alert]')).toBeTruthy();
   expect(within(card).getByRole('heading').textContent).toBe('cad now installs another way.');
   expect(card.querySelector('h2 svg')!.getAttribute('class')).toContain('text-warning');
@@ -74,7 +83,7 @@ it('a notice is the viewer\'s alert card: its words as text, Learn more to its l
   expect(card.querySelector('[data-report-issue]')).toBeNull();  // the project's own word: no issue
   expect(within(card).getAllByRole('button').map(button => button.textContent)).toEqual(['Dismiss']);
   await act(async () => { fireEvent.click(within(card).getByRole('button', { name: 'Dismiss' })); });
-  expect(kept).toEqual(['install-moved']);
+  await waitFor(() => expect(kept).toEqual(['install-moved']));
   // The next, one card at a time: its words shown as given, as text and never as HTML; no link, none offered.
   const [next] = cards();
   expect(within(next).getByRole('heading').textContent).toBe(PLAIN.text);
@@ -82,17 +91,18 @@ it('a notice is the viewer\'s alert card: its words as text, Learn more to its l
   expect(within(next).queryByRole('link')).toBeNull();
   await act(async () => { fireEvent.keyDown(document.body, { key: 'Escape' }); });
   expect(cards()).toEqual([]);
-  expect(kept).toEqual(['install-moved', 'plain']);
-  // A read that says them again, or another page of this browser: dismissed stays dismissed.
+  await waitFor(() => expect(kept).toEqual(['install-moved', 'plain']));
+  // A read that says them again, or another view of either app: dismissed stays dismissed.
   await act(async () => { fireEvent.focus(window); });
   expect(cards()).toEqual([]);
   cleanup();
   show(calls(async () => reply([MOVED, PLAIN])), reply([MOVED, PLAIN]));
+  await settled();
   expect(cards()).toEqual([]);
   // A new notice, under a new id, is shown.
   cleanup();
   show(calls(), reply([MOVED, { ...PLAIN, id: 'plain-2' }]));
-  expect(within(cards()[0]).getByRole('heading').textContent).toBe(PLAIN.text);
+  expect(within((await shown(1))[0]).getByRole('heading').textContent).toBe(PLAIN.text);
 });
 
 it('a notice posted while the page is open shows at its next read; one taken down goes', async () => {
@@ -101,7 +111,7 @@ it('a notice posted while the page is open shows at its next read; one taken dow
   expect(cards()).toEqual([]);
   answer = reply([MOVED]);
   await act(async () => { fireEvent.focus(window); });
-  expect(within(cards()[0]).getByRole('heading').textContent).toBe(MOVED.text);
+  expect(within((await shown(1))[0]).getByRole('heading').textContent).toBe(MOVED.text);
   answer = reply([]);
   await act(async () => { fireEvent.focus(window); });
   expect(cards()).toEqual([]);
@@ -109,6 +119,7 @@ it('a notice posted while the page is open shows at its next read; one taken dow
 
 it('Learn more opens as the viewer opens every link: through the host where the page is in a frame', async () => {
   show(calls(), reply([MOVED]), { framed: true });
+  await shown(1);
   await act(async () => { fireEvent.click(within(cards()[0]).getByRole('link', { name: 'Learn more' })); });
   expect(open).toHaveBeenCalledWith('https://texttocad.dev/docs/install');
 });
@@ -119,16 +130,15 @@ it('a link that is not the project\'s own is never offered', () => {
     .toEqual([{ id: MOVED.id, text: MOVED.text }, { id: 'b', text: MOVED.text }, { id: 'c', text: MOVED.text }, { id: 'd', text: MOVED.text, url: MOVED.url }]);
 });
 
-it('a browser whose storage throws shows the notice, puts it away on this page, and shows it again next time, never failing', async () => {
-  const refuse = () => { throw new DOMException('denied', 'SecurityError'); };
-  const refusing: NoticeDismissals = { dismissed: refuse, dismiss: refuse };
+it('settings that cannot be read or kept show the notice, put it away in this view, and show it again next time, never failing', async () => {
+  const refusing: NoticeDismissals = async () => { throw new Error('the settings cannot be read'); };
   show(calls(async () => reply([MOVED])), reply([MOVED]), { dismissals: refusing });
-  expect(cards()).toHaveLength(1);
+  await shown(1);
   await act(async () => { fireEvent.click(within(cards()[0]).getByRole('button', { name: 'Dismiss' })); });
   expect(cards()).toEqual([]);
   cleanup();
   show(calls(async () => reply([MOVED])), reply([MOVED]), { dismissals: refusing });
-  expect(cards()).toHaveLength(1);
+  await shown(1);
 });
 
 it('a host that keeps no dismissals shows no notice', async () => {
@@ -141,9 +151,10 @@ it('a failed update comes first; put away, the notices are said, and it waits be
   const failed = (dismissed: boolean): UpdateState => ({ version: '0.9.0', latest: '0.9.1', state: 'failed', cause: 'network', at: 7, dismissed });
   const server = { ...calls(async () => reply([MOVED], failed(true))), dismiss: vi.fn(async () => reply([MOVED], failed(true))) };
   show(server, reply([MOVED], failed(false)));
+  await settled();
   expect(within(cards()[0]).getByRole('heading').textContent).toBe('Couldn’t update to 0.9.1');
   await act(async () => { fireEvent.click(within(cards()[0]).getByRole('button', { name: 'Dismiss' })); });
-  expect(within(cards()[0]).getByRole('heading').textContent).toBe(MOVED.text);
+  await waitFor(() => expect(within(cards()[0]).getByRole('heading').textContent).toBe(MOVED.text));
   await act(async () => { fireEvent.click(within(cards()[0]).getByRole('button', { name: 'Dismiss' })); });
   expect(cards()).toEqual([]);
   expect(screen.getByRole('button', { name: 'Couldn’t update to 0.9.1' })).toBeTruthy();
@@ -153,7 +164,7 @@ it('its words in every language: Learn more and Dismiss, the notice\'s own as gi
   for (const [locale, learn, dismiss] of [['ja', '詳しく見る', '閉じる'], ['ko', '자세히 알아보기', '닫기'], ['zh-CN', '了解更多', '关闭'],
     ['zh-TW', '了解更多', '關閉'], ['tr', 'Daha fazla bilgi', 'Kapat']]) {
     show(calls(), reply([MOVED]), { locale });
-    const [card] = cards();
+    const [card] = await shown(1);
     expect(within(card).getByRole('heading').textContent).toBe(MOVED.text);
     expect([within(card).getByRole('link').textContent, within(card).getByRole('button').textContent]).toEqual([learn, dismiss]);
     cleanup();
