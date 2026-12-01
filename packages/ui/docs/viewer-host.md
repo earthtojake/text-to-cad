@@ -57,14 +57,14 @@ hands its client, the CAD app its tunnel's. A host with neither shows Open in wi
 CAD is a separate registration supplied with a
 `CadWorkspaceService`; the generic FileViewer does not import CAD. The HTTP CAD
 adapter serves both apps; the engine owns runtime startup and recovery.
-See [workspace resources](../../core/docs/workspace-resources.md) for resource
-tickets and cache identity.
+See [workspace services](../../core/docs/workspace-services.md) for the service and
+[documents](../../core/docs/documents.md) for how a renderer reads a file through it.
 
 A host passes no tolerance to a renderer: an engine document's parts (an `.xbf`'s, a STEP's)
 are drawn at the meshes the engine made of them.
 
 Apps create services for the workspace lifetime. File tabs borrow them, while
-mounted renderers own scenes, document controllers and temporary resource leases.
+mounted renderers own scenes and their documents' loads.
 Unmounting one view releases its work without disposing another view's services
 or admitted cache writes. Hosts dispose a service when its workspace closes.
 
@@ -83,7 +83,7 @@ are for reading and maintaining the contracts.
 | `ViewerHost`, `ClipboardPort`, `PromptFiles` (the folders a Quick Edit's message names files from), `usage` | [Host types](../src/host/types.ts) | `@cad/ui/host` |
 | `FileSource` (`stat`, and `list` and `search` where the host has them), `FileActions`, `FileViewerState` | [File viewer types](../src/file-viewer/types.ts) | `@cad/ui/file-viewer` |
 | `PromptContextPort` (`deliver`, `send`), bundles, references, delivery receipts, `formatPromptMessage` (the one message a Quick Edit is) and `snapshotPacket` (its snapshot packet, made in the page) | [Prompt types](../../core/src/prompt/types.ts) | `@cad/core/prompt` |
-| `CadWorkspaceService` (the catalog of the files on screen; `documents`, where a renderer opens a document, `CadDocuments`, and `viewCore()`, the page's view core they are read by; `projectFolder`, the folder of its project a document is in), `CadClient` (the HTTP one, `createCadClient` (`{ origin, fetch, events, store, given, … }`), with what only a server and its engine answer: the library, the projects, the person's settings), `openLocalDocument` (the same service over one document read from a set of files: [below](#a-host-with-no-engine)), `isMissingFileError`, `CadResourceProvider`, worker tickets | [CAD service types](../../core/src/client/types.ts) | `@cad/core/client` |
+| `CadWorkspaceService` (the catalog of the files on screen; `documents`, where a renderer opens a document, `CadDocuments`, and `viewCore()`, the page's view core they are read by; `projectFolder`, the folder of its project a document is in), `CadClient` (the HTTP one, `createCadClient` (`{ origin, fetch, events, store, given, … }`), with what only a server and its engine answer: the library, the projects, the person's settings), `openLocalDocument` (the same service over one document read from a set of files: [below](#a-host-with-no-engine)), `isMissingFileError` | [CAD service types](../../core/src/client/types.ts) | `@cad/core/client` |
 | `CadDocuments`, `CadDocument` (one document, whatever holds it: its files, `read`, `watch`, its extras), `CadEventsPort` (how a host hears its engine's events), `CadFileStore` (a host's store of file bytes behind the page's memory of them), `createEventStream` (the web's port: one stream per tab) | [Documents](../../core/docs/documents.md) | `@cad/core/client` |
 | `createHttpPromptFiles` (the viewer server's `PromptFiles`: its workspace and the person's home, from `GET /api/v1/server`) | [Prompt files](../../core/src/client/promptFiles.js) | `@cad/core/client` |
 | `createXbfRenderer` and its `XbfRendererOptions` (a model, held or its `.xbf`, and a STEP), `LiveViewBinding`, `LiveViewController` | [Xbf registration](../src/renderers/xbf/index.ts) | `@cad/ui/renderers/xbf` |
@@ -91,8 +91,7 @@ are for reading and maintaining the contracts.
 | `CadPreferenceSource`, `createCadPreferences` (the tab's settings as renderers read them) | [Viewer preferences](../src/renderers/workspace/preferences.ts) | `@cad/ui/renderers/workspace` |
 | `DxfRendererOptions` (2D drawings; declines every camera, display and selection command) | [DXF registration](../src/renderers/dxf/index.ts) | `@cad/ui/renderers/dxf` |
 | `BoardRendererOptions` (KiCad boards, drawn flat; declines camera and Display commands), `BoardLiveController`, `BoardLiveState` | [Board registration](../src/renderers/board/index.ts) | `@cad/ui/renderers/board` |
-| `GlbRendererOptions`, `LiveViewBinding`, `LiveViewController` | [GLB registration](../src/renderers/glb/index.ts), [live binding](../src/renderers/kit/shell/liveBinding.ts) | `@cad/ui/renderers/glb` |
-| `MeshRendererOptions` (STL, 3MF), `LiveViewBinding`, `LiveViewController` | [Mesh registration](../src/renderers/mesh/index.ts) | `@cad/ui/renderers/mesh` |
+| `MeshRendererOptions` (STL, 3MF, GLB), `LiveViewBinding`, `LiveViewController` | [Mesh registration](../src/renderers/mesh/index.ts), [live binding](../src/renderers/kit/shell/liveBinding.ts) | `@cad/ui/renderers/mesh` |
 | `RobotRendererOptions` (URDF, SRDF), `RobotLiveController`, `RobotLiveState` (`selectedLinks`, `selectedPartIds`) | [Robot registration](../src/renderers/robot/index.ts) | `@cad/ui/renderers/robot` |
 | `ViewerCommands`, `ViewerCommandSource` (the host requests every viewer renderer takes) | [Viewer commands](../src/renderers/workspace/commands.ts) | `@cad/ui/renderers/workspace` |
 | `createLiveRegistry`, `LiveRegistry` (the host's handle on the mounted view: its renderers' `live`) | [Live registry](../src/host/liveRegistry.ts) | `@cad/ui/host` |

@@ -570,14 +570,15 @@ STL and 3MF; URDF and SRDF; an engine document, `xbf`, whose `resolved.url` is i
 URL on the engine: `loadXbfDocument` + `createXbfScene`), or null for a STEP document. The
 dress carries the view's `edges` too, for a scene that draws CAD edges of its own (an engine
 document's), as the xbf renderer hands them to its scene in the viewer. A family is
-`{ load(job, { resources }), build(THREE, loaded, job), release(loaded) }`, each a call to
-the module the viewer's renderer calls: `loadRenderGlbDocument` + `createGlbScene`,
-`loadRenderMeshByUrl` + `buildMeshScene`, `loadRobot` + `createRobotScene`. A robot is
-drawn from the payload the engine resolved for it (`resolved.robot`: the articulation, the
-visuals at their rest placements, each mesh by a URL the snapshot's asset server answers)
-and posed as it is built, at the articulation's opening (every control at rest, then an
-SRDF's `home` group state: where the viewer opens it) with the job's `resolved.controls` on
-top, the bench's control values (`cad snapshot` poses a robot by `--pose`).
+`{ load(job), build(THREE, loaded, job), release(loaded) }`, each a call to the module the
+viewer's reader calls: `loadMeshDocument` + `createGlbScene` or `buildMeshScene`,
+`loadRobotDocument` + `createRobotScene`. A mesh file's or a robot's job is read as the viewer
+reads it, as its document: opened on the engine at `resolved.url`'s origin by its file's
+path (`resolved.inputPath`, `GET /api/documents?path=`), each file by the name it lists. A
+robot is resolved in the page from its files and posed as it is built, at the articulation's
+opening (every control at rest, then an SRDF's `home` group state: where the viewer opens it)
+with the job's `resolved.controls` on top, the bench's control values (`cad snapshot` poses a
+robot by `--pose`).
 
 `headlessSceneModel(THREE, scene, headlessSceneDress(context.sceneSettings))` dresses the
 scene exactly as the viewer's viewport dresses one it adopts, with the look

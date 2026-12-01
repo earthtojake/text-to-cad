@@ -54,9 +54,9 @@ protocol relationship never imports Python or discovers an interpreter.
   geometry, persistent cache identity or occurrence identity. Canonical geometry
   trees carry no producer selection.
   Mechanism: [docs/resource-ownership.md](docs/resource-ownership.md) §3.
-- **Worker leases**: the GLB and STL decode workers are leased by render
-  sessions; releasing one owner never cancels another's work, and the last
-  release retires the worker and its pending work. Mechanism:
+- **Workers are handed bytes**: the STL decode worker is handed a copy of a file's
+  bytes, never an address or the page's own bytes; a request ended cancels its own
+  work alone, and the worker ends once idle. Mechanism:
   [docs/resource-ownership.md](docs/resource-ownership.md) §4.
 - **One view state, a mode and a grid**: `common/viewSettings.js` validates the
   display: a mode (Solid, Shaded, Parts, X-ray, Hidden line, Wireframe), each a look
@@ -145,20 +145,22 @@ src/
                    #   renderModel/renderOptions (interactive canvases, the docs
                    #   hero), renderMeshScene (the parity page's stills),
                    #   headlessRenderEntry (that page's entrypoint), headlessScene
-                   #   (a GLB, mesh, robot or engine document job through its
-                   #   family builder), articulation (the server's articulation,
+                   #   (a GLB, mesh, robot or engine document job read as its
+                   #   document and drawn by its family builder), articulation (the server's articulation,
                    #   played), sceneSettings (shared CAD/Render contract),
                    #   camera, themeSettings internals, displaySettings,
                    #   animationClock (the playback transport)
   lib/             # subsystems: xbf/ (a kernel document: its .xbf read by the
                    #   view core in Workers, its structure and XBM2 part buffers,
                    #   the browser's cache of them, scene, look, kinematics and motions),
-                   #   render/ (format mesh loaders; the GLB and mesh scene
-                   #   builders), viewer/ (exploded view, part highlight,
-                   #   the surface look, the scene contract), urdf/ (a robot
-                   #   payload's meshes loaded; the robot parts and scene
-                   #   builder, played by common/articulation; a description
-                   #   resolved into that payload with no engine),
+                   #   render/ (a mesh file read from its document and decoded,
+                   #   kept in one bounded memory of decodes, meshDocument.js;
+                   #   the GLB and mesh scene builders), viewer/ (exploded view,
+                   #   part highlight, the surface look, the scene contract),
+                   #   urdf/ (a robot read from its document: its description
+                   #   resolved with no engine and its meshes read, loadRobot.js;
+                   #   the robot parts and scene builder, played by
+                   #   common/articulation),
                    #   drawing2d/ (a DXF's drawing, read by the view core
                    #   in a Worker and kept by its file's digest ->
                    #   Canvas 2D, text by fillText:
@@ -193,7 +195,7 @@ Where the mechanism is written:
 | [docs/render-pipeline.md](docs/render-pipeline.md) | The family scene builders and the staged render (`renderModel` → `captureModel`), the unified display state, the two lighting recipes, the photographic rig, display modes and CAD edges |
 | [docs/resource-ownership.md](docs/resource-ownership.md) | Ownership and disposal, the selector/BVH demand boundary, reuse across a rebuild, the decode worker pool |
 | [docs/documents.md](docs/documents.md) | How a page reads a document: the Documents interface, its backends (a local engine, a share, files in hand), the page's memory of files and a host's store behind it, the events port, a type's reader |
-| [docs/workspace-resources.md](docs/workspace-resources.md) | The workspace service and resource provider: worker tickets, nested glTF reads, cache generations |
+| [docs/workspace-services.md](docs/workspace-services.md) | The workspace service, its two implementations, and what a Worker is handed |
 | [src/lib/render/fixtures/README.md](src/lib/render/fixtures/README.md) | The GLB fixtures the core and UI suites open, and how each is regenerated |
 
 ## Public modules and lifetimes
@@ -227,8 +229,7 @@ compiled code. Each page's build also writes `THIRD_PARTY_LICENSES.txt` beside i
 (`@cad/core/third-party-licenses`): every `node_modules` package its chunks and its
 workers' chunks hold, by name, version and declared licence, with the licence text the package
 ships, and a build fails on a bundled package that declares no licence. `dispose()` stops polling, aborts
-requests and disposes render sessions. Each render session owns its abort signal and
-worker leases. A body longer than a host's transport carries in one reply is the
+requests and lets the files on screen go. A body longer than a host's transport carries in one reply is the
 transport's to carry in parts, and the client sees it whole. Request
 failures retain operation, URL, method, kind and HTTP status for host-owned
 error presentation.
@@ -252,7 +253,7 @@ inside, where it is), `removeProject(id)` forgets one, and `pick({ folder, start
 folder, opening in `start`. A row names the project it is in by its id (`project`); an entry names it in full, with
 the folder the document is in below the project's root (`project.folder`).
 
-`CadWorkspaceService` exposes a scoped `resources` provider, its `documents` and the view core they are read by
+`CadWorkspaceService` exposes its `documents` and the view core they are read by
 (`viewCore()`, one per service). A document reaches a page through ONE interface whatever holds it
 ([docs/documents.md](docs/documents.md)): `documents.open(ref)` answers a `CadDocument` -- its id, kind, name, files
 (each with its size and opaque version), version, `read(name)` a file's bytes, `watch` where it can change, and, where
@@ -267,7 +268,7 @@ The core is one per client (`createViewCoreAt`, `lib/xbf/viewCore.js`): its modu
 (`/cad-occt/manifest.json`, naming the module by its digest, `cad-occt.<16 hex>.wasm`, and its SHA-256: cad's server
 serves them from the cad-occt package, the share service from the viewer's build, which puts a copy there), read with
 the client's fetch, so the CAD app reads it through its tunnel a range at a time. Its HTTP adapter owns the protocol;
-renderers consume domain results and resource tickets.
+renderers consume documents and what their readers make of them.
 
 A kernel document is read in the page (`loadXbfDocument(document, { core })`): its own file's `read`, then the view core derives its structure and each part's XBM2 buffer, a part once per geometry key across versions,
 previews and documents. What the core derives is kept in the browser (`lib/xbf/xbfCache.js`): in IndexedDB, one
@@ -283,9 +284,7 @@ core runs in Workers (`viewCore.js`): the first holds every open document and an
 are meshed by as many as there are parts waiting, up to one fewer than the device's cores (at most 4; one on a
 device of 2 GB or less), each of which lets the document go when its parts are done. A browser that cannot run it
 (no WebAssembly, a Worker or a module refused) has the document refused with one error saying so
-(`VIEW_CORE_UNAVAILABLE`). See [workspace services and resource
-transport](docs/workspace-resources.md) for worker transfer, nested dependencies,
-cache generations and the standalone static-HTTP default. No client reads model
+(`VIEW_CORE_UNAVAILABLE`). See [workspace services](docs/workspace-services.md) for what a Worker is handed. No client reads model
 source or starts a source build. Its regular modes are drawn in the page's own look, the same for every host
 (`xbfPageLook`, `lib/xbf/xbfLook.js`): this build's record of the engine's (`look.generated.js`, pinned to it by cad's
 tests) and the environment image the page's build holds, which the host provides once
@@ -311,20 +310,24 @@ lists its files and whose robot does not resolve opens with every file listed, a
 `.kicad_pro` beside it, the schematic's project file and every sheet of its hierarchy from the root, found as the
 reader finds it (`lib/kicad/projectFiles.js`). An SRDF's URDF is found beside it by listing, or named by `urdf`;
 `packages` names a ROS package's folder for `package://`, `references` the file each absolute reference names, and
-`leftOut` each file a share left out, why and in words (a share's manifest's). The service answers the catalog (the
-one document, by `/<name>`), the document itself (`documents`), a mesh file and the resources its loader reads (a file by its path among the files), a robot's files
-(`robotDocument`) and a KiCad board's or schematic's (`kicadDocument`, `plotPayload`). What needs an engine it leaves out ([workspace resources](docs/workspace-resources.md)).
+`leftOut` each file a share left out, why and in words (a share's manifest's): the document's `facts`. The service
+answers the catalog (the one document, by `/<name>`), the document itself (`documents`, which every renderer of a
+kernel document, a drawing, a mesh file and a robot reads) and a KiCad board's or schematic's project
+(`kicadDocument`, `plotPayload`). What needs an engine it leaves out ([workspace services](docs/workspace-services.md)).
 
 A robot description is resolved in the page, on every host, by `lib/urdf/robotDescription.js`
 (`resolveRobotDescription`, over `robotFileSet`): the engine's former viewer payload ported with the readers and
 validators under it (`urdfValidation.js`, `srdfValidation.js`, `meshReference.js`), refused where and as the engine
-refused it. Its host hands it the robot's files (`client/robotDocument.js`, `CadRobotDocument`): an engine lists them
-(`GET <api>/project`: every file the engine reads of the robot, wherever it is, with each ROS package's folder and
-the file each absolute reference names) and sends each by its name (`GET <api>/source?name=`), the
-descriptions read as the resolver asks for them and a mesh file named by its URL and version, which its view reads
-when it draws it; a share's or a local document's are its files, by their paths among them. Its `resolve` names each mesh file by
-its host's URL and each primitive by `robot-primitive:<sha256>`, which `robotResources` (`lib/urdf/loadRobot.js`)
-answers from the page's memory; an engine's robot is resolved again at its files' next version (`next`). Its
+refused it. It reads the robot's document (`loadRobotDocument(document)`, `lib/urdf/loadRobot.js`), whatever its
+backend: its files are every file the robot is drawn from (an engine's: every file the engine reads of it, wherever it
+is; a share's or a local document's: its files by their paths among them), and its `facts` what resolves the names a
+description holds (an SRDF's `urdf`, each ROS package's folder in `packages`, the file each absolute reference names in
+`references`, each file there that no page reads in `unsent`, each file a share left out in `leftOut`). The
+descriptions are read as the resolver asks for them; it names each mesh file by its name among the document's files
+and each primitive by `robot-primitive:<sha256>` (its GLB, made in the page), and every mesh is then read by that name
+and decoded (`lib/render/meshDocument.js`), into the part list its scene is made from. A robot changes when any of its
+files does (the document's version covers them all); read again with what it was and the document it was read of, it
+reads only what moved: its descriptions where one it read moved, each mesh whose file did. Its
 numbers are Python's (`pyForms.js`: `float()`, `round(x, 12)` to even, `%g`, `repr`, CPython's `hypot`, to the bit)
 and a primitive's GLB the engine's to the byte (`primitiveMesh.js`), so it has the engine's digest. Its XML is read
 by the platform's `DOMParser` (jsdom's in Node's tests). The command line keeps the engine's reader for its stills
