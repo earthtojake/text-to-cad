@@ -162,11 +162,15 @@ export function CadViewer({ client, workspace = null, home: homeAllowed = true, 
   useEffect(() => { if (!file || shownPath) tabStore.files.retain(shownPath); }, [tabStore, file, shownPath]);
 
   // What is on screen, said to the host once it is read: a document joins the home's Recents (counted where usage is).
+  // Once each time a document is shown: its read again (a folder imported over it, the view reloaded) is no new showing.
+  const told = useRef<string | null>(null);
   useEffect(() => {
-    if (!shownDocument) return;
+    if (!shownDocument) { if (!file) told.current = null; return; }
+    if (told.current === shownDocument.id) return;
+    told.current = shownDocument.id;
     latest.current.onShown?.({ document: shownDocument });
     if (workspace) void workspace.opened(shownDocument.id).catch(() => {});
-  }, [shownDocument, workspace]);
+  }, [shownDocument, file, workspace]);
   // ... and its picture, once it has settled, at each version drawn: kept by the version of its own file, and only
   // where what was drawn is what is shown.
   useModelThumbnail(live, workspace && shownDocument ? shownPath : null, shownVersion,
