@@ -291,10 +291,10 @@ for (const file of Object.keys(FILES)) {
     }
     // The collapsed panel peeking over the view (a mouse resting on its toggle) is the same panel, on the same lines.
     if (file === 'hinge.step') {
-      // The surface's gaps to the view's frame (left, top, bottom): pinned it touches the edges; peeked it is a card
-      // standing in from them, its content where the pinned panel's is.
+      // The surface's gaps to the view's area (left, top under the navbar, bottom): pinned it touches the edges; peeked it
+      // is a card standing in from them, its content where the pinned panel's is.
       const gaps = () => page.evaluate(() => {
-        const pane = document.querySelector('[data-testid="one"]'), frame = pane.querySelector('[data-cad-surface]').getBoundingClientRect();
+        const pane = document.querySelector('[data-testid="one"]'), frame = pane.querySelector('[data-cad-canvas]').getBoundingClientRect();
         const surface = (pane.querySelector('[data-panel-peek-card]') ?? pane.querySelector('aside[data-flat-panel]')).getBoundingClientRect();
         return [surface.left - frame.left, surface.top - frame.top, frame.bottom - surface.bottom].map(value => Math.round(value * 2) / 2);
       });

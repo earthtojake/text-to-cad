@@ -44,6 +44,7 @@ import {
 } from "@cad/core/lib/perspective.js";
 import { requestSceneFrame } from "../viewport/sceneFrames.js";
 import { levelCamera } from "./turntable.js";
+import { readViewClearance } from "../../../lib/viewClearance.js";
 
 export const DEFAULT_DAMPING_FACTOR = 0.14;
 
@@ -114,7 +115,7 @@ export function resetRuntimeZoomBaseline(runtime) {
   if (!runtime?.camera || !runtime?.THREE || !bounds) return null;
   const metrics = getViewportMetrics(runtime);
   const frame = originalModelCameraFrame(runtime.THREE, {
-    camera: runtime.camera, bounds, frameAspect: metrics.aspect,
+    camera: runtime.camera, bounds, frameAspect: framingMetrics(runtime, metrics).aspect,
     minRadius: getSceneScaleSettings(runtime.sceneScaleMode).minModelRadius, room: runtimeFitRoom(runtime, metrics),
   });
   if (!frame) return null;
@@ -228,8 +229,33 @@ export function readStripClearance(runtime) {
 // The share of the viewport a fit frames in, for the strip's reach the last fit measured: the 100%
 // ruler and a resize's rescale read the same, so neither moves with what comes and goes under the strip.
 function runtimeFitRoom(runtime, metrics) {
-  return fitRoom(runtime?.stripClearance, metrics.height);
+  return fitRoom(runtime?.stripClearance, framingMetrics(runtime, metrics).height);
 }
+
+// The picture fills the window, the navbar over its top and an open panel over its left edge: a fit frames in what they
+// leave (`lib/viewClearance.js`, read as the fit runs and kept on the runtime as `fitClearance`), and the picture is
+// shifted into that room by the cameras' view offset (`cadViewShift`, half of each, applied by the runtime's
+// `syncCameraViewport` at every size), so the orbit's pivot stays the model's centre, drawn in the middle of the room.
+// Nothing but a fit changes either: opening or closing the panel later moves nothing.
+/** The viewport a fit frames in: the canvas less what the chrome covered at the last fit. */
+export function framingMetrics(runtime, metrics) {
+  const { left = 0, top = 0 } = runtime?.fitClearance ?? {};
+  const width = Math.max(1, metrics.width - Math.min(left, metrics.width / 2));
+  const height = Math.max(1, metrics.height - Math.min(top, metrics.height / 2));
+  return { width, height, aspect: width / height };
+}
+
+/** Shift the picture `shift.x` CSS pixels right and `shift.y` down on both cameras, at the canvas's present size. */
+export function setRuntimeViewShift(runtime, shift) {
+  const metrics = getViewportMetrics(runtime);
+  for (const camera of [runtime?.perspectiveCamera, runtime?.orthographicCamera].filter(Boolean)) {
+    camera.userData.cadViewShift = { x: Number(shift?.x) || 0, y: Number(shift?.y) || 0 };
+    runtime.syncCameraViewport?.(camera, metrics.width, metrics.height);
+  }
+}
+
+/** The view offset a fit leaves: the picture centred in what the chrome leaves of it. */
+const fitViewShift = clearance => ({ x: (clearance?.left ?? 0) / 2, y: (clearance?.top ?? 0) / 2 });
 
 export function runtimeCameraProjection(runtime) {
   return normalizeCameraProjection(
@@ -272,14 +298,14 @@ export function runtimeViewportFitScale(runtime, frameMetrics) {
   const camera = runtime?.camera;
   const fitCamera = camera?.isPerspectiveCamera ? camera : runtime?.perspectiveCamera || camera;
   const projected = interactiveViewportFitScale(runtime.THREE, {
-    camera, framing: runtime.interactiveFraming, aspect: frameMetrics?.aspect,
+    camera, framing: runtime.interactiveFraming, aspect: frameMetrics ? framingMetrics(runtime, frameMetrics).aspect : undefined,
     room: frameMetrics ? runtimeFitRoom(runtime, frameMetrics) : 1,
   });
   if (Number.isFinite(projected) && projected > 0) return projected;
   return viewportFitScale({
     orthographic: camera?.isOrthographicCamera === true,
     fov: Number(fitCamera?.fov) || 48,
-    aspect: frameMetrics?.aspect
+    aspect: frameMetrics ? framingMetrics(runtime, frameMetrics).aspect : undefined
   });
 }
 
@@ -498,7 +524,9 @@ export function cancelCameraTransition(runtime, { scheduleIdle = true } = {}) {
   // A turn cut short leaves the camera where it is, its up levelled (`turntable.js`): the turn's own of the
   // moment may lean, and the orbit never rolls. Upright or upside down, as it was nearest to.
   if (runtime.camera && runtime.controls?.target) levelCamera(runtime.camera, runtime.controls.target);
+  const viewShift = runtime.cameraTransition.viewShift;
   runtime.cameraTransition = null;
+  if (viewShift) setRuntimeViewShift(runtime, viewShift.to);
   if (runtime.controls) {
     runtime.controls.enableDamping = true;
     runtime.controls.dampingFactor = DEFAULT_DAMPING_FACTOR;
@@ -698,9 +726,13 @@ export function zoomRuntimeToBounds(runtime, bounds, sceneScaleMode, {
     return false;
   }
   const frameMetrics = getViewportMetrics(runtime);
-  // Every fit frames the model in the room under the view's tool strip, centred in it.
+  // Every fit frames the model in what the navbar and an open panel leave of the picture (`framingMetrics`), in the
+  // room under the view's tool strip there, centred in it.
+  runtime.fitClearance = readViewClearance(runtime.renderer?.domElement);
   runtime.stripClearance = readStripClearance(runtime);
   const room = runtimeFitRoom(runtime, frameMetrics);
+  const fitMetrics = framingMetrics(runtime, frameMetrics);
+  const viewShift = fitViewShift(runtime.fitClearance);
   // Render adjusts its clipping range to the current pose every frame. A fit
   // must use the model's base range, or resetting after zooming out would fit
   // behind the old distant near plane instead of returning to the default view.
@@ -713,7 +745,7 @@ export function zoomRuntimeToBounds(runtime, bounds, sceneScaleMode, {
     controls: runtime.controls,
     bounds: normalizedBounds,
     modelOffset,
-    frameAspect: frameMetrics.aspect,
+    frameAspect: fitMetrics.aspect,
     minRadius: getSceneScaleSettings(sceneScaleMode).minModelRadius,
     nearClip: fitNearClip,
     viewDirection,
@@ -727,7 +759,7 @@ export function zoomRuntimeToBounds(runtime, bounds, sceneScaleMode, {
   // Refitting each face would silently redefine that scale for a tall or flat part.
   if (originalModelScale) {
     const original = originalModelCameraFrame(runtime.THREE, {
-      camera: runtime.camera, bounds: normalizedBounds, frameAspect: frameMetrics.aspect,
+      camera: runtime.camera, bounds: normalizedBounds, frameAspect: fitMetrics.aspect,
       minRadius: getSceneScaleSettings(sceneScaleMode).minModelRadius, modelOffset, room
     });
     if (original) {
@@ -752,13 +784,21 @@ export function zoomRuntimeToBounds(runtime, bounds, sceneScaleMode, {
   const orthographicHalfHeight = runtime.camera.isOrthographicCamera ? frame.halfHeight : null;
 
   if (animate) {
-    return transitionCameraToPerspectiveSnapshot(runtime, snapshot, {
+    const started = transitionCameraToPerspectiveSnapshot(runtime, snapshot, {
       durationMs: VIEW_PLANE_TRANSITION_MS,
       easing: CAMERA_TRANSITION_EASING.EASE_IN_OUT_CUBIC,
       orthographicHalfHeight,
       resetZoomBaselineOnComplete: resetZoomBaseline
     });
+    // The picture slides into its room with the camera, from where the last fit left it.
+    if (started && runtime.cameraTransition) {
+      runtime.cameraTransition.viewShift = { from: { x: 0, y: 0, ...runtime.camera.userData?.cadViewShift }, to: viewShift };
+    } else {
+      setRuntimeViewShift(runtime, viewShift);
+    }
+    return started;
   }
+  setRuntimeViewShift(runtime, viewShift);
 
   if (runtime.camera.isOrthographicCamera && orthographicHalfHeight) {
     setOrthographicCameraHalfHeight(runtime, orthographicHalfHeight, frameMetrics);
@@ -817,6 +857,10 @@ export function stepCameraTransition(runtime, timestamp) {
     runtime.camera.updateProjectionMatrix?.();
   }
   runtime.camera.lookAt(target);
+  if (transition.viewShift) {
+    const { from, to } = transition.viewShift;
+    setRuntimeViewShift(runtime, { x: from.x + ((to.x - from.x) * eased), y: from.y + ((to.y - from.y) * eased) });
+  }
   runtime.controls.dispatchEvent?.({ type: CAMERA_ZOOMED_EVENT });
 
   if (progress >= 1) {

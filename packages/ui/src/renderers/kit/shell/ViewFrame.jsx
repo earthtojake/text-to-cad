@@ -1,4 +1,5 @@
 import { useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { useI18n } from "@cad/ui/i18n";
 import { cn } from "@cad/ui/utils";
 import { PANEL_SHEET_LEFT_CLASS } from "../../../file-viewer/panelPeek.js";
@@ -23,7 +24,7 @@ import { ViewCornerSideProvider, viewCornerSide } from "./ViewCorner.jsx";
 import ViewportContextMenu from "./ViewportContextMenu.jsx";
 import { ViewportTopRight } from "./ViewportTopRight.jsx";
 import { SETTINGS_CARD_GAP_PX, SETTINGS_CARD_LAYER_CLASS, SettingsCardDock } from "../view-settings/SettingsCard.jsx";
-import { VIEW_CENTRE_LEFT, VIEW_CENTRE_SHIFT, VIEWPORT_INSET_PX, VIEWPORT_STACK_BOTTOM, VIEWPORT_TOP_BAR_PX } from "./viewportLayout.js";
+import { VIEW_AREA_STYLE, VIEWPORT_INSET_PX, VIEWPORT_STACK_BOTTOM, VIEWPORT_TOP_BAR_PX } from "./viewportLayout.js";
 
 /**
  * The ONE frame every view is drawn in, 2D or 3D: the canvas is the only thing a renderer brings
@@ -33,15 +34,21 @@ import { VIEW_CENTRE_LEFT, VIEW_CENTRE_SHIFT, VIEWPORT_INSET_PX, VIEWPORT_STACK_
  *
  * - **The panel** (`sidebars.js`), the one sidebar, at the left (`FlatPanel.jsx`, `panel`; its width and tab the
  *   file's, `filePanel.js`): the file's structure, then the file's own settings (Parameters, Joints, Animation), as
- *   its tabs. Open, it always pushes the model aside (a view that would leave the model under 640px beside it starts it collapsed, unwritten:
- *   `sidebars.js`); ⌘\ (Ctrl+\) toggles it (`panelControl`). Its toggle is the
+ *   its tabs. Open, it stands over the picture's left edge, the view's full height under the navbar, on the frosted
+ *   surface (`globals.css`, `data-panel-overlay`): nothing moves for it, the model included (a view under 872px starts
+ *   it collapsed, unwritten: `sidebars.js`); ⌘\ (Ctrl+\) toggles it (`panelControl`). Its toggle is the
  *   navbar's (`file-viewer/panelToggles.js`), its first control: a collapsed panel leaves nothing over the model but
- *   while a mouse rests on that toggle, when it peeks over the view, pushing nothing (`usePanelPeek.js`), until the
+ *   while a mouse rests on that toggle, when it peeks over the view (`usePanelPeek.js`), until the
  *   pointer has left both, Escape, a press on the model, or a click on the toggle (or ⌘\) pins it. On a
  *   phone the same toggle opens it as a sheet from the left (shadcn's Sheet) under the navbar, over the model with no scrim,
- *   sliding in and out as the peek does (100ms in, 80ms out: `panelPeek.js`'s `PANEL_SHEET_LEFT_CLASS`), starting
+ *   sliding in and out as the peek does (100ms in, 80ms out: `panelPeek.js`'s `PANEL_SHEET_LEFT_CLASS`) on a frost of
+ *   its own that slides with it (`data-panel-sheet-frost`), starting
  *   closed each time: a tap outside it, a swipe back to the left or Escape put it away. Preview keeps the
  *   docked panel mounted, out of sight, so a tree keeps its state.
+ * - **One area**, the whole view under the navbar (`VIEW_AREA_STYLE`, `--cad-navbar-h`): the stage, the strip's layer
+ *   and the alert card's all stand in it, so everything centred over the picture is centred on the same box whatever
+ *   the panel does. The picture alone runs up under the frosted navbar; only a fit knows where the panel stands
+ *   (`lib/viewClearance.js`).
  * - **The strip's column** at the top centre of the WHOLE view, always: no panel moves it, and where it meets one it
  *   stands over it (a layer of its own over the panels, `data-view-top-layer`); on a phone, the same. In it the strip (`tools`),
  *   the tool in hand's row (`toolRow`), the view catching up (`status`), and the tool stack
@@ -56,12 +63,11 @@ import { VIEW_CENTRE_LEFT, VIEW_CENTRE_SHIFT, VIEWPORT_INSET_PX, VIEWPORT_STACK_
  *   strip), again whenever the column, the stage or what stands in the top-right corner changes.
  * - **The top-right**: the corner (below), and under it (`ViewportTopRight`, `--cad-corner-below`, measured) the host's
  *   notice once the view is up.
- * - **Quick Edit's bar** (`quickEdit`), in the same layer, at the bottom, centred on the WHOLE view: 400px at
- *   most, narrower only with the view (16px in from each side); where it would stand over a pinned panel (a narrow
- *   window), centred on the model's area right of it instead; a phone's the view's full
- *   width less its 8px inset a side, never capped, above its safe area. The measure writes where it stands (`--cad-quick-edit-left`,
- *   `--cad-quick-edit-width`, from the view's left), and how far its top stands off the view's bottom
- *   (`--cad-quick-edit-reserve`), which the tool stack's column stops clear of, the bar one row or two.
+ * - **Quick Edit's bar** (`quickEdit`), in the same layer, at the bottom, centred on the view's area: 400px at
+ *   most, narrower only with the view (16px in from each side); a phone's the view's full
+ *   width less its 8px inset a side, never capped, above its safe area (`quickEditRowStyle`). The measure writes how
+ *   far its top stands off the view's bottom (`--cad-quick-edit-reserve`), which the tool stack's column stops clear
+ *   of, the bar one row or two.
  * - **The navbar's view settings** (`navbar`: what a view portals into the file's navbar, `NavbarViewControls.jsx`),
  *   drawn while the chrome is, on a desktop and a phone alike (the corner is a desktop's alone), and **Display's
  *   card** (`card`: `{ open, content }`, `DisplaySettings.jsx`'s), docked under the navbar at the view's right edge,
@@ -71,8 +77,8 @@ import { VIEW_CENTRE_LEFT, VIEW_CENTRE_SHIFT, VIEWPORT_INSET_PX, VIEWPORT_STACK_
  *   the corner, `ViewCornerSideProvider`), **the bottom centre** (`bottomCentre`, a
  *   playbar), the renderer's `underlay` (between the canvas and the chrome: Preview's view) and its
  *   `overlays` (over everything but the cards: Preview's cover).
- * - **Loading** (`loading`, `ViewerLoadingOverlay`'s) over the model's area, and **the alert card** (`alert`,
- *   `ViewerAlertCard`'s props) centred on the WHOLE view, over the docked panel where they meet, and the view's menu on a secondary press over a canvas the frame is
+ * - **Loading** (`loading`, `ViewerLoadingOverlay`'s) over the stage, and **the alert card** (`alert`,
+ *   `ViewerAlertCard`'s props) in a layer of its own over the same area, over the docked panel where they meet, and the view's menu on a secondary press over a canvas the frame is
  *   handed (`contextMenu`: `ViewportContextMenu`'s props).
  * - A press on a canvas focuses the frame, so the view's keys are its own (`onCanvasPress` is told
  *   after).
@@ -150,7 +156,7 @@ export default function ViewFrame({ rootRef = null, surface = null, className = 
   // view's width decides, `sidebars.js`).
   const kept = flat.record;
   // The panel is there from the view's first frame, the file still loading: its kind says it has one (its tabs fill as
-  // the file arrives), so neither it nor its toggle comes in late and pushes the model aside. A load that failed, or a
+  // the file arrives), so neither it nor its toggle comes in late. A load that failed, or a
   // compact host, has none.
   const has = sided && !(failed ?? chromeHidden) && !compact;
   const sidebarState = { frameWidth: flat.frameWidth, choice: kept.open, has: has && !mobile, mobile, phoneHas: has };
@@ -217,7 +223,7 @@ export default function ViewFrame({ rootRef = null, surface = null, className = 
     <SheetContent side="left" showCloseButton={false} onSwipeClose={closeSheet} container={viewerElement?.current ?? undefined}
       scrim={false} animated={false} style={sheetPlace.style} overlayStyle={sheetPlace.style} onCloseAutoFocus={sheetPlace.onCloseAutoFocus}
       onPointerDownOutside={sheetPlace.onPointerDownOutside}
-      aria-describedby={undefined} className={cn("h-auto w-[85%] max-w-[20rem] gap-0 overflow-hidden border-border p-0", PANEL_SHEET_LEFT_CLASS)} data-panel-sheet="">
+      aria-describedby={undefined} className={cn("h-auto w-[85%] max-w-[20rem] gap-0 overflow-hidden border-border bg-transparent p-0 shadow-none", PANEL_SHEET_LEFT_CLASS)} data-panel-sheet="">
       <SheetTitle className="sr-only">{panel.label}</SheetTitle>
       <FlatPanel mode="page" open onClose={closeSheet} loading={panelLoading} label={panel.label} searchLabel={panel.searchLabel} tabs={panel.tabs ?? null}
         sections={panel.sections ?? null} tab={flat.tab} onTabChange={flat.changeTab} width={flat.width} maxWidth={flat.maxWidth}
@@ -226,13 +232,21 @@ export default function ViewFrame({ rootRef = null, surface = null, className = 
   </Sheet> : null;
   // The toggle, the navbar's (`file-viewer/panelToggles.js`), its first control. A collapsed panel leaves nothing over the model.
   const platform = useContext(ViewerHostContext)?.environment?.platform;
-  const panelOpen = mobile ? sheetOpen : mode === "push";
+  const panelOpen = mobile ? sheetOpen : mode === "open";
   const showToggle = has && !previewing;
   const toggles = useMemo(() => (!showToggle ? null : {
     left: { open: panelOpen, label: t(panelOpen ? "flatPanel.hide" : "flatPanel.show"), shortcut: flatPanelShortcut(platform), toggle,
       // Whether it may peek, once the frame has measured its width (before, its mode is not yet known: not said).
       hover: mobile ? null : peek.toggleHandlers, peeking: peek.peeking, peekable: flat.frameWidth > 0 ? peekable : undefined }
   }), [showToggle, panelOpen, platform, toggle, t, mobile, peek.toggleHandlers, peek.peeking, peekable, flat.frameWidth > 0]);
+  // The frost behind a phone's sheet: one element always mounted in the viewer, never unmounted or faded, only moved,
+  // sliding in and out with the sheet by a transform transition on the sheet's own durations and curves. The sheet
+  // (Radix's, mounted while open, its slide a keyframe animation) is transparent over it: WebKit could drop a backdrop
+  // filter that rode on that mount and animation, the frost there on one open and gone on the next.
+  const sheetShown = has && mobile && sheetOpen && !previewing;
+  const sheetFrost = has && mobile && viewerElement?.current ? createPortal(<div aria-hidden="true" data-panel-sheet-frost=""
+    data-open={sheetShown ? "" : undefined} className="pointer-events-none fixed bottom-0 left-0 z-50 w-[85%] max-w-[20rem]"
+    style={{ top: sheetPlace.style?.top ?? 0 }} />, viewerElement.current) : null;
   // Leaving a phone's width (or Preview) puts its sheet away.
   useLayoutEffect(() => { if (!mobile || previewing) setSheetOpen(false); }, [mobile, previewing]);
   usePanelToggles(toggles);
@@ -247,19 +261,6 @@ export default function ViewFrame({ rootRef = null, surface = null, className = 
       // rest is: whenever the view's box or what stands in it changes.
       setCornerSide(viewCornerSide(frame));
       const stageBox = stage.getBoundingClientRect();
-      // Quick Edit's bar, always there: centred on the whole view, 400px at most, else the view's width less its margins; a
-      // phone's the view's full width less its inset, uncapped. Where, so centred, it would stand over a pinned panel (a
-      // narrow window), it centres on the model's area instead, as it is always on screen and the panel's foot is under
-      // it there. A peek, over the view a moment, moves nothing.
-      const viewWidth = frame.getBoundingClientRect().width;
-      const margin = mobile ? VIEWPORT_INSET_PX : QUICK_EDIT_MARGIN_PX;
-      const fit = room => Math.max(0, mobile ? room - 2 * margin : Math.min(QUICK_EDIT_MAX_PX, room - 2 * margin));
-      let barWidth = fit(viewWidth), barLeft = (viewWidth - barWidth) / 2;
-      const pinned = mobile ? null : frame.querySelector(":scope > aside[data-flat-panel]:not([hidden]):not([data-panel-peek])");
-      const panelRight = pinned ? pinned.getBoundingClientRect().right - frame.getBoundingClientRect().left : 0;
-      if (panelRight > barLeft - margin) { barWidth = fit(viewWidth - panelRight); barLeft = panelRight + (viewWidth - panelRight - barWidth) / 2; }
-      frame.style.setProperty("--cad-quick-edit-left", `${Math.round(barLeft)}px`);
-      frame.style.setProperty("--cad-quick-edit-width", `${Math.round(barWidth)}px`);
       // What the bar takes of the view's bottom (its height, its 16px off the bottom, and 8px): the tool stack's column
       // stops above it, as it always stands now.
       const bar = quickEditRow.current?.getBoundingClientRect();
@@ -305,26 +306,6 @@ export default function ViewFrame({ rootRef = null, surface = null, className = 
     };
   }, [root, toolsHidden, mobile, sided, mode, hasQuickEdit]);
 
-  // ---- the whole view's centre, said to what the stage draws: only the model moves with a panel ------------------------
-  // `--cad-view-centre-shift` (`viewportLayout.js`): how far the whole view's centre stands from the stage's (negative while a docked panel
-  // pushes the stage right). What is drawn centred over the picture (the loading step, a render's "Preparing view", a
-  // drawing's empty line, the update status at the top centre) moves by it, so it is centred on the whole view as the
-  // strip, Quick Edit and the alert card are: the panel moves the model alone. A peek pushes nothing, so moves nothing.
-  useLayoutEffect(() => {
-    const stage = stageRef.current, frame = root.current;
-    if (!stage || !frame) return undefined;
-    const measure = () => {
-      const [view, model] = [frame.getBoundingClientRect(), stage.getBoundingClientRect()];
-      frame.style.setProperty(VIEW_CENTRE_SHIFT, `${view.left + view.width / 2 - (model.left + model.width / 2)}px`);
-    };
-    measure();
-    if (typeof ResizeObserver === "undefined") return () => frame.style.removeProperty(VIEW_CENTRE_SHIFT);
-    const resized = new ResizeObserver(measure);
-    resized.observe(frame);
-    resized.observe(stage);
-    return () => { resized.disconnect(); frame.style.removeProperty(VIEW_CENTRE_SHIFT); };
-  }, [root]);
-
   // The stage's own variables: its colour, where it is the scene's.
   const stageVariables = {
     ...(stageColor ? { backgroundColor: stageColor } : {})
@@ -332,7 +313,10 @@ export default function ViewFrame({ rootRef = null, surface = null, className = 
   return (
     <InspectContext.Provider value={inspect}>
     <div ref={root} className={cn("relative flex h-full min-h-0 flex-row overflow-hidden bg-canvas text-foreground", className)}
-      style={{ ...(viewport?.canvas ? { "--canvas": viewport.canvas } : {}), "--cad-host-corner-right": "var(--cad-viewport-corner-right, 2px)", "--cad-host-corner-left": "var(--cad-viewport-corner-left, 0px)" }}
+      style={{ ...(viewport?.canvas ? { "--canvas": viewport.canvas } : {}),
+        // The frosted navbar floats over the view: the frame reaches back up under it (the file viewer's body starts
+        // under it), and everything in it but the picture starts under it again (`VIEW_AREA_STYLE`).
+        marginTop: `calc(-1 * ${VIEW_AREA_STYLE.top})`, height: `calc(100% + ${VIEW_AREA_STYLE.top})`, paddingTop: VIEW_AREA_STYLE.top, "--cad-host-corner-right": "var(--cad-viewport-corner-right, 2px)", "--cad-host-corner-left": "var(--cad-viewport-corner-left, 0px)" }}
       data-viewport-scheme={scheme ?? undefined} data-sidebar={mode} data-sidebar-peek={peek.peeking ? "" : undefined}
       data-slot="cad-file-view" data-cad-surface="" data-cad-selecting={selecting ? "" : undefined} {...surface} tabIndex={-1} {...rootHandlers}
       onPointerDownCapture={event => {
@@ -343,12 +327,14 @@ export default function ViewFrame({ rootRef = null, surface = null, className = 
         onCanvasPress?.(event);
       }}>
       {panelNode}
+      {sheetFrost}
       {sheetNode}
-      {/* The stage: what the pushed panels leave of the view. The canvas fills it, so a fit centres in what
-          is visible and a change of its size reaches the picture as a plain resize. */}
+      {/* The stage: the whole view under the navbar, whatever the panel does. The canvas box runs up under the navbar
+          too, so the picture fills the window; a fit frames in what the navbar and an open panel leave of it. */}
       <div ref={stageRef} className="@container/cad-viewport pointer-events-none relative min-h-0 min-w-0 flex-1"
         data-cad-canvas={stageColor ?? ""} style={stageVariables}>
-        <div ref={canvasBoxRef} className={cn("pointer-events-auto absolute inset-0", scheme)} style={viewport?.canvas ? { "--canvas": viewport.canvas } : undefined} aria-busy={busy === undefined ? undefined : busy ? "true" : "false"}
+        <div ref={canvasBoxRef} className={cn("pointer-events-auto absolute inset-0", scheme)}
+          style={{ ...(viewport?.canvas ? { "--canvas": viewport.canvas } : null), top: `calc(-1 * ${VIEW_AREA_STYLE.top})` }} aria-busy={busy === undefined ? undefined : busy ? "true" : "false"}
           data-cad-canvas-box="" {...hoverTip.handlers}>
           {children}
           <HoverTip tip={hoverTip.tip} />
@@ -367,18 +353,20 @@ export default function ViewFrame({ rootRef = null, surface = null, className = 
         {bottomCentre}
         {overlays}
         {/* The view catching up, at the top centre while there is no strip. */}
-        {statusNode && (toolsHidden || previewing) ? <div className="pointer-events-none absolute z-30 flex max-w-[calc(100%-1rem)] -translate-x-1/2 items-center"
-          style={{ top: VIEWPORT_INSET_PX, height: VIEWPORT_TOP_BAR_PX, left: VIEW_CENTRE_LEFT }}>{statusNode}</div> : null}
+        {statusNode && (toolsHidden || previewing) ? <div className="pointer-events-none absolute left-1/2 z-30 flex max-w-[calc(100%-1rem)] -translate-x-1/2 items-center"
+          style={{ top: VIEWPORT_INSET_PX, height: VIEWPORT_TOP_BAR_PX }}>{statusNode}</div> : null}
         {chromeHidden || previewing || !contextMenu ? null : <ViewportContextMenu {...contextMenu} />}
         <div className={cn("contents", scheme)}><ViewerLoadingOverlay loading={loading} operationKey={file} /></div>
       </div>
-      {/* The alert card: centred on the WHOLE view, as the strip and Quick Edit are, so no panel moves it; over the docked
-          panel where they meet, under a peek (`z-40`) and the top layer. */}
-      {previewing || !alert ? null : <div className={cn("contents", scheme)} data-view-alert-scope=""><ViewerAlertCard {...alert} file={alert.file ?? file} /></div>}
-      {/* The strip's column and Quick Edit's bar: centred on the whole view (the bar on the model's area where it would
-          stand over a pinned panel), and over the panels where they meet (a layer of their own over the panels, an overlaid one too); hidden and inert in Preview,
-          as the rest of the chrome is (`PreviewChrome`). */}
-      <div className="pointer-events-none absolute inset-0 z-50" hidden={previewing} inert={previewing} data-view-top-layer="">
+      {/* The alert card: centred on the view's area, as the strip and Quick Edit are; over the docked panel where they
+          meet, under a peek (`z-40`) and the top layer. */}
+      {previewing || !alert ? null : <div className={cn("pointer-events-none absolute inset-0 z-30", scheme)} style={VIEW_AREA_STYLE} data-view-alert-scope="">
+        <ViewerAlertCard {...alert} file={alert.file ?? file} /></div>}
+      {/* The strip's column and Quick Edit's bar: centred on the view's area, over the panels where they meet (a layer of
+          their own); hidden and inert in Preview, as the rest of the chrome is (`PreviewChrome`). Under a phone's sheet,
+          which they would show through, they are hidden while it is open, and back once it has slid away. */}
+      <div className="pointer-events-none absolute inset-0 z-50" hidden={previewing} inert={previewing} data-view-top-layer=""
+        style={{ ...VIEW_AREA_STYLE, ...(mobile ? (sheetOpen ? { visibility: "hidden" } : { visibility: "visible", transition: "visibility 0s linear 80ms" }) : null) }}>
         <ToolbarTooltipScope enabled={!previewing}>
           {toolsHidden ? null : <div className="group/tool-stack pointer-events-none absolute z-20 flex flex-col items-center gap-2"
             style={TOOLBAR_POSITION} data-mobile={mobile ? "" : undefined} data-cad-tool-groups="">
@@ -391,14 +379,13 @@ export default function ViewFrame({ rootRef = null, surface = null, className = 
               {toolStack}
             </StripTouchProvider>
           </div>}
-          {/* Quick Edit's bar, at the bottom on the model's area's centre line (above): hidden, not unmounted, while the view
+          {/* Quick Edit's bar, at the bottom on the view's centre line: hidden, not unmounted, while the view
               loads, as a note being written outlives a reload. */}
           {compact || !quickEdit ? null : <div ref={quickEditRow} className="pointer-events-none absolute z-30 flex flex-col justify-end" data-quick-edit-row=""
-            style={{ left: `var(--cad-quick-edit-left, ${INSET})`, width: `var(--cad-quick-edit-width, calc(100% - 2 * ${INSET}))`,
-              bottom: mobile ? `calc(${INSET} + env(safe-area-inset-bottom, 0px))` : 2 * VIEWPORT_INSET_PX }}>{quickEdit}</div>}
+            style={quickEditRowStyle(mobile)}>{quickEdit}</div>}
         </ToolbarTooltipScope>
       </div>
-      {card && !toolsHidden && !previewing ? <SettingsCardDock open={card.open} className={SETTINGS_CARD_LAYER_CLASS} style={{ top: SETTINGS_CARD_GAP_PX }}
+      {card && !toolsHidden && !previewing ? <SettingsCardDock open={card.open} className={SETTINGS_CARD_LAYER_CLASS} style={{ top: `calc(${SETTINGS_CARD_GAP_PX}px + ${VIEW_AREA_STYLE.top})` }}
         data-display-settings-dock="">{card.content}</SettingsCardDock> : null}
     </div>
     </InspectContext.Provider>
@@ -416,10 +403,13 @@ const TOOLBAR_POSITION = Object.freeze({ top: INSET, left: INSET, right: INSET, 
 // under it (not its column).
 const CORNER_CONTROLS = "[data-view-cube], [data-zoom-pill]";
 const CORNER_BOXES = `[data-viewport-top-right] [data-viewport-notice], ${CORNER_CONTROLS}`;
-const MEASURED = ["--cad-tools-bottom", "--cad-top-right-left", "--cad-corner-below", "--cad-quick-edit-left", "--cad-quick-edit-width", "--cad-quick-edit-reserve"];
-// Quick Edit's bar: 400px at most, centred on the whole view (or the model's area beside a pinned panel); narrower only
-// with the view, 16px in from each side.
+const MEASURED = ["--cad-tools-bottom", "--cad-top-right-left", "--cad-corner-below", "--cad-quick-edit-reserve"];
+// Quick Edit's bar: 400px at most, centred on the view's area, narrower only with the view, 16px in from each side; a
+// phone's the view's width less its 8px inset a side, uncapped, above the safe area. Placed by CSS alone: nothing moves it.
 const QUICK_EDIT_MAX_PX = 400;
 const QUICK_EDIT_MARGIN_PX = 16;
+const quickEditRowStyle = mobile => (mobile
+  ? { left: INSET, right: INSET, bottom: `calc(${INSET} + env(safe-area-inset-bottom, 0px))` }
+  : { left: "50%", transform: "translateX(-50%)", width: `min(${QUICK_EDIT_MAX_PX}px, 100% - ${2 * QUICK_EDIT_MARGIN_PX}px)`, bottom: 2 * VIEWPORT_INSET_PX });
 // Nothing to say: the status draws nothing.
 const IDLE_STATUS = Object.freeze({ pending: false });

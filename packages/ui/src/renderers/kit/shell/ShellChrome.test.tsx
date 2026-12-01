@@ -336,7 +336,7 @@ it("a peek sliding out comes back as the pointer comes back onto it; where motio
   vi.useRealTimers();
 });
 
-it("a click on the toggle while it peeks pins it: open, pushing and kept, as a click on a collapsed panel always is", () => {
+it("a click on the toggle while it peeks pins it: open and kept, as a click on a collapsed panel always is", () => {
   const { writes, toggle, wait, peeked } = peeking();
   fireEvent.pointerEnter(toggle(), mouse);
   wait(PANEL_PEEK_DELAY_MS);
@@ -344,7 +344,7 @@ it("a click on the toggle while it peeks pins it: open, pushing and kept, as a c
   expect([peeked(), flatPanel().querySelector('[data-panel-grip]')]).toEqual([true, null]);
   fireEvent.click(toggle());
   expect([flatPanel().hidden, flatPanel().hasAttribute('data-panel-peek'), document.querySelector('[data-cad-surface]')!.getAttribute('data-sidebar'),
-    toggle().getAttribute('aria-expanded'), writes.at(-1), Boolean(flatPanel().querySelector('[data-panel-grip]'))]).toEqual([false, false, 'push', 'true', { open: true }, true]);
+    toggle().getAttribute('aria-expanded'), writes.at(-1), Boolean(flatPanel().querySelector('[data-panel-grip]'))]).toEqual([false, false, 'open', 'true', { open: true }, true]);
   // Pinned, the pointer leaving puts nothing away.
   fireEvent.pointerLeave(toggle(), mouse);
   wait(PANEL_PEEK_DELAY_MS * 2);
@@ -591,10 +591,10 @@ it("the host's notice waits for the model, then takes the top-right; Quick Edit 
   expect(screen.queryByRole('dialog', { name: 'A notice' })).toBeNull();
   stage('idle');
   expect(corner()).toEqual(['notice']);
-  // Quick Edit's row: at the bottom, where the frame's measure stands it (from the stage's left, 400px at most).
+  // Quick Edit's row: at the bottom, centred on the view by CSS alone (400px at most), whatever the panel does.
   const row = document.querySelector<HTMLElement>('[data-quick-edit-row]')!;
-  expect([row.querySelector('[data-quick-edit]') !== null, row.closest('[data-viewport-top-right]'), row.style.bottom, row.style.left, row.style.width])
-    .toEqual([true, null, '16px', 'var(--cad-quick-edit-left, 8px)', 'var(--cad-quick-edit-width, calc(100% - 2 * 8px))']);
+  expect([row.querySelector('[data-quick-edit]') !== null, row.closest('[data-viewport-top-right]'), row.style.bottom, row.style.left, row.style.transform])
+    .toEqual([true, null, '16px', '50%', 'translateX(-50%)']);
   cleanup();
   // Shown small, the view has no Quick Edit and no strip, and the notice still asks.
   frame({ notice, appearance: { colorScheme: 'light', compact: true } });
@@ -655,7 +655,7 @@ async function enterPreview(user: ReturnType<typeof userEvent.setup>) {
 }
 const previewSettings = () => document.querySelector<HTMLElement>('[data-settings-card-slide="in"] [data-preview-settings-panel]');
 
-it("the strip and the stack share the chrome surface; the docked panel and the settings cards are the chrome's colour, the navbar's, the panel's tabs no surface of their own", async () => {
+it("the strip and the stack share the chrome surface; the docked panel is the frosted surface over the picture and the settings cards the chrome's colour, the panel's tabs no surface of their own", async () => {
   const user = userEvent.setup({ skipHover: true });
   frame();
   const classes = (element: Element) => element.className.split(/\s+/);
@@ -663,8 +663,8 @@ it("the strip and the stack share the chrome surface; the docked panel and the s
   expect(has(screen.getByRole('group', { name: 'Interaction tools' }), FLOATING_CHROME_SURFACE_CLASS)).toBe(true);
   fireEvent.click(tool('Keep'));
   expect(has(panel('Kept controls')!, FLOATING_CHROME_SURFACE_CLASS)).toBe(true);
-  // The docked panel is chrome, not something floating: the chrome's colour, a step off the canvas, and its tabs no surface of their own.
-  expect(classes(flatPanel()).includes('bg-sidebar')).toBe(true);
+  // The docked panel stands over the picture on the frosted surface (`globals.css`, `data-panel-overlay`), its tabs no surface of their own.
+  expect([flatPanel().getAttribute('data-panel-overlay'), classes(flatPanel()).includes('absolute')]).toEqual(['docked', true]);
   expect(has(panel('Harness tree')!, FLOATING_CHROME_SURFACE_CLASS)).toBe(false);
   // There is one panel: nothing docked at the right.
   expect(document.querySelectorAll('aside').length).toBe(1);

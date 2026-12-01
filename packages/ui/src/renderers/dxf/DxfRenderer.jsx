@@ -13,7 +13,6 @@ import { readFileView, writeFileView } from "../kit/shell/fileView.js";
 import { backgroundGroup } from "../kit/shell/DisplaySettings.jsx";
 import { useControlUsage } from "../../usage/controls.js";
 import FlatViewFrame, { flatViewTools } from "../kit/shell/FlatViewFrame.jsx";
-import { VIEW_CENTRE_SHIFT_STYLE } from "../kit/shell/viewportLayout.js";
 import { useFlatHandover, useFlatTools } from "../kit/shell/useFlatView.js";
 import AnnotationOverlay from "../kit/tools/annotate/AnnotationOverlay.jsx";
 import { measureSelectHandlers } from "../kit/tools/measure/measureSelection.js";
@@ -438,7 +437,7 @@ function DxfSurface({ view, data }) {
       {annotating && shown ? <AnnotationOverlay annotation={annotation} surface={annotationSurface} viewOf={currentView} /> : null}
       {empty ? (
         <p className="pointer-events-none absolute inset-0 flex items-center justify-center px-6 text-center text-sm text-muted-foreground"
-          style={VIEW_CENTRE_SHIFT_STYLE} data-drawing-empty>
+          data-drawing-empty>
           {t("drawing.empty")}
         </p>
       ) : null}

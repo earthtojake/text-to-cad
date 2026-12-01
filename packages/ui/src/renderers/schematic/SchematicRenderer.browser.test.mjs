@@ -83,10 +83,18 @@ for (const [scheme, paper, surround, lit] of [
     const pane = page.getByTestId('one');
     const fitted = await frame(pane);
     const canvas = await canvasOf(pane).boundingBox();
-    const top = await pane.evaluate(element => Number.parseFloat(getComputedStyle(element.querySelector('[data-slot=cad-file-view]'))
-      .getPropertyValue('--cad-tools-bottom')) || 0);
+    // The fit: in what the navbar (over the canvas's top) and an open panel (over its left edge) leave of it, clear of
+    // the tool strip the frame measures there (`lib/viewClearance.js`).
+    const { strip, left, top } = await pane.evaluate(element => {
+      const frame = element.querySelector('[data-slot=cad-file-view]'), box = element.querySelector('[data-schematic-surface] canvas').getBoundingClientRect();
+      const stage = frame.querySelector(':scope > [data-cad-canvas]').getBoundingClientRect();
+      const panel = frame.querySelector(':scope > aside[data-panel-overlay="docked"][data-open]:not([hidden])');
+      return { strip: Number.parseFloat(getComputedStyle(frame).getPropertyValue('--cad-tools-bottom')) || 0,
+        left: panel ? panel.getBoundingClientRect().right - box.left : 0, top: stage.top - box.top };
+    });
     const layout = layoutPlot({ ...SCHEMATIC, sheets: [SCHEMATIC.sheets[0]] });
-    const transform = fitPlotTransform(layout, Math.round(canvas.width), Math.round(canvas.height), { top });
+    const room = fitPlotTransform(layout, Math.round(canvas.width) - left, Math.round(canvas.height), { top: strip + top });
+    const transform = { ...room, offsetX: room.offsetX + left };
     const at = ([x, y]) => pageToScreen(transform, x, y);
     assert.ok(near(pixel(fitted, 2, canvas.height - 2), hex(surround), 12), `the canvas round the sheet: ${pixel(fitted, 2, canvas.height - 2)}`);
     const [inX, inY] = at([20, 20]);

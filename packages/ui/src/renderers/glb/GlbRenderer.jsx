@@ -174,7 +174,7 @@ function GlbSurface({ view, data }) {
   const inspect = useSceneInspect({ scene: previewing ? null : scene, selection, describe: described });
 
   // Under Select on a phone, what is hidden or isolated and its way back, under the strip (`VisibilityRow.jsx`): there
-  // the panel is a sheet over the model. A desktop's panel says it beside the model.
+  // the panel is a sheet over the model. A desktop's panel says it over the model's left edge.
   const usage = useControlUsage();
   const mobile = useViewerMobile();
   const visibilityRow = selectActive && mobile ? <VisibilityRow hiddenCount={visibility.hidden.length} disabled={shell.idle}

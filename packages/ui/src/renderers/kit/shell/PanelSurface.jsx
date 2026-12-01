@@ -2,13 +2,14 @@ import { useRef, useState } from "react";
 import { ScrollArea } from "@cad/ui/primitives/scroll-area";
 import { cn } from "@cad/ui/utils";
 import { capturePointer, releasePointer } from "../../../lib/pointerCapture.js";
+import { VIEW_AREA_STYLE } from "./viewportLayout.js";
 // The surface's metrics, shared with the file viewer's stand-in drawn before the view is up (`file-viewer/FileViewer.tsx`).
 import { PANEL_HEAD_ROW, PANEL_HEAD_ROW_PX, PANEL_ROW_VARIABLES, PANEL_SURFACE_PX } from "../../../file-viewer/panelToggles.js";
 import { PANEL_PEEK_ASIDE_CLASS, PANEL_PEEK_CARD_CLASS, PANEL_PEEK_CARD_STYLE, PANEL_PEEK_CONTENT_STYLE, PANEL_PEEK_ELEVATION_CLASS, PANEL_PEEK_GAP_PX,
   PANEL_PEEK_IN_LEFT_CLASS, PANEL_PEEK_OUT_LEFT_CLASS, panelPeekMotionClass } from "../../../file-viewer/panelPeek.js";
 
-// The surface the view's one panel is (`FlatPanel.jsx`, at the view's left): the chrome's colour, the navbar's (a step
-// off the canvas, so the frame reads apart from the picture), its 1px rule on its right side, its type scope
+// The surface the view's one panel is (`FlatPanel.jsx`, at the view's left): the frosted surface the navbar is
+// (`globals.css`), its hairline on its right side, its type scope
 // (`data-panel-surface`: every step of the type scale is the panel's 12/16 inside it, `styles/globals.css`, and a
 // phone's page its finger sizes), the head's row, ONE scroller for its body, and the grip on its right edge.
 //
@@ -81,7 +82,7 @@ export function usePanelWidth({ width, minWidth, maxWidth, onWidthChange }) {
  * The panel itself: `<aside>` on the panel surface, its head (`head`, the row's contents, pinned, the one block; its rule
  * under it unless `headRule` is false; `null`, no pinned row), ONE scroller round `children`, and its grip (none on a
  * phone's page or a peek).
- * @param {{ mode: "push" | "page", label: string, open: boolean, hidden?: boolean,
+ * @param {{ mode: "docked" | "page", label: string, open: boolean, hidden?: boolean,
  *   width: number, grip: ReturnType<typeof usePanelWidth>["grip"] | null, gripLabel: string, head: import("react").ReactNode, headRule?: boolean,
  *   headRef?: import("react").Ref<HTMLDivElement>, headProps?: object, headInsets?: { start: number | string, end: number | string },
  *   scrollerRef?: import("react").Ref<HTMLElement>, scrollerProps?: object, onKeyDown?: (event: KeyboardEvent) => void,
@@ -95,7 +96,7 @@ export function usePanelWidth({ width, minWidth, maxWidth, onWidthChange }) {
 export function PanelSurface({ mode, label, open, hidden = false, width, grip, gripLabel, head, headRule = true, headRef, headProps = {},
   headInsets = NO_HEAD_INSETS, scrollerRef, scrollerProps = {}, onKeyDown, peek = false, peekLeaving = false, peekEntered = false, onPeekExited, asideRef, children, ...props }) {
   const page = mode === "page";
-  const peeking = mode === "push" && peek;
+  const peeking = mode === "docked" && peek;
   // With its rule (tabs), the head is its row and 8px either side, the rule under; with none (a lone tab's title, and
   // the search that stands in its place), the row alone over the body: nothing to separate, no gap kept for a rule.
   const headNode = head === null ? null : <div ref={headRef} className={cn("box-content flex shrink-0 items-center gap-1", headRule && "border-b border-border")}
@@ -105,14 +106,18 @@ export function PanelSurface({ mode, label, open, hidden = false, width, grip, g
   const scroll = <ScrollArea className="min-h-0 flex-1" viewportRef={scrollerRef} viewportProps={{ "data-panel-scroller": "", ...scrollerProps }}>
       {children}
     </ScrollArea>;
-  return <aside ref={asideRef} aria-label={label} data-panel-surface={page ? "page" : "docked"} data-open={open ? "" : undefined} hidden={!open || hidden}
+  // Docked, it stands over the picture's left edge, the view's area's full height, on the frosted surface
+  // (`data-panel-overlay="docked"`, `globals.css`), taking every press over it; a phone's page is transparent over its
+  // sheet's frost.
+  const overlay = page ? "page" : mode === "docked" && !peek ? "docked" : undefined;
+  return <aside ref={asideRef} aria-label={label} data-panel-surface={page ? "page" : "docked"} data-panel-overlay={overlay} data-open={open ? "" : undefined} hidden={!open || hidden}
     data-panel-peek={peek && open && !hidden ? "" : undefined} data-panel-peek-leaving={peeking && peekLeaving ? "" : undefined} onKeyDown={onKeyDown} {...props}
     onAnimationEnd={peeking && peekLeaving ? event => { if (event.target === event.currentTarget) onPeekExited?.(); } : undefined}
-    className={cn("flex min-h-0 flex-col text-ui text-foreground", !peeking && "bg-sidebar",
-      mode === "push" && !peek && "relative h-full shrink-0 border-r border-border",
+    className={cn("flex min-h-0 flex-col text-ui text-foreground",
+      mode === "docked" && !peek && "absolute inset-y-0 left-0 z-20",
       peeking && PANEL_PEEK_ASIDE_CLASS, peeking && panelPeekMotionClass({ leaving: peekLeaving, entered: peekEntered }),
       page && "absolute inset-0 z-50")}
-    style={page ? PANEL_ROW_VARIABLES : { ...PANEL_ROW_VARIABLES, width }}>
+    style={page ? PANEL_ROW_VARIABLES : { ...PANEL_ROW_VARIABLES, ...VIEW_AREA_STYLE, width }}>
     {peeking ? <>
       <div aria-hidden="true" className={PANEL_PEEK_CARD_CLASS} style={PANEL_PEEK_CARD_STYLE}
         data-panel-peek-card="" />
