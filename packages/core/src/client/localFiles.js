@@ -18,8 +18,8 @@
 //
 // The document (`openFilesDocument`) is a `CadDocument` as every backend's is: those files, each by its path in the
 // set with its size and its version (its SHA-256: given, as a share's manifest gives it, else made of its bytes), the
-// document's own file first, and `read`, a file's bytes by its path (a copy of its own each time: a reader may hand
-// them to a worker, which detaches them), each read from the set once. Nothing changes after (no `watch`, no
+// document's own file first, and `read`, a file's bytes by its path, lent (the set's own, shared by every reader:
+// never written or transferred), each read from the set once. Nothing changes after (no `watch`, no
 // `build`): its version is its own file's of a kernel document, else a digest of its files' paths and versions. A
 // kernel document's exports are made in the page by the view core (`viewcore.js`); its parameters are the file's own,
 // read only, which its reader reads from it (no `parameters`: nothing here can build a preview). The viewer's CAD
@@ -207,7 +207,8 @@ export async function openFilesDocument({ path, files, read, list, kind, id, ver
     if (asked?.aborted || lifetime.signal.aborted) throw abortError();
     if (!bytes) throw Object.assign(new Error(`No file is at ${file}.`), { status: 404, code: 'cad-file-missing' });
     if (bytes.byteLength !== sizes.get(file)) throw new Error(`${file} is ${bytes.byteLength} bytes; its listing says ${sizes.get(file)}.`);
-    return bytes.slice();
+    // Lent: the set's own bytes, shared by every reader of them.
+    return bytes;
   };
   // A kernel document's exports, written in the page by the view core from its file, read under its stem (`xbfStem`,
   // the name every reader of it reads it under).
@@ -260,9 +261,10 @@ function filesClient(document, { coreOf, dispose: disposeCore, DOMParser }) {
   const lifetime = new AbortController();
   const sessions = new Set();
   let disposed = false;
+  // What the readers not yet taking a `CadDocument` read: a copy of their own, as they may hand it to a Worker.
   const read = (file, { signal } = {}) => {
     if (disposed) throw abortError();
-    return document.read(file, { signal: signal ? AbortSignal.any([signal, lifetime.signal]) : lifetime.signal });
+    return document.read(file, { signal: signal ? AbortSignal.any([signal, lifetime.signal]) : lifetime.signal }).then(bytes => bytes.slice());
   };
   // A file is named by its own name, whatever its kind; a mesh file's resources read it by its path among the files.
   const entry = { id, file: `/${name}`, name, kind, hash: version,

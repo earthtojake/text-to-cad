@@ -284,9 +284,10 @@ export type CadDocumentChange =
  * One document, however its backend holds it: a local engine's, a share's, files in the page's hands. Its id, its
  * kind (a document type's id: `xbf`, `step`, `dxf`, ...), its name (its own file's), the files it is read from (its
  * own first) and its version (of them together); both versions are opaque and compared only for equality. `read`
- * answers one file's bytes by its listed name, a copy of the page's own (a reader may hand it to a Worker), as that
- * file's listed version: a file that moved since is refused (`code` `cad-document-moved`), and the document is
- * opened again. `watch` follows its changes and answers how to stop; a document that never changes has none.
+ * answers one file's bytes by its listed name, as that file's listed version, LENT: the page's own bytes for that
+ * version, shared by every reader of them -- never written and never transferred (a reader that hands bytes to a
+ * Worker copies them first, as the view core does). A file that moved since is refused (`code` `cad-document-moved`),
+ * and the document is opened again. `watch` follows its changes and answers how to stop; a document that never changes has none.
  * Everything else is an extra, present only where the type and the backend have it.
  */
 export interface CadDocument {
@@ -314,9 +315,10 @@ export interface CadDocuments {
 }
 /**
  * One engine event (`GET /api/events`' `event:` and `data:`, or a sync's `events`): `engine`, `document`, `build`,
- * `home`, `export`, `settings`; and the port's own: `connection` (`{ connected }`), when the backend goes away or comes
- * back, and `refused` (`{ kind: 'document' | 'place' | 'export' | 'watch', name?, error }`: a name the backend would not
- * watch, or all it was asked to watch (`watch`), and why).
+ * `home`, `export`, `settings`, and `refused` (`{ kind: 'document' | 'place' | 'export' | 'watch', name?, error }`: a
+ * name the engine would not watch, or all it was asked to watch, `watch`, and why); and `connection`
+ * (`{ connected }`), which every host's port says to every subscriber when its engine goes away and when it is back
+ * (it then says the state of what is watched again).
  */
 export interface CadEngineEvent { event: string; data: any }
 /**
@@ -582,7 +584,7 @@ export interface ShareFiles {
 /**
  * One document read from a set of files (`openFilesDocument`: files in hand, or a share's), a `CadDocument` as every
  * backend's is: its files, the document's own first, each with its size and version (its SHA-256), and `read`, a
- * file's bytes by its path (a copy of its own). Nothing it holds changes: it has no `watch` and no `build`. A kernel
+ * file's bytes by its path (lent, as every backend's). Nothing it holds changes: it has no `watch` and no `build`. A kernel
  * document's exports are made in the page by the view core. `file` is its own file's path among the files.
  */
 export interface CadFilesDocument extends CadDocument {
