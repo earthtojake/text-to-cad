@@ -5,6 +5,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { TooltipHint } from "@cad/ui/primitives/tooltip";
 import { ToolbarButton } from "@cad/ui/primitives/toolbar-button";
 import { useI18n } from "@cad/ui/i18n";
+import { isDocumentId } from "@cad/core/lib/cadRefs.js";
 import { cn } from "@cad/ui/utils";
 
 import logo from "../../assets/logo-c.svg";
@@ -191,14 +192,14 @@ function FileMenu({ platform, capabilities, sourceMissing = false, apps = null, 
 }
 
 /**
- * The open document's name, with no glyph: until the host knows it, its file's path's last segment, where the host
- * names none (a host that names its documents by id says its name, or an empty one, never the id). After a project's name (`after`) it
+ * The open document's name, with no glyph: until the host knows it, a file's path's last segment; a document named by
+ * its id is never named by the id, its name's place empty until its name is known. After a project's name (`after`) it
  * keeps its width, up to 65% of the row's, and the project's name gives way first (`ProjectCrumb`); then, the project
  * a tile, the name truncates, down to nothing, so its ⋯ and the row's right-hand controls always keep their room. Its
  * padding is the text's, inside the part that gives way.
  */
 function FileName({ path, name: given, after = false }) {
-  const name = given ?? (path.split("/").pop() || path);
+  const name = given || (isDocumentId(path) ? "" : path.split("/").pop() || path);
   return <span className={cn("flex min-w-0 items-center gap-1 overflow-hidden", after && "max-w-[65%]")} data-file-name="">
     <span className="truncate px-[calc(var(--cad-pad)-4px)]">{name}</span></span>;
 }
