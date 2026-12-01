@@ -1,4 +1,5 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
+import { StrictMode, createElement } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
 import { useDocument } from './useDocument.js';
 
@@ -28,8 +29,10 @@ function backend({ version = 'v1', watched = true, build = null as unknown } = {
     }),
   };
   const say = (change: Change) => { for (const watcher of [...watchers]) watcher(change); };
-  return { state, documents, say, watchers };
+  return { state, documents, say, watchers, documentAt };
 }
+/** A document at a version, as a family holds one already. */
+const documentAt = (version: string) => ({ id: 'a', kind: 'xbf', name: 'a.xbf', version, files: [{ name: 'a.xbf', size: 1, version }], read: vi.fn() });
 type Value = { of: string; preview?: boolean };
 /** A reader: each read's answer in turn (a value of the document's version, or a failure), noted with what it was given. */
 function reader(...answers: (unknown | ((document: any) => unknown))[]) {
@@ -54,7 +57,7 @@ it('reads the document once it is opened, and says nothing failed', async () => 
   expect(documents.open).toHaveBeenCalledWith('/m/a.xbf', expect.objectContaining({ signal: expect.any(AbortSignal) }));
   expect(read.mock.calls[0][1].previous).toEqual([]);
   hook.unmount();
-  expect(release).toHaveBeenCalledWith({ of: 'v1' });
+  await vi.waitFor(() => expect(release).toHaveBeenCalledWith({ of: 'v1' }));
 });
 
 it('reads a new version behind the one on screen, with it as previous, and lets the old one go only once the new is drawn', async () => {
@@ -270,5 +273,146 @@ it('says a backend that would not watch the document as its failure, the value o
   await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2));
   await vi.waitFor(() => expect(hook.result.current.failure).toBeNull());
   expect(watchers.size).toBe(1);
+  hook.unmount();
+});
+
+it('keeps following a document whose first read failed, whose file kept moving, or that was gone, and reads its next version', async () => {
+  // A first read the reader refused: the next version is read all the same.
+  const refused = backend();
+  const read = reader(unreadable());
+  const hook = renderHook(() => useDocument<Value>({ documents: refused.documents, file: '/m/a.xbf', read }));
+  await vi.waitFor(() => expect(hook.result.current.failure).toMatchObject({ version: 'v1', retryable: false }));
+  refused.state.version = 'v2';
+  act(() => refused.say({ type: 'version', version: 'v2' }));
+  await vi.waitFor(() => expect(hook.result.current).toMatchObject({ version: 'v2', failure: null }));
+  hook.unmount();
+  // A build rewriting the file through a long first read: past the moves it opens again at once, it says so, and the
+  // version after is read.
+  const moving = backend();
+  const moved = () => Object.assign(new Error('moved'), { code: 'cad-document-moved' });
+  const reads = reader(moved(), moved(), moved(), moved());
+  const busy = renderHook(() => useDocument<Value>({ documents: moving.documents, file: '/m/a.xbf', read: reads }));
+  await vi.waitFor(() => expect(busy.result.current.failure?.error?.code).toBe('cad-document-moved'));
+  moving.state.version = 'v9';
+  act(() => moving.say({ type: 'version', version: 'v9' }));
+  await vi.waitFor(() => expect(busy.result.current).toMatchObject({ version: 'v9', failure: null }));
+  expect(reads).toHaveBeenCalledTimes(5);
+  busy.unmount();
+  // Gone, then back at the very version it had: read again.
+  const back = backend();
+  const again = reader();
+  const gone = renderHook(() => useDocument<Value>({ documents: back.documents, file: '/m/a.xbf', read: again }));
+  await vi.waitFor(() => expect(gone.result.current.version).toBe('v1'));
+  act(() => back.say({ type: 'gone' }));
+  act(() => back.say({ type: 'version', version: 'v1' }));
+  await vi.waitFor(() => expect(again).toHaveBeenCalledTimes(2));
+  await vi.waitFor(() => expect(gone.result.current.gone).toBe(false));
+  gone.unmount();
+});
+
+it('keeps a refusal heard while a read was under way: a read that lands does not clear it, a new attempt does', async () => {
+  const { documents, say } = backend();
+  let land = (_value: Value) => {};
+  const read = reader(() => new Promise(resolve => { land = resolve as never; }));
+  const hook = renderHook(() => useDocument<Value>({ documents, file: '/m/a.xbf', read }));
+  await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+  act(() => say({ type: 'refused', error: 'would not watch' }));
+  await act(async () => { land({ of: 'v1' }); });
+  await vi.waitFor(() => expect(hook.result.current.version).toBe('v1'));
+  expect(hook.result.current.failure?.error?.code).toBe('cad-watch-refused');
+  act(() => hook.result.current.retry());
+  await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+  await vi.waitFor(() => expect(hook.result.current.failure).toBeNull());
+  hook.unmount();
+});
+
+it('reads only the newest version heard: a version heard while another is read ends that read, and one heard while it opens is opened next', async () => {
+  const { state, documents, say } = backend();
+  const lands: ((value: Value) => void)[] = [];
+  const signals: AbortSignal[] = [];
+  const read = vi.fn((document: any, context: any) => { signals.push(context.signal); return new Promise<Value>(resolve => lands.push(resolve)); });
+  const shown: string[] = [];
+  const hook = renderHook(() => { const load = useDocument<Value>({ documents, file: '/m/a.xbf', read }); if (load.value) shown.push(load.value.of); return load; });
+  await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+  await act(async () => { lands[0]({ of: 'v1' }); });
+  await vi.waitFor(() => expect(hook.result.current.version).toBe('v1'));
+  state.version = 'v2';
+  act(() => say({ type: 'version', version: 'v2' }));
+  await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+  state.version = 'v4';
+  act(() => say({ type: 'version', version: 'v3' }));
+  act(() => say({ type: 'version', version: 'v4' }));
+  expect(signals[1].aborted).toBe(true);
+  // The ended read that answers all the same is never drawn.
+  await act(async () => { lands[1]({ of: 'v2' }); });
+  await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(3));
+  await act(async () => { lands[2]({ of: 'v4' }); });
+  await vi.waitFor(() => expect(hook.result.current.version).toBe('v4'));
+  expect([...new Set(shown)]).toEqual(['v1', 'v4']);
+  hook.unmount();
+  // A version heard while the document is opened for another stays heard, and is opened and read next.
+  const slow = backend();
+  const reads = reader();
+  const later = renderHook(() => useDocument<Value>({ documents: slow.documents, file: '/m/a.xbf', read: reads }));
+  await vi.waitFor(() => expect(later.result.current.version).toBe('v1'));
+  let openNow = () => {};
+  slow.state.version = 'v2';
+  const gate = new Promise<void>(resolve => { openNow = resolve; });
+  slow.documents.open.mockImplementationOnce(async () => { const at = slow.state.version; await gate; return slow.documentAt(at); });
+  act(() => slow.say({ type: 'version', version: 'v2' }));
+  await vi.waitFor(() => expect(slow.documents.open).toHaveBeenCalledTimes(2));
+  slow.state.version = 'v3';
+  act(() => slow.say({ type: 'version', version: 'v3' }));
+  await act(async () => { openNow(); });
+  await vi.waitFor(() => expect(later.result.current.version).toBe('v3'));
+  later.unmount();
+});
+
+it('releases a value only once React has drawn what replaced it, and every value exactly once in Strict Mode', async () => {
+  const { state, documents, say } = backend();
+  const read = reader();
+  const drawn = { value: null as Value | null };
+  const early: string[] = [];
+  const released: Value[] = [];
+  const undone: Value[] = [];
+  let leaving = false;
+  const release = (value: Value) => { if (drawn.value === value && !leaving) early.push(value.of); released.push(value); };
+  const adopt = (value: Value) => () => { undone.push(value); };
+  const hook = renderHook(() => { const load = useDocument<Value>({ documents, file: '/m/a.xbf', read, release, adopt }); drawn.value = load.drawn; return load; },
+    { wrapper: ({ children }) => createElement(StrictMode, null, children) });
+  await vi.waitFor(() => expect(hook.result.current.version).toBe('v1'));
+  for (const version of ['v2', 'v3']) {
+    state.version = version;
+    act(() => say({ type: 'version', version }));
+    await vi.waitFor(() => expect(hook.result.current.version).toBe(version));
+  }
+  leaving = true;
+  hook.unmount();
+  await vi.waitFor(() => expect(released).toHaveLength(3));
+  expect(early).toEqual([]);
+  expect(released.map(value => value.of)).toEqual(['v1', 'v2', 'v3']);
+  expect(undone.map(value => value.of)).toEqual(['v1', 'v2', 'v3']);
+});
+
+it('draws a value the family holds on the first render, reading only where its document moved; hands each read the documents before; reads again when a value says its file moved', async () => {
+  const { state, documents, say } = backend();
+  const held = { of: 'v1' };
+  const read = reader();
+  let moved = () => {};
+  const adopt = vi.fn((_value: Value, _document: unknown, actions: { moved(): void }) => { moved = actions.moved; });
+  const hook = renderHook(() => useDocument<Value>({ documents, file: '/m/a.xbf', read, adopt, initial: () => ({ document: documentAt('v1'), value: held }) }));
+  expect(hook.result.current).toMatchObject({ value: held, version: 'v1', progress: null });
+  await vi.waitFor(() => expect(documents.open).toHaveBeenCalledTimes(1));
+  await vi.waitFor(() => expect(hook.result.current.busy).toBe(false));
+  expect(read).not.toHaveBeenCalled();
+  expect(adopt).toHaveBeenCalledWith(held, expect.objectContaining({ version: 'v1' }), expect.anything());
+  state.version = 'v2';
+  act(() => say({ type: 'version', version: 'v2' }));
+  await vi.waitFor(() => expect(hook.result.current.version).toBe('v2'));
+  expect(read.mock.calls[0][1]).toMatchObject({ previous: [held], previousDocuments: [expect.objectContaining({ version: 'v1' })] });
+  // A sheet read later found its file moved: opened and read again.
+  act(() => moved());
+  await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+  expect(documents.open).toHaveBeenCalledTimes(3);
   hook.unmount();
 });

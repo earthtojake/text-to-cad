@@ -298,34 +298,53 @@ documents (`client.documents`) and the view core they are read by (`client.viewC
 useDocument<T>({
   documents,            // client.documents
   file,                 // the file's path or id, as the viewer names it
-  read,                 // DocumentReader<T>: (document, { previous, signal, onProgress, nearMemory, preview }) => Promise<T>
-  release,              // (value: T) => void, once a value is replaced or the view goes
-  adopt,                // (value, document, { fail }) => undo | void, as a value goes on screen; fail(error) = it broke since
+  read,                 // DocumentReader<T>: (document, { previous, previousDocuments, signal, onProgress, nearMemory, preview }) => Promise<T>
+  release,              // (value: T) => void, once a value's replacement is drawn, or the view goes
+  adopt,                // (value, document, { fail, moved }) => undo | void, as a value goes on screen
   preview,              // a CadDocument drawn in the document's place (a model at other values), or null
   opening,              // the loading line before the reader says anything
   onGone,               // the document is not there: workspace.reopen (the catalog read again, the view reloaded)
+  initial,              // () => { document, value } | null: a value the family holds for `file`, drawn at once
 }): DocumentLoad<T>
 
 interface DocumentLoad<T> {
   document: CadDocument | null;  value: T | null;  version: string;   // what is on screen (kept while a newer one loads)
   busy: boolean;  updating: boolean;                                   // a read under way; behind a value on screen
   progress: Record<string, unknown> | null;                           // before the first value; a long one's elapsed and stop()
-  failure: { error; version; retryable; stopped } | null;             // version '': the open or first read; else a later version
+  failure: { error; version; retryable; stopped } | null;             // with nothing on screen, or version '': the open or
+                                                                       // first read failed, or a watch refused; else a later version
   faulted: unknown;  gone: boolean;  build: CadDocumentBuild | null;
   previewing: string | null;  previewFailure: unknown;  drawn: T | null;  drawnVersion: string;
   retry(): void;
 }
 ```
 
-What it does for every renderer: opens the document; reads it; follows its `watch` (a new version is opened and read
-behind the value on screen, with that value as `previous`, and replaces it when ready; a later version that will not
-read is said over the one kept and waited past; a failure that is no word on the bytes is read once more; a file that
-moved while it was read has the document opened again); Stop on a first read past ten seconds; Retry (and a retry of
-its own when the engine comes back after a failure that may pass); a document gone asks the host to reopen once; its
-build as its backend says it; a preview read with what is held and drawn over the document. `documentAlert(load, {
-name, t, catalogError, drawing, empty, picture, openInBrowser })` says, in this order: a frame that refuses the
-reader, the catalog unread, the open or first read failed, the last build failed, a later version unread, the value's
-reader broken since, nothing to draw.
+What it does for every renderer:
+- **Reads.** It opens the document and reads it; a value the family already holds (`initial`) is drawn at once and
+  read again only where the document's version is not its own. A new version is opened and read behind the value on
+  screen, with that value and its document as `previous` and `previousDocuments` (a reader of several files compares
+  each file's `version` and reads again only what moved), and replaces it when ready; the value replaced is released
+  only after React drew its replacement. A version heard while another is read ends that read (its signal aborts):
+  only the newest is read and drawn.
+- **Never stops following.** No failure ends it: each is said (`failure`, with its version) and the next news is read
+  as ever. A later version that will not read is said over the one kept and waited past; a failure that is no word on
+  the bytes is read once more; a file that moved while it was read has the document opened again (three times at
+  once, then at its next version). A value that finds its file moved after it was drawn (`adopt`'s `moved()`: a sheet
+  read later, a late mesh) has the document opened and read again; one that broke (`fail(error)`) is `faulted` until
+  Retry.
+- **Stop, Retry, the engine back.** Stop on a first read past ten seconds; Retry reads afresh; when the host's events
+  port says the engine is back (`connection`, which every host says), a failure that may pass is retried by itself.
+- **Gone, refused, build, preview.** A document gone asks the host to reopen once, and is read again if it comes back;
+  a watch the backend refused is the load's failure until the next attempt (a read landing does not clear it); its
+  build as its backend says it; a preview read with what is held and drawn over the document.
+
+`documentAlert(load, { name, t, catalogError, drawing, empty, picture, openInBrowser, partial })` says, in this order: a
+frame that refuses the reader, the catalog unread, the open or first read failed, the last build failed, a value on
+screen lacking some of its parts (`partial: { title, message, details? }`, the family's own words: one robot mesh
+missing), a later version unread, the value's reader broken since, nothing to draw.
+
+**The bytes are lent.** `document.read(name)` answers the page's own bytes for that version, shared by every reader:
+a reader never writes them and copies before it hands them to a Worker (the view core copies them itself).
 
 **The xbf renderer as the worked example.** Its reader (`xbf/xbfReader.js`) is `xbfReader(client.viewCore())`:
 `loadXbfDocument(document, { core, previous })` then `createXbfScene`, its value `{ document, scene }`, released by
@@ -337,11 +356,14 @@ at `load.version`, and the Params tab `load.document.parameters`. The DXF render
 `dxf/drawingReader.js` (its value `{ document, drawing }`) and `documentAlert`'s `drawing`.
 
 **Moving a family onto it.** (1) Its reader: a `DocumentReader<T>` over the family's core loader, taking the
-`CadDocument`'s files by `read(name)` (every file it needs is listed; `facts` carries what resolves names), reusing
-`previous` where it can, throwing a `view-core-*`-coded (or other final) error for bytes it refuses. (2) Its renderer:
-`useDocument` with that reader, `release`, and `onGone: workspace.reopen`; draw `load.value` (`load.drawn` where it
-previews); give its shell `busy`, `updating`, `progress` and `documentAlert(load, …)`; publish its export view from
-`load.document.exports` where the document has them. (3) Delete its own loop, ticker, 404 handling, alert builders and
+`CadDocument`'s files by `read(name)` (every file it needs is listed; `facts` carries what resolves names; the bytes
+are lent: copy before a Worker takes them), reusing `previous` where it can (`previousDocuments` says which of its
+files moved), throwing a `view-core-*`-coded (or other final) error for bytes it refuses. (2) Its renderer:
+`useDocument` with that reader, `release`, `onGone: workspace.reopen`, `initial` where the family keeps values across
+opens, and an `adopt` whose `moved()` a later read of the value's calls on a `cad-document-moved` or missing file; draw
+`load.value` (`load.drawn` where it previews); give its shell `busy`, `updating`, `progress` and `documentAlert(load,
+…)` (with `partial` for a value that lacks some parts); publish its export view from `load.document.exports` where the
+document has them. (3) Delete its own loop, ticker, 404 handling, alert builders and
 the client method it read through. A test of a moved behaviour is the hook's (`useDocument.test.tsx`) or the
 reader's.
 

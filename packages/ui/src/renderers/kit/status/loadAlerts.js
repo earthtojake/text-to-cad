@@ -149,15 +149,18 @@ function frameBlockedAlert(t, { drawing, picture, reason, openInBrowser }) {
  * THE alert of a document's load (`useDocument`'s `DocumentLoad`), as `useRendererShell` and the flat frame take it:
  * one composer for every renderer, in this order -- a frame that refuses the reader; the catalog unread with nothing on
  * screen; the open or the first read failed (over a value on screen, a card that can be put away); its last build
- * failed; a later version that could not be read, the one on screen kept; the reader of the value on screen broken
+ * failed; a value on screen lacking some of its parts (`partial`: the family's own title, message and details); a
+ * later version that could not be read, the one on screen kept; the reader of the value on screen broken
  * since; nothing to draw (`empty`). A document gone says nothing: its host reloads. `name` is the file as the view
  * names it; `drawing` says it all of a drawing; `picture` and `openInBrowser` are what a refused frame offers.
  * @param {{ value: unknown, failure: { error: any, version: string } | null, faulted?: unknown, gone?: boolean,
  *   build?: { state: string, failure: object | null } | null, retry(): void }} load  A document's load (`useDocument`'s).
  * @param {{ name: string, t?: (key: string, params?: Record<string, unknown>) => string, catalogError?: unknown,
- *   drawing?: boolean, empty?: boolean, picture?: string | null, openInBrowser?: (() => void) | null }} options
+ *   drawing?: boolean, empty?: boolean, picture?: string | null, openInBrowser?: (() => void) | null,
+ *   partial?: { title: string, message: string, details?: string } | null }} options
  */
-export function documentAlert(load, { name, t = english, catalogError = null, drawing = false, empty = false, picture = null, openInBrowser = null }) {
+export function documentAlert(load, { name, t = english, catalogError = null, drawing = false, empty = false, picture = null, openInBrowser = null,
+  partial = null }) {
   const shown = load.value !== null && load.value !== undefined;
   const failure = load.failure;
   const error = failure?.error;
@@ -172,6 +175,9 @@ export function documentAlert(load, { name, t = english, catalogError = null, dr
     return shown ? { ...alert, blocking: false, message: t(drawing ? "alert.drawingStillShown" : "alert.modelStillShown", { message: alert.message }) } : alert;
   }
   if (load.build?.state === "failed" && load.build.failure) return buildFailedAlert(name, load.build.failure, shown, t);
+  // A value on screen that lacks some of its parts (a robot's mesh that would not read): said in the family's words.
+  if (partial && shown) return { severity: "warning", kind: "partial", title: partial.title, message: partial.message,
+    ...(partial.details ? { details: partial.details } : {}), blocking: false };
   // A later version that could not be read: the one on screen stays, and the view updates when a newer one reads.
   if (failure) return unreadVersionAlert(name, failure, t, load.retry);
   // The reader of the value on screen failed after it was drawn: what it answers has gone until a Retry.
