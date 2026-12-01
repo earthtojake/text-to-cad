@@ -201,17 +201,58 @@ def absolute(path: str | None, folder: Path) -> str | None:
 
 
 def bytes_digest(path: str | os.PathLike | None) -> str | None:
-    """The SHA-256 of the bytes of the file at ``path``, or None where none can be read."""
+    """The SHA-256 of the bytes of the regular file at ``path``, or None where none can be read: opened without waiting
+    (``O_NONBLOCK``: a pipe opens at once) and read only where the opened file is a regular one (never a pipe, a
+    device such as ``/dev/zero``, a socket or a folder)."""
+    import stat
+
     if path is None:
+        return None
+    flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0) | getattr(os, "O_CLOEXEC", 0)
+    try:
+        descriptor = os.open(path, flags)
+    except (OSError, ValueError):
         return None
     found = hashlib.sha256()
     try:
-        with open(path, "rb") as handle:
-            for chunk in iter(lambda: handle.read(1 << 20), b""):
-                found.update(chunk)
+        if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+            return None
+        if getattr(os, "O_NONBLOCK", 0) and hasattr(os, "set_blocking"):
+            os.set_blocking(descriptor, True)
+        while chunk := os.read(descriptor, 1 << 20):
+            found.update(chunk)
     except OSError:
         return None
+    finally:
+        os.close(descriptor)
     return found.hexdigest()
+
+
+def recorded_path(recorded: object, folder: Path | str) -> str | None:
+    """A path a build record names, relative to ``folder`` (the document's), as an absolute path, judged on its text
+    alone, never the disk: None for anything but a relative path of ``/`` separated segments -- one that is not text
+    or is empty, holds a NUL, a ``\\`` or a ``:``, or begins with a ``/`` (an absolute path, a UNC ``//host/share``,
+    a device ``//./``), whatever system wrote it. A record of this engine's names every file by such a path, a file on
+    another drive by an absolute one, which no reader of a record takes."""
+    if not isinstance(recorded, str) or not recorded or any(character in recorded for character in "\x00\\:") \
+            or recorded.startswith("/"):
+        return None
+    return os.path.normpath(os.path.join(os.path.abspath(folder), *recorded.split("/")))
+
+
+def contained(recorded: object, folder: Path | str, within: Path | str) -> str | None:
+    """A path a build record names (``recorded_path``, relative to ``folder``) where it lies in the folder ``within`` (or is
+    it), as this system compares paths, judged on its text alone; else None. What reads a record another computer
+    wrote (an import, ``cad inspect``, ``cad share``) touches no file of it before it is judged so: a record can name
+    any path, ``/dev/zero`` or a file of the person's beside the project among them."""
+    path = recorded_path(recorded, folder)
+    if path is None:
+        return None
+    top = os.path.normcase(os.path.normpath(os.path.abspath(within)))
+    try:
+        return path if os.path.commonpath([os.path.normcase(path), top]) == top else None
+    except ValueError:  # another drive
+        return None
 
 
 def _source(model: Any, folder: Path) -> dict[str, Any]:
@@ -371,30 +412,51 @@ def again(record: dict[str, Any], model: Any, folder: Path, modules: dict[str, s
     return key(now), changes
 
 
-def recipe(record: dict[str, Any], folder: Path) -> dict[str, Any] | None:
+def recipe(record: dict[str, Any], folder: Path, within: Path | str | None = None) -> dict[str, Any] | None:
     """How to build again the document whose closure is ``record`` (its paths relative to ``folder``, the
     document's): its script and function, every file the record names -- the script, its modules, the files its build
     read and its dependency files -- each by its path here with the SHA-256 of its bytes as the build recorded it (None
-    where the record holds none, as an earlier schema's does), and the command that builds it (``run``). None for a
-    record of no script (a shape handed over)."""
+    where the record holds none, as an earlier schema's does), and the command that builds it (``run``), quoted for
+    this system's shell. Only what lies in ``within`` (``folder`` where none is given), by its text alone
+    (``contained``); every other path it names is ``outside``, never touched: ``recorded``, as the record spells it,
+    and ``path``, absolute where ``recorded_path`` makes one of it, else None. None for a record of no script (a shape handed
+    over), or one whose script lies outside.
+    Nothing here reads a file."""
     import shlex
+    import subprocess
 
+    within = folder if within is None else within
     source = record.get("source") if isinstance(record.get("source"), dict) else {}
     if source.get("kind") != "script" or not isinstance(source.get("path"), str):
         return None
-    script = str(absolute(source["path"], folder))
-    files = [{"path": script, "sha256": source.get("sha256")}]
+    script = contained(source["path"], folder, within)
+    if script is None:
+        return None
+    named: list[tuple[object, object]] = [(source["path"], source.get("sha256"))]
     for row in record.get("modules") or []:
-        files.append({"path": str(absolute(row[0], folder)), "sha256": row[2] if len(row) > 2 else None})
+        if isinstance(row, list) and row:
+            named.append((row[0], row[2] if len(row) > 2 else None))
     for row in record.get("inputs") or []:
-        if row and row[0] in ("file", "read") and row[-1] is not None:
-            files.append({"path": str(absolute(row[1], folder)), "sha256": row[2]})
+        if isinstance(row, list) and len(row) > 2 and row[0] in ("file", "read") and row[-1] is not None:
+            named.append((row[1], row[2]))
     for row in record.get("dependencies") or []:
-        files.append({"path": str(absolute(row[0], folder)), "sha256": row[1]})
+        if isinstance(row, list) and len(row) > 1:
+            named.append((row[0], row[1]))
+    files: list[dict[str, Any]] = []
+    outside: list[dict[str, Any]] = []
     seen: set[str] = set()
-    files = [entry for entry in files if not (entry["path"] in seen or seen.add(entry["path"]))]
-    return {"script": script, "function": source.get("function"), "files": files,
-            "run": f"cad run {shlex.quote(script) if os.name != 'nt' else script}"}
+    for recorded, sha256 in named:
+        path = contained(recorded, folder, within)
+        if path is None:
+            shown = recorded if isinstance(recorded, str) else repr(recorded)
+            if all(row["recorded"] != shown for row in outside):
+                outside.append({"recorded": shown, "path": recorded_path(recorded, folder)})
+        elif os.path.normcase(path) not in seen:
+            seen.add(os.path.normcase(path))
+            files.append({"path": path, "sha256": sha256 if isinstance(sha256, str) else None})
+    quoted = subprocess.list2cmdline([script]) if os.name == "nt" else shlex.quote(script)
+    return {"script": script, "function": source.get("function"), "files": files, "outside": outside,
+            "run": f"cad run {quoted}"}
 
 
 def located(record: dict[str, Any], folder: Path) -> dict[str, Any]:

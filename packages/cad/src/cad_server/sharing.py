@@ -22,11 +22,15 @@ What is here is the client's half of the protocol, ``FORMAT``, the standard libr
   once (``_open_regular``: never a pipe or a device), and sent as the bytes it was judged by or not at all
   (``File.read``); and the manifest's pointer at the document among them (``document``), which is all a page reads:
   the files themselves;
-- **its source** (``source_files``): of a model's ``.xbf``, the files its build record names -- its script, its
-  modules, the files its build read, its dependency files -- at their paths under the model's project, less what the
-  project's own rules skip (``cad_server.ignored``: git's, read with no git, and ``export-ignore``), each judged as a
-  file of the share is, through no link, by the names a source takes (``source_name``); of any other document none,
-  as no other file names what made it. It travels beside the files, in packs of its own, which no page fetches;
+- **its source** (``source_files``): of a model's ``.xbf``, exactly what made it -- each file its build record names
+  (its script, its modules, the files its build read, its dependency files) inside the model's project
+  (``source_root``: found from the ``.xbf`` and its script alone; never the home folder, a disk's root or a mount
+  point) whose bytes, read once, are the ones the record holds for it --, at its path there, less what the project's
+  own rules skip (``cad_server.ignored``: git's, read with no git, ``export-ignore``, another repository inside it),
+  each judged as a file of the share is, through no link, of one name, by the names a source takes
+  (``source_name``); a path the record names outside the project is judged by its text alone and never touched
+  (``previous.recipe``), as by every reader of a record here (``recorded_source``, ``edited``). Of any other document
+  none, as no other file names what made it. It travels beside the files, in packs of its own, which no page fetches;
 - **the packs** (``Packer``): each file the share lacks as one gzip member (RFC 1952: mtime 0, no name), back to
   back, the document's own file first, the source after the files in packs of its own, a pack closed at ``PACK_BYTES`` and a member that does not fit the room left going
   on into the next, so a file of any size travels; a pack is named by the lowercase hex SHA-256 of its bytes; two
@@ -40,14 +44,15 @@ What is here is the client's half of the protocol, ``FORMAT``, the standard libr
   and one that names none commits again, once. A connection that cannot be made, or an answer that is not the
   service's (a proxy's refusal: no JSON ``error``), is ``Unreachable``; the service's own refusal is ``Refused``, with
   its ``error`` and ``hint``;
-- **an import** (``import_link``, ``zip_entries``, ``unpack``, ``built_from``, ``import_record``): a share's zip
+- **an import** (``import_link``, ``zip_entries``, ``unpack``, ``checked_source``, ``import_record``): a share's zip
   read as the service makes one, one folder of files and the document's own among them, and written into a folder
   through one made beside it, refusing any entry that would land outside it, and any that would make a later command
   there run what a version control's settings name (a ``.git``: ``controlled``, ``unsafe_folder``), and the whole zip
   where any entry is neither an asset of the document's kind nor a file a source takes (``asset``, ``source_name``,
-  ``Foreign``: a hidden file, an agent's settings or instructions, a file Python runs unasked); nothing of it is run;
-  a model's source checked against the build record its ``.xbf`` holds, by the bytes of each file, nothing run
-  (``built_from``); the document, which the library keeps with the link it came from;
+  ``Foreign``: a hidden file, an agent's settings or instructions, compiled code, a file Python runs at start-up);
+  nothing of it is run; a model's source written only where it is what the build record its ``.xbf`` holds names,
+  byte for byte, else the whole import refused (``checked_source``); the document, which the library keeps with the
+  link it came from;
 - **a share's link as a document's name** (``document_link``, ``copy_of``, ``local``): wherever cad takes a
   document, a share's view link of the service this computer shares with or of cad.fun names this computer's copy of
   it -- the file it shared under that link, else the file an import of it wrote, as the library holds them --, a
@@ -110,15 +115,32 @@ LEFT_OUT_SAID = {"outside": "left out, outside the project", "gone": "left out, 
                             "export-ignore attribute)",
                  "link": "left out, a link to a file that is not a design file of it inside the project (a share "
                          "takes a link only to one)",
-                 "special": "left out, not a file but a pipe, a device or a socket, which no share reads"}
+                 "special": "left out, not a file but a pipe, a device or a socket, which no share reads",
+                 "nested": "left out, inside another repository in the project (a submodule's, a checkout's), whose "
+                           "files are not the project's",
+                 "linked": "left out, a file of more than one name (a hard link), which may be the same file as one "
+                           "outside the project",
+                 "changed": "left out, changed since the run that made the model (not the bytes its build record "
+                            "holds; run it again to share them)",
+                 "unrecorded": "left out, of no bytes its build record holds"}
 # The kinds whose page resolves a robot from its files: the share's manifest says beside them what its page needs to
 # find each file its description names (``document``, ``robot_view``).
 ROBOT = frozenset({"urdf", "srdf"})
-# The names no share's source holds, whatever selects them (as each system compares a name): what a later command in
-# the folder an import writes runs unasked -- Python's start-up files, a test runner's -- or what an agent working there
-# takes for its instructions; and, by its suffix, a Python path file (``.pth``).
-UNSAFE_SOURCE = frozenset({"sitecustomize.py", "usercustomize.py", "conftest.py", "agents.md", "claude.md",
-                           "gemini.md"})
+# The names no share's source holds, whatever selects them (as each system compares a name: ``_folded``), so that a
+# folder an import writes holds nothing another program acts on there unasked, before the person has read the code and
+# chosen to run it. Any command the person runs there -- the printed ``cad run``, a test runner, an install from its
+# dependency files -- runs the source: that is theirs to choose. Two families, a plain list each, never another
+# module's idea of them:
+# - what Python itself runs at start-up, before any script: ``sitecustomize.py``, ``usercustomize.py``; and, by its
+#   suffix, a path file (``.pth``, ``source_name``);
+# - what an agent started in that folder reads as its instructions: each agent's instructions file, in any case.
+UNSAFE_SOURCE = frozenset({
+    "sitecustomize.py", "usercustomize.py",
+    "agents.md", "agents.override.md", "agent.md", "claude.md", "claude.local.md", "gemini.md", "warp.md", "qwen.md",
+    "crush.md", "copilot-instructions.md"})
+# What Python writes of a module and runs in its place where it is newer than it (``__pycache__``, ``.pyc``, ``.pyo``):
+# never source, which is what a person reads.
+_COMPILED = (".pyc", ".pyo")
 # A robot description's mesh files, by their suffixes (``cad.urdf``'s known ones).
 _MESHES = frozenset({".stl", ".dae", ".obj", ".3mf", ".glb", ".gltf", ".ply"})
 # What a share of each kind of document holds among its files, and nothing else (law 15): the file itself and the
@@ -226,8 +248,10 @@ class Foreign(Damaged):
     where its document is of no kind) and the kind (``kind``, None for none). No share cad makes holds one: nothing of
     the zip is written."""
 
-    def __init__(self, entry: str | None, kind: str | None, paths: list[str] = ()) -> None:
-        if entry is not None and kind is not None:
+    def __init__(self, entry: str | None, kind: str | None, paths: list[str] = (), why: str = "") -> None:
+        if entry is not None and kind is not None and why:
+            words = f"it holds {entry}, {why}"
+        elif entry is not None and kind is not None:
             words = f"it holds {entry}, which is no file of {KIND_WORDS.get(kind, 'a document')}'s share"
         else:
             named = ", ".join(list(paths)[:5]) + (", ..." if len(paths) > 5 else "")
@@ -412,7 +436,8 @@ class Sources:
     ``link`` that reaches no file a share of it takes (``_judged``), or ``special``, a pipe, a device or a socket);
     where each link left out points (``links``: ``(path, to)``, ``to`` its file's path under the root, or None for one
     outside it, which no line names); and the file shared, a model's ``.xbf`` or a file document's own file: its
-    absolute path (``file``) and its path among ``files`` (``shared``)."""
+    absolute path (``file``) and its path among ``files`` (``shared``); of a source, its script. ``withheld``: why none
+    of a model's source goes, where none does (``source_files``)."""
 
     files: tuple[File, ...] = ()
     kind: str = ""
@@ -421,6 +446,7 @@ class Sources:
     file: str | None = None
     shared: str | None = None
     links: tuple[tuple[str, str | None], ...] = ()
+    withheld: str = ""
 
     @property
     def size(self) -> int:
@@ -442,15 +468,20 @@ def asset(kind: str, path: str) -> bool:
 
 
 def source_name(path: str) -> bool:
-    """Whether a share's source may hold a file at ``path`` (``/`` separated, under the files' root): a path a share
-    takes (``sharable``), no segment hidden (a ``.``: an agent's, an editor's or a shell's settings, a ``.env``), and no
-    name of ``UNSAFE_SOURCE``'s nor a ``.pth``, which a later command or an agent would act on unasked. It judges
-    names, never contents: a source is code, which nothing an import does runs."""
+    """Whether a share's source may hold a file at ``path`` (``/`` separated, under the files' root), on the computer
+    that sends it and on the one that imports it alike: a path a share takes (``sharable``), every segment one Windows
+    holds too (``_windows_holds``: an import there writes it), none hidden (a ``.``: an agent's, an editor's or a
+    shell's settings, a ``.env``) or a ``__pycache__``, and no name of ``UNSAFE_SOURCE``'s, a ``.pth``, or Python's
+    compiled code (``_COMPILED``), which Python runs in place of the source a person read. It judges names, never
+    contents: what an import writes of a source is also what its document's build record names, byte for byte
+    (``recorded_source``)."""
     if not sharable(path):
         return False
     parts = path.split("/")
     name = _folded(parts[-1])
-    return not any(part.startswith(".") for part in parts) and name not in UNSAFE_SOURCE and not name.endswith(".pth")
+    return not any(part.startswith(".") or not _windows_holds(part) or _folded(part) == "__pycache__"
+                   for part in parts) \
+        and name not in UNSAFE_SOURCE and not name.endswith((".pth", *_COMPILED))
 
 
 def _utf16(text: str) -> int:
@@ -505,9 +536,10 @@ def root_of(core: list[str], paths: list[str], *, home: str | None = None, proje
     homes = [os.path.realpath(home)] if os.path.isabs(home) else []
     held = {os.path.normcase(os.path.realpath(root)) for root in projects or ()}
 
-    def allowed(at: str) -> bool:  # neither a disk's root nor the home folder or one over it
+    def allowed(at: str) -> bool:  # neither a disk's root (a mount point too) nor the home folder or one over it
         real = os.path.realpath(at)
-        return os.path.dirname(real) != real and not any(_inside(each, real) for each in homes)
+        return os.path.dirname(real) != real and not os.path.ismount(real) and not any(_inside(each, real)
+                                                                                         for each in homes)
 
     def chain(at: str) -> list[str]:
         found = [at]
@@ -856,7 +888,7 @@ def kicad_sources(path: str, kind: str, *, home: str | None = None, projects: li
         project_sheet = root_sheet(real)
         try:
             named += [os.path.abspath(sheet) for sheet in sheet_files(real)]
-        except (OSError, ValueError):  # no readable schematic: its view bundle says why
+        except (OSError, ValueError):  # no readable schematic: its page, reading its files, says why
             pass
         project, beside = project_sheet.with_suffix(".kicad_pro"), []
     else:
@@ -995,96 +1027,186 @@ def file_sources(path: str, kind: str, *, home: str | None = None, projects: lis
     return _gathered(real, kind, candidates, root)
 
 
+def _build_record(xbf: str | os.PathLike[str]) -> dict[str, Any] | None:
+    """The build record the ``.xbf`` at ``xbf`` holds (``previous.of``), or None where it holds none that reads."""
+    from cad.engine import previous
+
+    try:
+        found = previous.of(Path(xbf))
+    except (OSError, UnicodeDecodeError, ValueError):
+        return None
+    return found if isinstance(found, dict) else None
+
+
+def source_root(xbf: str, record: dict[str, Any], *, home: str | None = None,
+                projects: list[str] | None = None) -> str | None:
+    """The folder a model's source is judged in: its project, found from its ``.xbf`` (at ``xbf``) and the script its
+    build ``record`` names alone, never from the record's other paths (``root_of``: the nearest folder over both that
+    is a project the viewer has, ``projects``, or a checkout's root, else the deepest that holds both; never the home
+    folder or one over it, nor a disk's root or a mount point). None where the record names no script, or one by a
+    path no reader takes (``previous.recorded_path``: an absolute path, a drive, a UNC host). ``Unsharable`` where only a
+    folder never allowed holds both."""
+    from cad.engine import previous
+
+    told = record.get("source") if isinstance(record.get("source"), dict) else {}
+    if told.get("kind") != "script":
+        return None
+    script = previous.recorded_path(told.get("path"), os.path.dirname(xbf))
+    if script is None:
+        return None
+    return root_of([xbf, script], [], home=home, projects=projects)
+
+
+def _read_source(each: str) -> tuple[str, int, int]:
+    """The SHA-256, size and count of names of the file at ``each`` (absolute, inside its root, reaching itself), read
+    once as ``_open_regular`` opens it, through no link: ``Unsharable`` where ``each`` reaches another file now than the
+    one it opened, ``_Special`` for one that is no regular file."""
+    with _open_regular(each) as handle:
+        opened = os.fstat(handle.fileno())
+        try:
+            now = os.stat(each, follow_symlinks=False)
+        except OSError:
+            now = None
+        if now is None or os.path.realpath(each) != os.path.normpath(each) or not os.path.samestat(opened, now):
+            raise Unsharable(f"{each} changed while it was shared: share it again")
+        sha256, size = _digested(handle)
+        return sha256, size, opened.st_nlink
+
+
+def _skipped(rules: Any, each: str) -> str | None:
+    """Why the project's own rules skip ``each`` (``ignored.Rules.skipped``), or None; ``!`` and the words where a file
+    of git's that decides it cannot be read (``ignored.Unreadable``): nothing is told of it then."""
+    from cad_server.ignored import Unreadable
+
+    try:
+        return rules.skipped(each)
+    except Unreadable as error:
+        return f"!{error}"
+
+
 def source_files(sources: Sources, *, home: str | None = None,
                  projects: list[str] | None = None) -> tuple[Sources, Sources | None]:
     """The source of the document whose files are ``sources`` (``file_sources``), and those files again at their paths
-    under the source's root: what its build used, as the build record its ``.xbf`` holds names it (``previous.of``:
-    the script, its modules, each file a body read, its dependency files), each at its path under the files' root
-    (``root_of``: the model's project, the nearest folder over the ``.xbf`` and its script that is a project the viewer
-    has or a checkout's root, else the deepest that holds them, never the home folder), less what the project's own
-    rules skip (``ignored.Rules``: git's, read with no git, and ``export-ignore``). Each is judged as a file of the
-    share is, but that a link is never followed (``link``), the name a source takes (``source_name``), and the files'
-    own ``.xbf`` goes among the files alone; each left out is said. None for a document whose producer this engine
-    does not know: every kind but an ``.xbf`` (a STEP, a mesh, a DXF a model declared names no model), and an ``.xbf``
-    with no build record of a script (a shape handed over, a file another program wrote)."""
+    under the source's root: exactly what made it, as the build record its ``.xbf`` holds names it
+    (``previous.recipe``: the script, its modules, each file a body read, its dependency files), each file whose bytes,
+    read once, are the ones the record holds for it (its SHA-256), and no other. The root is the model's project
+    (``source_root``, from the ``.xbf`` and its script alone); what the record names outside it is left out, judged by
+    its text alone, never touched (``outside``). Each file inside is judged as a file of the share is, but that a link
+    is never followed (``link``), a file of more than one name is left out (``linked``: a hard link to a file outside
+    would not show), the name a source takes (``source_name``), the project's own rules (``ignored.Rules``: git's, read
+    with no git, and ``export-ignore``: ``ignored``, ``export-ignore``, ``nested``), and its bytes: ``changed`` where
+    they are not the record's, ``unrecorded`` where it holds none. Each left out is said. The files' own ``.xbf`` goes
+    among the files alone. None for a document whose producer this engine does not know: every kind but an ``.xbf`` (a
+    STEP, a mesh, a DXF a model declared names no model), and an ``.xbf`` with no build record of a script (a shape
+    handed over, a file another program wrote). A source with no file and a reason (``withheld``) where the record is
+    of an earlier release, which holds no bytes to check a file by, where its script lies outside any folder a source
+    is judged in, or where a file of git's that decides what the project skips cannot be read: none of it goes then."""
     from cad.engine import previous
-    from cad_server.ignored import Rules
+    from cad_server.ignored import Rules, Unreadable
 
     if sources.kind != "xbf" or not sources.file:
         return sources, None
     xbf = sources.file
-    try:
-        closure = previous.of(Path(xbf))
-    except (OSError, UnicodeDecodeError, ValueError):
-        closure = None
-    recipe = previous.recipe(closure, Path(xbf).parent) if isinstance(closure, dict) else None
-    if recipe is None:
+    record = _build_record(xbf)
+    told = record.get("source") if record is not None and isinstance(record.get("source"), dict) else {}
+    if record is None or told.get("kind") != "script":
         return sources, None
+    if record.get("schema") != previous.SCHEMA:
+        return sources, Sources(kind="source", withheld="its build record is of an earlier release of cad, which "
+                                "holds no bytes to check its files by: run the model again to share its source")
+    root = source_root(xbf, record, home=home, projects=projects)
+    recipe = previous.recipe(record, Path(xbf).parent, root) if root is not None else None
+    if root is None or recipe is None:
+        return sources, Sources(kind="source", withheld="its build record names its script by a path no project of "
+                                "this computer's holds")
     script = os.path.normpath(recipe["script"])
-    named = _once([os.path.normpath(entry["path"]) for entry in recipe["files"]])
-    root = root_of([xbf, script], [path for path in named if os.path.isfile(path)], home=home, projects=projects)
     files = _gathered(xbf, "xbf", [xbf], root)
-    rules = Rules(root)
-    left: list[tuple[str, str]] = []
+    try:
+        rules = Rules(root)
+    except Unreadable as error:
+        return files, Sources(kind="source", root=root, file=script, withheld=f"{error}, so what the project skips "
+                              "cannot be told and none of its source goes")
+    left: list[tuple[str, str]] = [(row["path"] or row["recorded"], "outside") for row in recipe["outside"]]
     chosen: dict[str, File] = {}
-    for each in named:
-        taken = _taken(each, root) if _inside(each, root) else None
+    for entry in recipe["files"]:
+        each = os.path.normpath(entry["path"])
         if os.path.normcase(each) == os.path.normcase(xbf):
             continue
-        if not os.path.lexists(each):
-            left.append((each, "gone"))
-        elif not _inside(each, root):
-            left.append((each, "outside"))
-        elif taken is None:
+        taken = _taken(each, root)
+        if taken is None:
             left.append((each, _untaken(each, root)))
         elif not source_name(taken):
             left.append((each, "name"))
+        elif not os.path.lexists(each):
+            left.append((each, "gone"))
         elif not _resolves_as_named(each):
             left.append((each, "link"))
         elif os.path.isdir(each):
             left.append((each, "gone"))
-        elif rules.skipped(each) is not None:
-            left.append((each, "ignored"))
+        elif (why := _skipped(rules, each)) is not None:
+            if why.startswith("!"):
+                return files, Sources(kind="source", root=root, file=script, withheld=f"{why[1:]}, so what the "
+                                      "project skips cannot be told and none of its source goes")
+            left.append((each, "ignored" if why == "export-ignore" else why))
         else:
             try:
-                sha256, size = _read_judged(each, os.path.realpath(each))
+                sha256, size, names = _read_source(each)
             except _Special:
                 left.append((each, "special"))
                 continue
-            chosen[os.path.normcase(each)] = File(taken, sha256, size, Path(each))
+            except OSError as error:  # a link put in its place since it was judged, among others
+                raise Unsharable(f"{each} could not be read as it was judged ({error.strerror or error}): share it "
+                                 "again") from None
+            if names > 1:
+                left.append((each, "linked"))
+            elif entry["sha256"] is None:
+                left.append((each, "unrecorded"))
+            elif sha256 != entry["sha256"]:
+                left.append((each, "changed"))
+            else:
+                chosen[os.path.normcase(each)] = File(taken, sha256, size, Path(each))
     # No repository's bare form among the files and the source, which an import writes into one folder.
     while (found := controlled([*(file.path for file in files.files), *(file.path for file in chosen.values())])):
         key = next((key for key, file in chosen.items() if file.path == found), None)
         if key is None:
             break
         left.append((str(chosen.pop(key).source), "control"))
-    found = sorted(chosen.values(), key=lambda file: file.path)
-    if sum(file.size for file in (*found, *files.files)) > IMPORT_BYTES:
+    held = sorted(chosen.values(), key=lambda file: file.path)
+    if sum(file.size for file in (*held, *files.files)) > IMPORT_BYTES:
         raise Unsharable(f"its files and its source are more than the {IMPORT_BYTES // 1024 ** 3} GiB an import writes")
-    return files, Sources(tuple(found), "source", root, tuple(left), script, _taken(script, root))
+    return files, Sources(tuple(held), "source", root, tuple(left), script, _taken(script, root))
 
 
-def edited(xbf: str, built: float) -> list[str]:
+def edited(xbf: str, built: float, *, home: str | None = None, projects: list[str] | None = None) -> list[str]:
     """The code the model whose ``.xbf`` is at ``xbf`` was made from that was modified after ``built``, when it was last
     made here (the ``.xbf``'s time, or a later run's, which may take the ``.xbf`` whole and write nothing): its script
-    and its modules as the build closure the file holds names them (``previous.of``), each by its path here, of those
-    still on the disk. Its share holds the model as that run made it, never the edit. None where it holds no closure."""
+    and its modules as the build record the file holds names them, of those inside its project (``source_root``, else
+    the ``.xbf``'s own folder; judged by their paths' text first, ``previous.recipe``), each by its path here, of those
+    still on the disk. Its share holds the model as that run made it, never the edit. None where it holds no record."""
     from cad.engine import previous
 
-    try:
-        closure = previous.of(Path(xbf))
-    except (OSError, UnicodeDecodeError, ValueError):
-        closure = None
-    if not isinstance(closure, dict):
+    record = _build_record(xbf)
+    if record is None:
         return []
-    base = Path(os.path.dirname(xbf))
-    told = closure.get("source") if isinstance(closure.get("source"), dict) else {}
-    named = [told.get("path"), *(row[0] for row in closure.get("modules") or [] if isinstance(row, list) and row)]
+    try:
+        root = source_root(xbf, record, home=home, projects=projects)
+    except Unsharable:
+        root = None
+    recipe = previous.recipe(record, Path(xbf).parent, root or os.path.dirname(xbf))
+    if recipe is None:
+        return []
+    told = record["source"]
+    code = {os.path.normcase(path) for path in (previous.recorded_path(told.get("path"), os.path.dirname(xbf)),
+                                                *(previous.recorded_path(row[0], os.path.dirname(xbf))
+                                                  for row in record.get("modules") or [] if isinstance(row, list) and row))
+            if path is not None}
     found = []
-    for path in _once([str(previous.absolute(each, base)) for each in named if isinstance(each, str) and each]):
+    for entry in recipe["files"]:
+        if os.path.normcase(entry["path"]) not in code:
+            continue
         try:
-            if os.stat(path).st_mtime > built:
-                found.append(path)
+            if os.stat(entry["path"]).st_mtime > built:
+                found.append(entry["path"])
         except OSError:
             continue
     return found
@@ -1363,6 +1485,8 @@ def forbidden(sources: Sources, source: Sources | None = None) -> str | None:
     whose name no source takes (``source_name``), and a path of both."""
     held = source.files if source is not None else ()
     paths = {file.path for file in sources.files}
+    if held and sources.kind != "xbf":  # only a model has a source: no other document names what made it
+        return held[0].path
     return next((file.path for file in sources.files if not asset(sources.kind, file.path)),
                 next((file.path for file in held if not source_name(file.path) or file.path in paths), None))
 
@@ -1504,17 +1628,20 @@ def download(origin: str, ident: str, into: BinaryIO, *, waiting: Callable[[floa
         raise Damaged("its Cad-Share-Document header names no path") from None
 
 
+def _windows_holds(segment: str) -> bool:
+    """Whether Windows holds a file or a folder of the name ``segment``: none of ``<>"|?*``, no dot or space at its end,
+    and no device's name before its first dot (``aux.py``, ``con``)."""
+    return bool(segment) and not any(character in segment for character in '<>"|?*') and segment[-1] not in ". " \
+        and segment.split(".")[0].strip().upper() not in _DEVICES
+
+
 def _plain(segment: str) -> bool:
     """Whether a path's segment names a file or a folder here as it does everywhere: no empty, ``.`` or ``..``
     segment, nothing unprintable, no ``\\`` or ``:`` (a drive, a stream); on Windows none of its device names and
-    nothing it cannot hold (``<>"|?*``, a dot or a space at the end)."""
+    nothing it cannot hold (``_windows_holds``)."""
     if segment in ("", ".", "..") or not segment.isprintable() or "\\" in segment or ":" in segment:
         return False
-    if os.name == "nt":
-        if any(character in segment for character in '<>"|?*') or segment[-1] in ". " \
-                or segment.split(".")[0].strip().upper() in _DEVICES:
-            return False
-    return True
+    return os.name != "nt" or _windows_holds(segment)
 
 
 def zip_entries(archive: zipfile.ZipFile, document: str) -> tuple[str, str, list[tuple[str, zipfile.ZipInfo]]]:
@@ -1529,8 +1656,9 @@ def zip_entries(archive: zipfile.ZipFile, document: str) -> tuple[str, str, list
     written, or below it, run what a version control's settings name (``controlled``): one of a ``.git`` (its own name
     ``.git`` too), a repository's bare form. ``Foreign`` for a document of no kind this release shares, or that is
     none of its files, and for the first entry that is neither an asset of its kind (``asset``) nor a file a share's
-    source takes (``source_name``: a hidden file or folder, an agent's settings or instructions, a file Python or a test
-    runner runs unasked): no share cad makes holds one. Whoever made the zip, nothing of it is written then."""
+    source takes (``source_name``: a hidden file or folder, an agent's settings or instructions, compiled code, a file
+    Python runs at start-up): no share cad makes holds one. Whoever made the zip, nothing of it is written then. That a
+    source is what its document's build record names is judged once it is written aside (``checked_source``)."""
     infos = archive.infolist()
     if len(infos) > 2 * MOST_FILES + 1:
         raise Damaged(f"it holds {len(infos)} entries, more than a share's files")
@@ -1642,12 +1770,14 @@ def _place(stage: Path, folder: Path) -> None:
     stage.rmdir()
 
 
-def unpack(archive: zipfile.ZipFile, entries: list[tuple[str, zipfile.ZipInfo]], folder: Path) -> list[tuple[str, int]]:
+def unpack(archive: zipfile.ZipFile, entries: list[tuple[str, zipfile.ZipInfo]], folder: Path,
+           check: Callable[[Path], None] | None = None) -> list[tuple[str, int]]:
     """``entries`` (``zip_entries``) of ``archive`` written into ``folder`` -- one not there yet, or an empty one --
     through a folder made beside it, moved into place once every file is written whole: each checked against its
     CRC-32 as ``zipfile`` reads it, ``IMPORT_BYTES`` at most in all, never over another (two paths this system takes for
     one). Whatever fails leaves no file of this run's (``Damaged`` for the zip's fault, ``OSError`` for the disk's).
-    Each file written, by its path, with its size."""
+    ``check``, given the folder they are written into before they are moved into place, refuses them there by raising
+    (``checked_source``). Each file written, by its path, with its size."""
     import zipfile
     import zlib
 
@@ -1678,6 +1808,8 @@ def unpack(archive: zipfile.ZipFile, entries: list[tuple[str, zipfile.ZipInfo]],
             if size != info.file_size:
                 raise Damaged(f"{path} is {size} bytes; the zip says {info.file_size}")
             written.append((path, size))
+        if check is not None:
+            check(stage)
         _place(stage, folder)
     except BaseException:
         shutil.rmtree(stage, ignore_errors=True)
@@ -1685,37 +1817,58 @@ def unpack(archive: zipfile.ZipFile, entries: list[tuple[str, zipfile.ZipInfo]],
     return written
 
 
-def built_from(folder: Path | str, document: str) -> dict[str, Any] | None:
-    """Whether the files an import wrote into ``folder`` are the source of the model ``document`` (its ``.xbf``, by its
-    path there) as the build record it holds names it, by the bytes of each, nothing run (``previous.recipe``):
-    ``script`` (its path in the folder, or as the record names it where it lies outside), ``run`` (the command that
-    builds it again), and ``differs``, each file the record names that is ``missing`` there or holds ``other`` bytes,
-    by its path in the folder (``unrecorded``: a record of an earlier schema, with no bytes to compare). None for a
-    document with no build record of a script."""
+def recorded_source(folder: Path | str, document: str) -> dict[str, Any] | None:
+    """What the build record of the model ``document`` (its ``.xbf``, by its path in ``folder``) names of its source,
+    judged against ``folder`` by the text of each path alone (``previous.recipe``), no file of it read: ``script`` (its
+    path in the folder), ``function``, ``run`` (the command that builds it again there), ``files``, each file the
+    record names in the folder by its path there (``/`` separated) with the SHA-256 the record holds for it (None where
+    it holds none), and ``outside``, each path it names that leaves the folder (an absolute path, a drive, a UNC host
+    among them), as the record spells it. None for a document with no build record of a script, or whose script lies
+    outside the folder."""
     from cad.engine import previous
 
     top = os.path.abspath(folder)
     xbf = Path(top, *document.split("/"))
-    try:
-        closure = previous.of(xbf)
-    except (OSError, UnicodeDecodeError, ValueError):
-        closure = None
-    recipe = previous.recipe(closure, xbf.parent) if isinstance(closure, dict) else None
+    record = _build_record(xbf)
+    recipe = previous.recipe(record, xbf.parent, top) if record is not None else None
     if recipe is None:
         return None
 
     def shown(path: str) -> str:
-        return Path(os.path.relpath(path, top)).as_posix() if _inside(os.path.abspath(path), top) else path
+        return Path(os.path.relpath(path, top)).as_posix()
 
-    differs = []
-    for entry in recipe["files"]:
-        here = previous.bytes_digest(entry["path"])
-        why = "missing" if here is None else "unrecorded" if entry["sha256"] is None else \
-            "other" if here != entry["sha256"] else None
-        if why is not None:
-            differs.append({"path": shown(entry["path"]), "why": why})
     return {"script": shown(recipe["script"]), "function": recipe["function"], "run": recipe["run"],
-            "differs": differs}
+            "files": {shown(entry["path"]): entry["sha256"] for entry in recipe["files"]
+                      if os.path.normcase(entry["path"]) != os.path.normcase(str(xbf))},
+            "outside": [row["recorded"] for row in recipe["outside"]]}
+
+
+def checked_source(folder: Path | str, top: str, document: str, kind: str,
+                   source: list[str]) -> dict[str, Any] | None:
+    """An import's source (``source``: the paths of its files in ``folder``, where the import has written them and
+    nothing else yet) held to its document's build record (``recorded_source``): each must be a file the record names
+    there, of the bytes the record holds for it (``Foreign`` for the first that is not: ``top``, the zip's folder, names
+    it), so that what the import writes is what the record says made the document, and no other file (a module Python
+    would run in place of one, a file of a name the record does not hold). What the record names that the share holds
+    not is said (``differs``: ``missing``, a file in the folder the share does not hold; ``outside``, a path that leaves
+    it, never read). The record (``recorded_source``) and ``differs``; None where the share holds no source and the
+    document no record of a script."""
+    from cad.engine import previous
+
+    named = recorded_source(folder, document) if kind == "xbf" else None
+    held = set(source)
+    for path in source:
+        if named is None or path not in named["files"]:
+            raise Foreign(f"{top}/{path}", kind, why="which the build record of the document it is the source of does "
+                          "not name: a share's source is what that record names, and no other file")
+        if named["files"][path] is None or previous.bytes_digest(Path(folder, *path.split("/"))) != \
+                named["files"][path]:
+            raise Foreign(f"{top}/{path}", kind, why="whose bytes are not the ones the build record of the document "
+                          "it is the source of holds for it")
+    if named is None:
+        return None
+    return {**named, "differs": [*({"path": path, "why": "missing"} for path in named["files"] if path not in held),
+                                 *({"path": path, "why": "outside"} for path in named["outside"])]}
 
 
 def import_record(origin: str, ident: str, file: Path | str) -> dict[str, Any]:
