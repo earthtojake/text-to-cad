@@ -1261,17 +1261,18 @@ class CadApp:
     # --- the event stream: /api/events ---------------------------------------------------
 
     def _events(self, request, response) -> None:
-        """``GET /api/events?doc=<id>&doc=<id>&home=<place>``: one page's event stream (``text/event-stream``,
-        ``watcher.py``): first what each thing it names is now -- the engine (``engine``), each document's files
-        (``document``) and its build where one is under way or failed (``build``), each place of the home's revision
-        (``home``), the export jobs under way or ready (``export``), the settings (``settings``) -- then each change as
-        it comes, and a comment every ``HEARTBEAT_SECONDS`` when there is none. It ends when the page leaves or the
-        engine stops; a page that connects again reads the current state again. Its documents are watched while it
-        is open (law 18)."""
-        documents, places, fixed = self._subjects(request.query.get_all("doc"), request.query.get_all("home"))
+        """``GET /api/events?doc=<id>&doc=<id>&home=<place>&export=<job>``: one page's event stream
+        (``text/event-stream``, ``watcher.py``): first what each thing it names is now -- the engine (``engine``), each
+        document's files (``document``) and its build where one is under way or failed (``build``), each place of the
+        home's revision (``home``), each export job it names (``export``), the settings (``settings``) -- then each
+        change as it comes, and a comment every ``HEARTBEAT_SECONDS`` when there is none. It ends when the page leaves
+        or the engine stops; a page that connects again reads the current state again. Its documents are watched while
+        it is open (law 18)."""
+        documents, places, exports, fixed = self._subjects(request.query.get_all("doc"), request.query.get_all("home"),
+                                                           request.query.get_all("export"))
         if not response.streams:
             raise ApiError(400, "an event stream needs a connection of its own", "read the documents' routes instead")
-        with self.watcher.subscribe(self, documents, places, page=self.page) as subscription:
+        with self.watcher.subscribe(self, documents, places, exports, page=self.page) as subscription:
             stream = response.events()
             events, cursor = subscription.since(None)
             events[1:1] = fixed
@@ -1291,18 +1292,26 @@ class CadApp:
                     return
                 events, cursor = subscription.since(cursor)
 
-    def _subjects(self, idents, places) -> tuple[list, list, list]:
+    def _subjects(self, idents, places, exports, refused: list | None = None) -> tuple[list, list, list, list]:
         """What a stream or a caller without one names (``_events``, ``events_since``): each document by id, with its
         file and kind where it names one now (``(id, path, kind)``); each place of the home, checked
-        (``watcher.parse_place``); and a preview's ``document`` event each, what it is now (a preview never changes).
-        ``ValueError`` for an id that is no document id or a place that is none."""
+        (``watcher.parse_place``); each export job, one of this router's; and a preview's ``document`` event each, what
+        it is now (a preview never changes). A name that is none of these -- an id that is no document id, a place
+        that is none, a job this router does not hold -- is a ``ValueError``, or, given ``refused``, is left out and
+        said there, ``{"kind": "document" | "place" | "export", "name", "error"}``, and the rest stand."""
         from .watcher import parse_place
+
+        def refuse(kind: str, name: Any, error: str) -> None:
+            if refused is None:
+                raise ValueError(error)
+            refused.append({"kind": kind, "name": name, "error": error})
 
         documents, fixed = [], []
         for ident in dict.fromkeys(idents):
             base, mark, token = str(ident).partition("~")
             if not is_id(base) or (mark and not _PREVIEW_TOKEN.fullmatch(token)):
-                raise ValueError(f"{ident!r} is not a document id, nor a preview's (<id>~preview-<token>)")
+                refuse("document", ident, f"{ident!r} is not a document id, nor a preview's (<id>~preview-<token>)")
+                continue
             if mark:
                 try:
                     read = self._preview_read(ident)
@@ -1313,22 +1322,42 @@ class CadApp:
             # The file it names, or the one it named while that is gone: looked for until it is back.
             path = self._file_of(ident) or self._named(ident)
             documents.append((ident, path, file_kind(path) if path is not None else None))
-        places = list(dict.fromkeys(places))
-        for place in places:
-            parse_place(place)
-        return documents, places, fixed
+        checked = []
+        for place in dict.fromkeys(places):
+            try:
+                parse_place(place)
+            except ValueError as error:
+                refuse("place", place, str(error))
+                continue
+            checked.append(place)
+        jobs, held = self._exports, []
+        for job in dict.fromkeys(exports):
+            known = False
+            if jobs is not None:
+                with jobs.changed:
+                    known = job in jobs.jobs
+            if not known:
+                refuse("export", job, f"{job!r} is no export job of this engine's")
+                continue
+            held.append(job)
+        return documents, checked, held, fixed
 
-    def events_since(self, idents, places, cursor: str | None) -> dict:
-        """The events a caller that holds no stream reads (the CAD app's sync): what the documents ``idents`` and the
-        ``places`` of the home are now (``cursor`` None: the stream's first events), else what changed of them since
-        ``cursor``, as ``{"events": [{"event", "data"}], "cursor"}``, the cursor to give next, opaque (one of another
-        engine, or given for other documents or places, reads as none). What they name stays watched a while after
-        each read (``watcher.LEASE``)."""
-        documents, places, fixed = self._subjects(idents, places)
-        events, after = self.watcher.since(self, documents, places, cursor)
+    def events_since(self, idents, places, exports, cursor: str | None) -> dict:
+        """The events a caller that holds no stream reads (the CAD app's sync): what the documents ``idents``, the
+        ``places`` of the home and the export jobs ``exports`` are now (``cursor`` None: the stream's first events),
+        else what changed of them since ``cursor``, as ``{"events": [{"event", "data"}], "cursor"}``, the cursor to
+        give next, opaque (one of another engine, or given for other documents, places or jobs, reads as none). A name
+        that is none of these is left out, the rest answered, and said in ``refused`` (``_subjects``). What they name
+        stays watched a while after each read (``watcher.LEASE``)."""
+        refused: list = []
+        documents, places, exports, fixed = self._subjects(idents, places, exports, refused)
+        events, after = self.watcher.since(self, documents, places, exports, cursor)
         if cursor is None:
             events[1:1] = fixed
-        return {"events": [{"event": name, "data": data} for name, data in events], "cursor": after}
+        answer = {"events": [{"event": name, "data": data} for name, data in events], "cursor": after}
+        if refused:
+            answer["refused"] = refused
+        return answer
 
     @property
     def watcher(self):
