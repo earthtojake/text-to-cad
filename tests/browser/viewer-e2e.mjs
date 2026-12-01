@@ -142,15 +142,15 @@ async function newPage() {
     // A KiCad board or schematic is plotted in the page from its project's files: no page asks a server for a plot.
     if (/\/plot$/.test(parsed.pathname)) plotAsked.push(`${activeGate}: ${request.method()} ${parsed.pathname}${parsed.search}`);
     // A file is named by its absolute path in every request: the page addresses documents by id
-    // (`/<id>`) and asks for a file by the path its row gives.
-    if (parsed.pathname === "/api/v1/documents" && parsed.searchParams.has("path")) {
+    // (`/<id>`) and reads a file by the path its row gives.
+    if (parsed.pathname === "/api/documents" && parsed.searchParams.has("path")) {
       const file = parsed.searchParams.get("path") || "";
       if (file && !/^(?:\/|[a-z]:\/)/i.test(file)) {
         errors.push(`a relative file reached ${parsed.pathname}: ${file}`);
       }
     }
     // The page reads its own origin alone: a document the cadgen engine serves is read through
-    // the page's own origin (`/api/v1/...`), never from the engine's own port.
+    // the page's own origin (`/api/...`), never from the engine's own port.
     if (["http:", "https:"].includes(parsed.protocol) && parsed.origin !== viewerOrigin) {
       errors.push(`a request to another origin: ${request.method()} ${url} (${request.resourceType()})`);
       await route.abort("blockedbyclient");
@@ -253,11 +253,11 @@ async function openFile(page, file) {
   const base = args.url.replace(/\/$/, "");
   // These one-off Node requests can be separated by more than the server's idle timeout.
   // Close them from first use so its connection pool cannot race an idle socket closing.
-  const catalog = await page.request.get(`${base}/api/v1/documents?path=${encodeURIComponent(path.join(root, file))}`, {
+  const read = await page.request.get(`${base}/api/documents?path=${encodeURIComponent(path.join(root, file))}`, {
     headers: { Connection: "close" },
   });
-  const id = (await catalog.json()).documents?.[0]?.id;
-  if (!id) fail(`the catalog gave ${file} no document id`);
+  const id = (await read.json()).id;
+  if (!id) fail(`the engine's read gave ${file} no document id`);
   await page.goto(`${base}/${id}`, {
     waitUntil: "domcontentloaded",
     timeout: 60_000,
@@ -339,14 +339,12 @@ async function formatGate() {
     const { context, errors } = opened;
     let { page } = opened;
     // What the page asks of a kernel document or a drawing: its read and its file, nothing the engine derives from it
-    // (and nothing of a kind's routes under `/api/v1`, nor its version waited on there: its changes come on the stream);
-    // of a robot, each file by the name its read lists.
+    // (its changes come on the stream); of a robot, each file by the name its read lists.
     const routes = new Set();
     const robotReads = [];
     page.on("request", (request) => {
       const url = new URL(request.url());
-      const old = /\/api\/v1\/documents\/(?:(?:xbf|step|dxf|urdf|srdf|stl|glb|3mf)\/[^/]+\/([^?]+)|[^/]+\/(version))$/.exec(url.pathname);
-      if (old) routes.add(`/api/v1 ${old[1] || old[2]}`);
+      if (url.pathname.startsWith("/api/v1/")) routes.add(url.pathname);
       const read = /\/api\/documents(?:\/[^/]+(?:\/([^/]+))?)?$/.exec(url.pathname);
       if (read) routes.add(read[1] || "read");
       if (read?.[1] === "file") robotReads.push(url.searchParams.get("name") || "");
@@ -427,8 +425,8 @@ async function formatGate() {
 
 /**
  * A robot is resolved in the page from its files: the engine is asked for its document's read and each file by the name
- * it lists (`file?name=`): the description, then its link mesh. Nothing the engine resolves, and nothing of its kind's
- * routes under `/api/v1`: the robot's primitives are meshed in the page.
+ * it lists (`file?name=`): the description, then its link mesh. Nothing the engine resolves: the robot's primitives are
+ * meshed in the page.
  */
 function robotReadGate(reads, routes) {
   const asked = [...routes].filter((route) => route !== "read" && route !== "file");
@@ -512,9 +510,9 @@ async function drawingReadGate(fixture, context, page, routes) {
   if (!first || first.cached || first.opened < 1) failures.push(`${fixture.format}: the first open was not the view core's (${JSON.stringify(first)})`);
   // No route draws it on the server: the generic answer of a route a kind has not, naming the ones it has.
   const base = args.url.replace(/\/$/, "");
-  const id = (await (await page.request.get(`${base}/api/v1/documents?path=${encodeURIComponent(path.join(root, fixture.file))}`,
-    { headers: { Connection: "close" } })).json()).documents?.[0]?.id;
-  const drawing = await page.request.get(`${base}/api/v1/documents/dxf/${id}/drawing`, { headers: { Connection: "close" } });
+  const id = (await (await page.request.get(`${base}/api/documents?path=${encodeURIComponent(path.join(root, fixture.file))}`,
+    { headers: { Connection: "close" } })).json()).id;
+  const drawing = await page.request.get(`${base}/api/documents/${id}/drawing`, { headers: { Connection: "close" } });
   if (drawing.status() !== 404) failures.push(`${fixture.format}: the server answered its drawing ${drawing.status()}, not 404`);
   await page.close();
   const again = await context.newPage();
@@ -646,8 +644,6 @@ async function localDxfGate() {
           response.statusCode = relayed.status;
           return send(relayed.headers.get("content-type") || "application/octet-stream", Buffer.from(await relayed.arrayBuffer()));
         }
-        // The harness's second pane is an engine's client, which reads its empty catalog: the pane under test is the first.
-        if (url.pathname === "/two/api/v1/documents") return send("application/json", JSON.stringify({ documents: [] }));
         if (/^\/(one|two|api)\//.test(url.pathname) || /\.(woff2|ttf|json)$/.test(url.pathname)) { response.statusCode = 404; return response.end(); }
         return send("text/html", '<!doctype html><html><head><title>Host</title><link rel="stylesheet" href="/styles.css">'
           + '<style>#root > div { width: 800px !important; height: 500px !important; }</style></head><body><div id="root"></div>'
@@ -1698,9 +1694,9 @@ async function kicadGate() {
   // A flat view publishes no 3D bounds: the document's page by its id, then its surface settled.
   const open = async (file) => {
     const base = args.url.replace(/\/$/, "");
-    const id = (await (await page.request.get(`${base}/api/v1/documents?path=${encodeURIComponent(path.join(root, file))}`,
-      { headers: { Connection: "close" } })).json()).documents?.[0]?.id;
-    if (!id) fail(`the catalog gave ${file} no document id`);
+    const id = (await (await page.request.get(`${base}/api/documents?path=${encodeURIComponent(path.join(root, file))}`,
+      { headers: { Connection: "close" } })).json()).id;
+    if (!id) fail(`the engine's read gave ${file} no document id`);
     await page.goto(`${base}/${id}`, { waitUntil: "domcontentloaded", timeout: 60_000 });
   };
   try {
@@ -1748,8 +1744,8 @@ async function failuresGate() {
   const alert = page => page.getByRole("alert").first();
   const retry = page => page.getByRole("alert").getByRole("button", { name: "Retry", exact: true }).first();
   const drawn = page => page.waitForFunction(() => { const b = window.__cadModelBounds?.(); return Array.isArray(b?.min) && b.min.some((v, i) => b.max[i] - v > 0); }, null, { timeout: 120_000 });
-  const idOf = async (page, file) => (await (await page.request.get(`${base}/api/v1/documents?path=${encodeURIComponent(path.join(root, file))}`,
-    { headers: { Connection: "close" } })).json()).documents?.[0]?.id;
+  const idOf = async (page, file) => (await (await page.request.get(`${base}/api/documents?path=${encodeURIComponent(path.join(root, file))}`,
+    { headers: { Connection: "close" } })).json()).id;
 
   // Too large for this device.
   {
@@ -2097,8 +2093,8 @@ async function framePolicyGate() {
         await openFile(page, "smoke.xbf");
       } else {
         const base = args.url.replace(/\/$/, "");
-        const id = (await (await page.request.get(`${base}/api/v1/documents?path=${encodeURIComponent(path.join(root, "smoke.xbf"))}`,
-          { headers: { Connection: "close" } })).json()).documents[0].id;
+        const id = (await (await page.request.get(`${base}/api/documents?path=${encodeURIComponent(path.join(root, "smoke.xbf"))}`,
+          { headers: { Connection: "close" } })).json()).id;
         await page.goto(`${base}/${id}`, { waitUntil: "domcontentloaded" });
         const card = page.getByRole("alert");
         await card.waitFor({ timeout: 60_000 });
