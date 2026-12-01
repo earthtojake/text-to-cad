@@ -1,10 +1,9 @@
-// A kernel document as a page is served it, for tests and the renderers' harness: an engine's fetch answering its
-// `.xbf` (`<url>/source`, its version as the answer's etag) and its version (with what the engine knows live), and
-// the source a client makes over it (`engineKernelDocument`); and a view core that answers from fixture files -- the structure as the core writes it, and one XBM2 buffer
-// per prototype -- standing in for the WebAssembly module, which no unit test loads (the browser suite runs the real
-// one). The stand-in's "`.xbf`" is the structure's JSON after `xbf:` (`fixtureXbf`), and its "`.dxf`" the drawing's
-// after `dxf:` (`fixtureDxf`): what it opens is what it answers.
-import { engineKernelDocument } from "../../../client/engineDocument.js";
+// A kernel document as a backend gives a page one, for tests and the renderers' harness: a `CadDocument` whose one file
+// is its `.xbf`, at its version, with the rows an engine holding its build would say of its parameters; and a view
+// core that answers from fixture files -- the structure as the core writes it, and one XBM2 buffer per prototype --
+// standing in for the WebAssembly module, which no unit test loads (the browser suite runs the real one). The
+// stand-in's "`.xbf`" is the structure's JSON after `xbf:` (`fixtureXbf`), and its "`.dxf`" the drawing's after `dxf:`
+// (`fixtureDxf`): what it opens is what it answers.
 
 /** A stand-in `.xbf` of `structure`: what `fakeCore` reads it back as. */
 export const fixtureXbf = structure => new TextEncoder().encode(`xbf:${JSON.stringify(structure)}`);
@@ -69,24 +68,26 @@ export function fakeCore({ partOf, id = `fake-core-${(made += 1)}`, facts = (par
 }
 
 /**
- * An engine serving `structure` (its `version` the document's) at `<base>/api/v1/documents/xbf/<doc>`, its parts
- * from `partOf`, `parts` overriding some, the version route answering `version` (the document's where none),
- * `live` what the engine knows of the parameters (its version answer's `parameters`). `served` is what a client's
- * `engineDocument` answers.
+ * A document of `structure` as an engine gives it (`CadDocument`): its file `<doc>.xbf`, at `version` (the
+ * structure's where none), each read of it noted in `asked`; `live` the rows of its parameters an engine holding its
+ * build says (none: it holds none, and a preview is not to be had); `watch` that hears nothing, as a document that can
+ * change has. Its parts from `partOf`, `parts` overriding some, read by `core` (a stand-in's where none).
  */
-export function engine({ structure, partOf, parts = {}, version = null, base = "http://127.0.0.1:9", doc = "abc123", live = null, core = null }) {
+export function engine({ structure, partOf, parts = {}, version = null, doc = "abc123", live = null, core = null, kind = "xbf" }) {
   const asked = [];
-  const url = `${base}/api/v1/documents/xbf/${doc}`;
+  const name = `${doc}.${kind === "step" ? "step" : "xbf"}`;
   const bytes = fixtureXbf(structure);
-  const fetch = async (address) => {
-    asked.push(address);
-    if (address.startsWith(`${base}/api/v1/documents/${doc}/version`)) {
-      // At once for a version other than the one asked after (the page's first ask, `after=`), with what it knows live.
-      return new Response(JSON.stringify({ ...(version || { version: structure.version }), ...(live ? { parameters: live } : {}) }));
-    }
-    if (address === `${url}/source`) return new Response(bytes, { headers: { "x-cad-version": structure.version, etag: `"${doc}-bytes"` } });
-    return new Response(JSON.stringify({ error: "not found" }), { status: 404 });
-  };
+  const at = String(version?.version || structure.version || "");
   const viewCore = core || fakeCore({ partOf: key => parts[key] || partOf(key) });
-  return { fetch, asked, url, core: viewCore, served: engineKernelDocument({ url, fetch, name: doc, core: viewCore }) };
+  const document = {
+    id: doc, kind, name, version: at, files: [{ name, size: bytes.byteLength, version: at }],
+    async read(file, { signal } = {}) {
+      signal?.throwIfAborted();
+      asked.push(file);
+      return bytes.slice();
+    },
+    watch: () => () => {},
+    ...(live ? { parameters: { rows: live, preview: async () => ({ document: null }) } } : {}),
+  };
+  return { asked, core: viewCore, served: document };
 }

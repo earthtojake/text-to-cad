@@ -1,14 +1,14 @@
 // A DXF read in the page: its file's bytes, then its drawing -- what the 2D view draws (`drawing.js`) -- made of them
 // by the view core in this page (`../xbf/viewCore.js`: `vc_open_dxf`, then `vc_drawing`, schema 4), as a kernel
-// document's structure and parts are (`../xbf/xbfDocument.js`). Where the bytes come from is the caller's: `served` (a
-// client's `engineDocument` answer, `CadEngineDocument`: an engine's file, a share's, a file in hand) reads them, and
-// a document that can change says when it has (`next`, which the view waits on). Nothing here parses a URL or a DXF.
+// document's structure and parts are (`../xbf/xbfDocument.js`). Where the bytes come from is the document's
+// (`CadDocument`, whatever its backend: an engine's file, a share's, a file in hand): its own file's `read`. Nothing
+// here parses a URL or a DXF.
 //
 // The drawing is made as the core opens the file, so the core's document is let go as soon as its drawing is in hand;
 // and the drawing is kept in the browser by the bytes it was made of (`../xbf/xbfCache.js`, under the core's build),
 // so the same bytes opened again are drawn without the core.
 
-import { cacheOf, xbfDigest } from "../xbf/xbfDocument.js";
+import { cacheOf, xbfDigest, xbfStem } from "../xbf/xbfDocument.js";
 import { VIEW_CORE_UNREADABLE } from "../xbf/viewCore.js";
 import { DRAWING_SCHEMA_VERSION } from "./drawing.js";
 
@@ -39,37 +39,37 @@ function drawingOf(bytes, strict = false) {
 
 /**
  * @typedef {object} DrawingDocument
- * @property {{ doc: string, kind: string }} source  The document it was read as: its id and kind, as its source named them.
+ * @property {{ doc: string, kind: string }} source  The document it was read as: its id and kind.
  * @property {object} payload  The drawing (`vc_drawing`, schema 4), which `prepareDrawing` batches.
- * @property {string} version  The version its bytes are (its source's word, else their digest).
+ * @property {string} version  The document's version it was read at (else its bytes' digest).
  * @property {string} digest  The SHA-256 of the `.dxf` it was read from.
  * @property {{ sourceMs: number, drawingMs: number, sourceBytes: number, drawingBytes: number, cached: boolean }} load
  *   `cached`: the drawing was the browser's, of the same bytes, and the core read nothing.
  */
 
 /**
- * Read a DXF: its bytes (`served.read`), then its drawing, the browser's where it holds one of these bytes, else the
- * core's. A page whose policy refuses the core is told so before the bytes are fetched.
+ * Read a DXF: its own file's bytes (`document.read`), then its drawing, the browser's where it holds one of these
+ * bytes, else the core's. A page whose policy refuses the core is told so before the bytes are fetched.
  *
- * @param {import("../../client/types.js").CadEngineDocument} served  Where the document is read (a client's
- *   `engineDocument` answer): its `read`, the core that reads it (`core`), and the name it is read under (`name`).
- * @param {{ cache?: object | null, signal?: AbortSignal, onRead?: (read: { version: string, bytes: number }) => void }} [options]
+ * @param {import("../../client/types.js").CadDocument} document  The DXF, whatever its backend.
+ * @param {{ core: import("../xbf/viewCore.js").ViewCore, cache?: object | null, signal?: AbortSignal,
+ *   onProgress?: (progress: { phase: string, done: number, total: number }) => void,
+ *   onRead?: (read: { version: string, bytes: number }) => void }} options  `core`: the page's view core, which reads it.
  * @returns {Promise<DrawingDocument>}
  */
-export async function loadDrawingDocument(served, { cache, signal, onRead } = {}) {
-  const core = served?.core;
-  if (!core) throw new Error("a drawing is read in the page by the view core: this client gives none");
-  if (typeof served.read !== "function") throw new Error("a drawing is read by its source's read: this client gives none");
+export async function loadDrawingDocument(document, { core, cache, signal, onProgress, onRead } = {}) {
+  if (!core) throw new Error("a drawing is read in the page by the view core: none was given");
+  const own = document?.files?.[0];
+  if (!own || typeof document.read !== "function") throw new Error("a drawing is read from its own file: this document lists none");
   const started = performance.now();
   const refused = await core.blocked?.();
   if (refused) throw refused;
   const kept = await (cache === undefined ? cacheOf(core) : cache);
-  const source = await served.read({ signal });
-  const bytes = source.bytes instanceof Uint8Array ? source.bytes : new Uint8Array(source.bytes);
-  onRead?.({ version: String(source.version || ""), bytes: bytes.byteLength });
+  const bytes = await document.read(own.name, { signal, onProgress: (done, total) => onProgress?.({ phase: "read", done, total }) });
+  onRead?.({ version: String(document.version || ""), bytes: bytes.byteLength });
   const sourceMs = performance.now() - started;
   const digest = await xbfDigest(bytes);
-  const stem = served.name || "";
+  const stem = xbfStem(document.name || own.name);
   // What the cache held is read as the core's answer is, and one that does not read is the core's to answer again.
   const held = await kept?.get("drawing", digest).catch(() => undefined);
   let payload = held ? drawingOf(held) : null;
@@ -87,7 +87,7 @@ export async function loadDrawingDocument(served, { cache, signal, onRead } = {}
     try {
       payload = drawingOf(answer, true);
     } catch (error) {
-      throw unreadable(stem, `its drawing is not one (${error.message})`, error);
+      throw unreadable(document.name || stem, `its drawing is not one (${error.message})`, error);
     }
     drawingBytes = answer.byteLength;
     // Kept only once it is read and checked: a cache never holds what the page could not use.
@@ -95,9 +95,9 @@ export async function loadDrawingDocument(served, { cache, signal, onRead } = {}
   }
   if (signal?.aborted) throw signal.reason ?? new DOMException("The operation was aborted.", "AbortError");
   return {
-    source: { doc: String(served.doc || ""), kind: String(served.kind || "") },
+    source: { doc: String(document.id || ""), kind: String(document.kind || "") },
     payload,
-    version: String(source.version || digest),
+    version: String(document.version || digest),
     digest,
     load: { sourceMs: Math.round(sourceMs), drawingMs: Math.round(performance.now() - started - sourceMs),
       sourceBytes: bytes.byteLength, drawingBytes, cached },

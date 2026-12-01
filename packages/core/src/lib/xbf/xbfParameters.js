@@ -2,7 +2,7 @@
 // structure JSON (`xbfDocument.js`), each a named number its script declares -- its value as the
 // document was built, its kind (a whole number or a float), its range and step where declared, its
 // unit, and whether the engine can preview it at another value (`writable`, else `reason`). A page holds
-// new values as drafts and shows the model at them as they move (`client.previewModelParameters`: the
+// new values as drafts and shows the model at them as they move (its document's `parameters.preview`: the
 // engine builds it for that page alone and writes nothing). The drafts go to the agent in a prompt
 // (`parametersPrompt`), and the agent sets them in the code; the page reads the rebuilt document as it reads
 // any new version. Nothing here draws or fetches.

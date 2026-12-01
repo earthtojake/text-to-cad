@@ -15,7 +15,7 @@ import {
   normalizeViewerOrigin,
   viewerOriginUrl,
 } from "./origin.js";
-import { cadApiUrl } from "./client.js";
+import { cadApiUrl } from "../client/client.js";
 
 const REMOTE = "http://127.0.0.1:3250";
 
