@@ -3,62 +3,14 @@ import { encodeBase64 } from './base64.js';
 import { isEngineGone, isEngineRefused, requestViewerJson, ViewerRequestError } from "./request.js";
 import { retainGlbMeshWorker } from '../lib/render/glbMeshWorkerClient.js';
 import { retainStlMeshWorker } from '../lib/render/stlMeshWorkerClient.js';
-import { applyViewerOriginToEntries, normalizeViewerOrigin, viewerOriginUrl } from './origin.js';
+import { applyViewerOriginToEntries, normalizeViewerOrigin, viewerOriginUrl } from '../lib/origin.js';
 import { isDocumentId } from '../lib/cadRefs.js';
-import { createHttpCadResourceProvider, scopeCadResources } from './resources.js';
-import { createViewCore } from '../lib/xbf/viewCore.js';
-import { createXbfCache } from '../lib/xbf/xbfCache.js';
-import { xbfStem } from '../lib/xbf/xbfDocument.js';
-import { engineKernelDocument, readXbfSource, waitForXbfVersion } from './engineDocument.js';
+import { createHttpCadResourceProvider, scopeCadResources } from '../lib/resources.js';
+import { createViewCoreAt } from '../lib/xbf/viewCore.js';
+import { createEngineDocuments } from './engineDocuments.js';
 import { kicadDocument, KICAD_KINDS } from './kicadDocument.js';
 import { robotDocument, ROBOT_KINDS } from './robotDocument.js';
-export * from './origin.js';
-
-/**
- * Where the view core's module is, beside the page every server of the viewer serves (the engine's, the share
- * service's, and the CAD app's through its tunnel): a manifest naming the module's file and its SHA-256 (`module`),
- * and the module, which reads an `.xbf` or a STEP and writes a STEP, an STL, a 3MF and a GLB, and draws a DXF. The engine serves them
- * from the cad-occt package (`cad_server/viewer/view_core.py`); the share service from the viewer's build, which puts
- * a copy there (`apps/web/scripts/viewcoreAssets.mjs`).
- */
-export const VIEW_CORE_PATH = '/cad-occt/';
-
-const hexOf = buffer => Array.from(new Uint8Array(buffer), byte => byte.toString(16).padStart(2, '0')).join('');
-
-/**
- * The page's view core over `fetchImpl`, read under `origin`
- * (`VIEW_CORE_PATH`): the manifest when the first document opens, the module when the core is first asked something.
- * `keep`: the module's bytes are kept in the browser's store (`lib/xbf/xbfCache.js`), for a page whose fetch the
- * browser's HTTP cache does not see (the CAD app's, through its tunnel); a page that fetches it itself leaves that to
- * the browser, which keeps the module, and the code it compiled from it, by its immutable name.
- * @param {{ origin?: string, fetch?: typeof fetch, workers?: number, keep?: boolean }} options
- */
-export function createViewCoreAt({ origin = '', fetch: fetchImpl = globalThis.fetch, workers, keep = false } = {}) {
-  const at = path => viewerOriginUrl(normalizeViewerOrigin(origin), `${VIEW_CORE_PATH}${path}`);
-  return createViewCore({
-    ...(workers ? { workers } : {}),
-    async load() {
-      const response = await fetchImpl(at('manifest.json'), { cache: 'no-store' });
-      if (!response.ok) throw new Error(`${VIEW_CORE_PATH}manifest.json answered ${response.status}: this build packages no view core`);
-      const module = (await response.json())?.module;
-      if (typeof module?.wasm !== 'string' || typeof module?.sha256 !== 'string') throw new Error('this build packages no view core module');
-      // The module's digest names its build: a cache of what it derives is kept under it.
-      const fetched = () => fetchImpl(at(module.wasm));
-      if (!keep) return { id: module.sha256, wasm: fetched };
-      return { id: module.sha256, async wasm() {
-        const store = createXbfCache({ core: 'view-core-modules' });
-        const held = await store.get('wasm', module.sha256).catch(() => undefined);
-        // Kept bytes are taken only as the build the manifest names (a store torn or written by another page is not).
-        if (held instanceof ArrayBuffer && hexOf(await crypto.subtle.digest('SHA-256', held)) === module.sha256) return held;
-        const response = await fetched();
-        if (!response.ok) return response;
-        const bytes = await response.arrayBuffer();
-        store.put('wasm', module.sha256, bytes);
-        return bytes;
-      } };
-    },
-  });
-}
+export * from '../lib/origin.js';
 
 /**
  * @param {string} path
@@ -78,21 +30,10 @@ function abortError() {
   return new DOMException('The operation was aborted.', 'AbortError');
 }
 
-// The longest an engine document's 202 (the engine still reading it) may have the client wait.
-const ENGINE_RETRY_MAX_MS = 5000;
 // How many times a KiCad project's files are listed and read before the page takes what it read: one changed as it was read.
 const KICAD_READS = 3;
-
-/** `ms` of waiting that `signal` ends early, as an AbortError. */
-function pause(ms, signal) {
-  return new Promise((resolve, reject) => {
-    if (signal?.aborted) { reject(abortError()); return; }
-    const done = () => { signal?.removeEventListener('abort', stop); resolve(); };
-    const timer = setTimeout(done, ms);
-    const stop = () => { clearTimeout(timer); reject(abortError()); };
-    signal?.addEventListener('abort', stop, { once: true });
-  });
-}
+// How long a KiCad or robot document's version request waits on the engine for a new version, in seconds (the engine caps it at 60).
+const VERSION_WAIT_SECONDS = 25;
 
 // A file is named by its absolute path, `/`-separated on every platform; a document known by its id
 // alone (a model's) by its id. A catalog row carries its document's id: rows join by it, so one
@@ -149,12 +90,14 @@ const folderOf = (reply) => ({ project: reply?.project, path: typeof reply?.path
  * @returns {import("./types.js").CadClient}
  */
 export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fetch, pollIntervalMs = 2000, shouldPoll = () => true, resources: resourceProvider,
-  viewCore = null, keepViewCore = false, kicadPlotter = null } = {}) {
+  viewCore = null, keepViewCore = false, kicadPlotter = null, events = null, store = null } = {}) {
   origin = normalizeViewerOrigin(origin);
   let disposed = false;
   // The view core every kernel document of this client is read by (made on its first document), its module beside the page.
   let core = viewCore;
   const coreOf = () => core || (core = createViewCoreAt({ origin, fetch: fetchImpl, keep: keepViewCore }));
+  // Its documents, by the engine's document routes, followed through the host's events port.
+  const documents = createEngineDocuments({ origin, fetch: fetchImpl, events, store });
   const resourceLifetime = new AbortController();
   const resources = scopeCadResources(resourceProvider || createHttpCadResourceProvider({ origin, fetch: fetchImpl }), resourceLifetime.signal);
   let snapshot = { entries: [], revision: 0, hydrated: false, refreshing: false, error: '', engineGone: false, engineRefused: false, catalogRevision: '' };
@@ -207,24 +150,6 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
   function changeSettings(body, operation) {
     forgetSettings();
     return request(`${API}/settings`, { method: 'PUT', headers: JSON_POST, body, operation }).finally(forgetSettings);
-  }
-
-  /**
-   * A guarded POST of a model's parameters (`previewModelParameters`): answered once the engine's build has ended,
-   * so nothing bounds the wait. A refusal carries the engine's `code`
-   * (`lib/xbf/xbfParameters.js`'s `PARAMETER_REFUSALS`) on the error raised, with its `hint`, the parameter's
-   * `reason` and a failed build's whole words (`detail`); its message is the engine's own.
-   */
-  async function parameterRequest(path, body, signal, operation) {
-    try {
-      return await request(path, { method: 'POST', headers: JSON_POST, body, signal, operation });
-    } catch (error) {
-      const refusal = error?.failure?.payload;
-      if (typeof refusal?.code !== 'string' || !refusal.code) throw error;
-      throw Object.assign(new Error(error.failure.detail, { cause: error }), { code: refusal.code,
-        hint: typeof refusal.hint === 'string' ? refusal.hint : '', ...(typeof refusal.reason === 'string' ? { reason: refusal.reason } : {}),
-        ...(typeof refusal.detail === 'string' ? { detail: refusal.detail } : {}) });
-    }
   }
 
   async function request(path, { signal, file = '', params = {}, method = 'GET', headers = {}, body, timeoutMs = 0, idempotent = false, operation = 'request' } = {}) {
@@ -456,6 +381,26 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
     return reply.api;
   }
 
+  /**
+   * Wait on the engine for a version of KiCad or robot document `doc` other than `after`
+   * (`GET /api/v1/documents/<id>/version`): answered at once when it has one, else when one comes, else after `wait`
+   * seconds with the same version (`CadVersionAnswer`).
+   */
+  async function waitForVersion(doc, after, { wait = VERSION_WAIT_SECONDS, progress = null, signal } = {}) {
+    const counted = Number.isInteger(progress) && progress >= 0 ? `&progress=${progress}` : '';
+    const response = await fetchImpl(viewerOriginUrl(origin, `${API}/documents/${encodeURIComponent(doc)}/version?after=${encodeURIComponent(after || '')}`
+      + `&wait=${encodeURIComponent(wait)}${counted}`), { signal, cache: 'no-store' });
+    if (!response.ok) {
+      let detail = '';
+      try { detail = (await response.json())?.error || ''; } catch { /* not JSON */ }
+      throw Object.assign(new Error(`the document's version: the engine answered ${response.status}${detail ? ` (${detail})` : ''}`), { status: response.status });
+    }
+    const answer = await response.json();
+    const record = value => (value && typeof value === 'object' && !Array.isArray(value) ? value : null);
+    return { version: String(answer?.version || ''), building: record(answer?.building), failed: record(answer?.failed),
+      progress: Number.isInteger(answer?.progress) ? answer.progress : null, parameters: Array.isArray(answer?.parameters) ? answer.parameters : null };
+  }
+
   const client = {
     // An export is made by its document's route (`POST /api/v1/documents/<id>/exports`): a file
     // shown by its path is its row's document.
@@ -463,6 +408,8 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
       documentOf: (doc) => (isDocumentId(doc) ? doc : rowOf(snapshot.entries, doc)?.id || '') }),
     origin,
     resources,
+    documents,
+    viewCore: coreOf,
     getSnapshot: () => snapshot,
     subscribe(listener) {
       if (disposed) throw new Error('This CAD client has been disposed.');
@@ -641,8 +588,7 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
       const read = ({ signal: stop } = {}) => readKicadProject(api, held, stop);
       const doc = decodeURIComponent(where[2]);
       return kicadDocument({ doc, kind, name: String(file).split('/').pop() || doc, read, plotter: kicadPlotter,
-        next: (after, { signal: stop, wait, progress } = {}) => waitForXbfVersion(viewerOriginUrl(origin, api), after,
-          { fetch: fetchImpl, signal: stop, wait, progress }) });
+        next: (after, { signal: stop, wait, progress } = {}) => waitForVersion(doc, after, { signal: stop, wait, progress }) });
     },
     async plotPayload(file, { signal, sheet, index } = {}) {
       // The plot payload of a board or of a schematic's sheet (`sheet`; `index: false` without the hierarchy's
@@ -667,59 +613,7 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
       const doc = decodeURIComponent(where[2]);
       return robotDocument({ doc, kind, name: String(file).split('/').pop() || doc,
         read: ({ signal: stop } = {}) => readRobotFiles(api, held, stop),
-        next: (after, { signal: stop, wait, progress } = {}) => waitForXbfVersion(viewerOriginUrl(origin, api), after,
-          { fetch: fetchImpl, signal: stop, wait, progress }) });
-    },
-    async engineDocument(file, { signal, onProgress } = {}) {
-      // A document the cadgen ENGINE reads -- an `.xbf`, or a STEP, or a model it holds -- is served
-      // by the engine, and a DXF, which the page draws, by its server alike: the client opens it
-      // (`POST /api/v1/documents`, `cad_server.viewer.documents`)
-      // and answers its source (`engineKernelDocument`): its bytes and its next version, read at its kind's API
-      // through this server (`/api/v1/documents/<kind>/<id>`) with this client's fetch, so the reads travel as
-      // every request does (over the CAD app's tunnel too). The engine's first read of a
-      // large STEP takes a while: the server answers 202 { state: 'reading', retryMs, building }
-      // until the engine holds it -- `building` the last frame of its import, where the engine says
-      // one (its reader parsing the file, then collecting its parts, counted), handed to
-      // `onProgress` -- and the client asks again after `retryMs`; each request's 10 s is the time the
-      // server may stay silent (an open is safe to give up on and ask again).
-      if (!file) throw new Error('Missing file');
-      for (;;) {
-        const reply = await request(`${API}/documents`, { method: 'POST', headers: JSON_POST, signal, operation: 'engine-document',
-          body: isDocumentId(file) ? { id: file } : { path: file }, timeoutMs: 10_000, idempotent: true });
-        if (reply?.state !== 'reading') {
-          // The name it is read under: the engine's (its open answer's `name`, its stem rule's), else, for a file, that
-          // rule applied to its path here (`xbfStem`: a STEP's unnamed roots are named by it); a model names its own.
-          const stem = typeof reply.name === 'string' && reply.name ? reply.name : isDocumentId(file) ? '' : xbfStem(file);
-          return engineKernelDocument({ url: viewerOriginUrl(origin, reply.api), fetch: fetchImpl, doc: reply.id, kind: reply.kind,
-            name: stem, core: coreOf() });
-        }
-        if (reply.building && typeof reply.building === 'object' && typeof onProgress === 'function') onProgress(reply.building);
-        await pause(Math.min(Math.max(Number(reply.retryMs) || 0, 0), ENGINE_RETRY_MAX_MS), signal);
-        if (disposed) throw abortError();
-      }
-    },
-    async previewModelParameters(id, values, { page, signal } = {}) {
-      // A model at other values of its declared parameters, for this page alone
-      // (`POST /api/v1/documents/xbf/<id>/preview`): the ENGINE builds it in the model's worker and holds
-      // it for the page that asked, writing nothing -- not the script, not the document. Answered once that
-      // build has ended with the preview's own id, and its bytes' read (`read`: `/api/v1/documents/xbf/<preview
-      // id>/source`, through this client's fetch), which the page reads as it reads a document's; `preview: null` for values that
-      // are the document's (the page's previews let go: `{}` is Reset); `superseded: true` for a request a
-      // newer one of the same document replaced before it built. `page` is the page's own token, which keeps
-      // its previews from another page's. A refusal carries the engine's `code` (`lib/xbf/xbfParameters.js`'s
-      // `PARAMETER_REFUSALS`) on the error raised, with its `hint`; its message is the engine's own.
-      if (!isDocumentId(id)) throw new TypeError('A model is named by its document id.');
-      if (typeof page !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(page)) throw new TypeError('A preview names its page by a token.');
-      const named = values && typeof values === 'object' && !Array.isArray(values) ? Object.entries(values) : null;
-      if (!named || !named.every(([, value]) => typeof value === 'number' && Number.isFinite(value))) {
-        throw new TypeError('A parameter takes a finite number.');
-      }
-      const answer = await parameterRequest(`${API}/documents/xbf/${encodeURIComponent(id)}/preview`,
-        { values: Object.fromEntries(named), page }, signal, 'parameters-preview');
-      const held = answer?.preview;
-      if (!held || typeof held.id !== 'string') return answer;
-      const url = viewerOriginUrl(origin, `${API}/documents/xbf/${encodeURIComponent(held.id)}`);
-      return { ...answer, preview: { ...held, read: ({ signal: stop } = {}) => readXbfSource(url, { fetch: fetchImpl, signal: stop }) } };
+        next: (after, { signal: stop, wait, progress } = {}) => waitForVersion(doc, after, { signal: stop, wait, progress }) });
     },
     createRenderSession({ file = '' } = {}) {
       if (disposed) throw new Error('This CAD client has been disposed.');
@@ -753,6 +647,7 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
       for (const session of [...sessions]) session.dispose();
       pendingRefreshes.clear();
       listeners.clear();
+      documents.cache.clear();
       if (core && core !== viewCore) core.dispose();
     }
   };

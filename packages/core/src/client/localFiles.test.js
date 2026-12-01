@@ -43,9 +43,16 @@ test('a kernel file opens as its own catalog of one, read by the view core, its 
     ['xbf', 'plate.xbf', 'parts/plate.xbf', entry.hash, [{ name: 'parts/plate.xbf', size: bytes.byteLength, version: entry.hash }]]);
   assert.deepEqual([...await document.read('parts/plate.xbf')], [...bytes]);
   await assert.rejects(document.read('parts/other.xbf'), error => error.status === 404);
-  const served = await client.engineDocument('/plate.xbf');
-  assert.deepEqual([served.kind, served.name, served.next], ['xbf', 'plate', undefined]);
-  assert.deepEqual([...(await served.read()).bytes], [...bytes]);
+  // Its documents are that one document, by any name the page has for it; never another, and it never changes.
+  for (const ref of ['/plate.xbf', document.id, 'parts/plate.xbf']) assert.equal(await client.documents.open(ref), document);
+  await assert.rejects(client.documents.open('/other.xbf'), error => error.status === 404 && error.code === 'cad-file-missing');
+  assert.deepEqual([document.watch, document.build, document.parameters], [undefined, undefined, undefined]);
+  assert.equal(client.viewCore(), core, 'read by the core given');
+  // Its exports are the page's own, written by that core from its file, under its stem.
+  assert.deepEqual([...document.exports.formats], ['step', 'stl', 'threemf', 'glb', 'xbf', 'original']);
+  const job = await document.exports.create({ requestId: 'r', epoch: 'page', source: { doc: document.id, revision: document.version }, format: 'stl' });
+  assert.equal(job.state, 'ready');
+  assert.deepEqual(core.opened.map(({ stem }) => stem), ['plate']);
   client.dispose();
   assert.deepEqual([...LOCAL_DOCUMENT_KINDS], ['step', 'xbf', 'dxf', 'stl', 'glb', '3mf', 'urdf', 'srdf', 'kicad_pcb', 'kicad_sch']);
 });
@@ -57,10 +64,9 @@ test('a DXF opens with no engine as a kernel file does: its own file, drawn by t
   const client = await openLocalDocument({ path: 'sheets/Plan.DXF', files: { 'sheets/Plan.DXF': bytes }, viewCore: () => core });
   const entry = await client.resolveEntry('/Plan.DXF');
   assert.deepEqual([entry.kind, entry.hash, entry.bytes], ['dxf', await xbfDigest(bytes), bytes.byteLength]);
-  assert.equal(client.exports, undefined);
-  const served = await client.engineDocument('/Plan.DXF');
-  assert.deepEqual([served.kind, served.next], ['dxf', undefined]);
-  assert.deepEqual((await loadDrawingDocument(served, { cache: null })).payload, drawing);
+  const document = await client.documents.open('/Plan.DXF');
+  assert.deepEqual([document.kind, document.watch, document.exports], ['dxf', undefined, undefined]);
+  assert.deepEqual((await loadDrawingDocument(document, { core: client.viewCore(), cache: null })).payload, drawing);
   client.dispose();
 });
 
@@ -70,7 +76,7 @@ test('a mesh file opens with its bytes as its source, a GLB with the files it na
   const entry = await client.resolveEntry('/plate.STL');
   assert.deepEqual([entry.kind, entry.url, entry.bytes], ['stl', 'meshes/plate.STL', stl.byteLength]);
   assert.deepEqual(new Uint8Array(await client.resources.readBytes(entry.url)), stl);
-  assert.equal(client.engineDocument, undefined, 'no kernel document, no view core');
+  assert.equal(client.document.exports, undefined, 'no kernel document, no exports of the page\'s');
   client.dispose();
 
   const buffer = Uint8Array.of(1, 2, 3, 4);

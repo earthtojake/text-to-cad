@@ -1,4 +1,4 @@
-import { cadResourceCacheKey } from "../client/resources.js";
+import { cadResourceCacheKey } from "./resources.js";
 import { buildGlbDocumentFromBuffer, buildMeshDataFromGlbBuffer } from "./render/glbMeshData.js";
 import { buildMeshDataFromStlBuffer } from "./render/stlMeshData.js";
 import { buildMeshDataFrom3MfBuffer } from "./render/threeMfMeshData.js";

@@ -16,23 +16,27 @@
 //   (`kicadDocument.js`): the board and the `.kicad_pro` beside it; the schematic's project file and every sheet of its
 //   hierarchy from the root, which is found as the reader finds it (`lib/kicad/projectFiles.js`).
 //
-// The document (`openFilesDocument`) is those files, each by its path in the set with its size and its version (its
-// SHA-256: given, as a share's manifest gives it, else made of its bytes), the document's own file first, and `read`,
-// a file's bytes by its path (a copy of its own each time: a reader may hand them to a worker, which detaches them),
-// each read from the set once. Nothing changes after (no `watch`): its version is its own file's of a kernel document,
-// else a digest of its files' paths and versions. The viewer's CAD service over it (`openLocalDocument`) answers what
-// the renderers ask of a CAD client from those files alone.
+// The document (`openFilesDocument`) is a `CadDocument` as every backend's is: those files, each by its path in the
+// set with its size and its version (its SHA-256: given, as a share's manifest gives it, else made of its bytes), the
+// document's own file first, and `read`, a file's bytes by its path (a copy of its own each time: a reader may hand
+// them to a worker, which detaches them), each read from the set once. Nothing changes after (no `watch`, no
+// `build`): its version is its own file's of a kernel document, else a digest of its files' paths and versions. A
+// kernel document's exports are made in the page by the view core (`viewcore.js`); its parameters are the file's own,
+// read only, which its reader reads from it (no `parameters`: nothing here can build a preview). The viewer's CAD
+// service over it (`openLocalDocument`) is that one document's `documents` and what the renderers not yet reading a
+// `CadDocument` ask of a CAD client, from those files alone.
 
 import { retainGlbMeshWorker } from '../lib/render/glbMeshWorkerClient.js';
 import { retainStlMeshWorker } from '../lib/render/stlMeshWorkerClient.js';
-import { scopeCadResources } from './resources.js';
-import { createViewCoreAt } from './client.js';
+import { scopeCadResources } from '../lib/resources.js';
+import { createViewCoreAt } from '../lib/xbf/viewCore.js';
 import { createViewCoreExports } from './viewcore.js';
 import { xbfDigest, xbfStem } from '../lib/xbf/xbfDocument.js';
 import { RobotReadError, resolveRobotDescription, robotFileSet } from '../lib/urdf/robotDescription.js';
 import { folderOf, joinPath, normalizePath, posixName } from '../lib/urdf/meshReference.js';
 import { kicadProjectFiles } from '../lib/kicad/projectFiles.js';
 import { kicadDocument, KICAD_KINDS } from './kicadDocument.js';
+import { missingDocument } from './engineDocuments.js';
 import { robotDocument, ROBOT_KINDS } from './robotDocument.js';
 
 // The kinds a page opens with no engine, by suffix.
@@ -109,15 +113,17 @@ async function glbFiles(from, bytes, take) {
  * (`facts`): an SRDF's URDF (`urdf`, which an SRDF needs where the set cannot be listed), each ROS package's folder by
  * its name (`packages`, as `cad inspect --packages` is told), the file each reference by an absolute path names
  * (`references`) and each file left out of the set (`leftOut`). `dispose`: what lets the set go (a share's packs).
+ * `viewCore`: the view core a kernel document's exports are written by (by default one of this page's origin's).
  * @param {{ path: string, files?: Map<string, ArrayBuffer | ArrayBufferView | Blob> | Record<string, ArrayBuffer | ArrayBufferView | Blob>,
  *   read?: (path: string, options?: { signal?: AbortSignal }) => Promise<ArrayBuffer | ArrayBufferView | Blob | null>,
  *   list?: () => Iterable<string>, kind?: string, id?: string, versions?: Map<string, { bytes: number, sha256: string }> | null,
  *   packages?: Record<string, string> | null, urdf?: string, references?: Record<string, string> | null,
- *   leftOut?: { name: string, reason: string, said?: string }[] | null, dispose?: () => void, signal?: AbortSignal, DOMParser?: any }} options
+ *   leftOut?: { name: string, reason: string, said?: string }[] | null, dispose?: () => void, signal?: AbortSignal, DOMParser?: any,
+ *   viewCore?: (() => object) | null }} options
  * @returns {Promise<import('./types.js').CadFilesDocument>}
  */
 export async function openFilesDocument({ path, files, read, list, kind, id, versions = null, packages = null, urdf, references = null,
-  leftOut = null, dispose, signal, DOMParser } = {}) {
+  leftOut = null, dispose, signal, DOMParser, viewCore = null } = {}) {
   const documentPath = normalizePath(String(path || '').replace(/\\/g, '/'));
   const name = posixName(documentPath);
   if (!name) throw new TypeError('A document is opened by its path among the files.');
@@ -194,23 +200,33 @@ export async function openFilesDocument({ path, files, read, list, kind, id, ver
   const robot = ROBOT_KINDS.includes(found);
   const facts = robot ? { ...(urdf ? { urdf: normalizePath(urdf) } : {}), ...(packages ? { packages } : {}),
     ...(references ? { references } : {}), ...(leftOut?.length ? { leftOut } : {}) } : null;
+  const readFile = async (file, { signal: asked } = {}) => {
+    if (asked?.aborted || lifetime.signal.aborted) throw abortError();
+    if (!sizes.has(file)) throw Object.assign(new Error(`This document holds no ${file}.`), { status: 404, code: 'cad-file-missing' });
+    const bytes = await take(file, { signal: asked });
+    if (asked?.aborted || lifetime.signal.aborted) throw abortError();
+    if (!bytes) throw Object.assign(new Error(`No file is at ${file}.`), { status: 404, code: 'cad-file-missing' });
+    if (bytes.byteLength !== sizes.get(file)) throw new Error(`${file} is ${bytes.byteLength} bytes; its listing says ${sizes.get(file)}.`);
+    return bytes.slice();
+  };
+  // A kernel document's exports, written in the page by the view core from its file, read under its stem (`xbfStem`,
+  // the name every reader of it reads it under).
+  let ownCore = null;
+  const coreOf = viewCore || (() => ownCore || (ownCore = createViewCoreAt()));
+  const exports = EXPORTED.includes(found) ? createViewCoreExports({ viewCore: coreOf,
+    read: ({ signal: asked } = {}) => readFile(documentPath, { signal: asked }).then(bytes => ({ bytes })), stem: xbfStem(name), format: found }) : null;
   return {
     id: id || `${version.slice(0, 8)}-${version.slice(8, 12)}-${version.slice(12, 16)}-${version.slice(16, 20)}-${version.slice(20, 32)}`,
     kind: found, name, file: documentPath, version, files: listed,
     ...(facts ? { facts } : {}),
-    async read(file, { signal: asked } = {}) {
-      if (asked?.aborted || lifetime.signal.aborted) throw abortError();
-      if (!sizes.has(file)) throw Object.assign(new Error(`This document holds no ${file}.`), { status: 404, code: 'cad-file-missing' });
-      const bytes = await take(file, { signal: asked });
-      if (asked?.aborted || lifetime.signal.aborted) throw abortError();
-      if (!bytes) throw Object.assign(new Error(`No file is at ${file}.`), { status: 404, code: 'cad-file-missing' });
-      if (bytes.byteLength !== sizes.get(file)) throw new Error(`${file} is ${bytes.byteLength} bytes; its listing says ${sizes.get(file)}.`);
-      return bytes.slice();
-    },
+    ...(exports ? { exports } : {}),
+    read: readFile,
     dispose() {
       if (lifetime.signal.aborted) return;
       lifetime.abort();
       reads.clear();
+      exports?.dispose();
+      ownCore?.dispose();
       dispose?.();
     },
   };
@@ -218,17 +234,20 @@ export async function openFilesDocument({ path, files, read, list, kind, id, ver
 
 /**
  * Open ONE document from a set of files (`openFilesDocument`'s options): the viewer's CAD service over it
- * (`CadFilesClient`), named `/<its name>`, with no engine. A kernel document is read by the view core `viewCore` gives
- * (by default one of this page's origin's). `kicadPlotter`: the KiCad reader a board or a schematic is plotted by, by
- * default the page's (a test's stand-in); `DOMParser`: the XML reader a robot's descriptions are read by, by default
- * the page's. Disposing the service disposes the document.
+ * (`CadFilesClient`), named `/<its name>`, with no engine: its `documents` open that one document (by its id, its
+ * name `/<name>` or its path among the files), read by the page's view core (`viewCore()`: the one `viewCore` gives,
+ * by default one of this page's origin's, which writes a kernel document's exports too). `kicadPlotter`: the KiCad
+ * reader a board or a schematic is plotted by, by default the page's (a test's stand-in); `DOMParser`: the XML reader
+ * a robot's descriptions are read by, by default the page's. Disposing the service disposes the document.
  * @param {Parameters<typeof openFilesDocument>[0] & { viewCore?: (() => object) | null, kicadPlotter?: { plot: Function } | null }} options
  * @returns {Promise<import('./types.js').CadFilesClient>}
  */
 export async function openLocalDocument({ viewCore = null, kicadPlotter = null, ...options } = {}) {
-  const document = await openFilesDocument(options);
+  let core = null;
+  const coreOf = () => core || (core = viewCore ? viewCore() : createViewCoreAt());
+  const document = await openFilesDocument({ ...options, viewCore: coreOf });
   try {
-    return filesClient(document, { viewCore, kicadPlotter, DOMParser: options.DOMParser ?? null });
+    return filesClient(document, { coreOf, dispose: () => core?.dispose(), kicadPlotter, DOMParser: options.DOMParser ?? null });
   } catch (error) {
     document.dispose();
     throw error;
@@ -236,7 +255,7 @@ export async function openLocalDocument({ viewCore = null, kicadPlotter = null, 
 }
 
 /** The viewer's CAD service over one document read from files (`openLocalDocument`'s). */
-function filesClient(document, { viewCore, kicadPlotter, DOMParser }) {
+function filesClient(document, { coreOf, dispose: disposeCore, kicadPlotter, DOMParser }) {
   const { id, kind, name, version } = document;
   const own = document.files[0];
   const lifetime = new AbortController();
@@ -249,18 +268,15 @@ function filesClient(document, { viewCore, kicadPlotter, DOMParser }) {
   // A file is named by its own name, whatever its kind; a mesh file's resources read it by its path among the files.
   const entry = { id, file: `/${name}`, name, kind, hash: version,
     ...(KERNEL_KINDS.includes(kind) ? { bytes: own.size } : MESH_KINDS.includes(kind) ? { url: fileUrl(own.name), bytes: own.size } : {}) };
-
-  // ---- a kernel document or a DXF: its file, read by the view core in the page -------------------------------------
-  const kernel = KERNEL_KINDS.includes(kind);
-  let core = null;
-  const coreOf = () => core || (core = viewCore ? viewCore() : createViewCoreAt());
-  let fileBytes = null;
-  const readFile = ({ signal } = {}) => fileBytes || (fileBytes = read(own.name, { signal }).then(bytes => ({ bytes, version }),
-    (error) => { fileBytes = null; throw error; }));
-  // The name the document is read under, by the engine's rule, once (its exports and its view read it under the one
-  // name, so they share one reading): its file's stem.
-  const stem = /\.(xbf|step|stp)$/i.test(name) ? xbfStem(name) : name;
-  const exports = EXPORTED.includes(kind) ? createViewCoreExports({ viewCore: coreOf, read: readFile, stem, format: kind }) : undefined;
+  // The one document, by any name the page has for it: its id, `/<its name>`, its path among the files.
+  const names = path => path === entry.file || path === id || normalizePath(String(path || '').replace(/^\/+/, '')) === document.file;
+  const documents = {
+    async open(ref, { signal } = {}) {
+      if (signal?.aborted || disposed) throw abortError();
+      if (!names(ref)) throw missingDocument(`File does not exist: ${ref}`);
+      return document;
+    },
+  };
 
   // ---- a KiCad board or schematic: its project's files, plotted in the page ---------------------------------------
   let project = null;
@@ -313,7 +329,6 @@ function filesClient(document, { viewCore, kicadPlotter, DOMParser }) {
   const catalog = Object.freeze({ entries: [entry], revision: version });
   const snapshot = Object.freeze({ entries: Object.freeze([entry]), revision: 1, hydrated: true, refreshing: false, error: '',
     engineGone: false, engineRefused: false, catalogRevision: version });
-  const names = path => path === entry.file || path === id;
   const notHere = path => Object.assign(new Error(`File does not exist: ${path}`), { code: 'cad-file-missing' });
   const ours = async (file) => {
     if (!names(file)) throw notHere(file);
@@ -322,6 +337,8 @@ function filesClient(document, { viewCore, kicadPlotter, DOMParser }) {
 
   return {
     document,
+    documents,
+    viewCore: coreOf,
     file: entry.file,
     resources,
     getSnapshot: () => snapshot,
@@ -330,14 +347,6 @@ function filesClient(document, { viewCore, kicadPlotter, DOMParser }) {
     refresh: async () => catalog,
     async resolveEntry(path) { await ours(path); return entry; },
     entryOf: path => (names(path) ? entry : null),
-    ...(exports ? { exports } : {}),
-    ...(kernel ? {
-      async engineDocument(file) {
-        await ours(file);
-        // The document as it was read: read once (no `next`: nothing it holds changes).
-        return { doc: id, kind, name: stem, core: coreOf(), read: readFile };
-      },
-    } : {}),
     ...(robot ? { async robotDocument(file) { await ours(file); return robot; } } : {}),
     ...(kicad ? {
       async kicadDocument(file) { await ours(file); return kicad; },
@@ -366,9 +375,8 @@ function filesClient(document, { viewCore, kicadPlotter, DOMParser }) {
       disposed = true;
       lifetime.abort();
       for (const session of [...sessions]) session.dispose();
-      exports?.dispose();
-      core?.dispose();
       document.dispose();
+      disposeCore();
     },
   };
 }

@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHttpCadResourceProvider, readCadWorkerTicket } from './resources.js';
-import { createCadClient } from './client.js';
-import { loadRenderJson, peekRenderJson } from '../lib/renderAssetClient.js';
+import { createCadClient } from '../client/client.js';
+import { loadRenderJson, peekRenderJson } from './renderAssetClient.js';
 
 test('injected resource reads and URL caches remain isolated between workspace providers', async () => {
   const calls = [];
