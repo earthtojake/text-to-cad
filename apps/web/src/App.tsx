@@ -52,9 +52,10 @@ export default function App({ client, workspace, history, tabStore, language: ch
   // followed through the engine's restart reloads the page into the release that comes back, the tab noting the
   // release it followed it from (`noteFollowedUpdate`), so the page loaded there says it is updated, or why not.
   const system = useSystemScheme();
+  const [startedOn] = useState(() => String(workspace.server.release || ''));
   const shell = useViewerShell({ workspace, tabStore, system, preferred: navigator.languages ?? [navigator.language],
     initialLanguage: chosenLanguage, clipboard: browserClipboard, origin: () => window.location.origin,
-    update: { onRestarted: () => { noteFollowedUpdate(String(workspace.server.release || '')); reload(); } } });
+    update: { onRestarted: () => { noteFollowedUpdate(startedOn); reload(); } } });
   const { locale, updater } = shell;
   // The engine under the page, as its stream says it: gone (and refused), back, restarted, replaced by another process.
   const engine = useEngine(workspace, { follow: Boolean(import.meta.env?.DEV), reload });
