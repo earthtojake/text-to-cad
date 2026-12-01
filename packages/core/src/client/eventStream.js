@@ -5,10 +5,13 @@
 // when it is shown. Its first events are the current state of all it names, so a stream opened again is a page told
 // everything again: nothing missed while it was closed stays missed. Where the engine is away the stream is tried
 // again, waiting longer each time, and every subscriber is told it went (`connection`, `{ connected: false }`) and
-// that it came back (`{ connected: true }`), before the state it then says. A stream the engine refuses for what it
-// names (a 400: a document, a place or a job that is none, which an EventSource cannot read) is asked once more as
-// a plain request, to hear why: every subscriber is told it was refused (`refused`, `{ kind: 'watch', error }`), a
-// later one naming the same at once, and it is not opened again until what is watched changes.
+// that it came back (`{ connected: true }`), before the state it then says. A name the engine does not watch (a
+// document, a place or a job that is none -- a job of an engine before a restart) it says among the stream's first
+// events (`refused`, `{ kind, name, error }`): that is told to the subscribers naming it (a later one at once), and
+// the name is left out of the stream's next address while one does. A stream the engine refuses whole (a 400: an
+// address it cannot read, which an EventSource cannot say) is asked once more as a plain request to hear why: every
+// subscriber is told it (`refused`, `{ kind: 'watch', error }`), and it is not opened again until what is watched
+// changes.
 
 import { normalizeViewerOrigin, viewerOriginUrl } from '../lib/origin.js';
 
@@ -20,6 +23,9 @@ export const STREAM_RETRY_MS = Object.freeze([1000, 2000, 5000, 10000]);
 const CLOSED = 2;
 
 const subjectOf = ({ event, data }) => `${event}\u0000${data?.id ?? data?.place ?? ''}`;
+// What a subscription names, by the kind a refusal names it as.
+const NAMED = Object.freeze({ document: 'documents', place: 'places', export: 'exports' });
+const names = (watched, kind) => watched[NAMED[kind]] || [];
 
 /**
  * @param {{ origin?: string, EventSource?: typeof globalThis.EventSource, fetch?: typeof globalThis.fetch,
@@ -43,8 +49,11 @@ export function createEventStream({ origin = '', EventSource: Source = globalThi
   let connected = null;
   let scheduled = false;
   let disposed = false;
-  // The stream the engine refused for what it names, and why: not opened again while it names the same.
+  // The stream the engine refused whole, and why: not opened again while it names the same.
   let refusal = null;
+  // Each name the engine refused, by kind and name: its refusal, told to whoever names it, and left out of the address.
+  const refusedNames = new Map();
+  const refusedKey = (kind, name) => `${kind}\u0000${name}`;
   let stopVisibility = () => {};
 
   const deliver = (event) => { for (const subscription of [...subscriptions]) subscription.onEvent(event); };
@@ -64,6 +73,12 @@ export function createEventStream({ origin = '', EventSource: Source = globalThi
       for (const id of watched.documents || []) documents.add(String(id));
       for (const place of watched.places || []) places.add(String(place));
       for (const job of watched.exports || []) exports.add(String(job));
+    }
+    // A refused name no subscriber names any more is forgotten (a later one asks again); one still named is left out.
+    for (const [key, { data }] of refusedNames) {
+      const set = { document: documents, place: places, export: exports }[data.kind];
+      if (!set?.has(String(data.name))) refusedNames.delete(key);
+      else set.delete(String(data.name));
     }
     if (!documents.size && !places.size && !exports.size) return '';
     const query = new URLSearchParams();
@@ -99,9 +114,11 @@ export function createEventStream({ origin = '', EventSource: Source = globalThi
       const wait = retryMs[Math.min(failures, retryMs.length - 1)];
       failures += 1;
       timer = schedule(() => { timer = null; settle(); }, wait);
-      // Why, where the engine answered: a refusal of what it names is no engine away, and is said.
+      // Why, where the engine answered: a refusal of the address is no engine away, and is said. Any other answer (a
+      // stream, an error page) is let go at once: it would hold one of the origin's few connections.
       void Promise.resolve().then(() => fetchImpl?.(next, { cache: 'no-store' })).then(async (response) => {
-        if (response?.status !== 400 || address !== next) return;
+        if (response?.status !== 400) { void response?.body?.cancel?.().catch(() => {}); return; }
+        if (address !== next) { void response.body?.cancel?.().catch(() => {}); return; }
         let error = '';
         try { error = (await response.json())?.error || ''; } catch { /* not JSON */ }
         if (address !== next) return;
@@ -110,6 +127,18 @@ export function createEventStream({ origin = '', EventSource: Source = globalThi
         deliver(refusal.event);
       }).catch(() => {});
     };
+    // A name the engine does not watch: told to the subscribers naming it, and left out of the next address.
+    stream.addEventListener('refused', (message) => {
+      if (source !== stream) return;
+      let data;
+      try { data = JSON.parse(message.data); } catch { return; }
+      if (!NAMED[data?.kind]) return;
+      const event = { event: 'refused', data };
+      refusedNames.set(refusedKey(data.kind, String(data.name)), event);
+      for (const subscription of [...subscriptions]) {
+        if (names(subscription.watched, data.kind).map(String).includes(String(data.name))) subscription.onEvent(event);
+      }
+    });
     for (const name of ENGINE_EVENTS) {
       stream.addEventListener(name, (message) => {
         if (source !== stream) return;
@@ -154,8 +183,12 @@ export function createEventStream({ origin = '', EventSource: Source = globalThi
       queueMicrotask(() => {
         if (!subscriptions.has(subscription)) return;
         for (const event of known) onEvent(event);
-        // A refusal of what is watched with it too: said at once, as the stream is not opened again for it.
+        // A refusal of what is watched with it too: said at once, as the stream is not opened again for it; and of each
+        // name it names that the engine refused.
         if (refusal && refusal.address === wanted()) onEvent(refusal.event);
+        for (const event of refusedNames.values()) {
+          if (names(subscription.watched, event.data.kind).map(String).includes(String(event.data.name))) onEvent(event);
+        }
       });
       soon();
       return () => {

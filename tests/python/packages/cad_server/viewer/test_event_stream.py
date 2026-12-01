@@ -185,18 +185,29 @@ class TheStreamsHead(unittest.TestCase):
         self.assertTrue(stream.ended())
         self.assertEqual(stream.buffer, b"")
 
-    def test_what_a_stream_names_is_checked_before_it_begins(self) -> None:
+    def test_a_name_it_cannot_watch_is_refused_alone_and_only_an_address_naming_something_else_is_a_400(self) -> None:
         ident = "6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab"
-        for query in ("doc=nothing", "home=elsewhere", "home=project/", f"doc={ident}~anything",
-                      f"doc={ident}~preview-short", "export=no-such-job"):
+        cases = {"doc=nothing": ("document", "nothing"), "home=elsewhere": ("place", "elsewhere"),
+                 "home=project/": ("place", "project/"), f"doc={ident}~anything": ("document", f"{ident}~anything"),
+                 f"doc={ident}~preview-short": ("document", f"{ident}~preview-short"), "export=no-such-job": ("export", "no-such-job")}
+        for query, (kind, name) in cases.items():
             with self.subTest(query=query):
-                connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=PATIENCE)
-                connection.request("GET", f"/api/events?{query}")
-                response = connection.getresponse()
-                self.assertEqual((response.status, response.getheader("content-type")),
-                                 (400, "application/json; charset=utf-8"))
-                self.assertEqual(set(json.loads(response.read())), {"error", "hint"})
-                connection.close()
+                stream = Events(self.port, f"/api/events?{query}&home=recents")
+                self.addCleanup(stream.close)
+                self.assertEqual(stream.status, "HTTP/1.1 200 OK", "the stream opens for what it can watch")
+                said = [stream.next() for _ in range(3)]
+                refused = [data for event, data in said if event == "refused"]
+                self.assertEqual([(item["kind"], item["name"]) for item in refused], [(kind, name)])
+                self.assertTrue(refused[0]["error"])
+                self.assertIn(("home", "recents"), [(event, data.get("place")) for event, data in said if event == "home"],
+                              "the rest stand")
+                stream.close()
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=PATIENCE)
+        connection.request("GET", "/api/events?doc=x&page=1")
+        response = connection.getresponse()
+        self.assertEqual((response.status, response.getheader("content-type")), (400, "application/json; charset=utf-8"))
+        self.assertEqual(set(json.loads(response.read())), {"error", "hint"})
+        connection.close()
         connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=PATIENCE)
         connection.request("POST", "/api/events", body=b"{}", headers={"x-cad-viewer": "1"})
         self.assertEqual(connection.getresponse().status, 405)
