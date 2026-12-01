@@ -1,15 +1,17 @@
-export { createCadClient, createViewCoreAt, cadApiUrl, isMissingFileError, libraryRow, VIEW_CORE_PATH } from "./client.js";
+export { createCadClient, cadApiUrl, isMissingFileError, libraryRow } from "./client.js";
+export { createViewCoreAt, VIEW_CORE_PATH } from "../lib/xbf/viewCore.js";
+export { createEngineDocuments, DOCUMENT_MISSING, DOCUMENT_MOVED, DOCUMENTS } from "./engineDocuments.js";
+export { createEventStream, ENGINE_EVENTS, STREAM_RETRY_MS } from "./eventStream.js";
+export { createFileCache, FILE_CACHE_BYTES } from "./fileCache.js";
 export { createHttpPromptFiles } from "./promptFiles.js";
 export { encodeBase64 } from "./base64.js";
 export { crashOf, createCrashReporter, scriptFileOf } from "./crash.js";
-export * from "./origin.js";
+export * from "../lib/origin.js";
 export type * from "./types.js";
 export { requestViewerJson, ViewerRequestError, serverErrorMessage, isEngineGone, isEngineRefused } from "./request.js";
 
-export { createHttpCadResourceProvider, cadResourceCacheKey } from './resources.js';
-export { openKernelFile } from './kernelFile.js';
+export { createHttpCadResourceProvider, cadResourceCacheKey } from '../lib/resources.js';
 export { FILES_ORIGIN, openFilesDocument, openLocalDocument, LOCAL_DOCUMENT_KINDS } from './localFiles.js';
-export { engineKernelDocument } from './engineDocument.js';
 export { kicadDocument, KICAD_KINDS } from './kicadDocument.js';
 export { robotDocument, ROBOT_KINDS } from './robotDocument.js';
 export { provideXbfLookEnvironment } from '../lib/xbf/xbfLook.js';

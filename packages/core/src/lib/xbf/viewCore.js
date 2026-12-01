@@ -48,6 +48,8 @@
 // error (`VIEW_CORE_UNAVAILABLE`), which the view says as it is.
 
 import { perfEnabled } from "../viewer/perfMarks.js";
+import { normalizeViewerOrigin, viewerOriginUrl } from "../origin.js";
+import { createXbfCache } from "./xbfCache.js";
 
 /** @typedef {ReturnType<typeof createViewCore>} ViewCore */
 
@@ -784,4 +786,50 @@ export function createViewCore({ load, workers: most = defaultViewCoreWorkers(),
       wake();
     },
   };
+}
+
+/**
+ * Where the view core's module is, beside the page every server of the viewer serves (the engine's, the share
+ * service's, and the CAD app's through its tunnel): a manifest naming the module's file and its SHA-256 (`module`),
+ * and the module, which reads an `.xbf` or a STEP and writes a STEP, an STL, a 3MF and a GLB, and draws a DXF. The engine serves them
+ * from the cad-occt package (`cad_server/viewer/view_core.py`); the share service from the viewer's build, which puts
+ * a copy there (`apps/web/scripts/viewcoreAssets.mjs`).
+ */
+export const VIEW_CORE_PATH = "/cad-occt/";
+
+const hexOf = buffer => Array.from(new Uint8Array(buffer), byte => byte.toString(16).padStart(2, "0")).join("");
+
+/**
+ * The page's view core over `fetchImpl`, read under `origin`
+ * (`VIEW_CORE_PATH`): the manifest when the first document opens, the module when the core is first asked something.
+ * `keep`: the module's bytes are kept in the browser's store (`xbfCache.js`), for a page whose fetch the
+ * browser's HTTP cache does not see (the CAD app's, through its tunnel); a page that fetches it itself leaves that to
+ * the browser, which keeps the module, and the code it compiled from it, by its immutable name.
+ * @param {{ origin?: string, fetch?: typeof fetch, workers?: number, keep?: boolean }} options
+ */
+export function createViewCoreAt({ origin = "", fetch: fetchImpl = globalThis.fetch, workers, keep = false } = {}) {
+  const at = path => viewerOriginUrl(normalizeViewerOrigin(origin), `${VIEW_CORE_PATH}${path}`);
+  return createViewCore({
+    ...(workers ? { workers } : {}),
+    async load() {
+      const response = await fetchImpl(at("manifest.json"), { cache: "no-store" });
+      if (!response.ok) throw new Error(`${VIEW_CORE_PATH}manifest.json answered ${response.status}: this build packages no view core`);
+      const module = (await response.json())?.module;
+      if (typeof module?.wasm !== "string" || typeof module?.sha256 !== "string") throw new Error("this build packages no view core module");
+      // The module's digest names its build: a cache of what it derives is kept under it.
+      const fetched = () => fetchImpl(at(module.wasm));
+      if (!keep) return { id: module.sha256, wasm: fetched };
+      return { id: module.sha256, async wasm() {
+        const store = createXbfCache({ core: "view-core-modules" });
+        const held = await store.get("wasm", module.sha256).catch(() => undefined);
+        // Kept bytes are taken only as the build the manifest names (a store torn or written by another page is not).
+        if (held instanceof ArrayBuffer && hexOf(await crypto.subtle.digest("SHA-256", held)) === module.sha256) return held;
+        const response = await fetched();
+        if (!response.ok) return response;
+        const bytes = await response.arrayBuffer();
+        store.put("wasm", module.sha256, bytes);
+        return bytes;
+      } };
+    },
+  });
 }

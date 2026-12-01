@@ -214,7 +214,122 @@ export interface CadDrawingPayload {
   [key: string]: unknown;
 }
 /**
- * What an engine answers of a document's next version (`CadEngineDocument.next`): the version it has now, the build
+ * One file a document is read from (`CadDocument.files`): its name -- its path from the document's folder, `/`
+ * between folders, the one name `read` takes -- its size in bytes, and its version, an opaque token that changes
+ * whenever its bytes may have (compared only for equality).
+ */
+export interface CadDocumentFile { name: string; size: number; version: string }
+/** A document's build, where a backend has one (a model's, an import's): its state, its last frame, what failed. */
+export interface CadDocumentBuild {
+  state: 'idle' | 'building' | 'failed';
+  /** The build's last progress frame (`kit/status/progressEvent.js`'s shape), null where none. */
+  progress: Record<string, unknown> | null;
+  /** The last build that failed: the model, its error, whether it is CAD's own fault, the stage it reached. */
+  failure: { model?: string; error?: string; reportable?: boolean; progress?: Record<string, unknown> | null } | null;
+}
+/**
+ * One parameter of a model, as the backend that holds its build says it (`CadDocument.parameters.rows`): its value
+ * now, its kind and range, whether a preview may set it at another value (`writable`, else `reason`) and the file
+ * that declares it (`source`).
+ */
+export interface CadDocumentParameter {
+  name: string; value: number; kind?: string; min?: number | null; max?: number | null; step?: number | null; unit?: string | null;
+  writable: boolean; reason: string | null; source: string | null;
+}
+/**
+ * What a preview at other values answers (`CadDocument.parameters.preview`): the preview, a document of its own id
+ * that never changes (`document`), null where the values are the document's own (the page's previews let go);
+ * `superseded` where a newer request of the same page took its place before it built.
+ */
+export type CadDocumentPreview = { superseded: true } | { superseded?: false; document: CadDocument | null };
+/**
+ * A model's parameters where a backend holds its build (`CadDocument.parameters`): the rows, and the model built at
+ * other values for this page alone (`preview`), which writes nothing. `{}` lets the page's previews go. A refusal
+ * carries the backend's `code` (`CadParametersRefusal`).
+ */
+export interface CadDocumentParameters {
+  rows: CadDocumentParameter[];
+  preview(values: Record<string, number>, options?: CadRequestOptions): Promise<CadDocumentPreview>;
+}
+/**
+ * The formats a document's Export offers and the jobs that make them (`ExportService`): an engine's export jobs,
+ * each asked at the document's version, or the page's own (a share's kernel document, made by the view core).
+ */
+export interface CadDocumentExports extends ExportService { readonly formats: readonly string[] }
+/** What the computer the engine runs on knows of a document (`CadDocument.local`): a local engine's alone. */
+export interface CadDocumentLocal {
+  path: string;
+  project: CadEntryProject | null;
+  producers: { tool: string; release?: string; at?: number | null; script?: string | null; function?: string | null }[];
+  sourcePresent: boolean;
+}
+/**
+ * A change of a watched document (`CadDocument.watch`): its files moved (`version`, the document's new version:
+ * open it again to read it), it is gone (`gone`, its file no longer there; a later `version` says it is back), its
+ * build moved (`build`), or the backend went away or came back (`connection`; on coming back the current state is
+ * said again, so a change missed meanwhile is heard).
+ */
+export type CadDocumentChange =
+  | { type: 'version'; version: string }
+  | { type: 'gone' }
+  | { type: 'build'; build: CadDocumentBuild }
+  | { type: 'connection'; connected: boolean };
+/**
+ * One document, however its backend holds it: a local engine's, a share's, files in the page's hands. Its id, its
+ * kind (a document type's id: `xbf`, `step`, `dxf`, ...), its name (its own file's), the files it is read from (its
+ * own first) and its version (of them together); both versions are opaque and compared only for equality. `read`
+ * answers one file's bytes by its listed name, a copy of the page's own (a reader may hand it to a Worker), as that
+ * file's listed version: a file that moved since is refused (`code` `cad-document-moved`), and the document is
+ * opened again. `watch` follows its changes and answers how to stop; a document that never changes has none.
+ * Everything else is an extra, present only where the type and the backend have it.
+ */
+export interface CadDocument {
+  readonly id: string;
+  readonly kind: string;
+  readonly name: string;
+  readonly files: readonly CadDocumentFile[];
+  readonly version: string;
+  read(name: string, options?: CadRequestOptions & { onProgress?(done: number, total: number): void }): Promise<Uint8Array>;
+  watch?(onChange: (change: CadDocumentChange) => void): () => void;
+  /** What a type's reader needs beside the files to resolve its names (a robot's `urdf`, `packages`, `references`, ...). */
+  readonly facts?: Record<string, unknown>;
+  readonly build?: CadDocumentBuild;
+  readonly parameters?: CadDocumentParameters;
+  readonly exports?: CadDocumentExports;
+  readonly local?: CadDocumentLocal;
+}
+/**
+ * Where a page's documents come from (a local engine, a share, files in hand): `open` one by its id, or by its
+ * absolute path where the backend has paths. A document that is not there is refused with `status` 404 and `code`
+ * `cad-file-missing` (`path`: the file it was, where the backend knows it).
+ */
+export interface CadDocuments {
+  open(ref: string, options?: CadRequestOptions): Promise<CadDocument>;
+}
+/**
+ * One engine event (`GET /api/events`' `event:` and `data:`, or a poll's `events`): `engine`, `document`, `build`,
+ * `home`, `export`, `settings`; and the port's own `connection` (`{ connected }`), when the backend goes away or comes back.
+ */
+export interface CadEngineEvent { event: string; data: any }
+/**
+ * How a host hears its engine's events (an engine backend's `watch`): `subscribe` names the documents (by id) and
+ * the home's places it watches and hears every event of them, the first ones the current state; it answers how to
+ * stop. A host merges what every subscription names into one feed (a tab's one stream).
+ */
+export interface CadEventsPort {
+  subscribe(watched: { documents: readonly string[]; places: readonly string[] }, onEvent: (event: CadEngineEvent) => void): () => void;
+}
+/**
+ * A persistent store of documents' file bytes a host may put behind an engine backend's cache (the CAD app's, in its
+ * frame's storage): by document id, file name and file version. `get` answers the bytes or nothing; `put` keeps them.
+ * Neither may fail the read: a store that cannot answer answers nothing.
+ */
+export interface CadFileStore {
+  get(id: string, name: string, version: string, options?: CadRequestOptions): Promise<Uint8Array | ArrayBuffer | null | undefined>;
+  put(id: string, name: string, version: string, bytes: Uint8Array): void | Promise<void>;
+}
+/**
+ * What an engine answers of a document's next version (a KiCad or robot document's `next`): the version it has now, the build
  * writing it now (`building`, its last progress frame) and the last that failed (`failed`), the count of those to
  * wait past next (`progress`), and what the engine knows live of each parameter of that version (`parameters`:
  * whether it can write it back), null for a document with none.
@@ -225,28 +340,6 @@ export interface CadVersionAnswer {
   failed: { model?: string; error?: string; reportable?: boolean; progress?: Record<string, unknown> | null } | null;
   progress: number | null;
   parameters: Record<string, unknown>[] | null;
-}
-/**
- * A kernel document (a model's `.xbf`, an `.xbf`, a STEP), or a DXF, as a client serves it (`engineDocument`): the one thing the
- * page knows of where it comes from. Its id and kind, the name it is read under (`name`), the view core that reads it
- * in the page (`core`), its bytes (`read`), and, only where the document can change (an
- * engine's), the wait for its next version (`next`). Without `next` the document is final: it is read once.
- */
-export interface CadEngineDocument {
-  doc: string;
-  kind: string;
-  name?: string;
-  core: import('../lib/xbf/viewCore.js').ViewCore;
-  /**
-   * The file's bytes and the version they are; `live`: what only a live engine knows of that version (whether a
-   * preview may set each parameter). `live: false` asks the bytes alone (a reader that draws only the triangles).
-   */
-  read(options?: { signal?: AbortSignal; live?: boolean }): Promise<{ bytes: Uint8Array; version: string; live?: unknown }>;
-  /**
-   * Resolves with the version answer once the version is not `after`, or the wait (`wait`, in seconds) ran out, or
-   * the build's count moved past `progress`.
-   */
-  next?(after: string, options?: { signal?: AbortSignal; wait?: number; progress?: number }): Promise<CadVersionAnswer>;
 }
 /**
  * A KiCad board or schematic as a client serves it (`kicadDocument`): its id and kind, the name it is shown by, its
@@ -283,21 +376,7 @@ export interface CadRobotDocument {
   next?(after: string, options?: { signal?: AbortSignal; wait?: number; progress?: number }): Promise<CadVersionAnswer>;
 }
 /**
- * What a preview of a model's parameters answers (`POST /api/v1/documents/xbf/<id>/preview`): the model
- * built at those values for this page alone, nothing written -- its own id and its bytes' read (`read`, at its own
- * id's `source`), its version, the document version it was built against
- * (`basis`), the values it differs from the document by, the build's seconds and how its memo went. `preview:
- * null`: the values are the document's (the page's previews let go). `superseded`: a newer request of the
- * same document took its place before it built.
- */
-export interface CadParametersPreview {
-  id: string;
-  preview?: { id: string; read(options?: { signal?: AbortSignal }): Promise<{ bytes: Uint8Array; version: string }>; version: string; basis: string | null; values: Record<string, number>;
-    seconds: number | null; memo: Record<string, number> | null } | null;
-  superseded?: boolean;
-}
-/**
- * A preview the engine refused, as `previewModelParameters` raises it: the
+ * A preview the engine refused, as a document's `parameters.preview` raises it: the
  * engine's message, its `code` (`no_worker`, `unknown_parameter`, `not_writable`, `not_a_number`,
  * `out_of_range`, `script_changed`, `busy`, `build_failed`), what to do about it (`hint`), for `not_writable`
  * the parameter's `reason`, and for `build_failed` the build's whole words (`detail`).
@@ -386,21 +465,12 @@ export interface CadWorkspaceService {
   /** A robot a host hands over resolved: a test's stand-in; no host of this release has it. */
   robot?(file: string, options?: CadRequestOptions): Promise<CadRobotPayload>;
   /**
-   * `POST /api/v1/documents`: where the page reads a document the engine serves (an `.xbf`, a STEP, a model),
-   * through this server (`lib/xbf/xbfDocument.js`), once the engine holds it, or a DXF, which the page draws
-   * (`lib/drawing2d/drawingDocument.js`). A host without an engine leaves it out, and the xbf renderer says it
-   * cannot open the file.
+   * Where this service's documents are read (`CadDocuments`): an engine's by its document routes, a share's or files
+   * in hand by their files. Every renderer that reads a `CadDocument` opens its file through it.
    */
-  /** `onProgress` hears each frame of the engine's import of the file while it reads it (a STEP's), as the build frames are shaped. */
-  engineDocument?(file: string, options?: CadRequestOptions & { onProgress?(frame: Record<string, unknown>): void }): Promise<CadEngineDocument>;
-  /**
-   * `POST /api/v1/documents/xbf/<id>/preview`: the model at other values of its declared parameters, for
-   * this page alone (`page`, the page's own token): the engine builds it in the model's worker and writes
-   * nothing; the page reads the preview's structure and parts as a document's. `{}` lets the page's previews
-   * go. The one call of a view about a design's values, and it changes nothing: values a person chose go to the
-   * agent in a prompt. A host that cannot make it leaves it out, and its views show a model's parameters read only.
-   */
-  previewModelParameters?(id: string, values: Record<string, number>, options: CadRequestOptions & { page: string }): Promise<CadParametersPreview>;
+  readonly documents: CadDocuments;
+  /** The page's view core this service's documents are read by (its module beside the page, read with its fetch), made once. */
+  viewCore(): import('../lib/xbf/viewCore.js').ViewCore;
   readonly resources: CadResourceProvider;
   createRenderSession(options?: { file?: string }): CadRenderSession;
   dispose(): void;
@@ -537,23 +607,17 @@ export interface ShareFiles {
   dispose(): void;
 }
 /**
- * One document read from a set of files (`openFilesDocument`: files in hand, or a share's): its files, the document's
- * own first, each with its size and version (its SHA-256), and `read`, a file's bytes by its path (a copy of its own).
- * Nothing it holds changes: it has no `watch`.
+ * One document read from a set of files (`openFilesDocument`: files in hand, or a share's), a `CadDocument` as every
+ * backend's is: its files, the document's own first, each with its size and version (its SHA-256), and `read`, a
+ * file's bytes by its path (a copy of its own). Nothing it holds changes: it has no `watch` and no `build`. A kernel
+ * document's exports are made in the page by the view core. `file` is its own file's path among the files.
  */
-export interface CadFilesDocument {
-  id: string;
-  kind: string;
-  /** Its own file's name. */
-  name: string;
+export interface CadFilesDocument extends CadDocument {
   /** Its own file's path among the files. */
-  file: string;
-  /** Its own file's version of a kernel document (an `.xbf`, a STEP, a DXF); else a digest of its files' paths and versions. */
-  version: string;
-  files: { name: string; size: number; version: string }[];
+  readonly file: string;
+  readonly exports?: CadDocumentExports & { dispose(): void };
   /** Of a robot, what its resolver needs beside its files. */
-  facts?: Pick<ShareDocument, 'urdf' | 'packages' | 'references' | 'leftOut'>;
-  read(name: string, options?: CadRequestOptions): Promise<Uint8Array>;
+  readonly facts?: Pick<ShareDocument, 'urdf' | 'packages' | 'references' | 'leftOut'>;
   dispose(): void;
 }
 /** The viewer's CAD service over one document read from files (`openLocalDocument`, `openShare`): that document alone. */
@@ -561,13 +625,15 @@ export interface CadFilesClient extends CadWorkspaceService {
   readonly document: CadFilesDocument;
   /** What the viewer shows it by: `/<its name>`. */
   readonly file: string;
-  /** A kernel document's (an `.xbf`'s, a STEP's) or a DXF's alone: its file, read by the view core in the page. */
-  engineDocument?(file: string, options?: CadRequestOptions): Promise<CadEngineDocument>;
-  /** A kernel document's exports, made in the page by the view core. */
-  exports?: ExportService & { formats: readonly string[] };
 }
 export interface CadClientOptions {
   resources?: CadResourceProvider;
+  /** The host's events port, which an engine document's `watch` hears (the web's stream, the CAD app's sync); none: no `watch`. */
+  events?: CadEventsPort | null;
+  /** The host's store of documents' file bytes, behind the page's memory of them (the CAD app's frame storage). */
+  store?: CadFileStore | null;
+  /** The view core a test stands in (every document of the client is read by it). */
+  viewCore?: import('../lib/xbf/viewCore.js').ViewCore | null;
   /** Keep the view core's module in the browser's store: a client whose fetch the browser's HTTP cache does not see. */
   keepViewCore?: boolean;
   origin?: string;

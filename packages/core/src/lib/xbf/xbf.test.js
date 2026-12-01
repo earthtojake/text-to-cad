@@ -18,7 +18,7 @@ import { isKitScene } from "../viewer/sceneContract.js";
 import { SCENE_COLORS } from "../viewportTheme.js";
 import { applySceneRig, renderWithSceneRig, sceneRigFor } from "../viewer/sceneRig.js";
 import { createXbfCache } from "./xbfCache.js";
-import { loadXbfDocument, placeXbfFacts, xbfLiveStructure } from "./xbfDocument.js";
+import { loadXbfDocument, placeXbfFacts, xbfLiveOf, xbfLiveStructure } from "./xbfDocument.js";
 import { ENGINE_ENVIRONMENT, engine as served, fakeCore } from "./__fixtures__/served.js";
 import { VIEW_CORE_UNREADABLE } from "./viewCore.js";
 import { ENGINE_LOOK } from "./look.generated.js";
@@ -28,7 +28,6 @@ import { XBF_PICK_PIXELS, createXbfScene, parseXbfElementId, xbfElementId, xbfFa
 
 const FIXTURE = path.join(path.dirname(fileURLToPath(import.meta.url)), "__fixtures__", "bracket");
 const STRUCTURE = JSON.parse(fs.readFileSync(path.join(FIXTURE, "structure.json"), "utf8"));
-const URL_BASE = "http://127.0.0.1:9/api/v1/documents/xbf/abc123";
 // The page's look: its environment image as a page's host provides it.
 let environmentReads = 0;
 provideXbfLookEnvironment(async () => { environmentReads += 1; return ENGINE_ENVIRONMENT; });
@@ -43,6 +42,8 @@ function partBytes(key) {
 
 /** An engine that serves the fixture (`structure`, its parts, `parts` overriding some), its core the fixture's. */
 const engine = ({ structure = STRUCTURE, ...rest } = {}) => served({ structure, partOf: partBytes, ...rest });
+/** A fixture document read as the page reads one, by the view core it comes with. */
+const read = ({ served: document, core }, options = {}) => loadXbfDocument(document, { core, ...options });
 
 const LOOK = Object.freeze({
   materialSettings: { defaultColor: "#b6c4ce", fillColors: ["#b6c4ce", "#f4a7a7"], cycleColors: false, overrideSourceColors: false,
@@ -77,35 +78,36 @@ test("a buffer that is not XBM2 is refused, by what is wrong with it", () => {
 
 test("a document is its .xbf, read once, and one mesh per part key, however many instances share it", async () => {
   const { asked, core, served: document0 } = engine();
-  const document = await loadXbfDocument(document0, { cache: null });
-  assert.equal(document.version, STRUCTURE.version, "the version its engine named with the bytes");
+  const document = await loadXbfDocument(document0, { core, cache: null });
+  assert.equal(document.version, STRUCTURE.version, "the version its document named");
   assert.equal(document.parts.size, 2);
-  assert.deepEqual(asked, [`${URL_BASE}/source`, "http://127.0.0.1:9/api/v1/documents/abc123/version?after=&wait=0"],
-    "its source is asked the bytes and, at once, what it knows live of their version: nothing else, no look");
+  assert.deepEqual(asked, ["abc123.xbf"], "its own file is read, once: nothing else, no look");
   assert.deepEqual(core.asked.filter(([op]) => op === "mesh").map(([, index]) => index).sort(), [0, 1], "three instances, two parts");
-  assert.deepEqual(core.opened.map(({ stem }) => stem), ["abc123"], "opened once, under the name its client gave");
+  assert.deepEqual(core.opened.map(({ stem }) => stem), ["abc123"], "opened once, under its file's stem");
   assert.match(document.digest, /^[0-9a-f]{64}$/);
-  assert.deepEqual(document.source, { doc: "abc123", kind: "xbf" });
+  assert.deepEqual(document.source, { doc: "abc123", kind: "xbf", file: "abc123.xbf", fileVersion: STRUCTURE.version });
   document.release();
   assert.equal(core.held, 0, "the core lets the document go with it");
-  // Bytes in hand, no engine: the same document, its source's `read` alone.
-  const bytes = await document0.read();
-  const held = await loadXbfDocument({ doc: "abc123", kind: "xbf", name: "abc123", core, read: async () => ({ bytes: bytes.bytes, version: "v" }) }, { cache: null });
+  // Any backend's document is read alike: files in hand, by their read alone, at their own version.
+  const bytes = await document0.read("abc123.xbf");
+  const held = await loadXbfDocument({ id: "in-hand", kind: "xbf", name: "abc123.xbf", version: "v", files: [{ name: "abc123.xbf", size: bytes.byteLength, version: "v" }],
+    read: async () => bytes.slice() }, { core, cache: null });
   assert.deepEqual([held.parts.size, held.version], [2, "v"]);
   held.release();
-  await assert.rejects(loadXbfDocument({ doc: "abc123", kind: "xbf", core }), /read/, "a source reads its bytes");
+  await assert.rejects(loadXbfDocument({ id: "none", kind: "xbf", name: "none.xbf", files: [] }, { core }), /own file/, "a document is read from its own file");
+  await assert.rejects(loadXbfDocument(document0, {}), /view core/, "by the page's view core");
 });
 
 test("a new version meshes the parts it changed and keeps the rest, buffers and geometry alike", async () => {
   const first = engine();
-  const v1 = await loadXbfDocument(first.served);
+  const v1 = await read(first);
   const scene1 = createXbfScene(THREE, v1);
   // An edit to the plate: its key changes; the pegs' does not.
   const edited = structuredClone(STRUCTURE);
   edited.version = "2-2";
   edited.prototypes[0].key = "edited-plate";
   const second = engine({ structure: edited, parts: { "edited-plate": partBytes(PLATE.key) } });
-  const v2 = await loadXbfDocument(second.served, { previous: v1 });
+  const v2 = await read(second, { previous: v1 });
   assert.deepEqual(v2.load.derived, ["edited-plate"]);
   assert.deepEqual(second.core.asked.filter(([op]) => op === "mesh"), [["mesh", 0]], "the core meshes the plate alone");
   assert.deepEqual(v2.load.kept, [PEG.key]);
@@ -126,9 +128,9 @@ test("a new version meshes the parts it changed and keeps the rest, buffers and 
 test("a part is kept and cached by the tessellation it was meshed at: one of another is meshed again", async () => {
   const cache = createXbfCache({ core: "by-tessellation", indexedDB: null });
   const coarse = engine({ structure: { ...STRUCTURE, tessellation: "0.5-28.5" } });
-  const v1 = await loadXbfDocument(coarse.served, { cache });
+  const v1 = await read(coarse, { cache });
   const fine = engine({ structure: { ...STRUCTURE, tessellation: "0.25-28.5" } });
-  const v2 = await loadXbfDocument(fine.served, { previous: v1, cache });
+  const v2 = await read(fine, { previous: v1, cache });
   assert.deepEqual(v2.load.kept, [], "a core of another tessellation: every part meshed again");
   assert.deepEqual(v2.load.cached, [], "and none read from the cache");
   assert.deepEqual(v2.load.derived.sort(), [PLATE.key, PEG.key].sort());
@@ -139,11 +141,11 @@ test("a part is kept and cached by the tessellation it was meshed at: one of ano
 test("what the core derived is kept in the browser: a document opened again meshes nothing, and still answers picks", async () => {
   const first = engine();
   const cache = createXbfCache({ core: "kept-in-browser", indexedDB: null });
-  const v1 = await loadXbfDocument(first.served, { cache });
+  const v1 = await read(first, { cache });
   v1.release();
   const again = engine({ core: first.core });
   first.core.asked.length = 0;
-  const v2 = await loadXbfDocument(again.served, { cache });
+  const v2 = await read(again, { cache });
   assert.equal(v2.load.structureCached, true, "its structure, by the .xbf's digest");
   assert.deepEqual(v2.load.cached.sort(), [PLATE.key, PEG.key].sort(), "every part, by its geometry key");
   assert.deepEqual(first.core.asked, [], "the core derived nothing");
@@ -154,7 +156,7 @@ test("what the core derived is kept in the browser: a document opened again mesh
   edited.version = "2-2";
   edited.prototypes[0].key = "edited-plate";
   const third = engine({ structure: edited, parts: { "edited-plate": partBytes(PLATE.key) } });
-  const v3 = await loadXbfDocument(third.served, { cache });
+  const v3 = await read(third, { cache });
   assert.deepEqual(v3.load.cached, [PEG.key]);
   assert.deepEqual(v3.load.derived, ["edited-plate"]);
   assert.deepEqual(third.core.asked.filter(([op]) => op !== "structure"), [["mesh", 0]]);
@@ -169,22 +171,21 @@ const alteredCore = change => {
   const open = core.open.bind(core);
   return Object.assign(core, { open: async (...args) => ({ ...(await open(...args)), ...change(await open(...args)) }) });
 };
-const keptStructures = async cache => (await cache.get("structure", `xbf:${(await loadXbfDocument(engine().served, { cache: null })).digest}:abc123`)
+const keptStructures = async cache => (await cache.get("structure", `xbf:${(await read(engine(), { cache: null })).digest}:abc123`)
   .catch(() => undefined));
 
 test("a structure the core wrote a non-finite number in refuses the document, as the core's refusals are, and is never cached", async () => {
   const cache = createXbfCache({ core: "nan-structure", indexedDB: null });
   // The core's JSON with a number it could not write: as an unchecked writer leaves NaN.
   const core = alteredCore(() => ({ structureBytes: async () => new TextEncoder().encode('{"prototypes":[],"instances":[{"matrix":[NaN]}]}') }));
-  const { served: document } = engine({ core });
-  await assert.rejects(loadXbfDocument(document, { cache }), error => error.code === VIEW_CORE_UNREADABLE
+  await assert.rejects(read(engine({ core }), { cache }), error => error.code === VIEW_CORE_UNREADABLE
     && !(error instanceof SyntaxError) && /abc123 cannot be read in this page: .*its structure is not one/.test(error.message));
   assert.equal(await keptStructures(cache), undefined, "nothing written before it was read and checked");
   // One that parses but places an instance at a non-finite point (an overflow written as a huge number) is refused too.
   const huge = alteredCore(() => ({ structureBytes: async () => new TextEncoder().encode(JSON.stringify({ ...STRUCTURE,
     instances: STRUCTURE.instances.map(instance => ({ ...instance, matrix: instance.matrix?.map(() => 0) })) })
     .replace(/"matrix":\[0/, '"matrix":[1e999')) }));
-  await assert.rejects(loadXbfDocument(engine({ core: huge }).served, { cache }), error => error.code === VIEW_CORE_UNREADABLE
+  await assert.rejects(read(engine({ core: huge }), { cache }), error => error.code === VIEW_CORE_UNREADABLE
     && /placement is not finite/.test(error.message));
   assert.equal(await keptStructures(cache), undefined);
 });
@@ -195,27 +196,26 @@ test("a part whose buffer holds a non-finite number refuses the document and is 
   part.positions[4] = Number.NaN;
   assert.throws(() => readXbmPart(bad), /positions hold a number that is not finite/);
   const cache = createXbfCache({ core: "nan-part", indexedDB: null });
-  const { served: document } = engine({ parts: { [PEG.key]: bad } });
-  await assert.rejects(loadXbfDocument(document, { cache }), error => error.code === VIEW_CORE_UNREADABLE
+  await assert.rejects(read(engine({ parts: { [PEG.key]: bad } }), { cache }), error => error.code === VIEW_CORE_UNREADABLE
     && new RegExp(`its part ${PEG.key} is not a mesh`).test(error.message));
   const meshes = await cache.getMany("mesh", [`${PEG.key}@${STRUCTURE.tessellation ?? ""}`]);
   assert.deepEqual(meshes, [undefined], "the bad part never reached the cache");
   // A structure the cache holds that does not read (a store from an older page, a torn write) is the core's to answer.
   const torn = createXbfCache({ core: "torn", indexedDB: null });
   const good = engine();
-  const id = `xbf:${(await loadXbfDocument(good.served, { cache: null })).digest}:abc123`;
+  const id = `xbf:${(await read(good, { cache: null })).digest}:abc123`;
   await torn.put("structure", id, new TextEncoder().encode('{"prototypes":'));
   good.core.asked.length = 0;
-  const read = await loadXbfDocument(good.served, { cache: torn });
-  assert.equal(read.load.structureCached, false);
+  const again = await read(good, { cache: torn });
+  assert.equal(again.load.structureCached, false);
   assert.deepEqual(good.core.asked[0], ["structure"]);
-  read.release();
+  again.release();
 });
 
 test("what only the engine knows of a parameter comes with the version's answer; a document no engine stands behind has none writable", async () => {
   const structure = { ...STRUCTURE, parameters: [{ name: "width", value: 40, kind: "float" }, { name: "holes", value: 2, kind: "int" }] };
   const live = [{ name: "width", writable: true, reason: null, source: "bracket.py" }, { name: "holes", writable: false, reason: "not_writable", source: null }];
-  const document = await loadXbfDocument(engine({ structure, live }).served);
+  const document = await read(engine({ structure, live }));
   assert.deepEqual(document.structure.parameters.map(({ name, writable, reason, source }) => ({ name, writable, reason, source })), [
     { name: "width", writable: true, reason: null, source: "bracket.py" },
     { name: "holes", writable: false, reason: "not_writable", source: null }]);
@@ -228,7 +228,7 @@ test("what only the engine knows of a parameter comes with the version's answer;
 });
 
 test("the scene: a group per instance over one geometry per prototype, colours, paints and edges by class", async () => {
-  const document = await loadXbfDocument(engine().served);
+  const document = await read(engine());
   const scene = createXbfScene(THREE, document);
   assert.equal(isKitScene(scene), true);
   const groups = scene.object3D.children.map(carrier => carrier.children[0]);
@@ -286,7 +286,7 @@ test("a document's materials: a physical material per look, kept in the shaded l
   structure.prototypes[0].faceMaterials = { 2: LACQUER };
   structure.prototypes[0].faceColors = { 2: LACQUER_COLOR };
   structure.prototypes[1].material = GLASS;
-  const document = await loadXbfDocument(engine({ structure }).served);
+  const document = await read(engine({ structure }));
   const scene = createXbfScene(THREE, document);
   const [plate, pegOne, pegTwo] = scene.object3D.children.map(carrier => carrier.children[0].children.find(child => child.isMesh));
   const [own, paint] = plate.material;
@@ -337,7 +337,7 @@ test("a document's materials: a physical material per look, kept in the shaded l
   assert.equal(one.unweighed, 0);
   scene.dispose();
   document.release();
-  const plain = await loadXbfDocument(engine().served);
+  const plain = await read(engine());
   const unmade = createXbfScene(THREE, plain);
   assert.deepEqual([unmade.measureParts(["i0", "i1"]).mass, unmade.measureParts(["i0", "i1"]).unweighed], [null, 2]);
   unmade.setSurfaceLook(LOOK);
@@ -353,7 +353,7 @@ test("a transmissive part is one fade in every look: its GLB's opacity with tran
   const structure = structuredClone(STRUCTURE);
   structure.prototypes[1].material = GLASS;
   structure.prototypes[1].color = [1, 1, 1, 0.3];
-  const document = await loadXbfDocument(engine({ structure }).served);
+  const document = await read(engine({ structure }));
   const scene = createXbfScene(THREE, document);
   const peg = scene.object3D.children[1].children[0].children.find(child => child.isMesh);
   const worn = () => [peg.material].flat()[0];
@@ -380,7 +380,7 @@ test("a translucent part on an opaque one is drawn whole: back faces then front,
   const structure = structuredClone(STRUCTURE);
   structure.prototypes[1].color = [0.96, 0.95, 0.93, 0.8];
   structure.prototypes[1].material = { pbr: { values: { transmission: 0.6, roughness: 0.55, ior: 1.5, opacity: 0.8 }, textures: {} } };
-  const document = await loadXbfDocument(engine({ structure }).served);
+  const document = await read(engine({ structure }));
   const scene = createXbfScene(THREE, document);
   const [plate, peg] = scene.object3D.children.map(carrier => carrier.children[0].children.find(child => child.isMesh));
   // A part's own material: the plate's first, before its painted face's.
@@ -414,7 +414,7 @@ test("material-only faces keep distinct finishes and inherit each instance's col
   structure.prototypes[1].faceMaterials = { [faces[0]]: BRUSHED, [faces[3]]: rough };
   structure.instances[1].color = [0.2, 0.3, 0.4, 0.6];
   structure.instances[2].color = [0.8, 0.1, 0.2, 1];
-  const document = await loadXbfDocument(engine({ structure }).served);
+  const document = await read(engine({ structure }));
   const scene = createXbfScene(THREE, document);
   scene.setSurfaceLook(LOOK);
   const meshes = scene.object3D.children.slice(1).map(carrier => carrier.children[0].children.find(child => child.isMesh));
@@ -443,7 +443,7 @@ test("a face the mesher left without triangles is reported, not drawn", async ()
   const bytes = partBytes(PEG.key).slice(0);
   const part = readXbmPart(bytes);
   part.faces[2] = 0; // its first face: no triangles
-  const document = await loadXbfDocument(engine({ parts: { [PEG.key]: bytes } }).served);
+  const document = await read(engine({ parts: { [PEG.key]: bytes } }));
   const scene = createXbfScene(THREE, document);
   assert.deepEqual(scene.unmeshed, [{ prototype: 1, key: PEG.key, name: PEG.name, faces: [part.faces[0]] }]);
   scene.dispose();
@@ -457,7 +457,7 @@ test("a textured material is drawn in its scalar look and the parts the structur
       textureRepeat: [2, 2] } };
   structure.prototypes[1].material = ash;
   structure.prototypes[1].untextured = { Hardwood_ASH: ["color", "normal"] };
-  const document = await loadXbfDocument(engine({ structure }).served);
+  const document = await read(engine({ structure }));
   const scene = createXbfScene(THREE, document);
   scene.setSurfaceLook({ ...LOOK, authored: true });
   const peg = scene.object3D.children[1].children[0].children.find(child => child.isMesh);
@@ -469,7 +469,7 @@ test("a textured material is drawn in its scalar look and the parts the structur
 });
 
 test("display modes: the edges a mode draws, Hidden line's depth-only surfaces and Wireframe's none", async () => {
-  const document = await loadXbfDocument(engine().served);
+  const document = await read(engine());
   const scene = createXbfScene(THREE, document);
   const plate = scene.object3D.children[0].children[0];
   const mesh = plate.children.find(child => child.isMesh);
@@ -492,7 +492,7 @@ test("display modes: the edges a mode draws, Hidden line's depth-only surfaces a
 });
 
 test("X-ray draws an engine document in linear light, through its rig's half-float frame; every other mode as three draws it", async () => {
-  const document = await loadXbfDocument(engine().served);
+  const document = await read(engine());
   const scene = createXbfScene(THREE, document);
   const camera = new THREE.OrthographicCamera();
   // The regular modes' rig lights with the look's image: a PMREM generator that needs no WebGL.
@@ -530,7 +530,7 @@ test("X-ray draws an engine document in linear light, through its rig's half-flo
 });
 
 test("picking: a STEP's Select: an edge near the pointer, else the face under it, else the part, as the filter says", async () => {
-  const document = await loadXbfDocument(engine().served);
+  const document = await read(engine());
   const scene = createXbfScene(THREE, document);
   const camera = new THREE.OrthographicCamera(-30, 30, 30, -30, 0.1, 1000);
   camera.position.set(0, 0, 100);
@@ -585,7 +585,7 @@ test("picking: a STEP's Select: an edge near the pointer, else the face under it
 });
 
 test("a box takes what is visible in it by a click's rules: what it touches, even in part", async () => {
-  const document = await loadXbfDocument(engine().served);
+  const document = await read(engine());
   const scene = createXbfScene(THREE, document);
   const camera = new THREE.OrthographicCamera(-30, 30, 30, -30, 0.1, 1000);
   camera.position.set(0, 0, 100);
@@ -637,7 +637,7 @@ test("a box over a grid of plates seen from the viewer's iso view takes every pl
   }
   const structure = { ...STRUCTURE, prototypes: [PLATE], instances,
     tree: { name: "grid", children: instances.map((instance, index) => ({ name: instance.path, prototype: 0, instance: index })) } };
-  const document = await loadXbfDocument(engine({ structure }).served);
+  const document = await read(engine({ structure }));
   const scene = createXbfScene(THREE, document);
   const middle = new THREE.Vector3(189, 40.5, 0);
   const camera = new THREE.OrthographicCamera(-181.44 * (width / height), 181.44 * (width / height), 181.44, -181.44, 0.1, 10000);
@@ -686,7 +686,7 @@ test("a box's rays meet what three's own raycast meets, to the last tie, through
   for (const [copy, of] of [[below, tops[0]], [above, tops.at(-1)]]) mesh.indices.set(mesh.indices.slice(of * 3, of * 3 + 3), copy * 3);
   const structure = { ...STRUCTURE, instances: [...STRUCTURE.instances, { ...STRUCTURE.instances[0], path: "bracket/plate again" }] };
   const scenes = await Promise.all([0, 1].map(async () =>
-    createXbfScene(THREE, await loadXbfDocument(engine({ structure, parts: { [PLATE.key]: plate } }).served))));
+    createXbfScene(THREE, await read(engine({ structure, parts: { [PLATE.key]: plate } })))));
   const [fast, stock] = scenes;
   const geometries = scene => [...new Set(scene.object3D.children.flatMap(carrier => carrier.children[0].children).filter(object => object.isMesh).map(found => found.geometry))];
   // The reference: no BVH, ever (three's raycast, every triangle of every mesh).
@@ -769,7 +769,7 @@ test("a box's rays meet what three's own raycast meets, to the last tie, through
 test("a press on the empty space beside a part is off the model as it is drawn, though a click's reach would take the edge", async () => {
   // Where Box select's box may start (the XBF renderer's `mayStart`): what is drawn under the press, an
   // edge within its own line's pixels (`edgeDrawn`), not a click's reach.
-  const document = await loadXbfDocument(engine().served);
+  const document = await read(engine());
   const scene = createXbfScene(THREE, document);
   const camera = new THREE.OrthographicCamera(-30, 30, 30, -30, 0.1, 1000);
   camera.position.set(0, 0, 100);
@@ -791,7 +791,7 @@ test("a press on the empty space beside a part is off the model as it is drawn, 
 });
 
 test("picking: an edge wins over the face under the pointer only when it is that face's own, as a STEP's", async () => {
-  const document = await loadXbfDocument(engine().served);
+  const document = await read(engine());
   const scene = createXbfScene(THREE, document);
   const camera = new THREE.OrthographicCamera(-30, 30, 30, -30, 0.1, 1000);
   camera.position.set(0, 0, 100);
@@ -825,7 +825,7 @@ test("picking: an edge wins over the face under the pointer only when it is that
 });
 
 test("a highlight's screen-space lines are registered with the viewport showing the scene, as a STEP's", async () => {
-  const document = await loadXbfDocument(engine().served);
+  const document = await read(engine());
   const scene = createXbfScene(THREE, document);
   const registry = (size) => {
     const held = new Set();
@@ -851,8 +851,9 @@ test("a highlight's screen-space lines are registered with the viewport showing 
 });
 
 test("a sibling draws the same geometry with its own objects; facts are asked of the core", async () => {
-  const { served: answer, core } = engine();
-  const document = await loadXbfDocument(answer);
+  const fixture = engine();
+  const { core } = fixture;
+  const document = await read(fixture);
   const scene = createXbfScene(THREE, document);
   scene.setHiddenParts(["i2"]);
   const sibling = scene.createSibling();
@@ -872,14 +873,14 @@ test("a sibling draws the same geometry with its own objects; facts are asked of
 
 test("the look is the page's own: its record of the engine's and the image its host provides, read once for the page", async () => {
   const first = engine();
-  const v1 = await loadXbfDocument(first.served);
+  const v1 = await read(first);
   const { image, ...environment } = v1.look.environment;
   assert.deepEqual({ ...v1.look, environment }, { ...parseXbfLook(ENGINE_LOOK) });
   assert.deepEqual([image.width, image.height, ...image.data], [1, 1, 1, 1, 1, 1], "its environment's image, decoded");
   assert.equal(first.asked.some(url => url.includes("/api/v1/look")), false, "no engine is asked for it");
   const reads = environmentReads;
   const second = engine();
-  const v2 = await loadXbfDocument(second.served, { previous: v1 });
+  const v2 = await read(second, { previous: v1 });
   assert.equal(v2.look, v1.look, "every document of the page wears the one look");
   assert.equal(environmentReads, reads, "its image read once");
   v1.release();
@@ -888,21 +889,21 @@ test("the look is the page's own: its record of the engine's and the image its h
   provideXbfLookEnvironment(null);
   const lookless = engine();
   try {
-    await assert.rejects(loadXbfDocument(lookless.served), /holds no copy of the look's environment image/);
+    await assert.rejects(read(lookless), /holds no copy of the look's environment image/);
     assert.equal(lookless.core.held, 0, "a document that does not open lets the core's go");
     provideXbfLookEnvironment(async () => { throw new Error("the image did not come"); });
-    await assert.rejects(loadXbfDocument(engine().served), /the image did not come/);
+    await assert.rejects(read(engine()), /the image did not come/);
   } finally {
     provideXbfLookEnvironment(async () => { environmentReads += 1; return ENGINE_ENVIRONMENT; });
   }
   // A reader with a look of its own (a board's bodies), or none.
-  const own = await loadXbfDocument(engine().served, { look: async () => null });
+  const own = await read(engine(), { look: async () => null });
   assert.equal(own.look, null);
   own.release();
 });
 
 test("an engine document's scene brings the engine's rig; its regular modes wear the engine's colours, Preview its own", async () => {
-  const document = await loadXbfDocument(engine().served);
+  const document = await read(engine());
   const scene = createXbfScene(THREE, document);
   assert.deepEqual(scene.rig, xbfLookRig(document.look));
   assert.deepEqual(scene.createSibling().rig, scene.rig, "Preview's sibling brings it too, for the stage to leave aside");
@@ -946,7 +947,7 @@ test("an element's facts are read where its instance places it: points moved, le
 });
 
 test("Explode moves each instance's carrier by the document's tree, and puts it back", async () => {
-  const document = await loadXbfDocument(engine().served);
+  const document = await read(engine());
   const scene = createXbfScene(THREE, document);
   assert.equal(scene.explodeParts, STRUCTURE.instances.length);
   const rest = JSON.stringify(scene.bounds);
@@ -962,7 +963,7 @@ test("Explode moves each instance's carrier by the document's tree, and puts it 
 });
 
 test("Select's Filter: every mix of Faces, Edges and Parts picks and boxes only what it ticks", async () => {
-  const document = await loadXbfDocument(engine().served);
+  const document = await read(engine());
   const scene = createXbfScene(THREE, document);
   const camera = new THREE.OrthographicCamera(-30, 30, 30, -30, 0.1, 1000);
   camera.position.set(0, 0, 100);
@@ -998,20 +999,25 @@ test("Select's Filter: every mix of Faces, Edges and Parts picks and boxes only 
   document.release();
 });
 
-test("a version whose facts the engine answered for another (a build landed between) keeps the version before's word on each parameter", async () => {
+test("a document's parameters are what its own read says: its backend's rows, none held (no worker), or no backend that can (unavailable)", async () => {
   const structure = { ...STRUCTURE, parameters: [{ name: "width", value: 40, kind: "float" }] };
   const live = [{ name: "width", writable: true, source: "plate.py" }];
-  const v1 = await loadXbfDocument(engine({ structure, live }).served, { cache: null });
-  assert.equal(v1.structure.parameters[0].writable, true);
-  // v2's bytes read, but each time the engine's version answer is already a newer one's.
-  const rebuilt = { ...structure, version: "2-2" };
-  const v2 = await loadXbfDocument(engine({ structure: rebuilt, live, version: { version: "3-3" } }).served, { previous: v1, cache: null });
-  assert.deepEqual([v2.version, v2.structure.parameters[0].writable, v2.structure.parameters[0].reason], ["2-2", true, null],
-    "no row turns read-only for the while");
-  // With no version before to carry (a first read), it is read only until the next answer, as it says.
-  const first = await loadXbfDocument(engine({ structure: rebuilt, live, version: { version: "3-3" } }).served, { cache: null });
-  assert.deepEqual([first.structure.parameters[0].writable, first.structure.parameters[0].reason], [false, "unavailable"]);
-  v1.release(); v2.release(); first.release();
+  const held = await read(engine({ structure, live }), { cache: null });
+  assert.deepEqual([held.structure.parameters[0].writable, held.structure.parameters[0].source], [true, "plate.py"]);
+  assert.deepEqual(xbfLiveOf(engine({ structure, live }).served), { parameters: live });
+  const unheld = await read(engine({ structure }), { cache: null });
+  assert.deepEqual([unheld.structure.parameters[0].writable, unheld.structure.parameters[0].reason], [false, "no_worker"],
+    "a document that changes, whose backend holds no build of it");
+  const { served: document, core } = engine({ structure });
+  const { watch, ...still } = document;
+  assert.equal(typeof watch, "function");
+  const shared = await loadXbfDocument(still, { core, cache: null });
+  assert.deepEqual([shared.structure.parameters[0].writable, shared.structure.parameters[0].reason], [false, "unavailable"],
+    "a document that never changes (a share's, files in hand): nothing behind it can preview");
+  // A preview is drawn with its document's word on each parameter (`live`), not its own (it has none).
+  const preview = await loadXbfDocument(still, { core, cache: null, live: { parameters: live } });
+  assert.equal(preview.structure.parameters[0].writable, true);
+  held.release(); unheld.release(); shared.release(); preview.release();
 });
 
 test("a fact the core gives as null is left null where its instance places the rest, never NaN", () => {

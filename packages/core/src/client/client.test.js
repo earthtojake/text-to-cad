@@ -313,86 +313,6 @@ test('polling keeps its two-second cadence, obeys host visibility and stops with
   client.dispose();
 });
 
-test('a drawing is opened as a kernel document is: its file\'s bytes and their version, nothing the server derives', async () => {
-  const calls = [];
-  const client = createCadClient({ origin: 'http://one.test', pollIntervalMs: 0, fetch: async (url, options) => {
-    calls.push({ url, options });
-    if (options.method === 'POST') return Response.json({ id: 'd1', kind: 'dxf', api: '/api/v1/documents/dxf/d1', name: 'plate' }, { status: 201 });
-    if (new URL(url).pathname.endsWith('/source')) return new Response(new Uint8Array([48, 10]), { headers: { 'x-cad-version': '7-2', etag: '"e"' } });
-    return Response.json({ version: '7-2', building: null, failed: null, progress: 0, parameters: null });
-  } });
-  assert.equal(client.drawing, undefined, 'no drawing route: the page draws the file itself');
-  const served = await client.engineDocument('/drawings/plate.dxf');
-  assert.deepEqual([served.doc, served.kind, served.name], ['d1', 'dxf', 'plate']);
-  assert.deepEqual([calls[0].options.method, JSON.parse(calls[0].options.body)], ['POST', { path: '/drawings/plate.dxf' }]);
-  const read = await served.read();
-  assert.deepEqual([[...read.bytes], read.version], [[48, 10], '7-2']);
-  assert.deepEqual(calls.slice(1).map(({ url }) => new URL(url).pathname),
-    ['/api/v1/documents/dxf/d1/source', '/api/v1/documents/d1/version'], 'its bytes, then the version they are');
-  assert.equal(typeof served.next, 'function', 'a file on disk changes: its next version is waited on');
-  client.dispose();
-});
-
-test('an engine document is read through this server, with the client\'s fetch, once the engine holds it, its import heard meanwhile', async () => {
-  // The engine's progress event of the import (`cad/engine/progress.py`), handed on as it came.
-  const importing = { kind: 'import', stage: 'collect', job: 'a.step', outputs: [], detail: '', done: 120, total: 628, elapsedMs: 3100 };
-  const api = '/api/v1/documents/step/abc123';
-  const replies = [{ id: 'abc123', kind: 'step', api, state: 'reading', retryMs: 0 },
-    { id: 'abc123', kind: 'step', api, state: 'reading', retryMs: 0, building: importing }, { id: 'abc123', kind: 'step', api }];
-  const asked = [];
-  const fetch = async (url, options = {}) => {
-    const address = new URL(url);
-    if (address.pathname === '/cad-occt/manifest.json') {
-      return Response.json({ module: { wasm: 'cad-occt.0123456789abcdef.wasm', sha256: 'ab'.repeat(32) } });
-    }
-    if (address.pathname.startsWith('/cad-occt/')) return new Response(`module ${address.pathname}`);
-    asked.push([address.pathname, options.method || 'GET', options.body ? JSON.parse(options.body) : null]);
-    return Response.json(replies.shift(), { status: replies.length ? 202 : 201 });
-  };
-  const client = createCadClient({ origin: 'http://cad.invalid', pollIntervalMs: 0, fetch });
-  const heard = [];
-  const served = await client.engineDocument('/m/a.step', { onProgress: frame => heard.push(frame) });
-  // Read under the client's origin and with its fetch: the CAD app's travels over its tunnel. Its `.xbf` is read
-  // by the client's view core, whose module is beside the page under the same origin.
-  const { core, read, next, ...where } = served;
-  assert.deepEqual(where, { doc: 'abc123', kind: 'step', name: 'a' });
-  assert.deepEqual([typeof read, typeof next], ['function', 'function'], 'its bytes and its next version, the engine\'s');
-  // Named by the bytes it fetched (never by what the manifest says of them): the module's, by the client's fetch.
-  const module = Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('module /cad-occt/cad-occt.0123456789abcdef.wasm'))).toString('hex');
-  assert.equal(await core.id(), module, "the core is the page's module, its manifest read with the client's fetch under its origin");
-  assert.deepEqual(asked, Array(3).fill(['/api/v1/documents', 'POST', { path: '/m/a.step' }]), 'asked again while the engine reads it');
-  replies.push({ id: 'abc123', kind: 'step', api, name: 'a.b' });
-  const named = await client.engineDocument('/m/a.step');
-  assert.equal(named.core, core, 'one core for every document of a client');
-  assert.equal(named.name, 'a.b', "the engine's name for it, where its open answer says one");
-  asked.length = 0;
-  // Each 202 that carries the import's frame hands it on; one with none says nothing.
-  assert.deepEqual(heard, [importing]);
-  await assert.rejects(client.engineDocument(''), /Missing file/);
-  client.dispose();
-});
-
-test('an open the server stays silent on fails after its 10 s, as every read does', async (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  // A wedged engine: the open is sent and never answered, until the client gives up on it.
-  const wedged = (_url, { signal }) => new Promise((_resolve, reject) => {
-    signal.addEventListener('abort', () => reject(signal.reason), { once: true });
-  });
-  const client = createCadClient({ origin: 'http://one.test', pollIntervalMs: 0, fetch: wedged });
-  t.after(() => client.dispose());
-  for (const open of [() => client.engineDocument('/m/a.step'), () => client.engineDocument('/m/sheet.dxf')]) {
-    const failed = assert.rejects(open(), (error) => {
-      assert.equal(error.failure.kind, 'timeout');
-      assert.equal(error.failure.method, 'POST');
-      assert.match(error.failure.detail, /did not respond within 10 seconds/);
-      return true;
-    });
-    await new Promise((resolve) => setImmediate(resolve));
-    t.mock.timers.tick(10_000);
-    await failed;
-  }
-});
-
 test('a change to a document the engine holds no more is the library as it now is, never a failure; any other refusal is told', async (t) => {
   const calls = [];
   const row = { id: 'd2', path: '/models/kept.step', kind: 'step', record: 'file' };
@@ -670,45 +590,27 @@ test('a file deleted or moved while it is on screen leaves the catalog, asked by
   client.dispose();
 });
 
-test("a model's preview is one guarded POST of names, numbers and the page's token, answered with where its geometry is read", async (t) => {
-  const id = '6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab';
-  const held = `${id}~preview-0123456789abcdef`;
-  const calls = [];
-  let answer = { id, preview: { id: held, version: '0123456789abcdef', basis: 'v1', values: { wall: 3 }, seconds: 0.2, memo: { hits: 4, misses: 1 } } };
-  let refusal = null;
-  const client = createCadClient({ origin: 'http://one.test', pollIntervalMs: 0, fetch: async (url, options = {}) => {
-    const parsed = new URL(url);
-    calls.push([parsed.pathname, options.method || 'GET', options.headers?.['x-cad-viewer'] ?? null, options.body ? JSON.parse(options.body) : null]);
-    return refusal ? Response.json(refusal, { status: 409 }) : Response.json(answer);
-  } });
-  t.after(() => client.dispose());
-  const shown = await client.previewModelParameters(id, { wall: 3 }, { page: 'page-1' });
-  assert.deepEqual(calls, [[`/api/v1/documents/xbf/${id}/preview`, 'POST', '1', { values: { wall: 3 }, page: 'page-1' }]]);
-  assert.equal(shown.preview.version, '0123456789abcdef');
-  // Its bytes, read as a document's are, at the preview's own id.
-  calls.length = 0;
-  await shown.preview.read();
-  assert.deepEqual(calls, [[`/api/v1/documents/xbf/${encodeURIComponent(held)}/source`, 'GET', null, null]], 'read as a document is');
-  // The document's own values (`{}` too: Reset) let the page's previews go; a request a newer one replaced is said so.
-  answer = { id, preview: null };
-  assert.deepEqual(await client.previewModelParameters(id, {}, { page: 'page-1' }), { id, preview: null });
-  answer = { id, superseded: true };
-  assert.deepEqual(await client.previewModelParameters(id, { wall: 4 }, { page: 'page-1' }), { id, superseded: true });
-  refusal = { error: 'bracket does not build at these values: ValueError: too thick', hint: 'try other values', code: 'build_failed',
-    detail: 'Traceback ...\nValueError: too thick' };
-  const failed = await client.previewModelParameters(id, { wall: 4.8 }, { page: 'page-1' }).catch(error => error);
-  assert.deepEqual([failed.code, failed.hint, failed.detail], ['build_failed', 'try other values', 'Traceback ...\nValueError: too thick']);
-  // A parameter that cannot be previewed says its reason; a failure that is no refusal of the engine's (no code) is
-  // raised as every request's is.
-  refusal = { error: 'pitch is declared in lib/spec.py', hint: 'change it there', code: 'not_writable', reason: 'shared' };
-  assert.equal((await client.previewModelParameters(id, { pitch: 45 }, { page: 'page-1' }).catch(error => error)).reason, 'shared');
-  refusal = { error: 'Internal server error' };
-  const broken = await client.previewModelParameters(id, { wall: 3 }, { page: 'page-1' }).catch(error => error);
-  assert.deepEqual([broken.name, broken.code, broken.failure.status], ['ViewerRequestError', undefined, 409]);
-  const sent = calls.length;
-  await assert.rejects(client.previewModelParameters(id, { wall: 3 }, {}), /page/);
-  await assert.rejects(client.previewModelParameters(id, { wall: 3 }, { page: '../x' }), /page/);
-  await assert.rejects(client.previewModelParameters(id, { wall: '3' }, { page: 'p' }), /finite number/);
-  await assert.rejects(client.previewModelParameters('/m/bracket.py', { wall: 3 }, { page: 'p' }), /document id/);
-  assert.equal(calls.length, sent);
+test("a client's documents are the engine's, read with its fetch under its origin, by one view core whose module is beside the page", async () => {
+  const asked = [];
+  const fetch = async (url) => {
+    const address = new URL(url);
+    asked.push(address.pathname + address.search);
+    if (address.pathname === '/cad-occt/manifest.json') {
+      return Response.json({ module: { wasm: 'cad-occt.0123456789abcdef.wasm', sha256: 'ab'.repeat(32) } });
+    }
+    if (address.pathname.startsWith('/cad-occt/')) return new Response(`module ${address.pathname}`);
+    return Response.json({ id: 'abc123', kind: 'step', name: 'a.step', version: 'd1', files: [{ name: 'a.step', size: 2, version: 'f1' }], exports: ['stl'] });
+  };
+  const client = createCadClient({ origin: 'http://cad.invalid', pollIntervalMs: 0, fetch });
+  const document = await client.documents.open('/m/a.step');
+  assert.deepEqual([document.id, document.kind, document.name, document.version], ['abc123', 'step', 'a.step', 'd1']);
+  assert.deepEqual(asked, ['/api/documents?path=%2Fm%2Fa.step'], 'one read, by its path, under the client\'s origin');
+  // Named by the bytes it fetched (never by what the manifest says of them): the module's, by the client's fetch.
+  const core = client.viewCore();
+  const module = Buffer.from(await crypto.subtle.digest('SHA-256', new TextEncoder().encode('module /cad-occt/cad-occt.0123456789abcdef.wasm'))).toString('hex');
+  assert.equal(await core.id(), module, "the core is the page's module, its manifest read with the client's fetch under its origin");
+  assert.equal(client.viewCore(), core, 'one core for every document of a client');
+  assert.equal(document.watch, undefined, 'a client given no events port hears no change');
+  client.dispose();
 });
+
