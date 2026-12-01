@@ -208,18 +208,20 @@ inert, and neither asks anything on a timer: what changes is heard on the events
 (`client/exports.js`) asks the session's epoch, submits idempotent jobs, follows their status on the events port
 where it has one and names a ready job's file URL (`fileUrl`). It starts no download; the host hands that URL to the
 browser. The workspace carries what every CAD view asks of its engine, so each host reaches it the same way: who the
-engine is and what it does here, as data (`server`, `capabilities`: `GET /api/server`), the home (`home(place, { q
+engine is and what it does here, as data (`server`, its `capabilities`: `GET /api/server`), the home (`home(place, { q
 })`: `GET /api/home`, one read of a place -- its rows, the project's leading files below it in `recent`, the projects,
-whether it is `truncated`, and its `revision` -- and `star`, `opened`, `remove`, `keepPicture`, `count`: `POST
-/api/home`), a row's picture (`picture(row)`: `GET /api/documents/<id>/thumbnail?v=<row.picture>`, or its bytes where
+whether it is `truncated`, and its `revision` -- and `star`, `opened`, `keepPicture`, `count`: `POST
+/api/home`, a picture and a count by the version of the document's own file), a row's picture (`picture(row)`: `GET /api/documents/<id>/thumbnail?v=<row.picture>`, or its bytes where
 `inline`), the projects (`projects.add(folder)`: the project it already is, or is inside, where it is;
 `projects.remove(id)`), Import (`pick('file' | 'folder' | 'any', { start })`: a folder's chooser opening in `start`;
 either where `capabilities.pickAny` says one chooser takes both), Reveal (`reveal(path)`), Open in
 (`openIn.apps(id)`, `openIn.open(id, target, app)`), the page's link (`link()`), the person's settings
-(`settings.read()`, one read shared until a `settings` event replaces it; `settings.write(change)`), cad's update
+(`settings.read()`, `settings.write(change)`, each asked as it is called), cad's update
 (`engine.read()`, `engine.update()`, `engine.dismissUpdate(at)`) and what the page did for telemetry
-(`activity(...)`, where `capabilities.activity`); `watch({ places }, onChange)` tells a place's new revision, the
-engine's facts, the settings and the connection as the events port says them. Every change carries the viewer's
+(`activity(...)`, where `capabilities.activity`); `watch({ places }, onChange)` tells every revision of the places it
+names as the engine says it (the watcher compares it with the read it shows: the workspace keeps nothing of a place),
+the engine's facts, the settings and the connection as the events port says them, and nothing to a watch once it is
+stopped. Every change carries the viewer's
 guard header. A host reports its page's crashes
 with `createCrashReporter(send, { fileOf })`, which makes each with `crashOf` (a
 cancellation, an `AbortError`, is none) -- the
