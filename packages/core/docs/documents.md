@@ -66,7 +66,9 @@ interface CadDocumentParameters {
   through its tunnel). `watch` hears the host's **events port**; `parameters.preview` is `POST .../preview` with the
   backend's page token; `exports` are the engine's export jobs (`POST /api/documents/<id>/exports`, refused where the
   files are not the version asked at; read at `/api/exports`). A host may hand it reads it holds already (`given`: the
-  CAD app's launch carries its document's read), each taken by the first open of its document.
+  CAD app's launch carries its document's read), each taken by the first open of its document; an open asked to
+  `keep` its read (`open(ref, { keep: true })`: the web page's boot, a home's open of a row) leaves it for the next
+  open of that document, by its id or its file's path, so the view that shows it opens it by that ONE read.
 - **A share and files in hand** (`openFilesDocument`, `client/localFiles.js`; `openShare`, `openLocalDocument`): the
   files of a set, each version its SHA-256, read once each; no `watch`, no `build`; a kernel document's exports made
   in the page by the view core (`client/viewcore.js`); a model's parameters are its file's own, read only, which its

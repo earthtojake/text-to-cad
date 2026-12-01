@@ -115,7 +115,7 @@ src/
     robot/          URDF and SRDF: Links and Joints
     mesh/           mesh files: STL and 3MF triangles, a GLB's native scene
     dxf/            2D drawings
-    workspace/      a viewer file's catalog entry and document load
+    workspace/      a viewer file's CAD service, its commands and its prompt resource
     harness/, shell-harness/  surfaces the browser suites drive
   primitives/       shared controls: buttons, menus, the value dropdown, sheets, tooltips, tree rows
   lib/              browser helpers
@@ -163,22 +163,26 @@ const renderers = [createDxfRenderer({ client, preferences }), createMeshRendere
 Public entry points include `/host`, `/file-viewer`, `/tab-store`, `/navigation`,
 `/renderers/dxf`, `/renderers/mesh`, `/renderers/robot`, `/renderers/xbf`, `/renderers/workspace`, `/file-viewer/presentation`,
 `/cad-viewer`, `/catalog`, `/links`, `/library`, `/consent` (the app menu's Telemetry row and its state), `/whats-new` (the What's new dialog, its notes and when it shows), `/update` (the update button, `useUpdate` behind it, a failed update as the viewer's alert, `updateAlert`: its words by its cause, and the project's notices in the same card, their dismissals kept in the person's settings, `noticeAlert`), `/i18n` (the locales and the translation hook), `/i18n/locale` (which locale a person reads in, with no dictionary: for a page that says a few words before anything else loads), `/build-id` (what a Vite config names the build with), `/utils`, `/primitives/*`,
-`/tokens.css`, and `/styles.css`. `/catalog` (a CAD client as a `FileSource`, the file menu's
-Copy path and Reveal, and the one spelling of an absolute path: `normalizePath`, `baseName`,
+`/shell` (what every page with an engine does alike over its `Workspace`: the person's settings, cad's update, the
+appearance, and the host's ports the engine answers), `/tokens.css`, and `/styles.css`. `/catalog` (a document's
+`FileSource` over the CAD service, the file menu's actions over the workspace, and the one spelling of an absolute path: `normalizePath`, `baseName`,
 `joinPath`) and `/links` (the navbar's link defaults) are pure modules, with no React, for a
 host's adapters and their unit tests.
 
 A CAD host composes `CadViewer` rather than FileViewer and the renderers: it hands
-over its CAD client, its ports (`files` is `createCadFileSource(client)`), its tab store,
-the file on screen (absolute; `''` is the home) and how to show another (`onShow`), and
-its library.
+over its CAD service, its engine's workspace, where it keeps the view's history (`history`: the browser's address,
+or memory), its ports, its tab store, and what it wants told of what is on screen (`onShown`). What both apps do
+alike over the workspace is the shared shell's (`@cad/ui/shell`).
 
 ```tsx
-import { CadViewer, createCadFileSource } from '@cad/ui/cad-viewer';
+import { CadViewer } from '@cad/ui/cad-viewer';
+import { createMemoryHistory } from '@cad/ui/host';
+import { useViewerShell } from '@cad/ui/shell';
 
-const host = { files: createCadFileSource(client), clipboard, promptContext, environment };
-<CadViewer client={client} host={host} tabStore={tabStore} live={live} file={file}
-  onShow={showFile} library={library} onThumbnail={keepPicture} />;
+const shell = useViewerShell({ workspace, tabStore, system, preferred, clipboard, origin, update });
+const history = createMemoryHistory({ document: '', place: { view: 'recents' } });
+<CadViewer client={client} workspace={workspace} history={history} tabStore={tabStore} live={live}
+  host={{ ...shell.host, clipboard, promptContext, environment }} onShown={shown => {}} />;
 ```
 Declarations are owned here; apps need no ambient shims or aliases into this
 source tree.
@@ -354,7 +358,7 @@ app's views), Back and Forward follow on a desktop (a phone has no room for them
 project the file is in (a folder tile on a phone) and the file (no glyph), and offers its ⋯ menu (Copy path; Open in new
 tab where the host can open a page beside; Open in,
 a submenu of Browser where the host has one and Finder, File Explorer or File manager; then
-Export, a submenu of the formats; then Search documents (⌘K) where the host has a library, Previous and Next in
+Export, a submenu of the formats; then Search documents (⌘K) where the view has a home, Previous and Next in
 project, `[` and `]`, or for a document in no project
 Import its folder as a project; a model's Copy path and file manager act on its script). They share one look: transparent until the
 pointer is on them or their menu is open, with no tooltip but the logo's "Home". At the right is only what a host
@@ -374,7 +378,7 @@ deletes or forgets a file); a card is a real link where the host gives documents
 ([the home](docs/viewer-ux.md#the-home)). A file that
 does not exist shows "File does not exist" and its path, and any other failure to open
 "Could not open that file" and why, each with Go home where the host has a home; a file that goes while it is shown
-says the same within the catalog's next read (`CadViewer`'s `gone`, FileViewer opening it again), its project's name
+says the same as the engine says it is gone (its document's `watch`, the view opening it again), its project's name
 kept, and opens again once it is back. A
 renderer's loading and update status is its own, in its viewport. An error appears as a
 card over the viewport; a failed update the

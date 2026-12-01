@@ -29,7 +29,7 @@ for every other kind.
 | `urdf`, `srdf` | `robot` |
 | anything else | `step`, the table's default row |
 
-An entry names its format twice, the catalog's `kind` and the resolved source format. When they
+An entry names its format twice, its document's `kind` and the resolved source format. When they
 disagree, `entryIconKind` takes the first of `dxf`, `robot`, `stl-mesh`, `3mf-mesh`, `glb-mesh`
 and `step` that either one names (an `.srdf` kind names `robot` itself), and a file still loading
 is `loading` whatever its format. A new format adds its `RENDER_FORMAT` value, a row here and a
