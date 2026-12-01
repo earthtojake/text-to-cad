@@ -39,7 +39,11 @@ export interface Launch {
   surface?: string;
   /** The model, by its absolute path; null on the home. */
   model: string | null;
-  /** The model's document's read, where the engine could read it: the view's first request is for its bytes. */
+  /**
+   * The model's document's read, where the engine could read it: the view's first request is for its bytes. It reaches
+   * the page alone: in a tool result's UI-only metadata (`DOCUMENT_META`, which `readLaunch` puts here), and in a show
+   * the sync carries; never where the model reads the launch.
+   */
   document?: DocumentRead;
   /** The server's version and platform: the page starts on the launch alone. */
   version?: string;
@@ -81,8 +85,8 @@ export interface HttpReply { status: number; headers: Record<string, string>; bo
 export interface SyncRequest {
   view: string; surface: string; model: string | null;
   focused?: boolean; state?: Record<string, unknown>;
-  /** What the view watches: documents by id, places of the home; the engine's events of them come back. */
-  watch?: { documents: string[]; places: string[] };
+  /** What the view watches: documents by id, places of the home, export jobs by id; the engine's events of them come back. */
+  watch?: { documents: string[]; places: string[]; exports: string[] };
   /** The cursor the last answer gave, for the same `watch`. */
   cursor?: string;
   capture?: CaptureAnswer;
@@ -93,8 +97,11 @@ export interface SyncReply {
   /** The engine's events of what the view watches since its cursor (what each is now, with none), and the next cursor. */
   events?: EngineEvent[];
   cursor?: string;
-  /** Why the engine refused what the view watches (the agent's requests come regardless). */
-  watchError?: string;
+  /**
+   * Each name the engine refused, and why (`kind` `document`, `place` or `export`, with its `name`), the rest watched
+   * and answered; `kind` `watch` where it refused what the view watches as a whole. The agent's requests come regardless.
+   */
+  watchError?: { kind: string; name?: string; error: string }[];
 }
 
 /** Why CAD's server refused one of this page's own calls for its capability (`host/unreachable.js`'s `refusalOf`). */
@@ -110,9 +117,15 @@ export class ServerError extends Error {
 export const toolText = (result: ToolResult, fallback = 'CAD could not do that.') =>
   result.content?.find(part => part.type === 'text')?.text || fallback;
 
+/** Where CAD's server hands the page a launched document's read (`cad_server/mcp/server.py`'s `_DOCUMENT_META`). */
+export const DOCUMENT_META = 'dev.texttocad/document';
+
+/** The launch a tool's result carries, with its document's read from the result's UI-only metadata where it has one. */
 export function readLaunch(result: ToolResult | undefined): Launch | null {
   const launch = result?.structuredContent?.launch as Launch | undefined;
-  return launch && typeof launch === 'object' && (launch.page === 'home' || launch.page === 'viewer') ? launch : null;
+  if (!launch || typeof launch !== 'object' || (launch.page !== 'home' && launch.page !== 'viewer')) return null;
+  const read = (result?._meta as Record<string, unknown> | undefined)?.[DOCUMENT_META] as DocumentRead | undefined;
+  return read && typeof read === 'object' && typeof read.id === 'string' ? { ...launch, document: read } : launch;
 }
 
 /**
