@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { createHttpCadResourceProvider } from "../../client/resources.js";
+import { createHttpCadResourceProvider } from "../resources.js";
 import { loadRobotMeshes, robotMeshUrls } from "./loadRobot.js";
 import { resolveCadAssetMeshUrl, resolveLocalAssetFileRef } from "./meshAssetUrl.js";
 

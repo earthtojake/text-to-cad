@@ -1,4 +1,4 @@
-import { createHttpCadResourceProvider } from "../../client/resources.js";
+import { createHttpCadResourceProvider } from "../resources.js";
 let glbWorker = null;
 let nextRequestId = 1;
 const pendingRequests = new Map();

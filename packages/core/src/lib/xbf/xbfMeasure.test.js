@@ -13,6 +13,9 @@ import { measureLabelText, measurementMark } from "../viewer/measureDimension.js
 import { measureEntityPair, pickEntityKey } from "../viewer/measureEntities.js";
 import { measurementFromPicks } from "../viewer/measurement.js";
 import { loadXbfDocument } from "./xbfDocument.js";
+
+/** A fixture document read as the page reads one, by the view core it comes with. */
+const opened = ({ served, core }, options = {}) => loadXbfDocument(served, { core, ...options });
 import { ENGINE_ENVIRONMENT, engine } from "./__fixtures__/served.js";
 import { provideXbfLookEnvironment } from "./xbfLook.js";
 import { xbfFaceSurface } from "./xbfEntities.js";
@@ -30,7 +33,7 @@ const [PLATE, PEG] = STRUCTURE.prototypes;
 /** The bracket's scene, read through a core that answers the fixture. */
 async function bracket() {
   const partOf = key => { const file = read(`bracket/${key}.xbm`); return file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength); };
-  const document = await loadXbfDocument(engine({ structure: STRUCTURE, partOf, doc: "bracket" }).served, { cache: null });
+  const document = await opened(engine({ structure: STRUCTURE, partOf, doc: "bracket" }), { cache: null });
   return createXbfScene(THREE, document);
 }
 

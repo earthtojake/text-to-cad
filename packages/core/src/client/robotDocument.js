@@ -29,7 +29,7 @@ export const ROBOT_KINDS = Object.freeze(['urdf', 'srdf']);
  * A robot document over `read` (its files and their version, `RobotFiles`) and, where they can change, `next` (the
  * engine's version wait). `DOMParser`: the XML reader, by default the page's.
  * @param {{ doc: string, kind: string, name?: string, read: (options?: { signal?: AbortSignal }) => Promise<RobotFiles>,
- *   next?: import('./types.js').CadEngineDocument['next'], DOMParser?: any }} options
+ *   next?: import('./types.js').CadKicadDocument['next'], DOMParser?: any }} options
  * @returns {import('./types.js').CadRobotDocument}
  */
 export function robotDocument({ doc, kind, name = '', read, next, DOMParser }) {
