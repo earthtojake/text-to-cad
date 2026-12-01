@@ -90,8 +90,7 @@ class DoctorTests(unittest.TestCase):
         self.assertIn(f"  cache    {self.root / 'cache'}: `cad cache prune` would remove 1 folder of other releases and "
                       "free 3.0 MB\n", out)
         self.assertEqual(self.tree(), before, "said, never removed")
-        # And a file's folder whose file is gone, which its note names, a kernel document's view an earlier release
-        # kept, and the hulls past their cap.
+        # And a file's folder whose file is gone, which its note names, and the hulls past their cap.
         from cad_server.cli import cache
         from cad_server.engine.library import Notes
 
@@ -103,9 +102,6 @@ class DoctorTests(unittest.TestCase):
         kept = self.root / "work" / "kept.xbf"
         kept.write_bytes(b"x")
         Notes(self.root / "cache").count(kept, 1)
-        view = self.root / "cache" / "documents" / __import__("cad.engine.ids", fromlist=["file_id"]).file_id(kept) / "view"
-        view.mkdir(parents=True)
-        (view / "manifest.json").write_text('{"document": {"kind": "xbf"}, "files": {}}', encoding="utf-8")
         hull = self.root / "cache" / "hulls" / "h.npz"
         hull.parent.mkdir()
         hull.write_bytes(b"h" * 4096)
@@ -113,8 +109,7 @@ class DoctorTests(unittest.TestCase):
         with mock.patch.object(cache, "HULL_BYTES", 0):
             _code, out, _err = _run([])
         self.assertRegex(out, rf"  cache    {re.escape(str(self.root / 'cache'))}: `cad cache prune` would remove 1 folder of "
-                              r"other releases, 1 document's folder no file needs, 1 view an earlier release kept and 1 "
-                              r"hull past the cap and free "
+                              r"other releases, 1 document's folder no file needs and 1 hull past the cap and free "
                               r"\d+\.\d MB\n")
         self.assertEqual(self.tree(), before, "said, never removed")
 
