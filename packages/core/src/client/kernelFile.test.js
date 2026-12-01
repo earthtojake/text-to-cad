@@ -28,7 +28,7 @@ test("a kernel file in hand is its own catalog of one, read once by the view cor
   assert.deepEqual(document.structure.parameters.map(({ writable, reason }) => [writable, reason]), [[false, 'unavailable']], 'read only');
   assert.ok(document.look.environment.image, "drawn in the page's own look");
   // Nothing an engine does: no saving, no previews, no library.
-  for (const method of ['setModelParameters', 'previewModelParameters', 'changeRecents', 'recents', 'serverInfo']) assert.equal(client[method], undefined, method);
+  for (const method of ['previewModelParameters', 'changeRecents', 'recents', 'serverInfo']) assert.equal(client[method], undefined, method);
   // Its exports are the page's own.
   assert.deepEqual([...client.exports.formats], ['step', 'stl', 'threemf', 'glb', 'xbf', 'original']);
   globalThis.URL.createObjectURL ??= () => 'blob:test';

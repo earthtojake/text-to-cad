@@ -196,6 +196,8 @@ export const CONTROLS = new Set([
   // A model's routines (the sidebar's Animation or Motion, Preview's playbar), and its Position.
   'animation_play', 'animation_clip', 'animation_speed', 'animation_loop', 'animation_autoplay', 'animation_release',
   'position_joint', 'position_preset', 'position_reset', 'position_knob',
+  // A model's Params tab: on screen, a preview built, the values sent in a prompt.
+  'parameters_tab', 'parameters_preview', 'parameters_prompt',
   // The floating sidebar's sections (which older releases send), and the trees.
   'sidebar_tree', 'sidebar_position', 'sidebar_animation', 'sidebar_layers', 'sidebar_sdf',
   'tree_filter', 'tree_visibility', 'layer_visibility',

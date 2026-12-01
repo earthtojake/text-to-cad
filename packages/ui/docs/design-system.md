@@ -304,7 +304,7 @@ One component for each job. A renderer brings its tools, rows, tabs and state, b
 ### Buttons
 
 Buttons stay neutral: ghost, outline or secondary. At most one button in a place is filled (`default`), and only while
-it can act (Params' Save, Quick Edit's rightmost); one that cannot act is drawn as a disabled ghost, never as a filled
+it can act (Quick Edit's rightmost); one that cannot act is drawn as a disabled ghost, never as a filled
 grey. No button is filled with the brand. A disabled button is at 50% with no hover (Back and Forward at 40%). Why: a
 quiet button reads as a button and nothing more, and the one filled button is the action at hand.
 
@@ -494,7 +494,7 @@ so the two look and move alike.
 
 ### A tab's actions
 
-`PanelActions` is a panel tab's last row: its Reset, and Params' Save.
+`PanelActions` is a panel tab's last row: its Reset.
 
 - The buttons sit at the right, 8px apart, the last ending on the right inset, with 8px under them. They are the
   control tall at regular weight (`PANEL_ACTION_CLASS`): Reset is ghost, and Save is `default` only while it can save.
@@ -539,7 +539,7 @@ with one).
 - **The words** are one or two. A tool's hint is its name, then its key muted ("Measure M"); the key is also its
   `aria-keyshortcuts`. A truncated name shows whole in a hint (`overflowOnly`).
 - **No hint** on a disabled control, the tool in hand or an open trigger, except one that says why a control is off
-  and what to do (`explainsDisabled`: Params' Save). A control that says what it is needs none.
+  and what to do (`explainsDisabled`: a Params row set in another file). A control that says what it is needs none.
 - The picture's hover tip (`kit/shell/HoverTip.jsx`) is the picture's own label: the same type and surface in the
   picture's scheme, after 450ms. Which controls have hints, and where:
   [Tooltips and feedback](viewer-ux.md#tooltips-and-feedback).

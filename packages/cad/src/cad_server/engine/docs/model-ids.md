@@ -32,9 +32,9 @@ is the page. No list of ids is saved: an id is found from its path (**An id's pa
 inspect bracket.xbf 'face 1'` take its `.xbf`; `cad inspect 'bracket.xbf#face 1'` uses the same reference syntax.
 Each reads the file as it is (and the engine's verbs, given the id, the document as the engine holds it -- the
 live worker's, else its `.xbf`):
-editing the script changes nothing until Python runs it again, and no verb imports, runs or builds a script. Only the viewer's Save of a model's
-parameters, which a person asks for in a page, writes the script and runs its last run again
-(**Parameters**). An id whose `.xbf` is gone names nothing: `no document <id> is held`
+editing the script changes nothing until Python runs it again, and no verb imports, runs or builds a script, nor
+writes one. (A page's preview of a model's parameters runs its script at other values for that page alone and
+writes nothing: **Parameters**.) An id whose `.xbf` is gone names nothing: `no document <id> is held`
 (**Document lifetime**).
 `--query build` returns saved-file metadata/closure or live-build metadata; `--query closure` and
 `--query geometry` select the other queries explicitly. In the viewer a model's page is

@@ -283,16 +283,6 @@ export interface CadRobotDocument {
   next?(after: string, options?: { signal?: AbortSignal; wait?: number; progress?: number }): Promise<CadVersionAnswer>;
 }
 /**
- * What a save of a model's parameters answers (`POST /api/v1/documents/xbf/<id>/parameters`): each
- * value the engine wrote into the script (one equal to the script's is not written, and not listed),
- * with the script's absolute path and the line it is on, and the models it built again.
- */
-export interface CadParametersSaved {
-  id: string;
-  written: { name: string; from: number; to: number; file: string; line: number }[];
-  rebuilt: string[];
-}
-/**
  * What a preview of a model's parameters answers (`POST /api/v1/documents/xbf/<id>/preview`): the model
  * built at those values for this page alone, nothing written -- its own id and its bytes' read (`read`, at its own
  * id's `source`), its version, the document version it was built against
@@ -307,7 +297,7 @@ export interface CadParametersPreview {
   superseded?: boolean;
 }
 /**
- * A save or a preview the engine refused, as `setModelParameters` and `previewModelParameters` raise it: the
+ * A preview the engine refused, as `previewModelParameters` raises it: the
  * engine's message, its `code` (`no_worker`, `unknown_parameter`, `not_writable`, `not_a_number`,
  * `out_of_range`, `script_changed`, `busy`, `build_failed`), what to do about it (`hint`), for `not_writable`
  * the parameter's `reason`, and for `build_failed` the build's whole words (`detail`).
@@ -398,18 +388,11 @@ export interface CadWorkspaceService {
   /** `onProgress` hears each frame of the engine's import of the file while it reads it (a STEP's), as the build frames are shaped. */
   engineDocument?(file: string, options?: CadRequestOptions & { onProgress?(frame: Record<string, unknown>): void }): Promise<CadEngineDocument>;
   /**
-   * `POST /api/v1/documents/xbf/<id>/parameters`: new values for a model's declared parameters, by
-   * name, each a finite number. The engine rewrites them in the model's script and builds it again,
-   * and answers once that build has ended; a refusal rejects with a `CadParametersRefusal`. The one
-   * call of a view that changes a design. A host that cannot make it leaves it out, and its views
-   * show a model's parameters without a way to save them.
-   */
-  setModelParameters?(id: string, values: Record<string, number>, options?: CadRequestOptions): Promise<CadParametersSaved>;
-  /**
    * `POST /api/v1/documents/xbf/<id>/preview`: the model at other values of its declared parameters, for
    * this page alone (`page`, the page's own token): the engine builds it in the model's worker and writes
    * nothing; the page reads the preview's structure and parts as a document's. `{}` lets the page's previews
-   * go. A host that cannot make it leaves it out, and its views show a value only once it is saved.
+   * go. The one call of a view about a design's values, and it changes nothing: values a person chose go to the
+   * agent in a prompt. A host that cannot make it leaves it out, and its views show a model's parameters read only.
    */
   previewModelParameters?(id: string, values: Record<string, number>, options: CadRequestOptions & { page: string }): Promise<CadParametersPreview>;
   readonly resources: CadResourceProvider;
