@@ -17,6 +17,7 @@ import sys
 import tempfile
 import textwrap
 import unittest
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -818,13 +819,15 @@ class AccessTest(unittest.TestCase):
         server = Server(mesh_mode="inline", http_factory=listener)
         server.start()
         self.addCleanup(server.stop)
+        path = "/api/doc/6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab"  # a document read: of none held, its 404 as any answer
         for origin in ("http://127.0.0.1:3245", "http://localhost:5173", "https://example.com", "null"):
-            for path in ("/api/docs",):
-                with self.subTest(origin=origin, path=path):
-                    request = urllib.request.Request(f"{server.url}{path}", headers={"Origin": origin})
-                    with urllib.request.urlopen(request, timeout=60) as answer:
-                        self.assertEqual(answer.status, 200)
-                        self.assertEqual([name for name in answer.headers if name.lower().startswith("access-control-")], [])
+            with self.subTest(origin=origin):
+                request = urllib.request.Request(f"{server.url}{path}", headers={"Origin": origin})
+                with self.assertRaises(urllib.error.HTTPError) as answered:
+                    urllib.request.urlopen(request, timeout=60)
+                with answered.exception as answer:
+                    self.assertEqual(answer.status, 404)
+                    self.assertEqual([name for name in answer.headers if name.lower().startswith("access-control-")], [])
 
 
 if __name__ == "__main__":
