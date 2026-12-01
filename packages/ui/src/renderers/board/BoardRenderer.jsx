@@ -139,8 +139,11 @@ function BoardSurface({ view, data }) {
   // With a board on screen, a failure to read its files again leaves that board to use.
   const shown = Boolean(plot);
   const loading = load.busy && !shown;
-  const alert = useMemo(() => documentAlert(load, { name: workspace.modelKey || file, t, catalogError: workspace.catalogError, kicad: "board" }),
-    [load, workspace.catalogError, workspace.modelKey, file, t]);
+  // The board's own words for an opening that failed and for a failure said over the board on screen.
+  const words = useMemo(() => ({ opening: t("board.text.couldn_t_open_the_board"),
+    kept: message => t("board.text.message_the_existing_board_remains_visible", { message }) }), [t]);
+  const alert = useMemo(() => documentAlert(load, { name: workspace.modelKey || file, t, catalogError: workspace.catalogError, words }),
+    [load, workspace.catalogError, workspace.modelKey, file, t, words]);
   // Export writes the board as its files are at the version on screen, the document's own jobs (KiCad's files of it);
   // a document with none (a share's, the files in hand) offers none.
   const exportView = useMemo(() => shown && load.document?.exports && !host.environment.compact ? {

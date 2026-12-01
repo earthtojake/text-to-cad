@@ -1383,7 +1383,10 @@ it("a board the engine reads offers its document's Export, at the version on scr
 });
 
 it("a reader stopped at its deadline is said as such, in the page's language, with the seconds it ran", async () => {
-  plotRefusal = Object.assign(new Error('The KiCad reader did not finish within 60 s, so it was stopped'), { name: 'PlotError', code: 'kicad-plot-stopped', seconds: 60 });
+  // The reader's refusal as its Worker's client makes it (`@cad/core`'s `plotWorkerClient.js`): its code, its seconds and its failure record.
+  const detail = 'The KiCad reader did not finish within 60 s, so it was stopped';
+  plotRefusal = Object.assign(new Error(detail), { name: 'PlotError', code: 'kicad-plot-stopped', seconds: 60,
+    failure: { kind: 'kicad-plot-stopped', operation: 'plotting', seconds: 60, detail } });
   const { pane, dispose } = await open('spin.kicad_pcb');
   const alert = await within(pane).findByRole('alert');
   expect(alert.textContent).toContain('Reading the KiCad files stopped');

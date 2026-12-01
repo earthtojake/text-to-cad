@@ -128,11 +128,14 @@ function SchematicSurface({ view, data }) {
   // A sheet that would not plot is the schematic on screen lacking a part: said beside the sheet shown (`partial`).
   const unread = shownRead.failure ? { sheet: shownRead.target, name: index?.sheetName(shownRead.target) || shownRead.target,
     reason: String(shownRead.failure?.message || shownRead.failure) } : null;
-  const alert = useMemo(() => documentAlert(load, { name: workspace.modelKey || file, t, catalogError: workspace.catalogError, kicad: "schematic",
+  // The schematic's own words for an opening that failed and for a failure said over the sheet on screen.
+  const words = useMemo(() => ({ opening: t("schematic.text.couldn_t_open_the_schematic"),
+    kept: message => t("schematic.text.message_the_existing_schematic_remains_visible", { message }) }), [t]);
+  const alert = useMemo(() => documentAlert(load, { name: workspace.modelKey || file, t, catalogError: workspace.catalogError, words,
     partial: unread ? { title: t("schematic.text.couldn_t_read_the_sheet"),
-      message: t("schematic.text.message_the_existing_schematic_remains_visible", { message: t("schematic.text.sheet_could_not_be_read", { sheet: unread.name, reason: unread.reason }) }),
+      message: words.kept(t("schematic.text.sheet_could_not_be_read", { sheet: unread.name, reason: unread.reason })),
       details: `File: ${workspace.modelKey || file}\nSheet: ${unread.sheet}\nOperation: plotting\n${unread.reason}` } : null }),
-  [load, unread?.sheet, unread?.name, unread?.reason, workspace.catalogError, workspace.modelKey, file, t]);
+  [load, unread?.sheet, unread?.name, unread?.reason, workspace.catalogError, workspace.modelKey, file, t, words]);
   // Export writes the schematic as its files are at the version on screen, the document's own jobs (KiCad's files of
   // it); a document with none (a share's, the files in hand) offers none.
   const exportView = useMemo(() => shown && load.document?.exports && !host.environment.compact ? {
