@@ -30,7 +30,7 @@ import { createPoseStore, poseLogic } from "./poseStore.js";
 import { ROBOT_DECLINED_LIVE_COMMANDS, ROBOT_TOOL, ROBOT_TOOL_MODES } from "./tools.js";
 import { useLinkSelection } from "./useLinkSelection.js";
 import { useRobotVisibility } from "./useRobotVisibility.js";
-import { robotOpening, robotReader } from "./robotReader.js";
+import { heldRobot, rememberRobot, robotOpening, robotReader } from "./robotReader.js";
 import { TOOL_SHORTCUTS } from "../kit/tools/toolShortcuts.js";
 import { useI18n } from "@cad/ui/i18n";
 
@@ -66,7 +66,11 @@ function RobotSurface({ view, data }) {
   // has the host reopen it, once.
   const read = useMemo(() => robotReader({ file: view.file.path }), [view.file.path]);
   const opening = useMemo(() => robotOpening(view.file.path), [view.file.path]);
-  const loaded = useDocument({ documents: document.client.documents, file: view.file.path, read, opening, onGone: document.reopen });
+  // A robot opened again is on screen on the first render, as it was last drawn, and read only where it moved.
+  const { documents } = document.client;
+  const adopt = useCallback((value, source) => { rememberRobot(documents, view.file.path, source, value); }, [documents, view.file.path]);
+  const loaded = useDocument({ documents, file: view.file.path, read, adopt, opening, onGone: document.reopen,
+    initial: () => heldRobot(documents, view.file.path) });
   const robot = loaded.value;
   // The version on screen: what the file's view's pose and visibility are written against.
   const revision = loaded.version;

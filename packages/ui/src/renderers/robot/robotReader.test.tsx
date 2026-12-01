@@ -1,7 +1,7 @@
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
 import { useDocument } from '../../../dist/renderers/workspace/useDocument.js';
-import { robotOpening, robotReader } from '../../../dist/renderers/robot/robotReader.js';
+import { heldRobot, rememberRobot, robotOpening, robotReader } from '../../../dist/renderers/robot/robotReader.js';
 import { fixtureBytes, fixtureRefusal } from './__tests__/robotFixtures.js';
 
 // The robot family's reader under the document hook, over a stand-in backend of one robot document: its files (the
@@ -118,4 +118,24 @@ it('a new version is read behind the robot on screen, only what moved read again
   await change();
   await waitFor(() => expect((hook.result.current.value as any).robot.name).toBe('arm2'), { timeout: 4000 });
   expect(hook.result.current.failure).toBeNull();
+});
+
+it('a robot opened again is on screen on the first render, as it was last drawn, and nothing of it is read', async () => {
+  const { documents, reads } = backend('arm.urdf', armFiles);
+  const file = '/models/arm.urdf';
+  const open = () => renderHook(() => useDocument({ documents, file, read: robotReader({ file }), opening: robotOpening(file),
+    adopt: (value: unknown, document: unknown) => { rememberRobot(documents, file, document, value); }, initial: () => heldRobot(documents, file) }));
+  const first = open();
+  await waitFor(() => expect(first.result.current.value).not.toBeNull());
+  const robot = first.result.current.value;
+  first.unmount();
+  reads.length = 0;
+  const again = open();
+  expect(again.result.current.value).toBe(robot);
+  expect(again.result.current.progress).toBeNull();
+  await waitFor(() => expect(again.result.current.busy).toBe(false));
+  expect(again.result.current.value).toBe(robot);
+  expect(reads).toEqual([]);
+  // Another backend's file of the same name is not this one's.
+  expect(heldRobot({ open: async () => null }, file)).toBeNull();
 });

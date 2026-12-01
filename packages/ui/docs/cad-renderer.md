@@ -535,7 +535,9 @@ nodes, a 3MF's objects, an STL's bodies), never a second renderer.
   beside it (its external buffers and images), each read by its name among the document's files -- nothing is fetched by
   an address, and a GLB that names a file its document does not list is refused. An STL's or a 3MF's decode is kept in
   the page's one bounded memory of decodes by its document, its name and its version, so a file opened again reads and
-  parses nothing; a GLB's native scene is mutable animation state with one owner, never kept. A GLB changes when any of
+  parses nothing: it is drawn on its first render of the decode still held (the hook's `initial`: `heldMesh`, the
+  document it was last drawn of and a scene built of that decode), and read only where its version has moved. A GLB's
+  native scene is mutable animation state with one owner, never kept. A GLB changes when any of
   its files does (the document's version covers its buffers and images). Progress reads "Reading model", then
   "Loading geometry 0/1". A new version replaces the scene when it is ready, the old one kept on screen meanwhile.
 - **Scene**: an STL's or a 3MF's (core's `lib/render/meshScene.js`, `buildMeshScene`): one `Mesh` per object of the
@@ -662,8 +664,9 @@ Nothing below the loader asks which format it was.
   an SRDF draws), and a new version reads only what moved: its descriptions again where one it read moved (or the files
   listed changed), each mesh whose file (or a file beside a GLB) did; the rest is the robot on screen's. Progress reads
   "Loading URDF", "Loading meshes 3/13", "Building robot". The robot is published once, whole. A mesh that cannot be
-  read fails the load, its error naming the link and the mesh as the description wrote it. A file opened again reads
-  and decodes no mesh it decoded before; a new version loads behind the robot on screen and keeps the pose it was
+  read fails the load, its error naming the link and the mesh as the description wrote it. A robot opened again is on
+  screen on its first render, as it was last drawn (the hook's `initial`: `heldRobot`, the last four robots of a
+  backend), and read only where its version has moved; a new version loads behind the robot on screen and keeps the pose it was
   left in while its controls and named poses are unchanged (`poseLogic`), and opens at its opening pose when they
   changed. An SRDF the resolver could not pair (the ONE `.urdf` in the same folder whose
   `<robot name>` matches) raises an alert that says what was looked for, around the resolver's
