@@ -19,7 +19,8 @@ const running = (job: ExportJob) => job.state === 'queued' || job.state === 'run
 
 /**
  * A job's next state: as the engine's events say it where its service hears them (`follow`: the first event its state
- * now, so nothing said before the watch began is missed), else asked of its status route, which waits for a change.
+ * now, so nothing said before the watch began is missed), else -- and where the engine would not watch it -- asked of
+ * its status route, which waits for a change.
  */
 function nextJob(service: ExportService & Partial<Pick<CadDocumentExports, 'follow'>>, job: ExportJob, signal: AbortSignal): Promise<ExportJob> {
   if (!service.follow) return service.status(job.id, job.sequence, signal);
@@ -33,6 +34,10 @@ function nextJob(service: ExportService & Partial<Pick<CadDocumentExports, 'foll
       if (finished || (next.sequence === job.sequence && running(next))) return;
       done();
       resolve(next);
+    }, () => {
+      if (finished) return;
+      done();
+      service.status(job.id, job.sequence, signal).then(resolve, reject);
     });
     if (finished) stop();
   });
