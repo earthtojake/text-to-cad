@@ -3,7 +3,8 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { unavailablePromptContext } from '@cad/core/prompt';
 import type { FileViewerProps } from '../file-viewer/types.js';
 // The built package: its renderers' modules are JSX in `.js`, which only the build compiles.
-import { CadViewer, createCadFileSource } from '../../dist/cad-viewer/index.js';
+import { CadViewer } from '../../dist/cad-viewer/index.js';
+import { createMemoryHistory } from '../../dist/host/history.js';
 import { createLiveRegistry } from '../../dist/host/liveRegistry.js';
 import { createTabStore, memoryTabRecord } from '../../dist/tab-store/tabStore.js';
 import { tabFileKey } from '../../dist/tab-store/tabRecord.js';
@@ -36,9 +37,10 @@ vi.mock('../../dist/file-viewer/FileViewer.js', async () => {
   function FileViewer(props: FileViewerProps) {
     viewer.props = props;
     const [loaded, setLoaded] = useState<string | null>(null);
+    // The file's document read as the real one reads it: through the view's file source.
     useEffect(() => {
       let live = true;
-      void Promise.resolve().then(() => { if (live) setLoaded(props.file); });
+      if (props.file) void props.host.files.stat(props.file, { signal: new AbortController().signal }).then(() => { if (live) setLoaded(props.file); });
       return () => { live = false; };
     }, [props.file]);
     return props.file && loaded === props.file ? createElement(Renderer, { key: String(props.file), props }) : null;
@@ -49,51 +51,57 @@ afterEach(() => { cleanup(); viewer.props = null; viewer.opened.length = 0; view
 // What a file's load awaits, done.
 const settle = () => act(async () => {});
 
-function catalogClient(known = true) {
-  const entries = ['a', 'b'].map(name => ({ id: `id-${name}`, file: `/models/${name}.step`, sourcePath: `/models/${name}.step`, name: `${name}.step` }));
-  const snapshot = { hydrated: true, entries: known ? entries : [], error: '', revision: 1, refreshing: false, catalogRevision: '' };
-  return { getSnapshot: () => snapshot as never, subscribe: () => () => {}, refresh: vi.fn(async () => ({ entries: [] })),
-    entryOf: (file: string) => snapshot.entries.find(entry => entry.id === file || entry.file === file) ?? null,
-    resolveEntry: vi.fn(async () => { throw new Error('unused'); }) };
+// The page's documents: each by its id, its file at its path.
+function documentsClient() {
+  return { documents: { open: vi.fn(async (ref: string) => ({ id: ref, kind: 'step', name: `${ref.slice(3)}.step`, version: 'v1',
+    files: [{ name: `${ref.slice(3)}.step`, size: 1, version: 'v1' }], read: async () => new Uint8Array(),
+    local: { path: `/models/${ref.slice(3)}.step`, project: null, producers: [], sourcePresent: false } })) }, events: null, viewCore: () => null, dispose() {} };
 }
+const host = { clipboard: { writeText: async () => {}, writeImage: async () => {} }, promptContext: unavailablePromptContext, environment: { colorScheme: 'light' as const } };
 
-test('the tab keeps the file on screen\'s view alone, which a reload brings back, and a file left for another or for the home opens as it was left when the page shows it again', async () => {
-  const client = catalogClient();
+test('the tab keeps the file on screen\'s view alone, by its file, which a reload brings back, and a file left for another or for the home opens as it was left when the page shows it again', async () => {
+  viewer.paths = { 'id-a': '/models/a.step', 'id-b': '/models/b.step' };
+  const client = documentsClient();
   const tabStore = createTabStore(memoryTabRecord());
   tabStore.settings.update({ appearance: 'dark', library: { layout: 'list' } });
   const settings = tabStore.settings.getSnapshot();
-  const host = { files: createCadFileSource(client as never), clipboard: { writeText: async () => {}, writeImage: async () => {} },
-    promptContext: unavailablePromptContext, environment: { colorScheme: 'light' as const } };
-  const view = (file: string) => <CadViewer client={client as never} host={host} tabStore={tabStore} live={createLiveRegistry()} file={file} onShow={() => {}} />;
+  const history = createMemoryHistory({ document: 'id-a', place: { view: 'recents' } });
+  const view = () => <CadViewer client={client as never} history={history} host={host} tabStore={tabStore} live={createLiveRegistry()} />;
+  const go = (document: string) => act(async () => { history.go({ document, place: { view: 'recents' } }); });
   const opened = () => viewer.opened.at(-1);
   const stored = () => tabStore.getSnapshot().files;
   const [a, b] = ['/models/a.step', '/models/b.step'];
 
-  // A reload: the page goes, the renderer's last write with it, and comes back on the same file,
-  // which opens as it was left.
-  const page = render(view(a));
+  // A reload: the page goes, the renderer's last write with it, and comes back on the same document, which opens as it
+  // was left: the record still holds it as the renderer reads it, after the page has settled what it keeps.
+  const page = render(view());
   await settle();
   page.unmount();
   expect(stored()).toEqual({ [tabFileKey(a, 'step')]: { left: a } });
-  const { rerender } = render(view(a));
+  render(view());
   await settle();
   expect(opened()).toEqual([a, { left: a }]);
+  expect(stored()).toEqual({ [tabFileKey(a, 'step')]: { left: a } });
 
-  // Another file and back, in the same page: the tab holds the view of the file on screen alone, and the
-  // page gives the file left its view back as it shows it again.
-  await act(async () => { rerender(view(b)); });
+  // Another document and back, in the same page: the tab holds the view of the file on screen alone, and the page
+  // gives the file left its view back as it shows it again.
+  await go('id-b');
+  await settle();
   expect(opened()).toEqual([b, null]);
   expect(stored()).toEqual({});
-  await act(async () => { rerender(view(a)); });
+  await go('id-a');
+  await settle();
   expect(opened()).toEqual([a, { left: a }]);
   expect(stored()).toEqual({ [tabFileKey(a, 'step')]: { left: a } });
-  await act(async () => { rerender(view(b)); });
+  await go('id-b');
+  await settle();
   expect(opened()).toEqual([b, { left: b }]);
 
   // The home and back: the same.
-  await act(async () => { rerender(view('')); });
+  await go('');
   expect(stored()).toEqual({});
-  await act(async () => { rerender(view(a)); });
+  await go('id-a');
+  await settle();
   expect(opened()).toEqual([a, { left: a }]);
 
   // A page of its own (a new tab) has nothing set aside: only what the tab's record holds.
@@ -105,32 +113,4 @@ test('the tab keeps the file on screen\'s view alone, which a reload brings back
 
   // None of it is a setting: the tab's are as they were.
   expect(tabStore.settings.getSnapshot()).toBe(settings);
-});
-
-test('a file addressed by its id, as the web host does, opens as it was left after a reload, before and after the catalog knows it', async () => {
-  viewer.paths = { 'id-a': '/models/a.step', 'id-b': '/models/b.step' };
-  for (const known of [true, false]) {
-    const client = catalogClient(known);
-    const tabStore = createTabStore(memoryTabRecord());
-    const host = { files: createCadFileSource(client as never), clipboard: { writeText: async () => {}, writeImage: async () => {} },
-      promptContext: unavailablePromptContext, environment: { colorScheme: 'light' as const } };
-    const view = (file: string) => <CadViewer client={client as never} host={host} tabStore={tabStore} live={createLiveRegistry()} file={file} onShow={() => {}} />;
-    const page = render(view('id-a'));
-    await settle();
-    page.unmount();
-    expect(tabStore.getSnapshot().files).toEqual({ [tabFileKey('/models/a.step', 'step')]: { left: '/models/a.step' } });
-    const { rerender, unmount } = render(view('id-a'));
-    await settle();
-    // A renderer reads its view as its file loads, after the page has settled what it keeps: the
-    // record must still hold it then.
-    expect(viewer.opened.at(-1)).toEqual(['/models/a.step', { left: '/models/a.step' }]);
-    expect(tabStore.getSnapshot().files).toEqual({ [tabFileKey('/models/a.step', 'step')]: { left: '/models/a.step' } });
-    if (known) {
-      // Another file by its id, and back: the one left opens as it was left.
-      await act(async () => { rerender(view('id-b')); });
-      await act(async () => { rerender(view('id-a')); });
-      expect(viewer.opened.at(-1)).toEqual(['/models/a.step', { left: '/models/a.step' }]);
-    }
-    unmount();
-  }
 });
