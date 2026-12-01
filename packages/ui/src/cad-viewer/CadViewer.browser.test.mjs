@@ -137,8 +137,8 @@ before(async () => {
       return;
     }
     if (route === '/api/server') {
-      json({ app: 'cad-viewer', instance: 'i1', identityToken: 't1', release: '0.0.0', update: null, notices: [], platform: 'linux', home: '/home/me',
-        start: ROOT, capabilities: { pick: false, pickAny: false, reveal: false, link: false, openInBrowser: false, activity: false }, kinds: { reads: [], exports: {} } });
+      json({ instance: 'i1', identityToken: 't1', release: '0.0.0', update: null, notices: [], platform: 'linux', home: '/home/me',
+        start: ROOT, capabilities: { pick: false, pickAny: false, reveal: false, link: false, activity: false } });
       return;
     }
     json({ error: 'not found' }, 404);
