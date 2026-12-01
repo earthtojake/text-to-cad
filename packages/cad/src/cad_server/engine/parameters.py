@@ -5,13 +5,13 @@ A build's report says where each parameter its model's script declares is spelle
 they were found in). The book keeps those rows beside the model's record, in memory alone, while the
 worker that recorded them is live (``models.Models.live``): a worker retired, or a build that records
 others, and they are gone. A page hears through them which of the parameters its document records it may
-preview at other values, with the document's version (``serve.Server.live_parameters``: writable only where a
-live worker recorded the bytes of the value the document holds), and so does an inspection
+preview at other values (its read's ``parameters``, ``parameters.served``: writable only where a live worker
+recorded the bytes of the value the document holds), and so does an inspection
 (``serve.Server.structure``). Nothing here writes a script: a person's values go to the agent in a prompt, and the
 agent sets them in the code.
 
 ``preview`` (``Previewing``) is what the page's Parameters tab asks as a person moves a value (``POST
-/api/documents/<id>/preview``, and ``/api/v1/documents/xbf/<id>/preview``): the model on screen at those values,
+/api/documents/<id>/preview``): the model on screen at those values,
 built in its warm worker with nothing written. The values are checked against the rows (``parameters.changes``)
 and the script's bytes against its last run's (``standing``); then the worker loads the script with those values
 in place of the defaults its own script declares and builds that one model (``cad.engine.build.preview``), which

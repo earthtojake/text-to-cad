@@ -39,7 +39,7 @@ function jobFile(job) {
 }
 
 /**
- * A mesh file's or a robot's job, read as the viewer reads it: its document (`CadDocument`) as the engine at
+ * A job's document, read as the viewer reads it: its document (`CadDocument`) as the engine at
  * `resolved.url`'s origin reads it, by its file's absolute path (`GET /api/documents?path=`, `resolved.inputPath`), its
  * files read by the names that read lists (`GET /api/documents/<id>/file?name=`).
  */
@@ -106,12 +106,12 @@ const ROBOT_FAMILY = Object.freeze({
 // The view core of this page: its module beside the page (`cad-occt/`), as the viewer's.
 let headlessCore = null;
 // The look, by the engine that serves the job's document: the viewer's record of it (`ENGINE_LOOK`) and its environment
-// image, which this page's build does not hold, read from that engine (`GET /api/v1/look/environment`) once.
+// image, which this page's build does not hold, read from that engine (`GET /api/look/environment`) once.
 const looks = new Map();
 function headlessLook(url) {
   const base = new URL(url).origin;
   if (!looks.has(base)) {
-    const made = fetch(`${base}/api/v1/look/environment`).then(async (response) => {
+    const made = fetch(`${base}/api/look/environment`).then(async (response) => {
       if (!response.ok) throw new Error(`the look's environment: the engine answered ${response.status}`);
       return xbfLookOf(ENGINE_LOOK, await response.arrayBuffer());
     });
@@ -120,27 +120,11 @@ function headlessLook(url) {
   }
   return looks.get(base);
 }
-/**
- * The job's document as the reader takes every document (`CadDocument`): its one file, the bytes the engine that
- * serves it sends at the job's URL (`<url>/source`), named by the job's file.
- */
-function jobDocument(job) {
-  const url = jobUrl(job);
-  const name = String(job?.resolved?.inputPath || "document.xbf").split(/[\\/]/).pop();
-  return {
-    id: name, kind: /\.(?:step|stp)$/i.test(name) ? "step" : "xbf", name, version: "", files: [{ name, size: 0, version: "" }],
-    async read(_name, { signal } = {}) {
-      const response = await fetch(`${url}/source`, { signal, cache: "no-store" });
-      if (!response.ok) throw new Error(`${name}: the engine answered ${response.status}`);
-      return new Uint8Array(await response.arrayBuffer());
-    },
-  };
-}
 const XBF_FAMILY = Object.freeze({
   name: "xbf",
-  // The document the xbf renderer loads (its reader, `loadXbfDocument`): its `.xbf`, read from the engine that serves it
-  // (`resolved.url`), and its structure and part buffers derived by the view core.
-  load: job => loadXbfDocument(jobDocument(job), {
+  // The document the xbf renderer loads (its reader, `loadXbfDocument`): its `.xbf` (or STEP), read from the engine at
+  // `resolved.url`'s origin, and its structure and part buffers derived by the view core.
+  load: async job => loadXbfDocument(await jobFileDocument(job), {
     core: headlessCore || (headlessCore = createViewCoreAt({ origin: globalThis.location?.origin || "" })),
     look: () => headlessLook(jobUrl(job)) }),
   build: (THREE, document) => createXbfScene(THREE, document),

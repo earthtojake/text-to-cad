@@ -2,7 +2,7 @@ import { SURFACE_BRDFS } from "../viewer/surfaceBrdf.js";
 import { ENGINE_LOOK } from "./look.generated.js";
 
 // The engine's look of the regular display modes (`cad/engine/render/look.py`, whose environment image the engine
-// serves at `GET /api/v1/look/environment`), as the page's build holds it (`look.generated.js`, pinned to
+// serves at `GET /api/look/environment`), as the page's build holds it (`look.generated.js`, pinned to
 // the engine's, and the environment image its host provides: `xbfPageLook`), and what an engine document's scene
 // draws by it in those modes: the rig a stage lights it with in place of the theme's
 // (`../viewer/sceneContract.js`'s `rig`, put up by `../viewer/sceneRig.js`) and what its surfaces

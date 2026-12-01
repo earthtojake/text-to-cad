@@ -1,4 +1,4 @@
-// The engine's look (`xbfLook.js`) as the page holds it: `look.generated.js` is `GET /api/v1/look`'s answer,
+// The engine's look (`xbfLook.js`) as the page holds it: `look.generated.js` is the engine's record of it,
 // made from `render/look.py` and held to it by cad's tests. What it says, the image
 // its environment is, the rig it lights an engine document with, what a surface wears by it (X-ray's
 // colour-only model apart), and that what it says of edges, the palette and the modes is what the
@@ -31,7 +31,7 @@ test("the look as served: every field read, frozen; another version or a missing
   assert.equal(Object.isFrozen(look), true);
   assert.deepEqual([look.backdrop, look.colourPower, look.brdf, look.tone, look.exposure], ["#f0f4f9", 2, "occt", "clamp", 0]);
   assert.deepEqual(look.lights.map(light => [light.name, light.direction, light.intensity]), [["key", [-0.35, 0.55, -1], 4]]);
-  assert.deepEqual(look.environment, { url: "/api/v1/look/environment", intensity: 0.5 });
+  assert.deepEqual(look.environment, { url: "/api/look/environment", intensity: 0.5 });
   assert.deepEqual(look.plain, { metallic: 0, roughness: 0.5, ior: 1.5 });
   assert.deepEqual(look.modes.xray, { faces: "lit", edges: "all", opacity: 0.22, palette: false });
   assert.deepEqual([look.xray.ambient, look.xray.specular, look.xray.shininess], [0.5, 0.08, 0.35]);
