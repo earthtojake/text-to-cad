@@ -25,6 +25,7 @@ from tests.python.support.kicad_schematic import write_schematic
 
 from cad_server.viewer import handler as handler_module
 from cad_server.viewer.http_app import create_cad_app
+from cad.engine.ids import stamp
 
 SECRET = b"TOP-SECRET-BYTES"
 URDF = """<?xml version="1.0"?>
@@ -130,7 +131,7 @@ class AFileDocument(DocumentRoutesTestCase):
                 found = os.stat(path)
                 self.assertEqual({key: read[key] for key in ("kind", "name")}, {"kind": kind, "name": name})
                 self.assertEqual(read["files"], [{"name": name, "size": len(data),
-                                                  "version": f"{found.st_mtime_ns}-{found.st_size}"}])
+                                                  "version": stamp(found)}])
                 self.assertEqual(set(read), {"id", "kind", "name", "version", "files", "exports", "local"})
                 self.assertEqual(read["local"], {"path": path.as_posix(), "project": None, "producers": [],
                                                  "sourcePresent": False})

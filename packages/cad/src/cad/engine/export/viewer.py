@@ -11,14 +11,18 @@ from pathlib import Path
 
 
 def check(source, expected: dict) -> None:
-    """Refused unless ``source`` is the file at the version a page showed (``expected["version"]``: its state,
-    ``mtime_ns-size``), as read and as it is now."""
+    """Refused unless ``source``'s file is still at the version a page showed (``expected["version"]``, its state:
+    ``ids.stamp``). Checked after the file is read, against the state its export was asked at: a file written in
+    between has another state (its change time moved), so the bytes read are the ones shown."""
     from cad.engine.export import ExportRefused
+    from cad.engine.ids import stamp
 
     path = source.path
-    stat = path.stat() if path else None
-    if not (stat is not None and f"{stat.st_mtime_ns}-{stat.st_size}" == expected.get("version")
-            and source.structure.get("version") == expected.get("version")):
+    try:
+        found = stamp(path.stat()) if path else None
+    except OSError:
+        found = None
+    if found is None or found != expected.get("version"):
         raise ExportRefused("The source changed. Open Export again to use the displayed revision.")
 
 

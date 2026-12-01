@@ -114,7 +114,7 @@ from cad.engine.said import plain
 __all__ = ["FactCache", "MeshCache", "NotHeld", "Pressure", "Served", "Server", "memory_budget"]
 
 from cad.engine.addresses import document_id, key as document_key
-from cad.engine.ids import canonical, file_id, is_id
+from cad.engine.ids import canonical, file_id, is_id, stamp
 
 # How long a version request waits for a new version at most, in seconds.
 WAIT_LIMIT = 60.0
@@ -929,12 +929,12 @@ def _unread(path: Path, error: Exception) -> ValueError:
     return ValueError(f"cannot read {plain(path)}: {plain(said)}")
 
 
-def _as_loaded(found: dict[str, Any], path: Path, version: tuple[int, int]) -> dict[str, Any]:
+def _as_loaded(found: dict[str, Any], path: Path, version: tuple[str, int]) -> dict[str, Any]:
     """cad-occt's structure of a file (``vc_structure``) as ``document.Loaded.structure()`` writes it: its name, where
     the file lives and the state read (``path``, ``version``) and its units first, then the rest in the core's order,
     which is the engine's; without the tessellation (the server's own, ``mesh_format.TESSELLATION``) and without the
     build closure, which the server reads from an ``.xbf``'s head (``_closed``)."""
-    structure = {"name": found["name"], "path": str(path), "version": f"{version[0]}-{version[1]}",
+    structure = {"name": found["name"], "path": str(path), "version": version[0],
                  "units": found["units"]}
     structure.update((key, value) for key, value in found.items()
                      if key not in ("name", "units", "tessellation", "closure"))
@@ -959,7 +959,7 @@ def _read_document(path: str) -> tuple:
                 names[prototype["key"]] = prototype["name"]
     except cad_occt.Refused as error:
         raise _unread(where, error) from None
-    version = (stat.st_mtime_ns, stat.st_size)
+    version = (stamp(stat), stat.st_size)
     return _as_loaded(found, where, version), version, shapes, names
 
 
@@ -1122,7 +1122,7 @@ def _read_foreign(path: str, digest: str, progress: str | None = None) -> dict[s
         raise _unread(where, error) from None
     if any(not key.startswith(f"step-{digest[:20]}-") for key in shapes):
         raise ValueError(f"{where} changed while it was read; read it again")
-    return {"structure": _as_loaded(found, where, (stat.st_mtime_ns, stat.st_size)), "shapes": shapes,
+    return {"structure": _as_loaded(found, where, (stamp(stat), stat.st_size)), "shapes": shapes,
             "seconds": round(time.perf_counter() - started, 4), "process": os.getpid()}
 
 
@@ -1214,13 +1214,14 @@ class Served:
 
 
 def _stat(path: Path | str) -> tuple | None:
+    """A file's state (``ids.stamp``) and its size, from one ``stat``; None for a model's id or no file."""
     if isinstance(path, str):
         return None
     try:
         stat = path.stat()
     except OSError:
         return None
-    return (stat.st_mtime_ns, stat.st_size)
+    return (stamp(stat), stat.st_size)
 
 
 # --- the server --------------------------------------------------------------------------
@@ -1314,7 +1315,7 @@ class Server:
         # None for a server of its own (a test's), whose documents no daemon built.
         self.parameters: Callable[[str, Any], dict[str, Any] | None] = lambda _ident, _version: None
         self.set_parameters: Callable[[str, Any], dict[str, Any]] | None = None
-        # The version (``mtime_ns-size``) of the ``.xbf`` a live model's run left (the daemon's ``models.Models``
+        # The version (``ids.stamp``) of the ``.xbf`` a live model's run left (the daemon's ``models.Models``
         # row's ``written``), else None: the bytes of a model's document are its ``.xbf``'s at its generation
         # only while they are those (``source``).
         self.model_written: Callable[[str], str | None] = lambda _ident: None
@@ -1658,7 +1659,7 @@ class Server:
     def _read_step(self, ident: str, path: Path) -> Served:
         """A STEP served: its read (``_foreign``), named and versioned as this file."""
         read, stat = self._foreign(path, ident)
-        structure = {**read["structure"], "path": str(path), "version": f"{stat[0]}-{stat[1]}",
+        structure = {**read["structure"], "path": str(path), "version": stat[0],
                      "read": {"seconds": read["seconds"], "process": read["process"]}}
         return Served(ident, path, structure, stat, dict(read["shapes"]),
                       {prototype["key"]: prototype["name"] for prototype in structure["prototypes"]})
@@ -1905,8 +1906,8 @@ class Server:
 
     def version_of(self, ident: str) -> str:
         """The version of document ``ident`` as its page is shown it, with nothing read: a live model's its
-        generation (asked of no worker); a file's -- an ``.xbf``, a STEP -- its state now (``mtime_ns-size``, which a
-        read of it would say too); a document held in memory alone (a build's, drawn) its own. ``NotHeld`` for an id
+        generation (asked of no worker); a file's -- an ``.xbf``, a STEP -- its state now (``ids.stamp``, one
+        ``stat``); a document held in memory alone (a build's, drawn) its own. ``NotHeld`` for an id
         that names nothing."""
         if ident in self.model_loaders:
             self.model_held(ident)
@@ -1920,16 +1921,16 @@ class Server:
             if doc is None:
                 raise NotHeld(f"no document {ident} is held")
             return doc.version
-        stat = _stat(Path(path))
-        if stat is None:
-            raise NotHeld(f"no document {ident} is held")
-        return f"{stat[0]}-{stat[1]}"
+        try:
+            return stamp(os.stat(path))
+        except OSError:
+            raise NotHeld(f"no document {ident} is held") from None
 
     def source_version(self, ident: str, stat: os.stat_result) -> str:
         """The version of the bytes of document ``ident``'s file in the state ``stat`` (the opened file's): a live
         model's generation while they are the ``.xbf`` its run left (``model_written``), else that file state
-        (``mtime_ns-size``): bytes another process wrote since, or a build writes now, are no generation's yet."""
-        found = f"{stat.st_mtime_ns}-{stat.st_size}"
+        (``ids.stamp``): bytes another process wrote since, or a build writes now, are no generation's yet."""
+        found = stamp(stat)
         with self.load_lock:
             loader = self.model_loaders.get(ident)
         if loader is not None and self.model_written(ident) == found:

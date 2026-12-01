@@ -27,6 +27,7 @@ from tests.python.support.kicad_schematic import write_schematic
 
 from cad_server.viewer import handler as handler_module
 from cad_server.viewer.http_app import create_cad_app
+from cad.engine.ids import stamp
 
 SECRET = "TOP-SECRET-BYTES"
 
@@ -162,7 +163,7 @@ class ABoardsProject(ProjectTestCase):
         status, headers, step = self.server.request("GET", f"{resistor['api']}/source")
         found = (library / "Resistor_SMD.3dshapes" / "R_0603_1608Metric.step").stat()
         self.assertEqual((status, step, headers["x-cad-version"]),
-                         (200, b"ISO-10303-21;\r\nresistor\n", f"{found.st_mtime_ns}-{found.st_size}"))
+                         (200, b"ISO-10303-21;\r\nresistor\n", stamp(found)))
         status, _, envelope = self.server.request("GET", f"/api/v1/documents/{resistor['document']}")
         envelope = json.loads(envelope)
         self.assertEqual((status, envelope["kind"], envelope["api"], envelope["source"]["path"]),

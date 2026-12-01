@@ -14,7 +14,7 @@ history, never by a day.
 A KiCad board's exports (``BOARD``) are KiCad's: the job runs ``cad.kicad_pcb.export`` in the environment
 of ``cad[kicad]`` (kicode's kicad-cli, ``cad_server._internal.integration_env``, made on first need), on the
 job's own thread, never a request's, from the board's bytes the page shows (the catalog's hash of them,
-checked before and, by ``mtime_ns-size``, after), as the file saved them: its zones' fills are the file's, never
+checked before and, by its state (``state.stamp``), after), as the file saved them: its zones' fills are the file's, never
 refilled. One file is downloaded as it is; a folder of files (the Gerbers, the drill files, the PDF's two pages) as
 one ``.zip``. A download of a kind that reads nothing but the board, its project file and KiCad (``KEPT``) is kept by
 those (``export_key``) and answered again for the same key without KiCad. A KiCad schematic's (``SCHEMATIC``) are KiCad's the same
@@ -254,14 +254,16 @@ class ExportJobs(Jobs):
         """A mesh file or a KiCad board the page shows (``doc`` its absolute path, ``revision`` the catalog's
         hash of the bytes on screen), exported from the file as it is now: refused
         when its bytes are not the ones shown, and by the worker when it changes after this check
-        (``{"version": "<mtime_ns>-<size>"}``, ``export/viewer.check``)."""
+        (``{"version": <its state>}``, ``state.stamp``, ``export/viewer.check``)."""
         from cad_server.viewer.scanner import _file_stats, _sha256_file, is_served_cad_asset
 
         path = Path(spec["doc"])
         stat = _file_stats(str(path)) if path.is_absolute() and is_served_cad_asset(str(path)) else None
         if stat is None or _sha256_file(str(path), stat) != spec["revision"]:
             raise ExportError("The source changed. Open Export again to use the displayed revision.", 409)
-        return {"path": str(path)}, {"version": f"{stat.st_mtime_ns}-{stat.st_size}"}, path.stem
+        from cad_server.engine.state import stamp
+
+        return {"path": str(path)}, {"version": stamp(stat)}, path.stem
 
     def _worker(self, spec, target, progress):
         if kicad_kinds(spec) is not None:
@@ -300,8 +302,9 @@ class ExportJobs(Jobs):
                                          [str(board), spec["format"], str(out)], {})
         except integration_env.Failed as error:
             raise ExportError(str(error)) from None
-        stat = board.stat()
-        if f"{stat.st_mtime_ns}-{stat.st_size}" != expected["version"]:
+        from .document_files import file_stamp
+
+        if file_stamp(str(board)) != expected["version"]:
             raise ExportError("The source changed. Open Export again to use the displayed revision.", 409)
         written = [Path(path) for path in found.get("written") or ()]
         pack(written, out, target)
