@@ -167,7 +167,7 @@ test('a name the engine does not watch is told to the subscribers naming it alon
   port.dispose();
 });
 
-test('ONE subscription follows an export job through every state: the stream is not opened again per state; a stream the engine answers otherwise than 400 is let go', async () => {
+test('an export job named is one more name on the stream, which is not opened again when the job is let go; a stream the engine answers otherwise than 400 is let go', async () => {
   const { made, FakeSource, live } = fakeEventSource();
   let cancelled = 0;
   const fetch = async () => new Response(new ReadableStream({ cancel() { cancelled += 1; } }), { status: 503 });
@@ -180,7 +180,10 @@ test('ONE subscription follows an export job through every state: the stream is 
   for (const state of ['queued', 'running', 'ready']) live()[0].say('export', { id: 'j1', state });
   stop();
   await settled();
-  assert.deepEqual([states, made.length], [['queued', 'running', 'ready'], 3]);
+  // Followed again (a caller that watches state by state), and let go: the stream that names it already serves.
+  port.subscribe({ exports: ['j1'] }, () => {})();
+  await settled();
+  assert.deepEqual([states, made.length, live()[0].url], [['queued', 'running', 'ready'], 2, '/api/events?doc=d1&export=j1']);
   live()[0].drop(true);
   await settled();
   await settled();
