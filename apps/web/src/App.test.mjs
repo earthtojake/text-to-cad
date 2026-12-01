@@ -220,15 +220,18 @@ test('Open in new tab opens the target\'s own address, carrying the page\'s link
 
 test('a page whose engine is gone says so in its language, over the page, until the engine answers', async () => {
   const { dom, window } = pageAt(`http://cad.local/${ONE}`);
-  const { fetch } = engineFetch(url => (url === '/api/settings' ? { language: { locale: 'ja' }, telemetry: { share: false, reason: 'untold', policy: 'p' } } : undefined));
+  const { fetch, calls } = engineFetch(url => (url === '/api/settings' ? { language: { locale: 'ja' }, telemetry: { share: false, reason: 'untold', policy: 'p' } } : undefined));
   const events = eventsPort();
   const { client, workspace } = engineOver(fetch, events);
   const root = createRoot(window.document.getElementById('root'));
   const alert = () => window.document.querySelector('[role="alert"]');
   try {
+    // The person's settings as the page's start read them, handed on.
+    const settings = await workspace.settings.read();
     await act(() => root.render(createElement(App, { client, workspace, history: createAddressHistory(window),
-      tabStore: createTabStore(sessionTabRecord(window.sessionStorage)), language: 'ja' })));
+      tabStore: createTabStore(sessionTabRecord(window.sessionStorage)), settings })));
     assert.equal(alert() === null, true, 'nothing is said while the engine answers');
+    assert.equal(calls.filter(([url]) => url === '/api/settings').length, 1, 'the settings handed on are not read again');
     // The tab's stream lost its engine.
     await act(() => events.say('connection', { connected: false }));
     assert.match(alert()?.textContent ?? '', /CAD が動いていません。/);

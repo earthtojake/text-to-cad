@@ -3,7 +3,7 @@ import { CadViewer, normalizePath, type CadViewerProps, type ViewerShown } from 
 import { createLiveRegistry, type HistoryPort, type NavigationTarget } from '@cad/ui/host';
 import { useViewerShell } from '@cad/ui/shell';
 import type { TabStore } from '@cad/ui/tab-store';
-import type { CadClient, Workspace } from '@cad/core/client';
+import type { CadClient, CadSettings, Workspace } from '@cad/core/client';
 import { reloadWhenClean } from './host/reloadWhenClean.js';
 import { followedUpdate, forgetFollowedUpdate, noteFollowedUpdate } from './host/followedUpdate.js';
 import { english, translator } from '@cad/ui/i18n';
@@ -42,8 +42,8 @@ export function useSystemScheme(): 'light' | 'dark' {
  * the shared shell's (`@cad/ui/shell`); the page's own is its address, its downloads, its clipboard and its engine's
  * comings and goings.
  */
-export default function App({ client, workspace, history, tabStore, language: chosenLanguage = null }: {
-  client: CadClient; workspace: Workspace; history: HistoryPort; tabStore: TabStore; language?: string | null }) {
+export default function App({ client, workspace, history, tabStore, settings = null }: {
+  client: CadClient; workspace: Workspace; history: HistoryPort; tabStore: TabStore; settings?: CadSettings | null }) {
   const reloading = useRef(false);
   const reload = useCallback(() => {
     if (reloading.current) return;
@@ -56,7 +56,7 @@ export default function App({ client, workspace, history, tabStore, language: ch
   const system = useSystemScheme();
   const [startedOn] = useState(() => String(workspace.server.release || ''));
   const shell = useViewerShell({ workspace, tabStore, system, preferred: navigator.languages ?? [navigator.language],
-    initialLanguage: chosenLanguage, clipboard: browserClipboard, origin: () => window.location.origin,
+    settings, clipboard: browserClipboard, origin: () => window.location.origin,
     update: { followed: FOLLOWED, onRestarted: () => { noteFollowedUpdate(startedOn); reload(); } } });
   const { locale, updater } = shell;
   // The engine under the page, as its stream says it: gone (and refused), back, restarted, replaced by another process.
