@@ -39,25 +39,33 @@ beforeEach(() => vi.stubGlobal('IntersectionObserver', class { observe() {} unob
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); viewer.props = null; viewer.mounts = 0; });
 /** The file menu's Open in › Browser, as the host hands it to the viewer (`fileActions.perform.browser`), where it has one. */
 const browser = () => viewer.props!.host.fileActions?.perform?.browser;
+/** Where the view is: its history's step on screen. */
+const step = () => viewer.props!.history.current();
 /** Open in › Browser chosen over the document on screen, as the file menu does it. */
-const openInBrowser = () => browser()!({ path: viewer.props!.file, kind: 'file' });
+const openInBrowser = () => browser()!({ path: step().document, kind: 'file' });
 
 const POLICY = 'https://www.texttocad.dev/privacy-policy';
 type Answer = (body: any, url: URL) => unknown;
 /** An answer with a status of its own (a route answers 200 otherwise). */
 class Status { constructor(readonly status: number, readonly body: unknown) {} }
 
+/** What the engine says of itself to this session (`GET /api/server`), as a launch carries it, with `more`. */
+const facts = (more: Record<string, unknown> = {}) => ({ app: 'cad-viewer', instance: 'first', identityToken: 't1', release: version, update: null,
+  notices: [], platform: 'darwin', home: '/Users/me', start: '/work', capabilities: { pick: true, pickAny: false, reveal: true, link: true,
+    openInBrowser: true, activity: true }, kinds: { reads: [], exports: {} }, ...more });
+/** A launch of protocol 11, with `more`: the engine's facts in its UI-only metadata, as `readLaunch` puts them. */
+const launchOf = (more: Partial<Launch> & Pick<Launch, 'page' | 'model'>): Launch => ({ protocol: 11, server: facts(), ...more });
+
 /**
- * A host frame and CAD's server, as the page reaches them: its sync, and the viewer's routes over
- * `cad_http`, answered here as the viewer answers them (`answers`, by path; a route without one, as
- * what the viewer reads for itself, never answers). `asked(path)` is what the page sent each: its
- * JSON body, or null for a read.
+ * A host frame and CAD's server, as the page reaches them: its sync, and the engine's routes over `cad_http`, answered
+ * here as the engine answers them (`answers`, by path; a route without one never answers). `asked(path)` is what the
+ * page sent each: its JSON body, or null for a read.
  */
 function host(initial: HostContext, hostCapabilities: Record<string, unknown> = {}) {
   const listeners = new Set<(context: HostContext) => void>();
   let context = initial;
   const bridge = {
-    get hostContext() { return context; }, hostCapabilities,
+    get hostContext() { return context; }, hostCapabilities, hostInfo: {},
     notify: vi.fn(), request: vi.fn(async () => ({})), callTool: vi.fn(),
     onToolResult: () => () => {}, onTeardown: () => () => {},
     onHostContext(listener: (next: HostContext) => void) { listeners.add(listener); return () => { listeners.delete(listener); }; },
@@ -65,19 +73,19 @@ function host(initial: HostContext, hostCapabilities: Record<string, unknown> = 
   };
   const answers: Record<string, Answer> = {
     // The person's settings: read (no body), or changed (`{telemetry}`, `{language}`).
-    '/api/v1/settings': body => ({ language: { locale: body?.language?.locale ?? null },
+    '/api/settings': body => ({ language: { locale: body?.language?.locale ?? null },
       telemetry: { share: Boolean(body?.telemetry?.share), policy: POLICY } }),
-    '/api/v1/documents': () => ({ documents: [] }),
-    '/api/v1/local/reveal': () => null,
+    '/api/local/reveal': () => null,
+    '/api/local/activity': () => null,
   };
-  const requests: { path: string; body: any }[] = [];
+  const requests: { path: string; search: string; body: any }[] = [];
   const server = {
-    sync: () => new Promise(() => {}),
+    sync: vi.fn((_request: Record<string, unknown>): Promise<unknown> => new Promise(() => {})),
     http: vi.fn(async ({ url, body }: { url: string; body: string }) => {
       const target = new URL(url);
       const path = target.pathname;
       const sent = body ? JSON.parse(atob(body)) : null;
-      requests.push({ path, body: sent });
+      requests.push({ path, search: target.search, body: sent });
       if (!answers[path]) return new Promise(() => {});
       const value = await answers[path](sent, target);
       if (value instanceof Status) return { status: value.status, headers: { 'content-type': 'application/json' }, body: btoa(JSON.stringify(value.body)) };
@@ -86,22 +94,23 @@ function host(initial: HostContext, hostCapabilities: Record<string, unknown> = 
     }),
     answers,
     asked: (path: string) => requests.filter(request => request.path === path).map(request => request.body),
+    searched: (path: string) => requests.filter(request => request.path === path).map(request => request.search),
     /** The settings' reads (one, for the language, the consent and What's new), and the telemetry answers sent. */
-    telemetry: () => requests.filter(request => request.path === '/api/v1/settings' && !request.body?.language && !request.body?.whats_new)
+    telemetry: () => requests.filter(request => request.path === '/api/settings' && !request.body?.language && !request.body?.whats_new)
       .map(request => request.body && request.body.telemetry),
   };
   return { bridge, server };
 }
-// The home, as the server launches it: the library, with Open on a computer that has a chooser.
-const home: Launch = { protocol: 10, page: 'home', model: null, pick: true };
+// The home, as the engine launches it.
+const home = launchOf({ page: 'home', model: null });
 const sized = (notify: ReturnType<typeof vi.fn>) => notify.mock.calls.filter(([method]) => method === 'ui/notifications/size-changed');
+const ID = '6f1c2a4e-1b2c-5d3e-8f4a-000000000001';
 
 it('a tab host gets the page down to its bottom: the home, with no card to size', () => {
   const { bridge, server } = host({ displayMode: 'fullscreen', safeAreaInsets: { top: 4, bottom: 72 } });
   const { container } = render(<App bridge={bridge as any} server={server as any} launch={{ ...home, surface: 'sidebar' }} />);
-  // The home is the viewer with nothing open: its library, with this computer's Open.
-  expect(viewer.props!.file).toBe('');
-  expect(typeof viewer.props!.library!.pick).toBe('function');
+  // The home is the viewer with nothing open, at Recents, over an engine with this computer's chooser.
+  expect([step(), viewer.props!.home, viewer.props!.workspace!.capabilities.pick]).toEqual([{ document: '', place: { view: 'recents' } }, true, true]);
   expect(sized(bridge.notify)).toEqual([]);
   // The host's composer floats over the page's bottom: no strip is kept for it, and lists scroll
   // clear of it.
@@ -122,35 +131,38 @@ it.each(['tab', 'file'] as const)('a %s view keeps the cube in the default top-r
   expect(frame.style.getPropertyValue('--cad-viewport-corner-top')).toBe('');
 });
 
-it("the home's first list came with its launch: a file's card reads its picture by its document's id", async () => {
+it("the home's first read and the engine's facts came with its launch: nothing is asked for either, and a card's picture is its bytes through the tunnel", async () => {
   const { bridge, server } = host({ displayMode: 'fullscreen' });
-  server.answers['/api/v1/documents/6f1c2a4e-1b2c-5d3e-8f4a-000000000001/thumbnail'] = () => new Status(200, null);
-  const row = { id: '6f1c2a4e-1b2c-5d3e-8f4a-000000000001', kind: 'step', record: 'file' as const,
-    api: '/api/v1/documents/step/6f1c2a4e-1b2c-5d3e-8f4a-000000000001', path: '/work/parts/a.step', name: 'a.step',
-    folder: '/work/parts', opened: 1, updated: 1, created: 1, pinned: false, missing: false, thumbnail: 'a.png', pictured: 2 };
-  render(<App bridge={bridge as any} server={server as any} launch={{ ...home, recents: [row] }} />);
-  // The launch's row, as the library reads one: the record's kind is the library's, the document's beside it.
-  const [seeded] = await viewer.props!.library!.list();
-  expect(seeded).toMatchObject({ id: row.id, kind: 'file', documentKind: 'step', thumbnail: 'a.png' });
-  expect(server.asked('/api/v1/documents')).toEqual([]);  // nothing read: it came with the launch
-  await viewer.props!.library!.thumbnail(seeded);
-  expect(server.asked(`/api/v1/documents/${row.id}/thumbnail`)).toEqual([null]);
-  expect(server.asked('/api/v1/documents/undefined/thumbnail')).toEqual([]);
+  server.answers[`/api/documents/${ID}/thumbnail`] = () => new Status(200, null);
+  server.answers['/api/home'] = (_body, url) => ({ place: url.searchParams.get('place'), q: null, rows: [], recent: [], projects: [], truncated: false, revision: 'r2' });
+  const row = { id: ID, kind: 'step', name: 'a.step', path: '/work/parts/a.step', project: null, folder: false, gone: false, version: 'v1', size: 1,
+    updated: 1, opened: 1, starred: false, picture: 'a.png', parts: null };
+  render(<App bridge={bridge as any} server={server as any} launch={{ ...home, home: { place: 'recents', q: null, rows: [row], recent: [], projects: [],
+    truncated: false, revision: 'r1' } }} />);
+  const workspace = viewer.props!.workspace!;
+  // The engine as the launch said it is: its platform, its folders, what it can do here.
+  expect([workspace.server.platform, workspace.server.start, workspace.capabilities.reveal]).toEqual(['darwin', '/work', true]);
+  // The launch's read of Recents is the home's first; the next is the engine's.
+  expect((await workspace.home('recents')).rows).toEqual([expect.objectContaining({ id: ID, kind: 'step', picture: 'a.png' })]);
+  expect(server.asked('/api/home')).toEqual([]);
+  expect((await workspace.home('recents')).rows).toEqual([]);
+  expect(server.searched('/api/home')).toEqual(['?place=recents']);
+  // A picture, by its document's id and versioned by its name: its bytes, as the frame cannot load the tunnel's address.
+  expect(await workspace.picture(row)).toMatch(/^data:image\/png;base64,/);
+  expect(server.searched(`/api/documents/${ID}/thumbnail`)).toEqual(['?v=a.png']);
+  expect(server.asked('/api/server')).toEqual([]);
 });
 
-it('a model opened from the home is shown in place, joins the library with its picture, and leads back home; the host\'s links and file actions go through the host', async () => {
+it("what the view shows is the agent's to know, and the host's links and file actions go through the host", async () => {
   const { bridge, server } = host({ displayMode: 'fullscreen' });
+  const replies: ((reply: unknown) => void)[] = [];
+  server.sync = vi.fn(() => new Promise(resolve => { replies.push(resolve); }));
   render(<App bridge={bridge as any} server={server as any} launch={home} />);
-  await act(async () => viewer.props!.library!.open({ path: '/work/parts/a.step', name: 'a.step', folder: 'work/parts', pinned: false, thumbnail: null, opened: 1 } as any));
-  expect(viewer.props!.file).toBe('/work/parts/a.step');
-  // On screen, it joins the library every CAD view shares, and its picture is kept there.
-  await act(async () => viewer.props!.onShown!('/work/parts/a.step'));
-  await act(async () => { await viewer.props!.onThumbnail!(new Blob([new Uint8Array([0x89, 0x50])], { type: 'image/png' }), '/work/parts/a.step'); });
-  expect(server.asked('/api/v1/documents').filter(Boolean)).toEqual([{ action: 'open', path: '/work/parts/a.step' },
-    { action: 'thumbnail', path: '/work/parts/a.step', png: 'iVA=' }]);
-  // Home again (the view's history goes there, as a show of the home does).
-  act(() => viewer.props!.onShow(''));
-  expect(viewer.props!.file).toBe('');
+  // A document on screen: the view says it by its file, at once, on its next sync.
+  await vi.waitFor(() => expect(replies.length).toBeGreaterThan(0));
+  await act(async () => viewer.props!.onShown!({ document: { id: ID, local: { path: '/work/parts/a.step' } } } as any));
+  await act(async () => { replies.shift()!({ requests: [] }); });
+  await vi.waitFor(() => expect(server.sync.mock.calls.at(-1)?.[0]).toMatchObject({ model: '/work/parts/a.step', focused: true }), { timeout: 3000 });
   await act(async () => viewer.props!.host.links!.open!('https://github.com/earthtojake/text-to-cad'));
   expect(bridge.request).toHaveBeenCalledWith('ui/open-link', { url: 'https://github.com/earthtojake/text-to-cad' });
   // Feedback and Report Issue open a new issue on the project's tracker, the same way.
@@ -158,80 +170,50 @@ it('a model opened from the home is shown in place, joins the library with its p
   // The app menu names the build: a custom one's version is its release's and its id.
   expect([viewer.props!.host.links!.version, viewer.props!.host.links!.release])
     .toEqual([`${version}-dev.b80844940`, `https://github.com/earthtojake/text-to-cad/releases/tag/v${version}`]);
+  // The file menu, by what the engine does here: no page carried, so no link and no browser.
   const { perform, platform } = viewer.props!.host.fileActions!;
   expect([platform, Object.keys(perform!).sort()]).toEqual(['darwin', ['copy-path', 'reveal']]);
   await act(async () => perform!.reveal!({ path: '/work/parts/a.step', kind: 'file' }));
-  expect(server.asked('/api/v1/local/reveal')).toEqual([{ path: '/work/parts/a.step' }]);
+  expect(server.asked('/api/local/reveal')).toEqual([{ path: '/work/parts/a.step' }]);
 });
 
-it('every view has the home and its projects, but the host\'s file handler shows its file alone', () => {
+it('every view has the home, but the host\'s file handler shows its file alone', () => {
   const { bridge, server } = host({ displayMode: 'fullscreen' });
-  render(<App bridge={bridge as any} server={server as any} launch={{ protocol: 7, page: 'home', model: null, surface: 'tab', pick: false }} />);
-  // A thread's empty tab is the home; a computer with no chooser has no Import (a file, a folder).
-  expect([viewer.props!.file, viewer.props!.library?.pick, viewer.props!.library?.importFolder]).toEqual(['', undefined, undefined]);
-  expect([typeof viewer.props!.library?.projects, typeof viewer.props!.library?.removeProject]).toEqual(['function', 'function']);
+  render(<App bridge={bridge as any} server={server as any} launch={launchOf({ page: 'home', model: null, surface: 'tab',
+    server: facts({ capabilities: { pick: false, reveal: true } }) })} />);
+  // A thread's empty tab is the home; a computer with no chooser has no Import.
+  expect([step().document, viewer.props!.home, viewer.props!.workspace!.capabilities.pick]).toEqual(['', true, false]);
   cleanup();
-  render(<App bridge={bridge as any} server={server as any} launch={{ protocol: 7, page: 'viewer', model: '/work/a.step', surface: 'file' }} />);
+  render(<App bridge={bridge as any} server={server as any} launch={launchOf({ page: 'viewer', model: '/work/a.step', surface: 'file' })} />);
   // No home, and so no project: a file handler's own file tree is its navigation.
-  expect([viewer.props!.file, viewer.props!.library]).toEqual(['/work/a.step', undefined]);
+  expect([step().document, viewer.props!.home]).toEqual(['/work/a.step', false]);
   cleanup();
-  // A computer with no file manager to open (a Linux without xdg-open: the launch's `reveal`) is offered none.
-  render(<App bridge={bridge as any} server={server as any} launch={{ protocol: 7, page: 'viewer', model: '/work/a.step', surface: 'file', reveal: false }} />);
+  // A computer with no file manager to open (a Linux without xdg-open: the engine's `reveal`) is offered none.
+  render(<App bridge={bridge as any} server={server as any} launch={launchOf({ page: 'viewer', model: '/work/a.step', surface: 'file',
+    server: facts({ capabilities: { reveal: false } }) })} />);
   expect(Object.keys(viewer.props!.host.fileActions!.perform!).sort()).toEqual(['copy-path']);
 });
 
-it("the home's projects came with its launch; a project's folder is read through the tunnel, each row as the library reads one; Import's Folder opens the folder chosen as a project", async () => {
+it('a launched document is the view\'s first step by its id, opened with the read its launch carried', async () => {
   const { bridge, server } = host({ displayMode: 'fullscreen' });
-  const document = { id: '6f1c2a4e-1b2c-5d3e-8f4a-000000000001', kind: 'stl', record: 'file' as const, api: '/api/v1/documents/stl/6f1c2a4e-1b2c-5d3e-8f4a-000000000001',
-    path: '/work/tag/STL/a.stl', name: 'a.stl', folder: '/work/tag/STL', opened: null, updated: 1, created: null, pinned: false, missing: false, thumbnail: null,
-    pictured: null, project: 'p1' };
-  const project = { id: 'p1', name: 'tag', root: '/work/tag', created: 1, opened: 1, missing: false };
-  const read: string[] = [];
-  server.answers['/api/v1/projects/p1'] = (_sent: unknown, target: URL) => { read.push(target.search);
-    return new Status(200, { project, path: 'STL', folders: [], documents: [document], truncated: false }); };
-  server.answers['/api/v1/local/pick'] = () => new Status(200, { path: '/work/tag/STL' });
-  server.answers['/api/v1/projects'] = () => new Status(200, { project, made: false });
-  render(<App bridge={bridge as any} server={server as any} launch={{ ...home, pick: true, projects: [project] }} />);
-  expect(await viewer.props!.library!.projects!()).toEqual([project]);
-  expect(server.asked('/api/v1/projects')).toEqual([]);  // nothing read: they came with the launch
-  // A project's page: one folder of it, asked by its path below the project's root.
-  const folder = await viewer.props!.library!.folder!('p1', { path: 'STL' });
-  expect([read, folder.path, folder.documents[0]]).toEqual([['?path=STL'], 'STL', expect.objectContaining({ id: document.id, kind: 'file', documentKind: 'stl', project: 'p1' })]);
-  // Import's Folder: the chooser of a folder, opening where the page names, then the folder opened as a project.
-  expect(await viewer.props!.library!.importFolder!('/work/tag')).toEqual({ project, made: false, folder: '/work/tag/STL' });
-  expect([server.asked('/api/v1/local/pick'), server.asked('/api/v1/projects')]).toEqual([[{ folder: true, start: '/work/tag' }], [{ path: '/work/tag/STL' }]]);
-});
-
-it("where the launch says one chooser takes a file or a folder (a Mac's), Import's one chooser: a folder opened as a project, a file shown in place; none where it does not", async () => {
-  const { bridge, server } = host({ displayMode: 'fullscreen' });
-  const project = { id: 'p1', name: 'tag', root: '/work/tag', created: 1, opened: 1, missing: false };
-  const answers = [{ path: '/work/tag/STL', folder: true }, { path: '/work/tag/a.step', folder: false }, { cancelled: true }];
-  server.answers['/api/v1/local/pick'] = () => new Status(200, answers.shift());
-  server.answers['/api/v1/projects'] = () => new Status(200, { project, made: false });
-  render(<App bridge={bridge as any} server={server as any} launch={{ ...home, pickAny: true, projects: [project] }} />);
-  const importAny = viewer.props!.library!.importAny!;
-  // A folder: opened as a project, answered as Import's Folder answers.
-  expect(await importAny()).toEqual({ project, made: false, folder: '/work/tag/STL' });
-  // A file: shown in place, as Import's File shows one.
-  await act(async () => { expect(await importAny()).toEqual({ file: '/work/tag/a.step' }); });
-  expect(viewer.props!.file).toBe('/work/tag/a.step');
-  // Cancelled: nothing.
-  expect(await importAny()).toBeNull();
-  expect([server.asked('/api/v1/local/pick'), server.asked('/api/v1/projects')]).toEqual([[{ any: true }, { any: true }, { any: true }], [{ path: '/work/tag/STL' }]]);
-  cleanup();
-  // A computer whose choosers take one or the other: File and Folder alone.
-  render(<App bridge={bridge as any} server={server as any} launch={{ ...home, pickAny: false }} />);
-  expect([typeof viewer.props!.library!.pick, typeof viewer.props!.library!.importFolder, viewer.props!.library!.importAny]).toEqual(['function', 'function', undefined]);
+  const read = { id: ID, kind: 'step', name: 'a.step', version: 'v1', files: [{ name: 'a.step', size: 1, version: 'v1' }], exports: [],
+    local: { path: '/work/a.step', producers: [], sourcePresent: false } };
+  render(<App bridge={bridge as any} server={server as any} launch={launchOf({ page: 'viewer', model: '/work/a.step', document: read as any })} />);
+  expect(step()).toEqual({ document: ID, place: { view: 'recents' } });
+  const document = await viewer.props!.client.documents.open(ID);
+  expect([document.id, document.name, document.local?.path]).toEqual([ID, 'a.step', '/work/a.step']);
+  expect(server.asked(`/api/documents/${ID}`)).toEqual([]);
+  expect(server.asked('/api/documents')).toEqual([]);
 });
 
 it("the host's file handler keeps the file it opened: a show sent to it changes nothing, and gives it no home", async () => {
   const { bridge, server } = host({ displayMode: 'fullscreen' });
   const replies: ((reply: { requests: unknown[] }) => void)[] = [];
   server.sync = vi.fn(() => new Promise(resolve => { replies.push(resolve); }));
-  render(<App bridge={bridge as any} server={server as any} launch={{ protocol: 7, page: 'viewer', model: '/work/a.step', surface: 'file' }} />);
+  render(<App bridge={bridge as any} server={server as any} launch={launchOf({ page: 'viewer', model: '/work/a.step', surface: 'file' })} />);
   // A show's launch names no surface: it is not this view's to take.
-  await act(async () => { replies.shift()!({ requests: [{ seq: 1, type: 'show', launch: { protocol: 7, page: 'viewer', model: '/work/b.step' } }] }); });
-  expect([viewer.props!.file, viewer.props!.library, viewer.props!.history]).toEqual(['/work/a.step', undefined, undefined]);
+  await act(async () => { replies.shift()!({ requests: [{ seq: 1, type: 'show', launch: launchOf({ page: 'viewer', model: '/work/b.step' }) }] }); });
+  expect([step().document, viewer.props!.home, viewer.props!.history.controls!.canGoBack()]).toEqual(['/work/a.step', false, false]);
 });
 
 it("a capture the agent asks with its show is of the model it showed, once that is loaded and drawn: never the one it left, never a refusal while it loads", async () => {
@@ -241,7 +223,7 @@ it("a capture the agent asks with its show is of the model it showed, once that 
   const synced: { capture?: unknown }[] = [];
   server.sync = vi.fn((request: { capture?: unknown }) => { synced.push(request); return new Promise(resolve => { replies.push(resolve); }); });
   const answered = () => synced.flatMap(request => request.capture ?? []);
-  render(<App bridge={bridge as any} server={server as any} launch={{ protocol: 5, page: 'viewer', model: '/work/a.step' }} />);
+  render(<App bridge={bridge as any} server={server as any} launch={launchOf({ page: 'viewer', model: '/work/a.step' })} />);
   // A renderer's live controller for `path`, as the shared viewer binds it.
   const bound = (path: string, loading: boolean) => {
     const state = { loading, active: true, resource: { kind: 'workspace-file', path } };
@@ -250,10 +232,10 @@ it("a capture the agent asks with its show is of the model it showed, once that 
   };
   const a = bound('/work/a.step', false);
   await act(async () => { replies.shift()!({ requests: [
-    { seq: 1, type: 'show', launch: { protocol: 5, page: 'viewer', model: '/work/b.step' } },
+    { seq: 1, type: 'show', launch: launchOf({ page: 'viewer', model: '/work/b.step' }) },
     { seq: 2, type: 'capture', requestId: 'c1' },
   ] }); });
-  expect(viewer.props!.file).toBe('/work/b.step');
+  expect(step().document).toBe('/work/b.step');
   a.unbind();
   const b = bound('/work/b.step', true);
   await act(async () => {});  // how long it waits while the view loads is captureSettled's (host/capture.test.ts)
@@ -271,8 +253,8 @@ it('every view has the navbar, the file handler\'s too: the sidebar\'s home, a t
   // A tab host's views: the sidebar's home, a thread's tab and the agent's, each under its navbar, Open in › Browser in
   // the file menu, never a button of its own, and no corner.
   for (const launch of [{ ...home, surface: 'sidebar', browser: 'http://127.0.0.1:3245/?token=t' },
-    { protocol: 10, page: 'viewer', model: '/work/part.step', surface: 'tab', browser: page },
-    { protocol: 10, page: 'viewer', model: '/work/part.step', surface: 'agent', browser: page }] satisfies Launch[]) {
+    launchOf({ page: 'viewer', model: '/work/part.step', surface: 'tab', browser: page }),
+    launchOf({ page: 'viewer', model: '/work/part.step', surface: 'agent', browser: page })]) {
     cleanup();
     render(<App bridge={bridge as any} server={server as any} launch={launch} />);
     expect([viewer.props!.notice, document.querySelector('[data-card-corner]')]).toEqual([undefined, null]);
@@ -282,71 +264,68 @@ it('every view has the navbar, the file handler\'s too: the sidebar\'s home, a t
   // The file handler: under the same navbar (its name, its ⋯ and the panels' toggles), and no Open in browser even
   // where a page is known.
   cleanup();
-  render(<App bridge={bridge as any} server={server as any} launch={{ protocol: 10, page: 'viewer', model: '/work/part.step', surface: 'file', browser: page }} />);
+  render(<App bridge={bridge as any} server={server as any} launch={launchOf({ page: 'viewer', model: '/work/part.step', surface: 'file', browser: page })} />);
   expect([viewer.props!.notice, browser()]).toEqual([undefined, undefined]);
 });
 
 it("Open in › Browser is the file menu's where a launch carried the page: the server opens it from this computer, and only where it cannot is the launch's page opened through the host", async () => {
   const { bridge, server } = host({ displayMode: 'fullscreen' }, { openLinks: {} });
   let display = true;
-  server.answers['/api/v1/local/browser/open'] = () => display ? { opened: true } : new Status(503, { error: 'there is no display to open a browser on' });
-  render(<App bridge={bridge as any} server={server as any} launch={{ protocol: 10, page: 'viewer', model: '/work/a b.step', browser: 'http://127.0.0.1:3245/id-a?token=t' }} />);
+  server.answers['/api/local/browser/open'] = () => display ? { opened: true } : new Status(503, { error: 'there is no display to open a browser on' });
+  render(<App bridge={bridge as any} server={server as any} launch={launchOf({ page: 'viewer', model: '/work/a b.step', browser: 'http://127.0.0.1:3245/id-a?token=t' })} />);
   // Never a navbar button: the file menu's item, the host's file action.
   expect(screen.queryByRole('button', { name: 'Open in browser' })).toBeNull();
   // The library's cards keep their own menu: Copy path, Copy link and Reveal, the browser no host card's.
   expect(Object.keys(viewer.props!.host.fileActions!.perform!).sort()).toEqual(['browser', 'copy-link', 'copy-path', 'reveal']);
   act(() => { void openInBrowser(); });
   // The request names the document, never a URL; the server opened it, so the host is asked nothing.
-  await waitFor(() => expect(server.asked('/api/v1/local/browser/open')).toEqual([{ model: '/work/a b.step' }]));
+  await waitFor(() => expect(server.asked('/api/local/browser/open')).toEqual([{ model: '/work/a b.step' }]));
   display = false;
   act(() => { void openInBrowser(); });
   await waitFor(() => expect(bridge.request).toHaveBeenCalledWith('ui/open-link', { url: 'http://127.0.0.1:3245/id-a?token=t' }));
   expect(bridge.request.mock.calls.filter(([method]) => method === 'ui/open-link')).toHaveLength(1);
   // A launch with no page (the engine gave none) has no Browser.
   cleanup();
-  render(<App bridge={bridge as any} server={server as any} launch={{ protocol: 10, page: 'viewer', model: '/work/a.step' }} />);
+  render(<App bridge={bridge as any} server={server as any} launch={launchOf({ page: 'viewer', model: '/work/a.step' })} />);
   expect(browser()).toBeUndefined();
   expect(viewer.props!.host.navigation).toBeUndefined();
 });
 
 it("a page in an app's frame has no addresses: a document opens beside the view in the browser, where a launch carried a page, and a place does not", async () => {
   const { bridge, server } = host({ displayMode: 'fullscreen' }, { openLinks: {} });
-  server.answers['/api/v1/local/browser/open'] = () => ({ opened: true });
+  server.answers['/api/local/browser/open'] = () => ({ opened: true });
   render(<App bridge={bridge as any} server={server as any} launch={{ ...home, surface: 'sidebar', browser: 'http://127.0.0.1:3245/?token=t' }} />);
   const navigation = viewer.props!.host.navigation!;
   // No link to anything (every card and row a button), and Open in browser for a document alone.
-  expect([navigation.hrefOf, navigation.openBeside!.kind, navigation.openBeside!.places]).toEqual([undefined, 'browser', false]);
-  // A document by its id, or a file no page has opened by its path: the server opens its page from this computer.
-  const id = '6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab';
-  act(() => { void navigation.openBeside!.open({ document: id }); });
-  act(() => { void navigation.openBeside!.open({ document: 'C:\\work\\a.step' }); });
-  await waitFor(() => expect(server.asked('/api/v1/local/browser/open')).toEqual([{ model: id }, { model: 'C:/work/a.step' }]));
+  expect([navigation.hrefOf, navigation.openBeside!.kind, navigation.openBeside!.places, viewer.props!.history.hrefOf]).toEqual([undefined, 'browser', false, undefined]);
+  // A document by its id: the server opens its page from this computer.
+  act(() => { void navigation.openBeside!.open({ document: ID }); });
+  await waitFor(() => expect(server.asked('/api/local/browser/open')).toEqual([{ model: ID }]));
   // A place is not offered, and asking for one opens nothing.
   act(() => { void navigation.openBeside!.open({ home: { view: 'project', project: 'p1' } }); });
-  expect(server.asked('/api/v1/local/browser/open')).toHaveLength(2);
+  expect(server.asked('/api/local/browser/open')).toHaveLength(1);
   // The view on screen stays as it was.
-  expect(viewer.props!.file).toBe('');
+  expect(step().document).toBe('');
   // The file handler shows its file alone: nothing opens beside it.
   cleanup();
-  render(<App bridge={bridge as any} server={server as any} launch={{ protocol: 10, page: 'viewer', model: '/work/part.step', surface: 'file', browser: 'http://127.0.0.1:3245/id-p?token=t' }} />);
+  render(<App bridge={bridge as any} server={server as any} launch={launchOf({ page: 'viewer', model: '/work/part.step', surface: 'file', browser: 'http://127.0.0.1:3245/id-p?token=t' })} />);
   expect(viewer.props!.host.navigation).toBeUndefined();
 });
 
 it("Copy link copies the engine's own page of the document with a fresh link asked through the tunnel, never the tunnel's origin", async () => {
   const { bridge, server } = host({ displayMode: 'fullscreen' });
-  const id = '6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab';
-  server.answers['/api/v1/local/link'] = () => ({ link: '1767225600.abc', expires: 1767225600 });
+  server.answers['/api/local/link'] = () => ({ link: '1767225600.abc', expires: 1767225600 });
   const written = vi.spyOn(frameClipboard, 'writeText').mockImplementation(async () => {});
-  render(<App bridge={bridge as any} server={server as any} launch={{ protocol: 10, page: 'viewer', model: id,
-    browser: `http://127.0.0.1:3245/${id}?token=launch` }} />);
-  await act(async () => { await viewer.props!.host.fileActions!.perform!['copy-link']!({ path: id, kind: 'file' }); });
-  expect(server.asked('/api/v1/local/link')).toEqual([null]);
+  render(<App bridge={bridge as any} server={server as any} launch={launchOf({ page: 'viewer', model: '/work/a.step',
+    browser: `http://127.0.0.1:3245/${ID}?token=launch` })} />);
+  await act(async () => { await viewer.props!.host.fileActions!.perform!['copy-link']!({ path: '/work/a.step', id: ID, kind: 'file' } as any); });
+  expect(server.asked('/api/local/link')).toEqual([null]);
   // Handed to the frame's clipboard still on its way, inside the press; it arrives as the page's address.
-  expect(await written.mock.calls[0][0]).toBe(`http://127.0.0.1:3245/${id}?token=1767225600.abc`);
+  expect(await written.mock.calls[0][0]).toBe(`http://127.0.0.1:3245/${ID}?token=1767225600.abc`);
   written.mockRestore();
   // A launch that carries no page has no origin to link: no Copy link.
   cleanup();
-  render(<App bridge={bridge as any} server={server as any} launch={{ protocol: 10, page: 'viewer', model: id }} />);
+  render(<App bridge={bridge as any} server={server as any} launch={launchOf({ page: 'viewer', model: '/work/a.step' })} />);
   expect(viewer.props!.host.fileActions!.perform!['copy-link']).toBeUndefined();
 });
 
@@ -354,7 +333,7 @@ it("Open in › Browser follows what the view shows: each launch's page, the age
   const { bridge, server } = host({ displayMode: 'fullscreen' });
   const replies: ((reply: { requests: unknown[] }) => void)[] = [];
   server.sync = vi.fn(() => new Promise(resolve => { replies.push(resolve); }));
-  server.answers['/api/v1/local/browser/open'] = () => new Status(503, { error: 'there is no display to open a browser on' });
+  server.answers['/api/local/browser/open'] = () => new Status(503, { error: 'there is no display to open a browser on' });
   const open = vi.fn();
   vi.stubGlobal('open', open);
   const opened = async (url: string) => {
@@ -364,99 +343,47 @@ it("Open in › Browser follows what the view shows: each launch's page, the age
   };
   render(<App bridge={bridge as any} server={server as any} launch={{ ...home, surface: 'sidebar', browser: 'http://127.0.0.1:3245/?token=t' }} />);
   // The person opens c from the home: no launch named it, so the web viewer's home, where it leads the library.
-  await act(async () => viewer.props!.library!.open({ path: '/work/c.step', name: 'c.step', folder: 'work', pinned: false, thumbnail: null, opened: 1 } as any));
+  act(() => viewer.props!.history.go({ document: '6f1c2a4e-1b2c-5d3e-8f4a-00000000000c', place: { view: 'recents' } }));
   await opened('http://127.0.0.1:3245/?token=t');
   // The agent shows b, with its page.
-  await act(async () => { replies.shift()!({ requests: [{ seq: 1, type: 'show', launch: { protocol: 10, page: 'viewer', model: '/work/b.step', browser: 'http://127.0.0.1:3245/id-b?token=t' } }] }); });
+  await act(async () => { replies.shift()!({ requests: [{ seq: 1, type: 'show', launch: launchOf({ page: 'viewer', model: '/work/b.step', browser: 'http://127.0.0.1:3245/id-b?token=t' }) }] }); });
   await opened('http://127.0.0.1:3245/id-b?token=t');
   expect(bridge.request.mock.calls.filter(([method]) => method === 'ui/open-link')).toEqual([]);
 });
 
-it("a view keeps its own history of files, as a browser's tab does: the agent's shows and the person's moves, Back and Forward over them, a move after a Back dropping what was ahead, the home a step like a file", async () => {
+it("a view keeps its own history, as a browser's tab does: the agent's shows are steps among the person's, and a show of what is on screen adds none", async () => {
   const { bridge, server } = host({ displayMode: 'fullscreen' });
   // The agent's shows reach the view on its sync, one reply at a time.
   const replies: ((reply: { requests: unknown[] }) => void)[] = [];
   server.sync = vi.fn(() => new Promise(resolve => { replies.push(resolve); }));
   const agentShows = (model: string, seq: number) => act(async () => {
-    replies.shift()!({ requests: [{ seq, type: 'show', launch: { protocol: 7, page: 'viewer', model } }] });
+    replies.shift()!({ requests: [{ seq, type: 'show', launch: launchOf({ page: 'viewer', model }) }] });
   });
-  render(<App bridge={bridge as any} server={server as any} launch={{ protocol: 7, page: 'viewer', model: '/work/a.step' }} />);
-  const at = () => [viewer.props!.file, viewer.props!.history!.canGoBack, viewer.props!.history!.canGoForward];
+  render(<App bridge={bridge as any} server={server as any} launch={launchOf({ page: 'viewer', model: '/work/a.step' })} />);
+  const history = viewer.props!.history;
+  const at = () => [step().document, history.controls!.canGoBack(), history.controls!.canGoForward()];
   expect(at()).toEqual(['/work/a.step', false, false]);
-  // The agent shows b, and the person opens c from the search: each a step.
+  // The agent shows b, and the person opens c: each a step.
   await agentShows('/work/b.step', 1);
   expect(at()).toEqual(['/work/b.step', true, false]);
-  act(() => viewer.props!.onShow('/work/c.step'));
+  act(() => history.go({ document: '/work/c.step', place: { view: 'recents' } }));
   expect(at()).toEqual(['/work/c.step', true, false]);
-  act(() => viewer.props!.history!.back());
+  act(() => history.controls!.back());
   expect(at()).toEqual(['/work/b.step', true, true]);
-  act(() => viewer.props!.history!.back());
-  expect(at()).toEqual(['/work/a.step', false, true]);
-  act(() => viewer.props!.history!.forward());
+  // The agent's show of what is on screen adds nothing, and keeps what is ahead.
+  await agentShows('/work/b.step', 2);
   expect(at()).toEqual(['/work/b.step', true, true]);
-  // The home is a step like a file: going there drops what was ahead (c), Back from it returns to
-  // the file the view left, and Forward goes home again.
-  act(() => viewer.props!.onShow(''));
-  expect(at()).toEqual(['', true, false]);
-  act(() => viewer.props!.history!.back());
-  expect(at()).toEqual(['/work/b.step', true, true]);
-  act(() => viewer.props!.history!.forward());
-  expect(at()).toEqual(['', true, false]);
-  act(() => viewer.props!.onShow('/work/d.step'));
-  expect(at()).toEqual(['/work/d.step', true, false]);
-  act(() => viewer.props!.history!.back());
-  expect(at()).toEqual(['', true, true]);
-  // A show of what is on screen adds nothing, the agent's included.
-  act(() => viewer.props!.history!.forward());
-  act(() => viewer.props!.onShow('/work/d.step'));
-  await agentShows('/work/d.step', 2);
+  // Another drops what was ahead, as a person's move does.
+  await agentShows('/work/d.step', 3);
   expect(at()).toEqual(['/work/d.step', true, false]);
   cleanup();
-  // A view opened on the home: the home is its first step, so Back from the first file returns
-  // there, and Forward to the file.
-  render(<App bridge={bridge as any} server={server as any} launch={{ protocol: 7, page: 'home', model: null, surface: 'tab' }} />);
-  expect(at()).toEqual(['', false, false]);
-  act(() => viewer.props!.onShow('/work/a.step'));
-  expect(at()).toEqual(['/work/a.step', true, false]);
-  act(() => viewer.props!.history!.back());
-  expect(at()).toEqual(['', false, true]);
-  act(() => viewer.props!.history!.forward());
-  expect(at()).toEqual(['/work/a.step', true, false]);
-  cleanup();
-  // A file handler shows its file alone, with no home to go to: no Back or Forward.
-  render(<App bridge={bridge as any} server={server as any} launch={{ protocol: 7, page: 'viewer', model: '/work/a.step', surface: 'file' }} />);
-  expect(viewer.props!.history).toBeUndefined();
-});
-
-it("a place on the home is a step of the view's history: a project's page, Pinned and Recents are walked by Back and Forward as files are", () => {
-  const { bridge, server } = host({ displayMode: 'fullscreen' });
-  render(<App bridge={bridge as any} server={server as any} launch={{ protocol: 7, page: 'home', model: null, surface: 'tab' }} />);
-  const at = () => [viewer.props!.file, viewer.props!.place, viewer.props!.history!.canGoBack, viewer.props!.history!.canGoForward];
-  // The home opens at Recents.
-  expect(at()).toEqual(['', { view: 'recents' }, false, false]);
-  act(() => viewer.props!.onShow('', { view: 'project', project: 'p1' }));
-  expect(at()).toEqual(['', { view: 'project', project: 'p1' }, true, false]);
-  // The place on screen adds nothing.
-  act(() => viewer.props!.onShow('', { view: 'project', project: 'p1' }));
-  act(() => viewer.props!.onShow('', { view: 'pinned' }));
-  expect(at()).toEqual(['', { view: 'pinned' }, true, false]);
-  // A file opened from a place, and Back to that place, not to the home's first.
-  act(() => viewer.props!.onShow('/work/a.step'));
-  expect(viewer.props!.file).toBe('/work/a.step');
-  act(() => viewer.props!.history!.back());
-  expect(at()).toEqual(['', { view: 'pinned' }, true, true]);
-  act(() => viewer.props!.history!.back());
-  expect(at()).toEqual(['', { view: 'project', project: 'p1' }, true, true]);
-  act(() => viewer.props!.history!.back());
-  expect(at()).toEqual(['', { view: 'recents' }, false, true]);
-  // The home with no place named (the navbar's logo, the way home) is Recents.
-  act(() => viewer.props!.history!.forward());
-  act(() => viewer.props!.onShow(''));
-  expect(at()).toEqual(['', { view: 'recents' }, true, false]);
+  // A view opened on the home: the home is its first step.
+  render(<App bridge={bridge as any} server={server as any} launch={{ ...home, surface: 'tab' }} />);
+  expect([step(), viewer.props!.history.controls!.canGoBack()]).toEqual([{ document: '', place: { view: 'recents' } }, false]);
 });
 
 it('a Quick Edit queues into a tab host\'s composer always, and sends where the host takes messages', () => {
-  const model: Launch = { protocol: 7, page: 'viewer', model: '/work/part.stl' };
+  const model = launchOf({ page: 'viewer', model: '/work/part.stl' });
   const reach = (capabilities: Record<string, unknown>) => {
     const { bridge, server } = host({ displayMode: 'fullscreen' }, capabilities);
     render(<App bridge={bridge as any} server={server as any} launch={model} />);
@@ -470,20 +397,20 @@ it('a Quick Edit queues into a tab host\'s composer always, and sends where the 
   expect(reach({})).toEqual(['composer', '', true]);
 });
 
-it('a Quick Edit that reached its destination is counted by the CAD app\'s server, told nothing of the edit', async () => {
+it('a Quick Edit that reached its destination, and the controls a person used, are counted by the engine, told nothing of the edit', async () => {
   const { bridge, server } = host({ displayMode: 'fullscreen' }, { message: { text: {} } });
-  server.answers['/api/v1/local/activity'] = () => null;
-  render(<App bridge={bridge as any} server={server as any} launch={{ protocol: 7, page: 'viewer', model: '/work/part.stl' }} />);
+  render(<App bridge={bridge as any} server={server as any} launch={launchOf({ page: 'viewer', model: '/work/part.stl' })} />);
   viewer.props!.host.usage.used('quickEdit');
-  await vi.waitFor(() => expect(server.asked('/api/v1/local/activity')).toEqual([{ quickEdit: true }]));
-});
-
-it("the controls a person used reach the CAD app's server as the shared viewer counted them, by name and seconds", async () => {
-  const { bridge, server } = host({ displayMode: 'fullscreen' });
-  server.answers['/api/v1/local/activity'] = () => null;
-  render(<App bridge={bridge as any} server={server as any} launch={{ protocol: 7, page: 'viewer', model: '/work/part.stl' }} />);
   viewer.props!.host.usage.controls([{ control: 'measure', count: 1, seconds: 42 }]);
-  await vi.waitFor(() => expect(server.asked('/api/v1/local/activity')).toEqual([{ controls: [{ control: 'measure', count: 1, seconds: 42 }] }]));
+  await vi.waitFor(() => expect(server.asked('/api/local/activity')).toEqual([{ quickEdit: true }, { controls: [{ control: 'measure', count: 1, seconds: 42 }] }]));
+  cleanup();
+  // An engine that counts nothing is told nothing.
+  const quiet = host({ displayMode: 'fullscreen' });
+  render(<App bridge={quiet.bridge as any} server={quiet.server as any} launch={launchOf({ page: 'viewer', model: '/work/part.stl',
+    server: facts({ capabilities: { activity: false } }) })} />);
+  viewer.props!.host.usage.used('quickEdit');
+  await act(async () => {});
+  expect(quiet.server.asked('/api/local/activity')).toEqual([]);
 });
 
 it('nothing asks about usage stats: the app menu shows the answer, and its toggle changes it', async () => {
@@ -495,7 +422,7 @@ it('nothing asks about usage stats: the app menu shows the answer, and its toggl
   expect(viewer.props!.notice).toBeFalsy();
   // The settings read once, for the language, the consent and What's new together: no answer sent.
   expect(server.telemetry()).toEqual([null]);
-  // The app menu: Telemetry, the person's setting on the server.
+  // The app menu: Telemetry, the person's setting on the engine.
   expect(viewer.props!.appSettings).toEqual([expect.objectContaining({ id: 'analytics', checked: false })]);
   await act(async () => viewer.props!.appSettings![0].onCheckedChange(true));
   expect(server.telemetry().at(-1)).toEqual({ share: true });
@@ -505,61 +432,63 @@ it('nothing asks about usage stats: the app menu shows the answer, and its toggl
   expect(viewer.props!.appSettings![0].checked).toBe(false);
 });
 
-it("a tab says What's new once after a release is installed, kept seen through the server", async () => {
+it("a tab says What's new once after a release is installed, kept seen through the engine", async () => {
   const { bridge, server } = host({ displayMode: 'fullscreen' });
   const seen: string[] = [];
-  server.answers['/api/v1/settings'] = body => { seen.push(...(body?.whats_new?.seen ?? [])); return { language: { locale: null },
+  server.answers['/api/settings'] = body => { seen.push(...(body?.whats_new?.seen ?? [])); return { language: { locale: null },
     telemetry: { share: false, policy: POLICY }, whats_new: { seen: [...new Set(seen)], release: '0.11' } }; };
   render(<App bridge={bridge as any} server={server as any} launch={home} />);
   await waitFor(() => expect(viewer.props!.whatsNew?.entry).toBe('0.11'));
   await act(async () => viewer.props!.whatsNew!.onDismiss());
   expect(viewer.props!.whatsNew!.entry).toBeNull();
-  expect(server.asked('/api/v1/settings')).toContainEqual({ whats_new: { seen: ['0.11'] } });
+  expect(server.asked('/api/settings')).toContainEqual({ whats_new: { seen: ['0.11'] } });
 });
 
-it('an answer is never undone by a read sent just before it, and a choice the environment made is shown fixed', async () => {
+it('settings changed elsewhere are heard on the sync, never read again on a focus, and a choice the environment made is shown fixed', async () => {
   const { bridge, server } = host({ displayMode: 'fullscreen' });
-  let releaseStaleRead: (value: unknown) => void = () => {};
+  const replies: ((reply: unknown) => void)[] = [];
+  server.sync = vi.fn(() => new Promise(resolve => { replies.push(resolve); }));
   render(<App bridge={bridge as any} server={server as any} launch={home} />);
   await act(async () => {});
-  // The click's own focus sends reads that answer late, with the settings from before it.
-  const answer = server.answers['/api/v1/settings'];
-  const stale: ((value: unknown) => void)[] = [];
-  server.answers['/api/v1/settings'] = body => (body ? answer(body, new URL('http://cad.invalid')) : new Promise(resolve => { stale.push(resolve); }));
-  releaseStaleRead = value => { server.answers['/api/v1/settings'] = answer; for (const resolve of stale) resolve(value); };
+  expect(viewer.props!.appSettings![0].checked).toBe(false);
+  // The first sync went before anything watched; the next carries what the page watches, and the change comes back on it.
+  await vi.waitFor(() => expect(replies.length).toBeGreaterThan(0));
+  await act(async () => { replies.shift()!({ requests: [] }); });
   act(() => { window.dispatchEvent(new Event('focus')); });
-  await act(async () => viewer.props!.appSettings![0].onCheckedChange(true));
-  await act(async () => releaseStaleRead({ language: { locale: null }, telemetry: { share: false, policy: POLICY } }));
-  expect(viewer.props!.appSettings![0].checked).toBe(true);
+  await vi.waitFor(() => expect(replies.length).toBeGreaterThan(0));
+  await act(async () => { replies.shift()!({ requests: [], events: [{ event: 'settings', data: { language: { locale: null },
+    telemetry: { share: true, reason: 'choice', policy: POLICY } } }] }); });
+  await waitFor(() => expect(viewer.props!.appSettings![0].checked).toBe(true));
+  expect(server.telemetry()).toEqual([null]);
   cleanup();
   // DO_NOT_TRACK: the setting says so, and cannot be changed here.
   const fixed = host({ displayMode: 'fullscreen' });
-  fixed.server.answers['/api/v1/settings'] = () => ({ language: { locale: null }, telemetry: { share: false, reason: 'environment', policy: POLICY } });
+  fixed.server.answers['/api/settings'] = () => ({ language: { locale: null }, telemetry: { share: false, reason: 'environment', policy: POLICY } });
   render(<App bridge={fixed.bridge as any} server={fixed.server as any} launch={home} />);
   await act(async () => {});
   expect(viewer.props!.appSettings![0]).toEqual(expect.objectContaining({ disabled: true, label: 'Telemetry (set by your environment)' }));
 });
 
-it('the update button: from the launch, outermost in the navbar; a click through the host, the server going for it no banner, and the next release loaded in the card\'s place', async () => {
+it('the update button: from the launch, outermost in the navbar; a click through the host, the engine going for it no banner, and the next release loaded in the card\'s place', async () => {
   const { bridge, server } = host({ displayMode: 'fullscreen' });
   const reload = vi.fn(async () => {});
   vi.stubGlobal('__cadShell', { reload });
   let reads = 0;
-  server.answers['/api/v1/local/update'] = () => new Status(202, { release: version, instance: 'first',
+  server.answers['/api/local/update'] = () => new Status(202, { release: version, instance: 'first',
     cadUpdate: { version, latest: '99.0.0', state: 'working' } });
-  server.answers['/api/v1/server'] = () => {
+  server.answers['/api/server'] = () => {
     reads += 1;
-    if (reads === 1) return { release: version, instance: 'first', cadUpdate: { version, latest: '99.0.0', state: 'working', at: 5, asked: true } };
-    if (reads === 2) throw new TypeError('the server is gone');
-    return { release: '99.0.0', instance: 'second', cadUpdate: { version: '99.0.0', latest: null, state: 'idle' } };
+    if (reads === 1) return facts({ update: { version, latest: '99.0.0', state: 'working', at: 5, asked: true } });
+    if (reads === 2) throw new TypeError('the engine is gone');
+    return facts({ release: '99.0.0', instance: 'second', update: { version: '99.0.0', latest: null, state: 'idle' } });
   };
   render(<App bridge={bridge as any} server={server as any}
-    launch={{ ...home, surface: 'sidebar', cadUpdate: { version, latest: '99.0.0', state: 'idle' } }} />);
+    launch={{ ...home, surface: 'sidebar', server: facts({ update: { version, latest: '99.0.0', state: 'idle' } }) }} />);
   const button = () => viewer.props!.update as any;
   expect(button().props.state.latest).toBe('99.0.0');
-  expect(server.asked('/api/v1/server')).toEqual([]);  // it draws with the card: nothing read for it
+  expect(server.asked('/api/server')).toEqual([]);  // it draws with the card: nothing read for it
   await act(async () => { button().props.onUpdate(); });
-  expect(server.asked('/api/v1/local/update')).toEqual([{}]);
+  expect(server.asked('/api/local/update')).toEqual([{}]);
   await waitFor(() => expect(button().props.phase.phase).toBe('restarting'), { timeout: 5000 });
   expect(reload).toHaveBeenCalledOnce();
   expect(screen.queryByText(/stopped responding/)).toBeNull();
@@ -568,9 +497,9 @@ it('the update button: from the launch, outermost in the navbar; a click through
 it('a card whose shell cannot load another app says CAD was updated once the next release answers', async () => {
   const { bridge, server } = host({ displayMode: 'fullscreen' });
   vi.stubGlobal('__cadShell', {});
-  server.answers['/api/v1/server'] = () => ({ release: '99.0.0', instance: 'second', cadUpdate: { version: '99.0.0', latest: null, state: 'idle' } });
+  server.answers['/api/server'] = () => facts({ release: '99.0.0', instance: 'second', update: { version: '99.0.0', latest: null, state: 'idle' } });
   render(<App bridge={bridge as any} server={server as any}
-    launch={{ ...home, surface: 'sidebar', cadUpdate: { version, latest: '99.0.0', state: 'working', at: 5 } }} />);
+    launch={{ ...home, surface: 'sidebar', server: facts({ update: { version, latest: '99.0.0', state: 'working', at: 5 } }) }} />);
   await waitFor(() => expect(screen.getByText('Close this tab and open CAD again to use the new version.')).toBeTruthy(), { timeout: 5000 });
 });
 
@@ -584,12 +513,12 @@ it('a launch that carries no update (cad cannot update itself) shows no button',
 it('a failed update the launch carries is the viewer\'s alert, put away through the host for every page', async () => {
   const { bridge, server } = host({ displayMode: 'fullscreen' });
   const failed = { version, latest: '99.0.0', state: 'failed', at: 7, cause: 'helper_crash', log: '/s/auto-update.log' };
-  server.answers['/api/v1/local/update'] = () => new Status(200, { release: version, instance: 'first', cadUpdate: { ...failed, dismissed: true } });
-  render(<App bridge={bridge as any} server={server as any} launch={{ ...home, surface: 'sidebar', cadUpdate: failed }} />);
+  server.answers['/api/local/update'] = () => new Status(200, { release: version, instance: 'first', cadUpdate: { ...failed, dismissed: true } });
+  render(<App bridge={bridge as any} server={server as any} launch={{ ...home, surface: 'sidebar', server: facts({ update: failed }) }} />);
   const alert = () => viewer.props!.alert!;
   expect([alert().alert.title, alert().alert.details, alert().alert.reportable, alert().dismissed]).toEqual(
     ['Couldn’t update to 99.0.0', 'cad update\n# The update\'s log: /s/auto-update.log', undefined, false]);  // cad's own: Report Issue
   await act(async () => { alert().onDismiss(); });
-  expect(server.asked('/api/v1/local/update')).toEqual([{ dismiss: 7 }]);
+  expect(server.asked('/api/local/update')).toEqual([{ dismiss: 7 }]);
   await waitFor(() => expect(alert().dismissed).toBe(true));
 });
