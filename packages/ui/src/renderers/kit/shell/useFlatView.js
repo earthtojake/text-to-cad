@@ -66,7 +66,8 @@ export function useFlatTools({ toolModes, file, revision, ready }) {
  * @param {object} options
  * @param {object} options.view  The renderer's props (`onReady`, `onNavigationActionsChange`).
  * @param {object} options.data  The prepared document (`services.live`).
- * @param {object} options.workspace  `useWorkspaceDocument`'s.
+ * @param {object} options.workspace  `useViewServices`'s.
+ * @param {import("@cad/core/prompt").ResourceRef} options.resource  What a prompt names the file on screen by (`useDocumentResource`).
  * @param {string} options.file
  * @param {boolean} options.shown  A picture is on screen.
  * @param {boolean} options.ready  This revision's picture is painted: a capture waits out an update.
@@ -94,7 +95,7 @@ export function useFlatTools({ toolModes, file, revision, ready }) {
  * @param {boolean} [options.previewing]  The view is in Preview: its tools are put away, and so are their keys.
  * @param {(() => void) | null} [options.leavePreview]  Escape's, while it is.
  */
-export function useFlatHandover({ view, data, workspace, file, shown, ready, alert, tools, selection, references, chips, nameReference,
+export function useFlatHandover({ view, data, workspace, resource, file, shown, ready, alert, tools, selection, references, chips, nameReference,
   capture, currentView, annotationDocument, runtime, live, copySelection = null, fit, captureFailed, packetReferences = null, onChord = null, onViewKey = null, previewing = false, leavePreview = null }) {
   const host = useViewerHost();
   const destination = usePromptDestination();
@@ -118,8 +119,8 @@ export function useFlatHandover({ view, data, workspace, file, shown, ready, ale
   useEffect(() => { onReady?.(true); }, [onReady]);
 
   // ---- snapshot to the prompt ------------------------------------------------
-  const resourceRef = useRef(workspace.resource);
-  resourceRef.current = workspace.resource;
+  const resourceRef = useRef(resource);
+  resourceRef.current = resource;
   const promptAvailable = destination.available;
   const snapshot = useCallback(() => {
     setActionError(null);
@@ -269,7 +270,7 @@ export function useFlatHandover({ view, data, workspace, file, shown, ready, ale
   }, [onPreferenceChange]);
 
   const quickEdit = {
-    resource: workspace.resource, references, chips, nameReference, annotation: quickEditAnnotation,
+    resource, references, chips, nameReference, annotation: quickEditAnnotation,
     prompt: quickEditPrompt, onCopy: copyAction, onEscape: escapeView, onClear: clearQuickEdit, disabled: !shown
   };
   return { quickEdit, cardAlert, alertDismissal, toolStack, changeToolStack, panelControl, zoomKeys, reportActionError: setActionError };
