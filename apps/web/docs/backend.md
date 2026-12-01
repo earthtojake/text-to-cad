@@ -108,7 +108,7 @@ The home is the engine's too (`cad_server.viewer.home`): ONE read of a place (`G
 `starred`, `projects`, `project/<id>[/<path>]`; with `&q=` a search), each row the engine's (`{id, kind, name, path,
 project, folder, gone, version, size, updated, opened, starred, picture, parts}`), with the projects, a project's
 leading files (`recent`), whether it was listed only in part (`truncated`) and the place's `revision`, which the event
-stream says again as it moves; and a change to what it shows (`POST /api/home`: star, unstar, opened, remove, a
+stream says again as it moves; and a change to what it shows (`POST /api/home`: star, unstar, opened, a
 picture kept, a model's part count). A page reads a place again only when its revision moves.
 
 A file's version is its state on disk (its time and size), and a document's files each have one: a page reads a
@@ -128,7 +128,7 @@ never), then the CAD files directly in it, each a row as the library's; with `q`
 whose path below it holds every word, the walk bounded at 1000 files, depth 24 or 1.5 s (`truncated`). Each file
 answered is known by its id from then on.
 
-A document's files (and `/api/v1/local/files`, an earlier release's) send only CAD files, and never a file whose own name is hidden:
+A document's files send only CAD files, and never a file whose own name is hidden:
 a model script, a config, a `.json` beside a model or a key is a 404 whatever path names
 it. It and the engine's document routes serve files as data, never as pages: each
 response carries `x-content-type-options: nosniff`
@@ -160,8 +160,7 @@ The wire format is the engine's **Wire format** page
 (`packages/cad/src/cad_server/engine/docs/wire-format.md`).
 
 The browser host constructs a `CadClient` from `@cad/core/client` with its event stream (`createEventStream`) and
-injects it into the viewer renderers. Catalog subscriptions share the client's
-two-second poll and stop when its last subscriber leaves. The client's
+injects it into the viewer renderers; nothing is asked on a timer. The client's
 `documents` open a document (`CadDocument`): its read, its files' bytes at their versions and, through the stream, its
 changes, each made on the client's origin with the client's fetch (the CAD app's goes over its tunnel).
 
@@ -169,7 +168,7 @@ changes, each made on the client's origin with the client's fetch (the CAD app's
 
 Everything a page of this release calls is under `/api` (the pages themselves are `/`, `/<id>` and the CAD app's
 module `/app`); its shapes are the [wire format](../../../packages/cad/src/cad_server/engine/docs/wire-format.md)'s. Every refusal is JSON, `{"error", "hint"}` (what is wrong,
-and what to do), with its status: an unknown route, kind or id is a 404 (never the page), a route asked with a method
+and what to do), with its status: an unknown route or id is a 404 (never the page), a route asked with a method
 it does not take a 405 naming the ones it does (`Allow`), a body over its route's limit a 413.
 
 | Route | Purpose |
@@ -180,7 +179,7 @@ it does not take a 405 naming the ones it does (`Allow`), a body over its route'
 | `GET /api/events?doc=&home=&export=` | The page's one stream of the engine's events: its documents' versions and builds, the home's places' revisions, its export jobs, the engine's facts and the settings, each as it changes; a name it does not watch said among its first events (`refused`). |
 | `GET /api/home?place=&q=`, `POST /api/home` | The home's read of a place, and a change to what it shows (above). |
 | `POST /api/projects`, `DELETE /api/projects/<id>` | A folder opened as a project (`201 {project, made: true}`, or `200` with the project it already is or is inside; 400 for the home folder, one above it or a disk's root), a project forgotten (nothing in its folder; its documents are standalone again). |
-| `GET /api/server` | Who this engine is (`instance`, `identityToken`, `release`, `update`, `notices`, `platform`, `home`, `start`), what it does here for who asks, as data (`capabilities`: `pick`, `pickAny`, `reveal`, `link`, `openInBrowser`, `activity`), and the kinds of documents it reads and what each exports (`kinds`). |
+| `GET /api/server` | Who this engine is (`instance`, `identityToken`, `release`, `update`, `notices`, `platform`, `home`, `start`), what it does here for who asks, as data (`capabilities`: `pick`, `pickAny`, `reveal`, `link`, `activity`). What a document exports is its read's `exports`. |
 | `GET`/`PUT /api/settings` | The person's settings, one for every CAD view: `{language: {locale}, telemetry: {share, reason, policy}, whats_new: {seen, release}, notices: {dismissed}}`. PUT takes part of it and answers the whole; it takes what GET answers, the read-only fields ignored. `telemetry` is null on an engine that keeps no usage stats. |
 | `GET /api/exports`, `GET /api/exports/<job>`, `GET /api/exports/<job>/file` | The session's epoch, a job's state, the download (below). |
 | `POST /api/local/reveal` | `{path}`: show a file in the desktop's file manager; 404 for a file that is not there, 501 where the machine has no file manager to open (`capabilities.reveal`). |
@@ -188,16 +187,16 @@ it does not take a 405 naming the ones it does (`Allow`), a body over its route'
 | `GET /api/local/open-in?id=`, `POST /api/local/open` | The apps on this computer for a document's files, and one opened in an app or the OS's own handler. |
 | `POST /api/local/clipboard` | A PNG onto this machine's clipboard: the web page's picture copy, which asks the browser for no permission. |
 | `GET /api/local/link` | `{link, expires}`: the link (the same text every call until the token is rotated) the page writes into its own address (`token=`), so the address copied into another browser on this machine opens the same page (`src/host/addressLink.js`), and Copy link puts after a document's page. |
-| `POST /api/local/update` | The update button. `{}`: a person's update of cad, as `cad update` asks the engine, answered `202` with `release`, `instance` and `cadUpdate`; `{dismiss: <at>}` puts a failed update's card away for every page. |
+| `POST /api/local/update` | The update button. `{}`: a person's update of cad, as `cad update` asks the engine, answered `202` with the engine's facts as they are now (what the `engine` event says); `{dismiss: <at>}` puts a failed update's card away for every page, answered the same way. |
 | `POST /api/local/activity` | What the page did, for telemetry, where the engine counts usage (`capabilities.activity`): `{touched: true}`, `{quickEdit: true}`, `{controls: [{control, count, seconds}]}`. |
-| `POST /api/local/browser/open` | The CAD app's alone: `{model}`, a document's page opened in the person's browser by the CAD app's server (`capabilities.openInBrowser`). |
+| `POST /api/local/browser/open` | The CAD app's alone, through its `cad_http` (no HTTP listener answers it): `{model}`, a document's page opened in the person's browser by the CAD app's server, where a launch carried a page. |
+| `GET /api/look/environment` | The Radiance image of the regular display modes' look; the page holds its own copy and asks for none. |
 | `GET /app` | The CAD app's module (`app.js`), which the shell a host keeps loads (`cad_server.mcp.ui`); 404 with none built. |
 
-`/api/v1` is what the pages of an earlier release read, and the engine still answers it: the library and its
-envelopes (`/api/v1/documents`), the projects' reads (`/api/v1/projects`), `/api/v1/server`, a kind's reads
-(`/api/v1/documents/<kind>/<id>/...`), a document's version wait, `/api/v1/local/files` and the look's environment
-(`/api/v1/look/environment`); its `settings`, `exports` and `local` families are the same as `/api`'s. No page of
-this release reads it.
+The API has no version number: the page, the CAD app and the engine ship together, and it changes with them. One
+route outside it stays at an earlier release's address, `GET /api/v1/server`, the hand-over: a page of an earlier
+release, open while cad updated, reads it (`{release, instance, identityToken}`, nothing else) to reload into this
+release's page. No page of this release reads it, and nothing else answers under `/api/v1`.
 
 Every request that changes something (POST, PUT, PATCH, DELETE) must send `x-cad-viewer: 1`.
 The custom header forces a browser preflight for cross-origin requests, which no route answers. When

@@ -72,13 +72,12 @@ when a person pins it (`pinned`, kept only while true), and the first time a run
 model's `.xbf` (`created` alone: `Models.noted`), so a model a run just built answers by its id after a restart
 wherever its file is. Nothing else makes one: not an export, not a folder's listing, not a picture, not a count.
 `reached` is kept only while a page named the file by another path that still reaches it (a file in a linked
-folder is in the project it was reached in). An entry goes when the home's Remove forgets it (**Forgetting**),
-and, with any write, once its file is gone, unless it is pinned: a pinned file comes back with its file.
+folder is in the project it was reached in). An entry goes, with any write, once its file is gone, unless it is pinned: a pinned file comes back with its file
+(**Forgetting**).
 Recents is every entry (`GET /api/home?place=recents`, `cad_server.viewer.home`): pinned first, then by last
 activity, the later of a row's `opened` and `updated` (the file's time on disk), with the file's size from the
 same one `stat`; a model's script is never read for it. Starred is the pinned entries. An entry whose file is gone is
-listed `gone`, with no version, size or time, and as it is once it is back (**The home**); `/api/v1`'s
-Recents (`cad_server.viewer.recents`) lists only the files that are there.
+listed `gone`, with no version, size or time, and as it is once it is back (**The home**).
 
 The file is written whole (`state.Folder.write`: beside its target, then replaced), and a change is a read and a
 write under one lock of the engine's process, which is its one writer; two processes writing in the same instant
@@ -92,8 +91,7 @@ removes it (one an earlier build wrote names none, and goes once nothing in it w
 the file's when the note was written (its state: `state.file_version`, `ids.stamp`), and a note is read only while it is
 the file's version now: a file that changed has no count and no picture until one is in hand again, which replaces the note
 whole. It is filled only with what the engine already holds, and nothing is ever read to fill one: a file's
-part occurrences as the page that read it counted them, of the bytes it read (`POST /api/home`'s `count`, as
-`PATCH /api/v1/documents`'s, with their `x-cad-version`: an `.xbf`, a STEP), from a build's facts
+part occurrences as the page that read it counted them, of the bytes it read (`POST /api/home`'s `count`, with its `x-cad-version`: an `.xbf`, a STEP), from a build's facts
 or a hand-over's structure as it registers, and from the document an export wrote an `.xbf` from
 (`Models.exported`); its picture when the page showing it sends one (`POST /api/home`'s `picture`, of the bytes of
 the version it names). Every list of the home says `parts` and the picture from it. An `.xbf` exported to another path, or copied, is another file, so another document with its
@@ -126,8 +124,8 @@ carried); a pass with nothing to do says nothing, and one that fails never keeps
 A live document's `revision` is its closure's key (the same code, the same revision, after a
 restart too) -- digested with the document's parameters' record where it records any (`models.revision`,
 **Parameters**) -- or a token of the build's own where the closure has none. A served document's
-generation (its structure's `version`, which `/api/v1`'s version route says and its export compares; a page reading
-`/api` reads the version of the model's `.xbf` instead, as of any file) is a token of its build's own: a rebuild is a new generation, and no generation is a counter that
+generation (its structure's `version`, which a check of it compares; a page reads the version of the model's
+`.xbf` instead, as of any file) is a token of its build's own: a rebuild is a new generation, and no generation is a counter that
 a restart starts again. A document is what its last run made: a run of the same revision in the worker
 that holds the last build (nothing ran, or it ran to the same bytes) keeps its generation, so a page
 waiting on it is not woken and an export of the revision it shows still writes it. After a restart a run says
@@ -139,7 +137,7 @@ can make again, under that document's folder, keyed by its bytes: a KiCad board'
 `documents/<id>/kicad/<key>/exports/` (`viewer/exports.py`'s `export_key`: the board's bytes, its project file's and
 the KiCad that writes them), a manufacturing check's kept
 results, a model's and a file's (`documents/<id>/checks/`, `checks.Disk`), and the file's note: facts of the
-file's bytes, which Remove leaves (**Forgetting**). The folder is shared with any 0.7 install's store: the engine
+file's bytes, which outlive its library entry (**Forgetting**). The folder is shared with any 0.7 install's store: the engine
 reads, writes and removes only under `documents/` there (its processes' bytecode is under `pycache/`), and lists,
 counts and removes nothing else (`cad cache clean` neither).
 
@@ -178,12 +176,11 @@ from `model_info`) -- "the last run of turbine failed; exporting its previous go
 status` ends that document's line with "serving its previous good build".
 
 **Forgetting.** cad deletes no document: a document is its file, and deleting a file is the person's own act,
-after which its id names nothing, and only the library's entry of it is listed, gone. What a person can take back is
-its place in the library: the home's Remove (`POST /api/home` with `remove`; `PATCH /api/v1/documents` with `remove`
-under `/api/v1`) forgets the file (`Models.forget`) -- what the engine
-holds of it (its row, the server's copy and its page; a live document's worker keeps its memo, and its next run
-registers the document again) and its library entry -- and touches no file, nor what the cache derived of its
-bytes (its note, its kept checks), which is the file's whether or not it is in Recents. A file in a project's folder stays on its folder's page: the folder lists it. An
+after which its id names nothing, and only the library's entry of it is listed, gone, until a write finds it gone
+and it is not starred (**The library**). Nothing a page asks forgets a file that is there: what a person takes back is
+its star (`POST /api/home`'s `unstar`), and Recents keeps its latest files (at most 200). No file is touched, nor
+what the cache derived of its bytes (its note, its kept checks), which is the file's whether or not it is in Recents.
+A file in a project's folder stays on its folder's page: the folder lists it. An
 unsupported document format or a failed saved-format conversion preserves the file (**Document compatibility**).
 
 **Drain.** Before the supervisor stops a worker -- the count cap's least recently used, replaced for
