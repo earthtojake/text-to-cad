@@ -395,6 +395,30 @@ class UnfoldTest(unittest.TestCase):
         self.assertIsNone(items(measured(nurbs), "parts")[0]["flat_overlap_mm2"])
         self.assertEqual(verdicts(checked(nurbs)), [])
 
+    def test_a_wide_tolerance_the_part_left_on_a_vertex_does_not_change_the_flat(self) -> None:
+        from OCP.BRep import BRep_Builder, BRep_Tool
+
+        # a plate with an elliptical notch, rounded on both skins: on Linux the fillet leaves 0.9 mm on the
+        # vertex where the notch's round meets the straight one, and the flat's fuse took the breaks within it
+        # as touching (a face short, 100.6% of the material); here that tolerance is set by hand
+        part = bd.extrude((bd.Rectangle(80, 40) - bd.Pos(0, 20) * bd.Ellipse(12, 6)).face(), amount=2)
+        levels = part.edges().group_by(bd.Axis.Z)
+        part = bd.fillet([*levels[-1], *levels[0]], 0.3)
+        part.label = "notched"
+        exact = items(measured(part), "parts")[0]
+        corners = [v for v in part.vertices()
+                   if abs(v.Z) < 1e-6 and abs(v.Y - 19.7) < 1e-3 and abs(abs(v.X) - 12.286) < 1e-2]
+        self.assertEqual(len(corners), 2)
+        for vertex in corners:
+            BRep_Builder().UpdateVertex(vertex.wrapped, 0.9)
+        before = sorted(BRep_Tool.Tolerance_s(v.wrapped) for v in part.vertices())
+        wide = items(measured(part), "parts")[0]
+        for key in ("flat_area_mm2", "flat_material_fraction"):
+            self.assertAlmostEqual(wide[key], exact[key], places=3, msg=key)
+        self.assertLess(wide["flat_material_fraction"], 1.0)
+        # and the part itself keeps its tolerances: only the flat's copies are given their own
+        self.assertEqual(sorted(BRep_Tool.Tolerance_s(v.wrapped) for v in part.vertices()), before)
+
     def test_not_sheet_refuses_to_unfold(self) -> None:
         with self.assertRaisesRegex(ValueError, "not sheet metal"):
             sheet.unfold(bd.Sphere(10))
