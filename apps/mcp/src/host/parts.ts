@@ -64,14 +64,19 @@ export function partOf(reply: TunnelReply) {
 
 /** What a part that is not the next part of the same body fails the read with. */
 export const ANOTHER_BODY = 'cad_http answered a part of another body';
+/**
+ * The code a read fails with where its body changed between its parts (another `etag`: the file written again as it
+ * was read): a document's file that moved, which its reader opens again (`@cad/core`'s `DOCUMENT_MOVED`).
+ */
+export const BODY_MOVED = 'cad-document-moved';
 
 /**
  * The whole of a body answered a part at a time (`first`, a `partOf`): the first part, then a range of
  * at most `TUNNEL_REPLY_MAX_BYTES` at a time as the reader reads on, each naming the body it continues
  * (`if-range: <etag>`), which the server kept and cuts the part from rather than producing the body
  * again. A part that is not the next part of the same body -- not a `206`, another range or length, or
- * another `etag`: the body changed meanwhile -- fails the read (`ANOTHER_BODY`), as a broken connection
- * would, and so does a first part with no `etag` to name; what the reader verifies of a body (a
+ * another `etag`: the body changed meanwhile, which fails it as a file that moved (`code` `BODY_MOVED`) -- fails the
+ * read (`ANOTHER_BODY`), as a broken connection would, and so does a first part with no `etag` to name; what the reader verifies of a body (a
  * tessellation's digest) it verifies of the whole.
  */
 export function wholeOfParts(first: TunnelReply, ask: (range: string, etag: string) => Promise<TunnelReply>): Response {
@@ -82,6 +87,10 @@ export function wholeOfParts(first: TunnelReply, ask: (range: string, etag: stri
     async pull(controller) {
       if (offset) reply = await ask(`bytes=${offset}-${Math.min(length, offset + TUNNEL_REPLY_MAX_BYTES) - 1}`, first.headers.etag || '');
       const part = partOf(reply);
+      // Another body (the file written again meanwhile): the read fails as one of a file that moved.
+      if (offset && first.headers.etag && reply.headers.etag && reply.headers.etag !== first.headers.etag) {
+        throw Object.assign(new TypeError(ANOTHER_BODY), { code: BODY_MOVED });
+      }
       const bytes = part && part.first === offset && part.length === length && reply.headers.etag === first.headers.etag
         ? await replyBody(reply) : null;
       if (!bytes || !first.headers.etag || bytes.byteLength !== part!.last - offset + 1) throw new TypeError(ANOTHER_BODY);
