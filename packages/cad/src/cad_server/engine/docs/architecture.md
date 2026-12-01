@@ -43,8 +43,7 @@ document; the viewer's document reads (by id) and its Recents key by the same fu
 serves one document and keeps one Recents entry for it too, while a page names a file by the path
 it was given. The server keys everything by the id: its served documents and
 the models registered to be served, their watchers and syncs, their builds, the documents a build
-holds; its API takes it (`/api/documents/<id>`, and `/api/v1/documents/<kind>/<id>/...` until the page reads the
-former: **Wire format**), and a document served at a pose is `<id>~<digest>`. The
+holds; its API takes it (`/api/documents/<id>`: **Wire format**), and a model's preview at other values is `<id>~preview-<token>`. The
 daemon keys by it the worker that built each model document (`builders`, from which `connected`
 asks the server's watched ids) and the live models' book (`models.py`); a worker keys by it what its builds named
 (`build._BUILT`, which `made_by` answers from), and by `script::function` the documents it holds (`build._WRITTEN`),
@@ -68,7 +67,7 @@ The installation's door (**The door**) supplies its HTTP token, which programmat
 Bearer header; no URL carries it. A page URL the engine prints or opens carries a link instead, good
 until the token is rotated and the same text every time it is printed (its expiry one fixed instant,
 `LINK_EXPIRES`, the first second of the year 3000), for which a browser is given a SameSite=Strict session cookie (the link
-stays in the page's address, which the page gives one where it has none: `GET /api/v1/local/link`), one name on every port of
+stays in the page's address, which the page gives one where it has none: `GET /api/local/link`), one name on every port of
 the host, that lasts 30 days from its last use (a page load renews it, as any request does once it
 is a day old): both are the token's signatures of an expiry, checked by signing again, so no engine
 keeps a session (`viewer.engine_app`: `EngineApp.link`, `sign`, `standing`). No request is answered
@@ -222,13 +221,13 @@ a view watches since its cursor (the ones a page's event stream carries), and th
 watched while it syncs. Launch results carry the app
 capability (the stdio peer's, one for its host, which every session it opens is given) in UI-only `_meta["dev.texttocad/httpToken"]`, never content, structured
 content or the resource. The page sends it in `x-cad-app`; the server checks it
-before dispatch and strips it, and refuses a call without it. Authorization precedes
-the range cache. This is an MCP host/model boundary, not a sandbox against the
+before dispatch and strips it, and refuses a call without it, before any route is
+answered. This is an MCP host/model boundary, not a sandbox against the
 local authenticated host, which already has the installation's file authority.
 Page protocol 10 requires the capability, on `cad_http` and on the page's own `cad_sync`; older
 pages must reopen. Sidebar views alone are shared through
 an in-memory registry; thread views remain session-local. The host's stdio process
-proxies JSON-RPC and owns no page, tool implementation, catalog or view state.
+proxies JSON-RPC and owns no page, tool implementation, document list or view state.
 Its one act of its own is a text host's browser open: the engine runs in the environment of
 whatever started it (another agent's shell, another `BROWSER`, no display), so it never opens a
 browser for a `cad_show`. The stdio process says at initialize that it opens one, and whether its
@@ -245,7 +244,7 @@ was asked to open settles the ask, so a failed open records nothing and the next
 the page again, and a word on any other page, from any client, is ignored. A client that declared
 no such peer is given the URL in words, and nothing opens.
 Host differences stay at the boundary (law 19): the stdio process translates host capabilities, the app
-page keeps its version reads short enough for the host's tool-call slots, and the engine's request
+page keeps its reads (a file a range at a time, its sync) short enough for the host's tool-call slots, and the engine's request
 handlers act on declared capabilities, never on a host's identity.
 Active HTTP calls keep the daemon alive; quiet MCP sessions expire after an hour. The host's
 stdio process holds the engine from its start while the host runs (**The door**), under a name it

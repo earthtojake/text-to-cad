@@ -22,7 +22,7 @@ geometry, measurements or explicit mesh-export tolerances.
 | § | Covers |
 |---|---|
 | [1](#1-opening-a-document) | Where the page reads a document, its structure and its parts |
-| [2](#2-following-an-active-build) | The version wait, what a new version meshes, what stays on screen |
+| [2](#2-following-an-active-build) | A new version as the document's changes say it, what it meshes, what stays on screen |
 
 ## 1. Opening a document
 
