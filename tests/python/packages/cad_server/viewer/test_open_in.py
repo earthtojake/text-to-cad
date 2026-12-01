@@ -269,7 +269,7 @@ class OpenInRoutesTest(unittest.TestCase):
         self.opener.assert_not_called()
 
     def test_both_routes_are_reachable_through_the_cad_apps_tunnel(self) -> None:
-        tunnel = ViewerTunnel(app=self.fixture.app)
+        tunnel = ViewerTunnel(lambda: self.fixture.app, None)
         reply = tunnel.serve(method="GET", url=f"http://cad.invalid/api/v1/local/open-in?id={MODEL}", headers={}, body=b"")
         self.assertEqual(reply["status"], 200)
         self.assertEqual(json.loads(base64.b64decode(reply["body"])), self.get(MODEL)[1])

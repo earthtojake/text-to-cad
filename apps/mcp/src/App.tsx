@@ -11,6 +11,7 @@ import type { Bridge, HostContext } from './host/bridge';
 import { declaresOpenLinks } from './host/channel';
 import { hostDisplayName } from './host/hostName';
 import { captureSettled, fitCapture } from './host/capture';
+import { createLaunchedReads } from './host/launched';
 import { createLiveRegistry, describeView } from './host/live';
 import { chatReach } from './host/prompt';
 import { followedUpdate, forgetFollowedUpdate, loadNextRelease } from './host/release';
@@ -146,6 +147,8 @@ export default function App({ bridge, server, launch: initial }: { bridge: Bridg
   const shown = useRef<string | null>(null);
   // The pages the launches carried: the first one's, then each the agent's shows bring.
   const [pages, setPages] = useState<Pages>(() => withPage(new Map(), initial));
+  // The document reads the view's launches carried, for whoever opens each document first (`host/launched.ts`).
+  const launched = useMemo(() => { const reads = createLaunchedReads(); reads.add(initial); return reads; }, []);
   // The model the agent last showed here, until the view shows it (or anything after it): a capture
   // asked with the show, or right after it, is of that model, not of the one it is leaving.
   const asked = useRef<string | null>(null);
@@ -155,13 +158,14 @@ export default function App({ bridge, server, launch: initial }: { bridge: Bridg
     show: launch => {
       if (alone) return;
       asked.current = launch.model ? normalizePath(launch.model) : '';
+      launched.add(launch);
       setPages(current => withPage(current, launch));
       setShowing(previous => ({ launch, sequence: previous.sequence + 1 }));
     },
     capture: async () => fitCapture(await captureSettled(live, () => asked.current ?? shown.current)),
     state: () => describeView(live.current(), shown.current),
     connection: (connected, refused) => setLost(connected ? false : refused || true),
-  }), [server, view, surface, alone, live]);
+  }), [server, view, surface, alone, live, launched]);
   const reporter = useMemo<ViewReporter>(() => ({
     showing(model) {
       shown.current = model;
@@ -171,7 +175,7 @@ export default function App({ bridge, server, launch: initial }: { bridge: Bridg
   }), [sync]);
   // Everything else the view asks of the server travels as viewer requests over `cad_http`: its
   // model, the library, Open, Reveal and the person's settings. The client polls
-  // nothing: the sync says when the file's catalog entry moved.
+  // nothing: the sync carries the engine's events of what the view watches.
   const tunnel = useMemo(() => createTunnelFetch(server), [server]);
   const client = useMemo(() => createTunnelClient(tunnel, { pollIntervalMs: 0 }), [tunnel]);
   useEffect(() => () => client.dispose(), [client]);
@@ -238,7 +242,7 @@ export default function App({ bridge, server, launch: initial }: { bridge: Bridg
   return <Frame context={context}
     overlay={stale ? <Banner message={translator(locale)('cad.updated.message')} />
       : lost && !updating ? <Banner message={typeof lost === 'string' ? lost : lostNotice(translator(locale), bridge.hostInfo.name)} /> : null}>
-    <ModelView launch={launch} sequence={showing.sequence} alone={alone} bridge={bridge} client={client} tunnel={tunnel}
+    <ModelView launch={launch} sequence={showing.sequence} alone={alone} bridge={bridge} client={client} tunnel={tunnel} launched={launched}
       tabStore={tabStore} live={live} links={links} appSettings={appSettings}
       whatsNew={!lost && !updating ? { entry: whatsNew.entry, onDismiss: whatsNew.dismiss } : undefined}
       update={updater.shown ? <UpdateButton state={updater.state} phase={updater.phase} onUpdate={updater.update} /> : null}
