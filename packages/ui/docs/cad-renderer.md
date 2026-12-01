@@ -362,17 +362,22 @@ at `load.version`, and the Params tab `load.document.parameters`. The DXF render
 the renderer, which keeps the pose).
 
 **The KiCad board and schematic** read through it too, with the page's KiCad reader (`@cad/core`'s
-`plotKicadDocument`, its Worker the renderer's `kicadPlotter` option where a test stands one in, else the page's one).
-The board's reader (`board/boardReader.js`) plots its files once a version: its value `{ layout, board, sheet, index
-}`, the payload laid out and its index made ready to point at. The schematic's (`schematic/schematicReader.js`) reads
-the hierarchy's index with the sheet the view asks for then: its value `{ index, pages, readPage }`, one version's
-pages, and `useSchematicSheet(load, sheet)` shows the sheet asked for (else the root), reading a sheet not yet read
-from the SAME document (`readPage`: no new open), the page shown before kept while it is read and where it will not
-read (its refusal said beside it, `documentAlert` of that failure over the value on screen); a file that moved as it
-was read has the document read again (`load.retry`). A new version is a new value: the index and the sheet on screen
-read behind the one shown, every other sheet as it is shown (every page of a hierarchy is drawn from all its sheets),
-and a file whose own version did not move is the backend's to answer from its memory. Both publish Export from
-`load.document.exports` (KiCad's files, the engine's export jobs); a share's and the files in hand have none.
+`plotKicadDocument`, its Worker the renderer's `kicadPlotter` option where a test stands one in, else the page's one;
+the Worker is sent a clone of the lent bytes, nothing transferred). The board's reader (`board/boardReader.js`) plots
+its files once a version: its value `{ layout, board, sheet, index }`, the payload laid out and its index made ready to
+point at. The schematic's (`schematic/schematicReader.js`) reads the hierarchy's index with the sheet the view asks for
+then: its value `{ index, pages, readPage, moved }`, one version's pages, and `useSchematicSheet(load, sheet)` shows the
+sheet asked for (else the root), reading a sheet not yet read from the SAME document (`readPage`: no new open), the
+page shown before kept while it is read and where it will not plot: that is the load's `partial` (the sheet's name and
+the reader's words, beside the sheet on screen). A sheet whose file moved or went since the document was read calls
+`adopt`'s `moved()` (`adoptSchematic`), so the hook opens and reads the document again (three times running, then it
+is the sheet's failure); no sheet is read of a value while the load reads its next version. What a new version reads
+again follows `previousDocuments` (`sameKicadFiles`): a plot is drawn from every file its document lists (a board from
+its project's settings too; every page of a hierarchy from all its sheets), so a version that moved any file plots the
+board again, or the index and the sheet on screen behind the one shown, every other sheet as it is shown; a read of a
+document none of whose files moved keeps what was plotted; and a file whose own version did not move is the backend's
+to answer from its memory. Both publish Export from `load.document.exports` (KiCad's files, the engine's export jobs);
+a share's and the files in hand have none.
 
 **Moving a family onto it.** (1) Its reader: a `DocumentReader<T>` over the family's core loader, taking the
 `CadDocument`'s files by `read(name)` (every file it needs is listed; `facts` carries what resolves names; the bytes

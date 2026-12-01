@@ -13,7 +13,9 @@ const encode = text => new TextEncoder().encode(text);
 class StandIn extends EventTarget {
   static made = [];
   constructor({ answer = true } = {}) { super(); this.answer = answer; this.ended = false; StandIn.made.push(this); }
-  postMessage(message) {
+  postMessage(message, transfer) {
+    // The files' bytes are their document's, lent to the page: the Worker is sent a clone, never the buffers themselves.
+    assert.equal(transfer, undefined, 'nothing is transferred to the Worker');
     if (!this.answer) return;
     queueMicrotask(() => {
       let data;
