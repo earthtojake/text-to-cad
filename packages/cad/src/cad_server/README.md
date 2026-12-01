@@ -46,10 +46,11 @@ cad_server/
                          #   only by `cad plugin`
   mcp/                   # the engine's MCP endpoint: its JSON-RPC vocabulary (protocol),
                          #   engine sessions (http), tools and launches (server), which apps are
-                         #   offered tools and how (host: the Codex app alone), open views (views),
-                         #   sidebar views shared in memory (sidebar), the viewer routes in-process
-                         #   (tunnel), the page (ui), and the viewer link for a call that shows no
-                         #   view (browser)
+                         #   offered tools and how (host: the Codex app alone), open views and the
+                         #   agent's requests for them (views), sidebar views shared in memory
+                         #   (sidebar), the engine's one router reached in process as each session's
+                         #   caller (tunnel), the page (ui), and the viewer link for a call that
+                         #   shows no view (browser)
   jobs.py                # the viewer exports' admission, progress, waiting and cancellation
   analytics.py           # telemetry: usage counts and crash reports, on by default once
                          #   a command has said so, never after a no

@@ -196,7 +196,9 @@ list CAD twice in the Code tab.
   `.xbf`'s (a script is never a document), and
   nothing here branches on a surface's name but one: `surface: file` (below).
 - **A launch is enough to start.** It also carries what the server is — its
-  `protocol`, `version` and `platform` — and the home's carries its `recents` and `projects` (as
+  `protocol`, `version` and `platform` — a document's carries the document's read (`document`, what `GET
+  /api/documents/<id>` answers, kept for whoever opens that document first: `host/launched.ts`), so the page's
+  first request is for its bytes, and the home's carries its `recents` and `projects` (as
   `GET /api/v1/projects` lists them, with no documents: a project's page reads its folder through the tunnel),
   so the page asks nothing before it draws. A launch from another build (a tab
   the host restored after another release was installed) says so: the page
@@ -299,8 +301,9 @@ list CAD twice in the Code tab.
   test enforces it: `tests/python/global/test_host_neutral_packages.py`.
 - **The web client's data path, unchanged.** `createCadClient` gets a `fetch`
   that sends each request as a `cad_http` tool call against the placeholder
-  origin `http://cad.invalid`; the server hands it to the viewer's own router,
-  over its own model library and analytics. Everything the page asks of the
+  origin `http://cad.invalid`; the server hands it to the engine's one router, the
+  browser page's, as the session's own caller (its usage counts, its agent's folder): no session
+  keeps a router, caches or export jobs of its own. Everything the page asks of the
   server travels this way, as the web page asks its own: the models -- a STEP's
   and an `.xbf`'s reads too, dispatched directly to the engine's document router
   that serves them (`/api/v1/documents/<kind>/<id>/...`), the preview of a
@@ -310,14 +313,14 @@ list CAD twice in the Code tab.
   answer and language. One route is the server's own, not the
   viewer's: `/api/v1/local/browser/open`, which opens the web viewer's page of what the view shows
   in the person's browser, for the file menu's Open in › Browser. Only the clipboard stays the host's: a
-  view copies through its frame. `cad_sync`, `cad_capture_reply` and `cad_http` are
+  view copies through its frame. `cad_sync` and `cad_http` are the page's two tools,
   app-only and absent in text-only hosts. Every
   page launch includes the host connection's capability in result `_meta["dev.texttocad/httpToken"]`,
   which [MCP Apps hosts deliver to the UI](https://github.com/modelcontextprotocol/ext-apps/blob/main/specification/2026-01-26/apps.mdx#2-tool-results), outside model context; content and structured content never
   carry it. A call refused for it answers
   `structuredContent: {"refused": "capability" | "stale"}` beside the words, and the view says it
   cannot connect (`Unreachable`), with Open in browser. The page sends `x-cad-app` with HTTP calls, and the same capability
-  as the `app` argument of `cad_sync` and `cad_capture_reply`; all three refuse a call
+  as the `app` argument of `cad_sync`; both refuse a call
   without it: a host is asked to keep app-only tools from the model, and the server
   does not rely on it. The server validates
   it before routing or serving cached ranges. An arbitrary guard header, view
@@ -335,7 +338,8 @@ list CAD twice in the Code tab.
   for the client. A part of a body that changed meanwhile (its `etag`) fails the
   read. The server refuses any reply still longer (502), and an agent's
   screenshot longer than that, rather than send it. 4 MiB loads as fast as 8 MiB
-  did. The server produces such a body once: each later part names it
+  did. A file is read a part at a time from the file; a body a route makes in memory (a preview's `.xbf`,
+  an engine read the `/api/v1` routes relay) is produced once: each later part names it
   (`if-range: <etag>`) and is cut from the body the first part kept, never by
   running the route again.
 - **The view core comes through the call too.** A model, an `.xbf`, a STEP and a drawing (a DXF) are read in the
@@ -411,16 +415,22 @@ list CAD twice in the Code tab.
 - **Nothing is held open, and a view makes one call a second.** A host relays
   every call its views make through a few slots they all share, and holds a call
   until one frees: a call held open by one view queues every model load, picture
-  and pick of the others behind it. So a view syncs (`cad_sync`, `host/sync.ts`),
+  and pick of the others behind it, and the MCP Apps standard has no way for a server to tell an open view
+  anything: an app-only tool the view polls is its own pattern. So a view syncs (`cad_sync`, `host/sync.ts`),
   answered at once, about once a second (`views.POLL_SECONDS`). Up go what it
   shows — its model, its state whenever that changed (what `cad_view` reads),
-  that a person just touched it — and what it watches: its file's catalog entry.
-  Back come the agent's requests for it
-  (`show`, `capture`), and the catalog's revision, which the view reads again only
-  when it moved. A sync that brought news (an event) is followed by the next sooner.
-  A STEP or an `.xbf` the view shows asks the engine for its next version about once a
-  second, answered at once (`cad_server/mcp/tunnel.py`), and a document the engine is still
-  reading answers `202` until it holds it: neither holds a call.
+  that a person just touched it — its answer to a capture, and what it watches: the documents (by id) and
+  places of the home its subscribers name (`sync.subscribe`), with the cursor the last answer gave.
+  Back come the agent's requests for it (`requests`: `show`, `capture`) and the engine's events since that
+  cursor (`events`, the ones the browser page's event stream carries, the current state of each where the
+  cursor was for something else; `cursor`), which the sync hands to each subscriber that watches what an event
+  is of, each change once. What it watches stays watched while it syncs, so a model's worker stays warm. The
+  document on screen is one (`ModelView.tsx`): a change of its files has its catalog read again. A sync that
+  brought the agent's requests, or with an answer to send, is followed by the next at once.
+  A STEP or an `.xbf` the view shows still asks the engine for its next version about once a
+  second, answered at once (`cad_server/mcp/tunnel.py`), until the renderers read documents by the
+  events, and a document the engine is still reading answers `202` until it holds it, holding a call
+  a quarter of a second at most: neither holds a call open.
 
 - **A capture is of the model asked about, once it is drawn.** An agent captures
   right after it opened a view, showed a model or rebuilt one, so `cad_screenshot`
@@ -428,7 +438,8 @@ list CAD twice in the Code tab.
   (`OPENING_SECONDS`), then for
   the view to show that model loaded and drawn (`host/capture.ts`,
   `CAPTURE_SETTLE_MS`), within `views.CAPTURE_SECONDS` in all. A capture asked with
-  a show is of the model shown, never of the one the view is leaving. What it
+  a show is of the model shown, never of the one the view is leaving. The PNG, shrunk to fit one message
+  (`fitCapture`), rides whole on the view's next sync (`capture`), at once. What it
   cannot wait out it says: a model that did not finish
   loading, a view out of sight that did not answer.
 
@@ -455,6 +466,11 @@ dismissed in a view is dismissed in every view of both apps.
 
 ## Protocol migration
 
+Protocol 10 replaces protocol 9: a launch that shows a document carries its read (`document`); `cad_sync` takes
+what the view watches as `watch: {documents, places}` with the `cursor` its last answer gave, and its answer to a
+capture as `capture`, and answers the agent's requests as `requests` and the engine's events as `events` with the
+next `cursor`; `cad_capture_reply` is removed, and `watch.file` and the catalog revision with it. A page of an
+earlier build says CAD was updated.
 `cad_http` is app-only, as the page's other tools are: agents no longer read or turn
 off telemetry through it (the person does, in the menu or with `cad telemetry`). The
 page is unchanged, so the protocol is too.
@@ -473,12 +489,14 @@ values have no reader and cannot hide it. Settings files need no conversion.
 | --- | --- |
 | `bridge.ts` | JSON-RPC 2.0 over `postMessage`: requests, the opening tool's result, host context, teardown; a failed request's `kind` (the host refused it, it timed out, the page closed) |
 | `channel.ts` | whether the host carries the page's calls to its server: what it declared (`serverTools`, `openLinks`), then what its calls showed (`Connection.tsx` shows the view or the notice by it) |
-| `server.ts` | typed calls to the page's three tools: its sync, its answer to a capture, and `cad_http` |
+| `server.ts` | typed calls to the page's two tools, its sync and `cad_http`; the launch, a document's read and the sync's shapes |
 | `capture.ts` | a capture once the view shows the model asked about, loaded and drawn (`captureSettled`, within `CAPTURE_SETTLE_MS`), and the PNG shrunk to fit one reply (`fitCapture`) |
 | `parts.ts` | a `cad_http` reply's body read whole, the one reader the tunnel and the shell share: a long body a range at a time, each later part naming the first's `etag` (`if-range`) and checked to be the next `206` part of that body, and a gzip'd one inflated; it imports nothing, so the shell's bundle stays small |
 | `tunnel.ts` | the `fetch` over `cad_http`, a long body read whole by `parts.ts`, and the CAD client over it (`App.tsx` makes one per view): the library, Open, Reveal and the person's settings among its requests |
 | `prompt.ts` | Quick Edit's chat: `chatReach`, what the host's chat takes, and the prompt port over it — Queue through `ui/update-model-context` (a text block titled `Quick edit · <file>`, its snapshot packet inline, kept until the host clears its model context), Send through `ui/message` — with references as absolute paths (Copy Prompt spells them as copied references are) |
-| `live.ts`, `sync.ts` | the mounted view's live controller (`@cad/ui/host`'s registry), and its sync (`cad_sync`), every second: its state for the agent, the agent's requests (`show`, `capture`) and the catalog's revision |
+| `live.ts`, `sync.ts` | the mounted view's live controller (`@cad/ui/host`'s registry), and its sync (`cad_sync`), every second: its state for the agent and its answers to captures, the agent's requests (`show`, `capture`), and the engine's events of what its subscribers watch (`subscribe({documents, places}, onEvent)`, each change once) |
+| `launched.ts` | the document reads the view's launches carried, kept for whoever opens each document first (`take`) |
+| `files.ts` | a document's files kept in the frame by version (`createDocumentFiles`: `read(id, name, version, {signal})`): kept bytes, else `GET /api/documents/<id>/file?name=` through `cad_http`, a part at a time, each part checked to be that version (its `etag`), and kept; in the store the view core's module is kept in (IndexedDB, one bound, the entries used longest ago going first), and nothing kept where the frame has none |
 | `shell.ts` | the shell a host keeps (`src/shell.ts` starts it): the engine's app read through `cad_http` (`APP_ROUTE`, `/app`), a long one a part at a time (`parts.ts`), and imported; what it hands the app (`__cadShell`: the bridge, the launch and the opening result, and `reload`, the engine's app loaded again in place after an update); where the call is refused, the no-channel notice (`unconnected`) |
 | `release.ts` | an update's end in the view: the next release's app loaded in place of this one (`loadNextRelease`, through the shell's `reload`), and the note the app loaded reads to say it is updated (`followedUpdate`) |
 | `capability.ts` | the page's capability: the launch's result `_meta` |
@@ -558,7 +576,7 @@ A model is shown by its document's id, as the web Viewer shows it: the view read
 the engine holds and never builds or imports a script, and no project lists one. It is in the
 library by the engine's record, which its run wrote, with its picture, and in the project its script is in, where
 there is one. Rebuilding the model updates the
-same view through the document version stream.
+same view: its renderer follows the document's version, and the sync's events say its files changed.
 
 The stdio peer exits with its host session; it deletes only that MCP session.
 There is no viewer subprocess or file-backed sidebar registry to clean up.

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { createHttpPromptFiles, libraryRow, type CadClient } from '@cad/core/client';
 import { unavailablePromptContext } from '@cad/core/prompt';
 import { CadViewer, createCadFileActions, createCadFileSource, normalizePath, type CadViewerProps } from '@cad/ui/cad-viewer';
@@ -8,6 +8,7 @@ import { samePlace, type ModelLibrarySource } from '@cad/ui/library';
 import type { TabStore } from '@cad/ui/tab-store';
 import type { Bridge } from './host/bridge';
 import { frameClipboard } from './host/clipboard';
+import type { LaunchedReads } from './host/launched';
 import type { LiveRegistry } from './host/live';
 import { createChatPromptContext, type ChatReach } from './host/prompt';
 import { translator } from '@cad/ui/i18n';
@@ -44,8 +45,10 @@ export interface ViewReporter {
  * holds the logo, which opens the app's menu there (a view with no home has no foot in its panel), the panel's toggle,
  * the file's name, its ⋯ and Full size where the host offers it.
  */
-export default function ModelView({ launch, sequence, alone = false, bridge, client, tunnel, tabStore, live, links, colorScheme, theme, locale, language, platform, reporter, sync, chat, appSettings, update, alert, whatsNew, openInBrowser, engineOrigin }: {
+export default function ModelView({ launch, sequence, alone = false, bridge, client, tunnel, launched, tabStore, live, links, colorScheme, theme, locale, language, platform, reporter, sync, chat, appSettings, update, alert, whatsNew, openInBrowser, engineOrigin }: {
   launch: Launch; sequence: number; bridge: Bridge; tabStore: TabStore; live: LiveRegistry; links: ViewerLinks;
+  /** The document reads the view's launches carried (`host/launched.ts`). */
+  launched: LaunchedReads;
   /**
    * The view shows the one file its host opened, and nothing else (Codex's file handler): no home,
    * no explorer, no history, and no link to another file. The view's, from the launch that opened
@@ -62,7 +65,7 @@ export default function ModelView({ launch, sequence, alone = false, bridge, cli
   /** The language the view reads in, and the person's choice of it: the app menu's Language row. */
   locale?: string;
   language?: LanguageSetting;
-  /** The view's one call each second: it carries what this view's client would otherwise poll for. */
+  /** The view's one call each second: it carries the engine's events of what this view watches. */
   sync: ViewSync;
   /** What the chat takes from a Quick Edit: context for the next message, a message now, or neither (Copy Prompt alone). */
   chat: ChatReach;
@@ -93,8 +96,8 @@ export default function ModelView({ launch, sequence, alone = false, bridge, cli
   // and the home ('') at each place the person went to on it — the agent's shows and the person's own moves alike.
   // Back and Forward walk them; a move after a Back drops what was ahead, and showing what is already on screen adds
   // nothing.
-  const launched = () => normalizePath(launch.model || '');
-  const [history, setHistory] = useState<{ entries: Step[]; index: number }>(() => ({ entries: [{ file: launched(), place: RECENTS }], index: 0 }));
+  const launchedFile = () => normalizePath(launch.model || '');
+  const [history, setHistory] = useState<{ entries: Step[]; index: number }>(() => ({ entries: [{ file: launchedFile(), place: RECENTS }], index: 0 }));
   const { file, place } = history.entries[history.index] ?? { file: '', place: RECENTS };
   const navigate = useCallback((next: string, where: HomeLocation = RECENTS) => setHistory(current => {
     const step = { file: next, place: next ? RECENTS : where };
@@ -105,8 +108,6 @@ export default function ModelView({ launch, sequence, alone = false, bridge, cli
   const back = useCallback(() => setHistory(current => current.index > 0 ? { ...current, index: current.index - 1 } : current), []);
   const forward = useCallback(() => setHistory(current =>
     current.index < current.entries.length - 1 ? { ...current, index: current.index + 1 } : current), []);
-  const showing = useRef(file);
-  showing.current = file;
   // How a Quick Edit names this machine's files: from the workspace the server's transport was started in, else `~/`.
   const promptFiles = useMemo(() => createHttpPromptFiles({ origin: TUNNEL_ORIGIN, fetch: tunnel }), [tunnel]);
   // What the chat's port says to the person, in the view's language as it is when it speaks.
@@ -129,11 +130,24 @@ export default function ModelView({ launch, sequence, alone = false, bridge, cli
   }, [platform, client, homed, openInBrowser, engineOrigin, launch.reveal]);
 
   // The agent's show of a file is a step in the view's history, as a person's is.
-  useEffect(() => { navigate(launched()); }, [launch, sequence]);
-  useEffect(() => sync.watch({
-    file: () => showing.current || null, revision: () => client.getSnapshot().catalogRevision,
-    refresh: next => client.refresh({ ...(next ? { file: next } : {}), markRefreshing: false }),
-  }), [sync, client]);
+  useEffect(() => { navigate(launchedFile()); }, [launch, sequence]);
+  // The document on screen, by its id where the view knows it -- the read a launch carried (`launched`), else the
+  // catalog's row of it once that is read -- is what the view watches through its sync: a change of its files (a
+  // rebuild, a save) has its catalog read again. The home watches nothing.
+  const watchedId = useSyncExternalStore(
+    useCallback((listener: () => void) => (file ? client.subscribe(listener) : () => {}), [client, file]),
+    () => (file ? launched.read(file)?.id || client.entryOf?.(file)?.id || '' : ''));
+  useEffect(() => {
+    if (!watchedId) return undefined;
+    let version: string | null = null;
+    return sync.subscribe({ documents: [watchedId] }, ({ event, data }) => {
+      if (event !== 'document' || data.id !== watchedId) return;
+      const next = data.gone ? '' : String(data.version);
+      // The first is what it is now: the catalog already read says that.
+      if (version !== null && next !== version) void client.refresh({ file, markRefreshing: false }).catch(() => {});
+      version = next;
+    });
+  }, [sync, client, watchedId, file]);
   useEffect(() => { reporter.showing(file || null); }, [reporter, file]);
 
   // Every other view has the home: the projects (a project's page is one folder of it) and the documents opened before,

@@ -4,7 +4,7 @@ import { createPromptContext, referencePart } from '@cad/core/prompt';
 import { createBridge, HostError, type ToolResult } from './bridge';
 import { frameClipboard } from './clipboard';
 import { chatReach, createChatPromptContext } from './prompt';
-import { createServer, ServerError, type SyncReply, type SyncRequest, type ViewEvent } from './server';
+import { createServer, ServerError, type EngineEvent, type SyncReply, type SyncRequest, type ViewRequest } from './server';
 import { createViewSync, LOST_AFTER, SYNC_MS } from './sync';
 import { createTunnelFetch, decodeBase64, TUNNEL_ORIGIN, TUNNEL_REPLY_MAX_BYTES } from './tunnel';
 
@@ -108,21 +108,19 @@ describe('a view\'s one call each second', () => {
   function syncing(replies: Partial<SyncReply>[]) {
     const requests: SyncRequest[] = [];
     const replies_ = [...replies];
-    const replied: unknown[] = [];
     const server = {
-      sync: vi.fn(async (request: SyncRequest) => { requests.push(structuredClone(request)); return { events: [], ...(replies_.shift() || {}) } as SyncReply; }),
-      reply: async (requestId: string, reply: object) => { replied.push({ requestId, ...reply }); },
+      sync: vi.fn(async (request: SyncRequest) => { requests.push(structuredClone(request)); return { requests: [], ...(replies_.shift() || {}) } as SyncReply; }),
     };
-    return { server, requests, replied };
+    return { server, requests };
   }
 
-  it('answers the agent, asks again at once after news, and otherwise once a second; nothing is held', async () => {
+  it('answers the agent on its next sync, asks again at once after news, and otherwise once a second; nothing is held', async () => {
     vi.useFakeTimers();
     try {
       const launch = { protocol: 5, page: 'viewer' as const, model: '/p/b.step' };
-      const { server, requests, replied } = syncing([
-        { events: [{ seq: 1, type: 'show', launch }, { seq: 2, type: 'capture', requestId: 'c1' }] as ViewEvent[] },
-        { events: [{ seq: 3, type: 'capture', requestId: 'c2' }] as ViewEvent[] },
+      const { server, requests } = syncing([
+        { requests: [{ seq: 1, type: 'show', launch }, { seq: 2, type: 'capture', requestId: 'c1' }] as ViewRequest[] },
+        { requests: [{ seq: 3, type: 'capture', requestId: 'c2' }] as ViewRequest[] },
       ]);
       const shown: unknown[] = [];
       const captures = [new Blob([new Uint8Array([1, 2, 3])], { type: 'image/png' })];
@@ -134,27 +132,51 @@ describe('a view\'s one call each second', () => {
       });
       sync.run(stop.signal);
       await vi.advanceTimersByTimeAsync(0);
-      expect(requests).toHaveLength(3);
+      // Each answer rides a sync after it was made, which comes at once, each in its own; then a second's pause.
+      const answered = requests.flatMap(request => request.capture ?? []);
+      expect(answered).toHaveLength(2);
+      expect(answered).toEqual(expect.arrayContaining([
+        { requestId: 'c1', png: encodeBase64(new Uint8Array([1, 2, 3])) }, { requestId: 'c2', error: 'nothing to capture' }]));
+      const count = requests.length;
       await vi.advanceTimersByTimeAsync(SYNC_MS - 1);
-      expect(requests).toHaveLength(3);
+      expect(requests).toHaveLength(count);
       await vi.advanceTimersByTimeAsync(1);
-      expect(requests).toHaveLength(4);
-      // What the view shows goes up once, and again only when it changes.
-      expect(requests.map(request => Boolean(request.state))).toEqual([true, false, false, false]);
+      expect(requests).toHaveLength(count + 1);
+      // What the view shows goes up once, and again only when it changes; nothing is watched, so no events are asked.
+      expect(requests.map(request => Boolean(request.state))).toEqual([true, ...requests.slice(1).map(() => false)]);
       expect(requests[0]).toMatchObject({ view: 'v1', surface: 'tab', model: '/p/a.step', state: { selection: ['/p/a.step#bracket/f:bracket.extrude1.3'] } });
+      expect(requests.some(request => 'watch' in request || 'cursor' in request)).toBe(false);
       expect(shown).toEqual(['/p/b.step']);
-      expect(replied).toEqual(expect.arrayContaining([
-        { requestId: 'c1', png: encodeBase64(new Uint8Array([1, 2, 3])) },
-        { requestId: 'c2', error: 'nothing to capture' },
-      ]));
       // A touch is said at once; the host's teardown is the last sync.
       sync.focus();
       await vi.advanceTimersByTimeAsync(0);
       expect(requests.at(-1)).toMatchObject({ focused: true });
       stop.abort();
-      const count = requests.length;
+      const last = requests.length;
       await vi.advanceTimersByTimeAsync(SYNC_MS * 3);
-      expect(requests).toHaveLength(count);
+      expect(requests).toHaveLength(last);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('an answer to a capture whose sync failed goes with the next', async () => {
+    vi.useFakeTimers();
+    try {
+      const sent: SyncRequest[] = [];
+      let failing = 1;
+      const server = { sync: vi.fn(async (request: SyncRequest): Promise<SyncReply> => {
+        sent.push(structuredClone(request));
+        if (sent.length === 1) return { requests: [{ seq: 1, type: 'capture', requestId: 'c1' }] };
+        if (request.capture && failing-- > 0) throw new Error('lost');
+        return { requests: [] };
+      }) };
+      const stop = new AbortController();
+      createViewSync(server, { id: 'v1', surface: 'tab', model: () => null }, {
+        show: () => {}, capture: async () => new Blob([new Uint8Array([7])]), state: () => ({}),
+      }).run(stop.signal);
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(sent.filter(request => request.capture).map(request => request.capture)).toEqual([
+        { requestId: 'c1', png: encodeBase64(new Uint8Array([7])) }, { requestId: 'c1', png: encodeBase64(new Uint8Array([7])) }]);
+      stop.abort();
     } finally { vi.useRealTimers(); }
   });
 
@@ -165,8 +187,7 @@ describe('a view\'s one call each second', () => {
     try {
       let down = true;
       const server = {
-        sync: vi.fn(async () => { if (down) throw new Error('server gone'); return { events: [] } as unknown as SyncReply; }),
-        reply: async () => {},
+        sync: vi.fn(async () => { if (down) throw new Error('server gone'); return { requests: [] } as SyncReply; }),
       };
       const said: boolean[] = [];
       const stop = new AbortController();
@@ -196,7 +217,7 @@ describe('a view\'s one call each second', () => {
     vi.useFakeTimers();
     try {
       const refusal = 'This CAD view was opened before CAD restarted: close it and open CAD again.';
-      const server = { sync: vi.fn(async (): Promise<SyncReply> => { throw new ServerError(refusal); }), reply: async () => {} };
+      const server = { sync: vi.fn(async (): Promise<SyncReply> => { throw new ServerError(refusal); }) };
       const said: [boolean, string | undefined][] = [];
       const stop = new AbortController();
       createViewSync(server, { id: 'v1', surface: 'tab', model: () => null }, {
@@ -209,46 +230,73 @@ describe('a view\'s one call each second', () => {
     } finally { vi.useRealTimers(); }
   });
 
-  it('reads the catalog again only when its revision moves past the one applied', async () => {
+  it('hands each subscriber the engine\'s events of what it watches, once each change, over the one call', async () => {
     vi.useFakeTimers();
     try {
-      const { server, requests } = syncing([
-        { catalog: { revision: 'r1' } },
-        { catalog: { revision: 'r2' } },
-        { catalog: { revision: 'r2' } },
-        { catalog: { revision: 'r2' } },
-      ]);
-      let applied = 'r1';
-      const refreshes: (string | null)[] = [];
+      const engine = { event: 'engine', data: { instance: 'i1', release: '0.12.0' } };
+      const document = (id: string, version: string) => ({ event: 'document', data: { id, version, files: [] } });
+      const home = { event: 'home', data: { place: 'recents', revision: 'r1' } };
+      const answers: Partial<SyncReply>[] = [];
+      const sent: SyncRequest[] = [];
+      const server = { sync: vi.fn(async (request: SyncRequest): Promise<SyncReply> => {
+        sent.push(structuredClone(request));
+        return { requests: [], ...(answers.shift() ?? (request.watch ? { events: [], cursor: request.cursor ?? 'fresh' } : {})) };
+      }) };
       const stop = new AbortController();
-      const sync = createViewSync(server, { id: 'v1', surface: 'tab', model: () => '/p/a.step' },
+      const sync = createViewSync(server, { id: 'v1', surface: 'tab', model: () => null },
         { show() {}, capture: async () => new Blob(), state: () => ({}) });
-      sync.watch({ file: () => '/p/a.step', revision: () => applied,
-        refresh: async file => { refreshes.push(file); applied = 'r2'; } });
       sync.run(stop.signal);
       await vi.advanceTimersByTimeAsync(0);
-      expect(requests[0].watch).toEqual({ file: '/p/a.step' });
-      expect(refreshes).toEqual([]);
+      expect(sent[0].watch).toBeUndefined();
+      // A subscriber is heard at once: the next sync watches what it names, with no cursor, and its first events are
+      // what each is now.
+      const a: EngineEvent[] = [], b: EngineEvent[] = [];
+      answers.push({ events: [engine, document('d1', 'v1')], cursor: 'c1' });
+      const stopA = sync.subscribe({ documents: ['d1'] }, event => a.push(event));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sent.at(-1)).toMatchObject({ watch: { documents: ['d1'], places: [] } });
+      expect(sent.at(-1)!.cursor).toBeUndefined();
+      expect(a).toEqual([engine, document('d1', 'v1')]);
+      // A second subscriber shares the call: what is known of what it watches comes at once, and what they watch
+      // together is sent, with no cursor (the first's is for less); what the first heard is not heard again.
+      answers.push({ events: [engine, document('d1', 'v1'), home], cursor: 'c2' });
+      const stopB = sync.subscribe({ places: ['recents'] }, event => b.push(event));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sent.at(-1)).toMatchObject({ watch: { documents: ['d1'], places: ['recents'] } });
+      expect(sent.at(-1)!.cursor).toBeUndefined();
+      expect(b).toEqual([engine, home]);
+      expect(a).toEqual([engine, document('d1', 'v1')]);
+      // Then a second at a time, with the cursor, and a change goes to who watches it, once.
+      answers.push({ events: [document('d1', 'v2')], cursor: 'c3' });
       await vi.advanceTimersByTimeAsync(SYNC_MS);
-      expect(refreshes).toEqual(['/p/a.step']);
-      await vi.advanceTimersByTimeAsync(2 * SYNC_MS);
-      expect(requests).toHaveLength(4);
-      expect(refreshes).toEqual(['/p/a.step']);
+      expect(sent.at(-1)!.cursor).toBe('c2');
+      expect(a.at(-1)).toEqual(document('d1', 'v2'));
+      expect(b).toEqual([engine, home]);
+      // A subscriber gone: what only it watched is no longer sent, and its events no longer heard.
+      stopA();
+      await vi.advanceTimersByTimeAsync(SYNC_MS);
+      expect(sent.at(-1)!.watch).toEqual({ documents: [], places: ['recents'] });
+      stopB();
+      await vi.advanceTimersByTimeAsync(SYNC_MS);
+      expect(sent.at(-1)!.watch).toBeUndefined();
+      // Watched again, a document is heard as it is then, even where nothing changed since a cursor of the same watch.
+      const c: EngineEvent[] = [];
+      answers.push({ events: [engine, document('d1', 'v2')], cursor: 'c9' });
+      sync.subscribe({ documents: ['d1'] }, event => c.push(event));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(sent.at(-1)!.cursor).toBeUndefined();
+      expect(c).toEqual([engine, document('d1', 'v2')]);
       stop.abort();
     } finally { vi.useRealTimers(); }
   });
 });
 
 describe('the page\'s own calls', () => {
-  it('carry the app capability: cad_sync and cad_capture_reply as `app`', async () => {
+  it('carry the app capability: cad_sync\'s as `app`', async () => {
     const calls: any[] = [];
-    const server = createServer({ callTool: async (name, args) => { calls.push({ name, args }); return { structuredContent: { events: [] } }; } }, 'app-capability');
-    await server.sync({ view: 'v', surface: 'tab', model: null });
-    await server.reply('r1', { png: 'iVBORw0KGgo=' });
-    expect(calls).toEqual([
-      { name: 'cad_sync', args: { view: 'v', surface: 'tab', model: null, app: 'app-capability' } },
-      { name: 'cad_capture_reply', args: { requestId: 'r1', png: 'iVBORw0KGgo=', app: 'app-capability' } },
-    ]);
+    const server = createServer({ callTool: async (name, args) => { calls.push({ name, args }); return { structuredContent: {} }; } }, 'app-capability');
+    expect(await server.sync({ view: 'v', surface: 'tab', model: null })).toEqual({ requests: [] });
+    expect(calls).toEqual([{ name: 'cad_sync', args: { view: 'v', surface: 'tab', model: null, app: 'app-capability' } }]);
   });
 });
 

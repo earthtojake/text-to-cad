@@ -747,7 +747,7 @@ class Streaming(unittest.TestCase):
 
                         with mock.patch.object(Response, "stream_file", replace):
                             if via_tunnel:
-                                reply = ViewerTunnel().serve(method="GET", url=url, headers={}, body=b"")
+                                reply = ViewerTunnel(lambda: fixture.app, None).serve(method="GET", url=url, headers={}, body=b"")
                                 status, headers, body = reply["status"], reply["headers"], base64.b64decode(reply["body"])
                             else:
                                 conn = http.client.HTTPConnection("127.0.0.1", fixture.port, timeout=1)
@@ -792,7 +792,7 @@ class Streaming(unittest.TestCase):
 
         try:
             with mock.patch.object(Response, "_begin", replace):
-                reply = ViewerTunnel().serve(method="GET", url=f"/api/v1/local/files?path={quote(str(model), safe='')}", headers={"range": "bytes=1-4"}, body=b"")
+                reply = ViewerTunnel(lambda: fixture.app, None).serve(method="GET", url=f"/api/v1/local/files?path={quote(str(model), safe='')}", headers={"range": "bytes=1-4"}, body=b"")
                 status, headers, body = reply["status"], reply["headers"], base64.b64decode(reply["body"])
             self.assertEqual((status, body), (206, payload[1:5]))
             self.assertEqual(headers["etag"], f'"{stat.st_ino:x}-{stat.st_size:x}-{stat.st_mtime_ns:x}-{stat.st_ctime_ns:x}"')

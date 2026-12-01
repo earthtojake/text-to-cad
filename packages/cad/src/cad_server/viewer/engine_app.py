@@ -150,8 +150,8 @@ def document_read(server, request, route, query=(), page=False):
 
 
 class ViewerApp(CadApp):
-    """The viewer's routes over the engine's documents: the page's, and each MCP session's tunnel's.
-    Files are known by id through the engine's server (``Server.remember``)."""
+    """The viewer's routes over the engine's documents: the one router the page and every MCP session's tunnel
+    share (``EngineApp.default_app``). Files are known by id through the engine's server (``Server.remember``)."""
 
     def __init__(self, server, **kwargs):
         super().__init__(documents=EngineDocuments(server=server), **kwargs)
@@ -231,6 +231,9 @@ class EngineApp:
         self.lock = threading.RLock()
         self.active_requests = 0
         self._default = None
+        # Whether the browser page reached the one router (a page's request, a launch): the MCP sessions' requests
+        # are served by it too (``mcp/http.py``), and are no page.
+        self._paged = False
         self._mcp = None
         self.session_factory = session_factory
         # Told as an agent's tool call ends (``mcp.http.Sessions``): the engine's daemon stamps the end of a command
@@ -338,7 +341,8 @@ class EngineApp:
             # launcher exits by.
             return {'failed': str(error), **({'reason': error.reason} if isinstance(error, Unopened) else {})}
         with self.lock:
-            reused = self._default is not None
+            reused = self._paged
+            self._paged = True
             app = self.default_app(dist or None)
             app.start = to_posix_path(start)
         projects = [self.project(app, root) for root in roots]
@@ -412,12 +416,12 @@ class EngineApp:
         return kernel_view(self.default_app(), path)
 
     def sessions(self):
-        page = [] if self._default is None else [{'kind': 'viewer', 'start': self._default.start}]
+        page = [{'kind': 'viewer', 'start': self._default.start}] if self._paged and self._default is not None else []
         return page + ([] if self._mcp is None else self._mcp.listing())
 
     def default_app(self, dist=None):
-        """The one page's app, made on its first request or launch; a launch's client build replaces
-        the one it serves."""
+        """The one router: the page's, made on its first request or launch, and every MCP session's, which each
+        serves as its own caller (``http_app.Caller``); a launch's client build replaces the one it serves."""
         with self.lock:
             if self._default is None:
                 from .main import resolve_dist_dir
@@ -502,6 +506,7 @@ class EngineApp:
             response.also = (*response.also, self._session_cookie())
         if request.path == '/mcp' and self.session_factory is not None:
             return self.mcp().handle(request, response)
+        self._paged = True
         return self.default_app().handle(request, response)
 
     def _refused(self, request, response, expired=False):

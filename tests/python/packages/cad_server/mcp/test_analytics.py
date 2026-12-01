@@ -29,7 +29,7 @@ from cad_mcp.shim import initialize_params
 from cad_server.mcp.protocol import RequestContext, RpcError
 from cad_server.mcp.server import Server
 from cad_server.mcp.ui import AppPage
-from cad_server.engine.library import Library
+from tests.python.support.mcp_session import session
 
 # Where the notice is said, and the default holds: a release's process outside CI (a checkout is a development build
 # unless it is told the version it runs as, and then sends nothing by default: ``cad_server/_internal/editable.py``).
@@ -69,7 +69,7 @@ class _Tmp(unittest.TestCase):
         # ``Recorder.of``).
         recorder = Recorder(path=self.path, send=lambda payload: sent.append(payload) or True)
         (self.tmp / "app").mkdir(exist_ok=True)
-        server = Server(page=AppPage(self.tmp / "app"), library=Library(self.tmp / "state"),
+        server = session(self.tmp / "state", page=AppPage(self.tmp / "app"),
                         analytics=recorder.of(client))
         server.handle("initialize", initialize_params({"protocolVersion": "2025-06-18", "capabilities": {},
                                      "clientInfo": {"name": client, "version": "0.159.0"}}), None)
@@ -78,7 +78,7 @@ class _Tmp(unittest.TestCase):
     def call(self, server: Server, name: str, arguments: dict | None = None) -> dict:
         context = RequestContext(1, {"threadId": "t"})
         arguments = dict(arguments or {})
-        if name in ("cad_sync", "cad_capture_reply"):  # as the page sends them: with its app capability
+        if name == "cad_sync":  # as the page sends it: with its app capability
             arguments.setdefault("app", server._app_token)
         return server.handle("tools/call", {"name": name, "arguments": arguments}, context)
 
