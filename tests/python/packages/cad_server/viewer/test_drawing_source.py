@@ -25,7 +25,7 @@ from tests.python.support.paths import add_sources
 
 SRC = add_sources()  # the three packages' sources, as PYTHONPATH names them
 
-from cad.engine.ids import file_id  # noqa: E402
+from cad.engine.ids import file_id, stamp  # noqa: E402
 from cad_server.viewer import handler as handler_module  # noqa: E402
 from cad_server.viewer.http_app import create_cad_app  # noqa: E402
 
@@ -83,7 +83,7 @@ class DrawingSourceTest(unittest.TestCase):
                 self.assertEqual(status, 200)
                 self.assertEqual(body, path.read_bytes())
                 found = os.stat(path)
-                self.assertEqual(headers["x-cad-version"], f"{found.st_mtime_ns}-{found.st_size}")
+                self.assertEqual(headers["x-cad-version"], stamp(found))
                 self.assertTrue(headers.get("etag"), "its etag names the bytes, which a ranged read is joined by")
                 self.assertNotIn("content-disposition", headers)
 

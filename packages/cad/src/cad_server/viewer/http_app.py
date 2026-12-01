@@ -44,6 +44,7 @@ from .kinds import API, ENGINE_KINDS, EXPORTS, KINDS, PAGE_KINDS, ROBOT_KINDS, X
 from .kicad_project import KINDS as KICAD_KINDS
 from .projects import NoFolder, Projects, Refused, locate, public
 from .response import VERSION_HEADER
+from cad_server.engine.state import stamp
 from . import view_core
 
 __all__ = [
@@ -1101,8 +1102,6 @@ class CadApp:
         ``etag`` naming the bytes themselves (``response.file_etag``; a preview's, its token). A name the listing does
         not hold now is a 404: the path opened is the listing's own. A file this account may not read is a 403
         (``code`` ``unreadable``)."""
-        from cad_server.engine.state import stamp
-
         from .document_files import file_of
 
         name = request.query.get("name")
@@ -1410,7 +1409,7 @@ class CadApp:
             raise ApiError(404, f"{name} is no file of this document's {'project' if kind in KICAD_KINDS else 'robot'}",
                            "list its files again") from None
         response.stream_file(found, stat_result, content_type_for_path(found), RAW_FILE_HEADERS,
-                             version_of=lambda opened: f"{opened.st_mtime_ns}-{opened.st_size}")
+                             version_of=stamp)
 
     def _files_version(self, request, response, ident) -> None:
         """``GET /api/v1/documents/<id>/version?after=V&wait=S`` of a KiCad document or a robot: its files' version
@@ -1441,8 +1440,8 @@ class CadApp:
 
     def _source_version(self, ident, found) -> str:
         """The version of the bytes of document ``ident``'s file in the state ``found`` (its ``stat``): the file's
-        (``mtime_ns-size``); the engine's application says a live model's generation."""
-        return f"{found.st_mtime_ns}-{found.st_size}"
+        (``state.stamp``); the engine's application says a live model's generation."""
+        return stamp(found)
 
     def _preview_source(self, ident) -> tuple[bytes, str]:
         """A preview's bytes and version: the engine's (``serve.Server.preview_source``)."""

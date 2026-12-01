@@ -31,7 +31,7 @@ from urllib.parse import unquote, urlparse
 from cad.registry import DOCUMENT_TYPES
 from cad_server.engine.state import stamp
 
-__all__ = ["Listing", "VIEWS", "entries", "file_of", "file_stamp", "glb_beside", "listing", "look", "together"]
+__all__ = ["Listing", "VIEWS", "entries", "file_of", "file_stamp", "glb_beside", "listing", "look", "size_of", "together"]
 
 # How each kind's document is viewed (``cad.registry``'s ``view``), by the kind the API names it by (``wire``).
 VIEWS = {entry.wire: entry.view for entry in DOCUMENT_TYPES.values()}
@@ -81,8 +81,8 @@ def together(files) -> str:
 
 
 def size_of(version: str) -> int:
-    """The size a file's version says (``state.stamp``: ``<mtime_ns>-<size>``)."""
-    return int(version.rsplit("-", 1)[1])
+    """The size a file's version says (``state.stamp``: ``<ino>-<size>-<mtime_ns>-<ctime_ns>``, hexadecimal)."""
+    return int(version.split("-")[1], 16)
 
 
 def entries(found: Listing) -> list[dict[str, Any]]:

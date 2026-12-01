@@ -313,8 +313,8 @@ class Models:
         its run left, ``register``), which the daemon knows before any of the run's progress reaches it. A document
         whose file is gone is gone, and one whose file another process wrote is that file, whoever holds its
         build. The file is looked at before the lease: a version the worker wrote and a lease let go since mean
-        the answer is in, and the row judged is another's (``held``). A rewrite of the same size within one tick
-        of the file's clock keeps its version (``mtime_ns-size``), and is not seen."""
+        the answer is in, and the row judged is another's (``held``). A rewrite in place of the same size within one tick
+        of the file's clock keeps its version (``state.stamp``: its times are that tick's), and is not seen."""
         worker = row["worker"]
         if worker is None or not (self.daemon.supervisor.holds(worker) or worker.alive()):
             return False
