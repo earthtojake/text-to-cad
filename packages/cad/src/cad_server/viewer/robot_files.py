@@ -58,10 +58,6 @@ _FOUND_LIMIT = 64
 _LOCK = threading.Lock()
 
 
-def _regular(path: str) -> bool:
-    return file_stamp(path) is not None
-
-
 def _name(path: str, folder: str) -> str:
     """``path``'s name in the listing: its path from ``folder``, ``/`` separated, ``..`` steps where it is outside it;
     its own path where no relative one reaches it (another drive)."""
@@ -88,7 +84,7 @@ def _find(real: str, kind: str) -> tuple[list[str], list[tuple[str, str]], dict[
 
     def take(path: str) -> str | None:
         looked.append(path)
-        if not _regular(path):
+        if file_stamp(path) is None:
             return None
         name = _name(path, folder)
         files.setdefault(name, path)
@@ -128,7 +124,7 @@ def _find(real: str, kind: str) -> tuple[list[str], list[tuple[str, str]], dict[
             if not is_served_cad_asset(named):
                 # There, but no file the page reads (an .obj, a .dae): named, so its page says why it draws none.
                 looked.append(named)
-                if _regular(named):
+                if file_stamp(named) is not None:
                     view["unsent"].append(_name(named, folder))
                 continue
             if take(named) is not None and named.lower().endswith(".glb"):
