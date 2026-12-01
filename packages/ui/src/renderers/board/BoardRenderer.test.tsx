@@ -127,9 +127,10 @@ async function sharedBoard(name: string) {
 async function open(name = 'blinky.kicad_pcb', { strict = false, locale = "en", state = { renderers: {} } as any, shared = false,
   report = null as ((counts: { control: string; count: number }[]) => void) | null, exports = null as ((shown: unknown) => void) | null } = {}) {
   const file = shared ? `/${name}` : `/models/${name}`;
-  // The board's file's version, and the version its project's files are together, as the engine's read says them: a
-  // sibling's edit (its .kicad_pro) moves the second, the board's own file not.
-  let revision = 'one';
+  // The board's file's version, and the version its project's files are together (here its .kicad_pro's own too), as
+  // the engine's read says them: a sibling's edit (its .kicad_pro) moves the second, the board's own file not.
+  const project = name.replace(/\.kicad_pcb$/, '.kicad_pro');
+  const revision = 'one';
   let together = 'p1';
   // What hears the engine's events (the client's events port): a save says the document's new version, as a stream does.
   const hearing = new Set<(event: { event: string, data: unknown }) => void>();
@@ -143,9 +144,13 @@ async function open(name = 'blinky.kicad_pcb', { strict = false, locale = "en", 
     if (url.pathname.endsWith('/api/v1/server')) return json({ backend: 'cadgen' });
     // The board's document, as the engine reads it and sends its file; the page's reader is a stand-in (below).
     if (url.pathname.endsWith('/api/documents') && url.searchParams.get('path') === file) {
-      return json({ id: 'board', kind: 'kicad_pcb', name, version: together, files: [{ name, size: 11, version: revision }], exports: ['gerbers', 'pdf'] });
+      return json({ id: 'board', kind: 'kicad_pcb', name, version: together, exports: ['gerbers', 'pdf'],
+        files: [{ name, size: 11, version: revision }, { name: project, size: 2, version: together }] });
     }
-    if (url.pathname.endsWith('/api/documents/board/file')) return new Response('(kicad_pcb)', { headers: { 'x-cad-version': revision } });
+    if (url.pathname.endsWith('/api/documents/board/file')) {
+      return url.searchParams.get('name') === project ? new Response('{}', { headers: { 'x-cad-version': together } })
+        : new Response('(kicad_pcb)', { headers: { 'x-cad-version': revision } });
+    }
     return new Response('', { status: 404 });
   });
   // The page's KiCad reader stood in for: the payload `readPlot` answers (the committed fixture), or its refusal, a
@@ -1357,14 +1362,17 @@ it("a sibling's change is the board's next version: the document read again and 
   readPlot = () => { reads += 1; return json(BOARD); };
   const view = await open();
   await opened(view.pane);
-  const asked = (path: string) => view.fetch.mock.calls.filter(([input]) => new URL(String(input)).pathname.endsWith(path)).length;
-  const before = [asked('/api/documents'), asked('/api/documents/board/file'), reads];
+  const asked = (path: string, file = '') => view.fetch.mock.calls.map(([input]) => new URL(String(input)))
+    .filter(url => url.pathname.endsWith(path) && (!file || url.searchParams.get('name') === file)).length;
+  const files = () => [asked('/api/documents/board/file', 'blinky.kicad_pcb'), asked('/api/documents/board/file', 'blinky.kicad_pro')];
+  const before = [asked('/api/documents'), ...files(), reads];
+  expect(files()).toEqual([1, 1]);
   // The next plot is held: the board on screen stays, updating, until it lands.
   let answer: ((response: Response) => void) | null = null;
   readPlot = () => { reads += 1; return new Promise<Response>((resolve) => { answer = resolve; }); };
   view.siblingSaved();
   await waitFor(() => expect(answer).not.toBeNull());
-  expect([asked('/api/documents'), asked('/api/documents/board/file'), reads]).toEqual([before[0] + 1, before[1], before[2] + 1]);
+  expect([asked('/api/documents'), ...files(), reads]).toEqual([before[0] + 1, 1, 2, before[3] + 1]);
   expect(view.pane.querySelector('[data-board-surface] canvas[role="img"]')).not.toBeNull();
   expect(view.pane.querySelector('[data-board-surface] [aria-busy="true"]')).not.toBeNull();
   await act(async () => { answer!(json(BOARD)); });

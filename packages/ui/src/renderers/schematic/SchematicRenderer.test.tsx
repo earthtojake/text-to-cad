@@ -72,8 +72,8 @@ let copied: string[] = [];
 async function open({ colorScheme = 'light', background = 'light', exports = null as ((shown: unknown) => void) | null } = {}) {
   copied = [];
   const file = '/models/divider.kicad_sch';
-  // The version the project's files are together, as the engine's read says it; a save of any of them moves it, and
-  // the engine says so to what hears its events (the client's events port), as a stream does.
+  // The version the project's files are together (here its second sheet's own too), as the engine's read says it; a
+  // save of that sheet moves it, and the engine says so to what hears its events (the client's events port), as a stream does.
   let together = 'one';
   const hearing = new Set<(event: { event: string, data: unknown }) => void>();
   const events = { subscribe(_watched: unknown, onEvent: (event: { event: string, data: unknown }) => void) { hearing.add(onEvent); return () => { hearing.delete(onEvent); }; } };
@@ -85,10 +85,12 @@ async function open({ colorScheme = 'light', background = 'light', exports = nul
     if (url.pathname.endsWith('/api/v1/server')) return json({ backend: 'cadgen' });
     // The schematic's document, as the engine reads it and sends its file; the page's reader is a stand-in (below).
     if (url.pathname.endsWith('/api/documents') && url.searchParams.get('path') === file) {
-      return json({ id: 'sch', kind: 'kicad_sch', name: 'divider.kicad_sch', version: together,
-        files: [{ name: 'divider.kicad_sch', size: 11, version: '1-1' }], exports: ['pdf', 'svg', 'netlist', 'bom'] });
+      return json({ id: 'sch', kind: 'kicad_sch', name: 'divider.kicad_sch', version: together, exports: ['pdf', 'svg', 'netlist', 'bom'],
+        files: [{ name: 'divider.kicad_sch', size: 11, version: '1-1' }, { name: 'load.kicad_sch', size: 11, version: together }] });
     }
-    if (url.pathname.endsWith('/api/documents/sch/file')) return new Response('(kicad_sch)', { headers: { 'x-cad-version': '1-1' } });
+    if (url.pathname.endsWith('/api/documents/sch/file')) {
+      return new Response('(kicad_sch)', { headers: { 'x-cad-version': url.searchParams.get('name') === 'load.kicad_sch' ? together : '1-1' } });
+    }
     return new Response('', { status: 404 });
   });
   // The page's KiCad reader stood in for: the committed payload's sheet asked for (`?sheet=`, `index=0`), each ask
@@ -98,7 +100,7 @@ async function open({ colorScheme = 'light', background = 'light', exports = nul
     reads.push(url.search);
     const response = await sheetPayload(url);
     const body = await response.json();
-    if (!response.ok) throw new Error(body.error);
+    if (!response.ok) throw Object.assign(new Error(body.error), body.code ? { code: body.code } : {});
     return body;
   } };
   const client = createCadClient({ origin: 'http://viewer.test/one', pollIntervalMs: 0, fetch: fetch as typeof globalThis.fetch, events });
@@ -123,8 +125,8 @@ async function open({ colorScheme = 'light', background = 'light', exports = nul
   // A host's Export, which hears what the view publishes (`export/context.ts`).
   render(exports ? <ExportContext.Provider value={exports}><Pane /></ExportContext.Provider> : <Pane />);
   const pane = screen.getByTestId('pane');
-  return { pane, get controller() { return controller; }, get state() { return latest; }, dispose: () => client.dispose(),
-    // A file of the project saved: the document's version moves, and the engine says so.
+  return { pane, get controller() { return controller; }, get state() { return latest; }, dispose: () => client.dispose(), fetch,
+    // The project's second sheet saved: its version and the document's move, and the engine says so.
     saved: () => { together = `${together}+`; act(() => { for (const onEvent of [...hearing]) onEvent({ event: 'document', data: { id: 'sch', version: together } }); }); } };
 }
 
@@ -475,7 +477,8 @@ it("a sheet that would not read leaves the sheet on screen, the refusal beside i
   await user.click(within(pane).getByRole('tab', { name: 'Hierarchy' }));
   await user.click(within(pane).getByRole('button', { name: 'Show sheet Load' }));
   const alert = await within(pane).findByRole('alert');
-  expect(alert.textContent).toContain('load.kicad_sch is not a readable KiCad schematic');
+  expect(alert.textContent).toContain('Couldn’t read the sheet');
+  expect(alert.textContent).toContain('Sheet “Load” could not be read (load.kicad_sch is not a readable KiCad schematic).');
   expect(alert.textContent).toContain('The schematic shown is still the one before.');
   expect(canvasOf(pane).dataset.schematicSheet).toBe('/');
   await user.click(within(pane).getByRole('button', { name: 'Show sheet divider' }));
@@ -494,5 +497,29 @@ it("a schematic the engine reads offers its document's Export, at the version on
   await waitFor(() => expect(published.at(-1)).toBeTruthy());
   const shown = published.at(-1);
   expect([shown.doc, shown.revision, shown.file, [...shown.exports.formats]]).toEqual(['sch', 'one', '/models/divider.kicad_sch', ['pdf', 'svg', 'netlist', 'bom']]);
+  view.dispose();
+});
+
+it("a sheet whose file moved since the document was read has the document opened again, and is read of that: the sheets read before are kept where no file moved", async () => {
+  const user = userEvent.setup();
+  const view = await open();
+  const { pane } = view;
+  await onSheet(pane, '/');
+  const opens = () => view.fetch.mock.calls.filter(([input]) => new URL(String(input)).pathname.endsWith('/api/documents')).length;
+  const before = opens();
+  // The sheet's read finds its file moved, once (as the document's `read` refuses one written since its listing).
+  let refusals = 0;
+  sheetPayload = (url) => {
+    if (url.searchParams.get('sheet') !== '/Load/' || refusals) return fixturePayload(url);
+    refusals += 1;
+    return json({ error: 'load.kicad_sch changed while it was read.', code: 'cad-document-moved' }, 409);
+  };
+  await user.click(within(pane).getByRole('tab', { name: 'Hierarchy' }));
+  await user.click(within(pane).getByRole('button', { name: 'Show sheet Load' }));
+  await onSheet(pane, '/Load/');
+  expect(opens()).toBe(before + 1);
+  expect(within(pane).queryByRole('alert')).toBeNull();
+  // The listing it was opened to again names the same files at the same versions: the root, plotted before, is not again.
+  expect(reads).toEqual(['?sheet=%2F', '?sheet=%2FLoad%2F&index=0', '?sheet=%2FLoad%2F&index=0']);
   view.dispose();
 });

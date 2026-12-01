@@ -130,6 +130,8 @@ export default {
   "schematic.text.schematic_file": "Şema: {file}, sayfa {sheet}",
   "schematic.text.couldn_t_open_the_schematic": "Şema açılamadı",
   "schematic.text.message_the_existing_schematic_remains_visible": "{message} Görüntülenen şema hâlâ önceki.",
+  "schematic.text.couldn_t_read_the_sheet": "Sayfa okunamadı",
+  "schematic.text.sheet_could_not_be_read": "“{sheet}” sayfası okunamadı ({reason}).",
   "schematic.text.schematic_parts": "Şema parçaları",
   "schematic.text.schematic_nets": "Şema ağları",
   "schematic.text.schematic_search_results": "Şema arama sonuçları",

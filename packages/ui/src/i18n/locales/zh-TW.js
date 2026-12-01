@@ -131,6 +131,8 @@ export default {
   "schematic.text.schematic_file": "電路圖：{file}，圖頁 {sheet}",
   "schematic.text.couldn_t_open_the_schematic": "無法開啟電路圖",
   "schematic.text.message_the_existing_schematic_remains_visible": "{message} 顯示的仍是之前的電路圖。",
+  "schematic.text.couldn_t_read_the_sheet": "無法讀取圖頁",
+  "schematic.text.sheet_could_not_be_read": "無法讀取圖頁「{sheet}」（{reason}）。",
   "schematic.text.schematic_parts": "電路圖元件",
   "schematic.text.schematic_nets": "電路圖網路",
   "schematic.text.schematic_search_results": "電路圖搜尋結果",
