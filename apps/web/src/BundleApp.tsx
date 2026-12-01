@@ -22,9 +22,9 @@ const NOWHERE = () => {};
  * viewer with no library (no home, no Recents, no explorer, no link to another file) and only the host's
  * ports that need no engine: the browser's own clipboard (Quick Edit's Copy, a picture's copy), this build's links, the tab's appearance and
  * the person's language, kept in this browser (`host/browserLanguage.js`). Everything the engine answered
- * is left out where the viewer reads it: the client has no parameters to preview (a model's are read only), no
- * exports but a kernel document's, which the view core makes in the page (STEP, STL, 3MF, GLB and the file) and no next
- * version, and the host no file actions, no folders to name files
+ * is left out where the viewer reads it: its document has no parameters to preview (a model's are read only), no
+ * exports but a kernel document's, which the view core makes in the page (STEP, STL, 3MF, GLB and the file), and never
+ * changes, and the host no file actions, no folders to name files
  * from, no Telemetry and no What's new. A Quick Edit carries its snapshot packet as on any page (the page makes it). A
  * prompt from the page names the document by the share's link, not as the view does (`promptSubject`): the host's.
  * The document's ⋯ offers a file document's files, the share's zip of the file and its assets (`sharedFiles`), where the
@@ -48,14 +48,15 @@ export default function BundleApp({ client, tabStore, language: chosenLanguage =
   const { locale, language } = useLanguage(kept, { preferred: navigator.languages ?? [navigator.language], initial: chosenLanguage });
   useEffect(() => { document.documentElement.lang = locale; }, [locale]);
   sayRef.current = translator(locale);
-  // A kernel document's exports are made in the page (the client's `exports`), and saved as any download; none is
+  // A kernel document's exports are made in the page (its document's `exports`), and saved as any download; none is
   // under way across a reload: a file made in the page is gone with it.
-  const downloads = useMemo(() => (client.exports ? createBrowserDownloads({ storage: { getItem: () => null, setItem: () => {}, removeItem: () => {} } }) : undefined), [client]);
+  const exported = Boolean(client.document.exports);
+  const downloads = useMemo(() => (exported ? createBrowserDownloads({ storage: { getItem: () => null, setItem: () => {}, removeItem: () => {} } }) : undefined), [exported]);
   const host = useMemo<Omit<ViewerHost, 'navigation'>>(() => ({
-    files, clipboard: pageClipboard, promptContext, links, promptSubject, ...(client.exports ? {} : { sharedFiles }),
+    files, clipboard: pageClipboard, promptContext, links, promptSubject, ...(exported ? {} : { sharedFiles }),
     ...(downloads ? { downloads } : {}),
     environment: { colorScheme: appearance.colorScheme, locale, platform: keyboardPlatform() },
-  }), [files, promptContext, links, promptSubject, client, sharedFiles, downloads, appearance.colorScheme, locale]);
+  }), [files, promptContext, links, promptSubject, exported, sharedFiles, downloads, appearance.colorScheme, locale]);
   return <div className="fixed inset-0 flex flex-col overflow-hidden">
     <div className="isolate min-h-0 flex-1">
       <CadViewer client={client} host={host} tabStore={tabStore} live={live} file={client.file} name={name} onShow={NOWHERE}

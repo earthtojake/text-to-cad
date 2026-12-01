@@ -12,7 +12,7 @@ import RendererShell from "../kit/shell/RendererShell.jsx";
 import { usePreviewState, useRendererShell } from "../kit/shell/useRendererShell.js";
 import { usePreviewScene } from "../kit/shell/usePreviewScene.js";
 import { useViewportLoadStatus } from "../kit/shell/useViewportLoadStatus.js";
-import { buildFailedAlert, coreFailedAlert, noGeometryAlert, unreadVersionAlert } from "../kit/status/loadAlerts.js";
+import { documentAlert } from "../kit/status/loadAlerts.js";
 import { useModelTools } from "../kit/tools/model-effects/ModelTools.jsx";
 import { useMotionExclusion } from "../kit/tools/model-effects/motionExclusion.js";
 import { useMeasureSession } from "../kit/tools/measure/useMeasureSession.js";
@@ -28,7 +28,8 @@ import { TOOL_SHORTCUTS } from "../kit/tools/toolShortcuts.js";
 import { usePointerPick } from "../kit/tools/select/usePointerPick.js";
 import { prefersCoarsePointer } from "../kit/viewport/dom.js";
 import { DOUBLE_TAP_MS, DOUBLE_TAP_SLOP_PX } from "../kit/viewport/touchGestures.js";
-import { useDeclinedSelectReference, useWorkspaceDocument, workspaceLoadAlert } from "../workspace/useWorkspaceDocument.js";
+import { useDeclinedSelectReference, useWorkspaceDocument } from "../workspace/useWorkspaceDocument.js";
+import { useDocument } from "../workspace/useDocument.js";
 import { createClickActivation } from "./clickActivation.js";
 import XbfMeasureOverlay from "./XbfMeasure.jsx";
 import XbfModelTree from "./XbfModelTree.jsx";
@@ -45,7 +46,7 @@ import { XBF_DECLINED_LIVE_COMMANDS, XBF_TOOL, XBF_TOOL_MODES } from "./tools.js
 import { xbfLookSubject } from "./xbfLookAt.js";
 import { readXbfView, xbfViewSignatures, xbfViewSlices } from "./xbfViewSlices.js";
 import { NO_EXPANSION, openAllRows, openRows, personsExpansion, personsRows, shutOpenedBy, shutRows, toggleRow } from "./xbfExpansion.js";
-import { goneFromEngine, useXbfScene } from "./useXbfScene.js";
+import { adoptXbf, openingProgress, publishXbfLoad, releaseXbf, xbfReader } from "./xbfReader.js";
 import { useXbfMotion } from "./useXbfMotion.js";
 import { useControlUsage } from "../../usage/controls.js";
 import { useI18n } from "@cad/ui/i18n";
@@ -98,12 +99,6 @@ function pickElements(current, ids, multiSelect) {
   return multiSelect ? [...nodes, ...next] : next;
 }
 
-/** The card of a view whose frame refuses the view core: the file's picture, why, and the browser where offered. */
-function frameBlockedAlert(t, picture, openInBrowser) {
-  return { severity: "error", kind: "status", title: t("alert.frameBlocked.title"), message: t("alert.frameBlocked.message"),
-    picture, reportable: false, reload: false, ...(openInBrowser ? { action: { label: t("home.openBrowser"), onInvoke: openInBrowser } } : {}) };
-}
-
 /** The picture the library keeps of `file` (a data URL), read once `wanted`; null where it has none. */
 function useFilePicture(client, file, wanted) {
   const [picture, setPicture] = useState(null);
@@ -141,45 +136,40 @@ function XbfSurface({ view, data }) {
   const { t } = useI18n();
   const host = useViewerHost();
   const document = useWorkspaceDocument({ view, data });
-  // A preview of other values of the model's parameters, drawn in the document's place while the
-  // Parameters tab holds drafts (`useXbfParameters`'s `onPreview`): the client's preview (its id, its bytes' read), else null.
+  // A preview of other values of the model's parameters, drawn in the document's place while the Parameters tab holds
+  // drafts (`useXbfParameters`'s `onPreview`): the preview's own document, else null.
   const [parameterPreview, setParameterPreview] = useState(null);
-  const loaded = useXbfScene({ client: document.client, file: view.file.path, preview: parameterPreview });
-  // A document the engine no longer holds is opened again, once, the catalog asked again first (it
-  // still has the row it had): the file viewer then says what became of its file.
-  const reopened = useRef(false);
-  useEffect(() => {
-    if (!goneFromEngine(loaded.error) || reopened.current) return;
-    reopened.current = true;
-    void Promise.resolve(document.client?.refresh?.({ file: view.file.path })).catch(() => {}).finally(() => view.reload());
-  }, [loaded.error, view, document.client]);
-  const scene = loaded.scene;
-  // The document drawn now (a preview's while one is drawn): what a pick's facts and a part's groups are asked of,
-  // by the core in the page that read it.
-  const drawn = loaded.drawn;
-  // A failed build of the file is said over the version on screen, the last that built; the view
-  // updates by itself when one succeeds. The view shows the engine's last build and says nothing of
-  // the code it came from: a script edited since is the engine's business, not the page's.
+  // The document on screen, read by the page's view core (`xbfReader.js`) and followed as it changes (`useDocument`); one
+  // no longer there has the host reopen it, once (the file viewer then says what became of its file).
+  const { client } = document;
+  const read = useMemo(() => xbfReader(client.viewCore()), [client]);
+  const adopt = useMemo(() => adoptXbf({ client, file: view.file.path }), [client, view.file.path]);
+  const loaded = useDocument({ documents: client.documents, file: view.file.path, read, release: releaseXbf, adopt,
+    preview: parameterPreview, opening: openingProgress(view.file.path), onGone: document.reopen });
+  // The scene drawn now, and its document (a preview's while one is drawn): what a pick's facts and a part's groups are
+  // asked of, by the core in the page that read it. The document's own, on screen whatever is drawn: its parameters,
+  // its exports, its tab's values.
+  const scene = loaded.drawn?.scene || null;
+  const drawn = loaded.drawn?.document || null;
+  const own = loaded.value?.document || null;
+  useEffect(() => { publishXbfLoad(loaded.drawn, { core: client.viewCore(), preview: Boolean(loaded.previewing) }); }, [loaded.drawn, loaded.previewing, client]);
+  // A build writing the file is the model on screen updating, its stage the progress (`progress.py`'s frame), until it
+  // lands or fails; a failed build is said over the version on screen, the last that built, and the view updates by
+  // itself when one succeeds. The view shows the engine's last build and says nothing of the code it came from.
+  const building = loaded.build?.state === "building";
   // A frame whose policy refuses the view core (an app host's that allows no WebAssembly): the file's picture, the
   // reason in one sentence, and the host's way to the browser, where the page has no such restriction.
-  const blocked = Boolean(loaded.error?.blocked);
-  const picture = useFilePicture(document.client, view.file.path, blocked);
+  const blocked = Boolean(loaded.failure?.error?.blocked);
+  const picture = useFilePicture(client, view.file.path, blocked);
   const openBeside = host.navigation?.openBeside;
-  const loadAlert = useMemo(() => (blocked ? frameBlockedAlert(t, picture,
-    openBeside?.kind === "browser" ? () => { void openBeside.open({ document: view.file.path }); } : null) : null) || workspaceLoadAlert({
-    // One the engine no longer holds is opened again (above), never said as a load that failed.
-    catalogError: document.catalogError, error: goneFromEngine(loaded.error) ? null : loaded.error, modelKey: document.modelKey, hasScene: Boolean(scene), t
-  }) || (loaded.failed ? buildFailedAlert(document.modelKey, loaded.failed, Boolean(scene), t) : null)
-    // A later version that could not be read: the one on screen stays, and the view updates when a newer one reads.
-    || (loaded.unread && scene ? unreadVersionAlert(document.modelKey, loaded.unread, t, loaded.retry) : null)
-    // The page's reader of the model on screen failed after it was drawn: picks have no measures until a Retry.
-    || (loaded.coreFailed && scene ? coreFailedAlert(document.modelKey, loaded.coreFailed, loaded.retry, t) : null)
-    || (loaded.empty ? noGeometryAlert(document.modelKey, t) : null),
-  [document.catalogError, loaded.error, loaded.failed, loaded.unread, loaded.coreFailed, loaded.retry, loaded.empty, document.modelKey, scene, t, blocked, picture, openBeside, view.file.path]);
+  const loadAlert = useMemo(() => documentAlert(loaded, { name: document.modelKey, t, catalogError: document.catalogError,
+    empty: own ? own.structure.instances.length === 0 : false, picture,
+    openInBrowser: openBeside?.kind === "browser" ? () => { void openBeside.open({ document: view.file.path }); } : null }),
+  [loaded, own, document.catalogError, document.modelKey, t, picture, openBeside, view.file.path]);
   const tree = useMemo(() => presentXbfTree(scene?.structure || null), [scene?.structure]);
   // The model's two readiness moments, as a STEP's are published (`window.__cadViewerLoad`): its
   // first scene, and the whole of it -- one moment here, every part is in the first scene.
-  useViewportLoadStatus({ modelKey: `${document.modelKey}:${loaded.revision}`, hasGeometry: Boolean(scene),
+  useViewportLoadStatus({ modelKey: `${document.modelKey}:${loaded.version}`, hasGeometry: Boolean(scene),
     modelComplete: Boolean(scene) && !loaded.busy });
   // An assembly's view is a STEP assembly's: the Model tree, Parts in the filter, Explode.
   const assembly = (scene?.partCount || 0) > 1;
@@ -194,7 +184,7 @@ function XbfSurface({ view, data }) {
   const tool = useMemo(() => ({ mode: toolMode, set: setToolMode }), [toolMode]);
   const measuring = !previewing && toolMode === XBF_TOOL.MEASURE;
   // What is measured is what is drawn: a preview's geometry is its own revision.
-  const measure = useMeasureSession({ fileKey: document.modelKey, revision: loaded.sceneRevision || loaded.revision, picking: measuring });
+  const measure = useMeasureSession({ fileKey: document.modelKey, revision: loaded.drawnVersion || loaded.version, picking: measuring });
   const requestFrame = useCallback(() => shellRef.current?.requestFrame?.(), []);
   const requestRender = useCallback(() => shellRef.current?.requestRender?.(), []);
 
@@ -282,7 +272,7 @@ function XbfSurface({ view, data }) {
   // A parameter edited lets go of a motion holding the model, explicitly: a preview the engine refuses must not
   // leave the clip in charge (and Joints showing its frame). Joints and Explode never reset the parameters.
   const releaseMotion = useCallback(() => { if (motionRef.current?.enabled) motionRef.current.onRelease(); }, []);
-  const parameters = useXbfParameters({ client: document.client, document: loaded.document, onPreview: setParameterPreview, onEdit: releaseMotion });
+  const parameters = useXbfParameters({ parameters: loaded.document?.parameters ?? null, document: own, onPreview: setParameterPreview, onEdit: releaseMotion });
   const motionOwns = Boolean(motion?.enabled);
   useEffect(() => {
     if (!scene || !poseValues || motionRef.current?.enabled) return;
@@ -369,12 +359,12 @@ function XbfSurface({ view, data }) {
   // shell resolves them; until then a view draws them, as every display mode but Shaded does).
   const [edgesDrawn, setEdgesDrawn] = useState(true);
   const shell = useRendererShell({
-    view, services: document.services, resource: document.resource, modelKey: document.modelKey, revisionKey: loaded.revision,
+    view, services: document.services, resource: document.resource, modelKey: document.modelKey, revisionKey: loaded.version,
     features, toolModes: XBF_TOOL_MODES, tool, previewable: true, preview, scene, sceneEffects: true, animation: motion,
     // A build writing the file is the model on screen updating, its stage the progress
     // (`progress.py`'s frame), until it lands or fails.
-    load: { busy: loaded.busy && !scene, updating: loaded.busy && Boolean(scene), editPending: Boolean(loaded.building),
-      progress: loaded.progress || loaded.building, alert: loadAlert },
+    load: { busy: loaded.busy && !scene, updating: loaded.busy && Boolean(scene), editPending: building,
+      progress: loaded.progress || (building ? loaded.build.progress : null), alert: loadAlert },
     live, promptReferences, escape, deleteSelection: measure.removeSelected, preserveInteractionPixelRatio: edgesDrawn, viewState, rendererState,
     // A prompt's annotation is in the scene's coordinates: the document's millimetres.
     annotationUnits: scene?.units?.unit || "mm"
@@ -384,9 +374,9 @@ function XbfSurface({ view, data }) {
   // A document the scene draws flat on z=0 at rest holds no solid, so it writes a DXF too.
   const restBounds = scene?.restBounds;
   const planar = Boolean(restBounds && Math.abs(restBounds.min[2]) <= PLANAR && Math.abs(restBounds.max[2]) <= PLANAR);
-  const exportView = useMemo(() => loaded.document && !host.environment.compact ? {
-    doc: loaded.document.source.doc, revision: loaded.revision, file: view.file.path, name: view.file.name, planar
-  } : null, [loaded.document, loaded.revision, host.environment.compact, view.file.path, view.file.name, planar]);
+  const exportView = useMemo(() => own && loaded.document?.exports && !host.environment.compact ? {
+    doc: loaded.document.id, revision: loaded.version, file: view.file.path, name: view.file.name, planar, exports: loaded.document.exports
+  } : null, [own, loaded.document, loaded.version, host.environment.compact, view.file.path, view.file.name, planar]);
   useExportView(exportView);
   // A measurement taken, deleted or cleared is a step of the view's one history, with the ink's.
   measure.history.current = shell.frame.history;
@@ -666,7 +656,7 @@ function XbfSurface({ view, data }) {
   useEffect(() => { if (!picking) { setHover(NO_HOVER); setPointed(""); } }, [picking]);
 
   // ---- references and copies -------------------------------------------------------------------
-  const facts = useXbfElementFacts({ document: drawn, version: loaded.sceneRevision, scene, elementIds: selectedElementIds });
+  const facts = useXbfElementFacts({ document: drawn, version: loaded.drawnVersion, scene, elementIds: selectedElementIds });
   const removeFromSelection = useCallback(ids => setChosen(now => now.filter(id => !ids.includes(id))), []);
   const hoverChip = useCallback(ids => {
     if (!ids) { setHover(NO_HOVER); return; }
@@ -888,7 +878,7 @@ function XbfSurface({ view, data }) {
           filter={measureFilter} document={drawn} onHoverElement={hoverElement} onDoublePick={handleMeasureDoublePick} />
         {handles ? <JointHandleOverlay handles={handles} layoutSeamRef={handleLayoutRef} {...viewport} /> : null}
         {barActions ? <SelectionActionBar runtimeRef={viewport.runtimeRef} viewerReadyTick={viewport.viewerReadyTick} bounds={barBounds}
-          boundsKey={`${selectedNodeIds.join(",")}:${loaded.revision}`} label={t("selection.actions")}
+          boundsKey={`${selectedNodeIds.join(",")}:${loaded.version}`} label={t("selection.actions")}
           actions={barActions} /> : null}
         <XbfPick viewport={viewport} scene={picker} enabled={picking} onPick={handlePick} takesAway={pickTakesAway} onHover={handleHover} onDoublePick={handleDoublePick}
           deferRef={deferPickRef} pointerTypeRef={pointerTypeRef} />
