@@ -30,7 +30,7 @@ import sys
 import uuid
 from typing import Any
 
-__all__ = ["NAMESPACE", "canonical", "check_name", "derived_id", "file_id", "is_id"]
+__all__ = ["NAMESPACE", "canonical", "check_name", "derived_id", "file_id", "is_id", "stamp"]
 
 # cadgen's namespace for derived ids: written once, never changed.
 NAMESPACE = uuid.UUID("ad198b15-841c-4d1f-81be-6aa78d2737c0")
@@ -131,3 +131,16 @@ def check_name(name: object, what: str = "name") -> str:
 def is_id(text: object) -> bool:
     """Whether ``text`` is a document id: a lower-case canonical UUID string."""
     return isinstance(text, str) and _ID.fullmatch(text) is not None
+
+
+def stamp(found: os.stat_result) -> str:
+    """The state of a file as one ``stat`` found it, as one opaque token: its inode, size, modification time and
+    change time, hexadecimal (``<ino>-<size>-<mtime_ns>-<ctime_ns>``). Every reader of a file's version says this one:
+    a page's (a file's ``version``, ``x-cad-version``, its ``etag``), an export's check that the file is still the one
+    a page showed, the cache's note of a file. A file rewritten in place moves its change time, which no program sets,
+    and one replaced by another (a rename) is another inode: either is another state, even where its size and time
+    were kept (``cp -p``, ``rsync -t``, a restore). Where the system has no inode or change time as POSIX means them
+    (Windows: the file's index, and its creation time), the token is still the same for a file left alone, and other
+    for every change of its size or time."""
+    return f"{found.st_ino:x}-{found.st_size:x}-{found.st_mtime_ns:x}-{found.st_ctime_ns:x}"
+

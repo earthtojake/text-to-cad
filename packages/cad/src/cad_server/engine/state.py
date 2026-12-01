@@ -26,6 +26,8 @@ from pathlib import Path
 from typing import Any, Callable
 
 from cad.engine.atomic_replace import replace_atomic
+# A file's version, the one token of its state (``ids.stamp``), which every reader of a file's state says.
+from cad.engine.ids import stamp
 
 __all__ = ["ENGINES", "ENGINE_FIELDS", "ENGINE_SCHEMA", "Folder", "State", "TOKEN", "current", "file_version", "lock", "stamp"]
 
@@ -39,10 +41,6 @@ ENGINE_FIELDS = ("port", "schema")
 TOKEN = f"{ENGINES}/token"
 
 
-def stamp(found: os.stat_result) -> str:
-    """The version of a file as the engine names a file state it read (``mtime_ns-size``, a served structure's
-    ``version``), from its ``stat``."""
-    return f"{found.st_mtime_ns}-{found.st_size}"
 
 
 def file_version(path: str | os.PathLike) -> str | None:

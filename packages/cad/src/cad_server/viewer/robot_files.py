@@ -15,7 +15,7 @@ alone, and decided only when it is shared: a file a share would leave out is rea
 * ``GET /api/v1/documents/<urdf|srdf>/<id>/project`` (``listing``): ``{"version", "document", "files", "urdf",
   "packages", "references", "unsent"}``: each file by its ``name``, its path from the description's folder (``/`` between
   folders, ``..`` steps where it is outside it; a file on another drive by its own path), its ``version``
-  (``mtime_ns-size``) and its ``bytes``, the description first; ``document`` the description's own name;
+  (its state, ``state.stamp``) and its ``bytes``, the description first; ``document`` the description's own name;
   ``version`` what they are together, which changes when any of them does; ``urdf``, an SRDF's URDF among them;
   ``packages``, the folder of each ROS package a ``package://`` reference names, by such a name; ``references``, the
   file each reference by an absolute path or a ``file:`` URI names (or by a relative one spelt with ``\\``), by its
@@ -43,7 +43,7 @@ from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlparse
 
-from .document_files import BESIDE, Listing, file_stamp, glb_beside, look, together
+from .document_files import BESIDE, Listing, file_stamp, glb_beside, look, size_of, together
 
 __all__ = ["KINDS", "file_of", "found", "listing", "version", "wait"]
 
@@ -177,7 +177,7 @@ def listing(path: str, kind: str) -> dict[str, Any]:
     """What ``GET .../project`` answers of the robot description at ``path`` (``kind``: ``urdf``, ``srdf``)."""
     files, view, _looked = _files(path, kind)
     return {"version": together(files), "document": files[0][0],
-            "files": [{"name": name, "version": stamp, "bytes": int(stamp.rsplit("-", 1)[1])}
+            "files": [{"name": name, "version": stamp, "bytes": size_of(stamp)}
                       for name, _where, stamp in files],
             **view}
 

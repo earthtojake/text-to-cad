@@ -7,7 +7,7 @@ module says which files of the document's project it may read, and is the only w
   by ``GET /api/documents/<id>/file?name=``; nothing beside them.
 * ``GET /api/v1/documents/<kicad_pcb|kicad_sch>/<id>/project`` (``listing``): ``{"version", "document", "files"}``
   and, of a schematic, ``"root"``: each file by its ``name`` relative to the document's folder (``/`` between
-  folders), its ``version`` (``mtime_ns-size``) and its ``bytes``, the document's own first; ``document`` its own name;
+  folders), its ``version`` (its state, ``state.stamp``) and its ``bytes``, the document's own first; ``document`` its own name;
   ``root`` the hierarchy's root sheet; ``version`` what they are together, which changes when any of them does.
 * ``GET .../source?name=<name>`` (``file_of``): that file's bytes, its version in ``x-cad-version``; a name the
   listing does not hold now is a 404. The path opened is the listing's own: no path a request names is opened.
@@ -36,7 +36,7 @@ import threading
 import time
 from pathlib import Path, PurePosixPath
 
-from .document_files import Listing, file_stamp, together
+from .document_files import Listing, file_stamp, size_of, together
 
 __all__ = ["KINDS", "file_of", "found", "listing", "version", "wait"]
 
@@ -148,7 +148,7 @@ def listing(path: str, kind: str) -> dict:
     """What ``GET .../project`` answers of the document at ``path`` (``kind``: ``kicad_pcb``, ``kicad_sch``)."""
     files = found(path, kind).files
     answer: dict = {"version": together(files), "document": files[0][0],
-                    "files": [{"name": name, "version": stamp, "bytes": int(stamp.rsplit("-", 1)[1])}
+                    "files": [{"name": name, "version": stamp, "bytes": size_of(stamp)}
                               for name, _where, stamp in files]}
     if kind == "kicad_sch":
         from cad.kicad._files import root_sheet

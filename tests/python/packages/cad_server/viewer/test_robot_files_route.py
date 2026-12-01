@@ -27,6 +27,7 @@ from urllib.parse import quote
 
 from cad_server.viewer import handler as handler_module
 from cad_server.viewer.http_app import create_cad_app
+from cad.engine.ids import stamp
 
 ARM_URDF = """<?xml version="1.0"?>
 <robot name="arm">
@@ -126,12 +127,12 @@ class ItListsAndSendsTheRobotsFiles(RobotFilesTestCase):
         self.assertEqual(listed["document"], "arm.urdf")
         self.assertEqual([entry["name"] for entry in listed["files"]], ["arm.urdf", "meshes/head.stl"])
         stat = os.stat(folder / "meshes" / "head.stl")
-        self.assertEqual(listed["files"][1], {"name": "meshes/head.stl", "version": f"{stat.st_mtime_ns}-{stat.st_size}",
+        self.assertEqual(listed["files"][1], {"name": "meshes/head.stl", "version": stamp(stat),
                                               "bytes": stat.st_size})
         self.assertEqual((listed["urdf"], listed["packages"], listed["references"], listed["unsent"]), (None, {}, {}, []))
         status, headers, body = self.server.source(urdf, "meshes/head.stl")
         self.assertEqual((status, body), (200, STL))
-        self.assertEqual(headers["x-cad-version"], f"{stat.st_mtime_ns}-{stat.st_size}")
+        self.assertEqual(headers["x-cad-version"], stamp(stat))
         # A description is data, never a page: opened in the browser, its XML runs no script as the viewer.
         status, headers, _body = self.server.source(urdf, "arm.urdf")
         self.assertEqual((status, headers["x-content-type-options"]), (200, "nosniff"))

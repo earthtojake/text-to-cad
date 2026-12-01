@@ -1473,11 +1473,13 @@ class Loaded:
     def __init__(self, path: Path, doc: Any = None) -> None:
         self.path = Path(path).resolve()
         if doc is None:
-            stat = self.path.stat()
-            self.version = (stat.st_mtime_ns, stat.st_size)
+            from cad.engine.ids import stamp
+
+            # The file's state as it was read (``ids.stamp``), and its size.
+            self.version = (stamp(self.path.stat()), self.path.stat().st_size)
             self.doc = _read(self.path)
         else:  # read already, from bytes (``read_bytes``): ``path`` names it, and no file is there
-            self.version = (0, 0)
+            self.version = ("0-0", 0)
             self.doc = doc
         check_format(self.doc, self.path.name)
         self.writer = _label_text(self.doc.Main(), WRITER_GUID)  # None for a file this engine did not write
@@ -1618,7 +1620,7 @@ class Loaded:
         found = {
             "name": self.name,
             "path": str(self.path),
-            "version": f"{self.version[0]}-{self.version[1]}",
+            "version": self.version[0],
             "units": "mm",
             "prototypes": [_with_untextured({
                 "index": p.index, "key": p.key, "name": p.name, "color": p.color,
@@ -1672,7 +1674,9 @@ def tree_structure(tree: Tree, path: Path) -> dict[str, Any]:
         stat = path.stat() if path is not None else None
     except OSError:
         stat = None
-    version = f"{stat.st_mtime_ns}-{stat.st_size}" if stat is not None else "0-0"
+    from cad.engine.ids import stamp
+
+    version = stamp(stat) if stat is not None else "0-0"
     prototypes: list[dict[str, Any]] = []
     instances: list[dict[str, Any]] = []
     index_of: dict[int, int] = {}
@@ -2600,7 +2604,9 @@ def load(path: Path) -> Loaded:
     path = Path(path).resolve()
     stat = path.stat()
     found = _LOADED.get(path)
-    if found is not None and found.version == (stat.st_mtime_ns, stat.st_size):
+    from cad.engine.ids import stamp
+
+    if found is not None and found.version == (stamp(stat), stat.st_size):
         return found
     found = _LOADED[path] = Loaded(path)
     return found
