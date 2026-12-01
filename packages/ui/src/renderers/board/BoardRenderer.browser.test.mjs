@@ -3,33 +3,30 @@ import { after, before, test } from 'node:test';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { harnessBundle } from '../harness/bundle.mjs';
+import { documentRoutes } from '../harness/documents.mjs';
 import { pressInPreview } from '../harness/preview.mjs';
 import { chromium } from 'playwright';
 import { PNG } from 'pngjs';
 import { fitPlotTransform, layoutPlot, pageToScreen } from '@cad/core/lib/plot2d/plot.js';
 import { boardPalette } from '@cad/core/lib/plot2d/theme.js';
 
-// A board's one load path, in a real browser: the COMMITTED payload (`__fixtures__/README.md`: the
-// test board as the reader draws it from its file), handed to the view in the page's reader's place (the harness's
-// `<api>/payload`: `harness/index.tsx`), painted from
+// A board's one load path, in a real browser: its document read by the engine's document routes (`harness/documents.mjs`),
+// and the COMMITTED payload (`__fixtures__/README.md`: the test board as the reader draws it from its file), handed to
+// the view in the page's reader's place (the harness's `api/v1/kicad/payload`: `harness/index.tsx`), painted from
 // its rasters on a real canvas, and a press on a pad's pixels picking it and lighting it. What the
 // tab offers and what it hands over are the jsdom suite's (`BoardRenderer.test.tsx`).
 const BOARD = JSON.parse(await readFile(new URL('./__fixtures__/board.plot.json', import.meta.url), 'utf8'));
 const HARNESS_SIZE = '<style>#root > div { width: var(--harness-width, 800px) !important; height: var(--harness-height, 500px) !important; }</style>';
 
-let server, browser;
+let server, browser, routes;
 before(async () => {
   const { bundle } = await harnessBundle();
   const css = await readFile(new URL('../../../dist/styles.css', import.meta.url));
+  routes = documentRoutes([{ path: '/models/blinky.kicad_pcb', id: 'blinky', version: () => 'v1', bytes: () => Buffer.from('(kicad_pcb)') }]);
   server = createServer((request, response) => {
     const url = new URL(request.url, 'http://test');
     const root = url.pathname.split('/')[1];
-    if (url.pathname.endsWith('/api/v1/documents') && request.method === 'POST') {
-      response.statusCode = 201;
-      response.setHeader('Content-Type', 'application/json');
-      response.end(JSON.stringify({ id: 'blinky', kind: 'kicad_pcb', api: '/api/v1/documents/kicad_pcb/blinky' }));
-      return;
-    }
+    if (routes.answer(request, response, url)) return;
     if (url.pathname === '/harness.js') { response.setHeader('Content-Type', 'text/javascript'); response.end(bundle); }
     else if (url.pathname === '/styles.css') { response.setHeader('Content-Type', 'text/css'); response.end(css); }
     else if (url.pathname.endsWith('/payload')) { response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify(BOARD)); }
@@ -46,6 +43,7 @@ before(async () => {
 });
 after(async () => {
   await browser?.close();
+  routes?.close();
   if (server) await new Promise(resolve => server.close(resolve));
 });
 

@@ -12,14 +12,16 @@ import { createBoardRenderer } from '../../../dist/renderers/board/index.js';
 import { createCadPreferences } from '../../../dist/renderers/workspace/index.js';
 import { FLOATING_CHROME_SURFACE_CLASS } from '../../../dist/lib/floatingSurface.js';
 import { ControlUsageProvider } from '../../../dist/usage/controls.js';
+import { ExportContext } from '../../../dist/export/context.js';
 // Loaded with the file, not inside the first test: the registration imports it lazily.
 import '../../../dist/renderers/board/BoardRenderer.js';
 import BOARD from './__fixtures__/board.plot.json';
 
 // The board tab's chrome and its answers to the host, mounted the way a host mounts it: the
-// FileViewer over the real registration and a real CAD client, whose backend is a fetch that
-// answers with the committed the board's `plot` payload (`__fixtures__/README.md`: J1 at (5, 15), R1 at
-// (35, 15), D1 at (20, 24), in KiCad's millimetres, which are the sheet's here). The pixels are the
+// FileViewer over the real registration and a real CAD client, whose backend is a fetch that answers the board's
+// document read and its file at their version, and an events port that says when its files move, plotted by a
+// stand-in for the page's KiCad reader that answers the committed `plot` payload (`__fixtures__/README.md`: J1 at
+// (5, 15), R1 at (35, 15), D1 at (20, 24), in KiCad's millimetres, which are the sheet's here). The pixels are the
 // browser suite's; what the tab offers, what it picks and what a host is told are decided here.
 
 // Every frame the pane paints places its rasters with `drawPlotImages` under the view's transform;
@@ -110,45 +112,44 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); while (restores.length) restores.pop()!(); });
 
 /**
- * A share's client: the board's file, read from the files held in the page as a share's are, plotted by `kicadPlotter`.
- * It answers the board's own name, `/<name>`.
+ * A share's client: the board's file, read from the files held in the page as a share's are. It answers the board's
+ * own name, `/<name>`.
  */
-async function sharedBoard(name: string, kicadPlotter: { plot: (...args: any[]) => Promise<any> }) {
-  return openLocalDocument({ path: name, files: { [name]: new TextEncoder().encode('(kicad_pcb)') }, kicadPlotter });
+async function sharedBoard(name: string) {
+  return openLocalDocument({ path: name, files: { [name]: new TextEncoder().encode('(kicad_pcb)') } });
 }
 
 /**
  * One pane: a host, a workspace with one board, a live binding, and the tab. `shared`: the board a share's files
- * hold, read through its client, in place of the engine's; `report`: what a host that counts the controls is told.
+ * hold, read through its client, in place of the engine's; `report`: what a host that counts the controls is told;
+ * `exports`: what a host's Export hears the view publish.
  */
 async function open(name = 'blinky.kicad_pcb', { strict = false, locale = "en", state = { renderers: {} } as any, shared = false,
-  report = null as ((counts: { control: string; count: number }[]) => void) | null } = {}) {
+  report = null as ((counts: { control: string; count: number }[]) => void) | null, exports = null as ((shown: unknown) => void) | null } = {}) {
   const file = shared ? `/${name}` : `/models/${name}`;
+  // The board's file's version, and the version its project's files are together, as the engine's read says them: a
+  // sibling's edit (its .kicad_pro) moves the second, the board's own file not.
   let revision = 'one';
-  // The version the board's project files are together, as the engine's listing and its version route say it: a
-  // sibling's edit (its .kicad_pro) moves it, the board's own revision not.
   let together = 'p1';
-  const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+  // What hears the engine's events (the client's events port): a save says the document's new version, as a stream does.
+  const hearing = new Set<(event: { event: string, data: unknown }) => void>();
+  const events = { subscribe(_watched: unknown, onEvent: (event: { event: string, data: unknown }) => void) { hearing.add(onEvent); return () => { hearing.delete(onEvent); }; } };
+  const say = () => { for (const onEvent of [...hearing]) onEvent({ event: 'document', data: { id: 'board', version: together } }); };
+  const fetch = vi.fn(async (input: RequestInfo | URL) => {
     const url = new URL(String(input));
-    if (url.pathname.endsWith('/api/v1/documents') && init?.method === 'POST') {
-      return json({ id: 'board', kind: 'kicad_pcb', api: '/api/v1/documents/kicad_pcb/board' }, 201);
-    }
     if (url.pathname.endsWith('/api/v1/documents')) {
       return json({ documents: [{ entry: { kind: 'kicad_pcb', file, url: `/${name}`, hash: revision, bytes: 4096 }, revision }] });
     }
     if (url.pathname.endsWith('/api/v1/server')) return json({ backend: 'cadgen' });
-    // The board's project, as the engine lists it and sends its file; the page's reader is a stand-in (below).
-    if (url.pathname.endsWith('/api/v1/documents/kicad_pcb/board/project')) {
-      return json({ version: together, document: name, files: [{ name, version: revision, bytes: 11 }] });
+    // The board's document, as the engine reads it and sends its file; the page's reader is a stand-in (below).
+    if (url.pathname.endsWith('/api/documents') && url.searchParams.get('path') === file) {
+      return json({ id: 'board', kind: 'kicad_pcb', name, version: together, files: [{ name, size: 11, version: revision }], exports: ['gerbers', 'pdf'] });
     }
-    if (url.pathname.endsWith('/api/v1/documents/board/version')) {
-      return json({ version: together, building: null, failed: null, progress: null, parameters: null });
-    }
-    if (url.pathname.endsWith('/api/v1/documents/kicad_pcb/board/source')) return new Response('(kicad_pcb)', { headers: { 'x-cad-version': revision } });
+    if (url.pathname.endsWith('/api/documents/board/file')) return new Response('(kicad_pcb)', { headers: { 'x-cad-version': revision } });
     return new Response('', { status: 404 });
   });
-  // The page's KiCad reader stood in for: the payload `readPlot` answers (the committed fixture, the engine's), or its
-  // refusal, a PlotError in its words.
+  // The page's KiCad reader stood in for: the payload `readPlot` answers (the committed fixture), or its refusal, a
+  // PlotError in its words.
   const kicadPlotter = { plot: async () => {
     if (plotRefusal) throw plotRefusal;
     const response = await readPlot();
@@ -156,14 +157,14 @@ async function open(name = 'blinky.kicad_pcb', { strict = false, locale = "en", 
     if (!response.ok) throw new PlotError(body.error);
     return body;
   } };
-  const client = shared ? await sharedBoard(name, kicadPlotter) : createCadClient({ origin: 'http://viewer.test/one', pollIntervalMs: 0, fetch: fetch as typeof globalThis.fetch,
-    viewCore: fakeCore({ partOf: () => null }), kicadPlotter });
+  const client = shared ? await sharedBoard(name) : createCadClient({ origin: 'http://viewer.test/one', pollIntervalMs: 0, fetch: fetch as typeof globalThis.fetch,
+    viewCore: fakeCore({ partOf: () => null }), events });
   await client.refresh();
   let controller: any = null;
   const live = { bind(next: unknown) { controller = next; return () => { controller = null; }; } };
   // The tab's settings: the viewport's Background among them (Light unless a test picks).
   const preferences = createCadPreferences();
-  const renderers = [createBoardRenderer({ client, live, preferences })];
+  const renderers = [createBoardRenderer({ client, live, preferences, kicadPlotter })];
   const host = {
     files: { id: 'one', stat: async (path: string) => ({ path, name: path.split('/').pop(), kind: 'file', size: 400, extension: 'kicad_pcb' }) },
     navigation: { openFile: noop },
@@ -182,16 +183,17 @@ async function open(name = 'blinky.kicad_pcb', { strict = false, locale = "en", 
     latest = state;
     return <section data-testid="pane"><FileViewer file={file} host={themed as any} renderers={renderers} state={state} onStateChange={setState} /></section>;
   }
-  const tree = report ? <ControlUsageProvider report={report}><Pane /></ControlUsageProvider> : <Pane />;
+  const counted = report ? <ControlUsageProvider report={report}><Pane /></ControlUsageProvider> : <Pane />;
+  // A host's Export, which hears what the view publishes (`export/context.ts`).
+  const tree = exports ? <ExportContext.Provider value={exports}>{counted}</ExportContext.Provider> : counted;
   render(strict ? <StrictMode>{tree}</StrictMode> : tree);
   const pane = screen.getByTestId('pane');
   return { pane, get controller() { return controller; }, get state() { return latest; }, scheme: (next: 'light' | 'dark') => act(() => setScheme(next)),
     background: (next: 'light' | 'dark') => act(() => preferences.update({ viewportBackground: next })),
     dispose: () => client.dispose(), fetch,
-    // The board saved again: a new revision, read as the catalog's next answer says.
-    saved: async () => { revision = `${revision}+`; await act(() => client.refresh()); },
-    // A sibling of the board saved (its .kicad_pro): the project's version moves, the board's catalog row does not.
-    siblingSaved: () => { together = `${together}+`; } };
+    // A sibling of the board saved (its .kicad_pro): the project's version moves, and the engine says so; the board's
+    // own file, and its catalog row, do not.
+    siblingSaved: () => { together = `${together}+`; act(say); } };
 }
 
 const opened = async (pane: HTMLElement) => {
@@ -406,7 +408,7 @@ it('a board without its index is the picture, its view controls, and its Layers 
   dispose();
 });
 
-it('a board has its panel from the first frame, open as it stays once the board is in, and no tools till then; once it failed to load, none of the chrome: the card, with the server’s own sentence', async () => {
+it('a board has its panel from the first frame, open as it stays once the board is in, and no tools till then; once it failed to load, none of the chrome: the card, with the reader’s own sentence', async () => {
   let answer: ((response: Response) => void) | null = null;
   readPlot = () => new Promise<Response>((resolve) => { answer = resolve; });
   const loading = await open();
@@ -1287,20 +1289,54 @@ it("a part's Details say the 3D model its footprint names, or that it names none
   dispose();
 });
 
-it("a sibling's change is the board's next version: its project listed and its board plotted again, with no new revision of its file", async () => {
+it("a sibling's change is the board's next version: the document read again and its board plotted again, its own file not read again, the board on screen meanwhile", async () => {
   let reads = 0;
   readPlot = () => { reads += 1; return json(BOARD); };
   const view = await open();
   await opened(view.pane);
-  const listings = () => view.fetch.mock.calls.filter(([input]) => new URL(String(input)).pathname.endsWith('/kicad_pcb/board/project')).length;
-  const before = [listings(), reads];
-  // The page waits on the version (its route, as a model's), at most once a second.
-  await waitFor(() => expect(view.fetch.mock.calls.some(([input]) => new URL(String(input)).pathname.endsWith('/documents/board/version'))).toBe(true),
-    { timeout: 4000 });
+  const asked = (path: string) => view.fetch.mock.calls.filter(([input]) => new URL(String(input)).pathname.endsWith(path)).length;
+  const before = [asked('/api/documents'), asked('/api/documents/board/file'), reads];
+  // The next plot is held: the board on screen stays, updating, until it lands.
+  let answer: ((response: Response) => void) | null = null;
+  readPlot = () => { reads += 1; return new Promise<Response>((resolve) => { answer = resolve; }); };
   view.siblingSaved();
-  await waitFor(() => expect([listings(), reads]).toEqual([before[0] + 1, before[1] + 1]), { timeout: 4000 });
+  await waitFor(() => expect(answer).not.toBeNull());
+  expect([asked('/api/documents'), asked('/api/documents/board/file'), reads]).toEqual([before[0] + 1, before[1], before[2] + 1]);
+  expect(view.pane.querySelector('[data-board-surface] canvas[role="img"]')).not.toBeNull();
+  expect(view.pane.querySelector('[data-board-surface] [aria-busy="true"]')).not.toBeNull();
+  await act(async () => { answer!(json(BOARD)); });
   await waitFor(() => expect(view.pane.querySelector('[data-board-surface] [aria-busy="false"][data-board-settled="true"]')).not.toBeNull());
   view.dispose();
+});
+
+it("a later version the reader refuses leaves the board on screen, the refusal beside it; the next version that reads replaces it", async () => {
+  const view = await open();
+  await opened(view.pane);
+  readPlot = () => json({ error: UNREADABLE }, 400);
+  view.siblingSaved();
+  const alert = await within(view.pane).findByRole('alert', {}, { timeout: 4000 });
+  expect(alert.textContent).toContain('Couldn’t read the latest version');
+  expect(within(view.pane).getByRole('group', { name: 'Interaction tools' })).toBeTruthy();
+  readPlot = () => json(BOARD);
+  view.siblingSaved();
+  await waitFor(() => expect(within(view.pane).queryByRole('alert')).toBeNull());
+  view.dispose();
+});
+
+it("a board the engine reads offers its document's Export, at the version on screen", async () => {
+  const published: any[] = [];
+  const view = await open('blinky.kicad_pcb', { exports: (shown: any) => published.push(shown) });
+  await opened(view.pane);
+  await waitFor(() => expect(published.at(-1)).toBeTruthy());
+  const shown = published.at(-1);
+  expect([shown.doc, shown.revision, shown.file, shown.name, [...shown.exports.formats]]).toEqual(['board', 'p1', '/models/blinky.kicad_pcb', 'blinky.kicad_pcb', ['gerbers', 'pdf']]);
+  view.dispose();
+  cleanup();
+  const shared: any[] = [];
+  const share = await open('blinky.kicad_pcb', { shared: true, exports: (shown: any) => shared.push(shown) });
+  await opened(share.pane);
+  expect(shared.filter(Boolean)).toEqual([]);
+  share.dispose();
 });
 
 it("a reader stopped at its deadline is said as such, in the page's language, with the seconds it ran", async () => {

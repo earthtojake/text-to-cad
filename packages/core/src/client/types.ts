@@ -341,7 +341,7 @@ export interface CadFileStore {
   put(id: string, name: string, version: string, bytes: Uint8Array): void | Promise<void>;
 }
 /**
- * What an engine answers of a document's next version (a KiCad document's `next`): the version it has now, the build
+ * What an engine answers of a document's next version: the version it has now, the build
  * writing it now (`building`, its last progress frame) and the last that failed (`failed`), the count of those to
  * wait past next (`progress`), and what the engine knows live of each parameter of that version (`parameters`:
  * whether it can write it back), null for a document with none.
@@ -352,21 +352,6 @@ export interface CadVersionAnswer {
   failed: { model?: string; error?: string; reportable?: boolean; progress?: Record<string, unknown> | null } | null;
   progress: number | null;
   parameters: Record<string, unknown>[] | null;
-}
-/**
- * A KiCad board or schematic as a client serves it (`kicadDocument`): its id and kind, the name it is shown by, its
- * project's files the page reads (`read`: `path`, the document's own among `files`, each by its path relative to one
- * folder, and the `version` they are together), the plot the page's KiCad reader makes of them (`plot`: the payload,
- * and the version it is of), and, only where the files can change (an engine's), the wait for their next version
- * (`next`, a kernel document's: the version route).
- */
-export interface CadKicadDocument {
-  doc: string;
-  kind: 'kicad_pcb' | 'kicad_sch' | string;
-  name?: string;
-  read(options?: { signal?: AbortSignal }): Promise<{ path: string; files: Map<string, Uint8Array>; version: string }>;
-  plot(options?: { signal?: AbortSignal; sheet?: string; index?: boolean }): Promise<{ payload: CadPlotPayload; version: string }>;
-  next?(after: string, options?: { signal?: AbortSignal; wait?: number; progress?: number }): Promise<CadVersionAnswer>;
 }
 /**
  * A preview the engine refused, as a document's `parameters.preview` raises it: the
@@ -402,18 +387,6 @@ export interface CadWorkspaceService {
    */
   projectFolder?(id: string, options?: CadRequestOptions & { path?: string; q?: string }): Promise<CadProjectFolder>;
   /**
-   * A `.kicad_pcb` or a `.kicad_sch` as the page reads it (`kicadDocument.js`): its project's files, which the page's
-   * KiCad reader plots, and where they can change, the wait for their next version. Every host has it: an engine's
-   * files by its routes, files read in the page (a share's, the files in hand) by their paths.
-   */
-  kicadDocument?(file: string, options?: CadRequestOptions): Promise<CadKicadDocument>;
-  /**
-   * A board's plot payload, made in the page from its files (`kicadDocument`'s `plot`). A `.kicad_sch`'s: `sheet`
-   * (a sheet's path, `/` the root) draws that sheet's page alone, `index: false` leaves the hierarchy's index out (the
-   * viewer reads it with the first sheet it shows).
-   */
-  plotPayload?(file: string, options?: CadRequestOptions & { sheet?: string; index?: boolean }): Promise<CadPlotPayload>;
-  /**
    * Where this service's documents are read (`CadDocuments`): an engine's by its document routes, a share's or files
    * in hand by their files. Every renderer that reads a `CadDocument` opens its file through it.
    */
@@ -427,7 +400,6 @@ export interface CadWorkspaceService {
 export interface CadClient extends CadWorkspaceService {
   readonly origin: string;
   serverInfo(options?: CadRequestOptions & { fresh?: boolean }): Promise<CadServerInfo>;
-  plotPayload(file: string, options?: CadRequestOptions & { sheet?: string; index?: boolean }): Promise<CadPlotPayload>;
   /** The home's library, newest first. */
   recents(options?: CadRequestOptions): Promise<CadRecent[]>;
   /**
@@ -580,9 +552,6 @@ export interface CadClientOptions {
   pollIntervalMs?: number;
   /** Host visibility policy, evaluated at each polling interval. */
   shouldPoll?: () => boolean;
-  /** The KiCad reader a board's or a schematic's files are plotted by, by default the page's (a test's stand-in). */
-  kicadPlotter?: { plot(request: { kind: string; path: string; files: [string, Uint8Array][]; sheet: string | null; index: boolean },
-    options?: { signal?: AbortSignal }): Promise<CadPlotPayload> } | null;
 }
 
 /** A page's crash, as telemetry takes one (`crashOf`): never its message, a value or a URL. */
@@ -629,17 +598,4 @@ export interface ExportService {
   status(id: string, sequence?: number, signal?: AbortSignal): Promise<ExportJob>;
   /** Where the browser downloads a ready job's file: the session's own origin, never a token. */
   fileUrl(id: string): string;
-}
-
-export interface CadPlotPayload {
-  schemaVersion: number;
-  kind: string;
-  /** What wrote the file (`"pcbnew 10.99"`), for wording only. */
-  generator?: string;
-  /** The board's connections still to make, each drawn as a ratsnest line. */
-  unrouted: number | null;
-  sheets: { name: string; width: number; height: number; background: string; layers: { id: string; kind: string; side: string; items: Record<string, unknown>[] }[] }[];
-  /** The board's index, in sheet millimetres: what the board view's tools point with. */
-  board?: Record<string, unknown>;
-  [key: string]: unknown;
 }

@@ -156,3 +156,18 @@ test("the one composer says a file with nothing to draw, a print file as such, a
   assert.deepEqual([said.title, said.message, said.recovery, said.reason, said.severity, said.reload], ["Retry", "looked beside it", "put one there", undefined, "error", true]);
   assert.ok(said.details.includes("nothing pairs with it"));
 });
+
+test("a KiCad board or schematic is said in its own words: its catalog unread, a failure over the one on screen, and its reader stopped at its deadline", () => {
+  const catalog = documentAlert({ value: null, failure: null }, { name: "a.kicad_pcb", catalogError: "offline", kicad: "board" });
+  assert.equal(catalog.title, "Couldn’t open the board");
+  const refused = Object.assign(new Error("load.kicad_sch is not a readable KiCad schematic"), { name: "PlotError" });
+  const over = documentAlert({ value: {}, failure: { error: refused, version: "" } }, { name: "d.kicad_sch", kicad: "schematic" });
+  assert.equal(over.blocking, false);
+  assert.match(over.message, /The schematic shown is still the one before\.$/);
+  assert.equal(over.reason, "load.kicad_sch is not a readable KiCad schematic");
+  const stopped = Object.assign(new Error("The KiCad reader did not finish within 62 s"), { name: "PlotError", code: "kicad-plot-stopped", seconds: 62 });
+  const said = documentAlert({ value: null, failure: { error: stopped, version: "" } }, { name: "spin.kicad_pcb", kicad: "board" });
+  assert.equal(said.title, "Reading the KiCad files stopped");
+  assert.match(said.message, /after 62 s/);
+  assert.match(said.details, /Operation: plotting/);
+});

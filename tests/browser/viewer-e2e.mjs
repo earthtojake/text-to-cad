@@ -1675,15 +1675,17 @@ async function until(condition, what, ms = 60_000) {
 }
 
 // A KiCad board and a schematic on the engine's page, each plotted in the page from its project's files, which the
-// engine lists (`<api>/project`) and sends (`<api>/source?name=`): never a plot. A sibling's save -- the board's
-// .kicad_pro, written beside it; the schematic's second sheet -- is the document's next version, which the page waits
-// on and plots again, reading that file alone.
+// engine's document read lists (`/api/documents/<id>`) and its file route sends (`/api/documents/<id>/file?name=`):
+// never a plot. A sibling's save -- the board's .kicad_pro, written beside it; the schematic's second sheet -- is the
+// document's next version, which the page hears and plots again, reading that file alone.
 async function kicadGate() {
   const { context, page, errors } = await newPage();
   const asked = [];
   page.on("request", (request) => { const url = new URL(request.url()); asked.push(`${url.pathname}${url.search}`); });
   const settled = surface => page.locator(`[data-${surface}-surface] [aria-busy="false"][data-board-settled="true"]`).first();
-  const read = name => asked.filter(line => line.endsWith(`/source?name=${encodeURIComponent(name)}`)).length;
+  const read = name => asked.filter(line => /^\/api\/documents\/[^/?]+\/file\?/.test(line) && line.endsWith(`name=${encodeURIComponent(name)}`)).length;
+  // The document's reads: by its path, or by its id.
+  const listings = () => asked.filter(line => /^\/api\/documents(?:\?|\/[^/?]+(?:\?|$))/.test(line)).length;
   // A flat view publishes no 3D bounds: the document's page by its id, then its surface settled.
   const open = async (file) => {
     const base = args.url.replace(/\/$/, "");
@@ -1696,7 +1698,7 @@ async function kicadGate() {
     const folder = path.join(root, ".kicad", "blinky");
     await open(path.join(".kicad", "blinky", "blinky.kicad_pcb"));
     await settled("board").waitFor({ timeout: 120_000 });
-    if (!asked.some(line => line.endsWith("/project"))) failures.push("kicad: the board's page listed no project files");
+    if (!listings()) failures.push("kicad: the board's page read no document");
     if (read("blinky.kicad_pcb") !== 1) failures.push(`kicad: the board's file was read ${read("blinky.kicad_pcb")} times`);
     // Its project file saved beside it: listed, read, and the board plotted again, its own file not read again.
     fs.writeFileSync(path.join(folder, "blinky.kicad_pro"), JSON.stringify({ text_variables: { REV: "B" } }));
@@ -1717,7 +1719,7 @@ async function kicadGate() {
     await settled("schematic").waitFor({ timeout: 60_000 });
     if (await page.getByRole("alert").count()) failures.push(`kicad: the schematic says ${await page.getByRole("alert").first().textContent()}`);
     if (errors.length) failures.push(`kicad: ${errors.join(" | ")}`);
-    console.log(`  kicad: the board and the schematic plotted in the page, each again on a sibling's save (${asked.filter(line => line.endsWith("/project")).length} listings)`);
+    console.log(`  kicad: the board and the schematic plotted in the page, each again on a sibling's save (${listings()} document reads)`);
   } finally {
     await context.close();
   }
