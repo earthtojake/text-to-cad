@@ -741,9 +741,10 @@ class CadApp:
     def _api(self, request, response) -> None:
         """One request of the API, answered by its family; ``ApiError`` for one no route answers, or one its route
         refuses. Under ``/api``, a document's read, its files, its preview, its exports and the event stream
-        (``_document_routes``, ``_events``); under ``/api/v1``, the routes the page read before them (``kinds.py``).
-        The families that are the same under both (``server``, ``settings``, ``projects``, ``exports``, ``local``)
-        answer at either, by one implementation (``_family``)."""
+        (``_document_routes``, ``_events``), the home's read of a place and its changes (``_home``, ``_change_home``,
+        the projects opened and forgotten) and who the engine is (``server_read``); under ``/api/v1``, the routes the
+        page read before them (``kinds.py``), its own ``server`` and ``projects`` among them. The families that are the
+        same under both (``settings``, ``exports``, ``local``) answer at either, by one implementation (``_family``)."""
         pathname = request.path
         if pathname.startswith(API + "/"):
             parts = pathname[len(API) + 1:].split("/")
@@ -776,7 +777,8 @@ class CadApp:
             if not rest:
                 return self._methods(request, {"POST": lambda: self._open_project(request, response)})
             if len(rest) == 1:
-                return self._methods(request, {"DELETE": lambda: self._remove_project(response, rest[0])})
+                return self._methods(request, {"DELETE": lambda: self._remove_project(
+                    response, rest[0], "GET /api/home?place=projects lists the projects")})
             raise ApiError(404, f"no route {request.path}", _ROUTES_HINT)
         return self._family(request, response, head, rest)
 
@@ -1424,38 +1426,38 @@ class CadApp:
         return {"instance": found["instance"], "identityToken": self.identity_token, "release": found["release"],
                 "update": found["cadUpdate"], "notices": found["cadNotices"]}
 
-    def home_place(self, place, words: str = ""):
-        """The home's read of ``place`` now (``home.read``: Recents, Starred, the projects, a project's folder; with
-        ``words``, a search of its documents): what ``GET /api/home`` answers, and what the watcher's ``home`` event
-        says the revision of. One function for both."""
+    def _home(self, query) -> dict:
+        """``GET /api/home?place=<place>[&q=<words>]``: the place's read (``home.read``, which the watcher's ``home``
+        event says the revision of), 404 where it names nothing now (a project forgotten, a folder gone). Each file a
+        project's folder answers is known by its id from now on (``_remember_rows``)."""
         from .home import read
 
-        return read(self, place, words)
-
-    def _home(self, query) -> dict:
-        """``GET /api/home?place=<place>[&q=<words>]``: the place's read (``home.py``), 404 where it names nothing now (a
-        project forgotten, a folder gone). Each CAD file a project's folder answers is known by its id from now on
-        (``remember``), so its row's ``id`` opens its page and reads it; any other file there is no document, and its
-        id names it to Open in alone (``_listed``)."""
         place = query.get("place")
         if not place:
             raise ValueError("the home is read a place at a time: ?place=recents, starred, projects or project/<id>[/<path>]")
-        found = self.home_place(place, query.get("q") or "")
+        found = read(self, place, query.get("q") or "")
         if found.answer is None:
             raise ApiError(404, found.nowhere, "GET /api/home?place=projects lists the projects")
         if place.startswith("project/"):
-            for row in found.answer["rows"]:
-                if row["folder"]:
-                    continue
-                if row["kind"] is None:
-                    self._listed[row["id"]] = os.path.normpath(row["path"])
-                    continue
-                if self.file_of(row["id"]) is None:
-                    self.remember(row["path"])
-                reached = os.path.normpath(row["path"])
-                if os.path.normcase(reached) != os.path.normcase(self.file_of(row["id"]) or reached):
-                    self._reached_by[row["id"]] = reached
+            self._remember_rows(found.answer["rows"])
         return found.answer
+
+    def _remember_rows(self, rows) -> None:
+        """Each file a project's folder listed (``rows``), known by its id from now on: a CAD file's (``remember``), so
+        its row's ``id`` opens its page and reads it whether a page opened the file before or not, with the path it
+        was reached by where that is not where it is (a linked folder's); any other file's is no document, and its id
+        names it to Open in alone (``_listed``). A folder's row names no file."""
+        for row in rows:
+            if row["folder"] is True:  # (``/api/v1``'s row says a file's folder there)
+                continue
+            if row["kind"] is None:
+                self._listed[row["id"]] = os.path.normpath(row["path"])
+                continue
+            if self.file_of(row["id"]) is None:
+                self.remember(row["path"])
+            reached = os.path.normpath(row["path"])
+            if os.path.normcase(reached) != os.path.normcase(self.file_of(row["id"]) or reached):
+                self._reached_by[row["id"]] = reached
 
     def _change_home(self, request) -> dict:
         """``POST /api/home``: a change to what the home shows, of a document by its id (``_HOME_ACTIONS``), answered
@@ -1762,7 +1764,8 @@ class CadApp:
                                            "POST": lambda: self._open_project(request, response)})
         if len(rest) == 1:
             return self._methods(request, {"GET": lambda: send_json(response, 200, self.project(rest[0], request.query)),
-                                           "DELETE": lambda: self._remove_project(response, rest[0])})
+                                           "DELETE": lambda: self._remove_project(
+                                               response, rest[0], "GET /api/v1/projects lists the projects")})
         raise ApiError(404, f"no route {request.path}", _ROUTES_HINT)
 
     def project_list(self) -> dict:
@@ -1775,9 +1778,8 @@ class CadApp:
     def project(self, ident, query) -> dict:
         """``GET /api/v1/projects/<id>``: one folder of the project (``projects.Projects.folder``) -- ``path``,
         below its root; none: the root -- or, with ``q``, the files anywhere below that folder whose path
-        holds every word (``Projects.search``). Each CAD file answered is known by its id from now on
-        (``remember``): a row's ``id`` opens its page and reads its envelope whether a page opened the file before
-        or not. Any other file answered is no document, and its id names it to Open in alone (``_listed``)."""
+        holds every word (``Projects.search``). Each file answered is known by its id from now on
+        (``_remember_rows``)."""
         record = self.projects.get(ident)
         if record is None:
             raise ApiError(404, f"no project {ident}", "GET /api/v1/projects lists the projects")
@@ -1787,15 +1789,7 @@ class CadApp:
                 else self.projects.folder(record, query.get("path"), self.notes)
         except NoFolder as error:
             raise ApiError(404, str(error), "list the project's folder: leave path out") from None
-        for row in found["documents"]:
-            if row["kind"] is None:
-                self._listed[row["id"]] = os.path.normpath(row["path"])
-                continue
-            if self.file_of(row["id"]) is None:
-                self.remember(row["path"])
-            reached = os.path.normpath(row["path"])
-            if os.path.normcase(reached) != os.path.normcase(self.file_of(row["id"]) or reached):
-                self._reached_by[row["id"]] = reached
+        self._remember_rows(found["documents"])
         return found
 
     def _open_project(self, request, response) -> None:
@@ -1816,12 +1810,12 @@ class CadApp:
         self.watcher.refresh_home()  # every page's stream says its place as it is now
         send_json(response, 201 if made else 200, {"project": public(record), "made": made})
 
-    def _remove_project(self, response, ident) -> None:
+    def _remove_project(self, response, ident, hint: str) -> None:
         """``DELETE /api/v1/projects/<id>``: the project forgotten; nothing in its folder changes,
         and its documents are standalone again. Answered with the projects as they now are, as
         ``GET /api/v1/projects`` lists them."""
         if not self.projects.remove(ident):
-            raise ApiError(404, f"no project {ident}", "GET /api/v1/projects lists the projects")
+            raise ApiError(404, f"no project {ident}", hint)
         self.watcher.refresh_home()  # every page's stream says its place as it is now
         send_json(response, 200, self.project_list())
 
@@ -2029,7 +2023,7 @@ class CadApp:
         (``count`` with ``parts`` and ``version``: how many part occurrences the page read in the file at that
         version, its bytes' ``etag``, which the cache's note keeps while the file is that version; the engine reads
         no document to count it)."""
-        from .home import picture_png as thumbnail_png, present
+        from .home import picture_png, present
 
         if type(payload) is not dict:
             raise ValueError("a recents change is {action, path}")
@@ -2049,7 +2043,7 @@ class CadApp:
         elif action == "pin":
             self.library.pin(path, True)
         elif action == "thumbnail":
-            self.notes.picture(path, thumbnail_png(payload.get("png")))
+            self.notes.picture(path, picture_png(payload.get("png")))
         elif action == "count":
             parts, version = payload.get("parts"), payload.get("version")
             if type(parts) is not int or parts < 0 or not isinstance(version, str) or not version:

@@ -10,6 +10,7 @@ import shutil
 import socket
 import tempfile
 import threading
+import time
 from pathlib import Path
 from urllib.parse import quote
 
@@ -36,18 +37,29 @@ class Events:
         self.headers = [tuple(part.strip() for part in line.split(":", 1)) for line in lines[1:]]
         self.comments = 0
 
-    def _more(self) -> bool:
-        chunk = self.socket.recv(65536)
+    def _more(self, deadline: float | None = None) -> bool:
+        """More of the stream read; with ``deadline`` (``time.monotonic``), a failure once it has passed with none."""
+        if deadline is not None:
+            left = deadline - time.monotonic()
+            if left <= 0:
+                raise AssertionError("the stream said no such event in time")
+            self.socket.settimeout(left)
+        try:
+            chunk = self.socket.recv(65536)
+        except TimeoutError:
+            raise AssertionError("the stream said no such event in time") from None
         self.buffer += chunk
         if not chunk:
             raise EOFError("the stream ended")
         return True
 
-    def next(self) -> tuple[str, dict]:
-        """The next event, ``(name, data)``; a comment between is counted."""
+    def next(self, deadline: float | None = None) -> tuple[str, dict]:
+        """The next event, ``(name, data)``, awaited ``PATIENCE`` seconds at most (or until ``deadline``); a comment
+        between is counted."""
+        deadline = time.monotonic() + PATIENCE if deadline is None else deadline
         while True:
             while b"\n\n" not in self.buffer:
-                self._more()
+                self._more(deadline)
             block, self.buffer = self.buffer.split(b"\n\n", 1)
             lines = block.decode("utf-8").split("\n")
             if all(line.startswith(":") for line in lines):
@@ -56,15 +68,18 @@ class Events:
             fields = dict(line.split(": ", 1) for line in lines)
             return fields["event"], json.loads(fields["data"])
 
-    def until(self, wanted) -> tuple[str, dict]:
-        """The first event ``wanted(name, data)`` holds of."""
+    def until(self, wanted, patience: float = PATIENCE) -> tuple[str, dict]:
+        """The first event ``wanted(name, data)`` holds of, awaited ``patience`` seconds at most: other events and the
+        stream's comments do not keep a test waiting for one that never comes."""
+        deadline = time.monotonic() + patience
         while True:
-            name, data = self.next()
+            name, data = self.next(deadline)
             if wanted(name, data):
                 return name, data
 
     def ended(self) -> bool:
         """Whether the server closed the stream: the socket reads its end (any events before it are read past)."""
+        self.socket.settimeout(PATIENCE)
         try:
             while self._more():
                 pass
@@ -92,6 +107,7 @@ class EngineFixture:
         self.port = self.http.server_address[1]
         self.thread = threading.Thread(target=self.http.serve_forever, daemon=True)
         self.thread.start()
+        self._looks: threading.Condition | None = None
 
     def close(self) -> None:
         self.engine.stop()
@@ -136,3 +152,20 @@ class EngineFixture:
         watcher = self.app.watcher
         with watcher.published:
             assert watcher.published.wait_for(condition, PATIENCE), "the watcher never got there"
+
+    def looked(self, condition) -> None:
+        """Await ``condition()`` of the watcher as of a look it made, a change or none: asked again after each look
+        it takes in (this test's own notice of one, which the watcher gives nobody)."""
+        watcher = self.app.watcher
+        if self._looks is None:
+            self._looks = threading.Condition()
+            taken = watcher._apply
+
+            def apply(looked) -> None:
+                taken(looked)
+                with self._looks:
+                    self._looks.notify_all()
+
+            watcher._apply = apply
+        with self._looks:
+            assert self._looks.wait_for(condition, PATIENCE), "the watcher never looked that far"
