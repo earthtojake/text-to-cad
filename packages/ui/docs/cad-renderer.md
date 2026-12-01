@@ -18,8 +18,8 @@ Applications use the registrations and the shared
 `src/renderers/kit` is the format-blind half of the viewer: small modules a
 renderer composes, none of which asks what it is showing. There is one renderer
 per file family, each a vertical slice over the kit: `src/renderers/board` (a KiCad board),
-`src/renderers/dxf` ([DXF renderer](#dxf-renderer)), `src/renderers/glb` ([GLB renderer](#glb-renderer)),
-`src/renderers/mesh` (STL and 3MF, [Mesh renderer](#mesh-renderer)),
+`src/renderers/dxf` ([DXF renderer](#dxf-renderer)),
+`src/renderers/mesh` (STL, 3MF and GLB, [Mesh renderer](#mesh-renderer)),
 `src/renderers/robot` (URDF and SRDF, [Robot renderer](#robot-renderer)) and
 `src/renderers/xbf` (an `.xbf`, a STEP and an STP, [Engine document renderer](#engine-document-renderer)). The kit imports itself, shared UI
 (`primitives`, `lib`, `drawing`) and the format-blind half of `@cad/core`
@@ -137,9 +137,9 @@ not: the camera fit, the studio set up per output, and PNG encoding.
 
 | family | builder (core) | viewer caller | parity page caller |
 | --- | --- | --- | --- |
-| GLB | `lib/render/glbScene.js` `createGlbScene`, over `loadRenderGlbDocument` | `glb/useGlbScene.js` | `GLB_FAMILY` |
-| STL, 3MF | `lib/render/meshScene.js` `buildMeshScene`, over `loadRenderMeshByUrl` | `mesh/useMeshScene.js` | `MESH_FAMILY` |
-| URDF, SRDF | `lib/urdf/robotScene.js` `createRobotScene` over `robotParts.js`, loaded by `lib/urdf/loadRobot.js` | `robot/RobotRenderer.jsx`, `robot/useRobotDocument.js` | `ROBOT_FAMILY` |
+| GLB | `lib/render/glbScene.js` `createGlbScene`, over `lib/render/meshDocument.js`'s `loadMeshDocument` | `mesh/meshReader.js` | `GLB_FAMILY` |
+| STL, 3MF | `lib/render/meshScene.js` `buildMeshScene`, over `loadMeshDocument` | `mesh/meshReader.js` | `MESH_FAMILY` |
+| URDF, SRDF | `lib/urdf/robotScene.js` `createRobotScene` over `robotParts.js`, read by `lib/urdf/loadRobot.js`'s `loadRobotDocument` | `robot/RobotRenderer.jsx`, `robot/robotReader.js` | `ROBOT_FAMILY` |
 | an engine document (`.xbf`, STEP) | `lib/xbf/xbfScene.js` `createXbfScene`, over `loadXbfDocument` | `xbf/xbfReader.js` | `XBF_FAMILY` |
 
 Both callers dress a scene the same way: the look from `resolveSceneSurfaceLook`, shadows
@@ -265,13 +265,12 @@ None of them renders a component.
 The workspace half of a renderer's surface is one hook too
 (`renderers/workspace/useWorkspaceDocument.js`): `useWorkspaceDocument({ view, data })`
 returns the live catalog entry of the prepared file, the prompt `resource`, the
-`services` object the shell takes and the host's commands;
-`workspaceLoadAlert` turns a catalog or loader failure into `load.alert`; and
+`services` object the shell takes, the host's commands and `reopen` (the document hook's `onGone`); and
 `useDeclinedSelectReference` consumes a host's request to select a reference in
 a file that has none without changing the view. A renderer is then its
-scene hook, its tool list, its tools' rows and its panel's sections, if it has any
-(`glb/GlbRenderer.jsx`, `mesh/MeshRenderer.jsx`, `robot/RobotRenderer.jsx`). The DXF renderer uses the workspace module without the
-shell: it has no scene, so it reaches the same catalog entry and commands directly.
+document's load ([the document hook](#a-document-on-screen-the-document-hook)), its tool list, its tools' rows and its
+panel's sections, if it has any (`mesh/MeshRenderer.jsx`, `robot/RobotRenderer.jsx`). The DXF renderer uses the
+workspace module without the shell: it has no scene, so it reaches the same catalog entry and commands directly.
 
 The shell's behaviour has one real-browser test,
 `kit/shell/RendererShell.browser.test.mjs` (deferred files, warm reopen, isolated
@@ -325,7 +324,8 @@ its own when the engine comes back after a failure that may pass); a document go
 build as its backend says it; a preview read with what is held and drawn over the document. `documentAlert(load, {
 name, t, catalogError, drawing, empty, picture, openInBrowser })` says, in this order: a frame that refuses the
 reader, the catalog unread, the open or first read failed, the last build failed, a later version unread, the value's
-reader broken since, nothing to draw.
+reader broken since, nothing to draw (`empty`), or a slicer's print file (`sliced`). A reader's refusal that says
+itself (its error's `alertIn(t)`: an SRDF with no URDF beside it) is said in those words, over the failure's card.
 
 **The xbf renderer as the worked example.** Its reader (`xbf/xbfReader.js`) is `xbfReader(client.viewCore())`:
 `loadXbfDocument(document, { core, previous })` then `createXbfScene`, its value `{ document, scene }`, released by
@@ -334,7 +334,10 @@ and the document's word on its parameters. `adoptXbf` counts a file's parts for 
 fail. The renderer draws `load.drawn`, gives the shell `load: { busy, updating, editPending: build building,
 progress: load.progress || the build's frame, alert: documentAlert(load, …) }`, hands Export `load.document.exports`
 at `load.version`, and the Params tab `load.document.parameters`. The DXF renderer is the same with
-`dxf/drawingReader.js` (its value `{ document, drawing }`) and `documentAlert`'s `drawing`.
+`dxf/drawingReader.js` (its value `{ document, drawing }`) and `documentAlert`'s `drawing`; the mesh renderer with
+`mesh/meshReader.js` (an STL, a 3MF, a GLB: its value says which, and its scene) and `documentAlert`'s `empty` and
+`sliced`; the robot renderer with `robot/robotReader.js` (its value the robot and its part list, its scene built by
+the renderer, which keeps the pose).
 
 **Moving a family onto it.** (1) Its reader: a `DocumentReader<T>` over the family's core loader, taking the
 `CadDocument`'s files by `read(name)` (every file it needs is listed; `facts` carries what resolves names), reusing
@@ -494,134 +497,108 @@ where the drawing has a Layers tab, kind `drawing`), Quick Edit's bar at the bot
   (Select, in hand, Draw and Measure), the corner's zoom, no Preview, a Display card of the Background alone, and
   its Layers tab from the first frame.
 
-## GLB renderer
-
-`createGlbRenderer` (`@cad/ui/renderers/glb`, id `glb`) shows a `.glb` as
-its NATIVE glTF scene, always: one path whether or not a clip is playing.
-
-- **Scene** (core's `lib/render/glbScene.js`): the file's hierarchy (nodes, skins, morph
-  targets, authored materials) placed in CAD space by the document's root
-  matrix. Embedded lights stay hidden, skinned and morphed meshes are never
-  frustum-culled, every mesh casts shadows. The scene owns its document and
-  releases its geometry, materials and textures. Bounds are the box sampled
-  over every clip at load, so a playing clip never re-frames or re-lights.
-- **Look**: Inspect wears the viewer's surface (a physical stand-in with the
-  viewer's roughness, metalness, clear coat and trace emissive) and keeps what
-  identifies a part: its colour, maps and opacity. Photographic Render restores
-  the authored materials exactly. Surfaces apply in both: Flat is unlit, Single
-  colour and By part override source colours and maps (the palette cycles per
-  mesh), opacity scales the authored opacity. A material without a source colour
-  (`userData.cadSourceColor === false`: no materials in the file, a writer's
-  flag, or the grey a STEP export stamps on uncoloured parts) takes the viewer's
-  surface colour in Inspect.
-- **Display**: `viewFeaturesForKind("glb", { parts, explodeParts })`: Solid and Clip, Parts where
-  the file has several meshes, and Explode where it has two or more rigid nodes that draw
-  (`explodeParts`); Preview draws Render.
-- **Tools** (`glb/tools.js`): **Select** (in hand as the file opens), **Draw**,
-  **Measure**, **Explode** (several parts only) and **Clip**. Select picks a NODE: the glTF
-  node a mesh belongs to, marked on load (`userData.gltfNode`, `glbMeshData.js`), named
-  `n<index>` after the file's `nodes[index]`; a selection is any number of nodes, each a chip
-  in Quick Edit (its name, told apart by its id where several share it) whose card says
-  `nodes[i]`, its triangles and, for a GLB the engine exported, the STEP occurrence it came from;
-  the scene lights it with a STEP part's highlight ink (`sceneHighlight.js`). Measure takes
-  points on its surface and reads glTF's metres, approximately (see
-  [Measure on a mesh](#measure-on-a-mesh)). Explode moves the rigid nodes that draw along the
-  file's tree (`sceneExplode.js`); Clip cuts every surface and caps the cut. There is no filter
-  menu and no copy-references key; its viewport menu (`kit/tools/select/sceneMenu.js`) is a node's
-  reference, Select and the framing, and a double-click on empty space fits.
-- **One motion at a time** (`kit/tools/model-effects/motionExclusion.js`): Explode set, the
-  routine playing (or owning the pose) and Clip set each put the other two back, decided by
-  value. A routine lets go of Explode before it plays, so it starts from where the nodes were
-  authored; a routine let go puts them back under Explode's (`syncExplode`).
-- **Animation** (`glb/useGlbAnimation.js`): clips play from the shell's Animation tab (the panel's last) in the tools view
-  (`AnimationSection.jsx`: the Clip dropdown row, always, one clip too, the transport, Speed and Loop, Reset at its bottom right; its scrubber's
-  start the rest pose) and from Preview's playbar in
-  Preview (`PreviewPlaybar.jsx`). The file OPENS AT REST — one `AnimationMixer` on the native scene, built by
-  the first play, scrub or clip choice. Preview plays a routine of its own, a second
-  `useGlbAnimation` on its own scene's document: at rest each time it opens, played only by
-  the person, gone as it closes; the tools view's clip is never touched.
-- **Panels**: the view's panel from the first frame, its Model tab the file's node tree (`kit/inspector/SceneTreeSection.jsx`,
-  the panel's placeholder rows in it while the file loads; a GLB with no node, one row named for the file, which picks nothing), then, for a file
-  with clips, the shell's Animation tab. Preview is the shell's, as for every 3D file; it draws the
-  scene's sibling (`createSibling()` in core's `glbScene.js`: a SkeletonUtils clone wearing
-  copies of the file's authored materials, kept before any look, over the editor's geometry
-  and textures, with a sibling `document` for its routine; `kit/shell/usePreviewScene.js`).
-- **Quick Edit**: as a STEP's — the picked nodes as references (`model.glb#n12`), the
-  annotation and the views (Clip and Explode in their `display`), Copy, Queue and Send; no
-  measurement, as no renderer's Quick Edit carries one.
-- **Host commands**: the base live commands, and `clearSelection`; `select` is declined with
-  a sentence (a node is picked by a person), a `selectReference` host request is consumed and
-  acknowledged without changing the view, and live state reports `selectedNodes`.
-- **State**: the shell record under `[path, "glb"]`. Records written under
-  `[path, "cad"]` are not migrated.
-
 ## Mesh renderer
 
-`createMeshRenderer` (`@cad/ui/renderers/mesh`, id `mesh`) shows an `.stl`
-or a `.3mf` as what it is: triangles, and in a 3MF a colour per object.
+`createMeshRenderer` (`@cad/ui/renderers/mesh`, id `mesh`) shows a mesh file -- an `.stl`, a `.3mf`, a `.glb` -- as what
+it is: an STL's and a 3MF's triangles (in a 3MF, a colour per object), a GLB's NATIVE glTF scene, always, one path
+whether or not a clip is playing. One renderer, one set of tools and one registration for the three; what differs by
+format is the reader's value's (`kind`, its scene, an STL's decode, its unit) and its scene's (a GLB's clips and rigid
+nodes, a 3MF's objects, an STL's bodies), never a second renderer.
 
-- **Scene** (core's `lib/render/meshScene.js`, `buildMeshScene`): one `Mesh` per object of the file (a 3MF has one per
-  object and material; an STL one per body, `b<n>`, else one, `b1`) and nothing else: no part table,
-  display records, edges or selectors. An STL's bodies are core's `lib/render/stlBodies.js` (`withStlBodies`): the
-  connected pieces of its triangles, corners welded at `STL_WELD_TOLERANCE` (a millionth) of the bounding diagonal,
+- **Reading** (`mesh/meshReader.js`, through [the document hook](#a-document-on-screen-the-document-hook)): the file's
+  document, whatever its backend, its bytes by `read(name)` and decoded by core (`lib/render/meshDocument.js`'s
+  `loadMeshDocument`): an STL in the STL worker where there is one (a copy of its bytes transferred to it), a 3MF on the
+  page (falling back to the package reader where three's loader rejects it), a GLB on the page with the files it names
+  beside it (its external buffers and images), each read by its name among the document's files -- nothing is fetched by
+  an address, and a GLB that names a file its document does not list is refused. An STL's or a 3MF's decode is kept in
+  the page's one bounded memory of decodes by its document, its name and its version, so a file opened again reads and
+  parses nothing; a GLB's native scene is mutable animation state with one owner, never kept. A GLB changes when any of
+  its files does (the document's version covers its buffers and images). Progress reads "Reading model", then
+  "Loading geometry 0/1". A new version replaces the scene when it is ready, the old one kept on screen meanwhile.
+- **Scene**: an STL's or a 3MF's (core's `lib/render/meshScene.js`, `buildMeshScene`): one `Mesh` per object of the
+  file (a 3MF has one per object and material; an STL one per body, `b<n>`, else one, `b1`) and nothing else: no part
+  table, display records, edges or selectors. An STL's bodies are core's `lib/render/stlBodies.js` (`withStlBodies`):
+  the connected pieces of its triangles, corners welded at `STL_WELD_TOLERANCE` (a millionth) of the bounding diagonal,
   joined by union-find, numbered largest first by triangles, an ASCII STL's named solids kept apart; past
-  `STL_BODY_LIMIT` (2,000) the file is one body. One unnamed body is named for the file (`buildMeshScene`'s `name`).
-  A 3MF's object knows its place in the build (`o2.1`:
-  the second build item, its first component; `threeMfMeshData.js` reads it from three's
-  loader and from the package reader alike) and its unit the one the model declares
-  (`<model unit>`, read from the head of the root model part alone). Geometries
-  come from `@cad/core/lib/render/meshObjects.js` (`buildMeshObjects`): views
-  over the arrays core decoded, never copies, with the display normals of
-  `meshNormals.js` (creased at 30° up to `CREASED_NORMAL_MAX_TRIANGLES`, plain
-  vertex normals above it) and a 3MF's build transforms baked in.
-- **Loading** (`mesh/useMeshScene.js`): core's `loadRenderMeshByUrl`, so an STL is
-  parsed in the STL worker where there is one, a 3MF that three's loader rejects
-  falls back to the package reader, and the decode is cached per file revision:
-  reopening a file fetches and parses nothing. Progress reads "Reading model",
-  then "Loading geometry 0/1". A new revision replaces the scene when it is ready. An STL shows first as
-  one body, the whole file; its bodies are split after (core's `loadStlBodies`, `stlMeshWorkerClient.js`: in the STL
-  worker over a copy of the triangles, else on the page, once per decode, the decode never written — on a million
-  triangles the split takes about twice the parse) and, where there are several, replace the scene, what was picked
-  in the first one let go.
-- **Look**: a mesh authors no finish, so Solid wears the viewer's surface and
-  Render the studio's, over the same colours (`setSurfaceLook` never keeps an
-  "authored" finish). Original keeps each object's source colour; an object
-  without one takes the viewer's surface colour, and once one object of a 3MF is
-  coloured the rest keep the colour their material carried. Flat is unlit,
-  Single colour and Color by part override source colours (the palette is dealt
-  in the order it always was, `paletteIndex`), opacity applies to every object.
-- **Display**: `viewFeaturesForKind` (Solid and Clip, and Parts for a 3MF of several objects or an STL of several bodies;
-  Preview drawing Render).
-- **Tools** (`mesh/tools.js`): a 3MF has **Select** (its objects, by their place in the
-  build: `model.3mf#o2.1`; an unnamed one is "Object o2.1"), **Draw**, **Measure** (in the
-  unit the file declares, approximately) and **Clip**, Select in hand as it opens. An STL is
-  in no unit: **Select** (its bodies, by their number: `model.stl#b2`), **Draw** and **Clip**, Select in hand as it
-  opens. Neither has parts to move apart, and their viewport menu is an object's or a body's reference and Select,
-  then the framing; a double-click on empty space fits.
-- **Panels**: the view's panel from the first frame, its Model tab the file's objects or bodies
-  (`kit/inspector/SceneTreeSection.jsx`, a row each, the panel's placeholder rows while the file loads; one row for a 3MF of one object or an
-  STL of one body). Preview is the shell's, as for every 3D file;
-  it draws the scene's sibling (`createSibling()`: its own meshes, materials and look over the
-  editor's geometry; `kit/shell/usePreviewScene.js`).
-- **Alerts**: a file that fails to parse raises the load alert ("Couldn’t load
-  the model", with the loader's error in Details); one that parses to no
-  triangles raises "No geometry to display", unless it is a 3MF that carries G-code: a slicer's print file
-  (a `.gcode.3mf`), which says so and that it opens in the slicer, a warning with no Retry or Report Issue.
-- **Quick Edit**: as a STEP's — the picked objects or bodies as references, the annotation and the
-  views (Clip in their `display`).
-- **Host commands**: the base live commands, and `clearSelection`; `select` is declined with
-  a sentence, a `selectReference` host request is consumed and acknowledged without changing
-  the view, and live state reports `selectedObjects`.
-- **State**: the shell record under `[path, "mesh"]`. Records written under
-  `[path, "cad"]` are not migrated.
+  `STL_BODY_LIMIT` (2,000) the file is one body. One unnamed body is named for the file (`buildMeshScene`'s `name`). An
+  STL shows first as one body, the whole file; its bodies are split after (core's `loadStlBodies`,
+  `stlMeshWorkerClient.js`: in the STL worker over a copy of the triangles, else on the page, once per decode, the decode
+  never written -- on a million triangles the split takes about twice the parse) and, where there are several, replace
+  the scene (`MeshRenderer.jsx`'s `useStlBodies`), what was picked in the first one let go. A 3MF's object knows its
+  place in the build (`o2.1`: the second build item, its first component; `threeMfMeshData.js` reads it from three's
+  loader and from the package reader alike) and its unit the one the model declares (`<model unit>`, read from the head
+  of the root model part alone). Geometries come from `@cad/core/lib/render/meshObjects.js` (`buildMeshObjects`):
+  views over the arrays core decoded, never copies, with the display normals of `meshNormals.js` (creased at 30° up to
+  `CREASED_NORMAL_MAX_TRIANGLES`, plain vertex normals above it) and a 3MF's build transforms baked in. A GLB's (core's
+  `lib/render/glbScene.js`): the file's hierarchy (nodes, skins, morph targets, authored materials) placed in CAD space
+  by the document's root matrix. Embedded lights stay hidden, skinned and morphed meshes are never frustum-culled, every
+  mesh casts shadows. The scene owns its document and releases its geometry, materials and textures. Bounds are the
+  box sampled over every clip at load, so a playing clip never re-frames or re-lights.
+- **Look**: an STL and a 3MF author no finish, so Solid wears the viewer's surface and Render the studio's, over the
+  same colours (`setSurfaceLook` never keeps an "authored" finish). Original keeps each object's source colour; an
+  object without one takes the viewer's surface colour, and once one object of a 3MF is coloured the rest keep the
+  colour their material carried. A GLB's Inspect wears the viewer's surface (a physical stand-in with the viewer's
+  roughness, metalness, clear coat and trace emissive) and keeps what identifies a part: its colour, maps and opacity;
+  Photographic Render restores the authored materials exactly. A GLB material without a source colour
+  (`userData.cadSourceColor === false`: no materials in the file, a writer's flag, or the grey a STEP export stamps on
+  uncoloured parts) takes the viewer's surface colour in Inspect. For all three, Flat is unlit, Single colour and Color
+  by part override source colours (and a GLB's maps; the palette is dealt in the order it always was, `paletteIndex`, a
+  GLB's per mesh), opacity applies to every object.
+- **Display**: `viewFeaturesForKind(kind, { parts, explodeParts })`: Solid and Clip, Parts for a file of several
+  objects, bodies or meshes, and Explode for a GLB of two or more rigid nodes that draw (`explodeParts`); Preview draws
+  Render.
+- **Tools** (`mesh/tools.js`): **Select** (in hand as the file opens), **Draw**, **Measure** where the file has a unit
+  (a GLB in glTF's metres, a 3MF in the unit it declares, approximately: see [Measure on a mesh](#measure-on-a-mesh);
+  an STL is in no unit, and has none), **Explode** (a GLB of several rigid nodes) and **Clip**. Select picks a GLB's
+  NODE (the glTF node a mesh belongs to, marked on load, `userData.gltfNode`, `glbMeshData.js`, named `n<index>` after
+  the file's `nodes[index]`; its card says `nodes[i]`, its triangles and, for a GLB the engine exported, the STEP
+  occurrence it came from), a 3MF's object by its place in the build (`model.3mf#o2.1`; an unnamed one is "Object
+  o2.1"), an STL's body by its number (`model.stl#b2`); a selection is any number of them, each a chip in Quick Edit,
+  lit with a STEP part's highlight ink (`sceneHighlight.js`). Explode moves a GLB's rigid nodes that draw along the
+  file's tree (`sceneExplode.js`); Clip cuts every surface and caps the cut. There is no filter menu and no
+  copy-references key; the viewport menu (`kit/tools/select/sceneMenu.js`) is a part's reference, Select and the
+  framing, and a double-click on empty space fits.
+- **One motion at a time** (`kit/tools/model-effects/motionExclusion.js`): Explode set, a GLB's routine playing (or
+  owning the pose) and Clip set each put the other two back, decided by value. A routine lets go of Explode before it
+  plays, so it starts from where the nodes were authored; a routine let go puts them back under Explode's
+  (`syncExplode`).
+- **Animation** (`mesh/useGlbAnimation.js`): a GLB's clips play from the shell's Animation tab (the panel's last) in the
+  tools view (`AnimationSection.jsx`: the Clip dropdown row, always, one clip too, the transport, Speed and Loop, Reset
+  at its bottom right; its scrubber's start the rest pose) and from Preview's playbar in Preview
+  (`PreviewPlaybar.jsx`). The file OPENS AT REST -- one `AnimationMixer` on the native scene, built by the first play,
+  scrub or clip choice. Preview plays a routine of its own, a second `useGlbAnimation` on its own scene's document: at
+  rest each time it opens, played only by the person, gone as it closes; the tools view's clip is never touched.
+- **Panels**: the view's panel from the first frame, its Model tab the file's nodes, objects or bodies
+  (`kit/inspector/SceneTreeSection.jsx`, a row each, the panel's placeholder rows while the file loads; one row for a
+  file of one; a GLB with no node, one row named for the file, which picks nothing), then, for a GLB with clips, the
+  shell's Animation tab. Preview is the shell's, as for every 3D file; it draws the scene's sibling (`createSibling()`:
+  an STL's or a 3MF's own meshes, materials and look over the editor's geometry; a GLB's a SkeletonUtils clone wearing
+  copies of the file's authored materials, kept before any look, over the editor's geometry and textures, with a
+  sibling `document` for its routine; `kit/shell/usePreviewScene.js`).
+- **Alerts** (`documentAlert`): a file that fails to read raises the load alert ("Couldn’t load the model", with the
+  reader's error in Details; a Git LFS pointer is said as one); one that holds no triangles raises "No geometry to
+  display", unless it is a 3MF that carries G-code: a slicer's print file (a `.gcode.3mf`), which says so and that it
+  opens in the slicer, a warning with no Retry or Report Issue (`sliced`).
+- **Export**: the document's own exports (`load.document.exports`: an engine's, the other mesh kinds, made by its export
+  jobs at the version on screen); a document with none (a share's, a file in hand) offers none.
+- **Quick Edit**: as a STEP's -- the picked parts as references (`model.glb#n12`, `model.3mf#o2.1`, `model.stl#b2`), the
+  annotation and the views (Clip and Explode in their `display`), Copy, Queue and Send; no measurement, as no
+  renderer's Quick Edit carries one. A prompt's ink is in the scene's coordinates: an STL's bare numbers, a 3MF's
+  declared unit, a GLB's millimetres.
+- **Host commands**: the base live commands, and `clearSelection`; `select` is declined with a sentence (a part is
+  picked by a person), a `selectReference` host request is consumed and acknowledged without changing the view, and
+  live state reports `selectedNodes` (a GLB) or `selectedObjects` (an STL, a 3MF).
+- **State**: the shell record under `[path, "mesh"]`. Records written under `[path, "glb"]` or `[path, "cad"]` are not
+  migrated.
 
 ## Robot renderer
 
 `createRobotRenderer` (`@cad/ui/renderers/robot`, id `robot`) shows a
 `.urdf` or `.srdf` as its kinematic tree. One renderer, one payload: the page
-resolves the description from its files (`client.robotDocument`, core's `client/robotDocument.js` over
-`lib/urdf/robotDescription.js`, on every host: an engine's files by its routes, a share's or files in hand by their
-bundle's `files/`) into the articulation it plays, played by core's `common/articulation.js`, the visuals it
+resolves the description from its document's files (`robot/robotReader.js`, through
+[the document hook](#a-document-on-screen-the-document-hook), over core's `lib/urdf/loadRobot.js` and
+`lib/urdf/robotDescription.js`, on every host: an engine's, a share's or files in hand, by the names its document
+lists, with its `facts`) into the articulation it plays, played by core's `common/articulation.js`, the visuals it
 draws (each mesh at its rest placement: a link's mesh file, or a box, cylinder or sphere
 the page meshed, held by its digest) and the facts a person reads back. An SRDF is its paired URDF with the SRDF's
 semantics on it (group states as named poses, end effectors, planning groups). A
@@ -650,17 +627,18 @@ Nothing below the loader asks which format it was.
   rest placement, source mesh and palette place. A primitive the page meshed carries no name
   and is never an object. Geometries wrap the loader's arrays and are shared by visuals
   that name one mesh.
-- **Loading** (`robot/useRobotDocument.js`, over core's `lib/urdf/loadRobot.js`):
-  the robot resolved from its files (`robotDocument`'s `resolve`, held by the description's
-  revision and its files' version; a share an earlier release made answers the payload its server resolved,
-  `loadRenderRobot`), then every distinct mesh URL it names (`loadRenderMeshByUrl`, at most six
-  at a time; a mesh file by its host's URL, a primitive from the page's memory, `robotResources`). An engine's robot
-  is resolved again when its files' version moves (`useNextVersion`): a mesh file or the URDF an SRDF draws saved.
-  Progress reads "Loading URDF", "Loading meshes 3/13",
-  "Building robot". The robot is published once, whole. A mesh that cannot be fetched
-  fails the load. A warm file is on screen on the first render; a new revision loads
-  behind the robot on screen and keeps the pose it was left in while its controls and
-  named poses are unchanged (`poseLogic`), and opens at its opening pose when they
+- **Loading** (`robot/robotReader.js`, over core's `loadRobotDocument`): the robot
+  resolved from its descriptions (read as the resolver asks for them; the names they hold resolved with the document's
+  `facts`: an SRDF's `urdf`, `packages`, `references`, `unsent`, a share's `leftOut`), then every distinct mesh it
+  names, each by its name among the document's files (at most eight at a time, by the device's cores) and decoded
+  (`lib/render/meshDocument.js`: kept by its document, its name and its version), a primitive from the GLB the page
+  made of it. A robot changes when any of its files does (its document's version covers them all: a mesh file, the URDF
+  an SRDF draws), and a new version reads only what moved: its descriptions again where one it read moved (or the files
+  listed changed), each mesh whose file (or a file beside a GLB) did; the rest is the robot on screen's. Progress reads
+  "Loading URDF", "Loading meshes 3/13", "Building robot". The robot is published once, whole. A mesh that cannot be
+  read fails the load, its error naming the link and the mesh as the description wrote it. A file opened again reads
+  and decodes no mesh it decoded before; a new version loads behind the robot on screen and keeps the pose it was
+  left in while its controls and named poses are unchanged (`poseLogic`), and opens at its opening pose when they
   changed. An SRDF the resolver could not pair (the ONE `.urdf` in the same folder whose
   `<robot name>` matches) raises an alert that says what was looked for, around the resolver's
   sentence; any other refusal is the load alert, with that sentence as its reason.
@@ -722,7 +700,7 @@ Nothing below the loader asks which format it was.
   acknowledged without changing the view. Live state adds `selectedLinks` and `selectedPartIds`.
 - **State**: the file's view under `[path, "robot"]`; its slices are
   `pose` (the control values) and `visibility` (the hidden component ids), written against the
-  description's revision and restored only under it. The tracked named pose, the selection and the tree's disclosure
+  robot's version (its document's) and restored only under it. The tracked named pose, the selection and the tree's disclosure
   are not stored.
 - **Test seams** (read-only): `window.__cadJointHandles()` (knobs in CSS pixels,
   with values and drawn travel), `window.__robotLinks()` (every link group's frame)
@@ -1012,23 +990,19 @@ the background is current when it is shown, preserving browser refresh behavior
 without a DOM dependency in core. Catalog requests retain the ten-second
 timeout and the same error text.
 
-Each prepared CAD document owns a render session, with its own abort signal and worker
-leases. The client owns the origin-bound resource provider. Disposing a session aborts its
-reads; disposing the client aborts its provider requests. There is no page-wide mutable
-cache provider. A kernel document's meshes are the view core's, in the page, by the engine's rule and
+Each prepared CAD document holds a render session: its file is on screen, and its catalog row is read again while it
+is. A document's reads are its load's (`useDocument`): the load ends them as the view closes or a newer version
+supersedes them, and disposing the client aborts its requests. A kernel document's meshes are the view core's, in the page, by the engine's rule and
 tessellation; the browser keeps them by geometry key (`@cad/core`'s `lib/xbf/xbfCache.js`) and never writes a file.
 
-On mount, immutable mesh and complete robot state are read synchronously from
-the existing bounded decoded caches. Reopening a warm file can therefore show
-those assets on its first render while file-owned controls restore their own
-camera and pose. An engine document's parts are held by the versions that hold them: a new
-version meshes only the parts it has not held, and reads from the browser's cache the ones it held before. A replacement service or changed backend
-identity starts a new resource generation, preventing URL cache reuse across changed
-credentials or origins. A native GLB scene and its animation mixer are never cached:
-they are mutable state with one owner, the GLB renderer's mounted scene.
+A mesh file's decode, and a robot's link meshes', are kept in the page's one bounded memory of decodes by document,
+name and version (`@cad/core`'s `lib/render/meshDocument.js`), so reopening a file reads and decodes none of them again
+while file-owned controls restore their own camera and pose. An engine document's parts are held by the versions that
+hold them: a new version meshes only the parts it has not held, and reads from the browser's cache the ones it held
+before. Nothing is kept by an address: a version is a state, so nothing kept is stale. A native GLB scene and its
+animation mixer are never kept: they are mutable state with one owner, the mesh renderer's mounted scene.
 
-Worker infrastructure is reference-counted across live render sessions. The
-last session releases workers and pending work. Playback clocks are separate
+The STL worker is made on its first request and ends once idle; a request ended cancels its own work alone. Playback clocks are separate
 per mounted renderer. Asset loads and the routines' keyframe loads have
 their own abort signals; changing or closing a file cannot install a late
 result into the next file. A renderer release does not dispose a host's shared
@@ -1521,7 +1495,7 @@ reloaded file starts at rest, with the Speed and Loop chosen, if any, as does a 
 left and shows again, and a file the page has not shown starts at the defaults.
 
 No component renders for a playing frame. While a routine plays, the animation clock calls
-the renderer's frame once per tick (`usePlaybackFrames`; the GLB renderer drives its mixer so),
+the renderer's frame once per tick (`usePlaybackFrames`; the mesh renderer drives a GLB's mixer so),
 and the scrubber is the clock's only React subscriber. A tick is one animation frame: the
 player advances the time by what the frame took (`advanceAnimationElapsed` in core's
 `common/animationClock.js`) and draws it; nothing paces the frames.
