@@ -303,6 +303,7 @@ export default {
   "home.folderFailed": "Couldn't read this folder. It may have been moved or renamed.",
   "home.projectMissing": "This project's folder is gone. Remove it, or put the folder back.",
   "home.projectTruncated": "Not every file is listed: this folder holds more than CAD lists at once.",
+  "home.listTruncated": "Not every file is listed: only the most recent are shown.",
   "home.place.recents": "Recents",
   "home.place.starred": "Starred",
   "home.project": "Project",
