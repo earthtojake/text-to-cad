@@ -238,21 +238,21 @@ class TabServerTest(_Session):
         def request(url, headers=None, body=None, method="GET"):
             return self.call("cad_http", {"method": method, "url": url, "headers": headers or {},
                                          "body": base64.b64encode(json.dumps(body).encode()).decode() if body is not None else ""})
-        # Refused before anything routes it, the range cache included.
-        for url in ("/api/v1/server", "/api/v1/local/pick", "/api/v1/documents", "/api/v1/local/files?path=x", "/api/v1/settings",
-                    "/api/v1/local/activity", "/api/v1/settings?share=true", "/app"):
+        # Refused before anything routes it.
+        for url in ("/api/v1/server", "/api/server", "/api/local/pick", "/api/documents", "/api/documents?path=x", "/api/settings",
+                    "/api/local/activity", "/api/settings?share=true", "/app"):
             with self.subTest(url=url):
                 blocked = request(url, {"x-cad-viewer": "1", "range": "bytes=0-20", "if-range": "guessed"})
                 self.assertTrue(blocked["isError"])
                 self.assertEqual(blocked["structuredContent"], {"refused": "capability"})  # why alone, nothing routed
         for bad in ("guessed", other._app_token):
-            self.assertTrue(request("/api/v1/settings", {"x-cad-app": bad})["isError"])
-        self.assertEqual(request("/api/v1/server", {"X-Cad-App": token})["structuredContent"]["status"], 200)
+            self.assertTrue(request("/api/settings", {"x-cad-app": bad})["isError"])
+        self.assertEqual(request("/api/server", {"X-Cad-App": token})["structuredContent"]["status"], 200)
         # App opt-in still reaches the ordinary route and its cross-site guard.
         telemetry = {"telemetry": {"share": True}}
-        self.assertEqual(request("/api/v1/settings", {"x-cad-app": token}, telemetry, "PUT")["structuredContent"]["status"], 403)
+        self.assertEqual(request("/api/settings", {"x-cad-app": token}, telemetry, "PUT")["structuredContent"]["status"], 403)
         with mock.patch.object(self.server.analytics, "choose", return_value={"saved": True}) as choose:
-            reply = request("/api/v1/settings", {"x-cad-app": token, **GUARDED}, telemetry, "PUT")
+            reply = request("/api/settings", {"x-cad-app": token, **GUARDED}, telemetry, "PUT")
             self.assertEqual(reply["structuredContent"]["status"], 200)
             choose.assert_called_once_with(True, by="app")
         # Removed settings routes have exactly the unknown-route behavior, even with a stale file.
@@ -260,7 +260,7 @@ class TabServerTest(_Session):
         settings.write_text('{"features":{"quickEdit":false}}', encoding="utf-8")
         with mock.patch.dict(os.environ, {"CAD_STATE_DIR": str(self.tmp)}):
             for method, expected in (("GET", 404), ("POST", 404)):
-                self.assertEqual(request("/api/v1/features", {"x-cad-app": token, **GUARDED}, method=method)["structuredContent"]["status"], expected)
+                self.assertEqual(request("/api/features", {"x-cad-app": token, **GUARDED}, method=method)["structuredContent"]["status"], expected)
 
     def test_the_page_tools_answer_only_the_page_that_holds_the_session_s_capability(self) -> None:
         # The host is asked to keep app-only tools from the model; the server does not rely on it.
@@ -302,10 +302,10 @@ class TabServerTest(_Session):
         self.assertNotIn(self.server._app_token, json.dumps(read))
 
     def test_no_page_and_no_launch_says_a_newer_release_is_out(self) -> None:
-        """``/api/v1/server`` and each launch carry the release this server runs and no ``notice`` or ``update`` (what
-        the pages of 0.10.0 to 0.11.11 read), whatever the feed as last read says, for every session alike (a
-        launcher's ``pin`` is read for nothing); the update button's state, ``cadUpdate``, is none where cad cannot
-        update itself (a checkout, no global install)."""
+        """The hand-over an earlier release's page reads (``/api/v1/server``) and each launch carry the release this
+        server runs and no ``notice`` or ``update`` (what the pages of 0.10.0 to 0.11.11 read), whatever the feed as last
+        read says, for every session alike (a launcher's ``pin`` is read for nothing); the update button's state
+        (``/api/server``'s ``update``) is none where cad cannot update itself (a checkout, no global install)."""
         import cad_server
         from cad_server import updates
 
@@ -314,9 +314,8 @@ class TabServerTest(_Session):
             read = self.http("GET", "/api/v1/server")[1]
             self.assertEqual(read["release"], cad_server.__version__)
             self.assertFalse({"notice", "update"} & set(read))
-            self.assertIsNone(read["cadUpdate"])
+            self.assertIsNone(self.http("GET", "/api/server")[1]["update"])
             self.assertNotIn("notice", self.launch("cad_home"))
-            self.assertNotIn("cadUpdate", self.launch("cad_home"))
             self.assertNotIn("notice", self.launch("cad_open", {"source": self.bracket}))
             store = session(self.tmp / "state", app=self.server.app, page=self.server.page)
             params = initialize_params({"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": CODEX})
@@ -379,14 +378,14 @@ class TabServerTest(_Session):
         self.assertEqual(shown["structuredContent"], {"delivered": 1, "view": "v1"})
         event, = self.call("cad_sync", {"view": "v1", "surface": "tab"})["structuredContent"]["requests"]
         self.assertEqual(event["launch"]["model"], str(board))
-        status, opened = self.http("POST", "/api/v1/documents", {"path": str(board)})
-        self.assertEqual((status, opened["kind"]), (201, "kicad_pcb"))
+        status, opened = self.http("GET", f"/api/documents?path={quote(str(board), safe='')}")
+        self.assertEqual((status, opened["kind"]), (200, "kicad_pcb"))
         def read():
-            # The page plots the board itself: it lists the project's files and reads each by its name, through the
-            # call, as it reads every route.
-            status, listing = self.http("GET", f"{opened['api']}/project")
+            # The page plots the board itself: its read lists the project's files and it reads each by its name,
+            # through the call, as it reads every route.
+            status, listing = self.http("GET", f"/api/documents/{opened['id']}")
             self.assertEqual((status, [entry["name"] for entry in listing["files"]]), (200, ["blinky.kicad_pcb"]))
-            status, data = self.http("GET", f"{opened['api']}/source?name=blinky.kicad_pcb")
+            status, data = self.http("GET", f"/api/documents/{opened['id']}/file?name=blinky.kicad_pcb")
             self.assertEqual(status, 200)
             return listing["version"], data
 
@@ -621,9 +620,9 @@ class TabServerTest(_Session):
         refused = self.call("cad_sync", {"view": "v1", "surface": "tab", "watch": {"places": ["recents", other]}})["structuredContent"]
         self.assertEqual([(entry["kind"], entry["name"]) for entry in refused["watchError"]], [("place", other)])
         self.assertEqual(self.http("GET", f"/api/home?place={other}")[0], 400)
-        # What the engine does for the view's own server: open the web viewer's page in the person's browser.
+        # What the engine does for the view, as data.
         status, server = self.http("GET", "/api/server")
-        self.assertEqual((status, server["capabilities"]["openInBrowser"]), (200, True))
+        self.assertEqual((status, sorted(server["capabilities"])), (200, ["activity", "link", "pick", "pickAny", "reveal"]))
 
     def test_the_sidebar_and_a_tab_with_nothing_to_show_open_the_home(self) -> None:
         read = self.http("GET", f"/api/documents?path={quote(self.bracket, safe='')}")[1]
@@ -1339,7 +1338,8 @@ class TunnelBoundTest(_Session):
         model = self.workspace / "parts" / "big.stl"
         body = os.urandom(3 * MAX_REPLY_BYTES + 7)
         model.write_bytes(body)
-        url = f"http://cad.invalid/api/v1/local/files?path={quote(str(model), safe='')}"
+        ident = self.http("GET", f"/api/documents?path={quote(str(model), safe='')}")[1]["id"]
+        url = f"http://cad.invalid/api/documents/{ident}/file?name=big.stl"
         whole, sizes, etags = self.read(url)
         self.assertEqual((whole, len(sizes), len(etags)), (body, 4, 1))
         self.assertLessEqual(max(sizes), MESSAGE_BOUND)
@@ -1350,9 +1350,9 @@ class TunnelBoundTest(_Session):
         reply, size = self.sized("GET", url)
         self.assertEqual((reply["status"], size < 1024), (502, True))
 
-    def test_an_engine_part_read_in_parts_is_the_engines_one_answer(self) -> None:
-        # A preview's .xbf, which the engine answers from memory: read a range at a time, every later range
-        # cut from the body the first kept, never asked of the engine again.
+    def test_a_body_held_in_memory_read_in_parts_is_one_body(self) -> None:
+        # A preview's .xbf, which the engine holds in memory: read a range at a time, each range of the body it holds,
+        # every part named by that one body.
         body = os.urandom(2 * MAX_REPLY_BYTES + 11)
         asked = []
 
@@ -1360,8 +1360,8 @@ class TunnelBoundTest(_Session):
             asked.append(request.path)
             response.send_bytes(200, body, "application/octet-stream")
 
-        preview = "/api/v1/documents/xbf/6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab~preview-p1/source"
-        url = f"http://cad.invalid{preview}"
+        preview = "/api/documents/6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab~preview-0123456789abcdef/file"
+        url = f"http://cad.invalid{preview}?name=a.xbf"
         whole, sizes, etag = b"", [], ""
         with mock.patch.object(self.server.tunnel.app, "handle", handle):
             while len(whole) < len(body):
@@ -1372,7 +1372,7 @@ class TunnelBoundTest(_Session):
                 self.assertEqual(reply["headers"]["etag"], etag)
                 whole += base64.b64decode(reply["body"])
                 sizes.append(size)
-        self.assertEqual((whole, asked), (body, [preview]))
+        self.assertEqual((whole, asked), (body, [preview] * 3))
         self.assertEqual(len(sizes), 3)
         self.assertLessEqual(max(sizes), MESSAGE_BOUND)
 
@@ -1392,7 +1392,7 @@ class TunnelBodyTest(unittest.TestCase):
 
         from cad_server.mcp.tunnel import GZIP_JSON_MIN_BYTES, ViewerTunnel
 
-        catalog = {"entries": [{"file": f"/parts/part-{index}.step", "hash": f"{index:064x}"} for index in range(200)]}
+        listing = {"rows": [{"path": f"/parts/part-{index}.step", "version": f"{index:064x}"} for index in range(200)]}
         binary = os.urandom(65536)  # a mesh's floats, an image: gzip saves nothing
         source = bytes(range(256)) * 256  # an .xbf, a module: it does
 
@@ -1400,11 +1400,11 @@ class TunnelBodyTest(unittest.TestCase):
             serving = staticmethod(lambda caller: contextlib.nullcontext())
 
             def handle(self, request, response) -> None:
-                if request.path == "/api/v1/documents":
-                    response.send_json(200, catalog)
-                elif request.path == "/api/v1/documents/abc/version":
+                if request.path == "/api/home":
+                    response.send_json(200, listing)
+                elif request.path == "/api/documents/abc":
                     response.send_json(200, {"version": "1-1"})
-                elif request.path.endswith("/source"):
+                elif request.query.get("name") == "a.xbf":
                     response.send_bytes(200, source, "application/octet-stream")
                 else:
                     response.send_bytes(200, binary, "application/octet-stream")
@@ -1415,57 +1415,22 @@ class TunnelBodyTest(unittest.TestCase):
         def call(path: str, method: str = "GET") -> dict:
             return tunnel.serve(method=method, url=f"http://cad.invalid{path}", headers={}, body=b"")
 
-        written = json.dumps(catalog, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+        written = json.dumps(listing, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
         self.assertGreater(len(written), GZIP_JSON_MIN_BYTES)
-        reply = call("/api/v1/documents")
+        reply = call("/api/home?place=recents")
         self.assertEqual(reply["encoding"], "gzip")
         self.assertEqual(gzip.decompress(base64.b64decode(reply["body"])), written)
         self.assertEqual(int(reply["headers"]["content-length"]), len(written))
         self.assertLess(len(reply["body"]), len(base64.b64encode(written)) // 4)
-        for path, method, body in (("/api/v1/documents/abc/version", "GET", b'{"version":"1-1"}'),
-                                   ("/api/v1/local/files?path=/parts/a.stl", "GET", binary), ("/api/v1/documents", "HEAD", b"")):
+        for path, method, body in (("/api/documents/abc", "GET", b'{"version":"1-1"}'),
+                                   ("/api/documents/abc/file?name=a.stl", "GET", binary), ("/api/home?place=recents", "HEAD", b"")):
             reply = call(path, method)
             self.assertNotIn("encoding", reply)
             self.assertEqual(base64.b64decode(reply["body"]), body)
-        packed = call("/api/v1/documents/xbf/abc/source")
+        packed = call("/api/documents/abc/file?name=a.xbf")
         self.assertEqual(packed["encoding"], "gzip")
         self.assertEqual(gzip.decompress(base64.b64decode(packed["body"])), source)
         self.assertEqual(int(packed["headers"]["content-length"]), len(source), "the headers describe the inflated body")
-
-    def test_a_long_bodys_later_parts_are_cut_from_it_not_produced_again(self) -> None:
-        from cad_server.mcp.tunnel import MAX_REPLY_BYTES, ViewerTunnel
-
-        body = os.urandom(2 * MAX_REPLY_BYTES + 5)
-        runs = []
-
-        class Routes:
-            serving = staticmethod(lambda caller: contextlib.nullcontext())
-
-            def handle(self, request, response) -> None:
-                runs.append(request.path)
-                response.send_bytes(200, body, "application/octet-stream")
-
-        routes = Routes()
-        tunnel = ViewerTunnel(lambda: routes, Caller(analytics=None, start="/"))
-
-        def part(first: int, etag: str = "") -> dict:
-            headers = {"range": f"bytes={first}-{first + MAX_REPLY_BYTES - 1}", **({"if-range": etag} if etag else {})}
-            return tunnel.serve(method="GET", url="http://cad.invalid/api/documents/abc~preview-0123456789abcdef/file?name=a.xbf",
-                                headers=headers, body=b"")
-
-        def read() -> bytes:
-            first = part(0)
-            etag = first["headers"]["etag"]
-            replies = [first] + [part(offset, etag) for offset in range(MAX_REPLY_BYTES, len(body), MAX_REPLY_BYTES)]
-            self.assertEqual({reply["headers"]["etag"] for reply in replies}, {etag})
-            return b"".join(base64.b64decode(reply["body"]) for reply in replies)
-
-        self.assertEqual(read(), body)
-        self.assertEqual(len(runs), 1, "the route ran for a later part")
-        # Its last part sent, the body is not kept: the next read produces it again, once.
-        self.assertEqual(read(), body)
-        self.assertEqual(len(runs), 2)
-
 
 def setUpModule() -> None:
     # The registry and cache of every engine this module starts are its own, never the developer's
