@@ -92,7 +92,10 @@ with tempfile.TemporaryDirectory(prefix="cv-") as temporary:
         again = launch()
         assert first["pid"] == again["pid"] and first["port"] == again["port"]
         with urlopen(Request(first["apiUrl"]+"/api/server", headers={"Authorization": "Bearer "+first["token"]})) as response:
-            assert json.load(response)["instance"], "the engine the launches share answers with its token"
+            served = json.load(response)
+        # The engine that answers at the launch's address, with its token, is the one the launch asked: it says the
+        # folder that launch set as its start, which no other engine was told.
+        assert served["instance"] and served["start"] == first["start"], (served, first)
         # The STEP the page imports: one cylinder, written by build123d's own STEP export, so that no
         # CAD file is committed.
         import build123d as bd
