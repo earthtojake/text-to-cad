@@ -231,8 +231,10 @@ def _working_folder() -> str:
 # The methods that change something: each must carry the guard header (``POST_GUARD_HEADER``).
 CHANGING_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 # What to do, said with an error of each status the routes' funnel answers.
-_ROUTES_HINT = ("the engine's routes are /api/documents, /api/events, /api/home, /api/projects, /api/server, "
-                "/api/settings, /api/exports and /api/local")
+# The API's families, each answered by ``_api``; a 404 names them (``_ROUTES_HINT``).
+API_ROUTES = ("/api/documents", "/api/events", "/api/home", "/api/projects", "/api/server", "/api/settings",
+              "/api/exports", "/api/local", "/api/look/environment")
+_ROUTES_HINT = f"the engine's routes are {', '.join(API_ROUTES[:-1])} and {API_ROUTES[-1]}"
 _FUNNEL_HINTS = {400: "fix the request as the error says", 404: "check the path or id", 413: "send less",
                  500: "this is a bug in the CAD server: report it with the error"}
 PREVIEW_MARK = "~preview-"
