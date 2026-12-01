@@ -161,9 +161,10 @@ _SOURCE = {"type": "string", "description": "A CAD file's absolute path: a model
 # (``_arguments``): the host's own surfaces (``cad_file``, ...) are called with what the host sends.
 _AGENT_TOOLS = ("cad_open", "cad_show", "cad_view", "cad_screenshot")
 _VIEW = {"type": "string", "description": "A view id from cad_view; defaults to the most recently used viewer."}
-# What a view watches: documents by id, places of the home (``watcher.parse_place``).
+# What a view watches: documents by id, places of the home (``watcher.parse_place``), export jobs by id.
 _WATCH = _object({"documents": {"type": "array", "items": {"type": "string"}},
-                  "places": {"type": "array", "items": {"type": "string"}}})
+                  "places": {"type": "array", "items": {"type": "string"}},
+                  "exports": {"type": "array", "items": {"type": "string"}}})
 # A view's answer to a capture the agent asked of it: the PNG, base64, or why it could not.
 _CAPTURE = _object({"requestId": {"type": "string"}, "png": {"type": "string"}, "error": {"type": "string"}}, ["requestId"])
 _READ_ONLY = {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False}
@@ -174,6 +175,9 @@ _APP_TOKEN_META = "dev.texttocad/httpToken"
 _APP_TOKEN_HEADER = "x-cad-app"
 _APP_TOKEN_ARGUMENT = "app"
 _APP_TOKEN_SCHEMA = {"type": "string", "description": "The view's capability, from its launch's metadata."}
+# Where a launch that shows a document hands the page that document's read (``_read``): the result's UI-only
+# metadata, beside the capability, never its content or structured content, which a host shows the model.
+_DOCUMENT_META = "dev.texttocad/document"
 # The card's Browser (its file menu's Open in): this process opens the web viewer's page of the document the card
 # shows (``_open_in_browser``), a route of the app's alone -- an agent's request never reaches it.
 _BROWSER_OPEN_ROUTE = "/api/v1/local/browser/open"
@@ -576,7 +580,11 @@ class Server:
             launch = result.get("structuredContent", {}).get("launch")
             if not self.text and isinstance(launch, dict):
                 # MCP result metadata is delivered to the app, never put in the model's context.
-                result.setdefault("_meta", {})[_APP_TOKEN_META] = self._app_token
+                meta = result.setdefault("_meta", {})
+                meta[_APP_TOKEN_META] = self._app_token
+                read = self._read(launch["model"]) if launch.get("page") == "viewer" and launch.get("model") else None
+                if read is not None:
+                    meta[_DOCUMENT_META] = read
                 self._reach(launch)
                 if name in _AGENT_TOOLS and self._cards(context) is None:
                     self._unproven(result, launch)
@@ -654,23 +662,38 @@ class Server:
     # launches -----------------------------------------------------------------
 
     def _launch(self, model: str, *, surface: str | None = None) -> dict[str, Any]:
-        """The launch that shows ``model`` (absolute, or a document's id), with its document's read
-        (``document``: what ``GET /api/documents/<id>`` answers), so the view's first request is for its
-        bytes; none where the read fails, and the view reads it itself. The view adds the model to the
-        library once it is on screen, as every CAD view does."""
+        """The launch that shows ``model`` (absolute, or a document's id): the view browses from its folder, and
+        adds the model to the library once it is on screen, as every CAD view does. Its document's read goes with
+        it only where the page alone reads it (``_read``: a tool result's UI-only metadata, a show's sync)."""
         launch: dict[str, Any] = {"protocol": PROTOCOL, "page": "viewer", "model": model}
         if surface:
             launch["surface"] = surface
+        self._model = model
+        return _stamped(launch)
+
+    def _read(self, model: str) -> dict[str, Any] | None:
+        """``model``'s document's read (what ``GET /api/documents/<id>`` answers), which a launch hands the page so
+        its first request is for the document's bytes; None where it does not read (the view reads it itself, and
+        says why it cannot). It names a local path, a model's producers and parameters: the page's alone, never in
+        what an agent's tool answers the model (``_DOCUMENT_META``)."""
         from cad.engine.ids import is_id
 
         try:
             app = self.app
             with app.serving(self.caller):
-                launch["document"] = app.read_document(model) if is_id(model) else app.read_document(path=model)
+                return app.read_document(model) if is_id(model) else app.read_document(path=model)
         except Exception as error:  # noqa: BLE001 - the view reads the document itself, and says why it cannot
             LOG.info("the launch of %s carries no read: %s", model, error)
-        self._model = model
-        return _stamped(launch)
+            return None
+
+    def _shown(self, model: str) -> dict[str, Any]:
+        """The launch a show hands a view on its sync (``views``), the page's alone: with its page and its read."""
+        launch = self._launch(model)
+        self._reach(launch)
+        read = self._read(model)
+        if read is not None:
+            launch["document"] = read
+        return launch
 
     def _home(self, *, surface: str | None = None) -> dict[str, Any]:
         """The launch that shows the home: the projects and the documents opened before, which come with
@@ -851,8 +874,7 @@ class Server:
             raise ToolFailed(f"That view is the app's own view of {os.path.basename(view.model or '') or 'a file'}, and "
                              "shows that file alone. Call cad_show without a view to show a model in this thread's CAD tab.",
                              "wrong_view")
-        launch = self._launch(model)
-        self._reach(launch)
+        launch = self._shown(model)
         if isinstance(view, SidebarView):
             if view.model != model:
                 self.sidebar_views.post(view.id, {"type": "show", "launch": launch})
@@ -1029,7 +1051,7 @@ class Server:
             # What cad_show sent the tab cad_open launched while it was still opening.
             model, self._pending = self._pending, None
             if model != arguments.get("model"):
-                self.views.post([view_id], {"type": "show", "launch": self._launch(model)})
+                self.views.post([view_id], {"type": "show", "launch": self._shown(model)})
         return view_id
 
     def _tool_cad_sync(self, arguments, context):
@@ -1037,13 +1059,14 @@ class Server:
 
         Up: the view's model, its state when it changed (what ``cad_view`` reads), ``focused`` when a person just
         touched it, its answer to a capture the agent asked of it (``capture``), and what it watches (``watch``:
-        documents by id, places of the home) with the ``cursor`` the last answer gave. Down: the agent's requests
-        for it (``requests``: ``show``, ``capture``), and the engine's events since that cursor (``events``, the ones
-        a browser page's event stream carries, ``{"event", "data"}`` each) with the next ``cursor``: a cursor of
-        another engine, or given for other documents or places, reads as none, and the events are then what each
-        is now. What it watches stays watched while it syncs (``watcher.LEASE``; law 18: a model's worker stays
-        warm). A watch the engine refuses (an id that is no document's, a place that is none) is said in
-        ``watchError``, and the agent's requests still go.
+        documents by id, places of the home, export jobs by id) with the ``cursor`` the last answer gave. Down: the
+        agent's requests for it (``requests``: ``show``, ``capture``), and the engine's events since that cursor
+        (``events``, the ones a browser page's event stream carries, ``{"event", "data"}`` each) with the next
+        ``cursor``: a cursor of another engine, or given for other things watched, reads as none, and the events are
+        then what each is now. What it watches stays watched while it syncs (``watcher.LEASE``; law 18: a model's
+        worker stays warm). A name the engine refuses (an id that is no document's, a place that is none, a job it
+        does not hold) is said in ``watchError``, one entry each (``_changes``), the rest watched, and the agent's
+        requests still go.
         """
         view_id = self._register(arguments, context)
         sidebar = self.tabs and arguments.get("surface") == "sidebar"
@@ -1079,21 +1102,22 @@ class Server:
 
     def _changes(self, watch: dict[str, Any], cursor: Any) -> dict[str, Any]:
         """What changed of what a view watches since ``cursor`` (``CadApp.events_since``): ``{"events", "cursor"}``,
-        or ``{"watchError"}`` where the engine refuses what it names -- never a failed sync, which would cost the view
-        the agent's requests."""
-        documents, places = watch.get("documents") or [], watch.get("places") or []
-        if not (isinstance(documents, list) and isinstance(places, list)
-                and all(isinstance(item, str) for item in (*documents, *places))):
-            return {"watchError": "watch names documents and places, each a list of strings"}
+        with ``watchError`` where the engine refuses a name it watches -- each refused name, ``{"kind": "document" |
+        "place" | "export", "name", "error"}``, the others watched and answered -- or what it watches as a whole
+        (``{"kind": "watch", "error"}``): never a failed sync, which would cost the view the agent's requests."""
+        names = [watch.get(key) or [] for key in ("documents", "places", "exports")]
+        if not all(isinstance(listed, list) and all(isinstance(item, str) for item in listed) for listed in names):
+            return {"watchError": [{"kind": "watch", "error": "watch names documents, places and exports, each a list of "
+                                                              "strings"}]}
         app = self.app
         try:
             with app.serving(self.caller):
-                return app.events_since(documents, places, cursor if isinstance(cursor, str) and cursor else None)
-        except ValueError as refusal:
-            return {"watchError": str(refusal)}
+                answer = app.events_since(*names, cursor if isinstance(cursor, str) and cursor else None)
         except Exception as error:  # noqa: BLE001 - the router's own failure: counted, and said
             self.analytics.crashed(error, "tool", tool="cad_sync")
-            return {"watchError": str(error) or type(error).__name__}
+            return {"watchError": [{"kind": "watch", "error": str(error) or type(error).__name__}]}
+        refused = answer.pop("refused", None)
+        return {**answer, "watchError": refused} if refused else answer
 
     def _tool_cad_http(self, arguments, context):
         try:

@@ -73,12 +73,12 @@ def converse(tmp: Path) -> dict:
     for result in record["launches"].values():
         if "dev.texttocad/httpToken" in result.get("_meta", {}):
             result["_meta"]["dev.texttocad/httpToken"] = "<app-token>"
+        read = result.get("_meta", {}).get("dev.texttocad/document")
+        if isinstance(read, dict):  # its id (of this run's path) and its file's state on this disk
+            read.update(id="<id>", version="<version>", files=[{**file, "version": "<version>"} for file in read["files"]])
         launch = (result.get("structuredContent") or {}).get("launch")
         if isinstance(launch, dict):  # this run's install and machine, not the contract
             launch.update({key: f"<{key}>" for key in ("version", "platform", "pick", "pickAny", "reveal") if key in launch})
-            read = launch.get("document")
-            if isinstance(read, dict):  # its id (of this run's path) and its file's state on this disk
-                read.update(id="<id>", version="<version>", files=[{**file, "version": "<version>"} for file in read["files"]])
     text = json.dumps(record, indent=1, sort_keys=True).replace(str(tmp), "<tmp>")
     return json.loads(re.sub(r"ui://cad/[0-9A-Za-z.+_-]+/[0-9a-f]{16}/", "ui://cad/<release>/<build>/", text))
 

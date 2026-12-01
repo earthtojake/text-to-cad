@@ -27,6 +27,7 @@ from cad_mcp.shim import initialize_params
 from cad_server.mcp.protocol import RequestContext, RpcError
 from cad_server.mcp.server import _AGENT_TOOLS, NO_TOOLS_INSTRUCTIONS, UNPROVEN, Server, local_path, no_drive
 from cad_server.mcp.tunnel import MAX_REPLY_BYTES
+from cad_server.viewer.http_app import Caller
 from cad_server.mcp.ui import AppPage
 from tests.python.support.mcp_session import session
 # A release's process: a checkout is a development build, never told of a release and sending nothing by default,
@@ -325,14 +326,18 @@ class TabServerTest(_Session):
             self.assertNotIn("notice", launch["structuredContent"]["launch"])
 
     def test_an_agent_names_a_model_by_its_absolute_path_and_a_tab_reopens_on_it(self) -> None:
-        opened = self.launch("cad_open", {"source": self.bracket})
+        result = self.call("cad_open", {"source": self.bracket})
+        opened = result["structuredContent"]["launch"]
         self.assertEqual({key: opened[key] for key in ("protocol", "page", "model", "surface")},
                          {"protocol": 10, "page": "viewer", "model": self.bracket, "surface": "agent"})
         # No tolerance: the page reads each part's one display mesh by its key.
-        self.assertEqual(sorted(opened), ["document", "model", "page", "pick", "pickAny", "platform", "protocol", "reveal",
-                                          "surface", "version"])
-        # Its document's read, as the page's own first read of it answers: the view's first request is for its bytes.
-        self.assertEqual(opened["document"], self.http("GET", f"/api/documents?path={quote(self.bracket, safe='')}")[1])
+        self.assertEqual(sorted(opened), ["model", "page", "pick", "pickAny", "platform", "protocol", "reveal", "surface",
+                                          "version"])
+        # Its document's read, as the page's own first read of it answers, so the view's first request is for its
+        # bytes: in the result's UI-only metadata, beside the capability, never where the model reads the result.
+        read = self.http("GET", f"/api/documents?path={quote(self.bracket, safe='')}")[1]
+        self.assertEqual(result["_meta"]["dev.texttocad/document"], read)
+        self.assertNotIn(read["id"], json.dumps({key: value for key, value in result.items() if key != "_meta"}))
         # One chooser of a file or a folder where the computer has one (a Mac's): the home's Import is one button.
         self.assertEqual(opened["pickAny"], opened["pick"] and sys.platform == "darwin")
         # Whether it has a file manager Reveal can open: the file menus offer Reveal only where it does.
@@ -420,6 +425,8 @@ class TabServerTest(_Session):
         self.call("cad_show", {"source": self.loose, "view": "v1"})
         (event,) = self.call("cad_sync", {"view": "v1", "surface": "tab"})["structuredContent"]["requests"]
         self.assertEqual((event["launch"]["model"], event["launch"]["browser"]), (self.loose, "http://127.0.0.1:3245/doc?token=t"))
+        # A show the sync carries is the page's alone: it carries the document's read itself.
+        self.assertEqual(event["launch"]["document"]["local"]["path"], self.loose.replace(os.sep, "/"))
         # The file handler shows its file alone, with no Open in browser: no page is asked for it.
         before = len(asked)
         launch = self.launch("cad_file", {"file": {"name": "bracket.stl", "resourceUri": "x"}}, {"openai/resource": {"path": self.bracket}})
@@ -529,7 +536,7 @@ class TabServerTest(_Session):
         answered.assert_called_once_with(False, by="app")
 
     def test_a_sync_carries_the_engines_events_since_its_cursor(self) -> None:
-        read = self.launch("cad_open", {"source": self.bracket})["document"]
+        read = self.call("cad_open", {"source": self.bracket})["_meta"]["dev.texttocad/document"]
         watch = {"documents": [read["id"]], "places": ["recents"]}
 
         def sync(**extra) -> dict:
@@ -558,12 +565,20 @@ class TabServerTest(_Session):
         for other, cursor in (({"documents": [], "places": ["recents"]}, cursor), (watch, "elsewhere.7.x")):
             answer = self.call("cad_sync", {"view": "v1", "surface": "tab", "watch": other, "cursor": cursor})["structuredContent"]
             self.assertIn("engine", [event["event"] for event in answer["events"]])
-        # A watch the engine refuses is said, and the agent's requests still reach the view.
+        # A name the engine refuses is said, one at a time, the others watched and answered; and the agent's requests
+        # still reach the view.
         self.server.views.post(["v1"], {"type": "show", "model": "/a.step"})
-        refused = self.call("cad_sync", {"view": "v1", "surface": "tab", "watch": {"documents": ["parts/bracket.stl"]}})
+        refused = self.call("cad_sync", {"view": "v1", "surface": "tab", "watch": {
+            "documents": ["parts/bracket.stl", read["id"]], "places": ["elsewhere"], "exports": ["no-such-job"]}})
         self.assertFalse(refused.get("isError"))
-        self.assertIn("not a document id", refused["structuredContent"]["watchError"])
-        self.assertEqual([request["type"] for request in refused["structuredContent"]["requests"]], ["show"])
+        answered = refused["structuredContent"]
+        self.assertEqual([(entry["kind"], entry["name"]) for entry in answered["watchError"]],
+                         [("document", "parts/bracket.stl"), ("place", "elsewhere"), ("export", "no-such-job")])
+        self.assertIn("not a document id", answered["watchError"][0]["error"])
+        self.assertIn("document", [event["event"] for event in answered["events"]])
+        self.assertEqual([request["type"] for request in answered["requests"]], ["show"])
+        malformed = self.call("cad_sync", {"view": "v1", "surface": "tab", "watch": {"documents": "x"}})["structuredContent"]
+        self.assertEqual([entry["kind"] for entry in malformed["watchError"]], ["watch"])
         # A view that watches nothing is told nothing of the engine.
         self.assertEqual(self.call("cad_sync", {"view": "v1", "surface": "tab"})["structuredContent"], {"requests": []})
 
@@ -1350,7 +1365,7 @@ class TunnelBodyTest(unittest.TestCase):
                     response.send_bytes(200, binary, "application/octet-stream")
 
         routes = Routes()
-        tunnel = ViewerTunnel(lambda: routes, None)
+        tunnel = ViewerTunnel(lambda: routes, Caller(analytics=None, start="/"))
 
         def call(path: str, method: str = "GET") -> dict:
             return tunnel.serve(method=method, url=f"http://cad.invalid{path}", headers={}, body=b"")
@@ -1386,7 +1401,7 @@ class TunnelBodyTest(unittest.TestCase):
                 response.send_bytes(200, body, "application/octet-stream")
 
         routes = Routes()
-        tunnel = ViewerTunnel(lambda: routes, None)
+        tunnel = ViewerTunnel(lambda: routes, Caller(analytics=None, start="/"))
 
         def part(first: int, etag: str = "") -> dict:
             headers = {"range": f"bytes={first}-{first + MAX_REPLY_BYTES - 1}", **({"if-range": etag} if etag else {})}

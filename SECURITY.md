@@ -120,9 +120,13 @@ agent's screenshot, and `cad_http`, its requests of the viewer's routes) need a
 capability, one for each host connection. The server delivers it in tool-result metadata alone, which
 MCP Apps hosts keep out of the model's context. The server refuses a call without it
 before anything routes the request: no host is trusted to keep the page's tools from the model.
-Agents reach none of the viewer's routes. Every session's requests reach the engine's one router, the
+Agents reach none of the viewer's routes, and a launch's document read (the file's path, a model's producers
+and parameters) rides in the result's UI-only metadata beside the capability, never in what the model reads. Every
+session's requests reach the engine's one router, the
 browser page's, with the same checks; what is a session's own (its usage counts, its agent's folder) goes
-with its requests. The page answers only messages from its host's window. What it keeps of a
+with its requests, and what the router shares runs as no session (its watcher, its reads every request joins). One
+engine's export jobs are every page's and view's: a stream or a sync hears of a job only where it names its id. The
+page answers only messages from its host's window. What it keeps of a
 document's files (by the document's id, the file's name and its version, in the frame's own store, under one
 bound) is what the engine sent it, nothing more.
 
