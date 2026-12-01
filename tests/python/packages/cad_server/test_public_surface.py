@@ -87,8 +87,9 @@ ADAPTERS: dict[str, frozenset[str]] = {
        for document_type in ("stl", "glb", "threemf")},
     **{f"{document_type} snapshot": SNAPSHOT
        for document_type in ("model", "xbf", "step", "stl", "glb", "threemf", "dxf", "urdf", "srdf")},
-    # A B-rep type's interference check: its poses and fits repeat, lists no signature derives.
-    **{f"{document_type} interference": frozenset({"document", "pose", "fit", "min_volume"})
+    # A B-rep type's interference check: its poses and fits repeat, and a sweep takes a name and two values: lists
+    # and a table no signature derives.
+    **{f"{document_type} interference": frozenset({"document", "pose", "sweep", "step", "fit", "min_volume"})
        for document_type in ("model", "xbf", "step")},
     # A KiCad board's still: the engine's snapshot with the box of the board to frame.
     "kicad_pcb snapshot": SNAPSHOT | {"window"},

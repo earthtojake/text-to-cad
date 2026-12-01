@@ -283,7 +283,8 @@ _DFM_CUT = Operation("dfm", "check it as a sheet's cut file (--process sheet): c
 # The interference check a B-rep type shares (``cad._internal.interference``): the engine measures, in a
 # checks process, every pair of parts whose boxes meet, on their own solids.
 _INTERFERENCE = Operation("interference", "which parts share volume, as built and at each pose asked (--pose: a "
-                                          "mechanism state, a configuration sequence at a time, or joint values): a "
+                                          "mechanism state, a configuration sequence at a time, or joint values; "
+                                          "--sweep: a joint or a coupling a step at a time): a "
                                           "pair with air between its parts ruled out on their meshes, every other "
                                           "measured exactly on the parts' own solids, the fits named on purpose "
                                           "(--fit A B) listed apart, and each pair it could not measure said",

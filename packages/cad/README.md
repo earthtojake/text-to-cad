@@ -608,7 +608,10 @@ A B-rep document's `interference` says which of its parts share volume: `cad.mod
 `cad.xbf.interference` and `cad.step.interference`, one to one with `cad <type> interference SRC`. Every pair of
 parts whose boxes meet is answered, as built and at each of `poses`: a mechanism state's name, a
 configuration sequence at a time of it (`"walk@0.6"`), or `{joint: value}`, as every command takes a pose. It
-checks the poses it is given and chooses none. `fits` names the pairs meant to share volume, listed
+checks the poses it is given and chooses none. `sweep` gives a run of them: a joint or a coupling from one value to
+another (`sweep={"roll": (0, 90)}`, `--sweep roll 0 90`), a pose every `step` (1 by default: degrees or millimetres)
+and one at its end, at most 1,441; each row then says the runs of the sweep it holds over (`swept`, in the
+sweep's order, so its first is the first pose that collides). `fits` names the pairs meant to share volume, listed
 apart. A pair with air between its two parts is ruled out on their meshes (the kernel's own proximity test, and
 a point of each shell classified against the other's solids, so a part swallowed whole is not missed); every
 other pair is measured exactly, on the parts' own solids. The engine measures it and keeps each answer by the

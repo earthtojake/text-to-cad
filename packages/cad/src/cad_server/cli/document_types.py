@@ -290,8 +290,8 @@ def _dfm(document_type: str) -> Callable[[list[str], str], int]:
 
 def _interference_parser(document_type: str, prog: str) -> argparse.ArgumentParser:
     """``cad <type> interference``'s parser, an ADAPTER's: ``--fit`` repeats and takes two values, a pair
-    no signature derives a flag for (``cad_server._internal.cli_from_function``), and ``--pose`` is read as
-    snapshot's is."""
+    no signature derives a flag for (``cad_server._internal.cli_from_function``), ``--sweep`` takes a name and
+    two values, the library's ``{name: (from, to)}``, and ``--pose`` is read as snapshot's is."""
     from cad_server._internal.cli_from_function import JSON_FLAG_DEST
     from cad_server._internal.cli_parser import parser as command_parser
 
@@ -305,6 +305,12 @@ def _interference_parser(document_type: str, prog: str) -> argparse.ArgumentPars
                              "state's name, a configuration sequence at a time of it (walk@0.6), or joint and "
                              "coupling values as JSON ('{\"elbow\": 45}'). Repeatable: the check takes the poses "
                              "it is given, and chooses none")
+    parser.add_argument("--sweep", action="append", default=[], nargs=3, metavar=("JOINT", "FROM", "TO"),
+                        help="a joint or a coupling (which moves the joints it couples) run from one value to "
+                             "another, checked at a pose every --step and at the end, after the --pose poses: each "
+                             "pair that shares volume says the runs of the sweep it does over (elbow 15 to 30)")
+    parser.add_argument("--step", type=float, metavar="STEP",
+                        help="the sweep's step: degrees for a turn, millimetres for a slide (default 1)")
     parser.add_argument("--fit", action="append", default=[], nargs=2, metavar=("A", "B"),
                         help="two parts meant to share volume (a press-fit pin, a bearing in its bore), each a "
                              "ref or a glob: their overlap is listed as a fit and is no overlap to fix. Repeatable")
@@ -340,9 +346,20 @@ def _interference(document_type: str) -> Callable[[list[str], str], int]:
                 poses = [snapshot.parse_pose(pose) for pose in args.pose]
             except snapshot.SnapshotRefused as refused:
                 raise ArgumentRefused(str(refused)) from None
+            # A sweep as the library takes one, {name: (from, to)}: more than one, or a value that is no number,
+            # is refused by name.
+            if len(args.sweep) > 1:
+                raise ArgumentRefused("--sweep is one joint or coupling a check (a coupling moves the joints it "
+                                      "couples), not " + " and ".join(name for name, _from, _to in args.sweep))
+            sweep = None
+            for name, *ends in args.sweep:
+                try:
+                    sweep = {name: tuple(float(end) for end in ends)}
+                except ValueError:
+                    raise ArgumentRefused(f"--sweep {name} runs between two numbers, not {' '.join(ends)}") from None
             function = getattr(importlib.import_module(f"cad.{document_type}"), "interference")
-            return function(args.document, poses=poses, fits=[tuple(fit) for fit in args.fit],
-                            min_volume=args.min_volume)
+            return function(args.document, poses=poses, sweep=sweep, step=args.step,
+                            fits=[tuple(fit) for fit in args.fit], min_volume=args.min_volume)
 
         return _verdict(checked, prog=prog, as_json=bool(getattr(args, JSON_FLAG_DEST)), source=str(args.document))
 
