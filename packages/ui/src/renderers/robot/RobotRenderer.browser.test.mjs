@@ -718,7 +718,6 @@ test('a reload of the tab brings the pose and the hidden visuals back, and nothi
   await pane.locator('[data-flat-panel]').waitFor({ state: 'detached' });
   revision += 1;
   t.after(() => { revision = 1; });
-  await page.evaluate(() => window.cadHarness.a.client.refresh());
   await page.evaluate(() => window.cadHarness.mounted(true));
   // The new revision is no warm robot: it is resolved from its files again, and its panel's tabs come with it.
   await pane.locator('[data-flat-panel] [role=tab]').filter({ hasText: 'Joints' }).waitFor();
