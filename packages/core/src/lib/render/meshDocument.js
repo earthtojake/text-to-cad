@@ -96,12 +96,11 @@ function keepDecode(key, decode) {
 function besideName(from, uri) {
   let decoded = uri;
   try { decoded = decodeURIComponent(uri.split("#")[0].split("?")[0]); } catch { /* as written */ }
-  if (/^[a-z][a-z0-9+.-]*:/i.test(decoded) || decoded.startsWith("/") || decoded.startsWith("//") || decoded.includes("\\")) {
+  // In its own folder or below it: no scheme, no absolute path, no step out of the folder.
+  if (/^[a-z][a-z0-9+.-]*:/i.test(decoded) || decoded.startsWith("/") || decoded.includes("\\") || decoded.split("/").includes("..")) {
     throw new Error(`${from} names ${uri}: a mesh may load only a file beside it.`);
   }
-  const name = joinPath(folderOf(from), decoded);
-  if (name.split("/").includes("..")) throw new Error(`${from} names ${uri}: a mesh may load only a file beside it.`);
-  return name;
+  return joinPath(folderOf(from), decoded);
 }
 
 /**
