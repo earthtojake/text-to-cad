@@ -20,8 +20,10 @@ from cad_server.engine.library import Library, Notes
 from cad_server._internal import apps
 from cad_server.viewer import handler as handler_module
 from cad_server.viewer import projects as projects_module
+from cad_server.viewer import walker as walker_module
 from cad_server.viewer.http_app import create_cad_app
-from cad_server.viewer.projects import NoFolder, Projects, Refused, scan, walk
+from cad_server.viewer.projects import NoFolder, Projects, Refused
+from cad_server.viewer.walker import scan, walk
 
 STL = b"solid t\nendsolid t\n"
 
@@ -115,7 +117,7 @@ class ProjectsTest(unittest.TestCase):
         for index in range(8):
             (self.work / f"note_{index}.txt").write_bytes(b"")
         ticks = iter([0.0, 0.0, 5.0])  # the walk's start, the folder's, then late as the folder is read
-        with mock.patch.object(projects_module, "WALK_CLOCK_ENTRIES", 2):
+        with mock.patch.object(walker_module, "WALK_CLOCK_ENTRIES", 2):
             found, truncated = walk(str(self.work), seconds=1.0, clock=lambda: next(ticks))
         self.assertTrue(truncated, "a folder too large to read in time ends the walk, which says so")
         self.assertLessEqual(set(found), {slashed(self.work / "heart_tag.stl")})
@@ -168,7 +170,7 @@ class ProjectsTest(unittest.TestCase):
             for path in ("/STEP", "STEP/", "STEP//old", "./STEP", "STEP/../src", str(self.work / "STEP")):
                 with self.subTest(path=path), self.assertRaises(ValueError):
                     self.projects.folder(record, path, self.notes)
-        with mock.patch.object(projects_module, "LIST_LIMIT", 6):
+        with mock.patch.object(walker_module, "LIST_LIMIT", 6):
             folders, files, truncated = scan(str(self.work))
         self.assertEqual((len(folders), [name for name, _ident in files], truncated), (5, ["heart_tag.stl"], True),
                          "of more than it lists, the first in order, folders first")
