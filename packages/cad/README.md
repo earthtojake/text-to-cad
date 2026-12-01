@@ -435,7 +435,7 @@ missing model or write its declared outputs. A model with no `.xbf` requires an 
 `cad inspect` prints what the document holds -- its state, parts, bounds, volume (and a part
 inside out, a solid's faces pointing inward), materials,
 joints, couplings (name, kind, ratio, joints), states, sequences, animations, parameters (each its value, range and
-unit, where it is declared, and whether the viewer's Save can write it) and declared files -- then its build closure (`--json`:
+unit, where it is declared, and whether the viewer's preview may set it) and declared files -- then its build closure (`--json`:
 both as data; `--query structure`, the same with nothing measured: no bounds, volume or masses;
 `--query closure`, and `cad.inspect()` with no reference, the closure alone).
 For an XBF file, the summary and structure include that same saved closure.
