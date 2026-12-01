@@ -11,6 +11,7 @@ import type { Bridge, HostContext } from './host/bridge';
 import { declaresOpenLinks } from './host/channel';
 import { hostDisplayName } from './host/hostName';
 import { captureSettled, fitCapture } from './host/capture';
+import { frameDocumentStore } from './host/files';
 import { createLaunchedReads } from './host/launched';
 import { createLiveRegistry, describeView } from './host/live';
 import { chatReach } from './host/prompt';
@@ -175,9 +176,12 @@ export default function App({ bridge, server, launch: initial }: { bridge: Bridg
   }), [sync]);
   // Everything else the view asks of the server travels as viewer requests over `cad_http`: its
   // model, the library, Open, Reveal and the person's settings. The client polls
-  // nothing: the sync carries the engine's events of what the view watches.
+  // nothing: the sync carries the engine's events of what the view watches (its documents' `watch`).
   const tunnel = useMemo(() => createTunnelFetch(server), [server]);
-  const client = useMemo(() => createTunnelClient(tunnel, { pollIntervalMs: 0 }), [tunnel]);
+  // Its documents' changes come with the sync, their files are kept in the frame, and a launched document is opened with
+  // the read its launch carried.
+  const client = useMemo(() => createTunnelClient(tunnel, { pollIntervalMs: 0, events: sync, store: frameDocumentStore(), given: launched }),
+    [tunnel, sync, launched]);
   useEffect(() => () => client.dispose(), [client]);
 
   useEffect(() => {

@@ -622,6 +622,8 @@ export interface CadClientOptions {
   events?: CadEventsPort | null;
   /** The host's store of documents' file bytes, behind the page's memory of them (the CAD app's frame storage). */
   store?: CadFileStore | null;
+  /** Reads of documents the host holds already (the CAD app's launch carries its document's), each taken by its first open. */
+  given?: { take(ref: string): object | null } | null;
   /** The view core a test stands in (every document of the client is read by it). */
   viewCore?: import('../lib/xbf/viewCore.js').ViewCore | null;
   /** Keep the view core's module in the browser's store: a client whose fetch the browser's HTTP cache does not see. */

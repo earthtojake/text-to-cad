@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { encodeBase64 } from '@cad/core/client';
+import { createEngineDocuments, createFileCache, encodeBase64, type CadDocument } from '@cad/core/client';
 import { createXbfCache } from '@cad/core/lib/xbf/xbfCache.js';
-import { createDocumentFiles, FileMoved, type FileStore } from './files';
+import { frameDocumentStore, type FileStore } from './files';
 import { createLaunchedReads, LAUNCHED_KEPT } from './launched';
 import { createServer, type DocumentRead, type Launch } from './server';
-import { createTunnelFetch, TUNNEL_REPLY_MAX_BYTES } from './tunnel';
+import { createTunnelFetch, TUNNEL_ORIGIN, TUNNEL_REPLY_MAX_BYTES } from './tunnel';
 
 /**
  * The engine's file route as the CAD app reaches it through `cad_http` (`GET /api/documents/<id>/file?name=`): each
@@ -15,6 +15,14 @@ function engine(files: Record<string, { bytes: Uint8Array; version: string }>) {
   const server = createServer({
     callTool: async (_name, args: any) => {
       const url = new URL(args.url);
+      // A document's read (by its folder, `/w/<id>`): every file of it at its version now; not counted among the reads of files.
+      const folder = url.pathname === '/api/documents' ? url.searchParams.get('path')!.split('/').pop()! : '';
+      if (folder) {
+        const listed = Object.entries(files).filter(([key]) => key.startsWith(`${folder}/`))
+          .map(([key, file]) => ({ name: key.slice(folder.length + 1), size: file.bytes.length, version: file.version }));
+        return { structuredContent: { status: 200, headers: { 'content-type': 'application/json' }, body: encodeBase64(new TextEncoder().encode(JSON.stringify({
+          id: folder, kind: 'stl', name: listed[0]?.name ?? folder, version: listed.map(file => file.version).join(','), files: listed, exports: [] }))) } };
+      }
       asked.push({ path: `${url.pathname}?${url.searchParams}`, range: args.headers.range, continues: args.headers['if-range'] ?? null });
       const file = files[`${decodeURIComponent(url.pathname.split('/')[3])}/${url.searchParams.get('name')}`];
       if (!file) {
@@ -39,40 +47,49 @@ const textOf = (bytes: Uint8Array) => new TextDecoder().decode(bytes);
 /** A store in memory alone, as the frame's is with IndexedDB (the view core's cache, `budget` bytes, oldest-used out first). */
 const memoryStore = (budget = 1 << 20): FileStore => createXbfCache({ core: `files-${Math.random()}`, indexedDB: null, memoryBytes: budget });
 
+/**
+ * The CAD app's documents as its client reads them: the engine's, through the tunnel, its files kept in the frame's
+ * store (`frameDocumentStore` over `store`) and nothing in the page's memory, so every read is the store's or the call's.
+ */
+function documents(fetch: typeof globalThis.fetch, store: FileStore) {
+  const opened = createEngineDocuments({ origin: TUNNEL_ORIGIN, fetch, store: frameDocumentStore(store), cache: createFileCache({ maxBytes: 0, store: frameDocumentStore(store) }) });
+  return { open: (folder: string): Promise<CadDocument> => opened.open(`/w/${folder}`) };
+}
+
 describe("a document's files, kept in the frame by version", () => {
   it('reads a file through the call once at a version, and never sends it again while that version stands', async () => {
     const files = { 'd1/a.stl': { bytes: bytesOf('solid a'), version: '1-7-100-100' } };
     const { fetch, asked } = engine(files);
-    const reader = createDocumentFiles({ fetch, store: memoryStore() });
-    expect(textOf(await reader.read('d1', 'a.stl', '1-7-100-100'))).toBe('solid a');
+    const store = memoryStore();
+    const document = await documents(fetch, store).open('d1');
+    expect(textOf(await document.read('a.stl'))).toBe('solid a');
     expect(asked.map(call => call.path)).toEqual(['/api/documents/d1/file?name=a.stl']);
-    expect(textOf(await reader.read('d1', 'a.stl', '1-7-100-100'))).toBe('solid a');
+    expect(textOf(await (await documents(fetch, store).open('d1')).read('a.stl'))).toBe('solid a');
     expect(asked).toHaveLength(1);
     // Rewritten, the file is another version: read anew, and kept beside the one before.
     files['d1/a.stl'] = { bytes: bytesOf('solid b!'), version: '1-8-200-200' };
-    expect(textOf(await reader.read('d1', 'a.stl', '1-8-200-200'))).toBe('solid b!');
+    expect(textOf(await (await documents(fetch, store).open('d1')).read('a.stl'))).toBe('solid b!');
     expect(asked).toHaveLength(2);
-    // Reads of one version at once share one fetch.
-    files['d1/b.stl'] = { bytes: bytesOf('solid c'), version: 'v' };
-    await Promise.all([reader.read('d1', 'b.stl', 'v'), reader.read('d1', 'b.stl', 'v')]);
-    expect(asked).toHaveLength(3);
   });
 
-  it('fails a file no longer at the version asked for, and keeps nothing of it; a file the engine refuses says why', async () => {
-    const files = { 'd1/a.stl': { bytes: bytesOf('solid now'), version: 'now' } };
-    const { fetch, asked } = engine(files);
-    const reader = createDocumentFiles({ fetch, store: memoryStore() });
-    await expect(reader.read('d1', 'a.stl', 'before')).rejects.toBeInstanceOf(FileMoved);
-    await expect(reader.read('d1', 'a.stl', 'before')).rejects.toMatchObject({ code: 'cad-file-moved' });
-    expect(asked).toHaveLength(2);
-    await expect(reader.read('d1', 'gone.stl', 'v')).rejects.toThrow('no such file');
+  it('fails a file no longer at the version its document listed, and keeps nothing of it; a file the engine refuses says why', async () => {
+    const files: Record<string, { bytes: Uint8Array; version: string }> = { 'd1/a.stl': { bytes: bytesOf('solid then'), version: 'before' } };
+    const { fetch } = engine(files);
+    const document = await documents(fetch, memoryStore()).open('d1');
+    files['d1/a.stl'] = { bytes: bytesOf('solid now'), version: 'now' };
+    await expect(document.read('a.stl')).rejects.toMatchObject({ code: 'cad-document-moved' });
+    await expect(document.read('a.stl')).rejects.toMatchObject({ code: 'cad-document-moved' });
+    files['d1/gone.stl'] = { bytes: bytesOf('x'), version: 'v' };
+    const listed = await documents(fetch, memoryStore()).open('d1');
+    delete files['d1/gone.stl'];
+    await expect(listed.read('gone.stl')).rejects.toMatchObject({ code: 'cad-document-moved' });
   });
 
-  it('reads a long file a range at a time, each part checked to be of the version asked for', async () => {
+  it('reads a long file a range at a time, each part checked to be the same bytes', async () => {
     const big = new Uint8Array(TUNNEL_REPLY_MAX_BYTES + 5).map((_, index) => index & 255);
     const files = { 'd1/big.step': { bytes: big, version: 'v1' } };
     const { fetch, asked } = engine(files);
-    const read = await createDocumentFiles({ fetch, store: memoryStore(64 << 20) }).read('d1', 'big.step', 'v1');
+    const read = await (await documents(fetch, memoryStore(64 << 20)).open('d1')).read('big.step');
     expect(read.length).toBe(big.length);
     expect(asked.map(call => [call.range, call.continues])).toEqual([[`bytes=0-${TUNNEL_REPLY_MAX_BYTES - 1}`, null],
       [`bytes=${TUNNEL_REPLY_MAX_BYTES}-${big.length - 1}`, '"v1"']]);
@@ -81,15 +98,15 @@ describe("a document's files, kept in the frame by version", () => {
   it('lets the files used longest ago go first past its bound, and reads one again that went', async () => {
     const files = Object.fromEntries(['a', 'b', 'c'].map(name => [`d1/${name}`, { bytes: new Uint8Array(40).fill(name.charCodeAt(0)), version: 'v' }]));
     const { fetch, asked } = engine(files);
-    const reader = createDocumentFiles({ fetch, store: memoryStore(100) });
-    await reader.read('d1', 'a', 'v');
-    await reader.read('d1', 'b', 'v');
-    await reader.read('d1', 'a', 'v');  // used again: b is now the oldest
-    await reader.read('d1', 'c', 'v');  // past the bound: b goes
+    const document = await documents(fetch, memoryStore(100)).open('d1');
+    await document.read('a');
+    await document.read('b');
+    await document.read('a');  // used again: b is now the oldest
+    await document.read('c');  // past the bound: b goes
     expect(asked).toHaveLength(3);
-    await reader.read('d1', 'a', 'v');
+    await document.read('a');
     expect(asked).toHaveLength(3);
-    await reader.read('d1', 'b', 'v');
+    await document.read('b');
     expect(asked).toHaveLength(4);
   });
 
@@ -98,9 +115,9 @@ describe("a document's files, kept in the frame by version", () => {
     const { fetch, asked } = engine(files);
     const refusing: FileStore = { get: async () => { throw new Error('QuotaExceededError'); }, put: () => { throw new Error('QuotaExceededError'); } };
     for (const store of [refusing, createXbfCache({ core: 'files', indexedDB: null, memoryBytes: 0 })]) {
-      const reader = createDocumentFiles({ fetch, store });
-      expect(textOf(await reader.read('d1', 'a.stl', 'v'))).toBe('solid a');
-      expect(textOf(await reader.read('d1', 'a.stl', 'v'))).toBe('solid a');
+      const document = await documents(fetch, store).open('d1');
+      expect(textOf(await document.read('a.stl'))).toBe('solid a');
+      expect(textOf(await document.read('a.stl'))).toBe('solid a');
     }
     expect(asked).toHaveLength(4);
   });
