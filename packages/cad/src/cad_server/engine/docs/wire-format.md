@@ -177,8 +177,9 @@ change made through the engine moves the revision of every place it changes at o
 
 What a place's revision is looked at by (`viewer/watcher.py`): it is the place's read again, made only when what the
 read depends on moved -- on every look (twice a second) the library's file, each project's folder and, of a project's
-folder, that folder itself (its entries added, removed or renamed move it), one `stat` each; and its rows' files 256 a
-look, in turn, so a file written in place is seen within its turn; or the cache's notes, which only this engine
+folder, that folder itself (its entries added, removed or renamed move it, and for two seconds after its time it is
+read again at every look, since a system keeps a folder's time to a grain an entry added within it does not move),
+one `stat` each; and its rows' files 256 a look, in turn, so a file written in place is seen within its turn; or the cache's notes, which only this engine
 writes and which it counts, not states; or a change made through the engine, at once. A look costs a place `recents`
 or `starred` one `stat` for the library, one a project and one for each of its rows' files up to 256 (at most 200
 rows: each seen within half a second); `projects`, one for the library and one a project; a project's folder, one

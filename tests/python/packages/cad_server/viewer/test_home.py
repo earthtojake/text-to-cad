@@ -385,6 +385,14 @@ class TheWatchersBound(HomeTestCase):
             _name, moved = stream.until(lambda name, data: name == "home" and data["revision"] != first["revision"])
             self.assertEqual(moved["revision"], self.read(place)["revision"])
 
+    def test_a_folder_changed_within_its_times_grain_is_read_again_until_the_grain_has_passed(self) -> None:
+        now = time.time_ns()
+        self.assertTrue(watcher_module._racy(f"folder-{now - 10**9}", now))
+        self.assertFalse(watcher_module._racy(f"folder-{now - 3 * 10**9}", now))
+        self.assertFalse(watcher_module._racy(f"folder-{now + 10**9}", now), "a time ahead of this clock's is not")
+        self.assertFalse(watcher_module._racy(stamp((self.work / "part.step").stat()), now), "a file's state is not")
+        self.assertFalse(watcher_module._racy(None, now))
+
     def test_the_window_takes_each_row_in_turn(self) -> None:
         known = watcher_module._Place("p", None)
         known.rows = tuple(str(index) for index in range(10))
