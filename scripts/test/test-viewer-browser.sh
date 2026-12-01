@@ -358,8 +358,8 @@ tool = (project / "outside" / "reach_tool.stl").as_posix()
 """.encode("utf-8"))
 PY
 
-# The parameters gate's model, a bar whose length is a parameter, in a dot-directory of its own: the gate changes its
-# length on the engine's page and saves it, which writes its script and builds it again.
+# The parameters gate's model, a bar whose length is a parameter, in a dot-directory of its own: the gate previews it at
+# another length on the engine's page and copies the prompt that carries the value, its script left as it was.
 mkdir -p "$project/.params"
 cat > "$project/.params/bar.py" <<'BAR'
 import build123d as bd

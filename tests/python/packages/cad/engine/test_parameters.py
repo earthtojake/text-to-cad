@@ -1,6 +1,6 @@
 """A model's parameters, the library's half (``cad.engine.parameters``), the standard library alone: a
 declaration checked, a load's declarations recorded with where each default is spelled, the rows a model
-has (own, shared, expression), the page's view of them, and what a Save checks and writes."""
+has (own, shared, expression), the page's view of them, and what a preview checks."""
 
 from __future__ import annotations
 
@@ -117,7 +117,7 @@ class RecordingTest(unittest.TestCase):
                          {("no_worker", None)})
         self.assertEqual(parameters.served(None, live=live), [])
 
-    def test_a_change_is_checked_spelled_and_written_at_its_bytes_alone(self) -> None:
+    def test_other_values_are_checked_and_the_script_s_bytes_against_its_run(self) -> None:
         rows = self.rows()
         refusals = {
             "unknown_parameter": {"depth": 1},
@@ -142,16 +142,10 @@ class RecordingTest(unittest.TestCase):
                          "in the order declared, a float to six decimals, an integer's value whole")
         data = self.script.read_bytes()
         parameters.standing(data, [row for row, _ in found], "bracket.py")
-        made = parameters.splice(data, [(row["span"][0], row["span"][1], parameters.spelled(value, row["kind"]))
-                                        for row, value in found])
-        self.assertEqual(made, data.replace(b'"wall", 2.0', b'"wall", 1.0').replace(b'"holes", -6', b'"holes", -4'))
         edited = b"# an edit\n" + data
         with self.assertRaises(ParameterRefused) as caught:
             parameters.standing(edited, [row for row, _ in found], "bracket.py")
         self.assertEqual(caught.exception.code, "script_changed")
-        self.assertEqual([parameters.spelled(value, "float") for value in (2.5, 3, -0.0, 1e-7, 1e16)],
-                         ["2.5", "3.0", "0.0", "0.0", "1e+16"])
-        self.assertEqual(parameters.spelled(8.0, "int"), "8")
 
     def test_a_value_no_float_holds_or_one_that_would_be_written_as_zero_is_refused(self) -> None:
         rows = self.rows()

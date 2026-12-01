@@ -1395,7 +1395,7 @@ def _summary(structure: dict[str, Any], path: Path | str, get: Callable[..., Any
                       for name, motion in (kinematics.get("motions") or {}).items()],
         "animations": structure.get("animations") or [],
         # What its script declares (``parameters.served``): each its value, kind, range and unit, and whether
-        # the viewer's Save can write it (``writable``, else ``reason``) and where (``source``).
+        # the viewer can preview another value of it (``writable``, else ``reason``) and where (``source``).
         "parameters": list(structure.get("parameters") or []),
         "files": list((model or {}).get("files") or []),
     }

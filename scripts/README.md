@@ -191,7 +191,7 @@ where those files ship, so these scripts are what produces them.
   unknown id said to be gone, deleted from its delete link; then a KiCad board and schematic shared the same way,
   the board drawn as saved, the schematic's second sheet shown from the Hierarchy): exactly what `test.yml` runs. On the engine's page also: `names` (a document named as `cad inspect`
   names it), `refs` (a face picked and copied resolves with `cad inspect FILE REF` to the same face), `params` (a
-  parameter previewed, saved and rebuilt, its row writable throughout) and `failures` (too large for the device, a long read stopped, a trap on a pick, a real damaged
+  parameter previewed and carried to a copied prompt, the script left as it was, its row writable throughout) and `failures` (too large for the device, a long read stopped, a trap on a pick, a real damaged
   file, a later version that did not arrive, each with Retry); and, with no engine, `step-share` (a STEP and a
   dotted model shared: drawn, picked, exported in the page as `cad export` writes them).
   `--only NAME` selects a gate; `--out DIR` retains screenshots.

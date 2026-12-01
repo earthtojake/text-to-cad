@@ -59,7 +59,7 @@ record is part of the document's signature, and a model taken from its key (the 
 too (`models.revision`: the closure's key and the record, digested, for a document that records any): a model
 whose body reads no parameter of its script -- a sibling's `wall` -- has the same key after `wall` changes, but
 not the same document, so it is a new generation, its pages fetch it again, its `.xbf` is written again and
-its rows are served at it, however the record changed (the viewer's Save, or an edit and a run). Its `.xbf`, and an exported one, carries
+its rows are served at it, however the record changed (an edit and a run). Its `.xbf`, and an exported one, carries
 the same record (`Loaded.parameters`; an export writes the document's own, `export/tree.py`'s `tree_of`); opening
 that file shows them, read-only. It is an attribute of its
 own under a GUID of its own, which a reader that does not know it passes over, and a document without it reads
@@ -75,7 +75,7 @@ that records others replaces them.
 
 **What the page reads.** The page reads the parameters a document records in its `.xbf` itself, and hears what only
 the live worker knows of them with the document's version (`GET /api/v1/documents/<id>/version`'s `parameters`,
-`serve.Server.live_parameters`: each by `name`, with `writable`, `reason` and `source`, of the version it answers;
+`serve.Server.live_parameters`: each by `name`, with `writable` (whether a preview may set it), `reason` and `source`, of the version it answers;
 null where no live worker built it). An inspection's structure carries the same (`serve.Server.structure`: the
 document's `parameters`, `[]` for none, through `parameters.served`). `writable` is true only for a model's document whose live worker recorded a span for the value
 the document holds; else `reason` is one of
@@ -86,88 +86,32 @@ span: an expression, or a literal not that declaration's alone, above).
 where nothing live says it. `cad inspect` lists the same rows, of an id and of an `.xbf` file (`api._summary`'s
 `parameters`).
 
-**Setting.** One entrance, the viewer's Save: the page's `POST /api/v1/documents/xbf/<id>/parameters` with
-`{"values": {...}}` (`viewer/http_app.py`, behind the guard header and the page token every changing route has;
-only a model's document has it, and it names a document and parameters alone, never a path or text). No command
-or library function writes parameters: an agent changes a value by editing the script and running it. The route
-reaches `parameters.Setting.set` in the daemon (the server's `set_parameters`), which does in order, and changes
-nothing on disk before the fifth:
+**Changing a value.** A value changes in the code alone: an edit of the script and a run. No command, library
+function or route writes a parameter. A person who tries other values in the viewer (**Previewing**, below) sends
+them to the agent in a prompt (the Quick Edit's Params chip, its values in the prompt's text), and the agent sets
+them in the code and runs the script; the next version of the document holds them.
 
-1. The model's rows, while its worker is live (`Models.live`), else `no_worker`; a document the engine does
-   not hold at all is not held (`serve.NotHeld`).
-2. Every name one of the rows, else `unknown_parameter`; every one writable, else `not_writable` with its
-   `reason` (`parameters.changes`).
-3. Every value a finite number of its parameter's kind -- an integer parameter takes an integral one -- within
-   its declared range, else `not_a_number` or `out_of_range`. An integer beyond what a float holds (`10**400`)
-   is `not_a_number` whatever the range, refused before anything converts it. A float parameter's value is
-   rounded to six decimals, and that rounded value is the one checked against the range, written and answered
-   (`written[].to`); a value that is not zero but rounds to zero (`1e-7`) is `not_a_number`, never written as
-   `0.0`. A value equal to the one the code holds is no change, and a request that changes nothing writes and
-   builds nothing.
-4. No build under way, in any worker (another Python's build of the script is another worker's), of the file
-   it writes or of the script whose run it builds again, and no other set of either, else `busy`; the check and
-   the claim are one step (`Setting._claim`), and from then until its answer those scripts are the set's: a
-   build asked meanwhile waits for it, told so on its log (`Setting.building`, which the daemon's build path
-   enters from a build's request to its answer), so no build reads the file between the check of its bytes and
-   the set's own build of them. (A program reads its own script before it asks for a build -- `python
-   bracket.py` runs its top level first -- which no engine sees; the build it then asks reads the file as it is.)
-   Then the script's bytes on disk of the digest its last run recorded, and the bytes at each span still
-   spelling the recorded value (`parameters.standing`), else `script_changed`: run the script first.
-5. Each number spelled by the library (`parameters.spelled`: an integer as its digits, a float in the
-   shortest text that reads back as it, always with a point or an exponent, so its kind is kept), the spans
-   replaced from the last to the first (`parameters.splice`: every other byte as it was), and the file
-   replaced at once, its mode kept (`atomic_replace.put`), only while it holds the bytes step 4 checked: read
-   again once the new file is made, just before it moves over (`_write`); a file another writer changed since
-   is left as it is, and the set is `script_changed`, nothing written. Nothing locks a file another program
-   writes, so the window that remains is the rename's own.
-6. The script's last run built again (`Setting._built`): the daemon keeps, per worker, the run its last builds
-   were part of (`parameters.ran`: the script, the models every build of that run named, its working folder,
-   its environment, the Python it ran with and the program that asked), and sends that as one build order of a
-   run of its own through the daemon's one build path, so the model's warm worker builds it, its pages see the
-   new version as a run's, and every model the run built is built again. The answer: `{"id", "written": [{name,
-   from, to, file, line}], "rebuilt": [ids]}`.
-7. The build is judged by the models the change can break (`parameters._failure`). `ran` keeps, beside the run,
-   how each of its models and child models last ended (`failed`: by id, the last line of its error). A model
-   that failed in that run and fails now with the same last line is the script's own trouble, not the
-   change's: it does not fail the set (the set's answer lists the models that built). A model that built then
-   and fails now, one that fails otherwise than it did, and the worker's own failure do. A build that fails so
-   puts the previous bytes back the same way -- only while the file holds the bytes step 5 wrote -- and builds
-   the run again, so the document and the rows are the last good ones, and answers `build_failed` with the
-   build's words: its last line in the refusal, all of it as `detail`, and what the file holds: as it was; or,
-   where another writer changed it while it built, that change, left as it is and not built; or, where the
-   bytes could not be put back (the folder refused them), the new values, named with the file's path. The
-   document served is the last good build's in every case (a failed run keeps it).
-
-A refusal is `parameters.ParameterRefused`, a `ValueError` with `code` (one of `parameters.CODES`), `hint` and,
-for `not_writable`, `reason`; the daemon answers it with those beside its words, and the library raises it as
-that type (`api._failed`). The command exits 2 for a parameter the model has not or a value it does not take
-(`unknown_parameter`, `not_a_number`, `out_of_range`: `invalid_argument`) and 1 for what the model's state
-refuses now (`no_worker`, `not_writable`, `script_changed`, `busy`) and for `build_failed` (`failed`); its
-`--json` refusal is the failure contract's document with `code`, `hint`, `parameterReason` (for
-`not_writable`) and `detail` (for `build_failed`). The route answers `200` with the answer, and a refusal as
-every route does (`{"error", "hint"}`) with `code`, `reason` and `detail` likewise, `400` for
-`unknown_parameter`, `not_a_number` and `out_of_range` and `409` for the rest (`http_app.PARAMETER_STATUS`); a
-body that is not `{"values": {...}}` is a `400` with no `code`. It answers once the build is done.
-
-What it does not do: write a parameter another module declares, one with no span (`expression`), or one
-of a document no live worker built; overwrite a file another writer changed while it worked; build anything but
-the run that last ran; write the record into a STEP, a GLB or any other translation.
-
-**Previewing.** Before a Save, the page's Parameters tab shows the model at its drafts as a person moves them:
+**Previewing.** The page's Parameters tab shows the model at its drafts as a person moves them:
 `POST /api/v1/documents/xbf/<id>/preview` with `{"values": {...}, "page": token}` (`viewer/http_app.py`, behind
-the guard header and the page token as `set`'s route is; `page` a token of the page's own making, letters,
+the guard header and the page token every changing route has; only a model's document has it, and it names a
+document, parameters, numbers and the page's token alone, never a path or text; `page` a token of the page's own making, letters,
 digits, `-` and `_`, which keeps one page's previews from another's), answered by `parameters.Previewing.preview`
 in the daemon (`client.previewModelParameters` on the page; no command and no library function: nothing but the
 page reads what it makes). It writes nothing, and does in order:
 
-1. The values checked against the live rows as `set` checks them (steps 1 to 3: `no_worker`, `unknown_parameter`,
-   `not_writable`, `not_a_number`, `out_of_range`). Values that are all the document's build nothing: the page's
-   previews are let go and the answer is `{"id", "preview": null}` (the page's Reset, a Save that landed).
-2. A build or a `set` of the script comes first: one under way (`Setting.building`, which the daemon's build
-   path holds from a build's request to its answer, and a set's claim) refuses the preview `busy`.
+1. The values checked against the live rows (`parameters.changes`): the model's rows, while its worker is live
+   (`Models.live`), else `no_worker` (a document the engine does not hold at all is not held, `serve.NotHeld`);
+   every name one of the rows, else `unknown_parameter`; every one writable, else `not_writable` with its
+   `reason`; every value a finite number of its parameter's kind -- an integer parameter takes an integral one --
+   within its declared range, else `not_a_number` or `out_of_range` (an integer beyond what a float holds is
+   `not_a_number` whatever the range; a float is rounded to six decimals, and a value that is not zero but rounds
+   to zero is `not_a_number`). Values that are all the document's build nothing: the page's previews are let go
+   and the answer is `{"id", "preview": null}` (the page's Reset, a new version that holds them).
+2. A build of the script comes first: one under way (`parameters.Builds`, which the daemon's build path holds from
+   a build's request to its answer) refuses the preview `busy`.
 3. Per document, one preview builds at a time and one waits: a request that comes while one builds waits in the
    slot, and a newer one takes its place, the one replaced answered `{"id", "superseded": true}`, never built. A
-   build or a set that begins answers the one waiting `busy` (`Previewing.yield_to`), so a preview never runs
+   build that begins answers the one waiting `busy` (`Previewing.yield_to`), so a preview never runs
    before a run; one already building finishes -- a kernel call is not cut short -- and the run's lease waits for
    it, that one build at most.
 4. Its turn come, the values are checked again (a run may have landed meanwhile), and the script's bytes against
@@ -175,7 +119,7 @@ page reads what it makes). It writes nothing, and does in order:
    script as it is on disk -- the worker loads its modules again from their files, and keys the memo by their
    source there -- so a script changed by hand since its run is refused, never built: its new code at the last
    run's positions of the numbers would be neither run. The engine never looks at the file for any other
-   reason, and says nothing of it before a preview or a set reads it.
+   reason, and says nothing of it before a preview reads it.
 5. The worker that recorded the rows, under a lease of the preview's own (no other worker: one started afresh
    holds neither the rows nor the memo, `no_worker`), is sent `{"op": "preview", "script", "name", "values",
    "digest"}` with the last run's working folder and environment (`worker.py`, `build.preview`). It loads
@@ -189,8 +133,7 @@ page reads what it makes). It writes nothing, and does in order:
    no canonical form) is keyed by the values too (`BuildContext.preview`), since a preview leaves those bytes as
    they are and must not replay another value's run. Nothing a build keeps is touched: no declared file is
    written, no document is kept (`_WRITTEN`, `_BUILT`, the provenance `made_by` answers), no closure is made,
-   nothing is taken from an `.xbf`, and the worker's last run (`ran`, which `set` builds
-   again) is not changed; no progress frame is sent, so no page shows a build. It answers the structure, and the
+   nothing is taken from an `.xbf`, and where the worker's last run ran (`ran`) is not changed; no progress frame is sent, so no page shows a build. It answers the structure, and the
    previewed document as an `.xbf`'s bytes, made as a build makes its own (`document.to_xcaf`, `to_bytes`), which the
    page reads: about 0.4 s and 10 MB of bytes for a document of 249 parts.
 6. A model that fails at those values is `build_failed` with the build's words as `detail`; the page keeps the
@@ -208,3 +151,9 @@ structure, version, record, `.xbf` and every verb of it are as they were. A page
 drawn and the next), the server those of eight pages; a page's are let go by its next preview, by values equal to
 the document's, by a new version of the document (`Models.register`), and once nobody has read them for
 `PREVIEW_IDLE` seconds (two minutes, `Previewing.expire` at the daemon's `tend`).
+
+A refusal is `parameters.ParameterRefused`, a `ValueError` with `code` (one of `parameters.CODES`), `hint` and,
+for `not_writable`, `reason`. The route answers `200` with the answer, and a refusal as every route does (`{"error",
+"hint"}`) with `code`, `reason` and `detail` (a failed build's whole words) likewise: `400` for `unknown_parameter`,
+`not_a_number` and `out_of_range`, `409` for the rest (`http_app.PARAMETER_STATUS`); a body that is not `{"values":
+{...}, "page": token}` is a `400` with no `code`.

@@ -68,6 +68,9 @@ export const CONTROLS = Object.freeze(/** @type {const} */ ([
   // Autoplay, gone: kept so the page, cadgen and the receiver stay one list (released clients still send it).
   'animation_autoplay', 'animation_release',
   'position_joint', 'position_preset', 'position_reset', 'position_knob',
+  // A model's Params tab: on screen (a control that stays on, its seconds counted), a preview of other values built,
+  // and the values chosen sent to the agent in a prompt.
+  'parameters_tab', 'parameters_preview', 'parameters_prompt',
   // The floating sidebar's sections: no view sends them now, but older releases do, and the three
   // lists are one vocabulary. Then the trees.
   'sidebar_tree', 'sidebar_position', 'sidebar_animation', 'sidebar_layers', 'sidebar_sdf',

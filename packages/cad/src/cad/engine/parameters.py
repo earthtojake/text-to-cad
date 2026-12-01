@@ -19,16 +19,15 @@ comprehension's), two declarations at one literal, a file whose bytes are not UT
 
 A build writes what a model's script declares into its document (``record``: name, value, kind, min,
 max, step, unit -- never a file, a line or a span) and answers the rest in its report (``rows``): where
-each is declared and whether it can be written (``reason``: ``shared``, declared in another file than
+each is declared and whether it can be previewed at another value (``reason``: ``shared``, declared in another file than
 the model's own; ``expression``, no plain number in the code). The engine holds those rows in memory
 while the worker that recorded them lives (``cad_server.engine.models``), and serves them beside the
 document's record (``served``).
 
-Changing a value is changing the script (an edit and a run, or the page's Save): the values a Save asks for are
-checked against the declarations (``changes``), the file's bytes against what the run recorded
-(``standing``), each number is spelled (``spelled``) and put in place of the one there (``splice``), and
-the script is built again. A page may first look at values without writing them (a preview, the page's
-Parameters tab as a slider moves): the worker loads the script with those values in place of the
+Changing a value is changing the script, an edit and a run: the agent's, asked in a prompt with the values a
+person chose in the viewer. A page may look at values without writing them (a preview, the page's Parameters tab
+as a slider moves): the values are checked against the declarations (``changes``) and the file's bytes against
+what the run recorded (``standing``), then the worker loads the script with those values in place of the
 defaults its own script declares (``recording``'s ``values``: ``param`` returns the value asked, not the
 default), builds the one model on screen and answers its geometry to that page alone; nothing is written,
 and the document is not that build (``cad_server.engine.parameters.Previewing``). This module is the
@@ -54,21 +53,21 @@ from dataclasses import dataclass
 from typing import Any, Callable, Iterator
 
 __all__ = ["CODES", "KEYS", "REASONS", "UNITS", "Declared", "ParameterRefused", "changes", "digest", "param",
-           "previewed", "record", "recording", "rows", "served", "source_of", "spelled", "splice", "standing"]
+           "previewed", "record", "recording", "rows", "served", "source_of", "standing"]
 
 #: The options a declaration takes beside its name and default.
 KEYS = ("min", "max", "step", "unit")
 #: The units a parameter may say it is in (display only); None for a bare number.
 UNITS = ("mm", "deg")
-#: Why a parameter a document lists cannot be written, a closed set:
+#: Why a parameter a document lists cannot be previewed at another value, a closed set:
 #: no live worker recorded where it is declared; another file than the model's own declares it; its default
 #: is no plain number the engine can find alone in the code (an expression, a name, a call whose name is no
 #: string in the code, a file not in UTF-8).
 REASONS = ("no_worker", "shared", "expression")
-#: Why a change of parameters is refused, a closed set (``ParameterRefused.code``).
+#: Why a preview of parameters is refused, a closed set (``ParameterRefused.code``).
 CODES = ("no_worker", "unknown_parameter", "not_writable", "not_a_number", "out_of_range", "script_changed", "busy",
          "build_failed")
-#: The decimals a written float keeps.
+#: The decimals a float value keeps.
 DECIMALS = 6
 
 _NAME = re.compile(r"[a-z][a-z0-9_]*\Z")
@@ -76,7 +75,7 @@ _BOM = b"\xef\xbb\xbf"
 
 
 class ParameterRefused(ValueError):
-    """A change of a model's parameters refused: its words, why by one word of ``CODES`` (``code``), what to
+    """A preview of a model's parameters refused: its words, why by one word of ``CODES`` (``code``), what to
     do (``hint``) and, for ``not_writable``, the parameter's own reason (``reason``, of ``REASONS``)."""
 
     code: str | None = None
@@ -130,8 +129,8 @@ def param(name: str, default: int | float, *, min: int | float | None = None, ma
     ``name`` is a lower-case identifier, one declaration per name in a run. A parameter is declared at a
     module's top level: a body can be replayed without running, and a declaration inside one would be
     lost. A build records each declaration in the model's document, where the CAD Viewer lists them;
-    the value changes only in the code: an edit and a run, or the CAD Viewer's Save, which rewrites the
-    default where it is a plain number. (The one load that returns another number is a page's preview, in the
+    the value changes only in the code: an edit and a run (the agent's, where a person chose the value in the
+    CAD Viewer and sent it in a prompt). (The one load that returns another number is a page's preview, in the
     engine's worker: the value a person is trying, which no document and no file keeps.)"""
     if unknown:
         raise TypeError(f"param() takes {', '.join(KEYS)} beside its name and default; not "
@@ -357,7 +356,7 @@ def recording(first_party: Callable[[str], bool] = lambda _file: True, *, values
 
 def rows(declared: list[Declared], script: str, files: Any = None) -> list[dict[str, Any]]:
     """The parameters of a model defined in ``script``, of those a load declared: each as the document
-    records it, with where it is declared (``file``, ``line``) and, where it can be written, the bytes of
+    records it, with where it is declared (``file``, ``line``) and, where it can be previewed, the bytes of
     its default and the digest they were found under (``span``, ``digest``); ``reason`` says why one
     cannot (``shared``: another file than ``script`` declares it; ``expression``: no plain number in the
     code). ``files``: the files a model of another script than the build's is made of, whose declarations
@@ -439,17 +438,7 @@ def served(listed: list[dict[str, Any]] | None, *, live: dict[str, Any] | None) 
     return found
 
 
-# --- changing values: what is asked, checked; the script's bytes, checked; the numbers, written ------------
-
-
-def spelled(value: int | float, kind: str) -> str:
-    """A number as the engine writes it into a script: an integer as its digits; a float rounded to
-    ``DECIMALS`` decimals in the shortest text that reads back as it, always with a decimal point or an
-    exponent, so the parameter stays a float. ``changes`` gives a value already rounded, so what is written
-    reads back as the value its answer reports."""
-    if kind == "int":
-        return str(int(value))
-    return repr(round(float(value), DECIMALS) + 0.0)  # ``+ 0.0``: a negative zero is written as zero
+# --- other values: what is asked, checked; the script's bytes, checked -------------------------------------
 
 
 def _said(given: Any) -> str:
@@ -462,8 +451,8 @@ def _value(row: dict[str, Any], given: Any) -> int | float:
     """``given`` as a value of parameter ``row``: a finite number of its kind, in its range; else refused.
     An integer beyond what a float holds (``sys.float_info.max``) is ``not_a_number``, whatever the range: no
     page or document could hold it, and it is refused before anything converts it. A float parameter's value
-    is the one written, rounded to ``DECIMALS`` decimals (what ``written[].to`` reports); a value that is not
-    zero but rounds to zero is ``not_a_number``, never written as ``0.0``."""
+    is rounded to ``DECIMALS`` decimals; a value that is not zero but rounds to zero is ``not_a_number``, never
+    taken as ``0.0``."""
     name = row["name"]
     if type(given) is int and abs(given) > sys.float_info.max:
         raise ParameterRefused(f"{name} takes a finite number, not {_said(given)}: it is beyond what a float holds",
@@ -479,7 +468,7 @@ def _value(row: dict[str, Any], given: Any) -> int | float:
     else:
         value = round(float(given), DECIMALS) + 0.0
         if value == 0 and given != 0:
-            raise ParameterRefused(f"{name} is written with {DECIMALS} decimals: {given!r} would be written as 0.0",
+            raise ParameterRefused(f"{name} keeps {DECIMALS} decimals: {given!r} would be taken as 0.0",
                                    "not_a_number", f"give {name} 0, or a value of at least {10.0 ** -DECIMALS!r}")
     low, high = row.get("min"), row.get("max")
     if (low is not None and value < low) or (high is not None and value > high):
@@ -489,10 +478,10 @@ def _value(row: dict[str, Any], given: Any) -> int | float:
 
 
 def changes(listed: list[dict[str, Any]], values: dict[str, Any]) -> list[tuple[dict[str, Any], int | float]]:
-    """What a request to set ``values`` (``{name: number}``) changes of a model's parameters (``listed``:
+    """What a preview at ``values`` (``{name: number}``) changes of a model's parameters (``listed``:
     ``rows``'s, as its worker recorded them): each parameter whose value differs, with its new value, in
-    the order declared. ``ParameterRefused`` -- nothing changes -- for a name the model has no parameter
-    by (``unknown_parameter``), one that cannot be written (``not_writable``, with its ``reason``), a
+    the order declared. ``ParameterRefused`` for a name the model has no parameter
+    by (``unknown_parameter``), one that cannot be previewed (``not_writable``, with its ``reason``), a
     value that is no finite number of the parameter's kind (``not_a_number``) or outside its declared
     range (``out_of_range``). A value equal to the one the code holds changes nothing."""
     known = {row["name"]: row for row in listed}
@@ -506,9 +495,9 @@ def changes(listed: list[dict[str, Any]], values: dict[str, Any]) -> list[tuple[
         if row.get("reason") is not None or not row.get("span"):
             reason = row.get("reason") or "expression"
             why = (f"it is declared in {os.path.basename(str(row.get('file') or ''))}, another file than the model's own"
-                   if reason == "shared" else "its default is no plain number the engine can write alone in the code "
+                   if reason == "shared" else "its default is no plain number the engine can find alone in the code "
                    "(an expression, a call made for more than one name, or a file not in UTF-8)")
-            raise ParameterRefused(f"{name} cannot be set: {why}", "not_writable",
+            raise ParameterRefused(f"{name} cannot be previewed at another value: {why}", "not_writable",
                                    "edit it in the code, then run the script", reason)
     wanted = {name: _value(known[name], given) for name, given in values.items()}
     return [(row, wanted[row["name"]]) for row in listed
@@ -516,7 +505,7 @@ def changes(listed: list[dict[str, Any]], values: dict[str, Any]) -> list[tuple[
 
 
 def digest(data: bytes) -> str:
-    """The digest a run records of a script's bytes, and a change checks them by."""
+    """The digest a run records of a script's bytes, and a preview checks them by."""
     return hashlib.sha256(data).hexdigest()
 
 
@@ -531,7 +520,7 @@ def standing(data: bytes, listed: list[dict[str, Any]], name: str) -> None:
         if row.get("digest") != found or not _same(_read(data[start:end]), row["value"]):
             raise ParameterRefused(f"{name} changed since its last run: the engine knows where "
                                    f"{row['name']} was, not where it is", "script_changed",
-                                   "run the script first, then set the parameter")
+                                   "run the script first, then change the parameter")
 
 
 def previewed(declared: list[Declared], values: dict[str, Any], script: str, found: str | None) -> None:
@@ -546,12 +535,3 @@ def previewed(declared: list[Declared], values: dict[str, Any], script: str, fou
             raise ParameterRefused(f"{os.path.basename(script)} changed since its last run: the engine previews the "
                                    "code that ran, not another", "script_changed",
                                    "run the script first, then change the parameter")
-
-
-def splice(data: bytes, edits: list[tuple[int, int, str]]) -> bytes:
-    """``data`` with each edit's text in place of its bytes (``(start, end, text)``), the last first so no
-    edit moves another's position; every other byte as it was."""
-    made = bytearray(data)
-    for start, end, text in sorted(edits, reverse=True):
-        made[start:end] = text.encode("ascii")
-    return bytes(made)
