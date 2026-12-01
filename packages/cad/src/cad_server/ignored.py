@@ -1,34 +1,40 @@
 """What a project's own conventions keep out of what it shares, read as git reads them, with no git: a share's source
-(``sharing.source_files``) is what made its model, less what these rules skip. Where they and git disagree, they skip
-more, never less, and where a file of git's that decides them cannot be read they decide nothing (``Unreadable``):
-then no source goes.
+(``sharing.source_files``) is what made its model, less what these rules skip. Where they and git could disagree, they
+are made to skip more (a folder's ``export-ignore`` skips it whole, every excludes file any configuration it reads names
+is taken), and where a file of git's that decides them cannot be read they decide nothing (``Unreadable``): then no
+source goes. One case can skip less: a system configuration this does not read (below).
 
 - **In a git repository** (a folder at or over the file holds a ``.git``: a folder, or a file naming one, as a
   worktree's and a submodule's do): what ``git ls-files --cached --others --exclude-standard`` lists. A file the index
   holds goes whatever ignores it (``tracked``: the index read as git writes it, versions 2 to 4, SHA-1 or SHA-256
   objects, a sparse index's folders; a split index's shared part is not read, so a file only it holds is judged as one
   the index does not hold); any other is skipped where git skips it: the ``.gitignore`` of every folder from the
-  repository's top down to it, ``$GIT_DIR/info/exclude`` and the person's global excludes files -- every
-  ``core.excludesFile`` the person's and the repository's configuration name, the files they include (``include``,
-  and every ``includeIf``, whatever its condition), and ``$XDG_CONFIG_HOME/git/ignore``, all of them --, each by git's
-  rules (``Pattern``): the last pattern that matches decides, a deeper file's over a shallower's, a ``.gitignore``'s
-  over ``info/exclude``'s over a global file's, and nothing in a folder that is skipped is taken back by a later
-  ``!``. Names are compared without their case where the repository's ``core.ignorecase`` says so, as git writes it on
-  a file system that does.
+  repository's top down to it, ``$GIT_DIR/info/exclude``, ``$XDG_CONFIG_HOME/git/ignore`` and every
+  ``core.excludesFile`` named by the configuration this reads -- the system's (``GIT_CONFIG_SYSTEM``, else
+  ``/etc/gitconfig``), the person's (``GIT_CONFIG_GLOBAL``, else ``$XDG_CONFIG_HOME/git/config`` and
+  ``~/.gitconfig``), the repository's and its worktree's, with the files they include (``include``, and every
+  ``includeIf``, whatever its condition) --, each by git's rules (``Pattern``): the last pattern that matches decides,
+  a deeper file's over a shallower's, a ``.gitignore``'s over ``info/exclude``'s over a global file's, and nothing in a
+  folder that is skipped is taken back by a later ``!``. A system configuration git keeps elsewhere is not read: Git
+  for Windows keeps its own beside the program, and a git built with another prefix under that prefix's ``etc``. Names
+  are compared without their case where the repository's ``core.ignorecase`` says so, as git writes it on a file system
+  that does (ASCII letters alone, as git compares them).
 - **Not in one**: the ``.gitignore`` files from the project's folder down, by the same rules, over the defaults every
-  template skips (``DEFAULTS``: virtual environments -- and any folder holding a ``pyvenv.cfg`` --, ``__pycache__``,
-  ``node_modules``, ``.env``, editor and OS clutter).
+  template skips (``DEFAULTS``, in any case: virtual environments -- and any folder holding a ``pyvenv.cfg`` --,
+  ``__pycache__``, ``node_modules``, ``.env``, editor and OS clutter).
 - **Both**: a file whose ``export-ignore`` attribute is set -- by a global attributes file (``core.attributesFile``,
   else ``$XDG_CONFIG_HOME/git/attributes``), the ``.gitattributes`` from the top down, then
-  ``$GIT_DIR/info/attributes``, a macro (``[attr]``) that sets it among them -- on it or on a folder over it, as ``git
-  archive`` leaves it out (a folder's whole); and a file inside another repository in the project (a folder below the
-  top that holds a ``.git``: a submodule, a checkout inside it), whose files are that repository's, not the project's
-  (``nested``).
+  ``$GIT_DIR/info/attributes``, a macro (``[attr]``) that sets it among them, a pattern in double quotes as git reads
+  one -- on it or on a folder over it, as ``git archive`` leaves it out (a folder's whole); and a file inside another
+  repository in the project (a folder below the top that holds a ``.git``: a submodule, a checkout inside it), whose
+  files are that repository's, not the project's (``nested``).
 
-Every file of git's is read as bytes, split on ``\\n`` alone and decoded as UTF-8, as git reads them. A pattern is
-matched without backtracking (a set of positions in it per character), so no name takes long whatever the pattern.
-Nothing else: no other ignore file (``.dockerignore``, ``.npmignore``, ripgrep's ``.ignore``: each another tool's), and
-nothing looked for in a file's contents.
+Every file of git's is read as a regular file alone, never waiting on it (a pipe, a device or a folder in its place is
+``Unreadable``), split on ``\\n`` alone and decoded as UTF-8, as git reads them. A pattern is matched as git matches it,
+on the UTF-8 bytes of a name (``?`` is one byte, a class such as ``[[:alpha:]]`` ASCII alone), and without backtracking
+(a set of positions in it per byte), so no name takes long whatever the pattern. Nothing else: no other ignore file
+(``.dockerignore``, ``.npmignore``, ripgrep's ``.ignore``: each another tool's), and nothing looked for in a file's
+contents.
 """
 
 from __future__ import annotations
@@ -46,13 +52,21 @@ DEFAULTS = (".git/", ".venv/", "venv/", "__pycache__/", "node_modules/", ".env",
             "Thumbs.db", "desktop.ini", "*.swp", "*.swo", "*~", ".idea/", ".vscode/", ".mypy_cache/",
             ".pytest_cache/", ".ruff_cache/", ".tox/", ".ipynb_checkpoints/")
 
-# The character classes a pattern names inside brackets (``[[:digit:]]``), as C's ``ctype`` tells them for ASCII.
+# The character classes a pattern names inside brackets (``[[:digit:]]``), as C's ``ctype`` tells them of a byte in
+# git's locale: ASCII alone (a byte of a letter's UTF-8 past it is none of them).
 _CLASSES = {
-    "alnum": str.isalnum, "alpha": str.isalpha, "blank": lambda c: c in " \t", "cntrl": lambda c: ord(c) < 32 or c == "\x7f",
-    "digit": lambda c: "0" <= c <= "9", "graph": lambda c: 33 <= ord(c) <= 126, "lower": str.islower,
-    "print": lambda c: 32 <= ord(c) <= 126, "punct": lambda c: 33 <= ord(c) <= 126 and not c.isalnum(),
-    "space": lambda c: c in " \t\n\r\f\v", "upper": str.isupper,
-    "xdigit": lambda c: c in "0123456789abcdefABCDEF"}
+    "alnum": lambda c: c.isascii() and c.isalnum(), "alpha": lambda c: c.isascii() and c.isalpha(),
+    "blank": lambda c: c in " \t", "cntrl": lambda c: ord(c) < 32 or c == "\x7f",
+    "digit": lambda c: "0" <= c <= "9", "graph": lambda c: 33 <= ord(c) <= 126,
+    "lower": lambda c: "a" <= c <= "z", "print": lambda c: 32 <= ord(c) <= 126,
+    "punct": lambda c: 33 <= ord(c) <= 126 and not c.isalnum(), "space": lambda c: c in " \t\n\r\f\v",
+    "upper": lambda c: "A" <= c <= "Z", "xdigit": lambda c: c in "0123456789abcdefABCDEF"}
+_ASCII_LOWER = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz")
+
+
+def _bytewise(text: str) -> str:
+    """``text`` as git matches it: its UTF-8 bytes, each one character (``?`` matches one byte, as git's does)."""
+    return text.encode("utf-8", errors="surrogateescape").decode("latin-1")
 
 
 class Unreadable(ValueError):
@@ -105,7 +119,7 @@ def _compile(glob: str, fold: bool) -> list[tuple] | None:
                 return None  # a pattern ending in a lone backslash matches nothing in git
             index += 1
             character = glob[index]
-        steps.append(("char", character.lower() if fold else character))
+        steps.append(("char", character.translate(_ASCII_LOWER) if fold else character))
         index += 1
     return steps
 
@@ -134,7 +148,7 @@ def _bracket(glob: str, index: int, fold: bool) -> tuple[int, bool, list] | None
             if test is None:
                 return None
             if fold and glob[index + 2:end] in ("upper", "lower"):
-                test = str.isalpha
+                test = _CLASSES["alpha"]
             items.append(test)
             index = end + 2
             continue
@@ -165,10 +179,10 @@ def _in_class(character: str, items: list, fold: bool) -> bool:
                 return True
         elif isinstance(item, tuple):
             low, high = item
-            if low <= character <= high or (fold and (low <= character.upper() <= high or
-                                                      low <= character.lower() <= high)):
+            if low <= character <= high or (fold and "a" <= character.lower() <= "z" and character.isascii() and (
+                    low <= character.upper() <= high or low <= character.lower() <= high)):
                 return True
-        elif item == character or (fold and item.lower() == character.lower()):
+        elif item == character or (fold and item.translate(_ASCII_LOWER) == character.translate(_ASCII_LOWER)):
             return True
     return False
 
@@ -177,7 +191,7 @@ def _matches(steps: list[tuple], text: str, fold: bool) -> bool:
     """Whether ``steps`` (``_compile``) match all of ``text``: every position in the pattern the text so far can
     reach, kept as a set, so the work is the text's length times the pattern's, whatever the pattern."""
     if fold:
-        text = text.lower()
+        text = text.translate(_ASCII_LOWER)
     end = len(steps)
 
     def closure(states: set[tuple[int, bool]]) -> set[tuple[int, bool]]:
@@ -262,7 +276,7 @@ class Pattern:
             return None
         anywhere = "/" not in line
         line = line.lstrip("/")
-        steps = _compile(line, fold)
+        steps = _compile(_bytewise(line), fold)
         return cls(base, tuple(steps) if steps is not None else None, negated, folder, anywhere, fold)
 
     def matches(self, path: str, is_folder: bool) -> bool:
@@ -271,27 +285,53 @@ class Pattern:
             return False
         if self.base:
             prefix = self.base + "/"
-            if not (path.lower().startswith(prefix.lower()) if self.fold else path.startswith(prefix)):
+            if not (path.translate(_ASCII_LOWER).startswith(prefix.translate(_ASCII_LOWER)) if self.fold
+                    else path.startswith(prefix)):
                 return False
             path = path[len(prefix):]
         target = path.rsplit("/", 1)[-1] if self.anywhere else path
-        return _matches(list(self.steps), target, self.fold)
+        return _matches(list(self.steps), _bytewise(target), self.fold)
 
 
 # --- git's files -------------------------------------------------------------------------------------------------
 
 
-def _lines(path: Path) -> list[str]:
-    """The lines of a file of git's, split on ``\\n`` alone as git splits them, its text UTF-8; none where it is not
-    there. ``Unreadable`` where it is there and cannot be read, or is no UTF-8."""
+def _bytes(path: Path) -> bytes | None:
+    """The bytes of a file of git's, read as a regular file alone and never waiting (``O_NONBLOCK``: a pipe opens at
+    once, and is refused); None where it is not there. ``Unreadable`` for anything else there -- a folder, a pipe, a
+    device, a socket -- or a file that cannot be read."""
+    import stat
+
+    flags = os.O_RDONLY | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0) | getattr(os, "O_CLOEXEC", 0)
     try:
-        data = path.read_bytes()
+        descriptor = os.open(path, flags)
     except (FileNotFoundError, NotADirectoryError):
-        return []
+        return None
     except IsADirectoryError:
         raise Unreadable(path, "a folder where a file is read") from None
     except OSError as error:
         raise Unreadable(path, error.strerror or str(error)) from None
+    try:
+        if not stat.S_ISREG(os.fstat(descriptor).st_mode):
+            raise Unreadable(path, "no regular file: a folder, a pipe, a device or a socket")
+        if getattr(os, "O_NONBLOCK", 0) and hasattr(os, "set_blocking"):
+            os.set_blocking(descriptor, True)
+        chunks = []
+        while chunk := os.read(descriptor, 1 << 20):
+            chunks.append(chunk)
+        return b"".join(chunks)
+    except OSError as error:
+        raise Unreadable(path, error.strerror or str(error)) from None
+    finally:
+        os.close(descriptor)
+
+
+def _lines(path: Path) -> list[str]:
+    """The lines of a file of git's, split on ``\\n`` alone as git splits them, its text UTF-8; none where it is not
+    there. ``Unreadable`` where it is there and cannot be read as a regular file (``_bytes``), or is no UTF-8."""
+    data = _bytes(path)
+    if data is None:
+        return []
     try:
         text = data.decode("utf-8")
     except UnicodeDecodeError:
@@ -307,6 +347,8 @@ def _repository(at: Path) -> tuple[Path, Path] | None:
         marker = folder / ".git"
         if marker.is_dir():
             return folder, marker
+        if os.path.lexists(marker) and not marker.is_file():
+            raise Unreadable(marker, "neither a folder nor a file")
         if marker.is_file():
             text = "".join(_lines(marker)).strip()
             if not text.startswith("gitdir:"):
@@ -325,7 +367,7 @@ def _common(git: Path) -> Path:
     return (git / told).resolve() if told else git
 
 
-_SECTION = re.compile(r'\[\s*([A-Za-z0-9.-]+)(?:\s+"((?:[^"\\]|\\.)*)")?\s*\]\s*(?:[#;].*)?')
+_SECTION = re.compile(r'\[\s*([A-Za-z0-9.-]+)(?:\s+"((?:[^"\\]|\\.)*)")?\s*\]')
 _KEY = re.compile(r"[A-Za-z][A-Za-z0-9-]*")
 
 
@@ -350,11 +392,13 @@ def _config(path: Path, found: dict[str, list[str]] | None = None, depth: int = 
         if not stripped or stripped[0] in "#;":
             continue
         if stripped.startswith("["):
-            match = _SECTION.fullmatch(stripped)
+            match = _SECTION.match(stripped)
             if match is None:
                 raise Unreadable(path, f"line {index}: {stripped[:40]!r} is no section")
             section = match.group(1).lower() + (f".{match.group(2)}" if match.group(2) is not None else "")
-            continue
+            stripped = stripped[match.end():].strip()  # git takes a value on the section's own line
+            if not stripped or stripped[0] in "#;":
+                continue
         if not section:
             raise Unreadable(path, f"line {index}: a value outside any section")
         key, equals, value = stripped.partition("=")
@@ -376,10 +420,17 @@ def _config(path: Path, found: dict[str, list[str]] | None = None, depth: int = 
 
 
 def _global_configs() -> list[Path]:
+    """The configuration files over a repository's own that this reads: the system's (``GIT_CONFIG_SYSTEM``, else
+    ``/etc/gitconfig``, read even where ``GIT_CONFIG_NOSYSTEM`` says git reads none: more, never less) and the
+    person's (``GIT_CONFIG_GLOBAL``, else ``$XDG_CONFIG_HOME/git/config`` and ``~/.gitconfig``). Not a system
+    configuration kept elsewhere: Git for Windows keeps its own beside the program, and a git built with another
+    prefix under that prefix's ``etc``, which this does not know."""
     home = Path(os.path.expanduser("~"))
     xdg = Path(os.environ.get("XDG_CONFIG_HOME") or home / ".config")
+    system = os.environ.get("GIT_CONFIG_SYSTEM") or ("/etc/gitconfig" if os.name != "nt" else "")
     given = os.environ.get("GIT_CONFIG_GLOBAL")
-    return [Path(given)] if given else [xdg / "git" / "config", home / ".gitconfig"]
+    return [*([Path(system)] if system else []), *([Path(given)] if given else [xdg / "git" / "config",
+                                                                              home / ".gitconfig"])]
 
 
 def _true(values: list[str]) -> bool:
@@ -391,12 +442,9 @@ def tracked(top: Path, git: Path, *, fold: bool = False) -> set[str] | None:
     sparse index's folders as their path and a ``/``; None where it holds none (no index yet). ``Unreadable`` for an
     index that is not one git writes, or that ends before its entries do."""
     path = git / "index"
-    try:
-        data = path.read_bytes()
-    except (FileNotFoundError, NotADirectoryError):
+    data = _bytes(path)
+    if data is None:
         return None
-    except OSError as error:
-        raise Unreadable(path, error.strerror or str(error)) from None
     if len(data) < 12 or data[:4] != b"DIRC":
         raise Unreadable(path, "no index git writes")
     version, count = struct.unpack(">II", data[4:12])
@@ -432,10 +480,37 @@ def tracked(top: Path, git: Path, *, fold: bool = False) -> set[str] | None:
                 at = start + ((end - start + 8) & ~7)
             previous = name
             text = name.decode("utf-8", errors="surrogateescape")
-            found.add(text.lower() if fold else text)
+            found.add(text.translate(_ASCII_LOWER) if fold else text)
     except (IndexError, ValueError, struct.error):
         raise Unreadable(path, "it ends before its entries do") from None
     return found
+
+
+def _attribute_fields(line: str) -> list[str]:
+    """An attributes line as git splits it: its pattern first -- in double quotes, as C quotes a string (``\\"``,
+    ``\\\\``, ``\\t``, ``\\n``, an octal ``\\ooo``: a pattern with a space in it), else up to the first
+    whitespace -- then each attribute, split on whitespace."""
+    if not line.startswith('"'):
+        return line.split()
+    index, pattern = 1, bytearray()
+    escapes = {"a": 7, "b": 8, "f": 12, "n": 10, "r": 13, "t": 9, "v": 11, "\\": 92, '"': 34}
+    while index < len(line) and line[index] != '"':
+        character = line[index]
+        if character == "\\" and index + 1 < len(line):
+            following = line[index + 1]
+            if following in escapes:
+                pattern.append(escapes[following])
+                index += 2
+                continue
+            if following in "0123" and re.fullmatch(r"[0-7]{3}", line[index + 1:index + 4]):
+                pattern.append(int(line[index + 1:index + 4], 8))
+                index += 4
+                continue
+        pattern += character.encode("utf-8")
+        index += 1
+    if index >= len(line):
+        return line.split()  # no closing quote: git takes the line as it is
+    return [pattern.decode("utf-8", errors="surrogateescape"), *line[index + 1:].split()]
 
 
 # --- the rules ---------------------------------------------------------------------------------------------------
@@ -484,7 +559,8 @@ class Rules:
             self._attribute_file("")  # its macros, before info/attributes' patterns use them
             self.last = self._attributes_of(common / "info" / "attributes", "", macros=True)
         else:
-            self.outer = [pattern for line in DEFAULTS if (pattern := Pattern.parse(line, "")) is not None]
+            # Every template's names, in any case on every system: more, never less.
+            self.outer = [pattern for line in DEFAULTS if (pattern := Pattern.parse(line, "", fold=True)) is not None]
 
     def _relative(self, path: str | os.PathLike[str]) -> str:
         return Path(os.path.relpath(os.path.abspath(path), self.top)).as_posix()
@@ -501,7 +577,7 @@ class Rules:
         takes macros from (``macros``: the top's, ``info/attributes``, the global one)."""
         found = []
         for line in _lines(path):
-            fields = line.strip().split()
+            fields = _attribute_fields(line.strip())
             if not fields or fields[0].startswith("#"):
                 continue
             if fields[0].startswith("[attr]"):
@@ -570,8 +646,8 @@ class Rules:
     def _held(self, relative: str, folders: list[str]) -> bool:
         if self.index is None:
             return False
-        key = relative.lower() if self.fold else relative
-        return key in self.index or any(f"{folder.lower() if self.fold else folder}/" in self.index
+        key = relative.translate(_ASCII_LOWER) if self.fold else relative
+        return key in self.index or any(f"{folder.translate(_ASCII_LOWER) if self.fold else folder}/" in self.index
                                         for folder in folders[1:])
 
     def skipped(self, path: str | os.PathLike[str]) -> str | None:
