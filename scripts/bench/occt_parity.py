@@ -267,19 +267,14 @@ def _runtime() -> Path:
 
 
 def _served(doc: Path) -> tuple[str, str]:
-    """The document's API URL on the engine daemon, which serves its bytes (the page's view core meshes them), and
-    the token its requests carry."""
-    from urllib.parse import urlparse
-
+    """The document's page on the engine daemon, whose origin the snapshot page reads the document from as every page
+    does (``GET /api/documents?path=``; the page's view core meshes its bytes), and the token its requests carry."""
     from cad.engine.client import request
 
     answer = request({"op": "serve", "path": str(doc)})
     if not answer or "failed" in answer:
         raise RuntimeError(f"the engine would not serve {doc.name}: {(answer or {}).get('failed', 'no daemon')}")
-    parsed = urlparse(answer["url"])
-    kind = "step" if doc.suffix.lower() in (".step", ".stp") else "xbf"
-    url = f"{parsed.scheme}://{parsed.netloc}/api/v1/documents/{kind}/{answer['doc']}"
-    return url, answer["token"]
+    return answer["url"], answer["token"]
 
 
 def _page(job: dict[str, Any], size: tuple[int, int], token: str) -> dict[str, Any]:
