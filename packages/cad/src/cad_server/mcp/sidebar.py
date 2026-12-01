@@ -42,8 +42,8 @@ class SidebarViews:
         return [SidebarView(view.id, view.model, dict(view.state), self.registry.wall(view.focused))
                 for view in self.registry.live() if view.id not in self.owned]
 
-    def post(self, view_id, event):
-        self.registry.post([view_id], event)
+    def post(self, view_id, request):
+        self.registry.post([view_id], request)
 
     def ask(self, view_id, *, timeout=10.0):
         try:

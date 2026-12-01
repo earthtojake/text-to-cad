@@ -1,4 +1,4 @@
-"""The views one MCP session serves, and the events waiting for each one.
+"""The views one MCP session serves, and the agent's requests waiting for each one.
 
 A tab host starts one shim and MCP session per thread, so the registry holds that
 thread's views: its tab, the tabs the agent opened, a file view. A view is live
@@ -7,12 +7,12 @@ forgotten.
 
 Nothing here reaches into a view. A view syncs about once a second (``cad_sync``):
 it reports what it shows -- its model, and its state whenever that changed, which
-is what the agent reads -- and :meth:`ViewRegistry.poll` hands it the events the
+is what the agent reads -- and :meth:`ViewRegistry.poll` hands it the requests the
 server queued for it since (show this model, capture a PNG). A poll never
 waits: a host relays every call its views make through a few slots they all
 share (Codex holds a call until one frees), so a request held open is a slot
 taken from every view's model loads. A capture is a request with a reply:
-:meth:`ViewRegistry.ask` waits until the view answers through
+:meth:`ViewRegistry.ask` waits until the view answers, on a later sync, through
 :meth:`ViewRegistry.reply`.
 """
 
@@ -49,7 +49,7 @@ class View:
     state: dict[str, Any] = field(default_factory=dict)
     seen: float = 0.0
     focused: float = 0.0
-    events: list[dict[str, Any]] = field(default_factory=list)
+    requests: list[dict[str, Any]] = field(default_factory=list)
 
 
 class NoAnswer(Exception):
@@ -140,29 +140,29 @@ class ViewRegistry:
         for view_id in [view_id for view_id, view in self._views.items() if view.seen < cutoff]:
             del self._views[view_id]
 
-    # -- events ----------------------------------------------------------------
+    # -- requests --------------------------------------------------------------
 
-    def post(self, view_ids: list[str], event: dict[str, Any]) -> int:
-        """Queue ``event`` for each live view in ``view_ids``; return how many took it."""
+    def post(self, view_ids: list[str], request: dict[str, Any]) -> int:
+        """Queue ``request`` for each live view in ``view_ids``; return how many took it."""
         delivered = 0
         with self._cond:
             for view_id in view_ids:
                 view = self._views.get(view_id)
                 if view is not None:
-                    view.events.append({"seq": next(self._seq), **event})
+                    view.requests.append({"seq": next(self._seq), **request})
                     delivered += 1
         return delivered
 
     def poll(self, view_id: str) -> list[dict[str, Any]]:
-        """Hand over the events waiting for ``view_id``, at once: a poll never waits (see above). A
+        """Hand over the requests waiting for ``view_id``, at once: a poll never waits (see above). A
         view forgotten while its sync was in flight (it closed) has none."""
         with self._cond:
             view = self._views.get(view_id)
             if view is None:
                 return []
             view.seen = self._clock()
-            events, view.events = view.events, []
-            return events
+            requests, view.requests = view.requests, []
+            return requests
 
     # -- captures --------------------------------------------------------------
 
