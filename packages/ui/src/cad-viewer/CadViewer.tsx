@@ -20,8 +20,8 @@ import { isDocumentId } from '@cad/core/lib/cadRefs.js';
 import { MissingCadFile } from './MissingCadFile.js';
 import { ControlUsageProvider } from '../usage/controls.js';
 import { WhatsNewDialog } from '../whats-new/WhatsNewDialog.js';
-import { hostAlertSlot } from './hostAlert.js';
 import { DocumentSearch, useDocumentSearch } from '../search/DocumentSearch.js';
+import { hostAlertSlot } from './hostAlert.js';
 
 // How often the folder of the document on screen is read again while it is shown: a file written in it meanwhile joins
 // its list.
@@ -369,14 +369,14 @@ export function CadViewer<Model extends LibraryModel = LibraryModel>({ client, h
         title={where ? t("file.missing") : t("file.notKnown")} description={where || t("file.notKnownDetail")} />;
     },
   }), [library, layout, changeLayout, sort, changeSort, path, host.fileActions, place, home, placeShown, onListed, origin, back, links, libraryPanel, changeLibraryPanel, entry, goHome, t, settings.viewportBackground]);
-  // The host's alert: its card, or put away, the navbar's way back to it (`FileViewer`'s `alert`).
-  const hostAlert = useMemo(() => hostAlertSlot(alert, t), [alert, t]);
   // The search of every document (⌘K, and Search documents in a document's ⋯), over a document and the home alike,
   // where the host has a library (`search/`).
   const search = useDocumentSearch();
   const searchCurrent = useMemo(() => ({ id: shownId, path: shown,
     project: projectRef ? { id: projectRef.id, name: projectRef.name, folder: projectRef.folder ?? '' } : null }),
   [shownId, shown, projectRef?.id, projectRef?.name, projectRef?.folder]);
+  // The host's alert: its card, or put away, the navbar's way back to it (`FileViewer`'s `alert`).
+  const hostAlert = useMemo(() => hostAlertSlot(alert, t), [alert, t]);
   // What a person does on the screen is counted for the host (`usage/controls.js`).
   return <I18nProvider locale={locale}>
     <ControlUsageProvider report={host.usage?.controls}>

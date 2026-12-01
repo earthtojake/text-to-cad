@@ -362,8 +362,8 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
     {navbar ? (path
       ? <ViewerNavbar onHome={goHome} homeHref={homeHref} menu={menu} history={history} file={navigationPath ?? path} name={shown?.file.name || name || arrivingName} project={projectCrumb} fileMenu={fileMenu} trailing={trailing} actions={navbarActions}
         update={update} panels={panelToggles} viewSlot={setViewSlot} />
-      : <ViewerNavbar onHome={goHome} homeHref={homeHref} menu={menu} history={history} trailing={trailing} actions={navbarActions} update={update} homeSlots={home ? homeSlotRefs : null}
-        panels={home ? panelToggles : null} />) : null}
+      : <ViewerNavbar onHome={goHome} homeHref={homeHref} menu={menu} history={history} trailing={trailing} actions={navbarActions} update={update}
+        homeSlots={home ? homeSlotRefs : null} panels={home ? panelToggles : null} />) : null}
     <div className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
       <ViewerAlertSlotContext.Provider value={alertSlot}><div ref={bodyBox} className="min-w-0 flex-1 overflow-hidden"><ProjectKeysContext.Provider value={projectKeys}>{body}</ProjectKeysContext.Provider></div></ViewerAlertSlotContext.Provider>
       {hostCard ? <div className="contents" data-host-alert="">{hostCard}</div> : null}

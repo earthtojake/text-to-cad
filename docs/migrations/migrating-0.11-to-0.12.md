@@ -5,7 +5,8 @@ stops keeping a record of each document, and when every command and the library'
 then a file. A document is its file: cad keeps one small library file (the project folders, the files you
 opened or pinned) and nothing else about a document. Nothing needs doing by hand: the first start of the new
 release carries what it can and removes the rest; a command line of 0.11 says what to type now, and a script
-of 0.11 keeps running, with a warning for each spelling it should change.
+of 0.11 keeps running, with a warning for each spelling it should change, but for the few changes that end
+without one ([How long an earlier spelling lasts](#how-long-an-earlier-spelling-lasts) names them).
 
 Each change names its tier of the compatibility law ([law 14](../../packages/cad/README.md#the-design-laws),
 "Compatibility, by who pays for a break"), which says what a change of its kind keeps working.
@@ -139,7 +140,7 @@ What `cad kicad drc`, `cad kicad erc` and a board's edit say, by the command and
 
 | 0.11 | 0.12 |
 | --- | --- |
-| `from cad.kicad import route`, `route(b, plan)` inside a `kicad_pcb.edit` block, and its answer `cad.kicad.Routed` | Gone, with no release that warns first: either name raises `ImportError` in one line saying so. cad routes no board: make the tracks and vias with KiPy inside the edit (`Track`, `ArcTrack`, `Via`, written with `b.create_items([...])` in a commit) and check them with `cad kicad drc` |
+| `from cad.kicad import route`, `route(b, plan)` inside a `kicad_pcb.edit` block, and its answer `cad.kicad.Routed` | Gone: either name raises `ImportError` in one line saying so. cad routes no board: make the tracks and vias with KiPy inside the edit (`Track`, `ArcTrack`, `Via`, written with `b.create_items([...])` in a commit) and check them with `cad kicad drc` |
 
 A script that called `route` stops at that line; nothing it saved before changes, and a board it routed keeps its
 copper.

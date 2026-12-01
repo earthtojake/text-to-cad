@@ -122,8 +122,6 @@ test("the renderer is not re-rendered by the frame's own chrome: a navbar action
   assert.equal(await page.evaluate(() => window.harness.renders["root-a"]), before, "no renderer render for its own navbar action, or a width that does not cross the breakpoint");
 });
 
-// A viewer that is not the page's own (`FileViewerProps.layout`), here out of sight at 480 × 360, is under the phone
-// breakpoint: the page's type must not follow it.
 test("the update button is the navbar's outermost control, and a failed update is the viewer's alert card, centred over the view, until its X or Escape", async () => {
   await reset();
   await waitPayload("root-a notes");
@@ -173,7 +171,7 @@ test("the update button is the navbar's top-right corner, over a file and over t
     await page.evaluate((next) => { document.querySelector("#root > div").style.width = `${next}px`; }, width);
     for (const where of ["home", "file"]) {
       await page.evaluate((path) => window.harness.open(path), where === "home" ? null : "/work/notes.txt");
-      if (where === "home") await navbar.locator("[data-navbar-home-right]").getByRole("button", { name: "Open", exact: true }).waitFor();
+      if (where === "home") await navbar.locator("[data-navbar-home-right]").getByRole("button", { name: "Import", exact: true }).waitFor();
       else await waitPayload("root-a notes");
       for (const [state, tip] of [["behind", "Update"]]) {
         await page.evaluate((next) => window.harness.update(next), state);
@@ -185,11 +183,9 @@ test("the update button is the navbar's top-right corner, over a file and over t
         assert.equal(Math.max(...rights), at.right, `the navbar's last control: ${where_}`);
         assert.ok(Math.abs(row.right - pad - at.right) <= 0.5, `on the row's right end, less its padding: ${where_} ${JSON.stringify([row, pad, at])}`);
         if (where === "home") {
-          // The home's own controls end on the grid's column where it is narrower than the row, else short of the button.
+          // The home's own controls (the search and Import) end short of the button, which keeps the row's end.
           const end = (await box(navbar.locator("[data-navbar-home-right]"))).right;
-          const column = width - (Math.max(0, (width - 1128) / 2) + 24);
-          if (width > 600) assert.ok(Math.abs(end - column) <= 1, `the search and Open end on the column: ${where_} ${end} ${column}`);
-          else assert.ok(end <= at.left - 8, `short of the button: ${where_}`);
+          assert.ok(end <= at.left - 8, `short of the button: ${where_} ${end} ${at.left}`);
         }
         // Its hint under a resting pointer. A hover the hint did not take is tried again, as a person moves the pointer
         // again: three hovers, each awaited, and the place and state said where none was taken.
@@ -221,6 +217,8 @@ test("the update button is the navbar's top-right corner, over a file and over t
   await page.evaluate(() => { document.querySelector("#root > div").style.width = "1000px"; window.harness.update("none"); window.harness.open("/work/notes.txt"); });
 });
 
+// A viewer that is not the page's own (`FileViewerProps.layout`), here out of sight at 480 × 360, is under the phone
+// breakpoint: the page's type must not follow it.
 test("a viewer that is not the page's own never changes the page: its layout pinned, no data-viewer-layout, the page's type its own", async () => {
   await reset();
   await page.setViewportSize({ width: 1280, height: 800 });

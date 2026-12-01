@@ -526,7 +526,8 @@ folders, which you can delete by hand:
 `cad doctor` and `cad cache dir` print where they are on your computer; run them before you remove
 cad. What uv downloaded stays in uv's cache until you clear it (`uv cache prune`; `cad cache prune`
 clears cad's own releases there). The data folder also
-holds cad's settings, the documents' records and the update's record and log. The cache folder holds
+holds cad's settings, the library (the projects, and the files you opened, starred, built,
+shared or imported) and the update's record and log. The cache folder holds
 the CAD kernel environment of the release that runs, its files links into uv's cache where both are
 on one file system. cad removes by itself, as its server starts, what no process runs from of the
 environments made for other releases and of the release folders cad 0.11.11 and earlier kept in the

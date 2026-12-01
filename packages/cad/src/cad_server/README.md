@@ -129,17 +129,19 @@ cad_server/
 - **`cad cache dir|prune|clean`**, as `uv cache` treats uv's: `dir` prints the cache folder; `prune`
   removes what no file and no release needs -- environments made for other releases, the release folders
   0.11.11 and earlier left, a file's folder once its file is gone (its note names the file), one whose note
-  names none (an earlier build's) once nothing in it was written for 30 days, past 1 GiB, the meshes cad
-  keeps by geometry (a shared file's part meshes, a part's hulls) used longest ago, and on Windows each `cad.exe` an
-  update moved aside, in uv's bin folder or the environment's `Scripts`, and could not remove then -- each said, with
-  what it freed (`--json`: one document, by kind -- `environments`, `releases`, `gone`, `unused`, `meshes` -- the paths
-  removed and the bytes freed, the bytes freed in all, and each path kept, of which kind, and why); `clean` removes
-  all of it, refused while the server runs. `prune` runs beside a server: it keeps what
-  is in use (an environment a process runs from, a file's folder while it is being shared) and says so. The cap is
-  about what the CAD kernel's environment takes, so meshes never cost more than the kernel; each is made again
-  when it is next needed. Only these, cad's update and the server (at its start and then hourly) delete a past
-  release's files; the server removes the environments made for other releases by `prune`'s rules, quietly
-  (`base.tidy`).
+  names none (an earlier build's) once nothing in it was written for 30 days, and, past 1 GiB, the meshes cad
+  keeps by geometry (a shared file's part meshes, a part's hulls) used longest ago -- and, where no update is
+  underway, cad's own releases in uv's cache (`uv cache clean cad`; nothing of another package) and on Windows
+  each `cad.exe` an update moved aside, in uv's bin folder or the environment's `Scripts`, and could not remove
+  then, each said, with what it freed (`--json`: one
+  document, by kind -- `environments`, `releases`, `gone`, `unused`, `meshes`, `aside` -- the paths removed and
+  the bytes freed, the bytes freed in all, what came of uv's cache, `uv`, and each path kept, of which kind, and
+  why); `clean` removes all of the cache, refused while the server runs. `prune` runs beside a server: it keeps
+  what is in use (an environment a process runs from, a file's folder while it is being shared) and says so. The
+  cap is about what the CAD kernel's environment takes, so meshes never cost more than the kernel; each is made
+  again when it is next needed. Only these, cad's update and the server (once, as it starts) delete a past
+  release's files; the server removes what `prune` removes of cad's own by `prune`'s rules, quietly (`base.tidy`,
+  `releases.tidy`), and never touches uv's cache.
 - **`cad update`**: cad, and only cad, updated now to the newest release on PyPI, a new major version too, by the
   server that runs, or by the command itself where none runs (below), even with automatic updates off. It never
   starts a server, and is refused unless

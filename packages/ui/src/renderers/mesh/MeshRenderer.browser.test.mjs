@@ -590,25 +590,6 @@ test('a corrupt mesh raises the viewer\'s load alert, an empty one says there is
   assert.equal(await sliced.pane.getByRole('alert').getByRole('button', { name: 'Retry', exact: true }).count(), 0);
 });
 
-test('an STL cut short draws the triangles it holds, and a warning says how many of how many, put away to work on', async (t) => {
-  const { pane, errors } = await open(t, 'cut.stl');
-  await ready(pane);
-  const card = pane.getByRole('alert');
-  await card.waitFor();
-  assert.match(await card.innerText(), /Part of this model may be missing[\s\S]*“\/models\/cut\.stl” holds 10 of the 12 triangles its header counts/);
-  // Nothing to retry or report: the same bytes read the same triangles.
-  for (const name of ['Retry', 'Report Issue']) assert.equal(await card.getByRole('button', { name, exact: true }).count(), 0, `no ${name}`);
-  // The model is there to work on: its tools, and its one body in the Model tab.
-  await meshTools(pane, STL_TOOLS);
-  assert.equal(await modelRows(pane).count(), 1);
-  // Put away, the card leaves its icon in the navbar, which brings it back.
-  await card.getByRole('button', { name: 'Dismiss', exact: true }).click();
-  await card.waitFor({ state: 'detached' });
-  await pane.locator('[data-viewer-navbar]').getByRole('button', { name: 'Part of this model may be missing' }).click();
-  await card.waitFor();
-  assert.deepEqual(errors, []);
-});
-
 test('a model\'s picture for the library is taken at 3:2, the model filling it, and is small', async (t) => {
   const { page, pane, errors } = await open(t, 'part.stl', { query: '&pictures=1' });
   await ready(pane);
@@ -634,5 +615,24 @@ test('a model\'s picture for the library is taken at 3:2, the model filling it, 
   assert.ok(Math.max(spanX, spanY) > 0.85, `the model fills the picture: ${spanX.toFixed(2)} of its width, ${spanY.toFixed(2)} of its height`);
   assert.ok(Math.abs((left + right) / 2 / picture.width - 0.5) < 0.05 && Math.abs((top + bottom) / 2 / picture.height - 0.5) < 0.05, 'centred');
   assert.equal(picture.data[3], 0, 'nothing behind the model: the corner is clear');
+  assert.deepEqual(errors, []);
+});
+
+test('an STL cut short draws the triangles it holds, and a warning says how many of how many, put away to work on', async (t) => {
+  const { pane, errors } = await open(t, 'cut.stl');
+  await ready(pane);
+  const card = pane.getByRole('alert');
+  await card.waitFor();
+  assert.match(await card.innerText(), /Part of this model may be missing[\s\S]*“\/models\/cut\.stl” holds 10 of the 12 triangles its header counts/);
+  // Nothing to retry or report: the same bytes read the same triangles.
+  for (const name of ['Retry', 'Report Issue']) assert.equal(await card.getByRole('button', { name, exact: true }).count(), 0, `no ${name}`);
+  // The model is there to work on: its tools, and its one body in the Model tab.
+  await meshTools(pane, STL_TOOLS);
+  assert.equal(await modelRows(pane).count(), 1);
+  // Put away, the card leaves its icon in the navbar, which brings it back.
+  await card.getByRole('button', { name: 'Dismiss', exact: true }).click();
+  await card.waitFor({ state: 'detached' });
+  await pane.locator('[data-viewer-navbar]').getByRole('button', { name: 'Part of this model may be missing' }).click();
+  await card.waitFor();
   assert.deepEqual(errors, []);
 });

@@ -345,7 +345,7 @@ export interface CadRenderSession {
 }
 /**
  * Domain service consumed by renderers; HTTP metadata stays on its adapter. What only a host with an
- * engine can answer (the library, the explorer, the person's settings, this computer's apps) is the HTTP
+ * engine can answer (the library, the projects, the person's settings, this computer's apps) is the HTTP
  * client's (`CadClient`); a service without an engine (a view bundle's) leaves out what needs one too.
  */
 export interface CadWorkspaceService {
@@ -359,6 +359,12 @@ export interface CadWorkspaceService {
   entryOf?(path: string): CadEntry | null;
   /** The server's description; a service with no server has none. */
   serverInfo?(options?: CadRequestOptions & { fresh?: boolean }): Promise<CadServerInfo>;
+  /**
+   * `GET /api/v1/projects/<id>?path=&q=`: one folder of a project (`path`, below its root; the root with none), or with
+   * words (`q`) a search of everything below it. Each is sent only when it is not empty. A service with no projects
+   * (a view bundle's) has none, and its view steps through no folder.
+   */
+  projectFolder?(id: string, options?: CadRequestOptions & { path?: string; q?: string }): Promise<CadProjectFolder>;
   /**
    * A `.kicad_pcb` or a `.kicad_sch` as the page reads it (`kicadDocument.js`): its project's files, which the page's
    * KiCad reader plots, and where they can change, the wait for their next version. Every host has it: an engine's
@@ -428,11 +434,6 @@ export interface CadClient extends CadWorkspaceService {
   /** The projects, the latest activity first (`GET /api/v1/projects`). */
   projects?(options?: CadRequestOptions): Promise<CadProject[]>;
   /**
-   * `GET /api/v1/projects/<id>?path=&q=`: one folder of a project (`path`, below its root; the root with none), or with
-   * words (`q`) a search of everything below it. Each is sent only when it is not empty.
-   */
-  projectFolder?(id: string, options?: CadRequestOptions & { path?: string; q?: string }): Promise<CadProjectFolder>;
-  /**
    * A folder opened as a project, by its absolute path (`POST /api/v1/projects`): the project, and whether it was
    * made now (false: the folder was one already, or is inside the one answered).
    */
@@ -470,7 +471,11 @@ export interface CadClient extends CadWorkspaceService {
    * noted by the server and sent only with consent. Never fails.
    */
   reportActivity(activity: CadActivity): void;
-  /** The update button's click: a person's update of cad (`POST /api/v1/local/update`); refused (409) where cad cannot update itself. */
+  /**
+   * The update button's click: a person's update of cad (`POST /api/v1/local/update`); refused (409) where cad cannot
+   * update itself. The local server's alone: a shared page's client (`CadViewBundleClient`) has none, as no cad is
+   * behind that page to update.
+   */
   startUpdate(): Promise<Pick<CadServerInfo, 'release' | 'instance' | 'cadUpdate'>>;
   /** A failed update put away for every page, by its attempt's start (`at`). */
   dismissUpdate(at: number): Promise<Pick<CadServerInfo, 'release' | 'instance' | 'cadUpdate'>>;

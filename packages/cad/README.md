@@ -430,8 +430,8 @@ renumbers the list and every citation in the same change.
 
 `cad inspect` and `cad.inspect()` read existing files or the
 documents the engine holds (`cad inspect arm.xbf`, `cad.inspect(handle)`); the command takes a
-share's link too, for this computer's copy of it (the engine's **Sharing**). They never execute source to obtain a missing model or write
-its declared outputs. A model with no `.xbf` requires an explicit build. With no reference,
+share's link too, for this computer's copy of it (the engine's **Sharing**). They never execute source to obtain a
+missing model or write its declared outputs. A model with no `.xbf` requires an explicit build. With no reference,
 `cad inspect` prints what the document holds -- its state, parts, bounds, volume (and a part
 inside out, a solid's faces pointing inward), materials,
 joints, couplings (name, kind, ratio, joints), states, sequences, animations, parameters (each its value, range and

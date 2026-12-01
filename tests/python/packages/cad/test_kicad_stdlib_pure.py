@@ -23,12 +23,14 @@ FAMILY = [SOURCE / "kicad_pcb" / "__init__.py", *(SOURCE / "kicad" / f"{name.rpa
 
 
 def imported(path) -> set[str]:
+    package = ".".join(("cad", *path.parent.relative_to(SOURCE).parts))
     found: set[str] = set()
     for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
         if isinstance(node, ast.Import):
             found.update(alias.name for alias in node.names)
         elif isinstance(node, ast.ImportFrom):
-            found.add(OWN if node.level else node.module or "")
+            found.add(f"{package}.{node.module}" if node.level and node.module else package if node.level
+                      else node.module or "")
     return found
 
 
