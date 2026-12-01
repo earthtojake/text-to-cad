@@ -14,8 +14,8 @@ history, never by a day.
 
 A KiCad board's exports (``BOARD``) are KiCad's: the job runs ``cad.kicad_pcb.export`` in the environment
 of ``cad[kicad]`` (kicode's kicad-cli, ``cad_server._internal.integration_env``, made on first need), on the
-job's own thread, never a request's, from the board's bytes the page shows (the catalog's hash of them,
-checked before and, by its state (``state.stamp``), after), as the file saved them: its zones' fills are the file's, never
+job's own thread, never a request's, from the board's bytes the page shows (its version, checked before and
+after), as the file saved them: its zones' fills are the file's, never
 refilled. One file is downloaded as it is; a folder of files (the Gerbers, the drill files, the PDF's two pages) as
 one ``.zip``. A download of a kind that reads nothing but the board, its project file and KiCad (``KEPT``) is kept by
 those (``export_key``) and answered again for the same key without KiCad. A KiCad schematic's (``SCHEMATIC``) are KiCad's the same
@@ -216,56 +216,17 @@ class ExportJobs(Jobs):
                 self._remove(job)
                 self._change(job, state="expired", stage="Export downloaded" if job.get("fetched") else "Export expired")
 
-    def _source(self, spec):
-        if "file" in spec:
-            # A document as ``POST /api/documents/<id>/exports`` names it (``create``'s ``file``): its own file, a
-            # model's .xbf among them, exported from the file as it is now, which must be the version the request
-            # was checked against; the export's worker refuses bytes that change after this check (``expected``).
-            from .document_files import file_stamp
-
-            path = Path(spec["file"])
-            if file_stamp(str(path)) != spec["version"]:
-                raise ExportError("The source changed. Open Export again to use the displayed revision.", 409)
-            return {"path": str(path)}, {"version": spec["version"]}, path.stem
-        if self.server is None:
-            raise ExportError("This host does not serve exportable documents.")
-        from cad.engine.export import MESHES
-
-        if Path(spec["doc"]).suffix.lower() in MESHES or kicad_kinds(spec) is not None:
-            return self._mesh_source(spec)
-        # A file's (an .xbf's, a STEP's; a model's, whose document is its .xbf) is exported from the file as it is now,
-        # which the page shows (it reads the bytes itself): the document's version now must be the one shown (as
-        # ``/api/v1`` names it: a live model's generation, a file's state), and the export's worker reads the file,
-        # refusing bytes that change after this check (``expected``: the file's state). Nothing the engine read of
-        # it before, nor a read of it still running in the background, stands in for the file.
+    @staticmethod
+    def _source(spec):
+        """The document's own file as ``POST /api/documents/<id>/exports`` names it (``create``'s ``file``), a model's
+        ``.xbf`` among them, exported from the file as it is now, which must be the version the request was checked
+        against; the export's worker refuses bytes that change after this check (``expected``)."""
         from .document_files import file_stamp
 
-        ident = spec["doc"]
-        try:
-            version = self.server.version_of(ident)
-        except (KeyError, ValueError, OSError):
-            version = None
-        path = self.server.file_of(ident)
-        state = file_stamp(path) if path is not None else None
-        if state is None or version != spec["revision"]:
+        path = Path(spec["file"])
+        if file_stamp(str(path)) != spec["version"]:
             raise ExportError("The source changed. Open Export again to use the displayed revision.", 409)
-        return {"path": path}, {"version": state}, Path(path).stem
-
-    @staticmethod
-    def _mesh_source(spec):
-        """A mesh file or a KiCad board the page shows (``doc`` its absolute path, ``revision`` the catalog's
-        hash of the bytes on screen), exported from the file as it is now: refused
-        when its bytes are not the ones shown, and by the worker when it changes after this check
-        (``{"version": <its state>}``, ``state.stamp``, ``export/viewer.check``)."""
-        from cad_server.viewer.scanner import _file_stats, _sha256_file, is_served_cad_asset
-
-        path = Path(spec["doc"])
-        stat = _file_stats(str(path)) if path.is_absolute() and is_served_cad_asset(str(path)) else None
-        if stat is None or _sha256_file(str(path), stat) != spec["revision"]:
-            raise ExportError("The source changed. Open Export again to use the displayed revision.", 409)
-        from cad_server.engine.state import stamp
-
-        return {"path": str(path)}, {"version": stamp(stat)}, path.stem
+        return {"path": str(path)}, {"version": spec["version"]}, path.stem
 
     def _worker(self, spec, target, progress):
         if kicad_kinds(spec) is not None:
@@ -315,15 +276,14 @@ class ExportJobs(Jobs):
             keep(board, board_key, spec["format"], target)
         return {"written": [str(target)], "warnings": list(found.get("warnings") or ())}
 
-    def create(self, payload, file=None):
+    def create(self, payload, file):
         """A job for an export ``payload`` asks: ``{requestId, epoch, source: {doc, revision}, format}``. ``file``: the
         document's own file and its version, ``(path, version)``, where its route checked ``revision`` against the
-        document's files (``POST /api/documents/<id>/exports``); else ``source`` is checked as ``/api/v1`` names it."""
+        document's files (``POST /api/documents/<id>/exports``)."""
         if not isinstance(payload, dict) or set(payload) != {"requestId", "epoch", "source", "format"}:
             raise ExportError("Export requires requestId, epoch, source and format.")
         spec = specification(payload["source"])
-        if file is not None:
-            spec["file"], spec["version"] = str(file[0]), str(file[1])
+        spec["file"], spec["version"] = str(file[0]), str(file[1])
         kind, request_id = payload["format"], payload["requestId"]
         kinds = kicad_kinds(spec) or FORMATS
         if not isinstance(kind, str) or kind not in kinds or not isinstance(request_id, str) or not re.fullmatch(r"[\w-]{16,100}", request_id):
@@ -445,9 +405,9 @@ class ExportJobs(Jobs):
             response.send_json(status, {"error": str(error), "hint": _HINTS.get(status, "open Export again")})
 
     def handle(self, request, response, tail):
-        """``GET /api/v1/exports[/<job>[/file]]`` (``tail``: what follows ``exports``): this start of the
+        """``GET /api/exports[/<job>[/file]]`` (``tail``: what follows ``exports``): this start of the
         engine's epoch, a job's state, a finished job's file. A job is made by its document's route
-        (``POST /api/v1/documents/<id>/exports``: ``create``)."""
+        (``POST /api/documents/<id>/exports``: ``create``)."""
         if not tail:
             # This start's epoch, which a new request names (``create``): a request a page
             # kept across a reload is refused once this server has gone, never run again.

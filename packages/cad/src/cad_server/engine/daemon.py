@@ -1071,9 +1071,7 @@ class Daemon:
                 # processes.
                 self.server.pressure = self.pressure
                 self.server.pressed = lambda: self.supervisor.shed(True)
-                self.server.forget = self.models.forget
                 self.server.model_held = self.models.held
-                self.server.model_written = lambda ident: (self.models.row(ident) or {}).get("written")
                 # A model's parameters as its live worker recorded them (``parameters``).
                 self.server.parameters = self.models.live
                 self.server.preview_parameters = self.previewing.preview
@@ -1584,15 +1582,13 @@ class Daemon:
             try:
                 if not is_id(named):
                     ident = server.add(Path(named))
-                    if request.get("read", True):  # a page's open reads nothing (``viewer.documents``); else read now
-                        server.document(ident)
+                    server.document(ident)
                 elif self.models.held(named) is not None:
                     server, ident = self.models.serve(named)
                 else:
                     found, _payload = self.document(named)  # a file this engine knows by its id, or refused
                     ident = server.add(Path(found["path"]))
-                    if request.get("read", True):
-                        server.document(ident)
+                    server.document(ident)
             except Exception as error:  # noqa: BLE001
                 from cad.engine.document import DocumentCompatibilityError, NoXbf
                 from cad.engine.serve import NotHeld
@@ -1624,9 +1620,8 @@ class Daemon:
                 send(application.launch(request) if op == "viewer" else application.endpoint())
         elif op == "read":
             # A document's JSON read in the engine's own vocabulary (``/api/doc/<id>...``,
-            # ``cad/engine/serve.py``'s, which its HTTP API, ``/api/v1``, answers its pages from),
-            # answered in process: ``inspect``'s, through the door, so it needs no loopback socket of
-            # the client's.
+            # ``cad/engine/serve.py``'s), answered in process: ``inspect``'s, through the door, so it needs no
+            # loopback socket of the client's.
             route = str(request.get("route") or "")
             if not route.startswith("/api/doc/"):
                 send({"failed": f"not a document read: {route!r}"})

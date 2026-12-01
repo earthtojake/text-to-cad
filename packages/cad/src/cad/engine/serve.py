@@ -1,24 +1,16 @@
-"""The engine's documents: held in memory for the engine's own reads, by id, and what a page waits on.
+"""The engine's documents: held in memory for the engine's own reads, by id.
 
-A page reads a kernel document's bytes itself (an ``.xbf``'s or a STEP's file, a preview's ``.xbf``,
-``cad_server.viewer``'s ``source``) and derives what it draws from them; what it asks of this module is the
-document's version, which it waits on (``wait``), and the look's environment image. The engine's own clients -- ``cad inspect``
-through the daemon's door (``read``), a snapshot, an export's check -- read the document here, where it is held
-(``Served``) and measured. In this module's own vocabulary: ``GET /api/docs`` lists the documents served, each by
-its id (``ids.file_id``: a file's, and so a model's, its ``.xbf``'s, by which every map here is keyed);
+A page reads a document's bytes itself (an ``.xbf``'s or a STEP's file, a preview's ``.xbf``: ``cad_server.viewer``'s
+document routes) and derives what it draws from them; it asks nothing of this module, whose server the viewer's
+application holds to know each file by its id (``remember``, ``file_of``), each build (``build_of``), each preview
+(``preview_source``) and each document a page shows (``watch``, ``in_page``). The engine's own clients -- ``cad
+inspect`` through the daemon's door (``read``), a snapshot, an export's check -- read the document here, where it is
+held (``Served``) and measured. In this module's own vocabulary: ``GET /api/docs`` lists the documents served, each
+by its id (``ids.file_id``: a file's, and so a model's, its ``.xbf``'s, by which every map here is keyed);
 ``GET /api/doc/<id>`` is one document's structure (``document.Loaded.structure``): its parts with their names,
 keys, colours, materials and element names, its instances with world matrices, its tree, and its version, and
 for each part already meshed (a snapshot's) the faces its mesher left without triangles (``unmeshed``) with
 ``BRepCheck``'s verdict on each (``unmeshedCheck``);
-``GET /api/doc/<id>/version?after=V&progress=N&wait=S`` answers ``{"version",
-"building", "failed", "progress", "parameters"}`` once the version is not ``V``, or the count ``progress`` is
-not ``N`` (without ``progress=``, the version alone is waited on), or after ``S`` seconds, with nothing read
-(``version_of``): ``building`` is the last progress frame of the build of a model's document now
-(``progress.py``; null when none is, and always for a file, which names no model), ``failed`` the last build
-of it that failed (``{"model", "error", "progress"}``: its error and where it was; null once one succeeds or
-another begins), ``progress`` a count that moves whenever either does (``building``, ``built``), which the
-page sends back to wait for the next, and ``parameters`` what only the live worker that built that version
-knows of the parameters its document records (``live_parameters``);
 ``GET /api/doc/<id>/part/<key>/face|edge|vertex/<ordinal>`` is what the kernel measures
 of that element, now (cad-occt's, ``_topology_fact``), and, of a model's document, ``made_by``: the
 element's name, the feature that made it, its operation, and the function, file and line of
@@ -29,18 +21,15 @@ answers no ``made_by``, since a file names no model, whichever model's run wrote
 volume in cubic millimetres, what its mass is weighed from, its solids and its box in its own frame
 (cad-occt's ``vc_measure``) -- each measured once and kept by its geometry key (``FactCache``), a document's parts
 measured together in batches (``Server.measure``). The structure carries the document's mechanism as
-``kinematics`` (``mechanism.block``). ``GET /api/v1/look/environment`` is the image the environment of
-the look the regular display modes draw a document in (``render/look.py``) is, at the path the record
-names, the engine's API's own: a page holds the record itself, and a page with no copy of the image reads it here. The server binds no listener of its own: these routes are answered in
-process (``route``), and the page's (the version, the look) reached over HTTP only through the daemon's
-listener, which relays them.
+``kinematics`` (``mechanism.block``). The server binds no listener of its own: these routes are answered in
+process (``route``), through the door alone.
 
 **A file follows its disk.** A file is read when the engine's own reads first ask for it (``document``;
 known by its id, ``add``, nothing is read), and again whenever its modification time or size is not what was
-read: they are compared each time the document is asked for. A page waiting on its version compares them twice a
-second (``_wait``) and reads nothing. That is all that moves a file's version: whatever program wrote the file -- a model's run writing the xbf it
-declares among them -- nothing is sent of it, and a file names no model. A part whose geometry
-key the new version shares with the old keeps its tessellation (one cache, by key).
+read: they are compared each time the document is asked for. That is all that moves a file's version: whatever
+program wrote the file -- a model's run writing the xbf it declares among them -- nothing is sent of it, and a file
+names no model. A part whose geometry key the new version shares with the old keeps its tessellation (one cache, by
+key).
 
 **A STEP is read in a reader process, held by its bytes.** OCCT's XCAF reader works in many
 times the memory of what it makes and its allocator keeps most of it, so the server never
@@ -59,10 +48,9 @@ back -- are not parsed again while the server lives, and their parts' keys (and 
 meshes) are the same. A STEP is read outside the server's lock, so every other document is
 served meanwhile; one rewritten while it is served is read again in the background, and an
 inspection that does not wait for it keeps the old version until the new one is in. A page reads a STEP's
-bytes itself (``cad_server.viewer``'s ``source``): opening one for a page reads nothing here. Its structure says how long the parse
-took and which process made it (``read``). While a page's first open of a STEP runs, its import
-says where it is on the build's own channel (``importing``, read by ``build_of`` and the
-version route): progress events of kind ``import`` (``progress.py``) -- ``read`` while the reader
+bytes itself (``cad_server.viewer``'s document routes): opening one for a page reads nothing here. Its structure says
+how long the parse took and which process made it (``read``). While a read of a STEP runs, its import says where it
+is on the build's own channel (``importing``, read by ``build_of``): progress events of kind ``import`` (``progress.py``) -- ``read`` while the reader
 parses the file, its detail the file and its size, then ``collect`` with ``done`` of ``total`` as
 the parts' shapes are collected (the reader writes its counts to a file the server reads while it
 waits) -- and nothing once the document is in, or what failed.
@@ -92,7 +80,6 @@ import concurrent.futures
 import hashlib
 import itertools
 import json
-import math
 import os
 import re
 import sys
@@ -108,7 +95,6 @@ from typing import Any, Callable
 from urllib.parse import parse_qs, unquote, urlparse
 
 from cad.engine.atomic_replace import replace_atomic
-from cad.engine.render.look import LOOK
 from cad.engine.said import plain
 
 __all__ = ["FactCache", "MeshCache", "NotHeld", "Pressure", "Served", "Server", "memory_budget"]
@@ -116,8 +102,6 @@ __all__ = ["FactCache", "MeshCache", "NotHeld", "Pressure", "Served", "Server", 
 from cad.engine.addresses import document_id, key as document_key
 from cad.engine.ids import canonical, file_id, is_id, stamp
 
-# How long a version request waits for a new version at most, in seconds.
-WAIT_LIMIT = 60.0
 # A page remains connected between successive version reads, including a suspended poll.
 LIVE = 90.0
 # How long a browser opened on a document's page counts as showing it before the page reads it.
@@ -1340,10 +1324,6 @@ class Server:
         # folder's), known as a file from then on (``remember``) and read when it is asked for; None for an id
         # that names nothing. A server of its own (a test's) knows the files it was named alone.
         self.locate: Callable[[str], str | None] = self.file_of
-        # A document forgotten (the home's Remove): the daemon's ``models.Models.forget``, which drops what
-        # the engine holds of it, then what the library and the cache keep; None for a server of
-        # its own (a test's), whose application forgets those alone.
-        self.forget: Callable[[str], Any] | None = None
         # Asked before a model is served from its worker (``document``): the daemon's ``models.Models.held``, which
         # lets go of a model whose ``.xbf`` is gone or another process wrote (``forget_model``), its file the document
         # from then on, read as any file is. A server of its own (a test's) serves a model while it is registered.
@@ -1352,10 +1332,6 @@ class Server:
         # (the daemon's ``models.Models.live``: where each is spelled in the code), else None: none for a server of
         # its own (a test's), whose documents no daemon built.
         self.parameters: Callable[[str, Any], dict[str, Any] | None] = lambda _ident, _version: None
-        # The version (``ids.stamp``) of the ``.xbf`` a live model's run left (the daemon's ``models.Models``
-        # row's ``written``), else None: the bytes of a model's document are its ``.xbf``'s at its generation
-        # only while they are those (``source``).
-        self.model_written: Callable[[str], str | None] = lambda _ident: None
         # A page's look at a model at other values of its parameters (the daemon's ``parameters.Previewing``),
         # None for a server of its own; and the previews it made, each held here for the page that asked
         # (``keep_preview``), by an id of its own (``<id>~preview-<token>``) that no listing, no version and no
@@ -1944,39 +1920,6 @@ class Server:
 
     # --- what a page reads: a document's bytes and its version ------------------------------
 
-    def version_of(self, ident: str) -> str:
-        """The version of document ``ident`` as its page is shown it, with nothing read: a live model's its
-        generation (asked of no worker); a file's -- an ``.xbf``, a STEP -- its state now (``ids.stamp``, one
-        ``stat``); a document held in memory alone (a build's, drawn) its own. ``NotHeld`` for an id
-        that names nothing."""
-        if ident in self.model_loaders:
-            self.model_held(ident)
-        with self.load_lock:
-            loader = self.model_loaders.get(ident)
-            if loader is not None:
-                return str(loader[2])
-            path = self.files.get(ident)
-            doc = self.served.get(ident)
-        if path is None:
-            if doc is None:
-                raise NotHeld(f"no document {ident} is held")
-            return doc.version
-        try:
-            return stamp(os.stat(path))
-        except OSError:
-            raise NotHeld(f"no document {ident} is held") from None
-
-    def source_version(self, ident: str, stat: os.stat_result) -> str:
-        """The version of the bytes of document ``ident``'s file in the state ``stat`` (the opened file's): a live
-        model's generation while they are the ``.xbf`` its run left (``model_written``), else that file state
-        (``ids.stamp``): bytes another process wrote since, or a build writes now, are no generation's yet."""
-        found = stamp(stat)
-        with self.load_lock:
-            loader = self.model_loaders.get(ident)
-        if loader is not None and self.model_written(ident) == found:
-            return str(loader[2])
-        return found
-
     def preview_source(self, ident: str) -> tuple[bytes, str]:
         """A preview's document as an ``.xbf``'s bytes (the worker that built it serialised it,
         ``keep_preview``) and its version; ``NotHeld`` for one let go, or never made."""
@@ -1988,24 +1931,6 @@ class Server:
         if data is None or version is None:
             raise NotHeld("no such preview: the page's values were reset, or the document changed since")
         return data, version
-
-    def live_parameters(self, ident: str, version: str) -> list[dict[str, Any]] | None:
-        """What only the live worker that built model document ``ident`` at ``version`` knows of its parameters,
-        each by name: whether the page may change it (``writable``), why not (``reason``) and the file that
-        spells it (``source``) -- ``parameters.served`` of that worker's rows; None where no live worker built
-        that version (every parameter the document records is then read-only, ``no_worker``)."""
-        if ident not in self.model_loaders:
-            return None
-        from cad.engine import parameters
-
-        try:
-            live = self.parameters(ident, version)
-        except Exception:  # noqa: BLE001 - what no worker can say is said not writable, never a failed read
-            live = None
-        if not live or not isinstance(live.get("rows"), list):
-            return None
-        return [{key: row[key] for key in ("name", "writable", "reason", "source")}
-                for row in parameters.served(live["rows"], live=live)]
 
     def _reread(self, ident: str, doc: Served, stat: tuple) -> None:
         """A served STEP whose file changed, read again and put in place of ``doc``: the page
@@ -2141,17 +2066,6 @@ class Server:
         with self.load_lock:
             return dict(self.builds.get(ident) or {"building": None, "failed": None, "progress": 0})
 
-    def wait(self, ident: str, after: str | None, seconds: float, progress: int | None = None, *,
-             page: bool = False) -> str:
-        """The document's version (``version_of``: nothing is read for it) once it is not ``after``, or its
-        build's ``progress`` count is not ``progress`` (when given), or after ``seconds``. ``page``: a browser
-        page asks. The document is watched while it waits (``watch``)."""
-        self.watch(ident, page)
-        try:
-            return self._wait(ident, after, seconds, progress)
-        finally:
-            self.unwatch(ident, page)
-
     def watch(self, ident: str, page: bool = False) -> None:
         """Document ``ident`` watched (law 18: its worker kept), until ``unwatch``: by a browser page (``page``),
         which shows it there (``in_page``), or by an app's view."""
@@ -2220,19 +2134,6 @@ class Server:
         with self.watch_lock:
             self.synced = {ident: at for ident, at in self.synced.items() if now - at < LIVE}
             return set(self.watchers) | self.synced.keys()
-
-    def _wait(self, ident: str, after: str | None, seconds: float, progress: int | None) -> str:
-        deadline = time.monotonic() + seconds
-        while True:
-            generation = self.generation
-            version = self.version_of(ident)
-            left = deadline - time.monotonic()
-            if after is None or version != after or left <= 0 or (
-                    progress is not None and self.build_of(ident)["progress"] != progress):
-                return version
-            with self.changed:
-                # Woken by a document put in place or a build's progress; the file is looked at twice a second.
-                self.changed.wait_for(lambda: self.generation != generation, timeout=min(left, 0.5))
 
     def element(self, key: str, data: bytes, method: str, args: tuple = ()) -> Any:
         """What cad-occt measures of a part from its shape bytes (``_topology_fact``): in a pool process, in its
@@ -2457,9 +2358,8 @@ class Server:
     # --- routes ----------------------------------------------------------------------
 
     def route(self, handler: BaseHTTPRequestHandler, method: str) -> None:
-        """A read in the engine's own vocabulary (the module docstring), answered onto ``handler``: what its page
-        reads relayed (a document's version, the look), and what the engine's own clients read through the door
-        (``read``: a document's structure, its parts' facts, an element's)."""
+        """A read in the engine's own vocabulary (the module docstring), answered onto ``handler``: what the engine's
+        own clients read through the door (``read``: a document's structure, its parts' facts, an element's)."""
         parsed = urlparse(handler.path)
         parts = [unquote(part) for part in parsed.path.removeprefix("/").split("/")] if parsed.path != "/" else []
         query = parse_qs(parsed.query)
@@ -2476,35 +2376,12 @@ class Server:
                 return
             if parts == ["api", "docs"]:
                 return self.json(handler, self.listing())
-            # The look's environment image, at the path its record advertises (``LOOK.json``'s
-            # ``environment.url``): the engine's API's own, which the daemon's listener relays as it is.
-            if parts == ["api", "v1", "look", "environment"]:
-                return self.send(handler, 200, LOOK.environment_path.read_bytes(), "image/vnd.radiance")
             ident = parts[2] if len(parts) >= 3 else ""
             if parts[:2] == ["api", "doc"] and ident in self.files and not os.path.isfile(self.files[ident]):
                 self.forget_model(ident)  # its file is gone: the id names nothing, whatever a worker holds
             if parts[:2] == ["api", "doc"] and is_id(ident) and not self.holds(ident) and self.locate(ident) is None:
                 raise NotHeld(f"no document {ident} is held")
             if parts[:2] == ["api", "doc"] and self.holds(ident):
-                if len(parts) == 4 and parts[3] == "version":
-                    after = (query.get("after") or [None])[0]
-                    seconds = float((query.get("wait") or ["0"])[0] or 0)
-                    if not math.isfinite(seconds):  # a NaN would never time out, an infinity never end
-                        raise ValueError("wait is a number of seconds")
-                    seconds = min(max(seconds, 0.0), WAIT_LIMIT)
-                    given = (query.get("progress") or [""])[0]
-                    try:
-                        version = self.wait(ident, after, seconds, int(given) if given.isdigit() else None,
-                                            page=bool(getattr(handler, "page", False)))
-                    except KeyError:
-                        if self.holds(ident):
-                            raise
-                        # Forgotten while the page waited (the home's Remove): not held, as every read of it is now.
-                        raise NotHeld(f"no document {ident} is held") from None
-                    build = self.build_of(ident)
-                    # What the page cannot read in the document's bytes: its parameters' live facts, of this version.
-                    return self.json(handler, {"version": version, **build,
-                                               "parameters": self.live_parameters(ident, version)})
                 doc = self.document(ident, fresh=getattr(handler, "fresh", False))
                 version = getattr(handler, "version", None)
                 if version is not None and version != doc.version:
