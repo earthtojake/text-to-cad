@@ -1,5 +1,5 @@
-import { createCadClient, encodeBase64 } from '@cad/core/client';
-import type { CadClientOptions } from '@cad/core/client';
+import { createCadClient, createWorkspace, encodeBase64 } from '@cad/core/client';
+import type { CadClientOptions, CadEventsPort } from '@cad/core/client';
 import { HostError } from './bridge';
 import { isHostRefusal } from './channel';
 import { FIRST_PART, partOf, replyBody, TUNNEL_ORIGIN, wholeOfParts, type TunnelReply } from './parts';
@@ -31,8 +31,6 @@ export function createTunnelFetch(server: Pick<Server, 'http'>): typeof fetch {
     const request = new Request(input, init);
     const method = request.method.toUpperCase();
     const target = new URL(request.url);
-    // Host call slots must remain available while the page waits for a model edit.
-    if (target.pathname.endsWith('/version')) target.searchParams.set('wait', '0');
     const body = method === 'GET' || method === 'HEAD' ? '' : encodeBase64(new Uint8Array(await request.arrayBuffer()));
     const headers: Record<string, string> = {};
     request.headers.forEach((value, name) => { headers[name] = value; });
@@ -61,4 +59,14 @@ export function createTunnelFetch(server: Pick<Server, 'http'>): typeof fetch {
 export function createTunnelClient(tunnel: typeof fetch, options: Omit<CadClientOptions, 'origin' | 'fetch'> = {}) {
   // No HTTP cache sees the tunnel: the view core's module is kept in the browser's store, where the frame has one.
   return createCadClient({ ...options, origin: TUNNEL_ORIGIN, fetch: tunnel, keepViewCore: true });
+}
+
+/**
+ * The engine's workspace through the tunnel (`Workspace`): the home, the settings, the engine itself, heard on the
+ * view's sync (`events`), starting from the engine's description the launch carried (`server`) and, on the home, its
+ * read of Recents (`given`). A picture is its bytes (`inline`): the frame cannot load the tunnel's addresses.
+ */
+export function createTunnelWorkspace(tunnel: typeof fetch, { server = null, events = null, given = [] }: {
+  server?: object | null; events?: CadEventsPort | null; given?: readonly object[] } = {}) {
+  return createWorkspace({ origin: TUNNEL_ORIGIN, fetch: tunnel, server, events, inline: true, given });
 }

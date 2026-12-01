@@ -60,16 +60,3 @@ export function pageAddress({ id = "", place = null } = {}, { search = window.lo
   const rest = query.toString();
   return `${id ? documentPage(id) : "/"}${rest ? `?${rest}` : ""}${hash}`;
 }
-
-/**
- * Name the document `id` in the URL (`""` or null is none: the home, `/`, at `place`), as a new history entry or
- * in place of this one. The rest of the query the page carries is kept.
- * @param {string | null} id
- * @param {{ history?: "push" | "replace", place?: HomePlace | null }} [options]
- */
-export function writeDocumentId(id, { history = "push", place = null } = {}) {
-  const next = pageAddress({ id: id || "", place });
-  if (next === `${window.location.pathname}${window.location.search}${window.location.hash}`) return;
-  if (history === "push") window.history.pushState({}, "", next);
-  else window.history.replaceState({}, "", next);
-}
