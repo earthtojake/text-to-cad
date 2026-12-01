@@ -9,14 +9,16 @@ document's files and the paths its listing looked for (``document_files.listing`
 read from (``home.Read``) -- and states them again twice a second (``LOOK``); it also wakes on the engine's own
 condition (``serve.Server.changed``), which a build's every frame moves, and on an export job's change
 (``jobs.Jobs.heard``). A place is read again (``home.read``, which digests it into the revision its ``home`` event
-says) only when one of its paths moved: its records (the library's file, each project's folder, a project folder's
-own folder, whose entries changing moves it, and moves it again at every look for ``RACY_NS`` after) at every look,
-and its rows' files ``HOME_LOOKS`` a look, in turn, so a folder of thousands of files costs that many stats a look
-and no walk; or when the cache's notes say something new
-(``library.notes_written``, counted in this process, which alone writes them), or at once after a change this engine
-made to what a place shows (``refresh_home``). The engine's facts and the person's settings, records with no notice
-of their own, are read again every ``FACTS`` seconds while a stream is open, and at once after a change this engine
-made (``refresh``). The thread starts with the first stream and stops with the last; it ends when the engine stops.
+says) only when what its read depends on moved (``home.Read``): at every look, its records by their state (the
+library's file; a project folder's own folder, whose entries changing moves it, and which is read again at every look
+for ``RACY_NS`` after its time) and each project's folder by whether it is there, no more; its rows' files
+``HOME_LOOKS`` a look, in turn, so a folder of thousands of files costs that many stats a look and no walk; or when
+the cache's notes say something new (``library.notes_written``, counted in this process, which alone writes them);
+or at once after a change this engine made to what a place shows (``refresh_home``). A read that fails says nothing
+new, keeps what the place is looked at by, and is made again at the next look. The engine's facts and the person's
+settings, records with no notice of their own, are read again every ``FACTS`` seconds while a stream is open, and at
+once after a change this engine made (``refresh``). The thread starts with the first stream and stops with the last;
+it ends when the engine stops.
 
 What it finds is kept as the latest state of each subject -- a document's listing, its build, a place's revision,
 the engine's facts, the settings, an export job -- each with the sequence number of its last change. A stream's
@@ -42,6 +44,7 @@ from __future__ import annotations
 import contextvars
 import hashlib
 import json
+import os
 import secrets
 import threading
 import time
@@ -49,7 +52,8 @@ from typing import Any
 
 from cad_server.engine.library import notes_written
 
-from .document_files import entries, listing, look
+from .document_files import entries, folder_time, listing, look
+from .home import read
 from .threads import start_shared
 
 __all__ = ["FACTS", "HOME_LOOKS", "LEASE", "LOOK", "Subscription", "Watcher"]
@@ -65,9 +69,11 @@ FACTS = 2.0
 LEASE = 10.0
 
 # How long after a folder's time it is read again at every look all the same, in nanoseconds: a system keeps a
-# folder's time to a grain (a few milliseconds, a second on some), so an entry added in the grain of the change a look
-# saw leaves its time as it was ("racy" as git calls it), and is seen by a read made once the grain has passed.
-RACY_NS = 2_000_000_000
+# folder's time to a grain (a few milliseconds, two seconds on some), so an entry added in the grain of the change a
+# look saw leaves its time as it was ("racy" as git calls it), and is seen by a read made once the grain has passed:
+# the coarsest grain and one look more. It compares this computer's clock with the file system's: a folder on a share
+# whose clock is behind this one's by more is read again for less long, or not at all.
+RACY_NS = 3_000_000_000
 
 # Guards the one watcher an engine's server holds (``Watcher.of``).
 _WATCHERS_LOCK = threading.Lock()
@@ -76,9 +82,8 @@ _WATCHERS_LOCK = threading.Lock()
 def _racy(state: str | None, now: int) -> bool:
     """Whether a path's state (``document_files.state``) is a folder's changed less than ``RACY_NS`` before ``now``
     (``time.time_ns``): one whose entries may have changed again since with its time kept."""
-    if not state or not state.startswith("folder-"):
-        return False
-    return 0 <= now - int(state[len("folder-"):]) < RACY_NS
+    changed = folder_time(state)
+    return changed is not None and 0 <= now - changed < RACY_NS
 
 
 def _digest(value: Any) -> str:
@@ -104,21 +109,25 @@ class _Document:
 
 class _Place:
     """A place of the home watched: its app's read answers it (``home.read``), ``fixed`` the records' paths stated at
-    every look, ``rows`` its rows' files, stated ``HOME_LOOKS`` at a time from ``turn``, ``revision`` what its last
-    ``home`` event said, ``seen`` when the look that said it began."""
+    every look, ``roots`` the projects' folders, looked at for whether each is there, ``rows`` its rows' files, stated
+    ``HOME_LOOKS`` at a time from ``turn``, ``revision`` what its last ``home`` event said, ``seen`` when the look that
+    said it began, and whether its last read failed (``failed``: it is read again at the next look)."""
 
-    __slots__ = ("place", "app", "refs", "until", "fixed", "rows", "watched", "turn", "revision", "seen")
+    __slots__ = ("place", "app", "refs", "until", "fixed", "roots", "rows", "watched", "turn", "revision", "seen",
+                 "failed")
 
     def __init__(self, place: str, app: Any) -> None:
         self.place, self.app = place, app
         self.refs = 0
         self.until = 0.0
         self.fixed: tuple[str, ...] = ()
+        self.roots: frozenset[str] = frozenset()
         self.rows: tuple[str, ...] = ()
         self.watched: frozenset[str] = frozenset()
         self.turn = 0
         self.revision: Any = ()
         self.seen = float("-inf")
+        self.failed = False
 
     def window(self) -> tuple[str, ...]:
         """The rows' files to state at this look: the next ``HOME_LOOKS`` of them, in turn."""
@@ -154,8 +163,9 @@ class _Looked:
     def __init__(self, started: float) -> None:
         self.started = started
         self.states: dict[str, str | None] = {}
+        self.roots: dict[str, bool] = {}
         self.documents: list[tuple[_Document, Any, tuple[str, ...]]] = []
-        self.places: list[tuple[_Place, Any, tuple[str, ...], tuple[tuple[str, str | None], ...]]] = []
+        self.places: list[tuple[_Place, Any]] = []  # each with its read (``home.Read``), None for one that failed
         self.builds: list[tuple[_Document, dict[str, Any]]] = []
         self.facts: list[tuple[_App, Any, Any]] = []
         self.exports: list[tuple[_App, dict[str, tuple[int, dict]]]] = []
@@ -180,6 +190,8 @@ class Watcher:
         self.places: dict[str, _Place] = {}
         self.apps: dict[int, _App] = {}
         self.stamps: dict[str, str | None] = {}
+        # Whether each project's folder the places name is there, as last looked at.
+        self.there: dict[str, bool] = {}
         self.looked_at = float("-inf")
         # Told of a change since its thread last looked (``poke``), under ``wake``; the facts, and the places of the home,
         # to read again at once (``refresh``, ``refresh_home``), flags no lock guards; the cache's notes written as last
@@ -368,17 +380,19 @@ class Watcher:
 
     # --- a look, with no lock held, and what it found published ------------------------------------
 
-    def _look(self, held: _App | None, documents, places, *, facts: bool = True, states=None) -> _Looked:
+    def _look(self, held: _App | None, documents, places, *, facts: bool = True, states=None, roots=()) -> _Looked:
         """One look at what was taken, with no lock held: each document listed (``document_files.listing``) and its
-        build as the engine has it, each place's read (``app.home_place``: ``home.read``), the app's facts and settings (``facts``)
-        and its export jobs, and the paths of ``states`` stated. In an empty context, whoever asks (a caller's read,
+        build as the engine has it, each place's read (``home.read``), the app's facts and settings (``facts``) and its
+        export jobs, the paths of ``states`` stated and each of ``roots`` asked whether it is a folder. In an empty context, whoever asks (a caller's read,
         ``since``): what it finds is every subscriber's, never one caller's (``http_app.Caller``)."""
-        return contextvars.Context().run(self._looking, held, documents, places, facts, states)
+        return contextvars.Context().run(self._looking, held, documents, places, facts, states, roots)
 
-    def _looking(self, held: _App | None, documents, places, facts: bool, states) -> _Looked:
+    def _looking(self, held: _App | None, documents, places, facts: bool, states, roots) -> _Looked:
         looked = _Looked(time.monotonic())
         for path in states or ():
             looked.states[path] = look(path)
+        for path in roots:
+            looked.roots[path] = os.path.isdir(path)
         for document in documents:
             found, paths = _listed(document.ident, document.path, document.kind)
             looked.documents.append((document, found, paths))
@@ -386,12 +400,9 @@ class Watcher:
                 looked.builds.append((document, self.server.build_of(document.ident)))
         for place in places:
             try:
-                found = place.app.home_place(place.place)
-            except Exception:  # noqa: BLE001 - a place that does not read has no revision, never stops the thread
-                looked.places.append((place, None, (), ()))
-                continue
-            looked.places.append((place, None if found.answer is None else found.answer["revision"], found.fixed,
-                                  found.rows))
+                looked.places.append((place, read(place.app, place.place)))
+            except Exception:  # noqa: BLE001 - a place that does not read is read again, and never stops the thread
+                looked.places.append((place, None))
         if held is not None:
             if facts:
                 looked.facts.append((held, _read(held.app.engine_facts), _read(held.app.settings)))
@@ -405,11 +416,11 @@ class Watcher:
 
     def _apply(self, looked: _Looked) -> None:
         """What a look found published (under the lock): each subject whose state differs from what its last event
-        said, where it is still watched and no later look of it was published first. Whoever waits on ``published`` is
-        woken, a change or none: what was looked at is as it is now."""
-        self.published.notify_all()
+        said, where it is still watched and no later look of it was published first. A place whose read failed keeps
+        what it last said and what it is looked at by, and is read again at the next look."""
         started = looked.started
         self.stamps.update(looked.states)
+        self.there.update(looked.roots)
         for document, found, paths in looked.documents:
             if self.documents.get(document.ident) is not document or started < document.seen:
                 continue
@@ -424,12 +435,20 @@ class Watcher:
             state = "building" if build["building"] else "failed" if build["failed"] else "idle"
             self._publish(("build", document.ident), "build", {"id": document.ident, "state": state,
                                                                "progress": build["building"], "failure": build["failed"]})
-        for place, revision, fixed, rows in looked.places:
+        for place, found in looked.places:
             if self.places.get(place.place) is not place or started < place.seen:
                 continue
-            place.seen, place.fixed, place.rows = started, fixed, tuple(path for path, _ in rows)
-            place.watched = frozenset((*fixed, *place.rows))
-            self.stamps.update(rows)  # the rows' files as the read found them: a later look compares with these
+            place.seen, place.failed = started, found is None
+            if found is None:
+                revision = None if place.revision == () else place.revision
+            else:
+                revision = None if found.answer is None else found.answer["revision"]
+                place.fixed, place.rows = found.fixed, tuple(path for path, _ in found.rows)
+                place.roots = frozenset(path for path, _ in found.roots)
+                place.watched = frozenset((*place.fixed, *place.rows))
+                # The rows' files and the projects' folders as the read found them: a later look compares with these.
+                self.stamps.update(found.rows)
+                self.there.update(found.roots)
             if revision != place.revision:
                 place.revision = revision
                 self._publish(("home", place.place), "home", {"place": place.place, "revision": revision})
@@ -493,6 +512,10 @@ class Watcher:
                     for known in self.places.values():  # a place's records, and the next of its rows' files
                         states.update(known.fixed, known.window())
                     before = {path: self.stamps[path] for path in states if path in self.stamps}
+                    roots = frozenset().union(*(known.roots for known in self.places.values()))
+                    for path in [path for path in self.there if path not in roots]:
+                        del self.there[path]
+                    there = dict(self.there)
                 refreshing, self.refreshing = self.refreshing, False
                 homing, self.homing = self.homing, False
                 written = notes_written()
@@ -500,14 +523,17 @@ class Watcher:
                     self.written, homing = written, True
                 documents, places = list(self.documents.values()), list(self.places.values())
                 apps = [(held, refreshing or now - held.at >= FACTS) for held in self.apps.values()]
-            looked = self._look(None, [], [], states=states)
-            documents_again, places_again = [], places if homing else []
+            looked = self._look(None, [], [], states=states, roots=roots if states is not None else ())
+            documents_again, places_again = [], places if homing else [known for known in places if known.failed]
             if states is not None:
                 wall = time.time_ns()
                 moved = {path for path, state in looked.states.items()
                          if path not in before or before[path] != state or _racy(state, wall)}
+                came = {path for path, found in looked.roots.items() if there.get(path) is not found}
                 documents_again = [document for document in documents if moved.intersection(document.looked)]
-                places_again = places_again or [known for known in places if not moved.isdisjoint(known.watched)]
+                if not homing:
+                    places_again = [known for known in places if known.failed or not moved.isdisjoint(known.watched)
+                                    or not came.isdisjoint(known.roots)]
             if documents_again or places_again:
                 again = self._look(None, documents_again, places_again)
                 looked.documents, looked.places = again.documents, again.places
