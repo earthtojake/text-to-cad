@@ -21,7 +21,10 @@ export const KICAD_PLOT_DEADLINE_MS = 60_000;
 export const KICAD_PLOT_MS_PER_MB = 2_000;
 /** How long a Worker that answered is kept for the next request. */
 export const KICAD_PLOT_IDLE_MS = 30_000;
-/** A plot whose Worker was ended at its deadline: its error's `code` (its `seconds`, the deadline it ran past). */
+/**
+ * A plot whose Worker was ended at its deadline: its error's `code` (its `seconds`, the deadline it ran past), and the
+ * kind of the failure record it carries (`failure`, as a request's refusal carries one), by which a page's alert says it.
+ */
 export const KICAD_PLOT_STOPPED = "kicad-plot-stopped";
 
 /** A plot's deadline for files of `bytes` in all. */
@@ -100,9 +103,12 @@ export function createKicadPlotter({ createWorker = startWorker, deadline = kica
         worker.addEventListener("message", answered);
         worker.addEventListener("error", failed);
         signal?.addEventListener("abort", abort, { once: true });
-        timer = setTimeout(() => finish(reject, Object.assign(
-          new Error(`The KiCad reader did not finish within ${Math.round(ms / 1000)} s, so it was stopped: this project's files may be too large for this device, or written so that reading them never ends.`),
-          { code: KICAD_PLOT_STOPPED, name: "PlotError", seconds: Math.round(ms / 1000) })), ms);
+        timer = setTimeout(() => {
+          const seconds = Math.round(ms / 1000);
+          const detail = `The KiCad reader did not finish within ${seconds} s, so it was stopped: this project's files may be too large for this device, or written so that reading them never ends.`;
+          finish(reject, Object.assign(new Error(detail), { code: KICAD_PLOT_STOPPED, name: "PlotError", seconds,
+            failure: { kind: KICAD_PLOT_STOPPED, operation: "plotting", seconds, detail } }));
+        }, ms);
         try {
           // Cloned, never transferred: the files' bytes are their document's, which lends them.
           worker.postMessage({ type: "plot", id, request });
