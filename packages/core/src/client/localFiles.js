@@ -1,43 +1,52 @@
-// ONE document opened from files held in the page, as the viewer's CAD service, with no engine behind it: the view
-// bundle's service over one document (`bundle.js`), the bundle being made here, in memory, from the files in hand.
-// What it opens, by kind (its suffix, or `kind`):
+// ONE document read from a set of files, with no engine behind it, and the viewer's CAD service over it: the one reader
+// path for files, wherever they came from -- held in the page (a file dropped or picked, a test's), or a share's, read
+// from its packs (`share.js`). A set of files is a read of a path's bytes (`read`, or `files`, a map of paths to bytes)
+// and, where it can say them, its paths (`list`). What a document of each kind reads of it (its suffix, or `kind`):
 //
-// - a kernel document (a STEP, an `.xbf`): its file alone, read by the view core in the page (`document.<kind>`),
-//   its exports the page's, its parameters read only;
-// - a DXF: its file alone (`document.dxf`), drawn by the view core in the page;
-// - a mesh file (an STL, a GLB, a 3MF): its file (`source.<ext>`), and the files beside it a GLB names (an external
-//   buffer or image, by its URI relative to the GLB), each read from the file set at the path the GLB gives;
-// - a robot description (a URDF, an SRDF): the description and the files it names (its paired URDF, its link
-//   meshes and the files beside a GLB it names, a `package.xml`), under `files/` by their paths in the set, as a
-//   share's view holds a robot's files, which the page's resolver resolves (`robotDocument.js`,
-//   `lib/urdf/robotDescription.js`); they are found by resolving it here once, so a description that does not
-//   resolve is refused as it opens;
-// - a KiCad board or schematic (a `.kicad_pcb`, a `.kicad_sch`): its project's files the page's reader plots, under
-//   `files/` by their paths in the set, as a share's view holds them (`kicadDocument.js`): the board and the
-//   `.kicad_pro` beside it; the schematic's project file and every sheet of its hierarchy from the root, which is found
-//   as the reader finds it (`lib/kicad/projectFiles.js`), drawn as on any host.
+// - a kernel document (a STEP, an `.xbf`) and a DXF: its file alone, read by the view core in the page, a kernel
+//   document's exports the page's, its parameters read only;
+// - a mesh file (an STL, a GLB, a 3MF): its file, and the files beside it a GLB names (an external buffer or image, by
+//   its URI relative to the GLB);
+// - a robot description (a URDF, an SRDF): the description and the files it names (its paired URDF, its link meshes
+//   and the files beside a GLB it names, a `package.xml`), which the page's resolver resolves (`robotDocument.js`,
+//   `lib/urdf/robotDescription.js`); they are found by resolving it here once. A description that does not resolve is
+//   refused as it opens, unless the set lists its files: then they are its files, and its view says why (a share's
+//   robot whose mesh `cad share` left out, which its manifest says: `leftOut`);
+// - a KiCad board or schematic (a `.kicad_pcb`, a `.kicad_sch`): the files of its project the page's reader plots
+//   (`kicadDocument.js`): the board and the `.kicad_pro` beside it; the schematic's project file and every sheet of its
+//   hierarchy from the root, which is found as the reader finds it (`lib/kicad/projectFiles.js`).
 //
-// The files are given as `files` (their paths to their bytes: a Map or a record of ArrayBuffers, typed arrays or
-// Blobs), or as `read(path)` (a path's bytes, or null where there is no such file) with `list()` (the paths, where
-// it can say them: an SRDF finds its URDF beside it by listing). Every file is read once, when the document opens;
-// nothing changes after (no `next`), and the version is a digest of everything read.
+// The document (`openFilesDocument`) is those files, each by its path in the set with its size and its version (its
+// SHA-256: given, as a share's manifest gives it, else made of its bytes), the document's own file first, and `read`,
+// a file's bytes by its path (a copy of its own each time: a reader may hand them to a worker, which detaches them),
+// each read from the set once. Nothing changes after (no `watch`): its version is its own file's of a kernel document,
+// else a digest of its files' paths and versions. The viewer's CAD service over it (`openLocalDocument`) answers what
+// the renderers ask of a CAD client from those files alone.
 
-import { createViewBundleClient, readViewBundleManifest, VIEW_BUNDLE_FORMAT, viewBundleMemorySource, VIEW_BUNDLE_ORIGIN } from './bundle.js';
-import { xbfDigest } from '../lib/xbf/xbfDocument.js';
-import { resolveRobotDescription, robotFileSet } from '../lib/urdf/robotDescription.js';
+import { retainGlbMeshWorker } from '../lib/render/glbMeshWorkerClient.js';
+import { retainStlMeshWorker } from '../lib/render/stlMeshWorkerClient.js';
+import { scopeCadResources } from './resources.js';
+import { createViewCoreAt } from './client.js';
+import { createViewCoreExports } from './viewcore.js';
+import { xbfDigest, xbfStem } from '../lib/xbf/xbfDocument.js';
+import { RobotReadError, resolveRobotDescription, robotFileSet } from '../lib/urdf/robotDescription.js';
 import { folderOf, joinPath, normalizePath, posixName } from '../lib/urdf/meshReference.js';
 import { kicadProjectFiles } from '../lib/kicad/projectFiles.js';
-import { KICAD_FILES, KICAD_KINDS } from './kicadDocument.js';
-import { ROBOT_FILES } from './robotDocument.js';
+import { kicadDocument, KICAD_KINDS } from './kicadDocument.js';
+import { robotDocument, ROBOT_KINDS } from './robotDocument.js';
 
-// The kinds a page opens with no engine, by suffix, and how the bundle holds the document's own file.
+// The kinds a page opens with no engine, by suffix.
 const SUFFIXES = Object.freeze({ step: 'step', stp: 'step', xbf: 'xbf', dxf: 'dxf', stl: 'stl', glb: 'glb', '3mf': '3mf', urdf: 'urdf', srdf: 'srdf',
   kicad_pcb: 'kicad_pcb', kicad_sch: 'kicad_sch' });
-// The documents held as their file alone, which the view core reads (`bundle.js`'s).
-const KERNEL_FILES = Object.freeze({ xbf: 'document.xbf', step: 'document.step', dxf: 'document.dxf' });
+// The documents read as their file alone by the view core: the kernel documents, whose exports the core writes too, and a
+// DXF, which it draws.
+const KERNEL_KINDS = Object.freeze(['xbf', 'step', 'dxf']);
+const EXPORTED = Object.freeze(['xbf', 'step']);
 const MESH_KINDS = Object.freeze(['stl', 'glb', '3mf']);
 /** The kinds `openLocalDocument` opens. */
 export const LOCAL_DOCUMENT_KINDS = Object.freeze(['step', 'xbf', 'dxf', 'stl', 'glb', '3mf', 'urdf', 'srdf', 'kicad_pcb', 'kicad_sch']);
+/** The origin a document's files are named under (its resources' URLs): a name no network has. */
+export const FILES_ORIGIN = 'http://files.invalid';
 
 function abortError() {
   return new DOMException('The operation was aborted.', 'AbortError');
@@ -75,108 +84,291 @@ function glbDependencies(bytes) {
 }
 
 const decodedUri = (uri) => { try { return decodeURIComponent(uri); } catch { return uri; } };
+/** A path's URL among the files: each segment encoded, so a name with a space or a `#` reads back as itself. */
+const fileUrl = path => path.split('/').map(encodeURIComponent).join('/');
 
-/** A bundle path's URL in a structure: each segment encoded, so a name with a space or a `#` reads back as itself. */
-const bundleUrl = path => path.split('/').map(encodeURIComponent).join('/');
+/** The files a GLB at `from` (its path in the set) names beside it, by their paths in the set: each must lie beside it. */
+async function glbFiles(from, bytes, take) {
+  const found = [];
+  for (const uri of glbDependencies(bytes)) {
+    const resolved = new URL(uri, `${FILES_ORIGIN}/${fileUrl(from)}`);
+    if (resolved.origin !== FILES_ORIGIN) throw new Error(`${posixName(from)} names ${uri}: a mesh may load only a file beside it.`);
+    const file = joinPath(folderOf(from), decodedUri(uri));
+    if (!await take(file)) throw new Error(`${posixName(from)} names ${uri}, and no file is at ${file}.`);
+    found.push(file);
+  }
+  return found;
+}
 
 /**
- * Open ONE document from files held in the page (`path`, its path among them): the viewer's CAD service over it
- * (`CadViewBundleClient`), named `/<its name>`, with no manifest and no engine. A kernel document is read by the
- * view core `viewCore` gives (by default one of this page's origin's). `packages`: a ROS package's folder among the
- * files by its name, for a robot's `package://` meshes, where the folders do not say it (as `cad inspect --packages`
- * is told); `urdf`: an SRDF's URDF, where the files cannot be listed to find it beside it. `kicadPlotter`: the KiCad
- * reader a board or a schematic is plotted by, by default the page's (a test's stand-in).
+ * The document at `path` among a set of files (`files`: their paths to their bytes, a Map or a record of ArrayBuffers,
+ * typed arrays or Blobs; or `read(path)`, a path's bytes or null where there is no such file, with `list()`, the paths,
+ * where the set can say them), with no engine: its kind (`kind`, else its suffix's), name and id (`id`, else one made of
+ * its version), its files with their sizes and versions (`versions`: each path's SHA-256 where the set knows it, as a
+ * share's manifest does; else made of the bytes), and `read`. Of a robot, what its resolver needs beside its files
+ * (`facts`): an SRDF's URDF (`urdf`, which an SRDF needs where the set cannot be listed), each ROS package's folder by
+ * its name (`packages`, as `cad inspect --packages` is told), the file each reference by an absolute path names
+ * (`references`) and each file left out of the set (`leftOut`). `dispose`: what lets the set go (a share's packs).
  * @param {{ path: string, files?: Map<string, ArrayBuffer | ArrayBufferView | Blob> | Record<string, ArrayBuffer | ArrayBufferView | Blob>,
  *   read?: (path: string, options?: { signal?: AbortSignal }) => Promise<ArrayBuffer | ArrayBufferView | Blob | null>,
- *   list?: () => Iterable<string>, kind?: string, packages?: Record<string, string>, urdf?: string,
- *   viewCore?: (() => object) | null, kicadPlotter?: { plot: Function } | null, signal?: AbortSignal, DOMParser?: any }} options
- * @returns {Promise<import('./types.js').CadViewBundleClient>}
+ *   list?: () => Iterable<string>, kind?: string, id?: string, versions?: Map<string, { bytes: number, sha256: string }> | null,
+ *   packages?: Record<string, string> | null, urdf?: string, references?: Record<string, string> | null,
+ *   leftOut?: { name: string, reason: string, said?: string }[] | null, dispose?: () => void, signal?: AbortSignal, DOMParser?: any }} options
+ * @returns {Promise<import('./types.js').CadFilesDocument>}
  */
-export async function openLocalDocument({ path, files, read, list, kind, packages = null, urdf, viewCore = null, kicadPlotter = null, signal, DOMParser } = {}) {
+export async function openFilesDocument({ path, files, read, list, kind, id, versions = null, packages = null, urdf, references = null,
+  leftOut = null, dispose, signal, DOMParser } = {}) {
   const documentPath = normalizePath(String(path || '').replace(/\\/g, '/'));
   const name = posixName(documentPath);
   if (!name) throw new TypeError('A document is opened by its path among the files.');
   const found = kindOf(documentPath, kind);
   const held = files instanceof Map ? files : files ? new Map(Object.entries(files)) : null;
   if (!held && typeof read !== 'function') throw new TypeError('A document is opened from its files: a map of paths to bytes, or a read(path) of them.');
-  const readFile = async (file) => {
-    if (signal?.aborted) throw signal.reason ?? abortError();
-    return ownBytes(held ? held.get(file) : await read(file, { signal }));
+  const listing = held ? () => held.keys() : typeof list === 'function' ? list : null;
+  const lifetime = new AbortController();
+  // Each file the set gave, read once: its bytes, or null where there is none.
+  const reads = new Map();
+  const take = (file, options = {}) => {
+    if (!reads.has(file)) {
+      const signals = [lifetime.signal, options.signal].filter(Boolean);
+      const reading = (async () => {
+        if (lifetime.signal.aborted) throw abortError();
+        return ownBytes(held ? held.get(file) : await read(file, { signal: AbortSignal.any(signals) }));
+      })();
+      reads.set(file, reading);
+      reading.catch(() => { if (reads.get(file) === reading) reads.delete(file); });
+    }
+    return reads.get(file);
   };
-  const bundle = new Map();
-  let manifestKind = found;
-  if (KERNEL_FILES[found]) {
-    const bytes = await readFile(documentPath);
+  const opening = path => {
+    if (signal?.aborted) throw signal.reason ?? abortError();
+    return take(path, { signal });
+  };
+
+  let paths = [documentPath];
+  if (KERNEL_KINDS.includes(found) || MESH_KINDS.includes(found)) {
+    const bytes = versions?.has(documentPath) && found !== 'glb' ? true : await opening(documentPath);
     if (!bytes) throw new Error(`No file is at ${documentPath}.`);
-    bundle.set(KERNEL_FILES[found], bytes);
+    if (found === 'glb') paths.push(...await glbFiles(documentPath, bytes, opening));
   } else if (KICAD_KINDS.includes(found)) {
-    const project = await kicadProjectFiles({ path: documentPath, kind: found, read: readFile,
-      list: held ? () => held.keys() : typeof list === 'function' ? list : null });
-    for (const [file, bytes] of project) bundle.set(`${KICAD_FILES}${file}`, bytes);
-  } else if (MESH_KINDS.includes(found)) {
-    const bytes = await readFile(documentPath);
-    if (!bytes) throw new Error(`No file is at ${documentPath}.`);
-    const source = `source.${found}`;
-    bundle.set(source, bytes);
-    if (found === 'glb') await addGlbDependencies(bundle, source, bytes, documentPath, readFile);
+    const project = await kicadProjectFiles({ path: documentPath, kind: found, read: opening, list: listing });
+    paths = [documentPath, ...[...project.keys()].filter(file => file !== documentPath)];
   } else {
     // Every file the resolver reads (the descriptions, a URDF it pairs an SRDF with, a `package.xml`) and every mesh
-    // file its visuals name, by their paths in the set.
-    const read = new Set();
+    // file its visuals name, with the files beside a GLB among them.
+    const taken = new Set();
     const reading = async (file) => {
-      const bytes = held ? (held.has(file) ? held.get(file) : null) : await readFile(file);
-      if (bytes !== null && bytes !== undefined) read.add(file);
+      const bytes = held && !held.has(file) ? null : await opening(file);
+      if (bytes) taken.add(file);
       return bytes;
     };
-    const set = robotFileSet({ read: reading, list: held ? () => held.keys() : list, packages, ...(DOMParser ? { DOMParser } : {}) });
-    const { payload } = await resolveRobotDescription(set, documentPath, { urdf });
-    for (const file of [...read].sort()) bundle.set(`${ROBOT_FILES}${file}`, await ownBytes(await set.bytes(file)));
-    const meshes = new Set();
-    for (const visual of payload.visuals) {
-      const meshPath = visual.mesh.path;
-      if (!meshPath || meshes.has(meshPath)) continue;
-      meshes.add(meshPath);
-      const bytes = bundle.get(`${ROBOT_FILES}${meshPath}`) || await ownBytes(await set.bytes(meshPath));
-      if (!bytes) throw new Error(`No file is at ${meshPath}.`);
-      bundle.set(`${ROBOT_FILES}${meshPath}`, bytes);
-      if (visual.mesh.format === 'glb') await addGlbDependencies(bundle, `${ROBOT_FILES}${meshPath}`, bytes, meshPath, file => set.bytes(file));
+    const set = robotFileSet({ read: reading, list: listing, packages, references, leftOut, ...(DOMParser ? { DOMParser } : {}) });
+    try {
+      const { payload } = await resolveRobotDescription(set, documentPath, { urdf });
+      const meshes = new Map(payload.visuals.filter(visual => visual.mesh.path).map(visual => [visual.mesh.path, visual.mesh.format]));
+      for (const [meshPath, format] of meshes) {
+        const bytes = await reading(meshPath);
+        if (!bytes) throw new Error(`No file is at ${meshPath}.`);
+        if (format === 'glb') for (const file of await glbFiles(meshPath, bytes, reading)) taken.add(file);
+      }
+      paths = [documentPath, ...[...taken].filter(file => file !== documentPath).sort()];
+    } catch (error) {
+      // A robot that does not resolve, of a set that lists its files: those are its files, and its view says why.
+      if (!(error instanceof RobotReadError) || !listing) throw error;
+      paths = [documentPath, ...[...listing()].map(file => normalizePath(String(file))).filter(file => file !== documentPath).sort()];
     }
-    manifestKind = payload.kind;
   }
   if (signal?.aborted) throw signal.reason ?? abortError();
-  const listed = {};
-  const lines = [];
-  for (const [file, bytes] of [...bundle].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) {
-    const sha256 = await xbfDigest(bytes);
-    listed[file] = { bytes: bytes.byteLength, sha256 };
-    lines.push(`${file}\u0000${sha256}`);
+  const listed = [];
+  for (const file of paths) {
+    const known = versions?.get(file);
+    if (known) { listed.push({ name: file, size: known.bytes, version: known.sha256 }); continue; }
+    const bytes = await opening(file);
+    if (!bytes) throw new Error(`No file is at ${file}.`);
+    listed.push({ name: file, size: bytes.byteLength, version: await xbfDigest(bytes) });
   }
-  // A kernel file's version is its bytes' digest (its own, as a share's is); any other's, the digest of all it read.
-  const digest = KERNEL_FILES[found] ? listed[KERNEL_FILES[found]].sha256 : await xbfDigest(new TextEncoder().encode(lines.join('\n')));
-  const id = `${digest.slice(0, 8)}-${digest.slice(8, 12)}-${digest.slice(12, 16)}-${digest.slice(16, 20)}-${digest.slice(20, 32)}`;
-  const robot = !KERNEL_FILES[found] && !KICAD_KINDS.includes(found) && !MESH_KINDS.includes(found);
-  const manifest = readViewBundleManifest({ format: VIEW_BUNDLE_FORMAT, document: { id, kind: manifestKind, name, version: digest,
-    ...(KICAD_KINDS.includes(found) ? { file: `${KICAD_FILES}${documentPath}` } : {}),
-    ...(robot ? { file: `${ROBOT_FILES}${documentPath}`, ...(urdf ? { urdf: `${ROBOT_FILES}${normalizePath(urdf)}` } : {}),
-      ...(packages ? { packages } : {}) } : {}) }, files: listed });
-  // A file is named by its own name, whatever its kind (a share names a model's `.xbf` by its id).
-  const source = MESH_KINDS.includes(found) ? { url: `source.${found}`, bytes: listed[`source.${found}`].bytes } : {};
-  const entry = { id, file: `/${name}`, name, kind: manifestKind, hash: digest,
-    ...(KERNEL_FILES[found] ? { bytes: listed[KERNEL_FILES[found]].bytes } : source) };
-  return createViewBundleClient(viewBundleMemorySource(bundle), manifest, { viewCore, entry, kicadPlotter, ...(DOMParser ? { DOMParser } : {}) });
+  // A kernel file's version is its bytes' digest (its own, as a share's is); any other's, the digest of all it reads.
+  const version = KERNEL_KINDS.includes(found) ? listed[0].version
+    : await xbfDigest(new TextEncoder().encode(listed.map(file => `${file.name}\u0000${file.version}`).sort().join('\n')));
+  const sizes = new Map(listed.map(file => [file.name, file.size]));
+  const robot = ROBOT_KINDS.includes(found);
+  const facts = robot ? { ...(urdf ? { urdf: normalizePath(urdf) } : {}), ...(packages ? { packages } : {}),
+    ...(references ? { references } : {}), ...(leftOut?.length ? { leftOut } : {}) } : null;
+  return {
+    id: id || `${version.slice(0, 8)}-${version.slice(8, 12)}-${version.slice(12, 16)}-${version.slice(16, 20)}-${version.slice(20, 32)}`,
+    kind: found, name, file: documentPath, version, files: listed,
+    ...(facts ? { facts } : {}),
+    async read(file, { signal: asked } = {}) {
+      if (asked?.aborted || lifetime.signal.aborted) throw abortError();
+      if (!sizes.has(file)) throw Object.assign(new Error(`This document holds no ${file}.`), { status: 404, code: 'cad-file-missing' });
+      const bytes = await take(file, { signal: asked });
+      if (asked?.aborted || lifetime.signal.aborted) throw abortError();
+      if (!bytes) throw Object.assign(new Error(`No file is at ${file}.`), { status: 404, code: 'cad-file-missing' });
+      if (bytes.byteLength !== sizes.get(file)) throw new Error(`${file} is ${bytes.byteLength} bytes; its listing says ${sizes.get(file)}.`);
+      return bytes.slice();
+    },
+    dispose() {
+      if (lifetime.signal.aborted) return;
+      lifetime.abort();
+      reads.clear();
+      dispose?.();
+    },
+  };
 }
 
-/** The files beside a GLB that it names, put in the bundle where the bundle's resources resolve them from `at`
- * (the GLB's path in the bundle), each read from the file set beside `from` (the GLB's path in the set). */
-async function addGlbDependencies(bundle, at, bytes, from, readFile) {
-  for (const uri of glbDependencies(bytes)) {
-    const resolved = new URL(uri, `${VIEW_BUNDLE_ORIGIN}/${bundleUrl(at)}`);
-    if (resolved.origin !== VIEW_BUNDLE_ORIGIN) throw new Error(`${posixName(from)} names ${uri}: a mesh may load only a file beside it.`);
-    const target = decodeURIComponent(resolved.pathname.slice(1));
-    if (bundle.has(target)) continue;
-    const file = joinPath(folderOf(from), decodedUri(uri));
-    const found = await readFile(file);
-    if (!found) throw new Error(`${posixName(from)} names ${uri}, and no file is at ${file}.`);
-    bundle.set(target, found);
+/**
+ * Open ONE document from a set of files (`openFilesDocument`'s options): the viewer's CAD service over it
+ * (`CadFilesClient`), named `/<its name>`, with no engine. A kernel document is read by the view core `viewCore` gives
+ * (by default one of this page's origin's). `kicadPlotter`: the KiCad reader a board or a schematic is plotted by, by
+ * default the page's (a test's stand-in); `DOMParser`: the XML reader a robot's descriptions are read by, by default
+ * the page's. Disposing the service disposes the document.
+ * @param {Parameters<typeof openFilesDocument>[0] & { viewCore?: (() => object) | null, kicadPlotter?: { plot: Function } | null }} options
+ * @returns {Promise<import('./types.js').CadFilesClient>}
+ */
+export async function openLocalDocument({ viewCore = null, kicadPlotter = null, ...options } = {}) {
+  const document = await openFilesDocument(options);
+  try {
+    return filesClient(document, { viewCore, kicadPlotter, DOMParser: options.DOMParser ?? null });
+  } catch (error) {
+    document.dispose();
+    throw error;
   }
+}
+
+/** The viewer's CAD service over one document read from files (`openLocalDocument`'s). */
+function filesClient(document, { viewCore, kicadPlotter, DOMParser }) {
+  const { id, kind, name, version } = document;
+  const own = document.files[0];
+  const lifetime = new AbortController();
+  const sessions = new Set();
+  let disposed = false;
+  const read = (file, { signal } = {}) => {
+    if (disposed) throw abortError();
+    return document.read(file, { signal: signal ? AbortSignal.any([signal, lifetime.signal]) : lifetime.signal });
+  };
+  // A file is named by its own name, whatever its kind; a mesh file's resources read it by its path among the files.
+  const entry = { id, file: `/${name}`, name, kind, hash: version,
+    ...(KERNEL_KINDS.includes(kind) ? { bytes: own.size } : MESH_KINDS.includes(kind) ? { url: fileUrl(own.name), bytes: own.size } : {}) };
+
+  // ---- a kernel document or a DXF: its file, read by the view core in the page -------------------------------------
+  const kernel = KERNEL_KINDS.includes(kind);
+  let core = null;
+  const coreOf = () => core || (core = viewCore ? viewCore() : createViewCoreAt());
+  let fileBytes = null;
+  const readFile = ({ signal } = {}) => fileBytes || (fileBytes = read(own.name, { signal }).then(bytes => ({ bytes, version }),
+    (error) => { fileBytes = null; throw error; }));
+  // The name the document is read under, by the engine's rule, once (its exports and its view read it under the one
+  // name, so they share one reading): its file's stem.
+  const stem = /\.(xbf|step|stp)$/i.test(name) ? xbfStem(name) : name;
+  const exports = EXPORTED.includes(kind) ? createViewCoreExports({ viewCore: coreOf, read: readFile, stem, format: kind }) : undefined;
+
+  // ---- a KiCad board or schematic: its project's files, plotted in the page ---------------------------------------
+  let project = null;
+  const kicad = KICAD_KINDS.includes(kind)
+    ? kicadDocument({ doc: id, kind, name, plotter: kicadPlotter, read: ({ signal } = {}) => project || (project = (async () => {
+      const files = new Map();
+      for (const file of document.files) files.set(file.name, await read(file.name, { signal }));
+      return { path: own.name, files, version };
+    })().catch((error) => { project = null; throw error; })) })
+    : null;
+
+  // ---- a robot: its files, resolved in the page ----------------------------------------------------------------
+  const facts = document.facts || {};
+  const robot = ROBOT_KINDS.includes(kind)
+    ? robotDocument({ doc: id, kind, name, ...(DOMParser ? { DOMParser } : {}), read: async () => ({
+      path: own.name, version, names: document.files.map(file => file.name), urdf: facts.urdf ?? null,
+      packages: facts.packages ?? null, references: facts.references ?? null, leftOut: facts.leftOut ?? [],
+      bytes: (file, options) => read(file, options), url: fileUrl }) })
+    : null;
+
+  // ---- resources: what a renderer's loaders read (a mesh file, a robot's meshes) ----------------------------------
+  const notListed = path => Object.assign(new Error(`This document holds no ${path}.`), { status: 404, code: 'cad-file-missing' });
+  /** The file a resource URL names: a path among the files, or one under the files' origin. */
+  function pathOf(url) {
+    const text = String(url);
+    const resolved = new URL(text.startsWith(FILES_ORIGIN) ? text : `${FILES_ORIGIN}/${text.replace(/^\.?\//, '')}`);
+    if (resolved.origin !== FILES_ORIGIN) throw notListed(text);
+    return decodeURIComponent(resolved.pathname.slice(1));
+  }
+  const sizes = new Map(document.files.map(file => [file.name, file.size]));
+  const provider = {
+    cacheKey: url => `files:${id}:${version}:${pathOf(url)}`,
+    readBytes: (url, options = {}) => read(pathOf(url), options).then(bytes => {
+      if (options.maxBytes && bytes.byteLength > options.maxBytes) throw new Error('CAD resource exceeds its byte limit');
+      return bytes.buffer;
+    }),
+    readJson: async (url, options) => JSON.parse(new TextDecoder().decode(await read(pathOf(url), options))),
+    async byteLength(url) { return sizes.get(pathOf(url)) ?? null; },
+    // A file a mesh names beside it (a GLB's external buffer) is one of the document's own, never another host's.
+    resolveDependency(from, reference) {
+      const resolved = new URL(String(reference), new URL(`${FILES_ORIGIN}/${fileUrl(pathOf(from))}`));
+      if (resolved.origin !== FILES_ORIGIN) throw new Error(`a model may load only a file beside it, not ${reference}`);
+      return decodeURIComponent(resolved.pathname.slice(1));
+    },
+    // A worker is handed the bytes, its own copy: the files are no URL a worker could fetch.
+    async workerTicket(url, options = {}) { return { kind: 'bytes', bytes: await provider.readBytes(url, options) }; },
+  };
+  const resources = scopeCadResources(provider, lifetime.signal);
+
+  const catalog = Object.freeze({ entries: [entry], revision: version });
+  const snapshot = Object.freeze({ entries: Object.freeze([entry]), revision: 1, hydrated: true, refreshing: false, error: '',
+    engineGone: false, engineRefused: false, catalogRevision: version });
+  const names = path => path === entry.file || path === id;
+  const notHere = path => Object.assign(new Error(`File does not exist: ${path}`), { code: 'cad-file-missing' });
+  const ours = async (file) => {
+    if (!names(file)) throw notHere(file);
+    if (disposed) throw abortError();
+  };
+
+  return {
+    document,
+    file: entry.file,
+    resources,
+    getSnapshot: () => snapshot,
+    // The document is as it was read: nothing it holds changes, so there is nothing to hear.
+    subscribe: () => () => {},
+    refresh: async () => catalog,
+    async resolveEntry(path) { await ours(path); return entry; },
+    entryOf: path => (names(path) ? entry : null),
+    ...(exports ? { exports } : {}),
+    ...(kernel ? {
+      async engineDocument(file) {
+        await ours(file);
+        // The document as it was read: read once (no `next`: nothing it holds changes).
+        return { doc: id, kind, name: stem, core: coreOf(), read: readFile };
+      },
+    } : {}),
+    ...(robot ? { async robotDocument(file) { await ours(file); return robot; } } : {}),
+    ...(kicad ? {
+      async kicadDocument(file) { await ours(file); return kicad; },
+      async plotPayload(file, { signal, sheet, index } = {}) {
+        await ours(file);
+        return (await kicad.plot({ signal, sheet, index })).payload;
+      },
+    } : {}),
+    createRenderSession() {
+      if (disposed) throw new Error('This document has been closed.');
+      const controller = new AbortController();
+      const releases = [retainGlbMeshWorker(), retainStlMeshWorker()];
+      let done = false;
+      const session = { resources, signal: controller.signal, dispose() {
+        if (done) return;
+        done = true;
+        controller.abort();
+        for (const release of releases) release();
+        sessions.delete(session);
+      } };
+      sessions.add(session);
+      return session;
+    },
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      lifetime.abort();
+      for (const session of [...sessions]) session.dispose();
+      exports?.dispose();
+      core?.dispose();
+      document.dispose();
+    },
+  };
 }

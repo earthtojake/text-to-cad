@@ -207,38 +207,6 @@ class ShareTest(Linked):
             with self.assertRaisesRegex(sharing.Unsharable, r"changed while it was shared"):
                 footprint.read()  # it returns: a pipe is never opened for its bytes
 
-    def test_a_mesh_documents_view_holds_the_bytes_its_file_was_judged_by(self) -> None:
-        # An STL's view is the file itself (``source.stl``), copied as the share's files judged it: a link put at its
-        # place after it was judged is refused, and nothing of what it reaches is written.
-        from cad_server import sharing
-        from cad_server.viewer import bundle
-
-        from cad.engine.export import ExportRefused
-
-        stl = _write(self.base / "part", {"part.stl": STL}) / "part.stl"
-        secret = _secret(self.base / "secret.env")
-        stage = self.base / "stage"
-        stage.mkdir()
-        made = bundle._Bundle(None, self.base / "view", stage, {}, "test", [], str(stl))
-        envelope = {"kind": "stl", "name": "part.stl", "version": "1", "source": {"path": str(stl)}}
-        bundle._mesh_file(made, envelope)
-        self.assertEqual((stage / "source.stl").read_bytes(), STL.encode())
-        self.assertEqual(made.files["source.stl"]["sha256"], _sha(STL.encode()))
-        judged = sharing.file_sources
-
-        def swapped(path: str, kind: str, **given: Any) -> Any:  # judged, then a link put at its place
-            found = judged(path, kind, **given)
-            os.unlink(stl)
-            self.link(stl, str(self.base / "secret.env"))
-            return found
-
-        (stage / "source.stl").unlink()
-        with mock.patch.object(sharing, "file_sources", swapped), self.assertRaisesRegex(
-                ExportRefused, r"^no view bundle of part\.stl: part\.stl changed while it was shared: share it again$"):
-            bundle._mesh_file(made, envelope)
-        self.assertFalse((stage / "source.stl").exists())
-        self.assertTrue(secret)
-
     def test_what_a_share_holds_is_judged_by_every_segment_of_its_path(self) -> None:
         from cad_server import sharing
 

@@ -7,8 +7,8 @@ engine's one page and exits; a FILE that is a folder is opened as a project, on 
 document by path, `/<uuid>`: a model's id, or a file's id once a launcher (or the page itself) registers it, derived
 from the file's canonical path. `/` is the home, and each place on it has its own address: `/` Recents,
 `/?view=pinned` Starred, `/?project=<id>` a project's page. Python scripts are never documents. The same client also
-shows a shared document with no engine behind it, from the share service that serves it ([A shared view
-bundle](#a-shared-view-bundle)): a model's, an `.xbf`'s or a STEP's file read by the view core in the page.
+shows a shared document with no engine behind it, from the share service that serves it ([A shared
+document](#a-shared-document)): its files read in the page, a model's, an `.xbf`'s or a STEP's file by the view core.
 
 This app is the browser host of `@cad/ui/file-viewer`, not the owner of
 the shared CAD interface.
@@ -34,8 +34,8 @@ this app. The Python wheel consumes only the production build.
 ```text
 src/
   App.tsx               the CadViewer's browser host: URL, history, addresses, title, appearance, the file menu and the library
-  BundleApp.tsx         the host of a shared view bundle: its document alone, with no engine
-  SharePage.tsx         a shared view bundle's pages that are no view: why it did not open, and its delete page
+  BundleApp.tsx         the host of a share: its document alone, read from its files, with no engine
+  SharePage.tsx         a share's pages that are no view: why it did not open, and its delete page
   main.tsx              host/client bootstrap and cleanup, and the choice between the engine's page and a share's (`/<share>`)
   StartingView.tsx      the page while it asks its server what it is: the app's own frame, inert
   host/                 browser clipboard, prompt delivery, the app menu's links, reload under a new server
@@ -170,12 +170,12 @@ the server next starts, never by how busy or idle it is.
 Code changes in a checkout require
 restarting an engine you own, then rerunning the launcher. Vite handles client HMR.
 
-## A shared view bundle
+## A shared document
 
-A share service keeps a view bundle sealed, as a manifest and the packs its files lie in, with the share's files in
-the same packs (the file and its assets, never code: a model's `.xbf` alone; a file document's file and what it
-draws from, a robot's meshes or a KiCad project's design files), which it serves
-as a zip (`/<id>.zip`, what `cad import` downloads), and serves this same built client, its `index.html` at `/<id>`
+A share service keeps a document's files sealed, as a manifest and the packs they lie in (a model's `.xbf`; a file
+document's file and what it draws from, a robot's meshes or a KiCad project's design files), beside them, where it
+travels with them, the source that made it, which the page never reads; it serves both as a zip (`/<id>.zip`, what
+`cad import` downloads), and serves this same built client, its `index.html` at `/<id>`
 and its files beside it (the build's asset URLs are relative, so `./assets/…` resolves to `/assets/…` from
 `/<id>`; for the same reason the engine serves the page at `/` and `/<id>` alone, and an address below the root,
 `/a/b`, is a plain 404, not a page whose scripts are not there). `main.tsx` chooses the share mode first, at start-up, from the address alone (`readShareAddress`,
@@ -183,23 +183,23 @@ and its files beside it (the build's asset URLs are relative, so `./assets/…` 
 engine's page, as above; the engine's ids never have a share id's form.
 
 - `/<id>`, whatever follows it but a delete secret (a key an earlier link carried is passed over): the page
-  reads the share's manifest (`/v1/shares/<id>`, never from a cache) and its view's packs
+  reads the share's manifest (`/v1/shares/<id>`, never from a cache) and the packs of the files it reads
   (`/v1/shares/<id>/packs/<pack id>`, as the browser's cache keeps them: a pack never changes) from its own
-  origin (`src/host/share.js`), opens them with the key the id gives (`openShare`), fetching every pack of the
-  view ahead and none that only the share's files lie in, and shows the bundle (`BundleApp`, titled by the
-  document's name) with only the host ports that need no engine: the browser's own clipboard (a picture too, as a
+  origin (`src/host/share.js`), opens them with the key the id gives (`openShare`), fetching the packs of the
+  document's own file ahead and none that only the source lies in, reads the document from its files as the page
+  reads files in hand (`openLocalDocument`), and shows it (`BundleApp`, titled by the document's name) with only the host ports that need no engine: the browser's own clipboard (a picture too, as a
   clipboard item: the engine's page copies one through the engine), this build's links, the tab's
   appearance and the person's language, which this browser keeps (`src/host/browserLanguage.js`,
   [storage](docs/storage.md#localstorage)). It asks nothing of `/api/`: no server description, address link,
   library, Recents, telemetry, What's new, crash report or version to wait on, and no Open in, Reveal or Copy path.
   A model, an `.xbf` or a STEP is its file, read from the packs and drawn by the view core in the page (the step
   module for a STEP), its parameters read only ("This view can’t preview"), its Export made in the page (STEP, STL,
-  3MF, GLB and the file itself, saved as any download), and no Download files: its share holds that file alone. A
-  file document's ⋯ offers Download files, the share's zip of the file and its assets (`sharedFiles`). A board is
+  3MF, GLB and the file itself, saved as any download), and no Download files. A file document's ⋯ offers Download
+  files, the share's zip (`sharedFiles`). A board is
   drawn in 2D alone. The
   look a kernel document is drawn in is this build's own, as on the engine's page: @cad/core's record of it, and its
   environment image, the engine's `studio.hdr` taken into the build as a file of its own and read from the page's
-  origin (`host/look.js`'s `lookEnvironment`, which `main.tsx` provides once for every page). What a bundle-backed view leaves out, and why, is [the host contract's](../../packages/ui/docs/viewer-host.md#a-view-bundles-host). A prompt from it (Quick Edit's, a screenshot's) names the model by
+  origin (`host/look.js`'s `lookEnvironment`, which `main.tsx` provides once for every page). What a view with no engine behind it leaves out, and why, is [the host contract's](../../packages/ui/docs/viewer-host.md#a-host-with-no-engine). A prompt from it (Quick Edit's, a screenshot's) names the model by
   the share's link, not by the model's id on the computer it was shared from, which means nothing to an agent on
   another: `File: <origin>/<id>`, each reference `<origin>/<id>#<selectors>` (as Copy Reference and a chip copy
   it) and its snapshot packet's `input` (`sharePromptSubject`, the host's `promptSubject`). Its Quick Edit carries
@@ -208,7 +208,7 @@ engine's page, as above; the engine's ids never have a share id's form.
   404 says
   "This shared model has expired or was deleted.", and that a share lasts 7 days after it was last shared, so
   whoever shared it can share it again; a manifest that does not open or is not one, or a file not as it
-  says, says the link is damaged; a bundle it does not read says so; anything else (no network, a refusal, a
+  says, says the link is damaged; a document it does not open says so; anything else (no network, a refusal, a
   pack that did not come) says so, with Retry (`SharePage.tsx`).
 - `/<id>#delete=<secret>`: a status screen that asks to delete the shared model (the link stops working for
   everyone) and whose one action sends `DELETE /v1/shares/<id>` with `Authorization: Bearer <secret>`; then

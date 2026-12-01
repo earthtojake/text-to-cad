@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { CadViewer, createCadFileSource } from '@cad/ui/cad-viewer';
 import { createLiveRegistry, type PromptSubject, type ViewerHost } from '@cad/ui/host';
 import type { Appearance, TabStore } from '@cad/ui/tab-store';
-import type { CadViewBundleClient } from '@cad/core/client';
+import type { CadFilesClient } from '@cad/core/client';
 import { english, translator, useLanguage } from '@cad/ui/i18n';
 import { browserClipboardSupportsImages, pageClipboard } from './host/clipboard';
 import { createWebPromptContext } from './host/promptContext';
@@ -17,8 +17,8 @@ const keyboardPlatform = () => /Mac|iPhone|iPad/.test(navigator.platform) ? "dar
 const NOWHERE = () => {};
 
 /**
- * The viewer's page over one view bundle, a share's (`main.tsx`'s `/<id>`): the bundle's one document and nothing
- * else, read from the bundle alone with no engine behind the page. It is the shared
+ * The viewer's page over one document read from its files, a share's (`main.tsx`'s `/<id>`): that document and
+ * nothing else, read from its files alone with no engine behind the page. It is the shared
  * viewer with no library (no home, no Recents, no explorer, no link to another file) and only the host's
  * ports that need no engine: the browser's own clipboard (Quick Edit's Copy, a picture's copy), this build's links, the tab's appearance and
  * the person's language, kept in this browser (`host/browserLanguage.js`). Everything the engine answered
@@ -28,17 +28,17 @@ const NOWHERE = () => {};
  * from, no Telemetry and no What's new. A Quick Edit carries its snapshot packet as on any page (the page makes it). A
  * prompt from the page names the document by the share's link, not as the view does (`promptSubject`): the host's.
  * The document's ⋯ offers a file document's files, the share's zip of the file and its assets (`sharedFiles`), where the
- * page is a share's; a kernel document's share holds its file alone, which its exports offer as it is.
+ * page is a share's; a kernel document's file is offered by its exports as it is.
  */
-export default function BundleApp({ client, tabStore, language: chosenLanguage = null, promptSubject, sharedFiles }: { client: CadViewBundleClient; tabStore: TabStore;
+export default function BundleApp({ client, tabStore, language: chosenLanguage = null, promptSubject, sharedFiles }: { client: CadFilesClient; tabStore: TabStore;
   language?: string | null; promptSubject: PromptSubject; sharedFiles?: { url: string } }) {
-  const files = useMemo(() => createCadFileSource(client, { id: 'view-bundle' }), [client]);
+  const files = useMemo(() => createCadFileSource(client, { id: 'files' }), [client]);
   const sayRef = useRef<(key: string, params?: Record<string, unknown>) => string>(english);
   const promptContext = useMemo(() => createWebPromptContext(pageClipboard, browserClipboardSupportsImages(),
     (key, params) => sayRef.current(key, params)), []);
   const live = useMemo(() => createLiveRegistry(), []);
   const links = useViewerLinks();
-  const name = client.manifest.document.name;
+  const name = client.document.name;
   useEffect(() => { document.title = name || 'text-to-cad'; }, [name]);
   const appearance = useTabAppearance(tabStore);
   const changeColorScheme = useCallback((value: string) => tabStore.settings.update({ appearance: value as Appearance }), [tabStore]);

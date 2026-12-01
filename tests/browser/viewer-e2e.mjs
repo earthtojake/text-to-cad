@@ -1142,9 +1142,8 @@ async function shareGate() {
   // The view link is the share's address alone: its id opens it, and nothing follows it.
   if (!/^[A-Za-z0-9_-]{22}$/.test(id) || viewLink.search || viewLink.hash) fail("the view link is not a share's address alone");
   if (!secret || new URL(shared.delete).pathname.slice(1) !== id) fail("the share's delete link carries no secret, or names another share");
-  // A model's share holds its .xbf alone, which its page offers itself: no files' link (the runner imports the .xbf,
-  // byte for byte, and nothing else).
-  if (shared.zip !== null) failures.push(`share: a model's share has a files' link, ${JSON.stringify(shared.zip)}`);
+  // Every share has its files' link, the zip `cad import` downloads (the runner imports it).
+  if (shared.zip !== `${shared.view}.zip`) failures.push(`share: its files' link is ${JSON.stringify(shared.zip)}`);
   // Shared again with nothing changed: the same links, and no file travelled again.
   if (args.shareAgain) {
     const again = JSON.parse(fs.readFileSync(args.shareAgain, "utf8"));
@@ -1231,7 +1230,8 @@ async function shareGate() {
     await view.locator("[data-export-menu]").click();
     await view.locator("[data-export-format]").first().waitFor({ timeout: 30_000 });
     const offered = await view.locator("[data-export-format]").evaluateAll(found => found.map(item => item.getAttribute("data-export-format")));
-    if (JSON.stringify(offered) !== JSON.stringify(["step", "stl", "threemf", "glb", "xbf"])) failures.push(`share: Export offers ${JSON.stringify(offered)}`);
+    // A model's share is its .xbf, a file: its own XBF is the file as it is (`original`).
+    if (JSON.stringify(offered) !== JSON.stringify(["step", "stl", "threemf", "glb", "original"])) failures.push(`share: Export offers ${JSON.stringify(offered)}`);
     const [stl] = await Promise.all([view.waitForEvent("download", { timeout: 60_000 }), view.locator('[data-export-format="stl"]').click()]);
     const stlBytes = fs.readFileSync(await stl.path());
     // A binary STL: its header, its triangle count, 50 bytes a triangle.
@@ -1397,10 +1397,10 @@ async function kicadShares() {
     // What needs an engine is never asked: nothing under /api/, and no plot of any host's.
     for (const pathname of asked) if (pathname.startsWith("/api/")) failures.push(`share: a KiCad share's page asked for ${pathname}, which needs an engine`);
     for (const pathname of asked) if (/\/plot$/.test(pathname)) failures.push(`share: a KiCad share's page asked for a plot, ${pathname}`);
-    // Its view is the project's files, which the page plots: no plot.json, no sheets.
+    // Its share is the project's files, which the page plots.
     for (const [what, file] of [["board", args.shareBoard], ["schematic", args.shareSchematic]]) {
       const shared = file ? JSON.parse(fs.readFileSync(file, "utf8")) : null;
-      if (shared && !/sheet file|project file/.test(String(shared.sent?.what || ""))) failures.push(`share: the ${what}'s share says it holds ${JSON.stringify(shared.sent?.what)}`);
+      if (shared && !/files? of its project/.test(String(shared.sent?.what || ""))) failures.push(`share: the ${what}'s share says it holds ${JSON.stringify(shared.sent?.what)}`);
     }
     if (errors.length) failures.push(`share: ${errors.join(" | ")}`);
   } finally {
@@ -1417,7 +1417,7 @@ async function robotShare() {
     failures.push(`share: --share-robot names no share the command made: ${args.shareRobot}`);
     return;
   }
-  if (!/with 1 mesh file/.test(String(shared.sent?.what || ""))) failures.push(`share: the robot's share says it holds ${JSON.stringify(shared.sent?.what)}`);
+  if (!/with 1 file it draws from/.test(String(shared.sent?.what || ""))) failures.push(`share: the robot's share says it holds ${JSON.stringify(shared.sent?.what)}`);
   const context = await browser.newContext({ viewport, deviceScaleFactor: 1 });
   const asked = [];
   context.on("request", (request) => asked.push(new URL(request.url()).pathname));
@@ -2007,7 +2007,7 @@ async function kernelShare(file) {
       await page.locator(`[data-export-format="${format}"]`).waitFor({ timeout: 30_000 });
       if (format === "step") {
         const offered = await page.locator("[data-export-format]").evaluateAll(found => found.map(item => item.getAttribute("data-export-format")));
-        const formats = step ? ["step", "stl", "threemf", "glb"] : ["step", "stl", "threemf", "glb", "xbf"];
+        const formats = step ? ["step", "stl", "threemf", "glb"] : ["step", "stl", "threemf", "glb", "original"];
         if (JSON.stringify(offered) !== JSON.stringify(formats)) failures.push(`step-share: ${shared.document.name}: Export offers ${JSON.stringify(offered)}`);
       }
       const [download] = await Promise.all([page.waitForEvent("download", { timeout: 120_000 }), page.locator(`[data-export-format="${format}"]`).click()]);
@@ -2021,11 +2021,11 @@ async function kernelShare(file) {
     // The view and every export read the one document: it was opened once, under the one name.
     const opened = await page.evaluate(() => window.__cadXbfLoad?.core?.stats?.opened);
     if (opened !== 1) failures.push(`step-share: ${shared.document.name}: the view and its exports opened the document ${opened} times, not once`);
-    // Its share holds the file alone, which its exports offer as it is: no files' link, and no Download files.
+    // Its page offers its file by its exports, as it is: no Download files.
     await page.getByTestId("file-actions").click();
     await page.locator("[data-export-menu]").waitFor({ timeout: 30_000 });
-    if (shared.zip !== null || await page.locator("[data-share-files]").count()) {
-      failures.push(`step-share: ${shared.document.name}: a share of the file alone offers a zip of it (${JSON.stringify(shared.zip)})`);
+    if (await page.locator("[data-share-files]").count()) {
+      failures.push(`step-share: ${shared.document.name}: the page offers Download files beside its exports`);
     }
     await page.keyboard.press("Escape");
     // An export past the device's budget refuses that export alone, said in its own words: the model on screen stays,

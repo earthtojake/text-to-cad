@@ -211,7 +211,7 @@ def _note(said: str, denied: bool = False) -> None:
 
 # The requests that serve (``Daemon.serve``: the HTTP server bound on the first), each counted busy
 # while it is underway (``Daemon.handle``).
-SERVING = frozenset({"serve", "viewer", "http", "read", "warm", "bundle"})
+SERVING = frozenset({"serve", "viewer", "http", "read", "warm"})
 # The requests that are no command's, which the last command's time (``Daemon.worked``) never counts
 # (``Daemon.ended``): who answers, a page token read again, an app's hold, cad's own update or the plugin's switched,
 # cad's update asked for (``cad update``, and its looks while it waits), or what sharing keeps written for ``cad share``. Besides these, any request marked
@@ -1638,8 +1638,6 @@ class Daemon:
             status, body = self.serve(request).read(route, counted, fresh=request.get("fresh") is True,
                                                     version=request.get("version"))
             send({"ok": True, "status": status, "body": body.decode("utf-8")})
-        elif op == "bundle":
-            self.bundle(request, send)
         elif op == "draw":
             self.draw(request, send)
         elif op == "warm":
@@ -1681,46 +1679,6 @@ class Daemon:
                 self.stopping.set()
         else:
             send({"failed": f"unknown request {op!r}"})
-
-    def bundle(self, request: dict[str, Any], send: Callable[[dict[str, Any]], None]) -> None:
-        """``{"op": "bundle", "path", "folder"}`` (``api.bundle``, ``cad share``'s step): the view bundle of the CAD
-        file at ``path`` (a model's ``.xbf`` is the model a live worker holds, else the file) written into ``folder``
-        by the page's own application, from what it answers a page (its ``bundle``: ``viewer/bundle.py``).
-        Answered ``{"done": {...}}``: the folder, its document and what was written. A kernel document has no
-        bundle (its page reads its file), nor has a KiCad board or schematic (its page plots its project's files), nor a
-        robot (its page resolves its files): its answer is ``{"done": {"document"}}``, the document named
-        (``bundle.kernel_view``), nothing written, and an ``.xbf`` that is no document cad wrote is refused. A refusal as its type (``refused``), anything else ``failed``
-        in its words."""
-        path, folder = request.get("path"), request.get("folder")
-        if not (isinstance(path, str) and os.path.isabs(path) and isinstance(folder, str) and os.path.isabs(folder)):
-            send(refused(ValueError("bundle takes a file's path and a folder, each absolute")))
-            return
-        try:
-            application = getattr(self.serve(request).http, "app", None)
-            if application is None:
-                send({"failed": "this engine has no application host"})
-                return
-            began = time.monotonic()
-            from cad.registry import type_of
-
-            found = type_of(Path(path))
-            if found is not None and found.view in ("document", "drawing", "plot", "robot"):
-                # A kernel document, or a DXF, has no bundle: its page reads its file (``bundle.kernel_view``); nor has a
-                # KiCad board or schematic, whose page plots its project's files, nor a robot, whose page resolves its
-                # files. An .xbf is checked to be one, as a read of it would refuse it, without reading it.
-                done = application.kernel_view(path)
-                if done["document"]["kind"] == "xbf":
-                    from cad.engine.document import refuse_unwhole
-
-                    refuse_unwhole(path)
-            else:
-                done = application.bundle(path, folder, version())
-        except ValueError as error:
-            send(refused(error))
-        except (OSError, RuntimeError) as error:
-            send({"failed": str(error), **failed_type(error)})
-        else:
-            send({"ok": True, "done": {**done, "seconds": round(time.monotonic() - began, 4)}})
 
     def update(self, request: dict[str, Any]) -> dict[str, Any]:
         """``cad update`` (``{"op": "update"}``):

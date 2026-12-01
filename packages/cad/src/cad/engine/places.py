@@ -235,8 +235,8 @@ def _said_no(settings: Path) -> dict[str, Any] | None:
 
 
 def cache_dir() -> Path:
-    """Where cad caches what it can make again -- what it derived of a document (``documents/<id>/...``, a shared
-    file's last view bundle among it), hulls, MJCF assets, integrations' homes, the kernel environments, the engine's
+    """Where cad caches what it can make again -- what it derived of a document (``documents/<id>/...``, where a
+    shared file's share keeps its files among it), hulls, MJCF assets, integrations' homes, the kernel environments, the engine's
     bytecode --: the platform's cache location, which the system and the person treat as disposable -- wiping it
     loses no state, the library and the shares' records stay in ``state_dir``. ``CAD_CACHE_DIR`` when set (a
     relative one made absolute once, and written back, so
@@ -251,7 +251,7 @@ def used(path: str | os.PathLike) -> None:
     """A file of the cache folder read: its access time set to now, its modification time kept, so that what goes
     first where the cache is held to a size is what was used longest ago -- the later of its last read and its last
     write (``cad cache prune``: the meshes kept by the geometry they are of) -- while what tells a file written again
-    by its modification time (a view bundle's writer) still can. Two calls that write no byte of the file; one that
+    by its modification time still can. Two calls that write no byte of the file; one that
     cannot be touched (gone meanwhile, another user's) keeps its times."""
     try:
         os.utime(path, ns=(time.time_ns(), os.stat(path).st_mtime_ns))

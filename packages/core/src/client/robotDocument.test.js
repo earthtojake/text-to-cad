@@ -1,6 +1,6 @@
 // A robot resolved in the page from its files, on every host: an engine's routes (`createCadClient`: the robot's
-// listing, each file by its name, the version wait), a view bundle's `files/` (a share's; files in hand are
-// `localFiles.test.js`'s), and an earlier release's share, which holds the robot its server resolved. The payload is
+// listing, each file by its name, the version wait) and a share's files, read as files in hand are (`openLocalDocument`,
+// with what the share's manifest says beside them; files in hand are `localFiles.test.js`'s). The payload is
 // the page's resolver's (`lib/urdf`), held to the engine's former payloads by its recorded fixtures; what these hold
 // is which files each host hands it, what each mesh is named by, and that no host is asked for a robot.
 import assert from 'node:assert/strict';
@@ -9,7 +9,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import { JSDOM } from 'jsdom';
 import { createCadClient } from './client.js';
-import { openViewBundle, viewBundleMemorySource } from './bundle.js';
+import { openLocalDocument } from './localFiles.js';
 import { robotDocument } from './robotDocument.js';
 import { robotResources, ROBOT_PRIMITIVE } from '../lib/urdf/loadRobot.js';
 
@@ -94,50 +94,42 @@ test("a package's folder and an absolute reference are the engine's, and a file 
   unsent.client.dispose();
 });
 
-test("a share holds a robot's files alone, which the page resolves; an earlier release's holds the robot its server resolved", async () => {
-  const shared = { 'files/robot/kinds.srdf': fixture('kinds.srdf'), 'files/robot/kinds.urdf': fixture('kinds.urdf'),
-    ...Object.fromEntries(KINDS_MESHES.map(mesh => [`files/robot/${mesh}`, encode(mesh)])) };
-  const document = { id: '5b1a2f2c-2b65-5151-8299-282973f2a9fc', kind: 'srdf', name: 'kinds.srdf', version: 'v1', file: 'files/robot/kinds.srdf',
-    urdf: 'files/robot/kinds.urdf', packages: {}, references: {}, leftOut: [] };
-  const manifest = { format: 'view-bundle/1', document, files: Object.fromEntries(Object.entries(shared).map(([path, bytes]) => [path, { bytes: bytes.byteLength, sha256: sha(bytes) }])) };
-  const share = await openViewBundle(viewBundleMemorySource({ ...shared, 'manifest.json': encode(JSON.stringify(manifest)) }));
-  assert.equal(share.robot, undefined);
+/** A share's files as the page reads them: `files` by path, their versions as its manifest gives them. */
+function shareOf(files, options) {
+  const held = new Map(Object.entries(files));
+  const versions = new Map([...held].map(([path, bytes]) => [path, { bytes: bytes.byteLength, sha256: sha(bytes) }]));
+  return openLocalDocument({ read: async path => held.get(path) ?? null, list: () => held.keys(), versions, ...options });
+}
+
+test("a share holds a robot's files alone, which the page resolves with what its manifest says beside them", async () => {
+  const shared = { 'robot/kinds.srdf': fixture('kinds.srdf'), 'robot/kinds.urdf': fixture('kinds.urdf'),
+    ...Object.fromEntries(KINDS_MESHES.map(mesh => [`robot/${mesh}`, encode(mesh)])) };
+  const share = await shareOf(shared, { path: 'robot/kinds.srdf', kind: 'srdf', urdf: 'robot/kinds.urdf' });
   const source = await share.robotDocument(share.file);
   assert.equal(source.next, undefined, 'a share does not change');
   const { robot, primitives, version } = await source.resolve();
-  assert.equal(version, 'v1');
+  assert.equal(version, share.document.version);
   assert.deepEqual(robot.articulation, EXPECTED['kinds.srdf'].payload.articulation);
   const resources = robotResources(share.resources, primitives);
   const odd = robot.visuals.find(visual => visual.mesh.format === '3mf');
-  assert.equal(odd.mesh.url, 'files/robot/meshes/odd%20name.3mf');
+  assert.equal(odd.mesh.url, 'robot/meshes/odd%20name.3mf');
   assert.equal(new TextDecoder().decode(await resources.readBytes(odd.mesh.url)), 'meshes/odd name.3mf');
   const primitive = robot.visuals.find(visual => visual.mesh.url.startsWith(ROBOT_PRIMITIVE));
   assert.deepEqual(new Uint8Array(await resources.readBytes(primitive.mesh.url)), primitives.get(primitive.mesh.url.slice(ROBOT_PRIMITIVE.length)));
   share.dispose();
 
-  // A mesh a share left out is said as `cad share` said it, by the path its description's reference leads to.
+  // A mesh a share left out is said as `cad share` said it, by the path its description's reference leads to: the
+  // share opens, and its view says why.
   const description = '<robot name="r"><link name="a"><visual><geometry><mesh filename="../parts/tip.stl"/></geometry></visual></link></robot>';
-  const held = { 'files/r.urdf': encode(description) };
   const leftOut = [{ name: '../parts/tip.stl', reason: 'outside', said: 'left out, outside the project' }];
-  const leaving = await openViewBundle(viewBundleMemorySource({ ...held, 'manifest.json': encode(JSON.stringify({ format: 'view-bundle/1',
-    document: { id: document.id, kind: 'urdf', name: 'r.urdf', version: 'v2', file: 'files/r.urdf', urdf: null, packages: {}, references: {}, leftOut },
-    files: { 'files/r.urdf': { bytes: held['files/r.urdf'].byteLength, sha256: sha(held['files/r.urdf']) } } })) }));
+  const leaving = await shareOf({ 'r.urdf': encode(description) }, { path: 'r.urdf', leftOut });
+  assert.deepEqual(leaving.document.facts, { leftOut });
   await assert.rejects((await leaving.robotDocument(leaving.file)).resolve(), (error) => {
     assert.match(error.message, /^error: left_out_mesh_file at \/robot\/link\[@name='a'\]\/visual\/geometry\/mesh: r.urdf references mesh file '..\/parts\/tip.stl', left out, outside the project, so the viewer does not read it, as a share of the robot would not hold it$/);
-    assert.equal(error.version, 'v2', 'a refusal names the version it is of');
+    assert.equal(error.version, leaving.document.version, 'a refusal names the version it is of');
     return true;
   });
   leaving.dispose();
-
-  // An earlier release's share: no file of the robot, its structure (`structure.json`) the page draws as it is.
-  // (Goes with `bundle.js`'s reading of it.)
-  const structure = encode(JSON.stringify({ schemaVersion: 2, kind: 'urdf', name: 'arm', visuals: [] }));
-  const earlier = await openViewBundle(viewBundleMemorySource({ 'structure.json': structure, 'manifest.json': encode(JSON.stringify({
-    format: 'view-bundle/1', document: { id: document.id, kind: 'urdf', name: 'arm.urdf', version: 'v0' },
-    files: { 'structure.json': { bytes: structure.byteLength, sha256: sha(structure) } } })) }));
-  assert.equal(earlier.robotDocument, undefined);
-  assert.equal((await earlier.robot(earlier.file)).name, 'arm');
-  earlier.dispose();
 });
 
 test('a robot document is of a URDF or an SRDF, and a primitive is answered from the page alone', async () => {
