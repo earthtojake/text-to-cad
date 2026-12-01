@@ -44,9 +44,9 @@ import { syncMaterialClipPlanes } from "../viewer/clipPlane.js";
 import { boxSamplePoints, segmentInBox, trianglePoints, triangleTouchesBox } from "../viewer/boxSelect.js";
 import { worldUnitsPerPixelAtDistance } from "../viewer/pickingThresholds.js";
 import { ensureGeometryBvh, scheduleRuntimeRaycastBvh } from "../viewer/raycastBvh.js";
-import { REFERENCE_HOVER_COLOR } from "../viewer/referenceGeometry.js";
 import { SCENE_COLORS } from "../viewportTheme.js";
 import { createSceneExplode } from "../viewer/sceneExplode.js";
+import { PART_HOVER_COLOR, PART_HOVER_HIGHLIGHT_BLEND } from "../viewer/partHighlight.js";
 import { createSceneHighlight } from "../viewer/sceneHighlight.js";
 import { createSurfaceLook, surfaceOffset } from "../viewer/surfaceLook.js";
 import { previewOpacity, transmittedOpacity } from "../render/previewOpacity.js";
@@ -91,7 +91,7 @@ const DEFAULT_SURFACE = 0xb8bcc4;
 // test; a see-through one, which writes none, a hair forward instead (`surfaceLook.js`'s `surfaceOffset`).
 const EDGES_WIN = Object.freeze({ polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
 const HIGHLIGHT_ORDER = 30;
-// A STEP's reference highlight (`cadInk.js`): opaque, its lines this many
+// A STEP's reference highlight (`cadInk.js`): one colour, opaque, its lines this many
 // drawing-buffer pixels wide, whether the element is picked or under the pointer.
 const INK = resolveCadEdgeSettings();
 const EDGE_HIGHLIGHT_PIXELS = INK.highlightThickness;
@@ -579,7 +579,7 @@ export function createXbfScene(THREE, document) {
   if (records.length) scheduleRuntimeRaycastBvh({ displayRecords: records }, { deferUntilRaycast: true });
 
   const look = createSurfaceLook(THREE, root);
-  const ink = createSceneHighlight(THREE, look);
+  const ink = createSceneHighlight(THREE, look, { outlined: true });
   let lastLook = null;
   let surfaceStyle = "shaded";
   let edgeLook = { enabled: true, visibility: "visible", color: null };
@@ -592,11 +592,9 @@ export function createXbfScene(THREE, document) {
   let disposed = false;
   const overlay = { hovered: null, selected: [] };
   const overlayObjects = new Map();
-  // A lit part's edges, as a STEP part's: in the selection's colour, or the hover's.
+  // A selected part's edges, as a STEP part's, in the selection's colour; a hovered part's keep their own.
   const partLineMaterials = {
-    selected: new THREE.LineBasicMaterial({ color: SCENE_COLORS.selectedGeometryEdge, transparent: true,
-      toneMapped: false, depthTest: false, depthWrite: false }),
-    hovered: new THREE.LineBasicMaterial({ color: REFERENCE_HOVER_COLOR, transparent: true })
+    selected: new THREE.LineBasicMaterial({ color: SCENE_COLORS.selectedEdge, transparent: true, toneMapped: false })
   };
 
   const applyVisibility = () => {
@@ -605,9 +603,7 @@ export function createXbfScene(THREE, document) {
       entry.group.visible = shown;
       entry.mesh.visible = shown && surfaceStyle !== "off";
       // An isolated part's neighbours keep no edges, as a STEP's do not.
-      for (const object of Object.values(entry.lines)) {
-        object.visible = shown && !dimmed(entry.index) && (edgeLook.enabled || object.material === partLineMaterials.selected);
-      }
+      for (const object of Object.values(entry.lines)) object.visible = shown && edgeLook.enabled && !dimmed(entry.index);
     }
   };
   const applyEdgeLook = () => {
@@ -615,7 +611,7 @@ export function createXbfScene(THREE, document) {
     const onTop = edgeLook.visibility === "all";
     for (const target of [...XBF_EDGE_LINES.map(line => lineMaterials[line]), ...Object.values(partLineMaterials)]) {
       // Hidden edges, where the mode shows them, are drawn through the surfaces.
-      if (target !== partLineMaterials.selected && target.depthTest === onTop) { target.depthTest = !onTop; target.needsUpdate = true; }
+      if (target.depthTest === onTop) { target.depthTest = !onTop; target.needsUpdate = true; }
       syncMaterialClipPlanes(target, clipPlanes);
     }
     for (const line of XBF_EDGE_LINES) lineMaterials[line].color.set(palette.classes[line]?.color || palette.color);
@@ -641,17 +637,17 @@ export function createXbfScene(THREE, document) {
       }
     }
     syncMaterialClipPlanes(hiddenDepth, clipPlanes);
-    // A lit part's edges in its ink; the selection's over the hover's.
-    const selected = indicesOf(visible(partInk.selected)), hovered = indicesOf(visible(partInk.hovered));
+    // A selected part's edges in its ink.
+    const selected = indicesOf(visible(partInk.selected));
     for (const entry of instances) {
-      const state = selected.has(entry.index) ? "selected" : hovered.has(entry.index) ? "hovered" : null;
+      const state = selected.has(entry.index) ? "selected" : null;
       for (const [line, object] of Object.entries(entry.lines)) {
         object.material = state ? partLineMaterials[state] : lineMaterials[line];
         // Over the lit surface, which is drawn after its neighbours (`sceneHighlight.js`).
-        // Selected edges stay visible over the selected part's occlusion ghost.
-        object.renderOrder = state === "selected" ? HIGHLIGHT_ORDER + 1 : state ? 24 : 1;
+        object.renderOrder = state ? 24 : 1;
       }
     }
+    syncPartOutlines(selected);
     applyVisibility();
   };
 
@@ -723,11 +719,13 @@ export function createXbfScene(THREE, document) {
   // A STEP's reference highlight (`useStepHighlights.js`): a face filled in the highlight colour,
   // opaque, and outlined in its deeper edge blue; an edge drawn in that, heavy and over everything -- its lines the
   // screen-space lines a STEP's are (`renderEdges.js`), so they are as wide at every pixel ratio.
-  // A picked face is more saturated than the transient hover.
-  const fillMaterial = new THREE.MeshBasicMaterial({ color: SCENE_COLORS.selected, transparent: INK.highlightOpacity < 0.999, opacity: INK.highlightOpacity,
+  // A face under the pointer is washed in the hover blue as a hovered part is, without an outline.
+  const fillMaterial = new THREE.MeshBasicMaterial({ color: INK.highlightColor, transparent: INK.highlightOpacity < 0.999, opacity: INK.highlightOpacity,
     depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, side: THREE.DoubleSide, toneMapped: false });
   const hoverFillMaterial = fillMaterial.clone();
-  hoverFillMaterial.color.set(INK.highlightColor);
+  hoverFillMaterial.color.set(PART_HOVER_COLOR);
+  hoverFillMaterial.transparent = true;
+  hoverFillMaterial.opacity = PART_HOVER_HIGHLIGHT_BLEND;
   // Every screen-space line material the scene has made, registered with the viewport that shows
   // it (`setLineRegistry`), as a STEP scene's are: the viewport keeps their `resolution` at its
   // drawing buffer's size across resizes and pixel-ratio changes, and keeps its pixel ratio while
@@ -739,9 +737,9 @@ export function createXbfScene(THREE, document) {
     registerScreenSpaceLineMaterial: material => lineRegistry?.registerScreenSpaceLineMaterial?.(material),
     unregisterScreenSpaceLineMaterial: material => lineRegistry?.unregisterScreenSpaceLineMaterial?.(material)
   };
-  const highlightLine = (positions, onTop, state) => {
+  const highlightLine = (positions, onTop) => {
     const line = createScreenSpaceLineSegments(lineContext, positions, {
-      color: state === "selected" ? SCENE_COLORS.selectedGeometryEdge : INK.highlightEdgeColor, opacity: INK.highlightOpacity, lineWidth: EDGE_HIGHLIGHT_PIXELS, renderOrder: HIGHLIGHT_ORDER + 1,
+      color: INK.highlightEdgeColor, opacity: INK.highlightOpacity, lineWidth: EDGE_HIGHLIGHT_PIXELS, renderOrder: HIGHLIGHT_ORDER + 1,
       depthTest: !onTop, depthWrite: false, depthBias: topologyLineDepthBiasForWidth(EDGE_HIGHLIGHT_PIXELS)
     }, screenSpaceLineMaterials);
     if (!line) return null;
@@ -774,8 +772,9 @@ export function createXbfScene(THREE, document) {
       fill.renderOrder = HIGHLIGHT_ORDER;
       fill.raycast = () => {};
       object.add(fill);
-      const outline = outlineOf(entry, parsed.ordinal);
-      const line = outline.length ? highlightLine(outline, false, state) : null;
+      // Only a picked face is outlined: one under the pointer is the fill alone.
+      const outline = state === "selected" ? outlineOf(entry, parsed.ordinal) : [];
+      const line = outline.length ? highlightLine(outline, false) : null;
       if (line) object.add(line);
     } else if (parsed.kind === "edge") {
       const row = xbmEdgeRow(mesh, parsed.ordinal);
@@ -784,7 +783,7 @@ export function createXbfScene(THREE, document) {
       const points = mesh.edgePoints;
       const pairs = new Float32Array(Math.max(count - 1, 0) * 6);
       for (let at = 0; at + 1 < count; at += 1) pairs.set(points.subarray((first + at) * 3, (first + at + 2) * 3), at * 6);
-      const line = highlightLine(pairs, true, state);
+      const line = highlightLine(pairs, true);
       if (line) object.add(line);
     } else {
       return null;
@@ -806,6 +805,40 @@ export function createXbfScene(THREE, document) {
       if (child.material !== fillMaterial && child.material !== hoverFillMaterial) child.material.dispose();
     }
   }
+  // A selected part's outline: its edges drawn as a picked face's outline is, as wide and in its blue,
+  // whether or not edges are shown, and hidden behind what stands in front of it.
+  const partOutlines = new Map();
+  const partOutlinePairs = new Map();
+  const outlinePairsOf = entry => {
+    const key = entry.prototype.key;
+    if (!partOutlinePairs.has(key)) {
+      const mesh = entry.surface.part.mesh, points = mesh.edgePoints, pairs = [];
+      for (let row = 0; row < mesh.edges.length / 4; row += 1) {
+        const first = mesh.edges[row * 4 + 1], count = mesh.edges[row * 4 + 2];
+        for (let at = first; at + 1 < first + count; at += 1) pairs.push(...points.subarray(at * 3, (at + 2) * 3));
+      }
+      partOutlinePairs.set(key, new Float32Array(pairs));
+    }
+    return partOutlinePairs.get(key);
+  };
+  function syncPartOutlines(selected) {
+    for (const [index, object] of partOutlines) {
+      if (!selected.has(index)) { dropOverlay(object); partOutlines.delete(index); }
+    }
+    for (const index of selected) {
+      if (partOutlines.has(index)) continue;
+      const entry = instances[index];
+      const pairs = outlinePairsOf(entry);
+      const line = pairs.length ? highlightLine(pairs, false) : null;
+      if (!line) continue;
+      const object = new THREE.Group();
+      object.name = "selected outline";
+      object.add(line);
+      entry.group.add(object);
+      partOutlines.set(index, object);
+    }
+    for (const object of partOutlines.values()) for (const child of object.children) syncMaterialClipPlanes(child.material, clipPlanes);
+  }
   function applyOverlays() {
     const wanted = new Map();
     for (const id of overlay.selected) wanted.set(id, "selected");
@@ -824,7 +857,9 @@ export function createXbfScene(THREE, document) {
   function syncOverlayClipPlanes() {
     syncMaterialClipPlanes(fillMaterial, clipPlanes);
     syncMaterialClipPlanes(hoverFillMaterial, clipPlanes);
-    for (const object of overlayObjects.values()) for (const child of object.children) syncMaterialClipPlanes(child.material, clipPlanes);
+    for (const object of [...overlayObjects.values(), ...partOutlines.values()]) {
+      for (const child of object.children) syncMaterialClipPlanes(child.material, clipPlanes);
+    }
   }
 
   const unmeshed = surfaces.flatMap((surface, index) => surface.part.unmeshed.length
@@ -1457,8 +1492,9 @@ export function createXbfScene(THREE, document) {
       if (disposed) return;
       disposed = true;
       root.removeFromParent();
-      for (const object of overlayObjects.values()) dropOverlay(object);
+      for (const object of [...overlayObjects.values(), ...partOutlines.values()]) dropOverlay(object);
       overlayObjects.clear();
+      partOutlines.clear();
       for (const found of screenSpaceLineMaterials) lineRegistry?.unregisterScreenSpaceLineMaterial?.(found);
       screenSpaceLineMaterials.clear();
       lineRegistry = null;

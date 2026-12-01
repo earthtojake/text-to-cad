@@ -51,17 +51,18 @@ export function resolveViewportTheme(background) {
 
 /**
  * The scene's colours. `selected` a measurement or a mark picked, `selectedFill` a picked part's or
- * reference's fill, `selectedEdge` a picked edge's line, `hover` what the pointer is over;
+ * reference's fill, `selectedEdge` a picked edge's line, `selectedMesh` a picked mesh's pull (a view
+ * with no lines draws no outline round it), `hover` what the pointer is over;
  * `box` the box select's frame and its fill.
  */
 export const SCENE_COLORS = Object.freeze({
   selected: "#2979ff",
   selectedFill: "#4f9dff",
   hover: "#8dc5ff",
-  // A picked edge, and a picked face's outline: deep enough to read as a line on a model's light faces.
-  selectedEdge: "#1a73e8",
-  // Complementary hue of selected (#2979ff), for selected CAD geometry's edges.
-  selectedGeometryEdge: "#ffaf29",
+  // A picked edge, a picked face's outline and a picked part's: deep enough to read as a line on a model's light faces.
+  selectedEdge: "#3b8cf0",
+  // A picked part in a view with no lines (a mesh file's): a shade deeper than a B-rep part's, as it has no outline.
+  selectedMesh: "#6aaeff",
   box: Object.freeze({ border: "#2979ff", fill: "rgba(41, 121, 255, 0.12)" })
 });
 

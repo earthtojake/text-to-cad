@@ -940,31 +940,35 @@ test("Select's Filter: every mix of Faces, Edges and Parts picks and boxes only 
 });
 
 
-test("selected occurrences recolour their existing edges orange without duplicating geometry", async () => {
+test("a selected occurrence is outlined as wide as a picked face, with edges on or off, hidden behind solid parts; a hovered one is not", async () => {
   const document = await loadXbfDocument(URL_BASE, { fetch: engine().fetch });
   const scene = createXbfScene(THREE, document);
   const peg = scene.object3D.children[1].children[0];
   const edges = () => peg.children.filter(child => child.isLineSegments);
+  const outline = () => peg.children.find(child => child.name === "selected outline");
   const originals = edges();
   assert.ok(originals.length > 0);
   const materials = originals.map(edge => edge.material);
-  const orange = new THREE.Color(SCENE_COLORS.selectedGeometryEdge);
+  const blue = new THREE.Color(SCENE_COLORS.selectedEdge);
   scene.setEdgeLook({ enabled: false });
   scene.setHighlight({ selected: ["i1"] });
   assert.deepEqual(edges(), originals);
-  for (const edge of edges()) {
-    assert.ok(edge.material.color.equals(orange));
-    assert.equal(edge.material.depthTest, false);
-    assert.equal(edge.visible, true);
-  }
+  for (const edge of edges()) assert.equal(edge.visible, false);
+  const line = outline().children[0];
+  assert.ok(line.material.color.equals(blue));
+  assert.equal(line.material.depthTest, true);
+  assert.equal(line.material.linewidth, 3);
+  assert.equal(scene.screenSpaceLineMaterialCount, 1);
+  scene.setEdgeLook({ enabled: true, visibility: "all" });
+  assert.equal(outline().children[0].material.depthTest, true);
+  scene.setHighlight({ hovered: ["i1"] });
+  assert.equal(outline(), undefined);
   assert.equal(scene.screenSpaceLineMaterialCount, 0);
-  scene.setEdgeLook({ enabled: true, visibility: "visible" });
-  assert.equal(edges()[0].material.depthTest, false);
   scene.setHighlight({});
   assert.deepEqual(edges().map(edge => edge.material), materials);
   scene.setElementHighlight({ selected: ["i1/edge/1"] });
   const selected = peg.children.find(child => child.name === "selected edge");
-  assert.ok(selected.children[0].material.color.equals(orange));
+  assert.ok(selected.children[0].material.color.equals(blue));
   scene.dispose();
   document.release();
 });
