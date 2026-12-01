@@ -32,15 +32,14 @@ function glbNaming(uri, length) {
   return bytes;
 }
 
-test('a kernel file opens as its own catalog of one, read by the view core, its version its digest', async () => {
+test('a kernel file opens as one document, read by the view core, its version its digest', async () => {
   const bytes = fixtureXbf({ version: 'v1', prototypes: [], instances: [], parameters: [] });
   const core = fakeCore({ partOf: () => null });
   const client = await openLocalDocument({ path: 'parts/plate.xbf', files: { 'parts/plate.xbf': bytes }, viewCore: () => core });
-  const entry = await client.resolveEntry('/plate.xbf');
-  assert.deepEqual([entry.kind, entry.hash, entry.bytes], ['xbf', await xbfDigest(bytes), bytes.byteLength]);
+  const digest = await xbfDigest(bytes);
   const { document } = client;
   assert.deepEqual([document.kind, document.name, document.file, document.version, document.files],
-    ['xbf', 'plate.xbf', 'parts/plate.xbf', entry.hash, [{ name: 'parts/plate.xbf', size: bytes.byteLength, version: entry.hash }]]);
+    ['xbf', 'plate.xbf', 'parts/plate.xbf', digest, [{ name: 'parts/plate.xbf', size: bytes.byteLength, version: digest }]]);
   assert.deepEqual([...await document.read('parts/plate.xbf')], [...bytes]);
   await assert.rejects(document.read('parts/other.xbf'), error => error.status === 404);
   // Its documents are that one document, by any name the page has for it; never another, and it never changes.
@@ -62,10 +61,9 @@ test('a DXF opens with no engine as a kernel file does: its own file, drawn by t
   const bytes = fixtureDxf(drawing);
   const core = fakeCore({ partOf: () => null });
   const client = await openLocalDocument({ path: 'sheets/Plan.DXF', files: { 'sheets/Plan.DXF': bytes }, viewCore: () => core });
-  const entry = await client.resolveEntry('/Plan.DXF');
-  assert.deepEqual([entry.kind, entry.hash, entry.bytes], ['dxf', await xbfDigest(bytes), bytes.byteLength]);
   const document = await client.documents.open('/Plan.DXF');
-  assert.deepEqual([document.kind, document.watch, document.exports], ['dxf', undefined, undefined]);
+  assert.deepEqual([document.kind, document.version, document.files[0].size, document.watch, document.exports],
+    ['dxf', await xbfDigest(bytes), bytes.byteLength, undefined, undefined]);
   assert.deepEqual((await loadDrawingDocument(document, { core: client.viewCore(), cache: null })).payload, drawing);
   client.dispose();
 });
@@ -73,8 +71,6 @@ test('a DXF opens with no engine as a kernel file does: its own file, drawn by t
 test('a mesh file opens with its bytes as its source, a GLB with the files it names beside it', async () => {
   const stl = encode('solid x\nendsolid x\n');
   const client = await openLocalDocument({ path: 'meshes/plate.STL', read: async file => (file === 'meshes/plate.STL' ? stl : null) });
-  const entry = await client.resolveEntry('/plate.STL');
-  assert.deepEqual([entry.kind, entry.bytes], ['stl', stl.byteLength]);
   const document = await client.documents.open('/plate.STL');
   assert.deepEqual([document.kind, document.files], ['stl', [{ name: 'meshes/plate.STL', size: stl.byteLength, version: await xbfDigest(stl) }]]);
   assert.deepEqual(await document.read('meshes/plate.STL'), stl);
@@ -85,8 +81,7 @@ test('a mesh file opens with its bytes as its source, a GLB with the files it na
   const glb = glbNaming('data/body%20buffer.bin', buffer.byteLength);
   const files = new Map([['robot/hand.glb', glb], ['robot/data/body buffer.bin', buffer]]);
   const opened = await openLocalDocument({ path: 'robot/hand.glb', files });
-  const row = await opened.resolveEntry('/hand.glb');
-  assert.equal(row.kind, 'glb');
+  assert.equal((await opened.documents.open('/hand.glb')).kind, 'glb');
   assert.deepEqual(opened.document.files.map(file => file.name), ['robot/hand.glb', 'robot/data/body buffer.bin']);
   assert.deepEqual(await opened.document.read('robot/data/body buffer.bin'), buffer, "the GLB's buffer, one of its document's files");
   opened.dispose();
@@ -102,8 +97,7 @@ test("a robot description is the files it is drawn from, resolved in the page: i
   for (const [name, bytes] of Object.entries(meshes)) files.set(name, bytes);
   files.set('notes.txt', encode('not the robot'));
   const client = await openLocalDocument({ path: 'kinds.srdf', files, DOMParser });
-  const entry = await client.resolveEntry('/kinds.srdf');
-  assert.equal(entry.kind, 'srdf');
+  assert.equal((await client.documents.open('/kinds.srdf')).kind, 'srdf');
   // Its files are the robot's alone, its own first: the descriptions, its meshes and the files beside a GLB.
   assert.equal(client.document.file, 'kinds.srdf');
   assert.deepEqual(client.document.files.map(file => file.name),
