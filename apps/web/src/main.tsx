@@ -75,11 +75,12 @@ function startEngine(element: HTMLElement) {
   // read), so its page's first frame has its name where the engine answers in time; the paint never waits for it.
   const opening = history.current().document;
   if (opening) void client.documents.open(opening, { keep: true }).catch(() => {});
-  // The person's language comes with the engine's description, so the page's first paint is in it.
+  // The person's settings come with the engine's description, so the page's first paint is in their language: read
+  // once, here, and handed on (the app reads them again only when the engine says they changed).
   void Promise.all([workspace.engine.read({ signal: controller.signal }),
-    workspace.settings.read().then(settings => settings.language.locale, () => null)]).then(([, language]) => {
+    workspace.settings.read().catch(() => null)]).then(([, settings]) => {
     if (controller.signal.aborted) return;
-    root.render(<StrictMode><App client={client} workspace={workspace} history={history} tabStore={tabStore} language={language} /></StrictMode>);
+    root.render(<StrictMode><App client={client} workspace={workspace} history={history} tabStore={tabStore} settings={settings} /></StrictMode>);
   }).catch(error => {
     if (!controller.signal.aborted) root.render(<StartingView error={error} tabStore={tabStore} />);
   });

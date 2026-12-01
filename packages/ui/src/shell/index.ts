@@ -86,17 +86,19 @@ function changed(settings: CadSettings, change: CadSettingsChange): CadSettings 
 }
 
 /**
- * The person's settings, ONE state for the page: read once, written through the engine, and read again when the
- * engine says they changed elsewhere (a `settings` event other than what is held). An older value never replaces a
+ * The person's settings, ONE state for the page: read once (or as the host already read them, for its first paint),
+ * written through the engine, and read again when the engine says they changed elsewhere (a `settings` event other than what is held). An older value never replaces a
  * newer one: what is shown is replaced only by the answer of the request started last (a read or a write; an earlier
  * one's answer is let go), a `settings` event is never taken as a value (a replay of the stream's last event to a new
  * watch may be older than a write answered since), only as a reason to read, and that read waits for a write under way
  * to be answered, so it is started after the write is kept. A write that fails is read back.
  */
-function useEngineSettings(workspace: Workspace): ShellSettings {
-  const [settings, setSettings] = useState<CadSettings | null>(null);
+function useEngineSettings(workspace: Workspace, initial: CadSettings | null): ShellSettings {
+  const [settings, setSettings] = useState<CadSettings | null>(initial);
   const [unread, setUnread] = useState(false);
-  const held = useRef<CadSettings | null>(null);
+  const held = useRef<CadSettings | null>(initial);
+  // The workspace whose settings the host handed: not read again for it (a change since is the stream's to say).
+  const handed = useRef<Workspace | null>(initial ? workspace : null);
   const turn = useRef(0);
   const writing = useRef(0);
   const stale = useRef(false);
@@ -108,7 +110,7 @@ function useEngineSettings(workspace: Workspace): ShellSettings {
     void workspace.settings.read().then(next => { if (mine === turn.current) show(next); }, () => { if (!held.current) setUnread(true); });
   }, [workspace, show]);
   useEffect(() => {
-    read();
+    if (handed.current !== workspace) read();
     return workspace.watch({}, change => {
       if (change.type === 'settings' && JSON.stringify(change.settings) !== JSON.stringify(held.current)) read();
     });
@@ -141,15 +143,15 @@ export interface ViewerShell {
   whatsNew?: { entry: string | null; onDismiss(): void };
 }
 
-export function useViewerShell({ workspace, tabStore, system, preferred, initialLanguage = null, clipboard, origin = null, update: updates }: {
+export function useViewerShell({ workspace, tabStore, system, preferred, settings: handed = null, clipboard, origin = null, update: updates }: {
   workspace: Workspace;
   tabStore: TabStore;
   /** The colour scheme a person's System choice means: the operating system's on the web, the host app's in its frame. */
   system: 'light' | 'dark';
   /** The languages the context prefers, best first (the browser's, the host app's before them). */
   preferred: readonly (string | undefined)[];
-  /** The person's language as the host already read it, so the page's first paint is in it. */
-  initialLanguage?: string | null;
+  /** The person's settings as the host already read them, so the page's first paint is in their language: not read again. */
+  settings?: CadSettings | null;
   /** The host's clipboard, which Copy path and Copy link write to. */
   clipboard: Pick<ClipboardPort, 'writeText'>;
   /** The engine's own origin, which Copy link's address starts with (the page's own on the web; a launch's page's in an app's frame); none: no Copy link. */
@@ -157,9 +159,9 @@ export function useViewerShell({ workspace, tabStore, system, preferred, initial
   update: ShellUpdate;
 }) {
   // The person's settings: one state, and the app menu's rows and What's new over it.
-  const { settings, unread, write } = useEngineSettings(workspace);
+  const { settings, unread, write } = useEngineSettings(workspace, handed);
   const choose = useCallback((locale: string | null) => write({ language: { locale } }), [write]);
-  const { locale, language } = useLanguage(settings ? settings.language.locale : undefined, choose, { preferred, initial: initialLanguage });
+  const { locale, language } = useLanguage(settings ? settings.language.locale : undefined, choose, { preferred });
   useEffect(() => { document.documentElement.lang = locale; }, [locale]);
   const answer = useCallback((share: boolean) => write({ telemetry: { share } }), [write]);
   const { appSettings } = useAnalyticsConsent((settings?.telemetry ?? null) as AnalyticsConsent | null, answer, locale);
