@@ -238,11 +238,16 @@ def _verdict(invoke: Callable[[], object], *, prog: str, as_json: bool, source: 
             print(f"{prog}: NOT CHECKED ({reason}): {words}", file=sys.stderr, flush=True)
             print(f"NOT CHECKED {source}: {reason}", flush=True)
         return NOT_CHECKED
-    if as_json:
-        print(json.dumps(result_payload(result), separators=(",", ":")))
-    else:
-        for line in result_lines(result):
+    lines = [json.dumps(result_payload(result), separators=(",", ":"))] if as_json else result_lines(result)
+    try:
+        for line in lines:
             print(line)
+    except OSError as error:  # the answer not written: its own output failed (``cad_server.cli._output_failed``)
+        if isinstance(error, BlockingIOError):
+            raise
+        from cad_server.cli import _output_failed
+
+        return _output_failed(error, sys.stdout, prog)
     return {"ok": 0, "failed": 1}.get(getattr(result, "status", ""), NOT_CHECKED)
 
 
