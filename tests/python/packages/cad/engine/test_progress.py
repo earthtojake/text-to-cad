@@ -16,7 +16,6 @@ import tempfile
 import textwrap
 import time
 import unittest
-import urllib.request
 from pathlib import Path
 from unittest import mock
 from tests.python.support import engine_daemon
@@ -501,8 +500,10 @@ class DaemonProgressTest(unittest.TestCase):
         self.assertIn("wrote XBF/slow.xbf", err)
         self.assertFalse({"\r", "▕", "✓"} & set(err), err)
 
-    def test_a_page_waiting_on_a_model_is_woken_by_its_build_s_progress_its_xbf_s_page_being_the_model_s(
-            self) -> None:
+    def test_a_page_watching_a_model_hears_its_build_s_progress_its_xbf_s_page_being_the_model_s(self) -> None:
+        from urllib.parse import parse_qs, urlsplit
+
+        from tests.python.support.event_stream import Events
         from tests.python.support.ids import model_id
 
         self.write()
@@ -511,54 +512,43 @@ class DaemonProgressTest(unittest.TestCase):
         first = self.start("slow.py")
         engine_daemon.communicate(first, self.env)
         self.assertEqual(first.returncode, 0)
-        from urllib.parse import urlsplit, parse_qs
 
-        def route(document: str):
+        def watched(document: str) -> tuple[str, Events]:
+            """The page of ``document`` (its id, its path) and its event stream, as the page holds it."""
             served = self.cli("serve", document)
             self.assertEqual(served.returncode, 0, served.stderr)
             page = urlsplit(served.stdout.strip())
             token = parse_qs(page.query)["token"][0]
-            base = f"{page.scheme}://{page.netloc}/api/v1/documents/{page.path.strip('/')}/version"
+            ident = page.path.strip("/")
+            stream = Events(page.port, f"/api/events?doc={ident}", headers={"Authorization": f"Bearer {token}"})
+            self.addCleanup(stream.close)
+            return ident, stream
 
-            def get(query: str) -> dict:
-                with urllib.request.urlopen(urllib.request.Request(f"{base}?{query}",
-                            headers={"Authorization": "Bearer " + token}), timeout=120) as response:
-                    return json.loads(response.read())
-            return get
+        ident, model = watched(model_id(self.folder / "slow.py", "slow", xbf="XBF/slow.xbf"))  # the model's page
+        same, file = watched("XBF/slow.xbf")  # its .xbf, opened by its path: the model's page too
+        self.assertEqual(same, ident, "its .xbf's page is the model's")
+        version = model.until(lambda name, data: name == "document")[1]["version"]
+        file.until(lambda name, data: name == "document")
 
-        get = route(model_id(self.folder / "slow.py", "slow", xbf="XBF/slow.xbf"))  # the model's page
-        file = route("XBF/slow.xbf")  # its .xbf, opened by its path: the model's page too
-        quiet = {"building": None, "failed": None}
+        def heard(stream: Events, wanted) -> dict:
+            """The first ``build`` event ``wanted(data)`` holds of; the document's version stands until then."""
+            deadline = time.monotonic() + 120
+            while True:
+                name, data = stream.next(deadline)
+                if name == "document":
+                    self.assertEqual(data["version"], version, "the version moves only when the build is done")
+                elif name == "build" and wanted(data):
+                    return data
 
-        def heard(answer: dict) -> dict:
-            return {key: answer[key] for key in quiet}
-
-        idle = get("")
-        self.assertEqual(heard(idle), quiet)
-        version, mark = idle["version"], idle["progress"]
-        before = file("")
-        self.assertEqual(heard(before), quiet)
         self.write(size=4)
         building = self.start("slow.py")
-        seen = []
-        while not seen or seen[-1]["detail"] != "one":
-            answer = get(f"after={version}&progress={mark}&wait=60")
-            self.assertEqual(answer["version"], version, "the version moves only when the build is done")
-            mark = answer["progress"]
-            if answer["building"]:
-                seen.append(answer["building"])
-        self.assertEqual((seen[-1]["kind"], seen[-1]["job"]), ("build", "slow.py::slow"))
-        self.assertIn(str(self.folder / "XBF" / "slow.xbf"), seen[-1]["outputs"])
-        self.assertEqual(heard(file("")), heard(get("")), "its .xbf's page is the model's: it hears the build")
+        said = heard(model, lambda data: (data.get("progress") or {}).get("detail") == "one")
+        self.assertEqual((said["state"], said["progress"]["kind"], said["progress"]["job"]), ("building", "build", "slow.py::slow"))
+        self.assertIn(str(self.folder / "XBF" / "slow.xbf"), said["progress"]["outputs"])
+        heard(file, lambda data: (data.get("progress") or {}).get("detail") == "one")  # its .xbf's page hears it too
         for name in ("one", "two", "three"):
             (self.folder / f"{name}.go").touch()
-        moved = False
-        while not (moved and answer["building"] is None):
-            answer = get(f"after={version}&progress={mark}&wait=60")
-            mark = answer["progress"]
-            if answer["version"] != version:
-                moved, version = True, answer["version"]
-        self.assertIsNone(answer["failed"])
+        model.until(lambda name, data: name == "document" and data["version"] != version, patience=120)
         engine_daemon.communicate(building, self.env)
         self.assertEqual(building.returncode, 0)
         # A build that fails says so to the model's page, and where it was, whichever way it was opened.
@@ -566,16 +556,13 @@ class DaemonProgressTest(unittest.TestCase):
         for name in ("one", "two", "three"):
             (self.folder / f"{name}.go").touch()
         failed = self.start("slow.py")
-        while not answer["failed"]:
-            answer = get(f"after={version}&progress={mark}&wait=60")
-            mark = answer["progress"]
-        self.assertIsNone(answer["building"])
-        self.assertEqual(answer["failed"]["model"], "slow.py::slow")
-        self.assertIn("RuntimeError: no", answer["failed"]["error"])
-        self.assertEqual(answer["failed"]["progress"]["detail"], "seal")
+        for stream in (model, file):
+            failure = stream.until(lambda name, data: name == "build" and data["state"] == "failed", patience=120)[1]["failure"]
+            self.assertEqual(failure["model"], "slow.py::slow")
+            self.assertIn("RuntimeError: no", failure["error"])
+            self.assertEqual(failure["progress"]["detail"], "seal")
         engine_daemon.communicate(failed, self.env)
         self.assertEqual(failed.returncode, 1)
-        self.assertEqual(heard(file(""))["failed"]["model"], "slow.py::slow")
 
 
 def setUpModule() -> None:
