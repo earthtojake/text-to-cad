@@ -45,9 +45,10 @@ interface CadDocumentParameters {
   with `status` 404 and `code` `cad-file-missing` (`path`: the file it was, where the backend knows it).
 - **Versions are opaque** and compared only for equality: a file's is its state (an engine's `stat`, a share's
   SHA-256), the document's of its files together.
-- **`read(name)`** answers one listed file's bytes, a copy the page owns (a reader may hand it to a Worker), at the
-  version listed: a file that moved since is refused (`code` `cad-document-moved`), and the caller opens the document
-  again.
+- **`read(name)`** answers one listed file's bytes at the version listed, LENT: the page's own bytes for that version,
+  shared by every reader of them. A reader never writes them and never transfers them: one that hands bytes to a
+  Worker copies them first (the view core does). A file that moved since is refused (`code` `cad-document-moved`),
+  and the caller opens the document again.
 - **`watch`** is there only where the document can change: a share's and files in hand have none.
 - **The extras** are there only where the type and the backend have them. `parameters` is a model whose build a live
   worker holds (the rows its read lists, and a preview at other values, built for this page alone and written
@@ -74,9 +75,11 @@ interface CadDocumentParameters {
 ## The page's memory of files, and the store behind it
 
 Every file an engine backend reads goes through ONE bounded cache (`createFileCache`, `client/fileCache.js`) keyed by
-(document id, file name, file version): a version is a state, so nothing in it is ever stale; past its budget (256 MB)
-the bytes used longest ago go first, and a file larger than the budget is read through. Behind it a host may put a
-persistent store (the CAD app's, in its frame's storage):
+(document id, file name, file version). A version is a state, so nothing in it is ever stale, and it holds ONE version
+of a file: a new version replaces the one held (a file under edit is one entry). Past its budget (256 MB) the bytes
+used longest ago go first, and a file larger than the budget is read through. A body read with its progress is read
+into one array of its `content-length`, never held twice. Behind it a host may put a persistent store (the CAD app's,
+in its frame's storage):
 
 ```ts
 interface CadFileStore {
@@ -86,9 +89,10 @@ interface CadFileStore {
 ```
 
 It is asked on a miss and told of each file fetched (not waited on), lent the bytes the memory holds (it copies what
-it keeps; IndexedDB does as it writes); a store that fails answers nothing and costs nothing. A file read through it
-costs the page its bytes twice while it is on screen: the memory's own and the reader's copy (the view core then holds
-its own in its Worker). What a reader derives of the bytes (a kernel document's structure and parts, a drawing) is kept apart, by
+it keeps; IndexedDB does as it writes); what it answers is taken only at the file's listed size (a torn entry is
+none); a store that fails answers nothing and costs nothing. A preview's files are never told to it, nor asked of it:
+they are one page's, and go with the preview. A file on screen costs the page its bytes once (the memory's own, which
+its reader is lent), beside the copy the view core takes into its Worker. What a reader derives of the bytes (a kernel document's structure and parts, a drawing) is kept apart, by
 what it was derived from (`lib/xbf/xbfCache.js`).
 
 ## The events port
@@ -107,14 +111,18 @@ A subscription names documents (ids), the home's places and export jobs (ids), a
 the first ones the state now: a backend takes the first it hears as the state now, never as "nothing yet". A name the
 backend would not watch is said as `refused` (`{ kind: 'document' | 'place' | 'export', name, error }`, or
 `{ kind: 'watch', error }` for all it was asked), once to each subscriber naming it: a document's `watch` says it
-(`refused`, the load's failure), an export's `follow` falls back to its job's status route. A host merges every
+(`refused`, the load's failure), an export's `follow` falls back to its job's status route. Every host's port also
+says `connection` (`{ connected }`) to every subscriber when its engine goes away and when it is back, and then the
+state of what is watched again: a read that failed meanwhile is read again by itself. A host merges every
 subscription into one feed. The web's is ONE stream per tab (`createEventStream`, `client/eventStream.js`, over
 `EventSource` on `GET /api/events?doc=&home=&export=`): opened again
 when what is watched changes, closed while the page is hidden and opened again when it is shown (a resync: its first
-events are the state now), tried again after the engine went, longer each time, saying `connection`
-(`{ connected }`) when it goes and comes back; a stream the engine refuses for what it names (a 400, which an
-EventSource cannot read, so it is asked once more as a plain request to hear why) is said `refused` (`watch`) and not
-opened again until what is watched changes. The CAD app's is its once-a-second sync.
+events are the state now), tried again after the engine went, longer each time. A name the engine does not watch
+(a job of an engine before a restart) it says on the stream itself (`refused`, by name): that is told to the
+subscribers naming it, a later one at once, and the name is left out of the stream's next address; only an address the
+engine refuses whole (a 400, which an EventSource cannot read, so it is asked once more as a plain request to hear why,
+and any other answer to that let go) is said `refused` (`watch`) to all, and not opened again until what is watched
+changes. An export in flight holds ONE subscription for its job's whole run. The CAD app's is its once-a-second sync.
 
 ## A type's reader
 
@@ -133,7 +141,8 @@ one, which every renderer family follows (`@cad/ui`'s `renderers/workspace/docum
 ```ts
 type DocumentReader<T> = (document: CadDocument, context: {
   previous: readonly T[];          // what is held now (the value on screen; for a preview, the one before too): reuse, never release
-  signal: AbortSignal;
+  previousDocuments: readonly CadDocument[];  // the documents those were read from, same order: compare files[].version, read only what moved
+  signal: AbortSignal;             // ends the read: Stop, the view closed, or a newer version heard (the newest is read instead)
   onProgress(progress: Record<string, unknown>): void;
   nearMemory(near: boolean): void;
   preview?: boolean;               // a preview drawn over its document
