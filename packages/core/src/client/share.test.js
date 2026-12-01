@@ -193,8 +193,8 @@ test("a share opens as the files in hand do: its document named by the share, ea
   assert.equal(again.document.id, client.document.id);
   assert.notEqual(again.document.version, client.document.version);
   again.dispose();
-  const entry = await client.resolveEntry('/part.stl');
-  assert.deepEqual([entry.kind, entry.bytes, entry.hash], ['stl', stl.byteLength, client.document.version]);
+  const opened = await client.documents.open('/part.stl');
+  assert.deepEqual([opened, opened.kind, opened.files[0].size], [client.document, 'stl', stl.byteLength]);
   assert.deepEqual(await client.document.read('meshes/part.stl'), stl);
   assert.deepEqual(asked, share.packs, 'each pack once');
   // A read lends the share's own bytes, the same to every reader: one reads them and never detaches them.
