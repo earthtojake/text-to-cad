@@ -219,13 +219,13 @@ class OneReadPerPlace(HomeTestCase):
 class TheServer(HomeTestCase):
     def test_it_says_who_it_is_and_what_it_does_for_who_asks_as_data(self) -> None:
         status, server = self.fixture.request("GET", "/api/server")
-        self.assertEqual((status, list(server)), (200, ["app", "instance", "identityToken", "release", "update", "notices",
-                                                        "platform", "home", "start", "capabilities", "kinds"]))
+        self.assertEqual((status, list(server)), (200, ["instance", "identityToken", "release", "update", "notices",
+                                                        "platform", "home", "start", "capabilities"]))
         capabilities = server["capabilities"]
-        self.assertEqual(list(capabilities), ["pick", "pickAny", "reveal", "link", "openInBrowser", "activity"])
+        self.assertEqual(list(capabilities), ["pick", "pickAny", "reveal", "link", "activity"])
         self.assertTrue(all(type(value) is bool for value in capabilities.values()))
-        self.assertEqual((capabilities["openInBrowser"], capabilities["link"], capabilities["activity"]), (False, False, False),
-                         "the browser page is a browser; this engine's application gives no link and counts no use")
+        self.assertEqual((capabilities["link"], capabilities["activity"]), (False, False),
+                         "this engine's application gives no link and counts no use")
         stream = self.fixture.events()
         self.addCleanup(stream.close)
         name, engine = stream.next()

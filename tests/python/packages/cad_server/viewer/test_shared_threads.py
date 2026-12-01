@@ -1,5 +1,5 @@
 """What the engine's one router shares across everything it serves -- the watcher's looks and thread, an engine read
-every request for a file joins, the export jobs' cleanup -- runs as no caller (``http_app.Caller``), whichever
+the export jobs' cleanup -- runs as no caller (``http_app.Caller``), whichever
 session's request happened to start it: its engine facts and settings are every subscriber's, and the thread never
 counts or answers as that session (``viewer.threads.start_shared``)."""
 
@@ -14,8 +14,9 @@ import threading
 import unittest
 from pathlib import Path
 
-from cad_server.viewer.http_app import _CALLER, Caller, create_cad_app
+from cad_server.viewer.http_app import _CALLER, Caller
 from cad_server.viewer.threads import start_shared
+from tests.python.support.router import router
 
 SESSION = Caller(analytics=None, start="/session/folder")
 
@@ -24,7 +25,7 @@ class SharedThreadsTest(unittest.TestCase):
     def setUp(self) -> None:
         self.base = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.base, True)
-        self.app = create_cad_app(host="127.0.0.1", port=0, start=self.base)
+        self.app = router(start=self.base)
         self.app.page = True
         self.addCleanup(self.app.watcher.close)
 
@@ -54,8 +55,9 @@ class SharedThreadsTest(unittest.TestCase):
     def test_where_threads_inherit_their_starters_context_the_watcher_runs_as_no_caller(self) -> None:
         code = (
             "import threading, time\n"
-            "from cad_server.viewer.http_app import Caller, create_cad_app\n"
-            "app = create_cad_app(host='127.0.0.1', port=0, start=%r)\n"
+            "from cad.engine.serve import Server\n"
+            "from cad_server.viewer.http_app import CadApp, Caller\n"
+            "app = CadApp(Server(mesh_mode='inline'), host='127.0.0.1', port=0, start=%r)\n"
             "app.page = True\n"
             "seen, real = [], type(app).engine_facts\n"
             "def facts(self):\n"
