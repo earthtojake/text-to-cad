@@ -313,13 +313,13 @@ finally:
         status, copy = self.get(f"/api/documents?path={quote(str(copied), safe='')}")
         self.assertEqual((status, copy["kind"], copy["local"]["producers"]), (200, "xbf", []))
         self.assertFalse({"build", "parameters"} & set(copy))
+        # One kind, one list of exports, whoever made the .xbf: "model" is no kind of the API.
         status, server = self.get("/api/v1/server")
         self.assertEqual((status, "model" in server["kinds"]["reads"], "xbf" in server["kinds"]["reads"],
-                          server["kinds"]["exports"]["xbf"][-1], server["kinds"]["exports"]["model"][-1]),
-                         (200, True, True, "original", "xbf"))
-        # The route 0.11 read a held model at, documents/model/<id>, still answers: the same bodies as the xbf's.
-        older = f"/api/v1/documents/model/{served['id']}"
-        self.assertEqual(self.request(older + "/source")[::2], (200, copied.read_bytes()))
+                          server["kinds"]["exports"]["xbf"][-1], "model" in server["kinds"]["exports"]),
+                         (200, False, True, "original", False))
+        self.assertEqual(envelope["exports"], server["kinds"]["exports"]["xbf"])
+        self.assertEqual(self.request(f"/api/v1/documents/model/{served['id']}/source")[0], 404)
         # A copied .xbf is a model's no live worker holds: its parameters are refused as any such model's are.
         status, refused = self.post(served["api"] + "/parameters", {"values": {}})
         self.assertEqual((status, refused["code"]), (409, "no_worker"))

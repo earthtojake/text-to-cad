@@ -39,9 +39,8 @@ from .scanner import CAD_CATALOG_SCHEMA_VERSION, VIEWER_EXTENSIONS, catalog_entr
 from .documents import EngineDocuments
 from cad.registry import DOCUMENT_TYPES
 
-from .kinds import API, ENGINE_KINDS, EXPORTS, KINDS, PAGE_KINDS, ROBOT_KINDS, XBF, document_api, exports_of, file_format, file_kind
+from .kinds import API, ENGINE_KINDS, EXPORTS, KINDS, PAGE_KINDS, ROBOT_KINDS, XBF, document_api, file_format, file_kind
 from .kicad_project import KINDS as KICAD_KINDS
-from .kinds import kind as current_kind
 from .projects import NoFolder, Projects, Refused, locate, public
 from .response import VERSION_HEADER
 from . import view_core
@@ -252,9 +251,8 @@ _VIEW_ROUTES = {"document": _ENGINE_ROUTES, "drawing": "source (the drawing's fi
 # run, a build of it running, a build at the new values that failed (the script put back as it was).
 PARAMETER_STATUS = {"unknown_parameter": 400, "not_a_number": 400, "out_of_range": 400, "no_worker": 409,
                     "not_writable": 409, "script_changed": 409, "busy": 409, "build_failed": 409}
-# An xbf's: a held model's and its file's (``_MODEL_ROUTES``); an alias (``model``) its kind's.
-_KIND_ROUTES = {entry.wire: _MODEL_ROUTES if entry.held else _VIEW_ROUTES[entry.view] for entry in DOCUMENT_TYPES.values()}
-_KIND_ROUTES.update({named: _KIND_ROUTES[current_kind(named)] for named in KINDS if named not in _KIND_ROUTES})
+# An xbf's: a model's, whose document it is (``_MODEL_ROUTES``).
+_KIND_ROUTES = {entry.wire: _MODEL_ROUTES if entry.wire == XBF else _VIEW_ROUTES[entry.view] for entry in DOCUMENT_TYPES.values()}
 # This start of the engine: a page that sees another one (``GET /api/v1/server``'s ``instance``) is
 # served by an engine that restarted since it loaded. One per process, the engine's.
 INSTANCE = secrets.token_hex(8)
@@ -852,7 +850,7 @@ class CadApp:
         only watches for change compares). A document the engine serves (a model's, an ``.xbf``'s,
         a STEP's) says whether the engine holds its read now (``held``), asked without starting one. An
         ``.xbf`` is a model's document opened from disk (kind ``xbf``): its ``source`` the file, no producer,
-        and what that file exports (``kinds.exports_of``)."""
+        and what it exports (``kinds.EXPORTS``: an ``.xbf``'s the same, whoever made it)."""
         from cad_server import __version__
 
         row = catalog["entries"][0]
@@ -881,7 +879,7 @@ class CadApp:
             server = self.engine_documents.server
             found["held"] = server is not None and server.holds_read(ident)
         return {"id": ident, "kind": kind, **found, "api": document_api(kind, ident),
-                "exports": exports_of(kind, model is None),
+                "exports": list(EXPORTS[kind]),
                 "schemaVersion": catalog["schemaVersion"], "entry": row, "revision": catalog["revision"]}
 
     def _open(self, request, response) -> None:
@@ -1320,9 +1318,8 @@ class CadApp:
         if actual is None:
             self.envelope(ident.split("~", 1)[0])  # its 404, the engine's reason
             raise ApiError(404, f"no document {ident}", _ROUTES_HINT)
-        if actual != current_kind(kind):
+        if actual != kind:
             raise ApiError(404, f"{ident} is a {actual}", f"read it at {document_api(actual, ident)}")
-        kind = actual  # an alias (``model``) answers as the kind it names: the same bodies
         # A preview's id (``<id>~preview-<token>``) names its document's file: a model's its .xbf.
         path = self._file_of(ident.split("~", 1)[0])
         if rest == ["source"] and kind in PAGE_KINDS:
