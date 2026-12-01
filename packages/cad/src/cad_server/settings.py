@@ -6,7 +6,8 @@ The file is one JSON object with a section per feature, each owned by the module
 (``telemetry``: whether usage stats and crash reports are sent, and the install's random id,
 ``cad_server/analytics.py``; ``language``: the language a person chose for the CAD views,
 ``cad_server/language.py``; ``whats_new``: the releases whose What's new dialog the person has seen,
-``{"seen": ["0.11"]}``, ``cad_server/whats_new.py``; ``auto_update``: whether cad updates itself,
+``{"seen": ["0.11"]}``, ``cad_server/whats_new.py``; ``notices``: the project's notices the person dismissed in a
+CAD view, ``{"dismissed": ["<id>", ...]}``, ``cad_server/notices.py``; ``auto_update``: whether cad updates itself,
 ``{"on": true|false}``, on where it is absent unless the ``updates`` section 0.10.0 to 0.11.11 kept holds
 ``{"automatic": false}``, which is read and never written, ``cad_server/_internal/auto_update.py``; ``plugin``:
 whether the

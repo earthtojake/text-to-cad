@@ -1,8 +1,8 @@
 import type { ViewerAlert } from "../file-viewer/types.js";
 
 // The project's notices (`GET /api/v1/server`'s `cadNotices`: `cad_server/notices.py`): words for every cad older than
-// a release, each shown as the viewer's alert card until the person dismisses it, which the host keeps
-// (`NoticeDismissals`: the viewer's, in this browser).
+// a release, each shown as the viewer's alert card until the person dismisses it, which the person's settings keep
+// (`NoticeDismissals`: the client's `dismissedNotices`, so one dismissal holds in every view of both apps).
 
 /** One notice, as the server says it: its id, its words (English, plain text) and its link, where it has one. */
 export interface Notice {
@@ -25,30 +25,19 @@ export function noticesOf(given: unknown): Notice[] {
 }
 
 /**
- * Where the host keeps the notices the person dismissed (the viewer's: this browser's local storage): their ids read,
- * and one more kept. A store that throws is one that keeps nothing: the notice is shown again on the next page.
+ * Where the notices the person dismissed are kept (the client's `dismissedNotices`: the person's settings): with no
+ * ids, the ids kept; with ids, those added, answering the ids kept then. One that fails keeps nothing: the notice is
+ * shown again in the next view.
  */
-export interface NoticeDismissals {
-  dismissed(): readonly string[];
-  dismiss(id: string): void;
-}
+export type NoticeDismissals = (dismissed?: readonly string[]) => Promise<readonly string[]>;
 
-/** The ids the host keeps as dismissed; none where it cannot say. */
-export function dismissedOf(store: NoticeDismissals): Set<string> {
+/** The ids kept as dismissed, as a set; none where the store cannot say. */
+export async function dismissedOf(store: NoticeDismissals, dismissed?: readonly string[]): Promise<Set<string>> {
   try {
-    const kept: unknown = store.dismissed();
+    const kept: unknown = await store(dismissed);
     return new Set(Array.isArray(kept) ? kept.filter((id): id is string => typeof id === "string") : []);
   } catch {
     return new Set();
-  }
-}
-
-/** A notice dismissed, kept by the host where it can; never failing. */
-export function keepDismissed(store: NoticeDismissals, id: string): void {
-  try {
-    store.dismiss(id);
-  } catch {
-    // Shown again next time.
   }
 }
 
