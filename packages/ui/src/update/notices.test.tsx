@@ -9,14 +9,22 @@ import { hostAlertSlot } from '../../dist/cad-viewer/hostAlert.js';
 import { I18nProvider, translator } from '../../dist/i18n/index.js';
 import type { NoticeDismissals, UpdateCalls, UpdateReply, UpdateState } from './index.js';
 
-// The project's notices (`GET /api/v1/server`'s `cadNotices`), each said in the viewer's alert card until dismissed.
+// The project's notices (the engine's facts' `notices`), each said in the viewer's alert card until dismissed.
 const MOVED = { id: 'install-moved', text: 'cad now installs another way.', url: 'https://texttocad.dev/docs/install' };
 const PLAIN = { id: 'plain', text: 'Words <b>alone</b> & <script>no</script>.' };
 const current: UpdateState = { version: '0.9.0', latest: null, state: 'idle' };
-const reply = (cadNotices?: unknown, update: UpdateState | null = current): UpdateReply =>
-  ({ release: '0.9.0', instance: 'first', cadUpdate: update, ...(cadNotices === undefined ? {} : { cadNotices: cadNotices as never }) });
-const calls = (read: () => Promise<UpdateReply> = async () => reply([])): UpdateCalls =>
-  ({ read: vi.fn(read), start: vi.fn(async () => reply([])), dismiss: vi.fn(async () => reply([])) });
+const reply = (notices?: unknown, update: UpdateState | null = current): UpdateReply =>
+  ({ release: '0.9.0', instance: 'first', update, ...(notices === undefined ? {} : { notices: notices as never }) });
+// Who hears the engine's facts as they change (its `engine` events), and what the last host's engine says now.
+const hearing = new Set<(reply: UpdateReply) => void>();
+let facts: () => Promise<UpdateReply> = async () => reply([]);
+const calls = (read: () => Promise<UpdateReply> = async () => reply([])): UpdateCalls => {
+  facts = read;
+  return { read: vi.fn(read), start: vi.fn(async () => reply([])), dismiss: vi.fn(async () => reply([])),
+    changes: onReply => { hearing.add(onReply); return () => { hearing.delete(onReply); }; } };
+};
+/** The engine says its facts changed: what it says now, heard by every page. */
+const changed = () => act(async () => { const now = await facts(); for (const onReply of [...hearing]) onReply(now); });
 
 const plain = defineFileRenderer({ id: 'plain', priority: 1, matches: () => true, prepare: async () => ({ data: null }),
   load: async () => ({ default: () => <p>the model</p> }) });
@@ -29,7 +37,7 @@ const ports = (locale: string, framed: boolean) => ({
   ...(framed ? { links: { open } } : {}),
 });
 
-// Where what was dismissed is kept: the person's settings (the client's `dismissedNotices`), as every view of both apps
+// Where what was dismissed is kept: the person's settings, as every view of both apps
 // shares them, answered a moment later, as a request is.
 let kept: string[] = [];
 const settings: NoticeDismissals = async (dismissed) => {
@@ -56,6 +64,7 @@ const shown = async (count: number) => { await waitFor(() => expect(cards()).toH
 const settled = async () => { await act(async () => { await Promise.resolve(); await Promise.resolve(); }); };
 
 beforeEach(() => {
+  hearing.clear();
   kept = [];
   open.mockClear();
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
@@ -65,7 +74,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 it('no notice, no card: an empty list, an older server that says none, or nothing it can show', async () => {
   for (const given of [[], undefined, null, 'x', [{ id: '', text: 'no id' }, { id: 'x' }, 5]]) {
     show(calls(async () => reply(given)), reply(given));
-    await act(async () => { fireEvent.focus(window); });
+    await changed();
     expect(cards(), JSON.stringify(given)).toEqual([]);
     expect(screen.getByText('the home')).toBeTruthy();
     cleanup();
@@ -93,7 +102,7 @@ it('a notice is the viewer\'s alert card: its words as text, Learn more to its l
   expect(cards()).toEqual([]);
   await waitFor(() => expect(kept).toEqual(['install-moved', 'plain']));
   // A read that says them again, or another view of either app: dismissed stays dismissed.
-  await act(async () => { fireEvent.focus(window); });
+  await changed();
   expect(cards()).toEqual([]);
   cleanup();
   show(calls(async () => reply([MOVED, PLAIN])), reply([MOVED, PLAIN]));
@@ -110,10 +119,10 @@ it('a notice posted while the page is open shows at its next read; one taken dow
   show(calls(async () => answer), answer);
   expect(cards()).toEqual([]);
   answer = reply([MOVED]);
-  await act(async () => { fireEvent.focus(window); });
+  await changed();
   expect(within((await shown(1))[0]).getByRole('heading').textContent).toBe(MOVED.text);
   answer = reply([]);
-  await act(async () => { fireEvent.focus(window); });
+  await changed();
   expect(cards()).toEqual([]);
 });
 
@@ -143,7 +152,7 @@ it('settings that cannot be read or kept show the notice, put it away in this vi
 
 it('a host that keeps no dismissals shows no notice', async () => {
   show(calls(async () => reply([MOVED])), reply([MOVED]), { dismissals: null });
-  await act(async () => { fireEvent.focus(window); });
+  await changed();
   expect(cards()).toEqual([]);
 });
 

@@ -6,10 +6,10 @@ import { THUMBNAIL_SIZE, useModelThumbnail } from './thumbnails.js';
 afterEach(cleanup);
 
 /** A mounted view showing `path`, whose picture comes when the test settles it. */
-function view(path: string, kind = 'workspace-file') {
+function view(path: string, revision = 'r1') {
   let settle!: (png: Blob) => void;
   return {
-    readState: () => ({ active: true, loading: false, resource: { kind, path } }),
+    readState: () => ({ active: true, loading: false, resource: { kind: 'workspace-file', path }, revision }),
     capture: async () => new Blob(['screen']),
     thumbnail: vi.fn(() => new Promise<Blob>(resolve => { settle = resolve; })),
     settle: (png: Blob) => settle(png),
@@ -24,7 +24,7 @@ test('the file on screen is pictured once its view settles, at the card\'s size,
   act(() => { live.binding.bind(a); });
   expect(a.thumbnail).toHaveBeenCalledWith(THUMBNAIL_SIZE);
   await act(async () => a.settle(new Blob(['a'])));
-  expect(save).toHaveBeenCalledWith(expect.any(Blob), '/models/a.step');
+  expect(save).toHaveBeenCalledWith(expect.any(Blob), 'r1');
   // The host moved on to another file while the view still shows the old one: its picture is not the new file's.
   const b = view('/models/a.step');
   act(() => { live.binding.bind(b); });
@@ -49,13 +49,12 @@ test('a model rebuilt while it is open is pictured again once its new revision s
   expect(save).toHaveBeenCalledTimes(2);
 });
 
-test('a model\'s document on screen is pictured by its id', async () => {
-  const id = '6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab';
+test('a picture is said of the version the view drew, its own word on it', async () => {
   const live = createLiveRegistry();
   const save = vi.fn(async () => {});
-  renderHook(() => useModelThumbnail(live, id, 'model:1', save));
-  const shown = view(id, 'cad-model');
+  renderHook(() => useModelThumbnail(live, '/models/a.step', 'r1', save));
+  const shown = view('/models/a.step', 'r2');
   act(() => { live.binding.bind(shown); });
   await act(async () => shown.settle(new Blob(['m'])));
-  expect(save).toHaveBeenCalledWith(expect.any(Blob), id);
+  expect(save).toHaveBeenCalledWith(expect.any(Blob), 'r2');
 });

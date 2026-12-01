@@ -6,7 +6,7 @@ import { unavailablePromptContext } from '@cad/core/prompt';
 import { readFileSync } from 'node:fs';
 import en from '../i18n/locales/en.js';
 // The built package, as a host has it: the file viewer, the alert card and its context are one copy of each.
-import { UPDATE_CAUSES, UPDATE_POLL_MS, UPDATE_READ_MS, UPDATE_REPORTABLE, UpdateButton, failureWords, useUpdate } from '../../dist/update/index.js';
+import { UPDATE_CAUSES, UPDATE_POLL_MS, UPDATE_REPORTABLE, UpdateButton, failureWords, useUpdate } from '../../dist/update/index.js';
 import { FileViewer, defineFileRenderer } from '../../dist/file-viewer/index.js';
 import { hostAlertSlot } from '../../dist/cad-viewer/hostAlert.js';
 import ViewerAlertCard, { useAlertDismissal } from '../../dist/renderers/kit/status/ViewerAlertCard.js';
@@ -14,18 +14,26 @@ import { I18nProvider, translator } from '../../dist/i18n/index.js';
 import type { UpdateCalls, UpdateReply, UpdateState } from './index.js';
 
 const behind = (state: Partial<UpdateState> = {}): UpdateState => ({ version: '0.9.0', latest: '0.9.1', state: 'idle', ...state });
-const reply = (update: UpdateState | null, instance = 'first', release = '0.9.0'): UpdateReply => ({ release, instance, cadUpdate: update });
+const reply = (update: UpdateState | null, instance = 'first', release = '0.9.0'): UpdateReply => ({ release, instance, update });
 const LOG = '/home/ada/.local/state/cad/auto-update.log';
 const failed = (cause: string, at = 100, more: Partial<UpdateState> = {}) => reply(behind({ state: 'failed', cause,
   said: `the server's words for ${cause}`, at, log: LOG, ...more }));
 
+// Who hears the engine's facts as they change (`UpdateCalls.changes`, the engine's events).
+const hearing = new Set<(reply: UpdateReply) => void>();
 function calls({ read, start, dismiss }: Partial<UpdateCalls> = {}) {
   return {
     read: vi.fn<UpdateCalls['read']>(read ?? (async () => reply(behind()))),
     start: vi.fn<UpdateCalls['start']>(start ?? (async () => reply(behind({ state: 'working' })))),
     dismiss: vi.fn<UpdateCalls['dismiss']>(dismiss ?? (async () => reply(behind()))),
+    changes: (onReply: (reply: UpdateReply) => void) => { hearing.add(onReply); return () => { hearing.delete(onReply); }; },
   };
 }
+/** The engine says its facts changed (its `engine` event): what a read of them would answer now, asked of no one. */
+const changed = (server: ReturnType<typeof calls>) => act(async () => {
+  const facts = await server.read.getMockImplementation()!();
+  for (const onReply of [...hearing]) onReply(facts);
+});
 
 const FILE = '/models/a.step';
 const plain = defineFileRenderer({ id: 'plain', priority: 1, matches: () => true, prepare: async () => ({ data: null }),
@@ -78,7 +86,7 @@ beforeEach(() => {
   writeText.mockClear();
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
 });
-afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); seen(true); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.unstubAllGlobals(); seen(true); hearing.clear(); });
 /** The page shown or hidden, as a browser says it; `visibilitychange` sent where it changes. */
 function seen(visible: boolean, { tell = false } = {}) {
   if (visible) delete (document as { visibilityState?: string }).visibilityState;
@@ -183,25 +191,22 @@ it('a refused click goes back to the button and says why', async () => {
   expect(within(card).getByRole('button', { name: 'Try again' })).toBeTruthy();
 });
 
-it('a page that is seen reads the server again once a minute, and as it is shown again; a hidden one asks nothing', async () => {
-  const answers = [reply(behind({ latest: null }))];
-  const server = calls({ read: async () => answers.shift() ?? reply(behind()) });
+it('a page hears the engine\'s facts as they change, and asks nothing on a timer, nor as it is shown again', async () => {
+  let answer = reply(behind({ latest: null }));
+  const server = calls({ read: async () => answer });
   show({ server, initial: null });
   await advance(0);
   expect(server.read).toHaveBeenCalledOnce();  // nothing read before: read as the page starts
   expect(screen.queryByRole('button', { name: 'Update to 0.9.1' })).toBeNull();
-  await advance(UPDATE_READ_MS);
-  expect(server.read).toHaveBeenCalledTimes(2);
-  expect(screen.getByRole('button', { name: 'Update to 0.9.1' })).toBeTruthy();  // out meanwhile, shown by itself
+  await advance(10 * 60_000);
   seen(false, { tell: true });
-  await advance(3 * UPDATE_READ_MS);
-  expect(server.read).toHaveBeenCalledTimes(2);
-  // Shown again (a tab brought back fires no window focus): read at once, and each minute after.
   seen(true, { tell: true });
-  await advance(0);
-  expect(server.read).toHaveBeenCalledTimes(3);
-  await advance(UPDATE_READ_MS);
-  expect(server.read).toHaveBeenCalledTimes(4);
+  await act(async () => { fireEvent.focus(window); });
+  expect(server.read).toHaveBeenCalledOnce();
+  answer = reply(behind());
+  await changed(server);
+  expect(screen.getByRole('button', { name: 'Update to 0.9.1' })).toBeTruthy();  // out meanwhile, shown by itself
+  expect(server.read).toHaveBeenCalledOnce();
 });
 
 it('a page following an update asks where it is, and nothing besides', async () => {
@@ -210,7 +215,7 @@ it('a page following an update asks where it is, and nothing besides', async () 
   show({ server, initial: reply(behind({ state: 'working', at: 5 })) });
   await advance(UPDATE_POLL_MS);
   expect(server.read).toHaveBeenCalledOnce();
-  await advance(2 * UPDATE_READ_MS);
+  await advance(10 * 60_000);
   expect(server.read).toHaveBeenCalledOnce();
 });
 
@@ -264,13 +269,13 @@ it('put away by its X or Escape it waits behind its icon, first of the navbar\'s
   expect(cards()).toEqual([]);
   expect(rightHand()).toEqual(['Couldn’t update to 0.9.1', 'Update to 0.9.1']);
   // The server keeps it put away: a read says so, and the card stays away.
-  await act(async () => { fireEvent.focus(window); });
+  await changed(server);
   expect(cards()).toEqual([]);
   // Its icon brings it back, on this page; Escape puts it away again.
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Couldn’t update to 0.9.1' })); });
   expect(cards()[0].textContent).toContain('Couldn’t reach the package index');
   expect(rightHand()).toEqual(['Update to 0.9.1']);
-  await act(async () => { fireEvent.focus(window); });
+  await changed(server);
   expect(cards()).toHaveLength(1);  // brought back: a read does not put it away again
   await act(async () => { fireEvent.keyDown(document.body, { key: 'Escape' }); });
   expect(cards()).toEqual([]);
@@ -281,7 +286,7 @@ it('put away by its X or Escape it waits behind its icon, first of the navbar\'s
   expect([cards(), rightHand()]).toEqual([[], ['Couldn’t update to 0.9.1', 'Update to 0.9.1']]);
   // A new attempt's failure is a new alert: it shows.
   answer = failed('disk_full', 50);
-  await act(async () => { fireEvent.focus(window); });
+  await changed(server);
   expect(cards()[0].textContent).toContain('The disk is full: free some space, then try again.');
   expect(rightHand()).toEqual(['Update to 0.9.1']);
 });
@@ -310,7 +315,7 @@ it('the failure comes from the server: a page loaded afresh says it, and one tha
   const server = calls({ read: async () => failed('disk_full') });
   show({ server });
   expect(cards()).toEqual([]);
-  await act(async () => { fireEvent.focus(window); });
+  await changed(server);
   expect(cards()[0].textContent).toContain('The disk is full: free some space, then try again.');
 });
 
@@ -385,13 +390,14 @@ it('a page loaded after the restart it followed: the spinner while the end is wr
   await advance(UPDATE_POLL_MS);
   expect(toast.success).toHaveBeenCalledWith('Updated to 0.9.1.');
   expect(screen.queryByRole('button', { name: /^Update/ })).toBeNull();
-  await act(async () => { fireEvent.focus(window); });
+  await changed(server);
   expect(toast.success).toHaveBeenCalledOnce();
 });
 
 it('a page loaded with nothing followed says nothing of the release it runs', async () => {
-  show({ server: calls({ read: async () => reply(behind({ latest: null })) }), initial: reply(behind({ latest: null })) });
-  await act(async () => { fireEvent.focus(window); });
+  const server = calls({ read: async () => reply(behind({ latest: null })) });
+  show({ server, initial: reply(behind({ latest: null })) });
+  await changed(server);
   expect(toast.success).not.toHaveBeenCalled();
 });
 
