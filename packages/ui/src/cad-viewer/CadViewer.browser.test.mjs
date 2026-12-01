@@ -24,7 +24,9 @@ function stl(size) {
 }
 
 let server, browser, temporary, bundle, css;
-// When the folder was last read (ms), and each open the page recorded: a step after the folder was read again.
+// When the folder was last read, and each open the page recorded, as steps of one count of what the server did, in the
+// order it did them (two in the same millisecond still in order): a record the folder was read after is a step before it.
+let steps = 0;
 let folderRead = 0;
 // The folder's files, by name: when each was last opened (null: never) and last changed, in seconds.
 let files;
@@ -120,7 +122,7 @@ before(async () => {
       const place = url.searchParams.get('place');
       const words = (url.searchParams.get('q') || '').trim();
       const read = rows => json({ place, q: words || null, rows, recent: [], projects: [PROJECT], truncated: false, revision: words ? null : `r${revision}` });
-      if (place === PLACE) { folderRead = Date.now(); read([...files.keys()].filter(name => !words || name.includes(words)).map(row)); return; }
+      if (place === PLACE) { folderRead = ++steps; read([...files.keys()].filter(name => !words || name.includes(words)).map(row)); return; }
       if (place === 'recents') { read([...files.keys()].filter(name => files.get(name).opened).map(row)); return; }
       read([]);
       return;
@@ -129,7 +131,7 @@ before(async () => {
       void body().then(({ action, id }) => {
         const name = nameOf(id);
         if (!name || !files.has(name)) { json({ error: `no document ${id} is here` }, 404); return; }
-        if (action === 'opened') { files.get(name).opened = Date.now() / 1000; files.get(name).recorded = Date.now(); revision += 1; }
+        if (action === 'opened') { files.get(name).opened = Date.now() / 1000; files.get(name).recorded = ++steps; revision += 1; }
         json({ row: row(name) });
       });
       return;
