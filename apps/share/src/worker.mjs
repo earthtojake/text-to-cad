@@ -840,6 +840,9 @@ function checkManifest(body) {
   if (count > MAX_FILES) return { problem: `A share manifest lists at most ${MAX_FILES} files, its files and its source together.` };
   const document = documentProblem(manifest.document, manifest.files);
   if (document) return { problem: document };
+  if (Object.keys(source).length && manifest.document.kind !== "xbf") {
+    return { problem: "A share manifest holds a source only beside a model's .xbf: no other document names what made it." };
+  }
   const packs = new Map();
   for (const map of MAPS) {
     for (const [path, entry] of Object.entries(manifest[map] ?? {})) {
@@ -848,6 +851,7 @@ function checkManifest(body) {
       if (map === "source" && Object.hasOwn(manifest.files, path)) {
         return { problem: `source[${quote(path)}]: a path is in the files or in the source, never both.` };
       }
+      if (map === "source" && !sourceName(path)) return { problem: `source[${quote(path)}]: ${SOURCE_PROBLEM}.` };
     }
   }
   // Both are written into one folder by the zip, and by an import.
@@ -934,6 +938,36 @@ function isText(value, least, most) {
   return characters >= least && characters <= most;
 }
 
+// What no path holds, as Python's `str.isprintable` tells it (`cad share`'s and `cad import`'s rule): a control or
+// format character, a line or paragraph separator, a space but the ASCII one, what Unicode assigns nothing.
+const UNPRINTABLE = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Zl}\p{Zp}]|(?! )\p{Zs}/u;
+// The names a share's source never holds (`sharing.UNSAFE_SOURCE`, as `folded` spells them): what Python runs at
+// start-up, and each agent's instructions file, which an agent started where an import writes them would take for
+// its instructions.
+const UNSAFE_SOURCE = new Set(["sitecustomize.py", "usercustomize.py", "agents.md", "agents.override.md", "agent.md",
+  "claude.md", "claude.local.md", "gemini.md", "warp.md", "qwen.md", "crush.md", "copilot-instructions.md"]);
+// The names Windows gives its devices, which no file there takes: an import there writes a source's files.
+const DEVICES = new Set(["con", "prn", "aux", "nul", "conin$", "conout$",
+  ...["com", "lpt"].flatMap((port) => [..."0123456789\u00b9\u00b2\u00b3"].map((digit) => port + digit))]);
+const SOURCE_PROBLEM = "a source's path has no hidden segment (.), no __pycache__, nothing Windows cannot name, and " +
+  "no file Python runs on its own or an agent reads as its instructions (sitecustomize.py, a .pth, compiled .pyc, " +
+  "AGENTS.md, CLAUDE.md and the like)";
+
+/** Whether Windows holds a file of the name `segment`: none of `<>"|?*`, no dot or space at its end, and no device's
+ * name before its first dot. */
+function windowsHolds(segment) {
+  return segment !== "" && !/[<>"|?*]/.test(segment) && !/[. ]$/.test(segment)
+    && !DEVICES.has(segment.split(".")[0].trim().toLowerCase());
+}
+
+/** Whether a share's source may hold a file at `path` (already a path a share takes): `sharing.source_name`'s rule. */
+function sourceName(path) {
+  const parts = path.split("/");
+  const name = folded(parts.at(-1));
+  return parts.every((part) => !part.startsWith(".") && windowsHolds(part) && folded(part) !== "__pycache__")
+    && !UNSAFE_SOURCE.has(name) && !/\.(?:pth|pyc|pyo)$/.test(name);
+}
+
 function pathProblem(path) {
   if (!path.isWellFormed()) return "a path is text";
   if (UTF8.encode(path).byteLength > MAX_PATH_BYTES) return `a path is at most ${MAX_PATH_BYTES} bytes`;
@@ -942,6 +976,7 @@ function pathProblem(path) {
     return "a path has no empty, . or .. segment";
   }
   if (path.split("/").some(isControl)) return CONTROL_PROBLEM;
+  if (path.includes(":") || UNPRINTABLE.test(path)) return "a path holds no : and no character that does not print";
   return null;
 }
 
