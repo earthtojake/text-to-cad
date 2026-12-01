@@ -20,7 +20,8 @@
 // module refuses past its own budget (256 MiB for a small file, README.md "Memory"), so a read past 10 s or a module
 // past 320 MiB (the budget, the reserve its unwinding may take and the module's own 16 MiB) is a damaged file the core
 // let run. The exit status is 1 on any of those three, or where more than --most-traps of the reads trapped or more
-// than --most-hangs hung (each the rate reached so far, 0 by default: it may only fall). A trap and a hang are each
+// than --most-hangs hung (each a ceiling over the rate reached, 0 by default: it falls when the reader improves, and is
+// measured again when the files' bytes change, since a mutation is placed by its file's length). A trap and a hang are each
 // contained to the instance; the page has no engine to fall back on, so a damaged file the engine opens is not
 // refused for fear of either (README.md, "Damaged files"). One line of counts per file, seed and mode, then totals.
 import { readFileSync } from "node:fs";

@@ -293,14 +293,45 @@ Two checks run in CI (`scripts/test/test-cad-occt.sh`), the second for drawings 
   cylinder, a gusset plate, a flywheel, a keyed hub, a pulley, a hinged box) under seeds 3 and 11. Every read is
   opened, refused, trapped or stopped at 10 s; never an answer that is no JSON, a module past 320 MiB (the floor of
   the budget, its unwinding's reserve and the module's own 16 MiB) or a crashed thread; and no more of the reads trap
-  or stop than now (`MOST_*` and `SAMPLE_*` in the runner: they may only fall). **The ceilings detect a regression
-  on this corpus, and nothing more: they are no bound on what another file does** (on other fixtures and seeds the
-  rates were higher). Measured, the core's fixtures (1680 reads each): `.xbf` 383 open, 1281 refused, 6 trap
-  (0.4 %), 10 stop (0.6 %: two of them a damaged single solid whose STEP export runs past the bar, which the module
-  without STEP had opened or refused); STEP 604 open, 730 refused, 345 trap (21 %), 1 stops. The sample parts (720 each): `.xbf`
-  174 open, 529 refused, 5 trap (0.7 %), 12 stop (1.7 %); STEP 281 open, 259 refused, 179 trap (25 %), 1 stops. The
-  traps are where the engine segfaults; of the stops, the engine hangs, segfaults or runs out of memory on every one
-  tried but two it reads in 17 and 23 s. The drawings (`tools/dxf_fixtures.py`: ten, one per family of what a DXF
+  or stop than the runner's ceilings allow (`MOST_*` and `SAMPLE_*`). **The ceilings detect a regression on this
+  corpus, and nothing more: they are no bound on what another file does** (on other fixtures and seeds the rates
+  were higher). A ceiling falls when the reader improves, and is measured again when the fixtures' bytes change: a
+  mutation is placed by its file's length, so an `.xbf` of another length is another sample of damage under the same
+  seeds. An `.xbf`'s length moves with its build record, and, four bytes at a time, with the text the record holds:
+  the Python's version and the release's. The STEPs and the drawings hold neither.
+
+  Measured, the STEPs: the core's fixtures (1680 reads) 604 open, 730 refused, 345 trap (21 %), 1 stops; the sample
+  parts (720) 281 open, 259 refused, 179 trap (25 %), 1 stops. The `.xbf`, measured again when the build record came
+  to name the bytes of a model's source (the reader unchanged: the same module read the earlier sample 383 open,
+  1282 refused, 5 trap and 10 stop of 1680, 8 in another run, and 174, 529, 5 and 12 of 720), on three samples: the
+  fixtures as this release builds them on Python 3.13.18, and with the record's texts as Python 3.14 and as the next
+  release write them:
+
+  | `.xbf` | open | refused | trap | stop |
+  |---|---|---|---|---|
+  | The core's fixtures (1680 reads), 0.11.21 on Python 3.13.18 | 380 | 1286 | 5 | 9 |
+  | ... on Python 3.14.6 | 392 | 1270 | 8 | 10 |
+  | ... 0.12.0 on Python 3.14.6 | 392 | 1278 | 6 | 4 |
+  | The sample parts (720 reads), 0.11.21 on Python 3.13.18 | 175 | 524 | 3 | 18 |
+  | ... on Python 3.14.6 | 170 | 528 | 3 | 19 |
+  | ... 0.12.0 on Python 3.14.6 | 189 | 517 | 2 | 12 |
+
+  Each count was the same in every run (five of the first sample, three and two of the others) on an idle machine. A
+  trap ceiling holds the most of the three samples and two reads more (10 of 1680; the sample parts' stays the 7 of
+  720 it was); a stop ceiling, the most, the reads near the deadline (below) and two more (15 of 1680, 25 of 720). The
+  stops are a 32-bit field made huge, but one in each sample (a flipped bit). One of a file's four fields alone stops
+  its read (of 26 reads tried, exactly one field in 23), and it lies in the geometry, from a twentieth to a little
+  past half of the way into the file, never in the build record (of 109 mutations that touch the record, none stops or
+  traps): where it takes the high half of a coordinate or an angle (2 pi, 35.0), that is no number from then on. The
+  deadline finds the read meshing the part (five in six), opening the document or reading a part's elements. Three in
+  four never end (still running at 40 s); the rest end in 10 to 32 s, most of them refused for the memory budget. **A
+  stop is the 10 s deadline's, so the count moves with the machine**: a damaged part meshed until its budget refuses
+  it or the mesher traps, or exported, ends in 3 to 9.5 s where this was measured (three reads of the 1680, four of
+  the 720; one of them ends in 8.6 to 9.5 s, and ran past the deadline in one run), and a machine that much slower
+  stops it, which the stop ceilings hold; a faster one stops fewer, and none of the reads that ended within 40 s
+  trapped. The traps are where the engine segfaults; of the earlier sample's stops, the engine hung, segfaulted or ran
+  out of memory on every one tried but two it read in 17 and 23 s.
+  The drawings (`tools/dxf_fixtures.py`: ten, one per family of what a DXF
   holds, binary and R12 among them), under seeds 1 and 7, their numbers changed as a STEP's are (2400 reads): 270
   open, 2130 refused, none traps or stops (`MOST_*_DXF` are 0). Most damage here breaks a group code, which refuses
   the file.
