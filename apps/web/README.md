@@ -18,8 +18,9 @@ target's address and Open in new tab (`src/host/newTab.js`), document title/appe
 persistence, the file menu's reveal route, and the app menu's links.
 `src/App.tsx` composes an explicit `ViewerHost` and hands it to the shared
 `CadViewer` (`@cad/ui/cad-viewer`), which registers one renderer per file
-family and draws the navbar, the home and the search. The catalog exposes CAD
-artifacts only. Explicit exports write only the requested download to temporary server storage.
+family and draws the navbar, the home and the search, over the page's engine: its documents (`createCadClient`) and its
+workspace (`createWorkspace`: the home, the person's settings, the engine), both heard on the tab's ONE event stream
+(`src/host/cadClient.js`). The engine serves CAD artifacts only. Explicit exports write only the requested download to temporary server storage.
 Follow the [shared host contract](../../packages/ui/docs/viewer-host.md) when
 adding viewer features; browser effects belong in this app's adapters.
 The [shared Model tab](../../packages/ui/docs/cad-renderer.md#engine-document-panels)
@@ -98,7 +99,7 @@ process working directory, accepting either only outside `apps/web`. If neither
 qualifies, Vite defaults to the app's parent, `<checkout>/apps`. npm sets
 `INIT_CWD` to the directory where you invoked it, so `--prefix` selects the app
 without changing that folder. It is only the folder a launch's relative files are read from
-(`serverInfo.start`, the most recent launch's): the backend opens any file by its absolute path.
+(`GET /api/server`'s `start`, the most recent launch's): the backend opens any file by its absolute path.
 
 Dev announces itself to the same engine with
 `python -m cad_server.viewer --api-only --json` (a launch, from its folder), then
@@ -146,7 +147,7 @@ rotated (`cad server --rotate-token`) and the same text at every launch until th
 as soon as it is printed. Opening it gives the browser an HttpOnly, SameSite=Strict session
 cookie, one for every port of the host, that lasts 30 days from its last use, and the page is
 served with its link left in the address bar (no redirect; `Referrer-Policy: no-referrer`). The
-page gives its address a link where it has none (`src/host/addressLink.js`, `GET /api/v1/local/link`:
+page gives its address a link where it has none (`src/host/addressLink.js`, `GET /api/local/link`:
 on load, and when shown or focused, whenever the address has none, or one an earlier release printed
 that has expired), so the
 address copied into another browser on this machine opens the same page. Programmatic clients send the link or the token as a Bearer header. Every route,
@@ -225,13 +226,13 @@ ids): they change with the build, so the service computes them from the `index.h
 ## Behaviours worth knowing before concluding something is broken
 
 - **A file is named by its absolute path, and nothing walks a tree but a project's folder.**
-  The catalog is the named file's row, computed when it is asked for; a file under
+  A document is read when it is asked for, by its id or its file's path; a file under
   a hidden folder opens like any other. A project's page lists one folder of it, and its search
   is a bounded walk below that folder; both skip hidden folders and `__cadgen__`, `__pycache__`,
   `build`, `coverage`, `dist`, `node_modules` and `viewer` (exact case).
   [docs/backend.md](docs/backend.md) has the rules.
-- **Verify a link by loading the page**, never by curling `/api/v1/local/files` —
-  that route serves raw files; a kernel document is read with `GET /api/documents?path=`, its `.xbf` at
+- **Verify a link by loading the page**, never by curling a file's bytes —
+  they are raw files; a kernel document is read with `GET /api/documents?path=`, its `.xbf` at
   `/api/documents/<id>/file?name=` and drawn by the view core in the page, so probing it says nothing of the
   page.
 - **Warm work survives navigation.** The app retains one client across navigation, so the
@@ -269,14 +270,14 @@ ids): they change with the build, so the service computes them from the `index.h
 ## Export and job status
 
 **Export** is the last item of the file menu (the ⋯ beside the file's name, after Copy path, Copy
-link — this page's origin, the document's id and the link from `GET /api/v1/local/link`, on every
+link — this page's origin, the document's id and the link from `GET /api/local/link`, on every
 document — and Open in › Finder / File Explorer / File manager) of a STEP, XBF, held model (a model's document
 the engine holds), GLB, STL or 3MF page: a submenu of the formats that page's file writes, there at once, as nothing is
 inspected first. A held model's menu also has Copy path and Open in › Finder (File Explorer,
 File manager) on the script that builds it; where that script was moved or deleted, Open in is
 disabled, its hint "The source was moved or deleted." Open in also lists the apps the server finds
-on this computer for the document's files (`GET /api/v1/local/open-in`, as the menu opens): the
-source's, each export's as "App (file name)", then Default app; a choice is `POST /api/v1/local/open`. The navbar's right end holds no export control: a dismissed
+on this computer for the document's files (`GET /api/local/open-in`, as the menu opens): the
+source's, each export's as "App (file name)", then Default app; a choice is `POST /api/local/open`. The navbar's right end holds no export control: a dismissed
 alert's icon, when there is one, then the view's Display and, for a 3D view or a board, Preview. For a model it captures the displayed revision and writes the document as its code built it: every
 part, as authored. The menu chooses a format alone; a posed or partial file is a function
 in the model's code. A STEP, XBF or held model offers STEP, STL, 3MF, GLB and XBF (an XBF's
@@ -325,9 +326,9 @@ for `.urdf` and `.srdf` `@cad/ui/renderers/robot`, for `.kicad_pcb` `@cad/ui/ren
 as it does for the MCP app); all loading,
 selection, panel and tool behavior is shared. Public declarations, styles and worker assets are built in that
 package: the root workspace builds UI's ESM, declarations, CSS and worker assets before building
-the app, with no source alias or JSX loader. Web supplies its file source (`createCadFileSource`
-from `@cad/ui/catalog`, over its CAD client), URL navigation (`onShow`, the `/<id>` path
-and history), browser persistence, the document title and appearance, the viewer's links
+the app, with no source alias or JSX loader. Web supplies its CAD service and workspace (`src/host/cadClient.js`),
+its history (the browser's own: the `/<id>` path and the home's places in the query, `src/host/history.ts`), browser
+persistence, the document title and appearance, the viewer's links
 (`ViewerHost.links`: its version, its build's GitHub and Discord, `src/host/viewerLinks.js`) and
 the tab's colour scheme (`colorScheme`); the navbar, the search, the tool strip, the view's
 panel and Preview are the shared package's. Native file operations are host capabilities: the
@@ -434,12 +435,13 @@ compiler output, whose Retry reloads only that file and whose Report Issue opens
 new issue titled "Issue: ", labelled `bug`, filled in from the card. A failed update the
 model survives can be dismissed, leaving the previous version to inspect.
 
-The page checks its session's `identityToken` every five seconds while it is seen, and at once when it is focused or
-shown again; a hidden page asks nothing, as it has nothing to show (`host/useViewerAutoReload.js`). Under Vite it reloads when the
-served client changes. A page the engine serves never reloads into another identity
-on its port: every engine has a new token, so a later engine refuses the page, and
-another identity answering there is a process the page cannot authenticate. That
-page stops asking and says its engine is gone. Python code does not trigger a server
+The page hears its engine on its one event stream and asks it nothing on a timer (`host/useEngine.ts`): the stream
+lost says the engine is gone, over the page; an engine that answers and refuses the page's token (one whose link was
+replaced) says the link no longer works; the stream back with another start of the same engine (`instance`) reloads
+the page into the same address once nothing on it is unsaved. Under Vite it reloads when the served client changes
+(`identityToken`). A page the engine serves never reloads into another identity on its port: every engine has a new
+token, so a later engine refuses the page, and another identity answering there is a process the page cannot
+authenticate. That page says its engine is gone, for good. Python code does not trigger a server
 restart: the engine owns other pages and sessions. Vite handles client HMR and consumes compiled workspace
 exports; React is deduplicated with the shared packages.
 
@@ -470,11 +472,11 @@ and no image is rendered.
 
 The bare URL is the home: the projects and the library every CAD view shares (`@cad/ui/library`),
 and nothing else, one place at a time ([the home](../../packages/ui/docs/viewer-ux.md#the-home)). The navbar holds,
-at its right, the search and, where the server's computer has a chooser (`pick` in its info), **Import**: File…, which opens
-the desktop's own chooser (`POST /api/v1/local/pick`, `cad_server._internal.picker`) and shows the file picked, and
-Folder…, which opens it for a folder and opens that folder as a project (`POST /api/v1/projects`), whose page is
+at its right, the search and, where the server's computer has a chooser (`capabilities.pick` in its description), **Import**: File…, which opens
+the desktop's own chooser (`POST /api/local/pick`, `cad_server._internal.picker`) and shows the file picked, and
+Folder…, which opens it for a folder and opens that folder as a project (`POST /api/projects`), whose page is
 shown with a line saying what came of it ("heart-tag is now a project. Nothing was written to the folder.", or that
-the folder is inside a project already, which is the one opened). Where one chooser takes either (`pickAny`: a Mac's
+the folder is inside a project already, which is the one opened). Where one chooser takes either (`capabilities.pickAny`: a Mac's
 open panel, as VS Code's "Open…" is there), Import is one button opening it (`{any: true}`): a file chosen is shown,
 a folder opened as a project, as File… and Folder… do.
 
@@ -488,16 +490,16 @@ GitHub, Discord and Send feedback as icons, and at the right **Settings**, a cog
 Telemetry, Theme and the version.
 
 A sidebar at the left lists the places, with no counts: Recents (every document opened lately, across projects; a
-document in no project is found there and by the search), Starred (`?view=pinned`: the library's `pinned` rows), and
-each project (`GET /api/v1/projects`, the latest activity first). A
-project's page is one folder of it (`GET /api/v1/projects/<id>?path=`): its subfolders, each its glyph and its name,
+document in no project is found there and by the search), Starred (`?view=pinned`: the starred rows, its own read), and
+each project (every read's `projects`, the latest activity first). A
+project's page is one folder of it (`GET /api/home?place=project/<id>/<path>`): its subfolders, each its glyph and its name,
 a tile among the cards (a row in the list) and a link into it, then every file directly in it; at the project's top, where files below it were opened or
 built lately, a Recent row of them (the library's rows, newest first) leads, over the listing labelled All files; from
 the sidebar it opens at the project's top, and from a
 document's navbar at the document's folder. A file the viewer does not open (a PDF, a script, another tool's native
 file) comes after the documents: in the grid a compact tile like a folder's (its kind's glyph, its name and its ⋯),
 after the cards, and in the list a row with its extension for its Kind: a press opens it in an app of the
-computer's (`GET /api/v1/local/open-in?id=`, then `POST /api/v1/local/open`: the OS's own handler where the server
+computer's (`GET /api/local/open-in?id=`, then `POST /api/local/open`: the OS's own handler where the server
 offers it, else the first app it lists; where neither, a line says no app here opens it), and its ⋯ holds Open in,
 Copy path and the file manager. Its heading is the folder's path, the project's name first, each part above the
 folder on screen a link back up, and its ⋯ (Open in new tab, Copy
@@ -521,7 +523,7 @@ over rows the control + 16 tall (44px), each a document's small picture and name
 those two ages with no verb; a folder's row has its glyph, "Folder" and a dash for each time, and any value not known is a dash. Every file is a card (or a tile)
 and a row of its own, a model's `.xbf` among them. The star and the ⋯ appear on hover (at a card's picture's corner,
 at a tile's or a row's end); a starred one keeps its star, filled. The ⋯ menu holds Open, Open in new tab, Open in (the apps the server lists
-for its files), Copy path, Copy link and Reveal, then Star or Unstar (`PATCH /api/v1/documents`'s `pin` and `unpin`);
+for its files), Copy path, Copy link and Reveal, then Star or Unstar (`POST /api/home`'s `star` and `unstar`);
 nothing on the home deletes or forgets a file. From a file, the navbar's C logo leads back to it: a link to `/` (Recents), so a
 plain click goes home in this tab and ⌘ or Ctrl and a click opens the home in a new one. The home has the same
 navbar and the same C logo (one 16px mark on every page), which there goes to Recents; the links and Settings are
@@ -555,34 +557,33 @@ A `/<id>` the server knows no file for, and no model the engine
 holds, shows "This model is no longer held" with the engine's words and Go home; a file
 that is not there shows "File does not exist".
 
-A file is opened by its path (the home, the search) and shown by its id: the page asks the
-server for the file's envelope (`GET /api/v1/documents?path=<abs>`), whose row carries the document's `id`,
-and moves to `/<id>`. Rows join by that id (`client.entryOf`), so a symlinked or case-variant
-spelling of one file is one row. A model, whose file is its `.xbf`: its ⋯ menu
-acts on the document and on the script that builds it ([Export and job status](#export-and-job-status)), and it is
-in the project its `.xbf` is in. A document's row says its project (`project`: the nearest project above its file as
-reached, a linked folder's inside a project's too, a model's its `.xbf`, with the `folder` it is in below the project's
-root), which the navbar follows as the row is read again; `[` and `]` step through that folder's files.
+A document is shown by its id: a file opened by its path (a developer's default file) is read once by it
+(`GET /api/documents?path=<abs>`), whose read carries the document's `id`, and the address moves to `/<id>` in its
+place. Rows join by that id, so a symlinked or case-variant spelling of one file is one row. A model, whose file is
+its `.xbf`: its ⋯ menu acts on the document and on the script that builds it ([Export and job
+status](#export-and-job-status)), and it is in the project its `.xbf` is in. A document's read says its project
+(`local.project`: the nearest project above its file as reached, a linked folder's inside a project's too, a model's
+its `.xbf`, with the `folder` it is in below the project's root); `[` and `]` step through that folder's files.
 
-The home reads the projects over `GET /api/v1/projects`, a project's folder over `GET /api/v1/projects/<id>?path=`
-and the library over `GET /api/v1/documents`, each row a file, with the project it is in (`project`) and three times,
-`updated` (the file's time on disk), `opened` (when a page last opened it) and `created` (when the library first knew
-it; null for a folder's file it does not know), which the home orders by the person's Sort (by default the later of
-the first two, newest first), and `parts`, how many part occurrences its document holds where the server knows it for
-the file as it is (null where it does not), which names an `.xbf`'s card Part or Assembly. It pins, unpins and removes
-a file's entry (`pin`, `unpin`, `remove`) over `PATCH /api/v1/documents`, and shows each card's picture from
-`GET /api/v1/documents/<id>/thumbnail` where its row names one (`thumbnail`); the home draws none. The document on
-screen says it was opened once the catalog has it (`{action: "open"}`: a file joins the
-library, as an `.xbf` does), and its picture
-once it has settled — the model framed whole from the default direction, whatever the
-camera (`{action: "thumbnail"}`). The server keeps the library in the
-user's state directory, shared with the CAD app, and the pictures in its cache.
+The home reads each place once as it is shown (`GET /api/home?place=`: Recents, Starred, a project's folder; with
+`&q=` a search), each row a file -- with the project it is in (`project`), `updated` (the file's time on disk),
+`opened` (when a page last opened it), which the home orders by the person's Sort (by default the later of the two,
+newest first), `parts`, how many part occurrences its document holds where the engine knows it (null where it does
+not), which names an `.xbf`'s card Part or Assembly, `starred`, `gone` (a file listed that is not there, said
+unavailable) and `picture` -- and reads it again only when its event stream says that place's revision moved: nothing
+is asked while nothing changes. A read listed only in part (`truncated`) says so under its last row. It stars,
+unstars and forgets a file over `POST /api/home` (`star`, `unstar`, `remove`), and shows each card's picture from
+`GET /api/documents/<id>/thumbnail?v=<picture>` where its row names one; the home draws none. The document on screen
+is recorded as opened by the view (`opened`: a file joins Recents, as an `.xbf` does), and its picture once it has
+settled -- the model framed whole from the default direction, whatever the camera (`picture`, with the version it is
+of). The engine keeps the library in the user's state directory, shared with the CAD app, and the pictures in its
+cache.
 
 ### What's new
 
 Once a release whose notes say what it brought is installed, the page shows them once, over the
-home or a file's view once it is up (`@cad/ui/whats-new`): read through the CAD client (`whatsNew`,
-`/api/v1/settings`' `whats_new`) and kept seen in the person's settings for every CAD view. A new
+home or a file's view once it is up (`@cad/ui/whats-new`): read through the workspace (`/api/settings`' `whats_new`,
+the shared shell's) and kept seen in the person's settings for every CAD view. A new
 person is shown nothing new, and nothing shows while the engine is gone.
 
 ### Usage stats (telemetry)
@@ -590,9 +591,9 @@ person is shown nothing new, and nothing shows while the engine is gone.
 The server's usage stats (`cad_server/analytics.py`) are on by default once a `cad` command has said
 so, once, in its output; nothing in the Viewer asks. **Telemetry** in the app menu turns
 them off or on, and the answer is kept in the user's state directory, so one answer counts for
-both apps. The page reads and answers it through the CAD client (`consent`, `/api/v1/settings`' `telemetry`),
-and reports a person touching the page (at most every 2 s) to `/api/v1/local/activity`; a
-file shown is counted as it joins the library (`PATCH /api/v1/documents`). A Quick Edit copied is counted
+both apps. The page reads and answers it through the workspace (`/api/settings`' `telemetry`, the shared shell's),
+and reports a person touching the page (at most every 2 s) to `/api/local/activity`; a
+file shown is counted as it joins Recents (`POST /api/home`'s `opened`). A Quick Edit copied is counted
 through the host's `usage`, and the page's own crashes -- an error nothing caught, or one a view's
 boundary caught (`main.tsx`) -- are reported as core's `crashOf` makes them: the error's type and its
 script frames, never its message, each once a page. The build gives every chunk a hidden source map and
@@ -607,16 +608,13 @@ from `cad_server.analytics.CONTROLS`, since telemetry schema 7). The server hold
 
 ### File storage and host actions
 
-The web `FileSource` is `createCadFileSource` from `@cad/ui/catalog` over
-the CAD client, the one the CAD app uses: a file's catalog row, with no writes or native
-filesystem mutations, and no folder read. Catalog content/revision changes are
-distinct from transient metadata progress, so progress updates do not restart a
-prepared document. Native path copying and file reveal are the host's file actions
-(the shared `createCadFileActions`, in `App.tsx`), which the navbar's ⋯ shows. Path
-copying uses the clipboard port. Reveal is the client's guarded `POST /api/v1/local/reveal` with
-the file's absolute path; the backend opens the native file manager without a shell. The
-menu uses the server's platform (`/api/v1/server`) to label Finder, Explorer, or the Linux
-file manager. Path copies form the first menu section. Reference copying belongs to the
+The view's `FileSource` is `CadViewer`'s own (`createCadFileSource` over the CAD service's documents, the one the CAD
+app's view uses): a document's ONE read, with no writes or native filesystem mutations, and no folder read. Native
+path copying and file reveal are the host's file actions (the shared shell's `createCadFileActions`), which the
+navbar's ⋯ shows. Path copying uses the clipboard port. Reveal is the workspace's guarded `POST /api/local/reveal`
+with the file's absolute path, where the engine has a file manager to open (`capabilities.reveal`); the backend opens
+the native file manager without a shell. The menu uses the engine's platform (`GET /api/server`) to label Finder,
+Explorer, or the Linux file manager. Path copies form the first menu section. Reference copying belongs to the
 renderer's selection action, rather than the file menu.
 
 ### Shared interface defaults
@@ -643,30 +641,30 @@ supplies the links (`src/host/viewerLinks.js`): its version (with its build's id
 `v0.10.0-dev.b80844940`, for any build but the release's own), the GitHub (where new
 issues open) and Discord its build names (`VIEWER_GITHUB_URL`, `VIEWER_DISCORD_URL`);
 links open in a new tab. Outermost at the navbar's right end, over a file and on the home, is the update button
-(`@cad/ui/update`) while a global install of cad is behind a newer release of its own major (`GET /api/v1/server`'s
-`cadUpdate`, read with the server's description in `main.tsx`, so it draws with the page, again when the person comes
-back to it, and once a minute while the page is seen, never while it is hidden), always the
-navbar's rightmost control, the home's too. A click is a person's update (`POST /api/v1/local/update`), at once: a
+(`@cad/ui/update`) while a global install of cad is behind a newer release of its own major (`GET /api/server`'s
+`update`, read with the engine's description in `main.tsx`, so it draws with the page, then as the engine says it
+changed on the event stream), always the
+navbar's rightmost control, the home's too. A click is a person's update (`POST /api/local/update`), at once: a
 ring that fills while cad updates in place, the server's going
 for it no notice of the page's, then a spinner, and the page reloads into the
 server that comes back on the new release once nothing on it is unsaved (`reloadWhenClean`), where it says it is updated, once; the tab keeps
-the release it followed the update from across the reload (`host/followedUpdate.js`). An automatic update the page
+the release it followed the update from across the reload (`@cad/ui/update`'s `noteFollowedUpdate`). An automatic update the page
 finds underway is followed the same way. A failed one, automatic or not, is the viewer's alert card, the one every
 error is said in (`CadViewer`'s `alert`, `useUpdate`'s), over a file and on the home, from the server's record (so
 through a reload too): why and what to do, Try again, Details with `cad update` and the update's log, Report Issue
-where the cause is cad's own. Its X puts it away on the server (`POST /api/v1/local/update {dismiss}`), so every page
+where the cause is cad's own. Its X puts it away on the server (`POST /api/local/update {dismiss}`), so every page
 keeps it behind its icon in the navbar until another attempt begins. The project's notices for this cad
-(`cadNotices`, `cad_server/notices.py`) are said in the same card, one at a time, after a failure on screen: the
+(`notices`, `cad_server/notices.py`) are said in the same card, one at a time, after a failure on screen: the
 notice's words as text, Learn more to its link where it has one, and Dismiss, which the person's settings keep
-(`/api/v1/settings`' `notices`, `client.dismissedNotices`), so a notice dismissed on one page is dismissed in every
+(`/api/settings`' `notices`), so a notice dismissed on one page is dismissed in every
 view of both apps.
 The browser title is the open file's or model's name alone ("bracket.step", "juno"), and on the home its place's
 ("Recents · text-to-cad", "gearbox · text-to-cad").
-A document's id is never its name, in the navbar or the title: the page asks for the document its URL names
-beside the server's description (`main.tsx`), into the client's catalog, so its first frame has its name where the
-server says it in time; the paint never waits for it, and until the catalog answers the name's place is empty and the
-title "text-to-cad". Moving between documents, the name is the home's card's, or the one a document had when it
-was shown before, until the catalog's; a file opened by its path and not found is named by its path's last segment.
+A document's id is never its name, in the navbar or the title: the page reads the document its URL names beside the
+engine's description (`main.tsx`), a read the view then opens the document by (`documents.open(id, { keep: true })`),
+so its first frame has its name where the engine says it in time; the paint never waits for it, and until the read
+answers the name's place is empty and the title "text-to-cad". Moving between documents, the name is the home's
+row's until the document's read.
 Appearance (System, Light, Dark) is the app menu's Theme row, the tab's choice (`colorScheme`,
 over a file and on the home); the page has no light/dark button of its own. Loading states are the UI package's one
 indicator, a step line over a thin bar, with no mark. The C and CAD marks are the UI package's; the favicons are this
@@ -674,7 +672,7 @@ app's, exported alongside the docs brand assets. See
 [the brand recipe](../../scripts/brand/README.md).
 
 The web camera action copies only the viewport PNG through guarded
-`POST /api/v1/local/clipboard`, avoiding browser clipboard permission prompts. The local
+`POST /api/local/clipboard`, avoiding browser clipboard permission prompts. The local
 backend writes the server machine's native clipboard on macOS or Linux (wl-copy/xclip);
 this is not the remote phone's clipboard when accessing a shared server. Failures
 use the viewer's error presentation; successful actions are silent. A host with a
@@ -683,7 +681,7 @@ composer has no camera action: its note to the agent is Quick Edit.
 ## Live models
 
 A model's page is `/<id>`, its document's id -- its `.xbf`'s -- which `cad run SCRIPT.py` prints (`view:`), and the
-page opening that `.xbf` by its path opens. The page reads the document by id (`GET /api/v1/documents/<id>`); it
+page opening that `.xbf` by its path opens. The page reads the document by id (`GET /api/documents/<id>`); it
 never builds or imports a script, and no project lists one. Its ⋯ menu has the document's actions and its script's
 ([Export and job status](#export-and-job-status)), and it is in the project its `.xbf` is in, if any, whose page
 lists it, once, with the folder's files. It is in the
