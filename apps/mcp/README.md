@@ -347,7 +347,8 @@ list CAD twice in the Code tab.
   engine's (`GET /cad-occt/manifest.json`, then the module it names, `/cad-occt/cad-occt.<digest>.wasm`, and the
   notice and licence texts beside it, which the engine serves from the cad-occt package, as the viewer's page has
   them), read through `cad_http` a range at a time as any long body (the module is 13.6 MB, four parts), compiled in the page and handed to the Workers, which the build inlines as blob modules as it does every
-  other. The document's file comes the same way (`…/source`). The kernel needs two things of the host's frame
+  other. The document's file comes the same way (`GET /api/documents/<id>/file?name=`), and is kept in the
+  frame's IndexedDB by its document, name and version, so it is sent once a version. The kernel needs two things of the host's frame
   policy: `script-src` with `'wasm-unsafe-eval'` (or `'unsafe-eval'`, which includes it), to compile the module, and
   `worker-src blob:` (or, with no `worker-src`, `script-src blob:`), to start its Workers. The MCP Apps
   specification's default policy (`default-src 'none'; script-src 'self' 'unsafe-inline'; …`) has neither, and a host
@@ -550,8 +551,9 @@ mutations are never replayed. The app capability does not: the shim makes one fo
 and gives it to every session it opens, so the views the host shows sync again with the new
 session at their next call. Only a view from before the host restarted the shim carries one
 no session takes.
-Host-specific capability corrections live in the stdio transport (`cad_mcp/shim.py`). Version polls use `wait=0`
-in the page’s tunnel so they never occupy a host call slot. The engine has no such
+Host-specific capability corrections live in the stdio transport (`cad_mcp/shim.py`). A kernel document's and a
+drawing's changes come with the view's sync; a KiCad document's and a robot's version polls use `wait=0` in the page’s
+tunnel so they never occupy a host call slot. The engine has no such
 host-specific timing rule. Codex's manifest launches `cad mcp`.
 
 ## Develop
