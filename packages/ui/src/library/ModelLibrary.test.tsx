@@ -13,111 +13,69 @@ import { PANEL_PEEK_DELAY_MS, PANEL_PEEK_EXIT_FALLBACK_MS, PANEL_PEEK_LEAVE_MS }
 import { testHost } from '../../dist/host/testing/host.js';
 import { ViewerMobileContext } from '../../dist/file-viewer/responsive.js';
 import { below, filterModels, formatLabel, sortDocuments } from '../../dist/library/ModelLibrary.js';
-import type { HomeRow } from '@cad/core/client';
+import type { HomeProject, HomeRead, HomeRow } from '@cad/core/client';
+import { fakeWorkspace, homeRead, homeRow, type FakeWorkspace } from '../../dist/host/testing/workspace.js';
 import type { LibraryNavigation } from './ModelLibrary.js';
 
-// What the tests below say of a host's home, in their own terms: a model is a file of its library or of a project's
-// folder, a project a folder opened as one, a library what a host lists and does; `workspaceOf` turns one into the
-// engine's workspace the home reads (each place one read with the engine's row), and `ModelLibrary` here is the home
-// over it, opening what the host's library opens.
-interface LibraryModel {
-  path: string; id?: string; name: string; folder: string; opened: number | null; updated: number | null; created: number | null;
-  pinned: boolean; missing: boolean; thumbnail: string | null; pictured: number | null; parts?: number | null; project?: string | null;
-  documentKind?: string | null;
-}
-interface LibraryProject { id: string; name: string; root: string; opened: number | null; missing: boolean }
-interface LibraryFolder { project: LibraryProject; path: string; folders: readonly { name: string; path: string }[]; documents: readonly LibraryModel[]; truncated: boolean }
-type ImportedProject = { project: { id: string; name: string; root: string }; made: boolean; folder: string };
-interface ModelLibrarySource {
-  list(): Promise<readonly LibraryModel[]>;
-  change(action: 'pin' | 'unpin', model: LibraryModel): Promise<readonly LibraryModel[]>;
-  thumbnail(model: LibraryModel): Promise<string | null>;
-  open(model: LibraryModel): Promise<void>;
-  pick?(): Promise<void>;
-  projects?(): Promise<readonly LibraryProject[]>;
-  folder?(project: string, options: { path?: string; q?: string }): Promise<LibraryFolder>;
-  importFolder?(start?: string): Promise<ImportedProject | null>;
-  importAny?(): Promise<{ file: string } | ImportedProject | null>;
-  removeProject?(project: LibraryProject): Promise<readonly LibraryProject[]>;
-}
-const KINDS: Record<string, string> = { xbf: 'xbf', step: 'step', stp: 'step', stl: 'stl', glb: 'glb', '3mf': '3mf', dxf: 'dxf', urdf: 'urdf', kicad_pcb: 'kicad_pcb', kicad_sch: 'kicad_sch' };
-/** A test's model as the engine's row of it. */
-function rowOf(item: LibraryModel, projects: readonly LibraryProject[]): HomeRow {
-  const extension = item.name.includes('.') ? item.name.slice(item.name.lastIndexOf('.') + 1).toLowerCase() : '';
-  const project = item.project ? projects.find(entry => entry.id === item.project) : null;
-  return { id: item.id ?? item.path, kind: item.documentKind === null ? null : item.documentKind ?? KINDS[extension] ?? null, name: item.name,
-    path: item.path, project: item.project ? { id: item.project, path: project ? item.path.slice(project.root.length + 1) : item.path } : null,
-    folder: false, gone: item.missing, version: 'v1', size: 1, updated: item.updated, opened: item.opened, starred: item.pinned,
-    picture: item.thumbnail, parts: item.parts ?? null };
+// The home over ONE fake workspace (`host/testing/workspace.ts`), which tells a watch no more than the real one: each
+// place one read of the engine's rows (`homeRow`), each change noted. A test's home (`Home`) says what the engine lists
+// and answers, in the engine's words; `ModelLibrary` here is the home over it, opening what the host opens.
+type Mock<F extends (...args: never[]) => unknown> = ReturnType<typeof vi.fn<F>>;
+/** One read of a project's folder, as the engine answers it: its folders and files (rows), and whether it was cut. */
+interface FolderRead { rows: HomeRow[]; truncated: boolean }
+interface Home {
+  /** Recents, as the engine lists it now. */
+  rows(): Promise<readonly HomeRow[]>;
+  /** A star or an unstar, the engine's answer: the row as it is now. */
+  star: Mock<(id: string, on: boolean) => Promise<HomeRow>>;
+  picture(row: Pick<HomeRow, 'id' | 'picture'>): Promise<string | null>;
+  /** The host's open of a document, by its id and its name. */
+  open: Mock<(ref: string, name?: string) => Promise<void>>;
+  projects?(): Promise<readonly HomeProject[]>;
+  folder?(project: string, options: { path?: string; q?: string }): Promise<FolderRead>;
+  /** Import's choosers, where the engine's computer has them: a file, a folder (opening in `start`), either. */
+  chooseFile?(): Promise<string | null>;
+  chooseFolder?(start: string | null): Promise<string | null>;
+  chooseAny?(): Promise<{ path: string; folder: boolean } | null>;
+  /** A folder opened as a project, and a project forgotten, as the engine answers them. */
+  add?(folder: string): Promise<{ project: HomeProject; made: boolean }>;
+  forget?(id: string): Promise<HomeProject[]>;
 }
 /** The files the home's read of a project's top folder leads with: the library's, below the top and not in it, newest first. */
-const recentOf = (items: readonly LibraryModel[], project: LibraryProject) => items
-  .filter(item => item.project === project.id && item.folder.startsWith(`${project.root}/`))
+const recentOf = (rows: readonly HomeRow[], project: HomeProject) => rows
+  .filter(row => row.project?.id === project.id && row.project.path.includes('/'))
   .sort((a, b) => Math.max(b.opened ?? 0, b.updated ?? 0) - Math.max(a.opened ?? 0, a.updated ?? 0));
-/** A host's library as the engine's workspace: what each place reads, and what each change does, through the library. */
-function workspaceOf(source: ModelLibrarySource) {
-  const listeners = new Set<(change: unknown) => void>();
-  let known: readonly LibraryModel[] = [];
-  let chosen: ImportedProject | null = null;
-  const projectsOf = async () => (source.projects ? await source.projects() : []);
-  const find = (id: string) => known.find(item => (item.id ?? item.path) === id || item.path === id);
-  const workspace = {
-    capabilities: { pick: Boolean(source.pick || source.importFolder), pickAny: Boolean(source.importAny), reveal: false, link: false, openInBrowser: false, activity: false },
-    server: { platform: 'linux' },
-    async home(place: string, { q = '' }: { q?: string } = {}) {
-      const list = async () => { known = await source.list(); return known; };
-      if (place === 'projects') return { place, q: null, rows: [], recent: [], projects: await projectsOf(), truncated: false, revision: 'r' };
-      if (place === 'recents' || place === 'starred') {
-        const [items, projects] = await Promise.all([list(), projectsOf()]);
-        const rows = items.filter(item => place === 'recents' || item.pinned).map(item => rowOf(item, projects));
-        return { place, q: null, rows, recent: [], projects, truncated: false, revision: 'r' };
-      }
-      const [, id, ...rest] = place.split('/');
-      const [projects, items] = await Promise.all([projectsOf(), list().catch(() => [])]);
-      const read = await source.folder!(id, q ? { path: rest.join('/'), q } : { path: rest.join('/') });
-      known = [...known, ...read.documents];
-      const top = projects.find(entry => entry.id === id);
-      const folders = read.folders.map(folder => ({ ...rowOf({ path: `${read.project.root}/${folder.path}`, name: folder.name, folder: '', opened: null, updated: null,
-        created: null, pinned: false, missing: false, thumbnail: null, pictured: null, project: id }, projects), id: `folder:${folder.path}`, kind: null, folder: true,
-        version: null, size: null }));
-      return { place, q: q || null, rows: [...folders, ...read.documents.map(item => rowOf(item, projects))],
-        recent: !q && !rest.length && top ? recentOf(items, top).map(item => rowOf(item, projects)) : [], projects, truncated: read.truncated, revision: q ? null : 'r' };
-    },
-    picture: async (row: HomeRow) => { const item = find(row.id); return item ? source.thumbnail(item) : null; },
-    async star(id: string, on: boolean) {
-      const item = find(id)!;
-      const next = await source.change(on ? 'pin' : 'unpin', item);
-      const now = next.find(entry => entry.path === item.path) ?? { ...item, pinned: on };
-      return rowOf(now, await projectsOf());
-    },
-    async pick(what: string, { start = null }: { start?: string | null } = {}) {
-      if (what === 'file') { await source.pick?.(); return null; }
-      if (what === 'folder') { chosen = (await source.importFolder?.(start ?? undefined)) ?? null; return chosen?.folder ?? null; }
-      const answer = await source.importAny?.();
-      if (!answer) return null;
-      if ('file' in answer) return { path: answer.file, folder: false };
-      chosen = answer;
-      return { path: answer.folder, folder: true };
-    },
-    projects: {
-      add: async () => ({ project: chosen!.project, made: chosen!.made }),
-      remove: async (id: string) => { const projects = await projectsOf(); return [...await source.removeProject!(projects.find(entry => entry.id === id)!)]; },
-    },
-    watch: (_watched: unknown, onChange: (change: unknown) => void) => { listeners.add(onChange); return () => { listeners.delete(onChange); }; },
-    /** The engine says a place moved: every watch of it reads it again. */
-    say: (place: string) => act(() => { for (const listener of [...listeners]) listener({ type: 'home', place, revision: `r${Math.random()}` }); }),
-    open: (ref: string) => { const item = find(ref); return item ? source.open(item) : Promise.resolve(); },
+/** The engine's workspace over a test's home. */
+function workspaceOf(home: Home): FakeWorkspace {
+  const projectsOf = async () => [...(home.projects ? await home.projects() : [])];
+  const read = async (place: string, q: string): Promise<HomeRead> => {
+    if (place === 'projects') return homeRead(place, [], { projects: await projectsOf() });
+    if (place === 'recents' || place === 'starred') {
+      const [rows, projects] = await Promise.all([home.rows(), projectsOf()]);
+      return homeRead(place, rows.filter(row => place === 'recents' || row.starred), { projects });
+    }
+    const [, id, ...rest] = place.split('/');
+    const [projects, rows] = await Promise.all([projectsOf(), home.rows().catch(() => [] as readonly HomeRow[])]);
+    const folder = await home.folder!(id, q ? { path: rest.join('/'), q } : { path: rest.join('/') });
+    const top = projects.find(entry => entry.id === id);
+    return homeRead(place, folder.rows, { projects, q: q || null, truncated: folder.truncated,
+      recent: !q && !rest.length && top ? recentOf(rows, top) : [] });
   };
-  return workspace;
+  return fakeWorkspace({ read, picture: row => home.picture(row), star: home.star, add: home.add, forget: home.forget,
+    capabilities: { pick: Boolean(home.chooseFile || home.chooseFolder), pickAny: Boolean(home.chooseAny) },
+    pick: async (what, start) => (what === 'file' ? home.chooseFile?.() : what === 'folder' ? home.chooseFolder?.(start) : home.chooseAny?.()) ?? null });
 }
-/** The home over a host's library, as `CadViewer` mounts it. */
-function ModelLibrary({ library: source, ...props }: { library: ModelLibrarySource } & Omit<ComponentProps<typeof Library>, 'workspace' | 'onOpen'>) {
-  const workspace = useMemo(() => workspaceOf(source), [source]);
+/** The home over a test's home, as `CadViewer` mounts it. */
+function ModelLibrary({ library: home, ...props }: { library: Home } & Omit<ComponentProps<typeof Library>, 'workspace' | 'onOpen'>) {
+  const workspace = useMemo(() => workspaceOf(home), [home]);
   shown.workspace = workspace;
-  return <Library workspace={workspace as never} onOpen={workspace.open} {...props} />;
+  return <Library workspace={workspace} onOpen={home.open} {...props} />;
 }
 /** The workspace of the home last drawn, through which a test says what the engine says. */
-const shown: { workspace: ReturnType<typeof workspaceOf> | null } = { workspace: null };
+const shown: { workspace: FakeWorkspace | null } = { workspace: null };
+let said = 0;
+/** The engine says a place moved: every watch of it reads it again. */
+const moved = (place: string) => act(async () => { shown.workspace!.say({ type: 'home', place, revision: `moved-${++said}` }); });
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
@@ -125,17 +83,20 @@ const NOW = Date.UTC(2026, 8, 30, 12);
 // Every fixture changed at one moment, read once: a clock read per file would set two files a millisecond apart on a
 // slow machine, and a listing that ties them (the host's order) would sort them by it.
 const EDITED = Date.now() / 1000 - 16 * 3600;
-const model = (name: string, extra: Partial<LibraryModel> = {}): LibraryModel =>
-  ({ path: `/work/parts/${name}`, name, folder: '/work/parts', opened: 1, updated: EDITED, created: null, pinned: false, missing: false, thumbnail: null, pictured: null, ...extra });
+/** A file of the library's, as the engine lists it: one no project holds, opened once. */
+const model = (name: string, extra: Partial<HomeRow> = {}): HomeRow =>
+  homeRow(`/work/parts/${name}`, { id: `id-${name}`, opened: 1, updated: EDITED, version: 'f1', ...extra });
 
-function library(models: LibraryModel[], extra: Partial<ModelLibrarySource> = {}): ModelLibrarySource {
-  // The library as it now is: a star changes it, starred first, as the engine's Recents lists it.
-  let current = models;
+function library(rows: HomeRow[], extra: Partial<Home> = {}): Home {
+  // Recents as it now is: a star changes it, starred first, as the engine lists it.
+  let current = rows;
   return {
-    list: async () => current,
-    change: vi.fn(async (action, item) => (current = current.map(entry => entry.path === item.path ? { ...entry, pinned: action === 'pin' } : entry)
-      .sort((a, b) => Number(b.pinned) - Number(a.pinned)))),
-    thumbnail: async () => null,
+    rows: async () => current,
+    star: vi.fn(async (id: string, on: boolean) => {
+      current = current.map(row => row.id === id ? { ...row, starred: on } : row).sort((a, b) => Number(b.starred) - Number(a.starred));
+      return current.find(row => row.id === id)!;
+    }),
+    picture: async () => null,
     open: vi.fn(async () => {}),
     ...extra,
   };
@@ -187,9 +148,9 @@ it('starts with its bar (the search at the right, no name of its own), its place
 
 it('ends its bar in Import where the host has a chooser -- a file, or a folder opened as a project -- counted, and none where it has not', async () => {
   const reports: { control: string; count: number; seconds: number }[][] = [];
-  const pick = vi.fn(async () => {});
-  const importFolder = vi.fn(async () => null);
-  const view = render(<ControlUsageProvider report={counts => reports.push(counts)}><ModelLibrary library={library([], { pick, importFolder })} onLayoutChange={() => {}} /></ControlUsageProvider>);
+  const chooseFile = vi.fn(async () => null);
+  const chooseFolder = vi.fn(async () => null);
+  const view = render(<ControlUsageProvider report={counts => reports.push(counts)}><ModelLibrary library={library([], { chooseFile, chooseFolder })} onLayoutChange={() => {}} /></ControlUsageProvider>);
   await screen.findByText('Nothing here yet');
   const row = document.querySelector('[data-library-bar]')!;
   // Last of the bar, after the search: the folder icon, "Import", 28px as its neighbours, neutral (never a filled primary).
@@ -199,11 +160,11 @@ it('ends its bar in Import where the host has a chooser -- a file, or a folder o
   await act(async () => { fireEvent.pointerDown(trigger, { button: 0, ctrlKey: false, pointerType: 'mouse' }); });
   expect(items(await screen.findByRole('menu'))).toEqual(['File…', 'Folder…']);
   await act(async () => { fireEvent.click(screen.getByRole('menuitem', { name: 'File…' })); });
-  expect(pick).toHaveBeenCalledTimes(1);
+  expect(chooseFile).toHaveBeenCalledTimes(1);
   // With nothing yet, the welcome's Import file and Import folder are the same choosers.
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Import file' })); });
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Import folder' })); });
-  expect([pick.mock.calls.length, importFolder.mock.calls.length]).toEqual([2, 1]);
+  expect([chooseFile.mock.calls.length, chooseFolder.mock.calls.length]).toEqual([2, 1]);
   view.unmount();
   expect(reports.flat()).toEqual([{ control: 'home_pick', count: 2, seconds: 0 }, { control: 'home_import_folder', count: 1, seconds: 0 }]);
 });
@@ -213,18 +174,19 @@ it('ends its bar in Import where the host has a chooser -- a file, or a folder o
 it("is one Import button where one chooser takes either: a folder chosen is opened as a project, a file shown, each counted as File's and Folder's are", async () => {
   const press = async (button: HTMLElement) => { await act(async () => { fireEvent.click(button); }); };
   const reports: { control: string; count: number; seconds: number }[][] = [];
-  let listed: LibraryProject[] = [];
+  let listed: HomeProject[] = [];
   const gear = project('p2', 'gear', { root: '/w/gear' });
   const folders = hosted([gear], [file(gear, 'part_0.stl'), file(gear, 'STEP/gear.step')]);
-  // What the one chooser answers in turn, as a host hands it on: a file (which the host has shown), a cancel, a folder
-  // made a project, and a folder inside it.
-  const answers = [{ file: '/w/loose.step' }, null, { project: { id: 'p2', name: 'gear', root: '/w/gear' }, made: true, folder: '/w/gear' },
-    { project: { id: 'p2', name: 'gear', root: '/w/gear' }, made: false, folder: '/w/gear/STEP' }];
-  const importAny = vi.fn(async () => { const answer = answers.shift()!; if (answer && 'project' in answer) listed = [gear]; return answer; });
-  const pick = vi.fn(async () => {}), importFolder = vi.fn(async () => null);
+  // What the one chooser answers in turn: a file (which the host shows), a cancel, a folder the engine makes a project,
+  // and a folder inside it.
+  const answers = [{ path: '/w/loose.step', folder: false }, null, { path: '/w/gear', folder: true }, { path: '/w/gear/STEP', folder: true }];
+  const chooseAny = vi.fn(async () => answers.shift()!);
+  const add = vi.fn(async (folder: string) => { const made = !listed.length; listed = [gear]; return { project: gear, made }; });
+  const chooseFile = vi.fn(async () => null), chooseFolder = vi.fn(async () => null);
   const places: unknown[] = [];
+  const home = library([], { folder: folders.folder, projects: async () => listed, chooseFile, chooseFolder, chooseAny, add });
   const view = render(<ControlUsageProvider report={counts => reports.push(counts)}>
-    <ModelLibrary library={library([], { folder: folders.folder, projects: async () => listed, pick, importFolder, importAny })} onPlaceChange={next => places.push(next)} />
+    <ModelLibrary library={home} onPlaceChange={next => places.push(next)} />
   </ControlUsageProvider>);
   await screen.findByText('Nothing here yet');
   // The bar's Import: the outline button, its folder icon and its word, with no chevron and no menu (its size, as drawn,
@@ -239,10 +201,11 @@ it("is one Import button where one chooser takes either: a folder chosen is open
     .toEqual([['Import'], null, null]);
   // A file chosen: the host shows it; the home goes nowhere and says nothing.
   await press(button);
-  expect([importAny.mock.calls.length, screen.queryByRole('menu'), places, document.querySelector('[data-library-note]')]).toEqual([1, null, [], null]);
+  expect([chooseAny.mock.calls.length, screen.queryByRole('menu'), places, document.querySelector('[data-library-note]'), home.open.mock.calls])
+    .toEqual([1, null, [], null, [['/w/loose.step']]]);
   // Cancelled: nothing.
   await press(within(welcome).getByRole('button', { name: 'Import' }));
-  expect([importAny.mock.calls.length, places]).toEqual([2, []]);
+  expect([chooseAny.mock.calls.length, places]).toEqual([2, []]);
   // A folder chosen: opened as a project, its page shown with a line saying what came of it, as Folder's is.
   await press(button);
   expect(await screen.findByText('gear is now a project. Nothing was written to the folder.')).toBeTruthy();
@@ -254,7 +217,7 @@ it("is one Import button where one chooser takes either: a folder chosen is open
   expect(places.at(-1)).toEqual({ view: 'project', project: 'p2', path: 'STEP' });
   // The sidebar's +, by Projects, stays the folder chooser; File… alone is never asked for.
   await press(screen.getByRole('button', { name: 'Open a folder as a project' }));
-  expect([importAny.mock.calls.length, importFolder.mock.calls.length, pick.mock.calls.length]).toEqual([4, 1, 0]);
+  expect([chooseAny.mock.calls.length, chooseFolder.mock.calls.length, chooseFile.mock.calls.length]).toEqual([4, 1, 0]);
   view.unmount();
   // Counted by what was chosen, by File's and Folder's names (and the +, Folder's); a cancel counts nothing.
   expect(reported(reports)).toEqual({ home_pick: 1, home_import_folder: 3 });
@@ -272,19 +235,19 @@ it('opens and stars through the host, and with nothing yet says how a file gets 
   expect(screen.queryByRole('button', { name: 'Import', exact: true })).toBeNull();
   cleanup();
 
-  const inPlace = library([model('a.step'), model('b.stl', { missing: true })]);
+  const inPlace = library([model('a.step'), model('b.stl', { gone: true })]);
   render(<ModelLibrary library={inPlace} />);
   const open = await screen.findByRole('button', { name: 'Open a.step' });
   expect((screen.getByRole('button', { name: 'Open b.stl' }) as HTMLButtonElement).disabled).toBe(true);
   expect(screen.getByRole('button', { name: 'Open b.stl' }).textContent).toContain('File unavailable');
   await act(async () => { fireEvent.click(open); });
-  expect(inPlace.open).toHaveBeenCalledWith(expect.objectContaining({ name: 'a.step' }));
-  // Star is the card's menu's too, the host's `pin` (the word the wire shipped with). The list is by last activity, and
-  // the host's own order (its starred first) where two tie.
+  expect(inPlace.open).toHaveBeenCalledWith('id-a.step', 'a.step');
+  // Star is the card's menu's too. The list is by last activity, and the engine's own order (its starred first) where
+  // two tie.
   await act(async () => { fireEvent.click(within(await menu('b.stl')).getByRole('menuitem', { name: 'Star' })); });
-  expect(inPlace.change).toHaveBeenLastCalledWith('pin', expect.objectContaining({ name: 'b.stl' }));
+  expect(inPlace.star).toHaveBeenLastCalledWith('id-b.stl', true);
   // The engine says Recents moved: read again, as the engine lists it now.
-  await shown.workspace!.say('recents');
+  await moved('recents');
   await waitFor(() => expect(within(screen.getByRole('list', { name: 'Files' })).getAllByRole('listitem')[0].textContent).toContain('b.stl'));
   const files = within(screen.getByRole('list', { name: 'Files' })).getAllByRole('listitem');
   expect(files.map(item => within(item).getAllByRole('button')[0].getAttribute('aria-label'))).toEqual(['Open b.stl', 'Open a.step']);
@@ -294,18 +257,18 @@ it('opens and stars through the host, and with nothing yet says how a file gets 
   expect(within(files[1]).getByRole('button', { name: 'Star' }).getAttribute('aria-pressed')).toBe('false');
   expect(within(files[1]).getByRole('button', { name: 'Star' }).querySelector('svg.lucide-star')?.getAttribute('fill')).toBe('none');
   await act(async () => { fireEvent.click(within(files[1]).getByRole('button', { name: 'Star' })); });
-  expect(inPlace.change).toHaveBeenLastCalledWith('pin', expect.objectContaining({ name: 'a.step' }));
+  expect(inPlace.star).toHaveBeenLastCalledWith('id-a.step', true);
   cleanup();
-  render(<ModelLibrary library={library([model('b.stl', { pinned: true })])} />);
+  render(<ModelLibrary library={library([model('b.stl', { starred: true })])} />);
   await screen.findByRole('button', { name: 'Open b.stl' });
   expect(items(await menu('b.stl'))).toEqual(['Open', 'Unstar']);
 });
 
 it('stands placeholders where the models will be while the list is read, and opens one at a time with a spinner over it', async () => {
-  let listed!: (models: LibraryModel[]) => void;
+  let listed!: (models: HomeRow[]) => void;
   let opened!: () => void;
   const source = library([], {
-    list: () => new Promise<readonly LibraryModel[]>(resolve => { listed = resolve; }),
+    rows: () => new Promise<readonly HomeRow[]>(resolve => { listed = resolve; }),
     open: vi.fn(() => new Promise<void>(resolve => { opened = resolve; })),
   });
   render(<ModelLibrary library={source} layout="list" />);
@@ -405,7 +368,7 @@ it('gives each card one menu: Open, Copy path, Copy link and Reveal where the ho
   expect(revealed).toEqual(['/work/parts/bracket.step']);
   open = await shown();
   await act(async () => { fireEvent.click(within(open).getByRole('menuitem', { name: 'Open' })); });
-  expect(source.open).toHaveBeenCalledWith(expect.objectContaining({ name: 'bracket.step' }));
+  expect(source.open).toHaveBeenCalledWith('id-bracket', 'bracket.step');
   cleanup();
   // A host that can do nothing with a file on disk offers neither.
   render(<ModelLibrary library={library([model('bracket.step')])} />);
@@ -430,7 +393,7 @@ it('gives a card no glyph, and has no kind tabs: every document of a place is li
 
 it('has no kind tabs in Recents, Starred, a project\'s page or a search, nor any kind in the address', async () => {
   const p1 = project('p1', 'tag');
-  const mixed = [model('a.step', { pinned: true }), model('b.dxf', { pinned: true }), model('c.urdf', { pinned: true })];
+  const mixed = [model('a.step', { starred: true }), model('b.dxf', { starred: true }), model('c.urdf', { starred: true })];
   const source = library(mixed, hosted([p1], [file(p1, 'tag.step'), file(p1, 'tag.dxf'), file(p1, 'tag.urdf')]));
   const none = () => [document.querySelector('[data-library-kinds]'), screen.queryByRole('group', { name: 'Show' }), screen.queryByRole('button', { name: 'Robots' })];
   const view = render(<ModelLibrary library={source} place={{ view: 'recents' }} />);
@@ -501,14 +464,14 @@ it('shows why an open failed where the library shows it', async () => {
 
 it('reads its place again when the engine says it moved, keeping the cards when nothing changed', async () => {
   const list = vi.fn(async () => [model('plate.step')]);
-  render(<ModelLibrary library={library([], { list })} />);
+  render(<ModelLibrary library={library([], { rows: list })} />);
   const card = await screen.findByRole('button', { name: 'Open plate.step' });
   expect(list).toHaveBeenCalledTimes(1);
-  await shown.workspace!.say('recents');
+  await moved('recents');
   await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
   expect(screen.getByRole('button', { name: 'Open plate.step' })).toBe(card);
   // Another place moving reads nothing here.
-  await shown.workspace!.say('starred');
+  await moved('starred');
   expect(list).toHaveBeenCalledTimes(2);
 });
 
@@ -521,7 +484,7 @@ it('asks nothing on a timer, nor as the page is hidden and shown again: what cha
   };
   try {
     const list = vi.fn(async () => [model('plate.step')]);
-    render(<ModelLibrary library={library([], { list })} />);
+    render(<ModelLibrary library={library([], { rows: list })} />);
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
     expect(list).toHaveBeenCalledTimes(1);
     await act(async () => { hide(true); await vi.advanceTimersByTimeAsync(10_000); });
@@ -545,7 +508,7 @@ it("counts what a person does on the home by name: a search begun, a card opened
 it('counts the star, from its button or the menu, by the names it shipped with, the grid/list switch, and Copy path, Copy link and Reveal', async () => {
   const reports: { control: string; count: number; seconds: number }[][] = [];
   const fileActions = { platform: 'darwin' as const, perform: { 'copy-path': () => {}, 'copy-link': () => {}, reveal: () => {} } };
-  const source = library([model('bracket.step'), model('plate.step', { pinned: true })]);
+  const source = library([model('bracket.step'), model('plate.step', { starred: true })]);
   // A host that keeps the layout chosen, as the tab does.
   function Kept() {
     const [layout, setLayout] = useState<'grid' | 'list'>('grid');
@@ -578,22 +541,20 @@ it('counts the star, from its button or the menu, by the names it shipped with, 
 // Every picture is the light viewport's, on the model area's light gradient in both themes: none (a board's
 // or a drawing's included) is turned for the dark theme.
 it("shows every card's light picture in both themes, never turned, and badges it with its format", async () => {
-  const thumbnail = vi.fn(async (item: LibraryModel) => `data:${item.name}:${item.thumbnail}`);
-  const source = library([model('video.kicad_pcb', { thumbnail: 'light.png', pictured: Date.now() / 1000 }),
-    model('plate.dxf', { thumbnail: 'plate.png', pictured: Date.now() / 1000 }), model('arm.xbf')], { thumbnail });
+  const picture = vi.fn(async (row: Pick<HomeRow, 'id' | 'picture'>) => `data:${row.id.slice(3)}:${row.picture}`);
+  const source = library([model('video.kicad_pcb', { picture: 'light.png' }), model('plate.dxf', { picture: 'plate.png' }), model('arm.xbf')], { picture });
   const home = (colorScheme: 'light' | 'dark') => <ViewerHostContext.Provider value={{ environment: { colorScheme } } as any}><ModelLibrary library={source} /></ViewerHostContext.Provider>;
   const view = render(home('dark'));
-  const picture = (name: string) => screen.getByRole('button', { name: `Open ${name}` }).closest('.cad-library-card')!.querySelector('[data-library-picture]')!;
-  await waitFor(() => expect(picture('video.kicad_pcb').querySelector('img')?.getAttribute('src')).toBe('data:video.kicad_pcb:light.png'));
-  await waitFor(() => expect(picture('plate.dxf').querySelector('img')?.getAttribute('src')).toBe('data:plate.dxf:plate.png'));
+  const pictureOf = (name: string) => screen.getByRole('button', { name: `Open ${name}` }).closest('.cad-library-card')!.querySelector('[data-library-picture]')!;
+  await waitFor(() => expect(pictureOf('video.kicad_pcb').querySelector('img')?.getAttribute('src')).toBe('data:video.kicad_pcb:light.png'));
+  await waitFor(() => expect(pictureOf('plate.dxf').querySelector('img')?.getAttribute('src')).toBe('data:plate.dxf:plate.png'));
   view.rerender(home('light'));
-  expect(picture('video.kicad_pcb').querySelector('img')?.getAttribute('src')).toBe('data:video.kicad_pcb:light.png');
-  expect(thumbnail.mock.calls.every(call => call.length === 1)).toBe(true);
+  expect(pictureOf('video.kicad_pcb').querySelector('img')?.getAttribute('src')).toBe('data:video.kicad_pcb:light.png');
   // A card whose row names no picture is its format's tile: nothing is asked for it, and nothing draws one.
-  expect([...new Set(thumbnail.mock.calls.map(([item]) => item.name))].sort()).toEqual(['plate.dxf', 'video.kicad_pcb']);
-  expect(picture('arm.xbf').querySelector('img')).toBeNull();
-  expect(['video.kicad_pcb', 'plate.dxf'].map(name => [picture(name).hasAttribute('data-drawing'), picture(name).hasAttribute('data-thumbnail-variant')])).toEqual([[false, false], [false, false]]);
-  expect(['video.kicad_pcb', 'plate.dxf', 'arm.xbf'].map(name => picture(name).querySelector('[data-library-format]')?.textContent)).toEqual(['KiCad PCB', 'DXF', 'XBF']);
+  expect([...new Set(picture.mock.calls.map(([row]) => row.id))].sort()).toEqual(['id-plate.dxf', 'id-video.kicad_pcb']);
+  expect(pictureOf('arm.xbf').querySelector('img')).toBeNull();
+  expect(['video.kicad_pcb', 'plate.dxf'].map(name => [pictureOf(name).hasAttribute('data-drawing'), pictureOf(name).hasAttribute('data-thumbnail-variant')])).toEqual([[false, false], [false, false]]);
+  expect(['video.kicad_pcb', 'plate.dxf', 'arm.xbf'].map(name => pictureOf(name).querySelector('[data-library-format]')?.textContent)).toEqual(['KiCad PCB', 'DXF', 'XBF']);
 });
 
 it('calls a model a Part or an Assembly by its parts, XBF where they are not known, and every other file by its format', async () => {
@@ -624,29 +585,28 @@ it("says a card's age alone, the list saying both times", async () => {
   expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Recents');
 });
 
-// A project as the host lists it.
-const project = (id: string, name: string, extra: Partial<LibraryProject> = {}): LibraryProject =>
-  ({ id, name, root: `/Users/sam/cad/${name}`, opened: 1, missing: false, ...extra });
+// A project as the engine lists it.
+const project = (id: string, name: string, extra: Partial<HomeProject> = {}): HomeProject =>
+  ({ id, name, root: `/Users/sam/cad/${name}`, created: null, opened: 1, missing: false, ...extra });
 // A file of a project, by its path below the project's root, as its folder lists it: one no page has opened.
-const file = (of: LibraryProject, below: string, extra: Partial<LibraryModel> = {}) => model(below.split('/').pop()!, {
-  path: `${of.root}/${below}`, id: `file-${of.id}-${below}`, folder: `${of.root}/${below}`.replace(/\/[^/]*$/, ''), project: of.id,
-  opened: null, created: null, ...extra });
-// A host's projects, and each one's folder answered from the files below it as a CAD host answers it
+const file = (of: HomeProject, below: string, extra: Partial<HomeRow> = {}) => model(below.split('/').pop()!, {
+  path: `${of.root}/${below}`, id: `file-${of.id}-${below}`, project: { id: of.id, path: below }, opened: null, ...extra });
+// A host's projects, and each one's folder answered from the files below it as the engine answers it
 // (`GET /api/home?place=project/<id>`): its subfolders that hold a file, then its files; with words, every file below that
 // holds them all, and no folders. A folder that holds nothing is not there.
-function hosted(projects: LibraryProject[], files: LibraryModel[] = [], extra: Partial<LibraryFolder> = {}) {
-  const folder = vi.fn(async (id: string, { path = '', q = '' }: { path?: string; q?: string }): Promise<LibraryFolder> => {
+function hosted(projects: HomeProject[], files: HomeRow[] = [], extra: Partial<FolderRead> = {}) {
+  const folder = vi.fn(async (id: string, { path = '', q = '' }: { path?: string; q?: string }): Promise<FolderRead> => {
     const found = projects.find(entry => entry.id === id);
     if (!found) throw new Error(`no project ${id}`);
     const base = path ? `${found.root}/${path}` : found.root;
-    const below = files.filter(item => item.project === id && item.path.startsWith(`${base}/`)).map(item => ({ item, rest: item.path.slice(base.length + 1) }));
+    const below = files.filter(row => row.project?.id === id && row.path.startsWith(`${base}/`)).map(row => ({ row, rest: row.path.slice(base.length + 1) }));
     if (path && !below.length) throw new Error(`no folder ${path} in ${found.name}`);
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-    if (words.length) return { project: found, path, folders: [], truncated: false, ...extra,
-      documents: below.filter(({ rest }) => words.every(word => rest.toLowerCase().includes(word))).map(({ item }) => item) };
+    if (words.length) return { truncated: false, ...extra, rows: below.filter(({ rest }) => words.every(word => rest.toLowerCase().includes(word))).map(({ row }) => row) };
     const names = [...new Set(below.filter(({ rest }) => rest.includes('/')).map(({ rest }) => rest.split('/')[0]))];
-    return { project: found, path, folders: names.map(name => ({ name, path: path ? `${path}/${name}` : name })), truncated: false, ...extra,
-      documents: below.filter(({ rest }) => !rest.includes('/')).map(({ item }) => item) };
+    const folders = names.map(name => homeRow(`${base}/${name}`, { id: `folder:${path ? `${path}/${name}` : name}`, kind: null, folder: true, version: null,
+      size: null, project: { id, path: path ? `${path}/${name}` : name } }));
+    return { truncated: false, ...extra, rows: [...folders, ...below.filter(({ rest }) => !rest.includes('/')).map(({ row }) => row)] };
   });
   return { projects: async () => projects, folder };
 }
@@ -659,7 +619,7 @@ const reported = (reports: { control: string; count: number }[][]) => reports.fl
 it('lists its places in a sidebar with no counts: Recents, Starred, then each project, the one on screen marked', async () => {
   const reports: { control: string; count: number; seconds: number }[][] = [];
   const tag = project('p1', 'heart-tag'), lamp = project('p2', 'lamp', { missing: true });
-  const recents = [model('opened.stl', { path: '/Users/sam/cad/heart-tag/STL/part_0.stl', project: 'p1', pinned: true }), model('loose.step'), model('other.stl', { pinned: true })];
+  const recents = [model('opened.stl', { path: '/Users/sam/cad/heart-tag/STL/part_0.stl', project: 'p1', starred: true }), model('loose.step'), model('other.stl', { starred: true })];
   const places: unknown[] = [];
   const view = render(<ControlUsageProvider report={counts => reports.push(counts)}>
     <ModelLibrary library={library(recents, hosted([tag, lamp], [file(tag, 'top.step'), file(tag, 'STL/part_0.stl'), file(tag, 'STL/part_1.stl')]))}
@@ -769,7 +729,7 @@ it("a project's top page leads with its files opened or built below the top, new
   const tag = project('p1', 'heart-tag'), gear = project('p2', 'gear');
   const now = Date.now() / 1000;
   // Opened lately and never changed since, so the order is by the opening alone and not by when the fixtures were built.
-  const opened = (of: LibraryProject, below: string, hours: number) => ({ ...file(of, below), opened: now - hours * 3600, updated: null });
+  const opened = (of: HomeProject, below: string, hours: number) => ({ ...file(of, below), opened: now - hours * 3600, updated: null });
   const rows = [opened(tag, 'housing/v3/housing.xbf', 3), opened(tag, 'top.step', 1), opened(tag, 'exports/housing.step', 7), opened(tag, 'dxf/plate.dxf', 2),
     ...['a', 'b', 'c'].map((name, index) => opened(tag, `dxf/old/${name}.dxf`, 20 + index)), opened(gear, 'sub/gear.step', 0.5), model('loose.step', { opened: now })];
   const host = hosted([tag, gear], [file(tag, 'top.step'), file(tag, 'top.dxf'), file(tag, 'housing/v3/housing.xbf'), file(tag, 'exports/housing.step'), file(tag, 'dxf/plate.dxf')]);
@@ -810,7 +770,7 @@ it("a project's top page leads with its files opened or built below the top, new
   expect([screen.queryByRole('list', { name: 'Recent' }), screen.getByRole('main').querySelectorAll('h2').length]).toEqual([null, 0]);
 });
 
-// A folder's page lists every file in it. A file the viewer does not open (`documentKind: null`, as a CAD host's row of it
+// A folder's page lists every file in it. A file the viewer does not open (`kind: null`, as a CAD host's row of it
 // says) comes after the documents: in the grid a tile of the folders' family, in the list a row; and a press on it opens
 // it, as a press on a document does: in an app of the computer's, there being no page for it.
 it("lists every file of a folder, the documents first; a press on one that is no document opens it with the default handler, else the host's first app, and says so where nothing opens it", async () => {
@@ -818,8 +778,8 @@ it("lists every file of a folder, the documents first; a press on one that is no
   // A submenu's list scrolls in the chrome's scroll region, which measures itself.
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
   const tag = project('p1', 'heart-tag');
-  const other = (below: string) => file(tag, below, { documentKind: null, thumbnail: null });
-  const files = [file(tag, 'arm.xbf', { documentKind: 'xbf' }), other('datasheet.pdf'), other('build.py'), other('Makefile'), other('run.sh'), other('locked.pdf'), file(tag, 'lid.step', { documentKind: 'step' })];
+  const other = (below: string) => file(tag, below, { kind: null, picture: null });
+  const files = [file(tag, 'arm.xbf', { kind: 'xbf' }), other('datasheet.pdf'), other('build.py'), other('Makefile'), other('run.sh'), other('locked.pdf'), file(tag, 'lid.step', { kind: 'step' })];
   const asked: string[] = [], opened: unknown[] = [], done: string[] = [];
   // Open in's answer for each, as a CAD host gives it: one target, the file; `default` there only as false.
   const answers: Record<string, object> = {
@@ -934,8 +894,8 @@ it("lists every file of a folder, the documents first; a press on one that is no
 
 it("orders a folder's page in groups, each in the Sort's order: its folders, its documents, then the files no page opens", async () => {
   const tag = project('p1', 'heart-tag');
-  const files = [file(tag, 'zeta.step', { documentKind: 'step', updated: 50 }), file(tag, 'beta.pdf', { documentKind: null, updated: 90 }),
-    file(tag, 'alpha.xbf', { documentKind: 'xbf', updated: 10 }), file(tag, 'gamma.py', { documentKind: null, updated: 20 }), file(tag, 'sub/inner.step')];
+  const files = [file(tag, 'zeta.step', { kind: 'step', updated: 50 }), file(tag, 'beta.pdf', { kind: null, updated: 90 }),
+    file(tag, 'alpha.xbf', { kind: 'xbf', updated: 10 }), file(tag, 'gamma.py', { kind: null, updated: 20 }), file(tag, 'sub/inner.step')];
   // A host that shows a file in its file manager: each file is a press.
   const fileActions = { platform: 'linux' as const, perform: { 'copy-path': () => {}, reveal: () => {} } };
   const page = (sort: 'activity' | 'name', layout: 'grid' | 'list') => <ModelLibrary library={library([], hosted([tag], files))} fileActions={fileActions} layout={layout}
@@ -954,7 +914,7 @@ it("orders a folder's page in groups, each in the Sort's order: its folders, its
 
 it("groups a search's results as a folder's page is, the documents' cards then the other files' tiles; and while a file's tile is being opened, a spinner stands where its glyph is", async () => {
   const tag = project('p1', 'heart-tag');
-  const host = hosted([tag], [file(tag, 'arm.xbf', { documentKind: 'xbf' }), file(tag, 'build.py', { documentKind: null }), file(tag, 'build.step', { documentKind: 'step' })]);
+  const host = hosted([tag], [file(tag, 'arm.xbf', { kind: 'xbf' }), file(tag, 'build.py', { kind: null }), file(tag, 'build.step', { kind: 'step' })]);
   let answer!: (files: unknown) => void;
   const openApp = vi.fn(async () => {});
   const fileActions = { platform: 'linux' as const, perform: { 'copy-path': () => {} }, apps: () => new Promise(resolve => { answer = resolve; }) as never, openApp };
@@ -979,8 +939,8 @@ it("groups a search's results as a folder's page is, the documents' cards then t
 
 it("groups a search's rows in the list the documents' first, then the other files', each in the Sort's order, and no cell is blank or says Standalone", async () => {
   const tag = project('p1', 'heart-tag');
-  const loose = (below: string) => file(tag, below, { documentKind: null, thumbnail: null, updated: null });
-  const host = hosted([tag], [loose('a-build.py'), file(tag, 'z-build.step', { documentKind: 'step', updated: null }), file(tag, 'b-build.step', { documentKind: 'step' }), loose('c-build.pdf')]);
+  const loose = (below: string) => file(tag, below, { kind: null, picture: null, updated: null });
+  const host = hosted([tag], [loose('a-build.py'), file(tag, 'z-build.step', { kind: 'step', updated: null }), file(tag, 'b-build.step', { kind: 'step' }), loose('c-build.pdf')]);
   const fileActions = { platform: 'linux' as const, perform: { 'copy-path': () => {} }, apps: async () => ({ targets: [] }) as never, openApp: async () => {} };
   render(<ModelLibrary library={library([], host)} fileActions={fileActions} layout="list" sort="name" onSortChange={() => {}} place={{ view: 'project', project: 'p1' }} />);
   await screen.findByRole('button', { name: 'Open a-build.py' });
@@ -997,7 +957,7 @@ it("groups a search's rows in the list the documents' first, then the other file
 
 it('a file that is no document does what its host can: shown in the file manager where the host opens no apps, and no control at all where it can do neither', async () => {
   const tag = project('p1', 'heart-tag');
-  const files = [file(tag, 'arm.xbf', { documentKind: 'xbf' }), file(tag, 'notes.md', { documentKind: null })];
+  const files = [file(tag, 'arm.xbf', { kind: 'xbf' }), file(tag, 'notes.md', { kind: null })];
   const done: string[] = [];
   const page = (fileActions?: object) => <ModelLibrary library={library([], hosted([tag], files))} fileActions={fileActions as never} place={{ view: 'project', project: 'p1' }} />;
   // A host that opens no apps: a press shows the file in its file manager, and the ⋯ has what the host can do.
@@ -1056,7 +1016,7 @@ it("narrows a project's page by the path below the project's folder: its own nam
 
 it("says a card's last activity alone, as Figma's cards do: no project before it in Recents or Starred", async () => {
   const tag = project('p1', 'heart-tag');
-  const source = library([{ ...file(tag, 'src/arm.xbf'), opened: 5, pinned: true }, model('loose.step', { pinned: true })], hosted([tag]));
+  const source = library([{ ...file(tag, 'src/arm.xbf'), opened: 5, starred: true }, model('loose.step', { starred: true })], hosted([tag]));
   const home = (at: Parameters<typeof ModelLibrary>[0]['place']) => <ModelLibrary library={source} place={at} />;
   const view = render(home({ view: 'recents' }));
   await waitFor(() => expect(place('project:p1')).toBeTruthy());
@@ -1071,7 +1031,7 @@ it("says a card's last activity alone, as Figma's cards do: no project before it
 it("sorts the place on screen by last activity, by name, by last viewed or by last edited, the host keeping the choice", async () => {
   const reports: { control: string; count: number; seconds: number }[][] = [];
   const documents = [model('b10.step', { opened: 100, updated: 30 }), model('b9.step', { updated: 40, opened: null }), model('arm.xbf', { opened: 50, updated: 10 }),
-    model('Axle.dxf', { opened: 70, updated: 20, pinned: true })];
+    model('Axle.dxf', { opened: 70, updated: 20, starred: true })];
   const sorts: string[] = [];
   const home = (sort?: 'activity' | 'name' | 'viewed' | 'edited') => <ControlUsageProvider report={counts => reports.push(counts)}>
     <ModelLibrary library={library(documents)} sort={sort} onSortChange={next => sorts.push(next)} /></ControlUsageProvider>;
@@ -1112,7 +1072,7 @@ it("sorts the place on screen by last activity, by name, by last viewed or by la
 });
 
 it('narrows Recents and Starred with a search of the rows in hand, and says when nothing matches', async () => {
-  const source = library([model('part_1.stl', { pinned: true }), model('part_2.stl', { pinned: true })]);
+  const source = library([model('part_1.stl', { starred: true }), model('part_2.stl', { starred: true })]);
   render(<ModelLibrary library={source} place={{ view: 'pinned' }} />);
   await screen.findByRole('button', { name: 'Open part_2.stl' });
   fireEvent.change(screen.getByRole('searchbox', { name: 'Search models' }), { target: { value: 'part_2' } });
@@ -1126,9 +1086,9 @@ it('narrows Recents and Starred with a search of the rows in hand, and says when
 it("gives a project's page a menu: the folder on screen's Copy path and Reveal, and Remove from CAD, which forgets the project alone, goes to Recents and says so", async () => {
   const perform = { 'copy-path': vi.fn(async () => {}), reveal: vi.fn(async () => {}) };
   let listed = [project('p1', 'heart-tag')];
-  const removeProject = vi.fn(async () => { listed = []; return listed; });
+  const forget = vi.fn(async (_id: string) => { listed = []; return listed; });
   const places: unknown[] = [];
-  const source = library([model('loose.step')], { ...hosted(listed, [file(listed[0], 'part_0.stl')]), projects: async () => listed, removeProject });
+  const source = library([model('loose.step')], { ...hosted(listed, [file(listed[0], 'part_0.stl')]), projects: async () => listed, forget });
   const page = () => <ModelLibrary library={source} fileActions={{ platform: 'darwin', perform }} onPlaceChange={next => places.push(next)} />;
   let view = render(page());
   await waitFor(() => expect(place('project:p1')).toBeTruthy());
@@ -1147,7 +1107,7 @@ it("gives a project's page a menu: the folder on screen's Copy path and Reveal, 
   await act(async () => { fireEvent.click(place('project:p1')); });
   await act(async () => { fireEvent.pointerDown(trigger(), { button: 0, ctrlKey: false, pointerType: 'mouse' }); });
   await act(async () => { fireEvent.click(await screen.findByRole('menuitem', { name: 'Remove from CAD' })); });
-  expect(removeProject).toHaveBeenCalledWith(expect.objectContaining({ id: 'p1' }));
+  expect(forget).toHaveBeenCalledWith('p1');
   expect(await screen.findByText('heart-tag removed. Nothing on disk changed.')).toBeTruthy();
   expect([place('project:p1'), place('recents').getAttribute('aria-current'), opens()]).toEqual([null, 'page', ['Open loose.step']]);
   expect(places).toEqual([{ view: 'project', project: 'p1' }, { view: 'recents' }]);
@@ -1157,17 +1117,19 @@ it("gives a project's page a menu: the folder on screen's Copy path and Reveal, 
 });
 
 it("goes to the page of the project Import's Folder opened, from the sidebar's + too, and says what came of it", async () => {
-  let listed: LibraryProject[] = [];
+  let listed: HomeProject[] = [];
   const gear = project('p2', 'gear', { root: '/w/gear' });
   const folders = hosted([gear], [file(gear, 'part_0.stl'), file(gear, 'STEP/gear.step')]);
-  const answers = [{ project: { id: 'p2', name: 'gear', root: '/w/gear' }, made: true, folder: '/w/gear' },
-    { project: { id: 'p2', name: 'gear', root: '/w/gear' }, made: false, folder: '/w/gear/STEP' },
-    { project: { id: 'p2', name: 'gear', root: '/w/gear' }, made: false, folder: '/w/gear' }];
-  // The projects list it a read later than its answer: its page waits for it meanwhile.
+  // The folders chosen in turn: the project's own, one inside it, and the project's again.
+  const chosen = ['/w/gear', '/w/gear/STEP', '/w/gear'];
+  const chooseFolder = vi.fn(async (_start: string | null) => chosen.shift()!);
+  // The projects list it a read later than the engine's answer: its page waits for it meanwhile.
   let arrive!: () => void;
-  const importFolder = vi.fn(async () => { arrive = () => { listed = [gear]; }; return answers.shift()!; });
+  let made = true;
+  const add = vi.fn(async () => { arrive = () => { listed = [gear]; }; const answer = { project: gear, made }; made = false; return answer; });
   const places: unknown[] = [];
-  render(<ModelLibrary library={library([], { folder: folders.folder, projects: async () => listed, importFolder, pick: async () => {} })} onPlaceChange={next => places.push(next)} />);
+  render(<ModelLibrary library={library([], { folder: folders.folder, projects: async () => listed, chooseFolder, add, chooseFile: async () => null })}
+    onPlaceChange={next => places.push(next)} />);
   await screen.findByText('Nothing here yet');
   // No projects yet: said where they would be.
   expect(within(screen.getByRole('navigation', { name: 'Places' })).getByText('No projects yet.')).toBeTruthy();
@@ -1180,7 +1142,7 @@ it("goes to the page of the project Import's Folder opened, from the sidebar's +
   expect(places).toEqual([{ view: 'project', project: 'p2' }]);
   expect(screen.getByRole('list', { name: 'Files' }).getAttribute('aria-busy')).toBe('true');
   await act(async () => { arrive(); });
-  await shown.workspace!.say('project/p2');
+  await moved('project/p2');
   await screen.findByRole('button', { name: 'Open part_0.stl' });
   expect([screen.getByRole('main').querySelector('h1')?.textContent, place('project:p2').getAttribute('aria-current')]).toEqual(['gear', 'page']);
   await choose();
@@ -1191,7 +1153,7 @@ it("goes to the page of the project Import's Folder opened, from the sidebar's +
   // The sidebar's +, by Projects: the same chooser.
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Open a folder as a project' })); });
   expect(await screen.findByText('gear is already a project.')).toBeTruthy();
-  expect(importFolder).toHaveBeenCalledTimes(3);
+  expect(chooseFolder).toHaveBeenCalledTimes(3);
   cleanup();
   // A host with no chooser has no +.
   render(<ModelLibrary library={library([], { projects: async () => [] })} />);
@@ -1201,7 +1163,7 @@ it("goes to the page of the project Import's Folder opened, from the sidebar's +
 
 it('says what each place lacks: an empty project, one whose folder is gone, one no longer listed, a folder that cannot be read, and projects that cannot be read', async () => {
   const tag = project('p1', 'heart-tag'), lamp = project('p2', 'lamp', { missing: true });
-  const source = library([model('loose.step', { project: 'p1' })], hosted([tag, lamp], [file(lamp, 'part_0.stl')]));
+  const source = library([model('loose.step', { project: { id: 'p1', path: 'loose.step' } })], hosted([tag, lamp], [file(lamp, 'part_0.stl')]));
   const home = (at: Parameters<typeof ModelLibrary>[0]['place'], from = source) => <ModelLibrary library={from} place={at} />;
   const view = render(home({ view: 'project', project: 'p1' }));
   expect(await screen.findByText('This folder is empty.')).toBeTruthy();
@@ -1225,14 +1187,13 @@ it('says what each place lacks: an empty project, one whose folder is gone, one 
   expect(await within(screen.getByRole('main')).findByText("Couldn't read the projects.")).toBeTruthy();
 });
 
-// The host's addresses (`navigation.hrefOf`): a document's page by its id, a place's on the home; a document named by
-// its path (its row carries no id) has none.
-const addresses: LibraryNavigation = { hrefOf: target => 'document' in target ? (target.document.startsWith('/') ? null : `/${target.document}?token=t`)
+// The host's addresses (`navigation.hrefOf`): a document's page by its id, a place's on the home.
+const addresses: LibraryNavigation = { hrefOf: target => 'document' in target ? `/${target.document}?token=t`
   : `/?${target.home.view === 'project' ? `project=${target.home.project}${target.home.path ? `&path=${target.home.path}` : ''}` : `view=${target.home.view}`}` };
 
 it("makes a card's and a row's main press a real link where the host gives the document an address, and a button where it gives none", async () => {
   const tag = project('p1', 'heart-tag');
-  const source = library([model('bracket.step', { id: 'id-bracket' }), model('gone.step', { id: 'id-gone', missing: true }), model('unnamed.step')],
+  const source = library([model('bracket.step', { id: 'id-bracket' }), model('gone.step', { id: 'id-gone', gone: true })],
     hosted([tag], [file(tag, 'part_0.stl'), file(tag, 'STL/part_1.stl')]));
   for (const layout of ['grid', 'list'] as const) {
     const view = render(<ModelLibrary library={source} layout={layout} navigation={addresses} />);
@@ -1251,8 +1212,6 @@ it("makes a card's and a row's main press a real link where the host gives the d
     expect(source.open).toHaveBeenCalledTimes(1);
     // A document that is gone opens nowhere: a disabled button.
     expect([(screen.getByRole('button', { name: 'Open gone.step' }) as HTMLButtonElement).disabled, screen.queryByRole('link', { name: 'Open gone.step' })]).toEqual([true, null]);
-    // A document the host has no address for (its row carries no id): a button, opened here.
-    expect(screen.getByRole('button', { name: 'Open unnamed.step' }).tagName).toBe('BUTTON');
     // A project's file no page has opened yet has its page (the host knows each file it lists by its id), and its
     // folder has its own address: a plain click goes there in this view.
     await act(async () => { fireEvent.click(place('project:p1')); });
@@ -1287,7 +1246,7 @@ it("offers Open in new tab in every document's menu, directly after Open, and fi
   const reports: { control: string; count: number; seconds: number }[][] = [];
   const opened: unknown[] = [];
   const tag = project('p1', 'heart-tag');
-  const source = library([model('bracket.step', { id: 'id-bracket' })], { ...hosted([tag], [file(tag, 'part_0.stl'), file(tag, 'STL/part_1.stl')]), removeProject: async () => [] });
+  const source = library([model('bracket.step', { id: 'id-bracket' })], { ...hosted([tag], [file(tag, 'part_0.stl'), file(tag, 'STL/part_1.stl')]), forget: async () => [] });
   const home = (navigation: LibraryNavigation, at: Parameters<typeof ModelLibrary>[0]['place'] = { view: 'project', project: 'p1' }) =>
     render(<ControlUsageProvider report={counts => reports.push(counts)}><ModelLibrary library={source} navigation={navigation} place={at} /></ControlUsageProvider>);
   const tab: LibraryNavigation = { openBeside: { kind: 'tab', open: target => { opened.push(target); } } };
@@ -1337,13 +1296,7 @@ it("offers Open in new tab in every document's menu, directly after Open, and fi
   expect(items(await menu('bracket.step'))).toEqual(['Open', 'Star']);
 });
 
-it('names a document whose row carries no id by its path, and says why Open in new tab failed where the library shows it', async () => {
-  const asked: unknown[] = [];
-  render(<ModelLibrary library={library([model('a.step')])} navigation={{ openBeside: { kind: 'tab', open: target => { asked.push(target); } } }} />);
-  await screen.findByRole('button', { name: 'Open a.step' });
-  await act(async () => { fireEvent.click(within(await menu('a.step')).getByRole('menuitem', { name: 'Open in new tab' })); });
-  await waitFor(() => expect(asked).toEqual([{ document: '/work/parts/a.step' }]));
-  cleanup();
+it('says why Open in new tab failed where the library shows it', async () => {
   const navigation: LibraryNavigation = { openBeside: { kind: 'tab', open: async () => { throw new Error('File does not exist: /work/parts/a.step'); } } };
   render(<ModelLibrary library={library([model('a.step')])} navigation={navigation} />);
   await screen.findByRole('button', { name: 'Open a.step' });
@@ -1401,8 +1354,8 @@ it("rings the document just left, brings it into view, and goes back to it from 
 // The home under the viewer's navbar, as a host shows it (`FileViewer`): the sidebar is the viewer's panel over this
 // page (`LibrarySidebar.jsx`, on `file-viewer/panelFrame.jsx`), so its toggle is the navbar's, after the logo. The page
 // is `width` wide: the home's frame, the home and the viewer all measure it.
-function page({ width = 1200, panel, onPanelChange, onPlaceChange, links = true, projects = [] as LibraryProject[], platform = 'darwin', home: homeProps = {}, report }:
-  { width?: number; panel?: object | null; onPanelChange?: (panel: object) => void; onPlaceChange?: (place: unknown) => void; links?: boolean | object; projects?: LibraryProject[];
+function page({ width = 1200, panel, onPanelChange, onPlaceChange, links = true, projects = [] as HomeProject[], platform = 'darwin', home: homeProps = {}, report }:
+  { width?: number; panel?: object | null; onPanelChange?: (panel: object) => void; onPlaceChange?: (place: unknown) => void; links?: boolean | object; projects?: HomeProject[];
     platform?: string; home?: object; report?: (counts: { control: string; count: number; seconds: number }[]) => void } = {}) {
   let wide = width;
   const observers: { callback: (entries: unknown[]) => void; targets: Element[] }[] = [];
@@ -1769,18 +1722,15 @@ it('has no foot where the host hands nothing for it, nor under no file viewer', 
 });
 
 it("lists a starred file that is gone as unavailable, which can be unstarred; and says where the engine cut a list at its most", async () => {
-  const source = library([model('gone.step', { missing: true, pinned: true }), model('here.step')]);
+  const source = library([model('gone.step', { gone: true, starred: true }), model('here.step')]);
   render(<ModelLibrary library={source} />);
   const gone = await screen.findByRole('button', { name: 'Open gone.step' });
   expect([(gone as HTMLButtonElement).disabled, gone.textContent?.includes('File unavailable')]).toEqual([true, true]);
   await act(async () => { fireEvent.click(within(gone.closest('li')!).getByRole('button', { name: 'Unstar' })); });
-  expect(source.change).toHaveBeenLastCalledWith('unpin', expect.objectContaining({ name: 'gone.step' }));
+  expect(source.star).toHaveBeenLastCalledWith('id-gone.step', false);
   cleanup();
   // The engine's read held more than it lists: a line under it says so.
-  const rows = [{ id: 'a', kind: 'step', name: 'a.step', path: '/w/a.step', project: null, folder: false, gone: false, version: 'v', size: 1,
-    updated: 1, opened: 1, starred: false, picture: null, parts: null }];
-  const workspace = { capabilities: { pick: false, pickAny: false }, home: async (place: string) => ({ place, q: null, rows, recent: [], projects: [],
-    truncated: true, revision: 'r' }), picture: async () => null, watch: () => () => {} };
-  render(<Library workspace={workspace as never} onOpen={async () => {}} />);
+  const workspace = fakeWorkspace({ read: async place => homeRead(place, [model('a.step')], { truncated: true }) });
+  render(<Library workspace={workspace} onOpen={async () => {}} />);
   expect((await screen.findByText('Not every file is listed: only the most recent are shown.')).hasAttribute('data-library-truncated')).toBe(true);
 });

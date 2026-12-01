@@ -284,7 +284,7 @@ test("a document in no project offers to import its folder as a project, the cho
   await opened();
   client.documents.open.mockClear();
   await act(async () => { props().onImportFolder!(); });
-  expect(workspace.changed).toEqual(expect.arrayContaining([['pick', 'folder'], ['add', '/models/parts']]));
+  expect(workspace.changed).toEqual(expect.arrayContaining([['pick', 'folder', '/models/parts'], ['add', '/models/parts']]));
   expect(client.documents.open.mock.calls.map(([ref]) => ref)).toEqual([A]);
 });
 

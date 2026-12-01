@@ -327,11 +327,10 @@ export interface CadClientOptions {
 /**
  * What a local engine does for who asks (`GET /api/server`'s `capabilities`), as data: a chooser for the home's Import
  * (`pick`), one chooser of a file or a folder (`pickAny`, a Mac's), a file manager Reveal opens (`reveal`), the page's
- * link (`link`), the web viewer's page opened in the person's browser by the asker's own server (`openInBrowser`),
- * usage counted (`activity`).
+ * link (`link`), usage counted (`activity`).
  */
 export interface WorkspaceCapabilities {
-  pick: boolean; pickAny: boolean; reveal: boolean; link: boolean; openInBrowser: boolean; activity: boolean;
+  pick: boolean; pickAny: boolean; reveal: boolean; link: boolean; activity: boolean;
 }
 /** The engine's own facts, as its `engine` event says them: this start of it, its code's token, its release, its update and the project's notices. */
 export interface EngineFacts {
@@ -344,12 +343,10 @@ export interface EngineFacts {
 }
 /** `GET /api/server`: the engine's facts, the system its file manager is, the person's home and the latest launch's folder, what it does for who asks. */
 export interface WorkspaceServer extends EngineFacts {
-  app: string;
   platform: 'darwin' | 'win32' | 'linux';
   home: string;
   start: string;
   capabilities: WorkspaceCapabilities;
-  kinds: { reads: string[]; exports: Record<string, string[]> };
 }
 /**
  * A place of the home, as the engine names it: `recents`, `starred`, `projects` (the projects alone), `project/<id>` (a
@@ -418,25 +415,23 @@ export interface CadSettingsChange {
   notices?: { dismissed: readonly string[] };
 }
 /**
- * What a workspace's watch hears: a place whose revision is another than its last read's (read it again), the engine's
- * facts or the settings as they are now, the engine going away (`refused`: one answers and refuses the page's token)
- * and coming back, or a place it would not watch.
+ * What a workspace's watch hears: a place's revision, every time the engine says it (the watcher compares it with the
+ * read it shows), the engine's facts or the settings as they are now, and the engine going away (`refused`: one
+ * answers and refuses the page's token) and coming back.
  */
 export type WorkspaceChange =
   | { type: 'home'; place: HomePlace; revision: string | null }
   | { type: 'engine'; engine: EngineFacts }
   | { type: 'settings'; settings: CadSettings }
-  | { type: 'connection'; connected: boolean; refused?: boolean }
-  | { type: 'refused'; place?: HomePlace; error: string };
+  | { type: 'connection'; connected: boolean; refused?: boolean };
 /**
  * A local engine's workspace (`createWorkspace`): the home, a place at a time, and what a person does to it; this
  * computer's actions; the person's settings; the engine itself; and their changes, heard on the host's events port. A
  * page with no engine (a share's, files in hand) has none.
  */
 export interface Workspace {
-  /** `GET /api/server`, as last read (the host's boot read, or its launch's), its engine's facts kept current by `watch`. */
+  /** `GET /api/server`, as last read (the host's boot read, or its launch's), its engine's facts kept current by `watch`; what it does here is its `capabilities`. */
   readonly server: WorkspaceServer;
-  readonly capabilities: WorkspaceCapabilities;
   /** A place's read; with `q`, a search of it (no revision). */
   home(place: HomePlace, options?: CadRequestOptions & { q?: string }): Promise<HomeRead>;
   /** A row's picture (`GET /api/documents/<id>/thumbnail?v=<picture>`): its address, or its bytes as a `data:` address in a page that cannot load the engine's; null for none. */
@@ -444,10 +439,12 @@ export interface Workspace {
   /** `POST /api/home`: each answers the document's row as it is now. */
   star(id: string, on: boolean): Promise<HomeRow>;
   opened(id: string): Promise<HomeRow>;
-  remove(id: string): Promise<HomeRow>;
-  /** A picture of the document as the page drew it, kept only while its file is `version` (the version it was read at). */
+  /**
+   * A picture of the document as the page drew it, kept only while the document's own file is `version`: its file's
+   * version (`files[0].version`, the token its home row's `version` carries), never the document's.
+   */
   keepPicture(id: string, png: Blob, version: string): Promise<HomeRow>;
-  /** How many part occurrences the page read in the document at `version`, kept likewise. */
+  /** How many part occurrences the page read in the document while its own file was `version`, kept likewise. */
   count(id: string, parts: number, version: string): Promise<HomeRow>;
   readonly projects: {
     /** A folder opened as a project: the project, and whether it was made now (false: it was one, or is inside the one answered). */
@@ -455,7 +452,7 @@ export interface Workspace {
     /** A project forgotten, nothing in its folder: the projects as they now are. */
     remove(id: string): Promise<HomeProject[]>;
   };
-  /** Import's chooser: a file, a folder (opening in `start`), or either where `capabilities.pickAny`; null when the person cancels. */
+  /** Import's chooser: a file, a folder (opening in `start`), or either where `server.capabilities.pickAny`; null when the person cancels. */
   pick(what?: 'file'): Promise<string | null>;
   pick(what: 'folder', options?: { start?: string | null }): Promise<string | null>;
   pick(what: 'any'): Promise<{ path: string; folder: boolean } | null>;

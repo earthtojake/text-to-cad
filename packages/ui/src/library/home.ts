@@ -25,36 +25,73 @@ export const isDocument = (row: Pick<HomeRow, "folder" | "kind">) => !row.folder
 export interface PlaceRead { place: HomePlace | null; words: string; read: HomeRead | null; failed: boolean; error: string }
 
 /**
- * One place of the home on screen (`place`; null for none), read through the workspace as it is shown and again only
- * when its revision moves (the place's `home` event) or the engine comes back; with words (`q`), its search, asked once
- * typing rests (`wait` ms), the last answer winning, and read again as its place moves. The same answer twice is not
- * news; until the first answer of a new place or search, the one before stays.
+ * One place of the home on screen (`place`; null for none), read through the workspace as it is shown, and again only
+ * when the engine says a revision of it other than the one of the read on screen (its `home` event): one heard while
+ * this place's own read is out is kept, and asked for once that read lands if it is another than what the read
+ * answered. With words (`q`), its search, asked once typing rests (`wait` ms), the last answer winning, and asked again
+ * as its place moves; the words reach the place's one watch, which lives as long as the place is on screen, by a ref.
+ * A read that failed is asked again when any revision of the place is said, when the engine comes back, and when the
+ * page is shown again: nothing is asked on a timer. The same answer twice is not news; until the first answer of a
+ * new place or search, the one before stays.
  */
 export function usePlace(workspace: Workspace | null | undefined, place: HomePlace | null, { q = "", wait = 0 }: { q?: string; wait?: number } = {}): PlaceRead {
   const words = q.trim();
   const [state, setState] = useState<PlaceRead>({ place: null, words: "", read: null, failed: false, error: "" });
-  const asked = useRef(0);
+  const wordsRef = useRef(words);
+  wordsRef.current = words;
+  const askRef = useRef<() => void>(() => {});
   useEffect(() => {
     if (!workspace || !place) return undefined;
     let live = true;
+    let turn = 0;
+    // The place's revision the read on screen is of (a search's: the last one said), whether a read is out, what was
+    // said of the place while it was, and whether the last read failed.
+    let known: string | null | undefined;
+    let reading = false;
+    let heard: string | null | undefined;
+    let failed = false;
     const ask = () => {
-      const turn = ++asked.current;
-      void workspace.home(place, words ? { q: words } : {}).then(read => {
-        if (!live || turn !== asked.current) return;
-        setState(previous => previous.place === place && previous.words === words && !previous.failed && previous.read
-          && JSON.stringify(previous.read) === JSON.stringify(read) ? previous : { place, words, read, failed: false, error: "" });
+      const mine = ++turn;
+      const asked = wordsRef.current;
+      reading = true;
+      heard = undefined;
+      void workspace.home(place, asked ? { q: asked } : {}).then(read => {
+        if (!live || mine !== turn) return;
+        reading = false;
+        failed = false;
+        if (!asked) known = read.revision;
+        else if (known === undefined && heard !== undefined) known = heard;
+        setState(previous => previous.place === place && previous.words === asked && !previous.failed && previous.read
+          && JSON.stringify(previous.read) === JSON.stringify(read) ? previous : { place, words: asked, read, failed: false, error: "" });
+        if (heard !== undefined && heard !== known) { known = heard; ask(); }
       }, (failure: unknown) => {
-        if (!live || turn !== asked.current) return;
-        setState(previous => ({ place, words, read: previous.place === place && previous.words === words ? previous.read : null, failed: true,
+        if (!live || mine !== turn) return;
+        reading = false;
+        failed = true;
+        setState(previous => ({ place, words: asked, read: previous.place === place && previous.words === asked ? previous.read : null, failed: true,
           error: failure instanceof Error ? failure.message : String(failure) }));
+        if (heard !== undefined) { known = heard; ask(); }
       });
     };
-    const first = words && wait ? setTimeout(ask, wait) : null;
-    if (!first) ask();
+    askRef.current = ask;
     const stop = workspace.watch({ places: [place] }, change => {
-      if ((change.type === "home" && change.place === place) || (change.type === "connection" && change.connected)) ask();
+      if (change.type === "home" && change.place === place) {
+        if (reading) { heard = change.revision; return; }
+        if (failed || change.revision !== known) { known = change.revision; ask(); }
+      } else if (change.type === "connection" && change.connected && failed && !reading) {
+        ask();
+      }
     });
-    return () => { live = false; if (first) clearTimeout(first); stop(); };
+    const page = globalThis.document;
+    const shown = () => { if (page.visibilityState !== "hidden" && failed && !reading) ask(); };
+    page?.addEventListener("visibilitychange", shown);
+    return () => { live = false; askRef.current = () => {}; stop(); page?.removeEventListener("visibilitychange", shown); };
+  }, [workspace, place]);
+  useEffect(() => {
+    if (!workspace || !place) return undefined;
+    const first = words && wait ? setTimeout(() => askRef.current(), wait) : null;
+    if (!first) askRef.current();
+    return () => { if (first) clearTimeout(first); };
   }, [workspace, place, words, wait]);
   return state.place === place ? state : { place, words, read: null, failed: false, error: "" };
 }
@@ -71,7 +108,7 @@ export interface ImportedProject {
 export type ImportedFileOrProject = { file: string } | ImportedProject;
 
 /**
- * Import, with the engine's computer's chooser where it has one (`capabilities.pick`): a file chosen is shown
+ * Import, with the engine's computer's chooser where it has one (`server.capabilities.pick`): a file chosen is shown
  * (`show(path)`), a folder opened as a project; where one chooser takes either (`pickAny`, a Mac's), that one. Each
  * answers null when the person cancels.
  */

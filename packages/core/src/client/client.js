@@ -2,7 +2,6 @@ import { createExportService } from './exports.js';
 import { normalizeViewerOrigin } from '../lib/origin.js';
 import { createViewCoreAt } from '../lib/xbf/viewCore.js';
 import { createEngineDocuments } from './engineDocuments.js';
-export * from '../lib/origin.js';
 
 /** Whether `error` says the document a view asked for is not there (`CadDocuments.open`'s refusal). */
 export function isMissingFileError(error) {
