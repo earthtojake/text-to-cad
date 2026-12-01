@@ -121,7 +121,15 @@ opened again until what is watched changes. The CAD app's is its once-a-second s
 A reader takes a `CadDocument` and nothing else of its backend. Core's are `loadXbfDocument(document, { core,
 previous, ... })` (`lib/xbf/xbfDocument.js`: a model's `.xbf`, an `.xbf`, a STEP) and `loadDrawingDocument(document,
 { core, ... })` (`lib/drawing2d/drawingDocument.js`: a DXF), each its own file read and handed to the page's view core
-(a CAD service's `viewCore()`, one per service). The viewer's shape of one, which every renderer family follows
+(a CAD service's `viewCore()`, one per service); `loadMeshDocument(document)` (`lib/render/meshDocument.js`: an STL's
+or a 3MF's triangles, a GLB's native scene with the files it names beside it read by their names among the document's
+files); and `loadRobotDocument(document, { previous, previousDocument })` (`lib/urdf/loadRobot.js`: a URDF or an
+SRDF resolved in the page from its descriptions, its names resolved with the document's `facts` -- `urdf`,
+`packages`, `references`, `unsent`, `leftOut` -- and every mesh it names read by its name and decoded). A document of
+several files (a GLB and its buffers, a robot) changes when any of them does; read again with what it was and the
+document it was read of, a reader reads only the files whose own version moved. What a mesh file decodes to is kept
+apart from the bytes too, in ONE bounded memory of decodes (192 MB, the decodes used longest ago going first) by the
+document's id, the file's name and its version (and those of the files beside a GLB it read). The viewer's shape of one, which every renderer family follows
 (`@cad/ui`'s `renderers/workspace/document.ts`), is:
 
 ```ts

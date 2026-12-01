@@ -340,20 +340,16 @@ async function formatGate() {
     let { page } = opened;
     // What the page asks of a kernel document or a drawing: its read and its file, nothing the engine derives from it
     // (and nothing of a kind's routes under `/api/v1`, nor its version waited on there: its changes come on the stream);
-    // of a robot, its files' listing and each file by its name (a mesh file's read in a Worker, which is the context's).
+    // of a robot, each file by the name its read lists.
     const routes = new Set();
     const robotReads = [];
     page.on("request", (request) => {
-      const { pathname } = new URL(request.url());
-      const old = /\/api\/v1\/documents\/(?:(?:xbf|step|dxf)\/[^/]+\/([^?]+)|[^/]+\/(version))$/.exec(pathname);
-      if (old) routes.add(`/api/v1 ${old[1] || old[2]}`);
-      const read = /\/api\/documents(?:\/[^/]+(?:\/([^/]+))?)?$/.exec(pathname);
-      if (read) routes.add(read[1] || "read");
-    });
-    context.on("request", (request) => {
       const url = new URL(request.url());
-      const found = /\/api\/v1\/documents\/(?:urdf|srdf)\/[^/]+\/([^?]+)/.exec(url.pathname);
-      if (found) robotReads.push(`${found[1]}${url.searchParams.has("name") ? `:${url.searchParams.get("name")}` : ""}`);
+      const old = /\/api\/v1\/documents\/(?:(?:xbf|step|dxf|urdf|srdf|stl|glb|3mf)\/[^/]+\/([^?]+)|[^/]+\/(version))$/.exec(url.pathname);
+      if (old) routes.add(`/api/v1 ${old[1] || old[2]}`);
+      const read = /\/api\/documents(?:\/[^/]+(?:\/([^/]+))?)?$/.exec(url.pathname);
+      if (read) routes.add(read[1] || "read");
+      if (read?.[1] === "file") robotReads.push(url.searchParams.get("name") || "");
     });
     try {
       if (fixture.kernel || fixture.drawn) {
@@ -411,7 +407,12 @@ async function formatGate() {
       if (fixture.parts) {
         for (const item of presentTree) if (!menu.includes(item)) failures.push(`${fixture.format}: parts menu missing ${item}`);
       }
-      if (fixture.format === "urdf") robotReadGate(robotReads);
+      if (fixture.format === "urdf") robotReadGate(robotReads, routes);
+      else if (!fixture.kernel && !fixture.drawn) {
+        // A mesh file is its document's read and its file, nothing of its kind's routes and no file by an address.
+        const asked = [...routes].filter((route) => route !== "read" && route !== "file");
+        if (asked.length || !routes.has("file")) failures.push(`${fixture.format}: the page asked the engine for ${[...routes].join(", ")}: it reads its file alone`);
+      }
       if (errors.length) failures.push(`${fixture.format}: ${errors.join(" | ")}`);
       results.push({ format: fixture.format, coverage: drawn });
       if (args.out) {
@@ -425,14 +426,14 @@ async function formatGate() {
 }
 
 /**
- * A robot is resolved in the page from its files: the engine is asked for their listing (`project`) and each file by the
- * name it gives (`source?name=`): the description, then its link mesh, which its view draws. Nothing the engine
- * resolves (no `structure`, no `parts/<digest>`): the robot's primitives are meshed in the page.
+ * A robot is resolved in the page from its files: the engine is asked for its document's read and each file by the name
+ * it lists (`file?name=`): the description, then its link mesh. Nothing the engine resolves, and nothing of its kind's
+ * routes under `/api/v1`: the robot's primitives are meshed in the page.
  */
-function robotReadGate(reads) {
-  const routes = new Set(reads.map((read) => read.split(":")[0]));
-  for (const route of routes) if (route !== "project" && route !== "source") failures.push(`urdf: the page asked the engine for ${route}`);
-  for (const wanted of ["project", "source:smoke.urdf", "source:meshes/smoke_tool.stl"]) {
+function robotReadGate(reads, routes) {
+  const asked = [...routes].filter((route) => route !== "read" && route !== "file");
+  if (asked.length) failures.push(`urdf: the page asked the engine for ${asked.join(", ")}`);
+  for (const wanted of ["smoke.urdf", "meshes/smoke_tool.stl"]) {
     if (!reads.includes(wanted)) failures.push(`urdf: the page did not read ${wanted} (it read ${reads.join(", ")})`);
   }
 }
@@ -440,14 +441,14 @@ function robotReadGate(reads) {
 /**
  * A robot on this computer's page draws every mesh the engine reads of it, though a share of it would hold neither: one
  * named by an absolute path to a folder outside the robot's project, and a GLB whose buffer is a file beside it, each
- * read by the name the engine lists it by (`source?name=`).
+ * read by the name its document lists it by (`file?name=`).
  */
 async function robotReachGate() {
   const { context, page, errors } = await newPage();
   const reads = [];
   context.on("request", (request) => {
     const url = new URL(request.url());
-    if (/\/api\/v1\/documents\/urdf\/[^/]+\/source$/.test(url.pathname)) reads.push(url.searchParams.get("name") || "");
+    if (/\/api\/documents\/[^/]+\/file$/.test(url.pathname)) reads.push(url.searchParams.get("name") || "");
   });
   try {
     const canvas = await openFile(page, "reach/reach.urdf");
