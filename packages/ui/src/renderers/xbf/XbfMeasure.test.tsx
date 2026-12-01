@@ -31,7 +31,7 @@ const read = (file: string) => fs.readFileSync(path.join(FIXTURES, file));
 async function bracket() {
   const structure = JSON.parse(read('bracket/structure.json').toString('utf8'));
   const partOf = (key: string) => Uint8Array.from(read(`bracket/${key}.xbm`)).buffer;
-  return createXbfScene(THREE, await loadXbfDocument(engine({ structure, partOf, doc: 'bracket' }).served, { cache: null }));
+  return createXbfScene(THREE, await (({ served, core }) => loadXbfDocument(served, { core, cache: null }))(engine({ structure, partOf, doc: 'bracket' })));
 }
 
 it("Measure's Filter ticks what a press takes, as a STEP's: all, the vertex, else the edge, else the face; each kind alone as it was; any mix; none the free point", async () => {

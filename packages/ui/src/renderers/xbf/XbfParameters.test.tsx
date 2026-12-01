@@ -32,11 +32,10 @@ const modelDocument = (structure: object) => ({ source: { kind: 'xbf', doc: ID }
 const resource = { kind: 'cad-model', path: ID } as const;
 const face = { resource, target: { kind: 'cad-selector', selectors: ['base/f:base.extrude1.2'] } } as const;
 
-function Tab({ client, document, copied = null, drawn = null, onEdit = null, host: given = null }: { client: any, document: any, copied?: string[] | null, drawn?: (string | null)[] | null, onEdit?: (() => void) | null, host?: object | null }) {
-  // The scene's side: what the tab hands it to draw, drawn at once (`useXbfScene`'s `preview` and `previewing`).
-  const [previewing, setPreviewing] = React.useState<string | null>(null);
-  const onPreview = React.useCallback((preview: { id: string } | null) => { drawn?.push(preview?.id ?? null); setPreviewing(preview?.id ?? null); }, [drawn]);
-  const parameters = useXbfParameters({ client, document, onPreview, previewing, onEdit });
+function Tab({ held, document, copied = null, drawn = null, onEdit = null, host: given = null }: { held: any, document: any, copied?: string[] | null, drawn?: (string | null)[] | null, onEdit?: (() => void) | null, host?: object | null }) {
+  // The scene's side: what the tab hands it to draw, drawn at once (`useDocument`'s `preview`).
+  const onPreview = React.useCallback((preview: { id: string } | null) => { drawn?.push(preview?.id ?? null); }, [drawn]);
+  const parameters = useXbfParameters({ parameters: held, document, onPreview, onEdit });
   const host = React.useMemo(() => testHost({ clipboard: { writeText: async (text: string | Promise<string>) => { copied?.push(await text); },
     readText: async () => '', writeImage: async () => {} }, ...given }), [copied, given]);
   return <ViewerHostContext.Provider value={host}>
@@ -53,8 +52,8 @@ const rows = () => [...tab().querySelectorAll<HTMLElement>('[data-parameter]')].
   row.getAttribute('data-parameter-control'), row.querySelector<HTMLInputElement>('input')?.value, row.getAttribute('aria-description')]);
 // Which controls are off: a field disabled, a slider's root marked so.
 const off = () => [...tab().querySelectorAll<HTMLElement>('[data-parameter]')].map(row => Boolean(row.querySelector('input:disabled, [data-slot="slider"][data-disabled]')));
-// A client whose previews are asked and never answered: the tab's controls are live.
-const waiting = () => ({ previewModelParameters: vi.fn(() => new Promise(() => {})) });
+// A document's parameters whose previews are asked and never answered: the tab's controls are live.
+const waiting = () => ({ rows: [], preview: vi.fn(() => new Promise(() => {})) });
 const valueField = (name: string) => within(tab()).getByLabelText(`${name} value`) as HTMLInputElement;
 const reset = () => within(tab()).getByRole('button', { name: 'Reset' }) as HTMLButtonElement;
 const status = () => tab().querySelector('[data-parameters-status]')!.textContent;
@@ -66,7 +65,7 @@ async function type(user: ReturnType<typeof userEvent.setup>, name: string, text
 
 it('is a slider over a declared range, a number field without one, and one the code holds elsewhere is off, its hint saying why, under its file\'s name', async () => {
   const user = userEvent.setup({ pointerEventsCheck: 0 });
-  render(<Tab client={waiting()} document={modelDocument(structureOf())} />);
+  render(<Tab held={waiting()} document={modelDocument(structureOf())} />);
   // One tab is a title, not a pill.
   expect([document.querySelector('[role=tablist]'), document.querySelector('[data-flat-panel-heading]')!.textContent]).toEqual([null, 'Params']);
   // From two files: the model's own first, with no heading, then the other file's under its name.
@@ -102,11 +101,11 @@ it('a model no worker holds, or a host that cannot preview, says why in the foot
   // tab can work: said once, as text, over Reset.
   const unheld = { parameters: structureOf().parameters.map(parameter => ({ ...parameter, writable: false, reason: 'no_worker' })) };
   const nameless = { parameters: unheld.parameters.map(parameter => ({ ...parameter, source: null })) };
-  const { rerender } = render(<Tab client={waiting()} document={modelDocument(nameless)} />);
+  const { rerender } = render(<Tab held={waiting()} document={modelDocument(nameless)} />);
   expect(read()).toEqual([[true, true, true, true], [null, null, null, null], 'Run the script again to edit.', 'no_worker']);
   // From one file (none named another): no heading at all.
   expect(tab().querySelector('[data-parameters-file]')).toBeNull();
-  rerender(<Tab client={waiting()} document={modelDocument(unheld)} />);
+  rerender(<Tab held={waiting()} document={modelDocument(unheld)} />);
   expect(read()).toEqual([[true, true, true, true], [null, null, null, null], 'Run the script again to edit.', 'no_worker']);
   // Locked, only the controls look it: the labels and the values keep their colours (no half strength on them), and
   // the sliders and fields are at half strength with a not-allowed pointer.
@@ -120,16 +119,16 @@ it('a model no worker holds, or a host that cannot preview, says why in the foot
   expect(fields.length > 0 && fields.every(field => field.className.includes('opacity-50') && field.className.includes('cursor-not-allowed'))).toBe(true);
   // The message stands directly over Reset, in the foot.
   expect(tab().querySelector('[data-parameters-foot] [data-parameters-status] + [data-parameters-buttons]')).not.toBeNull();
-  // A host whose client has no way to preview (the method left out): every control off, a parameter's own reason on
+  // A backend that cannot preview (no `parameters` on its document): every control off, a parameter's own reason on
   // it, and the foot says why.
-  rerender(<Tab client={{}} document={modelDocument(structureOf())} />);
+  rerender(<Tab held={null} document={modelDocument(structureOf())} />);
   expect(read()).toEqual([[true, true, true, true], [null, null, 'Calculated in the code.', 'Set in lib/spec.py.'], 'This view can’t preview.', 'unavailable']);
   expect(tab().querySelector('[role=alert]')).toBeNull();
 });
 
 it('edits are drafts, each a whole number for an integer, a value typed back to the document\'s no draft; Reset drops them', async () => {
   const user = userEvent.setup({ pointerEventsCheck: 0 });
-  render(<Tab client={waiting()} document={modelDocument(structureOf())} />);
+  render(<Tab held={waiting()} document={modelDocument(structureOf())} />);
   fireEvent.keyDown(within(tab()).getByRole('slider', { name: 'wall' }), { key: 'ArrowRight' });
   expect([valueField('wall').value, status(), reset().disabled]).toEqual(['2.5', '', false]);
   await user.click(reset());
@@ -154,22 +153,22 @@ it('the Model tab is first wherever there is a part: a part file\'s one row, the
   expect(xbfPanelSections({ parts: 0, posable: false, parameters: 0 })).toEqual([]);
 });
 
-// A preview client: each request answered by the test (`answer`), the URL of each one the values it was for.
+// A document's parameters whose previews the test answers (`answer`), each request the values it was for.
 function previewClient() {
-  const pending: { values: Record<string, number>, page: string, resolve: (value: unknown) => void, reject: (error: unknown) => void }[] = [];
-  const previewModelParameters = vi.fn((_id: string, values: Record<string, number>, { page }: { page: string }) =>
-    new Promise((resolve, reject) => { pending.push({ values, page, resolve, reject }); }));
+  const pending: { values: Record<string, number>, resolve: (value: unknown) => void, reject: (error: unknown) => void }[] = [];
+  const preview = vi.fn((values: Record<string, number>) =>
+    new Promise((resolve, reject) => { pending.push({ values, resolve, reject }); }));
   const answer = async (outcome?: unknown) => {
     const next = pending.shift()!;
     await act(async () => {
       if (outcome instanceof Error) next.reject(outcome);
       else next.resolve(outcome ?? (Object.keys(next.values).length
-        ? { id: ID, preview: { id: `${ID}~preview-${JSON.stringify(next.values)}`, read: async () => ({ bytes: new Uint8Array(), version: 'p' }), values: next.values } }
-        : { id: ID, preview: null }));
+        ? { document: { id: `${ID}~preview-${JSON.stringify(next.values)}`, version: 'p', read: async () => new Uint8Array() } }
+        : { document: null }));
     });
     return next;
   };
-  return { previewModelParameters, pending, answer };
+  return { preview, held: { rows: [], preview }, pending, answer };
 }
 const moveWall = (times: number, key = 'ArrowRight') => {
   for (let at = 0; at < times; at += 1) fireEvent.keyDown(within(tab()).getByRole('slider', { name: 'wall' }), { key });
@@ -177,32 +176,30 @@ const moveWall = (times: number, key = 'ArrowRight') => {
 
 it('a slider moved shows the model at its values as fast as they build, one request out, the newest next, nothing written', async () => {
   const drawn: (string | null)[] = [];
-  const { previewModelParameters, pending, answer } = previewClient();
-  render(<Tab client={{ previewModelParameters }} document={modelDocument(structureOf())} drawn={drawn} />);
+  const { preview: preview, held, pending, answer } = previewClient();
+  render(<Tab held={held} document={modelDocument(structureOf())} drawn={drawn} />);
   moveWall(1);
-  await waitFor(() => expect(previewModelParameters).toHaveBeenCalledTimes(1));
+  await waitFor(() => expect(preview).toHaveBeenCalledTimes(1));
   // Moved on while it builds: nothing more goes out until it is answered, then the newest values at once.
   moveWall(3);
-  expect(previewModelParameters).toHaveBeenCalledTimes(1);
+  expect(preview).toHaveBeenCalledTimes(1);
   const first = await answer();
   expect(first.values).toEqual({ wall: 2.5 });
   expect(drawn).toEqual([`${ID}~preview-{"wall":2.5}`]);
-  await waitFor(() => expect(previewModelParameters).toHaveBeenCalledTimes(2));
+  await waitFor(() => expect(preview).toHaveBeenCalledTimes(2));
   expect(pending[0].values).toEqual({ wall: 4 });
-  expect(pending[0].page).toBe(first.page); // the page's own token, every time
   await answer();
   expect(drawn).toEqual([`${ID}~preview-{"wall":2.5}`, `${ID}~preview-{"wall":4}`]);
   // The model on screen is the drafts': Reset is on, and no count says so.
   expect([status(), reset().disabled]).toEqual(['', false]);
-  expect(previewModelParameters).toHaveBeenCalledTimes(2);
+  expect(preview).toHaveBeenCalledTimes(2);
 });
 
 it('Reset draws the document again at once and lets the preview go; a version that holds the drafts lets it go too', async () => {
   const user = userEvent.setup({ pointerEventsCheck: 0 });
   const drawn: (string | null)[] = [];
-  const { previewModelParameters, pending, answer } = previewClient();
-  const client = { previewModelParameters };
-  const { rerender } = render(<Tab client={client} document={modelDocument(structureOf())} drawn={drawn} />);
+  const { preview: preview, held, pending, answer } = previewClient();
+  const { rerender } = render(<Tab held={held} document={modelDocument(structureOf())} drawn={drawn} />);
   moveWall(2);
   await waitFor(() => expect(pending).toHaveLength(1));
   await answer();
@@ -219,16 +216,15 @@ it('Reset draws the document again at once and lets the preview go; a version th
   await waitFor(() => expect(pending).toHaveLength(1));
   await answer();
   expect(drawn.at(-1)).toBe(`${ID}~preview-{"wall":3}`);
-  rerender(<Tab client={client} document={modelDocument(structureOf({ wall: 3 }))} drawn={drawn} />);
+  rerender(<Tab held={held} document={modelDocument(structureOf({ wall: 3 }))} drawn={drawn} />);
   await waitFor(() => expect(drawn.at(-1)).toBeNull());
   expect([valueField('wall').value, status(), reset().disabled]).toEqual(['3.0', '', true]);
 });
 
 it('a preview refused says why in the foot and keeps the last one that built; a busy model is asked again; a changed script says so and takes nothing back', async () => {
   const drawn: (string | null)[] = [];
-  const { previewModelParameters, pending, answer } = previewClient();
-  const client = { previewModelParameters };
-  const { rerender } = render(<Tab client={client} document={modelDocument(structureOf())} drawn={drawn} />);
+  const { preview: preview, held, pending, answer } = previewClient();
+  const { rerender } = render(<Tab held={held} document={modelDocument(structureOf())} drawn={drawn} />);
   moveWall(1);
   await waitFor(() => expect(pending).toHaveLength(1));
   await answer();
@@ -268,11 +264,11 @@ it('a preview refused says why in the foot and keeps the last one that built; a 
   await waitFor(() => expect(status()).toBe('Script changed. Run it again.'));
   expect([valueField('wall').value, off(), drawn.at(-1), pending.length]).toEqual(['3.0', [false, false, true, true], null, 0]);
   // Moved again: the slider follows, and nothing more is asked until the script runs again.
-  const asked = previewModelParameters.mock.calls.length;
+  const asked = preview.mock.calls.length;
   moveWall(1);
-  expect([valueField('wall').value, status(), previewModelParameters.mock.calls.length]).toEqual(['3.5', 'Script changed. Run it again.', asked]);
+  expect([valueField('wall').value, status(), preview.mock.calls.length]).toEqual(['3.5', 'Script changed. Run it again.', asked]);
   // Its next version: the drafts on screen are asked for again.
-  rerender(<Tab client={client} document={modelDocument(structureOf())} drawn={drawn} />);
+  rerender(<Tab held={held} document={modelDocument(structureOf())} drawn={drawn} />);
   await waitFor(() => expect(pending).toHaveLength(1));
   expect([pending[0].values, status()]).toEqual([{ wall: 3.5 }, '']);
   // A code this page does not know, and a value out of range: each its own short line.
@@ -291,8 +287,8 @@ it('values chosen are Quick Edit\'s Params chip and its line of the prompt: copi
   const send = async (context: any) => { sent.push(context); return { status: 'sent' as const, partIds: [] }; };
   const destination = { kind: 'clipboard', available: true };
   const host = { promptContext: { getSnapshot: () => destination, subscribe: () => () => {}, deliver: send, send } };
-  const { previewModelParameters, pending, answer } = previewClient();
-  render(<Tab client={{ previewModelParameters }} document={modelDocument(structureOf())} copied={copied} host={host} />);
+  const { preview: preview, held, pending, answer } = previewClient();
+  render(<Tab held={held} document={modelDocument(structureOf())} copied={copied} host={host} />);
   const chip = () => document.querySelector('[data-quick-edit-box] [data-quick-edit-parameters]');
   expect(chip()).toBeNull();
   await type(user, 'wall', '3.5');
@@ -352,10 +348,10 @@ const typeIn = (name: string, text: string) => {
 const building = () => /Building/.test(tab().textContent ?? '') ? tab().textContent : null;
 const thumb = () => within(tab()).getByRole('slider', { name: 'wall' });
 // A slow model: its first preview (a keyboard step, sent at once while nothing is measured) answered in `ms`.
-async function measured(previewModelParameters: any, answer: (outcome?: unknown) => Promise<unknown>, ms = 800) {
+async function measured(preview: any, answer: (outcome?: unknown) => Promise<unknown>, ms = 800) {
   moveWall(1);
   await advance(0);
-  expect(previewModelParameters).toHaveBeenCalledTimes(1);
+  expect(preview).toHaveBeenCalledTimes(1);
   await advance(ms);
   await answer();
 }
@@ -372,8 +368,8 @@ describe('the preview cadence', () => {
   afterEach(() => { vi.useRealTimers(); });
 
   it('a fast model streams while a slider is dragged: the newest values go as each answer arrives', async () => {
-    const { previewModelParameters, pending, answer } = previewClient();
-    render(<Tab client={{ previewModelParameters }} document={modelDocument(structureOf())} />);
+    const { preview: preview, held, pending, answer } = previewClient();
+    render(<Tab held={held} document={modelDocument(structureOf())} />);
     const pointer = wallPointer();
     pointer.down(2.5);
     await advance(0);
@@ -394,14 +390,14 @@ describe('the preview cadence', () => {
     await advance(60);
     await answer();
     await advance(1000);
-    expect(previewModelParameters.mock.calls.map(call => call[1])).toEqual([{ wall: 2.5 }, { wall: 3.5 }, { wall: 4 }]);
+    expect(preview.mock.calls.map(call => call[0])).toEqual([{ wall: 2.5 }, { wall: 3.5 }, { wall: 4 }]);
   });
 
   it('a slow model is sent nothing mid-drag: once on release, once on a 300 ms rest, once on a typed value', async () => {
-    const { previewModelParameters, pending, answer } = previewClient();
-    render(<Tab client={{ previewModelParameters }} document={modelDocument(structureOf())} />);
-    await measured(previewModelParameters, answer); // 800 ms: slow
-    const sent = () => previewModelParameters.mock.calls.slice(1).map(call => call[1]);
+    const { preview: preview, held, pending, answer } = previewClient();
+    render(<Tab held={held} document={modelDocument(structureOf())} />);
+    await measured(preview, answer); // 800 ms: slow
+    const sent = () => preview.mock.calls.slice(1).map(call => call[0]);
     const pointer = wallPointer();
     // A drag: every move under the rest, nothing sent while it moves; the value let go is sent, once.
     pointer.down(3);
@@ -441,8 +437,8 @@ describe('the preview cadence', () => {
   });
 
   it('says nothing of a building preview, in the foot or on a row, and the slider stays live', async () => {
-    const { previewModelParameters, pending, answer } = previewClient();
-    render(<Tab client={{ previewModelParameters }} document={modelDocument(structureOf())} />);
+    const { preview: preview, held, pending, answer } = previewClient();
+    render(<Tab held={held} document={modelDocument(structureOf())} />);
     moveWall(1);
     await advance(400);
     expect(pending).toHaveLength(1);
@@ -459,9 +455,9 @@ describe('the preview cadence', () => {
 // A parameter edit lets go of what holds the model (the view's motion: `onEdit`) as it is made, before any preview is
 // asked for: a preview the engine refuses leaves no clip in charge, and the Joints tab nothing locked.
 it('every edit tells the view first, so a motion holding the model is let go of whether or not its preview builds', async () => {
-  const { previewModelParameters, pending, answer } = previewClient();
+  const { preview: preview, held, pending, answer } = previewClient();
   const onEdit = vi.fn();
-  render(<Tab client={{ previewModelParameters }} document={modelDocument(structureOf())} onEdit={onEdit} />);
+  render(<Tab held={held} document={modelDocument(structureOf())} onEdit={onEdit} />);
   moveWall(4);
   expect(onEdit).toHaveBeenCalled();
   const edits = onEdit.mock.calls.length;
@@ -475,7 +471,7 @@ it('every edit tells the view first, so a motion holding the model is let go of 
 // The Params tab's "changed" dot: on exactly while its Reset is (a draft off the document), from the same state.
 it("the Params tab's dot is on exactly while its Reset is", async () => {
   const user = userEvent.setup({ pointerEventsCheck: 0 });
-  render(<Tab client={waiting()} document={modelDocument(structureOf())} />);
+  render(<Tab held={waiting()} document={modelDocument(structureOf())} />);
   const heading = () => document.querySelector<HTMLElement>('[data-flat-panel-heading]')!;
   const state = () => [!reset().disabled, heading().hasAttribute('data-changed'), Boolean(heading().querySelector('[data-tool-changed]'))];
   expect(state()).toEqual([false, false, false]);
