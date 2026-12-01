@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useMemo } from "react";
 import type { AppSetting } from "../file-viewer/types.js";
 import { translator } from "../i18n/core.js";
 
@@ -14,36 +14,19 @@ export interface AnalyticsConsent {
 }
 
 /**
- * The app menu's Telemetry toggle, from the host's server (`consent()` reads, `consent(share)`
- * answers): read once, read again whenever the host says the settings changed (`changes`: another view, the agent
- * or the CLI may have changed it meanwhile), and changed by a click. Nothing asks: text-to-cad's telemetry is on
- * by default once a `cad` command has said so. Each read and answer takes a number and only the latest
- * one's reply is kept, so a read sent just before a click (the click's own focus) can never undo it. An
- * answer that did not arrive is read back rather than shown as kept. A choice the environment made shows
- * as fixed. Its label is in `locale`, the language the host hands the view (`environment.locale`).
+ * The app menu's Telemetry toggle, from the person's settings as the host holds them (`consent`: null before they are
+ * read, or where the host keeps no usage stats), changed by a click through the host (`answer`), which shows the
+ * answer at once. Nothing asks: text-to-cad's telemetry is on by default once a `cad` command has said so. A choice the
+ * environment made shows as fixed. Its label is in `locale`, the language the host hands the view
+ * (`environment.locale`).
  */
-export function useAnalyticsConsent(consent: (share?: boolean) => Promise<AnalyticsConsent | null>, locale?: string,
-  changes?: (onChange: () => void) => () => void) {
+export function useAnalyticsConsent(consent: AnalyticsConsent | null, answer: (share: boolean) => void, locale?: string) {
   const t = translator(locale);
-  const [state, setState] = useState<AnalyticsConsent | null>(null);
-  const turn = useRef(0);
-  const read = useCallback(function read(share?: boolean) {
-    const mine = ++turn.current;
-    void consent(share).then(
-      next => { if (mine === turn.current) setState(next); },
-      () => { if (share !== undefined && mine === turn.current) read(); });
-  }, [consent]);
-  useEffect(() => { read(); }, [read]);
-  useEffect(() => changes?.(() => read()), [changes, read]);
-  const answer = useCallback((share: boolean) => {
-    setState(previous => previous && { ...previous, share });
-    read(share);
-  }, [read]);
-  const appSettings = useMemo<AppSetting[] | undefined>(() => state ? [{
-    id: "analytics", checked: state.share, onCheckedChange: (checked: boolean) => answer(checked), info: t("consent.telemetryInfo"),
-    ...(state.reason === "environment"
+  const appSettings = useMemo<AppSetting[] | undefined>(() => consent ? [{
+    id: "analytics", checked: consent.share, onCheckedChange: (checked: boolean) => answer(checked), info: t("consent.telemetryInfo"),
+    ...(consent.reason === "environment"
       ? { label: t("consent.shareUsageEnvironment"), disabled: true }
       : { label: t("consent.shareUsage") }),
-  }] : undefined, [state, answer, t]);
-  return { consent: state, appSettings };
+  }] : undefined, [consent, answer, t]);
+  return { consent, appSettings };
 }

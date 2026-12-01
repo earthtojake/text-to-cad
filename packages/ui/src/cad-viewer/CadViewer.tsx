@@ -4,7 +4,8 @@ import type { CadDocument, CadService, HomeRow, Workspace } from '@cad/core/clie
 import { FileViewer } from '../file-viewer/FileViewer.js';
 import { ViewerLoadingOverlay } from '../file-viewer/presentation.js';
 import { EmptyState, StatusAction } from '../file-viewer/navigation/index.js';
-import type { AppSetting, ColorSchemeSetting, FileProject, HostAlert, LanguageSetting } from '../file-viewer/types.js';
+import type { FileProject } from '../file-viewer/types.js';
+import type { ViewerShell } from '../shell/index.js';
 import { I18nProvider, translator } from '../i18n/index.js';
 import type { HomeLocation, NavigationTarget, ViewerHost } from '../host/types.js';
 import { folderPlace } from '../host/addresses.js';
@@ -81,36 +82,17 @@ export interface CadViewerProps {
   live: LiveRegistry;
   /** What the view shows, once it is read: a document, or the home at a place, by the name the person reads (a host titles its page with it). */
   onShown?(shown: ViewerShown): void;
-  /** The person's colour scheme, its row in the app menu: Settings' cog, in the sidebar's foot on the home and over a document (the logo's menu, in a view with no home). */
-  colorScheme?: ColorSchemeSetting;
   /**
-   * The person's language, its row in the app menu: Automatic
-   * (what the context infers) or one they chose. The language in force is the host's `environment.locale`.
+   * What the host's shell shows (`@cad/ui/shell`'s `useViewerShell().viewer`): the app menu's Theme, Language and
+   * on/off rows (Settings' cog, in the sidebar's foot on the home and over a document; the logo's menu in a view with
+   * no home); the update button, the navbar's last control; a failed update or a notice in the viewer's alert card,
+   * the one every error is said in (over every file, after the file's own card, which wins, and over the home); and
+   * What's new, once something is on screen -- the home, or a file's view, never its loading page. A host leaves out
+   * What's new where a dialog has no room, or while a notice of its own covers the view.
    */
-  language?: LanguageSetting;
-  /** The host's on/off settings, in the app menu (analytics). */
-  appSettings?: readonly AppSetting[];
+  shell?: ViewerShell;
   /** The host's notice: a file's viewport, top-right, once the file is on screen; never the home. */
   notice?: ReactNode;
-  /**
-   * The host's update button (`@cad/ui/update`'s `UpdateButton`), while its install is behind or an update is
-   * underway: the navbar's last control, outermost, after the host's actions, over every file and
-   * over the home.
-   */
-  update?: ReactNode;
-  /**
-   * The host's own alert (`@cad/ui/update`'s `useUpdate`: a failed update of cad), in the viewer's alert card, the one
-   * every error is said in, wherever the navbar is: over every file -- after the file's own card, which wins -- and
-   * over the home, centred over what is under the navbar. Its X or Escape puts it away (`onDismiss`), behind its
-   * icon among the navbar's right-hand controls (`onReopen`); Retry is `onRetry`.
-   */
-  alert?: HostAlert | null;
-  /**
-   * What's new (`@cad/ui/whats-new`'s `useWhatsNew`): the release whose notes to show, once something
-   * is on screen -- the home, or a file's view, never its loading page -- and how they are dismissed.
-   * A host leaves it out where a dialog has no room, or while a notice of its own covers the view.
-   */
-  whatsNew?: { entry: string | null; onDismiss(): void };
   onError?(error: Error): void;
 }
 
@@ -131,7 +113,8 @@ const isPlace = (value: unknown): value is HomeLocation => {
  * each document it shows for the home, and says it was opened. It goes where the host's history says, and moves it.
  */
 export function CadViewer({ client, workspace = null, home: homeAllowed = true, history: historyPort, host, tabStore, live, onShown,
-  colorScheme, language, appSettings, notice, update, alert = null, whatsNew, onError = reportError }: CadViewerProps) {
+  shell = {}, notice, onError = reportError }: CadViewerProps) {
+  const { colorScheme, language, appSettings, update, alert = null, whatsNew } = shell;
   // The language the host names: the pages drawn here (the home, a file that will not open) read in it.
   const locale = host.environment.locale;
   const t = translator(locale);
