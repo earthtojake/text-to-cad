@@ -175,7 +175,7 @@ function sourceName(path) {
   const parts = path.split('/');
   const name = folded(parts.at(-1));
   return parts.every(part => !part.startsWith('.') && windowsHolds(part) && folded(part) !== '__pycache__')
-    && !UNSAFE_SOURCE.has(name) && !/\.(?:pyc|pyo|so|pyd|fwork|dll|dylib|pth)$/.test(name);
+    && !UNSAFE_SOURCE.has(name) && !/\.(?:pyc|pyo|so|pyd|fwork|dll|dylib|pth|exe|com|bat|cmd|ps1)$/.test(name);
 }
 
 /** The path of a `HEAD` among `paths` beside an `objects` and a `refs` folder, which git takes for a repository; or
@@ -251,7 +251,7 @@ function readShareManifest(value) {
   if (bare !== null) throw damaged(`the share's manifest names ${quote(bare)} beside objects and refs, a repository's bare form.`);
   const seen = new Map();
   for (const path of [...Object.keys(files), ...Object.keys(source)]) {
-    const key = path.split('/').map(folded).join('/');
+    const key = path.split('/').map(segment => folded(segment).toLowerCase()).join('/');
     if (seen.has(key)) throw damaged(`the share's manifest names ${quote(seen.get(key))} and ${quote(path)}, one file where a system compares names without their case.`);
     seen.set(key, path);
   }
