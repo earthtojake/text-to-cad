@@ -198,7 +198,7 @@ document of another kind is a 404 naming the right one (`"<id> is a step"`).
 | `GET /api/v1/documents/<id>/version` | Its version, waited on (`?after=&wait=&progress=`): the engine's version wait. |
 | `GET /api/v1/documents/<id>/thumbnail` | Its picture, of the file as it now is, or a 404 (`?v=` the row's `thumbnail`, which the page sends to keep an older one out of a cache). |
 | `POST /api/v1/documents/<id>/exports` | An export of it (below). |
-| `GET /api/v1/documents/<kind>/<id>/...` | Its kind's reads: a model's, an `.xbf`'s and a STEP's `structure`, `parts/<key>` (and `faces\|edges\|vertices/<ordinal>`, `groups`, `volume`), `measure`, `kinematics`, `POST pose`, `POST mesh`; a KiCad board's and a schematic's `project` (the files of its project the page reads, each its `source?name=`, which the page's KiCad reader plots: `cad_server.viewer.kicad_project`; the payload is `@cad/core`'s `docs/plot-payload.md`); a robot description's `project` (the robot's files the page reads, each its `source?name=`, which the page resolves itself: `cad_server.viewer.robot_files`, `@cad/core`'s `client/robotDocument.js`); and every file's `source`, its bytes. |
+| `GET /api/v1/documents/<kind>/<id>/...` | Its kind's reads: a model's, an `.xbf`'s and a STEP's `structure`, `parts/<key>` (and `faces\|edges\|vertices/<ordinal>`, `groups`, `volume`), `measure`, `kinematics`, `POST pose`, `POST mesh`; a KiCad board's and a schematic's `project` (the files of its project, each its `source?name=`: `cad_server.viewer.kicad_project`; the page reads them through the document routes, below); a robot description's `project` (the robot's files the page reads, each its `source?name=`, which the page resolves itself: `cad_server.viewer.robot_files`, `@cad/core`'s `client/robotDocument.js`); and every file's `source`, its bytes. |
 | `GET /api/v1/local/files?path=...` | A CAD file's bytes, by its absolute path (a file a model's file names beside it). |
 | `POST /api/v1/local/reveal` | `{path}`: show a file in the desktop's file manager; 404 for a file that is not there, 501 where the machine has no file manager to open (`reveal` in `/api/v1/server`). |
 | `POST /api/v1/local/pick` | Open the machine's own chooser (`cad_server._internal.picker`) and answer the file picked, `{path}` or `{cancelled: true}`; with `{folder: true, start?}`, a folder, the chooser opening in `start` (an absolute folder) where it is named; with `{any: true}`, where `pickAny` says the machine has one chooser of either (a Mac's open panel), whichever the person chose, `{path, folder}`: a folder as the folder chooser answers one, a file checked as the file chooser's is. `any` with `folder` is a 400, and so is `any` on a machine whose choosers take one or the other (Windows', Linux's). The home's Import offers it where the server's `pick` says there is one. |
@@ -240,6 +240,17 @@ drawing's shape is cad-occt's to define (its `include/viewcore.h`): coordinates 
 the default pen; five primitive shapes and `text`, each string laid out by the core's own font metrics; and
 `skipped`, what the drawing holds and does not draw. No route draws a drawing on the server: its `drawing` is a 404
 naming the routes a DXF has.
+
+## A KiCad board and schematic
+
+A board or a schematic is plotted in the PAGE, from its project's files: no route plots one. The page reads its
+document as every file's (`GET /api/documents?path=`): its files are the board and the `.kicad_pro` beside it, or the
+schematic's sheet, its project file and every other sheet its hierarchy names (`cad_server.viewer.kicad_project`),
+each by its path from the document's folder; it reads each (`GET /api/documents/<id>/file?name=`, its version in
+`x-cad-version`), a file it read before at its version from the page's memory, and the page's KiCad reader plots them
+(`@cad/core`'s `lib/kicad/kicadDocument.js`; the payload is its `docs/plot-payload.md`). A save of any of them is the
+document's next version on the event stream, which the page plots again. Its Export is the document's
+(`POST /api/documents/<id>/exports`: KiCad's files of it).
 
 `cad snapshot` draws a drawing by OCCT in the engine (`engine/render/drawing.py`), as the pane draws it: from above,
 fitted, hairlines in their pens, on white paper (every snapshot is light).

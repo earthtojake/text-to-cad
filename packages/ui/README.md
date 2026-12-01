@@ -392,15 +392,17 @@ selection, Measure, annotation and Quick Edit host capabilities as the other ren
 file has (the same button right of Display, bar, settings, less Part colours, and camera), showing the board as it is
 made, lit, in a view of its own (`board/BoardPreviewView.jsx` over the kit's `usePreviewFrame.jsx`); its tools are
 untouched by it.
-It draws the core plot payload, which the page makes itself from the board's project files on every host (the
-client's `kicadDocument`: `@cad/core`'s KiCad reader in its Worker; no server is asked for a plot), and plots again
-when any of them changes where they can (an engine's: `kit/status/useNextVersion.js`); a reader stopped at its
-deadline is its own alert. It needs nothing of a host but those files. Authoring and DRC belong to KiCad and the
+It draws the core plot payload, which the page makes itself from the board's project files on every host (its
+document's files, through [the document hook](docs/cad-renderer.md#a-document-on-screen-the-document-hook) with
+`board/boardReader.js`: `@cad/core`'s KiCad reader in its Worker; no server is asked for a plot), and plots again
+when any of them changes where they can (an engine's, its document's next version); a reader stopped at its
+deadline is its own alert, and its Export is its document's (an engine's export jobs). It needs nothing of a host but
+those files. Authoring and DRC belong to KiCad and the
 `cad` command; a Quick Edit of a board or a schematic carries no snapshot packet (cad draws no still of either).
 The `.kicad_sch` renderer, `src/renderers/schematic/`, is the same flat plot view from the kit
 (`kit/viewport/usePlotView.js`, `kit/inspector/CircuitTree.jsx`, `kit/tools/select/SelectFilterMenu.jsx`),
-plotted in the page a sheet at a time from its hierarchy's sheet files (`kicadDocument`'s `plot({ sheet })`, the
-hierarchy's index with the first): its Parts, Nets and Hierarchy in the view's panel, the Hierarchy and a sheet symbol's double-click
+plotted in the page a sheet at a time from its hierarchy's sheet files (`schematic/schematicReader.js`: the
+hierarchy's index with the sheet on screen, each other sheet from the same document as it is shown): its Parts, Nets and Hierarchy in the view's panel, the Hierarchy and a sheet symbol's double-click
 to move between sheets (each keeping its view for the session), drawn in the viewport's Background (its Display
 card's one row), never the app's theme; ERC belongs to the
 `cad` command.

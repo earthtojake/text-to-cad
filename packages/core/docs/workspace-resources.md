@@ -17,7 +17,7 @@ settings, Open in and Reveal) is the HTTP client's, `CadClient`. The service ove
 (`openLocalDocument`, `client/localFiles.js`) is the other implementation: one document read from its files, through a
 read of a path's bytes (files held in the page, or a share's packs, `openShare`), with no request per element and
 nothing that needs an engine: its document never changes (no `watch`), its exports are the page's own (a kernel
-document's, by the view core) and a model's parameters are read only. It answers KiCad's plots too (`plotPayload`).
+document's, by the view core) and a model's parameters are read only.
 The look a kernel document is drawn in
 is the page's own on every host, never a share's or an engine's: core's record of it and the image the host provides
 once (`provideXbfLookEnvironment`). Its resources read the document's files by their paths among them (a mesh file's

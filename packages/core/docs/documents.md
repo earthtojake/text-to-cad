@@ -121,8 +121,14 @@ opened again until what is watched changes. The CAD app's is its once-a-second s
 A reader takes a `CadDocument` and nothing else of its backend. Core's are `loadXbfDocument(document, { core,
 previous, ... })` (`lib/xbf/xbfDocument.js`: a model's `.xbf`, an `.xbf`, a STEP) and `loadDrawingDocument(document,
 { core, ... })` (`lib/drawing2d/drawingDocument.js`: a DXF), each its own file read and handed to the page's view core
-(a CAD service's `viewCore()`, one per service). The viewer's shape of one, which every renderer family follows
-(`@cad/ui`'s `renderers/workspace/document.ts`), is:
+(a CAD service's `viewCore()`, one per service), and `plotKicadDocument(document, { plotter, sheet, index })`
+(`lib/kicad/kicadDocument.js`: a KiCad board or schematic), every file it lists read and handed to the page's KiCad
+reader (`lib/kicad/plotWorkerClient.js`, a Worker held to a deadline: one per page, `sharedKicadPlotter`), which finds
+the root sheet and the project file from the files alone and answers the plot payload
+([plot-payload.md](plot-payload.md)): a board's, or with `sheet` one sheet's page of a schematic, `index: false`
+without the hierarchy's index. A KiCad document's files are its board or the sheet it was opened at, then the rest of
+its project the reader reads (the `.kicad_pro`; a schematic's every sheet of its hierarchy). The viewer's shape of
+one, which every renderer family follows (`@cad/ui`'s `renderers/workspace/document.ts`), is:
 
 ```ts
 type DocumentReader<T> = (document: CadDocument, context: {

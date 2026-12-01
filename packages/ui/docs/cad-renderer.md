@@ -323,9 +323,11 @@ read is said over the one kept and waited past; a failure that is no word on the
 moved while it was read has the document opened again); Stop on a first read past ten seconds; Retry (and a retry of
 its own when the engine comes back after a failure that may pass); a document gone asks the host to reopen once; its
 build as its backend says it; a preview read with what is held and drawn over the document. `documentAlert(load, {
-name, t, catalogError, drawing, empty, picture, openInBrowser })` says, in this order: a frame that refuses the
+name, t, catalogError, drawing, kicad, empty, picture, openInBrowser })` says, in this order: a frame that refuses the
 reader, the catalog unread, the open or first read failed, the last build failed, a later version unread, the value's
-reader broken since, nothing to draw.
+reader broken since, nothing to draw; `drawing` says it of a drawing, `kicad` (`board`, `schematic`) a KiCad
+document's opening and a failure over the one on screen in its own words, and the page's readers' own refusals (the
+view core's, the KiCad reader's past its deadline) are each said as such.
 
 **The xbf renderer as the worked example.** Its reader (`xbf/xbfReader.js`) is `xbfReader(client.viewCore())`:
 `loadXbfDocument(document, { core, previous })` then `createXbfScene`, its value `{ document, scene }`, released by
@@ -335,6 +337,19 @@ fail. The renderer draws `load.drawn`, gives the shell `load: { busy, updating, 
 progress: load.progress || the build's frame, alert: documentAlert(load, …) }`, hands Export `load.document.exports`
 at `load.version`, and the Params tab `load.document.parameters`. The DXF renderer is the same with
 `dxf/drawingReader.js` (its value `{ document, drawing }`) and `documentAlert`'s `drawing`.
+
+**The KiCad board and schematic** read through it too, with the page's KiCad reader (`@cad/core`'s
+`plotKicadDocument`, its Worker the renderer's `kicadPlotter` option where a test stands one in, else the page's one).
+The board's reader (`board/boardReader.js`) plots its files once a version: its value `{ layout, board, sheet, index
+}`, the payload laid out and its index made ready to point at. The schematic's (`schematic/schematicReader.js`) reads
+the hierarchy's index with the sheet the view asks for then: its value `{ index, pages, readPage }`, one version's
+pages, and `useSchematicSheet(load, sheet)` shows the sheet asked for (else the root), reading a sheet not yet read
+from the SAME document (`readPage`: no new open), the page shown before kept while it is read and where it will not
+read (its refusal said beside it, `documentAlert` of that failure over the value on screen); a file that moved as it
+was read has the document read again (`load.retry`). A new version is a new value: the index and the sheet on screen
+read behind the one shown, every other sheet as it is shown (every page of a hierarchy is drawn from all its sheets),
+and a file whose own version did not move is the backend's to answer from its memory. Both publish Export from
+`load.document.exports` (KiCad's files, the engine's export jobs); a share's and the files in hand have none.
 
 **Moving a family onto it.** (1) Its reader: a `DocumentReader<T>` over the family's core loader, taking the
 `CadDocument`'s files by `read(name)` (every file it needs is listed; `facts` carries what resolves names), reusing
