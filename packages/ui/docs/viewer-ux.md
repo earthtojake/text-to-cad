@@ -37,7 +37,10 @@ These reasons decide the cases the table does not:
   board's layers, and not navbar switches, since the navbar is the same for every file.
 - **Tools go on the strip, and only tools.** Display and Preview are not tools: pressing one leaves the tool in hand.
 - **What is selected is read in Quick Edit's chips,** never in a panel pane: the panel's lists are the hierarchy.
-- **Nothing moves under the pointer.** The strip and Quick Edit are centred on the whole view and no panel moves them. A
+- **Nothing moves under the pointer.** Only the model is offset by a panel: everything drawn over the view (the strip,
+  Quick Edit, the alert card, the loading step, the update line, a drawing's empty line, Preview's chrome) is centred
+  on the whole view and no panel moves it; the one exception is Quick Edit beside a pinned panel that would reach under
+  it ([Quick Edit](#quick-edit)). What is drawn on the model (labels, measurements, ink) and the corner stay with it. A
   peek pushes nothing. Search replaces the panel's head row. A card opens over the view and never pushes it.
 - **What belongs to the picture takes the picture's colours.** Whatever is drawn over a 2D or 3D view (the loading
   cover, the update line, the corner, Preview's bar and cover) follows the view's Background or Preview's backdrop,
@@ -450,7 +453,8 @@ their handle ("#9C").
 **Opening a file** shows one indicator, `LoadingStep`, the same in every phase and every view:
 
 - A step line ("Reading model", its count at the right) over a thin bar (its share, or a sliding segment where the
-  share is unknown), 240px wide and centred in the view's area. No mark, no spinner, no headline. The steps are a
+  share is unknown), 240px wide and centred on the whole view (the
+  cover is the picture's; no panel moves the step). No mark, no spinner, no headline. The steps are a
   closed vocabulary ("Finding file", "Reading model"…), never the engine's own words.
 - It stands on the viewer's Background, in that scheme's ink; Preview's cover stands on Preview's backdrop. Why: a
   page never flashes from one background to the other.
@@ -463,12 +467,15 @@ their handle ("#9C").
 
 **Updating a file on screen** never brings back the loading screen. The rebuilt model loads behind the picture, and
 the old one stays until it is ready; the camera stays put. One update line says so, centred under the strip (at the
-top centre where there is none): after 150ms, a small spinner and words on a pill in the picture's scheme ("Updating
+top centre of the whole view where there is none): after 150ms, a small spinner and words on a pill in the picture's scheme ("Updating
 model…"), or "Couldn't update view" with Retry. It never blocks anything. On a phone it is an icon with a popover.
 
 **The alert card** says what went wrong, over the view: Retry (which reloads the file), Report Issue where the host has
-a tracker, and Details with a copy button. A card the model survives (a failed update, a warning) has an X; it then
-stays away while that alert stands, and its icon, first of the navbar's right-hand controls, brings it back.
+a tracker, and Details with a copy button. It is centred on the whole view, as the strip and Quick Edit are, and no
+panel moves it: where it meets the docked panel it stands over it. Its icon, first of the navbar's right-hand controls,
+shows for as long as the alert stands, the card open or put away. A card the model survives (a failed update, a
+warning) has an X; it then stays away while that alert stands, and its icon toggles it, bringing it back or putting
+it away as the X does. A card the model does not survive stays: its icon only says it is there.
 
 - **A failed update of cad** is the same card wherever the update button is: over a file, and over the home, centred
   under the navbar as a view's card is over the view. Red, "Couldn't update to 0.12.3", the cause in plain words and
@@ -476,8 +483,8 @@ stays away while that alert stands, and its icon, first of the navbar's right-ha
   terminal, and the path of the update's log as a comment line, so the copy pastes and runs. Report Issue only where
   the cause is cad's own fault (the update's helper could not start, raised, went silent, or met a uv failure cad
   does not recognize, or the new release did not run or start); a cause that is the person's to fix (a file in use, the
-  network, the disk, uv's settings) says what to do instead. Where the cause is a reinstall (an older Python, no uv, an install that cannot switch), the sentence names the command of whoever made the install: `uv tool install --force cad`, or `pipx install --force cad` where pipx did. It blocks nothing: its X, or Escape, puts it away behind its icon, for every page
-  and through a reload, until another attempt begins or fails anew. Why: the cause is said where every error is, and
+  network, the disk, uv's settings) says what to do instead. Where the cause is a reinstall (an older Python, no uv, an install that cannot switch), the sentence names the command of whoever made the install: `uv tool install --force cad`, or `pipx install --force cad` where pipx did. It blocks nothing: its X, Escape or its icon puts it away behind that icon, for every
+  page and through a reload, until another attempt begins or fails anew. Why: the cause is said where every error is, and
   an issue is asked for only where we must fix something.
 - **One card at a time.** A file's own card wins: a failed update's waits behind it, shown once the file's is put
   away, and not over a file that would not open, whose page says why.

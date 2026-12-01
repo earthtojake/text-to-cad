@@ -3,6 +3,13 @@ import { CHROME_INSET_PX, CORNER_INSET_PX } from "../../../lib/chromeInset.js";
 // The chrome's inset from the viewer's edges: the gap between the tool strip and the stack under
 // it, so the strip sits as far from the corner as the panels sit from the strip.
 export const VIEWPORT_INSET_PX = CHROME_INSET_PX;
+// Only the model moves with a docked panel: what is drawn centred over the picture is centred on the WHOLE view. The
+// frame (`ViewFrame.jsx`) writes how far the whole view's centre stands from the stage's (`VIEW_CENTRE_SHIFT`, px,
+// negative while a panel pushes the stage right); a centred overlay inside the stage moves by it
+// (`VIEW_CENTRE_SHIFT_STYLE`), or is placed from the stage's left at `VIEW_CENTRE_LEFT`.
+export const VIEW_CENTRE_SHIFT = "--cad-view-centre-shift";
+export const VIEW_CENTRE_LEFT = `calc(50% + var(${VIEW_CENTRE_SHIFT}, 0px))`;
+export const VIEW_CENTRE_SHIFT_STYLE = Object.freeze({ transform: `translateX(var(${VIEW_CENTRE_SHIFT}, 0px))` });
 // The height of the row the update status stands in at the top centre where there is no strip (a load, a compact
 // host, Preview: `ViewFrame.jsx`), from the view's inset. Not the strip's: the strip is a 40px bar of 28px tiles
 // (`STRIP_BAR_PX`, below; `FloatingToolBar.js`).

@@ -253,12 +253,12 @@ it('Report Issue is offered for cad\'s own causes alone, never for one that is t
   }
 });
 
-it('put away by its X or Escape it waits behind its icon, first of the navbar\'s right-hand controls, for every page; a new failure brings it back', async () => {
+it('its icon, first of the navbar\'s right-hand controls, stands while it does and toggles it; put away by its X, Escape or the icon it stays away for every page; a new failure brings it back', async () => {
   let answer = failed('network', 42, { dismissed: true });
   // The server's answer to a read, and to the put away: it keeps the failure, put away.
   const server = calls({ read: async () => answer, dismiss: async () => failed('network', 42, { dismissed: true }) });
   show({ server, initial: failed('network', 42) });
-  expect(rightHand()).toEqual(['Update to 0.9.1']);
+  expect(rightHand()).toEqual(['Couldn’t update to 0.9.1', 'Update to 0.9.1']);
   await act(async () => { fireEvent.click(within(cards()[0]).getByRole('button', { name: 'Dismiss' })); });
   expect(server.dismiss).toHaveBeenCalledWith(42);
   expect(cards()).toEqual([]);
@@ -269,12 +269,18 @@ it('put away by its X or Escape it waits behind its icon, first of the navbar\'s
   // Its icon brings it back, on this page; Escape puts it away again.
   await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Couldn’t update to 0.9.1' })); });
   expect(cards()[0].textContent).toContain('Couldn’t reach the package index');
-  expect(rightHand()).toEqual(['Update to 0.9.1']);
+  expect(rightHand()).toEqual(['Couldn’t update to 0.9.1', 'Update to 0.9.1']);
   await act(async () => { fireEvent.focus(window); });
   expect(cards()).toHaveLength(1);  // brought back: a read does not put it away again
   await act(async () => { fireEvent.keyDown(document.body, { key: 'Escape' }); });
   expect(cards()).toEqual([]);
   expect(server.dismiss).toHaveBeenCalledTimes(2);
+  // The icon toggles it: back, and away again as the X puts it.
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Couldn’t update to 0.9.1' })); });
+  expect(cards()).toHaveLength(1);
+  await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Couldn’t update to 0.9.1' })); });
+  expect(cards()).toEqual([]);
+  expect(server.dismiss).toHaveBeenCalledTimes(3);
   cleanup();
   // Another page, or this one reloaded: put away from the start, behind its icon.
   show({ server, initial: failed('network', 42, { dismissed: true }) });
@@ -283,7 +289,7 @@ it('put away by its X or Escape it waits behind its icon, first of the navbar\'s
   answer = failed('disk_full', 50);
   await act(async () => { fireEvent.focus(window); });
   expect(cards()[0].textContent).toContain('The disk is full: free some space, then try again.');
-  expect(rightHand()).toEqual(['Update to 0.9.1']);
+  expect(rightHand()).toEqual(['Couldn’t update to 0.9.1', 'Update to 0.9.1']);
 });
 
 it('over a file, the same card; one card at a time: a file\'s own error wins, and the update\'s waits behind it', async () => {

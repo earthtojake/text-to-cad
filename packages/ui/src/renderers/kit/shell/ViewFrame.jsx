@@ -23,7 +23,7 @@ import { ViewCornerSideProvider, viewCornerSide } from "./ViewCorner.jsx";
 import ViewportContextMenu from "./ViewportContextMenu.jsx";
 import { ViewportTopRight } from "./ViewportTopRight.jsx";
 import { SETTINGS_CARD_GAP_PX, SETTINGS_CARD_LAYER_CLASS, SettingsCardDock } from "../view-settings/SettingsCard.jsx";
-import { VIEWPORT_INSET_PX, VIEWPORT_STACK_BOTTOM, VIEWPORT_TOP_BAR_PX } from "./viewportLayout.js";
+import { VIEW_CENTRE_LEFT, VIEW_CENTRE_SHIFT, VIEWPORT_INSET_PX, VIEWPORT_STACK_BOTTOM, VIEWPORT_TOP_BAR_PX } from "./viewportLayout.js";
 
 /**
  * The ONE frame every view is drawn in, 2D or 3D: the canvas is the only thing a renderer brings
@@ -71,8 +71,8 @@ import { VIEWPORT_INSET_PX, VIEWPORT_STACK_BOTTOM, VIEWPORT_TOP_BAR_PX } from ".
  *   the corner, `ViewCornerSideProvider`), **the bottom centre** (`bottomCentre`, a
  *   playbar), the renderer's `underlay` (between the canvas and the chrome: Preview's view) and its
  *   `overlays` (over everything but the cards: Preview's cover).
- * - **Loading** (`loading`, `ViewerLoadingOverlay`'s) and **the alert card** (`alert`,
- *   `ViewerAlertCard`'s props), and the view's menu on a secondary press over a canvas the frame is
+ * - **Loading** (`loading`, `ViewerLoadingOverlay`'s) over the model's area, and **the alert card** (`alert`,
+ *   `ViewerAlertCard`'s props) centred on the WHOLE view, over the docked panel where they meet, and the view's menu on a secondary press over a canvas the frame is
  *   handed (`contextMenu`: `ViewportContextMenu`'s props).
  * - A press on a canvas focuses the frame, so the view's keys are its own (`onCanvasPress` is told
  *   after).
@@ -305,6 +305,26 @@ export default function ViewFrame({ rootRef = null, surface = null, className = 
     };
   }, [root, toolsHidden, mobile, sided, mode, hasQuickEdit]);
 
+  // ---- the whole view's centre, said to what the stage draws: only the model moves with a panel ------------------------
+  // `--cad-view-centre-shift` (`viewportLayout.js`): how far the whole view's centre stands from the stage's (negative while a docked panel
+  // pushes the stage right). What is drawn centred over the picture (the loading step, a render's "Preparing view", a
+  // drawing's empty line, the update status at the top centre) moves by it, so it is centred on the whole view as the
+  // strip, Quick Edit and the alert card are: the panel moves the model alone. A peek pushes nothing, so moves nothing.
+  useLayoutEffect(() => {
+    const stage = stageRef.current, frame = root.current;
+    if (!stage || !frame) return undefined;
+    const measure = () => {
+      const [view, model] = [frame.getBoundingClientRect(), stage.getBoundingClientRect()];
+      frame.style.setProperty(VIEW_CENTRE_SHIFT, `${view.left + view.width / 2 - (model.left + model.width / 2)}px`);
+    };
+    measure();
+    if (typeof ResizeObserver === "undefined") return () => frame.style.removeProperty(VIEW_CENTRE_SHIFT);
+    const resized = new ResizeObserver(measure);
+    resized.observe(frame);
+    resized.observe(stage);
+    return () => { resized.disconnect(); frame.style.removeProperty(VIEW_CENTRE_SHIFT); };
+  }, [root]);
+
   // The stage's own variables: its colour, where it is the scene's.
   const stageVariables = {
     ...(stageColor ? { backgroundColor: stageColor } : {})
@@ -347,13 +367,14 @@ export default function ViewFrame({ rootRef = null, surface = null, className = 
         {bottomCentre}
         {overlays}
         {/* The view catching up, at the top centre while there is no strip. */}
-        {statusNode && (toolsHidden || previewing) ? <div className="pointer-events-none absolute left-1/2 z-30 flex max-w-[calc(100%-1rem)] -translate-x-1/2 items-center"
-          style={{ top: VIEWPORT_INSET_PX, height: VIEWPORT_TOP_BAR_PX }}>{statusNode}</div> : null}
+        {statusNode && (toolsHidden || previewing) ? <div className="pointer-events-none absolute z-30 flex max-w-[calc(100%-1rem)] -translate-x-1/2 items-center"
+          style={{ top: VIEWPORT_INSET_PX, height: VIEWPORT_TOP_BAR_PX, left: VIEW_CENTRE_LEFT }}>{statusNode}</div> : null}
         {chromeHidden || previewing || !contextMenu ? null : <ViewportContextMenu {...contextMenu} />}
         <div className={cn("contents", scheme)}><ViewerLoadingOverlay loading={loading} operationKey={file} /></div>
-        {/* The alert card, last: over the tools, which a warning the view survives keeps on screen. */}
-        {previewing || !alert ? null : <div className={cn("contents", scheme)} data-view-alert-scope=""><ViewerAlertCard {...alert} file={alert.file ?? file} /></div>}
       </div>
+      {/* The alert card: centred on the WHOLE view, as the strip and Quick Edit are, so no panel moves it; over the docked
+          panel where they meet, under a peek (`z-40`) and the top layer. */}
+      {previewing || !alert ? null : <div className={cn("contents", scheme)} data-view-alert-scope=""><ViewerAlertCard {...alert} file={alert.file ?? file} /></div>}
       {/* The strip's column and Quick Edit's bar: centred on the whole view (the bar on the model's area where it would
           stand over a pinned panel), and over the panels where they meet (a layer of their own over the panels, an overlaid one too); hidden and inert in Preview,
           as the rest of the chrome is (`PreviewChrome`). */}
