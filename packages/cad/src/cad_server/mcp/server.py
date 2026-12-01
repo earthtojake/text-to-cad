@@ -1051,7 +1051,8 @@ class Server:
         if isinstance(capture, dict) and isinstance(capture.get("requestId"), str):
             reply = {key: capture[key] for key in ("png", "error") if isinstance(capture.get(key), str)}
             # A capture another thread's agent asked of this session's sidebar view goes back to it.
-            self.views.reply(capture["requestId"], reply) or (self.tabs and self.sidebar_views.answer(capture["requestId"], reply))
+            if not self.views.reply(capture["requestId"], reply) and self.tabs:
+                self.sidebar_views.answer(capture["requestId"], reply)
         state = arguments.get("state") if isinstance(arguments.get("state"), dict) else None
         focused = arguments.get("focused") is True
         # Use the agent's tools never see: a person touching the view. (The file on screen is counted
