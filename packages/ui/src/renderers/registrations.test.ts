@@ -48,19 +48,17 @@ describe("viewer renderer registrations", () => {
     }
   });
 
-  it("prepares every workspace file from its catalog entry alone, and its document releases the render session it opened", async () => {
-    let disposed = 0;
-    // What opening a file reads: its catalog entry, and a render session (the file on screen, read again while it is).
-    const client = {
-      resolveEntry: async (path: string) => ({ file: path, kind: "part" }),
-      createRenderSession: () => ({ dispose: () => { disposed += 1; } }),
-    } as never;
+  it("prepares every file with the CAD service its document is read through, and asks it nothing: the view opens its document", async () => {
+    const asked: string[] = [];
+    const client = { documents: { open: async (ref: string) => { asked.push(ref); throw new Error("not asked"); } } } as never;
     const renderers = [createDxfRenderer({ client }), createBoardRenderer({ client }), createMeshRenderer({ client }),
       createRobotRenderer({ client }), createSchematicRenderer({ client }), createXbfRenderer({ client })];
     for (const renderer of renderers) {
       const prepared = await renderer.prepare({ file: file("part.step", "cad"), source: {} as never, signal: new AbortController().signal });
+      expect(typeof prepared.Component).toBe("function");
       prepared.dispose?.();
     }
-    expect(disposed).toBe(renderers.length);
+    expect(asked).toEqual([]);
   });
+
 });
