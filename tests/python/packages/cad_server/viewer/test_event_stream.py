@@ -271,6 +271,22 @@ class AStream(unittest.TestCase):
         self.assertEqual((said, said["language"]["locale"]), (after, "ja"))
         self.assertNotEqual(said, before)
 
+    def test_a_notice_dismissed_through_the_settings_is_said_on_every_other_stream(self) -> None:
+        streams = [self.fixture.events(), self.fixture.events()]
+        for stream in streams:
+            self.addCleanup(stream.close)
+            _name, before = stream.until(lambda name, data: name == "settings")
+            self.assertEqual(before["notices"], {"dismissed": []})
+        for prefix in ("/api", "/api/v1"):
+            status, read = self.fixture.request("GET", f"{prefix}/settings")
+            self.assertEqual((status, read["notices"]), (200, {"dismissed": []}), prefix)
+        status, after = self.fixture.request("PUT", "/api/settings", {"notices": {"dismissed": ["old-windows"]}})
+        self.assertEqual((status, after["notices"]), (200, {"dismissed": ["old-windows"]}), after)
+        for stream in streams:
+            _name, said = stream.until(lambda name, data: name == "settings")
+            self.assertEqual(said, after)
+        self.assertEqual(self.fixture.request("GET", "/api/v1/settings"), (200, after))
+
     def test_it_ends_when_the_engine_stops(self) -> None:
         _path, read = self.fixture.document("part.step", b"ISO-10303-21;")
         stream = self.fixture.events(docs=[read["id"]])
