@@ -50,6 +50,7 @@ from . import view_core
 __all__ = [
     "ApiError",
     "CadApp",
+    "Caller",
     "POST_GUARD_HEADER",
     "hostname_only",
     "host_is_allowed",
@@ -59,9 +60,33 @@ __all__ = [
     "create_cad_app",
 ]
 
+import contextvars
 import threading
+from contextlib import contextmanager
+from dataclasses import dataclass
+from typing import Any
 
 _EXPORTS_LOCK = threading.Lock()
+
+
+@dataclass(frozen=True)
+class Caller:
+    """Who a request on the engine's one router comes from where that is not the browser page: an MCP session's view
+    (``cad_server.mcp``), whose requests reach the router in process. What is the session's own and not the router's:
+    the recorder its use is counted by (``analytics``, its agent app's) and whose answer a telemetry change is
+    (``consent_by``), the folder its agent works in, which a Quick Edit names files from (``start``), and how long an
+    open of a document the engine is still reading holds its call, and when it asks again (``hold``: seconds,
+    milliseconds), brief, since a host's views share a few call slots. Its reads never say a browser page shows a
+    document (``page``). In force for the requests it sends (``CadApp.serving``)."""
+
+    analytics: Any
+    start: str
+    consent_by: str = "app"
+    hold: tuple[float, int] = (0.25, 750)
+
+
+# The caller of the request this thread serves, where it is not the router's own page (``CadApp.serving``).
+_CALLER: contextvars.ContextVar[Caller | None] = contextvars.ContextVar("cad_caller", default=None)
 
 POST_GUARD_HEADER = "x-cad-viewer"
 # A thumbnail travels as base64 in the change's JSON: 512 KiB of PNG, and room for the rest, an earlier
@@ -324,9 +349,6 @@ class CadApp:
     # The link for the engine's page (``GET /api/v1/local/link``): the page's own address
     # (``EngineApp.default_app``) and a CAD app card's Copy link (``mcp/http.py``). None: no link here.
     issue_link = None
-    # The browser page's app (``EngineApp.default_app``), whose reads say a page shows a document
-    # (``serve.Server.in_page``); an MCP session's tunnel's is not.
-    page = False
 
     def __init__(self, *, host: str, port: int, dist_dir: str = "", start: str | None = None, identity: str | None = None, documents=None):
         from cad_server._internal.picker import available, takes_either
@@ -336,6 +358,9 @@ class CadApp:
         # The engine's documents (an .xbf, a STEP): each served off the request, and the page's
         # reads dispatched directly to its document server (``documents.py``).
         self.engine_documents = documents or EngineDocuments(on_crash=lambda error: self._crashed(error, bugs_only=True))
+        # The browser page's router (``EngineApp.default_app``), whose reads say a page shows a document
+        # (``serve.Server.in_page``); never an MCP session's request (``Caller``).
+        self.page = False
         self._exports = None
         self._watcher = None
         self.start = to_posix_path(os.path.abspath(start if start is not None else _working_folder()))
@@ -366,9 +391,58 @@ class CadApp:
         self._listed: dict[str, str] = {}
         # Each document's kind, by its id, once known (``kind_of``): an id never changes kind.
         self._kinds: dict[str, str] = {}
-        # The engine shares one recorder across its page and MCP sessions.
+        # The page's recorder; an MCP session's requests are counted by its own (``Caller``).
         self.analytics = None
         self.consent_by = "viewer"
+
+    # What is a caller's own where one is served (``serving``), else this router's: its recorder, whose answer a
+    # telemetry change is, the folder a Quick Edit names files from, and whether its reads are a browser page's.
+
+    @property
+    def analytics(self):
+        caller = _CALLER.get()
+        return self._analytics if caller is None else caller.analytics
+
+    @analytics.setter
+    def analytics(self, recorder) -> None:
+        self._analytics = recorder
+
+    @property
+    def consent_by(self) -> str:
+        caller = _CALLER.get()
+        return self._consent_by if caller is None else caller.consent_by
+
+    @consent_by.setter
+    def consent_by(self, by: str) -> None:
+        self._consent_by = by
+
+    @property
+    def start(self) -> str:
+        caller = _CALLER.get()
+        return self._start if caller is None else caller.start
+
+    @start.setter
+    def start(self, folder: str) -> None:
+        self._start = folder
+
+    @property
+    def page(self) -> bool:
+        return self._page and _CALLER.get() is None
+
+    @page.setter
+    def page(self, page: bool) -> None:
+        self._page = page
+
+    @staticmethod
+    @contextmanager
+    def serving(caller: Caller):
+        """Serve what runs inside as ``caller``'s (``Caller``): the requests of an MCP session, on the engine's one
+        router."""
+        token = _CALLER.set(caller)
+        try:
+            yield
+        finally:
+            _CALLER.reset(token)
 
     @property
     def exports(self):
@@ -442,19 +516,14 @@ class CadApp:
         entry = self.library.read()["files"].get(ident) or {}
         return reaching(self._reached_by.get(ident), path) or reaching(entry.get("reached"), path)
 
-    def read_catalog(self, file=None, ident=None) -> dict:
+    def _catalog(self, file=None, ident=None) -> tuple[dict, dict | None]:
         """The catalog of one document -- ``file``, an absolute path, registered by its id
         (``remember``), or ``ident``, a document's id: a file's or a model's the engine holds -- its
         row, with its ``id`` and the project it is in (``project``: ``{id, name, root, folder}``, null for a
         standalone one), or none when it has none (``missing`` says why for an id), and its
-        revision -- a digest of the entries, which a client that only watches for change compares
-        instead of reading the catalog again. A file is written whole, by rename, by every writer
+        revision -- a digest of the entries; and the model the engine holds where the row is a model's
+        (``model_catalog.held``), else None. A file is written whole, by rename, by every writer
         cadgen has, so a read never meets one half written."""
-        return self._catalog(file, ident)[0]
-
-    def _catalog(self, file=None, ident=None) -> tuple[dict, dict | None]:
-        """``read_catalog``'s answer, and the model the engine holds where the row is a model's
-        (``model_catalog.held``), else None."""
         from .model_catalog import held, row
 
         missing = ""
@@ -913,7 +982,8 @@ class CadApp:
                 raise ApiError(404, f"no CAD file at {target}", "name a file that exists, by its absolute path")
             ident = self.remember(target)
         if kind in ENGINE_KINDS:
-            status, body = self.engine_documents.response(target)
+            caller = _CALLER.get()
+            status, body = self.engine_documents.response(target, *(caller.hold if caller is not None else ()))
             if status == 202:
                 retry = max(1, -(-int(body.get("retryMs") or 0) // 1000))
                 return send_json(response, 202, {"id": ident, "kind": kind, "api": document_api(kind, ident),

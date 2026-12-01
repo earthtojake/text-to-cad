@@ -5,14 +5,14 @@ model file and import no CAD kernel. The engine already owns this session. Every
 the open views, what was last shown -- is per-session engine memory.
 
 One page serves every surface. The tool that opens a surface returns a
-*launch* -- a model by its absolute path, or the home -- and the page renders it;
-a view browses from its model's folder, so nothing says where it may browse. Once
+*launch* -- a model by its absolute path with its document's read, or the home with its lists -- and the page
+renders it; a view browses from its model's folder, so nothing says where it may browse. Once
 open, a view makes ONE call each second, ``cad_sync``: it says what it shows (its
-model, its selection, whether a person just touched it) and what it watches (its
-model's catalog entry), and gets back the agent's requests
-and what changed. Everything else -- its model, the library and the home's Open,
+model, its selection, whether a person just touched it), what it watches (documents by id, places of the
+home) and its answer to a capture, and gets back the agent's requests and the engine's events since its
+cursor. Everything else -- its model's files, the library and the home's Open,
 Reveal, the person's analytics answer and language, the update check -- it reaches
-through ``cad_http``, the viewer's own HTTP routes. No call is held open
+through ``cad_http``, the engine's one router, which every session shares. No call is held open
 (``views.py``). Agents name models by absolute path only.
 
 Which apps are offered tools is decided at initialize (``host.py``): the Codex app alone, the one app whose
@@ -69,10 +69,11 @@ LOG = logging.getLogger("cad_server.mcp")
 NAME = "cad"
 TITLE = "CAD"
 # The launch/view protocol between this server and its page: a launch names a model by its absolute
-# path (`page: viewer`) or the home (`page: home`, its recents with it), and carries what the page
-# needs to start on it alone (the server's version and platform); a view makes one call a second
-# (`cad_sync`) and reaches the viewer's routes through `cad_http`, by absolute path.
-PROTOCOL = 9
+# path (`page: viewer`, with its document's read) or the home (`page: home`, its recents and projects with
+# it), and carries what the page needs to start on it alone (the server's version and platform); a view
+# makes one call a second (`cad_sync`: the agent's requests, the engine's events since its cursor, its answer
+# to a capture) and reaches the viewer's routes through `cad_http`.
+PROTOCOL = 10
 _PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 _RESOURCE_NOT_FOUND = -32002
 # The formats every surface opens, as the agent is told them and as a host's file handler offers them: a
@@ -160,8 +161,11 @@ _SOURCE = {"type": "string", "description": "A CAD file's absolute path: a model
 # (``_arguments``): the host's own surfaces (``cad_file``, ...) are called with what the host sends.
 _AGENT_TOOLS = ("cad_open", "cad_show", "cad_view", "cad_screenshot")
 _VIEW = {"type": "string", "description": "A view id from cad_view; defaults to the most recently used viewer."}
-# What a view watches: its model's catalog entry.
-_WATCH = _object({"file": {"type": ["string", "null"]}})
+# What a view watches: documents by id, places of the home (``watcher.parse_place``).
+_WATCH = _object({"documents": {"type": "array", "items": {"type": "string"}},
+                  "places": {"type": "array", "items": {"type": "string"}}})
+# A view's answer to a capture the agent asked of it: the PNG, base64, or why it could not.
+_CAPTURE = _object({"requestId": {"type": "string"}, "png": {"type": "string"}, "error": {"type": "string"}}, ["requestId"])
 _READ_ONLY = {"readOnlyHint": True, "destructiveHint": False, "openWorldHint": False}
 # The capability a page's launch delivers it, in UI-only result metadata (``_call``). Every one of the page's
 # tools refuses a call without it: a host is asked to keep app-only tools from the model, and the server does not
@@ -313,17 +317,18 @@ def _data(structured: dict[str, Any]) -> dict[str, Any]:
 
 
 class Server:
-    def __init__(self, *, page: AppPage | None = None, library=None, tunnel=None, viewer_url=None, browser_opener=None,
-                 sidebar_views=None, analytics=None, sync_document=lambda path: None,
-                 in_browser=lambda model: False, browser_opened=lambda model: None,
+    def __init__(self, *, router, caller, page: AppPage | None = None, viewer_url=None, browser_opener=None,
+                 sidebar_views=None, in_browser=lambda model: False, browser_opened=lambda model: None,
                  app_token: str | None = None) -> None:
+        """One MCP session's server. ``router`` gives the engine's one router (``EngineApp.default_app``), which
+        serves this session's views as ``caller`` (``http_app.Caller``: the session's recorder and its agent's
+        folder): nothing of the router is this session's own."""
         self.page = page or AppPage()
         self._app: str | None = None  # the connecting app, by the name its MCP client gives
-        self.sync_document = sync_document
         self.views = ViewRegistry()
-        # The library its views read and write (``cad_server.engine.library``); None: the state folder's.
-        self.library = library
-        self._tunnel = tunnel
+        self._router = router
+        self.caller = caller
+        self._tunnel = None
         self._sidebar_views = sidebar_views
         self._model: str | None = None  # what this thread last opened or showed
         self._tools: list[dict[str, Any]] | None = None
@@ -347,7 +352,6 @@ class Server:
         # open in the person's browser, so a show after a failed open opens it again.
         self._asked: dict[str, str] = {}
         self._asked_lock = threading.Lock()
-        self._analytics = analytics
         # The capability a page's launch delivers it (``_call``): the stdio peer's for its host where it
         # sends one, so it outlives this session (``shim.Proxy.app``), else this session's own.
         self._app_token = app_token or secrets.token_urlsafe(32)
@@ -360,35 +364,31 @@ class Server:
 
     @property
     def sidebar_views(self):
-        """The CAD sidebar's views, which every process reaches (``sidebar.py``)."""
+        """The CAD sidebar's views, which every session of the engine reaches (``sidebar.py``)."""
         if self._sidebar_views is None:
             from .sidebar import SidebarViews
 
-            # Beside the model library: the person's state, shared by every process of theirs.
             self._sidebar_views = SidebarViews()
         return self._sidebar_views
 
     @property
     def analytics(self):
-        """Anonymous counts of this process's tool calls, sent by default once the user was told, never after a
-        no (``cad_server/analytics.py``)."""
-        if self._analytics is None:
-            from cad_server.analytics import Recorder
-            from cad_server.settings import FILE
+        """Anonymous counts of this session's use, sent by default once the user was told, never after a no
+        (``cad_server/analytics.py``): its caller's recorder."""
+        return self.caller.analytics
 
-            # The settings beside the model library (the state folder, by default): shared by its every process.
-            path = self.library.state.root / FILE if self.library is not None else None
-            self._analytics = Recorder(path=path)
-        return self._analytics
+    @property
+    def app(self):
+        """The engine's one router, which every view's request and every launch's read reach."""
+        return self._router()
 
     @property
     def tunnel(self):
-        """The viewer's routes, served in-process for the views (``tunnel.py``), over this server's
-        library and analytics."""
+        """The viewer's routes, served in-process for this session's views (``tunnel.py``)."""
         if self._tunnel is None:
             from .tunnel import ViewerTunnel
 
-            self._tunnel = ViewerTunnel(library=self.library, analytics=self.analytics)
+            self._tunnel = ViewerTunnel(self._router, self.caller)
         return self._tunnel
 
     # -- the protocol ----------------------------------------------------------
@@ -525,8 +525,7 @@ class Server:
         ]
 
     def _page_tools(self) -> list[dict[str, Any]]:
-        """The tools only the page calls: its sync, its answer to a capture, and its requests of the
-        viewer's routes."""
+        """The tools only the page calls: its sync, and its requests of the viewer's routes."""
 
         def app(name: str, title: str, description: str, schema: dict[str, Any],
                 annotations: dict[str, Any] = _READ_ONLY) -> dict[str, Any]:
@@ -534,13 +533,12 @@ class Server:
                     "annotations": annotations, "_meta": {"ui": {"visibility": ["app"]}}}
 
         return [
-            app("cad_sync", "CAD sync", "This view's one call each second: what it shows and watches, and what is waiting for it.",
+            app("cad_sync", "CAD sync", "This view's one call each second: what it shows and watches, its answer to a "
+                "capture, and what is waiting for it and what changed since its cursor.",
                 _object({"view": {"type": "string"}, "surface": {"type": "string"}, "model": {"type": ["string", "null"]},
-                         "focused": {"type": "boolean"}, "closed": {"type": "boolean"}, "state": {"type": "object"},
-                         "watch": _WATCH, _APP_TOKEN_ARGUMENT: _APP_TOKEN_SCHEMA}, ["view", "surface", _APP_TOKEN_ARGUMENT])),
-            app("cad_capture_reply", "Answer CAD", "Answer the server's request for a capture.",
-                _object({"requestId": {"type": "string"}, "png": {"type": "string"}, "error": {"type": "string"},
-                         _APP_TOKEN_ARGUMENT: _APP_TOKEN_SCHEMA}, ["requestId", _APP_TOKEN_ARGUMENT])),
+                         "focused": {"type": "boolean"}, "state": {"type": "object"}, "watch": _WATCH,
+                         "cursor": {"type": "string"}, "capture": _CAPTURE, _APP_TOKEN_ARGUMENT: _APP_TOKEN_SCHEMA},
+                        ["view", "surface", _APP_TOKEN_ARGUMENT])),
             # Its library, settings, Reveal and Open in's Browser among them, and the person's telemetry answer,
             # which reaches the receiver off this machine.
             app("cad_http", "CAD HTTP request", "This view's request of one of the CAD viewer's routes; the reply is its "
@@ -656,11 +654,21 @@ class Server:
     # launches -----------------------------------------------------------------
 
     def _launch(self, model: str, *, surface: str | None = None) -> dict[str, Any]:
-        """The launch that shows ``model`` (absolute): the view browses from its folder, and adds the
-        model to the library once it is on screen, as every CAD view does."""
+        """The launch that shows ``model`` (absolute, or a document's id), with its document's read
+        (``document``: what ``GET /api/documents/<id>`` answers), so the view's first request is for its
+        bytes; none where the read fails, and the view reads it itself. The view adds the model to the
+        library once it is on screen, as every CAD view does."""
         launch: dict[str, Any] = {"protocol": PROTOCOL, "page": "viewer", "model": model}
         if surface:
             launch["surface"] = surface
+        from cad.engine.ids import is_id
+
+        try:
+            app = self.app
+            with app.serving(self.caller):
+                launch["document"] = app.read_document(model) if is_id(model) else app.read_document(path=model)
+        except Exception as error:  # noqa: BLE001 - the view reads the document itself, and says why it cannot
+            LOG.info("the launch of %s carries no read: %s", model, error)
         self._model = model
         return _stamped(launch)
 
@@ -670,8 +678,9 @@ class Server:
         (each row its document's id, by which its picture is read, and its project's) -- and Import with
         the desktop's chooser."""
         try:
-            app = self.tunnel.app
-            recents, projects = app.documents({})["documents"], app.project_list()["projects"]
+            app = self.app
+            with app.serving(self.caller):
+                recents, projects = app.documents({})["documents"], app.project_list()["projects"]
         except Exception:  # the home opens whatever the library says
             LOG.exception("could not read the home's documents and projects")
             recents, projects = [], []
@@ -1024,26 +1033,25 @@ class Server:
         return view_id
 
     def _tool_cad_sync(self, arguments, context):
-        """A view's one call each second: it reports, the server answers with what waits.
+        """A view's one call each second: it reports, the server answers with what waits and what changed.
 
-        Up: the view's model, its state when it changed (what ``cad_view`` reads), ``focused``
-        when a person just touched it, and ``closed`` where it leaves (no view of this release says so; the
-        catalog Codex is served keeps the argument, ``test_codex_contract``). Down: the
-        agent's requests for it (``show``, ``capture``), and for what it watches -- its model's
-        catalog entry -- the entry's revision (the view reads the catalog again only when that
-        moves). A STEP or an ``.xbf`` the view shows tells it of a new version itself, through the
-        engine's routes (``cad_server.viewer.documents``): no build feed rides here.
+        Up: the view's model, its state when it changed (what ``cad_view`` reads), ``focused`` when a person just
+        touched it, its answer to a capture the agent asked of it (``capture``), and what it watches (``watch``:
+        documents by id, places of the home) with the ``cursor`` the last answer gave. Down: the agent's requests
+        for it (``requests``: ``show``, ``capture``), and the engine's events since that cursor (``events``, the ones
+        a browser page's event stream carries, ``{"event", "data"}`` each) with the next ``cursor``: a cursor of
+        another engine, or given for other documents or places, reads as none, and the events are then what each
+        is now. What it watches stays watched while it syncs (``watcher.LEASE``; law 18: a model's worker stays
+        warm). A watch the engine refuses (an id that is no document's, a place that is none) is said in
+        ``watchError``, and the agent's requests still go.
         """
         view_id = self._register(arguments, context)
         sidebar = self.tabs and arguments.get("surface") == "sidebar"
-        if arguments.get("closed") is True:  # a view that left: the agent can no longer reach it
-            self.views.forget(view_id)
-            if sidebar:
-                self.sidebar_views.forget(view_id)
-            return _data({"events": []})
-        model = arguments.get("model")
-        if isinstance(model, str):
-            self.sync_document(model)  # the canonical address as the view names it, never a path of it (law 19)
+        capture = arguments.get("capture")
+        if isinstance(capture, dict) and isinstance(capture.get("requestId"), str):
+            reply = {key: capture[key] for key in ("png", "error") if isinstance(capture.get(key), str)}
+            # A capture another thread's agent asked of this session's sidebar view goes back to it.
+            self.views.reply(capture["requestId"], reply) or (self.tabs and self.sidebar_views.answer(capture["requestId"], reply))
         state = arguments.get("state") if isinstance(arguments.get("state"), dict) else None
         focused = arguments.get("focused") is True
         # Use the agent's tools never see: a person touching the view. (The file on screen is counted
@@ -1056,13 +1064,8 @@ class Server:
             self._model = arguments["model"]
         answer: dict[str, Any] = {}
         watch = arguments.get("watch")
-        if isinstance(watch, dict) and isinstance(watch.get("file"), str):
-            # What the view watches never costs it the agent's requests: a catalog that will not
-            # read is said here, and the events still go.
-            try:
-                answer["catalog"] = {"revision": self.tunnel.catalog_revision(watch["file"])}
-            except Exception as error:  # noqa: BLE001 - the view shows the catalog's own failure on its next read
-                answer["catalog"] = {"error": str(error) or type(error).__name__}
+        if isinstance(watch, dict):
+            answer.update(self._changes(watch, arguments.get("cursor")))
         if sidebar:
             # Every thread's agent can reach the sidebar (``sidebar.py``): it says what it shows
             # there, and takes what was left for it.
@@ -1070,16 +1073,26 @@ class Server:
             self.sidebar_views.publish(view_id, model=view.model if view else arguments.get("model"),
                                        state=view.state if view else None, touched=focused)
         # Last, so a sync that failed before this point has taken nothing from the queue.
-        answer["events"] = self.views.poll(view_id) + (self.sidebar_views.take(view_id) if sidebar else [])
+        answer["requests"] = self.views.poll(view_id) + (self.sidebar_views.take(view_id) if sidebar else [])
         return _data(answer)
 
-    def _tool_cad_capture_reply(self, arguments, context):
-        self._app_only(arguments)
-        reply: dict[str, Any] = {key: arguments[key] for key in ("png", "error") if isinstance(arguments.get(key), str)}
-        request_id = str(arguments.get("requestId"))
-        # A capture another thread's agent asked of this process's sidebar view goes back to it.
-        accepted = self.views.reply(request_id, reply) or (self.tabs and self.sidebar_views.answer(request_id, reply))
-        return _data({"accepted": bool(accepted)})
+    def _changes(self, watch: dict[str, Any], cursor: Any) -> dict[str, Any]:
+        """What changed of what a view watches since ``cursor`` (``CadApp.events_since``): ``{"events", "cursor"}``,
+        or ``{"watchError"}`` where the engine refuses what it names -- never a failed sync, which would cost the view
+        the agent's requests."""
+        documents, places = watch.get("documents") or [], watch.get("places") or []
+        if not (isinstance(documents, list) and isinstance(places, list)
+                and all(isinstance(item, str) for item in (*documents, *places))):
+            return {"watchError": "watch names documents and places, each a list of strings"}
+        app = self.app
+        try:
+            with app.serving(self.caller):
+                return app.events_since(documents, places, cursor if isinstance(cursor, str) and cursor else None)
+        except ValueError as refusal:
+            return {"watchError": str(refusal)}
+        except Exception as error:  # noqa: BLE001 - the router's own failure: counted, and said
+            self.analytics.crashed(error, "tool", tool="cad_sync")
+            return {"watchError": str(error) or type(error).__name__}
 
     def _tool_cad_http(self, arguments, context):
         try:

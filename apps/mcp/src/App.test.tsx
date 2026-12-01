@@ -72,7 +72,7 @@ function host(initial: HostContext, hostCapabilities: Record<string, unknown> = 
   };
   const requests: { path: string; body: any }[] = [];
   const server = {
-    sync: () => new Promise(() => {}), reply: vi.fn(async () => ({})),
+    sync: () => new Promise(() => {}),
     http: vi.fn(async ({ url, body }: { url: string; body: string }) => {
       const target = new URL(url);
       const path = target.pathname;
@@ -93,7 +93,7 @@ function host(initial: HostContext, hostCapabilities: Record<string, unknown> = 
   return { bridge, server };
 }
 // The home, as the server launches it: the library, with Open on a computer that has a chooser.
-const home: Launch = { protocol: 9, page: 'home', model: null, pick: true };
+const home: Launch = { protocol: 10, page: 'home', model: null, pick: true };
 const sized = (notify: ReturnType<typeof vi.fn>) => notify.mock.calls.filter(([method]) => method === 'ui/notifications/size-changed');
 
 it('a tab host gets the page down to its bottom: the home, with no card to size', () => {
@@ -226,18 +226,21 @@ it("where the launch says one chooser takes a file or a folder (a Mac's), Import
 
 it("the host's file handler keeps the file it opened: a show sent to it changes nothing, and gives it no home", async () => {
   const { bridge, server } = host({ displayMode: 'fullscreen' });
-  const replies: ((reply: { events: unknown[] }) => void)[] = [];
+  const replies: ((reply: { requests: unknown[] }) => void)[] = [];
   server.sync = vi.fn(() => new Promise(resolve => { replies.push(resolve); }));
   render(<App bridge={bridge as any} server={server as any} launch={{ protocol: 7, page: 'viewer', model: '/work/a.step', surface: 'file' }} />);
   // A show's launch names no surface: it is not this view's to take.
-  await act(async () => { replies.shift()!({ events: [{ seq: 1, type: 'show', launch: { protocol: 7, page: 'viewer', model: '/work/b.step' } }] }); });
+  await act(async () => { replies.shift()!({ requests: [{ seq: 1, type: 'show', launch: { protocol: 7, page: 'viewer', model: '/work/b.step' } }] }); });
   expect([viewer.props!.file, viewer.props!.library, viewer.props!.history]).toEqual(['/work/a.step', undefined, undefined]);
 });
 
 it("a capture the agent asks with its show is of the model it showed, once that is loaded and drawn: never the one it left, never a refusal while it loads", async () => {
   const { bridge, server } = host({ displayMode: 'fullscreen' });
-  const replies: ((reply: { events: unknown[] }) => void)[] = [];
-  server.sync = vi.fn(() => new Promise(resolve => { replies.push(resolve); }));
+  const replies: ((reply: { requests: unknown[] }) => void)[] = [];
+  // Each sync the view makes: its answer to a capture rides one.
+  const synced: { capture?: unknown }[] = [];
+  server.sync = vi.fn((request: { capture?: unknown }) => { synced.push(request); return new Promise(resolve => { replies.push(resolve); }); });
+  const answered = () => synced.flatMap(request => request.capture ?? []);
   render(<App bridge={bridge as any} server={server as any} launch={{ protocol: 5, page: 'viewer', model: '/work/a.step' }} />);
   // A renderer's live controller for `path`, as the shared viewer binds it.
   const bound = (path: string, loading: boolean) => {
@@ -246,7 +249,7 @@ it("a capture the agent asks with its show is of the model it showed, once that 
     return { loaded: () => { state.loading = false; }, unbind };
   };
   const a = bound('/work/a.step', false);
-  await act(async () => { replies.shift()!({ events: [
+  await act(async () => { replies.shift()!({ requests: [
     { seq: 1, type: 'show', launch: { protocol: 5, page: 'viewer', model: '/work/b.step' } },
     { seq: 2, type: 'capture', requestId: 'c1' },
   ] }); });
@@ -254,9 +257,12 @@ it("a capture the agent asks with its show is of the model it showed, once that 
   a.unbind();
   const b = bound('/work/b.step', true);
   await act(async () => {});  // how long it waits while the view loads is captureSettled's (host/capture.test.ts)
-  expect(server.reply).not.toHaveBeenCalled();
+  expect(answered()).toEqual([]);
   b.loaded();
-  await vi.waitFor(() => expect(server.reply).toHaveBeenCalledWith('c1', { png: btoa('/work/b.step') }));
+  // The next sync carries the answer, once the one in flight is answered.
+  await vi.waitFor(() => expect(replies.length).toBeGreaterThan(0));
+  await act(async () => { replies.shift()!({ requests: [] }); });
+  await vi.waitFor(() => expect(answered()).toEqual([{ requestId: 'c1', png: btoa('/work/b.step') }]));
 });
 
 it('every view has the navbar, the file handler\'s too: the sidebar\'s home, a thread\'s tab, an agent\'s tab and the file handler, with the host\'s controls in it', () => {
@@ -265,8 +271,8 @@ it('every view has the navbar, the file handler\'s too: the sidebar\'s home, a t
   // A tab host's views: the sidebar's home, a thread's tab and the agent's, each under its navbar, Open in › Browser in
   // the file menu, never a button of its own, and no corner.
   for (const launch of [{ ...home, surface: 'sidebar', browser: 'http://127.0.0.1:3245/?token=t' },
-    { protocol: 9, page: 'viewer', model: '/work/part.step', surface: 'tab', browser: page },
-    { protocol: 9, page: 'viewer', model: '/work/part.step', surface: 'agent', browser: page }] satisfies Launch[]) {
+    { protocol: 10, page: 'viewer', model: '/work/part.step', surface: 'tab', browser: page },
+    { protocol: 10, page: 'viewer', model: '/work/part.step', surface: 'agent', browser: page }] satisfies Launch[]) {
     cleanup();
     render(<App bridge={bridge as any} server={server as any} launch={launch} />);
     expect([viewer.props!.notice, document.querySelector('[data-card-corner]')]).toEqual([undefined, null]);
@@ -276,7 +282,7 @@ it('every view has the navbar, the file handler\'s too: the sidebar\'s home, a t
   // The file handler: under the same navbar (its name, its ⋯ and the panels' toggles), and no Open in browser even
   // where a page is known.
   cleanup();
-  render(<App bridge={bridge as any} server={server as any} launch={{ protocol: 9, page: 'viewer', model: '/work/part.step', surface: 'file', browser: page }} />);
+  render(<App bridge={bridge as any} server={server as any} launch={{ protocol: 10, page: 'viewer', model: '/work/part.step', surface: 'file', browser: page }} />);
   expect([viewer.props!.notice, browser()]).toEqual([undefined, undefined]);
 });
 
@@ -284,7 +290,7 @@ it("Open in › Browser is the file menu's where a launch carried the page: the 
   const { bridge, server } = host({ displayMode: 'fullscreen' }, { openLinks: {} });
   let display = true;
   server.answers['/api/v1/local/browser/open'] = () => display ? { opened: true } : new Status(503, { error: 'there is no display to open a browser on' });
-  render(<App bridge={bridge as any} server={server as any} launch={{ protocol: 9, page: 'viewer', model: '/work/a b.step', browser: 'http://127.0.0.1:3245/id-a?token=t' }} />);
+  render(<App bridge={bridge as any} server={server as any} launch={{ protocol: 10, page: 'viewer', model: '/work/a b.step', browser: 'http://127.0.0.1:3245/id-a?token=t' }} />);
   // Never a navbar button: the file menu's item, the host's file action.
   expect(screen.queryByRole('button', { name: 'Open in browser' })).toBeNull();
   // The library's cards keep their own menu: Copy path, Copy link and Reveal, the browser no host card's.
@@ -298,7 +304,7 @@ it("Open in › Browser is the file menu's where a launch carried the page: the 
   expect(bridge.request.mock.calls.filter(([method]) => method === 'ui/open-link')).toHaveLength(1);
   // A launch with no page (the engine gave none) has no Browser.
   cleanup();
-  render(<App bridge={bridge as any} server={server as any} launch={{ protocol: 9, page: 'viewer', model: '/work/a.step' }} />);
+  render(<App bridge={bridge as any} server={server as any} launch={{ protocol: 10, page: 'viewer', model: '/work/a.step' }} />);
   expect(browser()).toBeUndefined();
   expect(viewer.props!.host.navigation).toBeUndefined();
 });
@@ -322,7 +328,7 @@ it("a page in an app's frame has no addresses: a document opens beside the view 
   expect(viewer.props!.file).toBe('');
   // The file handler shows its file alone: nothing opens beside it.
   cleanup();
-  render(<App bridge={bridge as any} server={server as any} launch={{ protocol: 9, page: 'viewer', model: '/work/part.step', surface: 'file', browser: 'http://127.0.0.1:3245/id-p?token=t' }} />);
+  render(<App bridge={bridge as any} server={server as any} launch={{ protocol: 10, page: 'viewer', model: '/work/part.step', surface: 'file', browser: 'http://127.0.0.1:3245/id-p?token=t' }} />);
   expect(viewer.props!.host.navigation).toBeUndefined();
 });
 
@@ -331,7 +337,7 @@ it("Copy link copies the engine's own page of the document with a fresh link ask
   const id = '6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab';
   server.answers['/api/v1/local/link'] = () => ({ link: '1767225600.abc', expires: 1767225600 });
   const written = vi.spyOn(frameClipboard, 'writeText').mockImplementation(async () => {});
-  render(<App bridge={bridge as any} server={server as any} launch={{ protocol: 9, page: 'viewer', model: id,
+  render(<App bridge={bridge as any} server={server as any} launch={{ protocol: 10, page: 'viewer', model: id,
     browser: `http://127.0.0.1:3245/${id}?token=launch` }} />);
   await act(async () => { await viewer.props!.host.fileActions!.perform!['copy-link']!({ path: id, kind: 'file' }); });
   expect(server.asked('/api/v1/local/link')).toEqual([null]);
@@ -340,13 +346,13 @@ it("Copy link copies the engine's own page of the document with a fresh link ask
   written.mockRestore();
   // A launch that carries no page has no origin to link: no Copy link.
   cleanup();
-  render(<App bridge={bridge as any} server={server as any} launch={{ protocol: 9, page: 'viewer', model: id }} />);
+  render(<App bridge={bridge as any} server={server as any} launch={{ protocol: 10, page: 'viewer', model: id }} />);
   expect(viewer.props!.host.fileActions!.perform!['copy-link']).toBeUndefined();
 });
 
 it("Open in › Browser follows what the view shows: each launch's page, the agent's shows bringing theirs, and the web viewer's home for a file no launch named; a host that opens no links gets a plain link", async () => {
   const { bridge, server } = host({ displayMode: 'fullscreen' });
-  const replies: ((reply: { events: unknown[] }) => void)[] = [];
+  const replies: ((reply: { requests: unknown[] }) => void)[] = [];
   server.sync = vi.fn(() => new Promise(resolve => { replies.push(resolve); }));
   server.answers['/api/v1/local/browser/open'] = () => new Status(503, { error: 'there is no display to open a browser on' });
   const open = vi.fn();
@@ -361,7 +367,7 @@ it("Open in › Browser follows what the view shows: each launch's page, the age
   await act(async () => viewer.props!.library!.open({ path: '/work/c.step', name: 'c.step', folder: 'work', pinned: false, thumbnail: null, opened: 1 } as any));
   await opened('http://127.0.0.1:3245/?token=t');
   // The agent shows b, with its page.
-  await act(async () => { replies.shift()!({ events: [{ seq: 1, type: 'show', launch: { protocol: 9, page: 'viewer', model: '/work/b.step', browser: 'http://127.0.0.1:3245/id-b?token=t' } }] }); });
+  await act(async () => { replies.shift()!({ requests: [{ seq: 1, type: 'show', launch: { protocol: 10, page: 'viewer', model: '/work/b.step', browser: 'http://127.0.0.1:3245/id-b?token=t' } }] }); });
   await opened('http://127.0.0.1:3245/id-b?token=t');
   expect(bridge.request.mock.calls.filter(([method]) => method === 'ui/open-link')).toEqual([]);
 });
@@ -369,10 +375,10 @@ it("Open in › Browser follows what the view shows: each launch's page, the age
 it("a view keeps its own history of files, as a browser's tab does: the agent's shows and the person's moves, Back and Forward over them, a move after a Back dropping what was ahead, the home a step like a file", async () => {
   const { bridge, server } = host({ displayMode: 'fullscreen' });
   // The agent's shows reach the view on its sync, one reply at a time.
-  const replies: ((reply: { events: unknown[] }) => void)[] = [];
+  const replies: ((reply: { requests: unknown[] }) => void)[] = [];
   server.sync = vi.fn(() => new Promise(resolve => { replies.push(resolve); }));
   const agentShows = (model: string, seq: number) => act(async () => {
-    replies.shift()!({ events: [{ seq, type: 'show', launch: { protocol: 7, page: 'viewer', model } }] });
+    replies.shift()!({ requests: [{ seq, type: 'show', launch: { protocol: 7, page: 'viewer', model } }] });
   });
   render(<App bridge={bridge as any} server={server as any} launch={{ protocol: 7, page: 'viewer', model: '/work/a.step' }} />);
   const at = () => [viewer.props!.file, viewer.props!.history!.canGoBack, viewer.props!.history!.canGoForward];

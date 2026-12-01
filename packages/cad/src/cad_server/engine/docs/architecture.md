@@ -214,17 +214,20 @@ an opaque `Mcp-Session-Id`. Every subsequent request identifies that session;
 DELETE releases it, and a missing/expired session must initialize again (the stdio shim
 does so for its host). JSON replies
 are used; GET returns 405 because this server has no unsolicited SSE events.
-Each session owns its tool server, view registry and immutable UI resource. `cad_http`,
-the page's requests of the viewer's routes, dispatches into the same application in
-process. It is app-only, as `cad_sync` and `cad_capture_reply` are, and absent where
-no page is drawn: no agent reaches a viewer route. Launch results carry the app
+Each session owns its tool server, view registry and immutable UI resource, and nothing of the viewer's:
+`cad_http`, the page's requests of the viewer's routes, dispatches in process into the engine's one
+application, the browser page's, as the session's own caller (its usage recorder, its agent's folder,
+a brief hold of a call). It is app-only, as `cad_sync` is, and absent where
+no page is drawn: no agent reaches a viewer route. `cad_sync` carries the engine's events of what
+a view watches since its cursor (the ones a page's event stream carries), and those documents stay
+watched while it syncs. Launch results carry the app
 capability (the stdio peer's, one for its host, which every session it opens is given) in UI-only `_meta["dev.texttocad/httpToken"]`, never content, structured
 content or the resource. The page sends it in `x-cad-app`; the server checks it
 before dispatch and strips it, and refuses a call without it. Authorization precedes
 the range cache. This is an MCP host/model boundary, not a sandbox against the
 local authenticated host, which already has the installation's file authority.
-Page protocol 9 requires the capability, on `cad_http` and on the page's own `cad_sync` and
-`cad_capture_reply`; older pages must reopen. Sidebar views alone are shared through
+Page protocol 10 requires the capability, on `cad_http` and on the page's own `cad_sync`; older
+pages must reopen. Sidebar views alone are shared through
 an in-memory registry; thread views remain session-local. The host's stdio process
 proxies JSON-RPC and owns no page, tool implementation, catalog or view state.
 Its one act of its own is a text host's browser open: the engine runs in the environment of

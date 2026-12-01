@@ -1,6 +1,7 @@
-"""An MCP session's views wait on a document the engine is still reading only briefly, as the engine builds
-each session (``cad_server.mcp.http``): a host relays every call its views make through a few slots, so a
-call held as long as the browser page's would keep the others' model loads waiting. The browser page's
+"""The engine's MCP sessions (``cad_server.mcp.http``) are served by its one router, the browser page's, each as its
+own caller: what a session's views watch stays watched while they sync (law 18), and a session's open of a document
+the engine is still reading holds its call only briefly -- a host relays every call its views make through a few
+slots, so a call held as long as the browser page's would keep the others' model loads waiting. The browser page's
 hold is its own, and stays as it was."""
 from __future__ import annotations
 
@@ -57,38 +58,66 @@ class SessionHoldTest(unittest.TestCase):
         finally:
             connection.close()
 
-    def test_a_sessions_open_of_a_document_still_read_holds_its_call_briefly_and_the_pages_as_before(self) -> None:
-        from cad_server.mcp.tunnel import ENGINE_HOLD_SECONDS, ENGINE_RETRY_MS
-        from cad_server.viewer.documents import SERVE_HOLD_SECONDS
-
-        step = self.tmp / "slow.step"
-        step.write_bytes(b"ISO-10303-21;\n")
-        # The Codex app's session, opened as its stdio peer opens one (``/mcp``), with the capability it hands its views.
+    def session(self) -> tuple[dict, str]:
+        """The Codex app's session, opened as its stdio peer opens one (``/mcp``): its headers, and the capability it
+        hands its views."""
         app = secrets.token_urlsafe(32)
         mcp = {"Accept": "application/json, text/event-stream"}
         status, headers, answer, _ = self.request("/mcp", {"jsonrpc": "2.0", "id": 1, "method": "initialize",
                                                            "params": initialize_params(CODEX, CODEX_APP, app=app)}, mcp)
         self.assertEqual(status, 200, answer)
-        mcp["Mcp-Session-Id"] = headers["mcp-session-id"]
+        return {**mcp, "Mcp-Session-Id": headers["mcp-session-id"]}, app
+
+    def call(self, mcp: dict, name: str, arguments: dict) -> tuple[dict, float]:
+        status, _, answer, seconds = self.request("/mcp", {"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+                                                           "params": {"name": name, "arguments": arguments}}, mcp)
+        self.assertEqual(status, 200, answer)
+        return answer["result"], seconds
+
+    def test_a_sessions_open_of_a_document_still_read_holds_its_call_briefly_and_the_pages_as_before(self) -> None:
+        from cad_server.viewer.documents import SERVE_HOLD_SECONDS
+        from cad_server.viewer.http_app import Caller
+
+        step = self.tmp / "slow.step"
+        step.write_bytes(b"ISO-10303-21;\n")
+        mcp, app = self.session()
         opened = {"path": str(step)}
-        call = {"name": "cad_http", "arguments": {"method": "POST", "url": "http://cad.invalid/api/v1/documents",
-                                                  "headers": {"x-cad-app": app, "x-cad-viewer": "1", "content-type": "application/json"},
-                                                  "body": base64.b64encode(json.dumps(opened).encode("utf-8")).decode("ascii")}}
-        status, _, answer, seconds = self.request("/mcp", {"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": call}, mcp)
-        reply = answer["result"]["structuredContent"]
-        self.assertEqual((status, reply["status"]), (200, 202), answer)
+        result, seconds = self.call(mcp, "cad_http", {
+            "method": "POST", "url": "http://cad.invalid/api/v1/documents",
+            "headers": {"x-cad-app": app, "x-cad-viewer": "1", "content-type": "application/json"},
+            "body": base64.b64encode(json.dumps(opened).encode("utf-8")).decode("ascii")})
+        reply = result["structuredContent"]
+        self.assertEqual(reply["status"], 202, result)
         # Asked again a moment later, the call held no longer than the session's hold.
-        self.assertEqual(json.loads(base64.b64decode(reply["body"]))["retryMs"], ENGINE_RETRY_MS)
+        brief_seconds, brief_retry = Caller.__dataclass_fields__["hold"].default
+        self.assertEqual(json.loads(base64.b64decode(reply["body"]))["retryMs"], brief_retry)
         self.assertLess(seconds, SERVE_HOLD_SECONDS)
         (session,) = self.app.mcp().sessions.values()
-        documents = session.server.tunnel.app.engine_documents
-        self.assertEqual((documents.hold_seconds, documents.retry_ms), (ENGINE_HOLD_SECONDS, ENGINE_RETRY_MS))
+        # The session's views are served by the engine's one router, the browser page's, as the session's own caller.
+        self.assertIs(session.server.app, self.app.default_app())
+        self.assertEqual(session.server.caller.hold, (brief_seconds, brief_retry))
         # The browser page's open of the same document waits as long as it did, and asks again at once.
         status, _, answer, seconds = self.request("/api/v1/documents", opened, {"x-cad-viewer": "1"})
         self.assertEqual((status, answer["retryMs"]), (202, 0), answer)
         self.assertGreaterEqual(seconds, SERVE_HOLD_SECONDS * 0.9)
         page = self.app.default_app().engine_documents
         self.assertEqual((page.hold_seconds, page.retry_ms), (SERVE_HOLD_SECONDS, 0))
+        # A session is no page: the engine lists none for it.
+        self.assertEqual([row["kind"] for row in self.app.sessions()], ["viewer", "mcp"])
+
+    def test_what_a_view_watches_stays_watched_while_it_syncs(self) -> None:
+        stl = self.tmp / "watched.stl"
+        stl.write_bytes(b"solid t\nendsolid t\n")
+        mcp, app = self.session()
+        result, _ = self.call(mcp, "cad_open", {"source": str(stl)})
+        read = result["structuredContent"]["launch"]["document"]
+        self.assertNotIn(read["id"], self.server.watched())
+        result, _ = self.call(mcp, "cad_sync", {"view": "v1", "surface": "agent", "app": app,
+                                                "watch": {"documents": [read["id"]]}})
+        [document] = [event["data"] for event in result["structuredContent"]["events"] if event["event"] == "document"]
+        self.assertEqual(document["version"], read["version"])
+        # Law 18: a document a view watches keeps its worker, for as long as the view syncs.
+        self.assertIn(read["id"], self.server.watched())
 
 
 def setUpModule() -> None:
