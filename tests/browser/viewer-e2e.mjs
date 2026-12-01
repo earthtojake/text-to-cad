@@ -1108,8 +1108,13 @@ function framed(packet) {
     outputs: (outputs || []).map(({ width, height, ...output }) => output) })) };
 }
 
-// The engine's page: a Quick Edit on the share fixture's model, copied, names the model by its document id and
-// carries its snapshot inline (no file, no path), and is kept for the share gate to compare.
+// Where the runner builds the share fixture's model: its `.xbf`, as the engine's page names it (by its path from the
+// project, where the engine was started), forward slashes on every platform.
+const PLATE_FILE = ".share/plate.xbf";
+
+// The engine's page: a Quick Edit on the share fixture's model, opened by its id, copied, names the model's `.xbf` by its
+// path as the page shows it, as it names every file, and carries its snapshot inline (no file of its own), and is kept
+// for the share gate to compare.
 async function promptGate() {
   const context = await browser.newContext({ viewport, deviceScaleFactor: 1, extraHTTPHeaders: process.env.VIEWER_TEST_TOKEN ? { Authorization: `Bearer ${process.env.VIEWER_TEST_TOKEN}` } : {} });
   try {
@@ -1125,9 +1130,10 @@ async function promptGate() {
     const prompt = await page.evaluate(() => window.__copied.at(-1));
     const said = promptParts(prompt);
     const outputs = (said.packet?.jobs || []).flatMap(job => job.outputs || []);
-    if (!prompt.startsWith("Make the plate thicker.") || !prompt.includes(`File: ${args.plate}`) || said.packet?.input !== args.plate
-      || !outputs.length || outputs.some(output => "path" in output) || /\.snapshot\.json/.test(prompt)) {
-      failures.push(`prompt: the copied prompt does not carry its snapshot inline: ${JSON.stringify(prompt)}`);
+    const files = [...prompt.matchAll(/^File: (.*)$/gm)].map(line => line[1]);
+    if (!prompt.startsWith("Make the plate thicker.") || JSON.stringify(files) !== JSON.stringify([PLATE_FILE]) || said.packet?.input !== PLATE_FILE
+      || prompt.includes(args.plate) || !outputs.length || outputs.some(output => "path" in output) || /\.snapshot\.json/.test(prompt)) {
+      failures.push(`prompt: the copied prompt does not name ${PLATE_FILE} alone or does not carry its snapshot inline: ${JSON.stringify(prompt)}`);
     }
     if (args.prompt) fs.writeFileSync(args.prompt, prompt);
     // The engine's page offers no Download files: the files are the person's own.
@@ -1265,10 +1271,13 @@ async function shareGate() {
       || said.packet?.input !== link) {
       failures.push(`share: the copied prompt does not name the share as its file: ${JSON.stringify(prompt.replaceAll(id, "<id>"))}`);
     }
-    // What the engine's page copied for the same model (the prompt gate's), with this page's address for its own:
-    // the same lines and the same packet, but for each view's framing, which each page's layout makes.
+    // What the engine's page copied for the same model (the prompt gate's), which names it by its `.xbf`'s path, with
+    // this page's address, the share's link, in its place: the same lines and the same packet, but for each view's
+    // framing, which each page's layout makes.
     if (args.prompt && fs.existsSync(args.prompt)) {
-      const local = promptParts(fs.readFileSync(args.prompt, "utf8").replaceAll(shared.document.id, link));
+      const copied = fs.readFileSync(args.prompt, "utf8");
+      if (!copied.includes(`File: ${PLATE_FILE}`)) failures.push(`share: the engine page's prompt to compare does not name ${PLATE_FILE}: ${JSON.stringify(copied)}`);
+      const local = promptParts(copied.replaceAll(PLATE_FILE, link));
       if (local.text !== said.text || JSON.stringify(framed(local.packet)) !== JSON.stringify(framed(said.packet))) {
         failures.push(`share: the shared page's prompt is not the engine page's with the share's address: ${JSON.stringify({ local: local.text, shared: said.text })}`);
       }

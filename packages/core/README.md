@@ -393,7 +393,7 @@ parts as lines, and `formatPromptMessage`, the one message a Quick Edit is — w
 person wrote, then `File:`, `References:` and each attachment, inline where it is text (a Quick Edit's
 snapshot packet) or, for one that travels as a file, by its label and path. A context's `folders`
 (`{ start, home }`, which the host says) name every file in that
-message as `displayPath` does (`promptAddress`: a model by its id, a link as it is): relative to the
+message as `displayPath` does (`promptAddress`: a model's `.xbf` as every other file; a document the engine holds by its id alone by that id; a link as it is): relative to the
 workspace, else `~/`, so the person's home is never in it; its parts, and Copy References, keep the absolute path. Text, typed resource
 references and attachments travel in one ordered, immutable snapshot with an
 operation ID; attachment relationships name reference parts, and an attachment's
