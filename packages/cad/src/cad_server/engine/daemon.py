@@ -232,8 +232,8 @@ def refused(error: Exception) -> dict[str, Any]:
 
     found: dict[str, Any] = {"failed": str(error), **refusal(error)}
     if isinstance(error, ParameterRefused):
-        # Why a change of parameters is refused (``code``), what to do, a parameter's own reason, and a failed
-        # build's whole words (``parameters.Setting``).
+        # Why a preview of parameters is refused (``code``), what to do, a parameter's own reason, and a failed
+        # build's whole words (``parameters.Previewing``).
         found.update({key: value for key in ("code", "hint", "reason", "detail")
                       if isinstance(value := getattr(error, key, None), str)})
     return found
@@ -684,14 +684,13 @@ class Daemon:
         from cad_server.engine.models import Models
 
         self.models = Models(self)
-        from cad_server.engine.parameters import Setting
+        from cad_server.engine.parameters import Builds, Previewing
 
-        # A model's parameters set in its script and the script built again (``parameters``): a page's Save,
-        # ``set``; and a page's look at other values, built in the model's worker and held for that page alone:
-        # ``preview``. Both reach the engine through the page's routes alone (``server.set_parameters``,
-        # ``server.preview_parameters``), never a request of this socket.
-        self.setting = Setting(self)
-        from cad_server.engine.parameters import Previewing
+        # The builds of each script under way, which a preview of it waits behind (``parameters.Builds``); and a
+        # page's look at other values of a model's parameters, built in the model's worker and held for that page
+        # alone: ``preview``, reached through the page's route alone (``server.preview_parameters``), never a request
+        # of this socket.
+        self.builds = Builds(self)
 
         self.previewing = Previewing(self)
         from cad_server.engine.checks import Checks, Pool, pool_size
@@ -1075,9 +1074,8 @@ class Daemon:
                 self.server.forget = self.models.forget
                 self.server.model_held = self.models.held
                 self.server.model_written = lambda ident: (self.models.row(ident) or {}).get("written")
-                # A model's parameters as its live worker recorded them, and their ``set`` (``parameters``).
+                # A model's parameters as its live worker recorded them (``parameters``).
                 self.server.parameters = self.models.live
-                self.server.set_parameters = self.setting.set
                 self.server.preview_parameters = self.previewing.preview
                 # The viewer's update button: ``cad update``, asked from the page (``update``).
                 self.server.update = lambda begin=True: self.update({"op": "update", **({} if begin else {"begin": False})})
@@ -1503,13 +1501,13 @@ class Daemon:
             try:
                 script = request["script"]
                 key, cwd, _python = self._routed(request)  # a build's Python is ``caller``'s
-                # The script's turn (``parameters.Setting.building``): a set of it under way first, then this
-                # build before a set of it and before a page's preview of it (``parameters.Previewing``).
-                first.enter_context(self.setting.building(key, send))
+                # The script's build under way (``parameters.Builds``): before a page's preview of it
+                # (``parameters.Previewing``).
+                first.enter_context(self.builds.building(key))
 
                 def answered(payload: dict[str, Any], held: Any) -> None:
-                    # The worker and the script's turn are let go BEFORE the answer, so a caller that saves the
-                    # parameters the moment its build returns finds the script free (never ``busy``).
+                    # The worker and the script's build are let go BEFORE the answer, so a page that previews the
+                    # model the moment its build returns finds the script free (never ``busy``).
                     if held is not None:
                         self.release(held)
                     first.close()
@@ -1540,7 +1538,7 @@ class Daemon:
                         answer = worker.request(order, send)
                         from cad_server.engine.parameters import ran
 
-                        ran(worker, request, answer)  # the run its parameters' ``set`` builds again, and how it ended
+                        ran(worker, request)  # where the run ran, which a preview of its model loads the script in
                         answer["worker"] = {"pid": worker.pid, "fresh": fresh}
                         # This server's release, which a script run in its own Python says once a run
                         # when it is another (``contract.notice``).

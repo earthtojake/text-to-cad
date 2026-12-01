@@ -1,9 +1,9 @@
 """A model at other values of its parameters, for one page (``cad_server.engine.parameters.Previewing``): built in
 the model's warm worker with nothing written -- not its script, not its document, its version, its record or the
-engine's cache, not the worker's last run that ``set`` builds again -- held for the page that asked under an id of
-its own, read as the document's bytes (its ``source``, an ``.xbf``'s) alone, and let go when the page's values are the document's again,
-when the document has a new version, or once nobody reads it. Refused by ``set``'s codes. Per document one
-preview builds and the newest waits; a run of the script comes first."""
+engine's cache -- held for the page that asked under an id of its own, read as the document's bytes (its
+``source``, an ``.xbf``'s) alone, and let go when the page's values are the document's again, when the document has
+a new version, or once nobody reads it. Refused by one word of ``cad.engine.parameters.CODES``. Per document one
+preview builds and the newest waits; a run of the script comes first. No route writes a parameter."""
 
 from __future__ import annotations
 
@@ -18,7 +18,6 @@ import urllib.request
 from pathlib import Path
 
 from tests.python.support import engine_daemon
-from tests.python.support.parameters import save
 from tests.python.support.paths import add_sources
 
 add_sources()
@@ -131,6 +130,12 @@ class PreviewCase(unittest.TestCase):
     def version(self, ident: str | None = None) -> str:
         return client.request({"op": "model_info", "id": ident or self.ident}, start=False)["model"]["version"]
 
+    def edited(self, wall: float) -> None:
+        """The script's wall set to ``wall`` in the code, as an agent sets it, and the script run: a new version."""
+        self.script.write_text(SCRIPT.replace('"wall", 2.0', f'"wall", {wall}'), encoding="utf-8")
+        report = api.build_script(self.script, None, progress=False)
+        self.assertTrue(report.ok, report.models)
+
     def wall(self, ident: str | None = None) -> tuple:
         row = next(row for row in api.inspect(ident or self.ident, query="structure", progress=False)["summary"]
                    ["parameters"] if row["name"] == "wall")
@@ -155,11 +160,13 @@ class PreviewTest(PreviewCase):
         for route in (f"{shown['id']}", f"{shown['id']}/version", f"model/{shown['id']}/kinematics"):
             self.assertEqual(self.call("GET", route)[0], 404, route)
         self.assertEqual(self.call("POST", f"{shown['id']}/exports", {"source": {"doc": shown["id"]}})[0], 404)
-        self.assertEqual(self.call("POST", f"model/{shown['id']}/parameters", {"values": {"wall": 3}})[0], 404)
-        # The last run is the worker's still: a set writes the literal where that run recorded it, from 2.0.
-        answer = save(self.ident, wall=2.5)
-        self.assertEqual([(row["from"], row["to"]) for row in answer["written"]], [(2.0, 2.5)])
-        self.assertEqual(self.script.read_bytes(), before.replace(b'"wall", 2.0', b'"wall", 2.5'))
+        # No route writes a parameter, of the preview or of the document.
+        for ident in (shown["id"], self.ident):
+            self.assertEqual(self.call("POST", f"model/{ident}/parameters", {"values": {"wall": 3}})[0], 404)
+        self.assertEqual(self.script.read_bytes(), before)
+        # The value set in the code and the script run: a new version, which lets the preview go.
+        self.edited(2.5)
+        self.assertEqual(self.wall(), (2.5, True))
         self.assertEqual(self.bytes(f"model/{shown['id']}/source")[0], 404, "a new version lets it go")
 
     def test_a_page_reads_a_preview_as_an_xbf_and_hears_what_it_may_change_with_the_version(self) -> None:
@@ -195,7 +202,7 @@ class PreviewTest(PreviewCase):
         box = measured(shape_bytes(prototype.shape, read=True))["box"]
         self.assertAlmostEqual(box["max"][2] - box["min"][2], 3.25, places=6)
         # Gone with the preview: a new version lets it go.
-        save(self.ident, wall=2.5)
+        self.edited(2.5)
         self.assertEqual(self.bytes(f"model/{shown['id']}/source")[0], 404)
 
     def test_a_value_tried_before_is_the_memo_s(self) -> None:
@@ -259,7 +266,7 @@ class _Worker:
     label, leased, op, environment, python, python_key = "/s.py", False, None, {}, None, None
 
     def __init__(self) -> None:
-        self.state = {"last_run": {"request": {"script": "/s.py", "cwd": None, "env": {}}}}
+        self.state = {"last_run": {"cwd": None, "env": {}}}
 
 
 class LatestWinsTest(unittest.TestCase):
@@ -267,7 +274,7 @@ class LatestWinsTest(unittest.TestCase):
 
     def setUp(self) -> None:
         from cad.engine import parameters
-        from cad_server.engine.parameters import Previewing, Setting
+        from cad_server.engine.parameters import Builds, Previewing
 
         folder = Path(tempfile.mkdtemp(prefix="parameters-preview-unit-")).resolve()
         self.addCleanup(shutil.rmtree, folder, True)
@@ -304,7 +311,7 @@ class LatestWinsTest(unittest.TestCase):
                                        lease=lambda *_a, **_k: self.worker, release=lambda _w: None)
         self.worker.request = leased.request  # type: ignore[attr-defined]
         self.previewing = daemon.previewing = Previewing(daemon)
-        self.setting = daemon.setting = Setting(daemon)
+        self.builds = daemon.builds = Builds(daemon)
 
     def ask(self, wall: float, answers: dict, page: str = "p") -> threading.Thread:
         def run() -> None:
@@ -344,7 +351,7 @@ class LatestWinsTest(unittest.TestCase):
         waiting = self.ask(3.5, answers)
         while not self.waiting():
             threading.Event().wait(0.01)
-        with self.setting.building("/s.py"):
+        with self.builds.building("/s.py"):
             waiting.join(10)
             self.assertEqual(answers[3.5], "busy", "the waiting preview yields to the build")
             self.assertEqual(self.previewing.preview("doc", {"wall": 2.0}, "p"), {"id": "doc", "preview": None})

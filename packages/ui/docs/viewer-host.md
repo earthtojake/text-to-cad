@@ -83,7 +83,7 @@ are for reading and maintaining the contracts.
 | `ViewerHost`, `ClipboardPort`, `PromptFiles` (the folders a Quick Edit's message names files from), `usage` | [Host types](../src/host/types.ts) | `@cad/ui/host` |
 | `FileSource` (`stat`, and `list` and `search` where the host has them), `FileActions`, `FileViewerState` | [File viewer types](../src/file-viewer/types.ts) | `@cad/ui/file-viewer` |
 | `PromptContextPort` (`deliver`, `send`), bundles, references, delivery receipts, `formatPromptMessage` (the one message a Quick Edit is) and `snapshotPacket` (its snapshot packet, made in the page) | [Prompt types](../../core/src/prompt/types.ts) | `@cad/core/prompt` |
-| `CadWorkspaceService` (the catalog of the files on screen, and what a renderer reads of a document; `projectFolder`, the folder of its project a document is in; `setModelParameters`, the Params tab's Save, and `previewModelParameters`, the model drawn at its drafts before a Save, each optional: a host that cannot carry one leaves it out, and the tab shows values without Save, or a value only once it is saved), `CadClient` (the HTTP one, `createCadClient` (`{ origin, fetch, … }`), with what only a server and its engine answer: the library, the projects, the person's settings), `openViewBundle` (the same service over a view bundle: [below](#a-view-bundles-host)), `isMissingFileError`, `CadResourceProvider`, worker tickets | [CAD service types](../../core/src/client/types.ts) | `@cad/core/client` |
+| `CadWorkspaceService` (the catalog of the files on screen, and what a renderer reads of a document; `projectFolder`, the folder of its project a document is in; `previewModelParameters`, the model drawn at the Params tab's drafts, optional: a host that cannot carry it leaves it out, and the tab shows the values read only), `CadClient` (the HTTP one, `createCadClient` (`{ origin, fetch, … }`), with what only a server and its engine answer: the library, the projects, the person's settings), `openViewBundle` (the same service over a view bundle: [below](#a-view-bundles-host)), `isMissingFileError`, `CadResourceProvider`, worker tickets | [CAD service types](../../core/src/client/types.ts) | `@cad/core/client` |
 | `createHttpPromptFiles` (the viewer server's `PromptFiles`: its workspace and the person's home, from `GET /api/v1/server`) | [Prompt files](../../core/src/client/promptFiles.js) | `@cad/core/client` |
 | `createXbfRenderer` and its `XbfRendererOptions` (a model, held or its `.xbf`, and a STEP), `LiveViewBinding`, `LiveViewController` | [Xbf registration](../src/renderers/xbf/index.ts) | `@cad/ui/renderers/xbf` |
 | `TabStore`, `TabRecordStorage`, `createTabStore`, `useTabViewerState` (the tab's one store: its settings, the view of the file on screen, and `FileViewer`'s state from both) | [Tab store](../src/tab-store/tabStore.ts), [the record](../src/tab-store/tabRecord.ts) | `@cad/ui/tab-store` |
@@ -273,8 +273,8 @@ styles, Explode, Clip, Select and selection by name, Measure and its exact value
 Draw and Preview). What needs an engine is left out where it is read, by the capability each already rests on, so
 a tool the document cannot use is absent, never drawn disabled:
 
-- **Parameters** are read only ("This view can't save"): no engine stands behind the page, and the service has no
-  `setModelParameters` or `previewModelParameters`.
+- **Parameters** are read only ("This view can't preview"): no engine stands behind the page, and the service has no
+  `previewModelParameters`.
 - **No next version**: its kernel document's source has no `next`, so the view reads it once and waits on nothing.
 - **Export is the page's own**: a kernel document's service makes its STEP, STL, 3MF, GLB and the file itself with
   the view core (`exports`, its `formats` the only ones offered), and the host saves them as any download

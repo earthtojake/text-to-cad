@@ -1309,11 +1309,9 @@ class Server:
         # from then on, read as any file is. A server of its own (a test's) serves a model while it is registered.
         self.model_held: Callable[[str], Any] = lambda _ident: None
         # What the live worker that built a model document recorded of its parameters at the generation served
-        # (the daemon's ``models.Models.live``: where each is spelled in the code), else None; and their ``set``,
-        # which writes them into the model's script and builds it again (the daemon's ``parameters.Setting``),
-        # None for a server of its own (a test's), whose documents no daemon built.
+        # (the daemon's ``models.Models.live``: where each is spelled in the code), else None: none for a server of
+        # its own (a test's), whose documents no daemon built.
         self.parameters: Callable[[str, Any], dict[str, Any] | None] = lambda _ident, _version: None
-        self.set_parameters: Callable[[str, Any], dict[str, Any]] | None = None
         # The version (``mtime_ns-size``) of the ``.xbf`` a live model's run left (the daemon's ``models.Models``
         # row's ``written``), else None: the bytes of a model's document are its ``.xbf``'s at its generation
         # only while they are those (``source``).

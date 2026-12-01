@@ -19,7 +19,7 @@ settings, Open in and Reveal) is the HTTP client's, `CadClient`. A view bundle's
 (`openViewBundle`, `client/bundle.js`) is the other implementation: one document read from a bundle's
 files, through a source that answers the bytes of a path (a share's packs, or files held in the page),
 with no request per element and nothing that needs an engine: its exports the page's own (a kernel document's,
-by the view core), no `setModelParameters` or `previewModelParameters`, and its kernel document's source no `next`.
+by the view core), no `previewModelParameters`, and its kernel document's source no `next`.
 `openKernelFile` (`client/kernelFile.js`) is the same service over one kernel file in the page's hands. It answers KiCad's
 plots too (`plotPayload`). The look a
 kernel document is drawn in is the page's own on every host, never a bundle's or an engine's: core's record of it

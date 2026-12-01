@@ -38,7 +38,7 @@ carries `x-cad-viewer`, the gate a cross-site form cannot pass (403 without it).
 A kind's routes: `xbf` (a model the engine holds, or its `.xbf` opened from disk) and `step` --
 `source`, the document's own bytes, which its page reads and derives everything it shows from (its structure,
 meshes, element facts, measures, mechanism: the view core, a WebAssembly build of the kernel), and a model built from code's
-`POST parameters` and `POST preview` (**Parameters**); `model`, the kind 0.11 named a model the engine held by,
+`POST preview` (**Parameters**); `model`, the kind 0.11 named a model the engine held by,
 answers as `xbf`'s, the same routes and bodies, and is still listed in `GET /api/v1/server`'s `reads` and `exports`
 (an `.xbf` opened from disk exports the file itself as `original`). The reads a
 page made of the engine for a kernel document before -- `structure`, `parts/<key>` and everything under it,

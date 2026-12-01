@@ -17,23 +17,17 @@ and [the viewer's layout and patterns](docs/viewer-ux.md) (what goes where and w
 that chrome changes them first. The CAD app's surrounding host controls
 remain its own.
 
-**The viewer is read-only, with one exception.** It writes no document's content and no file of
-one (an export is a download of a new file, and nothing in the viewer deletes a file). Changing a design belongs to the agent and the code, and every
-viewer tool (Select, Measure, Draw, Quick Edit, the filters and displays) exists to show the
-person the design and to give the agent feedback. The exception is a model's **Params** tab
-([Parameters](docs/viewer-ux.md#parameters)): its Save asks the engine to set the named numbers
-the model's script declares (`client.setModelParameters`, `POST /api/v1/documents/xbf/<id>/parameters`),
-the one way the engine writes them. The engine, not the page, rewrites each number in
-the script where its last run recorded it, after checking the script is the one that ran, and builds
-the model again; the page then reads the rebuilt document as it reads any new version. Before a Save,
-the view draws the model at the drafts (`client.previewModelParameters`,
-`POST /api/v1/documents/xbf/<id>/preview`): the engine builds it for this page alone and writes
-nothing, and the preview is never the document (what Export, a snapshot, another page or the agent
-reads). Nothing else in the viewer changes a design: no other control writes a script, a document or a
-file, and a document read from a file (an `.xbf`) shows its parameters read-only. A host whose client
-cannot save leaves the method out, and the tab shows the values without Save; one that cannot preview
-leaves that method out, and the view shows a value once it is saved. What was saved is told to the
-agent once, with the next Quick Edit, and values drawn but not saved with every one sent meanwhile.
+**The viewer is read-only.** It writes no document's content and no file of one (an export is a download of a new
+file, and nothing in the viewer deletes a file). Changing a design belongs to the agent and the code, and every
+viewer tool (Select, Measure, Draw, Quick Edit, the filters and displays, a pose of the Joints, the Params tab) exists
+to show the person the design and to give the agent feedback. A model's **Params** tab
+([Parameters](docs/viewer-ux.md#parameters)) draws the model at other values of the named numbers its script declares
+(`client.previewModelParameters`, `POST /api/v1/documents/xbf/<id>/preview`): the engine builds it for this page
+alone and writes nothing, and the preview is never the document (what Export, a snapshot, another page or the agent
+reads). The values chosen go to the agent in a prompt, as a pose goes with the prompt's view: Quick Edit's Params
+chip, their line of the prompt asking the agent to set them in the code; the page then reads the rebuilt document as
+it reads any new version. A document read from a file (an `.xbf`), or a host whose client cannot preview (the method
+left out), shows its parameters read-only.
 
 ## Ownership and dependencies
 

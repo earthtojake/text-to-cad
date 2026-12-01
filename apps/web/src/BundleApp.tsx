@@ -22,7 +22,7 @@ const NOWHERE = () => {};
  * viewer with no library (no home, no Recents, no explorer, no link to another file) and only the host's
  * ports that need no engine: the browser's own clipboard (Quick Edit's Copy, a picture's copy), this build's links, the tab's appearance and
  * the person's language, kept in this browser (`host/browserLanguage.js`). Everything the engine answered
- * is left out where the viewer reads it: the client has no parameters to save or preview (a model's are read only), no
+ * is left out where the viewer reads it: the client has no parameters to preview (a model's are read only), no
  * exports but a kernel document's, which the view core makes in the page (STEP, STL, 3MF, GLB and the file) and no next
  * version, and the host no file actions, no folders to name files
  * from, no Telemetry and no What's new. A Quick Edit carries its snapshot packet as on any page (the page makes it). A

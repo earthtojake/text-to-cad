@@ -220,9 +220,8 @@ _FUNNEL_HINTS = {400: "fix the request as the error says", 404: "check the path 
 # A kernel document's: its file's bytes (an .xbf's, a STEP's), which its page reads and derives everything it
 # shows from.
 _ENGINE_ROUTES = "source (the document's file: an .xbf's or a STEP's bytes)"
-# A model's own: its parameters set in its script, and a look at other values of them (a preview), for one built
-# from code.
-_MODEL_ROUTES = _ENGINE_ROUTES + ", POST parameters, POST preview (built from code)"
+# A model's own: a look at other values of its parameters (a preview), for one built from code.
+_MODEL_ROUTES = _ENGINE_ROUTES + ", POST preview (built from code)"
 # What a preview (``<id>~preview-<token>``, the engine's ``parameters.Previewing``) is read at: its bytes, which its
 # page draws and measures, nothing else.
 _PREVIEW_ROUTES = "source"
@@ -231,11 +230,11 @@ PREVIEW_MARK = "~preview-"
 _VIEW_ROUTES = {"document": _ENGINE_ROUTES, "drawing": "source (the drawing's file, which its page draws)",
                 "robot": "project, source (the robot's files, which its page resolves)", "mesh": "source",
                 "plot": "project, source"}
-# The status a refused change of a model's parameters is answered with, by its ``code``
+# The status a refused preview of a model's parameters is answered with, by its ``code``
 # (``cad.engine.parameters.CODES``): 400 for a request that names what the model has not or gives a value it
 # does not take -- the same request fails again --; 409 for one the model's state refuses now -- no live worker
 # that recorded where its parameters are, one the code does not spell as a number, a script changed since its
-# run, a build of it running, a build at the new values that failed (the script put back as it was).
+# run, a build of it running, a build at those values that failed.
 PARAMETER_STATUS = {"unknown_parameter": 400, "not_a_number": 400, "out_of_range": 400, "no_worker": 409,
                     "not_writable": 409, "script_changed": 409, "busy": 409, "build_failed": 409}
 # An xbf's: a held model's and its file's (``_MODEL_ROUTES``); an alias (``model``) its kind's.
@@ -1072,31 +1071,15 @@ class CadApp:
                        "open the document in the CAD Viewer: `cad viewer <file>`")
 
     def _engine_route(self, request, response, kind, ident, rest) -> None:
-        """A model's own requests of the engine: its parameters set and previewed (a model built from code), which
+        """A model's own request of the engine: its parameters previewed (a model built from code), which
         the engine refuses while no live worker holds it (``no_worker``). A kernel document's page reads its bytes
         (``source``, ``_engine_source``) and derives everything it shows from them: the engine answers nothing else
         of it."""
         if PREVIEW_MARK in ident:
             raise ApiError(404, f"no route {request.path}", f"a preview's routes are {_PREVIEW_ROUTES}")
-        if rest == ["parameters"] and kind == XBF:
-            return self._methods(request, {"POST": lambda: self._parameters(request, response, ident)})
         if rest == ["preview"] and kind == XBF:
             return self._methods(request, {"POST": lambda: self._preview(request, response, ident)})
         raise ApiError(404, f"no route {request.path}", f"a {kind}'s routes are {_KIND_ROUTES[kind]}")
-
-    def _parameters(self, request, response, ident) -> None:
-        """``POST /api/v1/documents/model/<id>/parameters`` with ``{"values": {name: number, ...}}``: the
-        model's parameters written into its script and the model built again (``set_parameters``: the engine's
-        ``set``, the Parameters tab's Save), answered ``200 {"id", "written", "rebuilt"}`` once it is built.
-        A change refused is the routes' answer (``{"error", "hint"}``) with its ``code`` (``PARAMETER_STATUS``
-        says each one's status) and, for ``not_writable``, the parameter's ``reason``; ``build_failed`` carries
-        the build's whole words too (``detail``). The request names parameters and numbers alone: never a
-        path, never text."""
-        self._limit(request, 65536)
-        payload = json.loads(request.body() or b"{}")
-        if type(payload) is not dict or set(payload) != {"values"} or type(payload["values"]) is not dict:
-            raise ValueError('a change of parameters is {"values": {name: number, ...}}')
-        self._parameter_answer(response, lambda: self.set_parameters(ident, payload["values"]))
 
     def _preview(self, request, response, ident) -> None:
         """``POST /api/v1/documents/model/<id>/preview`` with ``{"values": {name: number, ...}, "page": token}``:
@@ -1104,9 +1087,9 @@ class CadApp:
         engine's ``parameters.Previewing``), never written to its script or its document. Answered ``200`` with
         ``{"id", "preview": {"id", "version", "basis", "values", "seconds", "memo"}}`` -- the preview's own id, read
         as an ``.xbf``'s bytes at ``/api/v1/documents/model/<that id>/source`` --, ``{"id", "preview": null}``
-        for values that are the document's (the page's previews let go: Reset, a Save that landed), or ``{"id",
-        "superseded": true}`` for a request a newer one replaced before it built. Refused as ``parameters`` is,
-        by the same ``code``s and statuses. The request names parameters, numbers and the page's own token alone:
+        for values that are the document's (the page's previews let go: Reset, a new version that holds them), or
+        ``{"id", "superseded": true}`` for a request a newer one replaced before it built. A refusal carries its
+        ``code`` (``PARAMETER_STATUS`` says each one's status). The request names parameters, numbers and the page's own token alone:
         never a path, never text the engine runs."""
         self._limit(request, 65536)
         payload = json.loads(request.body() or b"{}")
@@ -1120,7 +1103,7 @@ class CadApp:
                        "open the document in the CAD Viewer: `cad viewer <file>`")
 
     def _parameter_answer(self, response, asked) -> None:
-        """The answer of a change of parameters or a preview (``asked``), or its refusal as the routes answer one:
+        """The answer of a preview (``asked``), or its refusal as the routes answer one:
         ``{"error", "hint"}`` with its ``code`` (``PARAMETER_STATUS`` says each one's status), the parameter's
         ``reason`` for ``not_writable``, and a failed build's whole words (``detail``); a document the engine
         does not hold is a 404."""
@@ -1141,12 +1124,6 @@ class CadApp:
                 raise
             raise ApiError(404, str(error), "run the model's script again") from None
         send_json(response, 200, answer)
-
-    def set_parameters(self, ident, values) -> dict:
-        """A model's parameters set (``_parameters``): the engine's, so an application with none under it has
-        no model to set."""
-        raise ApiError(404, "documents are served by the installation's engine",
-                       "open the document in the CAD Viewer: `cad viewer <file>`")
 
     def _read(self, request, route: str, query=()) -> tuple[int, str, dict, bytes]:
         """The engine's answer to one of its reads a page waits on (``route``: ``/api/doc/<id>/version``,

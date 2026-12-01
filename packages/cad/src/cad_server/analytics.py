@@ -517,6 +517,7 @@ CONTROLS = frozenset({
     "preview_floor_finish", "preview_reset",
     "animation_play", "animation_clip", "animation_speed", "animation_loop", "animation_autoplay", "animation_release",
     "position_joint", "position_preset", "position_reset", "position_knob",
+    "parameters_tab", "parameters_preview", "parameters_prompt",
     "sidebar_tree", "sidebar_position", "sidebar_animation", "sidebar_layers", "sidebar_sdf",
     "tree_filter", "tree_visibility", "layer_visibility",
     "menu_copy_reference", "menu_select", "menu_isolate", "menu_exit_all_isolates", "menu_hide_others", "menu_show_all",

@@ -47,7 +47,7 @@ const DOUBLE_PRESS_MS = 600;
  *   references?: readonly import("@cad/core/prompt").PromptReference[],
  *   referenceChips?: readonly import("../tools/quick-edit/ReferenceChips.jsx").ReferenceChip[] | null,
  *   nameReference?: ((reference: import("@cad/core/prompt").PromptReference) => string | import("../inspector/pickGlyph.jsx").CompactName) | null,
- *   promptNotes?: { take(): { text: string, done(): void, cancel?(): void } | null } | null,
+ *   promptParameters?: { present: boolean, clear(): void, take(): { text: string, done(action: string): void } | null } | null,
  *   copySelection?: (() => unknown) | null,
  *   contextMenuItems?: ((press: { clientX: number, clientY: number, shiftKey: boolean }) => object[] | null) | null,
  *   onContextMenuOpenChange?: ((open: boolean) => void) | null,
@@ -77,8 +77,8 @@ const DOUBLE_PRESS_MS = 600;
  *   on one part, its card, its hover and its removal. Without them Quick Edit counts the references.
  *   `nameReference`: what the renderer calls a reference into its file, for a reference pasted
  *   into Quick Edit's note ("cam"); "" for one it cannot name.
- *   `promptNotes`: what the renderer has to tell the agent with the next Quick Edit, said once
- *   (`{ take() }`, Quick Edit's `notes`).
+ *   `promptParameters`: the values the person chose in the file's Params tab, which Quick Edit carries to the agent
+ *   (its Params chip and its line of the prompt: Quick Edit's `parameters`).
  *   `references`: what is selected, in the prompt grammar — the references a Quick Edit attaches
  *   (`kit/tools/quick-edit/QuickEdit.jsx`), counted in its header; the file itself always goes. A
  *   renderer that hands none has no Quick Edit: only a view whose picks and annotations a note can
@@ -141,7 +141,7 @@ const NO_UPDATE = Object.freeze({ pending: false, error: null });
 export default function RendererShell({ shell, tools, toolPanels = null, subToolbar = null, sidebar = null, fileSections = null, jointsHoldMotion = false, references = null, referenceChips = null, nameReference = null, onClearReferences = null, copySelection = null, contextMenuItems = null,
   onContextMenuOpenChange = null, viewportOverlay = null, previewView = null,
   frameProvider = null, onCanvasPointerDown = null, onSelectPress = null, onSelectHover = null, selectsAnnotations = true, boxSelect = null, inkTouches = null,
-  doubleClickFits = true, zoomToSelection = null, inspect = null, promptNotes = null }) {
+  doubleClickFits = true, zoomToSelection = null, inspect = null, promptParameters = null }) {
   const { t } = useI18n();
   const frame = shell.frame;
   // What a tool's letter takes up (`useRendererShell`'s `onKey`): the strip as drawn now.
@@ -331,7 +331,7 @@ export default function RendererShell({ shell, tools, toolPanels = null, subTool
     update: frame.loading.updating && !frame.viewUpdate.status.error ? modelUpdateStatus(frame.loading.progress) : viewUpdateStatus };
   const quickEdit = references ? <QuickEdit key={frame.modelKey} className="self-stretch" hidden={chromeHidden} docked={mobile}
     resource={frame.resource} references={references} chips={referenceChips} nameReference={nameReference} annotation={annotation} prompt={frame.quickEditPrompt}
-    notes={promptNotes} onCopy={copyAction} onEscape={frame.escape} onClear={clearQuickEdit} disabled={viewerLoading || !scene} /> : null;
+    parameters={promptParameters} onCopy={copyAction} onEscape={frame.escape} onClear={clearQuickEdit} disabled={viewerLoading || !scene} /> : null;
   // The view's own controls: **Display** (`DisplaySettings.jsx`: its button, and its card docked at the view's right edge)
   // and **Preview**, a play triangle, in that order: the file's navbar's right end, a phone's too. The picture's corner
   // is the cube alone.

@@ -10,8 +10,7 @@ the engine holds had when it was a type of its own (0.11's pages read ``document
 
 * ``xbf``, ``step``: the engine's document -- its ``source``, the document's own bytes (a model's or an ``.xbf``'s
   file, a STEP's, a preview's ``.xbf``), which its page reads and derives everything it shows from; a model built from
-  code also ``POST parameters`` (its parameters set in its script, ``http_app.CadApp._parameters``) and ``POST
-  preview``.
+  code also ``POST preview`` (the model at other values of its parameters, ``http_app.CadApp._preview``).
 * ``dxf``: ``source``, the drawing's own bytes, which its page reads and draws itself (the view core's
   ``vc_drawing``), as a kernel document's page does its file.
 * ``kicad_pcb``: ``project`` (the files of its project its page's KiCad reader plots, ``cad_server.viewer.kicad_project``),
