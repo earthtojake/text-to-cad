@@ -161,8 +161,8 @@ shape handed over, a file another program wrote) none: each is shared as its fil
 Left out, and said in the lines the share prints (`Of its source, left out, ...`): a file outside the root (an
 installed library, a file read from beside the project), one gone, one through a link (a source file is never read
 through one), one with a hidden segment (a `.env`, an editor's settings), a name a later command or an agent would act
-on unasked (`sitecustomize.py`, `usercustomize.py`, `conftest.py`, a `.pth`, `AGENTS.md`, `CLAUDE.md`, `GEMINI.md`;
-`sharing.source_name`), a version control's file, and what the project's own rules skip (`cad_server.ignored`),
+on unasked (`sitecustomize.py`, `usercustomize.py`, `conftest.py`, a `.pth`, an agent's instructions file;
+`sharing.UNSAFE_SOURCE`, `sharing.source_name`), a version control's file, and what the project's own rules skip (`cad_server.ignored`),
 read with no git:
 
 - in a checkout, what `git ls-files --cached --others --exclude-standard` lists: every `.gitignore` from the
