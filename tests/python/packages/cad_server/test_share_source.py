@@ -16,6 +16,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import tempfile
 import threading
@@ -207,7 +208,8 @@ class SourceTest(unittest.TestCase):
             for share in (lambda: self.shared(xbf),
                           lambda: sharing.file_sources(str(workspace / "b.kicad_pcb"), "kicad_pcb", home=str(self.home),
                                                        projects=[])):
-                with self.assertRaisesRegex(sharing.Unsharable, rf"\(a mount point\).*open {workspace} as a project"):
+                with self.assertRaisesRegex(sharing.Unsharable,
+                                            rf"\(a mount point\).*open {re.escape(str(workspace))} as a project"):
                     share()
             # A checkout at the mount point, or a project the viewer has there: its root.
             for projects, checkout in (([str(workspace)], False), ([], True)):
