@@ -71,14 +71,6 @@ before(async () => {
       return send(response, 'text/html', '<!doctype html><html><head><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/harness.css"><style>body { margin: 0 } #root > div { width: 100vw !important; height: 100vh !important }</style></head><body><div id="root"></div><script type="module" src="/harness.js"></script></body></html>');
     }
     const rest = path.slice(at);
-    if (rest === '/api/v1/documents' && request.method === 'GET') {
-      const answer = () => json(response, { documents: Object.entries({ ...FILES, 'late.step': 'step' }).map(([file, kind]) => {
-        const entry = { kind, file: `/models/${file}`, url: `/${file}`, hash: `h-${file}`, bytes: 4096 };
-        return { entry, revision: entry.hash };
-      }) });
-      return answer();
-    }
-    if (rest === '/api/v1/server') return json(response, { backend: 'cadgen' });
     if (rest.endsWith('/payload')) return json(response, BOARD);
     response.statusCode = 404;
     json(response, { error: 'not found' });

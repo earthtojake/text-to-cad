@@ -9,8 +9,9 @@ import { build } from 'esbuild';
 import { chromium } from 'playwright';
 
 // The viewer a host composes (`CadViewer`, `harness/index.tsx`) over the engine's API as this server answers it: a
-// project of one folder of STL files, each a document a page opens by its path, and what a page records of it (the
-// time it was opened, which the home's default order, Last activity, reads).
+// project of one folder of STL files, each a document a page opens by its path or its id, what a page records of it (the
+// time it was opened, which the home's default order, Last activity, reads), and the one stream of events that says
+// when a file goes or comes back and when the home changed.
 const ROOT = '/work/proj';
 const PROJECT = { id: 'p1', name: 'proj', root: ROOT, created: 1, opened: 1, missing: false };
 // A tetrahedron, binary STL: four triangles.
@@ -27,24 +28,43 @@ let server, browser, temporary, bundle, css;
 let folderRead = 0;
 // The folder's files, by name: when each was last opened (null: never) and last changed, in seconds.
 let files;
+// The home's revision, a step at each open the page records; and the page's streams of events, each with what it names
+// and what it was last told of each.
+let revision = 1;
+const streams = new Set();
 const fresh = () => {
   files = new Map(['alpha', 'bravo', 'charlie', 'delta'].map((name, index) => [`${name}.stl`, { opened: null, updated: 1000 - index * 10, bytes: stl(10 + index) }]));
 };
 const pathOf = name => `${ROOT}/${name}`;
-const idOf = name => `00000000-0000-5000-8000-00000000000${[...files.keys()].indexOf(name) + 1}`;
+const IDS = ['alpha', 'bravo', 'charlie', 'delta'].map((name, index) => [`${name}.stl`, `00000000-0000-5000-8000-00000000000${index + 1}`]);
+const idOf = name => IDS.find(([each]) => each === name)[1];
+const nameOf = id => IDS.find(([, each]) => each === id)?.[0] ?? null;
+const PLACE = `project/${PROJECT.id}`;
+// A row of the home, as the engine lists one (`GET /api/home`).
 const row = name => {
   const file = files.get(name);
-  return { id: idOf(name), kind: 'stl', record: 'file', api: `/api/v1/documents/stl/${idOf(name)}`, path: pathOf(name), name, folder: ROOT,
-    opened: file.opened, updated: file.updated, created: 1, pinned: false, missing: false, thumbnail: null, pictured: null, size: file.bytes.length,
-    parts: null, project: PROJECT.id };
+  return { id: idOf(name), kind: 'stl', name, path: pathOf(name), project: { id: PROJECT.id, path: name }, folder: false, gone: false,
+    version: `v-${name}`, size: file.bytes.length, updated: file.updated, opened: file.opened, starred: false, picture: null, parts: null };
 };
-const envelope = name => ({ id: idOf(name), kind: 'stl', name, version: `v-${name}`, state: 'live', source: { type: 'file', path: pathOf(name), present: true },
-  producers: [], api: `/api/v1/documents/stl/${idOf(name)}`, exports: [], revision: `r-${name}`,
-  entry: { id: idOf(name), file: pathOf(name), kind: 'stl', hash: `h-${name}`,
-    bytes: files.get(name).bytes.length, project: { id: PROJECT.id, name: PROJECT.name, root: ROOT, folder: '' } } });
 const named = path => [...files.keys()].find(name => pathOf(name) === path) ?? null;
-// A file's document as the engine reads it (`GET /api/documents`): its one file, by its name.
-const documentRead = name => ({ id: idOf(name), kind: 'stl', name, version: `v-${name}`, files: [{ name, size: files.get(name).bytes.length, version: `v-${name}` }], exports: [] });
+// A file's document as the engine reads it (`GET /api/documents`): its one file, by its name, and where it is.
+const documentRead = name => ({ id: idOf(name), kind: 'stl', name, version: `v-${name}`, files: [{ name, size: files.get(name).bytes.length, version: `v-${name}` }],
+  exports: [], local: { path: pathOf(name), project: { id: PROJECT.id, name: PROJECT.name, root: ROOT, folder: '' }, producers: [], sourcePresent: false } });
+// What a stream is told now: each document it names, by its version or as gone, and the home's places by their revision.
+function tell(stream) {
+  const say = (event, key, data) => {
+    const said = JSON.stringify(data);
+    if (stream.told.get(key) === said) return;
+    stream.told.set(key, said);
+    stream.response.write(`event: ${event}\ndata: ${said}\n\n`);
+  };
+  for (const id of stream.documents) {
+    const name = nameOf(id);
+    say('document', `document:${id}`, name && files.has(name) ? { id, version: `v-${name}`, gone: false } : { id, gone: true });
+  }
+  for (const place of stream.places) say('home', `home:${place}`, { place, revision: `r${revision}` });
+}
+let telling = null;
 
 before(async () => {
   temporary = await mkdtemp(join(tmpdir(), 'text-to-cad-cad-viewer-browser-'));
@@ -54,6 +74,8 @@ before(async () => {
   bundle = await readFile(join(temporary, 'harness.js'));
   css = Buffer.concat([await readFile(fileURLToPath(new URL('../../dist/styles.css', import.meta.url))),
     await readFile(join(temporary, 'harness.css')).catch(() => Buffer.alloc(0))]);
+  // A file deleted or put back by a test is told to every stream naming it, as the engine's watch of the disk tells it.
+  telling = setInterval(() => { for (const stream of streams) tell(stream); }, 50);
   server = createServer((request, response) => {
     const url = new URL(request.url, 'http://test');
     const json = (body, status = 200) => { response.statusCode = status; response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify(body)); };
@@ -61,6 +83,11 @@ before(async () => {
     const route = url.pathname;
     if (route === '/harness.js') { response.setHeader('Content-Type', 'text/javascript'); response.end(bundle); return; }
     if (route === '/styles.css') { response.setHeader('Content-Type', 'text/css'); response.end(css); return; }
+    if (!route.startsWith('/api/')) {
+      response.setHeader('Content-Type', 'text/html');
+      response.end('<!doctype html><html><head><link rel="stylesheet" href="/styles.css"><style>body { margin: 0 }</style></head><body><div id="root"></div><script type="module" src="/harness.js"></script></body></html>');
+      return;
+    }
     // A document's read, by its path or its id, and its file's bytes by its name: a file deleted is not there.
     if (route === '/api/documents') {
       const name = named(url.searchParams.get('path'));
@@ -69,8 +96,8 @@ before(async () => {
     }
     const document = /^\/api\/documents\/([^/]+)(\/file)?$/.exec(route);
     if (document) {
-      const name = [...files.keys()].find(each => idOf(each) === document[1]);
-      if (!name) { json({ error: `no document ${document[1]} is here` }, 404); return; }
+      const name = nameOf(document[1]);
+      if (!name || !files.has(name)) { json({ error: `no document ${document[1]} is here`, ...(name ? { path: pathOf(name) } : {}) }, 404); return; }
       if (!document[2]) { json(documentRead(name)); return; }
       if (url.searchParams.get('name') !== name) { json({ error: 'no such file' }, 404); return; }
       response.setHeader('Content-Type', 'application/octet-stream');
@@ -78,44 +105,48 @@ before(async () => {
       response.end(files.get(name).bytes);
       return;
     }
-    if (!route.startsWith('/api/v1/')) {
-      response.setHeader('Content-Type', 'text/html');
-      response.end('<!doctype html><html><head><link rel="stylesheet" href="/styles.css"><style>body { margin: 0 }</style></head><body><div id="root"></div><script type="module" src="/harness.js"></script></body></html>');
+    // The engine's one stream of events: what it names, told now and at each change.
+    if (route === '/api/events') {
+      response.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store' });
+      response.write(': open\n\n');
+      const stream = { response, documents: url.searchParams.getAll('doc'), places: url.searchParams.getAll('home'), told: new Map() };
+      streams.add(stream);
+      request.on('close', () => streams.delete(stream));
+      tell(stream);
       return;
     }
-    if (route === '/api/v1/documents' && request.method === 'GET') {
-      const asked = url.searchParams.get('path');
-      if (asked !== null) { const name = named(asked); json({ documents: name ? [envelope(name)] : [] }); return; }
-      json({ documents: [...files.keys()].filter(name => files.get(name).opened).map(row) });
+    // The home: the project's one folder, its files by their last activity; Recents, the files opened.
+    if (route === '/api/home' && request.method === 'GET') {
+      const place = url.searchParams.get('place');
+      const words = (url.searchParams.get('q') || '').trim();
+      const read = rows => json({ place, q: words || null, rows, recent: [], projects: [PROJECT], truncated: false, revision: words ? null : `r${revision}` });
+      if (place === PLACE) { folderRead = Date.now(); read([...files.keys()].filter(name => !words || name.includes(words)).map(row)); return; }
+      if (place === 'recents') { read([...files.keys()].filter(name => files.get(name).opened).map(row)); return; }
+      read([]);
       return;
     }
-    if (route === '/api/v1/documents' && request.method === 'POST') {
-      void body().then(({ path }) => { const name = named(path); if (name) json({ id: idOf(name), kind: 'stl', api: envelope(name).api }, 201); else json({ error: 'not found' }, 404); });
-      return;
-    }
-    if (route === '/api/v1/documents' && request.method === 'PATCH') {
-      void body().then(({ action, path }) => {
-        const name = named(path);
-        if (name && action === 'open') files.get(name).opened = Date.now() / 1000;
-        if (name && action === 'open') files.get(name).recorded = Date.now();
-        json({ documents: [...files.keys()].filter(item => files.get(item).opened).map(row) });
+    if (route === '/api/home' && request.method === 'POST') {
+      void body().then(({ action, id }) => {
+        const name = nameOf(id);
+        if (!name || !files.has(name)) { json({ error: `no document ${id} is here` }, 404); return; }
+        if (action === 'opened') { files.get(name).opened = Date.now() / 1000; files.get(name).recorded = Date.now(); revision += 1; }
+        json({ row: row(name) });
       });
       return;
     }
-    if (route === '/api/v1/projects') { json({ projects: [PROJECT] }); return; }
-    if (route === `/api/v1/projects/${PROJECT.id}`) {
-      folderRead = Date.now();
-      const words = (url.searchParams.get('q') || '').trim();
-      json({ project: PROJECT, path: '', folders: [], truncated: false, documents: [...files.keys()].filter(name => !words || name.includes(words)).map(row) });
+    if (route === '/api/server') {
+      json({ app: 'cad-viewer', instance: 'i1', identityToken: 't1', release: '0.0.0', update: null, notices: [], platform: 'linux', home: '/home/me',
+        start: ROOT, capabilities: { pick: false, pickAny: false, reveal: false, link: false, openInBrowser: false, activity: false }, kinds: { reads: [], exports: {} } });
       return;
     }
-    if (route === '/api/v1/server') { json({ app: 'cad-viewer' }); return; }
     json({ error: 'not found' }, 404);
   });
   await new Promise((resolve, reject) => { server.once('error', reject); server.listen(0, '127.0.0.1', resolve); });
   browser = await chromium.launch({ headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] });
 });
 after(async () => {
+  clearInterval(telling);
+  for (const stream of streams) stream.response.end();
   await browser?.close();
   if (server) await new Promise(resolve => server.close(resolve));
   if (temporary) await rm(temporary, { recursive: true, force: true });
@@ -137,7 +168,7 @@ const onScreen = (page, name) => page.waitForFunction(expected => document.query
   && Boolean(document.querySelector('canvas')), name);
 // Until `condition` holds, asked again every 50ms.
 async function until(condition) { while (!condition()) await new Promise(resolve => setTimeout(resolve, 50)); }
-// The page has recorded `name` opened and read its folder since, so the folder's order now puts it first, and drawn that.
+// The page has recorded `name` opened and, told the home changed, read its folder since, so the folder's order now puts it first, and drawn that.
 async function readAgain(page, name) {
   await until(() => files.get(name).recorded && folderRead > files.get(name).recorded);
   await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
@@ -149,8 +180,8 @@ async function press(page, key) {
   await page.keyboard.press(key);
 }
 
-// A file deleted or moved while it is on screen is gone at once, whatever its kind's renderer watches: within a couple
-// of seconds (the catalog's next read) the page says that file is not there, by its path, with its project's name still
+// A file deleted or moved while it is on screen is gone at once, whatever its kind's renderer watches: as the engine's
+// events say it is gone, the page says that file is not there, by its path, with its project's name still
 // before it (the way back to its folder) and nothing to report; put back, it opens again by itself.
 test('a document deleted while it is on screen says its file is not there, keeps its project, and opens again once it is back', async (t) => {
   const { page, errors } = await open(t, pathOf('bravo.stl'));
@@ -182,7 +213,7 @@ test('[ and ] walk the whole folder once under the default order, which opening 
     await onScreen(page, name);
     await readAgain(page, name);
   }
-  assert.deepEqual(await page.evaluate(() => window.cadHarness.shows.slice()), ['bravo.stl', 'charlie.stl', 'delta.stl'].map(pathOf));
+  assert.deepEqual(await page.evaluate(() => window.cadHarness.shows.slice()), ['bravo.stl', 'charlie.stl', 'delta.stl'].map(idOf));
   // The last: no next. Back with [.
   await press(page, ']');
   await press(page, '[');
@@ -190,7 +221,7 @@ test('[ and ] walk the whole folder once under the default order, which opening 
   await readAgain(page, 'charlie.stl');
   await press(page, '[');
   await onScreen(page, 'bravo.stl');
-  assert.deepEqual(await page.evaluate(() => window.cadHarness.shows.slice(3)), ['charlie.stl', 'bravo.stl'].map(pathOf));
+  assert.deepEqual(await page.evaluate(() => window.cadHarness.shows.slice(3)), ['charlie.stl', 'bravo.stl'].map(idOf));
 
   // From the folder's page: the order it lists, as the person saw it there, whatever the open does to it.
   await page.locator('[data-navbar-project]').getByRole('button').first().click();

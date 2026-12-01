@@ -57,8 +57,6 @@ async function serve(t, route = () => false) {
     if (url.pathname === '/harness.js') { response.setHeader('Content-Type', 'text/javascript'); response.end(bundle); }
     else if (url.pathname === '/styles.css') { response.setHeader('Content-Type', 'text/css'); response.end(compiledCss); }
     else if (route(url, root, response, request)) return;
-    else if (url.pathname.endsWith('/api/v1/documents')) { response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify({ documents: ([]).map(entry => ({ entry, revision: entry.hash })) })); }
-    else if (url.pathname.endsWith('/api/v1/server')) { response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify({ backend: 'cadgen' })); }
     else if (/\.(woff2|ttf)$/.test(url.pathname)) { response.statusCode = 404; response.end(); }
     else { response.setHeader('Content-Type', 'text/html'); response.end(`<!doctype html><html><head><title>Host title</title><link rel="stylesheet" href="/styles.css">${HARNESS_SIZE}</head><body><div id="root"></div><script type="module" src="/harness.js"></script></body></html>`); }
   });
@@ -465,11 +463,7 @@ test('a phone\'s tools centre on the viewport as space runs out; its Display and
 const LAYERED = JSON.parse(await readFile(new URL('../../dxf/__fixtures__/layered.drawing.json', import.meta.url), 'utf8'));
 const layered = documentRoutes([{ path: '/models/layered.dxf', id: 'layered.dxf', version: () => 'v1', bytes: () => Buffer.from(fixtureDxf(LAYERED)) }]);
 const drawingRoute = (url, root, response, request) => {
-  if (layered.answer(request, response, url)) return true;
-  if (!url.pathname.endsWith('/api/v1/documents')) return false;
-  response.setHeader('Content-Type', 'application/json');
-  response.end(JSON.stringify({ documents: [{ entry: { kind: 'dxf', file: '/models/layered.dxf', url: '/layered.dxf', hash: `${root}-layered`, bytes: 4096 }, revision: `${root}-layered` }] }));
-  return true;
+  return layered.answer(request, response, url);
 };
 for (const [what, file, route, groups] of [['a 3D view', 'panel.harness', undefined, ['projection', 'display', 'background', 'grid']],
   ['a flat view', 'layered.dxf', drawingRoute, ['background']]]) {
@@ -713,21 +707,10 @@ test('Preview\'s bar takes the backdrop\'s ink: dark text on a light backdrop in
 
 test('a shell renderer restores isolated view state on a remount', async (t) => {
   const requests = [];
-  const catalogFiles = [];
   const part = meshDocument('part.stl', Buffer.from(mesh));
   const origin = await serve(t, (url, root, response, request) => {
     requests.push(`${url.pathname}${url.search}`);
-    if (part.answer(request, response, url)) return true;
-    if (url.pathname.endsWith('/api/v1/documents')) {
-      // The catalog holds the files on screen: asked for one by its absolute path, it lists it.
-      response.setHeader('Content-Type', 'application/json');
-      catalogFiles.push({ root, file: url.searchParams.get('path') });
-      const entries = url.searchParams.get('path') === '/models/part.stl'
-        ? [{ id: 'part.stl', kind: 'stl', file: '/models/part.stl', hash: root, bytes: mesh.length }] : [];
-      response.end(JSON.stringify({ documents: entries.map(entry => ({ id: entry.id, entry, revision: entry.hash })) }));
-      return true;
-    }
-    return false;
+    return part.answer(request, response, url);
   });
   // A Retina page: the drawing buffer is device pixels, and a quality switch resizes it.
   const { page, errors } = await newPage(t, { deviceScaleFactor: 2, timeout: 10000 });
@@ -778,7 +761,7 @@ test('a shell renderer restores isolated view state on a remount', async (t) => 
   const cameraZoom = id => page.evaluate(pane => window.cadHarness[pane].controller?.readState().camera?.zoom ?? null, id);
   await displayButton(first).waitFor().catch(async (error) => { throw new Error(`${error.message}; page errors: ${errors.join('; ')}; body: ${await page.locator("body").innerText()}; requests: ${requests.join(", ")}`); });
   await page.waitForFunction(() => Object.keys(window.cadHarness.state.renderers || {}).length > 0);
-  assert.ok(catalogFiles.some(({ root, file }) => root === 'one' && file === '/models/part.stl'), 'the file was read by its absolute path');
+  assert.ok(requests.includes('/one/api/documents?path=%2Fmodels%2Fpart.stl'), 'the file was read by its absolute path');
 
   // The camera is moved through the live controller: there is no zoom control in the viewer to press.
   // A view refuses commands until it has drawn its file (`liveBinding.ts`), which a software GL
