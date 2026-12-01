@@ -196,7 +196,7 @@ engine's page, as above; the engine's ids never have a share id's form.
   module for a STEP), its parameters read only ("This view can’t preview"), its Export made in the page (STEP, STL,
   3MF, GLB and the file itself, saved as any download), and no Download files. A file document's ⋯ offers Download
   files, the share's zip (`sharedFiles`). A board is
-  drawn in 2D alone. The
+  drawn as on the engine's page, its Preview the bare board. The
   look a kernel document is drawn in is this build's own, as on the engine's page: @cad/core's record of it, and its
   environment image, the engine's `studio.hdr` taken into the build as a file of its own and read from the page's
   origin (`host/look.js`'s `lookEnvironment`, which `main.tsx` provides once for every page). What a view with no engine behind it leaves out, and why, is [the host contract's](../../packages/ui/docs/viewer-host.md#a-host-with-no-engine). A prompt from it (Quick Edit's, a screenshot's) names the model by
