@@ -372,7 +372,7 @@ test('a manifest that does not open or is not one, and a file not as it says, ar
   };
   for (const [what, [manifest, said]] of Object.entries(shapes)) await assert.rejects(opening(await sealedAs(manifest)), refusedAs(SHARE_DAMAGED, said), what);
   // Each path judged as `cad share`, `cad import` and the service judge it: one table, which their tests read too.
-  const { names } = JSON.parse(readFileSync(new URL('../../../../apps/share/src/names.test.json', import.meta.url), 'utf8'));
+  const { names, collisions } = JSON.parse(readFileSync(new URL('../../../../apps/share/src/share-names.json', import.meta.url), 'utf8'));
   for (const [path, taken, source] of names) {
     for (const [manifest, held, where] of [[withFile(`x/${path}`, entry), taken, 'files'], [withSource(path, entry), source, 'source']]) {
       const opened = opening(await sealedAs(manifest));
@@ -380,7 +380,12 @@ test('a manifest that does not open or is not one, and a file not as it says, ar
       else await assert.rejects(opened, refusedAs(SHARE_DAMAGED, /./), `${JSON.stringify(path)} in its ${where}`);
     }
   }
-  // Two paths one file where a system compares names without their case.
+  // Two paths one file where a system compares names without their case: the table's pairs, and across the maps.
+  for (const [first, second, collide] of collisions) {
+    const opened = opening(await sealedAs({ ...share.manifest, files: { ...share.manifest.files, [`c/${first}`]: entry, [`c/${second}`]: entry } }));
+    if (collide) await assert.rejects(opened, refusedAs(SHARE_DAMAGED, /one file where a system compares names without their case/), `${first} ${second}`);
+    else (await opened).dispose();
+  }
   await assert.rejects(opening(await sealedAs(withSource('Part.stl', entry))), refusedAs(SHARE_DAMAGED, /one file where a system compares names without their case/));
   // At its limits it is a share: a name of 200 characters (each one code point, however many UTF-16 units it takes), a
   // robot's document with all it may say, and no source.
