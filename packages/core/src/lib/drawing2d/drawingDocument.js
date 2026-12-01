@@ -90,8 +90,9 @@ export async function loadDrawingDocument(document, { core, cache, signal, onPro
       throw unreadable(document.name || stem, `its drawing is not one (${error.message})`, error);
     }
     drawingBytes = answer.byteLength;
-    // Kept only once it is read and checked: a cache never holds what the page could not use.
-    kept?.put("drawing", digest, answer);
+    // Kept only once it is read and checked: a cache never holds what the page could not use. And kept before it is
+    // drawn: a page closed the moment it drew the drawing has kept it (a store that fails keeps nothing, and costs nothing).
+    await Promise.resolve(kept?.put("drawing", digest, answer)).catch(() => {});
   }
   if (signal?.aborted) throw signal.reason ?? new DOMException("The operation was aborted.", "AbortError");
   return {
