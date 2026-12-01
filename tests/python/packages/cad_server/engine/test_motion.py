@@ -7,6 +7,7 @@ tolerance of forward kinematics, and the keys' of the bake."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 import math
 import os
@@ -438,9 +439,15 @@ class HarvestKeptTest(unittest.TestCase):
         self.assertEqual(self.written(), cold, "the xbf, the GLB and the served structure are the fresh harvest's")
         nod = document.Loaded(self.xbf).mechanism.motions["nod"].keys
 
-        # An edit the body does not reach: replayed, and the harvest is reused.
+        # An edit the body does not reach: replayed, and the harvest is reused. What is written is the cold build's
+        # but for what names the edit: the build record's SHA-256 of the module's bytes.
+        moves = self.folder / "moves.py"
+        before = hashlib.sha256(moves.read_bytes()).hexdigest().encode("ascii")
         self.assertEqual(self.build(unused=1)["harvest"], "reused")
-        self.assertEqual(self.written(), cold)
+        after = hashlib.sha256(moves.read_bytes()).hexdigest().encode("ascii")
+        xbf, glb, structure = self.written()
+        self.assertEqual((glb, structure), cold[1:])
+        self.assertEqual((xbf.count(after), xbf.replace(after, before)), (1, cold[0]))
         # An edit of the sequence's function, in the module it is defined in: sampled again.
         report = self.build(amplitude=30)
         self.assertEqual((report["bodies"], report["harvest"]), ({"hinge.py::hinge": "run"}, "run"))
