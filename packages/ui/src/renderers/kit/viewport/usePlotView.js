@@ -38,13 +38,11 @@ import { createPlotRasters } from "./plotRasters.js";
  *   selection: such a tap waits the double-click window (`useFlatCanvasView`'s).
  * @param {(point: { x: number, y: number } | null, event: PointerEvent | null) => void} [options.onHover]
  * @param {Parameters<typeof useFlatCanvasView>[0]["onDoubleTap"]} [options.onDoubleTap]  A double-click the tool takes (a sheet entered), else the fit.
- * @param {boolean} [options.paused]  The pane is covered (its picture shown another way meanwhile): its rasters
- *   are let go and nothing is painted, until it is uncovered; the view, the capture and the card's picture stay.
  * @param {boolean} [options.suspended]  The view is covered by one that took the whole page (`useFlatCanvasView`'s): it
  *   keeps its size, its view and its picture as they were, and is uncovered exactly so.
  */
 export function usePlotView({ plot, restored = null, colorScheme = "light", surround, noun = "board", onViewMoved, drawView = null, overlay = null,
-  onTap = null, takesAway = null, onHover = null, onDoubleTap = null, paused = false, suspended = false }) {
+  onTap = null, takesAway = null, onHover = null, onDoubleTap = null, suspended = false }) {
   const plotRef = useRef(plot);
   plotRef.current = plot;
   const surroundRef = useRef(surround);
@@ -71,7 +69,7 @@ export function usePlotView({ plot, restored = null, colorScheme = "light", surr
   // One raster cache per plot, view and theme: a new revision, a new set of layers or a switch of
   // theme starts afresh, drawn here from the payload already held.
   useEffect(() => {
-    if (!plot || paused) return undefined;
+    if (!plot) return undefined;
     const rasters = createPlotRasters({ layout: plot.layout, onChange: requestPaint, view: drawViewRef.current, theme: colorScheme });
     rastersRef.current = rasters;
     requestPaint();
@@ -79,12 +77,9 @@ export function usePlotView({ plot, restored = null, colorScheme = "light", surr
       if (rastersRef.current === rasters) rastersRef.current = null;
       rasters.dispose();
     };
-  }, [plot, requestPaint, drawViewKey, colorScheme, paused]);
+  }, [plot, requestPaint, drawViewKey, colorScheme]);
 
-  /**
-   * Paint the frame final now: the view drawn at its own scale, not a patch scaled while it rests. What a
-   * capture paints first, and what a covered pane paints before it is uncovered (a board leaving 3D).
-   */
+  /** Paint the frame final now: the view drawn at its own scale, not a patch scaled while it rests. What a capture paints first. */
   const settle = useCallback(() => {
     paintNow();
     rastersRef.current?.flush();
@@ -119,6 +114,6 @@ export function usePlotView({ plot, restored = null, colorScheme = "light", surr
   }, [noun]);
 
   return { containerRef: view.containerRef, canvasRef: view.canvasRef, controls: view.controls, dragging: view.dragging, fit: view.fit, frame: view.frame, setView: view.setView, zoom: view.zoom,
-    capture, thumbnail, settle,
+    capture, thumbnail,
     transformRef: view.transformRef, sizeRef: view.sizeRef, requestPaint };
 }

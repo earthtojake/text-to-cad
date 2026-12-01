@@ -66,10 +66,9 @@ digits, `.`, `_` and `-` as they are, every other byte `~` and its two hex digit
 is `~2FPower~2F`), so a segment is a
 file name on every system and reads the same in a URL as on a disk.
 
-**A board, in 2D.** A share shows a board in 2D, its layers as KiCad draws them. Its 3D -- the slab, and each part
-standing on the STEP its footprint names -- is a GLB of its own, an export (`cad export BOARD board.glb`), shared as a
-file of its own; so a board's 3D models table (`GET <api>/models`) and the STEPs it names are no files of its view,
-and its reader answers no 3D of a board. The 3D model files of a board's project are among its share's files, its
+**A board.** A share shows a board from its project's files, its layers as KiCad draws them, as every page does. Its
+3D with each part standing on the STEP its footprint names is a GLB of its own, an export (`cad export BOARD
+board.glb`), shared as a file of its own. The 3D model files of a board's project are among its share's files, its
 assets, which an import writes (**Sharing**).
 
 **Where a file is not the answer.** A bundle holds no path of the computer it was made on, no source code

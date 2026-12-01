@@ -149,13 +149,13 @@ The page answers only messages from its host's window.
 schematic written by someone else is untrusted input. The server reads it in separate
 processes and bounds its work: assembly, node and block expansion, archive
 unpacking, and buffer reads. A KiCad board or schematic is read by the page itself, in a Worker held to a deadline;
-the server reads of one only the names of the sheets and 3D models it names, and sends the page only its project's
+the server reads of one only the names of the sheets it names (and, to share a board, of its 3D models), and sends the page only its project's
 KiCad files: a sheet outside the schematic's folder only where its hierarchy names it and it is a KiCad sheet the server
 opens by its path anyway, never a file of another kind a sheet names nor a link to one. It fetches nothing a file
-names over the network. The 3D models a KiCad
-board names are read only as STEP files, and only inside the board's own folder, KiCad's installed 3D
-library and the folders `CAD_KICAD_3DMODELS` names, every symlink followed first; any other file a board
-names is shown as missing, and the page asks for a model's mesh by an id, never by a path. A name is
+names over the network. An export of a KiCad board to a STEP or a GLB puts in the private 3D library
+kicad-cli reads only the models the board names that are STEP files inside the board's own folder, KiCad's
+installed 3D library and the folders `CAD_KICAD_3DMODELS` names, every symlink followed first (a name that is
+a place, `${KIPRJMOD}/...` or an absolute path, kicad-cli reads itself). A name is
 checked against those folders as text before any file system call is made for it, and one that is a
 network share (`\\server\share`), a device (`\\?\`, `\\.\`) or drive-relative is refused outright, on
 every platform: on Windows, opening a share would offer its server the person's credentials. A board

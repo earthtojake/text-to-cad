@@ -179,8 +179,7 @@ calls one hook; the shell owns the rest.
 | `useViewerShortcuts.js` | Which mounted viewer an Escape or a ⌘C / Ctrl+C belongs to (focus inside it, or the page after a press inside it); the renderer says what Escape means, and a copy is the active tool's (the drawing tools' view with its annotations, else the selection's references, `copySelection`). The order is [the viewer's](viewer-ux.md#keyboard). |
 | `viewportLayout.js` | The chrome's geometry: its inset from the viewer's edges (`VIEWPORT_INSET_PX`, 8px), the strip's row (`VIEWPORT_TOP_BAR_PX`, 48px, which the status takes where there is no strip; the bar itself `STRIP_BAR_PX`, 40px), the cube's size and place (`VIEWPORT_CUBE_SIZE`, 6rem; top-right, 2px from the right, `VIEWPORT_CORNER_INSET_PX`, and `VIEWPORT_CUBE_TOP`, 8px off the top as the strip is, plus `--cad-viewport-corner-top`, which a host whose control floats over that corner sets to lower it clear), the tool column's bottom (`VIEWPORT_STACK_BOTTOM`: clear of Quick Edit's row), and where a flat view's zoom stands (`viewCornerLayout(side)`'s `pill`: its outer edge the corner's inset from the edge, `chromeInset.js`'s `CORNER_INSET_PX`, its middle on the strip's, `STRIP_BAR_PX`, at the top-right, or mirrored at the top-left where the host sets `--cad-viewport-corner-left`; the frame reads the side, `ViewCorner.jsx`'s `viewCornerSide`, and says it to the corner, `ViewCornerSideProvider`). |
 | `ViewCorner.jsx` | The view's corner at the top-right (the bottom row is Quick Edit's), the camera's own control alone: a 3D view's cube (the viewport's) or a flat view's "100%" zoom dropdown (`ZoomControl.jsx`); the side the host anchors the corner at (`viewCornerSide`, `ViewCornerSideProvider`, `useViewCornerSide`: the zoom's menu opens away from it). Its places are `viewportLayout.js`'s ([the tool strip and the corner](viewer-ux.md#the-tool-strip-and-the-corner)). |
-| `TextGlyph.jsx` | A word as an icon, two or three characters (a board's 2D/3D: **2D**, **3D**), where the word is clearer than a picture: an `svg` on Lucide's 24-unit grid, so a strip tile and a More row size it as they size a Lucide icon, the word semibold, its figures tabular, tightly spaced, centred by its capitals, in `currentColor` and `aria-hidden`. `textGlyphIcon(text)` makes one the `Icon` a menu option or a More row takes. |
-| `useStageViewport.js` | A `ShellViewport` outside the shell: the applied view settings as its props (`useStageView`, Preview's view's too) and the projection's control (`projectionControl`, the shell's too); `useStageViewport`, a flat view's picture shown in 3D: its own settings, no grid or floor, its stage's background the flat canvas's colour. |
+| `useStageViewport.js` | A `ShellViewport` outside the shell: the applied view settings as its props (`useStageView`, Preview's view's) and the projection's control (`projectionControl`, the shell's too). |
 | `DoubleClickFit.jsx` | A double-click on nothing under Select fits: every 3D view's. Under Select only, by the rule a flat view's canvas keeps too (`viewport/dom.js`'s `doubleClickFits`: the frame's root says Select is in hand, `ViewFrame.jsx`'s `selecting`). |
 | `ViewportContextMenu.jsx` | The viewport's menu on a secondary TAP (a secondary drag pans; primary and secondary together is the pan chord). The gesture, the anchor, the clamping and the dismissal are the shell's; the ITEMS are the renderer's (`contextMenuItems(press)`), asked at the moment of the press, and `onContextMenuOpenChange(open)` says while the menu is up. Every view passes its items, built from one set of groups (`viewMenu.js`, below); a flat view hands its own canvas (`canvasRef`) and pane in place of a 3D runtime. |
 | `viewMenu.js` | The entries of every view's menu, in one order: the reference (Copy Reference), the pick (Select or Deselect, Isolate, Exit all isolates), what is shown (Hide others, Show all, Hide or Reveal), the view's own (a tree's Expand and Collapse, a schematic's sheets, a drawing's layers, a board's Flip), and last the framing (Zoom to fit; Zoom to selection, off with nothing picked). Over something, the menu opens with its reference; over empty space it is the view as a whole and the framing. `menuGroups` joins the groups with a rule between them. A 3D scene's is `kit/tools/select/sceneMenu.js`'s (`scene.selectionBounds` for Zoom to selection). |
@@ -236,86 +235,26 @@ proportion to its height (to 96px or its content), never `"fixed"`; the column s
 if the rest still does not fit. Every panel is `TOOL_PANEL_WIDTH` wide (164px); `resizable` makes a panel the person's to size on its own, from the grip in its
 bottom-right corner alone, kept under its `id`. The engine document's and the robot renderer hand none.
 
-A board is a flat view with two canvases in one frame (`ViewFrame.jsx`, through `FlatViewFrame.jsx`): the flat canvas
-(`board/useBoardView.js`) and, under 2D/3D, the board in 3D (`board/Board3dView.jsx`, a lazy
-chunk, so a board in 2D loads no three.js): a `ShellViewport` (its settings through
-`useStageViewport.js`) around core's bare board (`@cad/core/lib/board3d/`: `boardStage.js`, a slab cut
-to the outline, and round it, at each face's height, a see-through surround with what the file draws
-past the outline; `boardFaces.js`, its two faces the 2D drawer's own `drawPlot` of each side (a board made in its
-stack-up's colours, in Board mode: `drawPlot`'s `finish`, the side as it is made) over the
-face's box (`faceBox`: the outline's box and what lies past it, symmetric about the sheet's centre line,
-at most half the sheet farther) and an overlay of `drawBoardOverlay` and the ink, drawn through one scratch canvas per kind into textures
-overwritten in place, at most 8 megapixels a face (a quarter of it on software WebGL) and 2 an
-overlay, freed when 3D is left; `boardFrame.js`, the sheet to the world and back). The frame, the
-strip, the panel, the selection (`useSceneSelection` over the board's one scene), the tools'
-sessions and Quick Edit never unmount: the board view hands the active canvas's half — where a pane
-point lands on the board and how far a pick reaches, Measure's camera, the drawing tools' surface
-(`board/board3dAnnotation.js`), the framing, the zoom (`ZoomControl.jsx`'s `viewportZoom` in 3D)
-and the capture — to the same handlers. The view's controls (Display's card's Side, Mode, Style and Background, `BoardDisplay.jsx`'s
-`boardViewGroups`) are the same in both, the card adding Projection in 3D, and the corner is the flat
-view's: its zoom, whose zoom in 3D is `viewportZoom` over the 3D
-viewport, made again once that viewport is up so the pill hears its camera; the 3D viewport draws no cube
-(`viewCube={false}`). A tap and the
-pointer resting go
-through the 3D views' `usePointerPick`, handed the pointer alone: the board view picks once a frame
-(the bodies, each baked geometry with its accelerator, `viewer/raycastBvh.js`, then the face); a drag
-turns the view. Its faces' bytes are put on screen as
-drawn (no sRGB decode and encode), so they match the flat canvas's colours. The switch shows nothing but
-the board: entering, the 3D viewport mounts see-through and deaf to the pointer over the flat canvas, its
-stage `presentable` (the frame presentation, `viewport/framePresentation.js`, keeps a new canvas covered
-until its scene says so) only once the face its camera sees is drawn, and the board view swaps the two
-canvases in one commit when that frame is up, head on (in perspective, its eye where the face is drawn
-at the flat scale for the viewport's lens, `boardFrame.js`'s `perspectiveHeadOn`); then the camera
-eases to a camera on the side the 2D view showed (`boardFrame.js`'s `cameraOnSide`, the opening's
-`side`): the camera the file was left at in 3D, turned over to that side when it looks at the other, or
-Home's direction so turned, handed to the viewport's `goHome`, so the ease never crosses the board's plane.
-Leaving, the flat canvas paints its own window again (`usePlotView`'s `settle`) under the 3D viewport,
-which then goes: the window it held all the while 3D was up, as the 2D view was left (a file reopened in
-3D: the window it was left at in 2D, or the fit), whatever the 3D camera did, as KiCad's 3D viewer, a
-window of its own, never moves the PCB editor's view. Each mode keeps its own last view: entering eases
-to the 3D camera, leaving gives back the 2D window. Only the side carries over, both ways: Flip's icon is
-one state, the camera's side in 3D. The camera's window (`boardFrame.js`'s `planFromCamera`) is what a
-prompt's view of the board in 3D is, and nothing leaving frames.
-
-The board's parts stand on it (`@cad/core/lib/board3d/boardParts.js`, placed by `partPlacement.js`): the
-board's models table (`board/useBoardModels.js`, `GET …/kicad_pcb/<id>/models`, asked on every revision
-and when the window takes the focus back, in 2D too, for a part's card's fact and the Parts' No 3D
-model block) names each model a STEP by its document id; the 3D view opens each by that id
-(`client.engineDocument`), four at a time, reads it (`loadXbfDocument`: the STEP's own bytes, read by the view
-core, each model homed on one of its Workers and let go once baked; no look, no version wait), bakes it into ONE geometry with a material per colour, and shares it with every
-placement of it, at the placement's own opacity (KiCad's per-model `opacity`: see-through below 1); a placement is diffed by reference on every revision (a moved part a matrix, a model
-held never asked for again), and a model no placement uses is released, and loaded again if a
-placement wants it back (a part deleted and put back, a model hidden and shown). A named model that is missing
-is a see-through block on the part's outline, a millimetre tall. A press tries the bodies before the
-face (the board's `pickAt` and the stage's `pickBody`), as the filter's Footprints takes them; the
-highlight and an isolation light and fade them (`bodyInk`); the Layers tab's 3D models hides them. Zoom to fit and the opening's ease (`goHome`) frame the slab with
-the bodies and blocks shown on it at that moment (the stage's `shownBounds`), while its `bounds` stay
-the slab's (what 100% means): a body arriving moves no camera, and the next fit takes it in. The
-canvas element says what it holds: `data-board-bodies`, `-blocks`, `-models`, `-mesh-mb`,
-`-models-waiting`, `-models-failed`.
+A board is a flat view (`ViewFrame.jsx`, through `FlatViewFrame.jsx`): one canvas (`board/useBoardView.js`), drawn
+from its project's files alone, with the view's controls (Display's card's Side, Style and Background,
+`BoardDisplay.jsx`'s `boardViewGroups`) and the flat view's corner, its zoom.
 
 A board has Preview (`kit/shell/useFlatPreview.jsx`, through `FlatViewFrame.jsx`'s `preview`), where it has the layers to
 be shown in 3D: the frame's Preview is every view's (`usePreviewFrame.jsx`), and what it draws is the board's own
-(`board/BoardPreviewView.jsx`, a lazy chunk mounted only while Preview is up): `PreviewView.jsx` around a scene built
-as Preview opens, from the plot, the parts and the models table — core's stage in its `lit` form (`boardStage.js`'s
-`lit`: the two faces `MeshStandardMaterial`s whose `map` is the 2D drawer's picture, sRGB, both wanted from the start;
-the slab casting; no overlay and no surround) and its parts (`boardParts.js`'s `shadows` and `blocks: false`: the
-bodies casting, no block for a missing model), with a model loader of its own. Its scene's `bounds` are the slab with
-the bodies on it as they stand (`shownBounds`), `complete: false` while models are still wanted, each arrival adopted
-in place (`viewport.commitScene()`, once a frame) and said to the frame (`view.onComplete`, the cover's
-`view.complete`); it takes shadows on every surface (`setShadowReception`) and wears no surface look, so Preview's
-settings leave Part colours out. It draws `BOARD_DISPLAY_DEFAULTS` in the viewport's theme, whatever the Layers tab
-shows; the 3D models eye alone carries over. The working view stays mounted under it and is never told: the flat
-canvas is `suspended` (`useFlatCanvasView`'s: its size, view and fit held while the page's chrome goes and comes back
-round it, so it is uncovered exactly as it was left), the board in 3D's viewport `suspended` as a 3D file's editor
-is, both out of sight (Preview's Background may be see-through), and the flat views' keys are Preview's
-(`useFlatHandover`'s `previewing`). A live `capture` and `resetCamera` act on the view on screen, Preview's while it
-is up. Preview's settings and Orbit's speed are written with the file's view (`preview`, `playback`).
-
-The board in 3D and Preview are offered where the client has the models table they stand the parts on
-(`boardModels`). A client without one (a view bundle's: a share shows a board in 2D, its 3D a GLB of its own) has the
-board in 2D alone: `boardViewGroups` is handed no `onDimensionChange`, so the card has no Mode; 3 does nothing; a
-file's view left in 3D opens in 2D; there is no Preview and no 3D models row; and neither lazy chunk loads.
+(`board/BoardPreviewView.jsx`, a lazy chunk mounted only while Preview is up, so a board never previewed loads no
+three.js): `PreviewView.jsx` around a scene built as Preview opens, from the plot — core's stage
+(`@cad/core/lib/board3d/boardStage.js`: a slab cut to the outline, casting, its two faces `MeshStandardMaterial`s whose
+`map` is the 2D drawer's own `drawPlot` of that side, `boardFaces.js`, sRGB, drawn through one scratch canvas into
+textures overwritten in place, at most 8 megapixels a face, a quarter of it on software WebGL; a board made in its
+stack-up's colours, in Board mode: `drawPlot`'s `finish`, the side as it is made; `presentable` once both faces are
+drawn). Its scene's `bounds` are the slab's; it takes shadows on every surface (`setShadowReception`) and wears no
+surface look, so Preview's settings leave Part colours out. It draws `BOARD_DISPLAY_DEFAULTS` in the viewport's theme,
+whatever the Layers tab shows. The working view stays mounted under it and is never told: the flat canvas is
+`suspended` (`useFlatCanvasView`'s: its size, view and fit held while the page's chrome goes and comes back round it,
+so it is uncovered exactly as it was left), out of sight (Preview's Background may be see-through), and the flat
+views' keys are Preview's (`useFlatHandover`'s `previewing`). A live `capture` and `resetCamera` act on the view on
+screen, Preview's while it is up. Preview's settings and Orbit's speed are written with the file's view (`preview`,
+`playback`).
 
 A renderer whose model moves outside React (a robot's pose) keeps that state in
 its own store: `rendererState.read()` is called at the moment the view is
@@ -916,7 +855,7 @@ as showing again a file the page left restores that file's:
 | `camera` | The renderer's own: a scene's pose, lens and projection (a perspective snapshot, scoped to the model on read), restored in place of the open-time fit — null, or not a camera, fits; a flat view's (a board's, a schematic's, a drawing's) plane transform with the pane it was framed in (`kit/viewport/flatView.js`), placed on the pane it opens in by what it shows, and exactly itself on a pane of that size. |
 | `display` | The Display settings, Clip and Explode included. |
 | `playback` | The playback settings, every one of them (`kit/tools/playbar/playbackPreferences.js`): `{ orbitSpeed, speed?, loop? }`, `DEFAULT_PLAYBACK` `{ orbitSpeed: 1 }` (an old record's `autoplay` is dropped), and `speed` and `loop` once chosen (the Animation or Joints tab's Speed and Loop rows, or Preview's playbar's Playback settings) — unset, the routine's authored values apply. Kept between leaving and re-entering Preview, and across a reload of the tab. Whether Preview orbits is not kept: it opens still. |
-| `renderer` | The renderer's slices, each `{ signature, value }`, restored only while the signature the renderer declares for the file on screen still matches. Robot: `pose` (joint values) and `visibility` (hidden component ids) against the description's revision. Engine document: `tree` (expanded rows, the person's alone: not a pick's reveal's nor an isolation's; hidden parts, isolated assemblies) against the document's tree, and `pose` (preset, given values, couplings) against its mechanism (`xbf/xbfViewSlices.js`). GLB, mesh: none. DXF: nothing beyond its camera. Board: `board` (its Display), `isolated`, and `board3d` (`{ mode: "2d" \| "3d", camera, projection, models }`: which is up, the 3D camera as a perspective snapshot, null for the opening view (`goHome`'s), its projection, and whether the parts' 3D models show; the record's `camera` stays the flat canvas's transform). |
+| `renderer` | The renderer's slices, each `{ signature, value }`, restored only while the signature the renderer declares for the file on screen still matches. Robot: `pose` (joint values) and `visibility` (hidden component ids) against the description's revision. Engine document: `tree` (expanded rows, the person's alone: not a pick's reveal's nor an isolation's; hidden parts, isolated assemblies) against the document's tree, and `pose` (preset, given values, couplings) against its mechanism (`xbf/xbfViewSlices.js`). GLB, mesh: none. DXF: nothing beyond its camera. Board: `board` (its Display) and `isolated`. |
 
 | Not kept | Every open starts it afresh |
 | --- | --- |
@@ -1890,19 +1829,15 @@ other scene effects never redefine 100%. Perspective and orthographic derive
 their own baseline from that same box and the current viewport dimensions.
 Selection fit may move the camera but cannot make that new framing become 100%.
 `kit/camera/viewportCameraFit.js` owns the fit calculation; live posed bounds remain useful
-for clipping, lighting and picking. Every fit — Zoom to fit, Zoom to selection, the first frame,
-a board's 3D view — frames in the room under the view's tool strip and centres there, as a flat view's
+for clipping, lighting and picking. Every fit — Zoom to fit, Zoom to selection, the first frame —
+frames in the room under the view's tool strip and centres there, as a flat view's
 fit does: the strip's reach is the frame's `--cad-tools-bottom` (`runtimeCamera.js`'s
 `readStripClearance`, none in Preview's view), its share of the height `fitRoom`, and the camera's
 target stands above the box's centre by half of what the strip takes. The 100% ruler and a resize's
 rescale read the reach the last fit measured, so a sub-toolbar coming and going moves neither. The editor's view, covered by Preview, is resized with the page and never re-fitted at that size: it
-rescales, so leaving Preview gives back the fit it opened with. A 3D view shows no percentage but a
-board's, in its corner's zoom (`ZoomControl.jsx`'s `viewportZoom`); the viewport's `zoomPercent()`,
-`subscribeCamera()` and `zoomBy(factor)` serve that pill, the zoom keys and a phone's Zoom submenu,
-and the `window.__cadCamera()` test seam reads it (`zoomPercent`). The viewport's `goHome()` frames what
-is shown from the opening direction, or from the direction and up a view seen from another side hands it:
-a board's 3D view eases to it as it opens, from its bottom turned over the board, and the live `resetCamera` eases to
-it; there is no Home button on the picture and no camera reset in Display's card. The acts that frame the
+rescales, so leaving Preview gives back the fit it opened with. A 3D view shows no percentage (`ZoomControl.jsx`'s
+`viewportZoom`); the viewport's `zoomPercent()`, `subscribeCamera()` and `zoomBy(factor)` serve the zoom keys and a
+phone's Zoom submenu, and the `window.__cadCamera()` test seam reads it (`zoomPercent`). There is no Home button on the picture and no camera reset in Display's card. The acts that frame the
 model are every view's context menu (Zoom to fit, Zoom to selection), a double-click on empty space, and the live
 `resetCamera`; the view cube (top-right, absent in Preview) turns
 the camera and keeps its zoom and pan, F frames the model, as the zoom's menu does, and opening a

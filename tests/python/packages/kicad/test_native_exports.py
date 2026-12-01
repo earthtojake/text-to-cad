@@ -204,10 +204,10 @@ class StepWithoutModels(unittest.TestCase):
 
 
 class StepWithLibraryModels(unittest.TestCase):
-    """A part whose 3D model names KiCad's 3D library: kicad-cli is given the library the board's view reads."""
+    """A part whose 3D model names KiCad's 3D library: kicad-cli is given the library the resolver finds it in."""
 
-    def test_library_models_are_read_where_the_board_view_reads_them(self):
-        """A model named in KiCad's 3D library is in the STEP, read in the folders the board's 3D view reads
+    def test_library_models_are_read_where_the_resolver_finds_them(self):
+        """A model named in KiCad's 3D library is in the STEP, read in the folders the resolver reads
         (here two that ``CAD_KICAD_3DMODELS`` names, standing for KiCad's installed library), never where the
         caller's own ``KICAD10_3DMODEL_DIR`` points: any library variable, a KiCad 8 ``.wrl`` name read as
         the STEP beside it, each in whichever folder holds it. ``cad run kicad-cli`` reads the first folder."""
