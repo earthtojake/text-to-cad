@@ -123,8 +123,8 @@ def listing(path: str, kind: str) -> Listing:
             version = file_stamp(beside)
             if version is not None:
                 files.setdefault(name, (beside, version))
-    return Listing(tuple((name, where, version) for name, (where, version) in files.items()), {},
-                   tuple(dict.fromkeys(looked)))
+    own, *beside = ((name, where, version) for name, (where, version) in files.items())
+    return Listing((own, *sorted(beside)), {}, tuple(dict.fromkeys(looked)))
 
 
 def glb_beside(path: str) -> list[str]:

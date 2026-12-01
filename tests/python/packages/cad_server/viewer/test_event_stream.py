@@ -1,0 +1,324 @@
+"""The event stream (``GET /api/events``) and the engine's one watcher behind it (``cad_server.viewer.watcher``), against
+a live server of this test's own.
+
+The stream's header set is pinned on the raw socket, as every other answer's is (``test_http_layer``): an event
+stream has no length, is closed at its end, is never stored and never compressed. Over an engine's server held in
+process (``serve.Server``, no daemon) the stream's first events are the current state of what it names, a file
+changed is a ``document`` event, a build's frames are ``build`` events, an export's job its ``export`` events, and the
+stream ends when the engine stops and lets go of what it named when its page leaves: nothing waits on a fixed time,
+each step awaits what it asserts.
+"""
+
+from __future__ import annotations
+
+import http.client
+import json
+import os
+import shutil
+import socket
+import tempfile
+import threading
+import time
+import unittest
+from pathlib import Path
+from urllib.parse import quote
+
+from cad.engine.serve import Server as EngineServer
+from cad_server.viewer import handler as handler_module
+from cad_server.viewer.engine_app import ViewerApp
+from cad_server.viewer.exports import ExportJobs
+from cad_server.viewer.http_app import create_cad_app
+
+# How long any one awaited condition may take before the test fails: far more than the watcher's half-second look.
+PATIENCE = 20.0
+
+
+class Events:
+    """An event stream read on a raw socket: its head, then its events one by one, each awaited."""
+
+    def __init__(self, port: int, target: str, method: str = "GET") -> None:
+        self.socket = socket.create_connection(("127.0.0.1", port), timeout=PATIENCE)
+        self.socket.sendall(f"{method} {target} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n".encode())
+        self.buffer = b""
+        while b"\r\n\r\n" not in self.buffer:
+            self._more()
+        head, self.buffer = self.buffer.split(b"\r\n\r\n", 1)
+        lines = head.decode("latin-1").split("\r\n")
+        self.status = lines[0]
+        self.headers = [tuple(part.strip() for part in line.split(":", 1)) for line in lines[1:]]
+        self.comments = 0
+
+    def _more(self) -> bool:
+        chunk = self.socket.recv(65536)
+        self.buffer += chunk
+        if not chunk:
+            raise EOFError("the stream ended")
+        return True
+
+    def next(self) -> tuple[str, dict]:
+        """The next event, ``(name, data)``; a comment between is counted."""
+        while True:
+            while b"\n\n" not in self.buffer:
+                self._more()
+            block, self.buffer = self.buffer.split(b"\n\n", 1)
+            lines = block.decode("utf-8").split("\n")
+            if all(line.startswith(":") for line in lines):
+                self.comments += 1
+                continue
+            fields = dict(line.split(": ", 1) for line in lines)
+            return fields["event"], json.loads(fields["data"])
+
+    def until(self, wanted) -> tuple[str, dict]:
+        """The first event ``wanted(name, data)`` holds of."""
+        while True:
+            name, data = self.next()
+            if wanted(name, data):
+                return name, data
+
+    def ended(self) -> bool:
+        """Whether the server closed the stream: the socket reads its end (any events before it are read past)."""
+        try:
+            while self._more():
+                pass
+        except EOFError:
+            return True
+        return False
+
+    def close(self) -> None:
+        self.socket.close()
+
+
+class EngineFixture:
+    """The engine's application over an engine's server held in process, served on a port of this test's own, in a
+    folder of its own with its own engine folder, state and cache."""
+
+    def __init__(self) -> None:
+        self.base = Path(os.path.realpath(tempfile.mkdtemp()))
+        self._saved = {name: os.environ.get(name) for name in ("CAD_ENGINE_DIR", "CAD_STATE_DIR", "CAD_CACHE_DIR")}
+        for name, folder in (("CAD_ENGINE_DIR", "engine"), ("CAD_STATE_DIR", "state"), ("CAD_CACHE_DIR", "cache")):
+            os.environ[name] = str(self.base / folder)
+        self.engine = EngineServer(mesh_mode="inline")
+        self.app = ViewerApp(self.engine, host="127.0.0.1", port=0, start=str(self.base))
+        self.app.page = True  # the browser page's application
+        self.http = handler_module.serve(self.app, "127.0.0.1", 0)
+        self.port = self.http.server_address[1]
+        self.thread = threading.Thread(target=self.http.serve_forever, daemon=True)
+        self.thread.start()
+
+    def close(self) -> None:
+        self.engine.stop()
+        self.http.shutdown()
+        self.http.server_close()
+        self.thread.join(timeout=5)
+        for name, value in self._saved.items():
+            if value is None:
+                os.environ.pop(name, None)
+            else:
+                os.environ[name] = value
+        shutil.rmtree(self.base, ignore_errors=True)
+
+    def request(self, method: str, target: str, body: dict | None = None):
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=PATIENCE)
+        try:
+            data = json.dumps(body).encode() if body is not None else None
+            headers = {"x-cad-viewer": "1", "content-type": "application/json"} if body is not None else {}
+            connection.request(method, target, body=data, headers=headers)
+            response = connection.getresponse()
+            return response.status, json.loads(response.read() or b"null")
+        finally:
+            connection.close()
+
+    def document(self, name: str, data: bytes) -> tuple[Path, dict]:
+        """A file of this test's, read as its page reads it first."""
+        path = self.base / name
+        path.write_bytes(data)
+        status, read = self.request("GET", f"/api/documents?path={quote(str(path))}")
+        assert status == 200, read
+        return path, read
+
+    def events(self, *, docs=(), homes=(), method: str = "GET") -> Events:
+        query = "&".join([*(f"doc={ident}" for ident in docs), *(f"home={place}" for place in homes)])
+        stream = Events(self.port, f"/api/events?{query}", method)
+        return stream
+
+    def settled(self, condition) -> None:
+        """Await ``condition()`` of the watcher, which it notifies of each change it makes."""
+        watcher = self.app.watcher
+        with watcher.published:
+            assert watcher.published.wait_for(condition, PATIENCE), "the watcher never got there"
+
+
+class TheStreamsHead(unittest.TestCase):
+    """The event stream's header set, on the raw socket, from an application with no engine."""
+
+    @classmethod
+    def setUpClass(cls) -> None:
+        cls.base = tempfile.mkdtemp()
+        cls.addClassCleanup(shutil.rmtree, cls.base, True)
+        cls.app = create_cad_app(host="127.0.0.1", port=0, start=cls.base)
+        cls.http = handler_module.serve(cls.app, "127.0.0.1", 0)
+        cls.port = cls.http.server_address[1]
+        threading.Thread(target=cls.http.serve_forever, daemon=True).start()
+        cls.addClassCleanup(cls.http.server_close)
+        cls.addClassCleanup(cls.http.shutdown)
+        cls.addClassCleanup(cls.app.watcher.close)
+
+    def test_a_stream_has_no_length_is_closed_at_its_end_never_stored_and_never_compressed(self) -> None:
+        stream = Events(self.port, "/api/events")
+        self.addCleanup(stream.close)
+        self.assertEqual(stream.status, "HTTP/1.1 200 OK")
+        self.assertEqual([name for name, _value in stream.headers], ["date", "content-type", "cache-control", "connection"])
+        self.assertEqual(dict(stream.headers)["content-type"], "text/event-stream; charset=utf-8")
+        self.assertEqual((dict(stream.headers)["cache-control"], dict(stream.headers)["connection"]), ("no-store", "close"))
+        self.assertEqual(stream.next()[0], "engine")
+
+    def test_a_head_is_the_headers_alone_and_the_connection_closed(self) -> None:
+        stream = Events(self.port, "/api/events", "HEAD")
+        self.addCleanup(stream.close)
+        self.assertEqual([name for name, _value in stream.headers], ["date", "content-type", "cache-control", "connection"])
+        self.assertTrue(stream.ended())
+        self.assertEqual(stream.buffer, b"")
+
+    def test_what_a_stream_names_is_checked_before_it_begins(self) -> None:
+        for query in ("doc=nothing", "home=elsewhere", "home=project/"):
+            with self.subTest(query=query):
+                connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=PATIENCE)
+                connection.request("GET", f"/api/events?{query}")
+                response = connection.getresponse()
+                self.assertEqual((response.status, response.getheader("content-type")),
+                                 (400, "application/json; charset=utf-8"))
+                self.assertEqual(set(json.loads(response.read())), {"error", "hint"})
+                connection.close()
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=PATIENCE)
+        connection.request("POST", "/api/events", body=b"{}", headers={"x-cad-viewer": "1"})
+        self.assertEqual(connection.getresponse().status, 405)
+        connection.close()
+
+
+class AStream(unittest.TestCase):
+    def setUp(self) -> None:
+        self.fixture = EngineFixture()
+        self.addCleanup(self.fixture.close)
+
+    def test_its_first_events_are_the_current_state_and_a_file_changed_is_a_document_event(self) -> None:
+        path, read = self.fixture.document("part.step", b"ISO-10303-21;")
+        stream = self.fixture.events(docs=[read["id"]], homes=["recents"])
+        self.addCleanup(stream.close)
+        first = [stream.next() for _ in range(4)]
+        self.assertEqual([name for name, _data in first], ["engine", "document", "home", "settings"])
+        engine = first[0][1]
+        self.assertEqual(set(engine), {"instance", "identityToken", "release", "update", "notices"})
+        self.assertEqual(first[1][1], {"id": read["id"], "version": read["version"], "files": read["files"]})
+        self.assertEqual(first[2][1]["place"], "recents")
+        path.write_bytes(b"ISO-10303-21; saved again")
+        _name, moved = stream.until(lambda name, data: name == "document")
+        status, again = self.fixture.request("GET", f"/api/documents/{read['id']}")
+        self.assertEqual((moved["version"], moved["files"]), (again["version"], again["files"]))
+        self.assertNotEqual(moved["version"], read["version"])
+        path.unlink()
+        self.assertEqual(stream.until(lambda name, data: name == "document")[1], {"id": read["id"], "gone": True})
+
+    def test_a_build_is_build_events_and_its_document_is_watched_while_the_stream_is_open(self) -> None:
+        _path, read = self.fixture.document("part.xbf", b"XBF")
+        ident, engine = read["id"], self.fixture.engine
+        stream = self.fixture.events(docs=[ident])
+        self.addCleanup(stream.close)
+        self.assertEqual([stream.next()[0] for _ in range(3)], ["engine", "document", "settings"])
+        # Law 18: a document a page's stream names is watched, and shown in a page, while the stream is open.
+        self.assertIn(ident, engine.watched())
+        self.assertTrue(engine.in_page(ident))
+        engine.building({"kind": "build", "stage": "Building part"}, [ident])
+        _name, building = stream.until(lambda name, data: name == "build")
+        self.assertEqual(building, {"id": ident, "state": "building", "progress": {"kind": "build", "stage": "Building part"},
+                                    "failure": None})
+        engine.built({ident: {"error": "it broke"}})
+        failed = stream.until(lambda name, data: name == "build")[1]
+        self.assertEqual((failed["state"], failed["failure"]), ("failed", {"error": "it broke"}))
+        # A stream opened now starts with the failed build, the current state.
+        later = self.fixture.events(docs=[ident])
+        self.addCleanup(later.close)
+        self.assertEqual([later.next()[0] for _ in range(3)], ["engine", "document", "build"])
+        self.assertEqual(self.fixture.request("GET", f"/api/documents/{ident}")[1]["build"]["state"], "failed")
+
+    def test_an_export_is_its_jobs_events(self) -> None:
+        path, read = self.fixture.document("part.step", b"ISO-10303-21;")
+        written = threading.Event()
+        jobs = self.fixture.app._exports = ExportJobs(self.fixture.engine, root=str(self.fixture.base),
+                                                      run=lambda spec, target, _progress: (target.write_bytes(b"solid"),
+                                                                                           written.set()))
+        stream = self.fixture.events(docs=[read["id"]])
+        self.addCleanup(stream.close)
+
+        def asked(revision):
+            return self.fixture.request("POST", f"/api/documents/{read['id']}/exports", {
+                "requestId": f"request-{revision}-0123456789", "epoch": jobs.epoch,
+                "source": {"doc": read["id"], "revision": revision}, "format": "stl"})
+
+        self.assertEqual(asked("not-the-version")[0], 409)
+        status, job = asked(read["version"])
+        self.assertEqual(status, 202, job)
+        ready = stream.until(lambda name, data: name == "export" and data["state"] == "ready")[1]
+        self.assertEqual((ready["id"], ready["filename"]), (job["id"], "part.stl"))
+        self.assertTrue(written.is_set())
+
+    def test_it_ends_when_the_engine_stops(self) -> None:
+        _path, read = self.fixture.document("part.step", b"ISO-10303-21;")
+        stream = self.fixture.events(docs=[read["id"]])
+        self.addCleanup(stream.close)
+        stream.next()
+        self.fixture.engine.stop()
+        self.assertTrue(stream.ended())
+
+    def test_a_page_that_leaves_frees_its_stream_and_what_it_named(self) -> None:
+        _path, read = self.fixture.document("part.step", b"ISO-10303-21;")
+        ident, watcher = read["id"], self.fixture.app.watcher
+        before = {thread.ident for thread in threading.enumerate()}
+        stream = self.fixture.events(docs=[ident], homes=["recents"])
+        stream.next()
+        self.assertIn(ident, self.fixture.engine.watchers)
+        stream.close()
+        self.fixture.settled(lambda: not watcher.documents and not watcher.places)
+        self.assertNotIn(ident, self.fixture.engine.watchers)
+        streaming = [thread for thread in threading.enumerate() if thread.ident not in before
+                     and thread.name != "cad-viewer-watcher"]
+        for thread in streaming:
+            thread.join(PATIENCE)
+        self.assertFalse(any(thread.is_alive() for thread in streaming), "the stream's thread outlived its page")
+
+
+class TheWatcher(unittest.TestCase):
+    """The watcher as a caller with no stream reads it (``Watcher.since``), and a place of the home's revision."""
+
+    def setUp(self) -> None:
+        self.fixture = EngineFixture()
+        self.addCleanup(self.fixture.close)
+
+    def test_a_caller_without_a_stream_reads_the_current_state_then_what_changed_since(self) -> None:
+        path, read = self.fixture.document("part.dxf", b"0\nEOF\n")
+        app, watcher = self.fixture.app, self.fixture.app.watcher
+        named = [(read["id"], str(path), "dxf")]
+        first, cursor = watcher.since(app, named, ["recents"], None)
+        self.assertEqual([name for name, _data in first], ["engine", "document", "home", "settings"])
+        self.assertEqual(watcher.since(app, named, ["recents"], cursor)[0], [])
+        path.write_bytes(b"0\nEOF\n\n")
+        self.fixture.settled(lambda: watcher.latest[("document", read["id"])][0] > cursor)
+        changed, _cursor = watcher.since(app, named, ["recents"], cursor)
+        self.assertEqual([name for name, _data in changed], ["document"])
+        self.assertIn(read["id"], self.fixture.engine.watched(), "a caller's read keeps its documents watched")
+
+    def test_a_places_revision_moves_when_what_its_read_answers_does(self) -> None:
+        path, read = self.fixture.document("part.step", b"ISO-10303-21;")
+        app, watcher = self.fixture.app, self.fixture.app.watcher
+        first, cursor = watcher.since(app, [], ["recents"], None)
+        before = dict(first)["home"]
+        app.library.opened(str(path))  # a page opened it: Recents lists it now
+        self.fixture.settled(lambda: watcher.latest[("home", "recents")][0] > cursor)
+        after = dict(watcher.since(app, [], ["recents"], cursor)[0])["home"]
+        self.assertEqual(after["place"], "recents")
+        self.assertNotEqual(after["revision"], before["revision"])
+        self.assertEqual(json.loads(json.dumps(after))["revision"], after["revision"])
+        del read
+
+
+if __name__ == "__main__":
+    unittest.main()
