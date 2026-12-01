@@ -1,4 +1,4 @@
-"""The project's notices a person dismissed, through `/api/v1/settings`: kept in the person's settings file, added to
+"""The project's notices a person dismissed, through `/api/settings`: kept in the person's settings file, added to
 and never taken from, so a dismissal in one CAD view holds in every view of both apps."""
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from pathlib import Path
 from unittest import mock
 
 from cad_server.viewer import handler as handler_module
-from cad_server.viewer.http_app import create_cad_app
+from tests.python.support.router import router
 
 
 class ViewerNoticesTest(unittest.TestCase):
@@ -26,7 +26,7 @@ class ViewerNoticesTest(unittest.TestCase):
         environment.start()
         self.addCleanup(environment.stop)
         self.settings = state / "settings.json"
-        server = handler_module.serve(create_cad_app(host="127.0.0.1", port=0), "127.0.0.1", 0)
+        server = handler_module.serve(router(), "127.0.0.1", 0)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         self.addCleanup(thread.join, 5)
@@ -39,7 +39,7 @@ class ViewerNoticesTest(unittest.TestCase):
         try:
             headers = {"content-type": "application/json", "x-cad-viewer": "1"} if body is not None else {}
             payload = None if body is None else json.dumps({"notices": body})
-            connection.request(method, "/api/v1/settings", body=payload, headers=headers)
+            connection.request(method, "/api/settings", body=payload, headers=headers)
             response = connection.getresponse()
             answer = json.loads(response.read() or b"null")
             return response.status, answer["notices"] if response.status == 200 else answer
