@@ -218,13 +218,26 @@ export function createEngineDocuments({ origin = '', fetch: fetchImpl = globalTh
     });
   }
 
+  // Reads kept for the next open of their document (`keep`): the open that found a document (a view's file, by its id,
+  // or a file chosen by its path) hands its read to the view's own first open of it, so a document is opened by ONE read.
+  const kept = new Map();
+  const keptOf = (asked) => {
+    for (const [key, read] of kept) {
+      if (key === asked || read.local?.path === asked.replace(/\\/g, '/')) { kept.delete(key); return read; }
+    }
+    return null;
+  };
+
   return {
     cache,
-    async open(ref, { signal } = {}) {
+    async open(ref, { signal, keep = false } = {}) {
       const asked = String(ref || '');
       if (!asked) throw new TypeError('A document is opened by its id or its absolute path.');
-      const held = given?.take(asked);
-      if (held) return documentOf(held);
+      const held = given?.take(asked) || keptOf(asked);
+      if (held) {
+        if (keep) kept.set(held.id, held);
+        return documentOf(held);
+      }
       const path = isDocumentId(asked) ? `${DOCUMENTS}/${encodeURIComponent(asked)}` : `${DOCUMENTS}?path=${encodeURIComponent(asked.replace(/\\/g, '/'))}`;
       let read;
       try {
@@ -237,7 +250,9 @@ export function createEngineDocuments({ origin = '', fetch: fetchImpl = globalTh
         }
         throw error;
       }
-      return documentOf(read);
+      const document = documentOf(read);
+      if (keep) kept.set(document.id, read);
+      return document;
     },
   };
 }

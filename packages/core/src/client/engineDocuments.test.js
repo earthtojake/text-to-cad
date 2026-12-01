@@ -218,3 +218,21 @@ test('a read its host holds already (a launch carried it) is taken by the first 
   assert.equal((await documents.open(ID)).version, 'doc-2', 'taken once: the next open asks the engine');
   assert.equal(asked.length, 1);
 });
+
+test('a read kept for the next open of its document answers that open alone: a document a view found is opened by one read', async () => {
+  const { asked, fetch } = engine(() => Response.json(READ));
+  const documents = createEngineDocuments({ origin: 'http://one.test', fetch });
+  // Found by its path (a file a chooser gave), kept: the view's open of it by its id, and its renderer's, ask nothing more.
+  const found = await documents.open('/m/bracket.xbf', { keep: true });
+  const viewed = await documents.open(found.id, { keep: true });
+  const drawn = await documents.open(found.id);
+  assert.deepEqual([viewed.version, drawn.version], ['doc-1', 'doc-1']);
+  assert.equal(asked.length, 1, 'one read for the three opens');
+  // Taken once: an open after it (a new version heard) reads again.
+  await documents.open(found.id);
+  assert.equal(asked.length, 2);
+  // A read is kept by the path it was found by too, its own (`local.path`).
+  await documents.open(ID, { keep: true });
+  await documents.open('/m/bracket.xbf');
+  assert.equal(asked.length, 3);
+});
