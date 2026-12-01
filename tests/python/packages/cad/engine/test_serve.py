@@ -2,7 +2,7 @@
 snapshot's), the same buffer whichever way it is meshed, a document read again after another process
 rebuilt it, a model's declared xbf served as a file following its bytes alone, and the cap on
 the buffers held; an inspection's read, which meshes nothing; each part's facts, measured once by
-its key, in batches, on the pool's queue for facts; and a page's, which reads its version alone, with nothing read."""
+its key, in batches, on the pool's queue for facts; and a page's watch of one, with nothing read."""
 
 from __future__ import annotations
 
@@ -108,7 +108,7 @@ class ServeTest(unittest.TestCase):
             self.assertEqual(self.server.cache.get(key), inline[key])
         self.assertEqual(self.server.mesh_all(doc, None)["meshed"], 0, "a part held is not meshed again")
 
-    def test_a_page_s_reads_are_gone_and_its_version_reads_nothing(self) -> None:
+    def test_a_page_s_reads_are_gone_and_a_document_known_by_its_id_is_read_by_no_one(self) -> None:
         # A page reads a document's bytes itself: the engine answers it no structure-derived read, no pose and no
         # mesh run -- what its own clients read through the door (``read``) is all there is.
         key = self.structure()["prototypes"][0]["key"]
@@ -122,8 +122,8 @@ class ServeTest(unittest.TestCase):
         fresh = Server(mesh_mode="inline")
         self.addCleanup(fresh.stop)
         ident = fresh.add(self.folder / "XBF/rack.xbf")
-        stat = (self.folder / "XBF/rack.xbf").stat()
-        self.assertEqual(fresh.wait(ident, None, 0), stamp(stat))
+        self.assertEqual(Path(fresh.file_of(ident)), (self.folder / "XBF/rack.xbf").resolve())
+        fresh.watch(ident, page=True)  # a page's stream names it
         self.assertEqual((fresh.served, fresh.holds_read(ident)), ({}, False), "known by its id, read by no one")
 
     def test_a_served_document_is_read_again_after_a_rebuild(self) -> None:
@@ -168,8 +168,8 @@ def shelf():
 
 class DeclaredFileTest(unittest.TestCase):
     """A model's declared xbf served as a file: the structure made from the build's tree is the
-    file's, and a page waiting on the file's version is answered when the model's run rewrites
-    it, from the file, with nothing of the model consulted."""
+    file's, and one a page watches while the model's run rewrites it is read again from the file at its own
+    version, with nothing of the model consulted."""
 
     def setUp(self) -> None:
         self.folder = Path(tempfile.mkdtemp(prefix="engine-declared-")).resolve()
@@ -205,26 +205,16 @@ class DeclaredFileTest(unittest.TestCase):
         ident = server.add(self.path)
         before = server.document(ident)
         server.mesh_all(before, None)
-        answers = []
         consulted = AssertionError("a model was consulted")
         with mock.patch.object(engine_build, "held", side_effect=consulted), \
                 mock.patch.object(engine_build, "taken", side_effect=consulted), \
                 mock.patch.object(engine_build, "made_by", side_effect=consulted), \
                 mock.patch.object(document, "saved", side_effect=consulted):
-            waiting = threading.Thread(target=lambda: answers.append(server.wait(ident, before.version, 60)))
-            waiting.start()  # a page waits on the file's version while the model runs again
-            parked = time.monotonic() + 60
-            while ident not in server.watchers:  # it watches before the model runs
-                self.assertLess(time.monotonic(), parked, "the page's wait began")
-                time.sleep(0.01)
+            server.watch(ident, page=True)  # a page's stream names the file while the model runs again
             self.build(6)
-            waiting.join(60)
-            self.assertFalse(waiting.is_alive(), "the page's wait was answered")
-            stat = self.path.stat()
-            self.assertEqual(answers[0], stamp(stat), "the file's own version")
-            self.assertIs(server.served[ident], before, "a page's wait reads nothing of the file")
+            self.assertIs(server.served[ident], before, "a page's watch reads nothing of the file")
             after = server.document(ident)
-            self.assertEqual(after.version, answers[0], "what the engine reads of it is that version")
+            self.assertEqual(after.version, stamp(self.path.stat()), "what the engine reads of it is the file's own version")
             read = document.Loaded(self.path)
             self.assertEqual(json.loads(json.dumps(after.structure)),
                              json.loads(json.dumps({**read.structure(), "closure": read.closure})),
@@ -274,7 +264,7 @@ class ServedStepTest(unittest.TestCase):
         os.utime(self.step, ns=(later, later))
         touched = self.server.document(ident, fresh=True)
         self.assertNotEqual(touched.version, served.version)
-        self.assertEqual(self.server.wait(ident, served.version, 60), touched.version)
+        self.assertEqual(touched.version, stamp(self.step.stat()), "its version is the file's state")
         self.assertEqual(touched.structure["read"], served.structure["read"], "the same bytes: not parsed again")
         self.assertEqual(sorted(touched.shapes), sorted(served.shapes), "its parts' keys are the bytes'")
         # Other bytes are read again, in a reader of their own.
@@ -290,7 +280,7 @@ class ServedStepTest(unittest.TestCase):
         heard: list[dict] = []
         done = threading.Event()
 
-        def listen() -> None:  # what a page polling the version route would hear, as it moves
+        def listen() -> None:  # what a page's stream would hear of its build, as it moves
             while not done.is_set():
                 frame = self.server.build_of(ident)["building"]
                 if frame is not None and (not heard or heard[-1] != frame):
