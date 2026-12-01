@@ -1,5 +1,5 @@
-"""The viewer's update button, as the engine serves it: ``GET /api/v1/server``'s ``cadUpdate`` (``auto_update.button``),
-and ``POST /api/v1/local/update``, which begins a person's update as ``cad update`` does (the engine's ``update``: a
+"""The viewer's update button, as the engine serves it: ``GET /api/server``'s ``update`` (``auto_update.button``),
+and ``POST /api/local/update``, which begins a person's update as ``cad update`` does (the engine's ``update``: a
 stand-in here, so nothing is installed) or puts a failure away, behind the same credentials and guard header as every
 route that changes something, and refused where cad cannot update itself. A real engine's HTTP server, on a computer of
 its own: a temporary state folder and a uv tool's environment of its own; no test runs uv or reaches the network."""
@@ -89,80 +89,82 @@ class UpdateRouteTest(unittest.TestCase):
 
     def test_the_server_carries_the_notices_for_this_cad_and_none_where_none_is_posted(self) -> None:
         # The project's notices (``cad_server.notices``), beside the button: each the viewer shows as a card.
-        self.assertEqual(self.ask("GET", "/api/v1/server")[1]["cadNotices"], [], "none posted: none, and nothing else")
+        self.assertEqual(self.ask("GET", "/api/server")[1]["notices"], [], "none posted: none, and nothing else")
         posted = [{"id": "install-moved", "below": "0.2.0", "text": "cad now installs another way.",
                    "url": "https://texttocad.dev/docs/install"},
                   {"id": "plain", "below": "1.0.0", "text": "Words <b>alone</b>."},
                   {"id": "past", "below": "0.1.0", "text": "For older cads alone."},
                   {"id": "bad", "below": "1.0.0", "text": "A link elsewhere.", "url": "https://example.com/"}]
         with mock.patch.object(updates, "feed", return_value={"latest": "0.2.0", "lines": {"0": "0.2.0"}, "notices": posted}):
-            status, answer = self.ask("GET", "/api/v1/server")
+            status, answer = self.ask("GET", "/api/server")
             self.assertEqual(status, 200)
-            self.assertEqual(answer["cadNotices"], [
+            self.assertEqual(answer["notices"], [
                 {"id": "install-moved", "text": "cad now installs another way.", "url": "https://texttocad.dev/docs/install"},
                 {"id": "plain", "text": "Words <b>alone</b>."}])
             with mock.patch.object(updates, "checking", return_value=False):
-                self.assertEqual(self.ask("GET", "/api/v1/server")[1]["cadNotices"], [], "no feed read here: none")
+                self.assertEqual(self.ask("GET", "/api/server")[1]["notices"], [], "no feed read here: none")
 
     def test_the_server_says_what_the_button_shows(self) -> None:
-        status, answer = self.ask("GET", "/api/v1/server")
+        status, answer = self.ask("GET", "/api/server")
         self.assertEqual(status, 200)
-        self.assertEqual(answer["cadUpdate"], {"version": "0.1.0", "latest": "0.2.0", "state": "idle"})
+        self.assertEqual(answer["update"], {"version": "0.1.0", "latest": "0.2.0", "state": "idle"})
         self.assertEqual(answer["release"], cad_server.__version__)
         self.keep(outcome="failed", ended=time.time(), cause="in_use")
-        update = self.ask("GET", "/api/v1/server")[1]["cadUpdate"]
+        update = self.ask("GET", "/api/server")[1]["update"]
         self.assertEqual((update["state"], update["cause"]), ("failed", "in_use"), "from the record: a reload says it too")
         with mock.patch.object(sys, "prefix", str(self.tmp)):
-            self.assertIsNone(self.ask("GET", "/api/v1/server")[1]["cadUpdate"], "no global install: no button")
+            self.assertIsNone(self.ask("GET", "/api/server")[1]["update"], "no global install: no button")
 
     def test_a_click_begins_a_person_s_update_and_the_page_follows_it(self) -> None:
         self.keep(outcome="failed", ended=time.time(), cause="network")
-        status, answer = self.ask("POST", "/api/v1/local/update", {})
-        self.assertEqual((status, answer["cadUpdate"]["state"], answer["cadUpdate"]["asked"]), (202, "working", True),
+        status, answer = self.ask("POST", "/api/local/update", {})
+        self.assertEqual((status, answer["update"]["state"], answer["update"]["asked"]), (202, "working", True),
                          "begun at once: the failure gone")
+        self.assertEqual(sorted(answer), ["identityToken", "instance", "notices", "release", "update"],
+                         "the engine's facts, as its stream and GET /api/server say them")
         self.assertEqual(self.asked, [True])
-        self.assertEqual(self.ask("GET", "/api/v1/server")[1]["cadUpdate"]["state"], "working")
+        self.assertEqual(self.ask("GET", "/api/server")[1]["update"]["state"], "working")
 
     def test_a_failure_is_put_away_for_every_page(self) -> None:
         at = time.time() - 60
         self.keep(outcome="failed", ended=time.time(), cause="disk_full", at=at)
-        self.assertNotIn("dismissed", self.ask("GET", "/api/v1/server")[1]["cadUpdate"])
-        status, answer = self.ask("POST", "/api/v1/local/update", {"dismiss": at})
-        self.assertEqual((status, answer["cadUpdate"]["state"], answer["cadUpdate"]["dismissed"]), (200, "failed", True))
+        self.assertNotIn("dismissed", self.ask("GET", "/api/server")[1]["update"])
+        status, answer = self.ask("POST", "/api/local/update", {"dismiss": at})
+        self.assertEqual((status, answer["update"]["state"], answer["update"]["dismissed"]), (200, "failed", True))
         self.assertEqual(self.asked, [], "nothing asked of the engine")
-        update = self.ask("GET", "/api/v1/server")[1]["cadUpdate"]
+        update = self.ask("GET", "/api/server")[1]["update"]
         self.assertEqual((update["state"], update["dismissed"]), ("failed", True), "put away for every page, and a reload")
         for body in ({"dismiss": "now"}, {"dismiss": True}, {"target": "1.0.0"}, ["x"]):
             with self.subTest(body=body):
-                self.assertEqual(self.ask("POST", "/api/v1/local/update", body)[0], 400)
+                self.assertEqual(self.ask("POST", "/api/local/update", body)[0], 400)
 
     def test_refused_without_the_credential_or_the_guard_header(self) -> None:
         for name, kwargs in (("no credential", {"link": False}), ("no guard header", {"guard": False})):
             with self.subTest(name):
-                status, _ = self.ask("POST", "/api/v1/local/update", {}, **kwargs)
+                status, _ = self.ask("POST", "/api/local/update", {}, **kwargs)
                 self.assertEqual(status, 403)
-        self.assertEqual(self.ask("GET", "/api/v1/server", link=False)[0], 403)
+        self.assertEqual(self.ask("GET", "/api/server", link=False)[0], 403)
         self.assertEqual(self.asked, [], "nothing asked of the engine")
 
     def test_refused_where_cad_cannot_update_itself_saying_why(self) -> None:
         with mock.patch.object(sys, "prefix", str(self.tmp)):
-            status, answer = self.ask("POST", "/api/v1/local/update", {})
+            status, answer = self.ask("POST", "/api/local/update", {})
         self.assertEqual((status, answer["error"]), (409, auto_update.NOT_THE_TOOL))
         with mock.patch.object(updates, "checking", return_value=False):
-            self.assertEqual(self.ask("POST", "/api/v1/local/update", {})[1]["error"], auto_update.CHECK_OFF)
+            self.assertEqual(self.ask("POST", "/api/local/update", {})[1]["error"], auto_update.CHECK_OFF)
         with mock.patch.object(auto_update, "find_uv", return_value=None):
-            status, answer = self.ask("POST", "/api/v1/local/update", {})
+            status, answer = self.ask("POST", "/api/local/update", {})
         self.assertEqual((status, answer["cause"], answer["said"], answer["hint"]),
                          (409, "no_installer", "uv cannot be found, so no update can begin",
                           f"install uv: `{auto_update.UV_INSTALL}`"))
         with mock.patch.object(auto_update, "pinned", return_value=True):
-            status, answer = self.ask("POST", "/api/v1/local/update", {})
+            status, answer = self.ask("POST", "/api/local/update", {})
         self.assertEqual((status, answer["cause"], answer["said"], answer["hint"]),
                          (409, "pinned", auto_update.in_words("pinned"),
                           "to have cad update itself again, install it unpinned: `uv tool install --force cad`"))
         self.assertEqual(self.asked, [], "nothing asked of the engine")
         self.server.update = None
-        self.assertEqual(self.ask("POST", "/api/v1/local/update", {})[0], 409, "no engine under the page")
+        self.assertEqual(self.ask("POST", "/api/local/update", {})[0], 409, "no engine under the page")
 
 
 if __name__ == "__main__":
