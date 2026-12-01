@@ -25,9 +25,10 @@ PATIENCE = 20.0
 class Events:
     """An event stream read on a raw socket: its head, then its events one by one, each awaited."""
 
-    def __init__(self, port: int, target: str, method: str = "GET") -> None:
+    def __init__(self, port: int, target: str, method: str = "GET", headers: dict[str, str] | None = None) -> None:
         self.socket = socket.create_connection(("127.0.0.1", port), timeout=PATIENCE)
-        self.socket.sendall(f"{method} {target} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n".encode())
+        lines = "".join(f"{name}: {value}\r\n" for name, value in (headers or {}).items())
+        self.socket.sendall(f"{method} {target} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n{lines}\r\n".encode())
         self.buffer = b""
         while b"\r\n\r\n" not in self.buffer:
             self._more()

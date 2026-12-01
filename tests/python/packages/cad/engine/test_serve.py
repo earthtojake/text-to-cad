@@ -95,42 +95,6 @@ class ServeTest(unittest.TestCase):
         self.assertEqual(int(part.edges[:, 2].sum()), len(part.edge_points))
         self.assertTrue(len(part.edges))
 
-    def test_a_version_wait_that_is_no_number_is_refused_and_a_negative_one_waits_not_at_all(self) -> None:
-        version = self.structure()["version"]
-        for wait in ("nan", "inf", "-inf"):
-            with self.subTest(wait=wait), self.assertRaises(urllib.error.HTTPError) as refused:
-                self.get(f"/api/doc/{self.ident}/version?after={version}&wait={wait}")
-            self.assertEqual(refused.exception.code, 400)
-        with mock.patch.object(self.server, "wait", wraps=self.server.wait) as waited:
-            answer = json.loads(self.get(f"/api/doc/{self.ident}/version?after={version}&wait=-5"))
-        self.assertEqual(answer["version"], version)
-        self.assertEqual(waited.call_args.args[2], 0.0, "a negative wait waits not at all")
-
-    def test_a_version_wait_on_a_model_deleted_meanwhile_ends_not_found(self) -> None:
-        # A page waits on a model's next version; its file gone, the server forgets the model: the wait ends 404,
-        # as every read of it does now, never as the server's own failure.
-        held = self.server.document(self.ident)
-        model = "a0000000-0000-5000-8000-00000000000d"
-        self.server.register_model(model, "rack", lambda: (dict(held.structure), dict(held.shapes)), 1)
-        version = json.loads(self.get(f"/api/doc/{model}/version"))["version"]
-        answered: list = []
-
-        def wait() -> None:
-            try:
-                self.get(f"/api/doc/{model}/version?after={version}&wait=10")
-                answered.append(200)
-            except urllib.error.HTTPError as error:
-                answered.append(error.code)
-
-        waiter = threading.Thread(target=wait)
-        waiter.start()
-        deadline = time.monotonic() + 10
-        while model not in self.server.watchers and time.monotonic() < deadline:
-            time.sleep(0.01)
-        self.server.forget_model(model)
-        waiter.join(15)
-        self.assertEqual(answered, [404])
-
     def test_inline_and_processes_mesh_the_same_buffers(self) -> None:
         doc = self.server.document(self.ident)
         keys = [p["key"] for p in self.structure()["prototypes"]]
@@ -415,7 +379,7 @@ class ServerUrlTest(unittest.TestCase):
         server.start()
         self.addCleanup(server.stop)
         self.assertEqual((server.http, server.port, server.url), (None, None, None))
-        status, body = server.read("/api/v1/look/environment")
+        status, body = server.read("/api/docs")
         self.assertEqual(status, 200, body)
 
 

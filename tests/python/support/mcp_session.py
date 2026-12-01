@@ -10,13 +10,14 @@ from cad_server.analytics import Recorder
 from cad_server.engine.library import Library
 from cad_server.mcp.server import Server
 from cad_server.settings import FILE
-from cad_server.viewer.http_app import CadApp, Caller, create_cad_app
+from cad_server.viewer.http_app import CadApp, Caller
 from cad_server.viewer.scanner import to_posix_path
+from tests.python.support.router import router as engine_router
 
 
 def router(state: Path) -> CadApp:
     """A router over the library in ``state``, as the engine's one router is over the person's."""
-    app = create_cad_app(host="127.0.0.1", port=0)
+    app = engine_router()
     app.library = Library(state)
     return app
 

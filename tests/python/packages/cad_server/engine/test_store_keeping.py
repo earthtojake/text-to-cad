@@ -1,5 +1,5 @@
-"""What the engine keeps of a model whose store is its ``.xbf``: its place in the library until a person removes it
-on the home, the person's files untouched; every document out of memory and out of its worker read again from
+"""What the engine keeps of a model whose store is its ``.xbf``: its place in the library, the person's files
+untouched; every document out of memory and out of its worker read again from
 its file, nothing written in the cache folder; and an ``.xbf`` of an older format, or of one no release reads, as it
 is across restarts. Through a class engine
 of the file's own (``store_fixtures.StoreCase``), with an engine, a state and a cache folder of its own
@@ -7,11 +7,9 @@ of the file's own (``store_fixtures.StoreCase``), with an engine, a state and a 
 
 from __future__ import annotations
 
-import json
 import sys
 import unittest
 import urllib.error
-import urllib.request
 from pathlib import Path
 
 from tests.python.support import engine_daemon, store_fixtures
@@ -22,36 +20,6 @@ FIXTURES = Path(__file__).resolve().parents[2] / "cad" / "engine" / "fixtures"
 
 
 class StoreKeepingTest(store_fixtures.StoreCase):
-    def home(self, action: str, path: str) -> tuple[int, dict]:
-        """A change to the home's library, as the engine's page sends it (``PATCH /api/v1/documents``)."""
-        serving = self.ask({"op": "status"})["serving"]
-        request = urllib.request.Request(f"{serving['url']}/api/v1/documents", method="PATCH",
-                                         data=json.dumps({"action": action, "path": path}).encode(),
-                                         headers={"Authorization": "Bearer " + self.ask({"op": "http"})["token"],
-                                                  "x-cad-viewer": "1", "content-type": "application/json"})
-        try:
-            with urllib.request.urlopen(request, timeout=60) as response:  # noqa: S310
-                return response.status, json.loads(response.read())
-        except urllib.error.HTTPError as error:
-            return error.code, json.loads(error.read() or b"{}")
-
-    def test_remove_on_the_home_forgets_a_document_and_leaves_its_file(self) -> None:
-        cube = self.write("cube")
-        self.run_script("cube")
-        self.assertEqual(self.entry(cube)["path"], str(self.xbf("cube")), "its run added its .xbf to the library")
-        status, body = self.home("remove", cube)
-        self.assertEqual(status, 200, body)
-        self.assertNotIn(cube, [row["id"] for row in body["documents"]])
-        self.assertIsNone(self.entry(cube))
-        self.assertNotIn(cube, [row["id"] for row in self.ask({"op": "status"})["models"]], "what the engine held of it")
-        self.assertTrue((self.cache / "documents" / cube / "note.json").is_file(), "its note stays: the file's")
-        self.assertTrue((self.project / "cube.py").is_file() and self.xbf("cube").is_file(), "never a file of the person's")
-        # Nothing deletes a document: it is its file. The next run lists it again.
-        self.assertEqual(self.home("delete", cube)[0], 400)
-        self.assertEqual(self.ask({"op": "delete", "ids": [cube]}), {"failed": "unknown request 'delete'"})
-        self.run_script("cube")
-        self.assertEqual(self.entry(cube)["path"], str(self.xbf("cube")))
-
     def legacy_xbf(self, data: bytes) -> str:
         """Historical bytes as a model's .xbf the library knows, with its source gone: its id."""
         ident = self.write("cube")
