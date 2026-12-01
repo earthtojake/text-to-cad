@@ -1146,14 +1146,16 @@ def source_root(xbf: str, record: dict[str, Any], *, home: str | None = None,
 def _read_source(each: str) -> tuple[str, int, int]:
     """The SHA-256, size and count of names of the file at ``each`` (absolute, inside its root, reaching itself), read
     once as ``_open_regular`` opens it, through no link: ``Unsharable`` where ``each`` reaches another file now than the
-    one it opened, ``_Special`` for one that is no regular file."""
+    one it opened, ``_Special`` for one that is no regular file. Its path is compared as this system compares paths
+    (``_resolves_as_named``): on Windows ``Parts.py`` reaches the file named ``parts.py``, unchanged."""
     with _open_regular(each) as handle:
         opened = os.fstat(handle.fileno())
         try:
             now = os.stat(each, follow_symlinks=False)
         except OSError:
             now = None
-        if now is None or os.path.realpath(each) != os.path.normpath(each) or not os.path.samestat(opened, now):
+        if now is None or os.path.normcase(os.path.realpath(each)) != os.path.normcase(os.path.normpath(each)) \
+                or not os.path.samestat(opened, now):
             raise Unsharable(f"{each} changed while it was shared: share it again")
         sha256, size = _digested(handle)
         return sha256, size, opened.st_nlink
@@ -1252,7 +1254,9 @@ def source_files(sources: Sources, *, home: str | None = None,
             elif sha256 != entry["sha256"]:
                 left.append((each, "changed"))
             else:
-                chosen[os.path.normcase(each)] = File(taken, sha256, size, Path(each))
+                # By its path as the record names it: two names this system takes for one file are two here, and
+                # both left out below.
+                chosen[each] = File(taken, sha256, size, Path(each))
     # No two of them one file where a system compares names without their case or composition (as an import does):
     # each such source file left out, and said.
     owned = {collision_key(file.path) for file in files.files}
