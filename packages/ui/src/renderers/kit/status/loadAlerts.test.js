@@ -125,17 +125,19 @@ test("a drawing the page's reader refuses is said of a drawing, its card otherwi
   assert.deepEqual(opened, [true]);
 });
 
-test("a KiCad board or schematic is said in its own words: its catalog unread, a failure over the one on screen, and its reader stopped at its deadline", () => {
-  const catalog = documentAlert({ value: null, failure: null }, { name: "a.kicad_pcb", catalogError: "offline", kicad: "board" });
-  assert.equal(catalog.title, "Couldn’t open the board");
-  const refused = Object.assign(new Error("load.kicad_sch is not a readable KiCad schematic"), { name: "PlotError" });
-  const over = documentAlert({ value: {}, failure: { error: refused, version: "" } }, { name: "d.kicad_sch", kicad: "schematic" });
+test("a family's own words say its opening that failed and a failure over the value on screen; a refusal that says what it is is said as that", () => {
+  const words = { opening: "Couldn’t open the plan", kept: message => `${message} The plan shown is still the one before.` };
+  const catalog = documentAlert({ value: null, failure: null }, { name: "a.plan", catalogError: "offline", words });
+  assert.equal(catalog.title, "Couldn’t open the plan");
+  const refused = Object.assign(new Error("a.plan is not a readable plan"), { name: "PlotError" });
+  const over = documentAlert({ value: {}, failure: { error: refused, version: "" } }, { name: "a.plan", words });
   assert.equal(over.blocking, false);
-  assert.match(over.message, /The schematic shown is still the one before\.$/);
-  assert.equal(over.reason, "load.kicad_sch is not a readable KiCad schematic");
-  const stopped = Object.assign(new Error("The KiCad reader did not finish within 62 s"), { name: "PlotError", code: "kicad-plot-stopped", seconds: 62 });
-  const said = documentAlert({ value: null, failure: { error: stopped, version: "" } }, { name: "spin.kicad_pcb", kicad: "board" });
-  assert.equal(said.title, "Reading the KiCad files stopped");
+  assert.match(over.message, /The plan shown is still the one before\.$/);
+  assert.equal(over.reason, "a.plan is not a readable plan");
+  // A reader stopped at its deadline carries its own failure record, as a request's refusal does.
+  const stopped = Object.assign(new Error("The reader did not finish within 62 s"),
+    { failure: { kind: "kicad-plot-stopped", operation: "plotting", seconds: 62, detail: "The reader did not finish within 62 s" } });
+  const said = documentAlert({ value: null, failure: { error: stopped, version: "" } }, { name: "spin.plan" });
   assert.match(said.message, /after 62 s/);
   assert.match(said.details, /Operation: plotting/);
 });

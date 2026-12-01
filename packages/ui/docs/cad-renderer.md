@@ -338,13 +338,13 @@ What it does for every renderer:
   a watch the backend refused is the load's failure until the next attempt (a read landing does not clear it); its
   build as its backend says it; a preview read with what is held and drawn over the document.
 
-`documentAlert(load, { name, t, catalogError, drawing, kicad, empty, picture, openInBrowser, partial })` says, in this
+`documentAlert(load, { name, t, catalogError, drawing, words, empty, picture, openInBrowser, partial })` says, in this
 order: a frame that refuses the reader, the catalog unread, the open or first read failed, the last build failed, a
 value on screen lacking some of its parts (`partial: { title, message, details? }`, the family's own words: one robot
 mesh missing, a schematic's sheet that would not plot), a later version unread, the value's reader broken since,
-nothing to draw; `drawing` says it of a drawing, `kicad` (`board`, `schematic`) a KiCad document's opening and a
-failure over the one on screen in its own words, and the page's readers' own refusals (the view core's, the KiCad
-reader's past its deadline) are each said as such.
+nothing to draw; `drawing` says it of a drawing, `words` are a family's own for an opening that failed and for a
+failure said over the value on screen (`{ opening, kept(message) }`: a board's, a schematic's), and a refusal that
+carries its own failure record (a request's, the KiCad reader's past its deadline) is said as that.
 
 **The bytes are lent.** `document.read(name)` answers the page's own bytes for that version, shared by every reader:
 a reader never writes them and copies before it hands them to a Worker (the view core copies them itself).
