@@ -499,42 +499,47 @@ function buildMeshDataFromGltf(gltf) {
   };
 }
 
-async function parseGlb(GLTFLoader, decoder, buffer, { resources, sourceUrl = "", signal } = {}) {
+/**
+ * A GLB's glTF, its external files (the buffers and images it names by a URI that is no `data:` one) each read by
+ * `beside(uri)` -- its bytes, as the document it is one of answers that file -- and none fetched: a GLB that names one
+ * and has no `beside` is refused.
+ */
+async function parseGlb(GLTFLoader, decoder, buffer, { beside = null, signal } = {}) {
   const manager = new LoadingManager();
   const urls = new Map();
-  if (resources) {
-    const view = new DataView(buffer);
-    const binary = buffer.byteLength >= 20 && view.getUint32(0, true) === 0x46546c67;
+  const view = new DataView(buffer);
+  const binary = buffer.byteLength >= 20 && view.getUint32(0, true) === 0x46546c67;
+  let references = [];
+  try {
     const jsonBytes = binary ? new Uint8Array(buffer, 20, view.getUint32(12, true)) : new Uint8Array(buffer);
     const document = JSON.parse(new TextDecoder().decode(jsonBytes));
-    const references = [...new Set([...(document.buffers || []), ...(document.images || [])]
-      .map(item => item.uri).filter(uri => typeof uri === "string" && !uri.startsWith("data:")))];
-    let next = 0;
-    try {
-      const transfers = await Promise.allSettled(Array.from({ length: Math.min(6, references.length) }, async () => {
-        while (next < references.length) {
-          const reference = references[next++];
-          const url = resources.resolveDependency(sourceUrl, reference);
-          const bytes = await resources.readBytes(url, { signal, maxBytes: 64 * 1024 * 1024 });
-          signal?.throwIfAborted();
-          urls.set(reference, URL.createObjectURL(new Blob([bytes])));
-        }
-      }));
-      const failed = transfers.find(result => result.status === "rejected");
-      if (failed) throw failed.reason;
-    } catch (error) { for (const url of urls.values()) URL.revokeObjectURL(url); throw error; }
-    manager.setURLModifier(url => {
-      if (urls.has(url)) return urls.get(url);
-      if (url.startsWith("data:") || url.startsWith("blob:")) return url;
-      throw new Error(`Unresolved glTF dependency: ${url}`);
-    });
-    if (!binary) buffer = new TextDecoder().decode(buffer);
-  }
+    references = [...new Set([...(document.buffers || []), ...(document.images || [])]
+      .map(item => item?.uri).filter(uri => typeof uri === "string" && !uri.startsWith("data:")))];
+  } catch { /* Not a glTF this reads: the loader says why. */ }
+  if (references.length && typeof beside !== "function") throw new Error(`This GLB names ${references[0]} beside it, and nothing here reads a file beside it.`);
+  let next = 0;
+  try {
+    const transfers = await Promise.allSettled(Array.from({ length: Math.min(6, references.length) }, async () => {
+      while (next < references.length) {
+        const reference = references[next++];
+        const bytes = await beside(reference);
+        signal?.throwIfAborted();
+        urls.set(reference, URL.createObjectURL(new Blob([bytes])));
+      }
+    }));
+    const failed = transfers.find(result => result.status === "rejected");
+    if (failed) throw failed.reason;
+  } catch (error) { for (const url of urls.values()) URL.revokeObjectURL(url); throw error; }
+  manager.setURLModifier(url => {
+    if (urls.has(url)) return urls.get(url);
+    if (url.startsWith("data:") || url.startsWith("blob:")) return url;
+    throw new Error(`Unresolved glTF dependency: ${url}`);
+  });
+  if (!binary) buffer = new TextDecoder().decode(buffer);
   const loader = new GLTFLoader(manager);
   // Render-artifact packages are written with EXT_meshopt_compression, which is what makes a
   // 66 MB mesh ship at a few MB. It is a REQUIRED extension, so without the decoder
-  // registered GLTFLoader rejects the file outright -- registering it here rather than at each
-  // call site is why the worker needs no separate wiring: it loads through this same function.
+  // registered GLTFLoader rejects the file outright: it is registered here, where every GLB is parsed.
   // KHR_mesh_quantization needs nothing; three's loader supports it natively.
   if (decoder) {
     loader.setMeshoptDecoder(decoder);

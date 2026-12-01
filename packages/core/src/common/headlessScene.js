@@ -1,7 +1,7 @@
 // A GLB, an STL, a 3MF, a robot description (URDF, SRDF) or an engine document on the OCCT
 // parity bench's headless page, as the SCENE ITS VIEWER RENDERER DRAWS. There is one builder per file
 // family and it lives in this package so that both hosts call it: the viewer's renderers
-// (`@cad/ui` renderers/glb, mesh, robot) and this stage. A snapshot of those files
+// (`@cad/ui` renderers/mesh and robot) and this stage. A snapshot of those files
 // therefore cannot show something the viewer does not — the same loader reads the file,
 // the same builder makes the scene, the same look (`resolveSceneSurfaceLook`) dresses it
 // and the same pose poses it. What is this stage's own is only what a still has and a
@@ -10,18 +10,11 @@
 //
 // A STEP is drawn as the engine document it opens as (the xbf family below), as the viewer draws it.
 
-import { createHttpCadResourceProvider } from "../lib/resources.js";
-import { loadRenderGlbDocument } from "../lib/renderAssetClient.js";
-import {
-  renderAssetSourceScope,
-  renderAssetSourceScopeForJob,
-  setRenderAssetSourceScope
-} from "../lib/renderAssetSourceScope.js";
 import { disposeGlbDocument } from "../lib/render/glbMeshData.js";
 import { createGlbScene } from "../lib/render/glbScene.js";
-import { loadRenderMeshByUrl } from "../lib/render/meshLoaders.js";
+import { loadMeshDocument } from "../lib/render/meshDocument.js";
 import { buildMeshScene } from "../lib/render/meshScene.js";
-import { loadRobot } from "../lib/urdf/loadRobot.js";
+import { loadRobotDocument } from "../lib/urdf/loadRobot.js";
 import { createRobotScene } from "../lib/urdf/robotScene.js";
 import { isKitScene, sceneFramingBounds } from "../lib/viewer/sceneContract.js";
 import { createViewCoreAt } from "../lib/xbf/viewCore.js";
@@ -45,28 +38,38 @@ function jobFile(job) {
   return String(job?.resolved?.inputPath || job?.url || job?.resolved?.url || "the file");
 }
 
-// A mesh file's decode lives in page-lifetime caches shared by every job in a packet, so a
-// resolved job declares whose it is while it loads (`renderAssetSourceScope.js`); the
-// declaration never outlives the load.
-async function inSourceScope(job, load) {
-  const previous = renderAssetSourceScope();
-  setRenderAssetSourceScope(renderAssetSourceScopeForJob(job));
-  try { return await load(); }
-  finally { setRenderAssetSourceScope(previous); }
+/**
+ * A mesh file's or a robot's job, read as the viewer reads it: its document (`CadDocument`) as the engine at
+ * `resolved.url`'s origin reads it, by its file's absolute path (`GET /api/documents?path=`, `resolved.inputPath`), its
+ * files read by the names that read lists (`GET /api/documents/<id>/file?name=`).
+ */
+async function jobFileDocument(job) {
+  const path = String(job?.resolved?.inputPath || "").trim();
+  if (!path) throw new Error(`a ${jobKind(job).toUpperCase()} render job names its file by resolved.inputPath`);
+  const origin = new URL(jobUrl(job)).origin;
+  const answer = await fetch(`${origin}/api/documents?path=${encodeURIComponent(path)}`, { cache: "no-store" });
+  if (!answer.ok) throw new Error(`${path}: the engine answered ${answer.status}`);
+  const read = await answer.json();
+  return { ...read, files: Array.isArray(read.files) ? read.files : [],
+    async read(name, { signal } = {}) {
+      const response = await fetch(`${origin}/api/documents/${encodeURIComponent(read.id)}/file?name=${encodeURIComponent(name)}`, { signal, cache: "no-store" });
+      if (!response.ok) throw new Error(`${name}: the engine answered ${response.status}`);
+      return new Uint8Array(await response.arrayBuffer());
+    } };
 }
 
 const GLB_FAMILY = Object.freeze({
   name: "glb",
-  // The native document the GLB renderer loads (`useGlbScene`): uncached, one owner.
-  load: (job, { resources }) => inSourceScope(job, () => loadRenderGlbDocument(jobUrl(job), { resources })),
+  // The native document the mesh renderer's reader loads of a GLB: never kept, one owner.
+  load: async job => (await loadMeshDocument(await jobFileDocument(job))).glb,
   build: (THREE, document) => createGlbScene(THREE, document),
   release: document => disposeGlbDocument(document)
 });
 
 const MESH_FAMILY = Object.freeze({
   name: "mesh",
-  // The decode the mesh renderer loads (`useMeshScene`), cached per file for the page.
-  load: (job, { resources }) => inSourceScope(job, () => loadRenderMeshByUrl(jobUrl(job), { resources, fallback: jobKind(job) })),
+  // The decode the mesh renderer's reader loads of an STL or a 3MF.
+  load: async job => (await loadMeshDocument(await jobFileDocument(job))).meshData,
   build(THREE, meshData, job) {
     const scene = buildMeshScene(THREE, meshData);
     // The viewer's "No geometry to display": a file that parses to no triangles is not a picture.
@@ -78,9 +81,8 @@ const MESH_FAMILY = Object.freeze({
 
 const ROBOT_FAMILY = Object.freeze({
   name: "robot",
-  // The robot the robot renderer loads (`useRobotDocument`): the payload cadgen resolved, which
-  // the job carries (`resolved.robot`), and every mesh its visuals name.
-  load: (job, { resources }) => loadRobot({ robot: job?.resolved?.robot, resources }),
+  // The robot the robot renderer's reader loads: its files resolved in the page, and every mesh its visuals name.
+  load: async job => loadRobotDocument(await jobFileDocument(job)),
   build(THREE, robot, job) {
     const scene = createRobotScene(THREE, robot);
     // Where the viewer OPENS this robot, with the joints the request names on top: one
@@ -168,12 +170,6 @@ const FAMILY_BY_KIND = Object.freeze({
  */
 export function headlessSceneFamily(job) {
   return FAMILY_BY_KIND[jobKind(job)] || null;
-}
-
-/** The HTTP resource provider every family loads through, addressed at the snapshot host. */
-export function headlessResources() {
-  const origin = String(globalThis.window?.__cadgenSnapshotAssetOrigin || "").replace(/\/+$/, "");
-  return createHttpCadResourceProvider({ origin, cache: "no-store" });
 }
 
 /**

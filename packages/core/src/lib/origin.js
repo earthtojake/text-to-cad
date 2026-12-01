@@ -14,11 +14,6 @@
 
 const ABSOLUTE_URL_PATTERN = /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//u;
 
-// The entry fields that carry a backend URL. A catalog entry is data from the
-// server, so the rebasing below is a rewrite of THESE keys and nothing else —
-// an unknown field is left alone rather than guessed at.
-const ENTRY_URL_KEYS = Object.freeze(["url", "poseUrl"]);
-
 /** @param {unknown} value @returns {string} */
 export function normalizeViewerOrigin(value) {
   const text = String(value ?? "").trim();
@@ -44,68 +39,4 @@ export function viewerOriginUrl(origin, path) {
     return normalizedPath;
   }
   return `${normalizedOrigin}${normalizedPath.startsWith("/") ? "" : "/"}${normalizedPath}`;
-}
-
-// Rebase every URL a catalog entry carries onto the origin.
-//
-// Doing it HERE, once, at the catalog boundary is what keeps the rest of the
-// client origin-blind: an entry's asset URLs are handed to fetches, to workers
-// (which resolve relative URLs against the WORKER's origin, not the backend's)
-// and to `new URL(ref, assetUrl)` resolutions, and an absolute URL survives all
-// three unchanged.
-/** @param {import('../client/types.js').CadEntry} entry @param {unknown} origin @returns {import('../client/types.js').CadEntry} */
-export function applyViewerOriginToEntry(entry, origin) {
-  const normalizedOrigin = normalizeViewerOrigin(origin);
-  if (!normalizedOrigin || !entry || typeof entry !== "object") {
-    return entry;
-  }
-  let next = entry;
-  const write = (key, value) => {
-    if (next === entry) {
-      next = { ...entry };
-    }
-    next[key] = value;
-  };
-  for (const key of ENTRY_URL_KEYS) {
-    const url = String(entry[key] ?? "").trim();
-    if (!url) {
-      continue;
-    }
-    const rebased = viewerOriginUrl(normalizedOrigin, url);
-    if (rebased !== entry[key]) {
-      write(key, rebased);
-    }
-  }
-  const relations = entry.relations && typeof entry.relations === "object" ? entry.relations : null;
-  if (relations) {
-    let nextRelations = null;
-    for (const [key, relation] of Object.entries(relations)) {
-      const url = String(relation?.url ?? "").trim();
-      if (!url) {
-        continue;
-      }
-      const rebased = viewerOriginUrl(normalizedOrigin, url);
-      if (rebased === relation.url) {
-        continue;
-      }
-      if (!nextRelations) {
-        nextRelations = { ...relations };
-      }
-      nextRelations[key] = { ...relation, url: rebased };
-    }
-    if (nextRelations) {
-      write("relations", nextRelations);
-    }
-  }
-  return next;
-}
-
-/** @param {import('../client/types.js').CadEntry[] | null | undefined} entries @param {unknown} origin @returns {import('../client/types.js').CadEntry[]} */
-export function applyViewerOriginToEntries(entries, origin) {
-  const list = Array.isArray(entries) ? entries : [];
-  const normalizedOrigin = normalizeViewerOrigin(origin);
-  if (!normalizedOrigin) {
-    return list;
-  }
-  return list.map((entry) => applyViewerOriginToEntry(entry, normalizedOrigin));
 }

@@ -1,6 +1,6 @@
 // A robot description resolved in the page, on every host: a URDF, or an SRDF with the URDF it plans for, and the
-// files they name, read from the files the page holds (an engine's listing of the robot's files, a share's, files in
-// hand: `client/robotDocument.js`) into the payload the page plays and draws: the articulation
+// files they name, read from the robot's document (an engine's, a share's, files in hand: `loadRobot.js`'s
+// `loadRobotDocument`) into the payload the page plays and draws: the articulation
 // (`common/articulation.js`), the visuals and the facts as written. It is the engine's former viewer payload ported
 // (over `cad.engine.urdf_source` and `cad.engine.robot_model`, which still read a description for the command line's
 // stills and inspection), the same reads in the same order of operations, and it refuses what the engine refuses (its
@@ -11,8 +11,8 @@
 // A file of the set is named by its path in it (`meshReference.js`); a refusal names a file by that path, as the
 // engine names one by its path from where it runs. A visual's mesh is `{ format, path }` for a link mesh file
 // (its path in the set, where the engine gives the file's path on its computer) or `{ format: 'glb', object }` for
-// a primitive, the sha256 of the GLB `primitiveMesh.js` makes for it (byte for byte the engine's); the host names
-// each by its URL (`locateRobotPayload`).
+// a primitive, the sha256 of the GLB `primitiveMesh.js` makes for it (byte for byte the engine's); its reader names
+// each by its key (`locateRobotPayload`).
 
 import { folderOf, leftOutClause, meshFile, packageFile, posixName, posixSuffix, referenceScheme, splitUrl, displayFolder } from './meshReference.js';
 import { primitiveGlb } from './primitiveMesh.js';
@@ -919,8 +919,8 @@ async function sha256(bytes) {
   return [...hash].map(byte => byte.toString(16).padStart(2, '0')).join('');
 }
 
-/** The payload as a host serves it, every visual's mesh named by the URL that host answers
- * for it -- `fileUrl(path)` for a mesh file, `objectUrl(digest)` for a primitive. */
+/** The payload as its reader keeps it, every visual's mesh named by one key (`{ format, url }`) --
+ * `fileUrl(path)` for a mesh file, `objectUrl(digest)` for a primitive. */
 export function locateRobotPayload(payload, { fileUrl, objectUrl }) {
   const located = structuredClone(payload);
   for (const visual of located.visuals || []) {
