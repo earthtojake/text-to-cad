@@ -517,8 +517,10 @@ class ClosureTest(unittest.TestCase):
         (self.folder / "uv.lock").write_text("version = 1\n# edited\n", encoding="utf-8")
         self.assertEqual(self.plate()["cache"], {"used": True, "from": "xbf"})
         # The recipe: the script and its function, each file the record names by its path here, and its run.
-        found = previous.recipe(record, self.xbf.parent)
+        found = previous.recipe(record, self.xbf.parent, self.folder)
         self.assertEqual((found["script"], found["function"]), (str(self.script), "plate"))
+        # Judged against the .xbf's own folder alone, the script beside it lies outside: no recipe of it.
+        self.assertIsNone(previous.recipe(record, self.xbf.parent))
         self.assertEqual([entry["path"] for entry in found["files"]],
                          [str(self.folder / name) for name in ("plate.py", "dims.py", "depth.json", "pyproject.toml",
                                                                "uv.lock")])

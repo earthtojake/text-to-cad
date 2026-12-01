@@ -114,7 +114,7 @@ const BoardPreview = props => <Suspense fallback={null}><BoardPreviewView {...pr
  * (`board3d`).
  *
  * The board in 3D and its Preview stand its parts on its 3D models table (`boardModels`). A client that has none (a
- * view bundle's: a share shows a board in 2D, and its 3D is a GLB of its own, shared as a file of its own) has the
+ * share's files: a share shows a board in 2D, and its 3D is a GLB of its own, shared as a file of its own) has the
  * board in 2D alone: Display has no Mode, 3 does nothing, a file left in 3D opens in 2D, there is no Preview and no 3D
  * models row in the Layers tab, and neither 3D chunk loads.
  *

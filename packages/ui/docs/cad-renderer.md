@@ -313,7 +313,7 @@ is, both out of sight (Preview's Background may be see-through), and the flat vi
 is up. Preview's settings and Orbit's speed are written with the file's view (`preview`, `playback`).
 
 The board in 3D and Preview are offered where the client has the models table they stand the parts on
-(`boardModels`). A client without one (a view bundle's: a share shows a board in 2D, its 3D a GLB of its own) has the
+(`boardModels`). A client without one (a share's, read from its files: a share shows a board in 2D, its 3D a GLB of its own) has the
 board in 2D alone: `boardViewGroups` is handed no `onDimensionChange`, so the card has no Mode; 3 does nothing; a
 file's view left in 3D opens in 2D; there is no Preview and no 3D models row; and neither lazy chunk loads.
 

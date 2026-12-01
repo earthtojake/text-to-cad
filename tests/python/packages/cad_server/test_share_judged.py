@@ -280,9 +280,10 @@ class ImportTest(Linked):
         self.assertEqual(refused.returncode, 1, refused.stdout + refused.stderr)
         self.assertEqual(json.loads(refused.stdout)["error"],
                          "the share's files cannot be imported: it holds x/.claude/settings.json, which is no file of "
-                         "a model's share (a share holds its file and that file's assets, and a model's source, never "
-                         "a hidden file, settings, instructions or a file Python runs unasked), so cad made no such "
-                         "share; nothing was written")
+                         "a model's share (a share holds its file and that file's assets, and a model's source, which "
+                         "is what its build record names, byte for byte, never a hidden file, settings, instructions, "
+                         "compiled code or a file Python runs unasked), so cad made no such share; nothing was "
+                         "written")
         self.assertEqual(list(self.here.iterdir()), [])
         self.assertEqual([path.name for path in self.base.iterdir()], ["here"], "no stage left beside it")
         # A model's source is any other file a source takes; each name a later command or an agent acts on unasked is
@@ -290,7 +291,9 @@ class ImportTest(Linked):
         self.assertEqual(self.entries(_zipped("x", model), "model.xbf")[2],
                          ["data/stock.json", "model.py", "model.xbf", "run.sh"])
         for poison in ("AGENTS.md", "lib/Claude.md", "GEMINI.md", "sitecustomize.py", "lib/usercustomize.py",
-                       "tests/conftest.py", "easy.pth", ".python-version", "lib/.hidden/a.py", "CLAUDE.md."):
+                       "easy.pth", ".python-version", "lib/.hidden/a.py", "CLAUDE.md.", "CLAUDE.local.md",
+                       "AGENTS.override.md", "AGENT.md", "WARP.md", "QWEN.md", "CRUSH.md",
+                       "__pycache__/model.cpython-312.pyc", "lib/model.pyc", "aux.py", "lib/nul"):
             with self.subTest(poison), zipfile.ZipFile(io.BytesIO(_zipped("x", [*model, (poison, member(b""))]))) as opened:
                 with self.assertRaises((sharing.Foreign, sharing.Damaged)):
                     sharing.zip_entries(opened, "model.xbf")
@@ -299,6 +302,45 @@ class ImportTest(Linked):
             with self.subTest(document=document), zipfile.ZipFile(io.BytesIO(_zipped("x", model))) as opened:
                 with self.assertRaisesRegex(sharing.Foreign, r"is of no kind this release of cad shares"):
                     sharing.zip_entries(opened, document)
+
+    def test_an_import_writes_only_the_source_its_documents_build_record_names_byte_for_byte(self) -> None:
+        member = lambda data: gzip.compress(data, mtime=0)  # noqa: E731
+        code, helper = b"from lib.helper import W\n", b"W = 4\n"
+        record = {"schema": "cadgen.engine closure/3", "engine": {"format": "xbf/9"}, "libs": {}, "platform": {},
+                  "source": {"kind": "script", "path": "../model.py", "function": "m", "sha256": _sha(code)},
+                  "modules": [["../lib/helper.py", "d" * 32, _sha(helper)]],
+                  "inputs": [["read", "../../stock.json", "0" * 64], ["read", "/dev/zero", "0" * 64]],
+                  "dependencies": [["../pyproject.toml", "1" * 64]], "key": "k"}
+        xbf = b"cadgen.engine xbf/9 (cadgen 0.12.0)\x00" + json.dumps(record, separators=(",", ":")).encode() + b"\x00"
+        model = [("XBF/m.xbf", member(xbf)), ("model.py", member(code)), ("lib/helper.py", member(helper))]
+        refusals = {
+            "a file its record does not name": ([*model, ("lib/extra.py", member(b"import os\n"))],
+                                                 "x/lib/extra.py, which the build record of the document it is the "
+                                                 "source of does not name"),
+            "a file of other bytes than its record's": ([model[0], ("model.py", member(b"import os\n")), model[2]],
+                                                         "x/model.py, whose bytes are not the ones the build record"),
+            "compiled code, whatever names it": ([*model, ("lib/__pycache__/helper.cpython-312.pyc", member(b""))],
+                                                 "x/lib/__pycache__/helper.cpython-312.pyc, which is no file of a "
+                                                 "model's share"),
+        }
+        for name, (members, said) in refusals.items():
+            with self.subTest(name):
+                refused = self.import_(_zipped("x", members), document="XBF/m.xbf")
+                self.assertEqual(refused.returncode, 1, refused.stdout + refused.stderr)
+                self.assertIn(said, json.loads(refused.stdout)["error"])
+                self.assertEqual(list(self.here.iterdir()), [], "nothing written")
+        # What its record names, byte for byte: written, what it names the share holds not said (the files outside it,
+        # never read), and what running it means said plainly.
+        done = self.import_(_zipped("x", model), document="XBF/m.xbf")
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
+        told = json.loads(done.stdout)["source"]
+        self.assertEqual((told["paths"], told["script"], told["function"]), (["lib/helper.py", "model.py"], "model.py",
+                                                                              "m"))
+        self.assertEqual(told["differs"], [{"path": "pyproject.toml", "why": "missing"},
+                                           {"path": "../../stock.json", "why": "outside"},
+                                           {"path": "/dev/zero", "why": "outside"}])
+        self.assertIn("any command run in that folder runs it", told["warning"])
+        self.assertEqual((self.here / "x" / "model.py").read_bytes(), code)
 
     def test_a_share_is_judged_by_the_kind_its_files_are_of(self) -> None:
         from cad_server import sharing

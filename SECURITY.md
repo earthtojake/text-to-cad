@@ -285,27 +285,42 @@ plugin install` installs, is `latest`, the newest of all.
 - A share that `cad import` writes outside the folder it names, or whose files make a
   command later run in that folder, which the person did not choose to run, run code: a
   version control's folder (`.git` and the like, which `git status` reads) or a
-  repository's bare form is refused, whatever origin served it, and nothing it writes is
-  run or built. An import writes only the assets of the share's kind (the same closed list
-  `cad share` sends by) and, beside a model's `.xbf`, its source: a zip that holds anything
-  else -- a hidden file or folder, an agent's settings or instructions (`AGENTS.md`,
-  `CLAUDE.md`, `GEMINI.md`), a file Python runs unasked (`sitecustomize.py`,
-  `usercustomize.py`, `conftest.py`, a `.pth`) -- is refused whole, and nothing is written.
-  A model's source is code, for the person to read before they build it: the import says
-  which files are not what its build record names, and prints the `cad run` that builds it
-  again, which it never runs.
+  repository's bare form is refused, whatever origin served it, and the import itself runs
+  and builds nothing. It writes only the assets of the share's kind (the same closed list
+  `cad share` sends by) and, beside a model's `.xbf`, the source its build record names,
+  each file byte for byte: a zip that holds anything else -- a file the record does not
+  name or of other bytes than it holds, a hidden file or folder, compiled code
+  (`__pycache__`, `.pyc`), a file Python runs at start-up (`sitecustomize.py`,
+  `usercustomize.py`, a `.pth`), an agent's instructions (`AGENTS.md`, `CLAUDE.md` and the
+  like, in any case) -- is refused whole, and nothing is written. A model's source is the
+  code of whoever shared it: any command the person then runs in that folder (the printed
+  `cad run`, a test runner, an install from its dependency files) runs it. The import says
+  so; and that the source matches the build record proves only that its files are the ones
+  a record, also written by whoever shared it, names. Reading a build record never touches
+  a path outside the folder it is judged against, and never reads anything but a regular
+  file: not on import, not in `cad inspect`, not in `cad share`.
 - A file that `cad share` uploads that the person did not choose to share: a share holds
   the file and the assets its viewing reads, by one closed list per kind of document,
   whatever a project or a reference in a file names; and, of a model, unless the person says
-  `--no-source`, its source: the files its `.xbf`'s build record names (its script, its
-  modules, the files its build read, its project's dependency files), inside its project,
-  less what the project's ignore rules skip (`.gitignore`, `info/exclude`, the global
-  excludes file, `export-ignore`) and any hidden file. Before a first share the person is
-  told it goes, and each file it holds. Each file is judged as the file it would read:
-  through a link (or a folder reached through one) only to a file inside the project that
-  is itself on the list (a source file never through a link), read once, and sent as the
-  bytes it was judged by or not at all. The list is of names and kinds: a file of a listed
-  suffix whose contents are a script is not looked into, and is written as that kind's file.
+  `--no-source`, its source: exactly what made it, each file its `.xbf`'s build record names
+  (its script, its modules, the files its build read, its project's dependency files)
+  inside its project -- found from the `.xbf` and its script alone, never the home folder or
+  a folder over it, a disk's root or a mount point -- whose bytes are the ones the record
+  holds for it, less what the project's ignore rules skip (`.gitignore`, `info/exclude`,
+  every global excludes file, `export-ignore`, another repository inside it; a file the
+  index holds goes, as `git ls-files` lists it), a hidden file, a file of more than one
+  name, and a name an import refuses. A file of git's those rules come from that cannot be
+  read sends no source at all. A record names any path it likes: one outside the project is
+  never read, so an `.xbf` from elsewhere can send no file but one whose bytes its maker
+  already knew. Each file of the source is listed before anything is uploaded, on every
+  share. Each file is judged as the file it would read: through a link (or a folder reached
+  through one) only to a file inside the project that is itself on the list (a source file
+  never through a link), read once, never waiting on a pipe or reading a device, and sent as
+  the bytes it was judged by or not at all. The list is of names and kinds: a file of a
+  listed suffix whose contents are a script is not looked into, and is written as that
+  kind's file. A share made again with `--no-source` holds no source from then on, but the
+  service keeps the packs of the commit it replaced for one commit more, for a page or a
+  zip still reading it; `cad share delete` removes everything at once.
 
 Out of scope: what someone who already has your token, a link or
 your session cookie, or already runs code as you, can do; and effects on your

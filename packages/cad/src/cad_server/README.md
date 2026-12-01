@@ -180,7 +180,8 @@ cad_server/
   a model by its `.xbf`, a script refused) shared for anyone with its link to open in the
   hosted viewer and to download its files (the file and the assets its viewing reads: a model's `.xbf`, said where
   its code changed since its last run; a robot's meshes; a KiCad project's design files) and, of a model, unless
-  `--no-source`, its source (the files its build record names inside its project, less what its ignore rules skip), for 7
+  `--no-source`, its source (the files its build record names inside its project, of the bytes it records, less what
+  its ignore rules skip, each listed before anything is uploaded), for 7
   days after its last share: the hosted viewer reads those files themselves, as the viewer does; the command
   uploads the files the share lacks itself, so an agent app's sandbox sees the connection, and sharing it again sends
   only what changed. The first share on a computer is refused without `--yes`, the person's yes, in lines that say
@@ -189,8 +190,8 @@ cad_server/
   delete FILE|LINK`**: a share deleted, asked first. The agreement, the setting, a share in its file's entry of
   the library and the cache's folders are written by the server that runs, as every change of the library is, else
   by the command (the engine's **Sharing**). **`cad import LINK [FOLDER]`**: a share's files downloaded by the command
-  itself into a folder, every entry kept inside it, a model's source beside its `.xbf` (checked against its build
-  record, file by file), and the file the share is of added to the library with the link it came from; it runs and
+  itself into a folder, every entry kept inside it, a model's source beside its `.xbf` (only what its build record
+  names, byte for byte, else the whole import refused; its sharer's code, which it says), and the file the share is of added to the library with the link it came from; it runs and
   builds nothing and makes no project, and prints the command that shows it and, of a model with its source, the
   `cad run` that builds it again. Of a share this computer made, it downloads nothing and says where its file is. A share's link
   names this computer's copy of it wherever cad takes a document, as the library holds them: the file it shared,
