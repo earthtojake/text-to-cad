@@ -153,10 +153,6 @@ class ViewerApp(CadApp):
     """The viewer's routes over the engine's documents: the page's, and each MCP session's tunnel's.
     Files are known by id through the engine's server (``Server.remember``)."""
 
-    # The browser page's app (``EngineApp.default_app``), whose version reads say a page shows a
-    # document (``Server.in_page``); an MCP session's tunnel's is not.
-    page = False
-
     def __init__(self, server, **kwargs):
         super().__init__(documents=EngineDocuments(server=server), **kwargs)
         self.server = server
@@ -192,6 +188,24 @@ class ViewerApp(CadApp):
         if ident in self.server.model_loaders:
             return True
         return super()._holds_model(ident)
+
+    def _live_model(self, ident):
+        # A model whose build a live worker holds is registered with this engine's server (its loader) while its
+        # .xbf is the one that build wrote (the daemon's ``models.Models.held``, which lets go of one another process
+        # wrote since): its source, and the parameters that worker recorded, which a preview builds at.
+        server = self.server
+        if ident not in server.model_loaders:
+            return None
+        row = server.model_held(ident) or {}
+        if ident not in server.model_loaders:
+            return None
+        from cad.engine.parameters import record, recorded
+
+        live = server.parameters(ident, None)
+        rows = live.get("rows") if isinstance(live, dict) else None
+        source = row.get("source") or {}
+        return {"source": {"script": source.get("script"), "name": source.get("name"), "builtAt": row.get("builtAt")},
+                "parameters": recorded(record(rows)) if isinstance(rows, list) else None}
 
     def _read(self, request, route, query=()):
         return document_read(self.server, request, route, query, self.page)

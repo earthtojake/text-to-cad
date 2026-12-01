@@ -1350,9 +1350,11 @@ class Server:
         self.watch_lock = threading.Lock()
         self.watchers: dict[str, int] = {}
         self.synced: dict[str, float] = {}
-        # Per document, when a browser page last read its version, and when one was opened on it.
+        # Per document, when a browser page last read its version, and when one was opened on it; and how many
+        # browser pages watch it now (``watch``: a page's event stream, a version read waiting).
         self.paged: dict[str, float] = {}
         self.opening: dict[str, float] = {}
+        self.shown: dict[str, int] = {}
         self.generation = 0
         # STEP reads (the module docstring): held by the file's bytes, each read once however
         # many ask for it at a time, by a reader process started on the first.
@@ -1414,6 +1416,7 @@ class Server:
     def stop(self) -> None:
         self.stopping.set()
         self.pressure.wake.set()
+        self._changed()  # what waits on a change (a version read, the viewer's watcher) sees the stop at once
         if self.thread is not None:  # shutdown waits for a loop that runs
             self.http.shutdown()
         if self.http is not None:
@@ -2101,25 +2104,37 @@ class Server:
              page: bool = False) -> str:
         """The document's version (``version_of``: nothing is read for it) once it is not ``after``, or its
         build's ``progress`` count is not ``progress`` (when given), or after ``seconds``. ``page``: a browser
-        page asks."""
+        page asks. The document is watched while it waits (``watch``)."""
+        self.watch(ident, page)
+        try:
+            return self._wait(ident, after, seconds, progress)
+        finally:
+            self.unwatch(ident, page)
+
+    def watch(self, ident: str, page: bool = False) -> None:
+        """Document ``ident`` watched (law 18: its worker kept), until ``unwatch``: by a browser page (``page``),
+        which shows it there (``in_page``), or by an app's view."""
         with self.watch_lock:
             self.watchers[ident] = self.watchers.get(ident, 0) + 1
             self.synced[ident] = time.monotonic()
             if page:
+                self.shown[ident] = self.shown.get(ident, 0) + 1
                 self.paged[ident] = self.synced[ident]
-        try:
-            return self._wait(ident, after, seconds, progress)
-        finally:
-            with self.watch_lock:
-                left = self.watchers[ident] - 1
-                if left:
-                    self.watchers[ident] = left
+
+    def unwatch(self, ident: str, page: bool = False) -> None:
+        """One ``watch`` of document ``ident`` over: it counts as watched for ``LIVE`` seconds more, as shown in a
+        page where a page watched it."""
+        with self.watch_lock:
+            for counts in (self.watchers, self.shown) if page else (self.watchers,):
+                left = counts.get(ident, 0) - 1
+                if left > 0:
+                    counts[ident] = left
                 else:
-                    del self.watchers[ident]
-                self.synced[ident] = time.monotonic()
-                if page:
-                    self.paged[ident] = self.synced[ident]
-            self.touch()
+                    counts.pop(ident, None)
+            self.synced[ident] = time.monotonic()
+            if page:
+                self.paged[ident] = self.synced[ident]
+        self.touch()
 
     def page_opening(self, document: str) -> None:
         """A browser was opened on ``document``'s page (its id or path): it counts as shown there
@@ -2132,8 +2147,8 @@ class Server:
             self.opening[ident] = time.monotonic()
 
     def in_page(self, document: str) -> bool:
-        """Whether a browser page shows ``document`` (its id or path) now: it read the document's
-        version within ``LIVE`` seconds, or a browser was opened on it within ``PAGE_OPENING``. An MCP
+        """Whether a browser page shows ``document`` (its id or path) now: one watches it (``watch``), or read
+        its version within ``LIVE`` seconds, or a browser was opened on it within ``PAGE_OPENING``. An MCP
         app's view is not a browser page (``Server.sync``)."""
         try:
             ident = document_id(document)
@@ -2143,7 +2158,7 @@ class Server:
         with self.watch_lock:
             self.paged = {key: at for key, at in self.paged.items() if now - at < LIVE}
             self.opening = {key: at for key, at in self.opening.items() if now - at < PAGE_OPENING}
-            return ident in self.paged or ident in self.opening
+            return ident in self.shown or ident in self.paged or ident in self.opening
 
     def sync(self, document: str) -> None:
         """A connected app's heartbeat (its document's id, path or address), even when its
@@ -2154,7 +2169,8 @@ class Server:
             self.touch()
 
     def watched(self) -> set[str]:
-        """The ids of documents with an outstanding version read or a sync in the last LIVE seconds.
+        """The ids of documents watched now (``watch``: a page's event stream, a version read) or in the last LIVE
+        seconds, or synced in them.
 
         This lock is independent of document loading and the worker pool: retirement must
         not wait for a document's reader, nor take their locks in the opposite order.

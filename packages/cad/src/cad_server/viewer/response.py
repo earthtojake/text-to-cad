@@ -11,6 +11,10 @@ responses but not others. The header set on the wire is part of the contract:
   ``extra_headers`` (the raw-file routes' sandbox, ``http_app.RAW_FILE_HEADERS``).
 * ``send_empty`` (the tess 403/404/204 and the method-not-allowed 405) carries
   ONLY ``content-length: 0`` — no content-type, no cache-control.
+* ``events`` (``GET /api/events``) is the one answer with no length: ``content-type:
+  text/event-stream``, ``cache-control: no-store`` and ``connection: close``, the
+  connection closed at its end, which is what delimits it. Its events go out as they
+  come (``EventStream``), each written whole and at once, never compressed.
 * NO ``Access-Control-*`` header is ever emitted, on any route, at any status.
   Their absence is what makes the same-origin policy block cross-origin reads
   and what makes the POST preflight fail. Do not add them.
@@ -45,9 +49,11 @@ import io
 import json
 import os
 import re
+import select
+import socket
 from typing import Any, Iterable
 
-__all__ = ["Captured", "Request", "Response", "STREAM_CHUNK_BYTES"]
+__all__ = ["Captured", "EventStream", "Request", "Response", "STREAM_CHUNK_BYTES"]
 
 STREAM_CHUNK_BYTES = 64 * 1024
 _BYTE_RANGE = re.compile(r"bytes=([0-9]{1,16})-([0-9]{1,16})")
@@ -258,6 +264,32 @@ class Response:
         """Status plus ``content-length: 0`` and nothing else."""
         self._begin(status, [*extra_headers, ("content-length", 0)])
 
+    @property
+    def streams(self) -> bool:
+        """Whether this response is written onto a connection of its own (a socket), which an event stream needs; an
+        answer captured in process (``Captured``: the CAD app's tunnel) is one body, sent once."""
+        return isinstance(getattr(self._handler, "connection", None), socket.socket)
+
+    def events(self) -> "EventStream":
+        """Begin an event stream (``text/event-stream``): 200 with no length, the connection closed at its end. A
+        HEAD is answered with the headers alone, and its stream has ended (``EventStream.gone``)."""
+        self._handler.close_connection = True
+        self._begin(200, [("content-type", "text/event-stream; charset=utf-8"), ("cache-control", "no-store"),
+                          ("connection", "close")])
+        if self._head_only:
+            self.gone = True
+        else:
+            self._flush()
+        return EventStream(self)
+
+    def _flush(self) -> None:
+        if self.gone:
+            return
+        try:
+            self._handler.wfile.flush()
+        except OSError:  # a peer gone, or one that stopped reading for the socket's whole timeout
+            self._left()
+
     def stream_file(self, file_path, stat_result: os.stat_result, content_type: str = "",
                     extra_headers: Iterable[tuple[str, Any]] = (), version_of=None, cache_control: str = "no-store") -> None:
         """200 (206 for a range: read from where it starts), chunked, never buffered whole.
@@ -316,3 +348,55 @@ class Response:
                     self._handler.connection.shutdown(2)
                 except OSError:
                     pass
+
+
+class EventStream:
+    """The writer of one event stream (``Response.events``): each event (``send``) and each heartbeat (``comment``) is
+    written whole and flushed at once. A peer that hangs up, or stops reading for the socket's whole timeout, ends it
+    (``gone``): nothing more is written, and nothing is raised. ``left`` asks the socket, without waiting, whether
+    the peer has closed it, so a stream with nothing to say notices a page that left before its next heartbeat."""
+
+    __slots__ = ("_response",)
+
+    def __init__(self, response: Response) -> None:
+        self._response = response
+
+    @property
+    def gone(self) -> bool:
+        return self._response.gone
+
+    def send(self, event: str, data: Any) -> bool:
+        """One event, its data one line of JSON; whether the stream is still open."""
+        text = json.dumps(data, ensure_ascii=False, separators=(",", ":"))
+        return self._write(f"event: {event}\ndata: {text}\n\n".encode("utf-8"))
+
+    def comment(self, text: str = "") -> bool:
+        """A comment line, which a reader ignores: a heartbeat. Whether the stream is still open."""
+        return self._write(f": {text}\n\n".encode("utf-8"))
+
+    def _write(self, data: bytes) -> bool:
+        response = self._response
+        if response.gone:
+            return False
+        try:
+            response._handler.wfile.write(data)
+        except OSError:  # a reset or a broken pipe (``ConnectionError``), or a write blocked past the socket's timeout
+            response._left()
+            return False
+        response._flush()
+        return not response.gone
+
+    def left(self) -> bool:
+        """Whether the peer has gone: its end of the socket closed (readable, with nothing to read), looked at without
+        waiting. Ended for good once it is."""
+        response = self._response
+        if response.gone:
+            return True
+        connection = response._handler.connection
+        try:
+            readable, _, _ = select.select([connection], [], [], 0)
+            if readable and not connection.recv(1, socket.MSG_PEEK):
+                response._left()
+        except (OSError, ValueError):
+            response._left()
+        return response.gone
