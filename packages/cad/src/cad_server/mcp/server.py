@@ -892,7 +892,7 @@ class Server:
         return (self._viewer_url or viewer_url)(model)
 
     def _open_in_browser(self, method: str, body: bytes) -> dict[str, Any]:
-        """``POST /api/v1/local/browser/open`` with ``{"model": <path or id> | null}``, the card's Open in
+        """``POST /api/local/browser/open`` with ``{"model": <path or id> | null}``, the card's Open in
         browser: this process opens the web viewer's page of that document (the home's with none) in
         the person's browser, through an owner-only redirect file so the page's token is on no
         command line (``browser_open``) -- a host may not follow a link to a loopback page, and Codex
