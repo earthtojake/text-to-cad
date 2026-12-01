@@ -25,20 +25,14 @@ export function noticesOf(given: unknown): Notice[] {
 }
 
 /**
- * Where the notices the person dismissed are kept (the person's settings, `Workspace.settings`): with no
- * ids, the ids kept; with ids, those added, answering the ids kept then. One that fails keeps nothing: the notice is
- * shown again in the next view.
+ * The notices the person dismissed, as the host holds them (the person's settings, `Workspace.settings`), and how one
+ * is added: kept for every view of both apps.
  */
-export type NoticeDismissals = (dismissed?: readonly string[]) => Promise<readonly string[]>;
-
-/** The ids kept as dismissed, as a set; none where the store cannot say. */
-export async function dismissedOf(store: NoticeDismissals, dismissed?: readonly string[]): Promise<Set<string>> {
-  try {
-    const kept: unknown = await store(dismissed);
-    return new Set(Array.isArray(kept) ? kept.filter((id): id is string => typeof id === "string") : []);
-  } catch {
-    return new Set();
-  }
+export interface NoticeDismissals {
+  /** The ids the person dismissed: null until the host has read them (no notice is said before). */
+  dismissed: readonly string[] | null;
+  /** The person dismissed one. */
+  dismiss(id: string): void;
 }
 
 /**

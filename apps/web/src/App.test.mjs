@@ -71,14 +71,19 @@ function pageAt(url, options = {}) {
 /** The engine's routes as a test answers them (`answer(url, init)`; none: the default), each call noted. */
 function engineFetch(answer = () => undefined) {
   const calls = [];
+  // The settings as the engine keeps them: what a change names, kept.
+  let seen = [];
+  let telemetry = { share: false, reason: 'untold', policy: 'p' };
   const fetch = async (url, init = {}) => {
     calls.push([String(url), init.method ?? 'GET', init.body ? JSON.parse(init.body) : null, init.headers?.['x-cad-viewer'] ?? null]);
     const said = await answer(String(url), init);
     if (said instanceof Response) return said;
-    const telemetry = init.body ? { share: false, reason: 'choice', policy: 'p' } : { share: false, reason: 'untold', policy: 'p' };
+    const change = url === '/api/settings' && init.body ? JSON.parse(init.body) : {};
+    if (change.telemetry) telemetry = { share: change.telemetry.share, reason: 'choice', policy: 'p' };
+    if (change.whats_new) seen = [...new Set([...seen, ...change.whats_new.seen])];
     const reply = said !== undefined ? said
       : url === '/api/local/link' ? { link: '1767225600.abc', expires: 1767225600 }
-      : url === '/api/settings' ? { language: { locale: null }, telemetry, whats_new: { seen: init.body ? ['0.11'] : [], release: '0.11' } }
+      : url === '/api/settings' ? { language: { locale: null }, telemetry, whats_new: { seen, release: '0.11' } }
       : { ok: true };
     return new Response(JSON.stringify(reply), { headers: { 'content-type': 'application/json' } });
   };
@@ -91,7 +96,9 @@ const engineOver = (fetch, events, server = serverRead()) => ({ client: createCa
 test('the web host hands the viewer its documents, its workspace and the browser\'s history, and keeps the title, the appearance and the file menu', async () => {
   // A link names the document by its id, in the URL's path.
   const { dom, window, appearanceListeners, dark } = pageAt(`http://cad.local/${ONE}`);
-  const { fetch, calls } = engineFetch();
+  // What another page made of the settings meanwhile, which the engine answers once it says they changed.
+  let elsewhere = null;
+  const { fetch, calls } = engineFetch((url, init) => (url === '/api/settings' && !init.body && elsewhere ? elsewhere : undefined));
   const events = eventsPort();
   const { client, workspace } = engineOver(fetch, events, serverRead({ platform: 'darwin', capabilities: { pick: true, pickAny: true, reveal: true, link: true, activity: true } }));
   const history = createAddressHistory(window);
@@ -127,13 +134,13 @@ test('the web host hands the viewer its documents, its workspace and the browser
     assert.equal(viewer().host.navigation.openBeside.kind, 'tab');
 
     // The appearance is the tab's, resolved against the OS; its control is the app menu's Theme row.
-    assert.equal(viewer().colorScheme.preference, 'system');
+    assert.equal(viewer().shell.colorScheme.preference, 'system');
     assert.equal(viewer().host.environment.colorScheme, 'light');
     await act(() => dark());
     assert.equal(viewer().host.environment.colorScheme, 'dark');
     assert.equal(window.document.documentElement.classList.contains('dark'), true);
-    await act(() => viewer().colorScheme.onPreferenceChange('light'));
-    assert.equal(viewer().colorScheme.preference, 'light');
+    await act(() => viewer().shell.colorScheme.onPreferenceChange('light'));
+    assert.equal(viewer().shell.colorScheme.preference, 'light');
     assert.equal(viewer().host.environment.colorScheme, 'light');
     assert.equal(window.document.documentElement.classList.contains('dark'), false);
     // In the tab's record, under no key of its own and in no cookie.
@@ -148,8 +155,9 @@ test('the web host hands the viewer its documents, its workspace and the browser
     assert.equal(window.document.title, 'text-to-cad', 'a place not said yet: the page\'s own name');
     await act(() => viewer().onShown({ home: { view: 'project', project: 'p1' }, name: 'gearbox' }));
     assert.equal(window.document.title, 'gearbox · text-to-cad');
-    // The person's settings, read once for the language, the consent and What's new together.
-    assert.deepEqual(calls.filter(([url]) => url === '/api/settings'), [['/api/settings', 'GET', null, null]]);
+    // The person's settings, read once for the language, the consent and What's new together: once each time this is
+    // the page's engine (it was handed another one's above, and this one again).
+    assert.deepEqual(calls.filter(([url]) => url === '/api/settings'), [['/api/settings', 'GET', null, null], ['/api/settings', 'GET', null, null]]);
     // A Quick Edit copied is counted by the engine, as a touch is: told nothing of the edit; so are the controls a
     // person used, as the shared viewer counted them.
     viewer().host.usage.used('quickEdit');
@@ -159,24 +167,25 @@ test('the web host hands the viewer its documents, its workspace and the browser
     assert.deepEqual(calls.filter(([url]) => url === '/api/local/activity').map(([, , body]) => body),
       [{ quickEdit: true }, { controls: [{ control: 'display_xray', count: 1, seconds: 0 }] }, { touched: true }]);
     // The app menu: Telemetry, the person's setting on the engine; nothing asks for it.
-    assert.deepEqual(viewer().appSettings.map(setting => [setting.label, setting.checked]), [['Telemetry', false]]);
+    assert.deepEqual(viewer().shell.appSettings.map(setting => [setting.label, setting.checked]), [['Telemetry', false]]);
     assert.equal(viewer().notice, undefined);
-    await act(() => viewer().appSettings[0].onCheckedChange(false));
+    await act(() => viewer().shell.appSettings[0].onCheckedChange(false));
     assert.deepEqual(calls.filter(([url]) => url === '/api/settings').at(-1), ['/api/settings', 'PUT', { telemetry: { share: false } }, '1']);
     // What's new, said over the page, and its dismissal kept seen in the person's settings.
-    assert.equal(viewer().whatsNew.entry, '0.11');
-    await act(() => viewer().whatsNew.onDismiss());
-    assert.equal(viewer().whatsNew.entry, null);
+    assert.equal(viewer().shell.whatsNew.entry, '0.11');
+    await act(() => viewer().shell.whatsNew.onDismiss());
+    assert.equal(viewer().shell.whatsNew.entry, null);
     assert.deepEqual(calls.filter(([url]) => url === '/api/settings').at(-1), ['/api/settings', 'PUT', { whats_new: { seen: ['0.11'] } }, '1']);
-    // Settings changed elsewhere are heard on the stream, never read again on the page's focus.
-    events.say('settings', { language: { locale: 'ja' }, telemetry: { share: true, reason: 'choice', policy: 'p' }, whats_new: { seen: ['0.11'], release: '0.11' } });
-    await until(() => viewer().appSettings[0].checked === true);
+    // Settings changed elsewhere: the stream says so, and the page reads them once; never on the page's focus.
+    elsewhere = { language: { locale: null }, telemetry: { share: true, reason: 'choice', policy: 'p' }, whats_new: { seen: ['0.11'], release: '0.11' } };
+    events.say('settings', elsewhere);
+    await until(() => viewer().shell.appSettings[0].checked === true);
     window.dispatchEvent(new window.Event('focus'));
     await new Promise(resolve => setImmediate(resolve));
-    assert.equal(calls.filter(([url, method]) => url === '/api/settings' && method === 'GET').length, 1);
+    assert.equal(calls.filter(([url, method]) => url === '/api/settings' && method === 'GET').length, 3);
     // An engine that says nothing of cad's update: no update button, and nothing is read for one, nor the engine asked who it is.
-    assert.equal(viewer().update, null);
-    assert.equal(viewer().alert, null);
+    assert.equal(viewer().shell.update, null);
+    assert.equal(viewer().shell.alert, null);
     assert.deepEqual(calls.filter(([url]) => url === '/api/server' || url.startsWith('/api/local/update')), []);
   } finally {
     await act(() => root.unmount());
@@ -265,7 +274,7 @@ test('the update button: from the engine\'s facts, a click begins the update, th
   const events = eventsPort();
   const { client, workspace } = engineOver(fetch, events, serverRead({ update: { version: '0.9.0', latest: '0.9.1', state: 'idle' } }));
   const root = createRoot(window.document.getElementById('root'));
-  const button = () => snapshot().update;
+  const button = () => snapshot().shell.update;
   try {
     await act(() => root.render(createElement(App, { client, workspace, history: createAddressHistory(window), tabStore: createTabStore(sessionTabRecord(window.sessionStorage)) })));
     // The blue button, outermost in the navbar (the shared viewer's to place), from what the engine said at the start.
@@ -299,17 +308,17 @@ test('a failed update is the viewer\'s alert, from the engine\'s facts, and is p
   try {
     await act(() => root.render(createElement(App, { client, workspace, history: createAddressHistory(window), tabStore: createTabStore(sessionTabRecord(window.sessionStorage)) })));
     // The shared viewer's alert card says it (`CadViewer`'s `alert`); the button stays as it is offered.
-    const { alert } = snapshot();
+    const { alert } = snapshot().shell;
     assert.deepEqual([alert.alert.title, alert.alert.message, alert.alert.details, alert.alert.retryLabel, alert.alert.reportable, alert.dismissed],
       ['Couldn’t update to 0.9.1', 'A file uv was writing was in use by another program: try again.', 'cad update', 'Try again', false, false]);
-    assert.equal(snapshot().update.props.state.latest, '0.9.1');
+    assert.equal(snapshot().shell.update.props.state.latest, '0.9.1');
     await act(() => alert.onDismiss());
     await until(() => posted().length > 0);
     assert.deepEqual(posted(), [{ dismiss: 42 }]);
-    assert.equal(snapshot().alert.dismissed, true, 'put away, behind its icon: the engine keeps it so for every page');
-    await act(() => snapshot().alert.onReopen());
-    assert.equal(snapshot().alert.dismissed, false);
-    await act(() => snapshot().alert.onRetry());
+    assert.equal(snapshot().shell.alert.dismissed, true, 'put away, behind its icon: the engine keeps it so for every page');
+    await act(() => snapshot().shell.alert.onReopen());
+    assert.equal(snapshot().shell.alert.dismissed, false);
+    await act(() => snapshot().shell.alert.onRetry());
     assert.deepEqual(posted(), [{ dismiss: 42 }, {}], 'Try again: a person\'s update');
   } finally {
     await act(() => root.unmount());
@@ -358,7 +367,8 @@ test("a share's page hands the viewer what its prompts name the model by, nothin
     assert.deepEqual(['fullSize', 'navbarActions'].filter(name => name in snapshot()), []);
     assert.equal(snapshot().host.fileActions, undefined);
     // No cad serves the page, so there is nothing to update: no update button and no failed update's card.
-    assert.deepEqual(['update', 'alert'].filter(name => snapshot()[name] != null), []);
+    assert.equal(snapshot().shell.update ?? null, null);
+    assert.equal(snapshot().shell.alert ?? null, null);
     // A file document's share offers its files' zip, the file and its assets; a kernel document's file is offered by
     // the page's own exports as it is: no zip of it.
     const sharedFiles = { url: `https://cad.example/${id}.zip` };

@@ -3,7 +3,7 @@ import { toast } from "sonner";
 import { useI18n } from "../i18n/index.js";
 import type { HostAlert } from "../file-viewer/types.js";
 import { updateAlert } from "./updateAlert.js";
-import { dismissedOf, noticeAlert, noticesOf, type Notice, type NoticeDismissals } from "./notices.js";
+import { noticeAlert, noticesOf, type Notice, type NoticeDismissals } from "./notices.js";
 
 /**
  * What the update button shows, as the engine says it (its facts' `update`: `cad_server/_internal/auto_update.py`'s
@@ -113,14 +113,11 @@ export function useUpdate(calls: UpdateCalls, initial: UpdateReply | null | unde
   const [phase, setPhase] = useState<UpdatePhase>({ phase: "idle" });
   const [failure, setFailure] = useState<UpdateFailure | null>(null);
   const [notices, setNotices] = useState<Notice[]>(() => noticesOf(initial?.notices));
-  // The notices dismissed, once read (null until then: none is said before the settings say it was not dismissed).
-  const [hidden, setHidden] = useState<Set<string> | null>(null);
-  useEffect(() => {
-    if (!dismissals) return undefined;
-    let current = true;
-    void dismissedOf(dismissals).then(kept => { if (current) setHidden(shown => (shown ? new Set([...shown, ...kept]) : kept)); });
-    return () => { current = false; };
-  }, [dismissals]);
+  // The notices dismissed: the host's, once read (null until then: none is said before the settings say it was not
+  // dismissed), and those dismissed here, put away at once.
+  const [putAway, setPutAway] = useState<ReadonlySet<string>>(() => new Set());
+  const kept = dismissals?.dismissed;
+  const hidden = useMemo(() => (kept ? new Set([...kept, ...putAway]) : null), [kept, putAway]);
   const polling = useRef<ReturnType<typeof setTimeout> | null>(null);
   const alive = useRef(true);
   // Whether the page follows an update now: a read that fails is then the server gone for the install.
@@ -255,7 +252,7 @@ export function useUpdate(calls: UpdateCalls, initial: UpdateReply | null | unde
   const notice = (dismissals && hidden && notices.find(each => !hidden.has(each.id))) || null;
   const alert = useMemo<HostAlert | null>(() => {
     if (notice && dismissals && (!failure || failure.dismissed)) {
-      const put = () => { void dismissedOf(dismissals, [notice.id]); setHidden(current => new Set(current).add(notice.id)); };
+      const put = () => { dismissals.dismiss(notice.id); setPutAway(current => new Set(current).add(notice.id)); };
       return { alert: noticeAlert(notice, t), dismissed: false, onDismiss: put, onReopen: () => {} };
     }
     return failure ? { alert: updateAlert(failure, version, t), dismissed: Boolean(failure.dismissed), onDismiss: dismiss,

@@ -5,7 +5,6 @@ import { useViewerShell } from '@cad/ui/shell';
 import type { TabStore } from '@cad/ui/tab-store';
 import type { CadClient, Workspace } from '@cad/core/client';
 import { reloadWhenClean } from './host/reloadWhenClean.js';
-import { UpdateButton } from '@cad/ui/update';
 import { followedUpdate, forgetFollowedUpdate, noteFollowedUpdate } from './host/followedUpdate.js';
 import { english, translator } from '@cad/ui/i18n';
 import { createBrowserDownloads } from './host/downloads';
@@ -111,6 +110,8 @@ export default function App({ client, workspace, history, tabStore, language: ch
   // is the button's to say: the engine going for it is no notice of its own.
   const updating = updater.phase.phase !== 'idle';
   const engineGone = (engine.gone && !updating) || engine.foreign;
+  // What's new is not said over the engine's notice.
+  const viewerShell = useMemo(() => (engineGone ? { ...shell.viewer, whatsNew: undefined } : shell.viewer), [engineGone, shell.viewer]);
   return <div className="fixed inset-0 flex flex-col overflow-hidden">{engineGone ? <EngineStopped locale={locale} refused={engine.refused} /> : null}
     {/* The engine gone, its notice is the page's one: what is under it (a view's own "can't reach"
         card among it) is out of reach and unheard until it is back, and out of sight: the page is a stacking
@@ -118,9 +119,6 @@ export default function App({ client, workspace, history, tabStore, language: ch
         `z-50`, over the view's panels) paints over the notice. The view stays mounted under it, as it was. */}
     <div className="isolate min-h-0 flex-1" inert={engineGone || undefined} aria-hidden={engineGone || undefined}>
     <CadViewer client={client} workspace={workspace} history={history} host={host} tabStore={tabStore} live={live} onShown={setShown}
-      appSettings={shell.appSettings} colorScheme={shell.colorScheme} language={shell.language}
-      update={updater.shown ? <UpdateButton state={updater.state} phase={updater.phase} onUpdate={updater.update} /> : null}
-      alert={updater.alert}
-      whatsNew={engineGone || updating ? undefined : { entry: shell.whatsNew.entry, onDismiss: shell.whatsNew.dismiss }} />
+      shell={viewerShell} />
   </div></div>;
 }
