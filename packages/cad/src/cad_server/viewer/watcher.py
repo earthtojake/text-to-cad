@@ -1,7 +1,8 @@
 """The engine's one watcher: what open event streams name, looked at for them, and their events.
 
-A page holds one event stream (``GET /api/events?doc=<id>&home=<place>``, ``http_app``), which names what it shows:
-documents by id, a place of the home. A stream is its own subscription (``Watcher.subscribe``): what it names is
+A page holds one event stream (``GET /api/events?doc=<id>&home=<place>&export=<job>``, ``http_app``), which names what
+it shows: documents by id, a place of the home, the export jobs it asked for (every caller of the one router shares
+its jobs, so a job nobody names is nobody's news). A stream is its own subscription (``Watcher.subscribe``): what it names is
 watched while it is open, and nothing is kept of it after (law 19: no page sessions). One thread, this one, looks for
 a change on behalf of every stream: it holds the state (``look``) of every path what they name depends on -- each
 document's files and the paths its listing looked for (``document_files.listing``), the records a place of the home is
@@ -17,8 +18,11 @@ first events are the current state of what it names, looked at afresh as it open
 later read the subjects it names that changed since the number it last read, each once, as it is now: what a page
 reconnecting reads is the current state again, never a backlog. A caller that cannot hold a stream (the CAD app's
 sync, one call a second) reads the same events the same way (``Watcher.since``), by an opaque cursor this watcher
-alone reads: one of another engine, one ahead of it, or one given for other documents or places reads as none, the
-current state of all it names. What it names stays watched for ``LEASE`` seconds after each read.
+alone reads: one of another engine, one ahead of it, or one given for other documents, places or export jobs reads as
+none, the current state of all it names. What it names stays watched for ``LEASE`` seconds after each read.
+
+The thread, and every look, runs in an empty context (``threads.start_shared``): what it finds is every
+subscriber's, never computed as the caller whose request happened to ask first (``http_app.Caller``).
 
 No file is read or stated under the watcher's lock, which every stream's read takes: what to look at is taken under
 it, looked at with no lock held, and what was found published under it again, the newest look of each subject
@@ -29,6 +33,7 @@ model keeps its worker; a browser page's stream shows its documents there, ``in_
 """
 from __future__ import annotations
 
+import contextvars
 import hashlib
 import json
 import secrets
@@ -37,6 +42,7 @@ import time
 from typing import Any
 
 from .document_files import entries, listing, look
+from .threads import start_shared
 
 __all__ = ["FACTS", "LEASE", "LOOK", "Subscription", "Watcher", "parse_place"]
 
@@ -170,19 +176,19 @@ class Watcher:
 
     # --- what is named --------------------------------------------------------------------------
 
-    def subscribe(self, app: Any, documents, places, *, page: bool = False) -> "Subscription":
+    def subscribe(self, app: Any, documents, places, exports=(), *, page: bool = False) -> "Subscription":
         """A stream's subscription to ``documents`` (``(id, path, kind)`` each, the path None for an id that names
-        no file this engine knows) and ``places`` of the home, served by ``app``; ``page``: a browser page's. Watched
-        until it closes."""
-        return Subscription(self, app, list(documents), list(places), page)
+        no file this engine knows), ``places`` of the home and ``exports`` (``app``'s export jobs, by id), served by
+        ``app``; ``page``: a browser page's. Watched until it closes."""
+        return Subscription(self, app, list(documents), list(places), list(exports), page)
 
-    def since(self, app: Any, documents, places, cursor: str | None) -> tuple[list[tuple[str, dict]], str]:
-        """The events a caller without a stream reads (the module): what ``documents`` and ``places`` are now
-        (``cursor`` None, or one this watcher did not give for them), else what changed of them since ``cursor``;
-        and the cursor to read from next, opaque. What they name stays watched for ``LEASE`` seconds."""
-        documents = list(documents)
+    def since(self, app: Any, documents, places, exports, cursor: str | None) -> tuple[list[tuple[str, dict]], str]:
+        """The events a caller without a stream reads (the module): what ``documents``, ``places`` and ``exports``
+        are now (``cursor`` None, or one this watcher did not give for them), else what changed of them since
+        ``cursor``; and the cursor to read from next, opaque. What they name stays watched for ``LEASE`` seconds."""
+        documents, exports = list(documents), list(exports)
         idents = [ident for ident, _path, _kind in documents]
-        named = _digest([sorted(idents), sorted(places)])
+        named = _digest([sorted(idents), sorted(places), sorted(exports)])
         with self.lock:
             after = self._read(cursor, named)
             held, taken, found = self._take(app, documents, places, until=time.monotonic() + LEASE)
@@ -194,7 +200,7 @@ class Watcher:
                                 [place for place in found if place.revision == ()])
         with self.lock:
             self._apply(looked)
-            events, seq = self._events(app, idents, places, after), self.seq
+            events, seq = self._events(app, idents, places, exports, after), self.seq
         if self.server is not None:
             for ident in idents:
                 self.server.sync(ident)  # watched for ``LIVE`` seconds more (law 18)
@@ -302,10 +308,11 @@ class Watcher:
         self.latest[subject] = (self.seq, event, data)
         self.published.notify_all()
 
-    def _events(self, app: Any, documents, places, cursor: int | None) -> list[tuple[str, dict]]:
-        """What a subscriber of ``app`` naming ``documents`` and ``places`` reads (the module): the current state
-        of each (``cursor`` None: the engine's facts first, each document and its build where one is under way or
-        failed, each place, the export jobs under way or ready, the settings), else what changed since ``cursor``."""
+    def _events(self, app: Any, documents, places, exports, cursor: int | None) -> list[tuple[str, dict]]:
+        """What a subscriber of ``app`` naming ``documents``, ``places`` and ``exports`` reads (the module): the
+        current state of each (``cursor`` None: the engine's facts first, each document and its build where one is
+        under way or failed, each place, each export job it names, the settings), else what changed of them since
+        ``cursor``. An export job it does not name is never its news: every caller of one router shares its jobs."""
         key = id(app)
         if cursor is None:
             subjects = [("engine", key)]
@@ -315,15 +322,14 @@ class Watcher:
                 if build is not None and build[2]["state"] != "idle":
                     subjects.append(("build", ident))
             subjects += [("home", place) for place in places]
-            subjects += [subject for subject, (_seq, _event, data) in self.latest.items()
-                         if subject[0] == "export" and subject[1] == key
-                         and data.get("state") in ("queued", "running", "ready")]
+            subjects += [("export", key, ident) for ident in exports]
             subjects.append(("settings", key))
             return [(self.latest[subject][1], self.latest[subject][2]) for subject in subjects if subject in self.latest]
         named = {("engine", key), ("settings", key), *(("document", ident) for ident in documents),
-                 *(("build", ident) for ident in documents), *(("home", place) for place in places)}
-        changed = sorted((seq, event, data) for subject, (seq, event, data) in self.latest.items() if seq > cursor
-                         and (subject in named or (subject[0] == "export" and subject[1] == key)))
+                 *(("build", ident) for ident in documents), *(("home", place) for place in places),
+                 *(("export", key, ident) for ident in exports)}
+        changed = sorted((seq, event, data) for subject, (seq, event, data) in self.latest.items()
+                         if seq > cursor and subject in named)
         return [(event, data) for _seq, event, data in changed]
 
     # --- a look, with no lock held, and what it found published ------------------------------------
@@ -331,7 +337,11 @@ class Watcher:
     def _look(self, held: _App | None, documents, places, *, facts: bool = True, states=None) -> _Looked:
         """One look at what was taken, with no lock held: each document listed (``document_files.listing``) and its
         build as the engine has it, each place's read (``app.home_place``), the app's facts and settings (``facts``)
-        and its export jobs, and the paths of ``states`` stated."""
+        and its export jobs, and the paths of ``states`` stated. In an empty context, whoever asks (a caller's read,
+        ``since``): what it finds is every subscriber's, never one caller's (``http_app.Caller``)."""
+        return contextvars.Context().run(self._looking, held, documents, places, facts, states)
+
+    def _looking(self, held: _App | None, documents, places, facts: bool, states) -> _Looked:
         looked = _Looked(time.monotonic())
         for path in states or ():
             looked.states[path] = look(path)
@@ -411,8 +421,7 @@ class Watcher:
 
     def _start(self) -> None:
         if self.thread is None and not self.closed:
-            self.thread = threading.Thread(target=self._run, name="cad-viewer-watcher", daemon=True)
-            self.thread.start()
+            self.thread = start_shared(self._run, name="cad-viewer-watcher")
 
     def _generation(self) -> int:
         """The engine's count of its changes (``serve.Server.generation``), which a build's every frame moves."""
@@ -488,8 +497,9 @@ class Subscription:
     """One stream's subscription (``Watcher.subscribe``), a context: what it names is watched from its start to its
     end, and the engine counts each document watched (``serve.Server.watch``). Its first state is a look of its own."""
 
-    def __init__(self, watcher: Watcher, app: Any, documents: list, places: list, page: bool) -> None:
+    def __init__(self, watcher: Watcher, app: Any, documents: list, places: list, exports: list, page: bool) -> None:
         self.watcher, self.app, self.documents, self.places, self.page = watcher, app, documents, places, page
+        self.exports = exports
         self.idents = [ident for ident, _path, _kind in documents]
 
     def __enter__(self) -> "Subscription":
@@ -516,7 +526,7 @@ class Subscription:
         """Its events (``Watcher._events``) and the sequence number to read from next."""
         watcher = self.watcher
         with watcher.lock:
-            return watcher._events(self.app, self.idents, self.places, cursor), watcher.seq
+            return watcher._events(self.app, self.idents, self.places, self.exports, cursor), watcher.seq
 
     def wait(self, cursor: int, timeout: float) -> bool:
         """Wait up to ``timeout`` seconds for an event after ``cursor``; False once the watcher has ended."""

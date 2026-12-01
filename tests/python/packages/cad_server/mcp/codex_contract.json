@@ -28,6 +28,29 @@
  "launches": {
   "cad_file": {
    "_meta": {
+    "dev.texttocad/document": {
+     "exports": [
+      "threemf",
+      "glb"
+     ],
+     "files": [
+      {
+       "name": "bracket.stl",
+       "size": 105,
+       "version": "<version>"
+      }
+     ],
+     "id": "<id>",
+     "kind": "stl",
+     "local": {
+      "path": "<tmp>/project/parts/bracket.stl",
+      "producers": [],
+      "project": null,
+      "sourcePresent": false
+     },
+     "name": "bracket.stl",
+     "version": "<version>"
+    },
     "dev.texttocad/httpToken": "<app-token>"
    },
    "content": [
@@ -38,29 +61,6 @@
    ],
    "structuredContent": {
     "launch": {
-     "document": {
-      "exports": [
-       "threemf",
-       "glb"
-      ],
-      "files": [
-       {
-        "name": "bracket.stl",
-        "size": 105,
-        "version": "<version>"
-       }
-      ],
-      "id": "<id>",
-      "kind": "stl",
-      "local": {
-       "path": "<tmp>/project/parts/bracket.stl",
-       "producers": [],
-       "project": null,
-       "sourcePresent": false
-      },
-      "name": "bracket.stl",
-      "version": "<version>"
-     },
      "model": "<tmp>/project/parts/bracket.stl",
      "page": "viewer",
      "pick": "<pick>",
@@ -101,6 +101,29 @@
   },
   "cad_open": {
    "_meta": {
+    "dev.texttocad/document": {
+     "exports": [
+      "threemf",
+      "glb"
+     ],
+     "files": [
+      {
+       "name": "bracket.stl",
+       "size": 105,
+       "version": "<version>"
+      }
+     ],
+     "id": "<id>",
+     "kind": "stl",
+     "local": {
+      "path": "<tmp>/project/parts/bracket.stl",
+      "producers": [],
+      "project": null,
+      "sourcePresent": false
+     },
+     "name": "bracket.stl",
+     "version": "<version>"
+    },
     "dev.texttocad/httpToken": "<app-token>"
    },
    "content": [
@@ -111,29 +134,6 @@
    ],
    "structuredContent": {
     "launch": {
-     "document": {
-      "exports": [
-       "threemf",
-       "glb"
-      ],
-      "files": [
-       {
-        "name": "bracket.stl",
-        "size": 105,
-        "version": "<version>"
-       }
-      ],
-      "id": "<id>",
-      "kind": "stl",
-      "local": {
-       "path": "<tmp>/project/parts/bracket.stl",
-       "producers": [],
-       "project": null,
-       "sourcePresent": false
-      },
-      "name": "bracket.stl",
-      "version": "<version>"
-     },
      "model": "<tmp>/project/parts/bracket.stl",
      "page": "viewer",
      "pick": "<pick>",
@@ -169,6 +169,29 @@
   },
   "cad_tab": {
    "_meta": {
+    "dev.texttocad/document": {
+     "exports": [
+      "threemf",
+      "glb"
+     ],
+     "files": [
+      {
+       "name": "bracket.stl",
+       "size": 105,
+       "version": "<version>"
+      }
+     ],
+     "id": "<id>",
+     "kind": "stl",
+     "local": {
+      "path": "<tmp>/project/parts/bracket.stl",
+      "producers": [],
+      "project": null,
+      "sourcePresent": false
+     },
+     "name": "bracket.stl",
+     "version": "<version>"
+    },
     "dev.texttocad/httpToken": "<app-token>"
    },
    "content": [
@@ -179,29 +202,6 @@
    ],
    "structuredContent": {
     "launch": {
-     "document": {
-      "exports": [
-       "threemf",
-       "glb"
-      ],
-      "files": [
-       {
-        "name": "bracket.stl",
-        "size": 105,
-        "version": "<version>"
-       }
-      ],
-      "id": "<id>",
-      "kind": "stl",
-      "local": {
-       "path": "<tmp>/project/parts/bracket.stl",
-       "producers": [],
-       "project": null,
-       "sourcePresent": false
-      },
-      "name": "bracket.stl",
-      "version": "<version>"
-     },
      "model": "<tmp>/project/parts/bracket.stl",
      "page": "viewer",
      "pick": "<pick>",
@@ -623,6 +623,12 @@
       "additionalProperties": false,
       "properties": {
        "documents": {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       "exports": {
         "items": {
          "type": "string"
         },
