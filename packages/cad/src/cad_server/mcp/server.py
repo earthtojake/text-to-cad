@@ -353,7 +353,7 @@ def _refusal(tool: str, missing: list[str], unknown: list[str], takes: str) -> s
 
 
 def _first_report(error: BaseException) -> bool:
-    """Whether a call's ``KernelProcessesUnavailable`` is reported as a crash: a pool the system refused, each
+    """Whether a call's ``KernelProcessesUnavailable`` is reported as a crash: a pool that did not start, each
     time (each call tried it); a kernel environment that could not be made, once per making that failed,
     whether a call, a build the daemon answered or an export or a snapshot it started no worker for met it first
     (``engine_telemetry.first_report``). A check's

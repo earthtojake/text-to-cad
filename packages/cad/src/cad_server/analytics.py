@@ -460,16 +460,21 @@ FAILED_TYPES = {"cad.engine.render.context.Unavailable": "no_gl",
                 "cad_server.engine.supervisor.Gone": "no_kernel",
                 "cad.engine.api.Outdated": "outdated"}
 # Why the engine could start no kernel process (``KernelProcessesUnavailable``'s ``cause``, schema 10's, on its
-# ``exception``), a word chosen where the failure was classified, never read from its message: the system refused
-# the process pool (``pool``, ``cad.engine.serve._process_pool``), or the kernel environment could not be made
+# ``exception``), a word chosen where the failure was classified, never read from its message: the process pool's
+# own modules did not import -- on Windows, most often the loader refusing ``_multiprocessing.pyd`` -- (``import``),
+# Python refused the pool otherwise (``pool``, both ``cad.engine.serve._process_pool``), the pool's processes died
+# as it started them, in a new pool too (``broken``, ``cad.engine.serve.Mesher.processes``), or the kernel
+# environment could not be made
 # (``cad_server._internal.base``): uv could not reach the network (``network``), the system denied a file -- a
 # sandbox's (``denied``) --, uv was killed (``killed``), uv could not make the environment on the installation's
 # Python (``python``), could not resolve the release or its requirements (``resolve``) or install them (``install``),
 # a file or folder of it could not be removed or written (``files``), no uv, or one that would not run (``uv``), the
 # made environment's Python did not run (``probe``); ``other``: none of these.
-KERNEL_CAUSES = frozenset({"pool", "network", "denied", "killed", "python", "resolve", "install", "files", "uv",
+KERNEL_CAUSES = frozenset({"pool", "import", "broken", "network", "denied", "killed", "python", "resolve", "install", "files", "uv",
                            "probe", "other"})
 KERNEL_UNAVAILABLE = "cad.engine.serve.KernelProcessesUnavailable"
+# The causes of a pool that did not start (``KERNEL_CAUSES``): tried again by each request, and reported each time.
+POOL_CAUSES = frozenset({"pool", "import", "broken"})
 # Which part of a snapshot's request a refusal (``bad_request``) named (``cad.engine.snapshot.SnapshotRefused.part``,
 # where the library refused it): its source, its picture's path (``out``), the display -- its mode, Explode, Clip, the
 # grid, what it hides and isolates -- the camera, the pose, the size, the annotation, the measurements, a board's
