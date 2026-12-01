@@ -121,13 +121,22 @@ const DRAWING_WORDS = Object.freeze({
   "view-core-stopped": ["coreStopped", ["title", "message"]],
 });
 
+// A KiCad board's and schematic's own words for what a document's are said in (`documentAlert`'s `kicad`): its
+// catalog unread, and a failure over the one on screen.
+const KICAD_WORDS = Object.freeze({
+  board: { open: "board.text.couldn_t_open_the_board", kept: "board.text.message_the_existing_board_remains_visible" },
+  schematic: { open: "schematic.text.couldn_t_open_the_schematic", kept: "schematic.text.message_the_existing_schematic_remains_visible" },
+});
+
 /**
- * A document that would not load: `failureAlert`'s card, the view core's own refusals (a browser that cannot run it,
- * a document too large for it, a read stopped) said as such, and of a drawing in a drawing's words (`drawing`).
+ * A document that would not load: `failureAlert`'s card, the page's readers' own refusals (the view core's: a browser
+ * that cannot run it, a document too large for it, a read stopped; the KiCad reader's past its deadline, with its
+ * `seconds`) said as such, and of a drawing in a drawing's words (`drawing`).
  */
 function loadFailedAlert(fileRef, error, t, drawing) {
   const code = String(error?.code || "");
-  const alert = failureAlert(fileRef, error?.message || error, error?.failure || (/^view-core-/.test(code) ? { kind: code } : undefined), false, t);
+  const own = /^view-core-/.test(code) ? { kind: code } : code === "kicad-plot-stopped" ? { kind: code, operation: "plotting", seconds: error.seconds } : undefined;
+  const alert = failureAlert(fileRef, error?.message || error, error?.failure || own, false, t);
   const words = drawing ? DRAWING_WORDS[code] : null;
   if (!words) return alert;
   const [name, fields] = words;
@@ -151,25 +160,27 @@ function frameBlockedAlert(t, { drawing, picture, reason, openInBrowser }) {
  * screen; the open or the first read failed (over a value on screen, a card that can be put away); its last build
  * failed; a later version that could not be read, the one on screen kept; the reader of the value on screen broken
  * since; nothing to draw (`empty`). A document gone says nothing: its host reloads. `name` is the file as the view
- * names it; `drawing` says it all of a drawing; `picture` and `openInBrowser` are what a refused frame offers.
+ * names it; `drawing` says it all of a drawing, `kicad` (`board`, `schematic`) its opening and a failure over the one
+ * on screen of a KiCad board or schematic; `picture` and `openInBrowser` are what a refused frame offers.
  * @param {{ value: unknown, failure: { error: any, version: string } | null, faulted?: unknown, gone?: boolean,
  *   build?: { state: string, failure: object | null } | null, retry(): void }} load  A document's load (`useDocument`'s).
  * @param {{ name: string, t?: (key: string, params?: Record<string, unknown>) => string, catalogError?: unknown,
- *   drawing?: boolean, empty?: boolean, picture?: string | null, openInBrowser?: (() => void) | null }} options
+ *   drawing?: boolean, kicad?: "board" | "schematic" | null, empty?: boolean, picture?: string | null, openInBrowser?: (() => void) | null }} options
  */
-export function documentAlert(load, { name, t = english, catalogError = null, drawing = false, empty = false, picture = null, openInBrowser = null }) {
+export function documentAlert(load, { name, t = english, catalogError = null, drawing = false, kicad = null, empty = false, picture = null, openInBrowser = null }) {
   const shown = load.value !== null && load.value !== undefined;
   const failure = load.failure;
   const error = failure?.error;
+  const words = KICAD_WORDS[kicad] || null;
   if (error?.blocked && !shown) return frameBlockedAlert(t, { drawing, picture, reason: String(error.message || ""), openInBrowser });
   if (catalogError && !shown) return {
-    severity: "error", kind: "status", title: t(drawing ? "alert.openDrawingFailed" : "alert.openModelFailed"),
+    severity: "error", kind: "status", title: t(words?.open || (drawing ? "alert.openDrawingFailed" : "alert.openModelFailed")),
     message: t("alert.catalogFailed"), recovery: t("alert.catalogRecovery"), details: String(catalogError), reload: true
   };
   if (load.gone) return null;
   if (failure && (!shown || !failure.version)) {
     const alert = loadFailedAlert(name, error, t, drawing);
-    return shown ? { ...alert, blocking: false, message: t(drawing ? "alert.drawingStillShown" : "alert.modelStillShown", { message: alert.message }) } : alert;
+    return shown ? { ...alert, blocking: false, message: t(words?.kept || (drawing ? "alert.drawingStillShown" : "alert.modelStillShown"), { message: alert.message }) } : alert;
   }
   if (load.build?.state === "failed" && load.build.failure) return buildFailedAlert(name, load.build.failure, shown, t);
   // A later version that could not be read: the one on screen stays, and the view updates when a newer one reads.

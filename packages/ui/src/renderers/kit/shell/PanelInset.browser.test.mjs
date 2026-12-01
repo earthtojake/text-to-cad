@@ -52,6 +52,8 @@ before(async () => {
     { path: '/models/hinge.step', id: 'hinge.step', version: () => HINGE.version, bytes: hinge, parameters },
     { path: '/models/late.step', id: 'late.step', version: () => HINGE.version, bytes: () => lateStructure.then(hinge), parameters },
     { path: '/models/layered.dxf', id: 'layered.dxf', version: () => 'v1', bytes: () => Promise.resolve(held).then(() => Buffer.from(fixtureDxf(DRAWING.toString('utf8')))) },
+    // The board's file, which the harness's stand-in for the KiCad reader draws as its fixture (`harness/index.tsx`).
+    { path: '/models/blinky.kicad_pcb', id: 'blinky.kicad_pcb', version: () => 'v1', bytes: () => Buffer.from('(kicad_pcb)') },
   ]);
   server = createServer((request, response) => {
     const url = new URL(request.url, 'http://test');
@@ -75,18 +77,6 @@ before(async () => {
         return { entry, revision: entry.hash };
       }) });
       return answer();
-    }
-    // A board opened by its path (the KiCad renderer's read of its plot's fixture, `harness/index.tsx`).
-    if (rest === '/api/v1/documents' && request.method === 'POST') {
-      let body = '';
-      request.on('data', chunk => { body += chunk; });
-      request.on('end', () => {
-        const file = String(JSON.parse(body || '{}').path || '').split('/').pop();
-        const kind = FILES[file] || 'step';
-        response.statusCode = 201;
-        json(response, { id: file, kind, api: `/api/v1/documents/${kind}/${file}` });
-      });
-      return;
     }
     if (rest === '/api/v1/server') return json(response, { backend: 'cadgen' });
     if (rest.endsWith('/payload')) return json(response, BOARD);

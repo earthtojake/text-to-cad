@@ -8,7 +8,6 @@ import { isDocumentId } from '../lib/cadRefs.js';
 import { createHttpCadResourceProvider, scopeCadResources } from '../lib/resources.js';
 import { createViewCoreAt } from '../lib/xbf/viewCore.js';
 import { createEngineDocuments } from './engineDocuments.js';
-import { kicadDocument, KICAD_KINDS } from './kicadDocument.js';
 import { robotDocument, ROBOT_KINDS } from './robotDocument.js';
 export * from '../lib/origin.js';
 
@@ -30,9 +29,7 @@ function abortError() {
   return new DOMException('The operation was aborted.', 'AbortError');
 }
 
-// How many times a KiCad project's files are listed and read before the page takes what it read: one changed as it was read.
-const KICAD_READS = 3;
-// How long a KiCad or robot document's version request waits on the engine for a new version, in seconds (the engine caps it at 60).
+// How long a robot document's version request waits on the engine for a new version, in seconds (the engine caps it at 60).
 const VERSION_WAIT_SECONDS = 25;
 
 // A file is named by its absolute path, `/`-separated on every platform; a document known by its id
@@ -90,7 +87,7 @@ const folderOf = (reply) => ({ project: reply?.project, path: typeof reply?.path
  * @returns {import("./types.js").CadClient}
  */
 export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fetch, pollIntervalMs = 2000, shouldPoll = () => true, resources: resourceProvider,
-  viewCore = null, keepViewCore = false, kicadPlotter = null, events = null, store = null, given = null } = {}) {
+  viewCore = null, keepViewCore = false, events = null, store = null, given = null } = {}) {
   origin = normalizeViewerOrigin(origin);
   let disposed = false;
   // The view core every kernel document of this client is read by (made on its first document), its module beside the page.
@@ -281,50 +278,10 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
   // Where each document a view reads is read (its kind's API, `/api/v1/documents/<kind>/<id>`), by
   // the path or the id the view names it by: the server's answer, once.
   const apis = new Map();
-  // Each KiCad document's project files as last read, by its API: by name, the version and bytes, so a file the
-  // engine lists at the version read before is not read again.
-  const kicadFiles = new Map();
   // Each robot's descriptions as last read, by its API: by name, the version and bytes, so a description the engine
   // lists at the version read before is not read again.
   const robotFiles = new Map();
 
-  /**
-   * A KiCad document's project files as the engine has them now (`GET <api>/project`, then each file not held at its
-   * version, `GET <api>/source?name=`), by their names relative to the document's folder: `{ path, files, version }`.
-   * A file whose answer is not the version listed (it was written meanwhile) or that is gone has the listing asked
-   * again; after `KICAD_READS` the files are taken as read, and the next version wait answers at once with the one
-   * the engine has, which is read in turn.
-   */
-  async function readKicadProject(api, held, signal) {
-    for (let reads = 1; ; reads += 1) {
-      const listing = await request(`${api}/project`, { signal, timeoutMs: 10_000, operation: 'plotting' });
-      const listed = Array.isArray(listing?.files) ? listing.files.filter(entry => typeof entry?.name === 'string' && entry.name) : [];
-      if (!listed.length || typeof listing.document !== 'string') throw new Error('The engine listed no file of this document.');
-      const files = new Map();
-      let moved = false;
-      for (const entry of listed) {
-        const name = entry.name;
-        const version = String(entry.version || '');
-        const kept = held.get(name);
-        if (kept && version && kept.version === version) { files.set(name, kept.bytes); continue; }
-        const response = await fetchImpl(viewerOriginUrl(origin, `${api}/source?name=${encodeURIComponent(name)}`), { signal, cache: 'no-store' });
-        if (!response.ok) {
-          if (response.status === 404 && reads < KICAD_READS) { moved = true; break; }
-          let said = '';
-          try { said = (await response.json())?.error || ''; } catch { /* not JSON */ }
-          throw Object.assign(new Error(`${name} could not be read: the engine answered ${response.status}${said ? ` (${said})` : ''}`), { status: response.status });
-        }
-        const bytes = new Uint8Array(await response.arrayBuffer());
-        const sent = (response.headers.get('x-cad-version') || '').trim().replace(/^"|"$/g, '');
-        if (sent && sent !== version) moved = true;
-        held.set(name, { version: sent || version, bytes });
-        files.set(name, bytes);
-      }
-      if (moved && reads < KICAD_READS) continue;
-      for (const name of [...held.keys()]) if (!files.has(name)) held.delete(name);
-      return { path: listing.document, files, version: String(listing.version || '') };
-    }
-  }
   /**
    * A robot's files as the engine has them now (`GET <api>/project`: every file the engine reads of it, wherever it
    * is on this computer, by its name from the description's folder, with its version, and what the page needs beside
@@ -382,7 +339,7 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
   }
 
   /**
-   * Wait on the engine for a version of KiCad or robot document `doc` other than `after`
+   * Wait on the engine for a version of robot document `doc` other than `after`
    * (`GET /api/v1/documents/<id>/version`): answered at once when it has one, else when one comes, else after `wait`
    * seconds with the same version (`CadVersionAnswer`).
    */
@@ -569,31 +526,6 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
     },
     reportActivity(activity) {
       void Promise.resolve(fetchImpl(cadApiUrl(`${API}/local/activity`, { origin }), { method: 'POST', headers: JSON_POST, body: JSON.stringify(activity) })).catch(() => {});
-    },
-    async kicadDocument(file, { signal } = {}) {
-      // A `.kicad_pcb` or a `.kicad_sch`, drawn in the PAGE from its project's files (`kicadDocument.js`): the
-      // engine lists the files of the document's project the page may read (`GET <api>/project`: each by its name
-      // relative to the document's folder, its version and size, and the version they are together) and sends each
-      // (`GET <api>/source?name=`), and the page's KiCad reader plots them. A file whose version is the one read
-      // before is not read again. Its next version is waited on as a kernel document's is (`next`: the document's
-      // version route, which the engine answers for a KiCad document with that combined version), so a sibling's
-      // change -- the `.kicad_pro`, a sheet -- is the page's too.
-      if (!file) throw new Error('Missing file');
-      const api = await documentApi(file, { signal, operation: 'plotting' });
-      const where = /\/api\/v1\/documents\/([a-z_0-9]+)\/([^/?#]+)$/.exec(String(api));
-      const kind = where?.[1] || '';
-      if (!KICAD_KINDS.includes(kind)) throw new Error(`${String(file).split('/').pop()} is no KiCad board or schematic.`);
-      let held = kicadFiles.get(api);
-      if (!held) kicadFiles.set(api, held = new Map());
-      const read = ({ signal: stop } = {}) => readKicadProject(api, held, stop);
-      const doc = decodeURIComponent(where[2]);
-      return kicadDocument({ doc, kind, name: String(file).split('/').pop() || doc, read, plotter: kicadPlotter,
-        next: (after, { signal: stop, wait, progress } = {}) => waitForVersion(doc, after, { signal: stop, wait, progress }) });
-    },
-    async plotPayload(file, { signal, sheet, index } = {}) {
-      // The plot payload of a board or of a schematic's sheet (`sheet`; `index: false` without the hierarchy's
-      // index), made in the page from the project's files (`kicadDocument`).
-      return (await (await client.kicadDocument(file, { signal })).plot({ signal, sheet, index })).payload;
     },
     async robotDocument(file, { signal } = {}) {
       // A `.urdf` or an `.srdf`, resolved in the PAGE from its files (`robotDocument.js`): the engine lists the

@@ -13,8 +13,8 @@
 //   refused as it opens, unless the set lists its files: then they are its files, and its view says why (a share's
 //   robot whose mesh `cad share` left out, which its manifest says: `leftOut`);
 // - a KiCad board or schematic (a `.kicad_pcb`, a `.kicad_sch`): the files of its project the page's reader plots
-//   (`kicadDocument.js`): the board and the `.kicad_pro` beside it; the schematic's project file and every sheet of its
-//   hierarchy from the root, which is found as the reader finds it (`lib/kicad/projectFiles.js`).
+//   (`lib/kicad/kicadDocument.js`): the board and the `.kicad_pro` beside it; the schematic's project file and every
+//   sheet of its hierarchy from the root, which is found as the reader finds it (`lib/kicad/projectFiles.js`).
 //
 // The document (`openFilesDocument`) is a `CadDocument` as every backend's is: those files, each by its path in the
 // set with its size and its version (its SHA-256: given, as a share's manifest gives it, else made of its bytes), the
@@ -35,7 +35,7 @@ import { xbfDigest, xbfStem } from '../lib/xbf/xbfDocument.js';
 import { RobotReadError, resolveRobotDescription, robotFileSet } from '../lib/urdf/robotDescription.js';
 import { folderOf, joinPath, normalizePath, posixName } from '../lib/urdf/meshReference.js';
 import { kicadProjectFiles } from '../lib/kicad/projectFiles.js';
-import { kicadDocument, KICAD_KINDS } from './kicadDocument.js';
+import { KICAD_KINDS } from '../lib/kicad/kicadDocument.js';
 import { missingDocument } from './engineDocuments.js';
 import { robotDocument, ROBOT_KINDS } from './robotDocument.js';
 
@@ -236,18 +236,17 @@ export async function openFilesDocument({ path, files, read, list, kind, id, ver
  * Open ONE document from a set of files (`openFilesDocument`'s options): the viewer's CAD service over it
  * (`CadFilesClient`), named `/<its name>`, with no engine: its `documents` open that one document (by its id, its
  * name `/<name>` or its path among the files), read by the page's view core (`viewCore()`: the one `viewCore` gives,
- * by default one of this page's origin's, which writes a kernel document's exports too). `kicadPlotter`: the KiCad
- * reader a board or a schematic is plotted by, by default the page's (a test's stand-in); `DOMParser`: the XML reader
+ * by default one of this page's origin's, which writes a kernel document's exports too). `DOMParser`: the XML reader
  * a robot's descriptions are read by, by default the page's. Disposing the service disposes the document.
- * @param {Parameters<typeof openFilesDocument>[0] & { viewCore?: (() => object) | null, kicadPlotter?: { plot: Function } | null }} options
+ * @param {Parameters<typeof openFilesDocument>[0] & { viewCore?: (() => object) | null }} options
  * @returns {Promise<import('./types.js').CadFilesClient>}
  */
-export async function openLocalDocument({ viewCore = null, kicadPlotter = null, ...options } = {}) {
+export async function openLocalDocument({ viewCore = null, ...options } = {}) {
   let core = null;
   const coreOf = () => core || (core = viewCore ? viewCore() : createViewCoreAt());
   const document = await openFilesDocument({ ...options, viewCore: coreOf });
   try {
-    return filesClient(document, { coreOf, dispose: () => core?.dispose(), kicadPlotter, DOMParser: options.DOMParser ?? null });
+    return filesClient(document, { coreOf, dispose: () => core?.dispose(), DOMParser: options.DOMParser ?? null });
   } catch (error) {
     document.dispose();
     throw error;
@@ -255,7 +254,7 @@ export async function openLocalDocument({ viewCore = null, kicadPlotter = null, 
 }
 
 /** The viewer's CAD service over one document read from files (`openLocalDocument`'s). */
-function filesClient(document, { coreOf, dispose: disposeCore, kicadPlotter, DOMParser }) {
+function filesClient(document, { coreOf, dispose: disposeCore, DOMParser }) {
   const { id, kind, name, version } = document;
   const own = document.files[0];
   const lifetime = new AbortController();
@@ -277,16 +276,6 @@ function filesClient(document, { coreOf, dispose: disposeCore, kicadPlotter, DOM
       return document;
     },
   };
-
-  // ---- a KiCad board or schematic: its project's files, plotted in the page ---------------------------------------
-  let project = null;
-  const kicad = KICAD_KINDS.includes(kind)
-    ? kicadDocument({ doc: id, kind, name, plotter: kicadPlotter, read: ({ signal } = {}) => project || (project = (async () => {
-      const files = new Map();
-      for (const file of document.files) files.set(file.name, await read(file.name, { signal }));
-      return { path: own.name, files, version };
-    })().catch((error) => { project = null; throw error; })) })
-    : null;
 
   // ---- a robot: its files, resolved in the page ----------------------------------------------------------------
   const facts = document.facts || {};
@@ -348,13 +337,6 @@ function filesClient(document, { coreOf, dispose: disposeCore, kicadPlotter, DOM
     async resolveEntry(path) { await ours(path); return entry; },
     entryOf: path => (names(path) ? entry : null),
     ...(robot ? { async robotDocument(file) { await ours(file); return robot; } } : {}),
-    ...(kicad ? {
-      async kicadDocument(file) { await ours(file); return kicad; },
-      async plotPayload(file, { signal, sheet, index } = {}) {
-        await ours(file);
-        return (await kicad.plot({ signal, sheet, index })).payload;
-      },
-    } : {}),
     createRenderSession() {
       if (disposed) throw new Error('This document has been closed.');
       const controller = new AbortController();

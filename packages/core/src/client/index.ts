@@ -12,7 +12,6 @@ export { requestViewerJson, ViewerRequestError, serverErrorMessage, isEngineGone
 
 export { createHttpCadResourceProvider, cadResourceCacheKey } from '../lib/resources.js';
 export { FILES_ORIGIN, openFilesDocument, openLocalDocument, LOCAL_DOCUMENT_KINDS } from './localFiles.js';
-export { kicadDocument, KICAD_KINDS } from './kicadDocument.js';
 export { robotDocument, ROBOT_KINDS } from './robotDocument.js';
 export { provideXbfLookEnvironment } from '../lib/xbf/xbfLook.js';
 export { deriveShareBits, isShareSecret, openShare, openShareFiles, readShareAddress,
