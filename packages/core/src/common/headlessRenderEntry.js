@@ -1,6 +1,5 @@
 import * as THREE from "three";
 import {
-  headlessResources,
   headlessSceneDress,
   headlessSceneFamily,
   headlessSceneModel
@@ -51,7 +50,7 @@ async function captureFamilyScene(family, job) {
   validateSnapshotRenderJob(job);
   const stageTimings = {};
   const loadStarted = performance.now();
-  const loaded = await family.load(job, { resources: headlessResources() });
+  const loaded = await family.load(job);
   stageTimings.loadSourceMs = Math.round(performance.now() - loadStarted);
   const buildStarted = performance.now();
   let scene;

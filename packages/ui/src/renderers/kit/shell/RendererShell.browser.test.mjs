@@ -46,6 +46,9 @@ after(async () => {
  * behind it (it answers `true` for what it served). A harness-only renderer's files are its own,
  * so an empty catalog serves it, and the fonts it asks for are not found.
  */
+/** A mesh file the engine holds as its document (`/api/documents`, its bytes by name), at `/models/<name>`. */
+const meshDocument = (name, bytes) => documentRoutes([{ path: `/models/${name}`, id: name, version: () => 'v1', size: () => bytes.length, bytes: () => bytes }]);
+
 async function serve(t, route = () => false) {
   const server = createServer((request, response) => {
     const url = new URL(request.url, 'http://test');
@@ -683,18 +686,19 @@ test('Preview\'s bar takes the backdrop\'s ink: dark text on a light backdrop in
 test('a shell renderer restores isolated view state on a remount', async (t) => {
   const requests = [];
   const catalogFiles = [];
-  const origin = await serve(t, (url, root, response) => {
-    requests.push(url.pathname);
+  const part = meshDocument('part.stl', Buffer.from(mesh));
+  const origin = await serve(t, (url, root, response, request) => {
+    requests.push(`${url.pathname}${url.search}`);
+    if (part.answer(request, response, url)) return true;
     if (url.pathname.endsWith('/api/v1/documents')) {
       // The catalog holds the files on screen: asked for one by its absolute path, it lists it.
       response.setHeader('Content-Type', 'application/json');
       catalogFiles.push({ root, file: url.searchParams.get('path') });
       const entries = url.searchParams.get('path') === '/models/part.stl'
-        ? [{ kind: 'stl', file: '/models/part.stl', url: '/mesh.stl', hash: root, bytes: mesh.length }] : [];
-      response.end(JSON.stringify({ documents: entries.map(entry => ({ entry, revision: entry.hash })) }));
+        ? [{ id: 'part.stl', kind: 'stl', file: '/models/part.stl', hash: root, bytes: mesh.length }] : [];
+      response.end(JSON.stringify({ documents: entries.map(entry => ({ id: entry.id, entry, revision: entry.hash })) }));
       return true;
     }
-    if (url.pathname.endsWith('/mesh.stl')) { response.end(mesh); return true; }
     return false;
   });
   // A Retina page: the drawing buffer is device pixels, and a quality switch resizes it.
@@ -764,7 +768,7 @@ test('a shell renderer restores isolated view state on a remount', async (t) => 
   assert.equal(await page.getByTestId('two').locator('[data-view-cube], [data-zoom-pill]').count(), 0, 'and no corner');
   await page.waitForFunction(() => window.cadHarness.b.controller?.readState().loading === false);
   assert.equal(await cameraZoom('b'), 1, 'a sibling renderer opens at its own framing');
-  assert.ok(requests.includes('/two/mesh.stl'));
+  assert.ok(requests.includes('/two/api/documents?path=%2Fmodels%2Fpart.stl'), 'the second pane opened the document through its own backend');
   assert.ok(Math.abs(await cameraZoom('a') - 1.1) < 1e-6, 'the first pane kept the camera it was given');
   // A second pane changes the first viewport's dimensions. Let its resize
   // observer and camera event publish before taking the saved snapshot.
@@ -823,7 +827,8 @@ test('a shell renderer restores isolated view state on a remount', async (t) => 
   await page.waitForFunction(() => Math.abs((window.cadHarness.a.controller.readState().camera?.zoom ?? 0) - 1.1) < 1e-6);
   const after = await page.evaluate(() => window.cadHarness.state);
   assert.deepEqual(structuredClone(after.renderers), structuredClone(before.renderers));
-  assert.equal(requests.filter((path) => path === '/one/mesh.stl').length, 1, 'reopening a file reuses its decoded mesh without another asset request');
+  assert.equal(requests.filter((path) => path === '/one/api/documents/part.stl/file?name=part.stl').length, 1,
+    'reopening a file reuses its decoded mesh: its bytes are not read again');
 
   // The live canvas at Retina: a drag drops the drawing buffer to the interaction pixel ratio
   // and its end restores it. Every buffer that clears is drawn again in the same task.
@@ -846,13 +851,14 @@ test('a shell renderer restores isolated view state on a remount', async (t) => 
 });
 
 test('every view draws through the one GPU device: a view that goes leaves it and no listener on the page, and a lost device is recovered for the view on screen', async (t) => {
-  const origin = await serve(t, (url, root, response) => {
+  const part = meshDocument('part.stl', Buffer.from(mesh));
+  const origin = await serve(t, (url, root, response, request) => {
+    if (part.answer(request, response, url)) return true;
     if (url.pathname.endsWith('/api/v1/documents')) {
       response.setHeader('Content-Type', 'application/json');
-      response.end(JSON.stringify({ documents: ([{ kind: 'stl', file: '/models/part.stl', url: '/mesh.stl', hash: root, bytes: mesh.length }]).map(entry => ({ entry, revision: entry.hash })) }));
+      response.end(JSON.stringify({ documents: ([{ id: 'part.stl', kind: 'stl', file: '/models/part.stl', hash: root, bytes: mesh.length }]).map(entry => ({ id: entry.id, entry, revision: entry.hash })) }));
       return true;
     }
-    if (url.pathname.endsWith('/mesh.stl')) { response.end(mesh); return true; }
     return false;
   });
   const { page, errors } = await newPage(t);
@@ -945,14 +951,15 @@ const widePlate = `solid plate\n${WIDE_TRIANGLES.map(triangle =>
 ).join('\n')}\nendsolid plate\n`;
 
 test('a file opens framed at 100% of its own ruler: the open fit is the fit, whatever lens it was taken under', async (t) => {
-  const origin = await serve(t, (url, root, response) => {
+  const plate = meshDocument('plate.stl', Buffer.from(widePlate));
+  const origin = await serve(t, (url, root, response, request) => {
+    if (plate.answer(request, response, url)) return true;
     if (url.pathname.endsWith('/api/v1/documents')) {
       response.setHeader('Content-Type', 'application/json');
       response.end(JSON.stringify({ documents: ([
-        { kind: 'stl', file: '/models/plate.stl', url: '/plate.stl', hash: root, bytes: widePlate.length }]).map(entry => ({ entry, revision: entry.hash })) }));
+        { id: 'plate.stl', kind: 'stl', file: '/models/plate.stl', hash: root, bytes: widePlate.length }]).map(entry => ({ id: entry.id, entry, revision: entry.hash })) }));
       return true;
     }
-    if (url.pathname.endsWith('/plate.stl')) { response.end(widePlate); return true; }
     return false;
   });
   const { page, errors } = await newPage(t);

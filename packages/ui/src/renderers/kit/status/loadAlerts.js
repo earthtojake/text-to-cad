@@ -146,18 +146,29 @@ function frameBlockedAlert(t, { drawing, picture, reason, openInBrowser }) {
 }
 
 /**
+ * A slicer's print file, which holds a print's instructions and no model (`documentAlert`'s `sliced`): nothing to draw,
+ * and nothing broken to retry or report.
+ */
+function slicedFileAlert(fileRef, t) {
+  return { severity: "warning", reportable: false, summary: t("alert.sliced.summary"), title: t("alert.sliced.title"),
+    message: t("alert.sliced.message", { file: fileRef }), recovery: t("alert.sliced.recovery") };
+}
+
+/**
  * THE alert of a document's load (`useDocument`'s `DocumentLoad`), as `useRendererShell` and the flat frame take it:
  * one composer for every renderer, in this order -- a frame that refuses the reader; the catalog unread with nothing on
  * screen; the open or the first read failed (over a value on screen, a card that can be put away); its last build
  * failed; a later version that could not be read, the one on screen kept; the reader of the value on screen broken
- * since; nothing to draw (`empty`). A document gone says nothing: its host reloads. `name` is the file as the view
- * names it; `drawing` says it all of a drawing; `picture` and `openInBrowser` are what a refused frame offers.
+ * since; nothing to draw (`empty`), or a slicer's print file (`sliced`). A document gone says nothing: its host
+ * reloads. `name` is the file as the view names it; `drawing` says it all of a drawing; `picture` and `openInBrowser`
+ * are what a refused frame offers. A reader's refusal that says itself (its error's `alertIn(t)`: what was looked for
+ * and how to put it right, in `t`'s words) is said in those words, over the card a failure has.
  * @param {{ value: unknown, failure: { error: any, version: string } | null, faulted?: unknown, gone?: boolean,
  *   build?: { state: string, failure: object | null } | null, retry(): void }} load  A document's load (`useDocument`'s).
  * @param {{ name: string, t?: (key: string, params?: Record<string, unknown>) => string, catalogError?: unknown,
  *   drawing?: boolean, empty?: boolean, picture?: string | null, openInBrowser?: (() => void) | null }} options
  */
-export function documentAlert(load, { name, t = english, catalogError = null, drawing = false, empty = false, picture = null, openInBrowser = null }) {
+export function documentAlert(load, { name, t = english, catalogError = null, drawing = false, empty = false, sliced = false, picture = null, openInBrowser = null }) {
   const shown = load.value !== null && load.value !== undefined;
   const failure = load.failure;
   const error = failure?.error;
@@ -168,7 +179,8 @@ export function documentAlert(load, { name, t = english, catalogError = null, dr
   };
   if (load.gone) return null;
   if (failure && (!shown || !failure.version)) {
-    const alert = loadFailedAlert(name, error, t, drawing);
+    const alert = typeof error?.alertIn === "function"
+      ? { ...failureAlert(name, error.message, undefined, false, t), ...error.alertIn(t), reason: undefined } : loadFailedAlert(name, error, t, drawing);
     return shown ? { ...alert, blocking: false, message: t(drawing ? "alert.drawingStillShown" : "alert.modelStillShown", { message: alert.message }) } : alert;
   }
   if (load.build?.state === "failed" && load.build.failure) return buildFailedAlert(name, load.build.failure, shown, t);
@@ -176,7 +188,7 @@ export function documentAlert(load, { name, t = english, catalogError = null, dr
   if (failure) return unreadVersionAlert(name, failure, t, load.retry);
   // The reader of the value on screen failed after it was drawn: what it answers has gone until a Retry.
   if (load.faulted && shown) return coreFailedAlert(name, load.faulted, load.retry, t);
-  return empty ? noGeometryAlert(name, t) : null;
+  return sliced ? slicedFileAlert(name, t) : empty ? noGeometryAlert(name, t) : null;
 }
 
 /**

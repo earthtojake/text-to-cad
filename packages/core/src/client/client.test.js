@@ -35,17 +35,16 @@ test('construction is inert; subscribers share one catalog request and explicit 
   stopTwo();
 });
 
-test('two clients keep catalog data, cancellation and absolute assets separate', async () => {
+test('two clients keep catalog data and cancellation separate', async () => {
   const calls = [];
   const fetch = async (url) => {
     calls.push(url);
-    return docs([{ file: '/root/part.step', url: '/api/v1/local/files?path=/root/part.step' }]);
+    return docs([{ file: '/root/part.step', hash: String(new URL(url).origin) }]);
   };
   const a = createCadClient({ origin: 'http://one.test', fetch, pollIntervalMs: 0 });
   const b = createCadClient({ origin: 'http://two.test', fetch, pollIntervalMs: 0 });
   const [first, second] = await Promise.all([a.resolveEntry('/root/part.step'), b.resolveEntry('/root/part.step')]);
-  assert.equal(first.url, 'http://one.test/api/v1/local/files?path=/root/part.step');
-  assert.equal(second.url, 'http://two.test/api/v1/local/files?path=/root/part.step');
+  assert.deepEqual([first.hash, second.hash], ['http://one.test', 'http://two.test']);
   assert.equal(new URL(calls[0]).pathname, '/api/v1/documents');
   assert.equal(new URL(calls[0]).searchParams.get('path'), '/root/part.step', 'a file is asked for by its absolute path');
   a.dispose();
@@ -111,13 +110,12 @@ test('concurrent views resolving one file both receive the newest accepted catal
     const earlier = client.resolveEntry('part.step', { signal: new AbortController().signal });
     const later = client.resolveEntry('part.step', { signal: new AbortController().signal });
     assert.equal(pending.length, 2, 'each view owns its request cancellation');
-    pending[1].resolve(docs([{ file: 'part.step', hash: 'new', url: '/new-geometry' }]));
+    pending[1].resolve(docs([{ file: 'part.step', hash: 'new' }]));
     const current = await later;
     assert.equal(current.hash, 'new');
-    pending[0].resolve(docs([{ file: 'part.step', hash: 'old', url: '/old-geometry' }]));
+    pending[0].resolve(docs([{ file: 'part.step', hash: 'old' }]));
     assert.equal(await earlier, current, 'a rejected stale response cannot escape to its waiting viewer');
     assert.equal(client.getSnapshot().entries[0], current);
-    assert.equal(current.url, 'http://one.test/new-geometry');
   } finally {
     client.dispose();
   }

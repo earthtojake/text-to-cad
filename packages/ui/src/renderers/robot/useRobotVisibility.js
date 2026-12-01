@@ -6,16 +6,16 @@ const EMPTY = Object.freeze([]);
 
 /**
  * Which visuals are hidden: React state, since the Links rows draw it, scoped to this file. The
- * `visibility` slice of the file's view restores it against the payload's revision, and a live
+ * `visibility` slice of the file's view restores it against the robot's version (`revision`), and a live
  * reload keeps only the ids the loaded part list still has. The scene is told on every change.
  */
-export function useRobotVisibility({ robot, scene, requestRender, stored }) {
+export function useRobotVisibility({ robot, revision, scene, requestRender, stored }) {
   const [visibility, setVisibility] = useState(null);
   const restored = useMemo(() => {
     if (!robot) return EMPTY;
-    const ids = readFileView(stored, { visibility: robot.revision }).renderer.visibility?.hiddenPartIds;
+    const ids = readFileView(stored, { visibility: revision }).renderer.visibility?.hiddenPartIds;
     return Array.isArray(ids) ? ids.filter(id => typeof id === "string") : EMPTY;
-  }, [robot, stored]);
+  }, [robot, revision, stored]);
   const hidden = visibility?.hiddenPartIds || restored;
   const validIds = useMemo(() => new Set((robot?.parts || EMPTY).map(part => part.id)), [robot]);
   const hiddenPartIds = useMemo(() => hidden.filter(id => validIds.has(id)), [hidden, validIds]);
