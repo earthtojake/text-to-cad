@@ -68,7 +68,10 @@ interface CadDocumentParameters {
   files are not the version asked at; read at `/api/exports`). A host may hand it reads it holds already (`given`: the
   CAD app's launch carries its document's read), each taken by the first open of its document; an open asked to
   `keep` its read (`open(ref, { keep: true })`: the web page's boot, a home's open of a row) leaves it for the next
-  open of that document, by its id or its file's path, so the view that shows it opens it by that ONE read.
+  open of that document, by its id or its file's path, so the view that shows it opens it by that ONE read. It keeps
+  one: the next `keep` replaces it, an open of any other document drops it, and it is served only within a read's
+  timeout of when it was read (`READ_TIMEOUT_MS`). A `version` change of a watched document carries its files' new
+  versions, its own first: a picture or a count is kept by its own file's.
 - **A share and files in hand** (`openFilesDocument`, `client/localFiles.js`; `openShare`, `openLocalDocument`): the
   files of a set, each version its SHA-256, read once each; no `watch`, no `build`; a kernel document's exports made
   in the page by the view core (`client/viewcore.js`); a model's parameters are its file's own, read only, which its
