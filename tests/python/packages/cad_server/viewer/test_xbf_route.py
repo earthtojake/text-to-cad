@@ -293,6 +293,26 @@ finally:
                          (200, self.document.read_bytes(), 200, answer["version"], file_etag(opened(self.document))))
         self.assertEqual(answer["version"], envelope["version"])
         self.assertNotEqual(self.post(own["api"] + "/parameters", {"values": {}})[0], 404)
+        # Read under /api, the same model is its .xbf, whether by its id or its path: its kind and its version its
+        # file's (no generation), and, because a live worker holds its build, its build, its parameters and who made it.
+        status, by_id = self.get(f"/api/documents/{own['id']}")
+        self.assertEqual(status, 200, by_id)
+        self.assertEqual(self.get(f"/api/documents?path={quote(str(self.document), safe='')}"), (200, by_id))
+        found = opened(self.document)
+        self.assertEqual({key: by_id[key] for key in ("kind", "name", "files", "exports")},
+                         {"kind": "xbf", "name": "block.xbf", "exports": ["step", "stl", "threemf", "glb", "dxf", "original"],
+                          "files": [{"name": "block.xbf", "size": found.st_size,
+                                     "version": f"{found.st_mtime_ns}-{found.st_size}"}]})
+        self.assertEqual((by_id["build"]["state"], by_id["parameters"]), ("idle", []))
+        [producer] = by_id["local"]["producers"]
+        self.assertEqual((producer["tool"], producer["script"], producer["function"], by_id["local"]["sourcePresent"]),
+                         ("cad", (self.base / "models.py").as_posix(), "block", True))
+        status, headers, data = self.request(f"/api/documents/{own['id']}/file?name=block.xbf")
+        self.assertEqual((status, data, headers["x-cad-version"]), (200, self.document.read_bytes(), by_id["files"][0]["version"]))
+        # Its copy is a file of its own: no live build, so no build, no parameters and no producer.
+        status, copy = self.get(f"/api/documents?path={quote(str(copied), safe='')}")
+        self.assertEqual((status, copy["kind"], copy["local"]["producers"]), (200, "xbf", []))
+        self.assertFalse({"build", "parameters"} & set(copy))
         status, server = self.get("/api/v1/server")
         self.assertEqual((status, "model" in server["kinds"]["reads"], "xbf" in server["kinds"]["reads"],
                           server["kinds"]["exports"]["xbf"][-1], server["kinds"]["exports"]["model"][-1]),
