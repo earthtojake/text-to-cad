@@ -60,9 +60,9 @@ test("a shared model's view that did not open says why: gone, a damaged link, a 
   assert.deepEqual(await failed(coded(SHARE_DAMAGED, 'This link is damaged: the share\'s manifest does not open.')),
     { state: 'damaged', alert: true, title: say('share.damaged.title'), detail: say('share.damaged.detail'), action: null, retried: 0 });
   // A bundle this viewer does not open says which.
-  const unsupported = await failed(coded(SHARE_UNSUPPORTED, 'This shared model holds no view bundle this viewer opens: view-bundle/9.'));
+  const unsupported = await failed(coded(SHARE_UNSUPPORTED, 'This shared model holds no document this viewer opens: this viewer opens no pdf.'));
   assert.deepEqual(unsupported, { state: 'unsupported', alert: true, title: say('share.unsupported.title'),
-    detail: 'This shared model holds no view bundle this viewer opens: view-bundle/9.', action: null, retried: 0 });
+    detail: 'This shared model holds no document this viewer opens: this viewer opens no pdf.', action: null, retried: 0 });
   // Anything else may pass: a pack that did not come, a refusal, no network. It says what, and offers Retry.
   for (const error of [coded(SHARE_UNAVAILABLE, "This shared model's manifest.json could not be fetched: Failed to fetch"),
     Object.assign(new Error('The share service answered 429 to the shared model\'s request: Too many requests.'), { status: 429 }),

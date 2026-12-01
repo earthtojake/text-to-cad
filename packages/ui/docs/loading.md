@@ -12,8 +12,8 @@ GLB are drawn as they are: their renderers load the file whole, parse it once pe
 from its files on every host (`client.robotDocument`, `@cad/core`'s `client/robotDocument.js` over
 `lib/urdf/robotDescription.js`, the engine's former resolver ported and held to its record by one fixture): an
 engine's client reads the robot's listing (`GET <api>/project`) and each file by its name (`source?name=`), a share's
-and the local-files host's are their bundle's `files/`; an engine's robot is resolved again at its files' next version.
-A share an earlier release made holds the robot its server resolved (`structure.json`), which `client.robot` reads.
+and the local-files host's are read by their paths among the files; an engine's robot is resolved again at its files'
+next version. A host may hand a robot resolved (`client.robot`: a test's stand-in), which is drawn as it is.
 
 The observable promises are in [the web app README](../../../apps/web/README.md#the-laws-that-bind-the-app);
 this file is the mechanism behind them. None of it may change **exact**

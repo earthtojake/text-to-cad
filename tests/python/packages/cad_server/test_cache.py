@@ -173,11 +173,11 @@ class CacheTest(unittest.TestCase):
             os.utime(path, (when, when))
 
     def test_prune_removes_a_files_folder_once_its_file_is_gone_and_one_naming_no_file_once_unused(self) -> None:
-        """A note names its file (``library.Notes``): its folder goes once the file is gone, a shared file's view and
-        where its share's files are with it. One whose note names no file (an earlier build's), or with no note, goes
+        """A note names its file (``library.Notes``): its folder goes once the file is gone, where its share's files
+        are with it. One whose note names no file (an earlier build's), or with no note, goes
         once nothing in it was written for ``UNUSED_DAYS``. A file that is there keeps its folder, however old."""
         here, gone = self.note("here.stl"), self.note("gone.stl", gone=True)
-        for name in ("view/manifest.json", "view/parts/k/t.xbm", "stored.json", "share.lock"):
+        for name in ("stored.json", "checks/a.json"):
             (gone / name).parent.mkdir(parents=True, exist_ok=True)
             (gone / name).write_bytes(b"x" * 4096)
         self.aged(here, 400)
@@ -207,48 +207,6 @@ class CacheTest(unittest.TestCase):
         self.assertEqual(json.loads((here / "note.json").read_text(encoding="utf-8"))["path"],
                          str(self.root / "work" / "here.stl"), "a note names its file")
         self.assertEqual(_run("prune"), (0, "nothing removed\n", ""))
-
-    def view(self, folder: Path, kind: str, files: dict[str, bytes] | None = None) -> Path:
-        """A view bundle of a ``kind`` in the document's folder ``folder``, as an earlier release's ``cad share`` wrote
-        it: its manifest, and ``files`` (a model's part meshes, say)."""
-        view = folder / "view"
-        for path, data in (files or {}).items():
-            (view / path).parent.mkdir(parents=True, exist_ok=True)
-            (view / path).write_bytes(data)
-        view.mkdir(parents=True, exist_ok=True)
-        (view / "manifest.json").write_text(json.dumps({"format": "view-bundle/1", "document": {"kind": kind},
-                                                        "files": {path: {} for path in files or {}}}), encoding="utf-8")
-        return view
-
-    def test_a_kernel_documents_view_an_earlier_release_kept_is_a_leftover(self) -> None:
-        """A model, an ``.xbf``, a STEP and a robot have no view bundle now (their page reads the file, or resolves the
-        robot's, and so does their share): one an earlier release wrote goes, by ``prune`` and by ``clean``, its
-        document's folder kept. Any other kind's view stays, the base of its next share; and so does a kernel one whose
-        share holds its folder's lock now."""
-        from cad_server import sharing
-
-        model, step, robot, stl, busy = (self.note(name) for name in ("model.xbf", "part.step", "arm.urdf", "part.stl",
-                                                                       "busy.xbf"))
-        leftovers = [self.view(model, "xbf", {"parts/k/0.25-28.5.xbm": b"m" * 8192, "structure.json": b"{}"}),
-                     self.view(step, "step", {"parts/k/elements.json": b"{}"}),
-                     self.view(robot, "urdf", {"structure.json": b"{}", "parts/d.glb": b"glTF"})]
-        kept, held = self.view(stl, "stl", {"source.stl": b"solid"}), self.view(busy, "xbf")
-        with sharing.held(busy):
-            code, out, err = _run("prune")
-        self.assertEqual((code, err), (0, ""))
-        for view in leftovers:
-            self.assertIn(f"removed {view} (the view an earlier release kept of a shared ", out)
-            self.assertFalse(view.exists())
-            self.assertTrue((view.parent / "note.json").is_file(), "the document's folder stays")
-        self.assertIn(f"kept {held}: a share of its file is being made", out)
-        self.assertTrue(kept.is_dir() and held.is_dir())
-        self.assertEqual(_run("prune", "--json")[1].count('"views":{"paths":["'), 1, "the one let go of")
-        self.assertFalse(held.exists())
-        again = self.view(model, "xbf", {"structure.json": b"{}"})
-        with mock.patch("cad.engine.client.connect", return_value=None):  # no server runs
-            self.assertEqual(_run("clean")[0], 0)
-        self.assertFalse(again.exists())
-        self.assertTrue(kept.is_dir())
 
     def test_prune_holds_the_hulls_to_their_cap_the_least_recently_used_first(self) -> None:
         """The parts' hulls are held to ``HULL_BYTES``: past it the ones used longest ago go, used meaning read as well
@@ -287,7 +245,6 @@ class CacheTest(unittest.TestCase):
         """``prune --json``: one document and nothing else -- by kind (``KINDS``) the paths removed and the disk that
         freed, the disk freed in all, what came of uv's cache, and each path kept, of which kind and why -- of the
         removal the text says, a ``cad.exe`` cad's update moved aside (``aside``) among them."""
-        from cad_server import sharing
         from cad_server._internal import auto_update
 
         moved = str(self.root / "bin" / ".cad-12.exe.old")
@@ -296,19 +253,18 @@ class CacheTest(unittest.TestCase):
         base.interpreter(old).write_bytes(b"p" * 4096)
         installations.register("0.11.10", (str(releases.console(current)), str(base.interpreter(current)), str(current)))
         installations.point("0.11.10")
-        gone, shared = self.note("gone.stl", gone=True), self.note("shared.step", gone=True)
+        gone = self.note("gone.stl", gone=True)
         unused = self.cache / "documents" / "22222222-2222-5222-8222-222222222222"  # no note: an earlier build's
         (unused / "checks").mkdir(parents=True)
         (unused / "checks" / "a.json").write_text("{}", encoding="utf-8")
         self.aged(unused, cache.UNUSED_DAYS + 1)
         here = self.note("here.step")
-        view = self.view(here, "step", {"parts/k/t.xbm": b"m" * 8192})
         hull = self.cache / "hulls" / ("a" * 64 + ".npz")
         hull.parent.mkdir(parents=True)
         hull.write_bytes(b"h" * 8192)
         disk = cache._disk(os.lstat(hull))
         with mock.patch.object(releases, "running", side_effect=lambda path, **_: Path(path) == running), \
-                mock.patch.object(cache, "HULL_BYTES", 0), sharing.held(shared), \
+                mock.patch.object(cache, "HULL_BYTES", 0), \
                 mock.patch.object(auto_update, "tidy", side_effect=[[moved], []]), \
                 mock.patch.object(auto_update, "tidy_cache", side_effect=[auto_update.CLEANED, None]):
             code, out, err = _run("prune", "--json")
@@ -320,7 +276,7 @@ class CacheTest(unittest.TestCase):
         self.assertTrue(answer["ok"])
         self.assertEqual({kind: found["paths"] for kind, found in answer["removed"].items()}, {
             "environments": [str(theirs)], "releases": [str(old)], "gone": [str(gone)], "unused": [str(unused)],
-            "views": [str(view)], "hulls": [str(hull)], "aside": [moved]})
+            "hulls": [str(hull)], "aside": [moved]})
         self.assertEqual(answer["uv"], "cleaned", "what came of uv's cache")
         self.assertGreaterEqual(answer["removed"]["environments"]["freed"], 2 * 1024 * 1024)
         self.assertEqual(answer["removed"]["hulls"]["freed"], disk)
@@ -329,11 +285,10 @@ class CacheTest(unittest.TestCase):
         self.assertEqual(answer["freed"], sum(found["freed"] for found in answer["removed"].values()))
         kept = [{"path": str(current), "kind": "releases",
                  "why": "the release 0.11.11 and earlier start (installations/current)"},
-                {"path": str(running), "kind": "releases", "why": "a process runs from it"},
-                {"path": str(shared), "kind": "gone", "why": "a share of its file is being made"}]
+                {"path": str(running), "kind": "releases", "why": "a process runs from it"}]
         self.assertEqual(answer["kept"], kept)
-        self.assertFalse(any(path.exists() for path in (theirs, old, gone, unused, view, hull)))
-        self.assertTrue(all(path.exists() for path in (mine, current, running, shared, here)))
+        self.assertFalse(any(path.exists() for path in (theirs, old, gone, unused, hull)))
+        self.assertTrue(all(path.exists() for path in (mine, current, running, here)))
         self.assertEqual((again[0], again[2]), (0, ""))
         self.assertEqual(json.loads(again[1]), {
             "ok": True, "removed": {kind: {"paths": [], "freed": 0} for kind in cache.KINDS}, "freed": 0, "uv": None,

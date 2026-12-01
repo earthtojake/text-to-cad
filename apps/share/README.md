@@ -1,23 +1,19 @@
 # Share
 
-`cad.fun`: where a shared model lives. A share is two things under one id: its **view**, what a
-browser reads to draw the document -- a model's, an `.xbf`'s, a STEP's or a DXF's file itself (`document.xbf`,
-`document.step`, `document.dxf`, with a manifest naming it), a KiCad board's or schematic's project files the page
-plots itself (`files/<path>`: the board and its `.kicad_pro`, a schematic's every sheet and its project file; never a
-plot), any other document's view bundle -- and **its files**: the
-file and the assets its viewing reads, never code -- a model's `.xbf` alone, or a file document's file with
-what it draws from (a robot description's meshes; a KiCad board's or schematic's design files). `cad share`
-uploads the files of both that its share does not hold yet, in packs, then commits a manifest that says
-where each file lies, so a share costs what changed. Anyone with the link (`https://cad.fun/<id>`)
-opens it in the hosted viewer, with no sign-in, and downloads its files as a zip
-(`https://cad.fun/<id>.zip`; the page offers it for a file document, and a model's, an `.xbf`'s or a STEP's
-file itself through its exports). A share expires 7 days after its last commit. The service is a
-Cloudflare Worker of its own (`cad-share`) over an R2 bucket (`cad-shares`), serving the viewer's
-built client as its static assets.
+`cad.fun`: where a shared model lives. A share is its document's **files** -- a model's `.xbf`, a
+STEP's, an STL's, a DXF's file itself, a robot description with its meshes, a KiCad board's or schematic's design
+files -- which a browser reads as the viewer reads them, nothing made of them, and beside them, where it travels with
+them, its **source**: the files that made the document, which no page reads. `cad share` uploads the files of both
+that its share does not hold yet, in packs, then commits a manifest that names the document among its files and says
+where each file lies, so a share costs what changed. Anyone with the link (`https://cad.fun/<id>`) opens it in the
+hosted viewer, with no sign-in, and downloads its files and its source as a zip (`https://cad.fun/<id>.zip`; the page
+offers it for a file document, and a model's, an `.xbf`'s or a STEP's file itself through its exports). A share
+expires 7 days after its last commit. The service is a Cloudflare Worker of its own (`cad-share`) over an R2 bucket
+(`cad-shares`), serving the viewer's built client as its static assets.
 
 **PURPOSE** — keep a share, sealed, for 7 days; hand its bytes to whoever has its link; and serve
 the page that opens it and the zip of its files. Its routes, statuses, headers and
-formats (`cad-share/2`) are a contract with every released `cad share` and `cad import` and with the
+formats (`cad-share/3`) are a contract with every released `cad share` and `cad import` and with the
 page: they never break.
 
 **MAY DEPEND ON** — Cloudflare Workers' runtime (the web-standard `Request`, `Response` and
@@ -80,7 +76,7 @@ the pages' and the files' too, carries `X-Robots-Tag: noindex, nofollow`; none c
 
 **The id is the capability**: whoever has the link can open the model. The key and the name are
 HKDF-SHA256 (RFC 5869) of the id: input keying material the UTF-8 bytes of its 22 characters, salt
-the UTF-8 bytes of `cad-share/2`, info `key` or `name`, 32 bytes of output. The service keeps
+the UTF-8 bytes of `cad-share/3`, info `key` or `name`, 32 bytes of output. The service keeps
 neither secret, only the lowercase hex SHA-256 of each one's text, the 43 characters as they
 travel; it never keeps the id or the key.
 
@@ -99,11 +95,11 @@ The pack id is the lowercase hex SHA-256 of the pack's bytes.
 | `429` | `rate_limited` | More packs and zips from this address than `LIMITER_PACKS` allows (`Retry-After: 60`) |
 
 **`PUT /v1/shares/<id>`**, a commit: the same headers with `Content-Type: application/json`, and
-the [share manifest](#the-share-manifest-cad-share2) as the body.
+the [share manifest](#the-share-manifest-cad-share3) as the body.
 
 | Status | `error` | When |
 | --- | --- | --- |
-| `201` | | The share's first manifest, or its first since the last expired: `{"id", "expires", "bytes", "files"}`, `expires` ISO 8601, `bytes` the stored size of the packs it names, `files` how many files its view and its files list together |
+| `201` | | The share's first manifest, or its first since the last expired: `{"id", "expires", "bytes", "files"}`, `expires` ISO 8601, `bytes` the stored size of the packs it names, `files` how many files its files and its source list together |
 | `200` | | One replaced, the same body: the 7 days start again |
 | `400` | `bad_id`, `bad_secret`, `bad_delete_hash`, `bad_manifest` | As a pack's; a manifest not of its shape, the hint saying what |
 | `401`, `403`, `411` | | As a pack's |
@@ -126,54 +122,53 @@ neither hash, `401` for none, `400` for a malformed one; `429` past `LIMITER`.
 
 Another method on a route is `405` with `Allow`; any other `/v1` path is `404`.
 
-## The share manifest (`cad-share/2`)
+## The share manifest (`cad-share/3`)
 
 ```json
 {
-  "format": "cad-share/2",
+  "format": "cad-share/3",
   "name": "juno",
-  "entry": null,
-  "made": null,
-  "view": {
-    "manifest.json": { "sha256": "<64 hex>", "bytes": 312, "at": [["<pack id>", 0, 240]] },
-    "document.xbf": { "sha256": "<64 hex>", "bytes": 98304, "at": [["<pack id>", 240, 61410]] }
-  },
+  "document": { "kind": "xbf", "name": "juno.xbf", "file": "XBF/juno.xbf" },
   "files": {
-    "juno.xbf": { "sha256": "<64 hex>", "bytes": 98304, "at": [["<pack id>", 240, 61410]] }
+    "XBF/juno.xbf": { "sha256": "<64 hex>", "bytes": 98304, "at": [["<pack id>", 0, 61410]] }
+  },
+  "source": {
+    "juno.py": { "sha256": "<64 hex>", "bytes": 2210, "at": [["<pack id>", 61410, 940]] },
+    "pyproject.toml": { "sha256": "<64 hex>", "bytes": 312, "at": [["<pack id>", 62350, 240]] }
   }
 }
 ```
 
-`view` is every file of the view by its path (always its `manifest.json`), and `files` every file of the
-share by its path from the files' root: the file and its assets (the command decides which, and holds no
-code; the service takes them as given). In both,
-`sha256` and `bytes` are the file's own bytes, uncompressed, and `at` the ranges of packs,
-`[pack id, offset, length]` into a pack's bytes before sealing, whose bytes, joined in order, are
-the file's gzip member; two entries of the same content may name the same ranges. `name` is the
-document's, `entry` the path in `files` of the script that builds a model, and `made` what built
-it, each value text, or `null`: `cad share` names neither, since it uploads no code. A commit refuses (`400`) a
-manifest that is not:
+`files` is every file of the document by its path from the files' root: the file and its assets, what a page reads
+(the command decides which; the service takes them as given). `source`, absent where none travels, is every file that
+made the document, by its path from the same root: never read by a page, and in the zip beside the files. In both,
+`sha256` and `bytes` are the file's own bytes, uncompressed, and `at` the ranges of packs, `[pack id, offset,
+length]` into a pack's bytes before sealing, whose bytes, joined in order, are the file's gzip member; two entries of
+the same content may name the same ranges. `name` is the share's (its zip is named for it), and `document` the
+document among its files: its `kind` (a type's id), its `name` and its own `file`, and of a robot, where there is
+anything to say, what its page needs beside them to find each file its description names (`urdf`, an SRDF's URDF
+among the files; `packages`, each ROS package's folder by its name; `references`, the file each reference by an
+absolute path names; `leftOut`, each file its description names that the share left out, its `name`, `reason` and
+`said`). A commit refuses (`400`) a manifest that is not:
 
-- a JSON object, in UTF-8, of `format` (`"cad-share/2"`), `name`, `entry`, `made`, `view` and
-  `files`, each there and no other (a manifest of `format` and `files` alone, the bundle's, is
-  refused);
+- a JSON object, in UTF-8, of `format` (`"cad-share/3"`), `name`, `document` and `files`, each there, and `source`
+  where it has one, and no other member;
 - `name` text of 1 to 200 characters, none a control character;
-- `entry` `null`, or a path that `files` lists;
-- `made` `null`, or an object of at most 32 members, each name and value text of at most 100
-  characters;
-- `view` an object listing `manifest.json`, and not `thumbnail.png`, which is left out of a share (it
-  may show an earlier version of the document); `files` an object, which may be empty, and may list
-  a path `view` lists too (a `thumbnail.png` the build read among them); at most 200,000 files in
-  both together;
+- `document` an object of `kind` (lowercase letters, digits and `_`, at most 32), `name` (as the share's) and `file`
+  (a path `files` lists), and beside them only `urdf` (a path `files` lists), `packages` and `references` (each name
+  to a path, text of at most 1024 characters each) and `leftOut` (a list of objects, each a `name`, a `reason` and a
+  `said` of text);
+- `files` an object, `source` an object where it is there, never a path of both; at most 200,000 files in both
+  together;
 - in both, each path relative and `/` separated: no empty, `.` or `..` segment, no leading `/`, no
   `\`, no drive (`C:`), well-formed text of at most 1024 bytes in UTF-8;
 - in both, no path in a version control's folder (`.git`, `.hg`, `.svn`, `.bzr`, `_darcs`, `.jj`,
   `.pijul`, Fossil's `.fslckout` and `_FOSSIL_`), as any system compares a name: in any case, with the
   dots and spaces Windows drops from its end, before an NTFS stream's `:`, without the code points HFS+
-  ignores, and as Windows' short name (`GIT~1`); and no `HEAD` beside an `objects` and a `refs` folder,
-  a repository's bare form, which git finds wherever it lies. An import writes the files into a folder,
-  and a command run there later (`git status`, a shell prompt's) would run what such a folder's
-  settings name;
+  ignores, and as Windows' short name (`GIT~1`); and across both no `HEAD` beside an `objects` and a `refs`
+  folder, a repository's bare form, which git finds wherever it lies. An import writes the files and the source into
+  one folder, and a command run there later (`git status`, a shell prompt's) would run what such a folder's settings
+  name;
 - in both, each file `sha256`, `bytes` and `at` alone: 64 lowercase hex characters, a whole number,
   and one or more ranges of a pack id and two whole numbers, each inside its pack (checked once the
   pack is found).
@@ -185,13 +180,13 @@ what a pack holds: a file's size and SHA-256 are for the page to check.
 
 ## The files' zip
 
-**`GET /<id>.zip`** (and `HEAD`), `<id>` a share's id: its files, as a zip, made from
+**`GET /<id>.zip`** (and `HEAD`), `<id>` a share's id: its files and its source, as a zip, made from
 the stored members as it is sent. The page links to it; `cad import` downloads it.
 
 | Status | `error` | When |
 | --- | --- | --- |
-| `200` | | The zip: `Content-Type: application/zip`, `Content-Disposition: attachment; filename="<name>.zip"`, `Cache-Control: no-store`, and `Cad-Share-Entry` and `Cad-Share-Made` where the manifest has an `entry` and a `made` of one member or more. A `HEAD` has the same headers and no body |
-| `404` | `not_found` | As a share's other reads: no live manifest (an expired one deletes the share), or one of the bundle alone |
+| `200` | | The zip: `Content-Type: application/zip`, `Content-Disposition: attachment; filename="<name>.zip"`, `Cache-Control: no-store`. A `HEAD` has the same headers and no body |
+| `404` | `not_found` | As a share's other reads: no live manifest (an expired one deletes the share) |
 | `405` | `method_not_allowed` | Another method than `GET` and `HEAD` |
 | `429` | `rate_limited` | A zip, `GET` or `HEAD`, counts as a pack in `LIMITER_PACKS`: past it (`Retry-After: 60`) |
 
@@ -199,12 +194,9 @@ the stored members as it is sent. The page links to it; `cad import` downloads i
   other character `_`, no `.` at either end, at most 100 characters, `share` where nothing is left.
   It names the file and the zip's one folder: `arm.urdf.zip` holds `arm.urdf/arm.urdf`,
   `arm.urdf/meshes/base.stl`.
-- **`Cad-Share-Entry: <entry>`**, and **`Cad-Share-Made: <name>=<value>, ...`** in the manifest's
-  order. Each path, name and value is percent-encoded UTF-8: every byte but letters, digits and
-  `-._~/+` is `%XX`, so `juno.py` and `0.13.0` travel as they are, any text can travel, and `,` and
-  `=` part the members alone. A percent-decoder (`urllib.parse.unquote`) reads them back.
-- **What it holds**: the folder, then every file of `files` under it, sorted by the bytes of its
-  path, and nothing of `view`; a share with no files is a zip of the empty folder. Each name is
+- **What it holds**: the folder, then every file of `files` and of `source` under it, each at its path (one tree:
+  the source where the project holds it, beside the document's files, so a build there finds what it read), sorted by
+  the bytes of its path. Each name is
   UTF-8 (flag bit 11), each time 1980-01-01 00:00, each file `rw-r--r--` and the folder
   `rwxr-xr-x`, made on UNIX, so a share's zip is the same bytes each time it is asked for.
 - **Not compressed again**: a member of the plain form the command writes (RFC 1952 with FLG 0: no
@@ -231,8 +223,8 @@ Under `s/<name>/`, and nothing else:
   (`If-None-Match: *`); a write that loses that race reads the owner made, and goes on only if it
   holds the same write hash. A later write's `Cad-Delete-Hash` is checked for its form, not kept.
 - `s/<name>/manifest`: the share manifest sealed, `IV || AES-256-GCM(key, IV, manifest, AAD)` with
-  the AAD `cad-share/2 manifest`; custom metadata `{format, expires, bytes, files}`.
-- `s/<name>/p/<pack id>`: a pack sealed the same way, its AAD `cad-share/2 pack <pack id>`.
+  the AAD `cad-share/3 manifest`; custom metadata `{format, expires, bytes, files}`.
+- `s/<name>/p/<pack id>`: a pack sealed the same way, its AAD `cad-share/3 pack <pack id>`.
 
 Each IV is 12 fresh random bytes, and the 16-byte tag ends the object, as Web Crypto writes it. The
 service seals; the page opens.
@@ -241,7 +233,7 @@ A commit reads the manifest it replaces, lists the share's packs (by prefix, pag
 that it names none the share lacks and that they fit, and puts its manifest only if the stored one
 is still the one it read (`etagMatches`, or `If-None-Match: *` where there was none): no commit
 overwrites a manifest it did not see. Then it deletes, in calls of up to 1000 keys, the share's
-packs that neither its manifest nor the one it replaced names, in its view or its files; the
+packs that neither its manifest nor the one it replaced names, in its files or its source; the
 replaced one's are kept a commit longer, for a page that opened it or a zip of it still being read.
 A manifest past its expiry is no share's: a commit over it answers `201` and keeps none of its
 packs.
@@ -270,15 +262,15 @@ before the commit (the rule's 8 days less the share's 7) is not stored again. `B
 They are `wrangler.jsonc`'s `vars`; a value that is no positive number is the default. Two rate
 limiters count per client address and Cloudflare location: `LIMITER`, commits and deletes, 10 a
 minute, and `LIMITER_PACKS`, pack uploads and zips, 60 a minute. The other reads are not counted.
-The protocol fixes the rest: 200,000 files a manifest, its view's and its files' together; 1024
-bytes a path; 200 characters a name; 32 members of `made`, each name and value 100 characters.
+The protocol fixes the rest: 200,000 files a manifest, its files and its source together; 1024
+bytes a path; 200 characters a name.
 
 ## The pages
 
 - `GET /` redirects (`302`) to `https://www.texttocad.dev`.
 - `GET /<id>`, a path that is one share id: the viewer's `index.html`, whatever the fragment. The
-  page derives the key from the id, fetches the manifest and the packs its view names from this
-  origin, and opens them; `#delete=<secret>` offers the delete. A browser never sends a fragment to
+  page derives the key from the id, fetches the manifest and the packs of the files it reads from
+  this origin (never one only the source names), and opens them; `#delete=<secret>` offers the delete. A browser never sends a fragment to
   a server. Beside it, `/<id>.zip` is [the files' zip](#the-files-zip), which the page links to.
 - Any other path: the viewer's own files (scripts, styles, images), else `404`. A file is served
   without the Worker, so it carries `X-Robots-Tag` by the `_headers` that `build.mjs` writes beside

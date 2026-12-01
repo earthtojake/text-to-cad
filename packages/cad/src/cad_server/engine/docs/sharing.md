@@ -3,10 +3,9 @@
 A page of [the engine's documentation](../README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
 
 `cad share` puts a file on the web for anyone with its link to open in the hosted viewer, and to download, with no
-sign-in. A share is of one file, named by its canonical path, and is two things under one id: the view, what its page
-reads -- a model's, an `.xbf`'s or a STEP's file itself, any other file's view bundle (**View bundle**) -- and its
-files: the file itself and the assets its viewing reads, never code (**Assets, never code**). A model is shared by its
-`.xbf`, its document (**Document lifetime**), and its share is that file alone. `cad import` writes a share's files
+sign-in. A share is of one file, named by its canonical path, and is its document's files: the file itself and the
+assets its viewing reads, never code (**Assets, never code**), which the hosted viewer reads as the viewer does, nothing
+made of them. A model is shared by its `.xbf`, its document (**Document lifetime**), and its share is that file alone. `cad import` writes a share's files
 into a folder, a model's `.xbf` there at once with nothing run; the share's link then names that copy wherever cad
 takes a document.
 
@@ -28,21 +27,18 @@ file, and shares to a link of its own.
 
 ## What goes, where, for how long
 
-- **What.** Its files (**Assets, never code**, below) and its view: a model's or an `.xbf`'s `.xbf`, a STEP's
-  file, which the hosted viewer reads as the viewer does (the same bytes as its files hold: nothing more travels); an
-  STL's, a GLB's or a 3MF's mesh; a DXF's file, which the hosted viewer draws as the viewer does (the same bytes
-  as its files hold); a URDF's or an SRDF's files, which its page resolves itself (`sharing.robot_files`: each at
-  `files/` and its path among the share's files, the same bytes as its files hold; its view's manifest names the
-  description, `document.file`, and what the page needs to find each file it names), never a robot a server resolved; a KiCad board's or schematic's project files its page
-  plots itself, the board and its `.kicad_pro`, a schematic's every sheet and its project file (`sharing.kicad_files`:
-  each at `files/` and its path among the share's files, the same bytes as its files hold, so nothing more travels;
-  its view's manifest names the document's own file, `document.file`), never a plot; a board in 2D (its 3D is a GLB
-  of its own, `cad export BOARD board.glb`, shared as a file of its own). The picture a page kept (`thumbnail.png`) is left out of the view: it may be of an
-  earlier version. A folder and a script are refused in one line each.
+- **What.** Its files (**Assets, never code**, below), and in the share's manifest a pointer at the document among
+  them (`sharing.document`: its kind, its name and its own file; of a robot, what its page needs beside them to find
+  each file its description names). Its page reads those files as the viewer does: a model's or an `.xbf`'s `.xbf`,
+  a STEP's file, an STL's, a GLB's or a 3MF's mesh, a DXF's drawing, each read in the page; a URDF's or an SRDF's
+  files, which its page resolves itself, never a robot a server resolved; a KiCad board's or schematic's project files,
+  which its page plots itself, never a plot; a board in 2D (its 3D is a GLB of its own, `cad export BOARD board.glb`,
+  shared as a file of its own). Nothing is made of them on this computer. A folder and a script are refused in one
+  line each.
 - **Where.** The share service, `https://cad.fun`, which keeps everything of a share encrypted (AES-256-GCM)
   under a key it derives from the share's id, and keeps neither the id nor the key. The id is the link's: whoever
-  has the view link can open the model and download it: a model's, an `.xbf`'s or a STEP's file from its page's
-  exports, which write the file as it is; any other file's files from the files' link, `<view link>.zip`.
+  has the view link can open the model and download it: its files from the files' link, `<view link>.zip`, and a
+  model's, an `.xbf`'s or a STEP's file from its page's exports too, which write the file as it is.
 - **Who.** Anyone with the view link. No account, no sign-in.
 - **For how long.** 7 days after the last share. The same file shared again from the same computer is the same
   share: the link stays, the 7 days start again, and only the files that changed travel.
@@ -55,7 +51,7 @@ file, and shares to a link of its own.
 
 The first share on a computer is refused without `--yes`, in lines an agent passes on to the person (what goes --
 for a model its `.xbf` alone, for a file document the file itself and the files it draws from (a KiCad project's,
-with how many), which anyone with the link can download, and its view --, the folder the files go from and each one's
+with how many), which anyone with the link can open and download --, the folder the files go from and each one's
 path there, each file left out, that which files go is judged by their names and kinds and never by what they hold,
 of a model what its `.xbf` names of its code (**What a model's .xbf says**), where,
 who can open it, for how long, how to delete it), naming the same command with `--yes`
@@ -127,10 +123,10 @@ share the file it names, by its own name` (`wrong_type`). Each file is opened on
 segment and never waiting on a pipe or reading a device (`Left out, not a file but a pipe, a device or a socket,
 which no share reads`), checked to be the file its path reached when it was judged, and read for its SHA-256; what is
 uploaded is those bytes, checked again as they are packed, or nothing (`<path> changed while it was shared: share it
-again`). A robot's view is its files themselves (`sharing.robot_files`: **View bundle**), so a mesh its files leave
-out -- outside the project, named by a path that leaves it, a link out of it or to a file of another kind, a pipe --
-its view leaves out too, said once in the files' line and in its manifest (`leftOut`), and its page refuses the robot
-as it refuses one whose mesh is missing, naming the mesh and why it was left out. The robot's page on the engine reads
+again`). A robot's page reads its files themselves, so a mesh its files leave out -- outside the project, named by a
+path that leaves it, a link out of it or to a file of another kind, a pipe -- is said once in the files' line and in
+the share's manifest (`leftOut`), and its page refuses the robot as it refuses one whose mesh is missing, naming the
+mesh and why it was left out. The robot's page on the engine reads
 every file the engine reads of it (**Wire format**: **A robot's files**): what a share holds is decided only as it is
 shared.
 A share's files are 4 GiB at most in all, what an import writes.
@@ -157,27 +153,22 @@ agreement says this in one line.
 
 ## Where each step runs
 
-1. The command turns FILE into the file's path and gathers its files (**Assets, never code**); of a model, it reads
-   the closure its `.xbf` holds for the code modified since the model was made (the engine's `model_info`, for a live
-   worker's last run), which it says.
-2. The command holds the file's lock in cad's cache: one `cad share` of a file at a time. Another says so in a
-   line, waits for it 60 seconds at most, then is refused in one.
-3. The running server writes the bundle into the file's folder in cad's cache (`{"op": "bundle"}`, `api.bundle`),
-   over the one it wrote there last: only what that bundle lacks is asked of the engine, so sharing a file again costs
-   what changed. Of a model, an `.xbf`, a STEP or a DXF it writes nothing and names the document, as its page names it
-   (refusing an `.xbf` that is no document cad wrote); the command makes its view itself, a manifest and the file
-   (`sharing.kernel_files`, **The view**). A model made again meanwhile has its file read again.
-4. The command takes the view's files (a bundle's as its `manifest.json` lists them), packs the files the share lacks, the view's
-   and its own, and uploads the packs and then the share's manifest in its own process, never through the server or a
-   worker, so an agent app's sandbox sees the connection and its network rules apply. Proxies are taken from the
+1. The command turns FILE into the file's path and gathers its files (**Assets, never code**), refusing an `.xbf` that
+   is no document cad wrote (from its header and its last bytes: no kernel reads it) and an SRDF that pairs with no
+   URDF; of a model, it reads the closure its `.xbf` holds for the code modified since the model was made (the
+   engine's `model_info`, for a live worker's last run), which it says.
+2. The command packs the files the share lacks and uploads the packs and then the share's manifest in its own
+   process, never through the server or a worker, so an agent app's sandbox sees the connection and its network rules
+   apply. Nothing is asked of the engine to make it, and two shares of one file at once are two commits, which the
+   service orders (**The protocol**). Proxies are taken from the
    environment, as `urllib` takes them. A connection that cannot be made, or an answer that is not the service's (a
    proxy's refusal, with no JSON `error`), is said in one line: the network here does not reach the share service, and
    a sandbox that limits hosts must allow its host. An answer of the service's cut off part way (the connection closed
    or reset after its status came, or a body short of its length) is said as that, in one line: try again.
-5. The agreement, the setting, each share in its file's entry of the library and the file's folder are written by
-   the running server for the command (`{"op": "share"}`), as every change of the library is, and as `cad update auto`
-   has its switch written, since a sandboxed shell may write neither the state folder nor the cache; with none
-   answering, the command writes them itself.
+3. The agreement, the setting, each share in its file's entry of the library and where its files are in the file's
+   folder of the cache are written by the running server for the command (`{"op": "share"}`), as every change of the
+   library is, and as `cad update auto` has its switch written, since a sandboxed shell may write neither the state
+   folder nor the cache; with none answering, the command writes them itself.
 
 Its requests, and `cad import`'s, are ones a person asks for by name (law 17): nothing else in cad reaches the service,
 and nothing shares again on its own: a build changes no share until `cad share` runs again.
@@ -278,48 +269,38 @@ What a development build of 0.12 kept beside the library (`shares.json`, `forks.
 deleted by their delete links, and expire.
 
 In the shared file's own folder of cad's cache, `documents/<id>/` (**The store**), beside what the cache keeps of the
-file:
-
-- `view/`: its view bundle as last shared, made only when the file is shared and written over at each share, the base
-  the next share reuses; none of a model, an `.xbf` or a STEP, whose view is its file (one an earlier release wrote
-  is a leftover, which `cad cache prune` removes).
-- `stored.json`: where each file of the share's last commit lives, the view's and its own, by the SHA-256 of its
-  bytes, `{"share": "<hex SHA-256 of the share id>", "files": {"<sha256>": [["<pack id>", <offset>, <length>],
-  ...]}}`: the share named by a hash of its id, never the id. One of another share, or one that cannot be read, is
-  none: every file is sent.
-- `share.lock`: held by the `cad share` or `cad share delete` of the file that runs.
-
-As a share is kept or dropped, these are removed from each folder that no live share's file names (a share deleted,
-expired or never committed), but one whose lock a command holds; the rest of the folder stays. Nothing there is
-needed: deleted, the next share makes the bundle again and sends every file, and keeps its link, whose keys are the
-library's.
+file, `stored.json`: where each file of the share's last commit lives, by the SHA-256 of its bytes, `{"share": "<hex
+SHA-256 of the share id>", "files": {"<sha256>": [["<pack id>", <offset>, <length>], ...]}}`: the share named by a
+hash of its id, never the id. One of another share, or one that cannot be read, is none: every file is sent. As a share
+is kept or dropped, it is removed from each folder that no live share's file names (a share deleted, expired or never
+committed); the rest of the folder stays. Nothing there is needed: deleted, the next share sends every file, and keeps
+its link, whose keys are the library's.
 
 ## What it prints
 
-The view link, the files' link (`Files:`, a file document's: a model's, an `.xbf`'s and a STEP's page offers the file
-itself), the delete link, the expiry and one line of what travelled: the file's name and kind, its files and its view
-(`its .xbf, which the viewer reads as its view`, `the file itself and its view`), the files and bytes uploaded this
-time, the view's and its own, and, sharing it again, the share's whole size (`2 files changed, 67.4 KiB uploaded (4.0
+The view link, the files' link (`Files:`), the delete link, the expiry and one line of what travelled: the file's name
+and kind, its files (`its .xbf, which the hosted viewer reads as the viewer does`, `the file itself`, `the file itself
+with 3 files of its project`), the files and bytes uploaded this time, and, sharing it again, the share's whole size (`2 files changed, 67.4 KiB uploaded (4.0
 MiB in all)`, or `nothing changed, nothing uploaded (4.0 MiB in all)`); then the folder its files go from and each
 file's path there, as its zip holds them (`Its files, from /home/me/arm/XBF: arm.xbf`), a line for each kind of file
 left out (`Left out, outside the project: ...`, `Left out, no longer on the disk: ...`, `Left out, a version
 control's file ...`, `Left out, not a design file of it (a share holds no code): ...`, `Left out, a link to a file
 that is not a design file of it inside the project ...`, `Left out, not a file but a pipe, a device or a socket ...`)
 and, of a model, the line of its code changed since its last run.
-`--json` is one object: `view`, `zip` (null for a model, an `.xbf` or a STEP), `delete`, `expires`, `id`, `again`
+`--json` is one object: `view`, `zip`, `delete`, `expires`, `id`, `again`
 (the same link as before), `document` (`id`, `kind`, `name`, `path`), `files` (its files: `count`, `bytes`, `file` --
 the shared file's path among them --, `root`, the folder they go from, `paths`, each one's there, and `left_out`, each
 `path` and `reason` -- `outside`, `gone`, `name`, a name no share takes, `control`, a version control's file,
 `kind`, of no kind a share of it holds, `link`, with `to`, its file's path under the root or null for one outside it,
 or `special`, a pipe, a device or a socket), `edited` (a model's code modified since its last run, each by its path here),
-`sent` (`what`, `parts`, this time's `files`, `bytes` and `packs`, `format`), `stored` (the share's `files` and
+`sent` (`what`, this time's `files`, `bytes` and `packs`, `format`), `stored` (the share's `files` and
 `bytes` as the service stores them) and `kept` (whether the library kept the share). `status --json` is `sharing`
 (`on` or `off`), `agreed`, `service` and `shares` (each its `document`, `view`, `zip`, `delete`, `expires`); `delete
 --json` is `deleted` (false where the service held it no more), `share` (its view link) and `document`.
 
 ## The protocol, as the command speaks it
 
-`cad-share/2`. Every random value is from `secrets`, base64url without padding.
+`cad-share/3`. Every random value is from `secrets`, base64url without padding.
 
 | Value | Form |
 | --- | --- |
@@ -331,44 +312,31 @@ The view link is `<origin>/<id>`, the files' link `<origin>/<id>.zip`, the delet
 `<origin>/<id>#delete=<delete secret>`. The origin is `https://cad.fun`; `CAD_SHARE_URL`, an http or https origin,
 names another (a test's stand-in, a local run of the service), as `CAD_API_URL` names another receiver of telemetry.
 
-**The view.** Of a model, an `.xbf`, a STEP or a DXF (`sharing.VIEWED_AS_FILE`): a `manifest.json` of the view
-bundle's layout (**View bundle**, `view-bundle/1`) whose `document` names the document (its `kind` `xbf`, `step` or
-`dxf`) and whose one file is the document a page reads, `document.xbf`, `document.step` or `document.dxf`: the shared
-file itself, the same bytes as its entry among
-the files, so the share's manifest says which file is the document to show and nothing more travels. Of any other
-file: the bundle's `manifest.json`, and every file it lists but `thumbnail.png`, by its path in the
-bundle: relative, `/` separated, with no empty, `.` or `..` segment, at most 1024 bytes; each a regular file inside
-the bundle with the bytes its manifest says, or nothing is sent. The view names its document by the share's own id
-for it (`sharing.document_of`, made from the share's id, the same in every commit of the share, so a page keeps what it
-remembers of the model across them), never by this computer's (`ids.file_id`, a digest of the file's path, which
-anyone with the link could test guesses of the person's folders against): the manifest's `document.id`, and the
-structure's `path` and `id`, are written so as the files are sent; the bundle in the cache keeps the engine's. **The files.** The file itself and its assets
-(**Assets, never code**), by their paths under the files' root, the same rules. 200,000 files at most over both.
+**The files.** The file itself and its assets (**Assets, never code**), by their paths under the files' root:
+relative, `/` separated, with no empty, `.` or `..` segment, at most 1024 bytes; 200,000 files at most.
 
 **The packs.** Each file the share lacks (whose bytes `stored.json` does not hold for this share) as one gzip
-member (RFC 1952: level 6, mtime 0, no file name), back to back in packs: the view's in the order a page reads them
--- `manifest.json`, `structure.json`, the other files at the bundle's root, the meshes (`parts/...`, `meshes/...`), then
-the rest -- then its files, by their paths. Files of the same bytes
-are one member, named twice (a mesh file's and the view's copy of it, a model's `.xbf` and its view's). A pack is closed at 4 MiB,
-and a member that does not fit the room left goes on into the next, so a file of any size (a large `.xbf`) is the
-ranges of as many packs as it needs. A pack's id is the lowercase hex SHA-256 of its bytes.
+member (RFC 1952: level 6, mtime 0, no file name), back to back in packs: the document's own file first, which its page
+reads first, then the others by their paths. Files of the same bytes are one member, named twice. A pack is closed at
+4 MiB, and a member that does not fit the room left goes on into the next, so a file of any size (a large `.xbf`) is
+the ranges of as many packs as it needs. A pack's id is the lowercase hex SHA-256 of its bytes.
 
 **`PUT /v1/shares/<id>/packs/<pack id>`**, 4 at a time as they close: `Authorization: Bearer <write secret>`,
 `Cad-Delete-Hash: <lowercase hex SHA-256 of the delete secret's 43-character text>`, `Content-Length`, the pack as
 the body. `201`. The share's first write makes its owner, which keeps the two hashes.
 
 **`PUT /v1/shares/<id>`**, the commit: the same headers, `Content-Type: application/json`, and the share's
-manifest: its `name` (a model's `.xbf`'s stem, else the file's name, 1 to 200 characters, no control character),
-`entry` and `made` (the protocol's script that builds a model and what built it: `null`, since a share holds no
-code), and its two maps, `view` and `files`, each file by its path with its bytes' SHA-256 and size and `at`, the
-ranges of packs whose bytes, joined in order, are its member:
+manifest: its `name` (a model's `.xbf`'s stem, else the file's name, 1 to 200 characters, no control character), its
+`document` (`sharing.document`: its `kind`, the type's id; its `name`, its file's; its `file`, its path among the
+files; and of a robot, where there is anything to say, `urdf`, an SRDF's URDF among the files, `packages`, each ROS
+package's folder by its name, `references`, the file each reference by an absolute path names, and `leftOut`, each file
+its description names that the share left out, with why), and its `files`, each by its path with its bytes' SHA-256 and
+size and `at`, the ranges of packs whose bytes, joined in order, are its member:
 
 ```json
-{"format": "cad-share/2", "name": "arm", "entry": null, "made": null,
- "view": {"manifest.json": {"sha256": "<64 hex>", "bytes": 312, "at": [["<pack id>", 0, 240]]},
-          "document.xbf": {"sha256": "<64 hex>", "bytes": 5242880, "at": [["<pack id>", 240, 4194064],
-                                                                        ["<next pack id>", 0, 1052094]]}},
- "files": {"arm.xbf": {"sha256": "<64 hex>", "bytes": 5242880, "at": [["<pack id>", 240, 4194064],
+{"format": "cad-share/3", "name": "arm",
+ "document": {"kind": "xbf", "name": "arm.xbf", "file": "arm.xbf"},
+ "files": {"arm.xbf": {"sha256": "<64 hex>", "bytes": 5242880, "at": [["<pack id>", 0, 4194304],
                                                                     ["<next pack id>", 0, 1052094]]}}}
 ```
 
@@ -379,8 +347,7 @@ manifest meanwhile): committed again, once. A `403`, to a pack or the commit, is
 write secret made: the command makes a new share, new names and all, and sends every file, once.
 
 **`GET /<id>.zip`**, an import's: its files, a model's `.xbf` alone, as a zip of one folder named for the share, made
-by the service from their stored members (its `Cad-Share-Entry` and `Cad-Share-Made` headers, of a manifest's
-`entry` and `made`, are absent: cad names neither). `404` for a share expired or deleted.
+by the service from their stored members. `404` for a share expired or deleted.
 
 **`DELETE /v1/shares/<id>`**: `Authorization: Bearer <delete secret>`. `204` deleted, `404` none (it expired,
 or was deleted), `403` a secret that matches neither of its hashes.

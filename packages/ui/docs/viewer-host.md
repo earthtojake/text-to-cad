@@ -83,7 +83,7 @@ are for reading and maintaining the contracts.
 | `ViewerHost`, `ClipboardPort`, `PromptFiles` (the folders a Quick Edit's message names files from), `usage` | [Host types](../src/host/types.ts) | `@cad/ui/host` |
 | `FileSource` (`stat`, and `list` and `search` where the host has them), `FileActions`, `FileViewerState` | [File viewer types](../src/file-viewer/types.ts) | `@cad/ui/file-viewer` |
 | `PromptContextPort` (`deliver`, `send`), bundles, references, delivery receipts, `formatPromptMessage` (the one message a Quick Edit is) and `snapshotPacket` (its snapshot packet, made in the page) | [Prompt types](../../core/src/prompt/types.ts) | `@cad/core/prompt` |
-| `CadWorkspaceService` (the catalog of the files on screen, and what a renderer reads of a document; `projectFolder`, the folder of its project a document is in; `previewModelParameters`, the model drawn at the Params tab's drafts, optional: a host that cannot carry it leaves it out, and the tab shows the values read only), `CadClient` (the HTTP one, `createCadClient` (`{ origin, fetch, … }`), with what only a server and its engine answer: the library, the projects, the person's settings), `openViewBundle` (the same service over a view bundle: [below](#a-view-bundles-host)), `isMissingFileError`, `CadResourceProvider`, worker tickets | [CAD service types](../../core/src/client/types.ts) | `@cad/core/client` |
+| `CadWorkspaceService` (the catalog of the files on screen, and what a renderer reads of a document; `projectFolder`, the folder of its project a document is in; `previewModelParameters`, the model drawn at the Params tab's drafts, optional: a host that cannot carry it leaves it out, and the tab shows the values read only), `CadClient` (the HTTP one, `createCadClient` (`{ origin, fetch, … }`), with what only a server and its engine answer: the library, the projects, the person's settings), `openLocalDocument` (the same service over one document read from a set of files: [below](#a-host-with-no-engine)), `isMissingFileError`, `CadResourceProvider`, worker tickets | [CAD service types](../../core/src/client/types.ts) | `@cad/core/client` |
 | `createHttpPromptFiles` (the viewer server's `PromptFiles`: its workspace and the person's home, from `GET /api/v1/server`) | [Prompt files](../../core/src/client/promptFiles.js) | `@cad/core/client` |
 | `createXbfRenderer` and its `XbfRendererOptions` (a model, held or its `.xbf`, and a STEP), `LiveViewBinding`, `LiveViewController` | [Xbf registration](../src/renderers/xbf/index.ts) | `@cad/ui/renderers/xbf` |
 | `TabStore`, `TabRecordStorage`, `createTabStore`, `useTabViewerState` (the tab's one store: its settings, the view of the file on screen, and `FileViewer`'s state from both) | [Tab store](../src/tab-store/tabStore.ts), [the record](../src/tab-store/tabRecord.ts) | `@cad/ui/tab-store` |
@@ -261,25 +261,40 @@ renders in Codex (the sidebar, a tab beside each thread and a file handler) and 
 Claude Desktop and other MCP Apps hosts, shows it in the view that asked or, from the
 home, launches it.
 
-## A view bundle's host
+## A host with no engine
 
-A view bundle (a share's view, which `cad share` has the server write) is one document's answers, written
-down: a host shows it with no engine behind the page, through `openViewBundle(source)` (`@cad/core/client`),
-the second implementation of `CadWorkspaceService`, whose source is a share's packs or the files held in the
-page. The view is `CadViewer` with no `library`: one document and nothing else. A kernel document's bundle (a
-model's, an `.xbf`'s, a STEP's) is its file alone, which the service hands the view core in the page
-(`engineDocument`'s `read`), so every tool works as over an engine (the display
-styles, Explode, Clip, Select and selection by name, Measure and its exact values, the joints, poses and motions,
-Draw and Preview). What needs an engine is left out where it is read, by the capability each already rests on, so
-a tool the document cannot use is absent, never drawn disabled:
+A document read from a set of files is shown with no engine behind the page, through `openLocalDocument({ path,
+files | read, list?, kind?, id?, versions?, packages?, urdf?, references?, leftOut? })` (`@cad/core/client`), the
+second implementation of `CadWorkspaceService`, the one reader of a set of files: files the page holds (a person's
+drop or pick, or any host's bytes) or a share's (below). `files` maps paths to bytes or Blobs; `read(path)` gives a
+path's bytes, or null for none, with `list()` where it can say its paths. The view is `CadViewer` with no `library`:
+one document and nothing else. What opens by itself:
+
+- **A kernel document** (a STEP, an `.xbf`): its file, read by the view core in the page, its Export the page's
+  (`openKernelFile({ name, bytes | blob | read })` is this over one file in hand);
+- **A drawing** (a DXF): its file, drawn by the view core in the page;
+- **A mesh file** (an STL, a GLB, a 3MF): its file, and the files beside it a GLB names (an external buffer or image),
+  read at the path the GLB gives;
+- **A robot description** (a URDF, an SRDF): its files, resolved in the page as an engine's are, from the description
+  and every file it names (an SRDF's URDF, found beside it by listing, or named by `urdf`; its link meshes; a
+  `package.xml`), a `package://NAME/` mesh in the folder `packages` names for NAME or, as the engine finds one, the
+  nearest folder above the description named NAME or holding a `package.xml` naming it. Its primitives are meshed in
+  the page, the engine's former mesh to the byte; it is refused where the engine refused it, in its words;
+- **A KiCad board or schematic**: the files of its project the page plots, the board and its `.kicad_pro`, a
+  schematic's every sheet and its project file.
+
+A kernel document's file is handed to the view core in the page (`engineDocument`'s `read`), so every tool works as
+over an engine (the display styles, Explode, Clip, Select and selection by name, Measure and its exact values, the
+joints, poses and motions, Draw and Preview). What needs an engine is left out where it is read, by the capability
+each already rests on, so a tool the document cannot use is absent, never drawn disabled:
 
 - **Parameters** are read only ("This view can't preview"): no engine stands behind the page, and the service has no
   `previewModelParameters`.
-- **No next version**: its kernel document's source has no `next`, so the view reads it once and waits on nothing.
+- **No next version**: its source has no `next`, so the view reads it once and waits on nothing.
 - **Export is the page's own**: a kernel document's service makes its STEP, STL, 3MF, GLB and the file itself with
   the view core (`exports`, its `formats` the only ones offered), and the host saves them as any download
-  (`downloads`); any other kind's bundle has no Export.
-- **The look is the page's own**, as on every host: no bundle holds the look a kernel document is drawn in, a
+  (`downloads`); any other kind has no Export.
+- **The look is the page's own**, as on every host: no file holds the look a kernel document is drawn in, a
   constant of the release. The page draws it from @cad/core's record and the environment image the host's build
   holds, which the host provides once (`provideXbfLookEnvironment`); a host that provides none shows no kernel
   document.
@@ -292,43 +307,22 @@ a tool the document cannot use is absent, never drawn disabled:
 - **The person's settings** are the host's to keep where it can: the web keeps the language in the
   browser ([storage](../../../apps/web/docs/storage.md)); there is no Telemetry and no What's new.
 
-## A local-files host
-
-Files the page holds (a person's drop or pick, or any host's bytes) open the same way, with no engine:
-`openLocalDocument({ path, files | read, list?, kind?, packages?, urdf? })` (`@cad/core/client`) makes a view
-bundle of ONE document from them in the page and answers with that bundle's service, so everything above holds of it.
-`files` maps paths to bytes or Blobs; `read(path)` gives a path's bytes, or null for none, with `list()` where it can
-say its paths. What opens by itself:
-
-- **A kernel document** (a STEP, an `.xbf`): its file, read by the view core in the page, its Export the page's
-  (`openKernelFile({ name, bytes | blob | read })` is this over one file in hand);
-- **A drawing** (a DXF): its file, drawn by the view core in the page;
-- **A mesh file** (an STL, a GLB, a 3MF): its file, and the files beside it a GLB names (an external buffer or image),
-  read at the path the GLB gives;
-- **A robot description** (a URDF, an SRDF): its files, resolved in the page as an engine's or a share's are, from
-  the description and every file it names (an SRDF's URDF, found beside it by listing, or named by `urdf`; its link
-  meshes; a `package.xml`), a `package://NAME/` mesh in the folder `packages` names for NAME or, as the engine finds
-  one, the nearest folder above the description named NAME or holding a `package.xml` naming it. Its primitives are
-  meshed in the page, the engine's former mesh to the byte; it is refused where the engine refused it, in its words.
-
-KiCad boards and schematics are the engine's to read and do not open here. No page offers this yet:
-which entry (a drop, a picker, an address) opens one is the host's to decide.
+No page offers files in hand yet: which entry (a drop, a picker, an address) opens them is the host's to decide.
 
 ## A shared document's host
 
-A shared document is a view bundle a share service keeps, sealed, for anyone with its link, which is the
-share's address alone (a kernel document's: its file), beside its files, the file and its assets, never code (a
-model's `.xbf` alone; a file document's file and what it draws from), which `cad import <link>` gets. Its host is the view bundle's host above, unchanged: the web's
-share mode (`/<id>`, [apps/web](../../../apps/web/README.md#a-shared-view-bundle)) opens it with
-`openShare(id, service)` (`@cad/core/client`), which reads the share's manifest from the page's own origin, then
-each file of the view from the packs it lies in, fetched once each and kept by the browser (never a pack only the
-share's files lie in), and hands them to `openViewBundle` as a lazy source, and shows that service.
-Everything a bundle's view keeps and leaves out stays as it is. What the share adds lives in the host alone:
-its prompts' subject (`promptSubject`): the share's link, `<origin>/<id>`, for the model, so a prompt says
+A shared document is its files a share service keeps, sealed, for anyone with its link, which is the share's address
+alone (beside them, where it travels with them, the source that made the document, which no page reads; `cad import
+<link>` gets both). Its host is the host with no engine above, unchanged: the web's share mode (`/<id>`,
+[apps/web](../../../apps/web/README.md#a-shared-document)) opens it with `openShare(id, service)`
+(`@cad/core/client`), which reads the share's manifest from the page's own origin, then each file it reads from the
+packs it lies in, fetched once each and kept by the browser (never a pack only the source lies in), and hands the
+files to `openLocalDocument`, each file's version its SHA-256, and shows that service. Everything that view keeps and
+leaves out stays as it is. What the share adds lives in the host alone: its prompts' subject (`promptSubject`): the share's link, `<origin>/<id>`, for the model, so a prompt says
 `File: <origin>/<id>`, each reference `<origin>/<id>#<selectors>` (which Copy Reference and a chip copy too) and its
 snapshot packet's `input` the link, and nothing else of it differs from the engine's page's for the same views,
-selection, ink and words; a file document's Download files, the share's zip of the file and its assets
-(`sharedFiles`: a kernel document's share holds its file alone, which its exports offer as it is); the share's status screens (gone, damaged, a format it does not read, a
+selection, ink and words; a file document's Download files, the share's zip (`sharedFiles`: a kernel document's file
+is offered by its exports as it is); the share's status screens (gone, damaged, a document it does not open, a
 failure with Retry) and its delete page (`/<id>#delete=<secret>`). The delete secret never reaches the viewer: no
 port, URL, storage or log carries it.
 
@@ -475,7 +469,7 @@ sends it with the rest of its telemetry, only with the person's yes.
 `ViewerHost.promptFiles` is a `PromptFiles`: `folders()` answers the workspace a message names this computer's
 files from and the person's home. `createHttpPromptFiles({ origin, fetch })` from `@cad/core/client` reads them from
 the viewer server's description (`GET /api/v1/server`'s `start` and `home`). Both apps pass one; the MCP app's
-reaches the server through its tunnel. A view bundle's host and a share's pass none: the page they show has no
+reaches the server through its tunnel. A host with no engine and a share's pass none: the page they show has no
 computer's files to name.
 
 ## App-specific interfaces

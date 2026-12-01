@@ -1,13 +1,12 @@
-// A KiCad board or schematic drawn in the page from its project's files, on every host: files held in the page
-// (`openLocalDocument`), a view bundle's `files/` (a share's), and an engine's routes (`createCadClient`: the project's
-// listing, each file, the version wait). The payload is the reader's own (`lib/kicad`), held to the engine's by the
+// A KiCad board or schematic drawn in the page from its project's files, on every host: a set of files read in the page
+// (`openLocalDocument`: files in hand, or a share's, read on demand with their versions given), and an engine's routes
+// (`createCadClient`: the project's listing, each file, the version wait). The payload is the reader's own (`lib/kicad`), held to the engine's by the
 // parity fixtures; what these hold is which files each host hands it, and that no host is asked for a plot.
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import test from 'node:test';
 import { createCadClient } from './client.js';
-import { openViewBundle, viewBundleMemorySource } from './bundle.js';
 import { openLocalDocument } from './localFiles.js';
 import { plotKicadFiles } from '../lib/kicad/plotFiles.js';
 import { assertPayloadEqual } from '../lib/kicad/harness/payloadEqual.js';
@@ -73,26 +72,29 @@ test('a board that is no UTF-8 text is refused as the engine refused it, and the
   client.dispose(); broken.dispose(); plotted.dispose();
 });
 
-test("a share's view holds the project's files, which the page plots, and no plot", async () => {
+test("a share's files are read as the page asks for them, with their versions as given: the project's files it plots, no other", async () => {
   const project = folder('divider');
-  const files = Object.fromEntries([...project].map(([name, bytes]) => [`files/proj/${name}`, bytes]));
-  const listed = Object.fromEntries(Object.entries(files).map(([path, bytes]) => [path, { bytes: bytes.byteLength, sha256: sha(bytes), type: 'text/plain' }]));
-  const document = { id: '5b1a2f2c-2b65-5151-8299-282973f2a9fc', kind: 'kicad_sch', name: 'load.kicad_sch', version: 'v1', file: 'files/proj/load.kicad_sch' };
+  const files = new Map([...project].map(([name, bytes]) => [`proj/${name}`, bytes]));
+  files.set('proj/lib.pretty/r.kicad_mod', encode('(footprint "R")'));
+  const versions = new Map([...files].map(([path, bytes]) => [path, { bytes: bytes.byteLength, sha256: sha(bytes) }]));
   const asked = [];
-  const held = viewBundleMemorySource({ ...files, 'manifest.json': encode(JSON.stringify({ format: 'view-bundle/1', document, files: listed })) });
-  const client = await openViewBundle({ read: (path, options) => { asked.push(path); return held.read(path, options); } });
+  const client = await openLocalDocument({ path: 'proj/load.kicad_sch', kind: 'kicad_sch', id: '5b1a2f2c-2b65-5151-8299-282973f2a9fc',
+    read: async (path) => { asked.push(path); return files.get(path) ?? null; }, list: () => files.keys(), versions, kicadPlotter: inPlace() });
+  assert.equal(client.document.id, '5b1a2f2c-2b65-5151-8299-282973f2a9fc');
+  assert.deepEqual(client.document.files.map(file => [file.name, file.version]),
+    ['proj/load.kicad_sch', 'proj/divider.kicad_pro', 'proj/divider.kicad_sch'].map(path => [path, versions.get(path).sha256]));
   const kicad = await client.kicadDocument(client.file);
   assert.equal(kicad.next, undefined);
-  // The bundle's reader is the page's; a stand-in shows what it is handed.
+  // The reader is the page's; a stand-in shows what it is handed.
   const reader = inPlace();
   const { payload, version } = await (await import('./kicadDocument.js')).kicadDocument({ ...kicad, plotter: reader }).plot({ sheet: '/Load/', index: false });
   assertPayloadEqual(payload, expected('divider/divider.load.plot.json'));
-  assert.equal(version, 'v1');
+  assert.equal(version, client.document.version);
   assert.deepEqual([reader.asked[0].path, reader.asked[0].files.map(([path]) => path).sort()],
     ['proj/load.kicad_sch', ['proj/divider.kicad_pro', 'proj/divider.kicad_sch', 'proj/load.kicad_sch']]);
-  // Read once, the manifest first, then the project's files: no plot.json, no sheets/.
+  // Each file read once, and never one the plot does not read.
   await kicad.plot({ sheet: '/', index: false }).catch(() => {});
-  assert.deepEqual(asked, ['manifest.json', ...Object.keys(files).sort()]);
+  assert.deepEqual([...asked].sort(), ['proj/divider.kicad_pro', 'proj/divider.kicad_sch', 'proj/load.kicad_sch']);
   client.dispose();
 });
 
@@ -162,12 +164,11 @@ test('a sheet outside the document\'s folder is drawn from the name each host gi
   } });
   drawn(await engine.plotPayload('/w/proj/divider.kicad_sch', { sheet: null }));
   // A share holds it at its path among the share's files, the root's folder one of them.
-  const shared = { 'files/proj/divider.kicad_sch': root, 'files/proj/divider.kicad_pro': project.get('divider.kicad_pro'), 'files/common/load.kicad_sch': sheet };
-  const document = { id: '5b1a2f2c-2b65-5151-8299-282973f2a9fc', kind: 'kicad_sch', name: 'divider.kicad_sch', version: 'v1', file: 'files/proj/divider.kicad_sch' };
-  const manifest = { format: 'view-bundle/1', document, files: Object.fromEntries(Object.entries(shared).map(([path, bytes]) => [path, { bytes: bytes.byteLength, sha256: sha(bytes), type: 'text/plain' }])) };
-  const share = await openViewBundle(viewBundleMemorySource({ ...shared, 'manifest.json': encode(JSON.stringify(manifest)) }));
-  const { kicadDocument } = await import('./kicadDocument.js');
-  drawn((await kicadDocument({ ...(await share.kicadDocument(share.file)), plotter: inPlace() }).plot()).payload);
+  const shared = new Map([['proj/divider.kicad_sch', root], ['proj/divider.kicad_pro', project.get('divider.kicad_pro')], ['common/load.kicad_sch', sheet]]);
+  const versions = new Map([...shared].map(([path, bytes]) => [path, { bytes: bytes.byteLength, sha256: sha(bytes) }]));
+  const share = await openLocalDocument({ path: 'proj/divider.kicad_sch', read: async path => shared.get(path) ?? null, list: () => shared.keys(),
+    versions, kicadPlotter: inPlace() });
+  drawn(await share.plotPayload(share.file));
   // Files in hand hold no file past their folder: the sheet is not there, the rest is drawn, and no read asks for it.
   const asked = [];
   const held = new Map([['divider.kicad_sch', root], ['divider.kicad_pro', project.get('divider.kicad_pro')]]);

@@ -455,8 +455,8 @@ fi
 # against this checkout's share service run locally (apps/share/serve.mjs: the Worker itself, over Node's http, with
 # stand-ins for its bucket and limiter), which serves the viewer's build as its deploy does: the one the bundle made
 # (apps/web/dist), with the view core beside the page, which the server's runtime leaves to cad-occt. The command runs
-# while the engine runs, since the engine makes the bundle it uploads; the gate opens what it printed, the engine
-# stopped.
+# while the engine runs, which keeps the person's agreement and the share's record; the gate opens what it printed,
+# the engine stopped.
 share_args=()
 if [ -z "$only_gate" ] || [ "$only_gate" = share ] || [ "$only_gate" = step-share ] || [ "$only_gate" = dxf-share ]; then
   share_assets="$REPO_ROOT/apps/web/dist"

@@ -290,8 +290,7 @@ export function peekRender3Mf(url, { resources } = {}) {
 }
 
 /**
- * A robot a host hands over resolved (`client.robot`: an earlier release's share, whose server resolved it, or a
- * test's stand-in): the articulation to play and the visuals to draw. Cached for the page by file and revision, so a
+ * A robot a host hands over resolved (`client.robot`: a test's stand-in): the articulation to play and the visuals to draw. Cached for the page by file and revision, so a
  * warm reopen is whole on the first render; the page validates nothing of it but the schema it reads. A robot the page
  * resolves from its files is the robot renderer's (`useRobotDocument`, `client.robotDocument`).
  *

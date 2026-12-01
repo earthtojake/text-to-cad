@@ -36,7 +36,7 @@ const stopStaleBuild = reloadOnStaleBuild();
 // every page this build serves (`host/look.js`): no engine is asked for it.
 provideXbfLookEnvironment(lookEnvironment);
 
-// The page is the engine's, or a shared view bundle's (a share service's `/<id>`, or its delete page,
+// The page is the engine's, or a share's (a share service's `/<id>`, or its delete page,
 // `/<id>#delete=<secret>`): chosen here, once.
 const share = readShareAddress(window.location.href);
 if (share) startShare(element, share);
@@ -88,9 +88,9 @@ function startEngine(element: HTMLElement) {
 }
 
 /**
- * A shared view bundle's page, as a share service serves it at `/<id>`: the view reads the share's manifest and
- * its view's packs from this page's own origin (`shareService`), opens them with the key its id gives
- * (`openShare`) and shows the bundle
+ * A share's page, as a share service serves it at `/<id>`: the view reads the share's manifest and the packs of
+ * the document's files from this page's own origin (`shareService`), opens them with the key its id gives
+ * (`openShare`) and shows the document
  * (`BundleApp`), its prompts naming the model by the share's link
  * (`sharePromptSubject`), its ⋯ offering a file document's files (`shareFilesUrl`); the delete link (`#delete=<secret>`) is
  * the page that deletes it (`ShareDelete`). The secret is read from the address once, here, and is never written

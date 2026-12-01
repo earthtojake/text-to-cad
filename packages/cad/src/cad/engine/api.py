@@ -689,31 +689,6 @@ def _exporting(source: Any, destinations: tuple, log: Callable[[str], None] | No
                     row.get("robot")) for row in done["files"]]
 
 
-def bundle(path: Any, folder: Any) -> dict[str, Any]:
-    """The view bundle of the CAD file at ``path`` -- what its page reads, written down (the engine's **View
-    bundle**) -- into ``folder``, by the running server, which writes it from the answers it gives that page, over
-    the bundle the folder holds: what was done (``{"path", "document", "files", "bytes", "written", "removed"}``).
-    ``cad share``'s step: only a server writes one. A model's ``.xbf`` is the model a live worker holds, else the
-    file, the same document. A kernel document (a model's, an ``.xbf``'s, a STEP's) has none, since its page reads
-    its file: nothing is written, and the answer is ``{"document"}``, the document as its page names it."""
-    from cad.engine.export import ExportRefused
-    from cad.registry import type_of
-
-    found = Path(os.fspath(path)).resolve()
-    if type_of(found) is None:
-        raise ExportRefused(f"{found.name} is no CAD file: a view bundle is written of a file the viewer opens")
-    if not found.is_file():
-        raise ExportRefused(f"no document {found}")
-    try:
-        done = _ask({"op": "bundle", "path": str(found), "folder": str(Path(os.fspath(folder)).resolve())})["done"]
-    except EngineError as error:
-        if str(error).startswith("unknown request"):  # a server of a release before the bundle
-            raise Outdated("the CAD server running writes no view bundle: it is older than this library. Update cad "
-                           "and run it again") from None
-        raise
-    return done
-
-
 def _called(source: Any, daemon: bool) -> Any:
     """A ``Model`` source through the engine is its call's document: the model is built as a call
     of it builds -- its run, its program, its ``.xbf`` and the served documents with it, so

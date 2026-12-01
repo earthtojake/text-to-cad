@@ -61,7 +61,7 @@ for (const reconnects of [true, false]) {
   });
 }
 
-it('reads a final document (a view bundle\'s: its source has no next) once, and waits on no next version of it', async () => {
+it('reads a final document (one read from files in the page: its source has no next) once, and waits on no next version of it', async () => {
   vi.useFakeTimers();
   const fetch = vi.fn(() => Promise.reject(new Error('a final document is never asked for its version')));
   const served = { doc: 'one', kind: 'xbf', core: {}, read: fetch };
