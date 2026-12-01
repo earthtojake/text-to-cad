@@ -74,7 +74,9 @@ supervisor and of the generation asked; a worker retired or gone (`prune`) takes
 that records others replaces them.
 
 **What the page reads.** The page reads the parameters a document records in its `.xbf` itself, and hears what only
-the live worker knows of them with the document's version (`GET /api/v1/documents/<id>/version`'s `parameters`,
+the live worker knows of them in the document's read (`GET /api/documents/<id>`'s `parameters`, while a live worker
+holds its build: each row whole, with `writable`, `reason` and `source`) and with its version under `/api/v1`
+(`GET /api/v1/documents/<id>/version`'s `parameters`,
 `serve.Server.live_parameters`: each by `name`, with `writable` (whether a preview may set it), `reason` and `source`, of the version it answers;
 null where no live worker built it). An inspection's structure carries the same (`serve.Server.structure`: the
 document's `parameters`, `[]` for none, through `parameters.served`). `writable` is true only for a model's document whose live worker recorded a span for the value
@@ -92,7 +94,8 @@ them to the agent in a prompt (the Quick Edit's Params chip, its values in the p
 them in the code and runs the script; the next version of the document holds them.
 
 **Previewing.** The page's Parameters tab shows the model at its drafts as a person moves them:
-`POST /api/v1/documents/xbf/<id>/preview` with `{"values": {...}, "page": token}` (`viewer/http_app.py`, behind
+`POST /api/documents/<id>/preview` (or `POST /api/v1/documents/xbf/<id>/preview`) with `{"values": {...}, "page":
+token}` (`viewer/http_app.py`, behind
 the guard header and the page token every changing route has; only a model's document has it, and it names a
 document, parameters, numbers and the page's token alone, never a path or text; `page` a token of the page's own making, letters,
 digits, `-` and `_`, which keeps one page's previews from another's), answered by `parameters.Previewing.preview`
@@ -140,9 +143,11 @@ page reads what it makes). It writes nothing, and does in order:
    last preview that built. Else the preview is held in the server's memory under an id of its own,
    `<id>~preview-<token>` (`serve.Server.keep_preview`), and answered `{"id", "preview": {"id", "version",
    "basis", "values", "seconds", "memo"}}` -- `basis` the document version it was built against, `memo` the
-   build's hits and misses.
+   build's hits and misses. Under `/api` it is answered `{"preview": <the preview's read> + {"values", "basis",
+   "seconds", "memo"}}`, `basis` the document's read's version (**Wire format**).
 
-A preview is read as its bytes under its id, and that alone (`GET .../<id>~preview-<token>/source`,
+A preview is read as its bytes under its id, and that alone (`GET /api/documents/<id>~preview-<token>` and its
+`file?name=`, `GET .../<id>~preview-<token>/source` under `/api/v1`,
 `serve.Server.preview_source`, its `x-cad-version` the preview's version, and its `etag` too): the page derives what it draws from them, as it
 does a document's, and meshes again only the parts whose geometry keys it has not held. It has no envelope, no
 version to wait on, no export, no thumbnail and no Recents row

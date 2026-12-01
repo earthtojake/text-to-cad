@@ -193,6 +193,9 @@ before its replacement ships: `cad setup --engine-update`, `cad plugin update` a
 - **A board is drawn flat; its 3D view is gone.** Display has no 2D/3D Mode and the key 3 does nothing; a board's
   Preview is the bare board, lit, its faces the 2D pictures. To see the board with its parts' 3D models, export it
   (`cad export BOARD board.glb`, or `board.step`) and open that file.
+- **The Params tab has no Save; it hands the values to the agent.** Values tried in a model's Params tab are still
+  previewed at once, and nothing writes the model's script: Quick Edit's Params chip puts the values chosen in the
+  prompt, and the agent sets them in the code and runs the script.
 - **A board's pours are drawn as the file saved them.** 0.11 had KiCad refill a copy's zones before it drew a board
   (fetching kicode to do it); nothing refills them now, so a pour KiCad has not filled since the copper last moved is
   drawn as it was saved, or not at all. Fill the zones in KiCad (`B`) and save, or refill and save them with KiCad's
@@ -217,4 +220,5 @@ before its replacement ships: `cad setup --engine-update`, `cad plugin update` a
 | `GET /api/v1/documents/kicad_pcb/<id>/drc` | Gone: a 404 naming the board's routes (`project`, `source`), as any route a kind lacks is. No page asked for it; KiCad's design rule check of a board is `cad kicad drc BOARD` (`--json` its `CheckResult`), whose items name what they are in KiCad's words, no `ref` added |
 | `GET /api/v1/local/open-in`, `POST /api/v1/local/open` | A target offers the operating system's own handler only for the kinds listed for it (text, PDF, images, other CAD tools' files, cad's own formats but KiCad's), never for code, a model's script included (`default: false`), and on Linux only where `xdg-open` is installed. `POST` refuses what is not offered, and an app that cannot be started, with 400 (it was 500) |
 | Kind `model`, `/api/v1/documents/model/<id>/...`, and `model` among `GET /api/v1/server`'s `kinds` | Gone: a model's document is its `.xbf`, kind `xbf`, whoever made it, read at `/api/v1/documents/xbf/<id>/...` and exporting what an `.xbf` exports (its own bytes as `original`) |
-| `GET /api/documents/<id>`, `GET /api/documents?path=`, `GET /api/documents/<id>/file?name=`, `GET /api/events` | New: a document's one read for every type (its files, each with its size and version), each file's bytes by its listed name, and one event stream of what a page shows, the engine and the home. The API is the release's own: its page, the CAD app and the engine ship together |
+| `POST /api/v1/documents/model/<id>/parameters` | Gone, with the Params tab's Save: a 404. No route writes a model's code; `POST .../preview` still shows the model at other values, and writes nothing |
+| `GET /api/documents/<id>`, `GET /api/documents?path=`, `GET /api/documents/<id>/file?name=`, `POST /api/documents/<id>/preview`, `GET /api/events` | New: a document's one read for every type (its files, each with its size and version; a model's parameters, each with whether a preview may set it), each file's bytes by its listed name, a model's preview at other values, and one event stream of what a page shows, the engine and the home. The API is the release's own: its page, the CAD app and the engine ship together |

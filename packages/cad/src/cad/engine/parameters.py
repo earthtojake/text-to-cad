@@ -356,7 +356,7 @@ def recording(first_party: Callable[[str], bool] = lambda _file: True, *, values
 
 def rows(declared: list[Declared], script: str, files: Any = None) -> list[dict[str, Any]]:
     """The parameters of a model defined in ``script``, of those a load declared: each as the document
-    records it, with where it is declared (``file``, ``line``) and, where it can be previewed, the bytes of
+    records it, with the file that declares it (``file``) and, where it can be previewed, the bytes of
     its default and the digest they were found under (``span``, ``digest``); ``reason`` says why one
     cannot (``shared``: another file than ``script`` declares it; ``expression``: no plain number in the
     code). ``files``: the files a model of another script than the build's is made of, whose declarations
@@ -367,7 +367,7 @@ def rows(declared: list[Declared], script: str, files: Any = None) -> list[dict[
             continue
         reason = "shared" if row.file != script else "expression" if row.span is None else None
         found.append({"name": row.name, "value": row.value, "kind": row.kind, "min": row.min, "max": row.max,
-                      "step": row.step, "unit": row.unit, "file": row.file, "line": row.line,
+                      "step": row.step, "unit": row.unit, "file": row.file,
                       "span": list(row.span) if reason is None and row.span is not None else None,
                       "digest": row.digest if reason is None else None, "reason": reason})
     return found

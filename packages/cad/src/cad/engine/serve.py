@@ -1943,7 +1943,7 @@ class Server:
             if data is not None:
                 self.preview_reads[ident] = time.monotonic()
         if data is None or version is None:
-            raise NotHeld("no such preview: the page's values were saved, reset, or changed since")
+            raise NotHeld("no such preview: the page's values were reset, or the document changed since")
         return data, version
 
     def live_parameters(self, ident: str, version: str) -> list[dict[str, Any]] | None:

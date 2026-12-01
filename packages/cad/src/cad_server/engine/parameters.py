@@ -11,11 +11,11 @@ live worker recorded the bytes of the value the document holds), and so does an 
 agent sets them in the code.
 
 ``preview`` (``Previewing``) is what the page's Parameters tab asks as a person moves a value (``POST
-/api/v1/documents/model/<id>/preview``): the model on screen at those values, built in its warm worker with
-nothing written. The values are checked against the rows (``parameters.changes``) and the script's bytes against
-its last run's (``standing``); then the worker loads the script with those values in place of the defaults its own
-script declares and builds that one model (``cad.engine.build.preview``), which serialises it as an ``.xbf``'s
-bytes. Those are held in the server's memory for the page that asked (``serve.Server.keep_preview``, under an id
+/api/documents/<id>/preview``, and ``/api/v1/documents/xbf/<id>/preview``): the model on screen at those values,
+built in its warm worker with nothing written. The values are checked against the rows (``parameters.changes``)
+and the script's bytes against its last run's (``standing``); then the worker loads the script with those values
+in place of the defaults its own script declares and builds that one model (``cad.engine.build.preview``), which
+serialises it as an ``.xbf``'s bytes. Those are held in the server's memory for the page that asked (``serve.Server.keep_preview``, under an id
 of its own, ``<id>~preview-<token>``, which only that page is told and reads as its ``source``) and are nothing
 else: not the document, its version, its ``.xbf`` or the worker's last run. Per document one preview builds at a
 time and one waits, the newest: a request that comes while one waits takes its place, and the one it replaces is

@@ -185,20 +185,21 @@ class ViewerApp(CadApp):
     def _live_model(self, ident):
         # A model whose build a live worker holds is registered with this engine's server (its loader) while its
         # .xbf is the one that build wrote (the daemon's ``models.Models.held``, which lets go of one another process
-        # wrote since): its source, and the parameters that worker recorded, which a preview builds at.
+        # wrote since): its source, and the parameters that worker recorded, which a preview builds at, each with
+        # whether a preview may set it (``parameters.served``).
         server = self.server
         if ident not in server.model_loaders:
             return None
         row = server.model_held(ident) or {}
         if ident not in server.model_loaders:
             return None
-        from cad.engine.parameters import record, recorded
+        from cad.engine.parameters import served
 
         live = server.parameters(ident, None)
         rows = live.get("rows") if isinstance(live, dict) else None
         source = row.get("source") or {}
         return {"source": {"script": source.get("script"), "name": source.get("name"), "builtAt": row.get("builtAt")},
-                "parameters": recorded(record(rows)) if isinstance(rows, list) else None}
+                "parameters": served(rows, live=live) if isinstance(rows, list) else None}
 
     def _read(self, request, route, query=()):
         return document_read(self.server, request, route, query, self.page)
