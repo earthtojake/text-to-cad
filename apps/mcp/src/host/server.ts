@@ -1,18 +1,16 @@
-import type { LibraryModel } from '@cad/ui/library';
-import type { CadUpdateState } from '@cad/core/client';
 import type { Bridge, CallOptions, ToolResult } from './bridge';
 import { isHostRefusal, type Channel } from './channel';
 import { refusalOf } from './unreachable.js';
 
 /**
  * The launch/view protocol this page speaks with `cad-mcp` (its `PROTOCOL`): a launch names a
- * model by its absolute path (`page: viewer`, with its document's read) or the home (`page: home`), and
- * carries what the page needs to start on it alone; a view makes one call a second (`cad_sync`: the
- * agent's requests, the engine's events since its cursor, its answer to a capture) and reaches the
- * engine's routes through `cad_http`. Every one of the page's calls carries its app capability (the launch's
+ * model by its absolute path (`page: viewer`, with its document's read) or the home (`page: home`, with the home's
+ * read of Recents), and carries what the page needs to start on it alone (the engine's description); a view makes one
+ * call a second (`cad_sync`: the agent's requests, the engine's events since its cursor, its answer to a capture) and
+ * reaches the engine's routes through `cad_http`. Every one of the page's calls carries its app capability (the launch's
  * `dev.texttocad/httpToken`: `host/capability.ts`): `cad_http` as a header, `cad_sync` as `app`.
  */
-export const PROTOCOL = 10;
+export const PROTOCOL = 11;
 
 /**
  * A document's read, as the engine answers `GET /api/documents/<id>` (its wire format): the document's id, kind and
@@ -45,21 +43,16 @@ export interface Launch {
    * the sync carries; never where the model reads the launch.
    */
   document?: DocumentRead;
-  /** The server's version and platform: the page starts on the launch alone. */
+  /** The server's version: a page of another protocol names it as it says it cannot show the launch. */
   version?: string;
-  platform?: string;
-  /** The home's library as it stood, so the home draws its cards without asking first. */
-  recents?: Recent[];
-  /** The projects as they stood (`GET /api/v1/projects`'s): the home's sidebar, at once. */
-  projects?: { id: string; name: string; root: string; created: number | null; opened: number | null; missing: boolean }[];
-  /** Whether this computer has a chooser for the home's Import (a file, a folder). */
-  pick?: boolean;
-  /** Whether one chooser there takes a file or a folder (a Mac's): the home's Import is then one button. */
-  pickAny?: boolean;
-  /** Whether this computer has a file manager Reveal can open: the file menus offer it only where it does. */
-  reveal?: boolean;
-  /** What the update button shows, as the server last knew it (`auto_update.button`), so it draws with the card; null where cad cannot update itself. */
-  cadUpdate?: CadUpdateState | null;
+  /**
+   * The engine's description (`GET /api/server`'s, as it answers this session): what it does for the page, as data,
+   * its platform and its update, so the page starts on the launch alone. Like the document's read it reaches the page
+   * alone (`SERVER_META`, which `readLaunch` puts here).
+   */
+  server?: Record<string, unknown>;
+  /** The home's read of Recents (`GET /api/home?place=recents`'s), on the home's launch: the page's alone (`HOME_META`). */
+  home?: Record<string, unknown>;
   /**
    * The viewer's page of what the launch shows, with its link (`?token=`), where the engine gives one
    * (`cad_server/mcp/server.py`'s `_reach`): Open in browser's, and the page a view whose host carries
@@ -67,11 +60,6 @@ export interface Launch {
    */
   browser?: string;
 }
-/**
- * A document in the library every CAD view shares, as `GET /api/v1/documents` lists it: its document's
- * `id`, `kind` and `api`, its record's kind as `record`, always `file` (the home hands it on as the library's, `libraryRow`).
- */
-export type Recent = LibraryModel & { id: string; kind: string; record: 'file'; api?: string };
 /** What the agent asks of a view, which its sync hands it. */
 export type ViewRequest =
   | { seq: number; type: 'show'; launch: Launch }
@@ -117,15 +105,24 @@ export class ServerError extends Error {
 export const toolText = (result: ToolResult, fallback = 'CAD could not do that.') =>
   result.content?.find(part => part.type === 'text')?.text || fallback;
 
-/** Where CAD's server hands the page a launched document's read (`cad_server/mcp/server.py`'s `_DOCUMENT_META`). */
+/**
+ * Where CAD's server hands the page what it starts on, in a tool result's UI-only metadata (`cad_server/mcp/server.py`'s
+ * `_DOCUMENT_META`, `_SERVER_META`, `_HOME_META`): a launched document's read, the engine's description, the home's read.
+ */
 export const DOCUMENT_META = 'dev.texttocad/document';
+export const SERVER_META = 'dev.texttocad/server';
+export const HOME_META = 'dev.texttocad/home';
 
-/** The launch a tool's result carries, with its document's read from the result's UI-only metadata where it has one. */
+/** The launch a tool's result carries, with what the result's UI-only metadata carries for the page beside it. */
 export function readLaunch(result: ToolResult | undefined): Launch | null {
   const launch = result?.structuredContent?.launch as Launch | undefined;
   if (!launch || typeof launch !== 'object' || (launch.page !== 'home' && launch.page !== 'viewer')) return null;
-  const read = (result?._meta as Record<string, unknown> | undefined)?.[DOCUMENT_META] as DocumentRead | undefined;
-  return read && typeof read === 'object' && typeof read.id === 'string' ? { ...launch, document: read } : launch;
+  const meta = (result?._meta as Record<string, unknown> | undefined) ?? {};
+  const object = (value: unknown) => (value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null);
+  const read = object(meta[DOCUMENT_META]) as DocumentRead | null;
+  const server = object(meta[SERVER_META]);
+  const home = object(meta[HOME_META]);
+  return { ...launch, ...(read && typeof read.id === 'string' ? { document: read } : {}), ...(server ? { server } : {}), ...(home ? { home } : {}) };
 }
 
 /**

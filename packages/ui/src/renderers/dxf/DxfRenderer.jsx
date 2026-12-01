@@ -399,7 +399,6 @@ function DxfSurface({ view, data }) {
   } : null;
 
   // What is picked, as the frame reads it: Quick Edit's chips and their cards' rows, and the hover tip.
-  const resource = resource;
   const copyText = useCallback(ids => sceneCopyText(resource, ids, host.promptSubject), [resource, host.promptSubject]);
   const tip = useCallback(id => (drawing ? drawingPickTip(drawing, id, units.unit, t) : ""), [drawing, units, t]);
   const inspect = useSceneInspect({ scene, selection, describe, tip, data: "drawing" });

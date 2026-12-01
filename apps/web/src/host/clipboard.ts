@@ -31,7 +31,7 @@ export const browserClipboard: WebClipboard = {
   async writeImage(image) {
     const png = await image;
     if (png.type !== 'image/png') throw new Error('Screenshot must be a PNG.');
-    const response = await fetch('/api/v1/local/clipboard', { method: 'POST', headers: { 'x-cad-viewer': '1', 'content-type': 'image/png' }, body: png });
+    const response = await fetch('/api/local/clipboard', { method: 'POST', headers: { 'x-cad-viewer': '1', 'content-type': 'image/png' }, body: png });
     if (!response.ok) {
       const detail = await response.json().catch(() => null);
       throw new Error(detail?.error || 'Could not copy screenshot to the local clipboard.');
