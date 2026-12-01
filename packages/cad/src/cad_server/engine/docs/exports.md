@@ -15,11 +15,6 @@ Preview -- is an input. A posed or partial file is a function in the model's cod
   own file at the version that file had then (its state, `ids.stamp`), checked again in the worker before anything is
   written. Every type is exported from its file this way: a model's `.xbf` too, whoever made it and whether a live
   worker holds its build or not; nothing is built again.
-- **Under `/api/v1`**, which the page read before, a file the engine serves (a STEP or an xbf, a model's among them)
-  is named by its id at the version `/api/v1/documents/<id>/version` said (a live model's generation, a file's
-  state), checked before the job, and read from its file at its state then, checked again in the
-  worker; a mesh file (GLB, STL, 3MF) or a KiCad file by its path at the bytes shown (the catalog's hash of them),
-  checked before the job and, by its state, again in the worker.
 
 Nothing the engine read of a file before stands in for it: one rewritten just before the export (which its page
 already shows, reading the bytes itself) is exported as it is now, never refused until a read of it in the

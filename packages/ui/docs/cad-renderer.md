@@ -1050,7 +1050,7 @@ client while another pane still needs it.
 
 CAD helper suites retain format, state, geometry, reference, selection,
 settings and loading behavior. Core tests cover independent client origins,
-cancelled and late responses, polling ownership, cache/worker lifetime, and
+cancelled and late responses, the event stream's ownership, cache/worker lifetime, and
 session cancellation and client-owned writes. The browser integration harness exercises actual WebGL
 rendering with two viewers, PNG captures, host title ownership
 and state round trips through unmount/remount.

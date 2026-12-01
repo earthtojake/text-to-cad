@@ -27,14 +27,13 @@ cad_server/
                          #   from the library's registry), each a shell over the function or
                          #   parser that does the work; the one table of the spellings it had
   viewer/                # the engine's HTTP application (engine_app), launcher (main), routes
-                         #   (http_app: /api, and /api/v1 with its document kinds in kinds), a
+                         #   (http_app: /api, unnumbered, and the one hand-over an earlier release's page
+                         #   reads), the kinds of documents and what each exports (kinds), a
                          #   document's files for every type (document_files), the one watcher behind
                          #   the pages' event streams (watcher), the home's one read of a place, its one
                          #   row and its revision (home), the one folder walker (walker), files by
-                         #   absolute path (backend), a file's catalog row (scanner), the folders a person opened as
-                         #   projects, each shown a folder at a time under /api/v1 (projects), /api/v1's rows
-                         #   of the library (recents), a STEP's and an .xbf's serve
-                         #   by the engine and in-process document reads (documents), a KiCad board's or
+                         #   absolute path (backend), what a file is to a page by its name (scanner), the
+                         #   folders a person opened as projects (projects), a KiCad board's or
                          #   schematic's project files, which its page plots (kicad_project), a robot's
                          #   files, which its page resolves (robot_files), and the view core beside the page
                          #   (/cad-occt/: the cad-occt distribution's WebAssembly module and its texts, view_core)
@@ -66,7 +65,7 @@ cad_server/
   whats_new.py           # the releases whose What's new the person has seen
   updates.py             # the hourly read of the version feed, and PyPI asked for `cad update`
   notices.py             # the project's notices the feed carries: said after a command, in `cad doctor`
-                         #   and to the viewer (`cadNotices`)
+                         #   and to the viewer (the engine's facts' `notices`)
   assets.py              # where the bundled runtime is
   _internal/             # the environments models run in (base, extras, scan), cad's own update
                          #   (auto_update, auto_update_helper),
@@ -319,7 +318,7 @@ each again by the feed's rules and drops one that fails; kept with the feed in `
 notices ignore the key). Where this cad reads the feed (`updates.checking`), whatever automatic updates are set to, a
 command says each that applies on stderr after its own output, at most once a day by its id (`notices.json` in the
 state folder, written before it is said), on the rules of the stayed-behind line; `cad doctor` lists each; and
-`GET /api/v1/server`'s `cadNotices` hands them to the viewer. With none, nothing says anything.
+the engine's facts (`GET /api/server`'s `notices`, its `engine` event's) hand them to the viewer. With none, nothing says anything.
 
 **In the MCP channel** (`mcp/server.py`'s `attention`), for an agent that never sees cad's stderr: the stayed-behind
 line (at once where the update failed or cannot begin; where automatic updates are off, that the release is out and to
@@ -327,7 +326,7 @@ ask before `cad update`) and each notice, under `cad needs attention:`, in the i
 once a session on the first result of an agent's tool. From the feed as last read and the records; nothing when all is
 well.
 
-**The update button** (`auto_update.button`, `GET /api/v1/server`'s `cadUpdate`; `POST /api/v1/local/update`).
+**The update button** (`auto_update.button`, the engine's facts' `update`: `GET /api/server`'s, its `engine` event's; `POST /api/local/update`).
 Where cad can update itself (a uv global install), whatever the switch says, the viewer and the CAD app show it while
 PyPI, as last read, names a newer release: one state, Update (a click updates in place and restarts), working
 while an attempt of this release is underway, or, where the last did not install what it was for and cad is still
@@ -437,10 +436,12 @@ command's is.
 ## HTTP
 
 The engine's HTTP API is `/api` (`viewer/http_app.py`; the routes are listed in the engine README's **Wire
-format**), with the routes the page read before under `/api/v1` (its document kinds `viewer/kinds.py`) until it
-reads the new ones: the pages are at the root, and every route they call is under it.
+format**): the pages are at the root, and every route they call is under it. It has no version number: the page,
+the CAD app and the engine ship together, and the API changes with them. One route stays at an earlier release's
+address, `GET /api/v1/server` (the hand-over, **Wire format**): what a page of an earlier release, open while cad updated, reads
+to reload into this release's page (`release`, `instance`, `identityToken`, and nothing else).
 
-The viewer exposes `POST /api/v1/local/clipboard` for explicit viewport PNG copies. It uses the same host
+The viewer exposes `POST /api/local/clipboard` for explicit viewport PNG copies. It uses the same host
 and custom-header gates as other mutation routes, limits images to 20 MiB, and delegates native delivery
 to `viewer/clipboard.py`. It never reads the clipboard. Unsupported desktop clipboard environments return
 an error.

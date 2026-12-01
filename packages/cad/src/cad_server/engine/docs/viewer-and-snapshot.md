@@ -6,16 +6,14 @@ The viewer and its document reads share the daemon's HTTP listener. The page
 reads a document's files (`/api/documents/<id>/file?name=`, as its read lists them: an `.xbf`'s or a STEP's file, a
 preview's `.xbf`) and derives what it draws from them in the browser with the view core (a WebAssembly build of the
 kernel), and hears what changes on its event stream (`/api/events`, **Wire format**), which the engine's one watcher
-feeds. Until the page reads those, it reads `/api/v1/documents/<kind>/<id>/source` and waits on
-`/api/v1/documents/<id>/version`, which dispatch asks of the engine directly, in process (`/api/doc/<id>/version`,
-`serve.py`'s, which binds no listener of its own: the engine's reads are served only through the daemon's). Reading
-a document for a page reads nothing of it in the engine.
+feeds. The engine's server (`serve.py`) binds no listener of its own: its documents are served only through the
+daemon's. Reading a document for a page reads nothing of it in the engine.
 The view core comes from the same listener, beside the page at `/cad-occt/` (`cad_server/viewer/view_core.py`): the
 module the cad-occt distribution carries (`cad_occt.modules()`), the installation's one copy of it, named by its
 digest and sent as immutable, the page's manifest naming it, and OCCT's licence texts and the notice beside it; the
 CAD app's page reads the same files through its tunnel. Where cad-occt holds no module, each is refused in one line.
 The engine's own XBF/STEP reads (an inspection's, a snapshot's), a DXF's read for its still and geometry facts run in
-child processes; the DXF pane's drawing is the page's own, by the view core, of the file's bytes (`source`), as a
+child processes; the DXF pane's drawing is the page's own, by the view core, of the file's bytes (its `file?name=`), as a
 kernel document is read. A launcher starts or reuses the
 engine's one page, prints its authenticated URL -- a file's page, `/<id>`, for each file it names,
 else the home's -- and exits. A library server made without the daemon's listener (a render
@@ -47,7 +45,7 @@ edges on it win; a see-through one (a translucent part's, X-ray's), which writes
 hair forward (`render/occt.py`'s `SEE_THROUGH_OFFSET`), so lying on an opaque face it is in front
 of it at every pixel, never in shards along the two faces' triangles: the viewer's rule (the
 bundled `@cad/core`'s `lib/viewer/surfaceLook.js`). The engine serves the record's image as
-`GET /api/v1/look/environment`. The viewer's page asks for neither, on any host:
+`GET /api/look/environment`. The viewer's page asks for neither, on any host:
 it draws by its own copies of both, the bundled `@cad/core`'s record of the release's look and the image a file of
 its own build, read once for the page, and the document's scene brings them as its own lighting
 and surface rule (the bundled `@cad/core`'s `lib/xbf/xbfLook.js`), which the viewer's viewport and the snapshot

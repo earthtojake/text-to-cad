@@ -568,9 +568,8 @@ mutations are never replayed. The app capability does not: the shim makes one fo
 and gives it to every session it opens, so the views the host shows sync again with the new
 session at their next call. Only a view from before the host restarted the shim carries one
 no session takes.
-Host-specific capability corrections live in the stdio transport (`cad_mcp/shim.py`). A kernel document's and a
-drawing's changes come with the view's sync; a KiCad document's and a robot's version polls use `wait=0` in the page’s
-tunnel so they never occupy a host call slot. The engine has no such
+Host-specific capability corrections live in the stdio transport (`cad_mcp/shim.py`). Every document's changes come
+with the view's sync (what it watches), so no request of the page waits in a host call slot. The engine has no
 host-specific timing rule. Codex's manifest launches `cad mcp`.
 
 ## Develop
