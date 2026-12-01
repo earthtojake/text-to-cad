@@ -200,26 +200,34 @@ Where the mechanism is written:
 ## Public modules and lifetimes
 
 Use `@cad/core/client`, `/common/*` and `/lib/*` exports.
-Construct `createCadClient({ origin, fetch })` in a host. Its `exports` service
-(`client/exports.js`) asks the session's epoch, submits idempotent jobs, long-polls their
-status and names a ready job's file URL (`fileUrl`). It
-starts no download; the host hands that URL to the browser. Construction is
-inert; subscriptions start catalog polling, which the host's `shouldPoll` gates
-(the web's pauses while its page is hidden). The client also carries what every
-CAD view asks of its server, so each host reaches it the same way: the model
-library (`recents`, `changeRecents`, `thumbnail`, `keepThumbnail`), Import
-(`pick`: a file, `{ folder: true }` a folder, `{ any: true }` either where the server's
-`pickAny` says one chooser takes both), Reveal (`reveal`), the person's analytics answer and language (`consent`, `language`), What's
-new (`whatsNew`) and what the page did for
-telemetry (`reportActivity`: a touch, a Quick Edit that went, or a crash); every
-change (POST, PUT, PATCH or DELETE) carries the viewer's guard header. A host reports its page's crashes
+A host with an engine constructs two things over the fetch it sends every request with and its ONE events port
+([workspace services](docs/workspace-services.md)): `createCadClient({ origin, fetch, events, store, given })`, the
+renderers' service (`CadService`: its `documents`, its `exports`, its `viewCore()`), and `createWorkspace({ origin,
+fetch, server, events, inline, given })`, everything else the engine holds, over its `/api` routes. Construction is
+inert, and neither asks anything on a timer: what changes is heard on the events port. The client's `exports` service
+(`client/exports.js`) asks the session's epoch, submits idempotent jobs, follows their status on the events port
+where it has one and names a ready job's file URL (`fileUrl`). It starts no download; the host hands that URL to the
+browser. The workspace carries what every CAD view asks of its engine, so each host reaches it the same way: who the
+engine is and what it does here, as data (`server`, `capabilities`: `GET /api/server`), the home (`home(place, { q
+})`: `GET /api/home`, one read of a place -- its rows, the project's leading files below it in `recent`, the projects,
+whether it is `truncated`, and its `revision` -- and `star`, `opened`, `remove`, `keepPicture`, `count`: `POST
+/api/home`), a row's picture (`picture(row)`: `GET /api/documents/<id>/thumbnail?v=<row.picture>`, or its bytes where
+`inline`), the projects (`projects.add(folder)`: the project it already is, or is inside, where it is;
+`projects.remove(id)`), Import (`pick('file' | 'folder' | 'any', { start })`: a folder's chooser opening in `start`;
+either where `capabilities.pickAny` says one chooser takes both), Reveal (`reveal(path)`), Open in
+(`openIn.apps(id)`, `openIn.open(id, target, app)`), the page's link (`link()`), the person's settings
+(`settings.read()`, one read shared until a `settings` event replaces it; `settings.write(change)`), cad's update
+(`engine.read()`, `engine.update()`, `engine.dismissUpdate(at)`) and what the page did for telemetry
+(`activity(...)`, where `capabilities.activity`); `watch({ places }, onChange)` tells a place's new revision, the
+engine's facts, the settings and the connection as the events port says them. Every change carries the viewer's
+guard header. A host reports its page's crashes
 with `createCrashReporter(send, { fileOf })`, which makes each with `crashOf` (a
 cancellation, an `AbortError`, is none) -- the
 error's type and its script frames, oldest first, never its message, a value or a
 URL (`fileOf` names a script by its file's own name, `scriptFileOf` by default, and
 a frame in one of the page's own chunks also names its debug id, from the table the
 page's build wrote, `__cadChunkIds`) -- and sends each distinct one once a page, a few
-at most. A page's build stamps each chunk with the id its text and its source map decide
+at most; `listenForCrashes(report)` hands it the page's uncaught errors and rejections. A page's build stamps each chunk with the id its text and its source map decide
 (`@cad/core/chunk-ids`, a Node module the builds import), never the bundler's,
 which names the code alone: PostHog keeps one map an id. That map leads into the shared
 packages' `src/`, not their `dist/`: the build loads their modules with the maps their own
@@ -227,32 +235,22 @@ builds wrote (`@cad/core/source-maps`), and fails if a chunk's map still ends in
 compiled code. Each page's build also writes `THIRD_PARTY_LICENSES.txt` beside it
 (`@cad/core/third-party-licenses`): every `node_modules` package its chunks and its
 workers' chunks hold, by name, version and declared licence, with the licence text the package
-ships, and a build fails on a bundled package that declares no licence. `dispose()` stops polling, aborts
+ships, and a build fails on a bundled package that declares no licence. `dispose()` aborts
 requests and lets the files on screen go. A body longer than a host's transport carries in one reply is the
 transport's to carry in parts, and the client sees it whole. Request
 failures retain operation, URL, method, kind and HTTP status for host-owned
 error presentation.
-`serverInfo()` caches stable metadata; `serverInfo({ fresh: true })` performs
-a new request so development restart polling observes identity changes and
-connection failures.
 
-Files are named by absolute path, and a document the engine holds by its id alone (a model's)
-by that id. The catalog holds the documents on screen, each row carrying its document's `id`,
-by which rows join: one file however its path is spelled (a symlink, a case variant) is one row.
-`resolveEntry(file)` reads one, from `GET /api/v1/documents/<id>` for an id and `GET /api/v1/documents?path=` for a path (one the
-server lacks is an `isMissingFileError`, in the engine's words for an id it does not hold),
-`entryOf(file)` is the row the catalog has, and `createRenderSession({ file })` keeps the displayed
-file's entry current as polling refreshes it. A cancelled or older request
-cannot overwrite a newer file revision. `projects()` lists the folders a person opened as projects (no
-documents: a project is its folder), `projectFolder(id, { path, q })` reads one folder of one, below its root (its
-subfolders, then every file in it, rows as `recents()` reads them; a file that is no document has no `documentKind`,
-`api`, picture or pin, and is opened in an app with `openInApps(id)` and `openIn(id, "source", app)`) or with words
-searches everything below that folder, `openProject(path)` opens a folder as one (the project it already is, or is
-inside, where it is), `removeProject(id)` forgets one, and `pick({ folder, start })` asks the desktop's chooser for a
-folder, opening in `start`. A row names the project it is in by its id (`project`); an entry names it in full, with
-the folder the document is in below the project's root (`project.folder`).
+Files are named by absolute path, and every document by its id: a page goes to a document by its id, and asks for one
+by its file's path only to learn its id (`documents.open(path)`, `GET /api/documents?path=`; one the engine lacks is an
+`isMissingFileError`, with the path of the file it was where the engine knows it). A home's row carries its document's
+`id`, by which rows join: one file however its path is spelled (a symlink, a case variant) is one row. A row names the
+project it is in by its id and its path below the project's root (`project`); a document names it in full, with the
+folder it is in below the root (`local.project`). A file that is no document has no `kind` and no picture or star, and
+is opened in an app with `openIn`; a folder of a project's place is a row too (`folder: true`), and a file the engine
+lists that is not there is `gone`.
 
-`CadWorkspaceService` exposes its `documents` and the view core they are read by
+`CadService` exposes its `documents` and the view core they are read by
 (`viewCore()`, one per service). A document reaches a page through ONE interface whatever holds it
 ([docs/documents.md](docs/documents.md)): `documents.open(ref)` answers a `CadDocument` -- its id, kind, name, files
 (each with its size and opaque version), version, `read(name)` a file's bytes, `watch` where it can change, and, where
@@ -310,8 +308,8 @@ lists its files and whose robot does not resolve opens with every file listed, a
 reader finds it (`lib/kicad/projectFiles.js`). An SRDF's URDF is found beside it by listing, or named by `urdf`;
 `packages` names a ROS package's folder for `package://`, `references` the file each absolute reference names, and
 `leftOut` each file a share left out, why and in words (a share's manifest's): the document's `facts`. The service
-answers the catalog (the one document, by `/<name>`) and the document itself (`documents`, which every renderer
-reads). What needs an engine it leaves out ([workspace services](docs/workspace-services.md)).
+answers the document itself (`documents`, which every renderer reads, by its id or its path in the set). What needs an
+engine it leaves out: it has no workspace ([workspace services](docs/workspace-services.md)).
 
 A robot description is resolved in the page, on every host, by `lib/urdf/robotDescription.js`
 (`resolveRobotDescription`, over `robotFileSet`): the engine's former viewer payload ported with the readers and
@@ -357,11 +355,10 @@ its path exactly one share id (22 base64url characters), and its fragment `delet
 delete page; any other fragment (such as an earlier link's key) is passed over, and any other path is
 null. `isShareSecret` checks a delete secret's form.
 
-`createHttpPromptFiles({ origin, fetch })` is how a Quick Edit's message names the files on the viewer
-server's computer: `folders()` reads its workspace (`start`, the folder it was last launched in) and the
-person's home from its description (`GET /api/v1/server`), which the message names each file from
-(`displayPath`). The page makes a Quick Edit's snapshot packet itself (below), and asks the server nothing
-for it. The annotation format, and
+A Quick Edit's message names the files on the engine's computer from the folders the engine says it is in (its
+description's `start`, the folder of the latest launch, and the person's `home`: the shared shell's `promptFiles`,
+over the workspace), each by `displayPath`. The page makes a Quick Edit's snapshot packet itself (below), and asks the
+engine nothing for it. The annotation format, and
 the code that draws an annotation in a scene for the viewer and for a snapshot alike, is
 `common/annotation.js`, which reads a packet's shortened marks as the page's own: one with no id takes one
 by its place, `touches` may be selectors, and an area with no triangles is its outline, drawn as a closed line

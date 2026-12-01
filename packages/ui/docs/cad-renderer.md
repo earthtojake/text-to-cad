@@ -112,7 +112,7 @@ short allowlist that carries a reason per line and fails when an entry goes
 stale. The same script holds every split-out renderer to its slice
 (`RENDERER_SLICES`): a renderer imports the kit, `renderers/workspace` (the
 backend connection a file is prepared against, the host's viewer preferences and
-command types, and `useWorkspaceDocument`), shared UI and core, and never another
+command types, and `useViewServices`), shared UI and core, and never another
 renderer. It holds the host's file viewer (`src/file-viewer`) to the mirror of
 that rule: the file viewer mounts a renderer through the registry and imports
 none itself, so no host pays for a family it is not showing. The
@@ -263,14 +263,15 @@ says it changed; `shell.syncSceneBounds()` carries the moved bounds to the stage
 None of them renders a component.
 
 The workspace half of a renderer's surface is one hook too
-(`renderers/workspace/useWorkspaceDocument.js`): `useWorkspaceDocument({ view, data })`
-returns the live catalog entry of the prepared file, the prompt `resource`, the
-`services` object the shell takes, the host's commands and `reopen` (the document hook's `onGone`); and
+(`renderers/workspace/viewServices.js`): `useViewServices({ view, data })`
+returns the CAD service the file was prepared against, the view's key, the
+`services` object the shell takes and the host's commands; `useDocumentResource(file, version)` is the prompt
+`resource` of the document on screen at the version drawn; and
 `useDeclinedSelectReference` consumes a host's request to select a reference in
 a file that has none without changing the view. A renderer is then its
 document's load ([the document hook](#a-document-on-screen-the-document-hook)), its tool list, its tools' rows and its
 panel's sections, if it has any (`mesh/MeshRenderer.jsx`, `robot/RobotRenderer.jsx`). The DXF renderer uses the
-workspace module without the shell: it has no scene, so it reaches the same catalog entry and commands directly.
+workspace module without the shell: it has no scene, so it reaches the same service and commands directly.
 
 The shell's behaviour has one real-browser test,
 `kit/shell/RendererShell.browser.test.mjs` (deferred files, warm reopen, isolated
@@ -302,7 +303,7 @@ useDocument<T>({
   adopt,                // (value, document, { fail, moved }) => undo | void, as a value goes on screen
   preview,              // a CadDocument drawn in the document's place (a model at other values), or null
   opening,              // the loading line before the reader says anything
-  onGone,               // the document is not there: workspace.reopen (the catalog read again, the view reloaded)
+  onGone,               // the document is not there: view.reload (the document opened again, the view reloaded)
   initial,              // () => { document, value } | null: a value the family holds for `file`, drawn at once
 }): DocumentLoad<T>
 
@@ -337,12 +338,12 @@ What it does for every renderer:
   a watch the backend refused is the load's failure until the next attempt (a read landing does not clear it); its
   build as its backend says it; a preview read with what is held and drawn over the document.
 
-`documentAlert(load, { name, t, catalogError, drawing, words, empty, sliced, picture, openInBrowser, partial })` says, in
-this order: a frame that refuses the reader, the catalog unread, the open or first read failed, the last build failed, a
+`documentAlert(load, { name, t, drawing, words, empty, sliced, picture, openInBrowser, partial })` says, in
+this order: a frame that refuses the reader, the open or first read failed, the last build failed, a
 value on screen lacking some of its parts (`partial: { title, message, details? }`, the family's own words: one robot
 mesh missing, a schematic's sheet that would not plot), a later version unread, the value's reader broken since,
 nothing to draw (`empty`), or a slicer's print file (`sliced`); `drawing` says it of a drawing, `words` are a family's
-own for an opening that failed and for a failure said over the value on screen (`{ opening, kept(message) }`: a
+own for a failure said over the value on screen (`{ kept(message) }`: a
 board's, a schematic's), and a refusal that carries its own failure record (a request's, the KiCad reader's past its
 deadline) is said as that. A reader's refusal that says itself (its error's `alertIn(t)`: an SRDF with no URDF beside
 it) is said in those words, over the failure's card.
@@ -384,7 +385,7 @@ a share's and the files in hand have none.
 `CadDocument`'s files by `read(name)` (every file it needs is listed; `facts` carries what resolves names; the bytes
 are lent: copy before a Worker takes them), reusing `previous` where it can (`previousDocuments` says which of its
 files moved), throwing a `view-core-*`-coded (or other final) error for bytes it refuses. (2) Its renderer:
-`useDocument` with that reader, `release`, `onGone: workspace.reopen`, `initial` where the family keeps values across
+`useDocument` with that reader, `release`, `onGone: view.reload`, `initial` where the family keeps values across
 opens, and an `adopt` whose `moved()` a later read of the value's calls on a `cad-document-moved` or missing file; draw
 `load.value` (`load.drawn` where it previews); give its shell `busy`, `updating`, `progress` and `documentAlert(load,
 …)` (with `partial` for a value that lacks some parts); publish its export view from `load.document.exports` where the
@@ -855,7 +856,7 @@ a GLB Explode, its routine and Clip; a robot Position and Clip; an STL or a 3MF 
 ## Host integration
 
 ```tsx
-import { createCadClient } from '@cad/core/client';
+import { createCadClient, createEventStream } from '@cad/core/client';
 import { FileViewer } from '@cad/ui/file-viewer';
 import { createXbfRenderer } from '@cad/ui/renderers/xbf';
 import { createCadPreferences } from '@cad/ui/renderers/workspace';
@@ -863,7 +864,7 @@ import '@cad/ui/styles.css';
 
 const client = createCadClient({
   origin: backendOrigin,
-  shouldPoll: () => document.visibilityState !== 'hidden'
+  events: createEventStream({ origin: backendOrigin })
 });
 const preferences = createCadPreferences({
   initial: restoredPreferences,
@@ -882,10 +883,9 @@ const renderers = [createXbfRenderer({ client, preferences })];
 ```
 
 `source.id` names the file source a document's key is made of, independently of the
-backend's port. The client serves a
-file by its absolute path and catalogs only the files on screen; `client.projects()` lists the projects a person
-opened and `client.projectFolder(id, { path, q })` reads one folder of one (or searches below it), and `isMissingFileError(error)`
-says the file asked for is not there. The host owns source access, file selection,
+backend's port. The client opens a document by its id or its file's absolute path (`client.documents.open(ref)`),
+and `isMissingFileError(error)` says the one asked for is not there; the projects and their folders are the engine's
+`Workspace`'s (`workspace.home('project/<id>/<path>', { q })`). The host owns source access, file selection,
 URL/history, title, navigation, browser storage and application color scheme. It calls
 `client.dispose()` when the connection is no longer owned.
 
@@ -1017,7 +1017,7 @@ The optional `live: LiveViewBinding` registration binds a mounted
 `LiveViewController` for app-owned view tools. It reports the actual resource
 revision, selection, camera, display and mode, supports explicit controls and
 captures a PNG without prompt delivery or clipboard effects. It never substitutes
-catalog or persisted state for a live viewport. On unmount it retains only a
+a stored or persisted state for a live viewport. On unmount it retains only a
 serializable inactive snapshot; controls require the tab to be shown. See the
 [viewer host contract](viewer-host.md#app-specific-interfaces) for lifecycle and
 stale-operation rules, and [`liveBinding.ts`](../src/renderers/kit/shell/liveBinding.ts)
@@ -1026,19 +1026,10 @@ for the signatures every renderer shares; each renderer adds or declines its own
 
 ## Lifetimes
 
-The injected `CadWorkspaceService` owns its catalog — the files on screen, each read as
-it is asked for — and request controllers. The first
-subscriber starts the catalog and its two-second poll; further subscribers
-share them. The last unsubscribe stops polling. A host may gate the poll with
-`shouldPoll`; the web viewer's pauses while its page is hidden (the CAD app
-polls nothing: its views sync). `CadViewer` connects window focus and visible
-`visibilitychange` events to `refresh({ markRefreshing: false })`, so a tab in
-the background is current when it is shown, preserving browser refresh behavior
-without a DOM dependency in core. Catalog requests retain the ten-second
-timeout and the same error text.
-
-Each prepared CAD document holds a render session: its file is on screen, and its catalog row is read again while it
-is. A document's reads are its load's (`useDocument`): the load ends them as the view closes or a newer version
+The injected `CadService` owns its documents' request controllers and asks nothing on a timer: a document on screen
+hears its versions on the host's events port (the web's stream, closed while its page is hidden and opened again, a
+resync, as it is shown; the CAD app's sync), so a tab in the background is current when it is shown without a DOM
+dependency in core. A document's reads are its load's (`useDocument`): the load ends them as the view closes or a newer version
 supersedes them, and disposing the client aborts its requests. A kernel document's meshes are the view core's, in the page, by the engine's rule and
 tessellation; the browser keeps them by geometry key (`@cad/core`'s `lib/xbf/xbfCache.js`) and never writes a file.
 
