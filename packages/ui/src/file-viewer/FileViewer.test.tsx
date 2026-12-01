@@ -11,6 +11,7 @@ import { usePanelToggles } from '../../dist/file-viewer/panelToggles.js';
 import { PANEL_PEEK_DELAY_MS } from '../../dist/file-viewer/panelPeek.js';
 import { useProjectKey } from '../../dist/file-viewer/projectKeys.js';
 import { ModelLibrary } from '../../dist/library/ModelLibrary.js';
+import { fakeWorkspace, homeRead, homeRow } from '../../dist/host/testing/workspace.js';
 import { readFileSync } from 'node:fs';
 
 beforeEach(() => vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} }));
@@ -34,12 +35,12 @@ const navbar = () => document.querySelector('[data-viewer-navbar]');
 const fileName = () => document.querySelector<HTMLElement>('[data-file-name]')!;
 const labels = (selector = '[data-viewer-navbar]') => [...document.querySelectorAll(`${selector} a, ${selector} button`)].map(node => node.getAttribute('aria-label'));
 
-it('never names a document by its id: while it opens, the name the host hands, else none; once read, its own', async () => {
+it('names a document as its host does while it opens -- a host that names its documents by id says a name, or an empty one -- and once read, by its own', async () => {
   const ID = '906f6bff-80e7-5331-b842-dd377b720a7b';
   let answer = (_name: string) => {};
   const slow = { ...host, files: { id: 'slow', stat: (path: string) => new Promise(resolve => {
     answer = name => resolve({ path, name, kind: 'file', extension: 'xbf', size: 1, navigationPath: null }); }) } };
-  const view = open({ host: slow, file: ID });
+  const view = open({ host: slow, file: ID, name: '' } as never);
   expect(fileName().textContent).toBe('');
   view.rerender(<FileViewer file={ID} name="qdd_actuator" host={slow as any} renderers={[renderer]} state={{}} onStateChange={() => {}} />);
   expect(fileName().textContent).toBe('qdd_actuator');
@@ -58,7 +59,7 @@ it('has the panel\'s toggle from a document page\'s first frame, in the state it
     load: async () => ({ default: () => { usePanelToggles(React.useMemo(() => ({ left: { open: true, label: 'Hide panel', toggle() {} } }), [])); return <p>shown</p>; } }) });
   const toggle = () => document.querySelector<HTMLElement>('[data-navbar-panel="left"]');
   const look = () => [toggle()?.getAttribute('aria-expanded'), toggle()?.getAttribute('aria-disabled'), Boolean(document.querySelector('aside[data-panel-loading]')), fileName().textContent];
-  const view = render(<FileViewer file={ID} host={slow as any} renderers={[framed]} state={{}} onStateChange={() => {}} />);
+  const view = render(<FileViewer file={ID} name="" host={slow as any} renderers={[framed]} state={{}} onStateChange={() => {}} />);
   // The first frame: the toggle, open and pressable already, the panel's frame in its place, and no id for a name. The
   // frame is drawn as the view's loading panel is: the head's one block (a bar for the title not known yet), then the
   // placeholder rows, busy (their places against the view's are `PanelInset.browser.test.mjs`'s).
@@ -71,17 +72,17 @@ it('has the panel\'s toggle from a document page\'s first frame, in the state it
   expect(look()).toEqual(['true', null, false, 'qdd_actuator']);
   view.unmount();
   // The file's choice for this session, closed: the toggle says so, and no frame is drawn.
-  render(<FileViewer file={ID} host={slow as any} renderers={[framed]} state={{ renderers: { [JSON.stringify([ID, 'framed'])]: { panel: { open: false } } } }} onStateChange={() => {}} />);
+  render(<FileViewer file={ID} name="" host={slow as any} renderers={[framed]} state={{ renderers: { [JSON.stringify([ID, 'framed'])]: { panel: { open: false } } } }} onStateChange={() => {}} />);
   expect(look()).toEqual(['false', null, false, '']);
   cleanup();
   // The view's own rule (`sidebars.js`): with no choice, an 800px view (under 640px + the default 232px) has it
   // collapsed; the person's choice, open, holds there all the same, its frame at the width the view will draw (a
   // stored 660px within the grip's 480px bound).
   const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ width: 800, height: 700, top: 0, left: 0, right: 800, bottom: 700, x: 0, y: 0, toJSON() {} } as DOMRect);
-  render(<FileViewer file={ID} host={slow as any} renderers={[framed]} state={{}} onStateChange={() => {}} layout="desktop" />);
+  render(<FileViewer file={ID} name="" host={slow as any} renderers={[framed]} state={{}} onStateChange={() => {}} layout="desktop" />);
   expect(look()).toEqual(['false', null, false, '']);
   cleanup();
-  render(<FileViewer file={ID} host={slow as any} renderers={[framed]} state={{ renderers: { [JSON.stringify([ID, 'framed'])]: { panel: { open: true, width: 660 } } } }} onStateChange={() => {}} layout="desktop" />);
+  render(<FileViewer file={ID} name="" host={slow as any} renderers={[framed]} state={{ renderers: { [JSON.stringify([ID, 'framed'])]: { panel: { open: true, width: 660 } } } }} onStateChange={() => {}} layout="desktop" />);
   expect([...look(), document.querySelector<HTMLElement>('aside[data-panel-loading]')?.style.width]).toEqual(['true', null, true, '', '480px']);
   rect.mockRestore();
   cleanup();
@@ -239,16 +240,15 @@ it('draws the view\'s panel toggle in the navbar right after the logo: the same 
 
 it('draws the home\'s own controls at its navbar\'s right end: the search and Import, and no name of the home\'s after the logo; the layout in a row of the place\'s own', async () => {
   const user = userEvent.setup();
-  const models = [{ path: '/work/a.step', name: 'a.step', folder: '/work', opened: 1, updated: 1, created: null, pinned: false, missing: false, thumbnail: null, pictured: null },
-    { path: 'model-1', name: 'bracket', folder: null, opened: 1, updated: 1, created: null, pinned: false, missing: false, thumbnail: null, pictured: null, kind: 'model' }];
-  const library = { list: async () => models, change: async () => models, thumbnail: async () => null, open: async () => {}, pick: async () => {} };
+  const models = [homeRow('/work/a.step', { opened: 1, updated: 1 }), homeRow('/work/bracket.xbf', { opened: 1, updated: 1 })];
+  const workspace = fakeWorkspace({ read: async place => homeRead(place, models), capabilities: { pick: true } });
   // A 1440px row.
   const boxes = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
     const width = this.hasAttribute('data-viewer-navbar') ? 1440 : this.matches('nav') ? 36 : 0;
     return { x: 0, y: 0, left: 0, top: 0, right: width, bottom: 40, width, height: 40, toJSON() {} } as DOMRect;
   });
   open({ host: { ...host, navigation: { openFile() {}, home() {} } }, file: null,
-    presentation: { home: <ModelLibrary library={library as any} onLayoutChange={() => {}} /> } } as any);
+    presentation: { home: <ModelLibrary workspace={workspace} onOpen={async () => {}} onLayoutChange={() => {}} /> } } as any);
   await screen.findByText('a.step');
   const home = navbar()!.querySelector<HTMLElement>('[data-navbar-home]')!;
   const right = home.querySelector('[data-navbar-home-right]')!;
@@ -372,7 +372,7 @@ it("makes the logo the way home wherever the host has a home: a real link where 
   await user.click(screen.getByRole('menuitem', { name: 'Open in' }));
   expect(within(screen.getByRole('menu', { name: 'Open in' })).getAllByRole('menuitem').map(item => item.textContent)).toEqual(['File Explorer']);
   await user.click(screen.getByRole('menuitem', { name: 'File Explorer' }));
-  expect(perform.reveal).toHaveBeenCalledWith({ path: FILE, kind: 'file' });
+  expect(perform.reveal).toHaveBeenCalledWith({ path: FILE, kind: 'file', id: FILE });
   cleanup();
   // A host that gives the home an address (the web page): a real link to Recents. A plain click goes home in this
   // view, the link's own navigation held back; ⌘ or Ctrl and a click, Shift, a middle click are the browser's.
@@ -708,17 +708,17 @@ it('puts Open in › Browser and the host\'s own items (Export) in the file menu
   await user.click(screen.getByRole('button', { name: 'File actions' }));
   expect(top()).toEqual(['Copy path', 'Copy link', 'Open in', 'Export']);
   await user.click(screen.getByRole('menuitem', { name: 'Copy path' }));
-  expect(perform['copy-path']).toHaveBeenCalledWith({ path: '/m/parts.py', kind: 'file' });
+  expect(perform['copy-path']).toHaveBeenCalledWith({ path: '/m/parts.py', kind: 'file', id });
   await user.click(screen.getByRole('button', { name: 'File actions' }));
   await user.click(screen.getByRole('menuitem', { name: 'Open in' }));
   expect(openIn()).toEqual(['Browser', 'Finder']);
   await user.click(screen.getByRole('menuitem', { name: 'Finder' }));
-  expect(perform.reveal).toHaveBeenCalledWith({ path: '/m/parts.py', kind: 'file' });
+  expect(perform.reveal).toHaveBeenCalledWith({ path: '/m/parts.py', kind: 'file', id });
   // Browser opens the document's own page, by its id, never the script's.
   await user.click(screen.getByRole('button', { name: 'File actions' }));
   await user.click(screen.getByRole('menuitem', { name: 'Open in' }));
   await user.click(screen.getByRole('menuitem', { name: 'Browser' }));
-  expect(perform.browser).toHaveBeenCalledWith({ path: id, kind: 'file' });
+  expect(perform.browser).toHaveBeenCalledWith({ path: id, kind: 'file', id });
   await user.click(screen.getByRole('button', { name: 'File actions' }));
   await user.click(screen.getByRole('menuitem', { name: 'Export' }));
   await user.click(document.querySelector<HTMLElement>('[data-export-format="step"]')!);
@@ -741,12 +741,12 @@ it('puts Open in › Browser and the host\'s own items (Export) in the file menu
   expect((await screen.findByRole('tooltip')).textContent).toBe('The source was moved, or is gone.');
   expect(screen.queryByRole('menu', { name: 'Open in' })).toBeNull();
   await user.click(screen.getByRole('menuitem', { name: 'Copy path' }));
-  expect(perform['copy-path']).toHaveBeenLastCalledWith({ path: '/m/parts.py', kind: 'file' });
+  expect(perform['copy-path']).toHaveBeenLastCalledWith({ path: '/m/parts.py', kind: 'file', id });
   // Copy link needs no source: enabled, and it names the document itself, never its script.
   await user.click(screen.getByRole('button', { name: 'File actions' }));
   expect(screen.getByRole('menuitem', { name: 'Copy link' }).getAttribute('aria-disabled')).toBeNull();
   await user.click(screen.getByRole('menuitem', { name: 'Copy link' }));
-  expect(perform['copy-link']).toHaveBeenLastCalledWith({ path: id, kind: 'file' });
+  expect(perform['copy-link']).toHaveBeenLastCalledWith({ path: id, kind: 'file', id });
   cleanup();
   // The card's: Browser needs no source, so Open in and Browser stay enabled and Finder is disabled, saying why.
   render(<FileViewer file={id} host={modelHost('/m/parts.py', { missing: true }) as any} renderers={[renderer]} state={{}} onStateChange={() => {}} />);
@@ -763,7 +763,7 @@ it('puts Open in › Browser and the host\'s own items (Export) in the file menu
   expect((await screen.findByRole('tooltip')).textContent).toBe('The source was moved, or is gone.');
   const reveals = perform.reveal.mock.calls.length;
   await user.click(screen.getByRole('menuitem', { name: 'Browser' }));
-  expect(perform.browser).toHaveBeenLastCalledWith({ path: id, kind: 'file' });
+  expect(perform.browser).toHaveBeenLastCalledWith({ path: id, kind: 'file', id });
   expect(perform.reveal).toHaveBeenCalledTimes(reveals);
   cleanup();
   // A model whose script is not named: Open in › Browser and Export alone.
@@ -782,7 +782,7 @@ it('puts Open in › Browser and the host\'s own items (Export) in the file menu
   await user.click(screen.getByRole('menuitem', { name: 'Open in' }));
   expect(openIn()).toEqual(['Browser', 'Finder']);
   await user.click(screen.getByRole('menuitem', { name: 'Browser' }));
-  expect(perform.browser).toHaveBeenLastCalledWith({ path: FILE, kind: 'file' });
+  expect(perform.browser).toHaveBeenLastCalledWith({ path: FILE, kind: 'file', id: FILE });
 });
 
 // The contract's example (`GET /api/v1/local/open-in`): a model with its script and a STEP its last build wrote.
@@ -815,22 +815,22 @@ it('Open in adds the apps the host has for the document\'s files as the menu ope
   await screen.findByText('shown');
   expect(apps).not.toHaveBeenCalled();
   await openMenu();
-  expect(apps).toHaveBeenCalledWith({ path: id, kind: 'file' }, { signal: expect.any(AbortSignal) });
+  expect(apps).toHaveBeenCalledWith({ path: id, kind: 'file', id }, { signal: expect.any(AbortSignal) });
   expect(drawn()).toEqual(['Finder']);
   await act(async () => answer(OPEN_IN));
   expect(drawn()).toEqual(['Finder', '—', 'Visual Studio Code', 'Cursor', '—', 'FreeCAD (bracket.step)', 'Bambu Studio (bracket.step)', '—', 'Default app']);
   await user.click(screen.getByRole('menuitem', { name: 'Cursor' }));
-  expect(openApp).toHaveBeenLastCalledWith({ path: id, kind: 'file' }, 'source', 'cursor');
+  expect(openApp).toHaveBeenLastCalledWith({ path: id, kind: 'file', id }, 'source', 'cursor');
   // Asked again at each opening: the answer may have changed.
   await openMenu();
   expect(apps).toHaveBeenCalledTimes(2);
   await act(async () => answer(OPEN_IN));
   await user.click(screen.getByRole('menuitem', { name: 'FreeCAD (bracket.step)' }));
-  expect(openApp).toHaveBeenLastCalledWith({ path: id, kind: 'file' }, 'export:step', 'freecad');
+  expect(openApp).toHaveBeenLastCalledWith({ path: id, kind: 'file', id }, 'export:step', 'freecad');
   await openMenu();
   await act(async () => answer(OPEN_IN));
   await user.click(screen.getByRole('menuitem', { name: 'Default app' }));
-  expect(openApp).toHaveBeenLastCalledWith({ path: id, kind: 'file' }, 'source', 'default');
+  expect(openApp).toHaveBeenLastCalledWith({ path: id, kind: 'file', id }, 'source', 'default');
   cleanup();
 
   // The card's: Browser first. A source moved or deleted: Finder, its apps and Default app disabled,
@@ -883,7 +883,7 @@ it('Open in draws a KiCad that refuses the board disabled, its hint saying why, 
   expect((await screen.findByRole('tooltip')).textContent).toBe("KiCad 9.0.6 can't open this board: it was saved by a newer KiCad.");
   await user.click(screen.getByRole('menuitem', { name: 'KiCad 10.99 nightly' }));
   expect(openApp).toHaveBeenCalledTimes(1);
-  expect(openApp).toHaveBeenCalledWith({ path: '/boards/blinky.kicad_pcb', kind: 'file' }, 'source', 'kicad-nightly');
+  expect(openApp).toHaveBeenCalledWith({ path: '/boards/blinky.kicad_pcb', kind: 'file', id: '/boards/blinky.kicad_pcb' }, 'source', 'kicad-nightly');
 });
 
 it('Open in draws each row\'s mark in the text\'s colour: an app\'s own, else the plain app glyph, and each place\'s glyph', async () => {
