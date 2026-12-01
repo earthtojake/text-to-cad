@@ -33,7 +33,7 @@ import { groupChips } from "../kit/tools/select/groupChips.js";
 import { TOUCH_HIT_PX } from "../kit/viewport/dom.js";
 import { readFlatView } from "../kit/viewport/flatView.js";
 import { usePlotView } from "../kit/viewport/usePlotView.js";
-import { useWorkspaceDocument } from "../workspace/useWorkspaceDocument.js";
+import { useDocumentResource, useViewServices } from "../workspace/viewServices.js";
 import { useDocument } from "../workspace/useDocument.js";
 import { documentAlert } from "../kit/status/loadAlerts.js";
 import SchematicSection, { useSchematicTrees } from "./SchematicSection.jsx";
@@ -93,7 +93,7 @@ function SchematicSurface({ view, data }) {
   const { t } = useI18n();
   const host = useViewerHost();
   const mobile = useViewerMobile();
-  const workspace = useWorkspaceDocument({ view, data });
+  const workspace = useViewServices({ view, data });
   // The viewport's theme (`kit/look/useViewportTheme.js`): the person's Background, whatever the app's light or dark.
   // The picture — its paper, its strokes, the marks over it — is drawn in its scheme; the chrome keeps the app's.
   const viewport = useViewportTheme(workspace.services.preferences, workspace.services.onPreferenceChange);
@@ -106,7 +106,7 @@ function SchematicSurface({ view, data }) {
   const [stored] = useState(() => readFileView(view.state, SLICES));
   const [restored] = useState(() => readFlatView(stored.camera));
   const [sheet, setSheet] = useState(() => readSheet(stored.renderer.schematic));
-  const file = workspace.entry?.file || view.file.path;
+  const file = view.file.path;
   // The schematic on screen, plotted in the page from its document's files (`schematicReader.js`) and followed as they
   // change (`useDocument`): a later version is read behind the sheet shown, with the sheet shown then, and one no longer
   // there has the host reopen it, once. Each other sheet is read from the same document as it is shown; one whose file
@@ -115,7 +115,8 @@ function SchematicSurface({ view, data }) {
   wantedRef.current = sheet;
   const kicadPlotter = data.services.kicadPlotter ?? null;
   const read = useMemo(() => schematicReader(kicadPlotter, () => wantedRef.current), [kicadPlotter]);
-  const load = useDocument({ documents: workspace.client.documents, file, read, adopt: adoptSchematic, opening: null, onGone: workspace.reopen });
+  const load = useDocument({ documents: workspace.client.documents, file, read, adopt: adoptSchematic, opening: null, onGone: view.reload });
+  const resource = useDocumentResource(view.file, load.version);
   const shownRead = useSchematicSheet(load, canonicalSheetPath(sheet || "/"));
   const { index } = shownRead;
   const plot = shownRead.page?.plot ?? null;
@@ -128,14 +129,14 @@ function SchematicSurface({ view, data }) {
   // A sheet that would not plot is the schematic on screen lacking a part: said beside the sheet shown (`partial`).
   const unread = shownRead.failure ? { sheet: shownRead.target, name: index?.sheetName(shownRead.target) || shownRead.target,
     reason: String(shownRead.failure?.message || shownRead.failure) } : null;
-  // The schematic's own words for an opening that failed and for a failure said over the sheet on screen.
-  const words = useMemo(() => ({ opening: t("schematic.text.couldn_t_open_the_schematic"),
+  // The schematic's own words for a failure said over the sheet on screen.
+  const words = useMemo(() => ({
     kept: message => t("schematic.text.message_the_existing_schematic_remains_visible", { message }) }), [t]);
-  const alert = useMemo(() => documentAlert(load, { name: workspace.modelKey || file, t, catalogError: workspace.catalogError, words,
+  const alert = useMemo(() => documentAlert(load, { name: workspace.modelKey || file, t, words,
     partial: unread ? { title: t("schematic.text.couldn_t_read_the_sheet"),
       message: words.kept(t("schematic.text.sheet_could_not_be_read", { sheet: unread.name, reason: unread.reason })),
       details: `File: ${workspace.modelKey || file}\nSheet: ${unread.sheet}\nOperation: plotting\n${unread.reason}` } : null }),
-  [load, unread?.sheet, unread?.name, unread?.reason, workspace.catalogError, workspace.modelKey, file, t, words]);
+  [load, unread?.sheet, unread?.name, unread?.reason, workspace.modelKey, file, t, words]);
   // Export writes the schematic as its files are at the version on screen, the document's own jobs (KiCad's files of
   // it); a document with none (a share's, the files in hand) offers none.
   const exportView = useMemo(() => shown && load.document?.exports && !host.environment.compact ? {
@@ -176,7 +177,7 @@ function SchematicSurface({ view, data }) {
   useEffect(() => () => window.clearTimeout(saveTimer.current), []);
 
   // ---- tools: measurements are the sheet's (`file` keys Measure's session) ----
-  const tools = useFlatTools({ toolModes: SCHEMATIC_TOOL_MODES, file: `${file}#sheet:${shownSheet || ""}`, revision: workspace.resource.revision, ready: Boolean(page) });
+  const tools = useFlatTools({ toolModes: SCHEMATIC_TOOL_MODES, file: `${file}#sheet:${shownSheet || ""}`, revision: resource.revision, ready: Boolean(page) });
   const { toolMode, selectTool, annotating, measuring, annotation, measure } = tools;
   const [filter, setFilter] = useState(SCHEMATIC_SELECT_KINDS);
   const changeFilter = useCallback(next => { setFilter(readSchematicFilter(next)); selectTool(SCHEMATIC_TOOL.SELECT); }, [selectTool]);
@@ -212,13 +213,13 @@ function SchematicSurface({ view, data }) {
   const selectionRef = useRef(selection);
   selectionRef.current = selection;
   const describe = useSchematicDescribe(index);
-  const { references, chips: pickChips } = useSchematicReferences({ scene, selection, resource: workspace.resource, describe });
+  const { references, chips: pickChips } = useSchematicReferences({ scene, selection, resource: resource, describe });
   // A block picked whole (its row menu's Select all parts) is one chip, not a chip a part.
   const trees = useSchematicTrees(index);
-  const chips = useMemo(() => groupChips({ selected: selection.selected, chips: pickChips, resource: workspace.resource, select: selection.select,
+  const chips = useMemo(() => groupChips({ selected: selection.selected, chips: pickChips, resource: resource, select: selection.select,
     groups: [...(trees?.parts.nodesById.values() || [])].filter(node => node.picks?.length > 1).sort((a, b) => b.picks.length - a.picks.length)
       .map(node => ({ id: node.id, label: node.label, picks: node.picks })),
-    label: group => t("chip.blockParts", { name: group.label, count: group.picks.length }) }), [selection.selected, selection.select, pickChips, workspace.resource, trees, t]);
+    label: group => t("chip.blockParts", { name: group.label, count: group.picks.length }) }), [selection.selected, selection.select, pickChips, resource, trees, t]);
   const overlay = useCallback((ctx, { transform, pixelRatio, width, height }) => {
     const drawn = pageRef.current, sheetLayout = sheetRef.current;
     if (!drawn || !sheetLayout) return;
@@ -483,11 +484,11 @@ function SchematicSurface({ view, data }) {
 
   // ---- Quick Edit, the keys and the live command surface ------------------------
   const nameReference = useCallback(reference => {
-    const id = reference?.resource?.path === workspace.resource?.path && reference.target?.kind === "cad-selector" ? reference.target.selectors[0] : "";
+    const id = reference?.resource?.path === resource?.path && reference.target?.kind === "cad-selector" ? reference.target.selectors[0] : "";
     const described = id ? scene?.describePart(id) : null;
     return described ? { name: described.name, kind: described.glyph } : "";
-  }, [workspace.resource?.path, scene]);
-  const path = workspace.resource?.kind === "workspace-file" ? workspace.resource.path : "";
+  }, [resource?.path, scene]);
+  const path = resource?.kind === "workspace-file" ? resource.path : "";
   const copySelection = () => {
     const selected = selectionRef.current.selected;
     if (!selected.length || !path) return false;
@@ -510,7 +511,7 @@ function SchematicSurface({ view, data }) {
   };
   const runtime = {
     readState: () => ({
-      resource: { ...workspace.resource }, revision: String(workspace.resource.revision || ""),
+      resource: { ...resource }, revision: String(resource.revision || ""),
       loading: loading || updating, selection: references, camera: null, display: {},
       schematicDisplay: { sheet: pageRef.current?.path || "/", border: true }
     }),

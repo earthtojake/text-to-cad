@@ -13,6 +13,8 @@ import { Spinner } from "../primitives/spinner.jsx";
 import { TooltipHint } from "../primitives/tooltip.jsx";
 import { TREE_GLYPH_STROKE } from "../primitives/tree-row.jsx";
 import { documentKind } from "@cad/core/lib/fileFormats.js";
+import type { HomeProject, HomeRow, Workspace } from "@cad/core/client";
+import { importer, isDocument, placeOf, usePlace, type ImportedProject } from "./home.js";
 import { useI18n } from "../i18n/index.js";
 import type { LibraryLayout, LibrarySort } from "../tab-store/tabRecord.js";
 import { DocumentGlyph } from "../file-viewer/navigation/DocumentGlyph.jsx";
@@ -35,92 +37,11 @@ import { PICTURE_CLASS, ROW_PICTURE_CLASS } from "./thumbnails.js";
 import logo from "../assets/logo-c.svg";
 
 /**
- * A file the host lists: a document (a CAD file a page opens) in its library or in a project's folder, or, in a folder
- * alone, a file that is none (`documentKind: null`: a PDF, a script, another tool's native file).
+ * A row of the home, as the engine lists it in every list (`@cad/core/client`'s `HomeRow`): a document (a file a page
+ * opens), a file that is none (`kind: null`: a PDF, a script, another tool's native file) or, in a project's folder, a
+ * folder.
  */
-export interface LibraryModel {
-  /** The file, by its absolute path. */
-  path: string;
-  /** Its document's id, where the host names one: its picture is read by it, and its page is named by it. */
-  id?: string;
-  /** The file's name. */
-  name: string;
-  /** The folder it is in, absolute. */
-  folder: string;
-  /** When a page last opened it, in seconds; null for one no page has opened. */
-  opened: number | null;
-  /** When the file last changed, in seconds. */
-  updated: number | null;
-  /** When the library first knew it, in seconds; null for a file of a project's folder it does not know. */
-  created: number | null;
-  /**
-   * Starred: kept in the home's Starred place. The page says "starred" and "Star", as Figma, Drive and Dropbox do; the
-   * library, its rows, the host's `change` actions (`pin`, `unpin`) and the place's address (`pinned`) keep the word
-   * they shipped with.
-   */
-  pinned: boolean;
-  /** Gone from where it was: listed, but not openable. */
-  missing: boolean;
-  /** Its picture's token, which changes with the picture: `thumbnail()` reads it. Null: no picture of the file as it is now. */
-  thumbnail: string | null;
-  /** When the picture was taken, in seconds; null without one. */
-  pictured: number | null;
-  /**
-   * How many part occurrences its document holds, where the host knows it for the file as it is now; null or absent
-   * where it does not. A model's badge reads it: one is a Part, more an Assembly.
-   */
-  parts?: number | null;
-  /** The id of the nearest project above it (`LibraryProject`); none for a document in no project. */
-  project?: string | null;
-  /**
-   * Its document's type, where the host names it: `cad.registry`'s spelling (`model`, `step`, `3mf`, `kicad_pcb`...).
-   * A row without it is known by its file's extension. Null: the host says
-   * the file is no document (`isDocument`): it has no page, picture or pin, and is opened in an app of the computer's.
-   */
-  documentKind?: string | null;
-}
-
-/** Whether a row is a document, a file a page opens: every row but one its host says is none (`documentKind: null`). */
-export const isDocument = (item: Pick<LibraryModel, "documentKind">) => item.documentKind !== null;
-
-/** A folder a person opened as a project, as the host lists it (a CAD host's `CadProject`). */
-export interface LibraryProject {
-  id: string;
-  /** Its folder's name. */
-  name: string;
-  /** Its folder, `/`-separated. */
-  root: string;
-  /** When it was last opened as a project, in seconds. */
-  opened: number | null;
-  /** Its folder is gone: listed, until the person removes it. */
-  missing: boolean;
-}
-
-/** A folder of a project, below its root (`path`, `/`-separated; `""` the root), as the host lists it. */
-export interface LibraryFolderRef { name: string; path: string }
-/**
- * One folder of a project as the host reads it (a CAD host's `CadProjectFolder`): its subfolders, in the folder's
- * order, then every file in it, documents and the files no page opens together; or, asked with words, every file below
- * it that holds them, and no folders. `truncated`: not all of it is listed.
- */
-export interface LibraryFolder<Model extends LibraryModel = LibraryModel> {
-  project: LibraryProject;
-  path: string;
-  folders: readonly LibraryFolderRef[];
-  documents: readonly Model[];
-  truncated: boolean;
-}
-
-/** What came of Import's Folder: the project the folder chosen is, whether it was made now, and that folder. */
-export interface ImportedProject {
-  project: { id: string; name: string; root: string };
-  /** False: the folder was a project already, or is inside the one answered. */
-  made: boolean;
-  /** The folder the person chose, `/`-separated. */
-  folder: string;
-}
-/** What came of Import's one chooser of either (`importAny`): a file, which the host has shown, or a folder opened as a project. */
-export type ImportedFileOrProject = { file: string } | ImportedProject;
+export type LibraryRow = HomeRow;
 
 // A file's format as people name it, by its extension; one not here is its extension, upper case. An xbf is not here:
 // it is the engine's own document saved as a file, what a model's page shows, so it is a model (`isModel`), named as
@@ -135,12 +56,12 @@ const extensionOf = (path: string) => {
 };
 /**
  * Whether a row is a model: an `.xbf`, the engine's own document saved as a file (the same thing a model's page shows),
- * by its type where the host names it, else by its extension. Only its label: an xbf is a file, kept as one.
+ * by its kind, else by its extension. Only its label: an xbf is a file, kept as one.
  */
-const isModel = (item: LibraryModel) => documentKind(item.documentKind) === "xbf" || extensionOf(item.path) === "xbf";
+const isModel = (item: Pick<HomeRow, "kind" | "path">) => documentKind(item.kind) === "xbf" || extensionOf(item.path) === "xbf";
 /**
  * What a model (`isModel`) is called, as desktop CAD calls its own documents: a `part` when its document holds one part
- * occurrence, an `assembly` when it holds more, and where the host does not know how many (`parts`) its format, `xbf`
+ * occurrence, an `assembly` when it holds more, and where the engine does not know how many (`parts`) its format, `xbf`
  * ("XBF", a format's name in every language): never a guess.
  */
 export interface ModelLabels { xbf: string; part: string; assembly: string }
@@ -148,54 +69,13 @@ export interface ModelLabels { xbf: string; part: string; assembly: string }
  * What a card's badge and a row's Type say: a model's `labels` (`ModelLabels`), else a file's format ("STEP", "KiCad
  * PCB"); a file that is no document, its extension as its name writes it, upper case ("PDF", "PY"), and nothing with none.
  */
-export function formatLabel(item: LibraryModel, labels: ModelLabels): string {
+export function formatLabel(item: Pick<HomeRow, "kind" | "path" | "parts">, labels: ModelLabels): string {
   if (isModel(item)) {
     const parts = item.parts;
     return typeof parts !== "number" || !Number.isInteger(parts) || parts < 1 ? labels.xbf : parts === 1 ? labels.part : labels.assembly;
   }
   const extension = extensionOf(item.path);
   return FORMATS[extension] ?? extension.toUpperCase();
-}
-
-/** A host's library of documents: read, changed and opened through the host. */
-export interface ModelLibrarySource<Model extends LibraryModel = LibraryModel> {
-  /** Starred first, then by last activity (`lastActivity`), newest first. */
-  list(): Promise<readonly Model[]>;
-  /** Star (`pin`) or unstar (`unpin`) a document: starred, it is kept; nothing on disk changes. The list as it now is. */
-  change(action: "pin" | "unpin", model: Model): Promise<readonly Model[]>;
-  /**
-   * An image URL for a model's thumbnail (the one its `thumbnail` names), or null: the light viewport's
-   * picture, which the Home shows in both themes.
-   */
-  thumbnail(model: Model): Promise<string | null>;
-  open(model: Model): Promise<void>;
-  /**
-   * Import's File: choose a file with the desktop's own file chooser, and show it. A host on a computer with
-   * no chooser has none, and the Home's Import no File.
-   */
-  pick?(): Promise<void>;
-  /** The projects, the latest activity first. A host with none lists none. */
-  projects?(): Promise<readonly LibraryProject[]>;
-  /**
-   * One folder of a project (`path`, below its root; the root with none), or with words (`q`) every file anywhere
-   * below it whose path below it holds them all. A project's page is read through it.
-   */
-  folder?(project: string, options: { path?: string; q?: string }): Promise<LibraryFolder<Model>>;
-  /**
-   * Import's Folder: a folder chosen with the desktop's chooser -- opening in `start` where one is named -- opened as
-   * a project; null when the person cancels. A host on a computer with no chooser has none.
-   */
-  importFolder?(start?: string): Promise<ImportedProject | null>;
-  /**
-   * Import with the desktop's one chooser of a file or a folder, where its computer has one (a Mac's open panel, as
-   * VS Code's "Open…" is there): a file chosen is shown, as `pick` shows one (`{ file }`, its path), and a folder
-   * opened as a project, answered as `importFolder` answers; null when the person cancels. Where a host has it, the
-   * home's Import is one button opening it, and its welcome's too; elsewhere Import is File… and Folder…. Windows' and
-   * Linux's choosers take one or the other, so a host there has none.
-   */
-  importAny?(): Promise<ImportedFileOrProject | null>;
-  /** Remove from CAD: the project forgotten, nothing in its folder. The projects as they now are. */
-  removeProject?(project: LibraryProject): Promise<readonly LibraryProject[]>;
 }
 
 /** The home with no place named: every document opened lately. */
@@ -215,10 +95,10 @@ export const samePlace = (a: HomeLocation, b: HomeLocation) => placeKey(a) === p
  * last opened it, newest first; or by when it last changed, newest first. A file with no such time comes last. The
  * host's order where two tie. A starred document is not first: Starred is a place of its own.
  */
-export function sortDocuments<Model extends LibraryModel>(documents: readonly Model[], sort: LibrarySort, locale?: string): Model[] {
+export function sortDocuments<Row extends HomeRow>(documents: readonly Row[], sort: LibrarySort, locale?: string): Row[] {
   const names = new Intl.Collator(locale, { numeric: true, sensitivity: "base" });
   const time = (value: number | null | undefined) => typeof value === "number" && Number.isFinite(value) ? value : 0;
-  const by = (a: Model, b: Model) => sort === "name" ? names.compare(a.name, b.name)
+  const by = (a: HomeRow, b: HomeRow) => sort === "name" ? names.compare(a.name, b.name)
     : sort === "viewed" ? time(b.opened) - time(a.opened)
       : sort === "edited" ? time(b.updated) - time(a.updated)
         : time(lastActivity(b)) - time(lastActivity(a));
@@ -230,21 +110,6 @@ const slashed = (path: string) => path.replace(/\\/g, "/").replace(/\/+$/, "");
 export function below(path: string, root: string): string {
   const shown = slashed(path), base = slashed(root);
   return shown === base ? "" : base && shown.startsWith(`${base}/`) ? shown.slice(base.length + 1) : shown;
-}
-
-/** `path` below `root`, `/`-separated, where it is strictly below it; null for the folder itself and for any other. */
-const strictlyBelow = (path: string, root: string): string | null => {
-  const shown = slashed(path), base = slashed(root);
-  return base && shown.startsWith(`${base}/`) ? shown.slice(base.length + 1) : null;
-};
-
-/**
- * The files a project's top page leads with (`docs/viewer-ux.md`, "The home"): the library's rows (`items`, what
- * Recents lists: opened by someone, or built by a run) of `project` that are not in its top folder but below it, by
- * last activity, newest first. Read from the library alone, never from a folder.
- */
-export function recentBelow<Model extends LibraryModel>(items: readonly Model[], project: Pick<LibraryProject, "id" | "root">, locale?: string): Model[] {
-  return sortDocuments(items.filter(item => item.project === project.id && strictlyBelow(item.folder ?? "", project.root)), "activity", locale);
 }
 
 /**
@@ -267,20 +132,18 @@ function useColumns(element: HTMLElement | null): number {
 }
 
 /** Whether every word of `query` is in its name or its path (below `root` where one is given: the project's folder is no part of what was typed). */
-const matches = (item: LibraryModel, words: readonly string[], root?: string) => {
+const matches = (item: Pick<HomeRow, "name" | "path">, words: readonly string[], root?: string) => {
   const text = `${item.name}\n${root ? below(item.path, root) : item.path}`.toLowerCase();
   return words.every(word => text.includes(word));
 };
 const wordsOf = (query: string) => query.trim().toLowerCase().split(/\s+/).filter(Boolean);
 
-export function filterModels<Model extends LibraryModel>(items: readonly Model[], query: string, root?: string): Model[] {
+export function filterModels<Row extends Pick<HomeRow, "name" | "path">>(items: readonly Row[], query: string, root?: string): Row[] {
   const words = wordsOf(query);
   return items.filter(item => matches(item, words, root));
 }
 
 const message = (failure: unknown) => failure instanceof Error ? failure.message : String(failure);
-/** How often the home reads its list (and a project's page its folder) again while it is up and seen. */
-const LIST_MS = 2_000;
 /** How long typing rests before a project's page asks its host to search below the folder on screen. */
 const SEARCH_WAIT_MS = 150;
 /** The orders a place's documents can be in, as Sort's menu lists them. */
@@ -291,8 +154,8 @@ const RECENT_ROWS = 5;
 // A card's or a row's picture (`thumbnails.ts`'s one picture), read once it is on screen: the one its row names, else its
 // kind's glyph. A card's is its full width and carries its format's badge (`badge`: the system's chip, 8px in from the
 // picture's corner); a row's (`row`) is the search's row picture.
-function Picture<Model extends LibraryModel>({ item, load, opening = false, badge = null, row = false }: {
-  item: Model; load(item: Model): Promise<string | null>; opening?: boolean; badge?: string | null; row?: boolean }) {
+function Picture({ item, load, opening = false, badge = null, row = false }: {
+  item: HomeRow; load(item: HomeRow): Promise<string | null>; opening?: boolean; badge?: string | null; row?: boolean }) {
   const { t } = useI18n();
   const element = useRef<HTMLSpanElement>(null);
   const [image, setImage] = useState<string | null>(null);
@@ -301,7 +164,7 @@ function Picture<Model extends LibraryModel>({ item, load, opening = false, badg
   useEffect(() => {
     let active = true;
     // A new picture replaces the old one once it has loaded, never through the placeholder.
-    if (!item.thumbnail || item.missing) { setImage(null); return undefined; }
+    if (!item.picture || item.gone) { setImage(null); return undefined; }
     if (!element.current) return undefined;
     const show = () => { void load(latest.current).then(value => { if (active) setImage(value); }).catch(() => {}); };
     if (typeof IntersectionObserver === "undefined") { show(); return () => { active = false; }; }
@@ -312,7 +175,7 @@ function Picture<Model extends LibraryModel>({ item, load, opening = false, badg
     });
     observer.observe(element.current);
     return () => { active = false; observer.disconnect(); };
-  }, [item.path, item.thumbnail, item.missing, load]);
+  }, [item.path, item.picture, item.gone, load]);
   return <span className={cn(row ? ROW_PICTURE_CLASS : cn(PICTURE_CLASS, "w-full border-b border-border"), "group-data-missing/entry:opacity-50")} data-library-picture="" ref={element}>
     {image ? <img src={image} alt="" className={cn("absolute inset-0 size-full object-contain", row && "p-0.5")} draggable={false} />
       : <DocumentGlyph path={item.path} className="size-glyph" strokeWidth={TREE_GLYPH_STROKE} />}
@@ -403,7 +266,7 @@ function PressTarget({ href = null, disabled = false, onPress, children, ...prop
 }
 
 /** A file as the host's actions name it: its path, and its id where the host listed one (a folder's file has no other name). */
-const fileEntry = (item: LibraryModel) => ({ path: item.path, kind: "file" as const, ...(item.id ? { id: item.id } : {}) });
+const fileEntry = (item: HomeRow) => ({ path: item.path, kind: "file" as const, ...(item.id ? { id: item.id } : {}) });
 const NO_PLACES: ReadonlySet<EntryAction> = new Set();
 
 /**
@@ -413,15 +276,15 @@ const NO_PLACES: ReadonlySet<EntryAction> = new Set();
  * the host can do with a file on disk (`items`: Copy path, Copy link, the file manager); then the caller's last item
  * (`tail`: a document's Star or Unstar). Nothing at all where there would be no item.
  */
-function FileMenu<Model extends LibraryModel>({ item, fileActions, items, lead = null, tail = null, label, className, variant, onPerform, onFail }: {
-  item: Model; fileActions?: FileActions; items: readonly { action: EntryAction; label: string }[]; lead?: ReactNode; tail?: ReactNode; label: string;
-  className?: string; variant: "ghost" | "outline"; onPerform(action: EntryAction, item: Model): void; onFail(failure: unknown): void }) {
+function FileMenu({ item, fileActions, items, lead = null, tail = null, label, className, variant, onPerform, onFail }: {
+  item: HomeRow; fileActions?: FileActions; items: readonly { action: EntryAction; label: string }[]; lead?: ReactNode; tail?: ReactNode; label: string;
+  className?: string; variant: "ghost" | "outline"; onPerform(action: EntryAction, item: HomeRow): void; onFail(failure: unknown): void }) {
   const { t } = useI18n();
   const usage = useControlUsage();
   const [open, setOpen] = useState(false);
   const asks = fileActions?.apps, opens = fileActions?.openApp;
   const file = useMemo(() => fileEntry(item), [item.path, item.id]);
-  const apps = useMemo(() => (asks && opens && !item.missing ? (options: { signal: AbortSignal }) => asks(file, options) : null), [asks, opens, file, item.missing]);
+  const apps = useMemo(() => (asks && opens && !item.gone ? (options: { signal: AbortSignal }) => asks(file, options) : null), [asks, opens, file, item.gone]);
   const files = useOpenInApps(open, apps) as OpenInFiles | null;
   if (!lead && !tail && !apps && !items.length) return null;
   const platform = fileActions?.platform ?? "linux";
@@ -471,8 +334,6 @@ export interface LibraryOrigin {
  * the folder below its root (`""` its root) and each document's path.
  */
 export interface LibraryListing { project: string; path: string; documents: readonly string[] }
-/** A folder's read on a project's page: the folder and the words it was asked with, and what came of it. */
-interface FolderRead<Model extends LibraryModel> { at: string; words: string; folder: LibraryFolder<Model> | null; failed: boolean }
 
 /**
  * The host's home: every document the viewer knows, one place at a time, to open again. The viewer's navbar is over it
@@ -532,9 +393,15 @@ interface FolderRead<Model extends LibraryModel> { at: string; words: string; fo
  * placeholder rows where the projects will be. A document being opened shows a spinner over its picture, and the
  * library takes no other open until the host has opened it or failed to.
  */
-export function ModelLibrary<Model extends LibraryModel>({ library, layout = "grid", onLayoutChange, sort = "activity", onSortChange, fileActions,
+export function ModelLibrary({ workspace, onOpen, layout = "grid", onLayoutChange, sort = "activity", onSortChange, fileActions,
   place: placed, onPlaceChange, onPlaceShown, onListed, from = null, onBack, navigation, panel = null, onPanelChange }: {
-  library: ModelLibrarySource<Model>;
+  /** The host's workspace (`@cad/core/client`): each place read from it, a place at a time, its changes heard on it. */
+  workspace: Workspace;
+  /**
+   * Show a document in this view: a row's, by its id, or a file Import chose, by its path. A host's own way (its
+   * history); the home waits on it, a spinner over the card meanwhile.
+   */
+  onOpen(ref: string, name?: string): Promise<void>;
   /** What the host can do with a file on disk (Copy path, Reveal): each file's menu offers it, and each project's. */
   fileActions?: FileActions;
   /** Grid or list; the host keeps the choice (the tab's settings). */
@@ -564,10 +431,6 @@ export function ModelLibrary<Model extends LibraryModel>({ library, layout = "gr
   /** The person opened or closed the sidebar, or dragged its width: the whole of what is kept. */
   onPanelChange?(panel: LibraryPanel): void;
 }) {
-  const [items, setItems] = useState<readonly Model[] | null>(null);
-  const [projects, setProjects] = useState<readonly LibraryProject[] | null>(null);
-  // The projects could not be read, and none are shown: said where they would be.
-  const [projectsFailed, setProjectsFailed] = useState(false);
   const [query, setQueryState] = useState("");
   // What a person does on the home, counted (`usage/controls.js`): a search begun, never what it looks for.
   const usage = useControlUsage();
@@ -578,84 +441,54 @@ export function ModelLibrary<Model extends LibraryModel>({ library, layout = "gr
   const [ownPlace, setOwnPlace] = useState<HomeLocation>(RECENTS);
   const place = placed ?? ownPlace;
   const here = placeKey(place);
-  // On a project's page, the folder on screen, below the project's root ("" its root), and what to read it by.
+  // On a project's page, the folder on screen, below the project's root ("" its root).
   const folderPath = folderOf(place);
   const folderAt = place.view === "project" ? JSON.stringify([place.project, folderPath]) : "";
   // What came of the last Import's Folder or Remove from CAD, in a line over the place it led to; gone with the place.
   const [note, setNote] = useState<{ text: string; at: string } | null>(null);
   const show = (next: HomeLocation) => { setOwnPlace(next); onPlaceChange?.(next); };
-  // The host's library as it is now: a host may hand a new one each render.
-  const current = useRef(library);
-  current.current = library;
-  const images = useRef(new Map<string, Promise<string | null>>());
-  // The same list again is not news: the cards keep their state and are not drawn again. The projects are read with
-  // it (`readProjects`); a read of them that fails keeps the ones shown.
-  const readProjects = useCallback(() => (current.current.projects
-    ? current.current.projects().then(found => { setProjectsFailed(false); return found; }, () => { setProjectsFailed(true); return undefined; })
-    : Promise.resolve([])).then(found => {
-    if (found !== undefined) setProjects(previous => previous && JSON.stringify(previous) === JSON.stringify(found) ? previous : found);
-  }), []);
-  const refresh = useCallback(() => Promise.all([current.current.list(), readProjects()]).then(([next]) => {
-    setItems(previous => previous && JSON.stringify(previous) === JSON.stringify(next) ? previous : next);
-  }), [readProjects]);
-  // Read on mount, again every couple of seconds while the home is up and seen (a model rebuilt meanwhile has its
-  // picture and its count again), and when the page is shown. A hidden home asks nothing: it has nothing to show.
-  useEffect(() => {
-    void refresh().catch(failure => { setItems([]); setError(message(failure)); });
-    const again = () => { if (document.visibilityState !== "hidden") void refresh().catch(() => {}); };
-    const timer = setInterval(again, LIST_MS);
-    document.addEventListener("visibilitychange", again);
-    return () => { clearInterval(timer); document.removeEventListener("visibilitychange", again); };
-  }, [refresh]);
-  // A project's page: its folder, read through the host as it is shown, again every couple of seconds and when the page
-  // is shown; with words typed, every file below it that holds them, asked once typing rests (the last answer
-  // wins). The same answer twice is not news. Until the first answer of a new search, the one before stays, narrowed
-  // by the words here.
+  const capabilities = workspace.capabilities;
+  // The place on screen: ONE read of it, read again when its revision moves; on a project's page, with words typed,
+  // every file below the folder on screen that holds them, asked once typing rests (the last answer wins). Until the
+  // first answer of a new search, the one before stays, narrowed by the words here.
   const words = place.view === "project" ? query.trim() : "";
-  const [read, setRead] = useState<FolderRead<Model> | null>(null);
-  const askFolder = useRef<() => void>(() => {});
+  const shown = usePlace(workspace, placeOf(place), { q: words, wait: SEARCH_WAIT_MS });
+  // A project's page that could not be read (a project forgotten, a folder gone): the projects, for the sidebar and to
+  // say which.
+  const fallback = usePlace(workspace, shown.failed && !shown.read ? "projects" : null);
+  // The projects, as the last read of a place listed them (every read lists them): kept across places, so the sidebar
+  // never empties while a place is read.
+  const [projects, setProjects] = useState<readonly HomeProject[] | null>(null);
+  const projectsRead = shown.read?.projects ?? fallback.read?.projects ?? null;
   useEffect(() => {
-    const source = current.current;
-    if (place.view !== "project" || !source.folder) { askFolder.current = () => {}; return undefined; }
-    const project = place.project;
-    let live = true;
-    const ask = () => {
-      void current.current.folder?.(project, { path: folderPath, ...(words ? { q: words } : {}) }).then(folder => {
-        if (live) setRead(previous => previous && previous.at === folderAt && previous.words === words && !previous.failed
-          && JSON.stringify(previous.folder) === JSON.stringify(folder) ? previous : { at: folderAt, words, folder, failed: false });
-      }, () => {
-        if (live) setRead(previous => ({ at: folderAt, words, folder: previous?.at === folderAt && previous.words === words ? previous.folder : null, failed: true }));
-      });
-    };
-    askFolder.current = ask;
-    const first = words ? setTimeout(ask, SEARCH_WAIT_MS) : null;
-    if (!words) ask();
-    // Read again only while the page is seen, as the list is.
-    const again = () => { if (document.visibilityState !== "hidden") ask(); };
-    const timer = setInterval(again, LIST_MS);
-    document.addEventListener("visibilitychange", again);
-    return () => { live = false; if (first) clearTimeout(first); clearInterval(timer); document.removeEventListener("visibilitychange", again); };
-  }, [folderAt, words]);
-  const folderRead = read && read.at === folderAt ? read : null;
-  const load = useCallback((item: Model) => {
+    if (projectsRead) setProjects(previous => previous && JSON.stringify(previous) === JSON.stringify(projectsRead) ? previous : projectsRead);
+  }, [projectsRead]);
+  // The projects could not be read, and none are shown: said where they would be.
+  const projectsFailed = projects === null && shown.failed && (!fallback.place || fallback.failed);
+  // The rows a star changed, as the engine answered them, until the place is read again.
+  const [changed, setChanged] = useState<ReadonlyMap<string, HomeRow>>(new Map());
+  useEffect(() => { setChanged(new Map()); }, [shown.read]);
+  const patched = (rows: readonly HomeRow[]) => (changed.size ? rows.map(row => changed.get(row.id) ?? row) : rows);
+  const pictures = useRef(new Map<string, Promise<string | null>>());
+  const load = useCallback((item: HomeRow) => {
     // A picture is kept by its token: a new picture of the row is another token.
-    const name = `${item.id ?? item.path}\n${item.thumbnail}`;
-    let image = images.current.get(name);
+    const name = `${item.id}\n${item.picture}`;
+    let image = pictures.current.get(name);
     if (!image) {
-      image = current.current.thumbnail(item);
-      images.current.set(name, image);
+      image = workspace.picture(item).catch(() => null);
+      pictures.current.set(name, image);
     }
     return image;
-  }, []);
+  }, [workspace]);
   const fail = (failure: unknown) => setError(message(failure));
   // The document being opened: the host may take a moment, and a second press must not open twice.
   const [opening, setOpening] = useState<string | null>(null);
-  const open = (item: Model) => {
+  const open = (item: HomeRow) => {
     if (opening) return;
     usage.used("home_open");
     setError("");
     setOpening(item.path);
-    void current.current.open(item).catch(fail).finally(() => setOpening(null));
+    void onOpen(item.id, item.name).catch(fail).finally(() => setOpening(null));
   };
   // A press on a file that is no document (`isDocument`) opens it too: there is no page for it, so it is handed to an app
   // of this computer's, chosen from the host's answer for the file as it is pressed (`fileOpener`): the OS's own handler
@@ -664,8 +497,8 @@ export function ModelLibrary<Model extends LibraryModel>({ library, layout = "gr
   // cannot open apps shows the file in its file manager where it can do that; where it can do neither, the file has
   // no press at all (`pressable`).
   const canOpenApps = Boolean(fileActions?.apps && fileActions.openApp);
-  const pressable = (item: Model) => isDocument(item) || canOpenApps || Boolean(fileActions?.perform?.reveal);
-  const openFile = (item: Model) => {
+  const pressable = (item: HomeRow) => isDocument(item) || canOpenApps || Boolean(fileActions?.perform?.reveal);
+  const openFile = (item: HomeRow) => {
     if (opening) return;
     const file = fileEntry(item);
     setError("");
@@ -686,11 +519,12 @@ export function ModelLibrary<Model extends LibraryModel>({ library, layout = "gr
     setError("");
     show(next);
   };
-  // The project Import's Folder just opened, until the projects read again list it: its page waits for it.
+  // The project Import's Folder just opened, until a read lists it: its page waits for it.
   const [arriving, setArriving] = useState<string | null>(null);
-  // Import, at the navbar's right end: the host's chooser of a file (shown as it is chosen) or of a folder (opened as a
-  // project, whose page is shown at the folder chosen, with a line saying what came of it), where its computer has one.
-  const importFile = library.pick ? () => { usage.used("home_pick"); setError(""); setNote(null); void current.current.pick?.().catch(fail); } : null;
+  // Import, at the navbar's right end: the engine's computer's chooser of a file (shown as it is chosen) or of a folder
+  // (opened as a project, whose page is shown at the folder chosen, with a line saying what came of it), where it has one.
+  const imports = useMemo(() => importer(workspace, path => onOpen(path)), [workspace, onOpen]);
+  const importFile = capabilities.pick ? () => { usage.used("home_pick"); setError(""); setNote(null); void imports.file().catch(fail); } : null;
   // A folder chosen, opened as a project: that project's page, at the folder chosen where it is inside the project.
   const arrive = ({ project, made, folder }: ImportedProject) => {
     const inside = below(folder, project.root);
@@ -700,39 +534,39 @@ export function ModelLibrary<Model extends LibraryModel>({ library, layout = "gr
       : !inside ? t("home.projectAgain", { name: project.name })
         : t("home.projectInside", { name: folder.split("/").filter(Boolean).pop() ?? folder, project: project.name }) });
     show(next);
-    return refresh();
   };
-  const importFolder = library.importFolder ? () => {
+  const importFolder = capabilities.pick ? () => {
     usage.used("home_import_folder");
     setError("");
     setNote(null);
-    void current.current.importFolder?.().then(imported => (imported ? arrive(imported) : undefined)).catch(fail);
+    void imports.folder().then(imported => { if (imported) arrive(imported); }).catch(fail);
   } : null;
-  // Import with the one chooser of a file or a folder, where the host's computer has one (a Mac's): a file is shown by
+  // Import with the one chooser of a file or a folder, where the engine's computer has one (a Mac's): a file is shown by
   // the host, as File's is, and a folder opened as a project, as Folder's is. Counted by what was chosen, by the names
   // File and Folder are counted by; a chooser cancelled counts nothing.
-  const importAny = library.importAny ? () => {
+  const importAny = capabilities.pickAny ? () => {
     setError("");
     setNote(null);
-    void current.current.importAny?.().then(imported => {
-      if (!imported) return undefined;
-      if ("file" in imported) { usage.used("home_pick"); return undefined; }
+    void imports.any().then(imported => {
+      if (!imported) return;
+      if ("file" in imported) { usage.used("home_pick"); return; }
       usage.used("home_import_folder");
-      return arrive(imported);
+      arrive(imported);
     }).catch(fail);
   } : null;
-  // A change answers the library as it now is; a project's page, whose rows say whether each is starred, reads its folder again.
-  const change = (action: "pin" | "unpin", item: Model) => current.current.change(action, item)
-    .then(next => { setItems(next); askFolder.current(); }, fail);
-  const all = items ?? [];
+  // A star answers the row as it now is, shown at once; the place's revision moves with it, and the place is read again.
+  const change = (on: boolean, item: HomeRow) => workspace.star(item.id, on)
+    .then(row => setChanged(previous => new Map(previous).set(row.id, row)), fail);
+  const read = shown.read;
+  const all = place.view !== "project" && read ? patched(read.rows) : [];
   // Home's navbar (`file-viewer/navbarSlots.js`): the search and Import go to its right end; where there is no navbar
   // they stand in a bar of the page's own.
   const slots = useNavbarSlots();
   // A narrow navbar (under 700px: `styles/globals.css`) shows the search as its icon until it is pressed.
   const [searchOpen, setSearchOpen] = useState(false);
-  // The places. Starred, from the library's rows (`pinned`); a project's page, from its folder.
+  // The places: each its own read; Starred lists what is starred now (a row unstarred here leaves it at once).
   const known = new Map((projects ?? []).map(project => [project.id, project]));
-  const pinned = all.filter(item => item.pinned);
+  const pinned = all.filter(item => item.starred);
   const shownProject = place.view === "project" ? known.get(place.project) ?? null : null;
   useEffect(() => { if (arriving && projects?.some(project => project.id === arriving)) setArriving(null); }, [arriving, projects]);
   // A project's page before its project is listed: one Import's Folder just opened, or the first read of the projects.
@@ -746,35 +580,35 @@ export function ModelLibrary<Model extends LibraryModel>({ library, layout = "gr
   shownName.current = onPlaceShown;
   useEffect(() => { shownName.current?.(shownAs); }, [shownAs]);
   const labels: ModelLabels = { xbf: t("format.xbf"), part: t("home.formatPart"), assembly: t("home.formatAssembly") };
-  const format = (item: Model) => formatLabel(item, labels);
-  const listing = folderRead?.folder ?? null;
-  // A search on a project's page: the host's answer for the words, or the one before narrowed by them here until it comes.
+  const format = (item: HomeRow) => formatLabel(item, labels);
+  const listing = place.view === "project" && read ? patched(read.rows) : null;
+  // A search on a project's page: the engine's answer for the words, or the one before narrowed by them here until it comes.
   const searching = place.view === "project" && Boolean(words);
-  const folders = listing && !searching ? listing.folders : [];
-  const inPlace = place.view === "project" ? listing?.documents ?? [] : place.view === "pinned" ? pinned : all;
+  const folders = listing && !searching ? listing.filter(row => row.folder) : [];
+  const inPlace = place.view === "project" ? (listing ?? []).filter(row => !row.folder) : place.view === "pinned" ? pinned : all;
   const ordered = sortDocuments(inPlace, sort, locale);
   // The folder's documents as its page lists them, for the host: the order `[` and `]` take once one is opened. A
   // search's answer is not the folder's, and leaves the last one said.
   const listedOrder = place.view === "project" && listing && !query.trim()
-    ? JSON.stringify({ project: place.project, path: folderPath, documents: ordered.filter(item => isDocument(item)).map(item => item.path) })
+    ? JSON.stringify({ project: place.project, path: folderPath, documents: ordered.filter(item => isDocument(item)).map(item => item.id) })
     : place.view === "project" ? "" : "null";
   const listedTo = useRef(onListed);
   listedTo.current = onListed;
   useEffect(() => { if (listedOrder) listedTo.current?.(JSON.parse(listedOrder) as LibraryListing | null); }, [listedOrder]);
   // On a project's page by the path below its folder, as the host's answer is, so the listing narrowed meanwhile is the answer's.
   const matching = filterModels(ordered, query, shownProject?.root);
-  // A project's top page leads with what was opened or built below its top folder (`recentBelow`), as Drive's Home leads
+  // A project's top page leads with what was opened or built below its top folder (its read's `recent`), as Drive's Home leads
   // with its Suggested files and Box's All Files with its Recents: one row of the grid, as many cards as fit across
   // (`useColumns`), or five rows of the list, then the listing under "All files". Never on a folder below the top, and
   // never in a search, which replaces it.
   const [recentGrid, setRecentGrid] = useState<HTMLUListElement | null>(null);
   const fitAcross = useColumns(recentGrid);
-  const recent = place.view === "project" && !folderPath && !searching && shownProject ? recentBelow(all, shownProject, locale) : [];
+  const recent = place.view === "project" && !folderPath && !searching && shownProject && read ? patched(read.recent) : [];
   const recentShown = recent.slice(0, layout === "list" ? RECENT_ROWS : fitAcross);
   const [recentLabel, allLabel] = [useId(), useId()];
   const now = Date.now();
   // The document just left, among the place's: its card is ringed and brought into view.
-  const left = (item: Model) => Boolean(from && (slashed(item.path) === slashed(from.path) || (from.id && item.id === from.id)));
+  const left = (item: HomeRow) => Boolean(from && (item.id === from.id || slashed(item.path) === slashed(from.path)));
   const ringed = useRef<HTMLLIElement | null>(null);
   const leftKey = from && [...recentShown, ...matching].some(left) ? `${folderAt || here}\n${from.path}` : "";
   useEffect(() => { if (leftKey) ringed.current?.scrollIntoView?.({ block: "nearest" }); }, [leftKey]);
@@ -802,14 +636,14 @@ export function ModelLibrary<Model extends LibraryModel>({ library, layout = "gr
   const folderItems = fileItems.filter(entry => entry.action === "copy-path" || entry.action === "reveal");
   const HOME_CONTROLS = { "copy-path": "home_copy_path", "copy-link": "home_copy_link", reveal: "home_reveal" } as const;
   const PROJECT_CONTROLS = { "copy-path": "home_project_copy_path", reveal: "home_project_reveal" } as const;
-  const perform = (action: EntryAction, item: Model) => {
+  const perform = (action: EntryAction, item: HomeRow) => {
     if (action in HOME_CONTROLS) usage.used(HOME_CONTROLS[action as keyof typeof HOME_CONTROLS]);
     void Promise.resolve(fileActions?.perform?.[action]?.({ path: item.path, kind: "file", ...(item.id ? { id: item.id } : {}) })).catch(fail);
   };
   // The host's addresses and its way to open a target beside this view. A document is named by its id (a CAD host
   // knows each file it lists by its id); a row with no id, by its path, which the host resolves as it opens it.
   const hrefOf = navigation?.hrefOf, beside = navigation?.openBeside;
-  const targetOf = (item: Model): NavigationTarget => documentTarget(item);
+  const targetOf = (item: HomeRow): NavigationTarget => documentTarget(item);
   const besideLabel = beside ? t(beside.kind === "browser" ? "home.openBrowser" : "home.openNewTab") : "";
   const openBeside = (target: NavigationTarget, control: "home_open_new_tab" | "home_project_open_new_tab") => {
     usage.used(control);
@@ -823,24 +657,24 @@ export function ModelLibrary<Model extends LibraryModel>({ library, layout = "gr
   // no library to star it in. Nothing here deletes a file or forgets one, as nothing in Figma's or Drive's file browser
   // forgets a file: a file goes where the person deletes it, in their file manager. Star or Unstar, from the card's
   // star or its menu: counted alike, by the names the counts shipped with (`home_pin`, `home_unpin`).
-  const star = (item: Model) => { usage.used(item.pinned ? "home_unpin" : "home_pin"); void change(item.pinned ? "unpin" : "pin", item); };
+  const star = (item: HomeRow) => { usage.used(item.starred ? "home_unpin" : "home_pin"); void change(!item.starred, item); };
   // Where they stand: over a card's picture's corner (`card`, outline buttons on the picture's light ground), over a
   // row's right end (`row`), or centred in a file's tile's end square (`tile`).
   const ACTIONS_AT = { card: "light top-2 right-2 flex items-center gap-1", row: "top-1/2 right-2 flex -translate-y-1/2 items-center gap-1", tile: FILE_ACTIONS_CLASS } as const;
-  const actions = (item: Model, at: keyof typeof ACTIONS_AT) => {
+  const actions = (item: HomeRow, at: keyof typeof ACTIONS_AT) => {
     const document = isDocument(item);
     const variant = at === "card" ? "outline" : "ghost";
-    const starLabel = t(item.pinned ? "home.unstar" : "home.star");
+    const starLabel = t(item.starred ? "home.unstar" : "home.star");
     return <div className={cn("absolute", ACTIONS_AT[at])} data-library-actions="">
       {document ? <TooltipHint content={starLabel}>
-        <Button variant={variant} size="icon-xs" className={cn(ACTION_CLASS, "text-muted-foreground aria-pressed:text-foreground")} aria-label={starLabel} aria-pressed={item.pinned}
-          data-library-star="" onClick={() => star(item)}><Star aria-hidden="true" fill={item.pinned ? "currentColor" : "none"} /></Button>
+        <Button variant={variant} size="icon-xs" className={cn(ACTION_CLASS, "text-muted-foreground aria-pressed:text-foreground")} aria-label={starLabel} aria-pressed={item.starred}
+          data-library-star="" onClick={() => star(item)}><Star aria-hidden="true" fill={item.starred ? "currentColor" : "none"} /></Button>
       </TooltipHint> : null}
       <FileMenu item={item} fileActions={fileActions} variant={variant} className={cn(ACTION_CLASS, MENU_BUTTON_CLASS)} label={t("home.actionsAria", { name: item.name })}
         items={document ? fileItems : fileItems.filter(entry => entry.action !== "copy-link")} onPerform={perform} onFail={fail}
         lead={document ? <>
-          <DropdownMenuItem disabled={item.missing} onSelect={() => open(item)}>{t("home.menuOpen")}</DropdownMenuItem>
-          {beside ? <DropdownMenuItem disabled={item.missing} onSelect={() => openBeside(targetOf(item), "home_open_new_tab")}>{besideLabel}</DropdownMenuItem> : null}
+          <DropdownMenuItem disabled={item.gone} onSelect={() => open(item)}>{t("home.menuOpen")}</DropdownMenuItem>
+          {beside ? <DropdownMenuItem disabled={item.gone} onSelect={() => openBeside(targetOf(item), "home_open_new_tab")}>{besideLabel}</DropdownMenuItem> : null}
         </> : null}
         tail={document ? <DropdownMenuItem onSelect={() => star(item)}>{starLabel}</DropdownMenuItem> : null} />
     </div>;
@@ -848,19 +682,18 @@ export function ModelLibrary<Model extends LibraryModel>({ library, layout = "gr
   // The ⋯ of a project's page: Open in new tab first, where the host opens a place beside this view; the folder on
   // screen's Copy path and Reveal where the host can; then Remove from CAD, which forgets the project alone (no
   // question: nothing on disk changes, and opening the folder again brings it back) and goes to Recents, saying so.
-  const removeProject = library.removeProject ? (project: LibraryProject) => {
+  const removeProject = (project: HomeProject) => {
     usage.used("home_project_remove");
     setError("");
-    void current.current.removeProject?.(project).then(next => {
+    void workspace.projects.remove(project.id).then(next => {
       setProjects(next);
       setNote({ at: placeKey(RECENTS), text: t("home.projectRemoved", { name: project.name }) });
       show(RECENTS);
-      return refresh();
     }).catch(fail);
-  } : null;
+  };
   const besidePlaces = beside && beside.places !== false;
   const folderOnScreen = shownProject ? (folderPath ? `${slashed(shownProject.root)}/${folderPath}` : shownProject.root) : "";
-  const projectMenu = (project: LibraryProject) => besidePlaces || folderItems.length || removeProject ? <DropdownMenu modal={false}>
+  const projectMenu = (project: HomeProject) => <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" size="icon-xs" className={cn("flex-none", MENU_BUTTON_CLASS)} aria-label={t("home.projectActionsAria", { name: project.name })}><Ellipsis aria-hidden="true" /></Button>
       </DropdownMenuTrigger>
@@ -870,41 +703,39 @@ export function ModelLibrary<Model extends LibraryModel>({ library, layout = "gr
           usage.used(PROJECT_CONTROLS[entry.action as keyof typeof PROJECT_CONTROLS]);
           void Promise.resolve(fileActions?.perform?.[entry.action]?.({ path: folderOnScreen, kind: "directory" })).catch(fail);
         }}>{entry.label}</DropdownMenuItem>)}
-        {removeProject ? <>
-          {besidePlaces || folderItems.length ? <DropdownMenuSeparator /> : null}
-          <DropdownMenuItem variant="destructive" onSelect={() => removeProject(project)}>{t("home.projectRemove")}</DropdownMenuItem>
-        </> : null}
+        {besidePlaces || folderItems.length ? <DropdownMenuSeparator /> : null}
+        <DropdownMenuItem variant="destructive" onSelect={() => removeProject(project)}>{t("home.projectRemove")}</DropdownMenuItem>
       </DropdownMenuContent>
-    </DropdownMenu> : null;
+    </DropdownMenu>;
   const age = (seconds: number | null) => ageLabel(seconds, now, t, locale);
   // A card's line: its last activity with its verb, Edited or Viewed, whichever came last, and nothing before it, as
   // Figma's cards say "Edited 2 hours ago" alone. The list says both its times.
-  const status = (item: Model) => item.missing ? t("home.fileUnavailable") : activityLabel(item, now, t, locale);
+  const status = (item: HomeRow) => item.gone ? t("home.fileUnavailable") : activityLabel(item, now, t, locale);
   // A row's name: its picture (the search's row picture, its spinner over it while it is being opened), then its name in
   // the foreground at regular weight: a list's emphasis is colour.
-  const name = (item: Model) => <span className={cn(NAME_COLUMN_CLASS, "group-data-missing/entry:opacity-50")} data-library-name="">
+  const name = (item: HomeRow) => <span className={cn(NAME_COLUMN_CLASS, "group-data-missing/entry:opacity-50")} data-library-name="">
     <Picture item={item} load={load} opening={opening === item.path} row />
     <span className="truncate text-foreground" data-library-label="">{item.name}</span>
   </span>;
   // A row's columns, muted, what a card says: its type (the card's badge), when a page last opened it and when it last
   // changed, with no verb; a dash for what is not known. A folder's type is "Folder".
   const cell = (column: string, value: ReactNode) => <span key={column} className={cn(COLUMN_CLASS[column], "text-muted-foreground")} data-column={column}>{value === "" || value == null ? "—" : value}</span>;
-  const columns = (item: Model) => <>
+  const columns = (item: HomeRow) => <>
     {cell("type", format(item))}
     {cell("viewed", age(item.opened))}
-    {cell("edited", item.missing ? t("home.fileUnavailable") : age(item.updated))}
+    {cell("edited", item.gone ? t("home.fileUnavailable") : age(item.updated))}
   </>;
   // A file's entry, a card or a row (`row`): its main press, then its pin and ⋯. A document's press is a link where the
   // host gives it an address. A file that is no document has no page: its press is a button that opens it in an app
   // (`openFile`), drawn and worked as a document's is; it is never ringed, being no document to come back from.
-  const entry = (item: Model, row: boolean, body: ReactNode) => {
+  const entry = (item: HomeRow, row: boolean, body: ReactNode) => {
     const document = isDocument(item);
     const from = document && left(item);
     const className = row ? ROW_OPEN_CLASS : CARD_OPEN_CLASS;
     const label = t("home.openAria", { name: item.name });
-    return <li key={item.path} className={row ? ROW_CLASS : CARD_CLASS} data-missing={item.missing || undefined}
+    return <li key={item.path} className={row ? ROW_CLASS : CARD_CLASS} data-missing={item.gone || undefined}
       data-opening={opening === item.path || undefined} data-from={from || undefined} ref={from ? ringed : undefined}>
-      {document ? <PressTarget className={className} href={item.missing ? null : hrefOf?.(targetOf(item)) ?? null} disabled={item.missing}
+      {document ? <PressTarget className={className} href={item.gone ? null : hrefOf?.(targetOf(item)) ?? null} disabled={item.gone}
         aria-label={label} aria-busy={opening === item.path || undefined} onPress={() => open(item)}>{body}</PressTarget>
         : pressable(item) ? <PressTarget className={className} aria-label={label} aria-busy={opening === item.path || undefined} onPress={() => openFile(item)} data-library-file="">{body}</PressTarget>
           : <div className={cn(className, "cursor-auto")} data-library-file="">{body}</div>}
@@ -915,14 +746,14 @@ export function ModelLibrary<Model extends LibraryModel>({ library, layout = "gr
   // an address), and nothing else. Among cards it is a tile of the cards' own family: a card's box, column, corner and
   // inset, its name a card's name, as tall as its one line needs. In the list it is a row of the list, its glyph on the
   // picture tile a file's picture stands on, and a dash in each column.
-  const folderPlace = (folder: LibraryFolderRef): HomeLocation => projectFolder(place.view === "project" ? place.project : "", folder.path);
-  const folderLink = (folder: LibraryFolderRef) => {
+  const folderPlace = (folder: HomeRow): HomeLocation => projectFolder(place.view === "project" ? place.project : "", folder.project?.path ?? folder.name);
+  const folderLink = (folder: HomeRow) => {
     const href = hrefOf?.({ home: folderPlace(folder) }) ?? null;
     return { href, label: t("home.openAria", { name: folder.name }), onPress: () => visit(folderPlace(folder)) };
   };
-  const folderTile = (folder: LibraryFolderRef) => {
+  const folderTile = (folder: HomeRow) => {
     const { href, label, onPress } = folderLink(folder);
-    return <li key={folder.path} className={FOLDER_TILE_CLASS} data-folder="">
+    return <li key={folder.id} className={FOLDER_TILE_CLASS} data-folder="">
       <PressTarget className={FOLDER_OPEN_CLASS} href={href} aria-label={label} onPress={onPress}>
         <Folder className="size-glyph flex-none text-muted-foreground" strokeWidth={TREE_GLYPH_STROKE} aria-hidden="true" />
         <span className="truncate font-medium text-foreground" data-library-label="">{folder.name}</span>
@@ -933,7 +764,7 @@ export function ModelLibrary<Model extends LibraryModel>({ library, layout = "gr
   // compact tile, after the cards: its kind's glyph (a picture's tile shows the same for it) and its name, a press that
   // opens it in an app (`openFile`, a button: it has no address), and its ⋯ at its right end, there as a card's are.
   // While it is being opened a spinner stands where its glyph is.
-  const fileTile = (item: Model) => {
+  const fileTile = (item: HomeRow) => {
     const busy = opening === item.path;
     const body = <>
       {busy ? <Spinner className="size-glyph flex-none" aria-label={t("home.openingAria", { name: item.name })} />
@@ -947,9 +778,9 @@ export function ModelLibrary<Model extends LibraryModel>({ library, layout = "gr
       {actions(item, "tile")}
     </li>;
   };
-  const folderRow = (folder: LibraryFolderRef) => {
+  const folderRow = (folder: HomeRow) => {
     const { href, label, onPress } = folderLink(folder);
-    return <li key={folder.path} className={ROW_CLASS} data-folder="">
+    return <li key={folder.id} className={ROW_CLASS} data-folder="">
       <PressTarget className={ROW_OPEN_CLASS} href={href} aria-label={label} onPress={onPress}>
         <span className={NAME_COLUMN_CLASS} data-library-name="">
           <span className={ROW_PICTURE_CLASS} data-library-folder-picture=""><Folder className="size-glyph" strokeWidth={TREE_GLYPH_STROKE} aria-hidden="true" /></span>
@@ -963,7 +794,7 @@ export function ModelLibrary<Model extends LibraryModel>({ library, layout = "gr
   };
   // A document's card: its picture, badged, over its caption, the name, a card's title, over its one line. No glyph:
   // the picture and its badge say what it is.
-  const card = (item: Model) => entry(item, false, <>
+  const card = (item: HomeRow) => entry(item, false, <>
     <Picture item={item} load={load} opening={opening === item.path} badge={format(item) || null} />
     <span className={CAPTION_CLASS}>
       <span className="truncate font-medium text-foreground" data-library-label="">{item.name}</span>
@@ -974,8 +805,8 @@ export function ModelLibrary<Model extends LibraryModel>({ library, layout = "gr
   // (`others`), each group in the Sort's order: in the list, rows under their header; in the grid, the folders' tiles,
   // the documents' cards, then those files' tiles, each a grid of the cards' columns, 16px apart (Drive's folders over
   // its files). A search's results are grouped alike.
-  const listRow = (item: Model) => entry(item, true, <>{name(item)}{columns(item)}</>);
-  const documents = (list: readonly Model[], others: readonly Model[]) => layout === "list"
+  const listRow = (item: HomeRow) => entry(item, true, <>{name(item)}{columns(item)}</>);
+  const documents = (list: readonly HomeRow[], others: readonly HomeRow[]) => layout === "list"
     ? <div className="cad-library-table"><Columns /><ul className={LIST_CLASS} aria-label={t("home.filesAria")}>
       {folders.map(folderRow)}
       {list.map(listRow)}
@@ -1173,17 +1004,20 @@ export function ModelLibrary<Model extends LibraryModel>({ library, layout = "gr
   </div>;
   // A place with nothing to list, or nothing that matches, says so in one muted line, where its first row would stand.
   const line = (state: string, text: string, status = false) => <p className="m-0 text-muted-foreground" role={status ? "status" : undefined} data-library-state={state}>{text}</p>;
-  const reading = place.view === "project" ? !listing && !folderRead?.failed && Boolean(library.folder) : items === null;
-  // The listing: the folders and the files, and under a folder listed only in part a line saying so.
+  // The place's first read under way, or failed with nothing to show.
+  const reading = !read && !shown.failed;
+  const unread = !read && shown.failed;
+  // The listing: the folders and the files, and under a list the engine cut at its most a line saying so.
   const listed = <>
     {documents(matching.filter(item => isDocument(item)), matching.filter(item => !isDocument(item)))}
-    {listing?.truncated ? <p className="m-0 text-muted-foreground" data-library-truncated="">{t("home.projectTruncated")}</p> : null}
+    {read?.truncated ? <p className="m-0 text-muted-foreground" data-library-truncated="">
+      {t(place.view === "project" ? "home.projectTruncated" : "home.listTruncated")}</p> : null}
   </>;
-  const body = items === null || awaited ? <Placeholders layout={layout} />
+  const body = (reading && place.view !== "project") || awaited ? <Placeholders layout={layout} />
     : place.view === "project" && !shownProject ? line("gone", projectsFailed ? t("home.projectsFailed") : t("home.projectGone"))
       : shownProject?.missing ? line("missing", t("home.projectMissing"))
         : reading ? <Placeholders layout={layout} />
-          : place.view === "project" && !listing && folderRead?.failed ? line("failed", t("home.folderFailed"))
+          : place.view === "project" && unread ? line("failed", t("home.folderFailed"))
             : empty && place.view === "recents" ? welcome
               : !inPlace.length && !folders.length ? line("empty", searching ? t("home.noMatchingModels") : nothing)
                 : !matching.length && !folders.length ? line("unmatched", t("home.noMatchingModels"), true)
@@ -1201,11 +1035,11 @@ export function ModelLibrary<Model extends LibraryModel>({ library, layout = "gr
                   </> : listed;
   // Whether the place lists anything, or will: its Sort and layout stand in the head then, and over
   // a search on a project's page that finds nothing, never over a line that says the place has nothing to list.
-  const lists = items === null || awaited ? true
+  const lists = (reading && place.view !== "project") || awaited ? true
     : place.view === "project" && !shownProject ? false
       : shownProject?.missing ? false
         : reading ? true
-          : place.view === "project" && !listing && folderRead?.failed ? false
+          : place.view === "project" && unread ? false
             : empty && place.view === "recents" ? false
               : inPlace.length > 0 || folders.length > 0 || searching;
   return <div className="cad-library flex size-full flex-col bg-background text-ui" data-library-layout={layout} data-library-place={here}>
@@ -1231,7 +1065,7 @@ export function ModelLibrary<Model extends LibraryModel>({ library, layout = "gr
           {backControl}
           {lists ? <div className={cn("flex flex-none items-center gap-2", !backControl && "ml-auto")} data-library-toolbar="">{sortMenu}{layoutSwitch}</div> : null}
         </div>
-        {error ? <p className="m-0 text-destructive" role="alert" data-library-error="">{error}</p> : null}
+        {error || (unread && place.view !== "project") ? <p className="m-0 text-destructive" role="alert" data-library-error="">{error || shown.error}</p> : null}
         {note && note.at === here ? <p className="m-0 text-foreground" role="status" data-library-note="">{note.text}</p> : null}
         {body}
       </main>
