@@ -54,10 +54,11 @@ it('reads the description, then every mesh it names, counting them, and publishe
   const { documents, reads } = backend('arm.urdf', armFiles, { hold: meshes });
   const hook = robotHook('arm.urdf', documents);
   expect(hook.result.current).toMatchObject({ value: null, busy: true, progress: { label: 'Loading URDF', determinate: false } });
-  await waitFor(() => expect(hook.result.current.progress).toMatchObject({ label: 'Loading meshes', done: 0, determinate: true }));
+  // The file's first robot waits on the loaders' modules too.
+  await waitFor(() => expect(hook.result.current.progress).toMatchObject({ label: 'Loading meshes', done: 0, determinate: true }), { timeout: 4000 });
   expect(hook.result.current.value).toBeNull();
   deliver();
-  await waitFor(() => expect(hook.result.current.value).not.toBeNull());
+  await waitFor(() => expect(hook.result.current.value).not.toBeNull(), { timeout: 4000 });
   expect(hook.result.current).toMatchObject({ busy: false, progress: null, failure: null });
   const { robot, parts } = hook.result.current.value as any;
   expect(robot.name).toBe('arm');
