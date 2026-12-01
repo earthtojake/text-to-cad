@@ -253,13 +253,12 @@ export async function openLocalDocument({ viewCore = null, ...options } = {}) {
 
 /** The viewer's CAD service over one document read from files (`openLocalDocument`'s). */
 function filesClient(document, { coreOf, dispose: disposeCore }) {
-  const { id, kind, name, version } = document;
-  const own = document.files[0];
+  const { id, name } = document;
   let disposed = false;
   // A file is named by its own name, whatever its kind.
-  const entry = { id, file: `/${name}`, name, kind, hash: version, ...(KERNEL_KINDS.includes(kind) || MESH_KINDS.includes(kind) ? { bytes: own.size } : {}) };
+  const file = `/${name}`;
   // The one document, by any name the page has for it: its id, `/<its name>`, its path among the files.
-  const names = path => path === entry.file || path === id || normalizePath(String(path || '').replace(/^\/+/, '')) === document.file;
+  const names = path => path === file || path === id || normalizePath(String(path || '').replace(/^\/+/, '')) === document.file;
   const documents = {
     async open(ref, { signal } = {}) {
       if (signal?.aborted || disposed) throw abortError();
@@ -268,28 +267,11 @@ function filesClient(document, { coreOf, dispose: disposeCore }) {
     },
   };
 
-  const catalog = Object.freeze({ entries: [entry], revision: version });
-  const snapshot = Object.freeze({ entries: Object.freeze([entry]), revision: 1, hydrated: true, refreshing: false, error: '',
-    engineGone: false, engineRefused: false, catalogRevision: version });
-  const notHere = path => Object.assign(new Error(`File does not exist: ${path}`), { code: 'cad-file-missing' });
-  const ours = async (file) => {
-    if (!names(file)) throw notHere(file);
-    if (disposed) throw abortError();
-  };
-
   return {
     document,
     documents,
     viewCore: coreOf,
-    file: entry.file,
-    getSnapshot: () => snapshot,
-    // The document is as it was read: nothing it holds changes, so there is nothing to hear.
-    subscribe: () => () => {},
-    refresh: async () => catalog,
-    async resolveEntry(path) { await ours(path); return entry; },
-    entryOf: path => (names(path) ? entry : null),
-    // The one document is on screen while the service is: nothing to read again.
-    createRenderSession: () => ({ dispose() {} }),
+    file,
     dispose() {
       if (disposed) return;
       disposed = true;
