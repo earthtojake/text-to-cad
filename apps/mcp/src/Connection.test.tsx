@@ -17,7 +17,10 @@ beforeEach(() => vi.stubGlobal('IntersectionObserver', class { observe() {} unob
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); viewer.props = null; });
 
 const PAGE = 'http://127.0.0.1:3245/6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab?token=1893456000.mac';
-const launch: Launch = { protocol: 9, page: 'viewer', model: '/work/parts/a.step', surface: 'tab', browser: PAGE };
+// A launch as the engine makes it: its document's read with it, so the view names its step at once.
+const launch: Launch = { protocol: 11, page: 'viewer', model: '/work/parts/a.step', surface: 'tab', browser: PAGE,
+  document: { id: '6f1c2a4e-1b2c-5d3e-8f4a-000000000001', kind: 'step', name: 'a.step', version: 'd1', files: [{ name: 'a.step', size: 1, version: 'f1' }],
+    exports: [] } as never };
 // What a host that draws the page and carries none of its calls answers each tools/call with.
 const REFUSAL = 'IPC not available for MCP tool call';
 
