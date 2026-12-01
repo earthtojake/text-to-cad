@@ -31,7 +31,7 @@ bytes, and one event stream per page for everything that changes (`viewer/docume
 | `GET /api/documents/<id>/thumbnail` | its picture, as under `/api/v1` |
 | `POST /api/documents/<id>/exports` | an export, `{"requestId", "epoch", "source": {"doc": <id>, "revision": <its read's version>}, "format"}`, answered `202` with its job as `/api/v1`'s is; 400 for a format its kind does not offer (its read's `exports`); 409 where the document's files are not that version now, and the job fails where its own file changes after (the export checks its file's version again as it reads it). A model's `.xbf` is exported from the file, whoever made it |
 | `POST /api/documents/<id>/preview` | `{"values": {name: number}, "page": token}`: the model at those values, built in the live worker that holds its build for that page alone and written nowhere (**Parameters**): `{"preview": <the preview's read> + {"values", "basis", "seconds", "memo"}}` (`basis` the version of the document it was built from), `{"preview": null}` for the document's own values, `{"superseded": true}` for one a newer request replaced; refused with the engine's `code`, as under `/api/v1`. A preview is a document of its own id, `<id>~preview-<token>`: one file, its document's `.xbf` as that worker serialised it, read and sent by the two routes above, its version its token, no exports, no picture, no `local`, never in a stream's changes |
-| `GET /api/events?doc=<id>&doc=<id>&home=<place>&export=<job>` | the page's event stream (below); 400 for a `doc` that is no document's id nor a preview's (`<id>~preview-<16 hex digits>`), a place that is none, or an `export` that is no job of this engine's |
+| `GET /api/events?doc=<id>&doc=<id>&home=<place>&export=<job>` | the page's event stream (below); a name it cannot watch -- a `doc` that is no document's id nor a preview's (`<id>~preview-<16 hex digits>`), a place that is none, an `export` that is no job of this engine's -- is refused alone, by a `refused` event, and the rest stand; 400 for an address naming anything but `doc`, `home` and `export` |
 | `GET /api/server`, `GET\|PUT /api/settings`, `/api/projects...`, `GET /api/exports[/<job>[/file]]`, `/api/local/...` | as under `/api/v1` (the table below) |
 
 The read is one shape for every type: `{"id", "kind", "name", "version", "files", "facts"?, "build"?,
@@ -72,7 +72,9 @@ subscription: no session is kept of it, and what it names is watched while it is
 as a page's version read watched one (**The engine server and its workers**: a watched model keeps its worker; a
 browser page's stream shows its documents in a page). Its first events are the current state of what it names, looked at afresh as it
 opens, in this order; then each change as it comes, each subject once at its latest state, never a backlog. A `doc`
-whose file is gone is `gone` and is looked for at the path it had: its listing comes when the file is back. A page that connects again reads the
+whose file is gone is `gone` and is looked for at the path it had: its listing comes when the file is back. A name
+the stream cannot watch is left out and said once among its first events (`refused`), as the CAD app's sync says
+it, so an engine started again since a page named a job of the one before refuses that job alone. A page that connects again reads the
 current state again. It ends when its page leaves (the engine looks at the connection twice a second) and when the
 engine stops.
 
@@ -84,6 +86,7 @@ engine stops.
 | `home` | `{"place", "revision"}`: a digest of what the home's read of the place answers now, null for a place that names nothing (a project forgotten, a folder gone) | at the start for each `home`, then when it moves |
 | `export` | a job as `GET /api/exports/<job>` answers it | at the start for each `export` named, then at each change of it; never for a job not named |
 | `settings` | `GET /api/settings`'s answer | at the start (last), then when they change: another page's change, a command's |
+| `refused` | `{"kind": "document" \| "place" \| "export", "name", "error"}`: a name the stream does not watch, and why | at the start, after `engine`, once for each |
 
 One thread of the engine looks for every change on behalf of every stream (`viewer/watcher.py`): it holds the state
 of each path what the streams name depends on -- each document's files and the paths its listing looked for and did

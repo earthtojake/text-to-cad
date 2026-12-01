@@ -99,7 +99,7 @@ token}` (`viewer/http_app.py`, behind
 the guard header and the page token every changing route has; only a model's document has it, and it names a
 document, parameters, numbers and the page's token alone, never a path or text; `page` a token of the page's own making, letters,
 digits, `-` and `_`, which keeps one page's previews from another's), answered by `parameters.Previewing.preview`
-in the daemon (`client.previewModelParameters` on the page; no command and no library function: nothing but the
+in the daemon (a document's `parameters.preview` on the page; no command and no library function: nothing but the
 page reads what it makes). It writes nothing, and does in order:
 
 1. The values checked against the live rows (`parameters.changes`): the model's rows, while its worker is live
