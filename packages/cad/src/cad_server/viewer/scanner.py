@@ -41,7 +41,6 @@ __all__ = [
     "CAD_CATALOG_SCHEMA_VERSION",
     "SOURCE_EXTENSIONS",
     "VIEWER_EXTENSIONS",
-    "VIEWER_SKIPPED_DIRECTORIES",
     "asset_for_path",
     "catalog_entry",
     "is_catalog_file",
@@ -63,11 +62,6 @@ SOURCE_KINDS = {extension: entry.id for entry in DOCUMENT_TYPES.values() if entr
 SOURCE_EXTENSIONS = frozenset(SOURCE_KINDS)
 # What every CAD view lists and opens: every document type's files.
 VIEWER_EXTENSIONS = frozenset(extension for entry in DOCUMENT_TYPES.values() for extension in entry.extensions)
-
-# The folders a project's walk never enters (``projects.py``), beside every hidden one. Matched with EXACT case: ``Dist/`` and ``Build/`` are walked, only the lowercase spellings are skipped.
-VIEWER_SKIPPED_DIRECTORIES = frozenset(
-    {"__cadgen__", "__pycache__", "build", "coverage", "dist", "node_modules", "viewer"}
-)
 
 # --- path helpers ---------------------------------------------------------
 
