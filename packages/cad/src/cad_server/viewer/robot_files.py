@@ -27,33 +27,28 @@ alone, and decided only when it is shared: a file a share would leave out is rea
 
 What may be listed is what the engine's page read before it resolved robots itself, and no more: a mesh file is a CAD
 file whose own name is not hidden (``scanner.is_served_cad_asset``, the files route's rule); a GLB's neighbour is a
-buffer or an image (``_BESIDE``) in the GLB's own folder or below it, its own name not hidden; each a regular file.
+buffer or an image (``document_files.BESIDE``) in the GLB's own folder or below it, its own name not hidden; each a regular file.
 What was found is kept by the stamps of every path it looked at (the descriptions, every file they name, there or
 not, a GLB's neighbours, and an SRDF's folder, where its URDF is looked for), and found again only when one changes.
 """
 
 from __future__ import annotations
 
-import hashlib
-import json
 import os
-import stat as stat_module
-import struct
 import threading
 import time
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import Any
 from urllib.parse import unquote, urlparse
 
-__all__ = ["KINDS", "file_of", "listing", "version", "wait"]
+from .document_files import BESIDE, Listing, file_stamp, glb_beside, look, together
+
+__all__ = ["KINDS", "file_of", "found", "listing", "version", "wait"]
 
 KINDS = frozenset({"urdf", "srdf"})
-# The files a GLB names beside it that a page reads with it: its buffers and its images.
-_BESIDE = frozenset({".bin", ".png", ".jpg", ".jpeg", ".webp", ".ktx2"})
 # How often a wait looks at the files, in seconds, and the longest it waits (the engine's own wait's).
 _LOOK = 0.5
 WAIT_LIMIT = 60.0
-_GLB_JSON_LIMIT = 64 << 20
 # What was found of each description (its real path and kind): every path it looked at with its stamp then (None for
 # none), the files found, ``(name, path)``, and the rest of the listing.
 _FOUND: dict[tuple[str, str], tuple[tuple[tuple[str, str | None], ...], tuple[tuple[str, str], ...], dict]] = {}
@@ -61,21 +56,8 @@ _FOUND_LIMIT = 64
 _LOCK = threading.Lock()
 
 
-def _stamp(path: str) -> str | None:
-    """A regular file's version (``mtime_ns-size``), a folder's (its entries changing move it), None for anything
-    else or nothing."""
-    try:
-        found = os.stat(path)
-    except (OSError, ValueError):
-        return None
-    if stat_module.S_ISREG(found.st_mode):
-        return f"{found.st_mtime_ns}-{found.st_size}"
-    return f"folder-{found.st_mtime_ns}" if stat_module.S_ISDIR(found.st_mode) else None
-
-
 def _regular(path: str) -> bool:
-    stamp = _stamp(path)
-    return stamp is not None and not stamp.startswith("folder-")
+    return file_stamp(path) is not None
 
 
 def _name(path: str, folder: str) -> str:
@@ -85,35 +67,6 @@ def _name(path: str, folder: str) -> str:
         return Path(os.path.relpath(path, folder)).as_posix()
     except ValueError:  # another drive
         return Path(path).as_posix()
-
-
-def _glb_beside(path: str) -> list[str]:
-    """The files a GLB names beside it (its buffers' and images' URIs that are no ``data:`` URI), each where it is:
-    in the GLB's own folder or below it, never through a ``..`` out of it. None of a GLB that does not read."""
-    from cad.engine.export.glb import JSON_CHUNK, MAGIC
-
-    try:
-        with open(path, "rb") as handle:
-            head = handle.read(20)
-            if len(head) < 20:
-                return []
-            magic, _version, _length, size, kind = struct.unpack("<IIIII", head)
-            if magic != MAGIC or kind != JSON_CHUNK or size > _GLB_JSON_LIMIT:
-                return []
-            document = json.loads(handle.read(size).decode("utf-8"))
-    except (OSError, ValueError, UnicodeDecodeError, struct.error):
-        return []
-    folder = os.path.dirname(path)
-    found = []
-    for item in [*(document.get("buffers") or []), *(document.get("images") or [])] if isinstance(document, dict) else []:
-        uri = item.get("uri") if isinstance(item, dict) else None
-        if not isinstance(uri, str) or not uri or uri.lower().startswith("data:") or urlparse(uri).scheme:
-            continue
-        relative = PurePosixPath(unquote(uri.split("#", 1)[0].split("?", 1)[0]))
-        if relative.is_absolute() or ".." in relative.parts or not relative.parts:
-            continue
-        found.append(os.path.normpath(os.path.join(folder, *relative.parts)))
-    return found
 
 
 def _find(real: str, kind: str) -> tuple[list[str], list[tuple[str, str]], dict[str, Any]]:
@@ -177,8 +130,8 @@ def _find(real: str, kind: str) -> tuple[list[str], list[tuple[str, str]], dict[
                     view["unsent"].append(_name(named, folder))
                 continue
             if take(named) is not None and named.lower().endswith(".glb"):
-                for beside in _glb_beside(named):
-                    if os.path.splitext(beside)[1].lower() in _BESIDE and not is_hidden_name(os.path.basename(beside)):
+                for beside in glb_beside(named):
+                    if os.path.splitext(beside)[1].lower() in BESIDE and not is_hidden_name(os.path.basename(beside)):
                         take(beside)
     own = os.path.basename(real)
     ordered = [(own, real)] + sorted((name, path) for name, path in files.items() if name != own)
@@ -192,9 +145,9 @@ def _held(path: str, kind: str) -> tuple[dict[str, str | None], tuple[tuple[str,
     key = (real, kind)
     with _LOCK:
         held = _FOUND.get(key)
-    if held is None or any(_stamp(where) != then for where, then in held[0]):
+    if held is None or any(look(where) != then for where, then in held[0]):
         looked, files, view = _find(real, kind)
-        held = (tuple((where, _stamp(where)) for where in looked), tuple(files), view)
+        held = (tuple((where, look(where)) for where in looked), tuple(files), view)
         with _LOCK:
             _FOUND[key] = held
             while len(_FOUND) > _FOUND_LIMIT:
@@ -202,23 +155,26 @@ def _held(path: str, kind: str) -> tuple[dict[str, str | None], tuple[tuple[str,
     return dict(held[0]), held[1], held[2]
 
 
-def _files(path: str, kind: str) -> tuple[list[tuple[str, str, str]], dict]:
+def _files(path: str, kind: str) -> tuple[list[tuple[str, str, str]], dict, tuple[str, ...]]:
+    """The robot's files now, ``(name, path, version)``, the rest of the listing, and every path it looked at."""
     stamps, files, view = _held(path, kind)
-    found = [(name, where, stamps[where]) for name, where in files if stamps.get(where) is not None]
-    if not found or found[0][1] != files[0][1]:
+    present = [(name, where, stamps[where]) for name, where in files if stamps.get(where) is not None]
+    if not present or present[0][1] != files[0][1]:
         raise FileNotFoundError(f"No file at {path}")
-    return found, view
+    return present, view, tuple(stamps)
 
 
-def _together(files: list[tuple[str, str, str]]) -> str:
-    lines = sorted(f"{name}\0{stamp}" for name, _where, stamp in files)
-    return hashlib.sha256("\n".join(lines).encode("utf-8")).hexdigest()[:16]
+def found(path: str, kind: str) -> Listing:
+    """The robot's files as every document's are listed (``document_files.listing``), with what its page needs to find
+    each file its description names (``facts``: ``urdf``, ``packages``, ``references``, ``unsent``)."""
+    files, view, looked = _files(path, kind)
+    return Listing(tuple(files), dict(view), looked)
 
 
 def listing(path: str, kind: str) -> dict[str, Any]:
     """What ``GET .../project`` answers of the robot description at ``path`` (``kind``: ``urdf``, ``srdf``)."""
-    files, view = _files(path, kind)
-    return {"version": _together(files), "document": files[0][0],
+    files, view, _looked = _files(path, kind)
+    return {"version": together(files), "document": files[0][0],
             "files": [{"name": name, "version": stamp, "bytes": int(stamp.rsplit("-", 1)[1])}
                       for name, _where, stamp in files],
             **view}
@@ -226,7 +182,7 @@ def listing(path: str, kind: str) -> dict[str, Any]:
 
 def file_of(path: str, kind: str, name: str) -> str | None:
     """The path of the file ``name`` (as ``listing`` names it) of the robot description at ``path``, or None."""
-    for listed, where, _stamp in _files(path, kind)[0]:
+    for listed, where, _version in _files(path, kind)[0]:
         if listed == name:
             return where
     return None
@@ -234,7 +190,7 @@ def file_of(path: str, kind: str, name: str) -> str | None:
 
 def version(path: str, kind: str) -> str:
     """The version the robot's files are together now (``listing``'s); FileNotFoundError once it is gone."""
-    return _together(_files(path, kind)[0])
+    return together(_files(path, kind)[0])
 
 
 def wait(path: str, kind: str, after: str | None, seconds: float) -> str:
