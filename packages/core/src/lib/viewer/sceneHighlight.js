@@ -1,4 +1,4 @@
-import { resolveCadEdgeSettings } from "../../common/cadInk.js";
+import { SCENE_COLORS } from "../viewportTheme.js";
 import { syncMaterialClipPlanes } from "./clipPlane.js";
 import {
   PART_HOVER_EMISSIVE_INTENSITY, PART_HOVER_HIGHLIGHT_BLEND, PART_SELECTED_EMISSIVE_INTENSITY,
@@ -25,7 +25,7 @@ const HIGHLIGHT_RENDER_ORDER = 23;
  */
 export function createSceneHighlight(THREE, look) {
   const hoverColor = new THREE.Color(REFERENCE_HOVER_COLOR);
-  const selectedColor = new THREE.Color(resolveCadEdgeSettings().highlightColor);
+  const selectedColor = new THREE.Color(SCENE_COLORS.selected);
   const highlighted = new Map();
   const ghosted = new Set();
   function paint(record, selected) {

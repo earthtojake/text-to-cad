@@ -15,6 +15,7 @@ import { resolveViewSceneSettings } from "../../common/sceneSettings.js";
 import { viewFeaturesForKind } from "../../common/viewSettings.js";
 import { recordingRenderer } from "../viewer/__tests__/recordingRenderer.js";
 import { isKitScene } from "../viewer/sceneContract.js";
+import { SCENE_COLORS } from "../viewportTheme.js";
 import { applySceneRig, renderWithSceneRig, sceneRigFor } from "../viewer/sceneRig.js";
 import { fetchXbfElementFacts, loadXbfDocument, placeXbfFacts, waitForXbfVersion, xbfDocumentSource } from "./xbfDocument.js";
 import { parseXbfLook, xbfLookRig, xbfLookSurface, xbfLookXrayRig, xbfLookXraySurface } from "./xbfLook.js";
@@ -934,6 +935,36 @@ test("Select's Filter: every mix of Faces, Edges and Parts picks and boxes only 
     if (faces) assert.ok(taken.some(hit => hit.kind === "face"), `box ${said}: a face`);
     if (edges) assert.ok(taken.some(hit => hit.kind === "edge"), `box ${said}: an edge`);
   }
+  scene.dispose();
+  document.release();
+});
+
+
+test("selected occurrences recolour their existing edges orange without duplicating geometry", async () => {
+  const document = await loadXbfDocument(URL_BASE, { fetch: engine().fetch });
+  const scene = createXbfScene(THREE, document);
+  const peg = scene.object3D.children[1].children[0];
+  const edges = () => peg.children.filter(child => child.isLineSegments);
+  const originals = edges();
+  assert.ok(originals.length > 0);
+  const materials = originals.map(edge => edge.material);
+  const orange = new THREE.Color(SCENE_COLORS.selectedGeometryEdge);
+  scene.setEdgeLook({ enabled: false });
+  scene.setHighlight({ selected: ["i1"] });
+  assert.deepEqual(edges(), originals);
+  for (const edge of edges()) {
+    assert.ok(edge.material.color.equals(orange));
+    assert.equal(edge.material.depthTest, false);
+    assert.equal(edge.visible, true);
+  }
+  assert.equal(scene.screenSpaceLineMaterialCount, 0);
+  scene.setEdgeLook({ enabled: true, visibility: "visible" });
+  assert.equal(edges()[0].material.depthTest, false);
+  scene.setHighlight({});
+  assert.deepEqual(edges().map(edge => edge.material), materials);
+  scene.setElementHighlight({ selected: ["i1/edge/1"] });
+  const selected = peg.children.find(child => child.name === "selected edge");
+  assert.ok(selected.children[0].material.color.equals(orange));
   scene.dispose();
   document.release();
 });
