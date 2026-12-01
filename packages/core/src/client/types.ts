@@ -238,8 +238,8 @@ export interface CadEngineDocument {
   name?: string;
   core: import('../lib/xbf/viewCore.js').ViewCore;
   /**
-   * The file's bytes and the version they are; `live`: what only a live engine knows of that version (whether each
-   * parameter can be written back). `live: false` asks the bytes alone (a reader that draws only the triangles).
+   * The file's bytes and the version they are; `live`: what only a live engine knows of that version (whether a
+   * preview may set each parameter). `live: false` asks the bytes alone (a reader that draws only the triangles).
    */
   read(options?: { signal?: AbortSignal; live?: boolean }): Promise<{ bytes: Uint8Array; version: string; live?: unknown }>;
   /**

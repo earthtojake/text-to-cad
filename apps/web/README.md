@@ -193,7 +193,7 @@ engine's page, as above; the engine's ids never have a share id's form.
   [storage](docs/storage.md#localstorage)). It asks nothing of `/api/`: no server description, address link,
   library, Recents, telemetry, What's new, crash report or version to wait on, and no Open in, Reveal or Copy path.
   A model, an `.xbf` or a STEP is its file, read from the packs and drawn by the view core in the page (the step
-  module for a STEP), its parameters read only ("This view can't save"), its Export made in the page (STEP, STL,
+  module for a STEP), its parameters read only ("This view can’t preview"), its Export made in the page (STEP, STL,
   3MF, GLB and the file itself, saved as any download), and no Download files: its share holds that file alone. A
   file document's ⋯ offers Download files, the share's zip of the file and its assets (`sharedFiles`). A board is
   drawn in 2D alone. The

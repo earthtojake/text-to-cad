@@ -6,7 +6,7 @@
 //
 // Where the bytes come from is the caller's: `served` (`CadEngineDocument`, a CAD client's `engineDocument` answer)
 // reads them (`read`: the bytes, the version they are, and what only a live engine knows of that version -- whether
-// each parameter can be written back), and a document that can change says when it has (`next`, which the renderer
+// a preview may set each parameter at another value), and a document that can change says when it has (`next`, which the renderer
 // waits on). Nothing here parses a URL or fetches: an engine's source is its client's (`client/engineDocument.js`), a
 // share's its packs', a file's the bytes in hand.
 //
@@ -118,10 +118,10 @@ export function cacheOf(core) {
 
 /**
  * What a live engine knows of a document that its file does not, put on the core's structure: for each parameter,
- * whether the engine can write it back into the model's script (`writable`, else `reason`) and the file that
- * declares it (`source`). A document its engine holds no live worker of (a file's, a model read from its `.xbf`) has
- * no parameter it can write: each is read-only, `no_worker`, as the engine says. A document no engine stands behind
- * at all (`live` none: a share's) is read-only for want of one: `unavailable`, this page cannot save.
+ * whether a preview may set it at another value (`writable`, else `reason`) and the file that declares it
+ * (`source`). A document its engine holds no live worker of (a file's, a model read from its `.xbf`) has no
+ * parameter a preview may set: each is read-only, `no_worker`, as the engine says. A document no engine stands behind
+ * at all (`live` none: a share's) is read-only for want of one: `unavailable`, this page cannot preview.
  */
 export function xbfLiveStructure(structure, live = null, version = "") {
   const found = { ...structure, version };

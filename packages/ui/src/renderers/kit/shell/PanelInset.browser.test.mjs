@@ -75,7 +75,7 @@ before(async () => {
       return;
     }
     if (rest === '/api/v1/server') return json(response, { backend: 'cadgen' });
-    // Its version, with what the engine knows live of its parameters: each can be written back.
+    // Its version, with what the engine knows live of its parameters: a preview may set each.
     if (rest.endsWith('/version')) {
       return json(response, { version: HINGE.version, patch: null,
         parameters: HINGE.parameters.map(({ name }) => ({ name, writable: true, reason: null, source: null })) });
@@ -126,7 +126,7 @@ function measurePanel() {
   const push = (element, rect, kind, text = '') => items.push({ left: rect.left - box.left, right: rect.right - box.left, kind, text: text.slice(0, 40),
     depth: depthOf(element), line: Math.round(rect.top - box.top), mid: (rect.top + rect.bottom) / 2 - box.top, where: element.closest('[data-flat-panel-head]') ? 'head' : 'body',
     path: [element.closest('[data-tree-row]') ? 'row' : '', element.closest('[data-flat-panel-tab]') ? 'tab' : ''].filter(Boolean).join(','),
-    // Inside a button or a box: what its box holds, the box's edge the one on the line (a tab's name, Save's word, a
+    // Inside a button or a box: what its box holds, the box's edge the one on the line (a tab's name, Reset's word, a
     // dropdown's choice).
     held: Boolean(element.closest('button, [aria-haspopup]')) });
   const walker = document.createTreeWalker(panel, NodeFilter.SHOW_TEXT);
@@ -223,7 +223,7 @@ function offInset({ clientWidth, items }) {
     // A row's words (its name, its count) run on from its glyph: only its actions end on the right inset.
     const last = line.filter(item => !item.held && !(item.kind === 'text' && item.path.includes('row'))).reduce((a, b) => (b.right > a.right ? b : a), { right: -Infinity });
     if (last.left > clientWidth / 2 && !near(last.right, right)) off.push(['a line not ending on the right inset', last]);
-    // A line of one text ending on the right inset is right-aligned (Parameters' status over Reset and Save).
+    // A line of one text ending on the right inset is right-aligned (Parameters' status over Reset).
     const first = line.reduce((a, b) => (b.left < a.left ? b : a));
     const level = INSET + LEVEL * first.depth, aligned = line.length === 1 && first.kind === 'text' && near(first.right, right);
     // A word a button holds that starts within 8px of the middle (Parameters' Reset, in the 216px panel) is an action of the row's
@@ -452,7 +452,7 @@ test('a file whose tabs arrive after its title: the head gains the tabs\' rule a
 
 // The panel's foot (`file-viewer/PanelFoot.jsx`: the host's links and Settings), where the host has a home: the one the
 // home's sidebar ends in, pinned at the panel's bottom under a rule its full width, on the panel's own lines. A tab's
-// sticky actions row (Params' Reset and Save) stays in the scroller, flush against it wherever the tab is scrolled.
+// sticky actions row (Params' Reset) stays in the scroller, flush against it wherever the tab is scrolled.
 test('a document\'s panel ends in the panel\'s foot: under a full-width rule, on the inset, a tab\'s own actions flush against it; in the peek and a phone\'s sheet too', async t => {
   const rect = locator => locator.evaluate(node => { const { x, y, right, bottom, width, height } = node.getBoundingClientRect(); return { x, y, right, bottom, width, height }; });
   const tilesOf = foot => foot.locator('a, button').evaluateAll(nodes => nodes.map(node => { const { x, y, right, bottom, width, height } = node.getBoundingClientRect();
@@ -478,7 +478,7 @@ test('a document\'s panel ends in the panel\'s foot: under a full-width rule, on
   const mark = await rect(pane.locator('[data-viewer-navbar] [data-navbar-logo] img'));
   assert.equal(mark.x + 2 - side.x, INSET);
   assert.ok((await rect(pane.locator('[data-viewer-navbar] [data-navbar-panel="left"]'))).x >= mark.right, 'the toggle after the logo');
-  // Params: its Reset and Save stay over the foot, in the scroller, flush against the foot's rule at the top of the
+  // Params: its Reset stays over the foot, in the scroller, flush against the foot's rule at the top of the
   // scroll, on the way and at its end.
   await chooseTab(page, pane, 'parameters');
   await settle(page);

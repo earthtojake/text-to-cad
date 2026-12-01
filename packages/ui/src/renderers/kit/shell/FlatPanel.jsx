@@ -193,7 +193,7 @@ export function useFlatPanelMatches(count) {
 }
 
 /**
- * A tab's "changed" mark: drawn where its tab's Reset (or Save) is on, from the same state (`on`) that turns it on, so
+ * A tab's "changed" mark: drawn where its tab's Reset is on, from the same state (`on`) that turns it on, so
  * the dot on the tab's name and the button never disagree. Rendered beside that button, inside the tab; draws nothing.
  * @param {{ on: boolean }} props
  */
