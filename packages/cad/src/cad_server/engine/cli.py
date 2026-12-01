@@ -706,10 +706,21 @@ def _inspect(args: argparse.Namespace, prog: str) -> int:
 def _rebuild(closure: dict, path: Path) -> None:
     """What ``cad inspect`` prints after an ``.xbf``'s closure: how to build that document again
     (``previous.recipe``), the files it reads each by its path here and whether it is there with
-    the bytes the build recorded, which a person or an agent checks before running anything."""
+    the bytes the build recorded, which a person or an agent checks before running anything. Only
+    the files in its project are read (``sharing.source_root``, as its share's source is judged;
+    the ``.xbf``'s own folder where none is), each judged by its path's text first, and only a
+    regular file; a path the record names outside it is said, never touched: a record can name any
+    path, a device or a file of the person's among them."""
     from cad.engine import previous
+    from cad_server import sharing
 
-    found = previous.recipe(closure, path.parent) if path.suffix.lower() == ".xbf" else None
+    if path.suffix.lower() != ".xbf":
+        return
+    try:
+        within = sharing.source_root(str(path), closure) or str(path.parent)
+    except sharing.Unsharable:
+        within = str(path.parent)
+    found = previous.recipe(closure, path.parent, within)
     if found is None:
         return
     print(f"rebuild     {found['run']}  (its function {found['function']})")
@@ -718,6 +729,8 @@ def _rebuild(closure: dict, path: Path) -> None:
         state = ("missing" if here is None else "unrecorded" if entry["sha256"] is None
                  else "as built" if here == entry["sha256"] else "changed since")
         print(f"  {state:<11} {entry['path']}")
+    for row in found["outside"]:
+        print(f"  {'outside':<11} {row['recorded']}  (outside {within}: not read)")
 
 
 # Precision::Confusion: a joint value below it is the kernel's zero, and reads as one.

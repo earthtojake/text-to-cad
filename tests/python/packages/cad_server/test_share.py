@@ -1043,13 +1043,14 @@ class ShareTest(unittest.TestCase):
         # What the build used, from its record, inside the project: its script, its modules, the file it read and its
         # project's dependency file; never what the build did not use (draft.py, README.md), nor the file outside.
         named = sorted(Path(os.path.relpath(entry["path"], project)).as_posix()
-                       for entry in previous.recipe(record, project)["files"] if entry["path"].startswith(str(project)))
+                       for entry in previous.recipe(record, project, project)["files"])
         self.assertEqual(sorted(manifest["source"]), named)
         self.assertTrue({"plate.py", "lib/sizes.py", "data/hole.json", "pyproject.toml"} <= set(named), named)
         self.assertEqual((list(manifest["files"]), manifest["document"]["file"]), (["plate.xbf"], "plate.xbf"))
         self.assertEqual(found["source"], {"count": len(named), "bytes": sum(
             len((project / path).read_bytes()) for path in named), "root": str(project), "script": "plate.py",
-            "paths": named, "left_out": [{"path": str(workspace / "stock.json"), "reason": "outside"}]})
+            "paths": named, "left_out": [{"path": str(workspace / "stock.json"), "reason": "outside"}],
+            "withheld": None})
         for path in named:
             self.assertEqual(self.service.read(found["id"], path, "source"), (project / path).read_bytes(), path)
         # In packs of its own: a page reads the .xbf's and never fetches one of the source's.
@@ -1068,25 +1069,37 @@ class ShareTest(unittest.TestCase):
         self.assertEqual(told["file"], "plate.xbf")
         self.assertEqual({key: told["source"][key] for key in ("count", "script", "function")},
                          {"count": len(named), "script": "plate.py", "function": "plate"})
-        # The one file its record names that the share could not hold, the stock outside the project: missing here.
-        self.assertEqual(told["source"]["differs"], [{"path": previous.absolute("../stock.json", place / "copy"),
-                                                      "why": "missing"}])
+        # The one file its record names that the share could not hold, the stock outside the project: outside the
+        # folder, never read; and what running it means, said plainly.
+        self.assertEqual(told["source"]["differs"], [{"path": "../stock.json", "why": "outside"}])
+        self.assertIn("any command run in that folder runs it", told["source"]["warning"])
         self.assertTrue(told["source"]["run"].startswith("cad run ") and told["source"]["run"].endswith("plate.py"))
         self.assertEqual(list((place / "copy").rglob("__pycache__")), [], "nothing was run")
 
-        # Edited and not run again: the .xbf goes as its last run made it, its source as it is now, and an import says
-        # which file is not the one that made it.
+        # Edited and not run again: the .xbf goes as its last run made it, and of its source only what made it; the
+        # file edited since is left out, said with the run that makes the model again, and an import says the share
+        # holds it not.
         (project / "lib" / "sizes.py").write_bytes(b"WIDTH = 44.0\n")  # bytes: Windows writes text with \r\n
         stale = self.shared(target="plate.xbf", cwd=project)
-        self.assertEqual((stale["id"], stale["sent"]["files"]), (found["id"], 1))
+        self.assertEqual((stale["id"], stale["sent"]["files"]), (found["id"], 0))
+        self.assertIn({"path": str(project / "lib" / "sizes.py"), "reason": "changed"}, stale["source"]["left_out"])
+        self.assertNotIn("lib/sizes.py", self.service.shares[found["id"]]["manifest"]["source"])
         again = self.import_(found["view"], "again", cwd=place, elsewhere=True)
         self.assertEqual(again.returncode, 0, again.stdout + again.stderr)
-        self.assertIn("Its source is not all of what made plate.xbf, as its build record names it: lib/sizes.py (other "
-                      "bytes)", again.stdout)
+        self.assertIn("Its source matches the build record plate.xbf holds, byte for byte, but for what the share "
+                      "holds not: lib/sizes.py (not in the share), ../stock.json (outside it)", again.stdout)
+        self.assertIn("read the code before running anything there", " ".join(again.stdout.split()))
         # Shared with no source: the .xbf alone, from its folder; the source's packs gone from the share.
         alone = self.shared("--no-source", target="plate.xbf", cwd=project)
         self.assertEqual((alone["source"], list(self.service.shares[found["id"]]["manifest"])),
                          (None, ["format", "name", "document", "files"]))
+        # Its source is said before anything is uploaded, on every share that sends any, the first agreed long ago: an
+        # upload the service refuses has said what was to go.
+        self.service.most_pack = 10
+        failed = self.cad("plate.xbf", cwd=project)
+        self.assertEqual(failed.returncode, 1, failed.stdout + failed.stderr)
+        self.assertIn("the share service refused a pack (413)", failed.stderr)
+        self.assertIn(f"Its source, from {project}: ", failed.stdout)
 
     def test_a_shares_link_is_the_file_it_shared_else_the_copy_its_import_wrote(self) -> None:
         """Wherever cad takes a document, the share's link is this computer's copy of it: the file it shared under that
@@ -1377,10 +1390,9 @@ def _xbf(path: Path, closure: dict[str, Any] | None) -> Path:
 
 def _read(folder: Path, path: str, kind: str = "read") -> list[str]:
     """An input of a build closure as the engine records the file at ``path`` (relative to ``folder``, the ``.xbf``'s)
-    as it is now: a file a body read itself by its bytes' BLAKE2b of 32 bytes, one read through the engine by their
-    SHA-256."""
+    as it is now: by the SHA-256 of its bytes, whether a body read it itself or through the engine."""
     data = (folder / path).read_bytes()
-    return [kind, path, hashlib.blake2b(data, digest_size=32).hexdigest() if kind == "read" else _sha(data)]
+    return [kind, path, _sha(data)]
 
 
 class SourcesTest(unittest.TestCase):
