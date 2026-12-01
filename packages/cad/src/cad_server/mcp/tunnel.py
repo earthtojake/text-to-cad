@@ -105,6 +105,8 @@ class ViewerTunnel:
     requests served as ``caller``'s (``http_app.Caller``), and the long bodies kept for their later parts."""
 
     def __init__(self, router, caller, *, clock=time.monotonic) -> None:
+        if caller is None:
+            raise TypeError("a tunnel serves one session's views, as its caller: never as the router's own page")
         self._router = router
         self.caller = caller
         self._lock = threading.Lock()

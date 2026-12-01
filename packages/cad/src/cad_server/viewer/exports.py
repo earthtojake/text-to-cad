@@ -1,4 +1,4 @@
-"""Session-owned, in-memory export jobs and explicitly requested temporary downloads.
+"""The engine's in-memory export jobs, one set for its one router, and explicitly requested temporary downloads.
 
 No native save dialog: the destination is chosen on the browser's computer. Kernel
 work goes through the engine worker. Disconnecting a request never cancels a job. Nothing is
@@ -8,7 +8,8 @@ cannot write fails, saying why.
 An artifact is deleted as soon as the browser has fetched it whole (the server saw its GET
 end), and one nobody fetches within ``ARTIFACT_SECONDS`` (ten minutes) is deleted then; either
 way its job is ``expired`` (``fetched`` says which), and the page offers to export it again. A
-job's record lives as long as the engine that ran it -- the page session -- bounded by the
+job's record lives as long as the engine that ran it -- every page and CAD app view it serves shares its jobs, and an
+event stream or a sync hears of a job only where it names it -- bounded by the
 history, never by a day.
 
 A KiCad board's exports (``BOARD``) are KiCad's: the job runs ``cad.kicad_pcb.export`` in the environment
@@ -29,9 +30,10 @@ import os
 import re
 import shutil
 import tempfile
-import threading
 import time
 from pathlib import Path
+
+from .threads import start_shared
 
 FORMATS = {"step": ".step", "glb": ".glb", "stl": ".stl", "threemf": ".3mf", "dxf": ".dxf", "xbf": ".xbf", "original": ".xbf"}
 # A KiCad board's (``cad.kicad._export.EXPORTS``), by the end of the download's name after the board's stem.
@@ -191,7 +193,7 @@ class ExportJobs(Jobs):
             if active:
                 self.server.touch()
             else:
-                # Only run a janitor while this session owns anything.
+                # Only run a janitor while this engine holds a job.
                 with self.changed:
                     if not self.jobs:
                         self.started = False
@@ -205,7 +207,7 @@ class ExportJobs(Jobs):
     def _start(self):
         if not self.started:
             self.started = True
-            threading.Thread(target=self._maintenance, daemon=True, name="cad-export-cleanup").start()
+            start_shared(self._maintenance, name="cad-export-cleanup")
 
     def _prune(self):
         now = self.clock()
@@ -336,7 +338,7 @@ class ExportJobs(Jobs):
             if sum(j.get("bytes", 0) for j in self.jobs.values() if j["state"] == "ready") >= MAX_RETAINED_BYTES:
                 raise ExportError("Export storage is full. Download the exports waiting first.", 429)
             # An expired, failed or cancelled job holds no file: past the history bound
-            # it is forgotten (its request ID stays a tombstone), so the session keeps exporting.
+            # it is forgotten (its request ID stays a tombstone), so the engine keeps exporting.
             for ident in [i for i, j in self.jobs.items() if j["state"] in TERMINAL and not j["directory"] and not j["readers"]]:
                 if len(self.jobs) < 128:
                     break
@@ -443,11 +445,11 @@ class ExportJobs(Jobs):
             response.send_json(status, {"error": str(error), "hint": _HINTS.get(status, "open Export again")})
 
     def handle(self, request, response, tail):
-        """``GET /api/v1/exports[/<job>[/file]]`` (``tail``: what follows ``exports``): the session's
-        epoch, a job's state, a finished job's file. A job is made by its document's route
+        """``GET /api/v1/exports[/<job>[/file]]`` (``tail``: what follows ``exports``): this start of the
+        engine's epoch, a job's state, a finished job's file. A job is made by its document's route
         (``POST /api/v1/documents/<id>/exports``: ``create``)."""
         if not tail:
-            # The session's epoch, which a new request names (``create``): a request a page
+            # This start's epoch, which a new request names (``create``): a request a page
             # kept across a reload is refused once this server has gone, never run again.
             return self.answer(response, lambda jobs: (200, {"epoch": jobs.epoch}))
         if len(tail) == 1:
