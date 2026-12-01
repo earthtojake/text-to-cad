@@ -7,6 +7,7 @@ import { dirname, join } from 'node:path';
 import { createServer } from 'node:http';
 import { fixtureDxf, fixtureXbf } from '@cad/core/lib/xbf/__fixtures__/served.js';
 import { harnessBundle } from '../../harness/bundle.mjs';
+import { documentRoutes } from '../../harness/documents.mjs';
 import { chromium } from 'playwright';
 
 // The view's panel's one horizontal line (`--panel-inset`, `styles/globals.css`): in a real layout, every tab of a STEP
@@ -41,9 +42,21 @@ before(async () => {
   const css = await readFile(new URL('../../../../dist/styles.css', import.meta.url));
   const send = (response, type, body) => { response.setHeader('Content-Type', type); response.end(body); };
   const json = (response, body) => send(response, 'application/json', typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body));
+  // The kernel documents' and the drawing's reads, files and stream: the hinge's .xbf a stand-in the harness's stand-in
+  // core reads (`harness/index.tsx`), its parts under `/fixtures/`, each parameter one a preview may set; the drawing's
+  // bytes its drawing, for the stand-in core, held back while a test holds it.
+  const hinge = () => Buffer.from(fixtureXbf(HINGE));
+  const parameters = () => HINGE.parameters.map(({ name, value, kind, min, max, step, unit }) => ({ name, value, kind, min, max, step, unit: unit ?? null,
+    writable: true, reason: null, source: null }));
+  const routes = documentRoutes([
+    { path: '/models/hinge.step', id: 'hinge.step', version: () => HINGE.version, bytes: hinge, parameters },
+    { path: '/models/late.step', id: 'late.step', version: () => HINGE.version, bytes: () => lateStructure.then(hinge), parameters },
+    { path: '/models/layered.dxf', id: 'layered.dxf', version: () => 'v1', bytes: () => Promise.resolve(held).then(() => Buffer.from(fixtureDxf(DRAWING.toString('utf8')))) },
+  ]);
   server = createServer((request, response) => {
     const url = new URL(request.url, 'http://test');
     const path = url.pathname, name = path.split('/').pop();
+    if (routes.answer(request, response, url)) return;
     if (path === '/harness.js') return send(response, 'text/javascript', bundle);
     if (path === '/styles.css') return send(response, 'text/css', css);
     if (path === '/harness.css') return send(response, 'text/css', harnessCss);
@@ -63,6 +76,7 @@ before(async () => {
       }) });
       return answer();
     }
+    // A board opened by its path (the KiCad renderer's read of its plot's fixture, `harness/index.tsx`).
     if (rest === '/api/v1/documents' && request.method === 'POST') {
       let body = '';
       request.on('data', chunk => { body += chunk; });
@@ -75,19 +89,6 @@ before(async () => {
       return;
     }
     if (rest === '/api/v1/server') return json(response, { backend: 'cadgen' });
-    // Its version, with what the engine knows live of its parameters: a preview may set each.
-    if (rest.endsWith('/version')) {
-      return json(response, { version: HINGE.version, patch: null,
-        parameters: HINGE.parameters.map(({ name }) => ({ name, writable: true, reason: null, source: null })) });
-    }
-    // Its .xbf: a stand-in the harness's stand-in core reads (`harness/index.tsx`), its parts under `/fixtures/`.
-    const source = () => { response.setHeader('ETag', `"${HINGE.version}"`); send(response, 'application/octet-stream', Buffer.from(fixtureXbf(HINGE))); };
-    if (rest.endsWith('/source') && rest.includes('/late.step/')) { lateStructure.then(source); return; }
-    // A drawing's bytes: its drawing, for the stand-in core, held back while a test holds it.
-    if (rest.endsWith('/source') && rest.startsWith('/api/v1/documents/dxf/')) {
-      return Promise.resolve(held).then(() => send(response, 'application/octet-stream', Buffer.from(fixtureDxf(DRAWING.toString('utf8')))));
-    }
-    if (rest.endsWith('/source')) return source();
     if (rest.endsWith('/payload')) return json(response, BOARD);
     response.statusCode = 404;
     json(response, { error: 'not found' });
