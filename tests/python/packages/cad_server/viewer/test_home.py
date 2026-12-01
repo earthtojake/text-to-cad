@@ -459,6 +459,7 @@ class WhatAPlaceIsLookedAtBy(HomeTestCase):
                     before = self.read(place)
                     self.assertEqual(([row["name"] for row in before["rows"]], before["truncated"], first["revision"]),
                                      (["drawing.dxf", "part.step"], True, before["revision"]))
+                    self.looks()  # nothing is left for the watcher to find but what changes next
                     paths[0].write_bytes(f"written for {place}".encode())  # past the cut, and the newest now
                     _name, moved = stream.until(lambda name, data: name == "home" and data["revision"] != first["revision"])
                     after = self.read(place)
