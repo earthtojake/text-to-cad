@@ -72,8 +72,8 @@ when a person pins it (`pinned`, kept only while true), and the first time a run
 model's `.xbf` (`created` alone: `Models.noted`), so a model a run just built answers by its id after a restart
 wherever its file is. Nothing else makes one: not an export, not a folder's listing, not a picture, not a count.
 `reached` is kept only while a page named the file by another path that still reaches it (a file in a linked
-folder is in the project it was reached in). An entry goes, with any write, once its file is gone, unless it is pinned: a pinned file comes back with its file
-(**Forgetting**).
+folder is in the project it was reached in). An entry goes once a write of the library finds its file gone, unless it is pinned or a share of it is live
+(`library._kept`): a pinned file comes back with its file (**Forgetting**).
 Recents is every entry (`GET /api/home?place=recents`, `cad_server.viewer.home`): pinned first, then by last
 activity, the later of a row's `opened` and `updated` (the file's time on disk), with the file's size from the
 same one `stat`; a model's script is never read for it. Starred is the pinned entries. An entry whose file is gone is
@@ -127,8 +127,8 @@ restart too) -- digested with the document's parameters' record where it records
 generation (its structure's `version`, which a check of it compares; a page reads the version of the model's
 `.xbf` instead, as of any file) is a token of its build's own: a rebuild is a new generation, and no generation is a counter that
 a restart starts again. A document is what its last run made: a run of the same revision in the worker
-that holds the last build (nothing ran, or it ran to the same bytes) keeps its generation, so a page
-waiting on it is not woken and an export of the revision it shows still writes it. After a restart a run says
+that holds the last build (nothing ran, or it ran to the same bytes) keeps its generation and leaves its `.xbf`
+as it was, so no page's stream says it, and an export of the revision it shows still writes it. After a restart a run says
 no delta against the build before: the facts it compares are memory's.
 
 **The store.** A model's store is its `.xbf`; the engine keeps no copy of it. Its cache folder (`places.cache_dir`:
@@ -176,10 +176,11 @@ from `model_info`) -- "the last run of turbine failed; exporting its previous go
 status` ends that document's line with "serving its previous good build".
 
 **Forgetting.** cad deletes no document: a document is its file, and deleting a file is the person's own act,
-after which its id names nothing, and only the library's entry of it is listed, gone, until a write finds it gone
-and it is not starred (**The library**). Nothing a page asks forgets a file that is there: what a person takes back is
-its star (`POST /api/home`'s `unstar`), and Recents keeps its latest files (at most 200). No file is touched, nor
-what the cache derived of its bytes (its note, its kept checks), which is the file's whether or not it is in Recents.
+after which its id names nothing. The library keeps an entry for every file it knows, and Recents lists 200 of them at
+most (starred first, then the latest); the entry of a file that is gone is listed `gone` until a write of the library finds it gone, and then
+goes, unless it is starred or a share of it is live (**The library**). Nothing a page asks forgets a file that is
+there: what a person takes back is its star (`POST /api/home`'s `unstar`). No file is touched, nor what the cache
+derived of its bytes (its note, its kept checks), which is the file's whether or not Recents lists it.
 A file in a project's folder stays on its folder's page: the folder lists it. An
 unsupported document format or a failed saved-format conversion preserves the file (**Document compatibility**).
 
