@@ -53,7 +53,7 @@ export function viewerOriginUrl(origin, path) {
 // (which resolve relative URLs against the WORKER's origin, not the backend's)
 // and to `new URL(ref, assetUrl)` resolutions, and an absolute URL survives all
 // three unchanged.
-/** @param {import('./types.js').CadEntry} entry @param {unknown} origin @returns {import('./types.js').CadEntry} */
+/** @param {import('../client/types.js').CadEntry} entry @param {unknown} origin @returns {import('../client/types.js').CadEntry} */
 export function applyViewerOriginToEntry(entry, origin) {
   const normalizedOrigin = normalizeViewerOrigin(origin);
   if (!normalizedOrigin || !entry || typeof entry !== "object") {
@@ -100,7 +100,7 @@ export function applyViewerOriginToEntry(entry, origin) {
   return next;
 }
 
-/** @param {import('./types.js').CadEntry[] | null | undefined} entries @param {unknown} origin @returns {import('./types.js').CadEntry[]} */
+/** @param {import('../client/types.js').CadEntry[] | null | undefined} entries @param {unknown} origin @returns {import('../client/types.js').CadEntry[]} */
 export function applyViewerOriginToEntries(entries, origin) {
   const list = Array.isArray(entries) ? entries : [];
   const normalizedOrigin = normalizeViewerOrigin(origin);

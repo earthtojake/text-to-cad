@@ -1,5 +1,5 @@
 import { viewerOriginUrl } from './origin.js';
-import { resolveCadAssetMeshUrl } from '../lib/urdf/meshAssetUrl.js';
+import { resolveCadAssetMeshUrl } from "./urdf/meshAssetUrl.js";
 
 let nextProviderId = 1;
 const providerIds = new WeakMap();
@@ -60,7 +60,7 @@ async function responseBytes(response, maxBytes = Infinity) {
  * Explicit HTTP composition for one root, or a static docs/snapshot consumer.
  * A custom fetch stays on its owning thread; default HTTP keeps worker URL reads.
  * @param {{origin?:string, fetch?:typeof globalThis.fetch, headers?:Record<string,string>, cache?:RequestCache, signal?:AbortSignal}} options
- * @returns {import('./types.js').CadResourceProvider}
+ * @returns {import('../client/types.js').CadResourceProvider}
  */
 export function createHttpCadResourceProvider({ origin = '', fetch: fetchImpl = globalThis.fetch, headers = {}, cache, signal: lifetimeSignal } = {}) {
   const id = nextProviderId++;

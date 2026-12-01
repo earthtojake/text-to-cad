@@ -1,4 +1,4 @@
-import { readCadWorkerTicket } from "../../client/resources.js";
+import { readCadWorkerTicket } from "../resources.js";
 import { buildMeshDataFromGlbBuffer } from "./glbMeshData.js";
 import { meshDataTransferList } from "./meshTransfer.js";
 

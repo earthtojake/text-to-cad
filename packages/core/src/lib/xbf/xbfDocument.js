@@ -4,11 +4,10 @@
 // as views over the core's bytes (`xbm.js`), and, when a person asks, an element's facts and a part's groups. The
 // viewer's xbf renderer and the parity bench's headless stage both load through here, so they draw the same bytes.
 //
-// Where the bytes come from is the caller's: `served` (`CadEngineDocument`, a CAD client's `engineDocument` answer)
-// reads them (`read`: the bytes, the version they are, and what only a live engine knows of that version -- whether
-// a preview may set each parameter at another value), and a document that can change says when it has (`next`, which the renderer
-// waits on). Nothing here parses a URL or fetches: an engine's source is its client's (`client/engineDocument.js`), a
-// share's its packs', a file's the bytes in hand.
+// Where the bytes come from is the document's (`CadDocument`, whatever its backend: an engine's, a share's, files in
+// hand): its own file's `read`, the version it is, and what its backend knows beside it (its `parameters`: whether a
+// preview may set each at another value). This reader is the one every backend's kernel document is read by; it never
+// knows which. Nothing here parses a URL or fetches.
 //
 // A part is derived once per geometry key: a new version of the document (or a preview, or the same geometry in
 // another document) reads the parts whose keys it has not held and keeps the rest, buffers and the geometry built
@@ -117,11 +116,12 @@ export function cacheOf(core) {
 }
 
 /**
- * What a live engine knows of a document that its file does not, put on the core's structure: for each parameter,
+ * What a document's backend knows of it that its file does not, put on the core's structure: for each parameter,
  * whether a preview may set it at another value (`writable`, else `reason`) and the file that declares it
- * (`source`). A document its engine holds no live worker of (a file's, a model read from its `.xbf`) has no
- * parameter a preview may set: each is read-only, `no_worker`, as the engine says. A document no engine stands behind
- * at all (`live` none: a share's) is read-only for want of one: `unavailable`, this page cannot preview.
+ * (`source`), from the rows its backend holds (`live.parameters`). A document whose backend holds no live worker of
+ * it (`live.parameters` null: a file's, a model whose worker is gone) has no parameter a preview may set: each is
+ * read-only, `no_worker`, as the engine says. A document no engine stands behind at all (`live` none: a share's, files
+ * in hand) is read-only for want of one: `unavailable`, this page cannot preview.
  */
 export function xbfLiveStructure(structure, live = null, version = "") {
   const found = { ...structure, version };
@@ -131,7 +131,7 @@ export function xbfLiveStructure(structure, live = null, version = "") {
     found.parameters = structure.parameters.map(row => {
       const said = rows[row?.name];
       const writable = said?.writable === true;
-      return { ...row, writable, reason: writable ? null : (typeof said?.reason === "string" && said.reason) || (live && !live.stale ? "no_worker" : "unavailable"),
+      return { ...row, writable, reason: writable ? null : (typeof said?.reason === "string" && said.reason) || (live ? "no_worker" : "unavailable"),
         source: typeof said?.source === "string" && said.source ? said.source : null };
     });
   }
@@ -139,8 +139,20 @@ export function xbfLiveStructure(structure, live = null, version = "") {
 }
 
 /**
+ * What a document's backend knows live of its parameters (`xbfLiveStructure`'s `live`): its rows where it holds the
+ * model's build (`parameters`); none where it holds none but can (a document that changes, an engine's: `no_worker`);
+ * nothing at all where no engine stands behind it (a share, files in hand: `unavailable`).
+ * @param {import("../../client/types.js").CadDocument} document
+ */
+export function xbfLiveOf(document) {
+  if (document?.parameters) return { parameters: document.parameters.rows };
+  return typeof document?.watch === "function" ? { parameters: null } : null;
+}
+
+/**
  * @typedef {object} XbfDocument
- * @property {{ doc: string, kind: string }} source  The document it was read as: its id and kind, as its source named them.
+ * @property {{ doc: string, kind: string, file: string, fileVersion: string }} source  The document it was read as:
+ *   its id and kind, and its own file's name and version (the bytes it read).
  * @property {object} structure  The core's structure, with the version and what the engine knows live.
  * @property {string} version
  * @property {string} digest  The SHA-256 of the `.xbf` it was read from.
@@ -160,24 +172,26 @@ export function xbfLiveStructure(structure, live = null, version = "") {
  */
 
 /**
- * Read a kernel document: its bytes (`served.read`), its structure, then every part it holds that `previous` (an
- * earlier version of the same document, or any document read by the same core) does not; and, beside them, the look
- * its regular modes are drawn in.
+ * Read a kernel document: its own file's bytes (`document.read`), its structure, then every part it holds that
+ * `previous` (an earlier version of the same document, or any document read by the same core) does not; and, beside
+ * them, the look its regular modes are drawn in.
  *
- * @param {import("../../client/types.js").CadEngineDocument} served  Where the document is read (a client's
- *   `engineDocument` answer): its `read`, the core that reads it (`core`), and the name it is read under (`name`).
- * @param {{ previous?: XbfDocument | null, cache?: object | null, signal?: AbortSignal,
- *   look?: (() => Promise<object>) | null,
+ * @param {import("../../client/types.js").CadDocument} document  The document (an `.xbf`, a STEP), whatever its backend.
+ * @param {{ core: import("./viewCore.js").ViewCore, previous?: XbfDocument | { structure: object, parts: Map<string, object> } | null,
+ *   cache?: object | null, signal?: AbortSignal, look?: (() => Promise<object>) | null,
+ *   live?: { parameters: object[] | null } | null,
  *   onProgress?: (progress: { phase: string, done: number, total: number }) => void,
- *   onRead?: (read: { version: string, bytes: number }) => void }} [options]
- *   `look`: the look, where it is not the page's (`xbfPageLook`), null for none; `onProgress`: `read` while the bytes come,
- *   `geometry` with the parts in and to come.
+ *   onRead?: (read: { version: string, bytes: number }) => void }} options
+ *   `core`: the page's view core, which reads it; `live`: what its backend knows of its parameters, where it is not
+ *   the document's own (`xbfLiveOf`: a preview's are its document's); `look`: the look, where it is not the page's
+ *   (`xbfPageLook`), null for none; `onProgress`: `read` while the bytes come (bytes done and to come), `geometry`
+ *   with the parts in and to come.
  * @returns {Promise<XbfDocument>}
  */
-export async function loadXbfDocument(served, { previous = null, cache, signal, look: lookOf = xbfPageLook, onProgress, onRead } = {}) {
-  const core = served?.core;
-  if (!core) throw new Error("a kernel document is read in the page by the view core: this client gives none");
-  if (typeof served.read !== "function") throw new Error("a kernel document is read by its source's read: this client gives none");
+export async function loadXbfDocument(document, { core, previous = null, cache, signal, look: lookOf = xbfPageLook, live, onProgress, onRead } = {}) {
+  if (!core) throw new Error("a kernel document is read in the page by the view core: none was given");
+  const own = document?.files?.[0];
+  if (!own || typeof document.read !== "function") throw new Error("a kernel document is read from its own file: this document lists none");
   const started = performance.now();
   const looked = Promise.resolve().then(() => (lookOf ? lookOf() : null));
   // Read beside the document; a failure of it is reported once the structure is in.
@@ -186,16 +200,16 @@ export async function loadXbfDocument(served, { previous = null, cache, signal, 
   const refused = await core.blocked?.();
   if (refused) throw refused;
   const kept = await (cache === undefined ? cacheOf(core) : cache);
-  onProgress?.({ phase: "read", done: 0, total: 0 });
-  const source = await served.read({ signal });
-  const bytes = source.bytes instanceof Uint8Array ? source.bytes : new Uint8Array(source.bytes);
+  onProgress?.({ phase: "read", done: 0, total: own.size || 0 });
+  const bytes = await document.read(own.name, { signal, onProgress: (done, total) => onProgress?.({ phase: "read", done, total }) });
   // The version read, before anything is derived of it: a reader whose read fails after this knows which one failed.
-  onRead?.({ version: String(source.version || ""), bytes: bytes.byteLength });
+  onRead?.({ version: String(document.version || ""), bytes: bytes.byteLength });
   const sourceMs = performance.now() - started;
   const digest = await xbfDigest(bytes);
-  const stem = served.name || "";
+  // The name it is read under: its file's stem, by the engine's rule (a STEP's unnamed roots are named by it).
+  const stem = xbfStem(document.name || own.name);
   // A STEP is read as its own bytes.
-  const format = served.kind === "step" ? "step" : "xbf";
+  const format = document.kind === "step" ? "step" : "xbf";
   // The core holds the document from now until it is released: a pick asks it, so it is opened at once, beside
   // whatever the cache already holds.
   let opened = null;
@@ -240,13 +254,8 @@ export async function loadXbfDocument(served, { previous = null, cache, signal, 
     kept?.put("structure", structureId, structureBytes);
   }
   if (signal?.aborted) { letCoreGo(); throw signal.reason ?? new DOMException("aborted", "AbortError"); }
-  // What the engine knows live of the parameters is of the version its answer named: where that was not this one (a
-  // build landed between the two answers), the version before's word on each parameter stands until the next
-  // version's answer, rather than every row turning read-only for that while.
-  const carried = source.live?.stale && Array.isArray(previous?.structure?.parameters)
-    ? { parameters: previous.structure.parameters.map(({ name, writable, reason, source: file }) => ({ name, writable, reason, source: file })) }
-    : source.live;
-  const structure = xbfLiveStructure(parsed, carried, String(source.version || digest));
+  // What the backend knows of its parameters, read with its version: the same read, so of the same version.
+  const structure = xbfLiveStructure(parsed, live === undefined ? xbfLiveOf(document) : live, String(document.version || digest));
   const structureMs = performance.now() - started;
 
   const parts = new Map();
@@ -329,7 +338,7 @@ export async function loadXbfDocument(served, { previous = null, cache, signal, 
   const facts = new Map();
   let released = false;
   return {
-    source: { doc: String(served.doc || ""), kind: String(served.kind || "") },
+    source: { doc: String(document.id || ""), kind: String(document.kind || ""), file: own.name, fileVersion: String(own.version || "") },
     structure,
     version: structure.version,
     digest,

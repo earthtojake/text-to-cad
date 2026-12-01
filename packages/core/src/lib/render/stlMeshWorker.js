@@ -1,4 +1,4 @@
-import { readCadWorkerTicket } from "../../client/resources.js";
+import { readCadWorkerTicket } from "../resources.js";
 import { buildMeshDataFromStlBuffer } from "./stlMeshData.js";
 import { withStlBodies } from "./stlBodies.js";
 import { meshDataTransferList } from "./meshTransfer.js";
