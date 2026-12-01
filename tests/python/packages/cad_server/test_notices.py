@@ -2,7 +2,7 @@
 release, read beside PyPI, checked again here as the service checks them (`updates.parse_notices`), kept with what
 was last read, and said by a
 `cad` command after its own output at most once a day each, by `cad doctor` and by the viewer's server
-(`GET /api/v1/server`'s `cadNotices`, its own test file). With none posted, nothing anywhere says anything. No test
+(`GET /api/server`'s `notices`, its own test file). With none posted, nothing anywhere says anything. No test
 reaches the real feed: each feed is written to the state folder as a server keeps it, or handed in."""
 
 from __future__ import annotations

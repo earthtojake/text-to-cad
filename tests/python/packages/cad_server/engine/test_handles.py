@@ -19,7 +19,6 @@ import sys
 import tempfile
 import textwrap
 import unittest
-import urllib.request
 from pathlib import Path
 from unittest import mock
 
@@ -225,20 +224,14 @@ if __name__ == "__main__":
 
 
 def _served(url: str, ident: str) -> dict:
-    """The document a page serves (its envelope's ``api``, ``/api/v1/documents/<kind>/<id>``: the structure it reads in
-    its bytes, ``source``), with the token its URL carries."""
+    """The document a page serves (the structure it reads in its bytes: its read, then its file), with the token its
+    URL carries."""
     from tests.python.support.store_fixtures import shown
 
     page, _, query = url.partition("?")
     base = page.rsplit("/", 1)[0]
     token = dict(part.split("=", 1) for part in query.split("&") if "=" in part).get("token", "")
-
-    def read(path: str) -> dict:
-        request = urllib.request.Request(f"{base}{path}", headers={"Authorization": "Bearer " + token})
-        with urllib.request.urlopen(request, timeout=60) as response:  # noqa: S310 - the engine's own server
-            return json.loads(response.read())
-
-    status, found = shown(base + read(f"/api/v1/documents/{ident}")["api"], token)
+    status, found = shown(base, ident, token)
     assert status == 200, found
     return found
 
@@ -355,14 +348,17 @@ class HandleTest(unittest.TestCase):
                                 for _ in (0,)), ["crate"])
         # Its .xbf is a file the library knows, as a model's a run built: one row, with its parts' occurrences, counted
         # from the structure handed over: the crate and its lid; the tag is one part.
+        from types import SimpleNamespace
+
         from cad_server.engine.library import Library, Notes
+        from cad_server.viewer.home import read
         from cad_server.viewer.projects import Projects
-        from cad_server.viewer.recents import listing
 
         library = Library(self.state, self.cache)
-        rows = {row["id"]: row for row in listing(library, Notes(self.cache), Projects(library))}
-        self.assertEqual((rows[ident]["path"], rows[ident]["name"], rows[ident]["record"], rows[ident]["parts"],
-                          rows[found["tag"]]["parts"]), (str(project / "crate.xbf"), "crate.xbf", "file", 2, 1))
+        home = SimpleNamespace(library=library, notes=Notes(self.cache), projects=Projects(library))
+        rows = {row["id"]: row for row in read(home, "recents").answer["rows"]}
+        self.assertEqual((rows[ident]["path"], rows[ident]["name"], rows[ident]["kind"], rows[ident]["parts"],
+                          rows[found["tag"]]["parts"]), ((project / "crate.xbf").as_posix(), "crate.xbf", "xbf", 2, 1))
         # From a REPL: its .xbf in the working folder.
         repl = self.run_python("-", cwd=project, input="import json, build123d as bd\nfrom cad import xbf\n"
                                "h = xbf(bd.Box(2, 2, 2), name='scratch')\nxbf(bd.Box(1, 1, 1), 'kept/kept.xbf', name='kept')\n"

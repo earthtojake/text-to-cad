@@ -72,20 +72,12 @@ class PreviewCase(unittest.TestCase):
         self.token = client.request({"op": "http"}, start=False)["token"]
 
     def call(self, method: str, route: str, body: object = None, guard: bool = True) -> tuple[int, dict]:
-        request = urllib.request.Request(
-            f"{self.serving['url']}/api/v1/documents/{route}", method=method,
-            data=None if body is None else json.dumps(body).encode(),
-            headers={"Authorization": f"Bearer {self.token}", "content-type": "application/json",
-                     **({"x-cad-viewer": "1"} if guard else {})})
-        try:
-            with urllib.request.urlopen(request, timeout=120) as response:  # noqa: S310 - a loopback test
-                return response.status, json.loads(response.read())
-        except urllib.error.HTTPError as error:
-            with error:
-                return error.code, json.loads(error.read() or b"{}")
+        """A request of ``route`` under ``/api/documents/``: its status and its JSON."""
+        status, _headers, data = self.api(method, f"documents/{route}", body, guard)
+        return status, json.loads(data or b"{}")
 
     def preview(self, values: dict, page: str = "page-a", ident: str | None = None) -> tuple[int, dict]:
-        return self.call("POST", f"xbf/{ident or self.ident}/preview", {"values": values, "page": page})
+        return self.call("POST", f"{ident or self.ident}/preview", {"values": values, "page": page})
 
     def shown(self, values: dict, ident: str | None = None) -> dict:
         status, said = self.preview(values, ident=ident)
@@ -112,7 +104,7 @@ class PreviewCase(unittest.TestCase):
         """Document (or preview) ``ident`` as its page reads it: its bytes (``source``), read into a document."""
         from cad.engine import document
 
-        status, _headers, data = self.bytes(f"xbf/{ident}/source")
+        status, _headers, data = self.source(ident)
         self.assertEqual(status, 200, data[:200])
         return document.Loaded(Path("read.xbf"), document.read_bytes(data))
 
@@ -129,19 +121,17 @@ class PreviewCase(unittest.TestCase):
             with error:
                 return error.code, {k.lower(): v for k, v in error.headers.items()}, error.read()
 
-    def bytes(self, route: str) -> tuple[int, dict, bytes]:
-        """A raw read of ``route`` (under ``/api/v1/documents/``): its status, headers (lower-case) and body."""
-        request = urllib.request.Request(f"{self.serving['url']}/api/v1/documents/{route}",
-                                         headers={"Authorization": f"Bearer {self.token}"})
-        try:
-            with urllib.request.urlopen(request, timeout=120) as response:  # noqa: S310 - a loopback test
-                return response.status, {k.lower(): v for k, v in response.getheaders()}, response.read()
-        except urllib.error.HTTPError as error:
-            with error:
-                return error.code, {k.lower(): v for k, v in error.headers.items()}, error.read()
+    def source(self, ident: str) -> tuple[int, dict, bytes]:
+        """Document (or preview) ``ident``'s own file as its page reads it: its read (``GET /api/documents/<id>``), then
+        the bytes of the file it lists first; the read's refusal where it is refused."""
+        status, headers, data = self.api("GET", f"documents/{ident}")
+        if status != 200:
+            return status, headers, data
+        return self.api("GET", f"documents/{ident}/file?name={json.loads(data)['files'][0]['name']}")
 
     def version(self, ident: str | None = None) -> str:
-        return client.request({"op": "model_info", "id": ident or self.ident}, start=False)["model"]["version"]
+        """Document ``ident``'s version, as its read says it."""
+        return self.call("GET", ident or self.ident)[1]["version"]
 
     def edited(self, wall: float) -> None:
         """The script's wall set to ``wall`` in the code, as an agent sets it, and the script run: a new version."""
@@ -170,35 +160,33 @@ class PreviewTest(PreviewCase):
         self.assertEqual(self.size(self.ident), [2.0])
         self.assertEqual(self.wall(), (2.0, True))
         self.assertEqual(api.inspect(self.ident, query="summary", progress=False)["summary"]["bounds"]["size"][2], 2.0)
-        for route in (f"{shown['id']}", f"{shown['id']}/version", f"xbf/{shown['id']}/kinematics"):
-            self.assertEqual(self.call("GET", route)[0], 404, route)
+        # A preview is read, and read alone: no picture, no export, no preview of it.
+        self.assertEqual(self.call("GET", f"{shown['id']}/thumbnail")[0], 404)
         self.assertEqual(self.call("POST", f"{shown['id']}/exports", {"source": {"doc": shown["id"]}})[0], 404)
+        self.assertEqual(self.call("POST", f"{shown['id']}/preview", {"values": {"wall": 3}, "page": "p"})[0], 404)
         # No route writes a parameter, of the preview or of the document.
         for ident in (shown["id"], self.ident):
-            self.assertEqual(self.call("POST", f"xbf/{ident}/parameters", {"values": {"wall": 3}})[0], 404)
+            self.assertEqual(self.call("POST", f"{ident}/parameters", {"values": {"wall": 3}})[0], 404)
         self.assertEqual(self.script.read_bytes(), before)
         # The value set in the code and the script run: a new version, which lets the preview go.
         self.edited(2.5)
         self.assertEqual(self.wall(), (2.5, True))
-        self.assertEqual(self.bytes(f"xbf/{shown['id']}/source")[0], 404, "a new version lets it go")
+        self.assertEqual(self.source(shown["id"])[0], 404, "a new version lets it go")
 
-    def test_a_page_reads_a_preview_as_an_xbf_and_hears_what_it_may_change_with_the_version(self) -> None:
+    def test_a_page_reads_a_preview_as_an_xbf_named_by_its_version(self) -> None:
         from cad.engine import document
 
-        # The live facts the document's bytes cannot hold, with its version: which parameter the page may change,
-        # why not, and the file that spells it -- the live worker's word, of this version.
-        status, answer = self.call("GET", f"{self.ident}/version?wait=0")
-        self.assertEqual((status, answer["version"]), (200, self.version()))
-        self.assertEqual({row["name"]: (row["writable"], row["reason"], row["source"]) for row in answer["parameters"]},
-                         {"wall": (True, None, "bracket.py"), "holes": (True, None, "bracket.py"),
-                          "pitch": (False, "shared", "spec.py")})
-        status, _headers, data = self.bytes(f"xbf/{self.ident}/source")
+        # The parameters the read says beside the document's bytes are the ones its bytes record.
+        status, answer = self.call("GET", self.ident)
+        self.assertEqual(status, 200, answer)
+        status, _headers, data = self.source(self.ident)
         recorded = document.Loaded(Path("bracket.xbf"), document.read_bytes(data)).parameters
         self.assertEqual(sorted(row["name"] for row in recorded), sorted(row["name"] for row in answer["parameters"]))
         # A preview: the model at those values, as the worker that built it serialised it, named by its version.
         shown = self.shown({"wall": 3.25})
-        status, headers, data = self.bytes(f"xbf/{shown['id']}/source")
-        self.assertEqual((status, headers["etag"], headers["x-cad-version"]), (200, f'"{shown["version"]}"', shown["version"]))
+        [file] = shown["files"]
+        status, headers, data = self.source(shown["id"])
+        self.assertEqual((status, headers["etag"], headers["x-cad-version"]), (200, f'"{file["version"]}"', file["version"]))
         read = document.Loaded(Path("preview.xbf"), document.read_bytes(data))
         self.assertEqual({row["name"]: row["value"] for row in read.parameters}["wall"], 3.25)
         import json
@@ -216,7 +204,7 @@ class PreviewTest(PreviewCase):
         self.assertAlmostEqual(box["max"][2] - box["min"][2], 3.25, places=6)
         # Gone with the preview: a new version lets it go.
         self.edited(2.5)
-        self.assertEqual(self.bytes(f"xbf/{shown['id']}/source")[0], 404)
+        self.assertEqual(self.source(shown["id"])[0], 404)
 
     def test_a_value_tried_before_is_the_memo_s(self) -> None:
         first = self.shown({"wall": 3.0})
@@ -227,8 +215,8 @@ class PreviewTest(PreviewCase):
         self.assertGreater(again["memo"]["hits"], 0)
         # The document's own values again: nothing built, the page's previews let go.
         status, said = self.preview({"wall": 2.0})
-        self.assertEqual((status, said), (200, {"id": self.ident, "preview": None}))
-        self.assertEqual(self.bytes(f"xbf/{again['id']}/source")[0], 404)
+        self.assertEqual((status, said), (200, {"preview": None}))
+        self.assertEqual(self.source(again["id"])[0], 404)
 
     def test_a_body_keyed_by_its_module_s_bytes_is_built_at_the_values_asked(self) -> None:
         self.assertEqual(self.size(self.plate), [2.0])
@@ -254,15 +242,14 @@ class PreviewTest(PreviewCase):
         self.assertEqual(self.script.read_bytes(), before + b"# edited, and not run\n")
 
     def test_the_route_needs_the_guard_and_takes_values_and_a_page_alone(self) -> None:
-        route = f"xbf/{self.ident}/preview"
+        route = f"{self.ident}/preview"
         self.assertEqual(self.call("POST", route, {"values": {"wall": 3}, "page": "p"}, guard=False)[0], 403)
         self.assertEqual(self.call("POST", route, {"values": {"wall": 3}})[0], 400, "a page token is needed")
         self.assertEqual(self.call("POST", route, {"values": {"wall": 3}, "page": "../x"})[0], 400)
         self.assertEqual(self.call("POST", route, {"values": {"wall": 3}, "page": "p", "path": "x"})[0], 400)
         self.assertEqual(self.call("GET", route)[0], 405)
-        self.assertEqual(self.call("POST", f"step/{self.ident}/preview", {"values": {}, "page": "p"})[0], 404)
 
-    def test_under_api_the_read_says_what_a_preview_may_set_and_a_preview_is_a_document_of_its_own(self) -> None:
+    def test_the_read_says_what_a_preview_may_set_and_a_preview_is_a_document_of_its_own(self) -> None:
         before = self.script.read_bytes()
         status, _headers, data = self.api("GET", f"documents/{self.ident}")
         self.assertEqual(status, 200, data[:200])

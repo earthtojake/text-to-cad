@@ -559,12 +559,12 @@ class EngineTelemetryTest(unittest.TestCase):
     def test_an_inspection_of_a_step_meets_a_refused_reader_where_a_page_s_open_starts_nothing(self) -> None:
         # A STEP is read with the kernel by the engine's own reads alone (``cad inspect``'s serve, a snapshot, an
         # export): one whose reader the system refuses is that request's answer -- its one line with the loader's
-        # blocker named, and its type -- reported once per making by the daemon, as an export's is. A page's open of
-        # the same STEP reads nothing, so it starts no process and fails on none.
+        # blocker named, and its type -- reported once per making by the daemon, as an export's is. A page's read of
+        # the same STEP reads nothing of it, so it starts no process and fails on none.
         from cad.engine import serve
         from cad_server._internal import kernel_load_hint
         from cad_server.engine import daemon
-        from cad_server.viewer.documents import EngineDocuments
+        from cad_server.viewer.http_app import CadApp
 
         refused = "DLL load failed while importing _multiprocessing: An Application Control policy has blocked this file."
         built = []
@@ -583,8 +583,9 @@ class EngineTelemetryTest(unittest.TestCase):
         with mock.patch.object(serve.concurrent.futures, "ProcessPoolExecutor", pool), \
                 mock.patch.object(engine, "serve", return_value=own), \
                 mock.patch.object(kernel_load_hint, "sys", mock.Mock(platform="win32")):
-            self.assertEqual(EngineDocuments(server=own, hold_seconds=30).response(str(step))[0], 200)
-            self.assertEqual(built, [], "a page's open starts no kernel process")
+            read = CadApp(own, host="127.0.0.1", port=0).read_document(path=str(step))
+            self.assertEqual((read["kind"], read["files"][0]["name"]), ("step", "secret.step"))
+            self.assertEqual(built, [], "a page's read starts no kernel process")
             for _ in range(2):
                 engine.handle({"op": "serve", "path": str(step), "env": {}}, sent.append)
         self.assertEqual([answer.get("type") for answer in sent], [KERNEL] * 2)
