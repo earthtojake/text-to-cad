@@ -131,13 +131,20 @@ previous, ... })` (`lib/xbf/xbfDocument.js`: a model's `.xbf`, an `.xbf`, a STEP
 { core, ... })` (`lib/drawing2d/drawingDocument.js`: a DXF), each its own file read and handed to the page's view core
 (a CAD service's `viewCore()`, one per service); `loadMeshDocument(document)` (`lib/render/meshDocument.js`: an STL's
 or a 3MF's triangles, a GLB's native scene with the files it names beside it read by their names among the document's
-files); and `loadRobotDocument(document, { previous, previousDocument })` (`lib/urdf/loadRobot.js`: a URDF or an
+files); `loadRobotDocument(document, { previous, previousDocument })` (`lib/urdf/loadRobot.js`: a URDF or an
 SRDF resolved in the page from its descriptions, its names resolved with the document's `facts` -- `urdf`,
-`packages`, `references`, `unsent`, `leftOut` -- and every mesh it names read by its name and decoded). A document of
-several files (a GLB and its buffers, a robot) changes when any of them does; read again with what it was and the
-document it was read of, a reader reads only the files whose own version moved. What a mesh file decodes to is kept
-apart from the bytes too, in ONE bounded memory of decodes (192 MB, the decodes used longest ago going first) by the
-document's id, the file's name and its version (and those of the files beside a GLB it read). The viewer's shape of one, which every renderer family follows
+`packages`, `references`, `unsent`, `leftOut` -- and every mesh it names read by its name and decoded); and
+`plotKicadDocument(document, { plotter, sheet, index })` (`lib/kicad/kicadDocument.js`: a KiCad board or schematic),
+every file it lists read and handed to the page's KiCad reader (`lib/kicad/plotWorkerClient.js`, a Worker held to a
+deadline: one per page, `sharedKicadPlotter`), which finds the root sheet and the project file from the files alone
+and answers the plot payload ([plot-payload.md](plot-payload.md)): a board's, or with `sheet` one sheet's page of a
+schematic, `index: false` without the hierarchy's index. A KiCad document's files are its board or the sheet it was
+opened at, then the rest of its project the reader reads (the `.kicad_pro`; a schematic's every sheet of its
+hierarchy). A document of several files (a GLB and its buffers, a robot, a KiCad project) changes when any of them
+does; read again with what it was and the document it was read of, a mesh's or a robot's reader reads only the files
+whose own version moved. What a mesh file decodes to is kept apart from the bytes too, in ONE bounded memory of
+decodes (192 MB, the decodes used longest ago going first) by the document's id, the file's name and its version (and
+those of the files beside a GLB it read). The viewer's shape of one, which every renderer family follows
 (`@cad/ui`'s `renderers/workspace/document.ts`), is:
 
 ```ts
