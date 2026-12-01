@@ -1,13 +1,13 @@
-"""What the files route will send, and the gates every route keeps.
+"""What a page may read of a file it names by its absolute path, and the gates every route keeps.
 
 There is no served directory: a file is named by its absolute path, wherever it is
-(``cad_server.viewer.backend``). What IS refused is a ref that is not an absolute path (400), and
-anything that would leave as bytes without being a CAD file (404). Every denial
-asserts BOTH the status and that the secret bytes are absent — a denial that 404s for the wrong
-reason passes vacuously otherwise.
+(``cad_server.viewer.backend``), and read as a page reads one: the document's read (``GET /api/documents?path=``),
+then its own file's bytes by the name the read lists. What IS refused is a ref that is not an absolute path (400),
+anything that is no CAD file (400), and a CAD file that is not there (404). Every denial asserts BOTH the status and
+that the secret bytes are absent -- a denial for the wrong reason passes vacuously otherwise.
 
-Probe files use ``.step``, never ``.txt``, where a test is about a path: ``is_served_cad_asset``
-filters by EXTENSION, so a ``.txt`` probe 404s on the extension and proves nothing else.
+Probe files use ``.step``, never ``.txt``, where a test is about a path: a read is refused by EXTENSION, so a
+``.txt`` probe is refused on the extension and proves nothing else.
 """
 
 from __future__ import annotations
@@ -24,14 +24,14 @@ from urllib.parse import quote
 
 
 from cad_server.viewer import handler as handler_module
-from cad_server.viewer.http_app import create_cad_app
+from cad.engine.ids import file_id
+from tests.python.support.router import router
 
 SECRET = "TOP-SECRET-BYTES"
 
 
 class AttackFixture:
-    """``base/project`` behind a live server, and an engine folder no engine daemon is in: the
-    engine's routes answer what they answer with none, and none is started."""
+    """``base/project`` behind a live server, and an engine folder no engine daemon is in: none is started."""
 
     def __init__(self):
         self.base = tempfile.mkdtemp()
@@ -44,7 +44,7 @@ class AttackFixture:
 
         self.write("ok.step", "public step\n")
         self.write("ok.stl", "solid public\n")
-        self.write("robot.urdf", '<robot name="r" xmlns:h="http://www.w3.org/1999/xhtml"><h:script>fetch("/api/v1/settings")</h:script></robot>')
+        self.write("robot.urdf", '<robot name="r" xmlns:h="http://www.w3.org/1999/xhtml"><h:script>fetch("/api/settings")</h:script></robot>')
         self.write("part.step.json", '{"kinematics":{}}')
         self.write("secrets.json", f'{{"token":"{SECRET}"}}')
         self.write(".env", f"TOKEN={SECRET}\n")
@@ -61,7 +61,7 @@ class AttackFixture:
         Path(self.dist, "index.html").write_text("<!doctype html><title>cad</title>", encoding="utf-8")
         Path(self.dist, "assets", "app.js").write_text("export const x = 1;\n", encoding="utf-8")
 
-        self.app = create_cad_app(host="127.0.0.1", port=0, dist_dir=self.dist, start=self.root)
+        self.app = router(dist_dir=self.dist, start=self.root)
         self.server = handler_module.serve(self.app, "127.0.0.1", 0)
         self.port = self.server.server_address[1]
         self.app.port = self.port
@@ -102,8 +102,17 @@ class AttackFixture:
         finally:
             conn.close()
 
+    def read(self, file_param):
+        return self.request("GET", f"/api/documents?path={quote(str(file_param), safe='')}")
+
     def asset(self, file_param):
-        return self.request("GET", f"/api/v1/local/files?path={quote(str(file_param), safe='')}")
+        """A file named by its absolute path, as a page reads one: its read, then its own file's bytes by the name the
+        read lists -- or the read's refusal."""
+        status, headers, body = self.read(file_param)
+        if status != 200:
+            return status, headers, body
+        read = json.loads(body)
+        return self.request("GET", f"/api/documents/{read['id']}/file?name={quote(read['files'][0]['name'], safe='')}")
 
 
 class SecurityTestCase(unittest.TestCase):
@@ -164,21 +173,21 @@ class FilesByAbsolutePath(SecurityTestCase):
             with self.subTest(ref=ref):
                 status, _, body = self.fixture.asset(ref)
                 self.assertDenied(status, body, {400})
-        for target in ("/api/v1/local/files", "/api/v1/local/files?path=", "/api/v1/local/files?v=1"):
+        for target in ("/api/documents", "/api/documents?path=", "/api/documents?v=1"):
             with self.subTest(target=target):
                 self.assertEqual(self.fixture.request("GET", target)[0], 400)
 
     def test_a_null_byte_is_a_400_with_the_exact_message(self):
-        status, _, body = self.fixture.request("GET", "/api/v1/local/files?path=%2Froot%2Fok.step%00.png")
+        status, _, body = self.fixture.request("GET", "/api/documents?path=%2Froot%2Fok.step%00.png")
         self.assertEqual(status, 400)
         self.assertEqual(body, b'{"error":"File path contains an invalid null byte","hint":"fix the request as the error says"}')
 
     def test_repeated_file_params_take_the_first(self):
         good = quote(self.fixture.path("ok.step"), safe="")
         bad = quote(self.fixture.path(".dotfile.step"), safe="")
-        status, _, body = self.fixture.request("GET", f"/api/v1/local/files?path={good}&path={bad}")
-        self.assertEqual((status, body), (200, b"public step\n"))
-        status, _, body = self.fixture.request("GET", f"/api/v1/local/files?path=&v=1&path={bad}")
+        status, _, body = self.fixture.request("GET", f"/api/documents?path={good}&path={bad}")
+        self.assertEqual((status, json.loads(body)["id"]), (200, file_id(self.fixture.path("ok.step"))))
+        status, _, body = self.fixture.request("GET", f"/api/documents?path=&v=1&path={bad}")
         self.assertDenied(status, body, {400})
 
     def test_an_enormous_path_does_not_500(self):
@@ -202,22 +211,20 @@ class OnlyCadBytesLeave(SecurityTestCase):
         for name in ("secrets.json", ".env", "id_rsa", "model.py", "loose.js", "part.anim.js", ".dotfile.step"):
             with self.subTest(name=name):
                 status, _, body = self.fixture.asset(self.fixture.path(name))
-                self.assertDenied(status, body, {404})
-        # A system file, by its absolute path on this platform: not a CAD file, so never sent.
+                self.assertDenied(status, body, {400})
+        # A system file, by its absolute path on this platform: not a CAD file, so never read.
         system_file = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "win.ini") if os.name == "nt" else "/etc/passwd"
         status, _, _ = self.fixture.asset(system_file)
-        self.assertEqual(status, 404)
+        self.assertEqual(status, 400)
 
-    def test_a_404_names_the_path_and_why(self):
-        # The page shows this sentence as the reason a model did not load (a robot's missing link
-        # mesh, #611): a bare "Not found" named nothing to fix.
+    def test_a_refusal_names_the_path_and_why(self):
+        # The page shows this sentence as the reason a document did not load: a bare "Not found" named nothing to fix.
         missing = self.fixture.path("meshes/upper_arm.stl")
         status, _, body = self.fixture.asset(missing)
-        self.assertEqual((status, json.loads(body)["error"]), (404, f"No file at {os.path.normpath(missing)}"))
-        refused = self.fixture.path("meshes/upper_arm.dae")
-        status, _, body = self.fixture.asset(refused)
-        self.assertEqual(status, 404)
-        self.assertTrue(json.loads(body)["error"].startswith(f"{refused} is not a file the viewer sends"), body)
+        self.assertEqual((status, json.loads(body)["error"]), (404, f"no CAD file at {Path(missing).as_posix()}"))
+        status, _, body = self.fixture.asset(self.fixture.path("meshes/upper_arm.dae"))
+        self.assertEqual(status, 400)
+        self.assertTrue(json.loads(body)["error"].endswith("upper_arm.dae is not one."), body)
 
     def test_a_directory_with_a_served_extension_is_404(self):
         status, _, body = self.fixture.asset(self.fixture.path("dir.step"))
@@ -227,14 +234,14 @@ class OnlyCadBytesLeave(SecurityTestCase):
         for name in ("part.step.json", "secrets.json"):
             with self.subTest(name=name):
                 status, _, body = self.fixture.asset(self.fixture.path(name))
-                self.assertDenied(status, body, {404})
+                self.assertDenied(status, body, {400})
 
 
 class MalformedPercentEncoding(SecurityTestCase):
     def test_a_malformed_escape_does_not_take_the_server_down(self):
-        status, _, _ = self.fixture.request("GET", "/api/v1/local/files?path=%zz")
+        status, _, _ = self.fixture.request("GET", "/api/documents?path=%zz")
         self.assertIn(status, {400, 404})
-        status, _, _ = self.fixture.request("GET", "/api/v1/server")
+        status, _, _ = self.fixture.request("GET", "/api/server")
         self.assertEqual(status, 200, "the server still answers afterwards")
 
     def test_the_routing_table(self):
@@ -258,20 +265,19 @@ class MalformedPercentEncoding(SecurityTestCase):
 
     def test_a_backslash_routes_as_a_separator(self):
         ref = quote(self.fixture.path("ok.step"), safe="")
-        status, _, body = self.fixture.request("GET", f"/api\\v1\\local\\files?path={ref}")
-        self.assertEqual(status, 200)
-        self.assertEqual(body, b"public step\n")
+        status, _, body = self.fixture.request("GET", f"/api\\documents?path={ref}")
+        self.assertEqual((status, json.loads(body)["kind"]), (200, "step"))
 
 
 class TheTwoGatesCoverTheDataRoutes(SecurityTestCase):
     def targets(self):
         ref = quote(self.fixture.path("ok.step"), safe="")
         return [
-            f"/api/v1/documents?path={ref}",
-            f"/api/v1/local/files?path={ref}",
-            "/api/v1/projects",
-            "/api/v1/documents",
-            "/api/v1/look/environment",
+            f"/api/documents?path={ref}",
+            "/api/documents",
+            "/api/home?place=recents",
+            "/api/look/environment",
+            "/api/v1/server",
             "/app",
         ]
 
@@ -291,11 +297,11 @@ class TheTwoGatesCoverTheDataRoutes(SecurityTestCase):
     def test_no_access_control_header_on_any_route_method_or_status(self):
         # Their absence is what keeps another site from reading any of it: a refused host, a guarded
         # POST and a preflight included.
-        asked = [("GET", target, {}) for target in ["/", "/assets/app.js", "/assets/missing.js", "/api/v1/server", "/api/v1/nope",
-                                                     "/api/v1/local/files?path=/etc/passwd", "/api/v1/local/files?path=relative.step",
+        asked = [("GET", target, {}) for target in ["/", "/assets/app.js", "/assets/missing.js", "/api/server", "/api/nope",
+                                                     "/api/documents?path=/etc/passwd", "/api/documents?path=relative.step",
                                                      *self.targets()]]
-        asked += [("GET", "/api/v1/server", {"Host": "evil.example"}), ("POST", "/api/v1/documents", {}),
-                  ("PUT", "/api/v1/settings", {}), ("OPTIONS", "/", {})]
+        asked += [("GET", "/api/server", {"Host": "evil.example"}), ("POST", "/api/home", {}),
+                  ("PUT", "/api/settings", {}), ("OPTIONS", "/", {})]
         for method, target, headers in asked:
             with self.subTest(method=method, target=target, headers=headers):
                 _, answered, _ = self.fixture.request(method, target, headers=headers)
