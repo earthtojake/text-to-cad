@@ -5,7 +5,6 @@ import { useAnalyticsConsent } from '../consent/useAnalyticsConsent.js';
 import type { ClipboardPort, PromptFiles, ViewerHost } from '../host/types.js';
 import { useLanguage } from '../i18n/useLanguage.js';
 import type { Appearance, TabStore } from '../tab-store/index.js';
-import { followedUpdate, forgetFollowedUpdate } from '../update/followed.js';
 import { useUpdate, type UpdateCalls, type UpdateReply } from '../update/useUpdate.js';
 import { useWhatsNew } from '../whats-new/useWhatsNew.js';
 
@@ -37,8 +36,22 @@ export function useAppearance(tabStore: TabStore, system: 'light' | 'dark') {
   return { colorScheme, scheme };
 }
 
+/**
+ * The host's note that the page before this one followed an update through its engine's restart, and the release it
+ * followed it from (the tab's session storage on the web; the realm an app's shell shares, else the frame's session
+ * storage, in the CAD app): read once as the page starts, then forgotten.
+ */
+export interface FollowedUpdateNote {
+  /** The release the page this one replaced followed an update from, or null. Only read: React renders twice in strict mode. */
+  read(): string | null;
+  /** The note gone: taken by the page loaded. */
+  forget(): void;
+}
+
 /** What the host says of the update the page followed through its engine's restart, and what to do once one answers on another release. */
 export interface ShellUpdate {
+  /** The host's note of an update the page before this one followed, which the page goes on following. */
+  followed?: FollowedUpdateNote;
   /** The engine answered on another release after an update the page followed: the host loads the page again into it. */
   onRestarted(reply: UpdateReply): void;
   /** A host app that reads a release's skills only in a new session suggests restarting it. */
@@ -80,9 +93,9 @@ export function useViewerShell({ workspace, tabStore, system, preferred, initial
   const whatsNew = useWhatsNew(whatsNewCall, settingsChanged);
 
   // cad's own update: the engine's facts the host started with, then as the engine says them (`engine` events); the
-  // tab's note of an update followed through a restart is taken as the page starts.
-  const [followed] = useState(followedUpdate);
-  useEffect(() => { forgetFollowedUpdate(); }, []);
+  // host's note of an update followed through a restart is taken as the page starts.
+  const [followed] = useState(() => updates.followed?.read() ?? null);
+  useEffect(() => { updates.followed?.forget(); }, []);
   const calls = useMemo<UpdateCalls>(() => ({ read: () => workspace.engine.read(), start: () => workspace.engine.update(),
     dismiss: at => workspace.engine.dismissUpdate(at),
     changes: onReply => workspace.watch({}, change => { if (change.type === 'engine') onReply(change.engine); }) }), [workspace]);
