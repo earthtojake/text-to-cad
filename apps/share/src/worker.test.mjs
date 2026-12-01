@@ -7,7 +7,7 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash, randomBytes, webcrypto } from "node:crypto";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, describe, test } from "node:test";
@@ -726,6 +726,31 @@ describe("a commit", () => {
       assert.match(body.hint, hint, JSON.stringify(manifest instanceof Uint8Array ? [...manifest] : manifest).slice(0, 120));
     }
     assert.deepEqual(await held(svc, share.id), ["owner", `p/${packs[0].id}`]);
+  });
+
+  test("judges each path as cad share and cad import do, by one table their tests read too", async () => {
+    const svc = service();
+    const { packs, files } = packed(FILES);
+    const share = newShare();
+    for (const pack of packs) assert.equal((await putPack(svc, share, pack)).status, 201);
+    const entry = files["meshes/base.stl"];
+    const { names } = JSON.parse(readFileSync(new URL("./names.test.json", import.meta.url), "utf8"));
+    assert.ok(names.length > 40);
+    for (const [path, taken, source] of names) {
+      // Of the shape (409: only its packs are missing on a new share), or refused for its paths (400).
+      const asFile = await commit(svc, newShare(), manifestOf({ ...files, [`x/${path}`]: entry }));
+      assert.equal(asFile.status, taken ? 409 : 400, `${JSON.stringify(path)} among the files`);
+      const asSource = await commit(svc, newShare(), manifestOf(files, { source: { [path]: entry } }));
+      assert.equal(asSource.status, source ? 409 : 400, `${JSON.stringify(path)} in the source`);
+    }
+    // Two paths one file where a system compares names without their case, which every import would refuse.
+    for (const [first, second, map] of [["lib/parts.py", "lib/Parts.py", "source"], ["LIB/a.py", "lib/a.py", "source"],
+      ["meshes/BASE.stl", "meshes/base.stl", "files"]]) {
+      const manifest = map === "source" ? manifestOf(files, { source: { [first]: entry, [second]: entry } })
+        : manifestOf({ ...files, [first]: entry });
+      const body = await refusal(await commit(svc, newShare(), manifest), 400, "bad_manifest");
+      assert.match(body.hint, /one file where a system compares names without their case/, `${first} ${second}`);
+    }
   });
 
   test("takes every manifest of the shape: a model's with its source, a robot's, a file document's, and each member at its bounds", async () => {
