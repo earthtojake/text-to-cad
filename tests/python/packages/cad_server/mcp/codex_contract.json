@@ -53,11 +53,9 @@
     },
     "dev.texttocad/httpToken": "<app-token>",
     "dev.texttocad/server": {
-     "app": "cad-viewer",
      "capabilities": {
       "activity": "<activity>",
       "link": "<link>",
-      "openInBrowser": "<openInBrowser>",
       "pick": "<pick>",
       "pickAny": "<pickAny>",
       "reveal": "<reveal>"
@@ -65,71 +63,6 @@
      "home": "<home>",
      "identityToken": "<identityToken>",
      "instance": "<instance>",
-     "kinds": {
-      "exports": {
-       "3mf": [
-        "stl",
-        "glb"
-       ],
-       "dxf": [],
-       "glb": [
-        "stl",
-        "threemf"
-       ],
-       "kicad_pcb": [
-        "gerbers",
-        "drill",
-        "pos",
-        "bom",
-        "step",
-        "glb",
-        "odb",
-        "ipc2581",
-        "pdf",
-        "dxf"
-       ],
-       "kicad_sch": [
-        "pdf",
-        "svg",
-        "netlist",
-        "bom"
-       ],
-       "srdf": [],
-       "step": [
-        "step",
-        "stl",
-        "threemf",
-        "glb",
-        "dxf",
-        "xbf"
-       ],
-       "stl": [
-        "threemf",
-        "glb"
-       ],
-       "urdf": [],
-       "xbf": [
-        "step",
-        "stl",
-        "threemf",
-        "glb",
-        "dxf",
-        "original"
-       ]
-      },
-      "reads": [
-       "xbf",
-       "step",
-       "stl",
-       "glb",
-       "3mf",
-       "dxf",
-       "urdf",
-       "srdf",
-       "kicad_pcb",
-       "kicad_sch"
-      ]
-     },
      "notices": "<notices>",
      "platform": "<platform>",
      "release": "<release>",
@@ -166,11 +99,9 @@
     },
     "dev.texttocad/httpToken": "<app-token>",
     "dev.texttocad/server": {
-     "app": "cad-viewer",
      "capabilities": {
       "activity": "<activity>",
       "link": "<link>",
-      "openInBrowser": "<openInBrowser>",
       "pick": "<pick>",
       "pickAny": "<pickAny>",
       "reveal": "<reveal>"
@@ -178,71 +109,6 @@
      "home": "<home>",
      "identityToken": "<identityToken>",
      "instance": "<instance>",
-     "kinds": {
-      "exports": {
-       "3mf": [
-        "stl",
-        "glb"
-       ],
-       "dxf": [],
-       "glb": [
-        "stl",
-        "threemf"
-       ],
-       "kicad_pcb": [
-        "gerbers",
-        "drill",
-        "pos",
-        "bom",
-        "step",
-        "glb",
-        "odb",
-        "ipc2581",
-        "pdf",
-        "dxf"
-       ],
-       "kicad_sch": [
-        "pdf",
-        "svg",
-        "netlist",
-        "bom"
-       ],
-       "srdf": [],
-       "step": [
-        "step",
-        "stl",
-        "threemf",
-        "glb",
-        "dxf",
-        "xbf"
-       ],
-       "stl": [
-        "threemf",
-        "glb"
-       ],
-       "urdf": [],
-       "xbf": [
-        "step",
-        "stl",
-        "threemf",
-        "glb",
-        "dxf",
-        "original"
-       ]
-      },
-      "reads": [
-       "xbf",
-       "step",
-       "stl",
-       "glb",
-       "3mf",
-       "dxf",
-       "urdf",
-       "srdf",
-       "kicad_pcb",
-       "kicad_sch"
-      ]
-     },
      "notices": "<notices>",
      "platform": "<platform>",
      "release": "<release>",
@@ -293,11 +159,9 @@
     },
     "dev.texttocad/httpToken": "<app-token>",
     "dev.texttocad/server": {
-     "app": "cad-viewer",
      "capabilities": {
       "activity": "<activity>",
       "link": "<link>",
-      "openInBrowser": "<openInBrowser>",
       "pick": "<pick>",
       "pickAny": "<pickAny>",
       "reveal": "<reveal>"
@@ -305,71 +169,6 @@
      "home": "<home>",
      "identityToken": "<identityToken>",
      "instance": "<instance>",
-     "kinds": {
-      "exports": {
-       "3mf": [
-        "stl",
-        "glb"
-       ],
-       "dxf": [],
-       "glb": [
-        "stl",
-        "threemf"
-       ],
-       "kicad_pcb": [
-        "gerbers",
-        "drill",
-        "pos",
-        "bom",
-        "step",
-        "glb",
-        "odb",
-        "ipc2581",
-        "pdf",
-        "dxf"
-       ],
-       "kicad_sch": [
-        "pdf",
-        "svg",
-        "netlist",
-        "bom"
-       ],
-       "srdf": [],
-       "step": [
-        "step",
-        "stl",
-        "threemf",
-        "glb",
-        "dxf",
-        "xbf"
-       ],
-       "stl": [
-        "threemf",
-        "glb"
-       ],
-       "urdf": [],
-       "xbf": [
-        "step",
-        "stl",
-        "threemf",
-        "glb",
-        "dxf",
-        "original"
-       ]
-      },
-      "reads": [
-       "xbf",
-       "step",
-       "stl",
-       "glb",
-       "3mf",
-       "dxf",
-       "urdf",
-       "srdf",
-       "kicad_pcb",
-       "kicad_sch"
-      ]
-     },
      "notices": "<notices>",
      "platform": "<platform>",
      "release": "<release>",
@@ -441,11 +240,9 @@
     },
     "dev.texttocad/httpToken": "<app-token>",
     "dev.texttocad/server": {
-     "app": "cad-viewer",
      "capabilities": {
       "activity": "<activity>",
       "link": "<link>",
-      "openInBrowser": "<openInBrowser>",
       "pick": "<pick>",
       "pickAny": "<pickAny>",
       "reveal": "<reveal>"
@@ -453,71 +250,6 @@
      "home": "<home>",
      "identityToken": "<identityToken>",
      "instance": "<instance>",
-     "kinds": {
-      "exports": {
-       "3mf": [
-        "stl",
-        "glb"
-       ],
-       "dxf": [],
-       "glb": [
-        "stl",
-        "threemf"
-       ],
-       "kicad_pcb": [
-        "gerbers",
-        "drill",
-        "pos",
-        "bom",
-        "step",
-        "glb",
-        "odb",
-        "ipc2581",
-        "pdf",
-        "dxf"
-       ],
-       "kicad_sch": [
-        "pdf",
-        "svg",
-        "netlist",
-        "bom"
-       ],
-       "srdf": [],
-       "step": [
-        "step",
-        "stl",
-        "threemf",
-        "glb",
-        "dxf",
-        "xbf"
-       ],
-       "stl": [
-        "threemf",
-        "glb"
-       ],
-       "urdf": [],
-       "xbf": [
-        "step",
-        "stl",
-        "threemf",
-        "glb",
-        "dxf",
-        "original"
-       ]
-      },
-      "reads": [
-       "xbf",
-       "step",
-       "stl",
-       "glb",
-       "3mf",
-       "dxf",
-       "urdf",
-       "srdf",
-       "kicad_pcb",
-       "kicad_sch"
-      ]
-     },
      "notices": "<notices>",
      "platform": "<platform>",
      "release": "<release>",
