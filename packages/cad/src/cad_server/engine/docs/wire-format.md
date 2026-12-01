@@ -46,7 +46,9 @@ hidden), each by its real path too (a link that leads out of the folder names no
 files**). A file's `version` is its state from one `stat` -- its inode, size, modification time and change time
 (`<ino>-<size>-<mtime_ns>-<ctime_ns>`, hexadecimal, `ids.stamp`), an opaque string to a page, the same `x-cad-version`
 its bytes are sent with and, quoted, their `etag`; a file rewritten with its time and size kept (`cp -p`, `rsync -t`,
-a restore) or replaced by a rename is another version; the document's `version` is a digest of its files' names
+a restore) or replaced by a rename is another version. On Windows it has no change time (`<ino>-<size>-<mtime_ns>`):
+Python says the creation time there from one kind of `stat` and the change time from another, so a rewrite in place
+that keeps its time and size is the same version there, as before; a rename is still another. The document's `version` is a digest of its files' names
 and versions, which moves when any of them does. No file is hashed for either. `facts` is what a page needs beside
 the files to resolve a type's names, where the type has any: a robot's `urdf`, `packages`, `references` and
 `unsent` (**A robot's files**); a KiCad document has none. `build`, `{"state": "idle" | "building" | "failed",
