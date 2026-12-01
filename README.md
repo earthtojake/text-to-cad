@@ -88,6 +88,7 @@ ID and never including your files, paths or prompts. The
 [privacy policy](https://www.texttocad.dev/privacy-policy) says what is sent and
 how to turn it off, and the [terms of service](https://www.texttocad.dev/terms-of-service)
 govern using text-to-cad. Sharing is separate: `cad share` uploads the file you name and
-the assets its view needs (a model's `.xbf` alone, never its code), and only once you have
+the assets its view needs (of a model, its `.xbf` and the source that made it, unless you
+say `--no-source`), and only once you have
 said yes, to cad.fun, where anyone with its link can open it and download it until 7 days
 after it was last shared; `cad share off` turns it off.

@@ -1206,10 +1206,10 @@ describe("the files' zip", () => {
     assert.deepEqual([...read].sort(), model.packs.map((pack) => pack.id).sort());
   });
 
-  test("answers as a download named for the share, never kept; HEAD the same, with no zip", async () => {
+  test("answers as a download named for the share, naming its document, never kept; HEAD the same, with no zip", async () => {
     const svc = service();
     const share = newShare();
-    await sharedModel(svc, share);
+    const model = await sharedModel(svc, share);
     const expected = {
       "Content-Type": "application/zip",
       "Content-Disposition": 'attachment; filename="juno.zip"',
@@ -1221,10 +1221,18 @@ describe("the files' zip", () => {
     for (const answer of [zip, head]) {
       assert.equal(answer.status, 200);
       for (const [name, value] of Object.entries(expected)) assert.equal(answer.headers.get(name), value, name);
-      assert.deepEqual([...answer.headers.keys()].filter((name) => name.startsWith("cad-share-")), []);
+      assert.equal(answer.headers.get("Cad-Share-Document"), "juno.xbf", "the document among the files");
     }
     assert.equal(head.body, null);
     assert.equal(new DataView(await zip.arrayBuffer()).getUint32(0, true), 0x04034b50);
+
+    // A path that would not travel in a header as it is goes percent-encoded UTF-8, which a percent-decoder reads back.
+    const document = "modèle/une pièce,1.xbf";
+    const files = { [document]: model.view["juno.xbf"], "meshes/base.stl": model.view["meshes/base.stl"] };
+    assert.equal((await commit(svc, share, manifestOf(files, { source: model.files, document: { kind: "xbf", name: "une pièce,1.xbf", file: document } }))).status, 200);
+    const encoded = (await svc.call("HEAD", `/${share.id}.zip`)).headers.get("Cad-Share-Document");
+    assert.equal(encoded, "mod%C3%A8le/une%20pi%C3%A8ce%2C1.xbf");
+    assert.equal(decodeURIComponent(encoded), document);
   });
 
   test("names its file and its folder for the share, made safe", async () => {
