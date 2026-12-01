@@ -212,6 +212,8 @@ class AFileDocument(DocumentRoutesTestCase):
         self.assertNotIn(SECRET, body)
         self.assertEqual(self.server.request("GET", f"/api/documents?path={quote(str(self.root / 'none.step'))}")[0], 404)
         self.assertEqual(self.server.request("GET", "/api/documents/not-an-id")[0], 404)
+        status, _headers, body = self.server.request("GET", "/api/documents")
+        self.assertEqual((status, set(json.loads(body))), (400, {"error", "hint"}), "a read names its document")
         path = self.root / "part.step"
         path.write_bytes(b"ISO-10303-21;")
         ident = self.server.read(path)["id"]
