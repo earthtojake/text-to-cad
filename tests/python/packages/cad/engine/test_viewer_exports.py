@@ -112,69 +112,70 @@ class ViewerExportHttpTest(unittest.TestCase):
                 with response:
                     return response.status, response.headers, response.read()
 
-            # The version the page shows, which it waits on: the engine reads nothing for it, and reads the document
-            # when the export runs.
-            _, _, data = http('/api/v1/documents/' + doc + '/version?wait=0')
+            # The version the page shows, its read's: the engine reads nothing of the document for it, and reads the
+            # document when the export runs.
+            _, _, data = http('/api/documents/' + doc)
             source = {'doc': doc, 'revision': json.loads(data)['version']}
             # Nothing is inspected first: the session's epoch is one read, behind its credential.
-            self.assertEqual(http('/api/v1/exports', headers={'Authorization': ''})[0], 403)
-            code, _, data = http('/api/v1/exports')
+            self.assertEqual(http('/api/exports', headers={'Authorization': ''})[0], 403)
+            code, _, data = http('/api/exports')
             self.assertEqual(code, 200, data)
             payload = {'requestId': 'http-export-request-0001', 'epoch': json.loads(data)['epoch'],
                        'source': source, 'format': 'stl'}
             # A job is a POST that needs the credential and the viewer's header too.
-            self.assertEqual(http(f'/api/v1/documents/{doc}/exports', payload, headers={'Authorization': ''})[0], 403)
-            self.assertEqual(http(f'/api/v1/documents/{doc}/exports', payload, headers={'x-cad-viewer': ''})[0], 403)
+            self.assertEqual(http(f'/api/documents/{doc}/exports', payload, headers={'Authorization': ''})[0], 403)
+            self.assertEqual(http(f'/api/documents/{doc}/exports', payload, headers={'x-cad-viewer': ''})[0], 403)
             # A job is its document's: one asked under another document's id is refused, and runs nothing.
-            code, _, data = http('/api/v1/documents/6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab/exports', payload)
+            code, _, data = http('/api/documents/6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab/exports', payload)
             self.assertEqual(code, 400, data)
             self.assertIn('is not document', json.loads(data)['error'])
             # Long-polling the job waits for observable changes, not a sleep.
-            code, _, data = http(f'/api/v1/documents/{doc}/exports', payload)
+            code, _, data = http(f'/api/documents/{doc}/exports', payload)
             self.assertEqual(code, 202, data)
             job = json.loads(data)
-            _, _, duplicate = http(f'/api/v1/documents/{doc}/exports', payload)
+            _, _, duplicate = http(f'/api/documents/{doc}/exports', payload)
             self.assertEqual(json.loads(duplicate)['id'], job['id'])
             while job['state'] in ('queued', 'running'):
-                _, _, data = http(f"/api/v1/exports/{job['id']}?after={job['sequence']}&wait=25")
+                _, _, data = http(f"/api/exports/{job['id']}?after={job['sequence']}&wait=25")
                 job = json.loads(data)
             self.assertEqual(job['state'], 'ready', job)
-            code, headers, data = http(f"/api/v1/exports/{job['id']}/file")
+            code, headers, data = http(f"/api/exports/{job['id']}/file")
             self.assertEqual(code, 200)
             self.assertEqual(len(data), job['bytes'])
             self.assertGreater(len(data), 84)
             self.assertIn('attachment;', headers['content-disposition'])
             # Reading the final bytes can beat the serving thread's completion cleanup.
             # Await its observable transition before checking that the artifact is gone.
-            code, _, data = http(f"/api/v1/exports/{job['id']}?after={job['sequence']}&wait=25")
+            code, _, data = http(f"/api/exports/{job['id']}?after={job['sequence']}&wait=25")
             self.assertEqual(code, 200, data)
             completed = json.loads(data)
             self.assertEqual(completed['state'], 'expired', completed)
             self.assertTrue(completed['fetched'], completed)
-            self.assertEqual(http(f"/api/v1/exports/{job['id']}/file")[0], 410)
+            self.assertEqual(http(f"/api/exports/{job['id']}/file")[0], 410)
             def export(request_id):
                 payload['requestId'] = request_id
-                _, _, data = http(f'/api/v1/documents/{doc}/exports', payload)
+                _, _, data = http(f'/api/documents/{doc}/exports', payload)
                 job = json.loads(data)
                 while job['state'] in ('queued', 'running'):
-                    _, _, data = http(f"/api/v1/exports/{job['id']}?after={job['sequence']}&wait=25")
+                    _, _, data = http(f"/api/exports/{job['id']}?after={job['sequence']}&wait=25")
                     job = json.loads(data)
                 return job
 
-            # A document is what its last run made: a run of the unchanged script ran nothing, so its
-            # generation stands and an export of the displayed revision is still that document.
+            # A document is what its last run made: a run of the unchanged script ran nothing and wrote nothing, so its
+            # version stands and an export of the displayed revision is still that document.
             api.build_script(script, ['export_http'])
-            self.assertEqual(json.loads(http('/api/v1/documents/' + doc + '/version')[2])['version'], source['revision'])
+            self.assertEqual(json.loads(http('/api/documents/' + doc)[2])['version'], source['revision'])
             job = export('http-export-request-0002')
             self.assertEqual(job['state'], 'ready', job)
-            # An edit is a new generation: the revision the page showed is refused.
+            # An edit is a new version: the revision the page showed is refused.
             script.write_text(script.read_text(encoding='utf-8').replace('Box(2, 3, 4)', 'Box(2, 3, 5)'), encoding='utf-8')
             api.build_script(script, ['export_http'])
             job = export('http-export-request-0003')
             self.assertEqual(job['state'], 'failed', job)
             self.assertIn('source changed', job['error'])
-            _, _, data = http('/api/v1/documents/' + doc + '/version')
-            self.assertIsNone(json.loads(data)['failed'], 'an export failure is not a model build failure')
+            _, _, data = http('/api/documents/' + doc)
+            self.assertNotEqual((json.loads(data).get('build') or {}).get('state'), 'failed',
+                                'an export failure is not a model build failure')
             self.assertEqual(sorted(root.iterdir()), [script, root / 'export_http.xbf'],
                              'its declared .xbf and no implicit source or intermediate artifact')
 
@@ -205,35 +206,37 @@ class ViewerExportHttpTest(unittest.TestCase):
             with response:
                 return response.status, response.read()
 
-        status, data = http('/api/v1/documents', {'path': str(step)})
-        self.assertIn(status, (200, 201), data)
+        from urllib.parse import quote
+
+        status, data = http(f'/api/documents?path={quote(str(step))}')
+        self.assertEqual(status, 200, data)
         doc = json.loads(data)['id']
         # The engine holds a read of the file as it was (an inspection's), which a rewrite makes stale.
         self.assertTrue(request({'op': 'serve', 'path': str(step)}).get('doc'))
-        _, data = http('/api/v1/exports')
+        _, data = http('/api/exports')
         epoch = json.loads(data)['epoch']
 
         def export(request_id, revision):
             payload = {'requestId': request_id, 'epoch': epoch, 'source': {'doc': doc, 'revision': revision},
                        'format': 'stl'}
-            status, data = http(f'/api/v1/documents/{doc}/exports', payload)
+            status, data = http(f'/api/documents/{doc}/exports', payload)
             self.assertEqual(status, 202, data)
             job = json.loads(data)
             while job['state'] in ('queued', 'running'):
-                job = json.loads(http(f"/api/v1/exports/{job['id']}?after={job['sequence']}&wait=25")[1])
+                job = json.loads(http(f"/api/exports/{job['id']}?after={job['sequence']}&wait=25")[1])
             return job
 
-        before = json.loads(http(f'/api/v1/documents/{doc}/version?wait=0')[1])['version']
+        before = json.loads(http(f'/api/documents/{doc}')[1])['version']
         # Rewritten, and exported at once at the version its page now shows (it reads the bytes itself): the file as
         # it is now, never the engine's last read of it, nor a refusal until a reread in the background lands.
         bd.export_step(bd.Box(2, 3, 9), str(step))
         later = time.time_ns() + 2_000_000_000
         os.utime(step, ns=(later, later))
-        now = json.loads(http(f'/api/v1/documents/{doc}/version?wait=0')[1])['version']
+        now = json.loads(http(f'/api/documents/{doc}')[1])['version']
         self.assertNotEqual(now, before)
         job = export('step-export-request-0001', now)
         self.assertEqual(job['state'], 'ready', job)
-        status, stl = http(f"/api/v1/exports/{job['id']}/file")
+        status, stl = http(f"/api/exports/{job['id']}/file")
         self.assertEqual(status, 200)
         # A binary STL: its vertices span the new box's 9 along z.
         count = struct.unpack_from('<I', stl, 80)[0]
