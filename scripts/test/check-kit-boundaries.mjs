@@ -217,9 +217,9 @@ export const SHARED_SCENE_PIECES = [
   { what: 'the robot loader', module: 'packages/core/src/lib/urdf/loadRobot.js',
     viewer: ['packages/ui/src/renderers/robot/useRobotDocument.js', ['loadRobotMeshes', 'robotModel']], headless: ['loadRobot'] },
   { what: 'the engine document scene', module: 'packages/core/src/lib/xbf/xbfScene.js',
-    viewer: ['packages/ui/src/renderers/xbf/useXbfScene.js', ['createXbfScene']], headless: ['createXbfScene'] },
+    viewer: ['packages/ui/src/renderers/xbf/xbfReader.js', ['createXbfScene']], headless: ['createXbfScene'] },
   { what: 'the engine document loader', module: 'packages/core/src/lib/xbf/xbfDocument.js',
-    viewer: ['packages/ui/src/renderers/xbf/useXbfScene.js', ['loadXbfDocument']], headless: ['loadXbfDocument'] },
+    viewer: ['packages/ui/src/renderers/xbf/xbfReader.js', ['loadXbfDocument']], headless: ['loadXbfDocument'] },
   { what: 'the surface look', module: 'packages/core/src/common/sceneSettings.js',
     viewer: ['packages/ui/src/renderers/kit/shell/ShellViewport.jsx', ['resolveSceneSurfaceLook']], headless: ['resolveSceneSurfaceLook'] },
 ];
