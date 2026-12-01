@@ -6,11 +6,9 @@ service per workspace and lends it to every mounted CAD view. The HTTP adapter,
 cache and worker-session lifetimes. Disposing a view releases its render session;
 disposing the service aborts its resources and sessions.
 
-Where a kernel document is read belongs to the service too: `engineDocument(file)` (an `.xbf`, a STEP, or a model
-by its id) answers its source (`CadEngineDocument`: its `read`, and `next` only where it can change). The HTTP
-client's opens it (`POST /api/v1/documents`, asked again after the server's `retryMs` while the engine still reads
-the file) and reads it, and waits on its next version, at its kind's API (`/api/v1/documents/<kind>/<id>`) with the
-fetch every request of the client is made with. The HTTP implementation owns request encoding and cancellation. UI consumes the
+Where a document is read belongs to the service too: its `documents` (`CadDocuments`, [documents](documents.md)),
+by the engine's document routes for the HTTP client, with the fetch every request of the client is made with, and its
+`viewCore()`. The HTTP implementation owns request encoding and cancellation. UI consumes the
 resulting tickets and never supplies a same-origin transport fallback.
 
 The service a renderer needs is `CadWorkspaceService`; what only a viewer's server with its engine
@@ -18,9 +16,8 @@ answers (the server's description, the library and its pictures, the projects, t
 settings, Open in and Reveal) is the HTTP client's, `CadClient`. The service over a set of files
 (`openLocalDocument`, `client/localFiles.js`) is the other implementation: one document read from its files, through a
 read of a path's bytes (files held in the page, or a share's packs, `openShare`), with no request per element and
-nothing that needs an engine: its exports the page's own (a kernel document's, by the view core), no
-`previewModelParameters`, and its kernel document's source no `next`. `openKernelFile`
-(`client/kernelFile.js`) is it over one kernel file in the page's hands. It answers KiCad's plots too (`plotPayload`).
+nothing that needs an engine: its document never changes (no `watch`), its exports are the page's own (a kernel
+document's, by the view core) and a model's parameters are read only. It answers KiCad's plots too (`plotPayload`).
 The look a kernel document is drawn in
 is the page's own on every host, never a share's or an engine's: core's record of it and the image the host provides
 once (`provideXbfLookEnvironment`). Its resources read the document's files by their paths among them (a mesh file's

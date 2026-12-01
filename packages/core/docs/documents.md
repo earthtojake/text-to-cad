@@ -31,7 +31,8 @@ type CadDocumentChange =
   | { type: 'version'; version: string }       // its files moved: open it again
   | { type: 'gone' }                           // its file is not there (a later `version` says it is back)
   | { type: 'build'; build: CadDocumentBuild }
-  | { type: 'connection'; connected: boolean };// the backend went away / came back (then says its state again)
+  | { type: 'connection'; connected: boolean } // the backend went away / came back (then says its state again)
+  | { type: 'refused'; error: string };        // the backend would not watch it
 type CadDocumentPreview = { superseded: true } | { superseded?: false; document: CadDocument | null };
 interface CadDocumentParameters {
   rows: CadDocumentParameter[];                // { name, value, kind, min, max, step, unit, writable, reason, source }
@@ -51,8 +52,10 @@ interface CadDocumentParameters {
 - **The extras** are there only where the type and the backend have them. `parameters` is a model whose build a live
   worker holds (the rows its read lists, and a preview at other values, built for this page alone and written
   nowhere; `preview({})` lets the page's previews go); a preview is a document of its own id that never changes, with
-  no parameters or exports of its own. `exports` is the formats its Export offers and the jobs that make them, at the
-  document's version. `build` and `local` are an engine's.
+  no parameters or exports of its own. `exports` is the formats its Export offers and the jobs that make them
+  (`ExportService & { formats, follow? }`), at the document's version: where the backend hears events, `follow(job,
+  onJob)` hears a job's state as it changes, the first its state now, so the page waits on no status route. `build`
+  and `local` are an engine's.
 
 ## The backends
 
@@ -82,8 +85,10 @@ interface CadFileStore {
 }
 ```
 
-It is asked on a miss and told of each file fetched (not waited on); a store that fails answers nothing and costs
-nothing. What a reader derives of the bytes (a kernel document's structure and parts, a drawing) is kept apart, by
+It is asked on a miss and told of each file fetched (not waited on), lent the bytes the memory holds (it copies what
+it keeps; IndexedDB does as it writes); a store that fails answers nothing and costs nothing. A file read through it
+costs the page its bytes twice while it is on screen: the memory's own and the reader's copy (the view core then holds
+its own in its Worker). What a reader derives of the bytes (a kernel document's structure and parts, a drawing) is kept apart, by
 what it was derived from (`lib/xbf/xbfCache.js`).
 
 ## The events port
@@ -92,14 +97,17 @@ An engine backend's `watch` is fed by the host:
 
 ```ts
 interface CadEventsPort {
-  subscribe(watched: { documents: readonly string[]; places: readonly string[] }, onEvent: (event: CadEngineEvent) => void): () => void;
+  subscribe(watched: { documents?: readonly string[]; places?: readonly string[]; exports?: readonly string[] },
+    onEvent: (event: CadEngineEvent) => void): () => void;
 }
-interface CadEngineEvent { event: string; data: any }   // engine, document, build, home, export, settings; connection
+interface CadEngineEvent { event: string; data: any }   // engine, document, build, home, export, settings; connection, refused
 ```
 
-A subscription names documents (ids) and the home's places, and hears the engine's events of them, the first ones
-the state now. A host merges every subscription into one feed. The web's is ONE stream per tab
-(`createEventStream`, `client/eventStream.js`, over `EventSource` on `GET /api/events?doc=&home=`): opened again
+A subscription names documents (ids), the home's places and export jobs (ids), and hears the engine's events of them,
+the first ones the state now: a backend takes the first it hears as the state now, never as "nothing yet". A name the
+backend would not watch is said as `refused` (`{ documents?, places?, exports?, error }`). A host merges every
+subscription into one feed. The web's is ONE stream per tab (`createEventStream`, `client/eventStream.js`, over
+`EventSource` on `GET /api/events?doc=&home=&export=`): opened again
 when what is watched changes, closed while the page is hidden and opened again when it is shown (a resync: its first
 events are the state now), tried again after a refusal, longer each time, and it says `connection`
 (`{ connected }`) when the engine goes and comes back. The CAD app's is its once-a-second sync.
