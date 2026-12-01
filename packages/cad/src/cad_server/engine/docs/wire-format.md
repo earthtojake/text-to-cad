@@ -85,9 +85,10 @@ not find, the library's file, each listed file and the cache's note of it, a pro
 them again twice a second, and it wakes at once on a build's every frame and an export job's every change; the
 engine's facts and the settings, which no record announces, are read again every two seconds while a stream is
 open, and at once after a change made through the engine. It starts with the first stream and stops with the last.
-A caller that cannot hold a stream reads the same events (`Watcher.since`): what it names, the current state when it
-gives no cursor, else what changed since the cursor it was given, and the cursor to give next; what it names stays
-watched for ten seconds after each read.
+A caller that cannot hold a stream reads the same events (`CadApp.events_since`, over `Watcher.since`): `{"events":
+[{"event", "data"}], "cursor"}`, what it names now when it gives no cursor (the stream's first events), else what
+changed of it since the cursor it gave, and the cursor to give next; what it names stays watched for ten seconds
+after each read.
 
 **The routes under `/api/v1`**, which the page read before the routes above. The families:
 
