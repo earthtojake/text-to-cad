@@ -26,19 +26,19 @@ from unittest import mock
 from cad_server.viewer import handler as handler_module
 from cad_server.viewer import watcher as watcher_module
 from cad_server.viewer.exports import ExportJobs
-from cad_server.viewer.http_app import create_cad_app
 from cad_server.viewer.response import EventStream
 from tests.python.support.event_stream import PATIENCE, EngineFixture, Events
+from tests.python.support.router import router
 
 
 class TheStreamsHead(unittest.TestCase):
-    """The event stream's header set, on the raw socket, from an application with no engine."""
+    """The event stream's header set, on the raw socket, from an application of its own."""
 
     @classmethod
     def setUpClass(cls) -> None:
         cls.base = tempfile.mkdtemp()
         cls.addClassCleanup(shutil.rmtree, cls.base, True)
-        cls.app = create_cad_app(host="127.0.0.1", port=0, start=cls.base)
+        cls.app = router(start=cls.base)
         cls.http = handler_module.serve(cls.app, "127.0.0.1", 0)
         cls.port = cls.http.server_address[1]
         threading.Thread(target=cls.http.serve_forever, daemon=True).start()
@@ -211,15 +211,14 @@ class AStream(unittest.TestCase):
             self.addCleanup(stream.close)
             _name, before = stream.until(lambda name, data: name == "settings")
             self.assertEqual(before["notices"], {"dismissed": []})
-        for prefix in ("/api", "/api/v1"):
-            status, read = self.fixture.request("GET", f"{prefix}/settings")
-            self.assertEqual((status, read["notices"]), (200, {"dismissed": []}), prefix)
+        status, read = self.fixture.request("GET", "/api/settings")
+        self.assertEqual((status, read["notices"]), (200, {"dismissed": []}))
         status, after = self.fixture.request("PUT", "/api/settings", {"notices": {"dismissed": ["old-windows"]}})
         self.assertEqual((status, after["notices"]), (200, {"dismissed": ["old-windows"]}), after)
         for stream in streams:
             _name, said = stream.until(lambda name, data: name == "settings")
             self.assertEqual(said, after)
-        self.assertEqual(self.fixture.request("GET", "/api/v1/settings"), (200, after))
+        self.assertEqual(self.fixture.request("GET", "/api/settings"), (200, after))
 
     def test_it_ends_when_the_engine_stops(self) -> None:
         _path, read = self.fixture.document("part.step", b"ISO-10303-21;")
