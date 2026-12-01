@@ -127,7 +127,7 @@ cad run build.py                                # about 30 s: the steps below, i
 #   scripts/board_06_cleanup.py                 vias DRC calls dangling, same-net vias too close
 #   scripts/board_07_silk.py                    every reference to a free spot, or onto the Fab layer
 
-# the 3D models KiCad's library lacks: run this before opening the board in 3D or exporting its STEP or GLB
+# the 3D models KiCad's library lacks: run this before exporting the board's STEP or GLB
 cad run src/footprint_models.py                 # 3dmodels/: the PJ398SM jack and the RD901F pot
 
 # check the board
@@ -167,12 +167,12 @@ Record in an agent app with text-to-cad installed and this folder open; the view
 | 2 | "Walk me through how the rate works." | LFO A's sheet; the Nets tab picks net `/LFO A/QB`, the expo pair lights | 25 s | A real exponential converter servoed by an op-amp feeding an LM13700, with the maths on the sheet (0.013-80 Hz) |
 | 3 | "Run ERC and check every pin landed on the right net." | Terminal: ERC clean (0 warnings); the pin-by-pin check: 0 mismatches | 10 s | The agent proves the schematic before touching copper |
 | 4 | "Show me the board." | Board in 2D: copper front, then Flip for the bottom, the side with the ICs; Display > copper | 25 s | 2-layer, both GND pours stitched, DRC clean against JLCPCB's standard rules |
-| 5 | "Now in 3D." | The corner's 2D/3D button: jacks, Alpha pots, LEDs and the shrouded header in place, every part on its model | 15 s | Every part has a 3D model; the jack and pot models the KiCad library lacks were drawn by the agent with the cad skill |
+| 5 | "Now in 3D." | `GLB/twin_orbit.glb`, the board exported with its parts: jacks, Alpha pots, LEDs and the shrouded header in place, every part on its model | 15 s | Every part has a 3D model; the jack and pot models the KiCad library lacks were drawn by the agent with the cad skill |
 | 6 | "Make the front panel from the board, and prove it fits." Then: "Move the MIX jacks 2 mm down." | The assembly; then after the edit the panel model rebuilds and the hole has moved; the check prints worst overlap 0.000 mm^3 | 40 s | **The panel's holes are read from the board file**, not retyped: move a jack, the panel follows |
 | 7 | "Get the panel ready for SendCutSend in 2 mm aluminium." | The panel DXF in the drawing viewer (CUT layer), then the preflight table | 30 s | Live SendCutSend catalog and specs: ALU-080, holes, webs, edge distance all pass, with citations |
 | 8 | "Explode it." | The assembly GLB playing `explode`: knobs, nuts and panel lift off the board and settle back | 15 s | Knobs, nuts and spacers sit on the real stack-up (panel 10 mm off the board, on the pots' mounting face) |
 
-Notes for the recording: run `cad run build.py` and `cad run src/footprint_models.py` first, or the jacks and pots stand as blocks in 3D.
+Notes for the recording: run `cad run build.py` and `cad run src/footprint_models.py` first, or the board's GLB is written without the jacks and pots.
 Shot 6's jack move is real, and so is its re-layout: the board's steps from the placement on (`board_02_place.py`
 through `board_07_silk.py`, the route about 5 s of it) take about 20 s, so the whole edit can be recorded live;
 the panel reads positions, not copper, so it follows the moved jack either way. Keep the light theme for the schematic, dark for the 3D.

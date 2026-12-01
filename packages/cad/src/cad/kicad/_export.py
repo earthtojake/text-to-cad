@@ -21,9 +21,9 @@ wrote. The board is read, never rewritten. What each writes into ``out_dir``:
 ``dxf``       ``<board>-outline.dxf``: Edge.Cuts and every drilled hole, millimetres, for an enclosure
 ============  ===========================================================================================
 
-A STEP or GLB holds the parts' models the board's 3D view stands its parts on: kicad-cli reads KiCad's 3D
+A STEP or GLB holds the parts' 3D models: kicad-cli reads KiCad's 3D
 library (every ``${KICADn_3DMODEL_DIR}``, ``${KISYS3DMOD}``, and a relative name the board's folder lacks)
-as a folder of this run's own (``library``), holding each such model the viewer's resolver finds in a
+as a folder of this run's own (``library``), holding each such model the resolver finds in a
 library (``_models3d.resolve_models``: a STEP inside KiCad's installed 3D library or ``CAD_KICAD_3DMODELS``'s
 folders, every symlink followed, its size bounded), at its name's place, a ``.wrl`` name's STEP under that
 name too. Nothing else of the libraries is read through them, and the person's own KiCad settings never. A
@@ -117,7 +117,7 @@ def commands(cli: Path, board: Path, to: str, out_dir: Path, scratch: Path | Non
 
 def library(board: Path, folder: Path) -> Path:
     """``folder`` made KiCad's 3D library as an export of ``board`` reads it: each model the board names in
-    the library (by a library variable, or a relative name its own folder lacks) that the viewer's resolver
+    the library (by a library variable, or a relative name its own folder lacks) that the resolver
     finds (``_models3d.resolve_models``), at the place its name has there, standing for that STEP -- a
     ``.wrl`` name's under the ``.step`` name beside it too, which ``--subst-models`` reads in its place --
     whichever library each is in. A link where the system makes one, else a copy (the resolver bounds them)."""

@@ -145,7 +145,7 @@ cad run build.py                           # about 20 s: the steps below, in ord
 #   scripts/route.py                       every track and via, then the pours
 #   scripts/step4_silk.py                  silkscreen
 
-# the 3D models KiCad's library lacks: run this before opening the board in 3D or exporting its STEP or GLB
+# the 3D models KiCad's library lacks: run this before exporting the board's STEP or GLB
 cad run src/vendor_parts.py                # macropad.3dshapes/: the hot-swap socket and the EC11
 
 # check the board
@@ -212,7 +212,7 @@ the agent runs the skills. Pre-build everything once the day before so each shot
 | 1 | "Design a 3x3 macropad: RP2040, USB-C, hot-swap MX keys with per-key RGB, a knob. Start with the schematic." | The root sheet, then a double-click into MCU: the RP2040 with its flash, crystal and decoupling | 25 s | A real hierarchical schematic, ERC clean, from one sentence |
 | 2 | "Why direct wiring and not a matrix?" (then) "Show me the keys sheet." | Keys & LEDs sheet: nine switches, the LED chain through the 74AHCT1G125 | 15 s | The agent reasons about pins (13 of 30) and parts (no diodes) |
 | 3 | "Lay out the board: keys at 19.05 mm, everything SMD on the bottom, two layers, JLCPCB rules." | Board view, bottom side: sockets, LEDs, the RP2040 strip; the Nets tab, pick a net (KEY5) to light its path through the F.Cu channel | 30 s | 371 tracks routed by hand-written geometry, DRC 0 errors |
-| 4 | "Show it in 3D." | The corner's 2D/3D button: the board with every part's model, sockets and LEDs underneath | 15 s | Real KiCad 3D, including the parts KiCad had no models for |
+| 4 | "Show it in 3D." | `GLB/macropad.glb`, the board exported with its parts: the board with every part's model, sockets and LEDs underneath | 15 s | Real KiCad 3D, including the parts KiCad had no models for |
 | 5 | "Now design a printable case around it: tray with heat-set inserts, a 1.5 mm switch plate, keycaps and a knob." | The assembly: tray, board, plate, switches, caps, knob | 25 s | The case is read from the board file: holes, keys, USB, encoder |
 | 6 | "Play the explode." | Playbar: layers lift in order (board, plate, switches, caps, knob) and settle back | 15 s | Six layers, one motion, no joints faked |
 | 7 | "Make the board 6 mm longer at the front and rebuild everything." | The board grows (outline and pours), DRC still clean; the case's tray and plate follow on rebuild | 30 s | One board edit, the case follows: the board is the source of truth |
@@ -226,6 +226,6 @@ export the STEP and the xbf again, `cad run src/assembly.py`. The tray and plate
 what the case reads too, but the hand routing is laid out around their places, so a move needs
 `scripts/route_strip.py` revised: the board side of that shot is not a one-line change.)
 
-Things to know before recording: run `cad run build.py` and `cad run src/vendor_parts.py` first, or the sockets and the
-encoder stand as blocks in 3D; build everything once (cold builds take seconds, warm ones are
+Things to know before recording: run `cad run build.py` and `cad run src/vendor_parts.py` first, or the board's GLB is
+written without the sockets and the encoder; build everything once (cold builds take seconds, warm ones are
 instant); the fit check takes over a minute, so run it before the take and show its output.

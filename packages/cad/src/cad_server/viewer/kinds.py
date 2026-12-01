@@ -15,7 +15,7 @@ the same id under another kind is a 404 that names the right one (``http_app``).
 * ``dxf``: ``source``, the drawing's own bytes, which its page reads and draws itself (the view core's
   ``vc_drawing``), as a kernel document's page does its file.
 * ``kicad_pcb``: ``project`` (the files of its project its page's KiCad reader plots, ``cad_server.viewer.kicad_project``),
-  ``source`` (each of those files, by ``?name=``, or the board's own bytes), ``models`` (its 3D models table).
+  ``source`` (each of those files, by ``?name=``, or the board's own bytes).
 * ``kicad_sch``: ``project`` and ``source``, as a board's.
 * ``urdf``, ``srdf``: ``project`` (the robot's files, which its page resolves itself, ``robot_files``), each sent by
   ``source?name=``, and ``source``.

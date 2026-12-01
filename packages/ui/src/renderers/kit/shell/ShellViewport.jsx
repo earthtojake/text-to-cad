@@ -559,19 +559,6 @@ const ShellViewport = forwardRef(function ShellViewport({
     // Frame the model again, from where the camera looks now. A renderer's "Zoom to
     // fit" and the live `resetCamera` command are both this one act.
     resetZoom() { return resetZoomAndPan({ animate: true }); },
-    // Home: the view it opened with — from the opening direction, what is shown framed whole. A board's 3D view
-    // eases to it as it opens (`Board3dView.jsx`). A view seen from another side hands its own direction
-    // (`direction`, from the target to the eye, and its `up`), what is shown framed whole from there.
-    goHome({ direction = DEFAULT_VIEW_DIRECTION, up = WORLD_UP } = {}) {
-      const runtime = runtimeRef.current;
-      if (!runtime) return false;
-      const live = fitSceneRef.current;
-      const bounds = live?.shownBounds?.() || live?.bounds || runtime.zeroPoseBounds;
-      const moved = zoomRuntimeToBounds(runtime, bounds, sceneScaleModeRef.current, { animate: true, modelOffset: modelTransformRef.current.offset,
-        resetZoomBaseline: true, viewDirection: direction, viewUp: up });
-      if (moved) fitCamera(runtime);
-      return moved;
-    },
     // The zoom's reading (`ZoomControl.jsx`'s `viewportZoom`): the zoom against the authored box (100%, which
     // nothing shown redefines), a step of it about the camera's target, and word of the camera moving.
     zoomPercent() { return runtimeRef.current?.camera ? readRuntimeZoomPercent(runtimeRef.current) : 100; },
