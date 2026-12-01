@@ -857,6 +857,15 @@ function checkManifest(body) {
   // Both are written into one folder by the zip, and by an import.
   const bare = bareHead([...Object.keys(manifest.files), ...Object.keys(source)]);
   if (bare !== null) return { problem: `[${quote(bare)}]: ${CONTROL_PROBLEM}.` };
+  // No two of them one file where a system compares names without their case (every import would refuse them).
+  const seen = new Map();
+  for (const path of [...Object.keys(manifest.files), ...Object.keys(source)]) {
+    const key = path.split("/").map(folded).join("/");
+    if (seen.has(key)) {
+      return { problem: `[${quote(path)}]: ${quote(seen.get(key))} and it are one file where a system compares names without their case.` };
+    }
+    seen.set(key, path);
+  }
   return { files: count, packs };
 }
 
@@ -900,10 +909,13 @@ const IGNORED = /[\u200c-\u200f\u202a-\u202e\u206a-\u206f\ufeff]/gu;
 const CONTROL_PROBLEM = "a path is in no version control's folder (.git, .hg, .svn and the like) nor a repository's " +
   "bare form (HEAD beside objects and refs), whose settings would run commands where an import writes it";
 
-/** A path's segment as the file systems that open it compare it: without the code points HFS+ ignores, before
- * an NTFS stream's `:`, composed, without the dots and spaces Windows drops from a name's end, in lower case. */
+/** A path's segment as every rule of a name compares it, by the one recipe `cad share`, `cad import` and the page
+ * follow too (`sharing.name_key`): without the code points HFS+ ignores, before an NTFS stream's `:`, in Unicode's
+ * compatibility form (NFKC), `İ` and `ı` as `i`, without the dots and spaces Windows drops from a name's end, its ASCII
+ * letters in lower case. */
 function folded(segment) {
-  return segment.replace(IGNORED, "").split(":")[0].normalize("NFC").replace(/[. ]+$/, "").toLowerCase();
+  return segment.replace(IGNORED, "").split(":")[0].normalize("NFKC").replace(/[\u0130\u0131]/g, "i")
+    .replace(/[. ]+$/, "").replace(/[A-Z]/g, (letter) => letter.toLowerCase());
 }
 
 function isControl(segment) {
@@ -938,9 +950,11 @@ function isText(value, least, most) {
   return characters >= least && characters <= most;
 }
 
-// What no path holds, as Python's `str.isprintable` tells it (`cad share`'s and `cad import`'s rule): a control or
-// format character, a line or paragraph separator, a space but the ASCII one, what Unicode assigns nothing.
-const UNPRINTABLE = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Zl}\p{Zp}]|(?! )\p{Zs}/u;
+// What no path holds, by explicit ranges of code points (`sharing._UNPRINTABLE`, the same ranges), so every runtime
+// judges alike whatever Unicode tables it carries: C0 and C1 controls and DEL, every space but the ASCII one, the
+// invisible and format characters (a soft hyphen, joiners, bidirectional controls, variation selectors, tags, a byte
+// order mark), surrogates and the two noncharacters at a plane's end.
+const UNPRINTABLE = /[\u0000-\u001f\u007f-\u00a0\u00ad\u034f\u061c\u115f-\u1160\u1680\u17b4-\u17b5\u180b-\u180f\u2000-\u200f\u2028-\u202f\u205f-\u206f\u3000\u3164\ud800-\udfff\ufe00-\ufe0f\ufeff\uffa0\ufff0-\ufffb\ufffe-\uffff\u{1bca0}-\u{1bca3}\u{1d173}-\u{1d17a}\u{e0000}-\u{e0fff}]/u;
 // The names a share's source never holds (`sharing.UNSAFE_SOURCE`, as `folded` spells them): what Python runs at
 // start-up, and each agent's instructions file, which an agent started where an import writes them would take for
 // its instructions.
@@ -949,15 +963,17 @@ const UNSAFE_SOURCE = new Set(["sitecustomize.py", "usercustomize.py", "agents.m
 // The names Windows gives its devices, which no file there takes: an import there writes a source's files.
 const DEVICES = new Set(["con", "prn", "aux", "nul", "conin$", "conout$",
   ...["com", "lpt"].flatMap((port) => [..."0123456789\u00b9\u00b2\u00b3"].map((digit) => port + digit))]);
-const SOURCE_PROBLEM = "a source's path has no hidden segment (.), no __pycache__, nothing Windows cannot name, and " +
-  "no file Python runs on its own or an agent reads as its instructions (sitecustomize.py, a .pth, compiled .pyc, " +
-  "AGENTS.md, CLAUDE.md and the like)";
+const SOURCE_PROBLEM = "a source's path has no hidden segment (.), no __pycache__, nothing Windows cannot name, " +
+  "no file Python or a loader runs without reading it as text (.pyc, .pyo, .so, .pyd, .fwork, .dll, .dylib, .pth) " +
+  "and none Python runs at start-up or an agent reads as its instructions (sitecustomize.py, AGENTS.md, CLAUDE.md " +
+  "and the like)";
+
 
 /** Whether Windows holds a file of the name `segment`: none of `<>"|?*`, no dot or space at its end, and no device's
  * name before its first dot. */
 function windowsHolds(segment) {
   return segment !== "" && !/[<>"|?*]/.test(segment) && !/[. ]$/.test(segment)
-    && !DEVICES.has(segment.split(".")[0].trim().toLowerCase());
+    && !DEVICES.has(folded(segment).split(".")[0].replace(/^ +| +$/g, ""));
 }
 
 /** Whether a share's source may hold a file at `path` (already a path a share takes): `sharing.source_name`'s rule. */
@@ -965,7 +981,8 @@ function sourceName(path) {
   const parts = path.split("/");
   const name = folded(parts.at(-1));
   return parts.every((part) => !part.startsWith(".") && windowsHolds(part) && folded(part) !== "__pycache__")
-    && !UNSAFE_SOURCE.has(name) && !/\.(?:pth|pyc|pyo)$/.test(name);
+    // The suffixes of what Python or a loader runs without reading it as text (`sharing.EXECUTED`).
+    && !UNSAFE_SOURCE.has(name) && !/\.(?:pyc|pyo|so|pyd|fwork|dll|dylib|pth)$/.test(name);
 }
 
 function pathProblem(path) {

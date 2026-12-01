@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createHash, webcrypto } from 'node:crypto';
 import test from 'node:test';
 import { gzipSync } from 'node:zlib';
@@ -370,6 +371,17 @@ test('a manifest that does not open or is not one, and a file not as it says, ar
       /lists a source beside no model/],
   };
   for (const [what, [manifest, said]] of Object.entries(shapes)) await assert.rejects(opening(await sealedAs(manifest)), refusedAs(SHARE_DAMAGED, said), what);
+  // Each path judged as `cad share`, `cad import` and the service judge it: one table, which their tests read too.
+  const { names } = JSON.parse(readFileSync(new URL('../../../../apps/share/src/names.test.json', import.meta.url), 'utf8'));
+  for (const [path, taken, source] of names) {
+    for (const [manifest, held, where] of [[withFile(`x/${path}`, entry), taken, 'files'], [withSource(path, entry), source, 'source']]) {
+      const opened = opening(await sealedAs(manifest));
+      if (held) (await opened).dispose();
+      else await assert.rejects(opened, refusedAs(SHARE_DAMAGED, /./), `${JSON.stringify(path)} in its ${where}`);
+    }
+  }
+  // Two paths one file where a system compares names without their case.
+  await assert.rejects(opening(await sealedAs(withSource('Part.stl', entry))), refusedAs(SHARE_DAMAGED, /one file where a system compares names without their case/));
   // At its limits it is a share: a name of 200 characters (each one code point, however many UTF-16 units it takes), a
   // robot's document with all it may say, and no source.
   const robot = { kind: 'urdf', name: '🧩'.repeat(200), file: 'part.stl', urdf: 'parts/a.glb', packages: { arm: '..' },
