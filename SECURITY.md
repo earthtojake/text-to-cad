@@ -115,13 +115,16 @@ the package index uv already uses, never an older one; or it marks a
 failed attempt put away in the update's record. So whoever holds a credential can have cad update
 itself now, as it would by itself, and nothing more.
 
-**The CAD app in agent hosts.** The page's own tools (`cad_sync`,
-`cad_capture_reply` and `cad_http`, its requests of the viewer's routes) need a
+**The CAD app in agent hosts.** The page's own tools (`cad_sync`, which also carries its answer to the
+agent's screenshot, and `cad_http`, its requests of the viewer's routes) need a
 capability, one for each host connection. The server delivers it in tool-result metadata alone, which
 MCP Apps hosts keep out of the model's context. The server refuses a call without it
 before anything routes the request: no host is trusted to keep the page's tools from the model.
-Agents reach none of the viewer's routes.
-The page answers only messages from its host's window.
+Agents reach none of the viewer's routes. Every session's requests reach the engine's one router, the
+browser page's, with the same checks; what is a session's own (its usage counts, its agent's folder) goes
+with its requests. The page answers only messages from its host's window. What it keeps of a
+document's files (by the document's id, the file's name and its version, in the frame's own store, under one
+bound) is what the engine sent it, nothing more.
 
 **Files from others.** A STEP, xbf, GLB, STL, 3MF, DXF, URDF, SRDF, KiCad board or
 schematic written by someone else is untrusted input. The server reads it in separate
