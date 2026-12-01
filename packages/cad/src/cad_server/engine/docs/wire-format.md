@@ -293,8 +293,8 @@ and its engine restarted as this release's, reads it to see that it should reloa
 nothing else: that page reloads into this release's own page, which reads `/api`. No page of this release asks it,
 and no other route answers under `/api/v1` (a 404 naming the API's routes). It answers through the CAD app's tunnel
 too, so a card of an earlier release reloads the same way. What it answers, and what a page of this release reads to
-follow an update (`GET /api/server`'s engine facts, the `engine` event), is frozen by
-`tests/python/packages/cad_server/test_update_handshake.py`.
+follow an update (`GET /api/server`'s engine facts, the `engine` event), are frozen: the next release's hand-over
+answers this release's page as this one answers the last's.
 
 **A KiCad document's project.** A board's or a schematic's read (`GET /api/documents/<id>`) lists the files its
 page's KiCad reader plots (`viewer/kicad_project.py`), the document's own first. A board's are the board and the

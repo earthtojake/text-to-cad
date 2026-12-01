@@ -54,7 +54,7 @@ model**), a process's key, not a document's.
 
 The daemon maps each built document to its worker. HTTP watcher accounting has its
 own lock, independent of document reads and the supervisor's leases. A page watches a document (law 18)
-while its event stream names it, while it has a version wait outstanding, or once it completed a sync within
+while its event stream names it, or once it completed a sync within
 `serve.LIVE` seconds (`serve.Server.watch`, for every kind of document); its heartbeats
 name the document by its id (`ids.file_id`: a file's, a model's its `.xbf`'s). To admit a new script at the worker-count cap, the
 standby goes first, then the least recently used unwatched idle worker. When every idle worker is
