@@ -1,10 +1,9 @@
-import { useEffect, useMemo, useRef, type ReactNode } from 'react';
-import type { CadClient, Workspace } from '@cad/core/client';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import type { CadClient, CadDocuments, Workspace } from '@cad/core/client';
 import { unavailablePromptContext } from '@cad/core/prompt';
 import { CadViewer, normalizePath, type CadViewerProps, type ViewerShown } from '@cad/ui/cad-viewer';
-import type { AppSetting, ColorSchemeSetting, HostAlert, LanguageSetting } from '@cad/ui/file-viewer';
-import { createMemoryHistory, sameStep, type NavigationTarget, type ViewerLinks, type ViewStep } from '@cad/ui/host';
-import type { ShellHost } from '@cad/ui/shell';
+import { createMemoryHistory, sameStep, type HistoryPort, type NavigationTarget, type ViewerLinks, type ViewStep } from '@cad/ui/host';
+import type { ShellHost, ViewerShell } from '@cad/ui/shell';
 import type { TabStore } from '@cad/ui/tab-store';
 import type { Bridge } from './host/bridge';
 import { frameClipboard } from './host/clipboard';
@@ -20,9 +19,22 @@ export interface ViewReporter {
   showing(model: string | null): void;
 }
 
-/** Where a launch shows the view: its document, by its id where the launch carried its read, else as it names it. */
-export const launchedStep = (launch: Launch): ViewStep => ({ document: launch.document?.id || (launch.model ? normalizePath(launch.model) : ''),
-  place: RECENTS });
+/**
+ * Where a launch shows the view: its document, by its id -- the one its read carries, else the one the engine answers
+ * for the file it names (`documents.open`, its read kept for the view's own open) -- or the home. Only a file the engine
+ * has no document for is named by its path, so the view says it is not there.
+ */
+const knownStep = (launch: Launch): ViewStep | null => (launch.document?.id ? { document: launch.document.id, place: RECENTS }
+  : !launch.model ? { document: '', place: RECENTS } : null);
+async function launchedStep(launch: Launch, documents: CadDocuments): Promise<ViewStep> {
+  const known = knownStep(launch);
+  if (known) return known;
+  try {
+    return { document: (await documents.open(normalizePath(launch.model!), { keep: true })).id, place: RECENTS };
+  } catch {
+    return { document: normalizePath(launch.model!), place: RECENTS };
+  }
+}
 
 /**
  * One view: the shared viewer over this host — the model a launch names, or with none, the home — under the navbar: its
@@ -40,8 +52,8 @@ export const launchedStep = (launch: Launch): ViewStep => ({ document: launch.do
  * holds the logo, which opens the app's menu there (a view with no home has no foot in its panel), the panel's toggle,
  * the file's name, its ⋯ and Full size where the host offers it.
  */
-export default function ModelView({ launch, sequence, alone = false, bridge, client, workspace, shellHost, tabStore, live, links, colorScheme, theme, locale,
-  language, platform, reporter, chat, appSettings, update, alert, whatsNew, openInBrowser }: {
+export default function ModelView({ launch, sequence, alone = false, bridge, client, workspace, shellHost, shell, tabStore, live, links, colorScheme, locale,
+  platform, reporter, chat, openInBrowser }: {
   launch: Launch; sequence: number; bridge: Bridge; tabStore: TabStore; live: LiveRegistry; links: ViewerLinks;
   /** The view shows the one file its host opened, and nothing else (Codex's file handler): no home, no history, no link to another file. */
   alone?: boolean;
@@ -51,22 +63,13 @@ export default function ModelView({ launch, sequence, alone = false, bridge, cli
   workspace: Workspace;
   /** The host's ports the engine answers (the shared shell's): file actions, usage, the Quick Edit folders. */
   shellHost: ShellHost;
+  /** What the shared shell shows in the viewer: the app menu's settings, the update's button and card, What's new. */
+  shell: ViewerShell;
   colorScheme: 'light' | 'dark'; platform: string; reporter: ViewReporter;
-  /** The person's theme, the app menu's Theme rows. */
-  theme?: ColorSchemeSetting;
-  /** The language the view reads in, and the person's choice of it: the app menu's Language row. */
+  /** The language the view reads in. */
   locale?: string;
-  language?: LanguageSetting;
   /** What the chat takes from a Quick Edit: context for the next message, a message now, or neither (Copy Prompt alone). */
   chat: ChatReach;
-  /** This app's on/off settings, in the app menu: analytics. */
-  appSettings?: readonly AppSetting[];
-  /** What's new, where the view has the page to say it over (a tab): `CadViewerProps.whatsNew`. */
-  whatsNew?: { entry: string | null; onDismiss(): void };
-  /** The update button (`@cad/ui/update`), outermost in the navbar: `CadViewerProps.update`. */
-  update?: ReactNode;
-  /** A failed update of cad, in the viewer's alert card: `CadViewerProps.alert`. */
-  alert?: HostAlert | null;
   /**
    * Open a document's page (by its id) in the person's browser, where a launch carried a page: the file menu's Open in ›
    * Browser (`fileActions.perform.browser`). Never in the file handler.
@@ -75,14 +78,27 @@ export default function ModelView({ launch, sequence, alone = false, bridge, cli
 }) {
   // The view's own history, as a browser keeps a tab's: what it showed -- documents, by their ids, and the home at
   // each place the person went to on it -- the agent's shows and the person's own moves alike.
-  const history = useMemo(() => createMemoryHistory(launchedStep(launch)), []);
-  // The agent's show of a document is a step in the view's history, as a person's is; a show of what is on screen adds none.
+  // Made once the launch's step is known (at once where its launch carried its read, or names no document): the view
+  // shows nothing before.
+  const held = useRef<HistoryPort | null>(null);
+  const [, setStarted] = useState(false);
+  if (!held.current) { const known = knownStep(launch); if (known) held.current = createMemoryHistory(known); }
+  // The agent's show of a document is a step in the view's history, as a person's is; a show of what is on screen adds
+  // none. Its step is known once the document's id is; a later show before it is known goes in its place.
   const first = useRef(true);
   useEffect(() => {
-    if (first.current) { first.current = false; return; }
-    const next = launchedStep(launch);
-    if (!sameStep(history.current(), next)) history.go(next);
+    const started = first.current;
+    first.current = false;
+    if (started && held.current) return undefined;
+    let current = true;
+    void launchedStep(launch, client.documents).then(next => {
+      if (!current) return;
+      if (!held.current) { held.current = createMemoryHistory(next); setStarted(true); }
+      else if (!sameStep(held.current.current(), next)) held.current.go(next);
+    });
+    return () => { current = false; };
   }, [launch, sequence]);
+  const history = held.current;
   // What the chat's port says to the person, in the view's language as it is when it speaks.
   const sayRef = useRef(translator(locale));
   sayRef.current = translator(locale);
@@ -107,9 +123,10 @@ export default function ModelView({ launch, sequence, alone = false, bridge, cli
   // What the view shows, for the agent: a document's file, or nothing.
   const onShown = useMemo(() => (shown: ViewerShown) => reporter.showing('document' in shown ? shown.document.local?.path ?? shown.document.id : null),
     [reporter]);
-  useEffect(() => history.subscribe(() => { if (!history.current().document) reporter.showing(null); }), [history, reporter]);
+  useEffect(() => history?.subscribe(() => { if (!history.current().document) reporter.showing(null); }), [history, reporter]);
 
   // Every view is under the navbar, the file handler's too: it carries the host's controls and the panels' toggles.
+  if (!history) return null;
   return <CadViewer client={client} workspace={workspace} home={!alone} history={history} host={host} tabStore={tabStore} live={live}
-    onShown={onShown} appSettings={appSettings} colorScheme={theme} language={language} whatsNew={whatsNew} update={update} alert={alert} />;
+    onShown={onShown} shell={shell} />;
 }

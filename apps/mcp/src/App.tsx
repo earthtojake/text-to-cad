@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSPro
 import { translator } from '@cad/ui/i18n';
 import { viewerLinks } from '@cad/ui/links';
 import { useViewerShell } from '@cad/ui/shell';
-import { UpdateButton } from '@cad/ui/update';
 import { createTabStore, memoryTabRecord } from '@cad/ui/tab-store';
 import { normalizePath } from '@cad/ui/cad-viewer';
 import { version } from '../package.json';
@@ -19,6 +18,8 @@ import { followedUpdate, forgetFollowedUpdate, loadNextRelease } from './host/re
 import type { Launch, Server } from './host/server';
 import { createViewSync } from './host/sync';
 import { createTunnelClient, createTunnelFetch, createTunnelWorkspace, TUNNEL_ORIGIN } from './host/tunnel';
+import { sendCrashesTo } from './host/crashes';
+import { stopFollowingHostTheme } from './host/theme';
 import ModelView, { type ViewReporter } from './ModelView';
 import { Banner } from './Notice';
 
@@ -181,6 +182,10 @@ export default function App({ bridge, server, launch: initial }: { bridge: Bridg
   useEffect(() => () => client.dispose(), [client]);
   const workspace = useMemo(() => createTunnelWorkspace(tunnel, { server: initial.server ?? null, events: sync,
     given: initial.home ? [initial.home] : [] }), [tunnel, sync]);
+  // The page's crashes go to the engine through this, the page's one workspace; and the document's appearance is the
+  // app's from now on (`host/theme.ts`).
+  useEffect(() => sendCrashesTo(crash => workspace.activity({ crash })), [workspace]);
+  useEffect(() => { stopFollowingHostTheme(); }, []);
 
   useEffect(() => {
     const lifetime = new AbortController();
@@ -212,9 +217,12 @@ export default function App({ bridge, server, launch: initial }: { bridge: Bridg
   const linkOrigin = useMemo(() => (paged ? () => engineOrigin.current : null), [paged]);
   const shell = useViewerShell({ workspace, tabStore, system: context.theme === 'dark' ? 'dark' : 'light',
     preferred: [context.locale, ...(navigator.languages ?? [navigator.language])], clipboard: frameClipboard,
-    origin: linkOrigin, update: { followed: FOLLOWED, restartForSkills: true, onRestarted: () => { if (!loadNextRelease(version)) setStale(true); } } });
+    origin: linkOrigin, update: { followed: FOLLOWED, restartForSkills: true, described: Boolean(initial.server),
+      onRestarted: () => { if (!loadNextRelease(version)) setStale(true); } } });
   const { locale, updater } = shell;
   const updating = updater.phase.phase !== 'idle';
+  // What's new is not said over the notice that the engine is gone.
+  const viewerShell = useMemo(() => (lost ? { ...shell.viewer, whatsNew: undefined } : shell.viewer), [lost, shell.viewer]);
   // The navbar's links: the same as every app's (Discord, GitHub and a new issue), followed through the
   // host (a frame cannot open one itself).
   const links = useMemo(() => viewerLinks({ version, build: BUILD, open: url => bridge.request('ui/open-link', { url }).then(() => {}) }),
@@ -234,11 +242,7 @@ export default function App({ bridge, server, launch: initial }: { bridge: Bridg
     overlay={stale ? <Banner message={translator(locale)('cad.updated.message')} />
       : lost && !updating ? <Banner message={typeof lost === 'string' ? lost : lostNotice(translator(locale), bridge.hostInfo.name)} /> : null}>
     <ModelView launch={launch} sequence={showing.sequence} alone={alone} bridge={bridge} client={client} workspace={workspace}
-      shellHost={shell.host} tabStore={tabStore} live={live} links={links} appSettings={shell.appSettings}
-      whatsNew={!lost && !updating ? { entry: shell.whatsNew.entry, onDismiss: shell.whatsNew.dismiss } : undefined}
-      update={updater.shown ? <UpdateButton state={updater.state} phase={updater.phase} onUpdate={updater.update} /> : null}
-      alert={updater.alert} openInBrowser={openInBrowser}
-      colorScheme={shell.scheme} theme={shell.colorScheme} locale={locale} language={shell.language} platform={workspace.server.platform}
-      reporter={reporter} chat={chat} />
+      shellHost={shell.host} shell={viewerShell} tabStore={tabStore} live={live} links={links} openInBrowser={openInBrowser}
+      colorScheme={shell.scheme} locale={locale} platform={workspace.server.platform} reporter={reporter} chat={chat} />
   </Frame>;
 }
