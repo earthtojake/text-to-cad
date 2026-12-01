@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { loadMeshDocument } from "@cad/core/lib/render/meshDocument.js";
+import { loadMeshDocument, peekMeshDocument } from "@cad/core/lib/render/meshDocument.js";
 import { createGlbScene } from "@cad/core/lib/render/glbScene.js";
 import { disposeGlbDocument } from "@cad/core/lib/render/glbMeshData.js";
 import { buildMeshScene } from "@cad/core/lib/render/meshScene.js";
@@ -26,15 +26,48 @@ export function meshReader({ name = "" } = {}) {
     onProgress(LOADING);
     const read = await loadMeshDocument(document, { signal });
     if (read.kind === "glb") {
+      // A read ended while it parsed: its native document is let go, never drawn.
       if (signal.aborted) { disposeGlbDocument(read.glb); throw signal.reason; }
       // A GLB's scene is in millimetres, whatever metres its file is written in.
       return { kind: "glb", scene: createGlbScene(THREE, read.glb), meshData: null, empty: false, sliced: false, annotationUnits: "mm" };
     }
     signal.throwIfAborted();
-    const scene = buildMeshScene(THREE, read.meshData, { name });
-    return { kind: read.kind, scene, meshData: read.kind === "stl" ? read.meshData : null, empty: !scene,
-      sliced: !scene && Boolean(read.meshData.sliced), annotationUnits: scene?.units?.unit || "" };
+    return trianglesValue(read, name);
   };
+}
+
+/** An STL's or a 3MF's value, of its decode: its scene, built here (views over the decode's arrays). */
+function trianglesValue({ kind, meshData }, name) {
+  const scene = buildMeshScene(THREE, meshData, { name });
+  return { kind, scene, meshData: kind === "stl" ? meshData : null, empty: !scene, sliced: !scene && Boolean(meshData.sliced),
+    annotationUnits: scene?.units?.unit || "" };
+}
+
+// The document each mesh file was last drawn of, by the backend that reads it (a host's `documents`) and the file as
+// the view names it: what a file opened again is drawn of at once, where the page still holds its decode. A document
+// is its listing, no bytes; the last `HELD` of a backend are kept.
+const HELD = 32;
+const drawnOf = new WeakMap();
+
+/** `document` is on screen for `file` (`useDocument`'s `adopt`): remembered for the file's next open. */
+export function rememberMesh(documents, file, document) {
+  if (!documents || typeof documents !== "object") return;
+  let files = drawnOf.get(documents);
+  if (!files) drawnOf.set(documents, files = new Map());
+  files.delete(file);
+  files.set(file, document);
+  while (files.size > HELD) files.delete(files.keys().next().value);
+}
+
+/**
+ * What a mesh file opened again is drawn of on its first render (`useDocument`'s `initial`): the document it was last
+ * drawn of and a value of the decode the page still holds of it (an STL's or a 3MF's; its scene built now), else null.
+ * The hook opens the document all the same, and reads it only where its version has moved.
+ */
+export function heldMesh(documents, file, name = "") {
+  const document = documents && typeof documents === "object" ? drawnOf.get(documents)?.get(file) : null;
+  const held = document ? peekMeshDocument(document) : null;
+  return held ? { document, value: trianglesValue(held, name) } : null;
 }
 
 /** A mesh file's value let go: its scene (a GLB's, with the document it owns). */

@@ -57,3 +57,28 @@ export function robotReader({ file }) {
     return robot;
   };
 }
+
+// The robot each description was last drawn as, by the backend that reads it (a host's `documents`) and the file as the
+// view names it, with the document it was read of: what a robot opened again is drawn of on its first render. The last
+// `HELD` of a backend are kept (a robot holds its meshes' decodes).
+const HELD = 4;
+const drawnOf = new WeakMap();
+
+/** `value`, read of `document`, is on screen for `file` (`useDocument`'s `adopt`): remembered for the file's next open. */
+export function rememberRobot(documents, file, document, value) {
+  if (!documents || typeof documents !== "object") return;
+  let files = drawnOf.get(documents);
+  if (!files) drawnOf.set(documents, files = new Map());
+  files.delete(file);
+  files.set(file, { document, value });
+  while (files.size > HELD) files.delete(files.keys().next().value);
+}
+
+/**
+ * What a robot opened again is drawn of at once (`useDocument`'s `initial`): the robot it was last drawn as and its
+ * document, else null. The hook opens the document all the same, and reads it only where its version has moved, with
+ * this robot as what it reuses.
+ */
+export function heldRobot(documents, file) {
+  return (documents && typeof documents === "object" ? drawnOf.get(documents)?.get(file) : null) || null;
+}
