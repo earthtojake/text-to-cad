@@ -665,7 +665,6 @@ function XbfSurface({ view, data }) {
     const elements = ids.filter(isElementId);
     setHover(elements.length ? { parts: EMPTY, element: elements[0] } : { parts: ids, element: null });
   }, []);
-  const resource = shell.frame.resource;
   // What a pick is, as its chip's card and the hover tip read it (`xbfDescriber`).
   const describe = useMemo(() => xbfDescriber({ scene, tree, facts, t }), [scene, tree, facts, t]);
   const { references, chips } = useXbfSelectionChips({ scene, tree, resource, selectedIds: selected, facts,
