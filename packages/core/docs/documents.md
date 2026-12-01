@@ -135,7 +135,9 @@ reader (`lib/kicad/plotWorkerClient.js`, a Worker held to a deadline: one per pa
 the root sheet and the project file from the files alone and answers the plot payload
 ([plot-payload.md](plot-payload.md)): a board's, or with `sheet` one sheet's page of a schematic, `index: false`
 without the hierarchy's index. A KiCad document's files are its board or the sheet it was opened at, then the rest of
-its project the reader reads (the `.kicad_pro`; a schematic's every sheet of its hierarchy). The viewer's shape of
+its project the reader reads (the `.kicad_pro`; a schematic's every sheet of its hierarchy); a plot is drawn from all
+of them, so it is another version's only where none moved (`sameKicadFiles`). The reader's Worker is sent a clone of
+the bytes, never the lent bytes themselves. The viewer's shape of
 one, which every renderer family follows (`@cad/ui`'s `renderers/workspace/document.ts`), is:
 
 ```ts
