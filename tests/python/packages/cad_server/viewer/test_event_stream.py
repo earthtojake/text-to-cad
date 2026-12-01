@@ -4,7 +4,8 @@ a live server of this test's own.
 The stream's header set is pinned on the raw socket, as every other answer's is (``test_http_layer``): an event
 stream has no length, is closed at its end, is never stored and never compressed. Over an engine's server held in
 process (``serve.Server``, no daemon) the stream's first events are the current state of what it names, a file
-changed is a ``document`` event, a build's frames are ``build`` events, an export job its ``export`` events where it is
+changed is a ``document`` event (a document's own, or one its read lists beside it: a board's project file, a robot's
+mesh), a build's frames are ``build`` events, an export job its ``export`` events where it is
 named, and the stream ends when the engine stops and lets go of what it named when its page leaves: nothing waits on a
 fixed time, each step awaits what it asserts.
 """
@@ -21,6 +22,7 @@ import threading
 import gc
 import unittest
 import weakref
+from pathlib import Path
 from unittest import mock
 
 from cad_server.viewer import handler as handler_module
@@ -113,6 +115,51 @@ class AStream(unittest.TestCase):
         self.assertNotEqual(moved["version"], read["version"])
         path.unlink()
         self.assertEqual(stream.until(lambda name, data: name == "document")[1], {"id": read["id"], "gone": True})
+
+    def sibling_moves(self, document: Path, sibling: Path) -> None:
+        """A stream naming ``document`` says it again, as a ``document`` event at a new version listing the
+        sibling's, when ``sibling`` -- one of the files its read lists beside its own -- is written again."""
+        from urllib.parse import quote
+
+        status, read = self.fixture.request("GET", f"/api/documents?path={quote(str(document))}")
+        self.assertEqual(status, 200, read)
+        name = sibling.relative_to(document.parent).as_posix()
+        self.assertIn(name, [entry["name"] for entry in read["files"]], read)
+        stream = self.fixture.events(docs=[read["id"]])
+        self.addCleanup(stream.close)
+        self.assertEqual(stream.until(lambda event, data: event == "document")[1]["version"], read["version"])
+        sibling.write_bytes(sibling.read_bytes() + b"\n")  # saved again, by another program: its size moves
+        _event, moved = stream.until(lambda event, data: event == "document")
+        status, again = self.fixture.request("GET", f"/api/documents/{read['id']}")
+        self.assertEqual((moved["version"], moved["files"]), (again["version"], again["files"]))
+        self.assertNotEqual(moved["version"], read["version"])
+        before = {entry["name"]: entry["version"] for entry in read["files"]}
+        after = {entry["name"]: entry["version"] for entry in moved["files"]}
+        self.assertEqual([listed for listed in after if after[listed] != before.get(listed)], [name],
+                         "the sibling moved, and nothing else")
+
+    def test_a_boards_project_file_saved_again_is_its_boards_document_event(self) -> None:
+        board = self.fixture.base / "blinky.kicad_pcb"
+        board.write_bytes(b"(kicad_pcb (version 20240108) (generator pcbnew))\n")
+        project = self.fixture.base / "blinky.kicad_pro"
+        project.write_bytes(b'{"net_settings": {}}')
+        self.sibling_moves(board, project)
+
+    def test_a_robots_mesh_saved_again_is_its_descriptions_document_event(self) -> None:
+        (self.fixture.base / ".git").mkdir()  # the robot's project: a checkout's root
+        (self.fixture.base / "meshes").mkdir()
+        mesh = self.fixture.base / "meshes" / "head.stl"
+        mesh.write_bytes(b"solid head\nendsolid head\n")
+        urdf = self.fixture.base / "arm.urdf"
+        urdf.write_bytes(b"""<?xml version="1.0"?>
+<robot name="arm">
+  <link name="base"><visual><geometry><box size="0.4 0.4 0.1"/></geometry></visual></link>
+  <link name="head"><visual><geometry><mesh filename="meshes/head.stl"/></geometry></visual></link>
+  <joint name="nod" type="revolute"><parent link="base"/><child link="head"/><origin xyz="0 0 0.2"/><axis xyz="0 1 0"/>
+    <limit lower="-1" upper="1" effort="1" velocity="1"/></joint>
+</robot>
+""")
+        self.sibling_moves(urdf, mesh)
 
     def test_a_build_is_build_events_and_its_document_is_watched_while_the_stream_is_open(self) -> None:
         _path, read = self.fixture.document("part.xbf", b"XBF")
