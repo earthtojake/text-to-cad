@@ -145,7 +145,8 @@ class PoolRecoveryTest(unittest.TestCase):
         with mock.patch.object(serve.os, "cpu_count", return_value=128):
             with mock.patch.object(serve.sys, "platform", "win32"):
                 mesher, given = serve.Mesher(mode="processes"), serve.Mesher(mode="processes", workers=64)
-            elsewhere = serve.Mesher(mode="processes")
+            with mock.patch.object(serve.sys, "platform", "linux"):
+                elsewhere = serve.Mesher(mode="processes")
         self.assertEqual((mesher.workers, given.workers, elsewhere.workers), (limit, limit, 128))
         mesher.processes()
         self.assertEqual(sizes, [limit])
