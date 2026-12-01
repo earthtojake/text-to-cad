@@ -65,8 +65,9 @@ DESCRIPTION = (
     "its 3D is a GLB of its own: `cad export BOARD board.glb`, then share that). Never an installed library, nor a file outside its "
     "project (the folder the viewer has as a project, or its checkout; never the home folder), which it names as "
     "it leaves it out; it says the folder its files go from and each one's path there. A link goes only to such a "
-    "file inside the project, and is otherwise left out and said; which files go is judged by their names and "
-    "kinds, never their contents. A model edited since its last run goes as that run made it, said: run it again, "
+    "file inside the project, and is otherwise left out and said; which of its files go is judged by their names "
+    "and kinds, never their contents, and a source file is read only to check that its bytes are the ones the build "
+    "record holds. A model edited since its last run goes as that run made it, said: run it again, "
     "then share. Sharing it again keeps the link and sends only what changed. The first share on a computer needs "
     "the person's yes (--yes). `status` says whether sharing is on and lists this computer's live shares; `on` and "
     "`off` turn it on and off; `delete` removes a share.")
@@ -218,8 +219,9 @@ def agreement_lines(service: str, command: str, goes: str, sources: Any = None, 
         "sharing needs the person's yes, once on this computer; nothing was uploaded.",
         f"  What goes: {goes}{', and the source that made it' if source is not None and source.files else ''}. "
         "Never an installed library.",
-        "  Which files go is judged by their names and kinds, never by what they hold: among its files no file of "
-        "another kind (a script, a hidden or a settings file), and a link goes only to such a file inside the project.",
+        "  Which of its files go is judged by their names and kinds, never by what they hold: among them no file of "
+        "another kind (a script, a hidden or a settings file), and a link goes only to such a file inside the project. "
+        "A source file is read only to check that its bytes are the ones the build record holds.",
         *(f"  {line}" for line in (_files(sources) if sources is not None else [])),
         *(f"  {line}" for line in ([SOURCE, *_source(source)] if source is not None and source.files else
                                    [CODE, *_source(source)] if source is not None and sources.kind == "xbf" else
@@ -452,7 +454,8 @@ def _notes(sources: Any, source: Any, edited: list[str], path: str, *, listed: b
         script = previous.absolute(told.get("path"), Path(os.path.dirname(path))) or edited[0]
         lines.append(f"Its code changed after {os.path.basename(path)} was last made ({', '.join(edited)}): the share "
                      "holds the model as that run made it"
-                     + (", and its source as it is now" if source is not None and source.files else "")
+                     + (", and of its source only the files as that run read them (each edited one left out)"
+                        if source is not None and source.files else "")
                      + f"; to share the edit, run it (`{_command('run', script)}`), then share it again")
     return lines
 

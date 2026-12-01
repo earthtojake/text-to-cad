@@ -56,8 +56,8 @@ file, and shares to a link of its own.
 The first share on a computer is refused without `--yes`, in lines an agent passes on to the person (what goes --
 for a model its `.xbf` and the source that made it, for a file document the file itself and the files it draws from (a
 KiCad project's, with how many), which anyone with the link can open and download --, the folder the files go from and
-each one's path there, each file left out, that which files go is judged by their names and kinds and never by what
-they hold, of a model that its source goes, for anyone with the link to read, build and edit, what it is, the folder
+each one's path there, each file left out, that which of its files go is judged by their names and kinds and never by
+what they hold (a source file is read only to check its bytes against its build record), of a model that its source goes, for anyone with the link to read, build and edit, what it is, the folder
 it goes from, each file's path there and each file of it left out (`--no-source` shares its files alone), or, where none
 goes, what its `.xbf` names of its code (**What a model's .xbf says**), where,
 who can open it, for how long, how to delete it), naming the same command with `--yes`
@@ -79,9 +79,9 @@ no source, at its own name, from its folder. Its share is the model as its last 
 any `.xbf` with nothing run, and which the hosted viewer reads in the page; its pack is any size: a file larger than a
 pack goes on into the next (**The packs**). A model whose script or a module was modified after it was last made --
 the `.xbf`'s time, or, where a live worker of the running engine holds the model and its last run is later, that run's
-(a run that takes the `.xbf` whole, its key the model's, writes nothing) -- goes as that run made it, and its source as
-it is now, in one line naming those files and `cad run` of its script, which makes it again (`--json`'s `edited`).
-Nothing is refused for it: an import says which of its source's files are not what made it (**Importing**).
+(a run that takes the `.xbf` whole, its key the model's, writes nothing) -- goes as that run made it, and of its source
+only the files as that run read them (each edited one is left out, `changed`), in one line naming those files and `cad
+run` of its script, which makes it again (`--json`'s `edited`). Nothing is refused for it.
 
 **A file document**: the file itself, at its own name.
 
