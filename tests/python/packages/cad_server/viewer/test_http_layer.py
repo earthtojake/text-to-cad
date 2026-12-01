@@ -516,7 +516,19 @@ class StaticDistAndSpa(HttpLayerTestCase):
         self.assertEqual(json.loads(self.fixture.request("GET", "/api/v1/nope")[2]),
                          {"error": "no route /api/v1/nope",
                           "hint": "the engine's routes are /api/documents, /api/events, /api/home, /api/projects, "
-                                  "/api/server, /api/settings, /api/exports and /api/local"})
+                                  "/api/server, /api/settings, /api/exports, /api/local and /api/look/environment"})
+
+    def test_every_route_the_404_names_is_answered(self):
+        # The hint and the routes stay one list: each it names is a route (PATCH, which no route takes, is a 405
+        # naming its methods, never "no route"); /api/local by one of its routes.
+        from cad_server.viewer.http_app import API_ROUTES
+
+        for route in API_ROUTES:
+            probe = route + "/reveal" if route == "/api/local" else route
+            with self.subTest(route=route):
+                status, headers, body = self.fixture.request("PATCH", probe, headers={"x-cad-viewer": "1"})
+                self.assertEqual(status, 405, body)
+                self.assertNotIn("PATCH", {name.lower(): value for name, value in headers.items()}["allow"])
 
     def test_a_null_byte_in_the_path_does_not_500(self):
         status, _, body = self.fixture.request("GET", "/index.html%00.js")
