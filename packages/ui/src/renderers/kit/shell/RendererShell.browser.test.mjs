@@ -932,7 +932,7 @@ test('a file opens framed at 100% of its own ruler: the open fit is the fit, wha
     const panel = frame.querySelector(':scope > aside[data-panel-overlay="docked"][data-open]:not([hidden])');
     const [width, height] = [box.width - (panel ? panel.getBoundingClientRect().right - box.left : 0), box.height - (stage.top - box.top)];
     return { projection: camera.projection, halfHeight: camera.halfHeight, zoomPercent: camera.zoomPercent,
-      bounds: camera.originalBounds, aspect: width / height, room: [strip, height] };
+      bounds: camera.originalBounds, aspect: width / height, room: [strip, height], viewShare: height / box.height };
   });
   assert.equal(opened.projection, 'orthographic');
   // 100% means "framed as the file opens". It is a ruler the viewport computes independently
@@ -940,11 +940,12 @@ test('a file opens framed at 100% of its own ruler: the open fit is the fit, wha
   // PERSPECTIVE lens and then converted to orthographic used to land near 89% of it.
   assert.equal(Math.round(opened.zoomPercent), 100, `opened at ${opened.zoomPercent}% of its own ruler`);
   // And it is the half-height the fit mathematics gives for this box at the aspect of what the navbar and an open
-  // panel leave of the canvas, in the room the strip leaves under it there.
+  // panel leave of the canvas, in the room the strip leaves under it there, the camera's whole half-height spanning the
+  // canvas (`viewShare`).
   const expected = interactiveCameraFrameForBounds(THREE, {
     camera: Object.assign(new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 1000), { fov: CAD_DEFAULT_VERTICAL_FOV_DEGREES }),
     controls: { target: new THREE.Vector3() }, bounds: opened.bounds, frameAspect: opened.aspect,
-    minRadius: 0, viewDirection: DEFAULT_VIEW_DIRECTION, viewUp: WORLD_UP, room: fitRoom(...opened.room),
+    minRadius: 0, viewDirection: DEFAULT_VIEW_DIRECTION, viewUp: WORLD_UP, room: fitRoom(...opened.room), viewShare: opened.viewShare,
   }).halfHeight;
   assert.ok(Math.abs(opened.halfHeight - expected) / expected < 0.01,
     `framed at the fit for this aspect: ${opened.halfHeight} vs ${expected}`);
