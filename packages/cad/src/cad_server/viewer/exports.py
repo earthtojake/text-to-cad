@@ -231,39 +231,23 @@ class ExportJobs(Jobs):
 
         if Path(spec["doc"]).suffix.lower() in MESHES or kicad_kinds(spec) is not None:
             return self._mesh_source(spec)
-        # A file's (an .xbf's, a STEP's) is exported from the file as it is now, which the page shows (it reads the
-        # bytes itself): its version now must be the one shown, and the export's worker reads it, refusing bytes
-        # that change after this check (``expected``). Nothing the engine read of it before, nor a read of it still
-        # running in the background, stands in for the file.
+        # A file's (an .xbf's, a STEP's; a model's, whose document is its .xbf) is exported from the file as it is now,
+        # which the page shows (it reads the bytes itself): the document's version now must be the one shown (as
+        # ``/api/v1`` names it: a live model's generation, a file's state), and the export's worker reads the file,
+        # refusing bytes that change after this check (``expected``: the file's state). Nothing the engine read of
+        # it before, nor a read of it still running in the background, stands in for the file.
+        from .document_files import file_stamp
+
         ident = spec["doc"]
         try:
             version = self.server.version_of(ident)
         except (KeyError, ValueError, OSError):
             version = None
-        path = None if ident in self.server.model_loaders else self.server.file_of(ident)
-        if path is not None:
-            if version != spec["revision"]:
-                raise ExportError("The source changed. Open Export again to use the displayed revision.", 409)
-            return {"path": path}, {"version": version}, Path(path).stem
-        # A model's, asked of its worker; a document held in memory alone, as held.
-        try:
-            doc = self.server.document(ident)
-        except (KeyError, ValueError, OSError):
-            doc = None
-        if doc is None or doc.version != spec["revision"]:
+        path = self.server.file_of(ident)
+        state = file_stamp(path) if path is not None else None
+        if state is None or version != spec["revision"]:
             raise ExportError("The source changed. Open Export again to use the displayed revision.", 409)
-        path, digest = str(doc.path), doc.structure.get("exportRevision")
-        label = str(doc.structure.get("name") or "")
-        from cad.engine.ids import is_id
-
-        if is_id(path):
-            # A document known by its id alone (a model's) is exported from what the engine holds,
-            # never built again (``Daemon.document``).
-            if not digest:
-                raise ExportError("Reopen this model before exporting.", 409)
-            source, expected = {"id": path}, {"digest": digest, "id": path, "modelRevision": spec["revision"]}
-            return source, expected, label or "export"
-        return {"path": path}, {"version": spec["revision"]}, Path(path).stem
+        return {"path": path}, {"version": state}, Path(path).stem
 
     @staticmethod
     def _mesh_source(spec):

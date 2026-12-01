@@ -1,5 +1,5 @@
 """The CAD Viewer's Save of a model's parameters, as a test sends it: ``POST
-/api/v1/documents/model/<id>/parameters`` on the engine's own server, with the page's guard header and token
+/api/v1/documents/xbf/<id>/parameters`` on the engine's own server, with the page's guard header and token
 (``cad_server.viewer.http_app``'s ``_parameters``), the one way the engine writes a model's parameters."""
 
 from __future__ import annotations
@@ -19,7 +19,7 @@ def save(ident: str, /, **values: object) -> dict:
     serving = client.request({"op": "status"}, start=False)["serving"]
     token = client.request({"op": "http"}, start=False)["token"]
     request = urllib.request.Request(
-        f"{serving['url']}/api/v1/documents/model/{ident}/parameters", method="POST",
+        f"{serving['url']}/api/v1/documents/xbf/{ident}/parameters", method="POST",
         data=json.dumps({"values": values}).encode(),
         headers={"Authorization": f"Bearer {token}", "content-type": "application/json", "x-cad-viewer": "1"})
     try:

@@ -1287,26 +1287,13 @@ class Daemon:
                         environment = held.environment if held else self.environment()
                         ordered = order
                         if held is None and "script" in request["source"]:
-                            named = request["source"].get("held")
-                            send(refused(self.models.not_held(named)) if isinstance(named, str) else
-                                 {"failed": "The viewed model is no longer held. Reopen it before exporting."})
+                            send(refused(self.models.not_held(str(request["source"].get("held")))))
                             return
                     worker = self.lease(key, environment, cwd, python=python, python_key=python_key)
                     if order.get("op") == "export":
                         # Whether its worker was started for it, told as a build's answer tells it: the command that
                         # asked counts that worker in its health (``engine_telemetry.counts``), as it counts its death.
                         started = {"worker": {"pid": worker.pid, "fresh": worker.requests == 0}}
-                    expected = request.get("expected") or {}
-                    if "modelRevision" in expected and "document" not in request["source"]:
-                        # The lease excludes a rebuild: validate the generation here. A run that
-                        # changed nothing kept it (``Models.register``); any other is a new one.
-                        with self.models.lock:
-                            model = self.models.records.get(expected.get("id") or "")
-                            matches = (model is not None and model["worker"] is worker
-                                       and model["version"] == expected["modelRevision"])
-                        if not matches:
-                            send({"failed": "The source changed. Open Export again to use the displayed revision."})
-                            return
                     answer = worker.request(ordered, send, payload)
                     if order.get("op") == "export" and not request.get("expected"):
                         # Each .xbf it wrote: counted, a file of its own. The viewer's export (``expected``) writes a
@@ -1410,10 +1397,6 @@ class Daemon:
                 source, payload = self.document(ident)
             except ValueError as error:
                 send(refused(error))
-                return
-            if "path" in source and "modelRevision" in (request.get("expected") or {}):
-                # The viewer's export of a model whose worker is gone since the page showed it: its file now.
-                send({"failed": "The source changed. Open Export again to use the displayed revision."})
                 return
             if "path" in source and Path(source["path"]).suffix.lower() == ".xbf" and not any(
                     Path(given).resolve() == Path(source["path"]).resolve() for given in request.get("destinations") or ()):
