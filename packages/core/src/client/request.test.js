@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { isEngineGone, isEngineRefused, requestViewerJson } from "./request.js";
 
-const url = "/api/v1/artifact?file=part.step";
+const url = "/api/artifact?file=part.step";
 
 test("transport failure retains context and never claims compilation failed", async (t) => {
   t.mock.method(globalThis, "fetch", async () => { throw new TypeError("Failed to fetch"); });

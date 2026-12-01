@@ -46,9 +46,8 @@ async function until(check) {
 // Documents' ids, as the engine derives them from their files' canonical paths.
 const ONE = '6f1c2a4e-1b2c-5d3e-8f4a-000000000001', TWO = '6f1c2a4e-1b2c-5d3e-8f4a-000000000002';
 /** What the engine says of itself (`GET /api/server`), with `more`. */
-const serverRead = (more = {}) => ({ app: 'cad-viewer', instance: 'first', identityToken: 't1', release: '0.9.0', update: null, notices: [], platform: 'linux',
-  home: '/home/me', start: '/m', capabilities: { pick: true, pickAny: false, reveal: false, link: true, openInBrowser: false, activity: true },
-  kinds: { reads: [], exports: {} }, ...more });
+const serverRead = (more = {}) => ({ instance: 'first', identityToken: 't1', release: '0.9.0', update: null, notices: [], platform: 'linux',
+  home: '/home/me', start: '/m', capabilities: { pick: true, pickAny: false, reveal: false, link: true, activity: true }, ...more });
 /** The tab's one stream of the engine's events, as the page's port hears it: what a test says (`say`) is heard. */
 function eventsPort() {
   const hearing = new Set();

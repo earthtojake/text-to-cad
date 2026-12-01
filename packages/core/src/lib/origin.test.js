@@ -26,24 +26,24 @@ test("normalizeViewerOrigin keeps the same-origin default empty", () => {
 });
 
 test("viewerOriginUrl leaves root-relative URLs alone at the same origin", () => {
-  assert.equal(viewerOriginUrl("", "/api/v1/documents"), "/api/v1/documents");
-  assert.equal(viewerOriginUrl("", "/api/v1/look"), "/api/v1/look");
+  assert.equal(viewerOriginUrl("", "/api/documents"), "/api/documents");
+  assert.equal(viewerOriginUrl("", "/api/look"), "/api/look");
 });
 
 test("viewerOriginUrl prefixes a remote origin exactly once", () => {
-  assert.equal(viewerOriginUrl(REMOTE, "/api/v1/documents"), `${REMOTE}/api/v1/documents`);
-  assert.equal(viewerOriginUrl(REMOTE, "api/v1/documents"), `${REMOTE}/api/v1/documents`);
+  assert.equal(viewerOriginUrl(REMOTE, "/api/documents"), `${REMOTE}/api/documents`);
+  assert.equal(viewerOriginUrl(REMOTE, "api/documents"), `${REMOTE}/api/documents`);
   // Applying it twice is a no-op: the URL is already absolute.
   assert.equal(
-    viewerOriginUrl(REMOTE, viewerOriginUrl(REMOTE, "/api/v1/documents")),
-    `${REMOTE}/api/v1/documents`,
+    viewerOriginUrl(REMOTE, viewerOriginUrl(REMOTE, "/api/documents")),
+    `${REMOTE}/api/documents`,
   );
   assert.equal(viewerOriginUrl(REMOTE, ""), "");
 });
 
 test("isAbsoluteViewerUrl separates the two URL shapes", () => {
-  assert.equal(isAbsoluteViewerUrl("/api/v1/local/files?path=x"), false);
-  assert.equal(isAbsoluteViewerUrl(`${REMOTE}/api/v1/local/files?path=x`), true);
+  assert.equal(isAbsoluteViewerUrl("/api/local/files?path=x"), false);
+  assert.equal(isAbsoluteViewerUrl(`${REMOTE}/api/local/files?path=x`), true);
   assert.equal(isAbsoluteViewerUrl("https://example.test/a"), true);
   assert.equal(isAbsoluteViewerUrl(""), false);
 });
