@@ -460,11 +460,15 @@ export function createStudioFrame(THREE, {
   }
 
   // Draw the scene for sample `index`: its camera a fraction of a pixel away for every sample
-  // but the first, and left exactly as it was.
+  // but the first, and left exactly as it was. A camera already offset (the viewer shifts its picture into what its
+  // chrome leaves of it) is moved from where it stands, the jitter in its own units.
   function drawScene(renderer, scene, camera, index) {
     const [jitterX, jitterY] = studioFrameJitter(index);
     const savedView = camera.view ? { ...camera.view } : null;
-    if (index > 0) camera.setViewOffset(state.width, state.height, jitterX, jitterY, state.width, state.height);
+    if (index > 0 && savedView?.enabled) {
+      camera.setViewOffset(savedView.fullWidth, savedView.fullHeight, savedView.offsetX + jitterX * savedView.fullWidth / state.width,
+        savedView.offsetY + jitterY * savedView.fullHeight / state.height, savedView.width, savedView.height);
+    } else if (index > 0) camera.setViewOffset(state.width, state.height, jitterX, jitterY, state.width, state.height);
     try {
       sceneTarget.texture.colorSpace = renderer.outputColorSpace;
       renderer.setRenderTarget(sceneTarget);

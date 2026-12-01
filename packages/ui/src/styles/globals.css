@@ -130,6 +130,63 @@
    its toggle shuts the sheet, and a press on Display, Preview or the name closes it and does what it does
    (`usePhoneSheetPlace.js`). */
 :root:has([data-panel-sheet]) [data-viewer-navbar] { pointer-events: auto; }
+/* The frosted surface (the tokens: `tokens.css`'s `--frost-*`). The picture fills the window and the chrome floats over
+ * it, as Fusion's does: the navbar over its top, the panel over its left edge (`PanelSurface.jsx`), a phone's sheet
+ * (its frost a layer of its own, below), and the small bars over the model (`.cad-frost`, `lib/floatingSurface.js`: the
+ * tool strip, the tool in hand's row, the tool stack's panels, the bars over a pick, Quick Edit). Each is the app's
+ * sidebar colour, mostly opaque, over a soft blur of the model, in the app's theme (never the viewport's), and takes
+ * every press over it; the large surfaces at `--frost-panel`, the bars at `--frost-bar`. Nothing moves for any of
+ * them: what is centred over the picture is centred on the whole view (`viewportLayout.js`'s `VIEW_AREA_STYLE`), and
+ * only a fit frames in what they leave (`lib/viewClearance.js`). */
+:is([data-navbar-overlay] > [data-viewer-navbar], [data-panel-overlay="docked"], [data-panel-sheet-frost], .cad-frost) {
+  --frost-alpha: var(--frost-panel);
+  background: color-mix(in oklab, var(--sidebar) var(--frost-alpha), transparent);
+  -webkit-backdrop-filter: blur(var(--frost-blur));
+  backdrop-filter: blur(var(--frost-blur));
+}
+.cad-frost { --frost-alpha: var(--frost-bar); }
+/* What a bar holds reads over whatever is under its thinner glass: a faint halo in the surface's own colour round its
+ * text and icons, and the note's placeholder a step stronger than muted. */
+.cad-frost { text-shadow: 0 0 3px color-mix(in oklab, var(--sidebar) 75%, transparent); }
+.cad-frost svg { filter: drop-shadow(0 0 1.5px color-mix(in oklab, var(--sidebar) 65%, transparent)); }
+.cad-frost [data-placeholder]:empty::before { color: color-mix(in oklab, var(--foreground) 62%, transparent); }
+/* The navbar floats over the view (`FileViewer.tsx`'s `data-navbar-overlay`), the picture running up under it and the
+ * home's library scrolling under it; its height (`lib/navbarRow.js`'s row: the control and 12px) is what the frame keeps
+ * its chrome under (`--cad-navbar-h`). Its hairline is its full-width bottom edge, on a desktop and a phone alike: the
+ * panel and a phone's sheet start under it. */
+[data-navbar-overlay] { position: relative; --cad-navbar-h: calc(var(--cad-control) + 12px); }
+[data-navbar-overlay] > [data-viewer-navbar] { position: absolute; inset-inline: 0; top: 0; z-index: 60; border-bottom-color: var(--frost-border); }
+[data-panel-overlay="docked"] { border-right: 1px solid var(--frost-border); }
+/* The accent fills inside the panel (a tab's and a row's hover and cursor, the open tab) are washes of the text's own
+ * colour over the frost: the opaque accent a step off the sidebar's colour all but vanished into a frost lifted by a
+ * light model under it. */
+:is([data-panel-overlay="docked"], [data-panel-overlay="page"]) { --accent: color-mix(in oklab, var(--foreground) 10%, transparent); }
+/* Rows scrolling up under the panel's head fade over the body's top 8px (its padding over the first row, so a tree at
+ * its top is untouched) instead of being cut off against it. The head is not in the scroller: no row is drawn behind
+ * it, so there is no second layer of frost. A tab's sticky foot (its Reset) has no colour of its own over the rows
+ * passing under it, only their blur. */
+:is([data-panel-overlay="docked"], [data-panel-overlay="page"]) [data-panel-scroller] {
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 8px);
+  mask-image: linear-gradient(to bottom, transparent 0, #000 8px);
+}
+:is([data-panel-overlay="docked"], [data-panel-overlay="page"]) [data-panel-foot] {
+  background: transparent; -webkit-backdrop-filter: blur(var(--frost-blur)); backdrop-filter: blur(var(--frost-blur));
+}
+/* A phone's sheet and its page are transparent over the sheet's frost (`data-panel-sheet-frost`, `ViewFrame.jsx`): one
+ * element always mounted that only moves, its slide the sheet's to the frame (`panelPeek.js`'s `PANEL_SHEET_LEFT_CLASS`:
+ * 100ms in on Tailwind's ease-out, 80ms out on its ease-in). A frost carried by the sheet itself rode on its mount and
+ * its keyframe slide, and WebKit drew it on one open and not the next. */
+[data-panel-sheet], [data-panel-overlay="page"] { background: transparent !important; box-shadow: none; }
+[data-panel-sheet] { border-right-color: var(--frost-border); }
+[data-panel-sheet-frost] { transform: translateX(-100%); transition: transform 80ms var(--ease-in, cubic-bezier(0.4, 0, 1, 1)); }
+[data-panel-sheet-frost][data-open] { transform: none; transition: transform 100ms var(--ease-out, cubic-bezier(0, 0, 0.2, 1)); }
+@media (prefers-reduced-motion: reduce) { [data-panel-sheet-frost] { transition: none !important; } }
+/* The home under the navbar: the library reaches back up under it (the body starts under it, `FileViewer.tsx`), so its
+ * cards scroll under the frost, its column starting the navbar's height lower so nothing is hidden at rest; its filter
+ * row is not sticky, and scrolls away with the cards. The host's card (a failed update) centres below the navbar. */
+[data-navbar-overlay] .cad-library { margin-top: calc(-1 * var(--cad-navbar-h)); height: calc(100% + var(--cad-navbar-h)); scroll-padding-top: var(--cad-navbar-h); }
+[data-navbar-overlay] .cad-library-content { padding-top: calc(20px + var(--cad-navbar-h)); }
+[data-navbar-overlay] [data-host-alert] > div { top: var(--cad-navbar-h); }
 /* A finger held on a view's picture is a long press (its menu, `touchGestures.js`): no iOS callout, no text selected. */
 [data-slot="cad-file-view"] canvas { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 /* The view's panel on a phone (its page in the sidebar sheet, `FlatPanel.jsx`) is the desktop's panel, the same
