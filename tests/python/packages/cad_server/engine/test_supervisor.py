@@ -16,6 +16,7 @@ import threading
 import time
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest import mock
 
 from tests.python.support.paths import add_sources
@@ -41,6 +42,28 @@ def await_(condition, what: str, seconds: float = 30.0) -> None:
         if time.monotonic() > deadline:
             raise AssertionError(f"timed out waiting for {what}")
         time.sleep(0.01)
+
+
+def windows(available: int, limit: int) -> SimpleNamespace:
+    """``ctypes.windll`` as the pressure signal reads it on Windows: a low physical-memory notification
+    that is not signalled, and ``GlobalMemoryStatusEx`` saying ``available`` of the system's ``limit``
+    bytes of commit are left."""
+
+    def notification(_kind):
+        return 1
+
+    def query(_handle, state):
+        state._obj.value = 0
+        return 1
+
+    def status(pointer):
+        pointer._obj.ullTotalPhys, pointer._obj.ullAvailPhys = 64 << 30, 32 << 30
+        pointer._obj.ullTotalPageFile, pointer._obj.ullAvailPageFile = limit, available
+        return 1
+
+    return SimpleNamespace(kernel32=SimpleNamespace(CreateMemoryResourceNotification=notification,
+                                                    QueryMemoryResourceNotification=query,
+                                                    GlobalMemoryStatusEx=status))
 
 
 class Fake:
@@ -199,6 +222,24 @@ class SchedulingTest(unittest.TestCase):
         self.assertEqual(supervisor.shed(), [measured], "the unmeasured one frees nothing countable; the busy one stays")
         self.assertFalse(busy.stopped or unmeasured.stopped)
         self.assertEqual([row["reason"] for row in supervisor.retired], ["RSS", "pressure"])
+
+    def test_windows_commit_nearly_spent_is_pressure_and_an_idle_worker_counts_its_commit(self) -> None:
+        # Windows' low physical-memory notification is not signalled, but 1 GiB of the system's 32 GiB
+        # of commit is left; an idle worker paged out to a 100 MB working set still holds 6 GB of commit.
+        import ctypes
+
+        from cad.engine import serve
+
+        for available, low in ((1 << 30, True), (16 << 30, False)):
+            with self.subTest(available=available), \
+                    mock.patch.object(ctypes, "windll", windows(available, 32 << 30), create=True):
+                self.assertEqual(serve.Pressure()._windows_low(), low, "the commit left is pressure's too")
+        supervisor = self.supervisor(8, memory=1000.0)
+        paged = self.used(supervisor, "worker", "paged.py")[0]
+        supervisor.measure = {paged.pid: 6000.0}.get
+        self.assertEqual(supervisor.shed(), [], "the cap counts resident memory, and 100 MB is under it")
+        self.assertEqual(supervisor.shed(pressure=True), [paged], "under pressure it counts its commit")
+        self.assertEqual([row["reason"] for row in supervisor.retired], ["pressure"])
 
     def test_a_busy_process_past_the_ceiling_is_killed_and_says_why(self) -> None:
         supervisor = self.supervisor(8)

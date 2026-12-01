@@ -344,14 +344,19 @@ class Pressure:
     """The operating system's memory-pressure signal, polled (``under``): macOS's
     ``kern.memorystatus_vm_pressure_level`` (``sysctlbyname``: 1 normal, 2 warning, 4 critical),
     Windows' low-memory resource notification (``CreateMemoryResourceNotification``, asked with
-    ``QueryMemoryResourceNotification``), Linux's pressure stall information (the cgroup's
-    ``memory.pressure``, else ``/proc/pressure/memory``: ``some avg10`` past ``PSI_SOME``). None of
-    them anywhere else, or unreadable: never under pressure, and the budget alone applies.
+    ``QueryMemoryResourceNotification``) or the system's commit nearly spent (``GlobalMemoryStatusEx``:
+    less than ``COMMIT_HEADROOM`` of the commit limit left), Linux's pressure stall information (the
+    cgroup's ``memory.pressure``, else ``/proc/pressure/memory``: ``some avg10`` past ``PSI_SOME``).
+    None of them anywhere else, or unreadable: never under pressure, and the budget alone applies.
     ``simulate`` is the test hook: it answers in place of the system's signal and wakes the poller.
     ``CAD_ENGINE_PRESSURE`` is its form for a daemon in another process (``from_environment``):
     ``0`` never under pressure, ``1`` always, unset measured; any other value is refused."""
 
     PSI_SOME = 10.0
+    # Windows: the share of the system's commit limit left below which it is under pressure. The
+    # physical-memory notification misses a system out of commit while RAM is free (an idle worker's
+    # pages written out still hold their commit), and there an allocation fails rather than waits.
+    COMMIT_HEADROOM = 0.1
     ENVIRONMENT = "CAD_ENGINE_PRESSURE"
 
     def __init__(self) -> None:
@@ -409,6 +414,8 @@ class Pressure:
         import ctypes
         from ctypes import wintypes
 
+        from cad.engine.worker import _memory_status
+
         kernel = ctypes.windll.kernel32
         if self._windows is None:
             kernel.CreateMemoryResourceNotification.argtypes = [ctypes.c_int]
@@ -416,10 +423,16 @@ class Pressure:
             kernel.QueryMemoryResourceNotification.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.BOOL)]
             kernel.QueryMemoryResourceNotification.restype = wintypes.BOOL
             self._windows = kernel.CreateMemoryResourceNotification(0) or False  # LowMemoryResourceNotification
-        if not self._windows:
+        if self._windows:
+            state = wintypes.BOOL(0)
+            if kernel.QueryMemoryResourceNotification(self._windows, ctypes.byref(state)) and state.value:
+                return True
+        try:
+            status = _memory_status()
+        except Exception:  # noqa: BLE001 - a commit that cannot be read is no pressure
             return False
-        state = wintypes.BOOL(0)
-        return bool(kernel.QueryMemoryResourceNotification(self._windows, ctypes.byref(state))) and bool(state.value)
+        return (status is not None and status.ullTotalPageFile > 0
+                and status.ullAvailPageFile < self.COMMIT_HEADROOM * status.ullTotalPageFile)
 
     def _linux(self) -> bool:
         paths = []

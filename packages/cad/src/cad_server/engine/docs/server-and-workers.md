@@ -59,7 +59,9 @@ tessellations, is under one memory budget: **Document lifetime**.)
   worker is drained first, so its documents stay held. Under the system's memory pressure (the server's
   `serve.Pressure`, polled every two seconds), the standby goes at once, none starts while it lasts, and
   the rest go down to half the cap (`CAD_ENGINE_PRESSURE`: `0` never under it, `1` always, unset
-  measured; a test's seam, `Pressure.from_environment`). A busy process is never retired, and an idle worker under the cap lives as long as the
+  measured; a test's seam, `Pressure.from_environment`), each counted as the more of its resident
+  memory and what the system charges it (`worker.footprint_mb`: on Windows its private commit, which a
+  worker paged out still holds). A busy process is never retired, and an idle worker under the cap lives as long as the
   engine. A worker alone over the cap after a build is retired at once: the report says so
   (`retired`), and once it has answered the daemon drains it and closes its stdin.
 - **A busy process has a ceiling.** Retiring never takes a busy process, and a build in native code

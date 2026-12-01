@@ -175,23 +175,32 @@ def _physical_mb() -> float | None:
                 return size.value / 2**20
             return None
         if os.name == "nt":  # no sysconf: GlobalMemoryStatusEx's ullTotalPhys
-            import ctypes
-            from ctypes import wintypes
-
-            class Status(ctypes.Structure):  # MEMORYSTATUSEX
-                _fields_ = [("dwLength", wintypes.DWORD), ("dwMemoryLoad", wintypes.DWORD),
-                            *((name, ctypes.c_uint64) for name in (
-                                "ullTotalPhys", "ullAvailPhys", "ullTotalPageFile", "ullAvailPageFile",
-                                "ullTotalVirtual", "ullAvailVirtual", "ullAvailExtendedVirtual"))]
-
-            status = Status()
-            status.dwLength = ctypes.sizeof(Status)
-            ask = ctypes.windll.kernel32.GlobalMemoryStatusEx
-            ask.argtypes, ask.restype = [ctypes.POINTER(Status)], wintypes.BOOL
-            return status.ullTotalPhys / 2**20 if ask(ctypes.byref(status)) else None
+            status = _memory_status()
+            return None if status is None else status.ullTotalPhys / 2**20
         return os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES") / 2**20
     except (AttributeError, OSError, ValueError):
         return None
+
+
+def _memory_status() -> Any:
+    """Windows' ``GlobalMemoryStatusEx``: its ``MEMORYSTATUSEX`` (the machine's physical memory, and
+    the system's commit limit and what is left of it, ``ullTotalPageFile`` and ``ullAvailPageFile``),
+    or None where the call fails. Windows only: elsewhere ``ctypes.windll`` is missing
+    (``AttributeError``)."""
+    import ctypes
+    from ctypes import wintypes
+
+    class Status(ctypes.Structure):  # MEMORYSTATUSEX
+        _fields_ = [("dwLength", wintypes.DWORD), ("dwMemoryLoad", wintypes.DWORD),
+                    *((name, ctypes.c_uint64) for name in (
+                        "ullTotalPhys", "ullAvailPhys", "ullTotalPageFile", "ullAvailPageFile",
+                        "ullTotalVirtual", "ullAvailVirtual", "ullAvailExtendedVirtual"))]
+
+    status = Status()
+    status.dwLength = ctypes.sizeof(Status)
+    ask = ctypes.windll.kernel32.GlobalMemoryStatusEx
+    ask.argtypes, ask.restype = [ctypes.POINTER(Status)], wintypes.BOOL
+    return status if ask(ctypes.byref(status)) else None
 
 
 def rss_cap_mb() -> float | None:

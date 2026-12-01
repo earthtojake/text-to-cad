@@ -58,7 +58,9 @@ None: none). Past it, or under the system's memory pressure to ``PRESSURE_SHARE`
 retired at once, and none started while it lasts), idle processes and standbys are retired in the
 order their declarations rank them -- the standby's rank, then each service's, a watched process's
 ``watched_rank`` -- least recently used first within a rank; a process that never said its memory is
-skipped, a busy one never taken. Each retired is drained when its service drains, then stopped.
+skipped, a busy one never taken. Under pressure each counts as the more of what it said and what the
+system charges it (``measure``): paged out, a process still holds its commit. Each retired is drained
+when its service drains, then stopped.
 A busy process past the ceiling on one process (``ceiling()``, in MiB; None: none) at two rounds of
 ``overrun`` running, during one request, is killed instead, and its request says why: its memory
 measured from outside (``measure``, the system's count of it), since a busy process says its own only
@@ -972,14 +974,30 @@ class Supervisor:
         """The memory rule: while the processes' resident memory is over its cap -- under the system's
         memory pressure (``pressure``), over ``PRESSURE_SHARE`` of it, and every standby retired at
         once -- standbys and idle processes are retired, in the order their declarations rank them,
-        least recently used first within a rank. A busy process is never retired, nor one that never
-        said its memory (but a standby). Each is drained first when its service drains. The retired."""
+        least recently used first within a rank. Under pressure a process counts as the more of what it
+        said and what the system charges it (``measure``, read with the lock not held): a process whose
+        pages were written out holds little resident memory but still its commit, which the system
+        is short of. A busy process is never retired, nor one that never said its memory (but a
+        standby). Each is drained first when its service drains. The retired."""
         cap = self.memory()
+        charged: dict[int, float] = {}
+        if pressure and cap is not None:
+            with self.lock:
+                live = [process for process in self.table.values() if process.pid is not None]
+            for process in live:
+                measured = self.measure(process.pid)
+                if measured is not None:
+                    charged[id(process)] = measured
         with self.lock:
             standing = {id(slot.ready): (slot, slot.ready) for slot in self.standbys.values() if slot.ready is not None}
             if self.stopped or (cap is None and not (pressure and standing)):
                 return []
-            total = self._resident()
+
+            def size(process: Any) -> float:
+                return max(process.rss or 0.0, charged.get(id(process), 0.0))
+
+            every = [*self.table.values(), *(ready for _slot, ready in standing.values())]
+            total = sum(size(process) for process in every)
             target = None if cap is None else cap * (PRESSURE_SHARE if pressure else 1.0)
             candidates = [(process.service.standby.rank, process.used, process) for _slot, process in standing.values()]
             candidates += [(self._rank(process), process.used, process) for process in self.table.values()
@@ -991,7 +1009,7 @@ class Supervisor:
                     break
                 if not held.rss and not standby:
                     continue  # unmeasured: retiring it frees nothing the rule can count
-                total -= held.rss or 0.0
+                total -= size(held)
                 chosen.append(held)
                 if standby:
                     standing[id(held)][0].ready = None
