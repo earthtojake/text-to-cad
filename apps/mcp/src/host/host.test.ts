@@ -4,8 +4,8 @@ import { createPromptContext, referencePart } from '@cad/core/prompt';
 import { createBridge, HostError, type ToolResult } from './bridge';
 import { frameClipboard } from './clipboard';
 import { chatReach, createChatPromptContext } from './prompt';
-import { createServer, ServerError, type EngineEvent, type SyncReply, type SyncRequest, type ViewRequest } from './server';
-import { createViewSync, LOST_AFTER, SYNC_MS } from './sync';
+import { createServer, DOCUMENT_META, readLaunch, ServerError, type EngineEvent, type SyncReply, type SyncRequest, type ViewRequest } from './server';
+import { createViewSync, LOST_AFTER, SYNC_MS, UNSENT_PICTURE, type SyncEvent } from './sync';
 import { createTunnelFetch, decodeBase64, TUNNEL_ORIGIN, TUNNEL_REPLY_MAX_BYTES } from './tunnel';
 
 /** A host frame: records what the page posts and answers with `respond`. */
@@ -275,7 +275,7 @@ describe('a view\'s one call each second', () => {
       // A subscriber gone: what only it watched is no longer sent, and its events no longer heard.
       stopA();
       await vi.advanceTimersByTimeAsync(SYNC_MS);
-      expect(sent.at(-1)!.watch).toEqual({ documents: [], places: ['recents'] });
+      expect(sent.at(-1)!.watch).toEqual({ documents: [], places: ['recents'], exports: [] });
       stopB();
       await vi.advanceTimersByTimeAsync(SYNC_MS);
       expect(sent.at(-1)!.watch).toBeUndefined();
@@ -288,6 +288,126 @@ describe('a view\'s one call each second', () => {
       expect(c).toEqual([engine, document('d1', 'v2')]);
       stop.abort();
     } finally { vi.useRealTimers(); }
+  });
+});
+
+describe('a view\'s subscribers, as the engine answers them', () => {
+  /** The engine's watcher, as the sync reaches it: a cursor for the same watch answers only changes since; none, what each is now. */
+  function engine() {
+    const version: Record<string, string> = { X: 'v1', Y: 'v1' };
+    const jobs: Record<string, string> = { j1: 'running', j2: 'running' };
+    const changed: { seq: number; event: EngineEvent }[] = [];
+    const sent: SyncRequest[] = [];
+    let seq = 0;
+    const documentOf = (id: string): EngineEvent => ({ event: 'document', data: { id, version: version[id] } });
+    const exportOf = (id: string): EngineEvent => ({ event: 'export', data: { id, state: jobs[id] } });
+    return {
+      sent,
+      rebuild(id: string, next: string) { version[id] = next; changed.push({ seq: ++seq, event: documentOf(id) }); },
+      job(id: string, state: string) { jobs[id] = state; changed.push({ seq: ++seq, event: exportOf(id) }); },
+      sync: vi.fn(async (request: SyncRequest): Promise<SyncReply> => {
+        sent.push(structuredClone(request));
+        if (!request.watch) return { requests: [] };
+        const { documents, places, exports } = request.watch;
+        const watchError = [...documents.filter(id => !(id in version)).map(name => ({ kind: 'document', name, error: `no document ${name}` })),
+          ...places.filter(place => place !== 'recents').map(name => ({ kind: 'place', name, error: `no place ${name}` }))];
+        const good = documents.filter(id => id in version);
+        const named = JSON.stringify([good, exports]);
+        const [at, of] = (request.cursor ?? '').split('|');
+        const events = request.cursor && of === named
+          ? changed.filter(change => change.seq > Number(at) && ((change.event.event === 'document' && good.includes(String(change.event.data.id)))
+            || (change.event.event === 'export' && exports.includes(String(change.event.data.id))))).map(change => change.event)
+          : [{ event: 'engine', data: { release: 'r' } }, ...good.map(documentOf), ...exports.map(exportOf)];
+        return { requests: [], events, cursor: `${seq}|${named}`, ...(watchError.length ? { watchError } : {}) };
+      }),
+    };
+  }
+  const versions = (events: SyncEvent[]) => events.filter(event => event.event === 'document').map(event => event.data.version);
+
+  it('a subscriber that comes back to what was watched hears what it is now, then its next change', async () => {
+    vi.useFakeTimers();
+    try {
+      const fake = engine();
+      const stop = new AbortController();
+      const sync = createViewSync(fake, { id: 'v', surface: 'tab', model: () => null }, { show() {}, capture: async () => new Blob(), state: () => ({}) });
+      sync.run(stop.signal);
+      const first: SyncEvent[] = [];
+      const off = sync.subscribe({ documents: ['X'] }, event => first.push(event));
+      await vi.advanceTimersByTimeAsync(SYNC_MS * 2);
+      expect(versions(first)).toEqual(['v1']);
+      off();  // the view goes home: nothing is watched
+      await vi.advanceTimersByTimeAsync(SYNC_MS * 2);
+      const second: SyncEvent[] = [];
+      sync.subscribe({ documents: ['X'] }, event => second.push(event));  // and back to the same model
+      await vi.advanceTimersByTimeAsync(SYNC_MS * 2);
+      expect(versions(second)).toEqual(['v1']);
+      fake.rebuild('X', 'v2');
+      await vi.advanceTimersByTimeAsync(SYNC_MS * 2);
+      expect(versions(second)).toEqual(['v1', 'v2']);
+      stop.abort();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('an export job is heard only by who names it; a name the engine refuses is told once to who named it, and no longer sent', async () => {
+    vi.useFakeTimers();
+    try {
+      const fake = engine();
+      const stop = new AbortController();
+      const sync = createViewSync(fake, { id: 'v', surface: 'tab', model: () => null }, { show() {}, capture: async () => new Blob(), state: () => ({}) });
+      sync.run(stop.signal);
+      const exporting: SyncEvent[] = [], viewing: SyncEvent[] = [];
+      sync.subscribe({ exports: ['j1'] }, event => exporting.push(event));
+      sync.subscribe({ documents: ['X', 'gone'], places: ['nowhere'] }, event => viewing.push(event));
+      await vi.advanceTimersByTimeAsync(SYNC_MS * 2);
+      fake.job('j1', 'ready');
+      fake.job('j2', 'ready');
+      fake.rebuild('X', 'v2');
+      await vi.advanceTimersByTimeAsync(SYNC_MS * 2);
+      expect(exporting.filter(event => event.event === 'export').map(event => event.data)).toEqual([{ id: 'j1', state: 'running' }, { id: 'j1', state: 'ready' }]);
+      expect(viewing.some(event => event.event === 'export')).toBe(false);
+      // The good names are heard; each refused one is told once, and the sync stops sending it.
+      expect(versions(viewing)).toEqual(['v1', 'v2']);
+      expect(viewing.filter(event => event.event === 'refused').map(event => event.data)).toEqual([
+        { kind: 'document', name: 'gone', error: 'no document gone' }, { kind: 'place', name: 'nowhere', error: 'no place nowhere' }]);
+      expect(fake.sent.at(-1)!.watch).toEqual({ documents: ['X'], places: [], exports: ['j1'] });
+      // Engine-wide events are everyone's.
+      expect(exporting.some(event => event.event === 'engine') && viewing.some(event => event.event === 'engine')).toBe(true);
+      stop.abort();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('a capture answer whose syncs fail is sent again once, then as words, then let go: the sync and the agent\'s requests go on', async () => {
+    vi.useFakeTimers();
+    try {
+      const sent: SyncRequest[] = [];
+      let asked = 0;
+      const shown: unknown[] = [];
+      // A host that refuses every message carrying an answer, as one that caps a message refuses a large picture.
+      const server = { sync: vi.fn(async (request: SyncRequest): Promise<SyncReply> => {
+        sent.push(structuredClone(request));
+        if (request.capture) throw new Error('message too large');
+        if (asked++ === 0) return { requests: [{ seq: 1, type: 'capture', requestId: 'c1' }] };
+        if (asked === 5) return { requests: [{ seq: 2, type: 'show', launch: { protocol: 10, page: 'viewer', model: '/p/b.step' } }] };
+        return { requests: [] };
+      }) };
+      const stop = new AbortController();
+      createViewSync(server, { id: 'v', surface: 'tab', model: () => null },
+        { show: launch => shown.push(launch.model), capture: async () => new Blob([new Uint8Array([7])]), state: () => ({}) }).run(stop.signal);
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(sent.flatMap(request => request.capture ?? [])).toEqual([
+        { requestId: 'c1', png: encodeBase64(new Uint8Array([7])) }, { requestId: 'c1', png: encodeBase64(new Uint8Array([7])) },
+        { requestId: 'c1', error: UNSENT_PICTURE }]);
+      expect(shown).toEqual(['/p/b.step']);
+      expect(sent.at(-1)!.capture).toBeUndefined();
+      stop.abort();
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('a launch read from a tool result carries its document from the result\'s UI-only metadata alone', () => {
+    const read = { id: 'd1', kind: 'stl', name: 'a.stl', version: 'v', files: [], exports: [] };
+    const launch = { protocol: 10, page: 'viewer', model: '/p/a.stl' };
+    expect(readLaunch({ structuredContent: { launch }, _meta: { [DOCUMENT_META]: read } })).toEqual({ ...launch, document: read });
+    expect(readLaunch({ structuredContent: { launch } })).toEqual(launch);
   });
 });
 
