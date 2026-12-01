@@ -574,7 +574,15 @@ finally:
         served = self.open(self.document)
         status, headers, _ = self.request(served["api"] + "/structure", {"Authorization": ""})
         self.assertEqual(status, 403)
-        # The engine's own vocabulary is never on HTTP: its API is /api/v1.
+        # The routes under /api take the same credential, the event stream among them, and none is cross-origin.
+        for target in (f"/api/documents/{served['id']}", f"/api/documents/{served['id']}/file?name=block.xbf",
+                       f"/api/events?doc={served['id']}"):
+            with self.subTest(target=target):
+                self.assertEqual(self.request(target, {"Authorization": ""})[0], 403)
+        status, headers, _ = self.request(f"/api/documents/{served['id']}", {"Origin": "http://example.test"})
+        self.assertEqual(status, 200)
+        self.assertFalse([name for name in headers if name.startswith("access-control")], headers)
+        # The engine's own vocabulary is never on HTTP: its API is /api.
         for target in ("/api/docs", f"/api/doc/{served['id']}", "/api/look"):
             with self.subTest(target=target):
                 self.assertEqual(self.request(target)[0], 404)
