@@ -677,6 +677,19 @@ describe("a commit", () => {
       [withMember({ source: { "sub/HEAD": entry, "sub/objects/info/packs": entry, "sub/refs/heads/main": entry } }),
         /^\["sub\/HEAD"\]: a path is in no version control's folder/],
       [withMember({ source: { HEAD: entry, "Objects/x": entry }, files: { ...files, "REFS/y": entry } }), /^\["HEAD"\]: .*bare form/],
+      // What a source never holds, as `cad share` and `cad import` judge it: a hidden file, compiled code, what
+      // Python runs at start-up or an agent reads as its instructions, a name Windows cannot hold.
+      ...[".env", "lib/.cache/a.py", "CLAUDE.md", "lib/claude.local.md", "AGENTS.override.md", "AGENT.md", "WARP.md",
+        "__pycache__/a.cpython-312.pyc", "a.pyc", "a.PYO", "x.pth", "sitecustomize.py", "lib/usercustomize.py",
+        "aux.py", "lib/NUL.txt", "a.", "b ", "c?.py"].map((path) => [withFile(path, entry, "source"),
+        /^source\[.*no hidden segment.*AGENTS\.md, CLAUDE\.md and the like\)\.$/]),
+      // No document but a model has a source.
+      [withMember({ document: { kind: "step", name: "base.stl", file: "meshes/base.stl" } }), /a source only beside a model's \.xbf/],
+      // A path, of its files or its source, holds nothing a system reads as other than a name: no stream's ":", no
+      // character that does not print.
+      ...["lib/a:b.stl", "a\u0007b.stl", "a\u2028b.stl", "a\u00a0b.stl", "a\u200bb.stl"].flatMap((path) => [
+        [withFile(path), /holds no : and no character that does not print/],
+        [withFile(path, entry, "source"), /holds no : and no character that does not print/]]),
       [withEntry({ bytes: -1 }, "source"), /^source\["juno\.py"\]: bytes is a whole number/],
       [withEntry({ sha256: "x" }, "source"), /^source\["juno\.py"\]: sha256/],
       [withEntry({ at: [] }, "source"), /^source\["juno\.py"\]: at is one or more/],
@@ -733,9 +746,11 @@ describe("a commit", () => {
         document: { kind: "xbf", name: "🙂".repeat(200), file: "juno.xbf" } }),
       // A robot's, with what its page needs beside its files.
       manifestOf(files, { document: robot }),
-      // Names beside a version control's, which are no folder of one; a HEAD with no objects or refs beside it.
-      manifestOf(files, { source: { ".gitignore": entry, ".gitattributes": entry, ".github/x.yml": entry, "git/HEAD": entry,
-        "HEAD": entry, "objects/a.py": entry, "a.git/b": entry, ".git2/c": entry, "é/ü.py": entry } }),
+      // Names beside a version control's, which are no folder of one; a HEAD with no objects or refs beside it; a
+      // file a source holds whatever runs it when the person asks (a test's set-up), and a space inside a name.
+      manifestOf({ ...files, ".gitignore": entry, ".gitattributes": entry, ".github/x.yml": entry, ".git2/c": entry },
+        { source: { "git/HEAD": entry, "HEAD": entry, "objects/a.py": entry, "a.git/b": entry, "é/ü.py": entry,
+          "conftest.py": entry, "pyproject.toml": entry, "my plate.py": entry, "auxiliary.py": entry } }),
     ];
     for (const manifest of accepted) {
       const answer = await commit(svc, share, manifest);

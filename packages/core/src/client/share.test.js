@@ -83,7 +83,8 @@ async function makeShare(files, { source = null, name = 'part.stl', document = n
   const named = new Map([...members.values()].map(at => [at, at.map(([index, offset, length]) => [ids[index], offset, length])]));
   for (const file of [...Object.values(placed.files), ...Object.values(placed.source ?? {})]) file.at = named.get(file.at);
   const first = Object.keys(files)[0];
-  const manifest = { format: SHARE_FORMAT, name, document: document ?? { kind: 'stl', name: first.split('/').pop(), file: first }, ...placed };
+  // Only a model has a source: a share made with one is a model's.
+  const manifest = { format: SHARE_FORMAT, name, document: document ?? { kind: source ? 'xbf' : 'stl', name: first.split('/').pop(), file: first }, ...placed };
   const sealed = new Map();
   for (const [index, pack] of packs.entries()) sealed.set(ids[index], await seal(id, pack, `${SHARE_FORMAT} pack ${ids[index]}`));
   return { id, manifest, packs: ids, sealed, sealedManifest: await seal(id, encode(manifest), `${SHARE_FORMAT} manifest`) };
@@ -354,6 +355,19 @@ test('a manifest that does not open or is not one, and a file not as it says, ar
     'an absolute source file': [withSource('C:/part.py', entry), /in its source, which is no path inside a folder/],
     'a source file with no ranges': [withSource('lib/head.py', { ...entry, at: [] }), /gives "lib\/head\.py" in its source no SHA-256/],
     'a path of both': [withSource('part.stl', entry), /names "part\.stl" in its files and in its source/],
+    // The names `cad share`, the service and `cad import` hold a path to, the page too: no stream's ":", nothing that
+    // does not print, no version control's folder, no repository's bare form.
+    ...Object.fromEntries(['lib/a:b.stl', 'a\u0007.stl', 'a\u2028.stl', 'a\u00a0.stl', 'a\u200b.stl', '.git/config', 'x/.GIT./HEAD',
+      'GIT~1/config', '.hg/hgrc'].map(path => [`a path ${JSON.stringify(path)}`, [withFile(path, entry), /no path inside a folder/]])),
+    'a repository\'s bare form': [{ ...share.manifest, source: { ...share.manifest.source, HEAD: entry, 'objects/a': entry, 'refs/b': entry } },
+      /names "HEAD" beside objects and refs/],
+    // What a source never holds: a hidden file, compiled code, what Python runs at start-up or an agent reads as its
+    // instructions, a name Windows cannot hold.
+    ...Object.fromEntries(['.env', 'lib/.cache/a.py', 'CLAUDE.md', 'claude.local.md', 'AGENTS.override.md', 'WARP.md',
+      '__pycache__/a.cpython-312.pyc', 'a.pyc', 'x.pth', 'sitecustomize.py', 'aux.py', 'lib/nul.txt', 'a.', 'b '].map(path =>
+      [`a source file ${JSON.stringify(path)}`, [withSource(path, entry), /in its source, which no source holds/]])),
+    'a source beside no model': [{ ...withSource('lib/head.py', entry), document: { kind: 'stl', name: 'part.stl', file: 'part.stl' } },
+      /lists a source beside no model/],
   };
   for (const [what, [manifest, said]] of Object.entries(shapes)) await assert.rejects(opening(await sealedAs(manifest)), refusedAs(SHARE_DAMAGED, said), what);
   // At its limits it is a share: a name of 200 characters (each one code point, however many UTF-16 units it takes), a

@@ -112,7 +112,7 @@ export function isShareSecret(value) {
 
 /**
  * 32 bytes derived from share `id` with HKDF-SHA256: the input the UTF-8 bytes of the id's text, the salt those of
- * `cad-share/2`, the info those of `info`: `key`, the AES-256-GCM key the share is sealed with, or `name`, the
+ * `cad-share/3` (the format's own name, `SHARE_FORMAT`: one string, which moves with the format), the info those of `info`: `key`, the AES-256-GCM key the share is sealed with, or `name`, the
  * share's storage name at its service (written as hex).
  * @param {string} id
  * @param {'key' | 'name'} info
@@ -138,9 +138,60 @@ async function unseal(key, sealed, aad, what) {
 
 /** Whether `path` names a file inside a folder: relative, `/` separated, no empty, `.` or `..` segment, not too long. */
 function relativePath(path) {
-  if (!path || path.startsWith('/') || path.includes('\\') || /^[A-Za-z]:/.test(path)) return false;
+  if (!path || path.startsWith('/') || path.includes('\\') || path.includes(':') || UNPRINTABLE.test(path)) return false;
   if (encoder.encode(path).byteLength > MAX_PATH_BYTES) return false;
-  return path.split('/').every(segment => segment !== '' && segment !== '.' && segment !== '..');
+  return path.split('/').every(segment => segment !== '' && segment !== '.' && segment !== '..' && !isControl(segment));
+}
+
+// What no path holds, as Python's `str.isprintable` tells it (`cad share`'s and `cad import`'s rule, the service's too):
+// a control or format character, a line or paragraph separator, a space but the ASCII one, what Unicode assigns nothing.
+const UNPRINTABLE = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Zl}\p{Zp}]|(?! )\p{Zs}/u;
+// A version control's folders, whose settings run commands where an import writes them (and Windows' short names of
+// them); the code points HFS+ ignores in a name; a repository's bare form, `HEAD` beside `objects` and `refs`.
+const VERSION_CONTROL = new Set(['.git', '.hg', '.svn', '.bzr', '_darcs', '.jj', '.pijul', '.fslckout', '_fossil_']);
+const CONTROL_SHORT = /^(?:git|hg|svn|bzr|jj|pijul|fslcko)~[0-9]+$/;
+const HFS_IGNORED = /[\u200c-\u200f\u202a-\u202e\u206a-\u206f\ufeff]/gu;
+// The names a share's source never holds: what Python runs at start-up, and each agent's instructions file.
+const UNSAFE_SOURCE = new Set(['sitecustomize.py', 'usercustomize.py', 'agents.md', 'agents.override.md', 'agent.md',
+  'claude.md', 'claude.local.md', 'gemini.md', 'warp.md', 'qwen.md', 'crush.md', 'copilot-instructions.md']);
+const DEVICES = new Set(['con', 'prn', 'aux', 'nul', 'conin$', 'conout$',
+  ...['com', 'lpt'].flatMap(port => [...'0123456789\u00b9\u00b2\u00b3'].map(digit => port + digit))]);
+
+/** A path's segment as the file systems that open it compare it (without what HFS+ ignores, composed, without the dots
+ * and spaces Windows drops from a name's end, in lower case). */
+const folded = segment => segment.replace(HFS_IGNORED, '').normalize('NFC').replace(/[. ]+$/, '').toLowerCase();
+const isControl = segment => VERSION_CONTROL.has(folded(segment)) || CONTROL_SHORT.test(folded(segment));
+/** Whether Windows holds a file of the name `segment`. */
+const windowsHolds = segment => segment !== '' && !/[<>"|?*]/.test(segment) && !/[. ]$/.test(segment)
+  && !DEVICES.has(segment.split('.')[0].trim().toLowerCase());
+
+/** Whether a share's source may hold a file at `path` (a path a share takes): no hidden segment, no `__pycache__`,
+ * nothing Windows cannot name, and no file Python runs on its own (a start-up file, a `.pth`, compiled code) or an
+ * agent reads as its instructions. The same rule as `cad share`'s, `cad import`'s and the service's. */
+function sourceName(path) {
+  const parts = path.split('/');
+  const name = folded(parts.at(-1));
+  return parts.every(part => !part.startsWith('.') && windowsHolds(part) && folded(part) !== '__pycache__')
+    && !UNSAFE_SOURCE.has(name) && !/\.(?:pth|pyc|pyo)$/.test(name);
+}
+
+/** The path of a `HEAD` among `paths` beside an `objects` and a `refs` folder, which git takes for a repository; or
+ * null. */
+function bareHead(paths) {
+  const folders = new Map();
+  for (const path of paths) {
+    const parts = path.split('/');
+    parts.forEach((part, depth) => {
+      const folder = parts.slice(0, depth).join('/');
+      if (!folders.has(folder)) folders.set(folder, new Map());
+      const names = folders.get(folder);
+      if (!names.has(folded(part))) names.set(folded(part), depth === parts.length - 1 ? path : '');
+    });
+  }
+  for (const names of folders.values()) {
+    if (names.get('head') && names.has('objects') && names.has('refs')) return names.get('head');
+  }
+  return null;
 }
 
 /** Whether `value` is a record of paths (or names) to paths, each text of at most MAX_PATH_BYTES. */
@@ -180,10 +231,12 @@ function readShareManifest(value) {
   }
   const count = Object.keys(files).length + Object.keys(source).length;
   if (count > MAX_FILES) throw damaged(`the share's manifest lists ${count} files, more than ${MAX_FILES}.`);
+  if (Object.keys(source).length && document.kind !== 'xbf') throw damaged("the share's manifest lists a source beside no model.");
   for (const [map, where] of [[files, 'its files'], [source, 'its source']]) {
     for (const [path, file] of Object.entries(map)) {
       if (!relativePath(path)) throw damaged(`the share's manifest names ${quote(path)} in ${where}, which is no path inside a folder.`);
       if (map === source && Object.hasOwn(files, path)) throw damaged(`the share's manifest names ${quote(path)} in its files and in its source.`);
+      if (map === source && !sourceName(path)) throw damaged(`the share's manifest names ${quote(path)} in its source, which no source holds.`);
       const ranges = isObject(file) ? file.at : null;
       if (!isDigest(file?.sha256) || !isCount(file.bytes) || !Array.isArray(ranges) || !ranges.length
         || !ranges.every(range => Array.isArray(range) && range.length === 3 && isDigest(range[0]) && isCount(range[1]) && isCount(range[2]))) {
@@ -191,6 +244,8 @@ function readShareManifest(value) {
       }
     }
   }
+  const bare = bareHead([...Object.keys(files), ...Object.keys(source)]);
+  if (bare !== null) throw damaged(`the share's manifest names ${quote(bare)} beside objects and refs, a repository's bare form.`);
   return value;
 }
 

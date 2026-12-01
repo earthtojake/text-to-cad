@@ -160,8 +160,17 @@ absolute path names; `leftOut`, each file its description names that the share l
   `said` of text);
 - `files` an object, `source` an object where it is there, never a path of both; at most 200,000 files in both
   together;
+- `source` only beside a model's `.xbf` (`document`'s `kind` `xbf`): no other document names what made it;
 - in both, each path relative and `/` separated: no empty, `.` or `..` segment, no leading `/`, no
-  `\`, no drive (`C:`), well-formed text of at most 1024 bytes in UTF-8;
+  `\`, no drive (`C:`), no `:` (an NTFS stream) and no character that does not print (as Python's `isprintable`
+  tells it: a control or format character, a line or paragraph separator, a space but the ASCII one), well-formed
+  text of at most 1024 bytes in UTF-8;
+- in `source`, no hidden segment (a `.`), no `__pycache__`, no segment Windows cannot name (`<>"|?*`, a dot or a
+  space at its end, a device's name such as `aux` or `nul` before its first dot), and no file Python runs on its own
+  or an agent reads as its instructions (`sitecustomize.py`, `usercustomize.py`, a `.pth`, compiled `.pyc` and
+  `.pyo`, `AGENTS.md`, `AGENTS.override.md`, `AGENT.md`, `CLAUDE.md`, `CLAUDE.local.md`, `GEMINI.md`, `WARP.md`,
+  `QWEN.md`, `CRUSH.md`, `copilot-instructions.md`, in any case): the rule `cad share` chooses a source by, `cad import`
+  writes one by and the page reads a manifest by, so that one who unzips the zip has the same protection;
 - in both, no path in a version control's folder (`.git`, `.hg`, `.svn`, `.bzr`, `_darcs`, `.jj`,
   `.pijul`, Fossil's `.fslckout` and `_FOSSIL_`), as any system compares a name: in any case, with the
   dots and spaces Windows drops from its end, before an NTFS stream's `:`, without the code points HFS+
