@@ -28,14 +28,41 @@
   "token": "engines/token"
  },
  "http": {
-  "server": {
+  "handover": {
    "route": "/api/v1/server",
    "status": 200,
    "type": "application/json; charset=utf-8",
    "keys": [
+    "identityToken",
     "instance",
     "release"
    ]
+  },
+  "server": {
+   "route": "/api/server",
+   "status": 200,
+   "type": "application/json; charset=utf-8",
+   "keys": [
+    "identityToken",
+    "instance",
+    "release",
+    "update"
+   ]
+  },
+  "events": {
+   "route": "/api/events",
+   "type": "text/event-stream; charset=utf-8",
+   "first": "engine",
+   "keys": [
+    "identityToken",
+    "instance",
+    "release",
+    "update"
+   ]
+  },
+  "tunnel": {
+   "/api/v1/server": 200,
+   "/api/server": 200
   },
   "page": {
    "route": "/<id>",
