@@ -154,7 +154,7 @@ export function changedParameters(parameters, drafts) {
 
 /**
  * The drafts a new version of the document leaves standing: a draft whose parameter now holds its
- * value, is gone or can no longer be written is dropped. The same object when none is.
+ * value, is gone or can no longer be previewed is dropped. The same object when none is.
  * @param {readonly XbfParameter[]} parameters @param {Record<string, number>} drafts
  * @returns {Record<string, number>}
  */

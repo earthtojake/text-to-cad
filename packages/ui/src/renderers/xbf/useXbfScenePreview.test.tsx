@@ -61,7 +61,7 @@ it('a preview is drawn in the document\'s place, read beside its parts, and the 
   expect([...(vi.mocked(loadXbfDocument).mock.calls[2][1] as any).previous.parts.keys()]).toEqual(['plate', 'rib', 'rib-2']);
   expect([first.release.mock.calls.length, base.release.mock.calls.length]).toEqual([1, 0]);
 
-  // Let go (Reset, a Save that landed): the document's own scene again, the preview released.
+  // Let go (Reset, a new version that holds the values): the document's own scene again, the preview released.
   const shownScene = hook.result.current.scene as { dispose: ReturnType<typeof vi.fn> };
   hook.rerender({ preview: null });
   expect(hook.result.current.scene).toBe(own);

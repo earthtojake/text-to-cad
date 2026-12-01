@@ -2,7 +2,7 @@
 // over the engine's routes for it. Its bytes are `<url>/source` (a STEP's the file itself, a model's its `.xbf`), read
 // with the fetch the client sends every request with (the CAD app's goes over its tunnel, a range at a time); its next
 // version is waited on at `<base>/api/v1/documents/<id>/version`, whose answer also says what only a live engine knows
-// of that version (whether each parameter can be written back). Nothing else of the document is asked of an engine.
+// of that version (whether a preview may set each parameter). Nothing else of the document is asked of an engine.
 
 // `<base>/api/v1/documents/<kind>/<id>`: a document of one of the engine's kinds (`xbf`, `step`; a KiCad board's or
 // schematic's, whose version is waited on alike: `kicadDocument.js`).
@@ -58,7 +58,7 @@ export async function readXbfSource(url, { fetch: fetchImpl = globalThis.fetch, 
 
 /**
  * An engine's document as the page reads it: its bytes and their version (`readXbfSource`), and what only the engine
- * knows of that version, which its version route answers at once (`parameters`: whether each can be written back).
+ * knows of that version, which its version route answers at once (`parameters`: whether a preview may set each).
  *
  * The bytes are the version their answer names (its `x-cad-version`, the file's as it was opened) only if the file was
  * not written while they were read: so the engine's version is asked after them, and bytes it does not name (the file
