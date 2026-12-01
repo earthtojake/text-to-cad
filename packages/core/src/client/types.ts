@@ -129,13 +129,13 @@ export interface CadDocumentLocal {
   sourcePresent: boolean;
 }
 /**
- * A change of a watched document (`CadDocument.watch`): its files moved (`version`, the document's new version:
- * open it again to read it), it is gone (`gone`, its file no longer there; a later `version` says it is back), its
+ * A change of a watched document (`CadDocument.watch`): its files moved (`version`, the document's new version and
+ * each of its files', its own first: open it again to read it), it is gone (`gone`, its file no longer there; a later `version` says it is back), its
  * build moved (`build`), the backend went away or came back (`connection`; on coming back the current state is
  * said again, so a change missed meanwhile is heard), or the backend refused to watch it (`refused`, in its words).
  */
 export type CadDocumentChange =
-  | { type: 'version'; version: string }
+  | { type: 'version'; version: string; files: readonly CadDocumentFile[] }
   | { type: 'gone' }
   | { type: 'build'; build: CadDocumentBuild }
   | { type: 'connection'; connected: boolean }
