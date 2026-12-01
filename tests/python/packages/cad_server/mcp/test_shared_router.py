@@ -15,6 +15,7 @@ import threading
 import unittest
 from pathlib import Path
 from unittest import mock
+from urllib.parse import quote
 
 from cad_mcp.shim import initialize_params
 
@@ -102,10 +103,12 @@ class SharedRouterTest(unittest.TestCase):
             def run() -> None:
                 try:
                     for _ in range(ROUNDS):
-                        status, answer = ask("GET", "/api/v1/server")
+                        status, answer = ask("GET", "/api/server")
                         assert status == 200 and answer["start"].endswith(f"/{name}"), (name, answer["start"])
                         path = str(folders[name] / f"{name}.stl")
-                        assert ask("PATCH", "/api/v1/documents", {"action": "open", "path": path})[0] == 200, name
+                        status, read = ask("GET", f"/api/documents?path={quote(path, safe='')}")
+                        assert status == 200, (name, read)
+                        assert ask("POST", "/api/home", {"action": "opened", "id": read["id"]})[0] == 200, name
                 except BaseException as error:  # noqa: BLE001 - said on the test's thread
                     failures.append(error)
             return threading.Thread(target=run)
@@ -123,13 +126,17 @@ class SharedRouterTest(unittest.TestCase):
         self.assertEqual({name: set(files) for name, files in counted.items()},
                          {"agent-one": {"one.stl"}, "agent-two": {"two.stl"}, "page": {"page.stl"}})
         self.assertEqual([len(files) for files in counted.values()], [ROUNDS] * 3)
-        # A session's read of a document's version is no browser page's; the page's is.
+        # A session's read of a document is no browser page's; the page's stream is.
         step = str(folders["page"] / "part.step")
-        status, opened = self.through(one, "POST", "/api/v1/documents", {"path": step})
-        self.assertEqual(status, 201, opened)
-        self.assertEqual(self.through(one, "GET", f"/api/v1/documents/{opened['id']}/version?wait=0")[0], 200)
+        status, opened = self.through(one, "GET", f"/api/documents?path={quote(step, safe='')}")
+        self.assertEqual(status, 200, opened)
+        self.assertEqual(self.through(one, "GET", f"/api/documents/{opened['id']}")[0], 200)
         self.assertFalse(self.server.in_page(opened["id"]))
-        self.assertEqual(page("GET", f"/api/v1/documents/{opened['id']}/version?wait=0")[0], 200)
+        from tests.python.support.event_stream import Events
+
+        stream = Events(self.server.port, f"/api/events?doc={opened['id']}", headers={"Authorization": f"Bearer {self.app.token}"})
+        self.addCleanup(stream.close)
+        stream.until(lambda name, data: name == "document")
         self.assertTrue(self.server.in_page(opened["id"]))
         self.assertTrue(router.page, "the router is the page's: only a session's requests are not")
 
