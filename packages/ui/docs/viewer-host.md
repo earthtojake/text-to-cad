@@ -810,9 +810,11 @@ view with no host clipboard gets no icon. Each host makes its port copy wherever
 web falls back to the page's copy command when the browser refuses the asynchronous
 clipboard, and so does the CAD app when its host grants its frame no clipboard.
 
-A copied reference names its file by its absolute path (`<path>#<selector>`), a model by its
-document id (`<id>#<selector>`), and so does a copied Quick Edit: every view spells a file the same way, so a reference pasted
-into a chat or a tool says exactly which file it means.
+A copied reference names its file by its absolute path (`<path>#<selector>`), a model's `.xbf` as every other file,
+however its document was opened (by its id, by its path, from a row of the home), and so does a copied Quick Edit, its
+`File:` line and its references by that path as `displayPath` gives it (relative to the workspace). A document the engine
+holds by its id alone is named by its id (`<id>#<selector>`), a shared one by its link. Every view spells a file the same
+way, so a reference pasted into a chat or a tool says exactly which file it means.
 
 Nothing of the tools view sits at the bottom centre: the bottom row is Quick Edit's, and Preview's playbar stands
 there in Preview alone, for a file with routines. A host whose own control floats over
