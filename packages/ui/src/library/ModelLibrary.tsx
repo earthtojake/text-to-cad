@@ -266,7 +266,7 @@ function PressTarget({ href = null, disabled = false, onPress, children, ...prop
 }
 
 /** A file as the host's actions name it: its path, and its id where the host listed one (a folder's file has no other name). */
-const fileEntry = (item: HomeRow) => ({ path: item.path, kind: "file" as const, ...(item.id ? { id: item.id } : {}) });
+const fileEntry = (item: HomeRow) => ({ path: item.path, kind: "file" as const, id: item.id });
 const NO_PLACES: ReadonlySet<EntryAction> = new Set();
 
 /**
@@ -447,7 +447,7 @@ export function ModelLibrary({ workspace, onOpen, layout = "grid", onLayoutChang
   // What came of the last Import's Folder or Remove from CAD, in a line over the place it led to; gone with the place.
   const [note, setNote] = useState<{ text: string; at: string } | null>(null);
   const show = (next: HomeLocation) => { setOwnPlace(next); onPlaceChange?.(next); };
-  const capabilities = workspace.capabilities;
+  const capabilities = workspace.server.capabilities;
   // The place on screen: ONE read of it, read again when its revision moves; on a project's page, with words typed,
   // every file below the folder on screen that holds them, asked once typing rests (the last answer wins). Until the
   // first answer of a new search, the one before stays, narrowed by the words here.
@@ -638,10 +638,9 @@ export function ModelLibrary({ workspace, onOpen, layout = "grid", onLayoutChang
   const PROJECT_CONTROLS = { "copy-path": "home_project_copy_path", reveal: "home_project_reveal" } as const;
   const perform = (action: EntryAction, item: HomeRow) => {
     if (action in HOME_CONTROLS) usage.used(HOME_CONTROLS[action as keyof typeof HOME_CONTROLS]);
-    void Promise.resolve(fileActions?.perform?.[action]?.({ path: item.path, kind: "file", ...(item.id ? { id: item.id } : {}) })).catch(fail);
+    void Promise.resolve(fileActions?.perform?.[action]?.({ path: item.path, kind: "file", id: item.id })).catch(fail);
   };
-  // The host's addresses and its way to open a target beside this view. A document is named by its id (a CAD host
-  // knows each file it lists by its id); a row with no id, by its path, which the host resolves as it opens it.
+  // The host's addresses and its way to open a target beside this view. A document is named by its id: every row has one.
   const hrefOf = navigation?.hrefOf, beside = navigation?.openBeside;
   const targetOf = (item: HomeRow): NavigationTarget => documentTarget(item);
   const besideLabel = beside ? t(beside.kind === "browser" ? "home.openBrowser" : "home.openNewTab") : "";

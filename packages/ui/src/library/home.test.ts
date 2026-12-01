@@ -27,6 +27,6 @@ it("Import's choosers: a file shown in place, a folder opened as a project where
   expect(await imports.any()).toEqual({ file: '/work/tag/b.step' });
   expect(await imports.any()).toBeNull();
   expect(shown).toEqual(['/work/a.step', '/work/tag/b.step']);
-  expect(workspace.changed.filter(([what]) => what === 'pick' || what === 'add')).toEqual([['pick', 'file'], ['pick', 'folder'], ['add', '/work/tag/STL'],
-    ['pick', 'any'], ['add', '/work/tag/STL'], ['pick', 'any'], ['pick', 'any']]);
+  expect(workspace.changed.filter(([what]) => what === 'pick' || what === 'add')).toEqual([['pick', 'file', null], ['pick', 'folder', '/work/tag'],
+    ['add', '/work/tag/STL'], ['pick', 'any', null], ['add', '/work/tag/STL'], ['pick', 'any', null], ['pick', 'any', null]]);
 });

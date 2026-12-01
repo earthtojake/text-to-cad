@@ -17,7 +17,7 @@ function documentsOf(documents: Record<string, unknown>[]) {
 }
 // A workspace as the file menu reaches it: what the engine does here, and its actions.
 const workspaceOf = (capabilities: Record<string, boolean> = {}, platform = 'darwin') => ({
-  server: { platform }, capabilities: { pick: false, pickAny: false, reveal: false, link: false, openInBrowser: false, activity: false, ...capabilities },
+  server: { platform, capabilities: { pick: false, pickAny: false, reveal: false, link: false, activity: false, ...capabilities } },
   reveal: vi.fn(async () => {}), link: vi.fn(async () => ({ link: '1767225600.abc', expires: 1767225600 })),
   openIn: { apps: vi.fn(async () => ({ targets: [] })), open: vi.fn(async () => {}) },
 });
