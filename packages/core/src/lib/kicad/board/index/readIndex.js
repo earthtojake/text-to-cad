@@ -1,7 +1,7 @@
 /**
  * A saved board read into its index, in KiCad's frame: its parts (footprints, their fields, outlines and 3D
  * models), pads, tracks, vias, pours and rule areas, unplated holes, `Edge.Cuts` outline, nets, texts, dimensions and
- * stack-up. A port of the engine's `board_index` (`read_stackup`, `_xyz`, `_read_model`, `_counted`, `_outline`,
+ * stack-up. A port of the engine's `board_index` (`read_stackup`, `_read_model`, `_counted`, `_outline`,
  * `_read_footprint`, `zone_outline`, `_read_zone`, `read_index`), function for function, with `graphics=False` (the
  * plot names each graphic itself, so the index holds none).
  *
@@ -11,7 +11,7 @@ import { pyMax, pyMod, sortedBy, strip } from "../../builtins.js";
 import { area, arcPoints, box, hull } from "../../geometry.js";
 import { natural, netclassOf, projectNetclasses, unescapeNetName } from "../../naming.js";
 import { Sym, find, findAll, head, isInt, isText, number, pair, value } from "../../sexpr.js";
-import { greater, isNum, lesser, str, unique } from "../atoms.js";
+import { isNum, str, unique } from "../atoms.js";
 import { BoardIndex } from "./boardIndex.js";
 import { readPad } from "./pads.js";
 import {
@@ -45,29 +45,16 @@ export function readStackup(tree) {
   return { layers, finish: textOf(node, "copper_finish") };
 }
 
-/** A model's `(name (xyz x y z))`; null when it has none. */
-function xyz(node, name) {
-  const found = find(node, name);
-  const triple = found !== null ? find(found, "xyz") : null;
-  if (triple === null) return null;
-  const values = [...triple.slice(1, 4), 0, 0, 0];
-  return [number(values[0]), number(values[1]), number(values[2])];
-}
-
-/** One `(model ...)` of a footprint: its name and its placement in the footprint's frame; null for none. */
+/**
+ * One `(model ...)` of a footprint: its name as the file writes it and whether it is hidden, which a part's card says;
+ * null for none. Its placement in the footprint's frame is no view's: nothing draws a model.
+ */
 export function readModel(node) {
   if (node.length < 2 || !isText(node, 1) || !strip(str(node, 1))) return null;
-  let offset = xyz(node, "offset");
-  if (offset === null) {
-    const inches = xyz(node, "at"); // KiCad 5 wrote the offset as (at (xyz ..)), in inches
-    offset = inches !== null ? [inches[0] * 25.4, inches[1] * 25.4, inches[2] * 25.4] : [0, 0, 0];
-  }
   const hide = find(node, "hide");
   const isHidden = node.slice(2).some((item) => item instanceof Sym && item.name === "hide")
     || (hide !== null && (hide.length < 2 || str(hide, 1) !== "no"));
-  const opacity = number(value(node, "opacity"), 1);
-  return { name: str(node, 1), offset, scale: xyz(node, "scale") ?? [1, 1, 1], rotate: xyz(node, "rotate") ?? [0, 0, 0],
-    hidden: isHidden, opacity: lesser(greater(opacity, 0), 1) };
+  return { name: str(node, 1), hidden: isHidden };
 }
 
 /** `pads`, each knowing how many of them share its number. */

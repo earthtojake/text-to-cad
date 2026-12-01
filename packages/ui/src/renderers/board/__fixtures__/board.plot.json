@@ -4842,17 +4842,7 @@
     ],
     "models": [
      {
-      "name": "${KIPRJMOD}/models/led.step",
-      "offset": [
-       0.1,
-       0,
-       0
-      ],
-      "rotate": [
-       0,
-       0,
-       90
-      ]
+      "name": "${KIPRJMOD}/models/led.step"
      }
     ]
    },
