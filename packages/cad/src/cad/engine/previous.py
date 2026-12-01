@@ -200,7 +200,7 @@ def absolute(path: str | None, folder: Path) -> str | None:
     return None if path is None else os.path.normpath(os.path.join(folder, path))
 
 
-def _bytes_digest(path: str | os.PathLike | None) -> str | None:
+def bytes_digest(path: str | os.PathLike | None) -> str | None:
     """The SHA-256 of the bytes of the file at ``path``, or None where none can be read."""
     if path is None:
         return None
@@ -216,7 +216,7 @@ def _bytes_digest(path: str | os.PathLike | None) -> str | None:
 
 def _source(model: Any, folder: Path) -> dict[str, Any]:
     return {"kind": "script", "path": _relative(str(model.script), folder), "function": model.name,
-            "sha256": _bytes_digest(model.script)}
+            "sha256": bytes_digest(model.script)}
 
 
 def dependencies(script: Path) -> list[Path]:
@@ -283,9 +283,9 @@ def manifest(keys: dict[str, tuple], name: str, folder: Path, model: Any, module
     record: dict[str, Any] = {
         "schema": SCHEMA, "engine": _engine(), "libs": _libraries(), "platform": _platform(),
         "source": _source(model, folder),
-        "modules": sorted([_relative(path, folder), digest, _bytes_digest(path)] for path, digest in modules.items()),
+        "modules": sorted([_relative(path, folder), digest, bytes_digest(path)] for path, digest in modules.items()),
         "inputs": inputs,
-        "dependencies": [[_relative(str(path), folder), _bytes_digest(path)] for path in dependencies(model.script)],
+        "dependencies": [[_relative(str(path), folder), bytes_digest(path)] for path in dependencies(model.script)],
         "bodies": len(closure(keys, name)) if found is not None else None}
     record["key"] = key(record) if keyed else None
     if record["key"] is not None:
