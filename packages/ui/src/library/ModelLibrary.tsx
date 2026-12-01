@@ -458,11 +458,11 @@ export function ModelLibrary({ workspace, onOpen, layout = "grid", onLayoutChang
   const fallback = usePlace(workspace, shown.failed && !shown.read ? "projects" : null);
   // The projects, as the last read of a place listed them (every read lists them): kept across places, so the sidebar
   // never empties while a place is read.
-  const [projects, setProjects] = useState<readonly HomeProject[] | null>(null);
+  const lastProjects = useRef<readonly HomeProject[] | null>(null);
   const projectsRead = shown.read?.projects ?? fallback.read?.projects ?? null;
-  useEffect(() => {
-    if (projectsRead) setProjects(previous => previous && JSON.stringify(previous) === JSON.stringify(projectsRead) ? previous : projectsRead);
-  }, [projectsRead]);
+  if (projectsRead && JSON.stringify(projectsRead) !== JSON.stringify(lastProjects.current)) lastProjects.current = projectsRead;
+  const projects = lastProjects.current;
+  const setProjects = (next: readonly HomeProject[]) => { lastProjects.current = next; };
   // The projects could not be read, and none are shown: said where they would be.
   const projectsFailed = projects === null && shown.failed && (!fallback.place || fallback.failed);
   // The rows a star changed, as the engine answered them, until the place is read again.
