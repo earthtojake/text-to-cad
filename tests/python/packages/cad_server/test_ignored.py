@@ -41,8 +41,12 @@ def _git(folder: Path, *args: str) -> str:
 
 class IgnoredTest(unittest.TestCase):
     def setUp(self) -> None:
+        from cad_server.ignored import _repository
+
         self.base = Path(os.path.realpath(tempfile.mkdtemp(prefix="ignored-")))
         self.addCleanup(shutil.rmtree, self.base, True)
+        if _repository(self.base) is not None:  # a repository over the fixtures would bring its own rules
+            self.skipTest(f"{self.base} lies in a git repository")
         self.home = self.base / "home"
         self.home.mkdir()
         patch = mock.patch.dict(os.environ, {"HOME": str(self.home), "USERPROFILE": str(self.home),
@@ -124,6 +128,103 @@ class IgnoredTest(unittest.TestCase):
         # A folder skipped is skipped whole: a later `!` takes nothing of it back, as in git.
         for path in ("build/keep.step", "data/raw/keep.csv"):
             self.assertEqual(rules.skipped(folder / path), "ignored", path)
+
+
+    def oracle(self, name: str, files: list[str], rules: dict[str, str | bytes], *, config: tuple[str, ...] = (),
+               setup=None) -> tuple[list[str], list[str]]:
+        """What git lists of ``files`` in a repository of ``rules`` (``git ls-files``, less what ``git check-attr``
+        says is export-ignore) and what ``Rules`` takes of them, sorted."""
+        from cad_server.ignored import Rules
+
+        folder = self.base / name
+        folder.mkdir()
+        _git(folder, "init", "-q")
+        for key in config:
+            _git(folder, "config", *key.split(" ", 1))
+        for path in files:
+            (folder / path).parent.mkdir(parents=True, exist_ok=True)
+            (folder / path).write_text("x", encoding="utf-8")
+        for path, text in rules.items():
+            (folder / path).parent.mkdir(parents=True, exist_ok=True)
+            (folder / path).write_bytes(text if isinstance(text, bytes) else text.encode("utf-8"))
+        if setup is not None:
+            setup(folder)
+        listed = set(_git(folder, "ls-files", "-z", "--cached", "--others", "--exclude-standard").split("\0"))
+        told = _git(folder, "check-attr", "-z", "export-ignore", "--", *files).split("\0")
+        archived = {told[index] for index in range(0, len(told) - 2, 3) if told[index + 2] == "set"}
+        found = Rules(folder)
+        return (sorted(path for path in files if path in listed and path not in archived),
+                sorted(path for path in files if found.skipped(folder / path) is None))
+
+    @unittest.skipIf(shutil.which("git") is None, "git is the oracle")
+    def test_each_rule_git_reads_as_git_reads_it(self) -> None:
+        cases = {
+            "case-insensitive": (["Secret.py", "b.py", "Dir/X.py"], {".gitignore": "secret.py\ndir/\n"},
+                                 ("core.ignorecase true",)),
+            "posix classes": (["a1.py", "ab.py", "a .py", "aB.py"],
+                              {".gitignore": "a[[:digit:]].py\na[[:space:]].py\na[[:upper:]].py\n"}, ()),
+            "a form feed in a line": (["a\x0cb", "c"], {".gitignore": b"a\x0cb\n"}, ()),
+            "a line separator in a line": (["a\u2028b", "c"], {".gitignore": "a\u2028b\n"}, ()),
+            "a macro that sets export-ignore": (["a.py", "b.py"], {".gitattributes": "[attr]noexp export-ignore\n"
+                                                                    "a.py noexp\n"}, ()),
+            "a pattern of many stars": (["a" * 28, "a" * 27 + "b"], {".gitignore": "*a" * 14 + "b\n"}, ()),
+        }
+        for name, (files, rules, config) in cases.items():
+            with self.subTest(name):
+                listed, taken = self.oracle(name.replace(" ", "-"), files, rules, config=config)
+                self.assertEqual(taken, listed)
+
+    @unittest.skipIf(shutil.which("git") is None, "git is the oracle")
+    def test_another_repository_inside_the_project_is_none_of_its_files(self) -> None:
+        def inner(folder: Path) -> None:
+            _git(folder / "inner", "init", "-q")
+            _git(folder / "module", "init", "-q")
+            _git(folder / "module", "-c", "user.name=a", "-c", "user.email=a@b", "commit", "-q", "--allow-empty",
+                 "-m", "m")
+            _git(folder, "update-index", "--add", "--cacheinfo",
+                 f"160000,{_git(folder / 'module', 'rev-parse', 'HEAD').strip()},module")
+
+        listed, taken = self.oracle("nested", ["inner/a.py", "inner/b.py", "module/c.py", "d.py"],
+                                    {"inner/.gitignore": "a.py\n"}, setup=inner)
+        self.assertEqual(taken, ["d.py"])
+        self.assertEqual(listed, ["d.py"])
+
+    def test_a_pattern_takes_no_time_whatever_its_stars(self) -> None:
+        import time
+
+        from cad_server.ignored import Pattern
+
+        pattern = Pattern.parse("*a" * 40 + "b", "")
+        started = time.perf_counter()
+        self.assertFalse(pattern.matches("a" * 200, False))
+        self.assertLess(time.perf_counter() - started, 1.0)
+
+    def test_a_file_of_gits_that_cannot_be_read_decides_nothing(self) -> None:
+        from cad_server.ignored import Rules, Unreadable
+
+        def repository(name: str) -> Path:
+            folder = self.base / name
+            (folder / ".git").mkdir(parents=True)
+            (folder / "a.py").write_text("", encoding="utf-8")
+            return folder
+
+        folder = repository("config")
+        (folder / ".git" / "config").write_text("[]\n", encoding="utf-8")
+        with self.assertRaisesRegex(Unreadable, r"config cannot be read as git reads it"):
+            Rules(folder)
+        folder = repository("index")
+        (folder / ".git" / "index").write_bytes(b"DIRC" + b"\x00\x00\x00\x02" + b"\xff\xff\xff\xff" + bytes(100))
+        with self.assertRaisesRegex(Unreadable, r"index cannot be read as git reads it"):
+            Rules(folder)
+        folder = repository("ignore")
+        (folder / ".gitignore").write_bytes(b"\xff\xfe*.py\n")
+        with self.assertRaisesRegex(Unreadable, r"not UTF-8"):
+            Rules(folder).skipped(folder / "a.py")
+        folder = self.base / "worktree"
+        folder.mkdir()
+        (folder / ".git").write_text("gitdir: /nowhere/at/all\n", encoding="utf-8")
+        with self.assertRaisesRegex(Unreadable, r"which is no folder"):
+            Rules(folder)
 
 
 if __name__ == "__main__":
