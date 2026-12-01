@@ -124,7 +124,9 @@ async function openRobot({ phone = false } = {}) {
   const pane = screen.getByTestId('one');
   // Its Links are in the view's panel once the robot has loaded (on a phone the panel is a sheet, shut until its
   // toggle opens it, so the strip, which comes with the robot, is what is waited for).
-  await waitFor(() => expect(phone ? within(pane).queryByRole('group', { name: 'Interaction tools' }) : pane.querySelector('[aria-label="Robot links"] li')).not.toBeNull());
+  // The first robot of the file waits on the loaders' modules too, and on its primitives meshed in the page.
+  await waitFor(() => expect(phone ? within(pane).queryByRole('group', { name: 'Interaction tools' }) : pane.querySelector('[aria-label="Robot links"] li')).not.toBeNull(),
+    { timeout: 4000 });
   const tools = () => within(pane).getByRole('group', { name: 'Interaction tools' });
   const robot = {
     pane, client,
