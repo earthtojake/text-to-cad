@@ -40,7 +40,7 @@ from cad.engine.ids import canonical, is_id
 from .backend import absolute_path
 from .content_types import content_type_for_path, content_type_for_static_asset, extension_of
 from .encoding import UriError, strict_decode_uri_component
-from .scanner import VIEWER_EXTENSIONS, is_catalog_file, node_basename, to_posix_path
+from .scanner import VIEWER_EXTENSIONS, is_document_file, node_basename, to_posix_path
 
 from .kinds import EXPORTS, XBF, file_kind
 from .projects import Projects, Refused, locate, public
@@ -830,7 +830,7 @@ class CadApp:
             if not isinstance(path, str) or not path:
                 raise ValueError("a document is read by its id, or ?path= its file's absolute path")
             given = absolute_path(path)
-            if file_kind(given) is None or not is_catalog_file(given):
+            if file_kind(given) is None or not is_document_file(given):
                 raise ApiError(400, f"CAD opens {_CAD_EXTENSIONS} files; {node_basename(given)} is not one.",
                                "name a CAD file by its absolute path")
             if not os.path.isfile(given):
@@ -1423,7 +1423,7 @@ class CadApp:
                 raise ApiError(400, f"{entry['name']} cannot open {node_basename(chosen['path'])}: a newer KiCad saved it",
                                "open it in a KiCad as new as the one that saved it")
             app = found[payload["app"]]
-        # The catalog keeps a file's path `/`-separated; an app is handed this system's own spelling
+        # A target keeps a file's path `/`-separated; an app is handed this system's own spelling
         # (backslashes on Windows, where some apps refuse the other).
         path = os.path.normpath(chosen["path"]) if chosen["path"] else chosen["path"]
         if not _is_file(path):

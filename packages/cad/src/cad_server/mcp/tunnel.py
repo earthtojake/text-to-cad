@@ -1,7 +1,8 @@
 """The viewer's HTTP routes, served in-process for a view with no network.
 
-A view sends exactly the requests the web client sends (``/api/*``, and ``/api/v1/*`` while the page still reads
-those) as tool calls; this module hands each one to the engine's one router (``EngineApp.default_app``), the one
+A view sends exactly the requests the web client sends (``/api/*``) as tool calls, and a card's shell the CAD app's
+module (``/app``) and the hand-over an earlier release's card asks across an update (``GET /api/v1/server``,
+``http_app.HANDOVER_ROUTE``, which the router answers as it answers the rest); this module hands each one to the engine's one router (``EngineApp.default_app``), the one
 the browser page is served by, as its session's caller (``http_app.Caller``: its recorder, its agent's folder), and
 returns the status, headers and body bytes. There is one backend, not two: the router, its checks, its limits and
 what it keeps are the ones the web app uses -- the model library, the home's Open, Reveal, Open in, the person's
@@ -28,11 +29,9 @@ longer body answers with its first part, ``content-range`` and an ``etag``
 the same body. Any reply still longer is not sent: that request fails (502).
 
 A file is read a range at a time from the file itself (``Response.stream_file``), each part named by the file's
-own ``etag``. A body a route makes in memory (a preview's ``.xbf``, an engine read the ``/api/v1`` routes relay, a
-long JSON list) is produced once: the reply carrying its first part keeps the whole of it, and the page asks for every
-later part naming it (``if-range: <its etag>``): those parts are cut from what was kept, never by running the route
-again. A kept body goes when its last part is sent, after ``KEPT_BODY_SECONDS``, or to make room under
-``KEPT_BODIES_MAX_BYTES``; a part asked for after that runs the route.
+own ``etag``; a preview's ``.xbf``, which the engine holds in memory, a part at a time from what the engine holds,
+each part named by its token. The page checks each part's ``etag`` against its first's: a body that changed between
+two parts is read again.
 
 The view core's files (``/cad-occt/``: its manifest, its WebAssembly module, which reads every model, ``.xbf``
 and STEP in the page and draws every DXF, and the texts that go with it) are served here too, from the cad-occt
@@ -45,10 +44,6 @@ from __future__ import annotations
 
 import base64
 import gzip
-import re
-import threading
-import time
-from collections import OrderedDict
 from typing import Any
 
 from cad_server.viewer import url_norm
@@ -63,7 +58,7 @@ _APP_ROUTE = "/app"
 _VIEW_CORE_ROUTE = "/cad-occt/"
 # The routes whose effect belongs to the host: a view copies through its host's frame, never
 # through the server's clipboard. (The page's link, ``local/link``, is the card's too: its Copy link.)
-_HOST_EFFECT_ROUTES = frozenset({"/api/local/clipboard", "/api/v1/local/clipboard"})
+_HOST_EFFECT_ROUTES = frozenset({"/api/local/clipboard"})
 # A JSON body above this size travels gzipped (the module docstring); one below it gains too
 # little to be worth the page's inflating it.
 GZIP_JSON_MIN_BYTES = 4 * 1024
@@ -73,10 +68,6 @@ GZIP_SAVING = 0.9
 # 5.6 MB. The MCP TypeScript SDK's stdio reader takes 10 MiB a message unless a host sets more
 # (Claude Code reads 16 MiB, Claude Desktop sets 32 MiB). The page's `TUNNEL_REPLY_MAX_BYTES`.
 MAX_REPLY_BYTES = 4 * 1024 * 1024
-# A long body kept for its later parts (the module docstring): for how long, and in all at most.
-KEPT_BODY_SECONDS = 60.0
-KEPT_BODIES_MAX_BYTES = 256 * 1024 * 1024
-_CONTENT_RANGE = re.compile(r"bytes [0-9]+-([0-9]+)/([0-9]+)")
 
 
 def _result(status: int, headers: dict[str, str], body: bytes) -> dict[str, Any]:
@@ -102,17 +93,13 @@ def _result(status: int, headers: dict[str, str], body: bytes) -> dict[str, Any]
 
 class ViewerTunnel:
     """One MCP session's way to the engine's router (``router``: what gives it, ``EngineApp.default_app``), its
-    requests served as ``caller``'s (``http_app.Caller``), and the long bodies kept for their later parts."""
+    requests served as ``caller``'s (``http_app.Caller``)."""
 
-    def __init__(self, router, caller, *, clock=time.monotonic) -> None:
+    def __init__(self, router, caller) -> None:
         if caller is None:
             raise TypeError("a tunnel serves one session's views, as its caller: never as the router's own page")
         self._router = router
         self.caller = caller
-        self._lock = threading.Lock()
-        self._clock = clock
-        # Long bodies kept for their later parts, by etag: (bytes, content type, extra headers, when).
-        self._kept: OrderedDict[str, tuple[bytes, str, tuple, float]] = OrderedDict()
 
     @property
     def app(self):
@@ -138,13 +125,9 @@ class ViewerTunnel:
             lowered["content-length"] = str(len(body))
         query = url_norm.request_query(url)
         byte_range = lowered.get("range") if method == "GET" else None
-        if byte_range and lowered.get("if-range"):
-            part = self._kept_part(lowered["if-range"], byte_range)
-            if part is not None:
-                return part
         request = Request(raw_method=method, path=path, query=query, headers=lowered, read_body=lambda: body)
         handler = Captured()
-        response = Response(handler, head_only=request.is_head, byte_range=byte_range, on_parts=self._keep)
+        response = Response(handler, head_only=request.is_head, byte_range=byte_range)
         app = self.app
         try:
             with app.serving(self.caller):
@@ -171,40 +154,4 @@ class ViewerTunnel:
         handler = Captured()
         response = Response(handler, head_only=method == "HEAD", byte_range=byte_range)
         view_core.answer(response, name, immutable=False)
-        return _result(handler.status, handler.headers, handler.wfile.getvalue())
-
-    # A long body's later parts, cut from the body its first part kept (the module docstring).
-
-    def _keep(self, etag: str, data: bytes, content_type: str, extra_headers: tuple) -> None:
-        if len(data) > KEPT_BODIES_MAX_BYTES:
-            return
-        with self._lock:
-            self._kept.pop(etag, None)
-            self._kept[etag] = (data, content_type, extra_headers, self._clock())
-            self._prune_kept()
-
-    def _prune_kept(self) -> None:
-        now = self._clock()
-        total = sum(len(kept[0]) for kept in self._kept.values())
-        for etag in list(self._kept):
-            data, _type, _extra, when = self._kept[etag]
-            if total <= KEPT_BODIES_MAX_BYTES and now - when <= KEPT_BODY_SECONDS:
-                continue
-            del self._kept[etag]
-            total -= len(data)
-
-    def _kept_part(self, etag: str, byte_range: str) -> dict[str, Any] | None:
-        with self._lock:
-            self._prune_kept()
-            kept = self._kept.get(etag)
-        if kept is None:
-            return None
-        data, content_type, extra_headers, _when = kept
-        handler = Captured()
-        Response(handler, byte_range=byte_range).send_bytes(200, data, content_type, extra_headers, etag=etag)
-        sent = _CONTENT_RANGE.fullmatch(handler.headers.get("content-range", ""))
-        if sent is None or int(sent.group(1)) + 1 == int(sent.group(2)):
-            # The last part (or the whole body): nothing will ask for this body again.
-            with self._lock:
-                self._kept.pop(etag, None)
         return _result(handler.status, handler.headers, handler.wfile.getvalue())

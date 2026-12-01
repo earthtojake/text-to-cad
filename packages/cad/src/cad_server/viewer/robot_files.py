@@ -10,25 +10,17 @@ names as the engine resolves a reference (``urdf_source.mesh_file``: a path, an 
 names beside it (its external buffers and images). What a share of the robot holds is ``sharing.file_sources``'s
 alone, and decided only when it is shared: a file a share would leave out is read here all the same.
 
-* ``GET /api/documents/<id>`` (``found``): the files as every document's are listed (``document_files``), each sent
-  by ``GET /api/documents/<id>/file?name=``, the rest of the listing its ``facts``.
-* ``GET /api/v1/documents/<urdf|srdf>/<id>/project`` (``listing``): ``{"version", "document", "files", "urdf",
-  "packages", "references", "unsent"}``: each file by its ``name``, its path from the description's folder (``/`` between
-  folders, ``..`` steps where it is outside it; a file on another drive by its own path), its ``version``
-  (its state, ``state.stamp``) and its ``bytes``, the description first; ``document`` the description's own name;
-  ``version`` what they are together, which changes when any of them does; ``urdf``, an SRDF's URDF among them;
-  ``packages``, the folder of each ROS package a ``package://`` reference names, by such a name; ``references``, the
-  file each reference by an absolute path or a ``file:`` URI names (or by a relative one spelt with ``\\``), by its
-  name; ``unsent``, the name of each file a reference names that is there but is no file a page reads (an ``.obj``),
-  so its page says why it draws none. Nothing is read of a file to list it but the descriptions and a GLB's JSON: a file's version is its ``stat``.
-* ``GET .../source?name=<name>`` (``file_of``): that file's bytes, its version in ``x-cad-version``; a name the
-  listing does not hold now is a 404. The path opened is the listing's own: no path a request names is opened.
-* ``GET /api/v1/documents/<id>/version?after=V&wait=S`` (``wait``): the combined version, once it is not ``V`` or
-  after ``S`` seconds, in the shape the engine answers a kernel document's in, so a page waits on a robot as it
-  waits on a model.
+``GET /api/documents/<id>`` (``found``) lists the files as every document's are listed (``document_files``): each by
+its ``name``, its path from the description's folder (``/`` between folders, ``..`` steps where it is outside it; a
+file on another drive by its own path), its version (its state, ``state.stamp``) and its size, the description
+first, each sent by ``GET /api/documents/<id>/file?name=``; the rest of the listing is its ``facts``: what
+``sharing.robot_facts`` says (``urdf``, an SRDF's URDF among them; ``packages``; ``references``), each by its name
+here, and ``unsent``, the name of each file a reference names that is there but is no file a page reads (an
+``.obj``), so its page says why it draws none. Nothing is read of a file to list it but the descriptions and a GLB's
+JSON: a file's version is its ``stat``. A name the listing does not hold now is a 404: the path opened is the
+listing's own, and no path a request names is opened.
 
-What may be listed is what the engine's page read before it resolved robots itself, and no more: a mesh file is a CAD
-file whose own name is not hidden (``scanner.is_served_cad_asset``, the files route's rule); a GLB's neighbour is a
+What may be listed: a mesh file is a CAD file whose own name is not hidden (``scanner.is_served_cad_asset``); a GLB's neighbour is a
 buffer or an image (``document_files.BESIDE``) in the GLB's own folder or below it, its own name not hidden; each a regular file.
 What was found is kept by the stamps of every path it looked at (the descriptions, every file they name, there or
 not, a GLB's neighbours, and an SRDF's folder, where its URDF is looked for), and found again only when one changes.
@@ -38,19 +30,13 @@ from __future__ import annotations
 
 import os
 import threading
-import time
 from pathlib import Path
 from typing import Any
-from urllib.parse import unquote, urlparse
 
-from .document_files import BESIDE, Listing, file_stamp, glb_beside, look, size_of, together
+from .document_files import BESIDE, Listing, file_stamp, glb_beside, look
 
-__all__ = ["KINDS", "file_of", "found", "listing", "version", "wait"]
+__all__ = ["found"]
 
-KINDS = frozenset({"urdf", "srdf"})
-# How often a wait looks at the files, in seconds, and the longest it waits (the engine's own wait's).
-_LOOK = 0.5
-WAIT_LIMIT = 60.0
 # What was found of each description (its real path and kind): every path it looked at with its stamp then (None for
 # none), the files found, ``(name, path)``, and the rest of the listing.
 _FOUND: dict[tuple[str, str], tuple[tuple[tuple[str, str | None], ...], tuple[tuple[str, str], ...], dict]] = {}
@@ -69,8 +55,8 @@ def _name(path: str, folder: str) -> str:
 
 def _find(real: str, kind: str) -> tuple[list[str], list[tuple[str, str]], dict[str, Any]]:
     """The robot's files: every path looked at, ``(name, path)`` of each file the page may read, the description
-    first, and the rest of the listing."""
-    from cad.engine import mesh_uri
+    first, and the rest of the listing (``sharing.robot_facts``, each path by its name from the description's folder,
+    and ``unsent``)."""
     from cad_server import sharing
 
     from .scanner import is_hidden_name, is_served_cad_asset
@@ -80,7 +66,6 @@ def _find(real: str, kind: str) -> tuple[list[str], list[tuple[str, str]], dict[
     folder = os.path.dirname(real)
     looked: list[str] = [real]
     files: dict[str, str] = {os.path.basename(real): real}
-    view: dict[str, Any] = {"urdf": None, "packages": {}, "references": {}, "unsent": []}
 
     def take(path: str) -> str | None:
         looked.append(path)
@@ -90,7 +75,8 @@ def _find(real: str, kind: str) -> tuple[list[str], list[tuple[str, str]], dict[
         files.setdefault(name, path)
         return name
 
-    urdf: Path | None = Path(real)
+    facts, named = sharing.robot_facts(real, kind, lambda path: _name(path, folder))
+    view: dict[str, Any] = {**facts, "urdf": None, "unsent": []}
     if kind == "srdf":
         looked.append(folder)  # a URDF there now, or gone, pairs it anew
         urdf = sharing.paired_urdf(real)
@@ -105,32 +91,17 @@ def _find(real: str, kind: str) -> tuple[list[str], list[tuple[str, str]], dict[
                 take(path)
         else:
             view["urdf"] = take(os.path.normpath(os.path.abspath(urdf)))
-    if urdf is not None:
-        base = urdf.parent
-        for reference in sharing.mesh_references(urdf):
-            if mesh_uri.scheme(reference) == "package":
-                package = unquote(urlparse(reference).netloc).strip()
-                root = mesh_uri.package_root(package, base.resolve()) if package else None
-                if root is not None:
-                    view["packages"].setdefault(package, _name(str(root), folder))
-                named = sharing.as_named(reference, base)
-            else:
-                local = mesh_uri.local_path(reference)
-                named = os.path.normpath(os.path.join(base, local)) if local is not None else None
-                if named is not None and (os.path.isabs(local) or "\\" in local):
-                    view["references"].setdefault(reference, _name(named, folder))
-            if named is None:
-                continue
-            if not is_served_cad_asset(named):
-                # There, but no file the page reads (an .obj, a .dae): named, so its page says why it draws none.
-                looked.append(named)
-                if file_stamp(named) is not None:
-                    view["unsent"].append(_name(named, folder))
-                continue
-            if take(named) is not None and named.lower().endswith(".glb"):
-                for beside in glb_beside(named):
-                    if os.path.splitext(beside)[1].lower() in BESIDE and not is_hidden_name(os.path.basename(beside)):
-                        take(beside)
+    for path in named:
+        if not is_served_cad_asset(path):
+            # There, but no file the page reads (an .obj, a .dae): named, so its page says why it draws none.
+            looked.append(path)
+            if file_stamp(path) is not None:
+                view["unsent"].append(_name(path, folder))
+            continue
+        if take(path) is not None and path.lower().endswith(".glb"):
+            for beside in glb_beside(path):
+                if os.path.splitext(beside)[1].lower() in BESIDE and not is_hidden_name(os.path.basename(beside)):
+                    take(beside)
     own = os.path.basename(real)
     ordered = [(own, real)] + sorted((name, path) for name, path in files.items() if name != own)
     return list(dict.fromkeys(looked)), ordered, view
@@ -168,35 +139,3 @@ def found(path: str, kind: str) -> Listing:
     files, view, looked = _files(path, kind)
     return Listing(tuple(files), dict(view), looked)
 
-
-def listing(path: str, kind: str) -> dict[str, Any]:
-    """What ``GET .../project`` answers of the robot description at ``path`` (``kind``: ``urdf``, ``srdf``)."""
-    files, view, _looked = _files(path, kind)
-    return {"version": together(files), "document": files[0][0],
-            "files": [{"name": name, "version": stamp, "bytes": size_of(stamp)}
-                      for name, _where, stamp in files],
-            **view}
-
-
-def file_of(path: str, kind: str, name: str) -> str | None:
-    """The path of the file ``name`` (as ``listing`` names it) of the robot description at ``path``, or None."""
-    for listed, where, _version in _files(path, kind)[0]:
-        if listed == name:
-            return where
-    return None
-
-
-def version(path: str, kind: str) -> str:
-    """The version the robot's files are together now (``listing``'s); FileNotFoundError once it is gone."""
-    return together(_files(path, kind)[0])
-
-
-def wait(path: str, kind: str, after: str | None, seconds: float) -> str:
-    """``version`` once it is not ``after``, or after ``seconds`` (at most ``WAIT_LIMIT``), looked at twice a second."""
-    deadline = time.monotonic() + min(max(seconds, 0.0), WAIT_LIMIT)
-    while True:
-        found = version(path, kind)
-        left = deadline - time.monotonic()
-        if after is None or found != after or left <= 0:
-            return found
-        time.sleep(min(_LOOK, left))
