@@ -195,15 +195,15 @@ list CAD twice in the Code tab.
   viewer showing that document, or the home. Agents name a file by its absolute path, a model by its
   `.xbf`'s (a script is never a document), and
   nothing here branches on a surface's name but one: `surface: file` (below).
-- **A launch is enough to start.** It also carries what the server is — its
-  `protocol`, `version` and `platform` — a document's carries the document's read (`document`, what `GET
-  /api/documents/<id>` answers, kept for whoever opens that document first: `host/launched.ts`), so the page's
-  first request is for its bytes, and the home's carries its `recents` and `projects` (as
-  `GET /api/v1/projects` lists them, with no documents: a project's page reads its folder through the tunnel),
-  so the page asks nothing before it draws. The read names the file's path and a model's producers and
-  parameters, so it is the page's alone: in a tool's result it rides in the UI-only metadata
-  (`_meta["dev.texttocad/document"]`, beside the capability), never in the launch the model reads, and in a show
-  only the sync carries. A launch from another build (a tab
+- **A launch is enough to start.** It carries its `protocol` and the server's `version`; in a tool's result's
+  UI-only metadata, beside the capability, it carries the engine's description as it answers this session
+  (`_meta["dev.texttocad/server"]`, what `GET /api/server` answers: what the engine does for the page as data, its
+  `capabilities`, its platform, its folders, its update and its notices), a document's the document's read
+  (`_meta["dev.texttocad/document"]`, what `GET /api/documents/<id>` answers, kept for whoever opens that document
+  first: `host/launched.ts`), so the page's first request is for its bytes, and the home's its read of Recents
+  (`_meta["dev.texttocad/home"]`, what `GET /api/home?place=recents` answers, every project with it), so the page
+  asks nothing before it draws. They name the person's files, so they are the page's alone: never in the launch
+  the model reads; in a show, only the sync carries the document's read. A launch from another build (a tab
   the host restored after another release was installed) says so: the page
   reads only its own protocol's.
 - **Every view but a file handler's has a home**: the projects and the library (the documents opened or built
@@ -281,7 +281,7 @@ list CAD twice in the Code tab.
   id is the one its edited text and map decide (`@cad/core/chunk-ids`), never the
   id of the unedited chunk the viewer may ship. It is on by default once
   a `cad` command has said so, once, and nothing asks. The app menu's **Telemetry**
-  switch (`appSettings`, through `/api/v1/settings`' `telemetry`) changes the answer, one answer for
+  switch (`appSettings`, through `/api/settings`' `telemetry`) changes the answer, one answer for
   this app and the browser viewer. No tool of the agent's reads or changes it:
   the person answers in the menu or with `cad telemetry`. Opt-out deletes the
   installation ID and requests deletion of data sent under it.
@@ -307,14 +307,11 @@ list CAD twice in the Code tab.
   origin `http://cad.invalid`; the server hands it to the engine's one router, the
   browser page's, as the session's own caller (its usage counts, its agent's folder): no session
   keeps a router, caches or export jobs of its own. Everything the page asks of the
-  server travels this way, as the web page asks its own: the models -- a STEP's
-  and an `.xbf`'s reads too, dispatched directly to the engine's document router
-  that serves them (`/api/v1/documents/<kind>/<id>/...`), the preview of a
-  model's Parameters drafts among them (`POST /api/v1/documents/xbf/<id>/preview`,
-  then the preview's reads) -- the
-  library and its pictures, Reveal, the person's analytics
-  answer and language. One route is the server's own, not the
-  viewer's: `/api/v1/local/browser/open`, which opens the web viewer's page of what the view shows
+  server travels this way, as the web page asks its own, every one under `/api`: its documents (`/api/documents/...`,
+  the preview of a model's Parameters drafts among them, `POST /api/documents/<id>/preview`), the home and its
+  pictures (`/api/home`, `/api/documents/<id>/thumbnail`), the projects, Reveal, Open in, the person's settings and
+  cad's update. One route is the server's own, not the
+  viewer's: `/api/local/browser/open`, which opens the web viewer's page of what the view shows
   in the person's browser, for the file menu's Open in › Browser. Only the clipboard stays the host's: a
   view copies through its frame. `cad_sync` and `cad_http` are the page's two tools,
   app-only and absent in text-only hosts. Every
@@ -342,7 +339,7 @@ list CAD twice in the Code tab.
   read. The server refuses any reply still longer (502), and an agent's
   screenshot longer than that, rather than send it. 4 MiB loads as fast as 8 MiB
   did. A file is read a part at a time from the file; a body a route makes in memory (a preview's `.xbf`,
-  an engine read the `/api/v1` routes relay) is produced once: each later part names it
+  an engine read a route relays) is produced once: each later part names it
   (`if-range: <etag>`) and is cut from the body the first part kept, never by
   running the route again.
 - **The view core comes through the call too.** A model, an `.xbf`, a STEP and a drawing (a DXF) are read in the
@@ -433,12 +430,11 @@ list CAD twice in the Code tab.
   the engine refuses (`watchError`) is told once to the subscribers that named it (a `refused` event) and no
   longer sent; the rest go on. A capture's answer whose sync failed is sent again once, then as words saying it
   could not be sent, then let go: a host that refuses a long message never stops the sync. What it watches stays watched while it syncs, so a model's worker stays warm. The
-  document on screen is one (`ModelView.tsx`): a change of its files has its catalog read again. A sync that
-  brought the agent's requests, or with an answer to send, is followed by the next at once.
-  A STEP or an `.xbf` the view shows still asks the engine for its next version about once a
-  second, answered at once (`cad_server/mcp/tunnel.py`), until the renderers read documents by the
-  events, and a document the engine is still reading answers `202` until it holds it, holding a call
-  a quarter of a second at most: neither holds a call open.
+  document on screen is one: its next versions come back on the sync, which the view reads; so is the home's place
+  on screen (its `revision`), which the home reads again only when it moves, and the engine's facts and the
+  settings. A sync that brought the agent's requests, or with an answer to send, is followed by the next at once.
+  A document the engine is still reading answers `202` until it holds it, holding a call a quarter of a second at
+  most: nothing holds a call open, and nothing but the sync is asked on a timer.
 
 - **A capture is of the model asked about, once it is drawn.** An agent captures
   right after it opened a view, showed a model or rebuilt one, so `cad_screenshot`
@@ -455,10 +451,10 @@ list CAD twice in the Code tab.
 
 The view shows the update button the browser viewer shows (`@cad/ui/update`, [the web README](../web/README.md)),
 outermost in its navbar, while a global install of cad is behind a newer release of its own major: its launch carries
-what the server last knew (`cadUpdate`, `auto_update.button`, left out where cad cannot update itself), so it draws with
-the view, and the view reads `GET /api/v1/server` again, through `cad_http`, when the person comes back to it and once
-a minute while it is seen. A click (the download icon, "Update") is, at once,
-`POST /api/v1/local/update` through
+what the engine last knew (`update` in its description, `auto_update.button`, null where cad cannot update itself), so
+it draws with the view, then as the engine says it changed (its `engine` events, on the sync). A click (the download
+icon, "Update") is, at once,
+`POST /api/local/update` through
 `cad_http`, the same request as `cad update`. While the update runs the view
 asks where it is; the server restarts onto the new release, and the four failed syncs that would say the plugin stopped say
 nothing then (the shim opens a new session with the server that comes back). Once a server of another release
@@ -467,14 +463,19 @@ is updated, once, and suggests restarting the host app, which reads a release's 
 view whose shell is from before `reload` says CAD was updated instead. A failed update is the viewer's alert card,
 as in the browser (`CadViewer`'s `alert`), from the server's record; its X puts it away on the server, through
 `cad_http`, behind its icon in the navbar.
-The project's notices for this cad (`cadNotices` in the same answer) are said in that view too, one at a time,
+The project's notices for this cad (`notices` in the same description) are said in that view too, one at a time,
 after a failure on screen, as in the browser: their words as text, Learn more to their link (opened through the
-host), and Dismiss, which the person's settings keep (`/api/v1/settings`' `notices`, through `cad_http`), so a notice
+host), and Dismiss, which the person's settings keep (`/api/settings`' `notices`, through `cad_http`), so a notice
 dismissed in a view is dismissed in every view of both apps.
 
 ## Protocol migration
 
-Protocol 10 replaces protocol 9: a launch that shows a document carries its read (`document`, from the result's
+Protocol 11 replaces protocol 10: a launch names no `recents`, `projects`, `pick`, `pickAny`, `reveal`, `cadUpdate` or
+`platform`; the engine's description rides in the result's `_meta["dev.texttocad/server"]` (what the page does is its
+`capabilities`, as data) and the home's first read in `_meta["dev.texttocad/home"]`; every request the page sends
+through `cad_http` is under `/api`, `POST /api/local/browser/open` the server's own among them. A page of an earlier
+build says CAD was updated.
+Protocol 10 replaced protocol 9: a launch that shows a document carries its read (`document`, from the result's
 `_meta["dev.texttocad/document"]`); `cad_sync` takes what the view watches as `watch: {documents, places, exports}`
 with the `cursor` its last answer gave, and its answer to a capture as `capture`, and answers the agent's requests as
 `requests`, the engine's events as `events` with the next `cursor`, and each refused name in `watchError`;
@@ -514,11 +515,13 @@ values have no reader and cannot hide it. Settings files need no conversion.
 
 `ModelView.tsx` is the page: the shared `CadViewer` (`@cad/ui/cad-viewer`,
 the one the web Viewer shows) showing the launch's model, with this host's ports — its
-tunnel (which also asks the server the folders a Quick Edit names this computer's files from: `promptFiles`), the
-file source over it (`createCadFileSource`), its chat, its file menu
-(copy path, Reveal), the app menu's links (its Send feedback and
-an alert's Report Issue open a new issue), followed through `ui/open-link`,
-and its home: the projects and the library. A view keeps its tab record in memory (`App.tsx`): the model on screen keeps
+tunnel, the documents and the engine's workspace over it (`host/tunnel.ts`: `createTunnelClient`,
+`createTunnelWorkspace`, whose pictures are their bytes: a frame cannot load the tunnel's addresses), what every page
+with an engine does alike (the shared shell, `@cad/ui/shell`: the person's settings, cad's update, the file menu,
+usage, the folders a Quick Edit names this computer's files from), its chat, the app menu's links (its Send feedback
+and an alert's Report Issue open a new issue), followed through `ui/open-link`, and its history, in memory
+(`createMemoryHistory`: every document and each place of the home the view went to, the agent's shows among them, a
+show of what is on screen adding none). A view keeps its tab record in memory (`App.tsx`): the model on screen keeps
 its view — camera, Display settings, pose — through updates of it, and leaving it for
 another model or the home sets that view aside, in memory, until the model is shown again in the same view, as in
 the web Viewer. A view the
@@ -530,7 +533,7 @@ every view, the file handler's too (above). The file menu's
 with the link, or the home's), and for a file the person opened that no launch named, the
 web viewer's home with the same link, where that file leads the library. The server opens it
 itself, on this computer: a choice posts the document the view shows (its path or id, never a
-URL) to `POST /api/v1/local/browser/open`, a `cad_http` route of the app's alone, and the server opens
+URL) to `POST /api/local/browser/open`, a `cad_http` route of the app's alone, and the server opens
 the browser on an owner-only redirect file, so the token is on no command line (a host need
 not follow a link to a loopback page, and Codex does not). Only where the server can open no
 browser (503: no display, a remote shell) does the
