@@ -10,19 +10,24 @@ and neither asks anything on a timer.
   port, its export jobs (`exports`) and its `viewCore()`. A host constructs one and lends it to every mounted CAD view.
   Every file a renderer draws is read through it, by its name among its document's files (a mesh file's own, the files
   a GLB names beside it, a robot's descriptions and meshes): the page fetches no file by an address. A view's document
-  opens by ONE read: a read a host already has (a launch's, the page's own boot: `documents.open(ref, { keep: true })`,
-  or `given`) is handed to the first view that opens that document.
+  opens by ONE read: a read a host already has (a launch's, `given`; the page's own boot's, a home row's,
+  `documents.open(ref, { keep: true })`) is handed to the view's first open of that document. It is ONE read kept: the
+  next `keep` replaces it, an open of any other document drops it, and it is served only within a read's timeout
+  (`READ_TIMEOUT_MS`), so a read nobody took in time is never served later.
 - **`Workspace`** (`createWorkspace`, `client/workspace.js`): everything else the engine holds, over its `/api` routes.
-  The engine's description (`server`, `GET /api/server`) and what it does for this page, as data (`capabilities`: a
-  chooser, one that takes either, Reveal, the page's link, Open in browser, usage counted), never a host's method
-  checked for; the home (`home(place, { q })`, `GET /api/home`: one read per place, its rows the engine's, its revision
-  heard on the events port; `star`, `opened`, `remove`, `keepPicture`, `count`: `POST /api/home`), the projects
-  (`projects.add`, `projects.remove`), this computer's actions (`pick`, `reveal`, `openIn`, `link`, `activity`), the
-  person's settings (`settings.read`, shared by every reader until a `settings` event replaces it; `settings.write`) and
-  the engine itself (`engine.read`, `engine.update`, `engine.dismissUpdate`). `watch({ places }, onChange)` says what
-  changed: a place's revision, the engine's facts, the settings, the connection. A picture is an address
-  (`GET /api/documents/<id>/thumbnail?v=<row.picture>`), or its bytes where the page cannot load the engine's addresses
-  (`inline`: the CAD app's frame).
+  The engine's description (`server`, `GET /api/server`) and what it does for this page, as data
+  (`server.capabilities`: a chooser, one that takes either, Reveal, the page's link, usage counted), never a host's
+  method checked for; the home (`home(place, { q })`, `GET /api/home`: one read of a place, its rows the engine's, its
+  revision; `star`, `opened`, `keepPicture`, `count`: `POST /api/home`, a picture and a count by the version of the
+  document's own file, the token its row carries), the projects (`projects.add`, `projects.remove`), this computer's
+  actions (`pick`, `reveal`, `openIn`, `link`, `activity`), the person's settings (`settings.read`, `settings.write`,
+  each asked as it is called: the page's one holder of them is `@cad/ui`'s shell) and the engine itself (`engine.read`,
+  `engine.update`, `engine.dismissUpdate`). `watch({ places }, onChange)` says what changed: every revision of the
+  places it names, as the engine says it (the watcher compares it with the read it shows; the workspace keeps nothing
+  of a place), the engine's facts, the settings and the connection, and nothing to a watch once it is stopped. A watch
+  that names no place still hears the engine, the settings and the connection: the events port is subscribed with
+  nothing named. A picture is an address (`GET /api/documents/<id>/thumbnail?v=<row.picture>`), or its bytes where
+  the page cannot load the engine's addresses (`inline`: the CAD app's frame).
 
 The service over a set of files (`openLocalDocument`, `client/localFiles.js`) is the other implementation of the
 documents: one document read from its files, through a read of a path's bytes (files held in the page, or a share's
