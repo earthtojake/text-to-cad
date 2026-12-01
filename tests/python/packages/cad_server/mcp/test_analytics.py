@@ -19,6 +19,7 @@ import unittest
 import uuid
 from pathlib import Path
 from unittest import mock
+from urllib.parse import quote
 
 from cad_server import cli
 from cad_server import analytics
@@ -96,11 +97,17 @@ class _Tmp(unittest.TestCase):
         return self.call(server, "cad_http", {"method": method, "url": url, "headers": headers,
                                               "body": base64.b64encode(json.dumps(body).encode() if body is not None else b"").decode("ascii")})
 
+    def opened(self, server: Server, path: Path) -> int:
+        """A view's read of the file at ``path`` and its word that it shows it (``POST /api/home``): the status."""
+        status, read = self.http(server, "GET", f"/api/documents?path={quote(str(path), safe='')}")
+        assert status == 200, read
+        return self.http(server, "POST", "/api/home", {"action": "opened", "id": read["id"]})[0]
+
     def consent(self, server: Server, share: bool | None = None) -> dict:
         """The app menu's Share anonymous usage data toggle: read, or the person's answer."""
         if share is None:
-            return self.http(server, "GET", "/api/v1/settings")[1]["telemetry"]
-        return self.http(server, "PUT", "/api/v1/settings", {"telemetry": {"share": share}})[1]["telemetry"]
+            return self.http(server, "GET", "/api/settings")[1]["telemetry"]
+        return self.http(server, "PUT", "/api/settings", {"telemetry": {"share": share}})[1]["telemetry"]
 
 
 class ConsentTest(_Tmp):
@@ -252,7 +259,7 @@ class OneAnswerTest(_Tmp):
     def test_only_a_page_answers_and_its_toggle_changes_it_whenever(self) -> None:
         server, sent = self.serve(client="some-terminal-agent")
         with self.assertRaisesRegex(RpcError, "unknown tool"):  # a client with no page has no cad_http
-            self.agent(server, "PUT", "/api/v1/settings", {"telemetry": {"share": True}})
+            self.agent(server, "PUT", "/api/settings", {"telemetry": {"share": True}})
         self.assertEqual(status(path=self.path)["reason"], "untold")
         server, sent = self.serve()
         self.consent(server, True)
@@ -276,11 +283,11 @@ class ServerCountsTest(_Tmp):
         secret.write_text("ISO-10303-21;", encoding="utf-8")
         plate.write_bytes(b"solid t\nendsolid t\n")
         self.call(server, "cad_open", {"source": str(secret)})  # the agent opens one
-        # The view adds the models it shows to the library (one a person browsed to as well): files
-        # worked on. The home's re-reads of the library are plumbing, never counted.
+        # The view says it shows the models it reads (one a person browsed to as well): files worked on. The home's
+        # reads of Recents are plumbing, never counted.
         for model in (secret, plate):
-            self.http(server, "PATCH", "/api/v1/documents", {"action": "open", "path": str(model)})
-        self.http(server, "GET", "/api/v1/documents")
+            self.opened(server, model)
+        self.http(server, "GET", "/api/home?place=recents")
         # A view's syncs: plumbing, never a tool count. One nobody touched notes nothing (a view left
         # open sends nothing); a touch is view activity.
         for _ in range(3):
@@ -319,7 +326,7 @@ class ServerCountsTest(_Tmp):
         # own route: counted only under the person's yes.
         server, sent = self.serve()
         report = {"controls": [{"control": "pencil", "count": 2, "seconds": 95}, {"control": "display_xray", "count": 1, "seconds": 0}]}
-        self.assertEqual(self.http(server, "POST", "/api/v1/local/activity", report)[0], 204)
+        self.assertEqual(self.http(server, "POST", "/api/local/activity", report)[0], 204)
         self.assertFalse(server.analytics.flush(), "nobody told, nothing said yes: nothing goes")
         self.consent(server, True)
         for activity in (report, {"controls": [
@@ -330,9 +337,9 @@ class ServerCountsTest(_Tmp):
             {"control": "clip", "count": 1, "seconds": 7200},  # more than one report says
             {"control": "explode", "count": 0, "seconds": 0},
         ]}):
-            self.assertEqual(self.http(server, "POST", "/api/v1/local/activity", activity)[0], 204)
+            self.assertEqual(self.http(server, "POST", "/api/local/activity", activity)[0], 204)
         # The agent cannot speak for the person's hands.
-        self.assertTrue(self.agent(server, "POST", "/api/v1/local/activity", report)["isError"])
+        self.assertTrue(self.agent(server, "POST", "/api/local/activity", report)["isError"])
         self.assertTrue(server.analytics.flush())
         self.assertEqual(sent[-1]["schema"], 13)
         self.assertEqual([event for event in sent[-1]["events"] if event["name"] == "control"], [
@@ -342,7 +349,7 @@ class ServerCountsTest(_Tmp):
         self.assertNotIn("secret", json.dumps(sent))
         # Off, nothing more is noted or sent.
         self.consent(server, False)
-        self.http(server, "POST", "/api/v1/local/activity", report)
+        self.http(server, "POST", "/api/local/activity", report)
         self.assertFalse(server.analytics.flush())
         self.assertEqual(len(sent), 1)
 
@@ -643,7 +650,7 @@ class ServerCountsTest(_Tmp):
         model = self.tmp / "bracket.step"
         model.write_text("ISO-10303-21;", encoding="utf-8")
         self.call(server, "cad_view")
-        self.http(server, "PATCH", "/api/v1/documents", {"action": "open", "path": str(model)})
+        self.opened(server, model)
         self.assertTrue(server.analytics.flush())
         self.assertEqual(sent[0]["events"], [{"name": "files", "kind": "step", "count": 1},
                                              {"name": "tool", "tool": "cad_view", "calls": 1, "errors": 0}])
@@ -664,11 +671,11 @@ class ServerCountsTest(_Tmp):
         # The agent reads and changes nothing: without the page's capability its request is refused.
         for payload in (None, {"share": False}, {"share": True}):
             with self.subTest(payload=payload):
-                self.assertTrue(self.agent(server, "GET" if payload is None else "PUT", "/api/v1/settings",
+                self.assertTrue(self.agent(server, "GET" if payload is None else "PUT", "/api/settings",
                                            None if payload is None else {"telemetry": payload})["isError"])
         self.assertTrue(status(path=self.path)["sharing"])
         with mock.patch.object(server.analytics, "choose", wraps=server.analytics.choose) as choose:
-            code, off = self.http(server, "PUT", "/api/v1/settings", {"telemetry": {"share": False}})
+            code, off = self.http(server, "PUT", "/api/settings", {"telemetry": {"share": False}})
             off = off["telemetry"]
             choose.assert_called_once_with(False, by="app")
         self.assertEqual(code, 200)
@@ -692,7 +699,7 @@ class ServerCountsTest(_Tmp):
         server, _ = self.serve()
         server.analytics.choose(True, by="app")
         with mock.patch("cad_server.settings.write_bytes_atomic", side_effect=OSError("read only")):
-            code, answer = self.http(server, "PUT", "/api/v1/settings", {"telemetry": {"share": False}})
+            code, answer = self.http(server, "PUT", "/api/settings", {"telemetry": {"share": False}})
         self.assertEqual((code, answer["telemetry"]["share"], answer["telemetry"]["saved"]), (200, False, False))
 
 class SenderTest(_Tmp):
@@ -724,7 +731,7 @@ class SenderTest(_Tmp):
         choose(True, by="cli", path=self.path)
         sent: list[dict] = []
         engine = self.engine(lambda payload: sent.append(payload) or True)
-        with mock.patch.object(engine_app, "ViewerApp"):
+        with mock.patch.object(engine_app, "CadApp"):
             page = engine.default_app(dist=str(self.tmp))
         self.assertIs(page.analytics, engine.viewer_analytics, "the browser viewer's page counts as the viewer")
         for recorder in (page.analytics, engine.analytics):  # the page's, then the CAD app's sessions'
