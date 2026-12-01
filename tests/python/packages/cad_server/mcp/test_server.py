@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import base64
+import contextlib
 import errno
 import json
 import ntpath
@@ -24,10 +25,10 @@ from cad_mcp.browser import deliver
 from cad_server.mcp.browser import OPEN, OPENED
 from cad_mcp.shim import initialize_params
 from cad_server.mcp.protocol import RequestContext, RpcError
-from cad_server.engine.library import Library
 from cad_server.mcp.server import _AGENT_TOOLS, NO_TOOLS_INSTRUCTIONS, UNPROVEN, Server, local_path, no_drive
 from cad_server.mcp.tunnel import MAX_REPLY_BYTES
 from cad_server.mcp.ui import AppPage
+from tests.python.support.mcp_session import session
 # A release's process: a checkout is a development build, never told of a release and sending nothing by default,
 # unless it is told the version it runs as (``cad_server/_internal/editable.py``).
 RELEASE = __import__("cad_server").__version__
@@ -56,7 +57,7 @@ def as_codex_spells_it(path: str) -> str:
     return "/" + path.replace("\\", "/") if os.name == "nt" else path
 
 
-PAGE_TOOLS = ("cad_sync", "cad_capture_reply")
+PAGE_TOOLS = ("cad_sync",)
 
 
 def greet(server: Server, client: dict, offered: dict | None = None, launcher: dict | None = None,
@@ -113,7 +114,7 @@ class _Session(unittest.TestCase):
                         mock.patch.object(transport, "display_refusal", return_value=None)):
             patched.start()
             self.addCleanup(patched.stop)
-        self.server = Server(page=AppPage(page), library=Library(self.tmp / "state"), viewer_url=self.viewer_url,
+        self.server = session(self.tmp / "state", page=AppPage(page), viewer_url=self.viewer_url,
                              browser_opener=lambda target: self.opened.append(target) or True)
         self.initialized = greet(self.server, self.client, self.offered, self.launcher, self.presentation)
 
@@ -150,21 +151,25 @@ class _Session(unittest.TestCase):
 
     def poll_as(self, view: str, surface: str, answers: int, model: str | None = None, png: str = "iVBORw0KGgo=") -> threading.Thread:
         """A view syncing as the page does (every few milliseconds here): its first sync registers it
-        and says what it shows; it answers ``answers`` captures with ``png``."""
+        and says what it shows; it answers ``answers`` captures with ``png``, each on the sync after it
+        was asked."""
         state = {"model": model, "selection": [f"{model}#f:bracket.make_box1.1"]}
-        first = self.call("cad_sync", {"view": view, "surface": surface, "model": model, "state": state})["structuredContent"]["events"]
+        first = self.call("cad_sync", {"view": view, "surface": surface, "model": model, "state": state})["structuredContent"]["requests"]
 
         def page() -> None:
             asked = 0
             pending = first
-            while asked < answers:
-                events = pending or self.call("cad_sync", {"view": view, "surface": surface, "model": model})["structuredContent"]["events"]
+            answer: dict | None = None
+            while asked < answers or answer is not None:
+                sync = {"view": view, "surface": surface, "model": model, **({"capture": answer} if answer else {})}
+                answer = None
+                requests = pending or self.call("cad_sync", sync)["structuredContent"]["requests"]
                 pending = []
-                if not events:
+                if not requests:
                     time.sleep(0.002)
-                for event in events:
+                for request in requests:
                     asked += 1
-                    self.call("cad_capture_reply", {"requestId": event["requestId"], "png": png})
+                    answer = {"requestId": request["requestId"], "png": png}
 
         viewer = threading.Thread(target=page, daemon=True)
         viewer.start()
@@ -227,7 +232,7 @@ class TabServerTest(_Session):
         launch = self.call("cad_tab")
         token = launch["_meta"]["dev.texttocad/httpToken"]
         self.assertNotIn(token, json.dumps({key: value for key, value in launch.items() if key != "_meta"}))
-        other = Server(page=self.server.page)
+        other = session(self.tmp / "another", page=self.server.page)
         other.handle("initialize", initialize_params({"clientInfo": CODEX}), None)
         def request(url, headers=None, body=None, method="GET"):
             return self.call("cad_http", {"method": method, "url": url, "headers": headers or {},
@@ -258,11 +263,11 @@ class TabServerTest(_Session):
 
     def test_the_page_tools_answer_only_the_page_that_holds_the_session_s_capability(self) -> None:
         # The host is asked to keep app-only tools from the model; the server does not rely on it.
-        other = Server(page=self.server.page)
+        other = session(self.tmp / "another", page=self.server.page)
         other.handle("initialize", initialize_params({"clientInfo": CODEX}), None)
         context = RequestContext(1, {"threadId": "t"})
         calls = (("cad_sync", {"view": "v9", "surface": "tab", "state": {"selection": ["forged"]}}),
-                 ("cad_capture_reply", {"requestId": "r1", "png": "iVBORw0KGgo="}))
+                 ("cad_sync", {"view": "v9", "surface": "tab", "capture": {"requestId": "r1", "png": "iVBORw0KGgo="}}))
         for name, arguments in calls:
             for token in (None, "", "guessed", other._app_token):
                 with self.subTest(name=name, token=token):
@@ -270,7 +275,7 @@ class TabServerTest(_Session):
                     refused = self.server.handle("tools/call", {"name": name, "arguments": sent}, context)
                     self.assertTrue(refused["isError"])
         self.assertNotIn("v9", self.server.views)
-        self.assertEqual(self.call("cad_sync", {"view": "v9", "surface": "tab"})["structuredContent"], {"events": []})
+        self.assertEqual(self.call("cad_sync", {"view": "v9", "surface": "tab"})["structuredContent"], {"requests": []})
         self.assertIn("v9", self.server.views)
 
     def test_the_catalog_names_every_surface_and_keeps_page_tools_from_the_agent(self) -> None:
@@ -281,9 +286,9 @@ class TabServerTest(_Session):
         self.assertEqual(entrypoints, {"cad_home": "global", "cad_tab": "thread", "cad_file": "file"})
         agent = {name for name, value in meta.items() if value.get("ui", {}).get("visibility") != ["app"]}
         self.assertEqual(agent, {"cad_open", "cad_show", "cad_view", "cad_screenshot"})
-        # The page's own: its sync, its answer to a capture, and the viewer's routes, which carry the rest.
+        # The page's own: its sync, which carries its answer to a capture, and the viewer's routes, which carry the rest.
         page = {name for name, value in meta.items() if value.get("ui", {}).get("visibility") == ["app"]} - set(entrypoints)
-        self.assertEqual(page, {"cad_sync", "cad_capture_reply", "cad_http"})
+        self.assertEqual(page, {"cad_sync", "cad_http"})
         # All but the page's requests (its library, settings and telemetry answer among them) read.
         self.assertEqual([name for name, tool in tools.items() if not tool["annotations"]["readOnlyHint"]], ["cad_http"])
         uri = tools["cad_home"]["_meta"]["ui"]["resourceUri"]
@@ -312,7 +317,7 @@ class TabServerTest(_Session):
             self.assertNotIn("notice", self.launch("cad_home"))
             self.assertNotIn("cadUpdate", self.launch("cad_home"))
             self.assertNotIn("notice", self.launch("cad_open", {"source": self.bracket}))
-            store = Server(page=self.server.page, library=self.server.library)
+            store = session(self.tmp / "state", app=self.server.app, page=self.server.page)
             params = initialize_params({"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": CODEX})
             params["_meta"]["dev.texttocad/transport"]["pin"] = {"channel": "codex"}  # what PR #835's launchers said
             store.handle("initialize", params, None)
@@ -322,10 +327,12 @@ class TabServerTest(_Session):
     def test_an_agent_names_a_model_by_its_absolute_path_and_a_tab_reopens_on_it(self) -> None:
         opened = self.launch("cad_open", {"source": self.bracket})
         self.assertEqual({key: opened[key] for key in ("protocol", "page", "model", "surface")},
-                         {"protocol": 9, "page": "viewer", "model": self.bracket, "surface": "agent"})
+                         {"protocol": 10, "page": "viewer", "model": self.bracket, "surface": "agent"})
         # No tolerance: the page reads each part's one display mesh by its key.
-        self.assertEqual(sorted(opened), ["model", "page", "pick", "pickAny", "platform", "protocol", "reveal", "surface",
-                                          "version"])
+        self.assertEqual(sorted(opened), ["document", "model", "page", "pick", "pickAny", "platform", "protocol", "reveal",
+                                          "surface", "version"])
+        # Its document's read, as the page's own first read of it answers: the view's first request is for its bytes.
+        self.assertEqual(opened["document"], self.http("GET", f"/api/documents?path={quote(self.bracket, safe='')}")[1])
         # One chooser of a file or a folder where the computer has one (a Mac's): the home's Import is one button.
         self.assertEqual(opened["pickAny"], opened["pick"] and sys.platform == "darwin")
         # Whether it has a file manager Reveal can open: the file menus offer Reveal only where it does.
@@ -340,7 +347,7 @@ class TabServerTest(_Session):
                              {"openai/resource": {"path": as_codex_spells_it(self.loose)}})
         self.assertEqual((handed["model"], handed["surface"]), (self.loose, "file"))
         # A launch adds nothing to the library: the view does, once the model is on screen.
-        self.assertEqual(self.server.library.read()["files"], {})
+        self.assertEqual(self.server.app.library.read()["files"], {})
 
     def test_a_bad_path_is_the_tools_answer_not_a_protocol_error(self) -> None:
         missing = self.call("cad_open", {"source": str(self.workspace / "parts" / "nope.step")})
@@ -362,7 +369,7 @@ class TabServerTest(_Session):
         self.call("cad_sync", {"view": "v1", "surface": "tab"})
         shown = self.call("cad_show", {"source": str(board)})
         self.assertEqual(shown["structuredContent"], {"delivered": 1, "view": "v1"})
-        event, = self.call("cad_sync", {"view": "v1", "surface": "tab"})["structuredContent"]["events"]
+        event, = self.call("cad_sync", {"view": "v1", "surface": "tab"})["structuredContent"]["requests"]
         self.assertEqual(event["launch"]["model"], str(board))
         status, opened = self.http("POST", "/api/v1/documents", {"path": str(board)})
         self.assertEqual((status, opened["kind"]), (201, "kicad_pcb"))
@@ -387,10 +394,10 @@ class TabServerTest(_Session):
     def test_cad_show_reaches_the_polling_view_without_opening_one(self) -> None:
         self.assertEqual(self.call("cad_show", {"source": self.bracket})["structuredContent"], {"delivered": 0})
         # A sync answers at once: the first registers the view, the next carries what was sent since.
-        self.assertEqual(self.call("cad_sync", {"view": "v1", "surface": "tab"})["structuredContent"], {"events": []})
+        self.assertEqual(self.call("cad_sync", {"view": "v1", "surface": "tab"})["structuredContent"], {"requests": []})
         shown = self.call("cad_show", {"source": self.bracket})
         self.assertEqual(shown["structuredContent"], {"delivered": 1, "view": "v1"})
-        (event,) = self.call("cad_sync", {"view": "v1", "surface": "tab"})["structuredContent"]["events"]
+        (event,) = self.call("cad_sync", {"view": "v1", "surface": "tab"})["structuredContent"]["requests"]
         self.assertEqual((event["type"], event["launch"]["model"]), ("show", self.bracket))
 
     def test_a_tabs_launches_and_shows_carry_their_page_for_open_in_browser_and_the_file_handlers_none(self) -> None:
@@ -411,7 +418,7 @@ class TabServerTest(_Session):
         # A show the sync carries to a tab carries its page too.
         self.call("cad_sync", {"view": "v1", "surface": "tab"})
         self.call("cad_show", {"source": self.loose, "view": "v1"})
-        (event,) = self.call("cad_sync", {"view": "v1", "surface": "tab"})["structuredContent"]["events"]
+        (event,) = self.call("cad_sync", {"view": "v1", "surface": "tab"})["structuredContent"]["requests"]
         self.assertEqual((event["launch"]["model"], event["launch"]["browser"]), (self.loose, "http://127.0.0.1:3245/doc?token=t"))
         # The file handler shows its file alone, with no Open in browser: no page is asked for it.
         before = len(asked)
@@ -452,7 +459,7 @@ class TabServerTest(_Session):
         self.assertTrue(refused["isError"])
         self.assertIn("shows that file alone", refused["content"][0]["text"])
         self.assertEqual(self.call("cad_show", {"source": self.bracket, "view": "f1"})["structuredContent"], {"delivered": 0, "view": "f1"})
-        self.assertEqual(self.call("cad_sync", {"view": "f1", "surface": "file", "model": self.bracket})["structuredContent"]["events"], [])
+        self.assertEqual(self.call("cad_sync", {"view": "f1", "surface": "file", "model": self.bracket})["structuredContent"]["requests"], [])
 
     def test_the_agent_reads_and_captures_what_the_open_view_shows(self) -> None:
         self.assertTrue(self.call("cad_screenshot")["isError"])
@@ -521,41 +528,44 @@ class TabServerTest(_Session):
             self.assertEqual(self.http("PUT", "/api/v1/settings", {"telemetry": {"share": False}})[0], 200)
         answered.assert_called_once_with(False, by="app")
 
-    def test_a_sync_renews_the_lease_of_the_address_it_names(self) -> None:
-        # A heartbeat names the document by its canonical address: a model address is never made a path.
-        synced = []
-        self.server.sync_document = synced.append
-        for model in ("C:/parts/plate.py::plate", self.bracket):
-            self.call("cad_sync", {"view": "v1", "surface": "tab", "model": model})
-        self.assertEqual(synced, ["C:/parts/plate.py::plate", self.bracket])
+    def test_a_sync_carries_the_engines_events_since_its_cursor(self) -> None:
+        read = self.launch("cad_open", {"source": self.bracket})["document"]
+        watch = {"documents": [read["id"]], "places": ["recents"]}
 
-    def test_a_sync_says_when_the_catalog_moved(self) -> None:
-        watch = {"file": self.bracket}
-        first = self.call("cad_sync", {"view": "v1", "surface": "tab", "watch": watch})["structuredContent"]
-        [catalog] = self.http("GET", f"http://cad.invalid/api/v1/documents?path={quote(self.bracket, safe='')}")[1]["documents"]
-        # The revision a view compares is the one its catalog read carries.
-        self.assertEqual(first["catalog"]["revision"], catalog["revision"])
-        # No build feed rides on it: a document the engine serves tells its view of a new version.
-        self.assertNotIn("previews", first)
+        def sync(**extra) -> dict:
+            return self.call("cad_sync", {"view": "v1", "surface": "tab", "watch": watch, **extra})["structuredContent"]
+
+        # The first answer is what each thing watched is now, as a page's event stream says first: the engine, the
+        # document's files (the listing its read carries), the place's revision, the settings.
+        first = sync()
+        said = {event["event"]: event["data"] for event in first["events"]}
+        self.assertEqual(said["document"], {"id": read["id"], "version": read["version"], "files": read["files"]})
+        self.assertEqual(set(said), {"engine", "document", "home", "settings"})
+        self.assertEqual((said["home"]["place"], first["requests"]), ("recents", []))
+        # Nothing changed since its cursor: nothing comes, and a cursor to read from next.
+        quiet = sync(cursor=first["cursor"])
+        self.assertEqual(quiet["events"], [])
+        # The file written: its document's event, once, as it is now.
         Path(self.bracket).write_bytes(STL.replace(b"vertex 1 0 0", b"vertex 2 0 0"))
-        with mock.patch("cad_server.mcp.tunnel.CATALOG_REVISION_SECONDS", 0):
-            moved = self.call("cad_sync", {"view": "v1", "surface": "tab", "watch": watch})["structuredContent"]
-        self.assertNotEqual(moved["catalog"]["revision"], first["catalog"]["revision"])
-        # A watch that will not read is said in the answer, and the agent's requests still reach the view.
+        cursor, moved, deadline = quiet["cursor"], [], time.monotonic() + 10
+        while not moved and time.monotonic() < deadline:
+            answer = sync(cursor=cursor)
+            cursor, moved = answer["cursor"], [event for event in answer["events"] if event["event"] == "document"]
+        [document] = moved
+        self.assertNotEqual(document["data"]["version"], read["version"])
+        self.assertEqual(document["data"]["files"][0]["size"], Path(self.bracket).stat().st_size)
+        # A cursor given for other things watched, or by another engine, reads as none: what each is now.
+        for other, cursor in (({"documents": [], "places": ["recents"]}, cursor), (watch, "elsewhere.7.x")):
+            answer = self.call("cad_sync", {"view": "v1", "surface": "tab", "watch": other, "cursor": cursor})["structuredContent"]
+            self.assertIn("engine", [event["event"] for event in answer["events"]])
+        # A watch the engine refuses is said, and the agent's requests still reach the view.
         self.server.views.post(["v1"], {"type": "show", "model": "/a.step"})
-        refused = self.call("cad_sync", {"view": "v1", "surface": "tab", "watch": {"file": "parts/bracket.stl"}})
+        refused = self.call("cad_sync", {"view": "v1", "surface": "tab", "watch": {"documents": ["parts/bracket.stl"]}})
         self.assertFalse(refused.get("isError"))
-        self.assertIn("error", refused["structuredContent"]["catalog"])
-        self.assertEqual([event["type"] for event in refused["structuredContent"]["events"]], ["show"])
-
-    def test_the_tunnel_never_holds_a_call_open(self) -> None:
-        # The host relays every call through a few slots all its views share: an engine document's
-        # wait for its next version is answered at once (the page asks again a second later), and a
-        # document the engine is still reading holds a call no longer than a drawing does.
-        from cad_server.mcp.tunnel import ENGINE_HOLD_SECONDS, ENGINE_RETRY_MS
-
-        documents = self.server.tunnel.app.engine_documents
-        self.assertEqual((documents.hold_seconds, documents.retry_ms), (ENGINE_HOLD_SECONDS, ENGINE_RETRY_MS))
+        self.assertIn("not a document id", refused["structuredContent"]["watchError"])
+        self.assertEqual([request["type"] for request in refused["structuredContent"]["requests"]], ["show"])
+        # A view that watches nothing is told nothing of the engine.
+        self.assertEqual(self.call("cad_sync", {"view": "v1", "surface": "tab"})["structuredContent"], {"requests": []})
 
     def test_the_sidebar_and_a_tab_with_nothing_to_show_open_the_home(self) -> None:
         self.http("PATCH", "/api/v1/documents", {"action": "open", "path": self.bracket})
@@ -569,7 +579,7 @@ class TabServerTest(_Session):
         [seeded] = home["recents"]
         self.assertEqual((seeded["id"], seeded["kind"], seeded["record"]), (file_id(self.bracket), "stl", "file"))
         self.assertEqual(home["recents"], self.http("GET", "/api/v1/documents")[1]["documents"])
-        fresh = Server(page=AppPage(self.tmp / "app"), library=Library(self.tmp / "other"))
+        fresh = session(self.tmp / "other", page=AppPage(self.tmp / "app"))
         fresh.handle("initialize", initialize_params({"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": CODEX}), None)
         context = RequestContext(1, {"threadId": "t"})
         tab = fresh.handle("tools/call", {"name": "cad_tab", "arguments": {}}, context)["structuredContent"]["launch"]
@@ -708,10 +718,10 @@ class SidebarAcrossThreadsTest(_Session):
 
     def setUp(self) -> None:
         super().setUp()
-        # The sidebar's own process: another server over the same state directory.
+        # The sidebar's own session: another server over the engine's one router.
         from cad_server.mcp.sidebar import SidebarViews
-        self.sidebar = Server(page=AppPage(self.tmp / "app"), library=Library(self.tmp / "state"),
-                              sidebar_views=SidebarViews(self.server.sidebar_views.registry))
+        self.sidebar = session(self.tmp / "state", app=self.server.app, page=AppPage(self.tmp / "app"),
+                               sidebar_views=SidebarViews(self.server.sidebar_views.registry))
         self.sidebar.handle("initialize", initialize_params({"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": CODEX},
                                                             CODEX_APP), None)
         self.model = self.bracket
@@ -730,22 +740,22 @@ class SidebarAcrossThreadsTest(_Session):
         shown = self.call("cad_show", {"source": self.loose})
         self.assertEqual(shown["structuredContent"], {"delivered": 0})
         self.assertIn("call cad_open", shown["content"][0]["text"].lower())
-        self.assertEqual(self.sync_sidebar()["events"], [])
+        self.assertEqual(self.sync_sidebar()["requests"], [])
         # What the sidebar reported, read at once.
         (view,) = self.call("cad_view")["structuredContent"]["views"]
         self.assertEqual((view["view"], view["surface"], view["selection"]), ("s1", "sidebar", [f"{self.model}#f:bracket.make_box1.1"]))
         # Named, the sidebar takes another model on its next sync.
         self.assertEqual(self.call("cad_show", {"source": self.loose, "view": "s1"})["structuredContent"],
                          {"delivered": 1, "view": "s1", "sidebar": True})
-        (event,) = self.sync_sidebar()["events"]
+        (event,) = self.sync_sidebar()["requests"]
         self.assertEqual((event["type"], event["launch"]["model"]), ("show", self.loose))
-        # A capture: the sidebar's process takes the request on a sync, and its answer comes back.
+        # A capture: the sidebar's session takes the request on a sync, and its answer comes back on the next.
 
         def page() -> None:
             for _ in range(1000):
-                for event in self.sync_sidebar()["events"]:
+                for event in self.sync_sidebar()["requests"]:
                     if event["type"] == "capture":
-                        self.on_sidebar("cad_capture_reply", {"requestId": event["requestId"], "png": "iVBORw0KGgo="})
+                        self.sync_sidebar(capture={"requestId": event["requestId"], "png": "iVBORw0KGgo="})
                         return
                 time.sleep(0.005)
 
@@ -762,7 +772,7 @@ class SidebarAcrossThreadsTest(_Session):
         # The sidebar was touched last, so it is what the agent reads; a model it shows goes to its tab.
         self.assertEqual(self.call("cad_view")["structuredContent"]["views"][0]["view"], "s1")
         self.assertEqual(self.call("cad_show", {"source": self.loose})["structuredContent"]["view"], "t1")
-        self.assertEqual(self.sync_sidebar()["events"], [])
+        self.assertEqual(self.sync_sidebar()["requests"], [])
         # The sidebar's process sees no thread's tab: only sidebar views are shared.
         self.assertEqual([view["view"] for view in self.on_sidebar("cad_view", {})["views"]], ["s1"])
 
@@ -775,7 +785,7 @@ class SidebarAcrossThreadsTest(_Session):
     def test_sidebar_sync_and_capture_create_no_disk_registry(self):
         self.sync_sidebar(focused=True)
         self.call("cad_show", {"source": self.loose, "view": "s1"})
-        (event,) = self.sync_sidebar()["events"]
+        (event,) = self.sync_sidebar()["requests"]
         self.assertEqual(event["launch"]["model"], self.loose)
         self.assertFalse((self.tmp / "state" / "sidebar-views").exists())
         self.sidebar.sidebar_views.close()
@@ -813,7 +823,7 @@ class HeadlessCodexTest(_Session):
         self.assertTrue(target.startswith("file:"), target)
         self.assertEqual(told, [self.bracket])
         # The Viewer adds the model to the library once it shows it; a link alone adds nothing.
-        self.assertEqual(self.server.library.read()["files"], {})
+        self.assertEqual(self.server.app.library.read()["files"], {})
 
     def test_cad_show_takes_a_path_and_says_so(self) -> None:
         # A model is shown by its .xbf's path, as every file is; no text tells the agent to type an id.
@@ -917,7 +927,7 @@ class HeadlessCodexTest(_Session):
         self.server.notify(OPENED, {"url": link, "opened": True})
         self.server.notify(OPENED, {"url": "http://127.0.0.1:3245/elsewhere", "opened": True})
         # Asked of this session's peer: another session's word on that page is not this one's.
-        other = Server(page=self.server.page, library=self.server.library, viewer_url=self.viewer_url,
+        other = session(self.tmp / "state", app=self.server.app, page=self.server.page, viewer_url=self.viewer_url,
                        browser_opened=told.append)
         other.handle("initialize", initialize_params({"protocolVersion": "2025-06-18", "capabilities": {},
                                                       "clientInfo": self.client}), None)
@@ -938,7 +948,7 @@ class HeadlessCodexTest(_Session):
     def test_a_client_with_no_stdio_peer_is_given_the_url_and_nothing_opens(self) -> None:
         # A direct HTTP client: no peer said it opens a browser, so nothing does.
         told = []
-        server = Server(page=self.server.page, library=self.server.library, viewer_url=self.viewer_url,
+        server = session(self.tmp / "state", app=self.server.app, page=self.server.page, viewer_url=self.viewer_url,
                         browser_opened=told.append)
         server.handle("initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": self.client}, None)
         shown = server.handle("tools/call", {"name": "cad_show", "arguments": {"source": self.bracket}},
@@ -958,7 +968,7 @@ class HeadlessCodexTest(_Session):
         refusal = "this is a remote session with no display to open a browser on"
         with mock.patch.object(browser_open, "display_refusal", return_value=refusal), \
                 mock.patch.object(transport, "display_refusal", return_value=refusal):
-            server = Server(page=self.server.page, library=self.server.library, viewer_url=self.viewer_url)
+            server = session(self.tmp / "state", app=self.server.app, page=self.server.page, viewer_url=self.viewer_url)
             server.handle("initialize", initialize_params({"protocolVersion": "2025-06-18", "capabilities": {},
                                                            "clientInfo": self.client}), None)
         shown = server.handle("tools/call", {"name": "cad_show", "arguments": {"source": self.bracket}},
@@ -993,7 +1003,7 @@ class CodexExecTest(_Session):
     APP = {"x-codex-turn-metadata": {"sandbox": "seatbelt"}}
 
     def greet(self, launcher: dict | None, offered: dict | None = None, **kwargs) -> Server:
-        server = Server(page=self.server.page, library=self.server.library, viewer_url=self.viewer_url,
+        server = session(self.tmp / "state", app=self.server.app, page=self.server.page, viewer_url=self.viewer_url,
                         browser_opener=lambda target: self.opened.append(target) or True, **kwargs)
         greet(server, CODEX, offered, launcher)
         return server
@@ -1047,7 +1057,7 @@ class CodexExecTest(_Session):
         self.assertEqual([part["text"] for part in shown["content"]],
                          [f"The CAD tab cad_open opened is still opening; it shows {self.loose} once it opens."])
         self.assertEqual(shown["structuredContent"], {"delivered": 0, "opening": True})
-        events = self.call("cad_sync", {"view": "tab-1", "surface": "agent", "model": self.bracket})["structuredContent"]["events"]
+        events = self.call("cad_sync", {"view": "tab-1", "surface": "agent", "model": self.bracket})["structuredContent"]["requests"]
         self.assertEqual([(event["type"], event["launch"]["model"]) for event in events], [("show", self.loose)])
         # The tab called back: the tab alone from now on.
         self.assertEqual([part["text"] for part in self.call("cad_show", {"source": self.bracket}, self.APP)["content"]],
@@ -1089,7 +1099,7 @@ class NoToolsTest(_Session):
         claude_code = {"name": "claude-code", "title": "Claude Code", "version": "2.1.316"}
         for client in (CURSOR, CLAUDE, claude_code, OTHER_HOST):
             with self.subTest(client=client["name"]):
-                server = Server(page=AppPage(self.tmp / "app"), library=Library(self.tmp / "other"))
+                server = session(self.tmp / "other", page=AppPage(self.tmp / "app"))
                 said = greet(server, client, RENDERS_APPS, {"host": "claude desktop", "renders": True})
                 self.assertEqual((server.handle("tools/list", {}, None), said["instructions"]),
                                  ({"tools": []}, NO_TOOLS_INSTRUCTIONS))
@@ -1109,7 +1119,7 @@ class NoToolsTest(_Session):
         self.assertEqual(self.opened, [])
 
     def test_the_development_switch_serves_tabs_to_any_app(self) -> None:
-        server = Server(page=AppPage(self.tmp / "app"), library=Library(self.tmp / "other"))
+        server = session(self.tmp / "other", page=AppPage(self.tmp / "app"))
         greet(server, self.client, presentation="tabs")
         self.assertIn("ui", {tool["name"]: tool for tool in server.handle("tools/list", {}, None)["tools"]}["cad_open"]["_meta"])
 
@@ -1134,7 +1144,7 @@ class ToolArgumentsTest(unittest.TestCase):
         page = self.tmp / "app"
         page.mkdir(exist_ok=True)
         (page / "shell.html").write_text("<!doctype html><title>CAD</title>", encoding="utf-8")
-        server = Server(page=AppPage(page), library=Library(self.tmp / "state"))
+        server = session(self.tmp / "state", page=AppPage(page))
         greet(server, client, presentation=presentation)
         return server
 
@@ -1183,7 +1193,7 @@ class ToolArgumentsTest(unittest.TestCase):
     def test_every_host_is_told_the_commands_that_export_inspect_and_snapshot(self) -> None:
         # No tool exports, inspects or draws a picture for the agent: it learns the commands that do from the
         # instructions, in every presentation and where it is offered no tools.
-        told = [greet(Server(page=AppPage(self.tmp), library=Library(self.tmp / "state")), client,
+        told = [greet(session(self.tmp / "state", page=AppPage(self.tmp)), client,
                       presentation=presentation)["instructions"]
                 for client, presentation in CATALOGS.values()]
         for instructions in told:
@@ -1225,11 +1235,13 @@ class ImportBudgetTest(unittest.TestCase):
     def test_initialize_and_tools_list_wake_no_cad_kernel(self) -> None:
         code = (
             "import sys\n"
+            "from cad_server.analytics import Recorder\n"
             "from cad_server.mcp.server import Server\n"
-            "server = Server()\n"
+            "from cad_server.viewer.http_app import Caller\n"
+            "server = Server(router=lambda: None, caller=Caller(analytics=Recorder(path=None, send=lambda _: True), start='/'))\n"
             "server.handle('initialize', {'protocolVersion': '2025-06-18'}, None)\n"
             "server.handle('tools/list', {}, None)\n"
-            "print(','.join(name for name in ('OCP', 'build123d', 'ezdxf', 'cad_server.mcp.tunnel', 'cad_server.engine.library') if name in sys.modules))\n"
+            "print(','.join(name for name in ('OCP', 'build123d', 'ezdxf', 'cad_server.mcp.tunnel') if name in sys.modules))\n"
         )
         done = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True, timeout=120, env={**os.environ})
         self.assertEqual(done.returncode, 0, done.stderr)
@@ -1325,6 +1337,8 @@ class TunnelBodyTest(unittest.TestCase):
         source = bytes(range(256)) * 256  # an .xbf, a module: it does
 
         class Routes:
+            serving = staticmethod(lambda caller: contextlib.nullcontext())
+
             def handle(self, request, response) -> None:
                 if request.path == "/api/v1/documents":
                     response.send_json(200, catalog)
@@ -1335,11 +1349,11 @@ class TunnelBodyTest(unittest.TestCase):
                 else:
                     response.send_bytes(200, binary, "application/octet-stream")
 
-        tunnel = ViewerTunnel()
+        routes = Routes()
+        tunnel = ViewerTunnel(lambda: routes, None)
 
         def call(path: str, method: str = "GET") -> dict:
-            with mock.patch.object(ViewerTunnel, "app", Routes()):
-                return tunnel.serve(method=method, url=f"http://cad.invalid{path}", headers={}, body=b"")
+            return tunnel.serve(method=method, url=f"http://cad.invalid{path}", headers={}, body=b"")
 
         written = json.dumps(catalog, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
         self.assertGreater(len(written), GZIP_JSON_MIN_BYTES)
@@ -1365,16 +1379,19 @@ class TunnelBodyTest(unittest.TestCase):
         runs = []
 
         class Routes:
+            serving = staticmethod(lambda caller: contextlib.nullcontext())
+
             def handle(self, request, response) -> None:
                 runs.append(request.path)
                 response.send_bytes(200, body, "application/octet-stream")
 
-        tunnel = ViewerTunnel()
+        routes = Routes()
+        tunnel = ViewerTunnel(lambda: routes, None)
 
         def part(first: int, etag: str = "") -> dict:
             headers = {"range": f"bytes={first}-{first + MAX_REPLY_BYTES - 1}", **({"if-range": etag} if etag else {})}
-            with mock.patch.object(ViewerTunnel, "app", Routes()):
-                return tunnel.serve(method="GET", url="http://cad.invalid/api/v1/documents/dxf/abc/drawing", headers=headers, body=b"")
+            return tunnel.serve(method="GET", url="http://cad.invalid/api/documents/abc~preview-0123456789abcdef/file?name=a.xbf",
+                                headers=headers, body=b"")
 
         def read() -> bytes:
             first = part(0)

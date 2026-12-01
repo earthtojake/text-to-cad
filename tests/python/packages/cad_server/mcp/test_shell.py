@@ -24,6 +24,7 @@ import cad_server  # noqa: E402
 from cad_server.mcp import ui  # noqa: E402
 from cad_server.mcp.tunnel import ViewerTunnel  # noqa: E402
 from cad_server.viewer import view_core  # noqa: E402
+from tests.python.support.mcp_session import caller, router  # noqa: E402
 from tests.python.support.view_core import modules_folder, served_from  # noqa: E402
 
 
@@ -37,6 +38,8 @@ class ShellTest(unittest.TestCase):
         patched = mock.patch.dict(os.environ, {"CAD_MCP_APP_DIR": str(self.page)})
         patched.start()
         self.addCleanup(patched.stop)
+        app = router(self.page / "state")
+        self.tunnel = lambda: ViewerTunnel(lambda: app, caller(self.page / "state"))
 
     def test_the_resource_is_the_shell_named_by_the_engine_s_release(self) -> None:
         page = ui.AppPage(self.page)
@@ -45,7 +48,7 @@ class ShellTest(unittest.TestCase):
         self.assertTrue(page.owns("ui://cad/0.0.1/0123456789abcdef/app.html"), "any build's shell reads as this one")
 
     def test_the_engine_serves_its_app_to_the_shell_through_the_card_s_call(self) -> None:
-        answer = ViewerTunnel().serve(method="GET", url="http://cad.invalid/app", headers={}, body=b"")
+        answer = self.tunnel().serve(method="GET", url="http://cad.invalid/app", headers={}, body=b"")
         self.assertEqual(answer["status"], 200, answer)
         self.assertTrue(answer["headers"]["content-type"].startswith("text/javascript"))
         self.assertEqual(base64.b64decode(answer["body"]), b"export const app = 1;\n")
@@ -54,7 +57,7 @@ class ShellTest(unittest.TestCase):
         os.utime(self.page / ui.APP, ns=(1, 1))
         self.assertEqual(ui.app_code(), b"export const app = 2;\n")
         (self.page / ui.APP).unlink()
-        missing = ViewerTunnel().serve(method="GET", url="http://cad.invalid/app", headers={}, body=b"")
+        missing = self.tunnel().serve(method="GET", url="http://cad.invalid/app", headers={}, body=b"")
         self.assertEqual(missing["status"], 404)
 
 
@@ -68,7 +71,7 @@ class ShellTest(unittest.TestCase):
         (build / "cad-occt" / "manifest.json").write_bytes(b'{"module":{"wasm":"cad-occt.wasm"}}')
         name = f"cad-occt.{hashlib.sha256(module).hexdigest()[:16]}.wasm"
         with mock.patch.dict(os.environ, {"CAD_VIEWER_DIST": str(build)}), served_from(folder)[0], served_from(folder)[1]:
-            tunnel = ViewerTunnel()
+            tunnel = self.tunnel()
             manifest = tunnel.serve(method="GET", url="http://cad.invalid/cad-occt/manifest.json",
                                     headers={"Range": f"bytes=0-{tunnel_max() - 1}"}, body=b"")
             self.assertEqual(manifest["status"], 200, manifest)
@@ -106,7 +109,7 @@ class ShellTest(unittest.TestCase):
         line = "cad-occt's page module is not built in /tree: its scripts/core.sh builds it into dist/"
         with mock.patch.object(cad_occt, "modules", side_effect=cad_occt.Refused(line)), \
                 mock.patch.object(view_core, "_held", None):
-            answer = ViewerTunnel().serve(method="GET", url="http://cad.invalid/cad-occt/manifest.json", headers={}, body=b"")
+            answer = self.tunnel().serve(method="GET", url="http://cad.invalid/cad-occt/manifest.json", headers={}, body=b"")
         self.assertEqual((answer["status"], answer["headers"]["content-type"], base64.b64decode(answer["body"]).decode()),
                          (404, "text/plain; charset=utf-8", line))
 
