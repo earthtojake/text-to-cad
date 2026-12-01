@@ -6,9 +6,9 @@ A page of [the engine's documentation](../README.md). A name in bold in parenthe
 root -- `/` the home, `/<id>` a document's page, `/app` the CAD app's module a card's shell imports. The API has no
 version number: the page, the CAD app and the engine ship together in one release, and the API is that release's
 own. A document is read, its files sent and its changes streamed by the routes of **The document routes and the
-event stream**, below; the routes the page read before them stay under `/api/v1` (its kinds `viewer/kinds.py`)
-until it reads these, and the families that are the same under both -- `server`, `settings`, `projects`, `exports`,
-`local` -- answer at either prefix, by one implementation. Every answer is JSON but a file's bytes and the event
+event stream**, and the home read a place at a time by those of **The home**, below; the routes the page read before
+them stay under `/api/v1` (its kinds `viewer/kinds.py`) until it reads these, and the families that are the same
+under both -- `settings`, `exports`, `local` -- answer at either prefix, by one implementation. Every answer is JSON but a file's bytes and the event
 stream; every refusal is `{"error", "hint"}` -- what is wrong and what to do -- with its status: 400
 for a body or query the route cannot read, 403 for a file the engine may not read (`code`
 `unreadable`: another program holds it, or this account may not read it), 404
@@ -32,7 +32,10 @@ bytes, and one event stream per page for everything that changes (`viewer/docume
 | `POST /api/documents/<id>/exports` | an export, `{"requestId", "epoch", "source": {"doc": <id>, "revision": <its read's version>}, "format"}`, answered `202` with its job as `/api/v1`'s is; 400 for a format its kind does not offer (its read's `exports`); 409 where the document's files are not that version now, and the job fails where its own file changes after (the export checks its file's version again as it reads it). A model's `.xbf` is exported from the file, whoever made it |
 | `POST /api/documents/<id>/preview` | `{"values": {name: number}, "page": token}`: the model at those values, built in the live worker that holds its build for that page alone and written nowhere (**Parameters**): `{"preview": <the preview's read> + {"values", "basis", "seconds", "memo"}}` (`basis` the version of the document it was built from), `{"preview": null}` for the document's own values, `{"superseded": true}` for one a newer request replaced; refused with the engine's `code`, as under `/api/v1`. A preview is a document of its own id, `<id>~preview-<token>`: one file, its document's `.xbf` as that worker serialised it, read and sent by the two routes above, its version its token, no exports, no picture, no `local`, never in a stream's changes |
 | `GET /api/events?doc=<id>&doc=<id>&home=<place>&export=<job>` | the page's event stream (below); 400 for a `doc` that is no document's id nor a preview's (`<id>~preview-<16 hex digits>`), a place that is none, or an `export` that is no job of this engine's |
-| `GET /api/server`, `GET\|PUT /api/settings`, `/api/projects...`, `GET /api/exports[/<job>[/file]]`, `/api/local/...` | as under `/api/v1` (the table below) |
+| `GET /api/home?place=<place>[&q=<words>]`, `POST /api/home` | the home's read of a place, and a change to what it shows (**The home**, below) |
+| `POST /api/projects`, `DELETE /api/projects/<id>` | a folder opened as a project, a project forgotten (**The home**); the home's read is what reads them |
+| `GET /api/server` | who this engine is and what it does for who asks (**The home**) |
+| `GET\|PUT /api/settings`, `GET /api/exports[/<job>[/file]]`, `/api/local/...` | as under `/api/v1` (the table below) |
 
 The read is one shape for every type: `{"id", "kind", "name", "version", "files", "facts"?, "build"?,
 "parameters"?, "exports", "local"}`. `kind` is the file's (by its extension: a model's document is an `xbf`, whoever
@@ -65,8 +68,8 @@ file once its worker is gone, has neither. `exports` is the formats its Export o
 The event stream is `text/event-stream`: no length, `cache-control: no-store`, `connection: close`, each event
 written whole as it comes and never compressed, a comment line (`: `) after `15` seconds with none, which a reader
 ignores. Each event is `event: <name>` and `data: <one line of JSON>`. The stream names what its page shows -- each
-`doc` an id (a preview's among them), each `home` a place: `recents` (Recents' rows), `projects` (the projects),
-`project/<id>` or `project/<id>/<path below its root>` (a project's folder), each `export` a job by its id: one
+`doc` an id (a preview's among them), each `home` a place (**The home**: `recents`, `starred`, `projects`,
+`project/<id>` or `project/<id>/<path below its root>`), each `export` a job by its id: one
 engine's jobs are every page's and CAD app view's, so a stream hears of the jobs it names alone -- and is its own
 subscription: no session is kept of it, and what it names is watched while it is open, every document as watched
 as a page's version read watched one (**The engine server and its workers**: a watched model keeps its worker; a
@@ -81,16 +84,16 @@ engine stops.
 | `engine` | `{"instance", "identityToken", "release", "update", "notices"}`: `GET /api/server`'s `instance`, `identityToken` and `release`, its `cadUpdate` and its `cadNotices` | first, then when the update or the notices change |
 | `document` | `{"id", "version", "files", "facts"?}`, the read's; `{"id", "gone": true}` once its file is not there (and the listing again when it is back) | at the start for each `doc`, then when any of its files changes, is added or goes |
 | `build` | `{"id", "state", "progress", "failure"}`, the read's `build` with the id | at the start where one is under way or failed, then at every frame and at its end |
-| `home` | `{"place", "revision"}`: a digest of what the home's read of the place answers now, null for a place that names nothing (a project forgotten, a folder gone) | at the start for each `home`, then when it moves |
+| `home` | `{"place", "revision"}`: the `revision` the home's read of the place answers now (**The home**), null for a place that names nothing (a project forgotten, a folder gone) | at the start for each `home`, then when it moves |
 | `export` | a job as `GET /api/exports/<job>` answers it | at the start for each `export` named, then at each change of it; never for a job not named |
 | `settings` | `GET /api/settings`'s answer | at the start (last), then when they change: another page's change, a command's |
 
 One thread of the engine looks for every change on behalf of every stream (`viewer/watcher.py`): it holds the state
 of each path what the streams name depends on -- each document's files and the paths its listing looked for and did
-not find, the library's file, each listed file and the cache's note of it, a project's root and folder -- and states
-them again twice a second, and it wakes at once on a build's every frame and an export job's every change; the
-engine's facts and the settings, which no record announces, are read again every two seconds while a stream is
-open, and at once after a change made through the engine. It reads and states no file while it holds what the streams
+not find; a place's records and its rows' files (**The home**) -- and states them again twice a second, and it wakes
+at once on a build's every frame and an export job's every change; the engine's facts and the settings, which no
+record announces, are read again every two seconds while a stream is open, and at once after a change made through
+the engine. It reads and states no file while it holds what the streams
 read: a file that is slow to answer (a share that hangs) holds up no stream, no settings change and no new page. It
 starts with the first stream and stops with the last. A caller that cannot hold a stream reads the same events
 (`CadApp.events_since(documents, places, exports, cursor)`, over `Watcher.since`): `{"events": [{"event", "data"}],
@@ -102,6 +105,106 @@ earlier start, one it never gave, or one given for other documents, places or jo
 all it names. What it names stays watched for ten seconds after each read. The watcher's thread, and every look it
 makes for a caller's read, run as no caller: what it finds is every reader's.
 
+**The home.** The home shows one place at a time beside the projects, and reads it in one request
+(`viewer/home.py`): `GET /api/home?place=<place>`, where a place is `recents` (the library's files: a CAD file a page
+opened or a person starred, a model's `.xbf` a run wrote; starred first, then by last activity, the later of when a
+page opened it and when it changed, at most 200), `starred` (those a person starred, by last activity, at most 200),
+`projects` (no rows: the projects alone) or `project/<id>` and `project/<id>/<path below its root>` (one folder of a
+project: its subfolders, then its files, each in natural order, none whose name is hidden, at most 2,000 entries,
+folders first; a file of any extension, one no page reads as no document). Every place answers one shape:
+
+```json
+{"place": "project/<project id>/parts",
+ "rows": [{"id": "<id>", "kind": null, "name": "old", "path": "C:/Users/me/work/parts/old",
+           "project": {"id": "<project id>", "path": "parts/old"}, "folder": true, "gone": false,
+           "version": null, "size": null, "updated": null, "opened": null, "starred": false, "picture": null, "parts": null},
+          {"id": "<id>", "kind": "step", "name": "bracket.step", "path": "C:/Users/me/work/parts/bracket.step",
+           "project": {"id": "<project id>", "path": "parts/bracket.step"}, "folder": false, "gone": false,
+           "version": "<the file's version>", "size": 48213, "updated": 1764000000.25, "opened": 1764000100.5,
+           "starred": true, "picture": "1764000100750", "parts": 12}],
+ "projects": [{"id": "<project id>", "name": "work", "root": "C:/Users/me/work", "created": 1764000000.0,
+               "opened": 1764000100.0, "missing": false}],
+ "truncated": false,
+ "revision": "3f2a9c1b0d4e5f60"}
+```
+
+A row is the same in every list, a file's or a folder's: its `id` (a file's document id, by which `GET
+/api/documents/<id>` reads it, whatever place listed it; a folder's by the same formula), its `kind` (by its
+extension, as a document read's; null for a file no page reads and for a folder), its `name`, its `path` (absolute,
+`/` between folders on every system, a drive's letter kept: the library's in Recents and Starred, as a project's
+folder reached it in its own), the `project` it is in and its
+path below that project's root (null for none), whether it is a `folder`, whether it is `gone` (a file the library
+keeps that is not there now: Recents and Starred list it, with no version, size or time, and as it is once it is
+back), its `version` (the file's state token, the one a document read lists it at), its `size`, when it changed
+(`updated`, in seconds), when a page last opened it (`opened`, null for never) and whether a person starred it
+(`starred`), the library's; and of the file as it is now, the cache's: its picture's token (`picture`, which changes
+with each picture kept, for `GET /api/documents/<id>/thumbnail?v=<picture>`; null for none of this version) and how
+many part occurrences it holds (`parts`, null where none was counted). Nothing is read of a file to list it: one
+`stat` each. `projects` is every project (`{"id", "name", "root", "created", "opened", "missing"}`, `missing` where
+its folder is gone), the latest activity first: when it was opened as one, or a file in it was opened. `truncated`
+says the place held more than it lists. `revision` is a digest of the rest, the one the place's `home` event
+carries (**The document routes and the event stream**): a page reads the place again only when that event says
+another. A project whose folder is gone answers its place with no rows; a place that names nothing is 404 (`{"error",
+"hint"}`: a project forgotten, a folder not in it) and 400 one that is none (no `place`, a project that is no id, a
+path absolute or with an empty, `.` or `..` part). A search is a place's with `&q=<words>`: of `recents` or
+`starred`, its rows whose name or path holds every word; of a project's folder, the files anywhere below it whose path
+below it holds every word, flat, by a walk of at most 1,000 files, 24 folders down and 1.5 seconds that enters no
+hidden and no build or dependency folder (`truncated` where it stopped early); whatever the case of either. It answers
+`"q"` (the words, one space between) and `"revision": null`: nothing watches a search, and a page asks it again as
+the person types or when its place's revision moves. A search of `projects` is a 400.
+
+A change to what the home shows is `POST /api/home`, of a document by its id, answered `{"row": <its row as it is
+now>}`:
+
+```json
+{"action": "star", "id": "<id>"}
+{"action": "unstar", "id": "<id>"}
+{"action": "opened", "id": "<id>"}
+{"action": "remove", "id": "<id>"}
+{"action": "picture", "id": "<id>", "png": "<base64 of a PNG, at most 512 KiB>", "version": "<the file's version>"}
+{"action": "count", "id": "<id>", "parts": 12, "version": "<the file's version>"}
+```
+
+`opened` is a page's open of it: its library entry, made where it had none, and counted where usage is. `remove`
+forgets it from Recents (its library entry, and what the engine holds of it; no file changes). `picture` and `count`
+keep what the page drew of the bytes it read, by the `version` it read them at (`x-cad-version`, or the `etag` that
+quotes it), only while the file is that version: one of other bytes is kept of none. A file that is gone is unstarred
+and removed all the same, and any other change of it is a 404 (`path` the file it was, where the engine knows it); a
+body with another action, or a key its action does not take, is a 400. `POST /api/projects` (`{"path"}`, a folder
+opened as a project: `201 {"project", "made": true}`, or `200` with the project it is or is inside) and `DELETE
+/api/projects/<id>` (the project forgotten, nothing in its folder changed: `{"projects"}`) are the home's too. Each
+change made through the engine moves the revision of every place it changes at once, on every stream.
+
+What a place's revision is looked at by (`viewer/watcher.py`): it is the place's read again, made only when what the
+read depends on moved -- on every look (twice a second) the library's file, each project's folder and, of a project's
+folder, that folder itself (its entries added, removed or renamed move it), one `stat` each; and its rows' files 256 a
+look, in turn, so a file written in place is seen within its turn; or the cache's notes, which only this engine
+writes and which it counts, not states; or a change made through the engine, at once. A look costs a place `recents`
+or `starred` one `stat` for the library, one a project and one for each of its rows' files up to 256 (at most 200
+rows: each seen within half a second); `projects`, one for the library and one a project; a project's folder, one
+for the library, one a project, one for the folder and its files' up to 256 (at most 2,000: each seen within four
+seconds). No look walks a folder or reads a file; the read it makes again when one moved lists the place's folder,
+one `scandir` and a `stat` a file.
+
+`GET /api/server` is who this engine is and what it does for who asks:
+
+```json
+{"app": "cad-viewer", "instance": "<this start's token>", "identityToken": "<its code's>", "release": "0.12.0",
+ "update": null, "notices": [], "platform": "darwin | win32 | linux", "home": "/Users/me", "start": "/Users/me/work",
+ "capabilities": {"pick": true, "pickAny": true, "reveal": true, "link": true, "openInBrowser": false, "activity": true},
+ "kinds": {"reads": ["<kind>"], "exports": {"<kind>": ["<format>"]}}}
+```
+
+`instance`, `identityToken`, `release`, `update` (what the update button shows, null where cad cannot update itself)
+and `notices` (the project's notices for this cad, `[{"id", "text", "url"?}]`) are what the `engine` event says;
+`platform` the system whose file manager Reveal opens; `home` the person's home folder; `start` the folder of the
+most recent launch. `capabilities` says, as data, what a page would otherwise find out by trying: a chooser for the
+home's Import (`pick`), one chooser that takes a file or a folder (`pickAny`, a Mac's), a file manager Reveal opens
+(`reveal`), the page's link (`link`, `GET /api/local/link`), the web viewer's page opened in the person's browser
+by the asker's own server (`openInBrowser`: a CAD app's, on a computer with a display; a browser page is a browser)
+and usage counted (`activity`, `POST /api/local/activity`). `kinds` is the kinds of documents it reads and the
+formats each exports.
+
 **The CAD app's sync.** The CAD app's page holds no stream: it reads the same events on the one call it makes each
 second, `cad_sync` (`cad_server/mcp/server.py`), which also carries the agent's requests for the view and the view's
 answer to a capture. Its arguments, each but `view`, `surface` and `app` left out where there is nothing to say:
@@ -109,7 +212,7 @@ answer to a capture. Its arguments, each but `view`, `surface` and `app` left ou
 ```json
 {"view": "<the view's id>", "surface": "sidebar | tab | agent | file", "model": "<what it shows: a path, an id> | null",
  "focused": true, "state": {"model": "...", "selection": ["..."], "camera": {}},
- "watch": {"documents": ["<id>"], "places": ["recents | projects | project/<id>[/<path>]"], "exports": ["<job id>"]},
+ "watch": {"documents": ["<id>"], "places": ["recents | starred | projects | project/<id>[/<path>]"], "exports": ["<job id>"]},
  "cursor": "<the last answer's cursor, given for the same watch>",
  "capture": {"requestId": "<a capture request's id>", "png": "<base64>"},
  "app": "<the view's capability>"}

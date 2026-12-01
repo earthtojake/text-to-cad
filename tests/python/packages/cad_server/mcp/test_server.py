@@ -582,6 +582,37 @@ class TabServerTest(_Session):
         # A view that watches nothing is told nothing of the engine.
         self.assertEqual(self.call("cad_sync", {"view": "v1", "surface": "tab"})["structuredContent"], {"requests": []})
 
+    def test_a_view_reads_the_home_through_its_tunnel_and_hears_each_change_on_its_sync(self) -> None:
+        from cad.engine.ids import file_id
+
+        status, home = self.http("GET", "/api/home?place=recents")
+        self.assertEqual((status, home["rows"]), (200, []))
+        watch = {"places": ["recents"]}
+
+        def sync(**extra) -> dict:
+            return self.call("cad_sync", {"view": "v1", "surface": "tab", "watch": watch, **extra})["structuredContent"]
+
+        # The first answer says the place's revision: the one its read answered.
+        first = sync()
+        said = {event["event"]: event["data"] for event in first["events"]}
+        self.assertEqual(said["home"], {"place": "recents", "revision": home["revision"]})
+        # The view's change, through its tunnel: its next sync says the place's new revision, the one its read answers.
+        self.assertEqual(self.http("GET", f"/api/documents?path={quote(self.bracket)}")[0], 200)  # its page, opened
+        status, changed = self.http("POST", "/api/home", {"action": "star", "id": file_id(self.bracket)})
+        self.assertEqual((status, changed["row"]["starred"], changed["row"]["path"]),
+                         (200, True, self.bracket.replace(os.sep, "/")))
+        cursor, moved, deadline = first["cursor"], [], time.monotonic() + 10
+        while not moved and time.monotonic() < deadline:
+            answer = sync(cursor=cursor)
+            cursor, moved = answer["cursor"], [event for event in answer["events"] if event["event"] == "home"]
+        [event] = moved
+        status, home = self.http("GET", "/api/home?place=recents")
+        self.assertEqual((event["data"]["revision"], [row["id"] for row in home["rows"]]),
+                         (home["revision"], [file_id(self.bracket)]))
+        # What the engine does for the view's own server: open the web viewer's page in the person's browser.
+        status, server = self.http("GET", "/api/server")
+        self.assertEqual((status, server["capabilities"]["openInBrowser"]), (200, True))
+
     def test_the_sidebar_and_a_tab_with_nothing_to_show_open_the_home(self) -> None:
         self.http("PATCH", "/api/v1/documents", {"action": "open", "path": self.bracket})
         home = self.launch("cad_home")
