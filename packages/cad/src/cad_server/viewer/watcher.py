@@ -13,11 +13,16 @@ the first stream and stops with the last; it ends when the engine stops.
 
 What it finds is kept as the latest state of each subject -- a document's listing, its build, a place's revision,
 the engine's facts, the settings, an export job -- each with the sequence number of its last change. A stream's
-first events are the current state of what it names (``since(None)``), and each later read the subjects it names
-that changed since the number it last read (``since(cursor)``), each once, as it is now: what a page reconnecting
-reads is the current state again, never a backlog. A caller that cannot hold a stream (the CAD app's sync, one call
-a second) reads the same events the same way (``Watcher.since``): what it names stays watched for ``LEASE`` seconds
-after each read.
+first events are the current state of what it names, looked at afresh as it opens (never the last look's), and each
+later read the subjects it names that changed since the number it last read, each once, as it is now: what a page
+reconnecting reads is the current state again, never a backlog. A caller that cannot hold a stream (the CAD app's
+sync, one call a second) reads the same events the same way (``Watcher.since``), by an opaque cursor this watcher
+alone reads: one of another engine, one ahead of it, or one given for other documents or places reads as none, the
+current state of all it names. What it names stays watched for ``LEASE`` seconds after each read.
+
+No file is read or stated under the watcher's lock, which every stream's read takes: what to look at is taken under
+it, looked at with no lock held, and what was found published under it again, the newest look of each subject
+winning (``_Looked``). A change it is told of (``poke``, ``refresh``) wakes its thread at once.
 
 A stream marks its documents watched while it is open, for every kind (``serve.Server.watch``: law 18, a watched
 model keeps its worker; a browser page's stream shows its documents there, ``in_page``).
@@ -26,9 +31,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import secrets
 import threading
 import time
-import weakref
 from typing import Any
 
 from .document_files import entries, listing, look
@@ -42,7 +47,7 @@ FACTS = 2.0
 # How long what a caller without a stream names stays watched after its read (``Watcher.since``).
 LEASE = 10.0
 
-_WATCHERS: "weakref.WeakKeyDictionary[Any, Watcher]" = weakref.WeakKeyDictionary()
+# Guards the one watcher an engine's server holds (``Watcher.of``).
 _WATCHERS_LOCK = threading.Lock()
 
 
@@ -64,46 +69,65 @@ def _digest(value: Any) -> str:
 
 
 class _Document:
-    """A document watched: its id, its file and kind, how many streams name it, until when a caller without a stream
-    keeps it, the paths its listing depends on, its build's count and what its last ``document`` event said."""
+    """A document watched: its id, its file and kind (its path kept while it is gone, so it is looked for again), how
+    many streams name it, until when a caller without a stream keeps it, the paths its listing depends on, its build's
+    count, what its last ``document`` event said, and when the look that said it began."""
 
-    __slots__ = ("ident", "path", "kind", "refs", "until", "looked", "count", "said")
+    __slots__ = ("ident", "path", "kind", "refs", "until", "looked", "count", "said", "seen")
 
     def __init__(self, ident: str, path: str | None, kind: str | None) -> None:
         self.ident, self.path, self.kind = ident, path, kind
         self.refs = 0
         self.until = 0.0
         self.looked: tuple[str, ...] = (path,) if path else ()
-        self.count = 0
+        self.count = -1
         self.said: Any = None
+        self.seen = float("-inf")
 
 
 class _Place:
-    """A place of the home watched: its app's reads answer it, ``looked`` its records' states (``look``)."""
+    """A place of the home watched: its app's reads answer it, ``looked`` its records' paths, ``revision`` what its
+    last ``home`` event said, ``seen`` when the look that said it began."""
 
-    __slots__ = ("place", "app", "refs", "until", "looked", "revision")
+    __slots__ = ("place", "app", "refs", "until", "looked", "revision", "seen")
 
     def __init__(self, place: str, app: Any) -> None:
         self.place, self.app = place, app
         self.refs = 0
         self.until = 0.0
         self.looked: tuple[str, ...] = ()
-        self.revision: str | None = None
+        self.revision: Any = ()
+        self.seen = float("-inf")
 
 
 class _App:
-    """An application streams are served by: its engine's facts and settings as last read, when, and its export jobs'
-    sequences as last seen."""
+    """An application streams are served by: its engine's facts and settings as last said, when they were last read
+    (``at``) and when the look that said them began (``seen``), and its export jobs' sequences as last seen."""
 
-    __slots__ = ("app", "refs", "until", "engine", "settings", "at", "sequences")
+    __slots__ = ("app", "refs", "until", "engine", "settings", "at", "seen", "sequences")
 
     def __init__(self, app: Any) -> None:
         self.app = app
         self.refs = 0
         self.until = 0.0
         self.engine = self.settings = None
-        self.at = 0.0
+        self.at = float("-inf")
+        self.seen = float("-inf")
         self.sequences: dict[str, int] = {}
+
+
+class _Looked:
+    """What one look found, with no lock held, of the subjects taken for it: published by ``Watcher._apply``, each
+    subject's only where no later look of it was published first (``started``)."""
+
+    def __init__(self, started: float) -> None:
+        self.started = started
+        self.states: dict[str, str | None] = {}
+        self.documents: list[tuple[_Document, Any, tuple[str, ...]]] = []
+        self.places: list[tuple[_Place, Any, tuple[str, ...]]] = []
+        self.builds: list[tuple[_Document, dict[str, Any]]] = []
+        self.facts: list[tuple[_App, Any, Any]] = []
+        self.exports: list[tuple[_App, dict[str, tuple[int, dict]]]] = []
 
 
 class Watcher:
@@ -114,7 +138,10 @@ class Watcher:
         self.server = server
         self.wake = server.changed if server is not None else threading.Condition()
         self.stopping = server.stopping if server is not None else threading.Event()
-        self.published = threading.Condition(threading.RLock())
+        self.lock = threading.RLock()
+        self.published = threading.Condition(self.lock)
+        # This watcher's own: a cursor names it, so one of another engine (or another start of it) reads as none.
+        self.instance = secrets.token_hex(8)
         self.seq = 0
         # Each subject's latest event and the sequence number of its last change.
         self.latest: dict[tuple, tuple[int, str, dict]] = {}
@@ -122,55 +149,76 @@ class Watcher:
         self.places: dict[str, _Place] = {}
         self.apps: dict[int, _App] = {}
         self.stamps: dict[str, str | None] = {}
-        self.looked_at = 0.0
+        self.looked_at = float("-inf")
+        # Told of a change since its thread last looked (``poke``), under ``wake``; the facts to read again at once
+        # (``refresh``), a flag no lock guards.
+        self.woken = False
+        self.refreshing = False
         self.closed = False
         self.thread: threading.Thread | None = None
 
     @classmethod
     def of(cls, server: Any) -> "Watcher":
-        """The engine's one watcher: ``server``'s (every application over it shares it), or a new one for None."""
+        """The engine's one watcher, which its server holds (``serve.Server.watcher``: every application over it
+        shares it, and it goes with the server); a new one of its own for None."""
         if server is None:
             return cls(None)
         with _WATCHERS_LOCK:
-            found = _WATCHERS.get(server)
-            if found is None:
-                found = _WATCHERS[server] = cls(server)
-            return found
+            if server.watcher is None:
+                server.watcher = cls(server)
+            return server.watcher
 
     # --- what is named --------------------------------------------------------------------------
 
     def subscribe(self, app: Any, documents, places, *, page: bool = False) -> "Subscription":
         """A stream's subscription to ``documents`` (``(id, path, kind)`` each, the path None for an id that names
-        nothing) and ``places`` of the home, served by ``app``; ``page``: a browser page's. Watched until it closes."""
+        no file this engine knows) and ``places`` of the home, served by ``app``; ``page``: a browser page's. Watched
+        until it closes."""
         return Subscription(self, app, list(documents), list(places), page)
 
-    def since(self, app: Any, documents, places, cursor: int | None) -> tuple[list[tuple[str, dict]], int]:
+    def since(self, app: Any, documents, places, cursor: str | None) -> tuple[list[tuple[str, dict]], str]:
         """The events a caller without a stream reads (the module): what ``documents`` and ``places`` are now
-        (``cursor`` None), else what changed of them since ``cursor``; and the cursor to read from next. What they
-        name stays watched for ``LEASE`` seconds."""
+        (``cursor`` None, or one this watcher did not give for them), else what changed of them since ``cursor``;
+        and the cursor to read from next, opaque. What they name stays watched for ``LEASE`` seconds."""
         documents = list(documents)
-        until = time.monotonic() + LEASE
-        with self.published:
-            self._take(app, documents, places, until=until)
-            found = self._events(app, [ident for ident, _path, _kind in documents], places, cursor)
-            seq = self.seq
+        idents = [ident for ident, _path, _kind in documents]
+        named = _digest([sorted(idents), sorted(places)])
+        with self.lock:
+            after = self._read(cursor, named)
+            held, taken, found = self._take(app, documents, places, until=time.monotonic() + LEASE)
+        if after is None:
+            looked = self._look(held, taken, found)
+        else:  # what this watcher holds no state of yet
+            looked = self._look(held if held.seen == float("-inf") else None,
+                                [document for document in taken if document.said is None],
+                                [place for place in found if place.revision == ()])
+        with self.lock:
+            self._apply(looked)
+            events, seq = self._events(app, idents, places, after), self.seq
         if self.server is not None:
-            for ident, path, _kind in documents:
-                if path is not None:
-                    self.server.sync(ident)  # watched for ``LIVE`` seconds more (law 18)
-        return found, seq
+            for ident in idents:
+                self.server.sync(ident)  # watched for ``LIVE`` seconds more (law 18)
+        return events, f"{self.instance}.{seq}.{named}"
+
+    def _read(self, cursor: Any, named: str) -> int | None:
+        """The sequence number a cursor of this watcher names, given for the same subjects (``named``); None for any
+        other: one of another watcher, one ahead of this one, one for other subjects, or no cursor."""
+        instance, _, rest = str(cursor or "").partition(".")
+        seq, _, subjects = rest.partition(".")
+        if instance != self.instance or subjects != named or not seq.isdigit() or int(seq) > self.seq:
+            return None
+        return int(seq)
 
     def refresh(self) -> None:
         """Read the engine's facts and the settings again at once: this engine changed one (a settings change, an
-        update asked for)."""
-        with self.published:
-            for held in self.apps.values():
-                held.at = 0.0
+        update asked for). Takes no lock a stream's read waits on."""
+        self.refreshing = True
         self.poke()
 
     def poke(self) -> None:
-        """Wake the watcher's thread: something it watches may have changed."""
+        """Wake the watcher's thread at once: something it watches may have changed."""
         with self.wake:
+            self.woken = True
             self.wake.notify_all()
 
     def close(self) -> None:
@@ -182,40 +230,38 @@ class Watcher:
 
     # --- under the lock: interest, events ----------------------------------------------------------
 
-    def _take(self, app: Any, documents, places, *, refs: int = 0, until: float = 0.0) -> None:
-        """What a subscription or a read names, taken: each tracked from now on, its state found where it was not."""
+    def _take(self, app: Any, documents, places, *, refs: int = 0, until: float = 0.0):
+        """What a subscription or a read names, taken: each tracked from now on (its state found by a look after),
+        and the thread started. The app's, the documents' and the places' records."""
         key = id(app)
         held = self.apps.get(key)
         if held is None:
             held = self.apps[key] = _App(app)
-            self._facts(held)
-            self._exports(held)
         held.refs += refs
         held.until = max(held.until, until)
+        taken = []
         for ident, path, kind in documents:
             document = self.documents.get(ident)
             if document is None:
                 document = self.documents[ident] = _Document(ident, path, kind)
-                self._list(document)
-                self._build(document)
             elif document.path is None and path is not None:  # an id that named nothing names a file now
-                document.path, document.kind = path, kind
-                self._list(document)
-                self._build(document)
+                document.path, document.kind, document.looked = path, kind, (path,)
             document.refs += refs
             document.until = max(document.until, until)
+            taken.append(document)
+        found = []
         for place in places:
-            found = self.places.get(place)
-            if found is None:
-                found = self.places[place] = _Place(place, app)
-                self._home(found)
-            found.refs += refs
-            found.until = max(found.until, until)
+            known = self.places.get(place)
+            if known is None:
+                known = self.places[place] = _Place(place, app)
+            known.refs += refs
+            known.until = max(known.until, until)
+            found.append(known)
         self._start()
+        return held, taken, found
 
     def _let_go(self, app: Any, documents, places) -> None:
         """A subscription closed: what it named is no longer watched for it."""
-        now = time.monotonic()
         held = self.apps.get(id(app))
         if held is not None:
             held.refs -= 1
@@ -224,10 +270,10 @@ class Watcher:
             if document is not None:
                 document.refs -= 1
         for place in places:
-            found = self.places.get(place)
-            if found is not None:
-                found.refs -= 1
-        self._expire(now)
+            known = self.places.get(place)
+            if known is not None:
+                known.refs -= 1
+        self._expire(time.monotonic())
         self.published.notify_all()
 
     def _expire(self, now: float) -> None:
@@ -237,8 +283,8 @@ class Watcher:
                 del self.documents[ident]
                 self.latest.pop(("document", ident), None)
                 self.latest.pop(("build", ident), None)
-        for place, found in list(self.places.items()):
-            if found.refs <= 0 and found.until <= now:
+        for place, known in list(self.places.items()):
+            if known.refs <= 0 and known.until <= now:
                 del self.places[place]
                 self.latest.pop(("home", place), None)
         for key, held in list(self.apps.items()):
@@ -280,92 +326,86 @@ class Watcher:
                          and (subject in named or (subject[0] == "export" and subject[1] == key)))
         return [(event, data) for _seq, event, data in changed]
 
-    # --- what is found ----------------------------------------------------------------------------
+    # --- a look, with no lock held, and what it found published ------------------------------------
 
-    def _list(self, document: _Document) -> None:
-        """A document's listing found again, its event published where it differs from the last: its files and their
-        version (and its facts, where its type has any), or ``gone`` once its file is."""
-        try:
-            found = listing(document.path, document.kind) if document.path is not None else None
-        except (FileNotFoundError, ValueError):
-            found = None
-        except Exception:  # noqa: BLE001 - a listing that fails says the document is not there, never stops the thread
-            found = None
-        if found is None:
-            document.looked = (document.path,) if document.path else ()
-            said: dict[str, Any] = {"id": document.ident, "gone": True}
-        else:
-            document.looked = found.looked
-            said = {"id": document.ident, "version": found.version, "files": entries(found)}
-            if found.facts:
-                said["facts"] = found.facts
-        if said != document.said:
-            document.said = said
-            self._publish(("document", document.ident), "document", said)
+    def _look(self, held: _App | None, documents, places, *, facts: bool = True, states=None) -> _Looked:
+        """One look at what was taken, with no lock held: each document listed (``document_files.listing``) and its
+        build as the engine has it, each place's read (``app.home_place``), the app's facts and settings (``facts``)
+        and its export jobs, and the paths of ``states`` stated."""
+        looked = _Looked(time.monotonic())
+        for path in states or ():
+            looked.states[path] = look(path)
+        for document in documents:
+            found, paths = _listed(document.ident, document.path, document.kind)
+            looked.documents.append((document, found, paths))
+            if self.server is not None and document.path is not None:
+                looked.builds.append((document, self.server.build_of(document.ident)))
+        for place in places:
+            try:
+                answer, paths = place.app.home_place(place.place)
+            except Exception:  # noqa: BLE001 - a place that does not read has no revision, never stops the thread
+                answer, paths = None, ()
+            looked.places.append((place, None if answer is None else _digest(answer), tuple(paths)))
+        if held is not None:
+            if facts:
+                looked.facts.append((held, _read(held.app.engine_facts), _read(held.app.settings)))
+            jobs = held.app._exports
+            if jobs is not None:
+                jobs.heard = self.poke  # woken by every change of a job from now on
+                with jobs.changed:
+                    looked.exports.append((held, {ident: (job["sequence"], jobs.public(job))
+                                                  for ident, job in jobs.jobs.items()}))
+        return looked
 
-    def _build(self, document: _Document) -> None:
-        """A document's build, as the engine has it (``serve.Server.build_of``), published when its count moved:
-        ``building`` with its last frame (``progress``), ``failed`` with what failed (``failure``), else ``idle``."""
-        if self.server is None or document.path is None:
-            return
-        build = self.server.build_of(document.ident)
-        if ("build", document.ident) in self.latest and build["progress"] == document.count:
-            return
-        document.count = build["progress"]
-        state = "building" if build["building"] else "failed" if build["failed"] else "idle"
-        self._publish(("build", document.ident), "build", {"id": document.ident, "state": state,
-                                                           "progress": build["building"], "failure": build["failed"]})
-
-    def _home(self, found: _Place) -> None:
-        """A place's revision found again: a digest of what the home's read of it answers now, and the records that
-        answer depends on (``looked``); published when it moved."""
-        try:
-            answer, looked = found.app.home_place(found.place)
-        except Exception:  # noqa: BLE001 - a place that does not read has no revision, never stops the thread
-            answer, looked = None, ()
-        found.looked = tuple(looked)
-        revision = None if answer is None else _digest(answer)
-        if revision != found.revision or ("home", found.place) not in self.latest:
-            found.revision = revision
-            self._publish(("home", found.place), "home", {"place": found.place, "revision": revision})
-
-    def _facts(self, held: _App) -> None:
-        """The engine's facts and the settings read again (``app.engine_facts``, ``app.settings``), each published
-        when it differs from the last."""
-        key = id(held.app)
-        held.at = time.monotonic()
-        try:
-            engine = held.app.engine_facts()
-        except Exception:  # noqa: BLE001 - a record that does not read says nothing new
-            engine = held.engine
-        if engine is not None and engine != held.engine:
-            held.engine = engine
-            self._publish(("engine", key), "engine", engine)
-        try:
-            settings = held.app.settings()
-        except Exception:  # noqa: BLE001
-            settings = held.settings
-        if settings is not None and settings != held.settings:
-            held.settings = settings
-            self._publish(("settings", key), "settings", settings)
-
-    def _exports(self, held: _App) -> None:
-        """The app's export jobs whose state moved since last seen, each published as ``GET /api/exports/<job>``
-        answers it; a job gone since, said once as ``expired``."""
-        jobs = held.app._exports
-        if jobs is None:
-            return
-        jobs.heard = self.poke  # woken by every change of a job from now on
-        key = id(held.app)
-        with jobs.changed:
-            found = {ident: (job["sequence"], jobs.public(job)) for ident, job in jobs.jobs.items()}
-        for ident, (sequence, public) in found.items():
-            if held.sequences.get(ident) != sequence:
-                held.sequences[ident] = sequence
-                self._publish(("export", key, ident), "export", public)
-        for ident in [ident for ident in held.sequences if ident not in found]:
-            del held.sequences[ident]
-            self.latest.pop(("export", key, ident), None)
+    def _apply(self, looked: _Looked) -> None:
+        """What a look found published (under the lock): each subject whose state differs from what its last event
+        said, where it is still watched and no later look of it was published first."""
+        started = looked.started
+        self.stamps.update(looked.states)
+        for document, found, paths in looked.documents:
+            if self.documents.get(document.ident) is not document or started < document.seen:
+                continue
+            document.seen, document.looked = started, paths
+            if found != document.said:
+                document.said = found
+                self._publish(("document", document.ident), "document", found)
+        for document, build in looked.builds:
+            if self.documents.get(document.ident) is not document or build["progress"] <= document.count:
+                continue
+            document.count = build["progress"]
+            state = "building" if build["building"] else "failed" if build["failed"] else "idle"
+            self._publish(("build", document.ident), "build", {"id": document.ident, "state": state,
+                                                               "progress": build["building"], "failure": build["failed"]})
+        for place, revision, paths in looked.places:
+            if self.places.get(place.place) is not place or started < place.seen:
+                continue
+            place.seen, place.looked = started, paths
+            if revision != place.revision:
+                place.revision = revision
+                self._publish(("home", place.place), "home", {"place": place.place, "revision": revision})
+        for held, engine, settings in looked.facts:
+            key = id(held.app)
+            if self.apps.get(key) is not held or started < held.seen:
+                continue
+            held.seen = held.at = started
+            if engine is not None and engine != held.engine:
+                held.engine = engine
+                self._publish(("engine", key), "engine", engine)
+            if settings is not None and settings != held.settings:
+                held.settings = settings
+                self._publish(("settings", key), "settings", settings)
+        for held, found in looked.exports:
+            key = id(held.app)
+            if self.apps.get(key) is not held:
+                continue
+            for ident, (sequence, public) in found.items():
+                if held.sequences.get(ident, -1) < sequence:
+                    held.sequences[ident] = sequence
+                    self._publish(("export", key, ident), "export", public)
+            for ident in [ident for ident in held.sequences if ident not in found]:
+                # A job the app let go of (fetched, expired, past its history): its last event is no longer read.
+                del held.sequences[ident]
+                self.latest.pop(("export", key, ident), None)
 
     # --- the thread ----------------------------------------------------------------------------------
 
@@ -374,51 +414,79 @@ class Watcher:
             self.thread = threading.Thread(target=self._run, name="cad-viewer-watcher", daemon=True)
             self.thread.start()
 
+    def _generation(self) -> int:
+        """The engine's count of its changes (``serve.Server.generation``), which a build's every frame moves."""
+        return self.server.generation if self.server is not None else 0
+
     def _run(self) -> None:
+        generation = self._generation()
         while True:
             with self.wake:
-                self.wake.wait(LOOK)
+                self.wake.wait_for(lambda: self.woken or self._generation() != generation or self.stopping.is_set(),
+                                   LOOK)
+                self.woken = False
+                generation = self._generation()
             if self.stopping.is_set():
                 self.close()
-            with self.published:
+            with self.lock:
                 if self.closed or not (self.documents or self.places or self.apps):
                     self.thread = None
                     return
-                self._tick(time.monotonic())
+                now = time.monotonic()
+                self._expire(now)
+                states = None
+                if now - self.looked_at >= LOOK:  # the paths stated twice a second, however often it wakes
+                    self.looked_at = now
+                    states = {path for document in self.documents.values() for path in document.looked}
+                    states.update(path for known in self.places.values() for path in known.looked)
+                    for path in [path for path in self.stamps if path not in states]:
+                        del self.stamps[path]
+                    before = dict(self.stamps)
+                refreshing, self.refreshing = self.refreshing, False
+                documents, places = list(self.documents.values()), list(self.places.values())
+                apps = [(held, refreshing or now - held.at >= FACTS) for held in self.apps.values()]
+            looked = self._look(None, [], [], states=states)
+            if states is not None:
+                moved = {path for path, state in looked.states.items() if path not in before or before[path] != state}
+                again = self._look(None, [document for document in documents if moved.intersection(document.looked)],
+                                   [known for known in places if moved.intersection(known.looked)])
+                looked.documents, looked.places = again.documents, again.places
+            looked.builds = [(document, self.server.build_of(document.ident)) for document in documents
+                             if document.path is not None] if self.server is not None else []
+            for held, due in apps:
+                found = self._look(held, [], [], facts=due)
+                looked.facts += found.facts
+                looked.exports += found.exports
+            with self.lock:
+                self._apply(looked)
 
-    def _tick(self, now: float) -> None:
-        """One look (the module): the paths what is named depends on, stated again at most ``LOOK`` apart, and what
-        moved listed or read again; every build; every app's export jobs, and its facts each ``FACTS`` seconds."""
-        self._expire(now)
-        if now - self.looked_at >= LOOK:
-            self.looked_at = now
-            paths = {path for document in self.documents.values() for path in document.looked}
-            paths.update(path for found in self.places.values() for path in found.looked)
-            moved = set()
-            for path in paths:
-                state = look(path)
-                if path not in self.stamps or self.stamps[path] != state:
-                    moved.add(path)
-                self.stamps[path] = state
-            for path in [path for path in self.stamps if path not in paths]:
-                del self.stamps[path]
-            for document in self.documents.values():
-                if moved.intersection(document.looked):
-                    self._list(document)
-            for found in self.places.values():
-                if moved.intersection(found.looked):
-                    self._home(found)
-        for document in self.documents.values():
-            self._build(document)
-        for held in self.apps.values():
-            self._exports(held)
-            if now - held.at >= FACTS:
-                self._facts(held)
+
+def _read(answer) -> Any:
+    """What ``answer()`` reads (a record of the engine's or the person's), None for one that does not read."""
+    try:
+        return answer()
+    except Exception:  # noqa: BLE001 - a record that does not read says nothing new
+        return None
+
+
+def _listed(ident: str, path: str | None, kind: str | None) -> tuple[dict, tuple[str, ...]]:
+    """A document's ``document`` event as its files are now -- its files and their version (and its type's facts),
+    or ``gone`` -- and the paths its listing depends on (its own path while it is gone, so it is looked for again)."""
+    try:
+        found = listing(path, kind) if path is not None and kind is not None else None
+    except Exception:  # noqa: BLE001 - a listing that fails says the document is not there, never stops the thread
+        found = None
+    if found is None:
+        return {"id": ident, "gone": True}, (path,) if path else ()
+    said = {"id": ident, "version": found.version, "files": entries(found)}
+    if found.facts:
+        said["facts"] = found.facts
+    return said, found.looked
 
 
 class Subscription:
     """One stream's subscription (``Watcher.subscribe``), a context: what it names is watched from its start to its
-    end, and the engine counts each document watched (``serve.Server.watch``)."""
+    end, and the engine counts each document watched (``serve.Server.watch``). Its first state is a look of its own."""
 
     def __init__(self, watcher: Watcher, app: Any, documents: list, places: list, page: bool) -> None:
         self.watcher, self.app, self.documents, self.places, self.page = watcher, app, documents, places, page
@@ -426,8 +494,11 @@ class Subscription:
 
     def __enter__(self) -> "Subscription":
         watcher = self.watcher
-        with watcher.published:
-            watcher._take(self.app, self.documents, self.places, refs=1)
+        with watcher.lock:
+            held, taken, found = watcher._take(self.app, self.documents, self.places, refs=1)
+        looked = watcher._look(held, taken, found)
+        with watcher.lock:
+            watcher._apply(looked)
         if watcher.server is not None:
             for ident in self.idents:
                 watcher.server.watch(ident, self.page)
@@ -438,13 +509,13 @@ class Subscription:
         if watcher.server is not None:
             for ident in self.idents:
                 watcher.server.unwatch(ident, self.page)
-        with watcher.published:
+        with watcher.lock:
             watcher._let_go(self.app, self.documents, self.places)
 
     def since(self, cursor: int | None) -> tuple[list[tuple[str, dict]], int]:
-        """Its events (``Watcher._events``) and the cursor to read from next."""
+        """Its events (``Watcher._events``) and the sequence number to read from next."""
         watcher = self.watcher
-        with watcher.published:
+        with watcher.lock:
             return watcher._events(self.app, self.idents, self.places, cursor), watcher.seq
 
     def wait(self, cursor: int, timeout: float) -> bool:

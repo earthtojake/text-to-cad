@@ -49,7 +49,7 @@ import io
 import json
 import os
 import re
-import select
+import selectors
 import socket
 from typing import Any, Iterable
 
@@ -395,7 +395,10 @@ class EventStream:
             return True
         connection = response._handler.connection
         try:
-            readable, _, _ = select.select([connection], [], [], 0)
+            # ``selectors``, not ``select.select``: a socket numbered past 1023 is one select cannot name on POSIX.
+            with selectors.DefaultSelector() as selector:
+                selector.register(connection, selectors.EVENT_READ)
+                readable = selector.select(0)
             if readable and not connection.recv(1, socket.MSG_PEEK):
                 response._left()
         except (OSError, ValueError):

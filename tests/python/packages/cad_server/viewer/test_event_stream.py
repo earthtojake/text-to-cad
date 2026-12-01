@@ -18,16 +18,21 @@ import shutil
 import socket
 import tempfile
 import threading
+import gc
 import time
 import unittest
+import weakref
 from pathlib import Path
+from unittest import mock
 from urllib.parse import quote
 
 from cad.engine.serve import Server as EngineServer
 from cad_server.viewer import handler as handler_module
+from cad_server.viewer import watcher as watcher_module
 from cad_server.viewer.engine_app import ViewerApp
 from cad_server.viewer.exports import ExportJobs
 from cad_server.viewer.http_app import create_cad_app
+from cad_server.viewer.response import EventStream
 
 # How long any one awaited condition may take before the test fails: far more than the watcher's half-second look.
 PATIENCE = 20.0
@@ -180,7 +185,9 @@ class TheStreamsHead(unittest.TestCase):
         self.assertEqual(stream.buffer, b"")
 
     def test_what_a_stream_names_is_checked_before_it_begins(self) -> None:
-        for query in ("doc=nothing", "home=elsewhere", "home=project/"):
+        ident = "6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab"
+        for query in ("doc=nothing", "home=elsewhere", "home=project/", f"doc={ident}~anything",
+                      f"doc={ident}~preview-short"):
             with self.subTest(query=query):
                 connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=PATIENCE)
                 connection.request("GET", f"/api/events?{query}")
@@ -261,6 +268,37 @@ class AStream(unittest.TestCase):
         self.assertEqual((ready["id"], ready["filename"]), (job["id"], "part.stl"))
         self.assertTrue(written.is_set())
 
+    def test_an_export_of_a_format_its_kind_does_not_offer_is_refused_and_one_whose_file_changed_since_fails(self) -> None:
+        path, read = self.fixture.document("part.step", b"ISO-10303-21;")
+        running, go = threading.Event(), threading.Event()
+        self.addCleanup(go.set)
+
+        def run(spec, target, _progress):
+            if spec["format"] == "stl":  # the first job holds the queue until the file has changed
+                running.set()
+                go.wait(PATIENCE)
+            target.write_bytes(b"made")
+
+        jobs = self.fixture.app._exports = ExportJobs(self.fixture.engine, root=str(self.fixture.base), run=run)
+
+        def asked(request, format):
+            return self.fixture.request("POST", f"/api/documents/{read['id']}/exports", {
+                "requestId": f"request-{request}-0123456789", "epoch": jobs.epoch,
+                "source": {"doc": read["id"], "revision": read["version"]}, "format": format})
+
+        status, refused = asked("gerbers", "gerbers")
+        self.assertEqual((status, set(refused)), (400, {"error", "hint"}), "a STEP exports no Gerbers")
+        self.assertEqual(asked("first", "stl")[0], 202)
+        self.assertTrue(running.wait(PATIENCE))
+        status, queued = asked("second", "glb")  # checked against the file as it is now, then queued
+        self.assertEqual(status, 202, queued)
+        path.write_bytes(b"ISO-10303-21; saved since")
+        go.set()
+        with jobs.changed:
+            self.assertTrue(jobs.changed.wait_for(lambda: jobs.jobs[queued["id"]]["state"] in ("ready", "failed"), PATIENCE))
+        self.assertEqual(jobs.jobs[queued["id"]]["state"], "failed")
+        self.assertIn("The source changed", jobs.jobs[queued["id"]]["error"])
+
     def test_a_settings_change_is_a_settings_event_on_every_stream(self) -> None:
         stream = self.fixture.events()
         self.addCleanup(stream.close)
@@ -326,8 +364,9 @@ class TheWatcher(unittest.TestCase):
         first, cursor = watcher.since(app, named, ["recents"], None)
         self.assertEqual([name for name, _data in first], ["engine", "document", "home", "settings"])
         self.assertEqual(watcher.since(app, named, ["recents"], cursor)[0], [])
+        said = watcher.latest[("document", read["id"])][0]
         path.write_bytes(b"0\nEOF\n\n")
-        self.fixture.settled(lambda: watcher.latest[("document", read["id"])][0] > cursor)
+        self.fixture.settled(lambda: watcher.latest[("document", read["id"])][0] > said)
         changed, _cursor = watcher.since(app, named, ["recents"], cursor)
         self.assertEqual([name for name, _data in changed], ["document"])
         self.assertIn(read["id"], self.fixture.engine.watched(), "a caller's read keeps its documents watched")
@@ -338,9 +377,10 @@ class TheWatcher(unittest.TestCase):
         first = app.events_since([read["id"]], ["projects"], None)
         self.assertEqual([event["event"] for event in first["events"]], ["engine", "document", "home", "settings"])
         self.assertEqual(first["events"][1]["data"], {"id": read["id"], "version": read["version"], "files": read["files"]})
-        path.unlink()
         watcher = app.watcher
-        self.fixture.settled(lambda: watcher.latest[("document", read["id"])][0] > first["cursor"])
+        said = watcher.latest[("document", read["id"])][0]
+        path.unlink()
+        self.fixture.settled(lambda: watcher.latest[("document", read["id"])][0] > said)
         self.assertEqual(app.events_since([read["id"]], ["projects"], first["cursor"])["events"],
                          [{"event": "document", "data": {"id": read["id"], "gone": True}}])
         with self.assertRaises(ValueError):
@@ -351,8 +391,9 @@ class TheWatcher(unittest.TestCase):
         app, watcher = self.fixture.app, self.fixture.app.watcher
         first, cursor = watcher.since(app, [], ["recents"], None)
         before = dict(first)["home"]
+        said = watcher.latest[("home", "recents")][0]
         app.library.opened(str(path))  # a page opened it: Recents lists it now
-        self.fixture.settled(lambda: watcher.latest[("home", "recents")][0] > cursor)
+        self.fixture.settled(lambda: watcher.latest[("home", "recents")][0] > said)
         after = dict(watcher.since(app, [], ["recents"], cursor)[0])["home"]
         self.assertEqual(after["place"], "recents")
         self.assertNotEqual(after["revision"], before["revision"])
@@ -362,3 +403,162 @@ class TheWatcher(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class TheWatchersCursor(unittest.TestCase):
+    """A caller without a stream reads by an opaque cursor: one it was not given for what it names now reads as none."""
+
+    def setUp(self) -> None:
+        self.fixture = EngineFixture()
+        self.addCleanup(self.fixture.close)
+
+    def test_a_cursor_of_another_engine_one_ahead_or_a_garbled_one_reads_the_current_state(self) -> None:
+        _path, read = self.fixture.document("part.step", b"ISO-10303-21;")
+        app = self.fixture.app
+        first = app.events_since([read["id"]], [], None)
+        instance, seq, named = first["cursor"].split(".")
+        for cursor in (f"{'0' * 16}.{seq}.{named}", f"{instance}.{int(seq) + 1000}.{named}", "garbled", 7):
+            with self.subTest(cursor=cursor):
+                again = app.events_since([read["id"]], [], cursor)
+                self.assertEqual([event["event"] for event in again["events"]], ["engine", "document", "settings"])
+        self.assertEqual(app.events_since([read["id"]], [], first["cursor"])["events"], [])
+
+    def test_a_document_named_anew_under_an_old_cursor_reads_its_state(self) -> None:
+        _first_path, first = self.fixture.document("one.step", b"ISO-10303-21;")
+        _second_path, second = self.fixture.document("two.step", b"ISO-10303-21; two")
+        app = self.fixture.app
+        app.events_since([second["id"]], [], None)  # watched by another caller: its state is old news to this one
+        cursor = app.events_since([first["id"]], [], None)["cursor"]
+        both = app.events_since([first["id"], second["id"]], [], cursor)["events"]
+        self.assertIn({"event": "document", "data": {"id": second["id"], "version": second["version"],
+                                                     "files": second["files"]}}, both)
+
+
+class AStreamsFirstState(unittest.TestCase):
+    """A stream's first events are a look of their own, its document looked for while its file is gone, and its
+    watcher's thread woken at once by what it is told."""
+
+    def setUp(self) -> None:
+        self.fixture = EngineFixture()
+        self.addCleanup(self.fixture.close)
+        # A look twice a minute: nothing below may wait on the watcher's next look.
+        slow = mock.patch.object(watcher_module, "LOOK", 30.0)
+        slow.start()
+        self.addCleanup(slow.stop)
+
+    def test_a_stream_opened_while_its_file_is_gone_says_when_it_is_back(self) -> None:
+        path, read = self.fixture.document("part.step", b"ISO-10303-21;")
+        path.unlink()
+        stream = self.fixture.events(docs=[read["id"]])
+        self.addCleanup(stream.close)
+        self.assertEqual(stream.until(lambda name, data: name == "document")[1], {"id": read["id"], "gone": True})
+        with mock.patch.object(watcher_module, "LOOK", 0.5):
+            path.write_bytes(b"ISO-10303-21; back")
+            self.fixture.app.watcher.poke()
+            back = stream.until(lambda name, data: name == "document")[1]
+        self.assertEqual(back, {key: value for key, value in self.fixture.request("GET", f"/api/documents/{read['id']}")[1].items()
+                                if key in ("id", "version", "files")})
+
+    def test_a_streams_first_state_is_looked_at_as_it_opens(self) -> None:
+        path, read = self.fixture.document("part.step", b"ISO-10303-21;")
+        watching = self.fixture.events(docs=[read["id"]])
+        self.addCleanup(watching.close)
+        watching.until(lambda name, data: name == "settings")
+        path.unlink()  # the watcher's next look is half a minute away
+        stream = self.fixture.events(docs=[read["id"]])
+        self.addCleanup(stream.close)
+        self.assertEqual(stream.until(lambda name, data: name == "document")[1], {"id": read["id"], "gone": True})
+
+    def test_a_build_told_while_the_watcher_looks_is_said_at_once(self) -> None:
+        _path, read = self.fixture.document("part.xbf", b"XBF")
+        ident, engine = read["id"], self.fixture.engine
+        stream = self.fixture.events(docs=[ident])
+        self.addCleanup(stream.close)
+        stream.until(lambda name, data: name == "settings")
+        looking, go = threading.Event(), threading.Event()
+        real = watcher_module.look
+
+        def held(path):
+            looking.set()
+            go.wait(PATIENCE)
+            return real(path)
+
+        with mock.patch.object(watcher_module, "look", held):
+            self.fixture.app.watcher.looked_at = float("-inf")  # its next look states its paths: it is held there
+            self.fixture.app.watcher.poke()
+            self.assertTrue(looking.wait(PATIENCE))
+            engine.building({"kind": "build", "stage": "Building part"}, [ident])  # told while it looks
+            go.set()
+            self.assertEqual(stream.until(lambda name, data: name == "build")[1]["state"], "building")
+
+    def test_a_slow_look_holds_up_no_other_page_and_no_settings_change(self) -> None:
+        slowpath, slow = self.fixture.document("slow.step", b"ISO-10303-21;")
+        _path, other = self.fixture.document("part.step", b"ISO-10303-21;")
+        stream = self.fixture.events(docs=[slow["id"]])
+        self.addCleanup(stream.close)
+        stream.until(lambda name, data: name == "settings")
+        looking, go = threading.Event(), threading.Event()
+        self.addCleanup(go.set)
+        real = watcher_module.look
+
+        def hung(path):  # a file on a share that does not answer
+            if path.endswith("slow.step"):
+                looking.set()
+                go.wait(PATIENCE)
+            return real(path)
+
+        with mock.patch.object(watcher_module, "look", hung):
+            self.fixture.app.watcher.looked_at = float("-inf")
+            self.fixture.app.watcher.poke()
+            self.assertTrue(looking.wait(PATIENCE))
+            status, _settings = self.fixture.request("PUT", "/api/settings", {"language": {"locale": "ja"}})
+            another = self.fixture.events(docs=[other["id"]])
+            self.addCleanup(another.close)
+            self.assertEqual(another.next()[0], "engine")
+            self.assertEqual((status, go.is_set()), (200, False), "answered while the look still hangs")
+            go.set()
+
+
+class TheWatchersPlace(unittest.TestCase):
+    def test_an_engines_watcher_goes_with_its_server(self) -> None:
+        class Server:  # what a watcher reads of an engine's server
+            def __init__(self) -> None:
+                self.changed, self.stopping, self.watcher, self.generation = threading.Condition(), threading.Event(), None, 0
+
+        server = Server()
+        watcher = watcher_module.Watcher.of(server)
+        self.assertIs(watcher_module.Watcher.of(server), watcher)
+        gone = weakref.ref(server)
+        del server, watcher
+        gc.collect()
+        self.assertIsNone(gone(), "nothing keeps a server alive for its watcher")
+
+
+@unittest.skipUnless(os.name == "posix", "a descriptor's number past select's set is POSIX's")
+class AStreamOnAHighDescriptor(unittest.TestCase):
+    def test_a_stream_whose_socket_is_numbered_past_1023_still_asks_whether_its_page_left(self) -> None:
+        import fcntl
+        import resource
+
+        from cad_server.viewer.response import Response
+
+        soft, hard = resource.getrlimit(resource.RLIMIT_NOFILE)
+        if max(soft, hard if hard != resource.RLIM_INFINITY else 4096) < 1200:
+            self.skipTest("this account may hold too few files")
+        if soft < 1200:
+            resource.setrlimit(resource.RLIMIT_NOFILE, (min(hard, 4096) if hard != resource.RLIM_INFINITY else 4096, hard))
+            self.addCleanup(resource.setrlimit, resource.RLIMIT_NOFILE, (soft, hard))
+        ours, theirs = socket.socketpair()
+        self.addCleanup(theirs.close)
+        high = socket.socket(fileno=fcntl.fcntl(ours.fileno(), fcntl.F_DUPFD, 1100))
+        ours.close()
+        self.addCleanup(high.close)
+        self.assertGreaterEqual(high.fileno(), 1024)
+
+        class Handler:  # what a response writes to
+            connection, close_connection = high, False
+
+        stream = EventStream(Response(Handler()))
+        self.assertFalse(stream.left(), "a page still there has not left")
+        theirs.close()
+        self.assertTrue(stream.left())
