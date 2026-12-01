@@ -1349,7 +1349,7 @@ class DaemonServerTest(daemon_fixtures.DaemonCase):
 
     def test_a_served_xbf_is_its_model_and_follows_its_runs(self) -> None:
         """A model's .xbf opened by its path is the model, live while its worker holds the build: the page's id is the
-        model's, a run that changes it moves the page to the build's new generation, and its bytes are the build's."""
+        model's, a run that changes it moves the page's version (its file's), and its bytes are the build's."""
         self.script = self.folder / "pair.py"
         self.script.write_text(textwrap.dedent(PAIR.format(size=10)), encoding="utf-8")
         self.assertEqual(self.run_script("pair.py").returncode, 0)
@@ -1359,31 +1359,30 @@ class DaemonServerTest(daemon_fixtures.DaemonCase):
         url = urlsplit(served.stdout.strip())
         base, query = f"{url.scheme}://{url.netloc}", parse_qs(url.query)
         ident, token = url.path.strip("/"), query["token"][0]
-        api = f"{base}/api/v1/documents/xbf/{ident}"
 
         def shown() -> tuple[str, dict]:
-            """The version and the parts' keys by name a page reads in the document's bytes (``source``)."""
+            """The version and the parts' keys by name a page reads in the document's bytes (its read's file)."""
             from cad.engine import document
 
-            request = urllib.request.Request(f"{api}/source", headers={"Authorization": "Bearer " + token})
+            name = get_json(f"{base}/api/documents/{ident}", token)["files"][0]["name"]
+            request = urllib.request.Request(f"{base}/api/documents/{ident}/file?name={name}",
+                                             headers={"Authorization": "Bearer " + token})
             with urllib.request.urlopen(request, timeout=120) as response:
                 data, version = response.read(), response.headers["x-cad-version"]
             loaded = document.Loaded(Path("pair.xbf"), document.read_bytes(data))
             return version, {p.name: p.key for p in loaded.prototypes}
 
         version, before = shown()
-        self.assertEqual(version, get_json(f"{base}/api/v1/documents/{ident}/version?wait=0", token)["version"])
+        self.assertEqual(version, get_json(f"{base}/api/documents/{ident}", token)["files"][0]["version"])
         self.script.write_text(textwrap.dedent(PAIR.format(size=12)), encoding="utf-8")
         ran = self.run_script("pair.py")
         self.assertEqual(ran.returncode, 0, ran.stderr)
-        answer = get_json(f"{base}/api/v1/documents/{ident}/version?after={version}&wait=60", token)
         from cad.engine.ids import file_id
 
         self.assertEqual(ident, file_id(self.folder / "XBF/pair.xbf"), "the model's id, its .xbf's")
-        stat = (self.folder / "XBF/pair.xbf").stat()
-        self.assertNotEqual(answer["version"], f"{stat.st_mtime_ns}-{stat.st_size}", "the build's generation, not a file's")
         now, after = shown()
-        self.assertEqual(now, answer["version"], "its bytes, named by that generation")
+        self.assertNotEqual(now, version, "its bytes are the run's, of another version")
+        self.assertEqual(now, get_json(f"{base}/api/documents/{ident}", token)["files"][0]["version"])
         self.assertNotEqual(after["block"], before["block"])
         self.assertEqual(after["peg"], before["peg"])
 
@@ -1415,8 +1414,11 @@ class DaemonServerTest(daemon_fixtures.DaemonCase):
         url = urlsplit(served.stdout.strip())
         base, query = f"{url.scheme}://{url.netloc}", parse_qs(url.query)
         ident, token = url.path.strip("/"), query["token"][0]
-        version = f"{base}/api/v1/documents/{ident}/version"
-        idle = get_json(f"{version}?wait=0", token)
+        from tests.python.support.event_stream import Events
+
+        stream = Events(url.port, f"/api/events?doc={ident}", headers={"Authorization": f"Bearer {token}"})
+        self.addCleanup(stream.close)
+        idle = stream.until(lambda name, data: name == "document")[1]["version"]
         stl = self.folder / "pair.stl"
         written = stl.stat().st_mtime_ns
         self.script.write_text(slow.format(size=12), encoding="utf-8")
@@ -1425,17 +1427,14 @@ class DaemonServerTest(daemon_fixtures.DaemonCase):
         building = subprocess.Popen([sys.executable, "pair.py"], cwd=self.folder, env=self.env,
                                     stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.addCleanup(building.wait)
-        # Its .xbf's page is the model's: it hears the build as it goes, the STL held.
-        answer = idle
-        while (answer.get("building") or {}).get("stage") != "write" or (answer.get("building") or {}).get("detail") != "pair.stl":
-            answer = get_json(f"{version}?after={idle['version']}&progress={answer['progress']}&wait=60", token)
-            self.assertEqual(answer["version"], idle["version"], "the version moves only when the build is done")
+        # Its .xbf's page is the model's: its stream says the build as it goes, the STL held.
+        stream.until(lambda name, data: name == "build" and (data.get("progress") or {}).get("stage") == "write"
+                     and data["progress"].get("detail") == "pair.stl", patience=300)
         self.assertEqual(stl.stat().st_mtime_ns, written, "the page heard the build before the STL was written")
         gate.touch()
         self.assertEqual(building.wait(timeout=300), 0)
         self.assertNotEqual(stl.stat().st_mtime_ns, written)
-        moved = get_json(f"{version}?after={idle['version']}&wait=60", token)
-        self.assertNotEqual(moved["version"], idle["version"])
+        self.assertNotEqual(get_json(f"{base}/api/documents/{ident}", token)["version"], idle)
 
     def test_exports_and_a_model_s_document_through_the_daemon(self) -> None:
         self.script = self.folder / "pair.py"

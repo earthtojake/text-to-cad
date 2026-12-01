@@ -456,27 +456,6 @@ class ConnectedPoolTest(unittest.TestCase):
         self.assertFalse(any(worker.stopped for worker in watched))
         self.assertEqual([row["reason"] for row in daemon.supervisor.retired], ["LRU"])
 
-    def test_failed_wait_releases_watcher_and_memory_cap_still_retires(self) -> None:
-        from cad.engine.serve import Server
-
-        daemon = Daemon(cap=1)
-        daemon.supervisor.launch = Fake
-        server = daemon.server = Server(mesh_mode="inline")
-        self.addCleanup(daemon.shutdown)
-        ident = server.put(_address("a"), {"version": "one", "prototypes": []}, {})
-        worker = daemon.supervisor.lease("worker", "a.py", {})
-        daemon.builders[ident] = worker
-        with mock.patch.object(server, "version_of", side_effect=ValueError("unreadable")):
-            with self.assertRaisesRegex(ValueError, "unreadable"):
-                server.wait(ident, "one", 60)
-        self.assertFalse(server.watchers)
-        self.assertTrue(daemon.connected(worker))
-        worker.retired = True
-        daemon.supervisor.release(worker)
-        self.assertTrue(worker.stopped)
-        self.assertEqual(daemon.supervisor.retired[0]["reason"], "RSS")
-
-
 GATED = """
 import pathlib, time
 import build123d as bd
@@ -568,7 +547,8 @@ class DaemonPoolTest(unittest.TestCase):
         """A model's .xbf opened by its path is the model: a page watching it keeps the model's worker warm, so at the
         count cap (one, here) the next script's build starts past the cap rather than retire it (law 18)."""
         from urllib.parse import parse_qs, urlsplit
-        import urllib.request
+
+        from tests.python.support.event_stream import Events
 
         self.script("a")
         self.script("b")
@@ -576,11 +556,11 @@ class DaemonPoolTest(unittest.TestCase):
         served = self.cli("serve", "XBF/a.xbf")
         self.assertEqual(served.returncode, 0, served.stderr)
         url = urlsplit(served.stdout.strip())
-        version = f"{url.scheme}://{url.netloc}/api/v1/documents/{url.path.strip('/')}/version?wait=0"
         token = parse_qs(url.query)["token"][0]
-        with urllib.request.urlopen(urllib.request.Request(version, headers={"Authorization": "Bearer " + token}),
-                                    timeout=60) as response:  # a page's sync: the file is watched now
-            self.assertIn("version", json.loads(response.read()))
+        # A page's event stream naming the document: the file is watched while it is open.
+        stream = Events(url.port, f"/api/events?doc={url.path.strip('/')}", headers={"Authorization": f"Bearer {token}"})
+        self.addCleanup(stream.close)
+        stream.until(lambda name, data: name == "document")
         self.build("b")
         status = self.status()
         self.assertEqual(sorted(Path(w["script"]).name for w in status["workers"]), ["a.py", "b.py"],
