@@ -571,8 +571,8 @@ The home reads each place once as it is shown (`GET /api/home?place=`: Recents, 
 newest first), `parts`, how many part occurrences its document holds where the engine knows it (null where it does
 not), which names an `.xbf`'s card Part or Assembly, `starred`, `gone` (a file listed that is not there, said
 unavailable) and `picture` -- and reads it again only when its event stream says that place's revision moved: nothing
-is asked while nothing changes. A read listed only in part (`truncated`) says so under its last row. It stars,
-unstars and forgets a file over `POST /api/home` (`star`, `unstar`, `remove`), and shows each card's picture from
+is asked while nothing changes. A read listed only in part (`truncated`) says so under its last row. It stars and
+unstars a file over `POST /api/home` (`star`, `unstar`), and shows each card's picture from
 `GET /api/documents/<id>/thumbnail?v=<picture>` where its row names one; the home draws none. The document on screen
 is recorded as opened by the view (`opened`: a file joins Recents, as an `.xbf` does), and its picture once it has
 settled -- the model framed whole from the default direction, whatever the camera (`picture`, with the version it is
