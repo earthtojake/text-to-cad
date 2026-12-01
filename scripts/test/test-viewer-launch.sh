@@ -111,9 +111,9 @@ with tempfile.TemporaryDirectory(prefix="cv-") as temporary:
                 page = browser.new_page(viewport={"width": 1000, "height": 720})
                 errors = []
                 page.on("pageerror", lambda error: errors.append(str(error)))
-                # The page reads the STEP itself: the engine serves the file's bytes (its source), and the bundled
-                # view core, the module the build carries, reads and draws them.
-                source = f"/api/v1/documents/step/{opened['documents'][0]['id']}/source"
+                # The page reads the STEP itself: the engine serves the file's bytes (the document's file route), and
+                # the bundled view core, the module the build carries, reads and draws them.
+                source = f"/api/documents/{opened['documents'][0]['id']}/file"
                 with page.expect_response(lambda response: urlsplit(response.url).path == source and response.ok, timeout=120000), \
                         page.expect_response(lambda response: re.fullmatch(r"/cad-occt/cad-occt\.[0-9a-f]{16}\.wasm",
                                                                            urlsplit(response.url).path) and response.ok,
