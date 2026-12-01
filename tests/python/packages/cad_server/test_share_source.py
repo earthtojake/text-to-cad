@@ -328,8 +328,8 @@ class SourceTest(unittest.TestCase):
                                                         "lib/x.pyd"])
 
     def test_two_source_files_one_where_a_system_compares_names_without_case_are_both_left_out(self) -> None:
-        # Where the file system holds one file of both names (Windows', a Mac's), the record names it twice all the
-        # same: both names reach it, and neither goes.
+        # The record names both spellings, as a build on a system that tells them apart writes it. Where the file
+        # system holds one file of both names (Windows', a Mac's), both reach that one file: neither goes, both said.
         project = self.project({"parts.py": "A = 1\n", "Parts.py": "B = 2\n"})
         xbf = _xbf(project / "plate.xbf", self.record(project, "plate.py", modules=("parts.py", "Parts.py")))
         files, source = self.shared(xbf)
