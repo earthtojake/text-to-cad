@@ -95,7 +95,8 @@ ADAPTERS: dict[str, frozenset[str]] = {
        for document_type in ("xbf", "step", "stl", "glb", "threemf", "dxf", "urdf", "srdf")},
     # A B-rep type's interference check: its poses and fits repeat, and a sweep takes a name and two values: lists
     # and a table no signature derives; its flag picked it.
-    **{f"inspect {document_type} --interference": frozenset({"document", "interference", "pose", "sweep", "step", "fit", "min_volume"})
+    **{f"inspect {document_type} --interference": frozenset({"document", "interference", "pose", "sweep", "step", "fit",
+                                                             "min_volume"})
        for document_type in ("xbf", "step")},
     # A KiCad board's exports, kicad-cli's, from a fixed list, to a file, a folder or a .zip (--as naming the kind
     # where it cannot); a schematic's the same.

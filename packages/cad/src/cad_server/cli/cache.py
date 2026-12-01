@@ -6,7 +6,7 @@ and set of integrations, ``cad_server._internal.base``), the engine's bytecode, 
 homes and kept interference measurements (``OWN``), and what the engine derived of each document (``documents/<id>/``:
 the file's note and picture, a KiCad board's kept exports, kept checks, a shared file's view bundle and where its share's
 files are). A model, an ``.xbf`` and a STEP have no view bundle: their page reads the ``.xbf`` itself, and so does
-their share, so the bundle an earlier release wrote of one is a leftover (``views``). The records, Recents and settings in the state folder stay, and anything else in the folder, which may be
+their share, so the bundle an earlier release wrote of one is a leftover (``views``). The library and the settings in the state folder stay, and anything else in the folder, which may be
 another program's.
 
 - ``dir``: the cache folder.
@@ -15,24 +15,23 @@ another program's.
   ``releases.root``) but the one ``installations/current`` names, which those releases' server lines still start; a
   document's folder whose file is gone (its note names the file, ``library.Notes``), and one whose note names none (a
   note an earlier build wrote) or that has none, once nothing in it has been written for ``UNUSED_DAYS``
-  (``documents``); and the view bundle an earlier release wrote of a model, an ``.xbf`` or a STEP (``views``); the parts'
-  convex hulls, the least recently used first, past
-  ``HULL_BYTES`` (``hulls``); and, where no update is underway (``_tidy``), on Windows each ``cad.exe`` cad's update
-  moved aside in uv's bin folder and could not remove then, and cad's own entries in uv's cache (``uv cache clean
-  cad``: each past release stays unpacked there; nothing of another package is touched).
+  (``documents``); the view bundle an earlier release wrote of a model, an ``.xbf`` or a STEP (``views``); the parts'
+  convex hulls, the least recently used first, past ``HULL_BYTES`` (``hulls``); and, where no update is underway (``_tidy``), on Windows each ``cad.exe`` cad's update moved aside in
+  uv's bin folder and could not remove then, and cad's own entries in uv's cache (``uv cache clean cad``: each past
+  release stays unpacked there; nothing of another package is touched).
 - ``clean``: all of the cache but the documents' folders (``OWN``), and what ``prune`` removes of it, those leftover
   view bundles among them; refused while a server runs, which runs from it.
 
 Neither asks first: each says what it removed, and the disk that freed (``freed``); ``prune --json`` says it as one
-document, what it removed and freed by kind (``KINDS``) and what it kept and why. Neither removes what is in use:
-a folder a process runs from is kept, and said (``base.unused``), and so is a document's folder a share of its
-file is being made in, whose share holds its lock the while (``sharing.held``), with its view bundle. Nothing
-else of the cache is held open by a running engine (a hull is read whole, and a note, a picture and a kept check are
-written whole), so ``prune`` runs beside a server rather than being refused. Nothing else of cad deletes a past
-release's folders or environments but its
-server, once as it starts, which removes by the same rules, quietly, what ``prune`` removes of cad's own: the
-environments made for another release, the release folders of 0.11.11 and earlier, and the ``cad.exe`` files moved
-aside (``base.tidy``, ``releases.tidy``, ``auto_update.tidy``). uv's cache is touched by ``prune`` alone.
+document, what it removed and freed by kind (``KINDS``), what came of uv's cache, and what it kept and why. Neither
+removes what is in use: a folder a process runs from is kept, and said (``base.unused``), and so is a document's
+folder a share of its file is being made in, whose share holds its lock the while (``sharing.held``), with its view
+bundle. Nothing else of the cache is held open by a running engine (a hull is read whole, and a note, a
+picture and a kept check are written whole), so ``prune`` runs beside a server rather than being refused. Nothing
+else of cad deletes a past release's folders or environments but its server, once as it starts, which removes by the
+same rules, quietly, what ``prune`` removes of cad's own: the environments made for another release, the release
+folders of 0.11.11 and earlier, and the ``cad.exe`` files moved aside (``base.tidy``, ``releases.tidy``,
+``auto_update.tidy``). uv's cache is touched by ``prune`` alone.
 """
 
 from __future__ import annotations
@@ -82,8 +81,10 @@ def build_parser(prog: str = DEFAULT_PROG):
                     "release folders of 0.11.11 and earlier; the cache's folder of a file that is gone, and of a file "
                     f"no note names once unused for {UNUSED_DAYS} days; the view an earlier release kept of a shared "
                     f"model, .xbf or STEP, which nothing reads now; and, past {size(HULL_BYTES)}, the parts' hulls "
-                    "used longest ago: about what the CAD kernel takes, each made again when next needed. What is in use stays: an environment a process "
-                    "runs from, a file's folder while it is being shared.")
+                    "used longest ago: about what the CAD kernel takes, each made again when next needed. Where no update is underway, also cad's own "
+                    "releases in uv's cache (`uv cache clean cad`) and, on Windows, each cad.exe cad's update moved "
+                    "aside. What is in use stays: an environment a process runs from, a file's folder while it is "
+                    "being shared.")
     prune.add_argument("--json", action="store_true",
                        help="one JSON document: by kind (environments, releases, gone, unused, views, hulls, aside) the "
                             "paths removed and the bytes freed, the bytes freed in all, what came of uv's cache "
@@ -111,9 +112,8 @@ def _folders(parent: Path) -> list[Path]:
 
 def prunable() -> tuple[list[tuple[Path, str, str]], list[tuple[Path, str, str]]]:
     """What ``prune`` removes, each with what it is and its kind (``KINDS``), and what it keeps of that, each with why
-    and its kind: the environments made for another release, and the release folders of 0.11.11 and earlier but
-    ``installations/current``'s
-    (``releases.past``); a folder a process runs from kept."""
+    and its kind: the environments made for another release (``base.others``), and the release folders of 0.11.11 and
+    earlier but ``installations/current``'s (``releases.past``); a folder a process runs from kept."""
     from cad_server._internal import base, releases
 
     envs = [(path, what, "environments") for path, what in base.others()]
@@ -448,7 +448,7 @@ def _clean() -> int:
              for env in _folders(envs)]
     found += [(root / name, f"cad's {name}", name) for name in OWN
               if name != base.BASE and os.path.lexists(root / name)]
-    going, kept = base.unused(found, [])
+    going, kept = _unused(found, [])
     pruned, also = prunable()  # its release folders of 0.11.11 and earlier: the environments are all above
 
     def outside(entries: list[tuple[Path, str, str]]) -> list[tuple[Path, str, str]]:

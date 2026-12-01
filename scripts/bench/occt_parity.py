@@ -267,7 +267,7 @@ def _runtime() -> Path:
 
 
 def _served(doc: Path) -> tuple[str, str]:
-    """The document's API URL on the engine daemon, which serves its ``.xbf`` (the page's view core meshes it), and
+    """The document's API URL on the engine daemon, which serves its bytes (the page's view core meshes them), and
     the token its requests carry."""
     from urllib.parse import urlparse
 

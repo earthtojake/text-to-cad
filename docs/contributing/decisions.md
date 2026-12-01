@@ -243,7 +243,8 @@ version ahead of them. Where a release needs words on every older computer, a no
 ([Notices reach what a release cannot](#notices-reach-what-a-release-cannot)).
 
 **What it costs.** A breaking major reaches every computer by itself, as a breaking minor does today:
-the migration guide and the 30-day rule are what stand between a release and a person's work. A
+the migration guide and [replaced, not kept](#replaced-not-kept) are what stand between a release and a
+person's work. A
 computer whose uv record holds a range an earlier release wrote (`cad>=X,<1`, `cad<1`) would stay below
 the next major, since `uv tool upgrade cad` keeps to uv's record. So where uv built a newer release than
 the upgrade took, and the record's range only caps the major, the worker installs cad over uv's record

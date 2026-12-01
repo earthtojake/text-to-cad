@@ -69,7 +69,8 @@ _COMMANDS: dict[str, tuple[str, str]] = {
     # The installation: the requirement a Python of a program's own installs this device's cad by.
     "requirement": ("cad_server.cli.requirement", "print the exact cad requirement for a Python of a program's own"),
     "doctor": ("cad_server.cli.doctor", "report this cad, its folders, its kernel and the server; it changes nothing"),
-    "cache": ("cad_server.cli.cache", "cad's cache: dir, prune (what this release cannot use), clean (all of it)"),
+    "cache": ("cad_server.cli.cache", "cad's cache: dir, prune (what no file and no release needs), clean "
+                                    "(all of it)"),
     # BRIDGE-ONLY, never listed: what the updaters of 0.10.0 to 0.11.11 run of the release they bring
     # (``cad_server.cli.setup``).
     "setup": ("cad_server.cli.setup", "the bridge from releases 0.10.0 to 0.11.11"),
@@ -472,9 +473,9 @@ _UNTOLD = frozenset({"server", "mcp", "telemetry", "setup", "plugin", "run", "re
 # Commands that only report, and so write nothing a command's run writes (``_tell``).
 _READ_ONLY = frozenset({"doctor"})
 # Commands that never say this cad has stayed behind (``_behind``), nor a notice (``_notices``), beside those never
-# told (``_UNTOLD``): `update`, which updates it, and `doctor`, which says both in its report; the server's, `serve` and
-# `mcp`, whose output a program reads; and `setup`, which no person reads.
-_UNSAID_BEHIND = frozenset({"update", "doctor", "mcp", "server", "serve", "setup"})
+# told (``_UNTOLD``): `update`, which updates it, and `doctor`, which says both in its report; `server` and `mcp`,
+# whose output a program reads; and `setup`, which no person reads.
+_UNSAID_BEHIND = frozenset({"update", "doctor", "mcp", "server", "setup"})
 
 
 def _asks_help(command: str, rest: list[str]) -> bool:

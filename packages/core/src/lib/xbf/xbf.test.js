@@ -998,6 +998,28 @@ test("Select's Filter: every mix of Faces, Edges and Parts picks and boxes only 
   document.release();
 });
 
+test("a version whose facts the engine answered for another (a build landed between) keeps the version before's word on each parameter", async () => {
+  const structure = { ...STRUCTURE, parameters: [{ name: "width", value: 40, kind: "float" }] };
+  const live = [{ name: "width", writable: true, source: "plate.py" }];
+  const v1 = await loadXbfDocument(engine({ structure, live }).served, { cache: null });
+  assert.equal(v1.structure.parameters[0].writable, true);
+  // v2's bytes read, but each time the engine's version answer is already a newer one's.
+  const rebuilt = { ...structure, version: "2-2" };
+  const v2 = await loadXbfDocument(engine({ structure: rebuilt, live, version: { version: "3-3" } }).served, { previous: v1, cache: null });
+  assert.deepEqual([v2.version, v2.structure.parameters[0].writable, v2.structure.parameters[0].reason], ["2-2", true, null],
+    "no row turns read-only for the while");
+  // With no version before to carry (a first read), it is read only until the next answer, as it says.
+  const first = await loadXbfDocument(engine({ structure: rebuilt, live, version: { version: "3-3" } }).served, { cache: null });
+  assert.deepEqual([first.structure.parameters[0].writable, first.structure.parameters[0].reason], [false, "unavailable"]);
+  v1.release(); v2.release(); first.release();
+});
+
+test("a fact the core gives as null is left null where its instance places the rest, never NaN", () => {
+  const moved = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 10, 0, 0, 1];
+  const placed = placeXbfFacts({ kind: "face", area: 4, centroid: null, box: null, position: [1, 2, 3], endpoints: [null, [0, 0, 0]] }, moved);
+  assert.deepEqual(placed, { kind: "face", area: 4, centroid: null, box: null, position: [11, 2, 3], endpoints: [null, [10, 0, 0]] });
+});
+
 
 test("a selected occurrence is outlined as wide as a picked face, with edges on or off, hidden behind solid parts; a hovered one is not", async () => {
   const document = await loadXbfDocument(URL_BASE, { fetch: engine().fetch });
@@ -1030,26 +1052,4 @@ test("a selected occurrence is outlined as wide as a picked face, with edges on 
   assert.ok(selected.children[0].material.color.equals(blue));
   scene.dispose();
   document.release();
-});
-
-test("a version whose facts the engine answered for another (a build landed between) keeps the version before's word on each parameter", async () => {
-  const structure = { ...STRUCTURE, parameters: [{ name: "width", value: 40, kind: "float" }] };
-  const live = [{ name: "width", writable: true, source: "plate.py" }];
-  const v1 = await loadXbfDocument(engine({ structure, live }).served, { cache: null });
-  assert.equal(v1.structure.parameters[0].writable, true);
-  // v2's bytes read, but each time the engine's version answer is already a newer one's.
-  const rebuilt = { ...structure, version: "2-2" };
-  const v2 = await loadXbfDocument(engine({ structure: rebuilt, live, version: { version: "3-3" } }).served, { previous: v1, cache: null });
-  assert.deepEqual([v2.version, v2.structure.parameters[0].writable, v2.structure.parameters[0].reason], ["2-2", true, null],
-    "no row turns read-only for the while");
-  // With no version before to carry (a first read), it is read only until the next answer, as it says.
-  const first = await loadXbfDocument(engine({ structure: rebuilt, live, version: { version: "3-3" } }).served, { cache: null });
-  assert.deepEqual([first.structure.parameters[0].writable, first.structure.parameters[0].reason], [false, "unavailable"]);
-  v1.release(); v2.release(); first.release();
-});
-
-test("a fact the core gives as null is left null where its instance places the rest, never NaN", () => {
-  const moved = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 10, 0, 0, 1];
-  const placed = placeXbfFacts({ kind: "face", area: 4, centroid: null, box: null, position: [1, 2, 3], endpoints: [null, [0, 0, 0]] }, moved);
-  assert.deepEqual(placed, { kind: "face", area: 4, centroid: null, box: null, position: [11, 2, 3], endpoints: [null, [10, 0, 0]] });
 });

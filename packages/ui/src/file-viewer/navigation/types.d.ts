@@ -61,7 +61,8 @@ export function fuzzyMatch(
  * in a narrow row and on a phone), the open file's name, with no glyph, and its ⋯ (Copy path, Copy link, Open in new tab,
  * Open in, the host's own items: the viewer's Export, then Search documents, Previous and Next in project and, for a
  * document in no project, Import its folder as a project). Right: `trailing` (the
- * file's actions), then `actions`, then `update`, outermost. Back and Forward are a desktop row's alone: a phone's has no room for them.
+ * file's actions), then `actions`, then `update`, outermost. Back and Forward are a desktop row's alone: a phone's has
+ * no room for them.
  */
 export const ViewerNavbar: ComponentType<{
   /** The host's home, where it has one: the logo goes to it (Recents), with a hint saying so, and opens no menu. */

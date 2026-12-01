@@ -72,9 +72,9 @@ def _here():
 
 
 def _files_opened(parsed):
-    """The check of a launch's FILEs before the engine is asked (``unopened``), each read from this folder; a
-    relative one where that folder has been deleted is not there (``not_found``), said so; a share's link is this
-    computer's copy of it from then on, and refused where it has none (``engine.cli.linked``)."""
+    """The check of a launch's FILEs before the engine is asked (``unopened``), each read from this folder; a share's
+    link is this computer's copy of it from then on, and refused where it has none (``engine.cli.linked``); a
+    relative one where that folder has been deleted is not there (``not_found``), said so."""
     from cad.engine.ids import is_id
     from cad_server._internal.cli_errors import Failure
     from cad_server.engine.cli import linked

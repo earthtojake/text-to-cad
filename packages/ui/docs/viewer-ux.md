@@ -103,13 +103,12 @@ chrome that floats over the picture. The home is the navbar over the library: it
   pressed is lost.
 - **Right**, from the inside out: a put-away alert's icon (red for an error, amber for a warning; a file's first,
   then a failed update's), Display, Preview, the host's actions (none now), then, outermost, the update
-  button. Over the home: a failed update's put-away icon, then the update button. The trailing controls keep the row's
-  right end over the home too, past the home's own controls on the grid's column, so the update button is always the
-  navbar's top-right corner.
+  button. Over the home: a failed update's put-away icon, then the update button, after the home's own controls (the
+  search and Import), so the update button is always the navbar's top-right corner.
 - **The update button** (`@cad/ui/update`), over every file and over the home, always the navbar's rightmost control:
   a 24px brand-blue icon and nothing else, in one look, automatic updates on or off; none where cad cannot
-  update itself. While a global install of cad is behind a newer release of its own major, as 0.11.1 had it, a download
-  arrow, its tooltip "Update": a click updates cad in place and restarts onto it in one step, the icon a ring that fills
+  update itself, and none on a shared file's page (cad.fun), which no cad serves. While a global install of cad is
+  behind a newer release of its own major, as 0.11.1 had it, a download arrow, its tooltip "Update": a click updates cad in place and restarts onto it in one step, the icon a ring that fills
   a stage at a time (asked, the update underway, the server gone while it restarts), each step eased, then a spinner.
   The page then reloads into the new release once nothing on it is unsaved, and nothing opens: one click, no popover, no prompt. An
   automatic update underway shows the same. The page reads the server again once a minute while it is seen, and as it

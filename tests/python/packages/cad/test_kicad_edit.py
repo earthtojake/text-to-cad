@@ -109,6 +109,13 @@ def _kicode(state: _KiCad) -> dict[str, types.ModuleType]:
     class Board(Document):
         kind = "pcb"
 
+        # An empty board's copper, as KiPy lists it: the check at the save of the nets KiCad moved (``_drift``)
+        # lists each kind as the block begins and again at its end.
+        def get_tracks(self):
+            return []
+
+        get_vias = get_zones = get_shapes = get_pads = get_tracks
+
     class Schematic(Document):
         kind = "schematic"
 

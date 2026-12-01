@@ -26,6 +26,7 @@ from urllib.parse import quote
 
 import cad_occt
 import cad_server
+from cad.engine.ids import stamp
 from cad_server._internal.picker import FilePicker, PickerFailed
 from cad_server.viewer import handler as handler_module
 from cad_server.viewer import reveal
@@ -273,7 +274,8 @@ class ServerInfo(HttpLayerTestCase):
         # The release the engine runs: a page that reconnects to another reloads into it.
         self.assertEqual(info["release"], cad_server.__version__)
         self.assertEqual(list(info), ["app", "release", "identityToken", "platform", "user", "home",
-                                      "start", "pick", "reveal", "pickAny", "port", "pid", "instance", "cadUpdate", "cadNotices", "kinds"])
+                                      "start", "pick", "reveal", "pickAny", "port", "pid", "instance", "cadUpdate", "cadNotices",
+                                      "kinds"])
         self.assertEqual(headers["cache-control"], "no-store")
         # This start of the engine: a page that sees another one reloads. One per process, so it is
         # the same at every ask.
@@ -794,7 +796,7 @@ class Streaming(unittest.TestCase):
                 reply = ViewerTunnel().serve(method="GET", url=f"/api/v1/local/files?path={quote(str(model), safe='')}", headers={"range": "bytes=1-4"}, body=b"")
                 status, headers, body = reply["status"], reply["headers"], base64.b64decode(reply["body"])
             self.assertEqual((status, body), (206, payload[1:5]))
-            self.assertEqual(headers["etag"], f'"{stat.st_ino:x}-{stat.st_size:x}-{stat.st_mtime_ns:x}-{stat.st_ctime_ns:x}"')
+            self.assertEqual(headers["etag"], f'"{stamp(stat)}"')
         finally:
             fixture.close()
 

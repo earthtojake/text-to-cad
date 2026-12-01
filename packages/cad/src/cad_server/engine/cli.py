@@ -13,8 +13,7 @@ ordinary Python scripts call decorated models explicitly.
 
 SRC and DOC are an on-disk CAD file's path, its type by its suffix (``cad_server.cli.verbs``), or a model's
 document id (``ids``), the id ``cad run SCRIPT.py`` prints for it, or the ``.xbf`` file a model is saved as. A
-script is never a source: no verb imports or builds one. Wherever a verb takes a document -- SRC, DOC, a
-packet's
+script is never a source: no verb imports or builds one. Wherever a verb takes a document -- SRC, DOC, a packet's
 input, a ref's FILE -- a share's link names this computer's copy of it (``linked``: ``sharing.local``).
 
 The ``cad`` command runs each verb by its name (``parser_for``, ``run``); the engine's own entry,
