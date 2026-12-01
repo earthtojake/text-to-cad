@@ -284,7 +284,7 @@ One component for each job. A renderer brings its tools, rows, tabs and state, b
 | One of two (or a few) ways to show the same thing (the Home's grid or list) | `SegmentedControl` | `primitives/segmented-control.jsx` |
 | A chip | `Badge`, as `ReferenceChips` draws it | `kit/tools/quick-edit/ReferenceChips.jsx` |
 | Settings over the view | `SettingsCard` | `kit/view-settings/SettingsCard.jsx` |
-| A tab's Reset and Save | `PanelActions` | `kit/inspector/PanelActions.jsx` |
+| A tab's Reset | `PanelActions` | `kit/inspector/PanelActions.jsx` |
 | A tool's row under the strip | `SubToolbar` | `kit/tools/SubToolbar.jsx` |
 | A hint | `TooltipHint` | `primitives/tooltip.jsx` |
 | A key beside what it does | `Kbd` | `primitives/kbd.jsx` |
@@ -314,7 +314,7 @@ quiet button reads as a button and nothing more, and the one filled button is th
 | The tool in hand | `ToolbarButton active` | the neutral pressed fill (dark: the foreground at 16%), its glyph `--brand-icon`, no hint |
 | A tool with a menu | the tile and `ToolSettingsMenu`'s chevron | one control under one fill, no divider; the chevron half a tile wide, touching it |
 | Navbar items (logo, Back, Forward, the name, ⋯); Display and Preview | `NAV_ITEM_CLASS`; `NAVBAR_VIEW_BUTTON_CLASS` | the control tall, transparent at rest, `bg-accent` under the pointer and while open; Display and Preview a 16px muted glyph |
-| A tab's actions | `PANEL_ACTION_CLASS` | the control tall, 8px in, regular weight; Reset ghost, Save `default` while it can save |
+| A tab's actions | `PANEL_ACTION_CLASS` | the control tall, 8px in, regular weight; Reset ghost |
 | A status screen's action | `StatusAction` | outline, the control tall, `text-ui` at regular weight, never a filled primary |
 | The scale's text button: the Home's Import and its welcome's | `Button variant="outline" size="control"` | the control tall, `--cad-pad` in at each side, `text-ui` at regular weight, its icon the glyph token 8px before its words; a chevron (a dropdown's, 12px at 60%) only where Import opens a menu, none where it opens the system's one chooser |
 | The Home's Sort | `Button variant="ghost" size="control"`, opening a `DropdownMenu` | one control, as Figma's sort is: the control tall, `--cad-pad` from its edges to its first and last ink, a sort glyph (lucide's `ArrowDownUp`, the glyph token, muted), the sort's name in the foreground, then a 12px chevron muted at full strength; the accent fill under the pointer and while open, as every ghost control. No label beside it: a muted "Sort" flush against the trigger was hit by the trigger's fill. Its name is "Sort by Last activity" |
@@ -497,7 +497,7 @@ so the two look and move alike.
 `PanelActions` is a panel tab's last row: its Reset.
 
 - The buttons sit at the right, 8px apart, the last ending on the right inset, with 8px under them. They are the
-  control tall at regular weight (`PANEL_ACTION_CLASS`): Reset is ghost, and Save is `default` only while it can save.
+  control tall at regular weight (`PANEL_ACTION_CLASS`): Reset is ghost.
 - The row sticks to the panel's bottom edge, full width on the panel's colour, while the tab scrolls, and stands under
   the last row when the tab is short. The body drops its bottom padding under it, so it is flush at the end too. Why:
   an action is never scrolled away from what it acts on.

@@ -222,7 +222,7 @@ test("what only the engine knows of a parameter comes with the version's answer;
   assert.deepEqual(xbfLiveStructure(structure, { parameters: null }, "7").parameters.map(({ writable, reason }) => [writable, reason]),
     [[false, "no_worker"], [false, "no_worker"]], "an engine with no live worker of it");
   assert.deepEqual(xbfLiveStructure(structure, null, "7").parameters.map(({ writable, reason }) => [writable, reason]),
-    [[false, "unavailable"], [false, "unavailable"]], "no engine at all: this page cannot save");
+    [[false, "unavailable"], [false, "unavailable"]], "no engine at all: this page cannot preview");
   assert.equal(xbfLiveStructure(structure, null, "7").version, "7");
 });
 
