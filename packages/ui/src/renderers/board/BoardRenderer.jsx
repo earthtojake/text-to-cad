@@ -14,6 +14,7 @@ import {
   BOARD_DISPLAY_DEFAULTS, boardDisplayAirwires, boardDrawView, boardMirrorX, boardPalette, boardPlanProjection, marksInPlan, nextBoardOthers, planToSheet,
   selectBoardMode
 } from "@cad/core/lib/plot2d/index.js";
+import { useExportView } from "../../export/context.js";
 import { useViewerHost } from "../../host/context.js";
 import { useViewerMobile } from "../../file-viewer/responsive.js";
 import { annotationAt, withGroups } from "../../annotation/geometry.js";
@@ -33,6 +34,8 @@ import { groupChips } from "../kit/tools/select/groupChips.js";
 import { TOUCH_HIT_PX } from "../kit/viewport/dom.js";
 import { readFlatView } from "../kit/viewport/flatView.js";
 import { useWorkspaceDocument } from "../workspace/useWorkspaceDocument.js";
+import { useDocument } from "../workspace/useDocument.js";
+import { documentAlert } from "../kit/status/loadAlerts.js";
 import { plotAnnotationDocument, plotAnnotationSurface } from "../kit/tools/annotate/plotAnnotation.js";
 import { useBoardDescribe, useBoardInspect, useBoardReferences, useBoardTip } from "./boardReferences.jsx";
 import { createBoardScene } from "./boardScene.js";
@@ -44,7 +47,7 @@ import LayersSection from "./LayersSection.jsx";
 import {
   BOARD_DEFAULT_FILTER, BOARD_NO_CAMERA, BOARD_NO_DISPLAY, BOARD_TOOL, BOARD_TOOL_MODES, boardPickKinds, boardWorkingLayer, readBoardFilter
 } from "./tools.js";
-import { useBoardDocument } from "./useBoardDocument.js";
+import { boardReader } from "./boardReader.js";
 import { readIsolation, useIsolation } from "../kit/tools/select/useIsolation.js";
 import { useFlatBoxSelect } from "../kit/tools/select/useBoxSelectGesture.js";
 import { takeFlatBox } from "../kit/tools/select/boxTake.js";
@@ -121,8 +124,29 @@ function BoardSurface({ view, data }) {
   const mobile = useViewerMobile();
   const workspace = useWorkspaceDocument({ view, data });
   const controls = useControlUsage();
-  const document = useBoardDocument({ workspace, path: view.file.path });
-  const { file, plot, index, sheet, layered, shown, alert } = document;
+  const file = workspace.entry?.file || view.file.path;
+  // The board on screen, plotted in the page from its project's files (`boardReader.js`) and followed as they change
+  // (`useDocument`): a later version -- its own file's, its `.kicad_pro`'s -- is plotted behind it, and one no longer
+  // there has the host reopen it, once.
+  const kicadPlotter = data.services.kicadPlotter ?? null;
+  const read = useMemo(() => boardReader(kicadPlotter), [kicadPlotter]);
+  const load = useDocument({ documents: workspace.client.documents, file, read, opening: null, onGone: workspace.reopen });
+  const plot = load.value;
+  const index = plot?.index ?? null;
+  const sheet = plot?.sheet ?? null;
+  // A board drawn layer by layer can be seen from either side, with any of its layers: its Display.
+  const layered = Array.isArray(sheet?.layers) && sheet.layers.length > 0;
+  // With a board on screen, a failure to read its files again leaves that board to use.
+  const shown = Boolean(plot);
+  const loading = load.busy && !shown;
+  const alert = useMemo(() => documentAlert(load, { name: workspace.modelKey || file, t, catalogError: workspace.catalogError, kicad: "board" }),
+    [load, workspace.catalogError, workspace.modelKey, file, t]);
+  // Export writes the board as its files are at the version on screen, the document's own jobs (KiCad's files of it);
+  // a document with none (a share's, the files in hand) offers none.
+  const exportView = useMemo(() => shown && load.document?.exports && !host.environment.compact ? {
+    doc: load.document.id, revision: load.version, file: view.file.path, name: view.file.name, exports: load.document.exports
+  } : null, [shown, load.document, load.version, host.environment.compact, view.file.path, view.file.name]);
+  useExportView(exportView);
   // The viewport's theme (`kit/look/useViewportTheme.js`): the person's Background, whatever the app's light or dark.
   // The picture — its paper, its strokes, the marks over it — is drawn in its scheme; the chrome keeps the app's.
   const viewport = useViewportTheme(workspace.services.preferences, workspace.services.onPreferenceChange);
@@ -449,7 +473,7 @@ function BoardSurface({ view, data }) {
   });
 
   // Settled is this revision's board painted: a capture waits out an update.
-  const ready = shown && !document.loading && !document.updating && !alert;
+  const ready = shown && !loading && !load.updating && !alert;
 
   // A host asking to select a reference selects it, once the board's index is in.
   const selectRequest = workspace.commands.selectReference ?? null;
@@ -462,10 +486,10 @@ function BoardSurface({ view, data }) {
     if (index && named.length) {
       selectionRef.current.clear();
       for (const selector of named) if (index.resolve(selector)) selectionRef.current.select(selector, { multiSelect: true });
-    } else if (document.loading) return;
+    } else if (loading) return;
     handledSelect.current = selectKey;
     acknowledgeCommand?.("selectReference", selectKey);
-  }, [selectKey, selectRequest, index, document.loading, acknowledgeCommand]);
+  }, [selectKey, selectRequest, index, loading, acknowledgeCommand]);
 
   // ---- Quick Edit, the keys and the live command surface ------------------------
   const nameReference = useCallback(reference => {
@@ -496,7 +520,7 @@ function BoardSurface({ view, data }) {
   const runtime = {
     readState: () => ({
       resource: { ...workspace.resource }, revision: String(workspace.resource.revision || ""),
-      loading: document.loading || document.updating, selection: references, camera: null, display: {},
+      loading: loading || load.updating, selection: references, camera: null, display: {},
       boardDisplay: viewDisplay(displayRef.current)
     }),
     // Drawn flat, a board has no camera to pose.
@@ -566,7 +590,7 @@ function BoardSurface({ view, data }) {
   // gets the board alone; a payload without its index, the picture and its Display alone.
   const failed = Boolean(alert) && !shown;
   const compact = Boolean(view.appearance?.compact);
-  const chromeHidden = document.loading || failed;
+  const chromeHidden = loading || failed;
   const selectMenu = <BoardSelectFilter value={filter} onChange={changeFilter} disabled={!shown} />;
   const { strip, row } = flatViewTools(tools, { colorScheme, shown, selectMenu, selectBadge: filterBadge(filter, BOARD_SELECT_KINDS), t });
   // The panel (`kit/shell/FlatPanel.jsx`): the Parts, the Nets, then the Layers with the board's view
@@ -580,7 +604,7 @@ function BoardSurface({ view, data }) {
   const inspect = useBoardInspect({ index, describe, tip, hovered });
   // Parts from the first frame, the board still loading (its rows arrive with it); Nets and Layers after it once known.
   const panelTabs = [
-    ...(index || document.loading ? [{ id: "parts", label: t("board.text.parts"), searchLast: true, content: index ? list("parts") : null }] : []),
+    ...(index || loading ? [{ id: "parts", label: t("board.text.parts"), searchLast: true, content: index ? list("parts") : null }] : []),
     ...(index ? [{ id: "nets", label: t("board.text.nets"), searchLast: true, content: list("nets") }] : []),
     ...(layered ? [{ id: "layers", label: t("layers.title"), content: <LayersSection sheet={sheet} display={display} onDisplayChange={setDisplay} colorScheme={colorScheme} /> }] : [])
   ];
@@ -605,9 +629,9 @@ function BoardSurface({ view, data }) {
     setDisplay(current => ({ ...selectBoardMode(current, BOARD_VIEW_DEFAULTS.style), side: BOARD_VIEW_DEFAULTS.side }));
   };
   return (
-    <FlatViewFrame surface={BOARD_SURFACE} viewport={viewport} containerRef={containerRef} busy={document.loading || document.updating}
-      file={file} mobile={mobile} compact={compact} chromeHidden={chromeHidden} failed={failed} loading={document.loading} loadingLabel={t("board.text.reading_board")}
-      updating={document.updating} updateStatus={{ pending: true, label: t("board.text.updating_board") }} tools={index ? strip : []} toolRow={index ? row : null} viewGroups={viewGroups} onResetDisplay={resetView}
+    <FlatViewFrame surface={BOARD_SURFACE} viewport={viewport} containerRef={containerRef} busy={loading || load.updating}
+      file={file} mobile={mobile} compact={compact} chromeHidden={chromeHidden} failed={failed} loading={loading} loadingLabel={t("board.text.reading_board")}
+      loadingProgress={load.progress} updating={load.updating} updateStatus={{ pending: true, label: t("board.text.updating_board") }} tools={index ? strip : []} toolRow={index ? row : null} viewGroups={viewGroups} onResetDisplay={resetView}
       panel={panel} panelControl={handover.panelControl} toolStack={handover.toolStack} onToolStackChange={handover.changeToolStack} notice={view.notice}
       quickEdit={index ? handover.quickEdit : null} alert={alert} cardAlert={handover.cardAlert} alertDismissal={handover.alertDismissal}
       shown={shown} onReload={view.reload} canvasRef={canvasRef} contextMenuItems={contextMenuItems}
