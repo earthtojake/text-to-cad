@@ -1255,15 +1255,14 @@ async function shareGate() {
     const area = await card.innerText();
     if (!/\d/.test(area)) failures.push(`share: a face's area reads ${JSON.stringify(area)}`);
     await view.keyboard.press("Escape");
-    // Parameters are shown and read only: the page has no engine to save them, and its controls and Save say so.
+    // Parameters are shown and read only: the page has no engine to preview them, and its controls and foot say so.
     await view.locator("[data-flat-panel]").getByRole("tab", { name: "Params", exact: true }).click();
     const width = view.locator("[data-parameter=\"width\"]");
     await width.waitFor();
     const widthReason = await width.getAttribute("data-parameter-reason");
-    if (widthReason !== "unavailable") failures.push(`share: the width parameter's reason is ${JSON.stringify(widthReason)}, not that this view can't save`);
-    if (!(await view.locator("button[data-parameters-save]").isDisabled())) failures.push("share: Save is offered over a shared model");
-    const saveReason = await view.locator("[data-parameters-save-reason]").getAttribute("data-parameters-save-reason");
-    if (saveReason !== "unavailable") failures.push(`share: Save is off for ${JSON.stringify(saveReason)}, not because this view can't save`);
+    if (widthReason !== "unavailable") failures.push(`share: the width parameter's reason is ${JSON.stringify(widthReason)}, not that this view can't preview`);
+    const footReason = await view.locator("[data-parameters-status]").getAttribute("data-parameters-status-reason");
+    if (footReason !== "unavailable") failures.push(`share: the Params foot says ${JSON.stringify(footReason)}, not that this view can't preview`);
     await close(view, "view");
 
     // An address that names no share opens nothing: the service holds none, and the page says so.
@@ -1571,23 +1570,27 @@ async function referencesGate() {
   }
 }
 
-// A live model's parameter changed on the engine's page: its preview drawn as the value is set, then Save, which writes
-// the model's script and builds it again, and the rebuilt document drawn. The row stays writable throughout -- before,
-// over the preview, while the build lands and after: a row that turned read-only for a moment would say so in its
-// reason, which is watched the whole while.
+// A live model's parameter changed on the engine's page: its preview drawn as the value is set, and the value carried
+// to the agent by Quick Edit's Params chip, the script left as it was. The row stays writable throughout -- before, over
+// the preview and after: a row that turned read-only for a moment would say so in its reason, which is watched the whole
+// while. Reset draws the document again.
 async function parametersGate() {
   const base = args.url.replace(/\/$/, "");
   const { context, page } = await newPage();
   const size = () => page.evaluate(() => { const b = window.__cadModelBounds?.(); return b ? b.max[0] - b.min[0] : null; });
+  const script = path.join(root, ".params", "bar.py");
   try {
+    const before = fs.readFileSync(script, "utf8");
+    await page.addInitScript(CLIPBOARD_SCRIPT);
     await page.goto(`${base}/${args.bar}`, { waitUntil: "domcontentloaded" });
     await page.locator('[data-slot="cad-file-view"] [aria-busy="false"]').first().waitFor({ timeout: 120_000 });
     await page.waitForFunction(() => typeof window.__cadXbfLoad?.version === "string" && window.__cadModelBounds?.(), null, { timeout: 120_000 });
     const first = await page.evaluate(() => window.__cadXbfLoad.version);
-    const before = await size();
+    const built = await size();
     await page.getByRole("tab", { name: "Params" }).or(page.getByRole("button", { name: "Params" })).first().click();
     const row = page.locator('[data-parameter="length"]');
     await row.waitFor();
+    if (await page.getByRole("button", { name: "Save", exact: true }).count()) failures.push("params: the tab offers Save");
     // Every reason the row says, from now on, as it changes.
     await page.evaluate(() => {
       window.__reasons = [];
@@ -1606,19 +1609,28 @@ async function parametersGate() {
     // The preview: the bar drawn 60 long, the document still the first version.
     await page.waitForFunction(() => window.__cadXbfLoad?.preview === true, null, { timeout: 120_000 });
     await page.waitForFunction(async () => { const b = window.__cadModelBounds?.(); return b && Math.abs(b.max[0] - b.min[0] - 60) < 0.5; }, null, { timeout: 60_000 });
-    await page.locator("button[data-parameters-save]").click();
-    // The rebuilt document, read and drawn: a new version, 60 long, the preview let go.
-    await page.waitForFunction((v) => window.__cadXbfLoad && !window.__cadXbfLoad.preview && window.__cadXbfLoad.version !== v, first, { timeout: 180_000 });
-    await page.waitForFunction(() => { const b = window.__cadModelBounds?.(); return b && Math.abs(b.max[0] - b.min[0] - 60) < 0.5; }, null, { timeout: 60_000 });
-    await page.waitForTimeout(3000);
+    // Quick Edit's Params chip, and its line in the prompt copied.
+    await page.locator("[data-quick-edit-box] [data-quick-edit-parameters]").waitFor({ timeout: 30_000 });
+    await page.locator('[data-quick-edit-action="copy"]').click();
+    await page.waitForFunction(() => window.__copied.length > 0, null, { timeout: 30_000 });
+    const prompt = await page.evaluate(() => window.__copied.at(-1));
+    if (!/Parameters chosen in the viewer: length 40 -> 60 \(bar\.py\); set these values in the code and run the script again/.test(prompt)) {
+      failures.push(`params: the prompt does not carry the value chosen: ${JSON.stringify(prompt.slice(0, 400))}`);
+    }
+    // Nothing was written, and the document is the first version still.
+    if (fs.readFileSync(script, "utf8") !== before) failures.push("params: the model's script changed");
+    if (await page.evaluate(() => window.__cadXbfLoad.version) !== first) failures.push("params: the document's version moved");
+    // Reset: the document drawn again, the chip gone.
+    await page.locator("button[data-parameters-reset]").click();
+    await page.waitForFunction(() => window.__cadXbfLoad && !window.__cadXbfLoad.preview, null, { timeout: 60_000 });
+    await page.waitForFunction(() => { const b = window.__cadModelBounds?.(); return b && Math.abs(b.max[0] - b.min[0] - 40) < 0.5; }, null, { timeout: 60_000 });
+    await page.locator("[data-quick-edit-box] [data-quick-edit-parameters]").waitFor({ state: "detached", timeout: 30_000 });
     const reasons = await page.evaluate(() => window.__reasons);
     const after = await size();
-    const script = fs.readFileSync(path.join(root, ".params", "bar.py"), "utf8");
-    if (Math.abs(before - 40) > 0.5 || Math.abs(after - 60) > 0.5) failures.push(`params: the bar was ${before} long, then ${after}, not 40 then 60`);
-    if (!/xbf\.param\("length", 60(\.0)?\b/.test(script)) failures.push("params: Save did not write the length into the model's script");
+    if (Math.abs(built - 40) > 0.5 || Math.abs(after - 40) > 0.5) failures.push(`params: the bar was ${built} long, then ${after}, not 40 both times`);
     if (reasons.some(reason => reason !== null)) failures.push(`params: the row's reason went ${JSON.stringify(reasons)}: it turned read-only on the way`);
-    if (!(await row.locator('input:not([type="range"])').first().isEnabled())) failures.push("params: the row is read-only after the rebuild");
-    console.log(`  params: ${before} -> preview 60 -> saved -> rebuilt ${after}; the row's reasons ${JSON.stringify(reasons)}`);
+    if (!(await row.locator('input:not([type="range"])').first().isEnabled())) failures.push("params: the row is read-only after Reset");
+    console.log(`  params: ${built} -> preview 60 -> in the prompt, the script unchanged -> reset ${after}; the row's reasons ${JSON.stringify(reasons)}`);
   } finally {
     await context.close();
   }

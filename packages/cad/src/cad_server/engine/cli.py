@@ -737,7 +737,7 @@ def _parts(paths: list[str]) -> str:
     return f"{len(paths)} parts: {', '.join(paths[:shown])} and {len(paths) - shown} more"
 
 
-# Why a parameter cannot be set, in a line's words (``cad.engine.parameters.REASONS``).
+# Why a parameter cannot be previewed at another value, in a line's words (``cad.engine.parameters.REASONS``).
 _NOT_WRITABLE = {"no_worker": "read-only until its script runs again",
                  "shared": "read-only: declared in another file",
                  "expression": "read-only: no plain number of its own in the code"}

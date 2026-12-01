@@ -68,7 +68,7 @@ const MENU_CONTROLS = Object.freeze({
 // playbar in Preview). What differs is
 // underneath: the document is read from the engine that serves it, and every face and edge is to
 // hand from the start, so nothing waits on topology. One tab a STEP never had: a model's Parameters
-// (`XbfParametersSection.jsx`), the named numbers its script declares, saved back into the script.
+// (`XbfParametersSection.jsx`), the named numbers its script declares, previewed at other values and sent to the agent.
 
 const NO_REFERENCES = Object.freeze([]);
 const EMPTY = Object.freeze([]);
@@ -275,8 +275,8 @@ function XbfSurface({ view, data }) {
   }, []);
   const motion = useXbfMotion(kinematics, poseFrame);
   // ---- Parameters: the named numbers the model's script declares (`XbfParametersSection.jsx`) ---
-  // Kept here, for as long as the file is on screen: the drafts, the preview of them the scene draws, and
-  // what was saved, which the next Quick Edit tells the agent (`promptNotes`).
+  // Kept here, for as long as the file is on screen: the drafts, the preview of them the scene draws, and what
+  // Quick Edit carries of them to the agent (`promptParameters`).
   const motionRef = useRef(motion);
   motionRef.current = motion;
   // A parameter edited lets go of a motion holding the model, explicitly: a preview the engine refuses must not
@@ -871,7 +871,7 @@ function XbfSurface({ view, data }) {
 
   return <RendererShell shell={shell} tools={strip} subToolbar={effects.subToolbar ?? (measuring ? <MeasurementsBar measure={measure} /> : visibilityRow)} sidebar={sidebar} previewView={previewView}
     fileSections={fileSections} jointsHoldMotion={Boolean(fileSections) && sections.includes("position")}
-    inspect={inspect} promptNotes={parameters.notes}
+    inspect={inspect} promptParameters={parameters.prompt}
     references={previewing ? NO_REFERENCES : references} referenceChips={previewing ? NO_REFERENCES : chips} nameReference={nameReference}
     onClearReferences={() => { setChosen(EMPTY); measure.select([]); }} copySelection={copySelection}
     onSelectPress={measureSelect.press} onSelectHover={measureSelect.hover} selectsAnnotations={selects(selectFilter, "annotation")}

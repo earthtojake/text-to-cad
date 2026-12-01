@@ -113,7 +113,7 @@ after each read.
 A kind's routes: `xbf` (a model's `.xbf`, whoever made it) and `step` --
 `source`, the document's own bytes, which its page reads and derives everything it shows from (its structure,
 meshes, element facts, measures, mechanism: the view core, a WebAssembly build of the kernel), and a model built from code's
-`POST parameters` and `POST preview` (**Parameters**); an `.xbf` exports the file itself as `original`. The reads a
+`POST preview` (**Parameters**); an `.xbf` exports the file itself as `original`. The reads a
 page made of the engine for a kernel document before -- `structure`, `parts/<key>` and everything under it,
 `measure`, `kinematics`, `POST pose`, `POST mesh` -- are gone, a 404 naming the kind's routes; the engine's own
 vocabulary keeps the reads its own clients make through the door (`cad inspect`, a snapshot). `dxf` --

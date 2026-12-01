@@ -470,7 +470,7 @@ rule below holds on both pages; "the view" is the page it stands beside, "the mo
   (Telemetry), Theme, and the version. The cog is lit while its menu is open.
 - **On the panel's lines**: the first icon and the cog's stand on the two insets, as the head's icons do. At the
   panel's narrowest (200px) the row fits; links that would not fit wrap upward, and the cog keeps its corner.
-- **A tab's own actions row** (Params' Reset and Save) stays in the scroller, directly over the foot's rule, flush
+- **A tab's own actions row** (Params' Reset) stays in the scroller, directly over the foot's rule, flush
   against it wherever the tab is scrolled ([A tab's actions](design-system.md#a-tabs-actions)).
 - **Only where the host has a home.** There the logo is the way home, so the links and Settings need a place of their
   own. A host with no home keeps them in the logo's menu and its panel has no foot; a document whose view has no
@@ -494,7 +494,7 @@ rule below holds on both pages; "the view" is the page it stands beside, "the mo
   there is no point in tabs while searching, and a second row would push the list down. What it finds: [Trees](#trees).
 - A tab with something to reset (Params, Joints, Animation) carries the changed dot on its name while its Reset is
   enabled, and on the ⋯ while the tab is hidden there. Its actions stay in a sticky row at the panel's bottom, its one
-  Reset (and Params' Save) at the right ([A tab's actions](design-system.md#a-tabs-actions)).
+  Reset at the right ([A tab's actions](design-system.md#a-tabs-actions)).
 
 ### The tool strip and the corner
 
@@ -584,9 +584,9 @@ The bar where a person writes a note to their agent about what is on screen (`Qu
   where the host has a composer, Send (an up arrow) where it can post now. The rightmost is primary; Enter presses it,
   Shift+Enter is a new line. Why icons: words took a third of the row and put the note's scrollbar mid-bar.
 - Copy shows a tick for about 1.6s and keeps everything. Queue and Send clear the note, the selection and the ink once
-  the note has gone. A failure keeps the note and says why under it.
+  the note has gone, and put the Params chip away (the values stay on screen). A failure keeps the note and says why under it.
 - **Chips** ([Chips](design-system.md#chips)): all the geometry picked is ONE chip, a single pick by its name and
-  several by their count ("5 refs"); the Annotation chip (the pen) stands apart. One row, then "+N more". A press on
+  several by their count ("5 refs"); the Annotation chip (the pen) and the Params chip stand apart. One row, then "+N more". A press on
   the refs chip (or a short mouse rest) opens its list: each pick's name, kind, X and key facts; a press on a name
   copies it. Why one chip: a chip per kind crowded the note and said no more than a count.
 - **The keyboard**: on a desktop the note takes it after the person's own pick in the view (within 1.5s of their
@@ -596,7 +596,7 @@ The bar where a person writes a note to their agent about what is on screen (`Qu
   not taken it up is still moving through the folder. Escape in a written note gives the focus back to the view; in an
   empty note it also does the viewer's.
 - **What goes**: the note, the file's path, the references one a line, and a snapshot of the view and any views with
-  ink, made only when Copy, Queue or Send is pressed. Params' saved values add a line ([Parameters](#parameters)).
+  ink, made only when Copy, Queue or Send is pressed. The Params chip adds its line ([Parameters](#parameters)).
 
 ### A phone
 
@@ -702,32 +702,34 @@ mounting its rows as they scroll into view (`VirtualRows`).
 ### Parameters
 
 The engine document's Params tab (`XbfParametersSection.jsx`), after Model and before Joints, on a phone too, wherever
-the document declares parameters. It is the one control in the viewer that changes a design, and only through the
-engine; everything else in the viewer only looks.
+the document declares parameters. It changes no design: as a pose of the Joints, it shows the model at other values,
+and the values chosen go to the agent, who sets them in the code.
 
-- **Edits are drafts until Save.** While a draft differs, the view shows the model built at the drafts; nothing is
-  written until Save.
+- **Edits are drafts.** While a draft differs, the view shows the model built at the drafts (a preview, for this page
+  alone); nothing is written. There is no Save. Why: the code is the one source of a design, and an agent sets a
+  value in it as it sets any other.
 - **Rows**: a parameter with a range is the slider control, filled from the left end; any other is its name and a
   number field ([Number fields](design-system.md#number-fields)). Values carry their unit. Integers step by one, floats
   by their declared step, else by a power of ten giving 100 to 1,000 steps. Parameters from other files follow the
   model's own, each file under a muted heading.
-- **The foot** is the tab's actions row: a status right-aligned above Reset (it drops the drafts) and Save (filled only
-  while it can save; it sends the changed values in one request). Both are off while nothing differs.
-- **The status** says why the buttons are off, or "Saved" once a save is answered, else nothing; never a count of
-  unsaved values. Why: why the buttons are off is read where they are.
-  - "Edit these in the script." (an .xbf opened as a file, and any document shown from a view bundle, which has no
-    engine to build it: [viewer-host.md](viewer-host.md#a-view-bundles-host)), "Run the script again to edit." (the script's process has
-    gone), "Script changed. Run it again." (the file was edited by hand since it ran).
-  - Any other reason Save is off is its hint: one short line, never the engine's message, which can run to many lines.
-  - A parameter that cannot be written is off and says why ("Set in lib/spec.py.", "Calculated in the code.").
+- **The foot** is the tab's actions row: a status right-aligned above Reset (it drops the drafts, and the view draws
+  the document again), which is off while nothing differs.
+- **The status** says why the tab cannot work, or why the preview on screen is not the drafts, else nothing; never a
+  count of changed values.
+  - "Run the script again to edit." (the script's process has gone, or an .xbf opened as a file), "This view can't
+    preview." (a host with no engine: [viewer-host.md](viewer-host.md#a-view-bundles-host)), "Script changed. Run it
+    again." (the file was edited by hand since it ran).
+  - "These values don't build.", and the like: one short line, never the engine's message, which can run to many lines.
+  - A parameter that cannot be previewed is off and says why ("Set in lib/spec.py.", "Calculated in the code.").
 - **The preview** follows the slider on a fast model (one that answers within 250ms). A slower one is built only at the
   value the slider comes to: released, stepped by a key, typed, or still for 300ms. Each answer draws in place, the
   camera kept and the update line silent; controls never lock or snap back. Why: a build cannot be stopped, so none is
   spent on a value already passed.
-- **Saving** turns the controls off and Save says "Saving…". The rebuilt model arrives as a new version.
-- **The agent learns of a save**: the next Quick Edit message says once what was saved, so the agent keeps the values.
-  Unsaved drafts add a line to every message saying they are shown, not saved. How the tab works:
-  [cad-renderer.md](cad-renderer.md#engine-document-panels).
+- **The agent learns of the values** from Quick Edit: while drafts differ, its row of attachments has a Params chip
+  (the tab's icon; its X is Reset), and the message carries one line naming each value in the code and the one chosen,
+  asking the agent to set them in the code and run the script. Copy keeps the chip; once the message is queued or sent
+  the chip goes until a value changes again, and the preview stays until the agent's run makes a version that holds
+  the values. How the tab works: [cad-renderer.md](cad-renderer.md#engine-document-panels).
 
 ### Joints
 

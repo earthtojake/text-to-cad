@@ -227,8 +227,8 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
   }
 
   /**
-   * A guarded POST of a model's parameters (`setModelParameters`, `previewModelParameters`): answered once the
-   * engine's build has ended, so nothing bounds the wait. A refusal carries the engine's `code`
+   * A guarded POST of a model's parameters (`previewModelParameters`): answered once the engine's build has ended,
+   * so nothing bounds the wait. A refusal carries the engine's `code`
    * (`lib/xbf/xbfParameters.js`'s `PARAMETER_REFUSALS`) on the error raised, with its `hint`, the parameter's
    * `reason` and a failed build's whole words (`detail`); its message is the engine's own.
    */
@@ -717,22 +717,6 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
         if (disposed) throw abortError();
       }
     },
-    async setModelParameters(id, values, { signal } = {}) {
-      // New values for a model's declared parameters (`POST /api/v1/documents/xbf/<id>/parameters`):
-      // the ENGINE rewrites those numbers in the model's script, where its last run recorded them, and
-      // builds it again; the page then reads the rebuilt document as it reads any new version. The
-      // request names the model by its id and the parameters by name, each value a number: never a
-      // path, never text. Guarded as every change is. Answered once the build has ended, so nothing
-      // bounds the wait. A refusal carries the engine's `code` (`lib/xbf/xbfParameters.js`'s
-      // `PARAMETER_REFUSALS`) on the error raised, with its `hint`; its message is the engine's own.
-      if (!isDocumentId(id)) throw new TypeError('A model is named by its document id.');
-      const named = values && typeof values === 'object' && !Array.isArray(values) ? Object.entries(values) : [];
-      if (!named.length || !named.every(([, value]) => typeof value === 'number' && Number.isFinite(value))) {
-        throw new TypeError('A parameter takes a finite number.');
-      }
-      return parameterRequest(`${API}/documents/xbf/${encodeURIComponent(id)}/parameters`,
-        { values: Object.fromEntries(named) }, signal, 'parameters');
-    },
     async previewModelParameters(id, values, { page, signal } = {}) {
       // A model at other values of its declared parameters, for this page alone
       // (`POST /api/v1/documents/xbf/<id>/preview`): the ENGINE builds it in the model's worker and holds
@@ -741,7 +725,8 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
       // id>/source`, through this client's fetch), which the page reads as it reads a document's; `preview: null` for values that
       // are the document's (the page's previews let go: `{}` is Reset); `superseded: true` for a request a
       // newer one of the same document replaced before it built. `page` is the page's own token, which keeps
-      // its previews from another page's. Refused as `setModelParameters` is, by the same codes.
+      // its previews from another page's. A refusal carries the engine's `code` (`lib/xbf/xbfParameters.js`'s
+      // `PARAMETER_REFUSALS`) on the error raised, with its `hint`; its message is the engine's own.
       if (!isDocumentId(id)) throw new TypeError('A model is named by its document id.');
       if (typeof page !== 'string' || !/^[A-Za-z0-9_-]{1,64}$/.test(page)) throw new TypeError('A preview names its page by a token.');
       const named = values && typeof values === 'object' && !Array.isArray(values) ? Object.entries(values) : null;

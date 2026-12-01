@@ -1,56 +1,38 @@
-"""A model's parameters, the daemon's half: the viewer's Save, the one request that changes a script.
+"""A model's parameters, the daemon's half: a page's look at other values of them (``preview``).
 
 A build's report says where each parameter its model's script declares is spelled in the code
 (``cad.engine.parameters.rows``: the file, the line, the bytes of the default and the digest of the file
 they were found in). The book keeps those rows beside the model's record, in memory alone, while the
 worker that recorded them is live (``models.Models.live``): a worker retired, or a build that records
 others, and they are gone. A page hears through them which of the parameters its document records it may
-change, with the document's version (``serve.Server.live_parameters``: writable only where a live worker
-recorded the bytes of the value the document holds), and so does an inspection (``serve.Server.structure``).
+preview at other values, with the document's version (``serve.Server.live_parameters``: writable only where a
+live worker recorded the bytes of the value the document holds), and so does an inspection
+(``serve.Server.structure``). Nothing here writes a script: a person's values go to the agent in a prompt, and the
+agent sets them in the code.
 
-The daemon's ``set`` (``Setting.set``) is what the page's Save reaches (``POST
-/api/v1/documents/model/<id>/parameters``, the server's ``set_parameters``): the values checked against the rows
-(``parameters.changes``), the script's bytes against the digest and the spans its last run recorded
-(``parameters.standing``), and no build of the script under way, in any worker, nor another set of it
-(``busy``), the script then the set's alone until it is done: a build asked meanwhile waits for it
-(``Setting.building``); then each number spelled by
-the library (``parameters.spelled``) and put in place of the one there (``parameters.splice``), the file
-replaced at once (``atomic_replace.put``, its mode kept) only while it still holds the bytes that were
-checked (``_write``), and the script's last run built again in the model's warm worker as that run was
-asked (``ran``: its script, the models it called, its working folder, its environment and its Python).
-The build is judged by what the change can break (``_failure``): a model or child model that failed in
-the last run and fails the same way now is the script's own trouble, not the change's. A build that fails
-otherwise puts the previous bytes back the same way -- only where the file still holds the bytes the engine
-wrote: a file changed meanwhile is left as it is -- and builds again, so the document and the rows are the
-last good ones, and the change is refused (``build_failed``) with the build's own words and what the file
-holds now. The engine never reads a script outside a run but here (and in ``preview``, below), asked by a
-person or an agent; nothing runs on its own.
-
-``preview`` (``Previewing``) is what the page's Parameters tab asks as a person moves a value, before any Save
-(``POST /api/v1/documents/model/<id>/preview``): the model on screen at those values, built in its warm worker
-with nothing written. The values are checked as ``set`` checks them and the script's bytes against its last
-run's (``standing``); then the worker loads the script with those values in place of the defaults its own
+``preview`` (``Previewing``) is what the page's Parameters tab asks as a person moves a value (``POST
+/api/v1/documents/model/<id>/preview``): the model on screen at those values, built in its warm worker with
+nothing written. The values are checked against the rows (``parameters.changes``) and the script's bytes against
+its last run's (``standing``); then the worker loads the script with those values in place of the defaults its own
 script declares and builds that one model (``cad.engine.build.preview``), which serialises it as an ``.xbf``'s
 bytes. Those are held in the server's memory for the page that asked (``serve.Server.keep_preview``, under an id
 of its own, ``<id>~preview-<token>``, which only that page is told and reads as its ``source``) and are nothing
-else: not the document, its version,
-its ``.xbf`` or the worker's last run, which ``set`` builds again. Per document one preview
-builds at a time and one waits, the newest: a request that comes while one waits takes its place, and the one
-it replaces is answered ``superseded``, never built. A build or a ``set`` of the script comes first: a preview
-asked while one runs is refused ``busy``, and one waiting when one begins is answered ``busy``, never run
-before it; one already building finishes (a kernel call is not cut short), and the build waits that long for
-the worker's lease. A page holds two previews at most (the one shown and the next), the server sixteen; a
-page's are dropped by its next answer, by values equal to the document's (Reset, a Save that landed), by a new
-version of the document, and once nobody has read them for ``PREVIEW_IDLE`` seconds.
+else: not the document, its version, its ``.xbf`` or the worker's last run. Per document one preview builds at a
+time and one waits, the newest: a request that comes while one waits takes its place, and the one it replaces is
+answered ``superseded``, never built. A build of the script comes first (``Builds``): a preview asked while one runs
+is refused ``busy``, and one waiting when one begins is answered ``busy``, never run before it; one already building
+finishes (a kernel call is not cut short), and the build waits that long for the worker's lease. A page holds two
+previews at most (the one shown and the next), the server sixteen; a page's are dropped by its next answer, by
+values equal to the document's (Reset, a new version that holds them), by a new version of the document, and once
+nobody has read them for ``PREVIEW_IDLE`` seconds. The engine never reads a script outside a run but here, asked by
+a person; nothing runs on its own.
 """
 
 from __future__ import annotations
 
 import contextlib
-import os
 import re
 import secrets
-import stat
 import threading
 import time
 from collections import OrderedDict
@@ -60,105 +42,17 @@ from typing import Any, Iterator
 from cad.engine import parameters as declared
 from cad.engine.parameters import ParameterRefused
 
-__all__ = ["LAST_RUN", "PREVIEW_IDLE", "Changed", "Previewing", "Setting", "ran"]
+__all__ = ["LAST_RUN", "PREVIEW_IDLE", "Builds", "Previewing", "ran"]
 
-# Where a worker keeps the run its last build was part of (``Process.state``): what ``set`` builds again.
+# Where a worker keeps where its last run ran (``Process.state``): the working folder and the environment a preview
+# loads the script in.
 LAST_RUN = "last_run"
-# What of a build's order the run it was part of is built again with: the script, its working folder, its
-# environment, its Python and the program that asked (``Daemon._handle``'s ``build``).
-_KEPT = ("script", "cwd", "env", "interpreter", "program")
 
 
-def _rows(answer: dict[str, Any]) -> Iterator[dict[str, Any]]:
-    """Each model a build's answer reports, then each child model it called."""
-    for report in answer.get("done") or []:
-        if isinstance(report, dict):
-            yield report
-            yield from (row for row in (report.get("child_models") or {}).values() if isinstance(row, dict))
-
-
-def _model(row: dict[str, Any]) -> str:
-    """What a model's report is known by from one build of its script to the next: its id, else its name."""
-    return str(row.get("id") or row.get("model") or "")
-
-
-def _error(row: dict[str, Any]) -> str:
-    """A failed model's error, in its own words."""
-    return str(row.get("error") or f"{row.get('model') or 'a model'} failed")
-
-
-def ran(worker: Any, request: dict[str, Any], answer: dict[str, Any] | None = None) -> None:
-    """A build ``worker`` ran for ``request``: kept as the run its parameters are set by building again. A
-    run's builds share its token (``api._run``), each naming the models it called (``functions``; none: every
-    model the script defines), so the run kept is the last one, with every model any of its builds named, and
-    how each model of it last ended (``failed``: each model that failed, by ``_model``, the last line of its
-    error), which ``_failure`` judges a set's build against."""
-    run = request.get("run")
-    last = worker.state.get(LAST_RUN)
-    if last is None or run is None or last.get("run") != run:
-        last = {"run": run, "request": {key: request[key] for key in _KEPT if key in request}, "functions": [],
-                "failed": {}}
-    functions = request.get("functions")
-    if functions is None or last["functions"] is None:
-        last["functions"] = None
-    else:
-        last["functions"] += [name for name in functions if isinstance(name, str) and name not in last["functions"]]
-    failed = last.setdefault("failed", {})
-    for row in _rows(answer or {}):
-        if row.get("ok"):
-            failed.pop(_model(row), None)
-        else:
-            failed[_model(row)] = _last_line(_error(row))
-    worker.state[LAST_RUN] = last
-
-
-def _failure(answer: dict[str, Any], before: dict[str, str] | None = None) -> str | None:
-    """Why a set's build failed, in its own words (a model's error, the worker's), or None: every model it
-    built, and every child model each called, built -- but one that failed in the run built again
-    (``before``: ``ran``'s ``failed``) and fails the same way now (the last line of its error), which the
-    change did not break. A model that built then and fails now, or fails otherwise, is the change's."""
-    if "failed" in answer:
-        return str(answer["failed"])
-    before = before or {}
-    for row in _rows(answer):
-        if not row.get("ok") and before.get(_model(row)) != _last_line(_error(row)):
-            return _error(row)
-    return None
-
-
-def _rebuilt(answer: dict[str, Any]) -> list[str]:
-    """The ids of the documents a build made: each model's, then each child model's, once each."""
-    found: list[str] = []
-    for row in _rows(answer):
-        if row.get("ok") and row.get("id") and row["id"] not in found:
-            found.append(str(row["id"]))
-    return found
-
-
-class Changed(Exception):
-    """The file ``_write`` was to replace no longer holds the bytes it was told it holds: another writer's."""
-
-
-def _write(path: Path, data: bytes, holds: bytes) -> None:
-    """``path`` holding ``data``, replaced at once (``atomic_replace.put``) with the mode it had -- only while it
-    holds ``holds``, read again once the new file is made, just before it is moved over: ``Changed``, and the file
-    left as it is, where another writer changed it since. (Nothing locks a file another program writes: the
-    window is the rename's alone.)"""
-    from cad.engine.atomic_replace import put
-
-    mode = stat.S_IMODE(os.stat(path).st_mode)
-
-    def write(temporary: Path) -> None:
-        temporary.write_bytes(data)
-        os.chmod(temporary, mode)
-        try:
-            now = path.read_bytes()
-        except OSError:  # gone, or no longer readable: not the file that was checked
-            now = None
-        if now != holds:
-            raise Changed(str(path))
-
-    put(path, write, compare=False)
+def ran(worker: Any, request: dict[str, Any]) -> None:
+    """A build ``worker`` ran for ``request``: its working folder and its environment kept, which a preview of its
+    model loads the script in, as the run did."""
+    worker.state[LAST_RUN] = {key: request[key] for key in ("cwd", "env") if key in request}
 
 
 def _last_line(text: str) -> str:
@@ -167,173 +61,41 @@ def _last_line(text: str) -> str:
     return lines[-1] if lines else "the build failed"
 
 
-class Setting:
-    """The daemon's ``set``, and the one turn every build and set of a script takes (``building``, ``_claim``):
-    ``builds``, per script (its canonical path, a worker's label), the builds of it from request to answer;
-    ``claims``, per script, the thread of the set writing it or building it again. A set claims its scripts
-    only where none of them is building or claimed (else ``busy``), and a build of a claimed script waits
-    until the set is done, but the set's own, from the thread that claimed it: so no set writes a file a
-    build is reading, and no build starts between a set's check of the bytes and its build of them."""
+class Builds:
+    """The builds of each script under way, from request to answer (``building``, which the daemon's build path
+    enters), by its canonical path or a worker's label: what a preview of the script waits behind (``under_way``)."""
 
     def __init__(self, daemon: Any) -> None:
         self.daemon = daemon
-        self.turn = threading.Condition()
-        self.builds: dict[str, int] = {}
-        self.claims: dict[str, int] = {}
+        self.lock = threading.Lock()
+        self.counts: dict[str, int] = {}
 
     @contextlib.contextmanager
-    def building(self, key: str | None, send: Any = None) -> Iterator[None]:
-        """A build of the script ``key`` names, from its request to its answer (the daemon's build path): it
-        waits while another thread's set claims the script (said once to ``send``, as a build behind another
-        is), then counts, so a set of it is refused ``busy`` and a preview of it waiting is answered ``busy``."""
+    def building(self, key: str | None) -> Iterator[None]:
+        """A build of the script ``key`` names, from its request to its answer: counted, and a preview of it waiting
+        is answered ``busy`` (``Previewing.yield_to``)."""
         if not key:
             yield
             return
-        me = threading.get_ident()
-        with self.turn:
-            waits = self.claims.get(key, me) != me
-        if waits and send is not None:
-            send({"log": f"waiting for the parameters of {Path(key).name} to be set", "stream": "waiting"})
-        with self.turn:
-            while self.claims.get(key, me) != me:
-                self.turn.wait()
-            self.builds[key] = self.builds.get(key, 0) + 1
+        with self.lock:
+            self.counts[key] = self.counts.get(key, 0) + 1
         previewing = getattr(self.daemon, "previewing", None)
         if previewing is not None:
             previewing.yield_to(key)
         try:
             yield
         finally:
-            with self.turn:
-                left = self.builds.get(key, 1) - 1
+            with self.lock:
+                left = self.counts.get(key, 1) - 1
                 if left > 0:
-                    self.builds[key] = left
+                    self.counts[key] = left
                 else:
-                    self.builds.pop(key, None)
-                self.turn.notify_all()
+                    self.counts.pop(key, None)
 
     def under_way(self, *keys: str | None) -> bool:
-        """Whether a build or a set of any of the scripts ``keys`` names is under way."""
-        with self.turn:
-            return any(key and (self.builds.get(key) or key in self.claims) for key in keys)
-
-    def _claim(self, keys: set[str], worker: Any) -> bool:
-        """``keys`` claimed for this thread's set, at once and only where none is building or claimed (nor the
-        worker building, whatever asked it)."""
-        with self.turn:
-            if any(self.builds.get(key) or key in self.claims for key in keys) or (
-                    getattr(worker, "leased", False) and getattr(worker, "op", None) == "build"):
-                return False
-            for key in keys:
-                self.claims[key] = threading.get_ident()
-            return True
-
-    def _unclaim(self, keys: set[str]) -> None:
-        with self.turn:
-            for key in keys:
-                self.claims.pop(key, None)
-            self.turn.notify_all()
-
-    def set(self, ident: str, values: Any) -> dict[str, Any]:  # noqa: A003 - the operation's own name
-        """Model document ``ident``'s parameters set to ``values`` (``{name: number}``): the steps of the
-        module's docstring, answered ``{"id", "written", "rebuilt"}``. ``ParameterRefused`` before anything is
-        written; ``serve.NotHeld`` for a document the engine does not hold."""
-        from cad.engine.ids import canonical
-
-        if not isinstance(values, dict) or not all(isinstance(name, str) for name in values):
-            raise ValueError('a change of parameters is {"values": {name: number, ...}}')
-        models = self.daemon.models
-        live = models.live(ident)
-        if live is None:
-            if models.held(ident) is None and models.locate(ident) is None:
-                raise models.not_held(ident)
-            name = (models.row(ident) or {}).get("source", {}).get("name") or ident
-            raise ParameterRefused(f"{name} ({ident}) has no live worker that recorded where its parameters are in "
-                                   "the code", "no_worker", "run the model's script again, then set its parameters")
-        found = declared.changes(live["rows"], values)
-        if not found:
-            return {"id": ident, "written": [], "rebuilt": []}
-        worker, name = live["worker"], live["name"]
-        last = worker.state.get(LAST_RUN)
-        if not isinstance(last, dict) or not last.get("request", {}).get("script"):
-            raise ParameterRefused(f"{name} ({ident}) has no run its worker can build again", "no_worker",
-                                   "run the model's script again, then set its parameters")
-        script = Path(str(found[0][0]["file"]))
-        # The file written, and the script whose run is built again (a child model's may be another's): a build
-        # of either, in any worker (another Python's is another worker), or a set of either, comes first.
-        keys = {canonical(script), canonical(str(last["request"]["script"]))}
-        if getattr(worker, "label", None):
-            keys.add(str(worker.label))
-        if not self._claim(keys, worker):
-            raise ParameterRefused(f"{script.name} is building now", "busy", "set its parameters once its build is done")
-        try:
-            self._first(keys)
-            return self._written(ident, name, script, found, last)
-        finally:
-            self._unclaim(keys)
-
-    def _first(self, keys: set[str]) -> None:
-        """A set begins: a preview of its scripts waiting to build is answered ``busy`` (``Previewing``)."""
-        previewing = getattr(self.daemon, "previewing", None)
-        if previewing is not None:
-            for key in keys:
-                previewing.yield_to(key)
-
-    def _written(self, ident: str, name: str, script: Path, found: list, last: dict[str, Any]) -> dict[str, Any]:
-        try:
-            data = script.read_bytes()
-        except OSError as error:
-            raise ParameterRefused(f"{script} cannot be read ({error.strerror or error}): the engine knows where "
-                                   "the parameters were, not where they are", "script_changed",
-                                   "run the script first, then set the parameters") from None
-        declared.standing(data, [row for row, _value in found], script.name)
-        made = declared.splice(data, [(row["span"][0], row["span"][1], declared.spelled(value, row["kind"]))
-                                      for row, value in found])
-        try:
-            _write(script, made, data)
-        except Changed:
-            raise ParameterRefused(f"{script.name} changed while its parameters were being set: nothing was written",
-                                   "script_changed", "run the script first, then set the parameters") from None
-        before = dict(last.get("failed") or {})  # how the run built again last ended: what the change cannot break
-        answer = self._built(last)
-        failure = _failure(answer, before)
-        if failure is not None:
-            raise self._put_back(name, script, data, made, last, failure)
-        return {"id": ident,
-                "written": [{"name": row["name"], "from": row["value"], "to": value, "file": row["file"],
-                             "line": row["line"]} for row, value in found],
-                "rebuilt": _rebuilt(answer)}
-
-    def _put_back(self, name: str, script: Path, data: bytes, made: bytes, last: dict[str, Any],
-                  failure: str) -> ParameterRefused:
-        """A build at the new values that failed: the bytes the last good run read put back and that run built
-        again (its document and its rows), where the file still holds the bytes the engine wrote; else the file
-        is left as it is. The refusal (``build_failed``) says the build's last line and what the file holds."""
-        try:
-            _write(script, data, made)
-        except Changed:
-            held = (f"{script} changed while it built, so the engine did not put it back: it holds that change, "
-                    "neither the bytes it had nor only the new values")
-        except OSError as error:
-            held = (f"{script} could not be put back ({error.strerror or error}): it holds the new values, which "
-                    "failed to build")
-        else:
-            self._built(last)
-            held = f"{script.name} is as it was"
-        refused = ParameterRefused(f"{name}: its build at the new values failed, and {held}: {_last_line(failure)}",
-                                   "build_failed", "fix the model's code for those values, or set others")
-        refused.detail = failure  # type: ignore[attr-defined]  # the build's whole words
-        return refused
-
-    def _built(self, last: dict[str, Any]) -> dict[str, Any]:
-        """The script's last run built again, in its worker, as it was asked: a build order of its own run,
-        through the daemon's one build path, so its pages see the new version as a run's do."""
-        order = {"op": "build", **last["request"], "functions": last["functions"],
-                 "run": f"set:{secrets.token_hex(8)}"}
-        replies: list[dict[str, Any]] = []
-        self.daemon.handle(order, replies.append)
-        return next((reply for reply in reversed(replies) if "done" in reply or "failed" in reply),
-                    {"failed": "the build gave no answer"})
+        """Whether a build of any of the scripts ``keys`` names is under way."""
+        with self.lock:
+            return any(key and self.counts.get(key) for key in keys)
 
 
 # How long a preview is held with nothing reading it, in seconds: a page that closed without dropping its own.
@@ -357,7 +119,7 @@ class _Ticket:
 
 class Previewing:
     """The daemon's ``preview``: the steps of the module's docstring. ``slots``: per document id, the ticket
-    building and the one waiting (a build or a set of the script under way is ``Setting``'s turn to say);
+    building and the one waiting (a build of the script under way is ``Builds``' to say);
     ``pages``: by ``(document, page)``, the preview ids that page holds, the newest last."""
 
     def __init__(self, daemon: Any) -> None:
@@ -370,7 +132,7 @@ class Previewing:
     # --- a real run first ----------------------------------------------------------------------------
 
     def yield_to(self, label: str | None) -> None:
-        """A build or a set of the script ``label`` names begins: each preview of it waiting is answered ``busy``."""
+        """A build of the script ``label`` names begins: each preview of it waiting is answered ``busy``."""
         if not label:
             return
         with self.lock:
@@ -382,12 +144,12 @@ class Previewing:
                     waiting.event.set()
 
     def _busy(self, worker: Any, script: str) -> bool:
-        """Whether a build or a set of ``worker``'s script, or of the file the values are in, is under way (the
-        setting's turn, ``Setting.building``): it comes first."""
+        """Whether a build of ``worker``'s script, or of the file the values are in, is under way (``Builds``): it
+        comes first."""
         from cad.engine.ids import canonical
 
-        setting = getattr(self.daemon, "setting", None)
-        if setting is not None and setting.under_way(getattr(worker, "label", None), canonical(script)):
+        builds = getattr(self.daemon, "builds", None)
+        if builds is not None and builds.under_way(getattr(worker, "label", None), canonical(script)):
             return True
         return bool(getattr(worker, "leased", False) and getattr(worker, "op", None) == "build")
 
@@ -397,8 +159,8 @@ class Previewing:
         """Model document ``ident`` at ``values`` (``{name: number}``), for the page ``page`` names: ``{"id",
         "preview": {"id", "version", "basis", "values", "seconds", "memo"}}``; ``{"id", "preview": null}`` where
         the values are the document's (that page's previews dropped, nothing built); ``{"id", "superseded":
-        true}`` where a newer request took its place before it built. ``ParameterRefused`` by ``set``'s codes;
-        ``serve.NotHeld`` for a document the engine does not hold."""
+        true}`` where a newer request took its place before it built. ``ParameterRefused`` (``cad.engine.parameters
+        .CODES``); ``serve.NotHeld`` for a document the engine does not hold."""
         if not isinstance(values, dict) or not all(isinstance(name, str) for name in values):
             raise ValueError('a preview is {"values": {name: number, ...}, "page": token}')
         if not isinstance(page, str) or not _PAGE.match(page):
@@ -440,8 +202,8 @@ class Previewing:
                     del self.slots[ident]
 
     def _checked(self, ident: str, values: dict[str, Any]) -> tuple[dict[str, Any], list]:
-        """The model's live rows and what the values change of them (``parameters.changes``), as ``set`` checks
-        them: ``no_worker``, ``unknown_parameter``, ``not_writable``, ``not_a_number``, ``out_of_range``."""
+        """The model's live rows and what the values change of them (``parameters.changes``): ``no_worker``,
+        ``unknown_parameter``, ``not_writable``, ``not_a_number``, ``out_of_range``."""
         models = self.daemon.models
         live = models.live(ident)
         if live is None:
@@ -469,7 +231,7 @@ class Previewing:
             raise ParameterRefused(f"{script} cannot be read ({error.strerror or error})", "script_changed",
                                    "run the script first, then change the parameters") from None
         declared.standing(data, [row for row, _value in found], script.name)
-        last = (worker.state.get(LAST_RUN) or {}).get("request") or {}
+        last = worker.state.get(LAST_RUN) or {}
         basis = (self.daemon.models.row(ident) or {}).get("version")
         server = getattr(self.daemon, "server", None)
         asked = {row["name"]: value for row, value in found}
@@ -587,5 +349,5 @@ class Previewing:
 
 
 def _busy(text: str) -> ParameterRefused:
-    """A preview refused because a build or a set of its script comes first."""
+    """A preview refused because a build of its script comes first."""
     return ParameterRefused(text, "busy", "change the value again once the build is done")

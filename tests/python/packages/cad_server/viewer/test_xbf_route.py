@@ -292,7 +292,7 @@ finally:
         self.assertEqual((status, data, status_version, headers["x-cad-version"], headers["etag"]),
                          (200, self.document.read_bytes(), 200, answer["version"], file_etag(opened(self.document))))
         self.assertEqual(answer["version"], envelope["version"])
-        self.assertNotEqual(self.post(own["api"] + "/parameters", {"values": {}})[0], 404)
+        self.assertNotEqual(self.post(own["api"] + "/preview", {"values": {}, "page": "p"})[0], 404)
         # Read under /api, the same model is its .xbf, whether by its id or its path: its kind and its version its
         # file's (no generation), and, because a live worker holds its build, its build, its parameters and who made it.
         status, by_id = self.get(f"/api/documents/{own['id']}")
@@ -320,9 +320,11 @@ finally:
                          (200, False, True, "original", False))
         self.assertEqual(envelope["exports"], server["kinds"]["exports"]["xbf"])
         self.assertEqual(self.request(f"/api/v1/documents/model/{served['id']}/source")[0], 404)
-        # A copied .xbf is a model's no live worker holds: its parameters are refused as any such model's are.
-        status, refused = self.post(served["api"] + "/parameters", {"values": {}})
+        # A copied .xbf is a model's no live worker holds: a preview of its parameters is refused as any such
+        # model's is; and no route writes them.
+        status, refused = self.post(served["api"] + "/preview", {"values": {}, "page": "p"})
         self.assertEqual((status, refused["code"]), (409, "no_worker"))
+        self.assertEqual(self.post(own["api"] + "/parameters", {"values": {}})[0], 404)
         # Its bytes and the look, under the viewer's origin: a page from it reads them as its own (the engine's
         # loopback-only answer is never relayed to it). What a page once asked the engine of a kernel document --
         # its structure, a part's mesh, its facts, groups and table, its measures, its mechanism, a pose, a mesh run
@@ -334,8 +336,7 @@ finally:
                      "measure", "kinematics"):
             status, refused = self.get(f"{served['api']}/{gone}")
             self.assertEqual((status, refused["hint"]), (404, "a xbf's routes are source (the document's file: an .xbf's "
-                                                              "or a STEP's bytes), POST parameters, POST preview (built "
-                                                              "from code)"))
+                                                              "or a STEP's bytes), POST preview (built from code)"))
         for gone in ("mesh", "pose"):
             self.assertEqual(self.post(f"{served['api']}/{gone}", {})[0], 404)
         # The look's environment image, where the look's record names it; the record itself is the page's own.

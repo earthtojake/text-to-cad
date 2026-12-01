@@ -29,7 +29,7 @@
 //   earlier release made holds a board's plot instead (`plot.json`), and a schematic's a sheet at a time
 //   (`sheets/<path>.json`, the hierarchy's index, `schematic.json`, put back where the page asks for it).
 //
-// Whatever needs an engine is no method here, so the viewer leaves out what calls it: saving or previewing
+// Whatever needs an engine is no method here, so the viewer leaves out what calls it: previewing
 // parameters (a kernel document's are read only), a version to wait on, another kind's exports, the library, the projects, the person's settings and everything under `/api/v1/local`. A path the manifest does not list is answered 404, and a file
 // whose size is not what the manifest says fails loudly.
 

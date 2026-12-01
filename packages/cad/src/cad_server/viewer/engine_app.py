@@ -170,13 +170,6 @@ class ViewerApp(CadApp):
             return super().forget(ident)
         return self.server.forget(ident)
 
-    def set_parameters(self, ident, values):
-        # The engine's own ``set`` (``Server.set_parameters``, the daemon's ``parameters.Setting``): the one path
-        # that writes a model's parameters into its script.
-        if self.server.set_parameters is None:
-            return super().set_parameters(ident, values)
-        return self.server.set_parameters(ident, values)
-
     def preview_parameters(self, ident, values, page):
         # The engine's own preview (``Server.preview_parameters``, the daemon's ``parameters.Previewing``).
         if self.server.preview_parameters is None:
