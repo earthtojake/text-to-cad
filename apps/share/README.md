@@ -167,17 +167,20 @@ absolute path names; `leftOut`, each file its description names that the share l
   bidirectional controls, variation selectors, tags and other invisible format characters; surrogates; U+FFFE and
   U+FFFF), well-formed text of at most 1024 bytes in UTF-8;
 - in `source`, no hidden segment (a `.`), no `__pycache__`, no segment Windows cannot name (`<>"|?*`, a dot or a
-  space at its end, a device's name such as `aux` or `nul` before its first dot), no file Python or a loader runs
-  without reading it as text (a name ending in `.pyc`, `.pyo`, `.so`, `.pyd`, `.fwork`, `.dll`, `.dylib` or `.pth`:
-  an extension module is imported ahead of the `.py` of its name), and none Python runs at start-up or an agent
+  space at its end, a device's name such as `aux` or `nul` before its first dot), no file Python, a loader or Windows
+  runs without reading it as text (a name ending in `.pyc`, `.pyo`, `.so`, `.pyd`, `.fwork`, `.dll`, `.dylib`, `.pth`,
+  `.exe`, `.com`, `.bat`, `.cmd` or `.ps1`: an extension module is imported ahead of the `.py` of its name, and Windows
+  runs a program of the current folder ahead of one on `PATH`), and none Python runs at start-up or an agent
   reads as its instructions (`sitecustomize.py`, `usercustomize.py`, `AGENTS.md`, `AGENTS.override.md`, `AGENT.md`,
   `CLAUDE.md`, `CLAUDE.local.md`, `GEMINI.md`, `WARP.md`, `QWEN.md`, `CRUSH.md`, `copilot-instructions.md`);
-- in both, no two paths one file where a system compares names without their case (`parts.py`, `Parts.py`);
-- every name compared, for these rules and the ones below, by one recipe: before an NTFS stream's `:`, without the
+- in both, no two paths one file where a system compares names without their case (`parts.py` and `Parts.py`, `①.py`
+  and `1.py`, `Gehäuse.py` and `GEHÄUSE.py`): each segment by the recipe below, then in Unicode's lowercase mapping
+  (`sharing.collision_key`, the key `cad share` and `cad import` use too, with the table's pairs held to it);
+- every name compared, for these rules, the collision key and the ones below, by one recipe: before an NTFS stream's `:`, without the
   code points HFS+ ignores, in Unicode's compatibility form (NFKC: `ſ` is `s`, a full-width letter its ASCII one),
   `İ` and `ı` as `i`, without the dots and spaces Windows drops from its end, its ASCII letters in lower case. These are
   the name rules `cad share` chooses a source by, `cad import` writes one by and the page reads a manifest by, held to
-  one table of names their tests and this service's read (`src/names.test.json`). They are all one who unzips the zip
+  one table of names their tests and this service's read (`src/share-names.json`). They are all one who unzips the zip
   has: only `cad import` holds a source to the build record its document holds, refusing a file the record does not
   name, or of other bytes;
 - in both, no path in a version control's folder (`.git`, `.hg`, `.svn`, `.bzr`, `_darcs`, `.jj`,

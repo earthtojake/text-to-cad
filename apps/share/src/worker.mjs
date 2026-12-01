@@ -857,10 +857,11 @@ function checkManifest(body) {
   // Both are written into one folder by the zip, and by an import.
   const bare = bareHead([...Object.keys(manifest.files), ...Object.keys(source)]);
   if (bare !== null) return { problem: `[${quote(bare)}]: ${CONTROL_PROBLEM}.` };
-  // No two of them one file where a system compares names without their case (every import would refuse them).
+  // No two of them one file where a system compares names without their case (every import would refuse them), by
+  // the key `cad share` and `cad import` use (`sharing.collision_key`): each segment folded, in Unicode's lowercase.
   const seen = new Map();
   for (const path of [...Object.keys(manifest.files), ...Object.keys(source)]) {
-    const key = path.split("/").map(folded).join("/");
+    const key = path.split("/").map((segment) => folded(segment).toLowerCase()).join("/");
     if (seen.has(key)) {
       return { problem: `[${quote(path)}]: ${quote(seen.get(key))} and it are one file where a system compares names without their case.` };
     }
@@ -964,7 +965,8 @@ const UNSAFE_SOURCE = new Set(["sitecustomize.py", "usercustomize.py", "agents.m
 const DEVICES = new Set(["con", "prn", "aux", "nul", "conin$", "conout$",
   ...["com", "lpt"].flatMap((port) => [..."0123456789\u00b9\u00b2\u00b3"].map((digit) => port + digit))]);
 const SOURCE_PROBLEM = "a source's path has no hidden segment (.), no __pycache__, nothing Windows cannot name, " +
-  "no file Python or a loader runs without reading it as text (.pyc, .pyo, .so, .pyd, .fwork, .dll, .dylib, .pth) " +
+  "no file Python, a loader or Windows runs without reading it as text (.pyc, .pyo, .so, .pyd, .fwork, .dll, " +
+  ".dylib, .pth, .exe, .com, .bat, .cmd, .ps1) " +
   "and none Python runs at start-up or an agent reads as its instructions (sitecustomize.py, AGENTS.md, CLAUDE.md " +
   "and the like)";
 
@@ -982,7 +984,7 @@ function sourceName(path) {
   const name = folded(parts.at(-1));
   return parts.every((part) => !part.startsWith(".") && windowsHolds(part) && folded(part) !== "__pycache__")
     // The suffixes of what Python or a loader runs without reading it as text (`sharing.EXECUTED`).
-    && !UNSAFE_SOURCE.has(name) && !/\.(?:pyc|pyo|so|pyd|fwork|dll|dylib|pth)$/.test(name);
+    && !UNSAFE_SOURCE.has(name) && !/\.(?:pyc|pyo|so|pyd|fwork|dll|dylib|pth|exe|com|bat|cmd|ps1)$/.test(name);
 }
 
 function pathProblem(path) {

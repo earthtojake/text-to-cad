@@ -734,7 +734,7 @@ describe("a commit", () => {
     const share = newShare();
     for (const pack of packs) assert.equal((await putPack(svc, share, pack)).status, 201);
     const entry = files["meshes/base.stl"];
-    const { names } = JSON.parse(readFileSync(new URL("./names.test.json", import.meta.url), "utf8"));
+    const { names } = JSON.parse(readFileSync(new URL("./share-names.json", import.meta.url), "utf8"));
     assert.ok(names.length > 40);
     for (const [path, taken, source] of names) {
       // Of the shape (409: only its packs are missing on a new share), or refused for its paths (400).
@@ -743,14 +743,17 @@ describe("a commit", () => {
       const asSource = await commit(svc, newShare(), manifestOf(files, { source: { [path]: entry } }));
       assert.equal(asSource.status, source ? 409 : 400, `${JSON.stringify(path)} in the source`);
     }
-    // Two paths one file where a system compares names without their case, which every import would refuse.
-    for (const [first, second, map] of [["lib/parts.py", "lib/Parts.py", "source"], ["LIB/a.py", "lib/a.py", "source"],
-      ["meshes/BASE.stl", "meshes/base.stl", "files"]]) {
-      const manifest = map === "source" ? manifestOf(files, { source: { [first]: entry, [second]: entry } })
-        : manifestOf({ ...files, [first]: entry });
-      const body = await refusal(await commit(svc, newShare(), manifest), 400, "bad_manifest");
-      assert.match(body.hint, /one file where a system compares names without their case/, `${first} ${second}`);
+    // Two paths one file where a system compares names without their case, which every import would refuse: by the
+    // table's pairs, among the files and across the files and the source.
+    const { collisions } = JSON.parse(readFileSync(new URL("./share-names.json", import.meta.url), "utf8"));
+    assert.ok(collisions.length > 10);
+    for (const [first, second, collide] of collisions) {
+      const answer = await commit(svc, newShare(), manifestOf({ ...files, [`c/${first}`]: entry, [`c/${second}`]: entry }));
+      assert.equal(answer.status, collide ? 400 : 409, `${first} beside ${second}`);
+      if (collide) assert.match((await answer.json()).hint, /one file where a system compares names without their case/);
     }
+    const across = manifestOf({ ...files, "meshes/BASE.stl": entry }, { source: { "LIB/a.py": entry, "lib/a.py": entry } });
+    await refusal(await commit(svc, newShare(), across), 400, "bad_manifest");
   });
 
   test("takes every manifest of the shape: a model's with its source, a robot's, a file document's, and each member at its bounds", async () => {
