@@ -55,7 +55,9 @@ test('a reader that never answers is stopped at its deadline: its Worker ended, 
   const plotter = createKicadPlotter({ createWorker: () => new StandIn({ answer: !spins }), deadline: () => 30 });
   const started = Date.now();
   await assert.rejects(plotter.plot(request()), error => error.code === KICAD_PLOT_STOPPED && error.name === 'PlotError'
-    && /did not finish within 0 s, so it was stopped/.test(error.message));
+    && /did not finish within 0 s, so it was stopped/.test(error.message)
+    // Its failure record, by which a page's alert says it: what it was doing, and for how long.
+    && error.failure.kind === KICAD_PLOT_STOPPED && error.failure.operation === 'plotting' && error.failure.seconds === 0 && error.failure.detail === error.message);
   assert.ok(Date.now() - started >= 25);
   assert.equal(StandIn.made[0].ended, true);
   spins = false;
