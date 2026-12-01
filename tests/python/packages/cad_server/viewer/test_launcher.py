@@ -226,7 +226,7 @@ class LauncherTest(unittest.TestCase):
 
     def test_every_route_requires_token_and_keeps_host_and_post_gates(self):
         launch = self.launch()
-        for route in ('/', '/assets/app.js', '/app', '/api/server', '/api/server', '/api/documents', '/api/docs', '/mcp'):
+        for route in ('/', '/assets/app.js', '/app', '/api/server', '/api/server', '/api/documents', '/mcp'):
             self.assertEqual(self.get(launch, route, token=False)[0], 403, route)
             self.assertEqual(self.get(launch, route, headers={'Host': 'evil.example'})[0], 403, route)
         # A page load without a credential is refused with a static page (no script, no asset), never

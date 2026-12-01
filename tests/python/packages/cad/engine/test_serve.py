@@ -66,8 +66,8 @@ class ServeTest(unittest.TestCase):
         reports = engine_build.build(self.script, ["rack"], cwd=self.folder)
         self.assertTrue(reports[-1]["ok"], reports)
 
-    def get(self, path: str, method: str = "GET") -> bytes:
-        request = urllib.request.Request(self.server.url + path, method=method)
+    def get(self, path: str) -> bytes:
+        request = urllib.request.Request(self.server.url + path)
         with urllib.request.urlopen(request, timeout=120) as response:
             return response.read()
 
@@ -112,19 +112,18 @@ class ServeTest(unittest.TestCase):
         # A page reads a document's bytes itself: the engine answers it no structure-derived read, no pose and no
         # mesh run -- what its own clients read through the door (``read``) is all there is.
         key = self.structure()["prototypes"][0]["key"]
-        for path, method in ((f"/api/doc/{self.ident}/part/{key}", "GET"), (f"/api/doc/{self.ident}/part/{key}/groups", "GET"),
-                             (f"/api/doc/{self.ident}/part/{key}/elements", "GET"),
-                             (f"/api/doc/{self.ident}/part/{key}/volume", "GET"), (f"/api/doc/{self.ident}/mesh", "POST"),
-                             (f"/api/doc/{self.ident}/pose", "POST")):
+        for path in (f"/api/doc/{self.ident}/part/{key}", f"/api/doc/{self.ident}/part/{key}/groups",
+                     f"/api/doc/{self.ident}/part/{key}/elements", f"/api/doc/{self.ident}/part/{key}/volume",
+                     f"/api/doc/{self.ident}/mesh", f"/api/doc/{self.ident}/pose", "/api/docs"):
             with self.subTest(path=path), self.assertRaises(urllib.error.HTTPError) as refused:
-                self.get(path, method)
-            self.assertEqual(refused.exception.code, 405 if method == "POST" else 404)
+                self.get(path)
+            self.assertEqual(refused.exception.code, 404)
         fresh = Server(mesh_mode="inline")
         self.addCleanup(fresh.stop)
         ident = fresh.add(self.folder / "XBF/rack.xbf")
         self.assertEqual(Path(fresh.file_of(ident)), (self.folder / "XBF/rack.xbf").resolve())
         fresh.watch(ident, page=True)  # a page's stream names it
-        self.assertEqual((fresh.served, fresh.holds_read(ident)), ({}, False), "known by its id, read by no one")
+        self.assertEqual((fresh.served, fresh.model_loaders), ({}, {}), "known by its id, read by no one")
 
     def test_a_served_document_is_read_again_after_a_rebuild(self) -> None:
         before = self.structure()
@@ -369,8 +368,8 @@ class ServerUrlTest(unittest.TestCase):
         server.start()
         self.addCleanup(server.stop)
         self.assertEqual((server.http, server.port, server.url), (None, None, None))
-        status, body = server.read("/api/docs")
-        self.assertEqual(status, 200, body)
+        status, body = server.read("/api/doc/6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab")
+        self.assertEqual((status, json.loads(body)), (404, {"error": "no document 6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab is held"}))
 
 
 class NamedKeyTest(unittest.TestCase):
