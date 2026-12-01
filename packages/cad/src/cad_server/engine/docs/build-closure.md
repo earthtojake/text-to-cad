@@ -7,11 +7,11 @@ computed, and only what changed is computed again. It is the model's `.xbf`, whi
 and the engine keeps no other copy (**The store**). Its main label names what
 wrote it (`cadgen.engine xbf/9 (cadgen <release>)`, `document.Loaded.writer`) and holds the model's build
 closure (`previous.py`, a `TDataStd_AsciiString` beside the writer's, schema `cadgen.engine
-closure/2`), pointers and digests only (law 1), and nothing of a version control's -- the engine calls
+closure/3`), pointers and digests only (law 1), and nothing of a version control's -- the engine calls
 no git. It names what the document was built from and what built it, the toolchain:
 
 ```
-schema    "cadgen.engine closure/2"
+schema    "cadgen.engine closure/3"
 engine    {"release": "cadgen 0.10.0", "format": "xbf/9", "digest": ...}  the format (keyed); the release and
                                                                      the engine's code digest (information only)
 libs      {"build123d": "0.13.0", "OCP": "8.0.1.1",                   geometry and materials libraries (keyed);
@@ -19,12 +19,14 @@ libs      {"build123d": "0.13.0", "OCP": "8.0.1.1",                   geometry a
 platform  {"python": "3.12.10", "system": "Darwin", "arch": "arm64"}  the system and architecture (keyed),
                                                                      Python (information only):
                                                                      platform.python_version(), .system(), .machine()
-source    {"kind": "script", "path": "../src/tom.py", "function": "tom"}
-modules   [["../src/lib/arm_parts.py", "9f3c..."], ...]
+source    {"kind": "script", "path": "../src/tom.py", "function": "tom", "sha256": "41d0..."}
+modules   [["../src/lib/arm_parts.py", "9f3c...", "a07e..."], ...]
 inputs    [["file", "../STEP/gripper.step", "c0de..."], ["read", "../src/lib/ids.json", "77ab..."], ...]
+dependencies [["../pyproject.toml", "5b2c..."], ["../uv.lock", "e81f..."]]
 bodies    how many bodies the model is
-key       one digest over the format, libs, system and architecture, and the code (source,
-          modules and inputs); null where the closure cannot say all the model is made of
+key       one digest over the format, libs, system and architecture, and the code (the source's
+          path and function, the modules' digests and the inputs); null where the closure cannot
+          say all the model is made of
 ```
 
 Beside it on the main label, a document whose build made an `animation()` holds the compiled
@@ -37,11 +39,24 @@ functions' code objects with no line tables or docstrings, its classes, the valu
 hold (a path value inside the script's folder relative to it), and, for a module that falls back
 to its bytes (**Body retention**), each file of its import closure by its bytes. A comment or a
 blank line changes no digest; a module the model loads and does not reach holds the empty one.
+Beside it each module, and the script (`source.sha256`), has the SHA-256 of its bytes, which any
+edit changes: a tree of source is checked against the record by its bytes, with nothing run.
 `inputs` lists every file a body read -- through the engine (`file`: `step.read`, `xbf.read`,
 `stl.read`, build123d's importers), itself (`read`, a `null` digest for one it found missing;
-a motion's function's reads too, **Configuration sequences**), or a text's font (`font`) -- by its digest; a file read past the engine's readers leaves the key
-null (**Body retention**). `cad inspect DOC` prints the closure, `cad.inspect(doc)` and
-`document.Loaded.closure` read it.
+a motion's function's reads too, **Configuration sequences**), or a text's font (`font`) -- by the
+SHA-256 of its bytes (a font by its family and its file's digest); a file read past the engine's
+readers leaves the key null (**Body retention**). `dependencies` lists the files that say what the
+script's environment is made of, each with the SHA-256 of its bytes: a `pyproject.toml`, a
+`uv.lock`, a `uv.toml` and a `requirements.txt` in the script's folder and each folder over it, up
+to its project's (the first that holds a `pyproject.toml`, or a checkout's root). Neither the byte
+SHA-256s nor the dependencies are keyed: a comment, or a lock edited, builds nothing again. The
+record holds no name of the code's: what the model reaches in each module by name, which a rebuild
+names as it changes (`../src/lib/arm_parts.py: peg changed`), is kept in the building process's
+memory alone (`previous._NAMED`), never written (a short digest of a small constant could be
+guessed from it); a rebuild of a record read from the file names the module alone.
+`cad inspect DOC` prints the closure and a recipe to build the document again (`rebuild`: the
+script and its function, the files the record names, each by its path here, and the `cad run`
+that builds it; `previous.recipe`), `cad.inspect(doc)` and `document.Loaded.closure` read it.
 
 **When the toolchain or the format moves.** The key covers the document format
 (`previous.FORMAT`), the kernel and library versions (`libs`: build123d, OCP,
@@ -64,7 +79,10 @@ animations, and a document with any was not taken; `xbf/7`, the compiled animati
 record on the main label, the closure counts none, and an animated document is taken like any
 (**Animations**); `xbf/8`, the closure names its toolchain (`closure/2`: system and architecture
 join the key; release and Python are recorded); `xbf/9`, materials use native bd_materials
-physics and `PbrProperties`, and both material libraries join the key.
+physics and `PbrProperties`, and both material libraries join the key. The closure's schema moves
+apart from the format where what the record holds changes and the documents read alike: `closure/3`
+added the byte SHA-256s and the dependencies, and took the names out; the schema is keyed, so every
+model builds once, cleanly, and writes the new record.
 
 **Document compatibility.** The engine reads `xbf/9` alone (`previous.FORMAT`), which every release since 0.8.1
 writes. A document cad wrote in another format, an earlier one or a later one, is refused in one line, by the
