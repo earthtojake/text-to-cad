@@ -175,6 +175,19 @@ class ProjectsTest(unittest.TestCase):
         self.assertEqual((len(folders), [name for name, _ident in files], truncated), (5, ["heart_tag.stl"], True),
                          "of more than it lists, the first in order, folders first")
 
+    def test_a_listing_reads_so_many_entries_for_so_long_and_says_when_that_was_not_all(self) -> None:
+        whole = scan(str(self.work))
+        self.assertEqual((len(whole[0]) + len(whole[1]), whole[2]), (7, False))
+        folders, files, truncated = scan(str(self.work), entries=3)
+        self.assertEqual((truncated, len(folders) + len(files) <= 3), (True, True), "a folder of more entries than it reads")
+        # Its time up as the folder is read: what was read by then; and up as its files are named: those named by then.
+        ticks = iter([0.0, 5.0])
+        with mock.patch.object(walker_module, "WALK_CLOCK_ENTRIES", 2):
+            folders, files, truncated = scan(str(self.work), seconds=1.0, clock=lambda: next(ticks))
+        self.assertEqual((truncated, len(folders) + len(files) <= 1), (True, True))
+        ticks = iter([0.0, 5.0])
+        self.assertEqual(scan(str(self.work), seconds=1.0, clock=lambda: next(ticks)), (whole[0], [], True))
+
     def test_a_search_finds_the_files_below_whose_path_holds_every_word(self) -> None:
         record, _ = self.projects.add(str(self.work))
         found = self.projects.search(record, None, "STEP  Heart", self.notes)
