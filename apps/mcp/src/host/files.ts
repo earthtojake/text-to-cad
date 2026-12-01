@@ -29,8 +29,14 @@ export function frameFileStore(): FileStore {
 export function frameDocumentStore(store: FileStore = frameFileStore()): CadFileStore {
   const key = (name: string, version: string) => `${version}\u0000${name}`;
   return {
-    async get(id, name, version) {
-      const value = await store.get(id, key(name, version));
+    // A read given up on (its signal) waits for no store.
+    async get(id, name, version, { signal } = {}) {
+      signal?.throwIfAborted();
+      const value = await new Promise<unknown>((resolve, reject) => {
+        const abort = () => reject(signal!.reason);
+        signal?.addEventListener('abort', abort, { once: true });
+        Promise.resolve(store.get(id, key(name, version))).then(resolve, reject).finally(() => signal?.removeEventListener('abort', abort));
+      });
       return value instanceof ArrayBuffer ? new Uint8Array(value) : null;
     },
     // The bytes are lent (the page's memory of them): IndexedDB copies them as it writes them, so none is made here
