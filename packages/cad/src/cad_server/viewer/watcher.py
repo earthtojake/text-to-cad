@@ -64,17 +64,15 @@ def _digest(value: Any) -> str:
 
 
 class _Document:
-    """A document watched: its id, its file and kind, how many streams name it (of them browser pages), until when a
-    caller without a stream keeps it, its listing as last found (None: gone), the paths it depends on and its build's
-    count."""
+    """A document watched: its id, its file and kind, how many streams name it, until when a caller without a stream
+    keeps it, the paths its listing depends on, its build's count and what its last ``document`` event said."""
 
-    __slots__ = ("ident", "path", "kind", "refs", "pages", "until", "found", "looked", "count", "said")
+    __slots__ = ("ident", "path", "kind", "refs", "until", "looked", "count", "said")
 
     def __init__(self, ident: str, path: str | None, kind: str | None) -> None:
         self.ident, self.path, self.kind = ident, path, kind
-        self.refs = self.pages = 0
+        self.refs = 0
         self.until = 0.0
-        self.found = None
         self.looked: tuple[str, ...] = (path,) if path else ()
         self.count = 0
         self.said: Any = None
@@ -184,7 +182,7 @@ class Watcher:
 
     # --- under the lock: interest, events ----------------------------------------------------------
 
-    def _take(self, app: Any, documents, places, *, refs: int = 0, pages: int = 0, until: float = 0.0) -> None:
+    def _take(self, app: Any, documents, places, *, refs: int = 0, until: float = 0.0) -> None:
         """What a subscription or a read names, taken: each tracked from now on, its state found where it was not."""
         key = id(app)
         held = self.apps.get(key)
@@ -205,7 +203,6 @@ class Watcher:
                 self._list(document)
                 self._build(document)
             document.refs += refs
-            document.pages += pages
             document.until = max(document.until, until)
         for place in places:
             found = self.places.get(place)
@@ -216,7 +213,7 @@ class Watcher:
             found.until = max(found.until, until)
         self._start()
 
-    def _let_go(self, app: Any, documents, places, *, pages: int) -> None:
+    def _let_go(self, app: Any, documents, places) -> None:
         """A subscription closed: what it named is no longer watched for it."""
         now = time.monotonic()
         held = self.apps.get(id(app))
@@ -226,7 +223,6 @@ class Watcher:
             document = self.documents.get(ident)
             if document is not None:
                 document.refs -= 1
-                document.pages -= pages
         for place in places:
             found = self.places.get(place)
             if found is not None:
@@ -295,7 +291,6 @@ class Watcher:
             found = None
         except Exception:  # noqa: BLE001 - a listing that fails says the document is not there, never stops the thread
             found = None
-        document.found = found
         if found is None:
             document.looked = (document.path,) if document.path else ()
             said: dict[str, Any] = {"id": document.ident, "gone": True}
@@ -432,7 +427,7 @@ class Subscription:
     def __enter__(self) -> "Subscription":
         watcher = self.watcher
         with watcher.published:
-            watcher._take(self.app, self.documents, self.places, refs=1, pages=1 if self.page else 0)
+            watcher._take(self.app, self.documents, self.places, refs=1)
         if watcher.server is not None:
             for ident in self.idents:
                 watcher.server.watch(ident, self.page)
@@ -444,7 +439,7 @@ class Subscription:
             for ident in self.idents:
                 watcher.server.unwatch(ident, self.page)
         with watcher.published:
-            watcher._let_go(self.app, self.documents, self.places, pages=1 if self.page else 0)
+            watcher._let_go(self.app, self.documents, self.places)
 
     def since(self, cursor: int | None) -> tuple[list[tuple[str, dict]], int]:
         """Its events (``Watcher._events``) and the cursor to read from next."""
