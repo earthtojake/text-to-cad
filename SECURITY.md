@@ -83,8 +83,7 @@ can reach the port.
 **A preview of parameters runs code and writes nothing.** No page route writes a
 model's code: a value a person tries in the viewer's Parameters tab goes to the agent
 in a prompt, and the agent sets it in the code. The tab asks for the model at its
-drafts (`POST /api/documents/<id>/preview`, and `POST
-/api/v1/documents/xbf/<id>/preview`, which the page asked before), behind the same
+drafts (`POST /api/documents/<id>/preview`), behind the same
 Host check, guard header and credentials as every route that changes something. Its body is
 `{"values": {name: number}, "page": token}` (64 KiB at most; `page` 1 to 64 letters,
 digits, `-` and `_`) and its path names a document id: no path, no text the server runs.
@@ -99,7 +98,7 @@ read, each recorded position still spelling the recorded value (`script_changed`
 numbers in place of its declared defaults, to build the one model on screen. It writes no file and changes
 no document, record or cache: what it built is held in memory under an unguessable id
 (`<id>~preview-<16 hex digits>`) told only to the page that asked, read at the
-document's read routes alone (no export, envelope, pose or version), and let go after
+document's read routes alone (no export, picture or listing), and let go after
 two minutes unread. So whoever holds a credential can run a model's own code at other
 values in range, without writing; they cannot
 write anything, pick the code run, or read another page's preview without its id. The
@@ -107,7 +106,7 @@ work is bounded as a run's is: one preview builds per document at a time, a newe
 request replaces the one waiting, and the server holds at most two per page and
 sixteen in all.
 
-**The route that updates cad.** The update button's `POST /api/v1/local/update` is behind the
+**The route that updates cad.** The update button's `POST /api/local/update` is behind the
 same Host check, guard header and credentials as every route that changes something. Its body is
 `{}` or `{"dismiss": <a number>}` (1 KiB at most): it names no release, index, path or command. It
 asks the server what `cad update` asks: the newest release there is, from

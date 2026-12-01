@@ -11,7 +11,7 @@ There are two places a page keeps anything, and one rule for each:
   What's new notes seen, the project's notices dismissed), in their settings file on the engine, never in the
   browser ([below](#the-persons-settings)).
 
-This doc covers what a page keeps. Catalogs and CAD assets are backend concerns;
+This doc covers what a page keeps. The library, the projects and CAD files are the engine's;
 use [backend.md](./backend.md) for that interface.
 
 ## The URL

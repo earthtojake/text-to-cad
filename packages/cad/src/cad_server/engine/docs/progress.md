@@ -118,25 +118,15 @@ frame and at the build's end, as the engine's server hears them (`Server.buildin
 frames); the document's read says the same as its `build`. Its files' changes are its `document` events, whoever
 wrote them.
 
-**The page's route under `/api/v1`**, which the page read before the stream.
-`GET /api/v1/documents/<id>/version?after=V&progress=N&wait=S` answers
-`{"version", "building", "failed", "progress", "parameters"}` once the version is not `V`, or the
-count `progress` is not `N`, or after `S` seconds (60 at most); without `progress=` it waits on
-the version alone. `building` is the last frame of the build of the model's document now, null when
-none is; `failed` is the last build of it that failed, `{"model", "error", "progress"}` -- its
-error, and its last frame -- null once another begins or one succeeds; `progress` is a count that
-moves whenever either does. A page sends back the last answer's `progress`, so each frame and the
-build's end wake it, and nothing polls. The page says the frame's stage in its language by its key,
-with its count (the bundled viewer's `kit/status`). A file names no model, so a run sends its page
-nothing; what a file's `building` says is its own **import**: a STEP the engine's own reads (an inspection, a
-snapshot) first read is parsed in a reader process (**The server**), and while that runs the server says where it is
-on the same channel (`Server.importing`): frames of kind `import`, `read` while the reader parses the file (its
-detail `<name> (<size>)`), then `collect` with `done` of `total` as the parts' shapes are collected (the
-reader writes its counts to a file the server reads every quarter second while it waits),
-`building` null once the document is in, or `failed` with the reader's error. A page reads a STEP itself, as it
-reads an `.xbf`, so its open reads nothing and waits on no import. (`parameters` is the live worker's word on the
-model's parameters at that version, **Parameters**.)
+The page says the frame's stage in its language by its key, with its count (the bundled viewer's `kit/status`). A
+file names no model, so a run sends its page nothing; what a file's `build` says is its own **import**: a STEP the
+engine's own reads (an inspection, a snapshot) first read is parsed in a reader process (**The server**), and while
+that runs the server says where it is on the same channel (`Server.importing`): frames of kind `import`, `read`
+while the reader parses the file (its detail `<name> (<size>)`), then `collect` with `done` of `total` as the parts'
+shapes are collected (the reader writes its counts to a file the server reads every quarter second while it waits),
+`idle` once the document is in, or `failed` with the reader's error. A page reads a STEP itself, as it reads an
+`.xbf`, so its open reads nothing and waits on no import.
 A file's version is its state (its inode, size, modification time and, but on Windows, change time: `ids.stamp`): the server
-looks at them each time the file is asked for and at least twice a second while a page waits on
-it (its stream's, by the engine's one watcher), and the page reads the file again when they changed -- whatever program wrote it, a model's run writing
+looks at them each time the file is asked for and at least twice a second while a page's stream names it (by the
+engine's one watcher), and the page reads the file again when they changed -- whatever program wrote it, a model's run writing
 the xbf it declares among them: no run sends a file's page anything (**Document lifetime**).
