@@ -151,6 +151,17 @@ export function createEventStream({ origin = '', EventSource: Source = globalThi
     }
   }
 
+  /**
+   * Whether the stream open at `held` serves what `next` names: the same documents and places, and every export job
+   * of `next` (a job no longer followed, finished or let go, costs nothing to keep named; opening the stream again to
+   * drop it would tear down every document's watch on each export's end).
+   */
+  function serves(held, next) {
+    const [open, asked] = [held, next].map(url => new URLSearchParams(url.slice(url.indexOf('?') + 1)));
+    const same = key => JSON.stringify(open.getAll(key)) === JSON.stringify(asked.getAll(key));
+    return same('doc') && same('home') && asked.getAll('export').every(job => open.getAll('export').includes(job));
+  }
+
   /** The stream as what is subscribed and the page's visibility want it: opened, opened again, or closed. */
   function settle() {
     scheduled = false;
@@ -159,6 +170,7 @@ export function createEventStream({ origin = '', EventSource: Source = globalThi
     if (refusal && refusal.address === next) return;
     refusal = null;
     if (next === address && (source || timer !== null)) return;
+    if (next && source && serves(address, next)) return;
     if (!next) { close(); return; }
     if (timer !== null && next === address) return;
     open(next);
