@@ -116,7 +116,7 @@ test("the look is really worn: a GLB keeps its authored finish in Solid and Rend
   render.dispose();
 });
 
-// A robot job carries the payload cadgen resolved and the control vector it validated.
+// A robot job names its file and the control vector it validated.
 const robotJob = (kind, robot, controls) => job(kind, { resolved: { kind, url: `/__render_asset/part.${kind}`, inputPath: `/models/part.${kind}`, robot, controls } });
 
 test("a robot opens on the headless stage at the control vector cadgen resolved for the job, through its joint matrices", async () => {
@@ -137,7 +137,8 @@ test("a robot opens on the headless stage at the control vector cadgen resolved 
     const rowMajor = expected.transpose().toArray();
     frame.forEach((value, index) => assert.ok(Math.abs(value - rowMajor[index]) < 1e-9, `${link}[${index}]`));
   }
-  await assert.rejects(family.load(job("urdf"), { resources: null }), /resolved\.robot/, "a job without the payload is refused, never parsed on the page");
+  await assert.rejects(family.load({ resolved: { kind: "urdf", url: "http://engine.test/" } }), /resolved\.inputPath/,
+    "a job that names no file is refused: the page reads a robot from its files alone");
   opened.dispose();
   posed.dispose();
 });

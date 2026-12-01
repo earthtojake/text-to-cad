@@ -2,7 +2,6 @@ import type { CadWorkspaceService } from '@cad/core/client';
 import type { LiveRegistry } from '../host/liveRegistry.js';
 import { createBoardRenderer } from '../renderers/board/index.js';
 import { createDxfRenderer } from '../renderers/dxf/index.js';
-import { createGlbRenderer } from '../renderers/glb/index.js';
 import { createMeshRenderer } from '../renderers/mesh/index.js';
 import { createRobotRenderer } from '../renderers/robot/index.js';
 import { createSchematicRenderer } from '../renderers/schematic/index.js';
@@ -18,7 +17,6 @@ export function cadRenderers(client: CadWorkspaceService, preferences: CadPrefer
     createDxfRenderer({ client, preferences, live }),
     createBoardRenderer({ client, preferences, live }),
     createSchematicRenderer({ client, preferences, live }),
-    createGlbRenderer({ client, preferences, live }),
     createMeshRenderer({ client, preferences, live }),
     createRobotRenderer({ client, preferences, live }),
     createXbfRenderer({ client, preferences, live }),

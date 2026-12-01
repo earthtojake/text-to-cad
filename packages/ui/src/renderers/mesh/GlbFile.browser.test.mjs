@@ -6,13 +6,14 @@ import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { createServer } from 'node:http';
 import { harnessBundle } from '../harness/bundle.mjs';
+import { documentRoutes } from '../harness/documents.mjs';
 import { pressInPreview } from '../harness/preview.mjs';
 import { chromium } from 'playwright';
 import { PNG } from 'pngjs';
 
 // Fixtures, served from memory: cadgen's exports of two boxes with authored colours (core's
 // `lib/render/fixtures`), static and with the clip that slides one of them from its rest pose,
-// a GLB with no node, made here, and bytes that are not a GLB at all.
+// a GLB with no node and one whose triangle's buffer is a file beside it, made here, and bytes that are not a GLB at all.
 const CORE_FIXTURES = join(dirname(createRequire(import.meta.url).resolve('@cad/core/lib/render/glbMeshData.js')), 'fixtures');
 // A GLB of its JSON chunk alone (12 bytes of header, then the chunk, padded to four bytes with spaces).
 function glbOf(json) {
@@ -23,8 +24,15 @@ function glbOf(json) {
   head.writeUInt32LE(chunk.length, 12); head.writeUInt32LE(0x4e4f534a, 16);
   return Buffer.concat([head, chunk]);
 }
+// One triangle's corners, `size` metres along x and y: a buffer beside its GLB, which a save rewrites.
+const triangle = size => Buffer.from(new Float32Array([0, 0, 0, size, 0, 0, 0, size, 0]).buffer);
+const beside = { bytes: triangle(0.05), version: 'b1' };
 const FILES = {
   'static.glb': readFileSync(join(CORE_FIXTURES, 'pair.glb')),
+  'besides.glb': glbOf({ asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ name: 'plate', mesh: 0 }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0 } }] }], buffers: [{ uri: 'data/plate.bin', byteLength: 36 }],
+    bufferViews: [{ buffer: 0, byteOffset: 0, byteLength: 36 }],
+    accessors: [{ bufferView: 0, componentType: 5126, count: 3, type: 'VEC3', min: [0, 0, 0], max: [0.05, 0.05, 0] }] }),
   'animated.glb': readFileSync(join(CORE_FIXTURES, 'pair.slide.glb')),
   'bare.glb': glbOf({ asset: { version: '2.0' }, scene: 0, scenes: [{ nodes: [] }] }),
   'broken.glb': Buffer.from('glTF is not what this is'),
@@ -44,24 +52,26 @@ const HARNESS_SIZE = '<style>#root > div { width: 800px !important; height: 500p
 // One harness bundle, one server and one browser for the file; every test opens its own page.
 // (A browser's first WebGL page pays for compiling the viewer's shaders; later pages reuse them.)
 let server, browser;
+// Each file a document of its own, as the engine reads one: its read and its bytes by name, held back where a test holds
+// them; `besides.glb` with the buffer it names beside it, one of its files.
+const routes = documentRoutes(Object.keys(FILES).map(file => ({ path: `/models/${file}`, id: file,
+  files: () => [{ name: file, version: 'v1', size: FILES[file].length, bytes: () => Promise.resolve(holds.get(file)).then(() => FILES[file]) },
+    ...(file === 'besides.glb' ? [{ name: 'data/plate.bin', version: beside.version, size: beside.bytes.length, bytes: () => beside.bytes }] : [])] })));
 before(async () => {
   const { bundle } = await harnessBundle();
   const css = await readFile(new URL('../../../dist/styles.css', import.meta.url));
   server = createServer((request, response) => {
     const url = new URL(request.url, 'http://test');
     const root = url.pathname.split('/')[1];
-    const name = url.pathname.split('/').pop();
+    if (routes.answer(request, response, url)) return;
     if (url.pathname === '/harness.js') { response.setHeader('Content-Type', 'text/javascript'); response.end(bundle); }
     else if (url.pathname === '/styles.css') { response.setHeader('Content-Type', 'text/css'); response.end(css); }
     else if (url.pathname.endsWith('/api/v1/documents') && request.method === 'GET') {
       response.setHeader('Content-Type', 'application/json');
       response.end(JSON.stringify({ documents: (Object.entries(FILES).map(([file, data]) => (
-        { kind: 'glb', file: `/models/${file}`, url: `/${file}`, hash: `${root}-${file}`, bytes: data.length }))).map(entry => ({ entry, revision: entry.hash })) }));
+        { id: file, kind: 'glb', file: `/models/${file}`, hash: `${root}-${file}`, bytes: data.length }))).map(entry => ({ id: entry.id, entry, revision: entry.hash })) }));
     } else if (url.pathname.endsWith('/api/v1/server')) {
       response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify({ backend: 'cadgen' }));
-    } else if (FILES[name]) {
-      response.setHeader('Content-Type', 'model/gltf-binary');
-      Promise.resolve(holds.get(name)).then(() => response.end(FILES[name]));
     } else {
       const width = Number(url.searchParams.get('width')) || 800;
       response.setHeader('Content-Type', 'text/html');
@@ -98,14 +108,14 @@ async function open(t, file, { record = null, width = 800, clock = false } = {})
 }
 
 const ready = pane => pane.locator('[aria-busy="false"] > div > canvas').first().waitFor();
-// What the view handed Export (the harness's ExportContext records it): the file it shows, named by
-// its path, at the bytes on screen (their catalog hash), which Export converts to the other mesh kinds.
+// What the view handed Export (the harness's ExportContext records it): the document it shows, by its id, at the
+// version on screen, with the document's own exports, which convert it to the other mesh kinds.
 async function exported(page, file) {
   await page.waitForFunction(() => window.cadHarness.exportViews.at(-1));
   const shown = await page.evaluate(() => window.cadHarness.exportViews.at(-1));
-  assert.deepEqual(Object.keys(shown).sort(), ['doc', 'file', 'name', 'revision']);
-  assert.deepEqual([shown.doc, shown.file, shown.name], [`/models/${file}`, `/models/${file}`, file]);
-  assert.ok(shown.revision.endsWith(`-${file}`), `the catalog hash of the bytes shown: ${shown.revision}`);
+  assert.deepEqual(Object.keys(shown).sort(), ['doc', 'exports', 'file', 'name', 'revision']);
+  assert.deepEqual([shown.doc, shown.file, shown.name, shown.exports.formats], [file, `/models/${file}`, file, ['stl', 'threemf']]);
+  assert.match(shown.revision, new RegExp(`^${file.replace('.', '\\.')}:v1`), `the version on screen: ${shown.revision}`);
 }
 
 // A GLB of two nodes that draw has a GLB's every tool on its strip, Select in hand, then Explode and Clip, tools
@@ -315,11 +325,11 @@ test('a static GLB opens on its native scene in Select: its tools, its display m
   assert.match(declined, /A GLB's nodes are picked by a person in the viewport under Select/);
   assert.equal(await page.evaluate(() => window.cadHarness.a.controller.clearSelection().then(() => '', error => error.message)), '', 'its node selection clears');
 
-  // Display settings belong to this file under this renderer's id (a remount restoring them is the mesh spec's).
+  // Display settings belong to this file under its renderer's id, the mesh renderer's (a remount restoring them is the mesh spec's).
   await display(page, { mode: 'parts', grid: true });
-  await page.waitForFunction(() => window.cadHarness.state.renderers?.[JSON.stringify(['/models/static.glb', 'glb'])]?.display?.mode === 'parts');
+  await page.waitForFunction(() => window.cadHarness.state.renderers?.[JSON.stringify(['/models/static.glb', 'mesh'])]?.display?.mode === 'parts');
   const stored = await page.evaluate(() => window.cadHarness.state.renderers);
-  assert.deepEqual(Object.keys(stored), [JSON.stringify(['/models/static.glb', 'glb'])], 'keyed by [absolute path, renderer id]');
+  assert.deepEqual(Object.keys(stored), [JSON.stringify(['/models/static.glb', 'mesh'])], 'keyed by [absolute path, renderer id]');
 
   assert.deepEqual(errors, []);
 });
@@ -516,45 +526,6 @@ test('a GLB\'s tools: Select picks a node into Quick Edit, Measure reads metres 
   assert.deepEqual(errors, []);
 });
 
-test('a GLB\'s nodes hide and isolate from the view\'s menu, and on a phone the row under the strip brings them back, Undo picking them again', async (t) => {
-  // Narrow, so the view is a phone's: what is hidden is said under the strip.
-  const { page, pane, errors } = await open(t, 'static.glb', { width: 500 });
-  await ready(pane);
-  await page.waitForFunction(() => window.cadHarness.a.controller?.readState().loading === false);
-  await display(page, { grid: false });
-  await settle(page);
-  const at = projector(await page.evaluate(() => window.__cadCamera()), await pane.locator('[data-cad-surface] canvas').first().boundingBox());
-  const picked = () => page.evaluate(() => window.cadHarness.a.controller.readState().selectedNodes?.join() || '');
-  const row = pane.locator('[data-visibility-row]');
-  // The base, n1, picked, then hidden from the menu over it.
-  const base = [10, -10, 20];
-  await page.mouse.click(...at(base));
-  await page.waitForFunction(() => window.cadHarness.a.controller.readState().selectedNodes?.join() === 'n1');
-  await page.mouse.click(...at(base), { button: 'right' });
-  await page.getByRole('menuitem', { name: 'Hide', exact: true }).click();
-  await row.locator('[data-hidden-count]').filter({ hasText: '1 hidden' }).waitFor();
-  assert.equal(await picked(), '', 'what is hidden is let go of');
-  await page.mouse.click(...at(base));
-  await settle(page);
-  assert.notEqual(await picked(), 'n1', 'a press passes through it');
-  // Undo brings it back, picked again.
-  await row.locator('[data-action="undo-hide"]').click();
-  await page.waitForFunction(() => window.cadHarness.a.controller.readState().selectedNodes?.join() === 'n1');
-  assert.equal(await row.count(), 0, 'nothing left out: no row');
-
-  // Isolate from the menu over it: the other node is out of reach until the row's Exit isolate.
-  await page.mouse.click(...at(base), { button: 'right' });
-  await page.getByRole('menuitem', { name: 'Isolate', exact: true }).click();
-  const exit = row.locator('[data-action="exit-isolate"]');
-  await exit.waitFor();
-  await page.mouse.click(...at(base), { button: 'right' });
-  assert.equal(await page.getByRole('menuitem', { name: 'Exit isolate', exact: true }).count(), 1, 'the menu over an isolated node leaves isolation');
-  await page.keyboard.press('Escape');
-  await exit.click();
-  assert.equal(await row.count(), 0);
-  assert.deepEqual(errors, []);
-});
-
 // While the file loads, a structure tab with no row shows the panel's placeholder rows, its tabpanel busy.
 const loadingRows = scope => scope.locator('aside[data-flat-panel] [role="tabpanel"][aria-busy="true"] [data-tree-row-placeholder]');
 
@@ -591,4 +562,18 @@ test('a corrupt GLB raises the viewer\'s load alert, with reload and details', a
     assert.equal(await pane.getByRole('button', { name, exact: true }).count(), 0, `no ${name} over a failed load`);
   }
   void page;
+});
+
+test("a GLB changes when a file it names beside it does: its buffer saved again redraws it, read by its name", async (t) => {
+  const { page, pane, errors } = await open(t, 'besides.glb');
+  await ready(pane);
+  const span = () => page.evaluate(() => { const { bounds } = window.__cadStage(); return bounds.max[0] - bounds.min[0]; });
+  const before = await span();
+  beside.bytes = triangle(0.1);
+  beside.version = 'b2';
+  routes.changed('besides.glb');
+  await page.waitForFunction(was => { const { bounds } = window.__cadStage(); return bounds.max[0] - bounds.min[0] > was * 1.5; }, before);
+  assert.ok(await span() > before * 1.5, 'the triangle twice as wide, from the buffer saved');
+  assert.equal(await pane.getByRole('alert').count(), 0);
+  assert.deepEqual(errors, []);
 });

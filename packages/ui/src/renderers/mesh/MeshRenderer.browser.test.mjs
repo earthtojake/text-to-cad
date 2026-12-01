@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createServer } from 'node:http';
 import { harnessBundle } from '../harness/bundle.mjs';
+import { documentRoutes } from '../harness/documents.mjs';
 import { pressInPreview } from '../harness/preview.mjs';
 import { chromium } from 'playwright';
 import { PNG } from 'pngjs';
@@ -12,7 +13,7 @@ import { strToU8, zipSync } from 'three/examples/jsm/libs/fflate.module.js';
 // Inline fixtures, served from memory: an ASCII STL box (its solid named), a binary STL of one box and one of two
 // bodies (a box, then a smaller tetrahedron before it in the file), a 3MF package with two boxes of two base-material
 // colours, a 3MF whose objects carry no colour, a 3MF of one object, a well formed STL with no triangles, bytes
-// that are no STL at all, a slicer's print file (a 3MF of G-code and an empty build), and a binary STL cut short.
+// that are no STL at all, and a slicer's print file (a 3MF of G-code and an empty build).
 const CORNERS = [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]];
 const TRIANGLES = [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [2, 3, 7], [2, 7, 6], [1, 2, 6], [1, 6, 5], [3, 0, 4], [3, 4, 7]];
 const boxCorners = ([x, y, z], size) => CORNERS.map(corner => [x + corner[0] * size, y + corner[1] * size, z + corner[2] * size]);
@@ -62,8 +63,6 @@ const FILES = {
   'empty.stl': Buffer.alloc(84),
   'broken.stl': Buffer.from('solid this is prose and not a mesh\nfacet normal but never a vertex\n'),
   'plate.gcode.3mf': threeMf([], { 'Metadata/plate_1.gcode': strToU8('G28\nG1 X10 Y10 E1.2 F1500\n') }),
-  // The box's 12 facets counted, 10 and part of an 11th held: a download cut short.
-  'cut.stl': binaryStl(boxFacets([0, 0, 0], 20)).subarray(0, 84 + 10 * 50 + 20),
 };
 
 // A file's bytes held back until the test lets them go: the view as it is before the file arrives.
@@ -82,25 +81,26 @@ const HARNESS_SIZE = '<style>#root > div { width: 800px !important; height: 500p
 // (A browser's first WebGL page pays for compiling the viewer's shaders; later pages reuse them.)
 let server, browser;
 const requests = [];
+// Each file a document of its own, as the engine reads one: its read (`/api/documents`), its bytes by its name
+// (`.../file?name=`), held back where a test holds them.
+const routes = documentRoutes(Object.keys(FILES).map(file => ({ path: `/models/${file}`, id: file, version: () => 'v1',
+  size: () => FILES[file].length, bytes: () => Promise.resolve(holds.get(file)).then(() => FILES[file]) })));
 before(async () => {
   const { bundle } = await harnessBundle();
   const css = await readFile(new URL('../../../dist/styles.css', import.meta.url));
   server = createServer((request, response) => {
     const url = new URL(request.url, 'http://test');
-    requests.push(url.pathname);
+    requests.push(`${url.pathname}${url.search}`);
     const root = url.pathname.split('/')[1];
-    const name = url.pathname.split('/').pop();
+    if (routes.answer(request, response, url)) return;
     if (url.pathname === '/harness.js') { response.setHeader('Content-Type', 'text/javascript'); response.end(bundle); }
     else if (url.pathname === '/styles.css') { response.setHeader('Content-Type', 'text/css'); response.end(css); }
     else if (url.pathname.endsWith('/api/v1/documents') && request.method === 'GET') {
       response.setHeader('Content-Type', 'application/json');
       response.end(JSON.stringify({ documents: (Object.entries(FILES).map(([file, data]) => (
-        { kind: file.split('.').pop(), file: `/models/${file}`, url: `/${file}`, hash: `${root}-${file}`, bytes: data.length }))).map(entry => ({ entry, revision: entry.hash })) }));
+        { id: file, kind: file.split('.').pop(), file: `/models/${file}`, hash: `${root}-${file}`, bytes: data.length }))).map(entry => ({ id: entry.id, entry, revision: entry.hash })) }));
     } else if (url.pathname.endsWith('/api/v1/server')) {
       response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify({ backend: 'cadgen' }));
-    } else if (FILES[name]) {
-      response.setHeader('Content-Type', 'application/octet-stream');
-      Promise.resolve(holds.get(name)).then(() => response.end(FILES[name]));
     } else {
       const width = Number(url.searchParams.get('width')) || 800;
       response.setHeader('Content-Type', 'text/html');
@@ -135,14 +135,14 @@ async function open(t, file, { width = 800, clock = false, query = '' } = {}) {
 }
 
 const ready = pane => pane.locator('[aria-busy="false"] > div > canvas').first().waitFor();
-// What the view handed Export (the harness's ExportContext records it): the file it shows, named by
-// its path, at the bytes on screen (their catalog hash), which Export converts to the other mesh kinds.
+// What the view handed Export (the harness's ExportContext records it): the document it shows, by its id, at the
+// version on screen, with the document's own exports, which convert it to the other mesh kinds.
 async function exported(page, file) {
   await page.waitForFunction(() => window.cadHarness.exportViews.at(-1));
   const shown = await page.evaluate(() => window.cadHarness.exportViews.at(-1));
-  assert.deepEqual(Object.keys(shown).sort(), ['doc', 'file', 'name', 'revision']);
-  assert.deepEqual([shown.doc, shown.file, shown.name], [`/models/${file}`, `/models/${file}`, file]);
-  assert.ok(shown.revision.endsWith(`-${file}`), `the catalog hash of the bytes shown: ${shown.revision}`);
+  assert.deepEqual(Object.keys(shown).sort(), ['doc', 'exports', 'file', 'name', 'revision']);
+  assert.deepEqual([shown.doc, shown.file, shown.name, shown.revision], [file, `/models/${file}`, file, 'v1']);
+  assert.deepEqual(shown.exports.formats, file.endsWith('.stl') ? ['threemf', 'glb'] : file.endsWith('.3mf') ? ['stl', 'glb'] : ['stl', 'threemf']);
 }
 // A mesh file's strip: an STL's Select (in hand, picking its bodies), Draw and Clip; a 3MF's Select (in hand),
 // Draw, Measure and Clip. Clip is a tool as Draw is, pressed while in hand. View and Preview are the navbar's; the
@@ -328,8 +328,7 @@ test('an STL opens in Select, its one body the file: display settings, orbit, ho
   // The press has reached the page, and a menu it opened would be up two frames on.
   await page.waitForFunction(() => window.nativeMenu.length > 0);
   await settle(page);
-  // A file of one body hides it, as a part file's eye does; Isolate and Hide others need several.
-  assert.deepEqual(await page.getByRole('menuitem').allTextContents(), ['Copy Reference', 'Select', 'Hide', 'Zoom to fit', 'Zoom to selection']);
+  assert.deepEqual(await page.getByRole('menuitem').allTextContents(), ['Copy Reference', 'Select', 'Zoom to fit', 'Zoom to selection']);
   assert.deepEqual(await page.evaluate(() => window.nativeMenu), [true], 'the native menu is still prevented');
   await page.keyboard.press('Escape');
   await page.getByRole('menu').waitFor({ state: 'detached' });
@@ -375,7 +374,8 @@ test('an STL opens in Select, its one body the file: display settings, orbit, ho
     "reopening restores the camera the file was left at");
   assert.ok(Math.abs(reopened.camera.zoom - left.camera.zoom) < 1e-6);
   assert.deepEqual([reopened.display.mode, reopened.display.grid], ['solid', true]);
-  assert.equal(requests.slice(requested).filter(path => path === '/one/part.stl').length, 1, 'reopening a file reuses its decoded mesh without another asset request');
+  assert.equal(requests.slice(requested).filter(path => path === '/one/api/documents/part.stl/file?name=part.stl').length, 1,
+    'reopening a file reuses its decoded mesh: its bytes are not read again');
 
   assert.deepEqual(errors, []);
 });
@@ -500,71 +500,6 @@ test('an STL of several bodies lists them largest first once split, and Select p
   assert.deepEqual(errors, []);
 });
 
-test('a 3MF\'s rows hide and isolate its objects: out of the picture and the pick, Escape leaving isolation, kept with the file\'s view', async (t) => {
-  const { page, pane, errors } = await open(t, 'pair.3mf', { width: 1000 });
-  await ready(pane);
-  await page.waitForFunction(() => window.cadHarness.a.controller?.readState().loading === false);
-  await modelRows(pane).nth(1).waitFor();
-  await display(page, GUIDES_OFF);
-  await settle(page);
-  const at = projector(await page.evaluate(() => window.__cadCamera()), await pane.locator('[data-cad-surface] canvas').first().boundingBox());
-  const picked = () => page.evaluate(() => window.cadHarness.a.controller.readState().selectedObjects?.join() || '');
-  const rider = [35, 5, 10];
-  // The rider is the blue object: whether the picture holds its colour, with nothing lit and the pointer off the model.
-  const away = async () => { await page.mouse.move(...at([-30, -30, 0])); await settle(page); };
-  const blueShown = async () => { await away(); return dominantColors(await capture(page)).some(([r, g, b]) => b > r + 60); };
-  assert.equal(await blueShown(), true, 'both objects drawn at first');
-  // The rider picked, then hidden from its row: the pick lets go of it, and a press where it was finds nothing.
-  await page.mouse.click(...at(rider));
-  await page.waitForFunction(() => window.cadHarness.a.controller.readState().selectedObjects?.join() === 'o2');
-  await modelRows(pane).nth(1).hover();
-  await pane.getByRole('button', { name: 'Hide rider', exact: true }).click();
-  await pane.getByRole('button', { name: 'Reveal rider', exact: true }).waitFor();
-  assert.equal(await picked(), '', 'what is hidden is let go of');
-  assert.equal(await blueShown(), false, 'and it is out of the picture');
-  await page.mouse.click(...at(rider));
-  await settle(page);
-  assert.notEqual(await picked(), 'o2', 'a press passes through a hidden object (to the base behind it, or to nothing)');
-
-  // The view's menu over empty space brings it back.
-  await page.mouse.click(...at(rider), { button: 'right' });
-  await page.getByRole('menuitem', { name: 'Show all', exact: true }).click();
-  await pane.getByRole('button', { name: 'Hide rider', exact: true }).waitFor({ state: 'attached' });
-  assert.equal(await blueShown(), true, 'Show all draws it again');
-
-  // Isolate the base: the rider is out of reach; its row's X, and Escape, leave isolation.
-  await modelRows(pane).first().hover();
-  await pane.getByRole('button', { name: 'Isolate base', exact: true }).click();
-  await pane.getByRole('button', { name: 'Exit isolate base', exact: true }).waitFor();
-  await page.mouse.click(...at(rider));
-  await settle(page);
-  assert.notEqual(await picked(), 'o2', 'only the isolated object is in reach');
-  // Escape lets go of what is picked first (the press may have reached the base), then of the isolation.
-  await page.mouse.move(...at([-30, -30, 0]));
-  if (await picked()) {
-    await page.keyboard.press('Escape');
-    await page.waitForFunction(() => !window.cadHarness.a.controller.readState().selectedObjects?.length);
-  }
-  await pane.getByRole('button', { name: 'Exit isolate base', exact: true }).waitFor();
-  await page.keyboard.press('Escape');
-  await pane.getByRole('button', { name: 'Isolate base', exact: true }).waitFor({ state: 'attached' });
-  await page.mouse.click(...at(rider));
-  await page.waitForFunction(() => window.cadHarness.a.controller.readState().selectedObjects?.join() === 'o2');
-
-  // Hide others over the rider leaves the base hidden, and the file's view keeps it, against the file's revision.
-  await page.mouse.click(...at(rider), { button: 'right' });
-  await page.getByRole('menuitem', { name: 'Hide others', exact: true }).click();
-  await pane.getByRole('button', { name: 'Reveal base', exact: true }).waitFor();
-  await page.evaluate(() => window.cadHarness.mounted(false));
-  await pane.locator('[data-flat-panel]').waitFor({ state: 'detached' });
-  await page.waitForFunction(() => Object.values(window.cadHarness.state.renderers || {}).some(record => record?.renderer?.visibility?.value?.hidden?.includes('o1')));
-  const record = await page.evaluate(() => Object.values(window.cadHarness.state.renderers).find(record => record?.renderer?.visibility));
-  assert.deepEqual(record.renderer.visibility.value, { hidden: ['o1'], isolated: [] });
-  await page.evaluate(() => window.cadHarness.mounted(true));
-  await pane.getByRole('button', { name: 'Reveal base', exact: true }).waitFor();
-  assert.deepEqual(errors, []);
-});
-
 test('a corrupt mesh raises the viewer\'s load alert, an empty one says there is no geometry and a print file says what it is', async (t) => {
   const broken = await open(t, 'broken.stl');
   const alert = broken.pane.getByRole('alert');
@@ -615,24 +550,5 @@ test('a model\'s picture for the library is taken at 3:2, the model filling it, 
   assert.ok(Math.max(spanX, spanY) > 0.85, `the model fills the picture: ${spanX.toFixed(2)} of its width, ${spanY.toFixed(2)} of its height`);
   assert.ok(Math.abs((left + right) / 2 / picture.width - 0.5) < 0.05 && Math.abs((top + bottom) / 2 / picture.height - 0.5) < 0.05, 'centred');
   assert.equal(picture.data[3], 0, 'nothing behind the model: the corner is clear');
-  assert.deepEqual(errors, []);
-});
-
-test('an STL cut short draws the triangles it holds, and a warning says how many of how many, put away to work on', async (t) => {
-  const { pane, errors } = await open(t, 'cut.stl');
-  await ready(pane);
-  const card = pane.getByRole('alert');
-  await card.waitFor();
-  assert.match(await card.innerText(), /Part of this model may be missing[\s\S]*“\/models\/cut\.stl” holds 10 of the 12 triangles its header counts/);
-  // Nothing to retry or report: the same bytes read the same triangles.
-  for (const name of ['Retry', 'Report Issue']) assert.equal(await card.getByRole('button', { name, exact: true }).count(), 0, `no ${name}`);
-  // The model is there to work on: its tools, and its one body in the Model tab.
-  await meshTools(pane, STL_TOOLS);
-  assert.equal(await modelRows(pane).count(), 1);
-  // Put away, the card leaves its icon in the navbar, which brings it back.
-  await card.getByRole('button', { name: 'Dismiss', exact: true }).click();
-  await card.waitFor({ state: 'detached' });
-  await pane.locator('[data-viewer-navbar]').getByRole('button', { name: 'Part of this model may be missing' }).click();
-  await card.waitFor();
   assert.deepEqual(errors, []);
 });

@@ -4,15 +4,11 @@ import { DEFAULT_NAVIGATION_GIZMO, normalizeNavigationGizmo } from '../lib/navig
 import { createExportService } from './exports.js';
 import { encodeBase64 } from './base64.js';
 import { isEngineGone, isEngineRefused, requestViewerJson, ViewerRequestError } from "./request.js";
-import { retainGlbMeshWorker } from '../lib/render/glbMeshWorkerClient.js';
-import { retainStlMeshWorker } from '../lib/render/stlMeshWorkerClient.js';
-import { applyViewerOriginToEntries, normalizeViewerOrigin, viewerOriginUrl } from '../lib/origin.js';
+import { normalizeViewerOrigin, viewerOriginUrl } from '../lib/origin.js';
 import { isDocumentId } from '../lib/cadRefs.js';
-import { createHttpCadResourceProvider, scopeCadResources } from '../lib/resources.js';
 import { createViewCoreAt } from '../lib/xbf/viewCore.js';
 import { createEngineDocuments } from './engineDocuments.js';
 import { kicadDocument, KICAD_KINDS } from './kicadDocument.js';
-import { robotDocument, ROBOT_KINDS } from './robotDocument.js';
 export * from '../lib/origin.js';
 
 /**
@@ -35,7 +31,7 @@ function abortError() {
 
 // How many times a KiCad project's files are listed and read before the page takes what it read: one changed as it was read.
 const KICAD_READS = 3;
-// How long a KiCad or robot document's version request waits on the engine for a new version, in seconds (the engine caps it at 60).
+// How long a KiCad document's version request waits on the engine for a new version, in seconds (the engine caps it at 60).
 const VERSION_WAIT_SECONDS = 25;
 
 // A file is named by its absolute path, `/`-separated on every platform; a document known by its id
@@ -92,7 +88,7 @@ const folderOf = (reply) => ({ project: reply?.project, path: typeof reply?.path
  * @param {import("./types.js").CadClientOptions} options
  * @returns {import("./types.js").CadClient}
  */
-export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fetch, pollIntervalMs = 2000, shouldPoll = () => true, resources: resourceProvider,
+export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fetch, pollIntervalMs = 2000, shouldPoll = () => true,
   viewCore = null, keepViewCore = false, kicadPlotter = null, events = null, store = null, given = null } = {}) {
   origin = normalizeViewerOrigin(origin);
   let disposed = false;
@@ -101,8 +97,6 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
   const coreOf = () => core || (core = createViewCoreAt({ origin, fetch: fetchImpl, keep: keepViewCore }));
   // Its documents, by the engine's document routes, followed through the host's events port.
   const documents = createEngineDocuments({ origin, fetch: fetchImpl, events, store, given });
-  const resourceLifetime = new AbortController();
-  const resources = scopeCadResources(resourceProvider || createHttpCadResourceProvider({ origin, fetch: fetchImpl }), resourceLifetime.signal);
   let snapshot = { entries: [], revision: 0, hydrated: false, refreshing: false, error: '', engineGone: false, engineRefused: false, catalogRevision: '' };
   const listeners = new Set();
   const requests = new Set();
@@ -197,7 +191,7 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
     const asked = normalizedFile(file);
     if (sequence < (publishedSequences.get(asked) || 0)) return;
     publishedSequences.set(asked, sequence);
-    const incoming = applyViewerOriginToEntries(catalog?.entries, origin);
+    const incoming = Array.isArray(catalog?.entries) ? catalog.entries : [];
     // The document the path asked for is the row the server answered: its id joins every spelling.
     if (asked && incoming.length === 1 && incoming[0].id && !isDocumentId(asked)) aliases.set(asked, incoming[0].id);
     // An id the engine no longer holds, or a path that answers no document (a file deleted or moved while it was on
@@ -301,9 +295,6 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
   // Each KiCad document's project files as last read, by its API: by name, the version and bytes, so a file the
   // engine lists at the version read before is not read again.
   const kicadFiles = new Map();
-  // Each robot's descriptions as last read, by its API: by name, the version and bytes, so a description the engine
-  // lists at the version read before is not read again.
-  const robotFiles = new Map();
 
   /**
    * A KiCad document's project files as the engine has them now (`GET <api>/project`, then each file not held at its
@@ -342,49 +333,6 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
       return { path: listing.document, files, version: String(listing.version || '') };
     }
   }
-  /**
-   * A robot's files as the engine has them now (`GET <api>/project`: every file the engine reads of it, wherever it
-   * is on this computer, by its name from the description's folder, with its version, and what the page needs beside
-   * them to find each file its description names), as a robot document
-   * reads them (`robotDocument.js`): a file's bytes (`GET <api>/source?name=`) are read when the resolver asks for
-   * them (a description), and a mesh file is named by its URL with its version in it, which its view reads when it
-   * draws it. A description the engine lists at the version read before is not read again.
-   */
-  async function readRobotFiles(api, held, signal) {
-    const listing = await request(`${api}/project`, { signal, timeoutMs: 10_000, operation: 'robot' });
-    const listed = Array.isArray(listing?.files) ? listing.files.filter(entry => typeof entry?.name === 'string' && entry.name) : [];
-    if (!listed.length || typeof listing.document !== 'string') throw new Error('The engine listed no file of this robot.');
-    const versions = new Map(listed.map(entry => [entry.name, String(entry.version || '')]));
-    for (const name of [...held.keys()]) if (!versions.has(name)) held.delete(name);
-    const sourceOf = name => `${api}/source?name=${encodeURIComponent(name)}`;
-    return {
-      path: listing.document,
-      version: String(listing.version || ''),
-      names: [...versions.keys()],
-      urdf: typeof listing.urdf === 'string' ? listing.urdf : null,
-      packages: listing.packages && typeof listing.packages === 'object' ? listing.packages : null,
-      references: listing.references && typeof listing.references === 'object' ? listing.references : null,
-      unsent: Array.isArray(listing.unsent) ? listing.unsent.filter(name => typeof name === 'string') : [],
-      async bytes(name, { signal: stop } = {}) {
-        const version = versions.get(name);
-        const kept = held.get(name);
-        if (kept && version && kept.version === version) return kept.bytes;
-        const response = await fetchImpl(viewerOriginUrl(origin, sourceOf(name)), { signal: stop, cache: 'no-store' });
-        if (response.status === 404) return null;
-        if (!response.ok) {
-          let said = '';
-          try { said = (await response.json())?.error || ''; } catch { /* not JSON */ }
-          throw Object.assign(new Error(`${name} could not be read: the engine answered ${response.status}${said ? ` (${said})` : ''}`), { status: response.status });
-        }
-        const bytes = new Uint8Array(await response.arrayBuffer());
-        const sent = (response.headers.get('x-cad-version') || '').trim().replace(/^"|"$/g, '');
-        held.set(name, { version: sent || version, bytes });
-        return bytes;
-      },
-      // A mesh file by its URL, its version in it: a mesh changed on disk is another URL, so it is read and decoded anew.
-      url: name => `${sourceOf(name)}&version=${encodeURIComponent(versions.get(name) || '')}`,
-    };
-  }
   /** The API of the document `file` names: a file opened by its path (`POST /api/v1/documents`), an id's envelope. */
   async function documentApi(file, { signal, operation }) {
     const key = isDocumentId(file) ? file : normalizedFile(file);
@@ -399,7 +347,7 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
   }
 
   /**
-   * Wait on the engine for a version of KiCad or robot document `doc` other than `after`
+   * Wait on the engine for a version of KiCad document `doc` other than `after`
    * (`GET /api/v1/documents/<id>/version`): answered at once when it has one, else when one comes, else after `wait`
    * seconds with the same version (`CadVersionAnswer`).
    */
@@ -424,7 +372,6 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
     exports: createExportService({ origin, fetch: fetchImpl,
       documentOf: (doc) => (isDocumentId(doc) ? doc : rowOf(snapshot.entries, doc)?.id || '') }),
     origin,
-    resources,
     documents,
     viewCore: coreOf,
     getSnapshot: () => snapshot,
@@ -462,10 +409,7 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
     async serverInfo({ signal, fresh = false } = {}) {
       if (!server || fresh) {
         const next = await request(`${API}/server`, { signal, operation: 'server' });
-        if (server && server.identityToken !== next.identityToken) {
-          resources.invalidate();
-          publish({});
-        }
+        if (server && server.identityToken !== next.identityToken) publish({});
         server = next;
       }
       return server;
@@ -620,41 +564,18 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
       // index), made in the page from the project's files (`kicadDocument`).
       return (await (await client.kicadDocument(file, { signal })).plot({ signal, sheet, index })).payload;
     },
-    async robotDocument(file, { signal } = {}) {
-      // A `.urdf` or an `.srdf`, resolved in the PAGE from its files (`robotDocument.js`): the engine lists the
-      // robot's files the page may read (`GET <api>/project`: every file the engine reads of it, a mesh outside its
-      // project and a GLB's buffers among them, each by its name, and the version they are together) and sends each
-      // (`GET <api>/source?name=`), and the page's
-      // resolver makes the robot of them. Its next version is waited on as a kernel document's is (`next`: the
-      // document's version route, which the engine answers for a robot with that combined version), so a mesh
-      // file's change is the page's too.
-      if (!file) throw new Error('Missing file');
-      const api = await documentApi(file, { signal, operation: 'robot' });
-      const where = /\/api\/v1\/documents\/([a-z_0-9]+)\/([^/?#]+)$/.exec(String(api));
-      const kind = where?.[1] || '';
-      if (!ROBOT_KINDS.includes(kind)) throw new Error(`${String(file).split('/').pop()} is no robot description.`);
-      let held = robotFiles.get(api);
-      if (!held) robotFiles.set(api, held = new Map());
-      const doc = decodeURIComponent(where[2]);
-      return robotDocument({ doc, kind, name: String(file).split('/').pop() || doc,
-        read: ({ signal: stop } = {}) => readRobotFiles(api, held, stop),
-        next: (after, { signal: stop, wait, progress } = {}) => waitForVersion(doc, after, { signal: stop, wait, progress }) });
-    },
+    // A file on screen (`prepareWorkspaceEntry`'s): its catalog row is read again while it is, until `dispose()`.
     createRenderSession({ file = '' } = {}) {
       if (disposed) throw new Error('This CAD client has been disposed.');
       if (file) activeFiles.set(file, (activeFiles.get(file) || 0) + 1);
-      const controller = new AbortController();
-      const releases = [retainGlbMeshWorker(), retainStlMeshWorker()];
       let sessionDisposed = false;
-      const session = { resources, signal: controller.signal, dispose() {
+      const session = { dispose() {
         if (sessionDisposed) return;
         sessionDisposed = true;
         if (file) {
           const remaining = (activeFiles.get(file) || 0) - 1;
           if (remaining > 0) activeFiles.set(file, remaining); else activeFiles.delete(file);
         }
-        controller.abort();
-        for (const release of releases) release();
         sessions.delete(session);
       } };
       sessions.add(session);
@@ -663,7 +584,6 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
     dispose() {
       if (disposed) return;
       disposed = true;
-      resourceLifetime.abort();
       refreshSequence += 1;
       stopPolling();
       for (const request of requests) request.abort();

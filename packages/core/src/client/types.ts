@@ -21,7 +21,6 @@ export interface CadEntry {
   format?: string;
   sourceFormat?: string;
   renderFormat?: string;
-  url?: string;
   hash?: string;
   bytes?: number;
   [key: string]: unknown;
@@ -340,7 +339,7 @@ export interface CadFileStore {
   put(id: string, name: string, version: string, bytes: Uint8Array): void | Promise<void>;
 }
 /**
- * What an engine answers of a document's next version (a KiCad or robot document's `next`): the version it has now, the build
+ * What an engine answers of a document's next version (a KiCad document's `next`): the version it has now, the build
  * writing it now (`building`, its last progress frame) and the last that failed (`failed`), the count of those to
  * wait past next (`progress`), and what the engine knows live of each parameter of that version (`parameters`:
  * whether it can write it back), null for a document with none.
@@ -368,69 +367,14 @@ export interface CadKicadDocument {
   next?(after: string, options?: { signal?: AbortSignal; wait?: number; progress?: number }): Promise<CadVersionAnswer>;
 }
 /**
- * A URDF or an SRDF as a client serves it (`robotDocument`): its id and kind, the name it is shown by, its files the
- * page reads (`read`: the description, an SRDF's URDF and every mesh file it names, each by its path among them, the
- * `version` they are together, and what the page needs beside them to find each one its description names), the robot
- * the page's resolver makes of them (`resolve`: the payload, each mesh file by its host's URL and each primitive by
- * `robot-primitive:<sha256>`, the primitives' GLBs, and the version it is of), and, only where the files can change
- * (an engine's), the wait for their next version (`next`, a kernel document's: the version route).
- */
-export interface CadRobotDocument {
-  doc: string;
-  kind: 'urdf' | 'srdf' | string;
-  name?: string;
-  read(options?: { signal?: AbortSignal }): Promise<{ path: string; version: string; names: string[]; unsent?: string[]; urdf?: string | null;
-    packages?: Record<string, string> | null; references?: Record<string, string> | null;
-    leftOut?: { name: string; reason: string; said?: string }[];
-    bytes(name: string, options?: { signal?: AbortSignal }): Promise<Uint8Array | ArrayBuffer | null>; url(name: string): string }>;
-  resolve(options?: { signal?: AbortSignal }): Promise<{ robot: CadRobotPayload; primitives: Map<string, Uint8Array>; version: string }>;
-  next?(after: string, options?: { signal?: AbortSignal; wait?: number; progress?: number }): Promise<CadVersionAnswer>;
-}
-/**
  * A preview the engine refused, as a document's `parameters.preview` raises it: the
  * engine's message, its `code` (`no_worker`, `unknown_parameter`, `not_writable`, `not_a_number`,
  * `out_of_range`, `script_changed`, `busy`, `build_failed`), what to do about it (`hint`), for `not_writable`
  * the parameter's `reason`, and for `build_failed` the build's whole words (`detail`).
  */
 export interface CadParametersRefusal extends Error { code: string; hint: string; reason?: string; detail?: string }
-/**
- * A URDF or an SRDF resolved by the page (`lib/urdf/robotDescription.js`) into the articulation the page plays
- * (`common/articulation.js`), the visuals it draws (each at its rest placement, with its colour and the URL of the
- * mesh it draws), and what the description says about its links and joints, as written.
- */
-export interface CadRobotPayload {
-  schemaVersion: number;
-  kind: 'urdf' | 'srdf';
-  name: string;
-  root: string;
-  articulation: Record<string, unknown>;
-  links: { name: string; placement: number[]; visuals: unknown[]; collisions: unknown[]; inertial: unknown }[];
-  joints: Record<string, unknown>[];
-  visuals: { id: string; link: string; label: string; placement: number[]; color: string; mesh: { format: string; url: string } }[];
-  srdf: Record<string, unknown> | null;
-  /** Always null: schema 2 names it, and the document type it described is gone. */
-  sdf: null;
-  [key: string]: unknown;
-}
-/** Byte tickets own their buffer exclusively: workers may detach it. URL tickets are approved by the provider. */
-export type CadWorkerResourceTicket =
-  | { kind: 'url'; url: string; headers?: Record<string, string>; cache?: RequestCache; maxBytes?: number }
-  | { kind: 'bytes'; bytes: ArrayBuffer };
-export interface CadResourceReadOptions extends CadRequestOptions { maxBytes?: number }
-export interface CadResourceProvider {
-  /** Main-thread lifetime of the current resource generation; issued worker requests observe it too. */
-  readonly signal?: AbortSignal;
-  /** Stable within one immutable authorization/generation scope; change it when that scope changes. */
-  cacheKey?(url: string): string;
-  readJson(url: string, options?: CadRequestOptions): Promise<unknown>;
-  readBytes(url: string, options?: CadResourceReadOptions): Promise<ArrayBuffer>;
-  byteLength(url: string, options?: CadRequestOptions): Promise<number | null>;
-  resolveDependency(source: string, reference: string): string;
-  workerTicket(url: string, options?: CadResourceReadOptions): Promise<CadWorkerResourceTicket>;
-}
+/** A file on screen (`createRenderSession`): its catalog row is read again while it is, until `dispose()`. */
 export interface CadRenderSession {
-  resources: CadResourceProvider;
-  signal: AbortSignal;
   dispose(): void;
 }
 /**
@@ -468,21 +412,12 @@ export interface CadWorkspaceService {
    */
   plotPayload?(file: string, options?: CadRequestOptions & { sheet?: string; index?: boolean }): Promise<CadPlotPayload>;
   /**
-   * A `.urdf` or an `.srdf` as the page reads it (`robotDocument.js`): its files, which the page's resolver resolves,
-   * and where they can change, the wait for their next version. Every host has it: an engine's files by its routes,
-   * files read in the page (a share's, the files in hand) by their paths.
-   */
-  robotDocument?(file: string, options?: CadRequestOptions): Promise<CadRobotDocument>;
-  /** A robot a host hands over resolved: a test's stand-in; no host of this release has it. */
-  robot?(file: string, options?: CadRequestOptions): Promise<CadRobotPayload>;
-  /**
    * Where this service's documents are read (`CadDocuments`): an engine's by its document routes, a share's or files
    * in hand by their files. Every renderer that reads a `CadDocument` opens its file through it.
    */
   readonly documents: CadDocuments;
   /** The page's view core this service's documents are read by (its module beside the page, read with its fetch), made once. */
   viewCore(): import('../lib/xbf/viewCore.js').ViewCore;
-  readonly resources: CadResourceProvider;
   createRenderSession(options?: { file?: string }): CadRenderSession;
   dispose(): void;
 }
@@ -638,7 +573,6 @@ export interface CadFilesClient extends CadWorkspaceService {
   readonly file: string;
 }
 export interface CadClientOptions {
-  resources?: CadResourceProvider;
   /** The host's events port, which an engine document's `watch` hears (the web's stream, the CAD app's sync); none: no `watch`. */
   events?: CadEventsPort | null;
   /** The host's store of documents' file bytes, behind the page's memory of them (the CAD app's frame storage). */
