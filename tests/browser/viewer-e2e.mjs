@@ -2072,7 +2072,8 @@ async function framePolicyGate() {
     const modules = [];
     try {
       await context.route(/\/[0-9a-f-]{36}$/, async (route) => {
-        const answer = await route.fetch();
+        // Fetched from Node like openFile's requests, so closed from first use for the same reason.
+        const answer = await route.fetch({ headers: { ...route.request().headers(), Connection: "close" } });
         await route.fulfill({ response: answer, headers: { ...answer.headers(), "content-security-policy": policy } });
       });
       page.on("request", (request) => { if (/\.wasm$/.test(request.url())) modules.push(request.url()); });
@@ -2080,7 +2081,8 @@ async function framePolicyGate() {
         await openFile(page, "smoke.xbf");
       } else {
         const base = args.url.replace(/\/$/, "");
-        const id = (await (await page.request.get(`${base}/api/v1/documents?path=${encodeURIComponent(path.join(root, "smoke.xbf"))}`)).json()).documents[0].id;
+        const id = (await (await page.request.get(`${base}/api/v1/documents?path=${encodeURIComponent(path.join(root, "smoke.xbf"))}`,
+          { headers: { Connection: "close" } })).json()).documents[0].id;
         await page.goto(`${base}/${id}`, { waitUntil: "domcontentloaded" });
         const card = page.getByRole("alert");
         await card.waitFor({ timeout: 60_000 });
