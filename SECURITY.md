@@ -289,19 +289,28 @@ plugin install` installs, is `latest`, the newest of all.
   and builds nothing. It writes only the assets of the share's kind (the same closed list
   `cad share` sends by) and, beside a model's `.xbf`, the source its build record names,
   each file byte for byte: a zip that holds anything else -- a file the record does not
-  name or of other bytes than it holds, a hidden file or folder, a file Python or a loader
-  runs without reading it as text (a name ending in `.pyc`, `.pyo`, `.so`, `.pyd`,
-  `.fwork`, `.dll`, `.dylib` or `.pth`, or under a `__pycache__`: an extension module is
-  imported ahead of the `.py` of its name), a file Python runs at start-up
+  name or of other bytes than it holds, a hidden file or folder, a file Python, a loader or
+  Windows runs without reading it as text (a name ending in `.pyc`, `.pyo`, `.so`, `.pyd`,
+  `.fwork`, `.dll`, `.dylib`, `.pth`, `.exe`, `.com`, `.bat`, `.cmd` or `.ps1`, or under a
+  `__pycache__`: an extension module is imported ahead of the `.py` of its name, and Windows
+  runs a program or a script of the current folder ahead of the one on `PATH` that `cad`,
+  `uv` or `python` typed there means), a file Python runs at start-up
   (`sitecustomize.py`, `usercustomize.py`), an agent's instructions (`AGENTS.md`,
   `CLAUDE.md` and the like) -- each name compared by one recipe of `cad share`'s, the
   service's and the page's too (its compatibility form, ASCII letters in any case) -- is
-  refused whole, and nothing is written. A folder of the source with an `__init__.py` is
-  imported ahead of a `.py` of its name too, but it is code to read like any other. A model's source is the
-  code of whoever shared it: any command the person then runs in that folder (the printed
-  `cad run`, a test runner, an install from its dependency files) runs it. The import says
-  so; and that the source matches the build record proves only that its files are the ones
-  a record, also written by whoever shared it, names. Reading a build record never touches
+  refused whole, and nothing is written. Two paths one file where a system compares names
+  without their case are refused too, by one key the sender, the service and the page use
+  alike (each segment in that form, in Unicode's lowercase). A folder of the source with an
+  `__init__.py` is imported ahead of a `.py` of its name, and a module named like one of
+  Python's own (`json.py`) ahead of that one: code to read like any other. A model's source
+  is the code of whoever shared it: any command the person then runs in that folder runs
+  it -- a test runner, an install from its dependency files, and the printed `cad run`,
+  which first installs what the script's header and the project's `pyproject.toml`,
+  `uv.lock`, `uv.toml` or requirements name, from wherever they point (a package index, a
+  URL; a packaged project built by its own build backend), before the model's code runs.
+  The import says so; and that the source matches the build record proves only that its
+  files are the ones a record, also written by whoever shared it, names: its code and those
+  files are the person's to read before running anything there. Reading a build record never touches
   a path outside the folder it is judged against, and never reads anything but a regular
   file: not on import, not in `cad inspect`, not in `cad share`.
 - A file that `cad share` uploads that the person did not choose to share: a share holds
@@ -310,18 +319,18 @@ plugin install` installs, is `latest`, the newest of all.
   `--no-source`, its source: exactly what made it, each file its `.xbf`'s build record names
   (its script, its modules, the files its build read, its project's dependency files)
   inside its project -- found from the `.xbf`, and from its script only where that is there
-  with the bytes the record holds; a checkout's root or a project the viewer has, a mount
-  point among them, else the deepest folder holding them, never the home folder or a
-  folder over it, a disk's root, a mount point that is no project, nor a folder over a
-  mount point -- whose bytes are the ones the record holds for it, less what the project's
+  with the bytes the record holds; a checkout's root or a project the viewer has, wherever
+  it is (at a mount point, over one, a disk's root that is one), never the home folder or a
+  folder over it; else the deepest folder holding them, never a disk's root, a mount point
+  nor a folder over one -- whose bytes are the ones the record holds for it, less what the project's
   ignore rules skip (`.gitignore`, `info/exclude`, `$XDG_CONFIG_HOME/git/ignore` and every
   `core.excludesFile` that `/etc/gitconfig` (or `GIT_CONFIG_SYSTEM`), the person's and the
   repository's configuration name, `export-ignore`, another repository inside it; a file
   the index holds goes, as `git ls-files` lists it; a system configuration git keeps
   elsewhere, such as Git for Windows' beside the program, is not read), a hidden file, a
   file of more than one name, two files one where a system compares names without their
-  case, and a name an import refuses (a file the loader runs unread among them, left out
-  and said). A file of git's those rules come from that cannot be
+  case (both), and a name an import refuses (a file a loader or Windows runs unread among
+  them, left out and said). A file of git's those rules come from that cannot be
   read sends no source at all. A record names any path it likes: one outside the project is
   never read, so an `.xbf` from elsewhere can send no file but one whose bytes its maker
   already knew. Each file of the source is listed before anything is uploaded, on every

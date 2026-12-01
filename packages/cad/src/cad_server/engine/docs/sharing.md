@@ -89,16 +89,16 @@ Nothing is refused for it: an import says which of its source's files are not wh
 collisions, resolved as the viewer resolves one -- a path, `package://` -- of a mesh format the viewer knows), and an
 SRDF's URDF with that one's, each at its path under the files' root, by a KiCad project's rule (below): the nearest
 folder over the description that is a project the viewer has or a checkout's root, else the deepest folder that holds
-them, never the home folder or one over it, a disk's root, a mount point that is no project nor a folder over a mount
-point (a checkout or a project at a mount point is one). So a ROS package goes as it is laid out (`urdf/arm.urdf`
+them: a checkout or a project wherever it is (at a mount point, over one, a disk's root that is one) but never the home
+folder or one over it; the deepest folder never a disk's root, a mount point nor a folder over one. So a ROS package goes as it is laid out (`urdf/arm.urdf`
 and `meshes/`, under the checkout that holds it). A file outside the root is left out, and said. An SRDF that pairs with
 no URDF is not shared: it has nothing to show, and `cad share` says why in the engine's words.
 
 **A KiCad board or schematic**: the file itself and the design files an import needs to open it and work on it in
 KiCad, each at its path under the files' root: the nearest folder over the file that is a project the viewer has (the
 library's `projects`) or a checkout's root (it holds a `.git`), else the deepest folder that holds them, never the
-person's home folder or a folder over it, a disk's root, a mount point that is no checkout and no project, nor a folder
-over a mount point (a file that no other folder holds is refused in one line, naming each way to share it that there
+person's home folder or a folder over it -- a checkout or a project may be at a mount point, over one, or a disk's root
+--, while the deepest folder is never a disk's root, a mount point nor a folder over one (a file that no other folder holds is refused in one line, naming each way to share it that there
 is: a folder of its own, and, of a mount point, that folder opened as a project or made a checkout):
 
 - of a board, its project file (`<board>.kicad_pro`) and its custom rules (`.kicad_dru`) beside it, its project's
@@ -159,8 +159,9 @@ document, and a record from elsewhere -- an `.xbf` someone sent, naming a file o
 file whose bytes its maker did not already know. The root is found from the `.xbf` and its script, never from the
 other paths the record names, and from the script only where it is there with the bytes the record holds for it, so a
 record cannot widen it with a script it names and does not hold (`sharing.source_root`): the nearest folder over both
-that is a project the viewer has or a checkout's root (one at a mount point too, but none over a mount point), else the
-deepest that holds both; never the home folder or one over it, a disk's root, nor a mount point that is no project.
+that is a project the viewer has or a checkout's root, wherever it is (at a mount point, over one, a disk's root that is
+one) but the home folder or one over it; else the deepest that holds both, never a disk's root, a mount point nor a
+folder over one.
 Where the script is not there as recorded, or only such a folder holds it with the `.xbf`, the root is the `.xbf`'s own
 project (a checkout's root or a project over it, else its folder), and the script is left out as `gone`, `changed` or
 `outside`. The `.xbf` goes at its path under the root too, so the share is one tree, as the project lays it out. Only a model has a source:
@@ -177,16 +178,21 @@ Left out, and said in the lines the share prints (`Of its source, left out, ...`
   pipe, a device: never waited on), and one of more than one name (a hard link, which may be a file outside);
 - one changed since the run that made the model (`changed`, said with the `cad run` that makes it again) or of no
   bytes the record holds (`unrecorded`);
-- a file Python or a loader runs without reading it as text (`executed`, `sharing.EXECUTED`): a name ending in
-  `.pyc`, `.pyo`, `.so`, `.pyd`, `.fwork`, `.dll`, `.dylib` or `.pth`, or under a `__pycache__` -- an extension module
-  (`helper.cpython-313-x86_64-linux-gnu.so`) is imported ahead of the `helper.py` beside it, so the code that would run
-  is not the code to read;
+- a file Python, a loader or Windows runs without reading it as text (`executed`, `sharing.EXECUTED`): a name ending
+  in `.pyc`, `.pyo`, `.so`, `.pyd`, `.fwork`, `.dll`, `.dylib`, `.pth`, `.exe`, `.com`, `.bat`, `.cmd` or `.ps1`, or
+  under a `__pycache__` -- an extension module (`helper.cpython-313-x86_64-linux-gnu.so`) is imported ahead of the
+  `helper.py` beside it, and Windows runs a program or a script of the current folder ahead of the `cad`, `uv` or
+  `python` on `PATH` typed there, so the code that would run is not the code to read. What a source may hold is still
+  code that runs ahead of something: a folder with an `__init__.py` is imported ahead of a `.py` of its name, and a
+  module named like one of Python's own (`json.py`) ahead of that one;
 - a name no import writes (`sharing.source_name`): a hidden segment (a `.env`, an editor's settings), a file Python
   runs at start-up (`sitecustomize.py`, `usercustomize.py`), an agent's instructions file (`sharing.UNSAFE_SOURCE`), a
   name Windows cannot hold (`aux.py`, a trailing dot or space), a version control's file or a repository's bare form,
   each name compared by one recipe the service and the page follow too (`sharing.name_key`: its compatibility form,
   `İ` and `ı` as `i`, ASCII letters in any case);
-- two files one where a system compares names without their case (`parts.py` and `Parts.py`: `collides`), both;
+- two files one where a system compares names without their case (`parts.py` and `Parts.py`, `①.py` and `1.py`:
+  `collides`), both, by the key the import, the service and the page use too (`sharing.collision_key`: each segment's
+  `name_key` in Unicode's lowercase mapping);
 - what the project's own rules skip (`cad_server.ignored`), read with no git, made to skip more than git where the
   two could differ, but for a system configuration it does not read (below):
   - in a checkout, what `git ls-files --cached --others --exclude-standard` lists: every `.gitignore` from the
@@ -292,9 +298,13 @@ It says what it wrote and the file the share is of, the one its zip names. Of a 
 `Its source matches the build record arm.xbf holds: every file it names, byte for byte`, or, where the share holds not
 all the record names, which (`not in the share`: a file left out where it was shared, such as one edited since; `outside
 it`: a path outside the folder, judged by its text and never read); and then, as plainly, that the source is the code
-of whoever shared it, that any command run in that folder runs it (the printed `cad run`, a test runner, an install
-from its dependency files), and that its matching the record proves only that its files are the ones a record, also
-written by whoever shared it, names: read the code before running anything there. Of a model with no source, it says that the `.xbf` is the model as its last run made it, to
+of whoever shared it, that any command run in that folder runs it -- a test runner, an install from its dependency
+files, and the printed `cad run`, which first installs what the script's header and the project's `pyproject.toml`,
+`uv.lock`, `uv.toml` or requirements name, from wherever they point (a package index, a URL; a packaged project built
+by its own build backend), before the model's code runs --, that its matching the record proves only that its files
+are the ones a record, also written by whoever shared it, names, so its code and those files are to read before
+running anything there, and that a package folder or a module named like one of Python's own runs ahead of the one
+its name says. Of a model with no source, it says that the `.xbf` is the model as its last run made it, to
 open, inspect, measure and export, with nothing to build or run. It runs nothing and builds nothing, and makes no
 project: the next steps it prints are `cad viewer FOLDER/<file>`, which shows it as it was shared, and, of a model with
 its source, `cad run FOLDER/<script>`, which builds it again, for the person to run once they have read its code.

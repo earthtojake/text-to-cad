@@ -219,11 +219,27 @@ class SourceTest(unittest.TestCase):
                 for name, kind in (("b.kicad_pcb", "kicad_pcb"), ("arm.urdf", "urdf")):
                     found = sharing.file_sources(str(workspace / name), kind, home=str(self.home), projects=projects)
                     self.assertEqual(found.root, str(workspace), name)
-            # Never over one: a checkout over the mount point is not its project.
             (workspace / ".git").rmdir()
-            (self.base / ".git").mkdir()
-            with self.assertRaisesRegex(sharing.Unsharable, r"a mount point"):
-                self.shared(xbf)
+        # A checkout over a mount point is its project too (a folder of a checkout mounted from elsewhere): its root,
+        # the paths there the share's.
+        repo = self.base / "repo"
+        (repo / ".git").mkdir(parents=True)
+        data = _write(repo / "data", {"model.py": "M = 1\n"})
+        nested = _xbf(data / "m.xbf", self.record(data, "model.py"))
+        with mock.patch.object(sharing.os.path, "ismount", lambda path: os.path.realpath(path) == str(data)):
+            files, source = self.shared(nested)
+            self.assertEqual((source.root, [file.path for file in source.files], [file.path for file in files.files]),
+                             (str(repo), ["data/model.py"], ["data/m.xbf"]))
+        with mock.patch.object(sharing.os.path, "ismount", mounted):
+            # Where no checkout or project holds it, the deepest folder that holds them never is or crosses a mount
+            # point: a script in a folder beside the .xbf's, both in the mounted folder, is refused, saying so.
+            split = _write(workspace, {"src/model.py": "M = 1\n"})
+            apart = _xbf(split / "XBF" / "m.xbf", self.record(split / "XBF", "../src/model.py"))
+            with self.assertRaisesRegex(sharing.Unsharable, r"\(a mount point\)"):
+                sharing.root_of([str(apart), str(split / "src" / "model.py")], [], home=str(self.home), projects=[])
+            _files, source = self.shared(apart)  # the source's root falls back to the .xbf's own folder
+            self.assertEqual(source.root, str(split / "XBF"))
+            self.assertIn((str(split / "src" / "model.py"), "outside"), source.left_out)
 
     # --- each check, one that a test fails without ------------------------------------------------------------------
 
@@ -331,12 +347,17 @@ class SourceTest(unittest.TestCase):
         from cad_server import sharing
         from tests.python.support.paths import repo_path
 
-        table = json.loads(repo_path("apps/share/src/names.test.json").read_text(encoding="utf-8"))["names"]
-        self.assertGreater(len(table), 40)
-        for path, taken, source in table:
+        table = json.loads(repo_path("apps/share/src/share-names.json").read_text(encoding="utf-8"))
+        self.assertGreater(len(table["names"]), 40)
+        for path, taken, source in table["names"]:
             with self.subTest(path=path):
                 self.assertEqual((sharing.sharable(path), bool(sharing.sharable(path) and sharing.source_name(path))),
                                  (taken, source))
+        # One key two paths are one file by, the sender's, the import's, the service's and the page's alike.
+        self.assertGreater(len(table["collisions"]), 10)
+        for first, second, collide in table["collisions"]:
+            with self.subTest(first=first, second=second):
+                self.assertEqual(sharing.collision_key(first) == sharing.collision_key(second), collide)
 
     def test_compiled_code_an_agents_instructions_and_pythons_start_up_files_are_never_source(self) -> None:
         from cad_server import sharing

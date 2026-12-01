@@ -228,10 +228,14 @@ def _import(link: str, given: str | None, *, as_json: bool, prog: str) -> int:
 
 # What an import of a model's source says of it, as plainly as it is: what the check against the record proves, and
 # what not.
-STRANGER = ("Its source is the code of whoever shared it: any command run in that folder runs it -- the `cad run` "
-            "below, a test runner, an install from its dependency files. That it matches the build record proves only "
-            "that its files are the ones the record names, a record whoever shared it also wrote; read the code before "
-            "running anything there. A folder of it with an __init__.py is imported ahead of a .py of its name.")
+STRANGER = ("Its source is the code of whoever shared it, and any command run in that folder runs it: a test runner, "
+            "an install from its dependency files, and the `cad run` below, which first installs what its script's "
+            "header and its project's pyproject.toml, uv.lock, uv.toml or requirements name, from wherever they point "
+            "(a package index, a URL; a packaged project built by its own build backend), and only then runs the "
+            "model's code. That it matches the build record proves only that its files are the ones the record names, "
+            "a record whoever shared it also wrote: read its code and those files before running anything there. A "
+            "folder of it with an __init__.py is imported ahead of a .py of its name, and a module named like one of "
+            "Python's own (json.py) ahead of that one.")
 
 
 def _local(record: dict[str, Any], given: str | None, *, as_json: bool) -> int:
