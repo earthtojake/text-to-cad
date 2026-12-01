@@ -37,8 +37,15 @@ GITIGNORE = {
 
 
 def _git(folder: Path, *args: str) -> str:
-    return subprocess.run(["git", "-c", "core.excludesFile=", *args], cwd=folder, check=True, capture_output=True,
-                          text=True, encoding="utf-8", env={**os.environ, "GIT_CONFIG_NOSYSTEM": "1"}).stdout
+    return _ran(["git", "-c", "core.excludesFile=", *args], folder, {**os.environ, "GIT_CONFIG_NOSYSTEM": "1"})
+
+
+def _ran(command: list[str], folder: Path, env: dict[str, str]) -> str:
+    """What ``command`` prints, run in ``folder``; a failure says what it said."""
+    done = subprocess.run(command, cwd=folder, capture_output=True, text=True, encoding="utf-8", env=env)
+    if done.returncode != 0:
+        raise AssertionError(f"{' '.join(command)} exited {done.returncode}: {done.stderr.strip()}")
+    return done.stdout
 
 
 class IgnoredTest(unittest.TestCase):
@@ -82,10 +89,8 @@ class IgnoredTest(unittest.TestCase):
         global_ignore.write_text("personal.txt\n", encoding="utf-8")
         # A file a rule skips, held by the index all the same, and one added the other way round.
         _git(folder, "add", "-f", "tracked/ignored.py", "plate.py", "lib/sizes.py")
-        expected = sorted(line for line in subprocess.run(
-            ["git", "ls-files", "--cached", "--others", "--exclude-standard"], cwd=folder, check=True,
-            capture_output=True, text=True, encoding="utf-8").stdout.splitlines()
-            if not line.startswith('"'))
+        listed = _ran(["git", "ls-files", "--cached", "--others", "--exclude-standard"], folder, dict(os.environ))
+        expected = sorted(line for line in listed.splitlines() if not line.startswith('"'))
         self.assertIn("tracked/ignored.py", expected)
         self.assertNotIn("personal.txt", expected)
         self.assertEqual(self.listed(Rules(folder), folder), expected)
@@ -204,18 +209,19 @@ class IgnoredTest(unittest.TestCase):
 
         system = self.base / "etc"
         system.mkdir()
-        (system / "ignore").write_text("sys.py\n", encoding="utf-8")
-        (system / "gitconfig").write_text(f"[core] excludesFile = {system / 'ignore'}\n", encoding="utf-8")
+        (system / "ignore").write_bytes(b"sys.py\n")
+        # The path with "/", which git reads on every system: in a value of its configuration "\" begins an escape,
+        # and git refuses the file for one it does not know (C:\Users holds "\U").
+        (system / "gitconfig").write_bytes(f"[core] excludesFile = {(system / 'ignore').as_posix()}\n".encode())
         folder = self.base / "system"
         folder.mkdir()
         _git(folder, "init", "-q")
         for name in ("sys.py", "o.py"):
-            (folder / name).write_text("x", encoding="utf-8")
-        environment = {**os.environ, "GIT_CONFIG_SYSTEM": str(system / "gitconfig")}
-        environment.pop("GIT_CONFIG_NOSYSTEM", None)
-        listed = subprocess.run(["git", "ls-files", "--others", "--exclude-standard"], cwd=folder, check=True,
-                                capture_output=True, text=True, env=environment).stdout.split()
+            (folder / name).write_bytes(b"x")
+        # Git and the rules read one environment: this one's, the test's home, the system configuration the test's.
         with mock.patch.dict(os.environ, {"GIT_CONFIG_SYSTEM": str(system / "gitconfig")}):
+            os.environ.pop("GIT_CONFIG_NOSYSTEM", None)
+            listed = _ran(["git", "ls-files", "--others", "--exclude-standard"], folder, dict(os.environ)).split()
             rules = Rules(folder)
             taken = [name for name in ("o.py", "sys.py") if rules.skipped(folder / name) is None]
         self.assertEqual((taken, listed), (["o.py"], ["o.py"]))
