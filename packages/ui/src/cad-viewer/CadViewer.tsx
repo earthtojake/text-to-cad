@@ -140,14 +140,19 @@ export function CadViewer({ client, workspace = null, home: homeAllowed = true, 
   // The names the view knows of documents it opened from a row (a card, a search's row): the navbar's until it is read.
   const names = useRef(new Map<string, string>());
   const name = shownDocument?.name || names.current.get(file) || '';
-  // Its version now, as it moves while it is shown (`watch`): what its picture is taken of.
-  const [version, setVersion] = useState<{ id: string; version: string } | null>(null);
+  // Its version now, and its own file's, as they move while it is shown (`watch`): what its picture is taken of, and
+  // the version of its file the picture is kept by (the one its home row carries).
+  const [version, setVersion] = useState<{ id: string; version: string; file: string } | null>(null);
   useEffect(() => {
     if (!shownDocument) return undefined;
-    setVersion({ id: shownDocument.id, version: shownDocument.version });
-    return shownDocument.watch?.(change => { if (change.type === 'version') setVersion({ id: shownDocument.id, version: change.version }); });
+    setVersion({ id: shownDocument.id, version: shownDocument.version, file: shownDocument.files[0]?.version ?? '' });
+    return shownDocument.watch?.(change => {
+      if (change.type === 'version') setVersion({ id: shownDocument.id, version: change.version, file: change.files?.[0]?.version ?? '' });
+    });
   }, [shownDocument]);
-  const shownVersion = shownDocument && version?.id === shownDocument.id ? version.version : shownDocument?.version ?? '';
+  const now = shownDocument && version?.id === shownDocument.id ? version : null;
+  const shownVersion = now ? now.version : shownDocument?.version ?? '';
+  const shownFileVersion = now ? now.file : shownDocument?.files[0]?.version ?? '';
 
   // Only the file on screen keeps its view in the tab (`tab-store`): leaving a file -- for another file, or for the
   // home -- sets its view aside for the page, and showing it again in the same page gives it back, as a reload of the
@@ -162,9 +167,11 @@ export function CadViewer({ client, workspace = null, home: homeAllowed = true, 
     latest.current.onShown?.({ document: shownDocument });
     if (workspace) void workspace.opened(shownDocument.id).catch(() => {});
   }, [shownDocument, workspace]);
-  // ... and its picture, once it has settled, at each version drawn.
+  // ... and its picture, once it has settled, at each version drawn: kept by the version of its own file, and only
+  // where what was drawn is what is shown.
   useModelThumbnail(live, workspace && shownDocument ? shownPath : null, shownVersion,
-    (png, drawn) => (workspace && shownDocument ? workspace.keepPicture(shownDocument.id, png, drawn) : Promise.resolve()));
+    (png, drawn) => (workspace && shownDocument && drawn === shownVersion && shownFileVersion
+      ? workspace.keepPicture(shownDocument.id, png, shownFileVersion) : Promise.resolve()));
   // Something on screen to say What's new over: the home, or a file's view once its renderer is up (past the loading
   // page), never a file that would not open.
   const viewing = useSyncExternalStore(live.subscribe, live.current, live.current);

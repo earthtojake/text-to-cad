@@ -22,9 +22,10 @@ export function documentRoutes(documents) {
   const streams = new Set();
   const kindOf = document => document.kind || document.path.split('.').pop().toLowerCase().replace('stp', 'step');
   const nameOf = document => document.path.split('/').pop();
-  // Its files now: its one file, or each it lists.
+  // Its files now: its one file -- its version another than the document's, as an engine's file stamp is another than
+  // the version of the document it is read as -- or each it lists.
   const filesOf = document => (document.files ? document.files()
-    : [{ name: nameOf(document), version: document.version(), bytes: document.bytes, size: document.size?.() ?? 0 }]);
+    : [{ name: nameOf(document), version: `file-${document.version()}`, bytes: document.bytes, size: document.size?.() ?? 0 }]);
   const versionOf = document => (document.files ? filesOf(document).map(file => `${file.name}:${file.version}`).join('|') : document.version());
   const read = document => ({ id: document.id, kind: kindOf(document), name: nameOf(document), version: versionOf(document),
     files: filesOf(document).map(file => ({ name: file.name, size: file.size ?? 0, version: file.version })), exports: EXPORTS[kindOf(document)] || [],

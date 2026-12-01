@@ -129,13 +129,13 @@ test('a document is watched through the events port: its new versions, its going
   events.say('connection', { connected: true });
   events.say('document', { id: ID, version: 'doc-2', files: READ.files });
   assert.deepEqual(heard, [
-    { type: 'version', version: 'doc-2' },
+    { type: 'version', version: 'doc-2', files: READ.files },
     { type: 'build', build: { state: 'building', progress: { kind: 'build', stage: 'run' }, failure: null } },
     { type: 'gone' },
     { type: 'refused', error: 'no document is here by that id' },
     { type: 'connection', connected: false },
     { type: 'connection', connected: true },
-    { type: 'version', version: 'doc-2' },
+    { type: 'version', version: 'doc-2', files: READ.files },
   ], 'the version it was read at is no news, another document none of its; back at the same version after it went is');
   stop();
   assert.equal(events.subscriptions.size, 0);

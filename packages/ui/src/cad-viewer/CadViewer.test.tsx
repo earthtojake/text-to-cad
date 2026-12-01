@@ -19,10 +19,10 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); viewer.props = null; });
 const A = '6f1c2a4e-1b2c-5d3e-8f4a-00000000000a';
 const B = '6f1c2a4e-1b2c-5d3e-8f4a-00000000000b';
 const RECENTS = { view: 'recents' as const };
-/** A document as an engine's read answers it: its file, its project, and what watching it hears (`say`). */
+/** A document as an engine's read answers it: its file (its version another than the document's), its project, and what watching it hears (`say`). */
 function documentOf(id: string, path: string, project: object | null = null, { version = 'v1', script = null as string | null, present = true } = {}) {
   const listeners = new Set<(change: object) => void>();
-  return { id, kind: 'step', name: path.split('/').pop()!, version, files: [{ name: path.split('/').pop()!, size: 4, version }], read: async () => new Uint8Array(),
+  return { id, kind: 'step', name: path.split('/').pop()!, version, files: [{ name: path.split('/').pop()!, size: 4, version: `file-${version}` }], read: async () => new Uint8Array(),
     local: { path, project, producers: script ? [{ tool: 'cad', script }] : [], sourcePresent: present },
     watch(onChange: (change: object) => void) { listeners.add(onChange); return () => { listeners.delete(onChange); }; },
     say(change: object) { for (const listener of [...listeners]) listener(change); } };
@@ -143,7 +143,7 @@ test('a document gone from under the page keeps its name and its project, and it
   expect([gone.getByText('File does not exist'), gone.getByText('/models/real/a.step')].every(Boolean)).toBe(true);
 });
 
-test('a document on screen is pictured once it settles, at each version its view draws, kept against that version', async () => {
+test("a document on screen is pictured once it settles, at each version its view draws, kept by its own file's version, never of a version not shown", async () => {
   const a = documentOf(A, '/models/a.step');
   const workspace = fakeWorkspace();
   const live = createLiveRegistry();
@@ -154,12 +154,16 @@ test('a document on screen is pictured once it settles, at each version its view
   const shot = vi.fn(async () => new Blob(['png']));
   await act(async () => { live.binding.bind({ readState: () => ({ active: true, loading: false, resource: { kind: 'workspace-file', path: '/models/a.step' }, revision: drawn }),
     capture: async () => new Blob(), thumbnail: shot }); });
-  await vi.waitFor(() => expect(workspace.changed).toContainEqual(['picture', A, 'v1']));
-  // A new version heard: pictured again, once it is drawn.
+  await vi.waitFor(() => expect(workspace.changed).toContainEqual(['picture', A, 'file-v1']));
+  // A new version heard: pictured again, once it is drawn, by its file's new version.
   drawn = 'v2';
-  await act(async () => a.say({ type: 'version', version: 'v2' }));
-  await vi.waitFor(() => expect(workspace.changed).toContainEqual(['picture', A, 'v2']));
+  await act(async () => a.say({ type: 'version', version: 'v2', files: [{ name: 'a.step', size: 4, version: 'file-v2' }] }));
+  await vi.waitFor(() => expect(workspace.changed).toContainEqual(['picture', A, 'file-v2']));
   expect(shot).toHaveBeenCalledTimes(2);
+  // A version heard while the view still draws the one before: its picture is of that one, and is not kept.
+  await act(async () => a.say({ type: 'version', version: 'v3', files: [{ name: 'a.step', size: 4, version: 'file-v3' }] }));
+  await vi.waitFor(() => expect(shot).toHaveBeenCalledTimes(3));
+  expect(workspace.changed.filter(([what]) => what === 'picture')).toEqual([['picture', A, 'file-v1'], ['picture', A, 'file-v2']]);
 });
 
 test("the person's settings and the host's links go to the file viewer for the app menu; the home has no links of its own", async () => {
