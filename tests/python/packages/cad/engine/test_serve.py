@@ -24,6 +24,7 @@ import numpy as np
 
 from cad.engine import build as engine_build
 from cad.engine import mesh, serve
+from cad.engine.ids import stamp
 from cad.engine.serve import FACT, FACT_BYTES, MESH, Server
 from tests.python.support.http_listener import listener
 
@@ -158,7 +159,7 @@ class ServeTest(unittest.TestCase):
         self.addCleanup(fresh.stop)
         ident = fresh.add(self.folder / "XBF/rack.xbf")
         stat = (self.folder / "XBF/rack.xbf").stat()
-        self.assertEqual(fresh.wait(ident, None, 0), f"{stat.st_mtime_ns}-{stat.st_size}")
+        self.assertEqual(fresh.wait(ident, None, 0), stamp(stat))
         self.assertEqual((fresh.served, fresh.holds_read(ident)), ({}, False), "known by its id, read by no one")
 
     def test_a_served_document_is_read_again_after_a_rebuild(self) -> None:
@@ -256,7 +257,7 @@ class DeclaredFileTest(unittest.TestCase):
             waiting.join(60)
             self.assertFalse(waiting.is_alive(), "the page's wait was answered")
             stat = self.path.stat()
-            self.assertEqual(answers[0], f"{stat.st_mtime_ns}-{stat.st_size}", "the file's own version")
+            self.assertEqual(answers[0], stamp(stat), "the file's own version")
             self.assertIs(server.served[ident], before, "a page's wait reads nothing of the file")
             after = server.document(ident)
             self.assertEqual(after.version, answers[0], "what the engine reads of it is that version")
@@ -360,8 +361,7 @@ class ServedStepTest(unittest.TestCase):
         ident = self.server.add(self.step)
         served = self.server.document(ident)
         self.step.write_text("not a step file\n", encoding="utf-8")
-        stat = self.step.stat()
-        self.server._reread(ident, served, (stat.st_mtime_ns, stat.st_size))  # as a version ask starts it
+        self.server._reread(ident, served, serve._stat(self.step))  # as a version ask starts it
         self.assertIs(self.server.document(ident), served, "the page keeps the version it has")
         self.assertNotIn(ident, self.server.rereading, "and nothing reads the file again until it changes")
 
