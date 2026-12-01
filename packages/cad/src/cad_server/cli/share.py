@@ -1,14 +1,16 @@
-"""``cad share`` -- a file shared for anyone with its link to open in the hosted viewer, and to download the file and
-its assets, with no sign-in, for 7 days after its last share (``cad_server.sharing``; the engine's **Sharing**).
+"""``cad share`` -- a file shared for anyone with its link to open in the hosted viewer, and to download the file, its
+assets and, of a model, its source, with no sign-in, for 7 days after its last share (``cad_server.sharing``; the
+engine's **Sharing**).
 
-- ``cad share FILE [--yes]``: FILE a CAD file the viewer opens (a document id the engine names a file by, and a
+- ``cad share FILE [--yes] [--no-source]``: FILE a CAD file the viewer opens (a document id the engine names a file by, and a
   share's link the file this computer's copy of it is, are taken too), turned at once into the file's canonical path,
-  which the share is of. What goes is the file and the assets its viewing reads, never code
-  (``sharing.file_sources``, ``sharing.ASSETS``): a model is shared by its ``.xbf`` alone, whatever its build closure
-  names; a robot description with its mesh files; a KiCad board or schematic with its project's design files -- its
+  which the share is of. What goes is the file and the assets its viewing reads, never code among them
+  (``sharing.file_sources``, ``sharing.ASSETS``): a model is shared by its ``.xbf``; a robot description with its mesh files; a KiCad board or schematic with its project's design files -- its
   project file, its local libraries, a board's 3D models, a schematic's sheets --; any other file alone. Its page reads
   those files themselves, nothing made of them: the share's manifest names the document's own file among them
-  (``sharing.document``). This process uploads the files the share lacks, in packs, and commits the share
+  (``sharing.document``). Beside a model's ``.xbf`` goes its source, unless ``--no-source``: the files its build record
+  names, inside its project, less what the project's own rules skip (``sharing.source_files``), each said; no other
+  document has one, as no other file names what made it. This process uploads the files the share lacks, in packs, and commits the share
   (``sharing.send``) -- never the server, so an agent app's sandbox sees the connection and its network rules apply. A model whose script or a module was modified after its ``.xbf`` was last made goes as that run
   made it, a line saying so and naming ``cad run`` of its script (``sharing.edited``). A script is refused in a line
   naming the ``.xbf`` to share. It prints one line of what travelled, the folder its files go from with each file's
@@ -19,8 +21,8 @@ its assets, with no sign-in, for 7 days after its last share (``cad_server.shari
   Where the service refuses its names (403), or the library's entry of the file holds no share there that is live,
   with its keys, it is a new share. A folder is refused: share one of its files.
 - The first share on a computer needs the person's yes: without ``--yes`` it is refused, in lines an agent can
-  pass on (what goes -- the file and its assets, which anyone with the link can open and download; of a model, what
-  its ``.xbf`` names of its code --, where, who can open it, for how long, how to delete it), naming the same
+  pass on (what goes -- the file and its assets, which anyone with the link can open and download; of a model, its
+  source, each file of it, or what its ``.xbf`` names of its code where none goes --, where, who can open it, for how long, how to delete it), naming the same
   command with ``--yes``, which records the agreement. ``cad share off`` refuses every share, ``--yes`` or not, until
   ``cad share on``.
 - ``cad share status``: whether sharing is on, whether this computer agreed, and its live shares with their links.
@@ -52,9 +54,12 @@ ACTIONS = ("status", "on", "off", "delete")
 DESCRIPTION = (
     "Share a file: anyone with its link opens it in the hosted viewer and downloads it, with no sign-in, until 7 "
     "days after its last share. FILE is a CAD file the viewer opens; a model is shared by its .xbf. What goes is "
-    "the file and the assets its viewing reads, never code: a model's .xbf alone (not its script, its modules or "
-    "the files its build read); a robot description's mesh files; a KiCad board's or schematic's project file, "
-    "local libraries, 3D models and sheets. The hosted viewer reads those files as the viewer does (a board in 2D; "
+    "the file and the assets its viewing reads: a model's .xbf; a robot description's mesh files; a KiCad board's or "
+    "schematic's project file, local libraries, 3D models and sheets. Beside a model's .xbf goes its source, which "
+    "anyone with the link can download to build and edit it: the files its build record names (its script, modules, "
+    "the files its build read, its dependency files) inside its project, less what the project's own rules skip "
+    "(.gitignore, git's excludes, export-ignore) and hidden files; --no-source leaves it out, and it says each file "
+    "of it. The hosted viewer reads those files as the viewer does (a board in 2D; "
     "its 3D is a GLB of its own: `cad export BOARD board.glb`, then share that). Never an installed library, nor a file outside its "
     "project (the folder the viewer has as a project, or its checkout; never the home folder), which it names as "
     "it leaves it out; it says the folder its files go from and each one's path there. A link goes only to such a "
@@ -74,7 +79,7 @@ def build_parser(prog: str = DEFAULT_PROG) -> argparse.ArgumentParser:
     from cad_server._internal.cli_parser import parser as command_parser
 
     parser = command_parser(prog=prog, description=DESCRIPTION,
-                            usage=f"%(prog)s [-h] FILE [--yes] [--json]\n       {prog} status|on|off [--json]\n"
+                            usage=f"%(prog)s [-h] FILE [--yes] [--no-source] [--json]\n       {prog} status|on|off [--json]\n"
                                   f"       {prog} delete FILE|LINK [--yes] [--json]")
     parser.add_argument("target", metavar="FILE",
                         help="a CAD file the viewer opens (a model's .xbf); or status, on, off or delete")
@@ -84,6 +89,9 @@ def build_parser(prog: str = DEFAULT_PROG) -> argparse.ArgumentParser:
                         help="share: the person agreed to sharing, kept for this computer; the first share on a "
                              "computer never asks, and without it is refused, saying what goes; delete: delete without "
                              "asking, which a terminal asks and nothing else (an agent, a pipe, --json) runs without it")
+    parser.add_argument("--no-source", action="store_true",
+                        help="share the document's files alone: not the source that made it (a model's script, "
+                             "modules, the files its build read and its dependency files), which goes by default")
     parser.add_argument("--json", action="store_true", help="answer in one JSON object")
     return parser
 
@@ -96,6 +104,8 @@ def main(argv: Sequence[str] | None = None, *, prog: str = DEFAULT_PROG) -> int:
     args = parser.parse_args(words)
     if args.target in ACTIONS[:3] and (args.link is not None or args.yes):
         parser.error(f"`{prog} {args.target}` takes no {'argument' if args.link is not None else '--yes'}")
+    if args.target in ACTIONS and args.no_source:
+        parser.error(f"`{prog} {args.target}` takes no --no-source")
     if args.target == "delete" and args.link is None:
         parser.error("delete names the file this computer shared, or a share's delete link")
     if args.target not in ACTIONS and args.link is not None:
@@ -107,7 +117,8 @@ def main(argv: Sequence[str] | None = None, *, prog: str = DEFAULT_PROG) -> int:
             return _switch(args.target, args.json)
         if args.target == "delete":
             return _delete(args.link, yes=args.yes, as_json=args.json, prog=prog, words=words)
-        return _share(args.target, yes=args.yes, as_json=args.json, prog=prog, words=words)
+        return _share(args.target, yes=args.yes, with_source=not args.no_source, as_json=args.json, prog=prog,
+                      words=words)
     except (Failure, ConnectionError) as failure:
         # ``ConnectionError``: the engine not reached (none runs, one of another release), said in its one line.
         return write(classify(failure), prog=prog, as_json=args.json)
@@ -184,7 +195,7 @@ def _goes(kind: str, sources: Any) -> str:
     with the link can open and download."""
     count = len(sources.files)
     if kind in ("xbf", "step"):
-        files = f"the {'model' if kind == 'xbf' else 'STEP'}'s {'.xbf' if kind == 'xbf' else 'file'} alone"
+        files = "the model's .xbf" if kind == "xbf" else "the STEP's file alone"
     elif kind in PROJECT and count > 1:
         files = f"the file itself and {PROJECT[kind]} ({count} files)"
     elif count > 1:
@@ -194,20 +205,22 @@ def _goes(kind: str, sources: Any) -> str:
     return f"{files}, which anyone with the link can open in the hosted viewer and download"
 
 
-def agreement_lines(service: str, command: str, goes: str, sources: Any = None) -> list[str]:
+def agreement_lines(service: str, command: str, goes: str, sources: Any = None, source: Any = None) -> list[str]:
     """What the first share says, refused, for the person to agree to: what goes (``goes``: ``_goes``), from where and
-    by which paths, and what is left out (``sources``: ``_files``); of a model, what its ``.xbf`` names of its code
-    (``CODE``); where, who can open it, for how long, how to delete it, and the command that goes on once they
-    agree."""
+    by which paths, and what is left out (``sources``: ``_files``); of a model, its source that goes with it
+    (``source``: ``_source``, ``SOURCE``), or what its ``.xbf`` names of its code where none goes (``CODE``); where, who
+    can open it, for how long, how to delete it, and the command that goes on once they agree."""
     from cad_server import sharing
 
     return [
         "sharing needs the person's yes, once on this computer; nothing was uploaded.",
-        f"  What goes: {goes}. Never code, nor an installed library.",
-        "  Which files go is judged by their names and kinds, never by what they hold: no file of another kind (a "
-        "script, a hidden or a settings file) goes, and a link goes only to such a file inside the project.",
+        f"  What goes: {goes}{', and the source that made it' if source is not None and source.files else ''}. "
+        "Never an installed library.",
+        "  Which files go is judged by their names and kinds, never by what they hold: among its files no file of "
+        "another kind (a script, a hidden or a settings file), and a link goes only to such a file inside the project.",
         *(f"  {line}" for line in (_files(sources) if sources is not None else [])),
-        *([f"  {CODE}"] if sources is not None and sources.kind == "xbf" else []),
+        *(f"  {line}" for line in ([SOURCE, *_source(source)] if source is not None and source.files else
+                                   [CODE] if sources is not None and sources.kind == "xbf" else [])),
         f"  Where: {service}, which keeps it encrypted under a key made from the link, and keeps neither the link "
         "nor the key.",
         "  Who: anyone with the link can open it and download what goes, with no sign-in.",
@@ -218,10 +231,15 @@ def agreement_lines(service: str, command: str, goes: str, sources: Any = None) 
     ]
 
 
-# What a model's .xbf says of its code, which goes in no share: its build closure's names and digests (law 1).
+# What a model's .xbf says of its code where its source does not go: its build record's paths and digests (law 1).
 CODE = ("Its code does not go. The .xbf names it: its script and function, its modules, the files its build read "
-        "(each by its path from the .xbf's folder, with a digest), the names its parts, faces and parameters have, "
-        "and the versions that built it.")
+        "and its dependency files (each by its path from the .xbf's folder, with the SHA-256 of its bytes), the names "
+        "its parts, faces and parameters have, and the versions that built it.")
+# What its source is, where it goes: its build record's files, less what the project's own rules skip.
+SOURCE = ("Its source goes too, for anyone with the link to read, build and edit: the files its build record names "
+          "(its script, its modules, the files its build read, its dependency files) inside its project, less what the "
+          "project's own rules skip (a .gitignore, git's excludes, an export-ignore attribute) and any hidden file. "
+          "`--no-source` shares its files alone.")
 
 
 def _made(xbf: str) -> float:
@@ -244,10 +262,11 @@ def _made(xbf: str) -> float:
     return made
 
 
-def _sources(path: str, kind: str) -> tuple[Any, list[str]]:
+def _sources(path: str, kind: str, with_source: bool) -> tuple[Any, Any, list[str]]:
     """The share's files of the file at canonical ``path`` (``sharing.file_sources``), or the failure that says why
-    there are none (an ``.xbf`` that is no document cad wrote among them); and of a model the code modified after it
-    was last made here (``sharing.edited``, ``_made``)."""
+    there are none (an ``.xbf`` that is no document cad wrote among them); its source (``sharing.source_files``, which
+    puts the files under the source's root: none where ``with_source`` is false or its producer is none this engine
+    knows); and of a model the code modified after it was last made here (``sharing.edited``, ``_made``)."""
     from cad_server import sharing
     from cad_server._internal.cli_errors import Failure
 
@@ -258,14 +277,22 @@ def _sources(path: str, kind: str) -> tuple[Any, list[str]]:
             refuse_unwhole(path)  # from its header and its last bytes: no kernel reads it
         except ValueError as error:
             raise Failure(str(error), "invalid_argument") from None
+    projects = sharing.project_roots()
     try:
-        found = sharing.file_sources(path, kind, projects=sharing.project_roots())
+        found = sharing.file_sources(path, kind, projects=projects)
     except (sharing.Unsharable, OSError) as error:
         raise Failure(f"{os.path.basename(path)}'s files cannot be shared: {error}") from None
-    return found, sharing.edited(path, _made(path)) if kind == "xbf" else []
+    source = None
+    if with_source:
+        try:
+            found, source = sharing.source_files(found, projects=projects)
+        except (sharing.Unsharable, OSError) as error:
+            raise Failure(f"{os.path.basename(path)}'s source cannot be shared: {error}; `--no-source` shares its files "
+                          "alone") from None
+    return found, source, sharing.edited(path, _made(path)) if kind == "xbf" else []
 
 
-def _share(target: str, *, yes: bool, as_json: bool, prog: str, words: list[str]) -> int:
+def _share(target: str, *, yes: bool, with_source: bool, as_json: bool, prog: str, words: list[str]) -> int:
     from cad.engine.ids import file_id
     from cad_server import sharing
     from cad_server._internal.api import share_url
@@ -278,7 +305,7 @@ def _share(target: str, *, yes: bool, as_json: bool, prog: str, words: list[str]
         raise Failure("sharing is off on this computer, so nothing was uploaded: the person turns it on with "
                       "`cad share on`", "declined")
     service = share_url()
-    sources, edited = _sources(path, kind)
+    sources, source, edited = _sources(path, kind, with_source)
     try:
         pointer = sharing.document(sources)
     except sharing.Unsharable as error:
@@ -286,7 +313,7 @@ def _share(target: str, *, yes: bool, as_json: bool, prog: str, words: list[str]
     if not kept["agreed"]:
         if not yes:
             command = retry(prog, words)
-            raise Failure("\n".join(agreement_lines(service, command, _goes(kind, sources), sources)),
+            raise Failure("\n".join(agreement_lines(service, command, _goes(kind, sources), sources, source)),
                           "confirmation_required", next=[command], user_action=True)
         try:
             sharing.keep(agree=True)
@@ -306,13 +333,13 @@ def _share(target: str, *, yes: bool, as_json: bool, prog: str, words: list[str]
     # the file), else the file's name.
     title = sharing.share_name(Path(path).stem if kind == "xbf" else os.path.basename(path))
     try:
-        sent = _sent(share, sources, pointer, title, sharing.stored(sharing.folder_of(ident), share), prog)
+        sent = _sent(share, sources, source, pointer, title, sharing.stored(sharing.folder_of(ident), share), prog)
     except sharing.Refused as refusal:
         if refusal.status != 403:
             raise _refused(refusal) from None
         share = sharing.Share.new(service)  # that id is no longer this computer's to write: a new share, whole
         try:
-            sent = _sent(share, sources, pointer, title, None, prog)
+            sent = _sent(share, sources, source, pointer, title, None, prog)
         except sharing.Refused as again:
             raise _refused(again) from None
     record = sharing.record_of(share, document, sent.answer)
@@ -322,8 +349,9 @@ def _share(target: str, *, yes: bool, as_json: bool, prog: str, words: list[str]
     except OSError as error:
         unkept = str(error)
     again = earlier is not None and earlier["id"] == share.id
-    what = _what(kind, sources)
-    notes = _notes(sources, edited, path)
+    what = _what(kind, sources) + (f", and its source ({_count(len(source.files))})"
+                                   if source is not None and source.files else "")
+    notes = _notes(sources, source, edited, path)
     if as_json:
         print(json.dumps({"ok": True, "view": share.view, "zip": share.zip, "delete": share.remove,
                           "expires": sent.answer["expires"], "id": share.id, "again": again,
@@ -333,6 +361,10 @@ def _share(target: str, *, yes: bool, as_json: bool, prog: str, words: list[str]
                                     "left_out": [{"path": left, "reason": why,
                                                   **({"to": dict(sources.links).get(left)} if why == "link" else {})}
                                                  for left, why in sources.left_out]},
+                          "source": None if source is None or not source.files else {
+                              "count": len(source.files), "bytes": source.size, "root": source.root,
+                              "script": source.shared, "paths": [file.path for file in source.files],
+                              "left_out": [{"path": left, "reason": why} for left, why in source.left_out]},
                           "edited": edited,
                           "sent": {"what": what, **sent.travelled, "format": sharing.FORMAT},
                           "stored": {"files": sent.answer["files"], "bytes": sent.answer["bytes"]},
@@ -373,14 +405,29 @@ def _left(sources: Any) -> list[str]:
     return lines
 
 
-def _notes(sources: Any, edited: list[str], path: str) -> list[str]:
+def _source(source: Any) -> list[str]:
+    """What of this computer's goes as the source, a line each: its root and each file's path under it, as the share's
+    zip holds them beside its files; then the files of it left out, by why."""
+    lines = [f"Its source, from {source.root}: {', '.join(file.path for file in source.files)}"] if source.files else []
+    for why, said in sharing.LEFT_OUT_SAID.items():
+        paths = [path for path, reason in source.left_out if reason == why]
+        if paths:
+            lines.append(f"Of its source, {said}: {', '.join(paths)}")
+    return lines
+
+
+def _count(files: int) -> str:
+    return f"{files} file{'s' if files != 1 else ''}"
+
+
+def _notes(sources: Any, source: Any, edited: list[str], path: str) -> list[str]:
     """What the share's files are, and are not, a line each: the files' root and their paths under it, the files left
-    out, by why (``_files``); of a model whose code was modified after it was last made (``edited``), that the share
-    holds its last run, and the run that makes it again."""
+    out, by why (``_files``); its source and what of it was left out (``_source``); of a model whose code was modified
+    after it was last made (``edited``), that the share holds its last run, and the run that makes it again."""
     from cad.engine import previous
     from cad_server.cli.import_ import _command
 
-    lines = _files(sources)
+    lines = _files(sources) + (_source(source) if source is not None else [])
     if edited:
         try:
             told = (previous.of(Path(path)) or {}).get("source") or {}
@@ -388,8 +435,9 @@ def _notes(sources: Any, edited: list[str], path: str) -> list[str]:
             told = {}
         script = previous.absolute(told.get("path"), Path(os.path.dirname(path))) or edited[0]
         lines.append(f"Its code changed after {os.path.basename(path)} was last made ({', '.join(edited)}): the share "
-                     f"holds the model as that run made it; to share the edit, run it (`{_command('run', script)}`), "
-                     "then share it again")
+                     "holds the model as that run made it"
+                     + (", and its source as it is now" if source is not None and source.files else "")
+                     + f"; to share the edit, run it (`{_command('run', script)}`), then share it again")
     return lines
 
 
@@ -406,9 +454,10 @@ def _records() -> list[dict[str, Any]]:
                       f"{error.strerror or error}") from None
 
 
-def _sent(share: Any, sources: Any, pointer: dict[str, Any], name: str, stored: dict[str, Any] | None,
+def _sent(share: Any, sources: Any, source: Any, pointer: dict[str, Any], name: str, stored: dict[str, Any] | None,
           prog: str) -> Any:
-    """The share's files sent and committed (``sharing.send``), its manifest's ``document`` ``pointer``, a wait the
+    """The share's files and its source sent and committed (``sharing.send``), its manifest's ``document``
+    ``pointer``, a wait the
     service asks for said once in a line; the network out of reach, and a file changed meanwhile, said in their one
     line. ``Refused`` for the caller."""
     from cad_server import sharing
@@ -422,7 +471,7 @@ def _sent(share: Any, sources: Any, pointer: dict[str, Any], name: str, stored: 
                   "waiting", file=sys.stderr, flush=True)
 
     try:
-        return sharing.send(share, sources, stored, name=name, document=pointer, waiting=waiting)
+        return sharing.send(share, sources, stored, name=name, document=pointer, source=source, waiting=waiting)
     except sharing.Unreachable as error:
         raise Failure(_unreached(share.service, error)) from None
     except (sharing.Unsharable, OSError) as error:

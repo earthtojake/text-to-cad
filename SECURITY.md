@@ -261,17 +261,27 @@ plugin install` installs, is `latest`, the newest of all.
 - A share that `cad import` writes outside the folder it names, or whose files make a
   command later run in that folder, which the person did not choose to run, run code: a
   version control's folder (`.git` and the like, which `git status` reads) or a
-  repository's bare form is refused, whatever origin served it, and nothing it writes is run.
-  An import writes only the assets of the share's kind (the same closed list `cad share`
-  sends by): a zip that holds anything else -- a hidden file or folder, a script, an agent's
-  settings or instructions -- is refused whole, and nothing is written.
-- Code or another file that `cad share` uploads: a share holds the file and the assets its
-  viewing reads, by one closed list per kind of document, whatever a model's build closure, a
-  project or a reference in a file names; a model's share is its `.xbf` alone. Each file is
-  judged as the file it would read: through a link (or a folder reached through one) only to
-  a file inside the project that is itself on the list, read once, and sent as the bytes it
-  was judged by or not at all. The list is of names and kinds: a file of a listed suffix whose
-  contents are a script is not looked into, and is written as that kind's file.
+  repository's bare form is refused, whatever origin served it, and nothing it writes is
+  run or built. An import writes only the assets of the share's kind (the same closed list
+  `cad share` sends by) and, beside a model's `.xbf`, its source: a zip that holds anything
+  else -- a hidden file or folder, an agent's settings or instructions (`AGENTS.md`,
+  `CLAUDE.md`, `GEMINI.md`), a file Python runs unasked (`sitecustomize.py`,
+  `usercustomize.py`, `conftest.py`, a `.pth`) -- is refused whole, and nothing is written.
+  A model's source is code, for the person to read before they build it: the import says
+  which files are not what its build record names, and prints the `cad run` that builds it
+  again, which it never runs.
+- A file that `cad share` uploads that the person did not choose to share: a share holds
+  the file and the assets its viewing reads, by one closed list per kind of document,
+  whatever a project or a reference in a file names; and, of a model, unless the person says
+  `--no-source`, its source: the files its `.xbf`'s build record names (its script, its
+  modules, the files its build read, its project's dependency files), inside its project,
+  less what the project's ignore rules skip (`.gitignore`, `info/exclude`, the global
+  excludes file, `export-ignore`) and any hidden file. Before a first share the person is
+  told it goes, and each file it holds. Each file is judged as the file it would read:
+  through a link (or a folder reached through one) only to a file inside the project that
+  is itself on the list (a source file never through a link), read once, and sent as the
+  bytes it was judged by or not at all. The list is of names and kinds: a file of a listed
+  suffix whose contents are a script is not looked into, and is written as that kind's file.
 
 Out of scope: what someone who already has your token, a link or
 your session cookie, or already runs code as you, can do; and effects on your
