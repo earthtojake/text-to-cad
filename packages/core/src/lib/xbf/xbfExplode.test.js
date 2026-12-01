@@ -21,6 +21,9 @@ import * as THREE from "three";
 
 import { applyExplodedViewProgress, computeExplodedViewLayout } from "../viewer/explodedView.js";
 import { loadXbfDocument } from "./xbfDocument.js";
+
+/** A fixture document read as the page reads one, by the view core it comes with. */
+const read = ({ served, core }, options = {}) => loadXbfDocument(served, { core, ...options });
 import { ENGINE_ENVIRONMENT, engine } from "./__fixtures__/served.js";
 import { provideXbfLookEnvironment } from "./xbfLook.js";
 import { XBM_HEADER_BYTES, XBM_MAGIC, XBM_VERSION } from "./xbm.js";
@@ -54,8 +57,7 @@ async function sceneOf(fixture) {
     instances: fixture.instances.map((instance, index) => ({ ...instance, path: `i${index}` })),
     tree: fixture.tree
   };
-  const { served } = engine({ structure, partOf: key => boxPart(fixture.boxes[Number(key.slice(1))]) });
-  const document = await loadXbfDocument(served, { cache: null });
+  const document = await read(engine({ structure, partOf: key => boxPart(fixture.boxes[Number(key.slice(1))]) }), { cache: null });
   const scene = createXbfScene(THREE, document);
   const carriers = new Map();
   for (const carrier of scene.object3D.children) {

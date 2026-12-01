@@ -26,7 +26,7 @@ export function kicadKindOf(path) {
  * `plotter`: the reader that makes the payload, by default the page's (`sharedKicadPlotter`).
  * @param {{ doc: string, kind: string, name?: string,
  *   read: (options?: { signal?: AbortSignal }) => Promise<{ path: string, files: Map<string, Uint8Array>, version: string }>,
- *   next?: import('./types.js').CadEngineDocument['next'], plotter?: { plot: Function } | null }} options
+ *   next?: import('./types.js').CadKicadDocument['next'], plotter?: { plot: Function } | null }} options
  * @returns {import('./types.js').CadKicadDocument}
  */
 export function kicadDocument({ doc, kind, name = '', read, next, plotter = null }) {
