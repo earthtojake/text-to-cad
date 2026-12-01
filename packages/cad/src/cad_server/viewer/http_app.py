@@ -767,7 +767,9 @@ class CadApp:
             if self.analytics is None:
                 raise ApiError(409, "this server keeps no usage stats", "change it in the app menu of CAD's page in your browser")
             share = telemetry["share"]
-        return self.settings(share)
+        answer = self.settings(share)
+        self.watcher.refresh()  # every page's stream says the settings as they are now
+        return answer
 
     @staticmethod
     def _limit(request, limit: int) -> None:
@@ -1972,6 +1974,7 @@ class CadApp:
             raise ValueError('an update is {} (update cad now) or {"dismiss": <the attempt\'s at>}')
         if "dismiss" in payload:
             auto_update.dismiss(payload["dismiss"])
+            self.watcher.refresh()
             return 200, self._version()
         hint = "run `cad update` in a terminal"
         ask = getattr(getattr(self, "server", None), "update", None)
@@ -1989,6 +1992,7 @@ class CadApp:
         answer = ask(True)
         if "failed" in answer:
             raise ApiError(409, str(answer["failed"]), hint)
+        self.watcher.refresh()  # every page's stream says the update as it is now
         return 202, self._version()
 
     def _report_activity(self, payload: dict) -> None:
