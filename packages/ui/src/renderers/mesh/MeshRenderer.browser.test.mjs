@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createServer } from 'node:http';
 import { harnessBundle } from '../harness/bundle.mjs';
+import { documentRoutes } from '../harness/documents.mjs';
 import { pressInPreview } from '../harness/preview.mjs';
 import { chromium } from 'playwright';
 import { PNG } from 'pngjs';
@@ -80,25 +81,26 @@ const HARNESS_SIZE = '<style>#root > div { width: 800px !important; height: 500p
 // (A browser's first WebGL page pays for compiling the viewer's shaders; later pages reuse them.)
 let server, browser;
 const requests = [];
+// Each file a document of its own, as the engine reads one: its read (`/api/documents`), its bytes by its name
+// (`.../file?name=`), held back where a test holds them.
+const routes = documentRoutes(Object.keys(FILES).map(file => ({ path: `/models/${file}`, id: file, version: () => 'v1',
+  size: () => FILES[file].length, bytes: () => Promise.resolve(holds.get(file)).then(() => FILES[file]) })));
 before(async () => {
   const { bundle } = await harnessBundle();
   const css = await readFile(new URL('../../../dist/styles.css', import.meta.url));
   server = createServer((request, response) => {
     const url = new URL(request.url, 'http://test');
-    requests.push(url.pathname);
+    requests.push(`${url.pathname}${url.search}`);
     const root = url.pathname.split('/')[1];
-    const name = url.pathname.split('/').pop();
+    if (routes.answer(request, response, url)) return;
     if (url.pathname === '/harness.js') { response.setHeader('Content-Type', 'text/javascript'); response.end(bundle); }
     else if (url.pathname === '/styles.css') { response.setHeader('Content-Type', 'text/css'); response.end(css); }
     else if (url.pathname.endsWith('/api/v1/documents') && request.method === 'GET') {
       response.setHeader('Content-Type', 'application/json');
       response.end(JSON.stringify({ documents: (Object.entries(FILES).map(([file, data]) => (
-        { kind: file.split('.').pop(), file: `/models/${file}`, url: `/${file}`, hash: `${root}-${file}`, bytes: data.length }))).map(entry => ({ entry, revision: entry.hash })) }));
+        { id: file, kind: file.split('.').pop(), file: `/models/${file}`, hash: `${root}-${file}`, bytes: data.length }))).map(entry => ({ id: entry.id, entry, revision: entry.hash })) }));
     } else if (url.pathname.endsWith('/api/v1/server')) {
       response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify({ backend: 'cadgen' }));
-    } else if (FILES[name]) {
-      response.setHeader('Content-Type', 'application/octet-stream');
-      Promise.resolve(holds.get(name)).then(() => response.end(FILES[name]));
     } else {
       const width = Number(url.searchParams.get('width')) || 800;
       response.setHeader('Content-Type', 'text/html');
@@ -133,14 +135,14 @@ async function open(t, file, { width = 800, clock = false, query = '' } = {}) {
 }
 
 const ready = pane => pane.locator('[aria-busy="false"] > div > canvas').first().waitFor();
-// What the view handed Export (the harness's ExportContext records it): the file it shows, named by
-// its path, at the bytes on screen (their catalog hash), which Export converts to the other mesh kinds.
+// What the view handed Export (the harness's ExportContext records it): the document it shows, by its id, at the
+// version on screen, with the document's own exports, which convert it to the other mesh kinds.
 async function exported(page, file) {
   await page.waitForFunction(() => window.cadHarness.exportViews.at(-1));
   const shown = await page.evaluate(() => window.cadHarness.exportViews.at(-1));
-  assert.deepEqual(Object.keys(shown).sort(), ['doc', 'file', 'name', 'revision']);
-  assert.deepEqual([shown.doc, shown.file, shown.name], [`/models/${file}`, `/models/${file}`, file]);
-  assert.ok(shown.revision.endsWith(`-${file}`), `the catalog hash of the bytes shown: ${shown.revision}`);
+  assert.deepEqual(Object.keys(shown).sort(), ['doc', 'exports', 'file', 'name', 'revision']);
+  assert.deepEqual([shown.doc, shown.file, shown.name, shown.revision], [file, `/models/${file}`, file, 'v1']);
+  assert.deepEqual(shown.exports.formats, file.endsWith('.stl') ? ['threemf', 'glb'] : file.endsWith('.3mf') ? ['stl', 'glb'] : ['stl', 'threemf']);
 }
 // A mesh file's strip: an STL's Select (in hand, picking its bodies), Draw and Clip; a 3MF's Select (in hand),
 // Draw, Measure and Clip. Clip is a tool as Draw is, pressed while in hand. View and Preview are the navbar's; the
@@ -372,7 +374,8 @@ test('an STL opens in Select, its one body the file: display settings, orbit, ho
     "reopening restores the camera the file was left at");
   assert.ok(Math.abs(reopened.camera.zoom - left.camera.zoom) < 1e-6);
   assert.deepEqual([reopened.display.mode, reopened.display.grid], ['solid', true]);
-  assert.equal(requests.slice(requested).filter(path => path === '/one/part.stl').length, 1, 'reopening a file reuses its decoded mesh without another asset request');
+  assert.equal(requests.slice(requested).filter(path => path === '/one/api/documents/part.stl/file?name=part.stl').length, 1,
+    'reopening a file reuses its decoded mesh: its bytes are not read again');
 
   assert.deepEqual(errors, []);
 });

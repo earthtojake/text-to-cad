@@ -1,6 +1,6 @@
 import { act, cleanup, renderHook } from '@testing-library/react';
 import { afterEach, expect, it } from 'vitest';
-import { useGlbAnimation } from '../../../dist/renderers/glb/useGlbAnimation.js';
+import { useGlbAnimation } from '../../../dist/renderers/mesh/useGlbAnimation.js';
 
 afterEach(cleanup);
 

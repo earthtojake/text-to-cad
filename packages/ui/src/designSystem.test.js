@@ -10,7 +10,7 @@ import { DEFAULT_PANEL_WIDTH } from "./file-viewer/panelToggles.js";
 // or a container query — never the window's `sm:`/`md:` breakpoints. Document content
 // (markdown, code) keeps its own content styles and is not chrome.
 const root = fileURLToPath(new URL(".", import.meta.url));
-const CHROME = ["file-viewer", "host", "primitives", "loading", "annotation", "library", "cad-viewer", "renderers/kit", "renderers/glb", "renderers/mesh", "renderers/dxf",
+const CHROME = ["file-viewer", "host", "primitives", "loading", "annotation", "library", "cad-viewer", "renderers/kit", "renderers/mesh", "renderers/dxf",
   "renderers/board", "renderers/workspace", "search"];
 const sources = dir => readdirSync(dir).flatMap(name => {
   const path = join(dir, name);

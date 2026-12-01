@@ -40,13 +40,6 @@ const FORMAT_BY_EXTENSION = Object.freeze(Object.fromEntries([
   ["gltf", TYPES.glb.wire]
 ]));
 
-// Formats the viewer shows as a PLOT: a KiCad board or schematic drawn from its files, as geometry per layer,
-// which the page's KiCad reader plots from its project's files (`lib/kicad`). Like a DXF, the render asset is the file
-// itself; nothing bakes a mesh for it.
-export const PLOT_RENDER_FORMATS = Object.freeze(
-  DOCUMENT_TYPE_REGISTRY.documentTypes.filter((type) => type.view === "plot").map((type) => type.wire)
-);
-
 export function normalizeFormat(value) {
   return String(value || "").trim().toLowerCase();
 }
@@ -58,37 +51,8 @@ export function documentKind(value) {
   return KIND_ALIASES[normalized] || normalized;
 }
 
-export function entryKind(entry) {
-  return normalizeFormat(entry?.kind);
-}
-
-export function entrySourceFormat(entry) {
-  const kind = entryKind(entry);
-  // A catalog kind is a format of its own but for the engine's documents, which open as STEP's do.
-  const format = FORMAT_BY_EXTENSION[kind];
-  return format && format !== RENDER_FORMAT.STEP ? format : RENDER_FORMAT.STEP;
-}
-
 export function isMeshRenderFormat(format) {
   return MESH_RENDER_FORMATS.includes(normalizeFormat(format));
-}
-
-export function isPlotRenderFormat(format) {
-  return PLOT_RENDER_FORMATS.includes(normalizeFormat(format));
-}
-
-export function meshAssetKeyForFormat(format) {
-  const normalized = normalizeFormat(format);
-  // A DXF's render asset is its own file (the server flattens it to a 2D payload;
-  // nothing bakes a mesh for it), and so is a plot's (the server draws the board from it),
-  // so their key is themselves, never a baked GLB relation.
-  return isMeshRenderFormat(normalized) || normalized === RENDER_FORMAT.DXF || isPlotRenderFormat(normalized)
-    ? normalized
-    : RENDER_FORMAT.GLB;
-}
-
-export function meshAssetKeyForEntry(entry) {
-  return meshAssetKeyForFormat(entrySourceFormat(entry));
 }
 
 export function fileExtensionFromPath(value, { baseUrl = "" } = {}) {

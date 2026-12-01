@@ -5,23 +5,32 @@
 // first events are each document's state and which says each document's new version as the suite writes one
 // (`changed`). A route under any prefix (a pane's `/one`) is answered alike.
 
-const EXPORTS = Object.freeze({ xbf: ['step', 'stl', 'threemf', 'glb', 'dxf', 'original'], step: ['step', 'stl', 'threemf', 'glb', 'dxf', 'xbf'], dxf: [] });
+const EXPORTS = Object.freeze({ xbf: ['step', 'stl', 'threemf', 'glb', 'dxf', 'original'], step: ['step', 'stl', 'threemf', 'glb', 'dxf', 'xbf'], dxf: [],
+  glb: ['stl', 'threemf'], stl: ['threemf', 'glb'], '3mf': ['stl', 'glb'] });
 
 /**
- * @param {{ path: string, id: string, kind?: string, version: () => string, bytes: () => Buffer | Promise<Buffer>, size?: () => number,
+ * @param {{ path: string, id: string, kind?: string, version?: () => string, bytes?: () => Buffer | Promise<Buffer>, size?: () => number,
+ *   files?: () => { name: string, version: string, bytes: () => Buffer | Promise<Buffer>, size?: number }[], facts?: () => object,
  *   parameters?: () => object[] }[]} documents
  *   Each document the server holds: its file's absolute path, its id, its kind (its suffix's where none), its version
- *   now, its bytes now (a promise a suite may hold back), and the rows of its parameters where a live build holds them.
+ *   now, its bytes now (a promise a suite may hold back), and the rows of its parameters where a live build holds them;
+ *   or, for a document of several files (a GLB's buffers beside it, a robot's descriptions and meshes), each file now
+ *   (`files`: its name, its own first, its version and its bytes) and what its reader needs beside them (`facts`).
  */
 export function documentRoutes(documents) {
   const streams = new Set();
   const kindOf = document => document.kind || document.path.split('.').pop().toLowerCase().replace('stp', 'step');
   const nameOf = document => document.path.split('/').pop();
-  const read = document => ({ id: document.id, kind: kindOf(document), name: nameOf(document), version: document.version(),
-    files: [{ name: nameOf(document), size: document.size?.() ?? 0, version: document.version() }], exports: EXPORTS[kindOf(document)] || [],
+  // Its files now: its one file, or each it lists.
+  const filesOf = document => (document.files ? document.files()
+    : [{ name: nameOf(document), version: document.version(), bytes: document.bytes, size: document.size?.() ?? 0 }]);
+  const versionOf = document => (document.files ? filesOf(document).map(file => `${file.name}:${file.version}`).join('|') : document.version());
+  const read = document => ({ id: document.id, kind: kindOf(document), name: nameOf(document), version: versionOf(document),
+    files: filesOf(document).map(file => ({ name: file.name, size: file.size ?? 0, version: file.version })), exports: EXPORTS[kindOf(document)] || [],
+    ...(document.facts ? { facts: document.facts() } : {}),
     ...(document.parameters ? { parameters: document.parameters() } : {}) });
   const json = (response, status, body) => { response.statusCode = status; response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify(body)); };
-  const say = (response, document) => response.write(`event: document\ndata: ${JSON.stringify({ id: document.id, version: document.version(), files: read(document).files })}\n\n`);
+  const say = (response, document) => response.write(`event: document\ndata: ${JSON.stringify({ id: document.id, version: versionOf(document), files: read(document).files })}\n\n`);
   return {
     /** Whether the request was one of these routes, answered. */
     answer(request, response, url) {
@@ -48,9 +57,10 @@ export function documentRoutes(documents) {
         const document = documents.find(each => each.id === decodeURIComponent(id));
         if (!document) { json(response, 404, { error: `no document ${id} is here`, hint: 'open the file from where it is now' }); return true; }
         if (tail === undefined) { json(response, 200, read(document)); return true; }
-        if (url.searchParams.get('name') !== nameOf(document)) { json(response, 404, { error: 'no such file', hint: 'read the files its read lists' }); return true; }
-        const version = document.version();
-        void Promise.resolve(document.bytes()).then((bytes) => {
+        const file = filesOf(document).find(each => each.name === url.searchParams.get('name'));
+        if (!file) { json(response, 404, { error: 'no such file', hint: 'read the files its read lists' }); return true; }
+        const { version } = file;
+        void Promise.resolve(file.bytes()).then((bytes) => {
           response.setHeader('Content-Type', 'application/octet-stream');
           response.setHeader('x-cad-version', version);
           response.setHeader('ETag', `"${version}"`);

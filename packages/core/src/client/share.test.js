@@ -175,7 +175,7 @@ test("a share's key and name are its id's, and its objects are sealed, as the co
   const manifest = await seal(VECTORS.id, encode(naming), `${SHARE_FORMAT} manifest`);
   const pack = async id => (id === VECTORS.packId ? body(Buffer.from(VECTORS.packSealed, 'hex')) : unasked());
   const client = await openShare(VECTORS.id, { manifest: async () => body(manifest), pack });
-  await assert.rejects(client.resources.readBytes(client.document.file), refusedAs(SHARE_DAMAGED, /part\.stl is no whole gzip member/));
+  await assert.rejects(client.document.read(client.document.file), refusedAs(SHARE_DAMAGED, /part\.stl is no whole gzip member/));
   client.dispose();
 });
 
@@ -192,13 +192,13 @@ test("a share opens as the files in hand do: its document named by the share, ea
   assert.notEqual(again.document.version, client.document.version);
   again.dispose();
   const entry = await client.resolveEntry('/part.stl');
-  assert.deepEqual([entry.kind, entry.url, entry.bytes, entry.hash], ['stl', 'meshes/part.stl', stl.byteLength, client.document.version]);
-  assert.deepEqual(new Uint8Array(await client.resources.readBytes(entry.url)), stl);
+  assert.deepEqual([entry.kind, entry.bytes, entry.hash], ['stl', stl.byteLength, client.document.version]);
+  assert.deepEqual(await client.document.read('meshes/part.stl'), stl);
   assert.deepEqual(asked, share.packs, 'each pack once');
-  // A worker is handed its own copy: what it detaches is never the next read's.
-  const ticket = await client.resources.workerTicket(entry.url);
-  structuredClone(ticket.bytes, { transfer: [ticket.bytes] });
-  assert.deepEqual(new Uint8Array(await client.resources.readBytes(entry.url)), stl);
+  // A read is a copy of the page's own: what a worker it is handed to detaches is never the next read's.
+  const read = await client.document.read('meshes/part.stl');
+  structuredClone(read.buffer, { transfer: [read.buffer] });
+  assert.deepEqual(await client.document.read('meshes/part.stl'), stl);
   client.dispose();
 });
 
@@ -241,7 +241,7 @@ test("a share's source travels beside its files: the page fetches no pack only t
   assert.deepEqual([...asked].sort(), [...theirs].sort(), 'every pack of the files once, and none of the source alone');
   shared.dispose();
   const client = await openShare(share.id, serve(share).service);
-  await assert.rejects(client.resources.readBytes('lib/head.py'), error => error.status === 404);
+  await assert.rejects(client.document.read('lib/head.py'), error => error.status === 404);
   client.dispose();
 });
 
