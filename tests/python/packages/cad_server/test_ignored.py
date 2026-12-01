@@ -165,7 +165,7 @@ class IgnoredTest(unittest.TestCase):
                                  ("core.ignorecase true",)),
             "posix classes": (["a1.py", "ab.py", "a .py", "aB.py"],
                               {".gitignore": "a[[:digit:]].py\na[[:space:]].py\na[[:upper:]].py\n"}, ()),
-            "a form feed in a line": (["a\x0cb", "c"], {".gitignore": b"a\x0cb\n"}, ()),
+            "a form feed in a line": (["a\x0cb", "a", "b", "c"], {".gitignore": b"a\x0cb\n"}, ()),
             "a line separator in a line": (["a\u2028b", "c"], {".gitignore": "a\u2028b\n"}, ()),
             "a macro that sets export-ignore": (["a.py", "b.py"], {".gitattributes": "[attr]noexp export-ignore\n"
                                                                     "a.py noexp\n"}, ()),
@@ -177,6 +177,8 @@ class IgnoredTest(unittest.TestCase):
                                    ()),
         }
         for name, (files, rules, config) in cases.items():
+            if os.name == "nt":  # Windows holds no name with a control character (1 to 31): the case's others hold
+                files = [path for path in files if not any(ord(character) < 32 for character in path)]
             with self.subTest(name):
                 listed, taken = self.oracle(name.replace(" ", "-"), files, rules, config=config)
                 self.assertEqual(taken, listed)
