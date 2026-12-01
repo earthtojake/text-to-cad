@@ -329,19 +329,22 @@ class TabServerTest(_Session):
         result = self.call("cad_open", {"source": self.bracket})
         opened = result["structuredContent"]["launch"]
         self.assertEqual({key: opened[key] for key in ("protocol", "page", "model", "surface")},
-                         {"protocol": 10, "page": "viewer", "model": self.bracket, "surface": "agent"})
-        # No tolerance: the page reads each part's one display mesh by its key.
-        self.assertEqual(sorted(opened), ["model", "page", "pick", "pickAny", "platform", "protocol", "reveal", "surface",
-                                          "version"])
+                         {"protocol": 11, "page": "viewer", "model": self.bracket, "surface": "agent"})
+        # What the model reads of a launch: which view, of what, by which release; nothing of this computer's.
+        self.assertEqual(sorted(opened), ["model", "page", "protocol", "surface", "version"])
         # Its document's read, as the page's own first read of it answers, so the view's first request is for its
         # bytes: in the result's UI-only metadata, beside the capability, never where the model reads the result.
         read = self.http("GET", f"/api/documents?path={quote(self.bracket, safe='')}")[1]
         self.assertEqual(result["_meta"]["dev.texttocad/document"], read)
         self.assertNotIn(read["id"], json.dumps({key: value for key, value in result.items() if key != "_meta"}))
-        # One chooser of a file or a folder where the computer has one (a Mac's): the home's Import is one button.
-        self.assertEqual(opened["pickAny"], opened["pick"] and sys.platform == "darwin")
-        # Whether it has a file manager Reveal can open: the file menus offer Reveal only where it does.
-        self.assertEqual(opened["reveal"], reveal.available())
+        # What the page starts on beside it, in the same metadata: the engine's description as it answers this session,
+        # what it does for the page as data -- one chooser of a file or a folder where the computer has one (a Mac's: the
+        # home's Import is one button), a file manager Reveal can open (the file menus offer Reveal only where it does).
+        described = result["_meta"]["dev.texttocad/server"]
+        self.assertEqual(described, self.http("GET", "/api/server")[1])
+        self.assertEqual(described["capabilities"]["pickAny"], described["capabilities"]["pick"] and sys.platform == "darwin")
+        self.assertEqual(described["capabilities"]["reveal"], reveal.available())
+        self.assertNotIn("dev.texttocad/home", result["_meta"], "a document's launch carries no home")
         # The thread's tab reopens on what the thread last opened.
         self.assertEqual(self.launch("cad_tab")["model"], self.bracket)
         refused = self.call("cad_open", {"source": "parts/bracket.stl"})
@@ -496,43 +499,47 @@ class TabServerTest(_Session):
         hidden.mkdir()
         (hidden / "part.stl").write_bytes(STL)
         part = str(hidden / "part.stl")
-        status, found = self.http("GET", f"http://cad.invalid/api/v1/documents?path={quote(part, safe='')}")
-        self.assertEqual((status, [row["entry"]["file"] for row in found["documents"]]), (200, [part.replace(os.sep, "/")]))
-        self.assertEqual(self.http("GET", f"/api/v1/local/files?path={quote(part, safe='')}"), (200, STL))
-        # A folder opened as a project lists its CAD files, the hidden folder's left out; the home lists it.
-        status, opened = self.http("POST", "/api/v1/projects", {"path": str(self.tmp / "elsewhere")})
+        status, found = self.http("GET", f"http://cad.invalid/api/documents?path={quote(part, safe='')}")
+        self.assertEqual((status, found["local"]["path"]), (200, part.replace(os.sep, "/")))
+        self.assertEqual(self.http("GET", f"/api/documents/{found['id']}/file?name=part.stl"), (200, STL))
+        # A folder opened as a project lists its files, the hidden folder's left out; the home lists it.
+        status, opened = self.http("POST", "/api/projects", {"path": str(self.tmp / "elsewhere")})
         self.assertEqual((status, opened["project"]["name"]), (201, "elsewhere"))
-        status, project = self.http("GET", f"/api/v1/projects/{opened['project']['id']}")
-        self.assertEqual((status, [row["name"] for row in project["documents"]]), (200, ["loose.stl"]))
-        self.assertEqual([found["id"] for found in self.http("GET", "/api/v1/projects")[1]["projects"]], [opened["project"]["id"]])
-        self.assertEqual(self.http("GET", "/api/v1/documents?path=parts%2Fbracket.stl")[0], 400)
+        status, project = self.http("GET", f"/api/home?place=project%2F{opened['project']['id']}")
+        self.assertEqual((status, [row["name"] for row in project["rows"]]), (200, ["loose.stl"]))
+        self.assertEqual([found["id"] for found in self.http("GET", "/api/home?place=projects")[1]["projects"]], [opened["project"]["id"]])
+        self.assertEqual(self.http("GET", "/api/documents?path=parts%2Fbracket.stl")[0], 400)
         # A view copies through its host's frame, and no view stops a viewer (this app has no shutdown);
         # nothing outside the API and the CAD app's module is the tunnel's.
-        self.assertEqual([self.http("POST", path, {})[0] for path in ("/api/v1/local/clipboard", "/api/v1/shutdown", "/index.html")],
+        self.assertEqual([self.http("POST", path, {})[0] for path in ("/api/local/clipboard", "/api/shutdown", "/index.html")],
                          [404, 404, 404])
         # A fresh link (a card's Copy link) passes the tunnel to the app, which answers it where it can
         # make one (the engine's, ``mcp/http.py``): none here, and with one, its answer.
-        self.assertEqual(self.http("GET", "/api/v1/local/link")[0], 404)
+        self.assertEqual(self.http("GET", "/api/local/link")[0], 404)
         with mock.patch.object(self.server.tunnel.app, "issue_link", lambda: {"link": "1.mac", "expires": 1}):
-            self.assertEqual(self.http("GET", "/api/v1/local/link"), (200, {"link": "1.mac", "expires": 1}))
+            self.assertEqual(self.http("GET", "/api/local/link"), (200, {"link": "1.mac", "expires": 1}))
 
     def test_a_view_keeps_the_library_and_the_persons_settings_in_this_servers_own(self) -> None:
         # The model on screen joins the library this server lists on the home (each path in this
         # platform's spelling), and is counted once, here.
+        read = self.http("GET", f"/api/documents?path={quote(self.bracket, safe='')}")[1]
         with mock.patch.object(self.server.analytics, "opened") as counted:
-            status, recents = self.http("PATCH", "/api/v1/documents", {"action": "open", "path": self.bracket.replace(os.sep, "/")})
-        self.assertEqual((status, [entry["path"] for entry in recents["documents"]]), (200, [self.bracket]))
+            status, opened = self.http("POST", "/api/home", {"action": "opened", "id": read["id"]})
+        self.assertEqual((status, opened["row"]["path"]), (200, self.bracket.replace(os.sep, "/")))
         counted.assert_called_once()
-        self.assertEqual([entry["path"] for entry in self.launch("cad_home")["recents"]], [self.bracket])
-        # Its picture, kept and read again by its document's id.
+        # The home's launch carries Recents' read, in its UI-only metadata: the model never reads a person's files.
+        home = self.call("cad_home")
+        self.assertEqual([row["path"] for row in home["_meta"]["dev.texttocad/home"]["rows"]], [self.bracket.replace(os.sep, "/")])
+        self.assertNotIn(Path(self.bracket).name, json.dumps({key: value for key, value in home.items() if key != "_meta"}))
+        # Its picture, kept at the version read and read again by its document's id.
         png = base64.b64encode(b"\x89PNG\r\n\x1a\n" + bytes(64)).decode("ascii")
-        [entry] = self.http("PATCH", "/api/v1/documents", {"action": "thumbnail", "path": self.bracket, "png": png})[1]["documents"]
-        self.assertEqual(self.http("GET", f"/api/v1/documents/{entry['id']}/thumbnail"), (200, base64.b64decode(png)))
+        row = self.http("POST", "/api/home", {"action": "picture", "id": read["id"], "png": png, "version": read["files"][0]["version"]})[1]["row"]
+        self.assertEqual(self.http("GET", f"/api/documents/{read['id']}/thumbnail?v={row['picture']}"), (200, base64.b64decode(png)))
         # The home's Open, and the person's answer on the app menu's Share anonymous usage data: the CAD app's own.
         with mock.patch.object(FilePicker, "choose", return_value=self.loose):
-            self.assertEqual(self.http("POST", "/api/v1/local/pick", {}), (200, {"path": self.loose.replace(os.sep, "/")}))
+            self.assertEqual(self.http("POST", "/api/local/pick", {}), (200, {"path": self.loose.replace(os.sep, "/")}))
         with mock.patch.object(self.server.analytics, "choose", return_value={}) as answered:
-            self.assertEqual(self.http("PUT", "/api/v1/settings", {"telemetry": {"share": False}})[0], 200)
+            self.assertEqual(self.http("PUT", "/api/settings", {"telemetry": {"share": False}})[0], 200)
         answered.assert_called_once_with(False, by="app")
 
     def test_a_sync_carries_the_engines_events_since_its_cursor(self) -> None:
@@ -619,32 +626,34 @@ class TabServerTest(_Session):
         self.assertEqual((status, server["capabilities"]["openInBrowser"]), (200, True))
 
     def test_the_sidebar_and_a_tab_with_nothing_to_show_open_the_home(self) -> None:
-        self.http("PATCH", "/api/v1/documents", {"action": "open", "path": self.bracket})
-        home = self.launch("cad_home")
-        self.assertEqual((home["page"], home["model"], home["surface"], [entry["path"] for entry in home["recents"]]),
-                         ("home", None, "sidebar", [self.bracket]))
-        # Its rows are Recents' rows as the page reads them anywhere (`GET /api/v1/documents`): a file's
-        # with its document's id, by which its card reads its picture.
+        read = self.http("GET", f"/api/documents?path={quote(self.bracket, safe='')}")[1]
+        self.http("POST", "/api/home", {"action": "opened", "id": read["id"]})
+        result = self.call("cad_home")
+        home = result["structuredContent"]["launch"]
+        self.assertEqual((home["page"], home["model"], home["surface"]), ("home", None, "sidebar"))
+        # The home's read of Recents rides beside it, as the page reads it anywhere (`GET /api/home?place=recents`): a
+        # file's row with its document's id, by which its card reads its picture.
         from cad.engine.ids import file_id
 
-        [seeded] = home["recents"]
-        self.assertEqual((seeded["id"], seeded["kind"], seeded["record"]), (file_id(self.bracket), "stl", "file"))
-        self.assertEqual(home["recents"], self.http("GET", "/api/v1/documents")[1]["documents"])
+        seeded = result["_meta"]["dev.texttocad/home"]
+        self.assertEqual([(row["id"], row["kind"]) for row in seeded["rows"]], [(file_id(self.bracket), "stl")])
+        self.assertEqual(seeded, self.http("GET", "/api/home?place=recents")[1])
         fresh = session(self.tmp / "other", page=AppPage(self.tmp / "app"))
         fresh.handle("initialize", initialize_params({"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": CODEX}), None)
         context = RequestContext(1, {"threadId": "t"})
-        tab = fresh.handle("tools/call", {"name": "cad_tab", "arguments": {}}, context)["structuredContent"]["launch"]
-        self.assertEqual((tab["page"], tab["model"], tab["surface"], tab["recents"]), ("home", None, "tab", []))
+        tab = fresh.handle("tools/call", {"name": "cad_tab", "arguments": {}}, context)
+        self.assertEqual((tab["structuredContent"]["launch"]["page"], tab["structuredContent"]["launch"]["surface"],
+                          tab["_meta"]["dev.texttocad/home"]["rows"]), ("home", "tab", []))
 
     def test_the_page_reveals_a_file_by_its_absolute_path(self) -> None:
         target = Path(self.bracket).resolve()
         # The desktop's file manager is never opened by a test: the call it would make is recorded.
         with mock.patch("cad_server.viewer.reveal.sys.platform", "darwin"), mock.patch("cad_server.viewer.reveal.subprocess.run") as run:
-            self.assertEqual(self.http("POST", "/api/v1/local/reveal", {"path": self.bracket})[0], 204)
+            self.assertEqual(self.http("POST", "/api/local/reveal", {"path": self.bracket})[0], 204)
             run.assert_called_once()
             self.assertEqual(run.call_args.args[0], ["/usr/bin/open", "-R", str(target)])
             for path in ("parts/bracket.stl", str(self.workspace / "parts" / "nope.stl")):  # relative; not there
-                self.assertGreaterEqual(self.http("POST", "/api/v1/local/reveal", {"path": path})[0], 400, path)
+                self.assertGreaterEqual(self.http("POST", "/api/local/reveal", {"path": path})[0], 400, path)
             run.assert_called_once()
 
     def test_the_tabs_open_in_browser_opens_the_page_from_this_process_through_a_redirect_file(self) -> None:
@@ -664,7 +673,7 @@ class TabServerTest(_Session):
 
         self.server._viewer_url = lambda model=None: "http://127.0.0.1:3245/" + ("doc" if model else "") + "?token=t"
         self.server._browser_opener = opener
-        route = "http://cad.invalid/api/v1/local/browser/open"
+        route = "http://cad.invalid/api/local/browser/open"
         with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": str(engine)}), \
                 mock.patch.object(browser_open, "display_refusal", return_value=None):
             self.assertEqual(self.http("POST", route, {"model": self.bracket}), (200, {"opened": True}))
