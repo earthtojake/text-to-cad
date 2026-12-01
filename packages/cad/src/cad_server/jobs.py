@@ -33,6 +33,9 @@ class Jobs:
         self.jobs, self.requests = {}, {}
         self.executing = False
         self.touched = self.clock()
+        # Told after every change of a job (``_change``), under the jobs' lock: the viewer's watcher
+        # (``viewer.watcher``), which takes nothing of the jobs' while it is told. None: nobody.
+        self.heard = None
 
     def _prune(self):
         for ident, job in list(self.jobs.items()):
@@ -75,6 +78,8 @@ class Jobs:
         job.update(fields)
         job["sequence"] += 1
         self.changed.notify_all()
+        if self.heard is not None:
+            self.heard()
 
     def _progress(self, job, frame):
         """The engine's latest progress event for the job (``cad.engine.progress``): kept whole as
