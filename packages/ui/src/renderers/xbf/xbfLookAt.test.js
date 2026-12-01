@@ -23,7 +23,7 @@ const read = file => fs.readFileSync(path.join(FIXTURES, file));
 async function bracket() {
   const structure = JSON.parse(read('bracket/structure.json'));
   const partOf = key => { const file = read(`bracket/${key}.xbm`); return file.buffer.slice(file.byteOffset, file.byteOffset + file.byteLength); };
-  return createXbfScene(THREE, await loadXbfDocument(engine({ structure, partOf, doc: 'bracket' }).served, { cache: null }));
+  return createXbfScene(THREE, await (({ served, core }) => loadXbfDocument(served, { core, cache: null }))(engine({ structure, partOf, doc: 'bracket' })));
 }
 const rounded = values => values.map(value => Math.round(value * 1000) / 1000 + 0);
 
