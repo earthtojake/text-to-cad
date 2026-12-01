@@ -48,21 +48,21 @@ describe('the channel to CAD\'s server', () => {
     const never = createChannel(true);
     const tunnel = createTunnelFetch(createServer(bridge, 'app-capability', never));
     // The fetch fails as fetch does, in words of ours: never the host's.
-    const failed = await tunnel(`${TUNNEL_ORIGIN}/api/v1/documents`).catch(error => error);
+    const failed = await tunnel(`${TUNNEL_ORIGIN}/api/documents`).catch(error => error);
     expect([failed instanceof TypeError, failed.message]).toEqual([true, 'This chat cannot connect to CAD\'s engine.']);
     expect(never.state).toBe('none');
     // A chat whose calls came back: a later refusal is the plugin stopping, which the sync says.
     refuse = false;
     const carried = createChannel(false);
     const server = createServer(bridge, 'app-capability', carried);
-    await server.http({ method: 'GET', url: `${TUNNEL_ORIGIN}/api/v1/server`, headers: {}, body: '' });
+    await server.http({ method: 'GET', url: `${TUNNEL_ORIGIN}/api/server`, headers: {}, body: '' });
     refuse = true;
-    await expect(server.http({ method: 'GET', url: `${TUNNEL_ORIGIN}/api/v1/server`, headers: {}, body: '' })).rejects.toThrow(REFUSAL);
+    await expect(server.http({ method: 'GET', url: `${TUNNEL_ORIGIN}/api/server`, headers: {}, body: '' })).rejects.toThrow(REFUSAL);
     expect(carried.state).toBe('open');
     // The engine's own refusal is an answer: the channel is open, and its words are the reason shown.
     const stale = createChannel(false);
     const engine = createTunnelFetch(createServer({ callTool: async () => ({ isError: true, content: [{ type: 'text', text: 'This CAD view was opened before CAD restarted: close it and open CAD again.' }] }) }, 'app-capability', stale));
-    await expect(engine(`${TUNNEL_ORIGIN}/api/v1/server`)).rejects.toThrow('This CAD view was opened before CAD restarted');
+    await expect(engine(`${TUNNEL_ORIGIN}/api/server`)).rejects.toThrow('This CAD view was opened before CAD restarted');
     expect(stale.state).toBe('open');
   });
 });

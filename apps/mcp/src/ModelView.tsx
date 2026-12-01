@@ -3,7 +3,7 @@ import type { CadClient, Workspace } from '@cad/core/client';
 import { unavailablePromptContext } from '@cad/core/prompt';
 import { CadViewer, normalizePath, type CadViewerProps, type ViewerShown } from '@cad/ui/cad-viewer';
 import type { AppSetting, ColorSchemeSetting, HostAlert, LanguageSetting } from '@cad/ui/file-viewer';
-import { createMemoryHistory, type NavigationTarget, type ViewerLinks, type ViewStep } from '@cad/ui/host';
+import { createMemoryHistory, sameStep, type NavigationTarget, type ViewerLinks, type ViewStep } from '@cad/ui/host';
 import type { ShellHost } from '@cad/ui/shell';
 import type { TabStore } from '@cad/ui/tab-store';
 import type { Bridge } from './host/bridge';
@@ -76,11 +76,12 @@ export default function ModelView({ launch, sequence, alone = false, bridge, cli
   // The view's own history, as a browser keeps a tab's: what it showed -- documents, by their ids, and the home at
   // each place the person went to on it -- the agent's shows and the person's own moves alike.
   const history = useMemo(() => createMemoryHistory(launchedStep(launch)), []);
-  // The agent's show of a document is a step in the view's history, as a person's is.
+  // The agent's show of a document is a step in the view's history, as a person's is; a show of what is on screen adds none.
   const first = useRef(true);
   useEffect(() => {
     if (first.current) { first.current = false; return; }
-    history.go(launchedStep(launch));
+    const next = launchedStep(launch);
+    if (!sameStep(history.current(), next)) history.go(next);
   }, [launch, sequence]);
   // What the chat's port says to the person, in the view's language as it is when it speaks.
   const sayRef = useRef(translator(locale));
