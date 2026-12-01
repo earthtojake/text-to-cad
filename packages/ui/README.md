@@ -22,12 +22,12 @@ file, and nothing in the viewer deletes a file). Changing a design belongs to th
 viewer tool (Select, Measure, Draw, Quick Edit, the filters and displays, a pose of the Joints, the Params tab) exists
 to show the person the design and to give the agent feedback. A model's **Params** tab
 ([Parameters](docs/viewer-ux.md#parameters)) draws the model at other values of the named numbers its script declares
-(`client.previewModelParameters`, `POST /api/v1/documents/xbf/<id>/preview`): the engine builds it for this page
+(its document's `parameters.preview`, `POST /api/documents/<id>/preview`): the engine builds it for this page
 alone and writes nothing, and the preview is never the document (what Export, a snapshot, another page or the agent
 reads). The values chosen go to the agent in a prompt, as a pose goes with the prompt's view: Quick Edit's Params
 chip, their line of the prompt asking the agent to set them in the code; the page then reads the rebuilt document as
-it reads any new version. A document read from a file (an `.xbf`), or a host whose client cannot preview (the method
-left out), shows its parameters read-only.
+it reads any new version. A document whose backend holds no build of it (an `.xbf` read from a file, a share), whose
+document then has no `parameters` preview, shows its parameters read-only.
 
 ## Ownership and dependencies
 
@@ -260,10 +260,10 @@ code. The viewer exists so that a person can review an agent's subjective output
 tools, annotate, select and quick edit; every renderer serves that review.
 
 A STEP opens in the model renderer (`renderers/xbf`), as a model's `.xbf` does: the page
-reads its file's bytes through its source (`client.engineDocument`; an engine's is
-`/api/v1/documents/<kind>/<id>/source`) and derives its structure and one buffer per part in the page; it reads no
-source or sidecar. A
-rebuild reaches the view as the engine's next version, and only the parts the edit changed are
+reads its file's bytes through the host's documents (`client.documents`, read by the one document hook,
+`renderers/workspace/useDocument.js`; an engine's are `GET /api/documents/<id>/file?name=`) and derives its structure
+and one buffer per part in the page; it reads no source or sidecar. A
+rebuild reaches the view as the document's next version (its `watch`), and only the parts the edit changed are
 fetched. Both the tools view and its independent Preview draw the engine's meshes.
 The Model tab's tree shares the panel's row and filter primitives. Its rows are the
 document's assemblies and parts, a part a leaf whose faces and edges the viewport picks;
