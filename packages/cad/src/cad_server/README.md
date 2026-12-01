@@ -29,10 +29,11 @@ cad_server/
   viewer/                # the engine's HTTP application (engine_app), launcher (main), routes
                          #   (http_app: /api, and /api/v1 with its document kinds in kinds), a
                          #   document's files for every type (document_files), the one watcher behind
-                         #   the pages' event streams (watcher), files by
+                         #   the pages' event streams (watcher), the home's one read of a place, its one
+                         #   row and its revision (home), the one folder walker (walker), files by
                          #   absolute path (backend), a file's catalog row (scanner), the folders a person opened as
-                         #   projects, each shown a folder at a time (projects), the library's rows
-                         #   every CAD view shares (recents), a STEP's and an .xbf's serve
+                         #   projects, each shown a folder at a time under /api/v1 (projects), /api/v1's rows
+                         #   of the library (recents), a STEP's and an .xbf's serve
                          #   by the engine and in-process document reads (documents), a KiCad board's or
                          #   schematic's project files, which its page plots (kicad_project), a robot's
                          #   files, which its page resolves (robot_files), and the view core beside the page
