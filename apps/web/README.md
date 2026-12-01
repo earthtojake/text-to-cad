@@ -58,7 +58,7 @@ and assets, so the app does not scan another package's source.
   (`cad_server`, in the `cad` distribution).
 - **Document boundary**: everything renders from the file. A model and an `.xbf` render from their `.xbf`, a
   STEP from its own bytes, each read through the viewer
-  (`POST /api/v1/documents`, then `GET /api/v1/documents/<kind>/<id>/source`, [docs/backend.md](docs/backend.md))
+  (`GET /api/documents?path=`, then `GET /api/documents/<id>/file?name=`, [docs/backend.md](docs/backend.md))
   and read in the page by the view core (`@cad/core`'s `lib/xbf/viewCore.js`: the WebAssembly module
   `packages/cad-occt` builds, beside the page at `/cad-occt/`, which cad's server serves from the cad-occt package;
   this build writes a copy into its `cad-occt/`, `scripts/viewcoreAssets.mjs`, for what serves the build itself, the
@@ -231,8 +231,8 @@ ids): they change with the build, so the service computes them from the `index.h
   `build`, `coverage`, `dist`, `node_modules` and `viewer` (exact case).
   [docs/backend.md](docs/backend.md) has the rules.
 - **Verify a link by loading the page**, never by curling `/api/v1/local/files` —
-  that route serves raw files; a kernel document is opened with `POST /api/v1/documents`, its `.xbf` read at
-  `/api/v1/documents/<kind>/<id>/source` and drawn by the view core in the page, so probing it says nothing of the
+  that route serves raw files; a kernel document is read with `GET /api/documents?path=`, its `.xbf` at
+  `/api/documents/<id>/file?name=` and drawn by the view core in the page, so probing it says nothing of the
   page.
 - **Warm work survives navigation.** The app retains one client across navigation, so the
   caches keyed to its resources stay valid across file switches. A kernel document's structure and meshes are

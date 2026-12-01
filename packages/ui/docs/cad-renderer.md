@@ -140,7 +140,7 @@ not: the camera fit, the studio set up per output, and PNG encoding.
 | GLB | `lib/render/glbScene.js` `createGlbScene`, over `loadRenderGlbDocument` | `glb/useGlbScene.js` | `GLB_FAMILY` |
 | STL, 3MF | `lib/render/meshScene.js` `buildMeshScene`, over `loadRenderMeshByUrl` | `mesh/useMeshScene.js` | `MESH_FAMILY` |
 | URDF, SRDF | `lib/urdf/robotScene.js` `createRobotScene` over `robotParts.js`, loaded by `lib/urdf/loadRobot.js` | `robot/RobotRenderer.jsx`, `robot/useRobotDocument.js` | `ROBOT_FAMILY` |
-| an engine document (`.xbf`, STEP) | `lib/xbf/xbfScene.js` `createXbfScene`, over `loadXbfDocument` | `xbf/useXbfScene.js` | `XBF_FAMILY` |
+| an engine document (`.xbf`, STEP) | `lib/xbf/xbfScene.js` `createXbfScene`, over `loadXbfDocument` | `xbf/xbfReader.js` | `XBF_FAMILY` |
 
 Both callers dress a scene the same way: the look from `resolveSceneSurfaceLook`, shadows
 while the lighting is on, `keepsAuthoredFinish` for Inspect's reflection environment, and
@@ -287,6 +287,64 @@ through `renderers/shell-harness` in `RendererShell.browser.test.mjs`, and each
 renderer's own browser test asserts that the Display sections it does not offer are
 absent from it.
 
+## A document on screen: the document hook
+
+Every renderer that reads a `CadDocument` ([@cad/core's documents](../../core/docs/documents.md)) reads it through ONE
+hook, `useDocument` (`renderers/workspace/useDocument.js`), with its type's ONE reader, and says its load with ONE
+composer, `documentAlert` (`kit/status/loadAlerts.js`). Neither knows the backend: the host's CAD service gives the
+documents (`client.documents`) and the view core they are read by (`client.viewCore()`).
+
+```ts
+useDocument<T>({
+  documents,            // client.documents
+  file,                 // the file's path or id, as the viewer names it
+  read,                 // DocumentReader<T>: (document, { previous, signal, onProgress, nearMemory, preview }) => Promise<T>
+  release,              // (value: T) => void, once a value is replaced or the view goes
+  adopt,                // (value, document, { fail }) => undo | void, as a value goes on screen; fail(error) = it broke since
+  preview,              // a CadDocument drawn in the document's place (a model at other values), or null
+  opening,              // the loading line before the reader says anything
+  onGone,               // the document is not there: workspace.reopen (the catalog read again, the view reloaded)
+}): DocumentLoad<T>
+
+interface DocumentLoad<T> {
+  document: CadDocument | null;  value: T | null;  version: string;   // what is on screen (kept while a newer one loads)
+  busy: boolean;  updating: boolean;                                   // a read under way; behind a value on screen
+  progress: Record<string, unknown> | null;                           // before the first value; a long one's elapsed and stop()
+  failure: { error; version; retryable; stopped } | null;             // version '': the open or first read; else a later version
+  faulted: unknown;  gone: boolean;  build: CadDocumentBuild | null;
+  previewing: string | null;  previewFailure: unknown;  drawn: T | null;  drawnVersion: string;
+  retry(): void;
+}
+```
+
+What it does for every renderer: opens the document; reads it; follows its `watch` (a new version is opened and read
+behind the value on screen, with that value as `previous`, and replaces it when ready; a later version that will not
+read is said over the one kept and waited past; a failure that is no word on the bytes is read once more; a file that
+moved while it was read has the document opened again); Stop on a first read past ten seconds; Retry (and a retry of
+its own when the engine comes back after a failure that may pass); a document gone asks the host to reopen once; its
+build as its backend says it; a preview read with what is held and drawn over the document. `documentAlert(load, {
+name, t, catalogError, drawing, empty, picture, openInBrowser })` says, in this order: a frame that refuses the
+reader, the catalog unread, the open or first read failed, the last build failed, a later version unread, the value's
+reader broken since, nothing to draw.
+
+**The xbf renderer as the worked example.** Its reader (`xbf/xbfReader.js`) is `xbfReader(client.viewCore())`:
+`loadXbfDocument(document, { core, previous })` then `createXbfScene`, its value `{ document, scene }`, released by
+`releaseXbf` (the scene, then the document); a preview's read takes the document's parts and the preview's before it,
+and the document's word on its parameters. `adoptXbf` counts a file's parts for its Recents row and hears the core
+fail. The renderer draws `load.drawn`, gives the shell `load: { busy, updating, editPending: build building,
+progress: load.progress || the build's frame, alert: documentAlert(load, …) }`, hands Export `load.document.exports`
+at `load.version`, and the Params tab `load.document.parameters`. The DXF renderer is the same with
+`dxf/drawingReader.js` (its value `{ document, drawing }`) and `documentAlert`'s `drawing`.
+
+**Moving a family onto it.** (1) Its reader: a `DocumentReader<T>` over the family's core loader, taking the
+`CadDocument`'s files by `read(name)` (every file it needs is listed; `facts` carries what resolves names), reusing
+`previous` where it can, throwing a `view-core-*`-coded (or other final) error for bytes it refuses. (2) Its renderer:
+`useDocument` with that reader, `release`, and `onGone: workspace.reopen`; draw `load.value` (`load.drawn` where it
+previews); give its shell `busy`, `updating`, `progress` and `documentAlert(load, …)`; publish its export view from
+`load.document.exports` where the document has them. (3) Delete its own loop, ticker, 404 handling, alert builders and
+the client method it read through. A test of a moved behaviour is the hook's (`useDocument.test.tsx`) or the
+reader's.
+
 ## DXF renderer
 
 `createDxfRenderer` (`@cad/ui/renderers/dxf`, id `dxf`) shows a `.dxf`.
@@ -343,16 +401,16 @@ where the drawing has a Layers tab, kind `drawing`), Quick Edit's bar at the bot
   --camera authored` the view the ink was last drawn in. Quick Edit puts no measurement in its
   packet: they are the person's.
 
-- **The picture is made in the PAGE, as a kernel document's is** (`dxf/useDrawingDocument.js`). The client says
-  where the file comes from (`client.engineDocument(file)`: an engine's file, its `source` and version route; a
-  share's `document.dxf`; a file in hand, `openLocalDocument`), the page reads its bytes, and the view core in a Worker
+- **The picture is made in the PAGE, as a kernel document's is** (`dxf/drawingReader.js`, read through
+  [the document hook](#a-document-on-screen-the-document-hook)): the host's documents say where the file comes from
+  (an engine's, a share's, a file in hand), the page reads its bytes, and the view core in a Worker
   draws them (`@cad/core`'s `lib/drawing2d/drawingDocument.js`: cad-occt's `vc_open_dxf`, then `vc_drawing`, schema
   4) — text placed by the core's own font metrics, dimensions exploded, hatches filled, blocks placed — into five
   primitive shapes and `text` in DXF coordinates, y up. **This renderer never parses DXF.** The drawing is kept in
   the browser by the file's digest, so the same bytes reopen without the core. The core's deadlines, its memory
-  budget, the loading line's Stop after ten seconds, its refusals (said of a drawing: `drawingFailureAlert`) and a
-  frame that refuses WebAssembly are a kernel document's; then the view waits on the file's next version (the
-  source's `next`) and reads it behind the drawing on screen, a version that will not read leaving that one with
+  budget, the loading line's Stop after ten seconds, its refusals (said of a drawing: `documentAlert`'s `drawing`) and
+  a frame that refuses WebAssembly are a kernel document's; then the view follows the file's next version (its
+  document's `watch`) and reads it behind the drawing on screen, a version that will not read leaving that one with
   the failure beside it. What the drawing holds and the core does not draw (`skipped`: a 3D solid, an image's
   picture…) is in the empty pane's details where nothing is drawn, and never a card.
 - **Drawing is core's** (`@cad/core/lib/drawing2d`), which the OCCT parity bench's page
@@ -407,7 +465,7 @@ where the drawing has a Layers tab, kind `drawing`), Quick Edit's bar at the bot
   `host.promptContext`.
 - **Empty and failed drawings.** `bounds: null` (nothing in the modelspace) is a quiet
   sentence over the empty pane, not an error. A read that fails becomes the ordinary actionable
-  alert card (`ViewerAlertCard`): the core's refusals said of a drawing (`drawingFailureAlert`), a source the
+  alert card (`ViewerAlertCard`): the core's refusals said of a drawing (`documentAlert`'s `drawing`), a source the
   server would not answer in its own sentence (`failureAlert`); a drawing of another `schemaVersion` than the page
   reads is one the core answered that the page cannot use, refused as unreadable.
 - **Host commands**: `resetCamera` fits the drawing again, `capture` hands over the
@@ -679,7 +737,8 @@ document records any, then Joints where it carries a mechanism, each a tab; and 
 follow the rules of [Selection and inspection tools](#selection-and-inspection-tools).
 `XbfPanels.test.tsx` holds the panels to those controls.
 
-Underneath, the page reads the document from the engine (`useXbfScene.js`), and
+Underneath, the page reads the document's file itself (`xbfReader.js`, through
+[the document hook](#a-document-on-screen-the-document-hook)), and
 every face and edge is to hand from the start, so nothing waits on topology: under Faces and Edges
 every part is pickable at once, and with Parts and Faces or Edges ticked a part's faces and edges are once its row is open
 (its menu's Expand), the part (or the collapsed assembly holding it) elsewhere. The tree is the
@@ -1113,11 +1172,11 @@ order, whatever the tool:
   [Parameters](viewer-ux.md#parameters). It changes no design: the drafts go to the agent through Quick Edit
   (the hook's `prompt`, the shell's `promptParameters`: the Params chip and its line of the prompt,
   `parametersPrompt`), and the agent sets them in the code. A
-  preview of the drafts (`client.previewModelParameters`, asked at the cadence the model's preview time
+  preview of the drafts (its document's `parameters.preview`, asked at the cadence the model's preview time
   sets: [Parameters](viewer-ux.md#parameters)) is drawn in the document's place
-  (`useXbfScene`'s `preview`: read as a version is, only the parts it changed fetched, the camera where it
-  is) and is never the document: the renderer's `document` and `revision`, which Export, the view's slices
-  and the tab read, stay the document's; Measure follows what is drawn (`sceneRevision`).
+  (`useDocument`'s `preview`: the preview's own document, read as a version is, only the parts it changed fetched,
+  the camera where it is) and is never the document: the load's `document`, `value` and `version`, which Export, the
+  view's slices and the tab read, stay the document's; Measure follows what is drawn (`drawnVersion`).
 - **Joints** (where the document carries a mechanism): its motions first, where it has any, a hairline under
   them; then the `Pose` row and the joint values (`XbfPositionSection.jsx`); and ONE Reset for both, the tab's
   actions row at its bottom right. Reaching for one of

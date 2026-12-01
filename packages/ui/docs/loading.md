@@ -26,15 +26,14 @@ geometry, measurements or explicit mesh-export tolerances.
 
 ## 1. Opening a document
 
-The page asks its client for the document's source (`client.engineDocument`, `CadEngineDocument`): `read`, its
-bytes, the version they are and what only a live engine knows of that version, and, only where the document can
-change, `next`, the wait for the version after one. This is all the page knows of where a document comes from. An
-engine's client opens it (`POST /api/v1/documents`; 202 while the engine still converts a large STEP, asked again
-after the server's `retryMs`) and reads its file at its kind's API (`/api/v1/documents/<kind>/<id>/source`, its
-version the answer's `x-cad-version`; through the CAD app's tunnel a range at a time) and what the engine knows live
-of that version (its version answer's `parameters`). A share's client reads the file its packs hold, and a file in
-the page's hands (the local-files host, `openLocalDocument`, or `openKernelFile` for one kernel file) its own bytes;
-neither has `next`. The view core in the page
+The page opens the document through its host's documents (`client.documents.open(file)`, a `CadDocument`: its files,
+each at its version, `read(name)` their bytes, and, only where it can change, `watch`), by the one document hook
+(`renderers/workspace/useDocument.js`), and reads it with its type's reader. This is all the page knows of where a
+document comes from. An engine's document is one read (`GET /api/documents/<id>`, or `?path=`) and its file's bytes
+(`GET /api/documents/<id>/file?name=`, through the page's memory of files by version; through the CAD app's tunnel a
+range at a time), with what the engine knows live of it (its `build`, its `parameters`). A share's is the file its
+packs hold, and a file in the page's hands (the local-files host, `openLocalDocument`) its own bytes; neither has
+`watch`. The view core in the page
 (`lib/xbf/viewCore.js`, a WebAssembly module of OCCT in Workers) derives the structure (prototypes with their
 names, geometry keys, colours and element names by ordinal; instances with world matrices; the tree; the
 mechanism; the parameters) and one XBM2 buffer per prototype, its parts spread over the core's Workers
@@ -52,9 +51,9 @@ extracted ahead.
 
 ## 2. Following an active build
 
-Once a version is on screen the page waits for the next through its source (`next`; an engine's is
-`…/version?after=&wait=`), about once a second (a source with no `next` is read once): a build that rewrites the
-document, or a STEP written again, answers at once. The new version is read with the old one as `previous`: a
+Once a version is on screen the page follows the document's changes (`watch`: the web's one event stream, the CAD
+app's sync; a document with no `watch` is read once): a build that rewrites the document, or a STEP written again,
+is said at once, and the document is opened again at its new version. The new version is read with the old one as `previous`: a
 part is meshed once per geometry key, so only the parts the edit changed are meshed, and
 every other part keeps its buffer and the geometry already uploaded. The new scene replaces
 the old when it is ready, so the old one stays on screen meanwhile, reported as an update --
@@ -62,5 +61,5 @@ the build's own stage while it runs ("Building geometry…", "Writing files 1/5�
 progress event, said by its key, [view-updates](view-updates.md#status-placement)), then
 "Updating model…" while the new version is read -- never as the loading screen, and the camera
 stays where it is. An engine
-that stopped answering (stopped, or not yet running) is asked again after a second
-(`RETRY_MS`), which starts it, and the document is read from it as it has it now.
+that stopped answering is waited for by the host's events port, which says when it is back and then says the
+document's state again, so a version written meanwhile is read.
