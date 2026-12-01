@@ -469,15 +469,17 @@ echo "   a verdict for cnc, sheet, molding and printing"
 
 # The page's view core is the installed cad-occt's, an install's one copy of it (cad's wheel carries none): the
 # server serves its module by its digest's name, the page's manifest naming it and the texts beside it, and the CAD
-# app's tunnel the same files. The module's digest is the one the cad-occt wheel's manifest records.
+# app's tunnel the same files: asked as its page asks them, by the card's requests (cad_http, with the capability a
+# launch hands the page) of an MCP session the cad-mcp alias's command serves, as an agent host starts it. The
+# module's digest is the one the cad-occt wheel's manifest records.
 step "The page's view core: the installed cad-occt's module, from the server and through the CAD app's tunnel"
 "$COMMAND_PATH" viewer --json >"$WORK/viewer.json" || fail "$COMMAND viewer --json"
-"$VENV/bin/python" - "$WORK/viewer.json" "${occt[0]}" <<'PY' || exit 1
-import base64, gzip, hashlib, json, sys, urllib.request, zipfile
+"$VENV/bin/python" - "$WORK/viewer.json" "${occt[0]}" "$VENV/bin/$SHIM_COMMAND" <<'PY' || exit 1
+import base64, gzip, hashlib, json, os, subprocess, sys, threading, urllib.request, zipfile
 from pathlib import Path
 
 import cad_occt
-from cad_server.mcp.tunnel import MAX_REPLY_BYTES, ViewerTunnel
+from cad_server.mcp.tunnel import MAX_REPLY_BYTES
 
 launch = json.loads(Path(sys.argv[1]).read_text(encoding="utf-8"))
 texts = ("NOTICE.txt", "LICENSE_LGPL_21.txt", "OCCT_LGPL_EXCEPTION.txt")
@@ -497,15 +499,51 @@ def served(name):
         return answer.read(), answer.headers
 
 
-tunnel = ViewerTunnel()
+# The CAD app as an agent host starts it (served tabs: CAD_MCP_PRESENTATION), and a card's capability from a launch.
+shim = subprocess.Popen([sys.argv[3]], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
+                        env={**os.environ, "CAD_MCP_PRESENTATION": "tabs"})
+watchdog = threading.Timer(600, shim.kill)  # bounds a hang, not the work
+watchdog.daemon = True
+watchdog.start()
+calls = iter(range(1, 1 << 30))
+
+
+def send(message):
+    shim.stdin.write(json.dumps({"jsonrpc": "2.0", **message}) + "\n")
+    shim.stdin.flush()
+
+
+def call(method, params):
+    ident = next(calls)
+    send({"id": ident, "method": method, "params": params})
+    for line in shim.stdout:
+        message = json.loads(line)
+        if message.get("id") == ident:
+            if "error" in message:
+                sys.exit(f"FAIL: {method}: {message['error']}")
+            return message["result"]
+    sys.exit(f"FAIL: {os.path.basename(sys.argv[3])} exited during {method}")
+
+
+ui = {"extensions": {"io.modelcontextprotocol/ui": {"mimeTypes": ["text/html;profile=mcp-app"]}}}
+call("initialize", {"protocolVersion": "2025-06-18", "capabilities": ui, "clientInfo": {"name": "test-installed", "version": "0"}})
+send({"method": "notifications/initialized"})
+card = call("tools/call", {"name": "cad_tab", "arguments": {}})
+capability = (card.get("_meta") or {}).get("dev.texttocad/httpToken")
+if card.get("isError") or not capability:
+    sys.exit(f"FAIL: cad_tab launched no card with a capability: {card}")
 
 
 def through(name):
     """A file as the CAD app's page reads it through its tunnel: a range at a time, put together."""
     parts, offset, total = [], 0, None
     while total is None or offset < total:
-        answer = tunnel.serve(method="GET", url=f"http://cad.invalid/cad-occt/{name}", body=b"",
-                              headers={"Range": f"bytes={offset}-{offset + MAX_REPLY_BYTES - 1}"})
+        result = call("tools/call", {"name": "cad_http", "arguments": {
+            "method": "GET", "url": f"http://cad.invalid/cad-occt/{name}",
+            "headers": {"x-cad-app": capability, "Range": f"bytes={offset}-{offset + MAX_REPLY_BYTES - 1}"}}})
+        answer = result.get("structuredContent") or {}
+        if result.get("isError") or "status" not in answer:
+            sys.exit(f"FAIL: cad_http of /cad-occt/{name} answered {result}")
         if answer["status"] not in (200, 206):
             sys.exit(f"FAIL: the tunnel answered /cad-occt/{name} {answer['status']}: {base64.b64decode(answer['body'])!r}")
         body = base64.b64decode(answer["body"])
@@ -526,6 +564,10 @@ if headers["cache-control"] != "public, max-age=31536000, immutable":
 for name in texts:
     if served(name)[0] != carried[name] or through(name) != carried[name]:
         sys.exit(f"FAIL: {name} served is not the cad-occt wheel's")
+shim.stdin.close()
+if shim.wait(30) != 0:
+    sys.exit(f"FAIL: {os.path.basename(sys.argv[3])} exited {shim.returncode} when the host closed its input")
+watchdog.cancel()
 print(f"   {want['wasm']}: {wheel['bytes']} bytes, the cad-occt wheel's (sha256 {wheel['sha256'][:16]}...), from {folder}")
 PY
 
