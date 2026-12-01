@@ -228,6 +228,7 @@ class Watcher:
             if found is not None:
                 found.refs -= 1
         self._expire(now)
+        self.published.notify_all()
 
     def _expire(self, now: float) -> None:
         """What nothing names any more, let go of, its events with it."""
