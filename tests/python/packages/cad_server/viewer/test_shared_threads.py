@@ -55,10 +55,9 @@ class SharedThreadsTest(unittest.TestCase):
     def test_where_threads_inherit_their_starters_context_the_watcher_runs_as_no_caller(self) -> None:
         code = (
             "import threading, time\n"
-            "from cad.engine.serve import Server\n"
-            "from cad_server.viewer.http_app import CadApp, Caller\n"
-            "app = CadApp(Server(mesh_mode='inline'), host='127.0.0.1', port=0, start=%r)\n"
-            "app.page = True\n"
+            "from cad_server.viewer.http_app import Caller\n"
+            "from tests.python.support.router import router\n"
+            "app = router(start=%r, page=True)\n"
             "seen, real = [], type(app).engine_facts\n"
             "def facts(self):\n"
             "    if threading.current_thread().name == 'cad-viewer-watcher':\n"

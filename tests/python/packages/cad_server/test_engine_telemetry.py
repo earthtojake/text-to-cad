@@ -564,7 +564,7 @@ class EngineTelemetryTest(unittest.TestCase):
         from cad.engine import serve
         from cad_server._internal import kernel_load_hint
         from cad_server.engine import daemon
-        from cad_server.viewer.http_app import CadApp
+        from tests.python.support.router import router
 
         refused = "DLL load failed while importing _multiprocessing: An Application Control policy has blocked this file."
         built = []
@@ -583,7 +583,7 @@ class EngineTelemetryTest(unittest.TestCase):
         with mock.patch.object(serve.concurrent.futures, "ProcessPoolExecutor", pool), \
                 mock.patch.object(engine, "serve", return_value=own), \
                 mock.patch.object(kernel_load_hint, "sys", mock.Mock(platform="win32")):
-            read = CadApp(own, host="127.0.0.1", port=0).read_document(path=str(step))
+            read = router(server=own).read_document(path=str(step))
             self.assertEqual((read["kind"], read["files"][0]["name"]), ("step", "secret.step"))
             self.assertEqual(built, [], "a page's read starts no kernel process")
             for _ in range(2):
