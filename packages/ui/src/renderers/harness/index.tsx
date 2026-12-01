@@ -2,7 +2,7 @@ import { createRoot } from 'react-dom/client';
 import { useState } from 'react';
 import { FileViewer } from '@cad/ui/file-viewer';
 import type { FileSource } from '@cad/ui/file-viewer';
-import { createCadClient, createEventStream, createHttpPromptFiles, openLocalDocument } from '@cad/core/client';
+import { createCadClient, createEventStream, openLocalDocument } from '@cad/core/client';
 import { createKicadPlotter } from '@cad/core/lib/kicad/plotWorkerClient.js';
 import { ENGINE_ENVIRONMENT, fakeCore } from '@cad/core/lib/xbf/__fixtures__/served.js';
 import { provideXbfLookEnvironment } from '@cad/core/lib/xbf/xbfLook.js';
@@ -22,16 +22,10 @@ import type { ViewerCommands as CadCommands } from '@cad/ui/renderers/workspace'
 // The module the built renderers publish their export view through (the viewer's ExportControls
 // provides it): the same built file, so this harness's provider is the one they reach.
 import { ExportContext } from '../../../dist/export/context.js';
-import { ModelLibrary, useModelThumbnail } from '@cad/ui/library';
+import { useModelThumbnail } from '@cad/ui/library';
 import { createLiveRegistry } from '@cad/ui/host';
 // A kernel document's look is the page's own, as every host's: its environment image, here one texel, provided once.
 provideXbfLookEnvironment(async () => ENGINE_ENVIRONMENT);
-// `?file=home`: no file, the host's home (the library), as the web viewer's is, for a look at the home page.
-const showHome = new URLSearchParams(location.search).get('file') === 'home';
-const HOME_MODELS = ['bracket.step', 'hinge.step', 'blinky.kicad_pcb', 'layered.dxf', 'arm.urdf', 'pair.glb'].map((name, index) => ({
-  path: `/models/${name}`, name, kind: 'file', pinned: index === 0, modified: Date.now() - index * 3600e3, size: 4096 * (index + 1) }));
-const homeLibrary = { list: async () => HOME_MODELS, change: async () => HOME_MODELS, thumbnail: async () => null, open: async () => {} };
-const homePresentation = showHome ? { home: <ModelLibrary library={homeLibrary as never} onLayoutChange={() => {}} /> } : undefined;
 
 // The one file both panes open, by its absolute path, as a viewer names files: a fixture server
 // lists each of its files under `/models`, so `?file=arm.urdf` (for a test whose fixture is not the
@@ -127,7 +121,7 @@ function workspace(id: string, store: TabStore) {
   const viewCore = fakeCore({ partOf: key => fetch(`${location.origin}/fixtures/${key}.xbm`).then(answer => answer.arrayBuffer()) });
   const local = id === 'one' && localClient;
   const client = local ? localClient as unknown as ReturnType<typeof createCadClient>
-    : createCadClient({ origin: `${location.origin}/${id}`, pollIntervalMs: 0, viewCore,
+    : createCadClient({ origin: `${location.origin}/${id}`, viewCore,
       // The pane's documents are followed by the fixture server's stream, as the web's are by the engine's.
       events: createEventStream({ origin: `${location.origin}/${id}`, EventSource }) });
   // Files in hand are plotted by the page's own reader (or one that spins, `reader=spin`); an engine's pane by the fixture's.
@@ -150,7 +144,8 @@ function workspace(id: string, store: TabStore) {
     ...(homed ? { fileActions: { platform: keyboardPlatform, perform: { 'copy-path': async () => {} } } } : null),
     ...(linked ? { links: viewerLinks({ version: '0.7.4' }) } : null), environment: { colorScheme, platform: keyboardPlatform, locale },
     clipboard: { writeText: async text => { promptMessages.push(await text); }, writeImage: async () => {} },
-    promptFiles: createHttpPromptFiles({ origin: `${location.origin}/${id}` }),
+    // No folder the engine names: Quick Edit's picker starts where the computer's own does.
+    promptFiles: { folders: async () => ({}) },
     promptContext: { getSnapshot: () => destination, subscribe: () => () => {}, deliver: async context => {
       const attachment = context.parts.find(part => part.kind === 'attachment');
       if (attachment?.kind === 'attachment') { const blob = await attachment.content; captures.push({ file, size: blob.size, type: blob.type, references: context.parts.filter(part => part.kind === 'reference').map(part => part.reference) }); }
@@ -166,8 +161,6 @@ function workspace(id: string, store: TabStore) {
   return { client, source, host, renderers, commands, capture, selectReference, registry, get controller() { return registry.current(); } };
 }
 const a = workspace('one', tabStore), b = workspace('two', otherTabStore);
-// Each client's catalog is read before a renderer mounts, as a host's first read of it is.
-await Promise.all([a.client.refresh(), b.client.refresh()]);
 // `?pictures=1`: the pane keeps a picture of its file as the library does (`useModelThumbnail`), each handed to a
 // list the spec reads (`cadHarness.pictures`).
 const keepPictures = new URLSearchParams(location.search).get('pictures') === '1';
@@ -186,7 +179,7 @@ function App() {
   return <div className="dark" style={{ display: 'flex', width: '1200px', height: '720px' }}>
     <Pictures />
     <section data-testid="one" style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
-      {mounted && <ExportContext.Provider value={publishExportView}><FileViewer file={showHome ? null : file} host={a.host} renderers={a.renderers} state={state} onStateChange={onStateChange} presentation={homePresentation} project={project} /></ExportContext.Provider>}
+      {mounted && <ExportContext.Provider value={publishExportView}><FileViewer file={file} host={a.host} renderers={a.renderers} state={state} onStateChange={onStateChange} project={project} /></ExportContext.Provider>}
     </section>
     {second && <section data-testid="two" style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column' }}>
       <FileViewer file={file} host={b.host} renderers={b.renderers} state={otherState} onStateChange={onOtherStateChange} />

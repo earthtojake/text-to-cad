@@ -66,13 +66,7 @@ before(async () => {
     if (routes.answer(request, response, url)) return;
     if (url.pathname === '/harness.js') { response.setHeader('Content-Type', 'text/javascript'); response.end(bundle); }
     else if (url.pathname === '/styles.css') { response.setHeader('Content-Type', 'text/css'); response.end(css); }
-    else if (url.pathname.endsWith('/api/v1/documents') && request.method === 'GET') {
-      response.setHeader('Content-Type', 'application/json');
-      response.end(JSON.stringify({ documents: (Object.entries(FILES).map(([file, data]) => (
-        { id: file, kind: 'glb', file: `/models/${file}`, hash: `${root}-${file}`, bytes: data.length }))).map(entry => ({ id: entry.id, entry, revision: entry.hash })) }));
-    } else if (url.pathname.endsWith('/api/v1/server')) {
-      response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify({ backend: 'cadgen' }));
-    } else {
+    else {
       const width = Number(url.searchParams.get('width')) || 800;
       response.setHeader('Content-Type', 'text/html');
       response.end(`<!doctype html><html><head><title>Host title</title><link rel="stylesheet" href="/styles.css">${HARNESS_SIZE.replace('800px', `${width}px`)}</head><body><div id="root"></div><script type="module" src="/harness.js"></script></body></html>`);

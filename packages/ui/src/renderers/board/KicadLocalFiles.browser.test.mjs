@@ -39,10 +39,7 @@ before(async () => {
     else if (url.pathname === '/styles.css') { response.setHeader('Content-Type', 'text/css'); response.end(css); }
     else if (url.pathname === '/local/files.json') { response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify(Object.keys(FILES))); }
     else if (url.pathname.startsWith('/local/') && Object.hasOwn(FILES, local)) response.end(FILES[local] ?? readFileSync(new URL(local, FIXTURES)));
-    else if (url.pathname === '/two/api/v1/documents') {
-      // The harness's second pane is an engine's client, which reads its empty catalog once: the pane under test is the first.
-      response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify({ documents: [] }));
-    } else if (url.pathname.startsWith('/one/') || url.pathname.startsWith('/two/') || url.pathname.startsWith('/api/')) { response.statusCode = 404; response.end(); }
+    else if (url.pathname.startsWith('/one/') || url.pathname.startsWith('/two/') || url.pathname.startsWith('/api/')) { response.statusCode = 404; response.end(); }
     else if (/\.(woff2|ttf|json)$/.test(url.pathname)) { response.statusCode = 404; response.end(); }
     else {
       response.setHeader('Content-Type', 'text/html');
