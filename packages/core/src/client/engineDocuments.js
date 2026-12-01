@@ -56,12 +56,15 @@ function buildOf(value) {
 
 /**
  * The documents of the engine at `origin`, each request made with `fetch`. `events`: the host's events port, without
- * which a document has no `watch`; `store`: the host's store of file bytes behind the page's memory of them.
+ * which a document has no `watch`; `store`: the host's store of file bytes behind the page's memory of them; `given`:
+ * the reads its host holds already (the CAD app's launch carries its document's), each taken by the first open of its
+ * document instead of asking the engine, so that open's first request is for its bytes.
  * @param {{ origin?: string, fetch?: typeof fetch, events?: import('./types.js').CadEventsPort | null,
- *   store?: import('./types.js').CadFileStore | null, cache?: ReturnType<typeof createFileCache> }} [options]
+ *   store?: import('./types.js').CadFileStore | null, given?: { take(ref: string): object | null } | null,
+ *   cache?: ReturnType<typeof createFileCache> }} [options]
  * @returns {import('./types.js').CadDocuments & { cache: ReturnType<typeof createFileCache> }}
  */
-export function createEngineDocuments({ origin = '', fetch: fetchImpl = globalThis.fetch, events = null, store = null,
+export function createEngineDocuments({ origin = '', fetch: fetchImpl = globalThis.fetch, events = null, store = null, given = null,
   cache = createFileCache({ store }) } = {}) {
   origin = normalizeViewerOrigin(origin);
   const at = path => viewerOriginUrl(origin, path);
@@ -204,6 +207,8 @@ export function createEngineDocuments({ origin = '', fetch: fetchImpl = globalTh
     async open(ref, { signal } = {}) {
       const asked = String(ref || '');
       if (!asked) throw new TypeError('A document is opened by its id or its absolute path.');
+      const held = given?.take(asked);
+      if (held) return documentOf(held);
       const path = isDocumentId(asked) ? `${DOCUMENTS}/${encodeURIComponent(asked)}` : `${DOCUMENTS}?path=${encodeURIComponent(asked.replace(/\\/g, '/'))}`;
       let read;
       try {
