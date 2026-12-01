@@ -122,6 +122,12 @@ export function createViewSync(server: Pick<Server, 'sync'>,
   });
 
   const hand = (subscriber: Subscriber, event: SyncEvent) => { try { subscriber.onEvent(event); } catch { /* the subscriber's own */ } };
+  // The server gone, or back: the view is told, and so is every subscriber (`connection`, as every host's events port
+  // says it), which reads again what failed while it was away; the sync then says the state of what is watched again.
+  const connection = (connected: boolean, refused?: string) => {
+    handlers.connection?.(connected, refused);
+    for (const subscriber of [...subscribers]) hand(subscriber, { event: 'connection', data: { connected } });
+  };
   const refusedKey = (kind: Kind, name: string) => `${kind}\u0000${name}`;
 
   async function answer(request: ViewRequest) {
@@ -240,7 +246,7 @@ export function createViewSync(server: Pick<Server, 'sync'>,
               ...(watch ? { watch, ...(cursor?.for === watched ? { cursor: cursor.at } : {}) } : {}),
               ...(capture ? { capture: capture.answer } : {}),
             }, { signal });
-            if (failures >= LOST_AFTER) handlers.connection?.(true);
+            if (failures >= LOST_AFTER) connection(true);
             failures = 0;
             if (state) sentState = JSON.stringify(state);
             for (const request of reply.requests) void answer(request);
@@ -256,7 +262,7 @@ export function createViewSync(server: Pick<Server, 'sync'>,
             if (capture) unsent(capture);
             if (signal.aborted) return;
             failures += 1;
-            if (failures === LOST_AFTER) handlers.connection?.(false, error instanceof ServerError ? error.message : undefined);
+            if (failures === LOST_AFTER) connection(false, error instanceof ServerError ? error.message : undefined);
             await pause(Math.min(30_000, 500 * 2 ** Math.min(failures, 6)), signal);
           }
         }
