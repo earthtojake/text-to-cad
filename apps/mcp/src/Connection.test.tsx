@@ -83,7 +83,7 @@ it('a host that carries calls, declared or not, gets the view at once: nothing i
     const tab = host(declared, answered);
     render(<Connection bridge={tab.bridge as any} server={tab.server} channel={tab.channel} launch={launch} />);
     expect(viewer.props).not.toBeNull();
-    expect(tab.bridge.callTool.mock.calls.some(([, args]) => String(args.url).endsWith('/api/v1/server'))).toBe(false);
+    expect(tab.bridge.callTool.mock.calls.some(([, args]) => String(args.url).endsWith('/api/server'))).toBe(false);
     cleanup();
     viewer.props = null;
   }
