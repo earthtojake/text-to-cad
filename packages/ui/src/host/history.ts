@@ -72,5 +72,6 @@ export function useViewerHistory(port: HistoryPort) {
   const canGoBack = controls?.canGoBack() ?? false, canGoForward = controls?.canGoForward() ?? false;
   const history = useMemo(() => (controls ? { canGoBack, canGoForward, back: controls.back, forward: controls.forward } : undefined),
     [controls, canGoBack, canGoForward, step]);
-  return { step, go, history, hrefOf: port.hrefOf ? (target: ViewStep) => port.hrefOf!(target) : null };
+  const hrefOf = useMemo(() => (port.hrefOf ? (target: ViewStep) => port.hrefOf!(target) : null), [port]);
+  return { step, go, history, hrefOf };
 }
