@@ -509,11 +509,19 @@ class WhatAPlaceIsLookedAtBy(HomeTestCase):
         return found
 
     def test_a_place_whose_read_fails_is_read_again_until_it_reads(self) -> None:
-        real, failures = watcher_module.read, [OSError("the library does not read"), OSError("nor now")]
+        # The place does not read until the test lets it: the stream says it as not read, and the watcher reads it
+        # again at its looks, each failing, until it reads. Nothing here waits on which read a first event comes
+        # from: the stream's first events are the state as it is when the stream reads them, and a read that
+        # succeeded by then (the watcher's thread reads a failed place again every look) would be what it says.
+        real, reads = watcher_module.read, threading.Condition()
+        failing, failed = True, []
 
         def read(app, place, words=""):
-            if failures:
-                raise failures.pop()
+            with reads:
+                if failing:
+                    failed.append(place)
+                    reads.notify_all()
+                    raise OSError("the library does not read")
             return real(app, place, words)
 
         with mock.patch.object(watcher_module, "read", read):
@@ -521,8 +529,13 @@ class WhatAPlaceIsLookedAtBy(HomeTestCase):
             self.addCleanup(stream.close)
             _name, first = stream.until(lambda name, data: name == "home")
             self.assertEqual(first, {"place": "recents", "revision": None}, "it did not read")
+            with reads:
+                # Read again while it fails: by the watcher's looks, past the stream's own first one.
+                self.assertTrue(reads.wait_for(lambda: len(failed) >= 3, PATIENCE), failed)
+                failing = False
             _name, read_again = stream.until(lambda name, data: name == "home")
-        self.assertEqual((failures, read_again["revision"]), ([], self.read("recents")["revision"]))
+        self.assertEqual(set(failed), {"recents"})
+        self.assertEqual(read_again["revision"], self.read("recents")["revision"], "read again, it reads")
 
 
 class TheWatchersBound(HomeTestCase):
