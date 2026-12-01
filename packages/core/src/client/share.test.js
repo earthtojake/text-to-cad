@@ -197,10 +197,8 @@ test("a share opens as the files in hand do: its document named by the share, ea
   assert.deepEqual([entry.kind, entry.bytes, entry.hash], ['stl', stl.byteLength, client.document.version]);
   assert.deepEqual(await client.document.read('meshes/part.stl'), stl);
   assert.deepEqual(asked, share.packs, 'each pack once');
-  // A read is a copy of the page's own: what a worker it is handed to detaches is never the next read's.
-  const read = await client.document.read('meshes/part.stl');
-  structuredClone(read.buffer, { transfer: [read.buffer] });
-  assert.deepEqual(await client.document.read('meshes/part.stl'), stl);
+  // A read lends the share's own bytes, the same to every reader: one reads them and never detaches them.
+  assert.equal(await client.document.read('meshes/part.stl'), await client.document.read('meshes/part.stl'));
   client.dispose();
 });
 
