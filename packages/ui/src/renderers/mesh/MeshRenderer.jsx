@@ -21,7 +21,7 @@ import { useDocument } from "../workspace/useDocument.js";
 import { useDeclinedSelectReference, useWorkspaceDocument } from "../workspace/useWorkspaceDocument.js";
 import { GLB_DECLINED_LIVE_COMMANDS, MEASURED_TOOL_MODES, MESH_DECLINED_LIVE_COMMANDS, MESH_TOOL, STL_TOOL_MODES } from "./tools.js";
 import { useGlbAnimation } from "./useGlbAnimation.js";
-import { MESH_OPENING, meshReader, releaseMesh } from "./meshReader.js";
+import { MESH_OPENING, heldMesh, meshReader, rememberMesh, releaseMesh } from "./meshReader.js";
 import { TOOL_SHORTCUTS } from "../kit/tools/toolShortcuts.js";
 import { useI18n } from "@cad/ui/i18n";
 
@@ -65,9 +65,11 @@ function MeshSurface({ view, data }) {
   const { client } = workspace;
   // The file on screen, read from its document and followed as it changes (`useDocument`): a GLB changes when any of
   // its files does, its own or one it names beside it. One no longer there has the host reopen it, once.
+  // An STL or a 3MF opened again is drawn at once of the decode the page still holds, and read only where it moved.
   const read = useMemo(() => meshReader({ name: view.file.name }), [view.file.name]);
-  const loaded = useDocument({ documents: client.documents, file: view.file.path, read, release: releaseMesh, opening: MESH_OPENING,
-    onGone: workspace.reopen });
+  const adopt = useCallback((_value, document) => { rememberMesh(client.documents, view.file.path, document); }, [client, view.file.path]);
+  const loaded = useDocument({ documents: client.documents, file: view.file.path, read, release: releaseMesh, adopt, opening: MESH_OPENING,
+    onGone: workspace.reopen, initial: () => heldMesh(client.documents, view.file.path, view.file.name) });
   const value = loaded.value;
   const kind = value?.kind || loaded.document?.kind || suffixKind(view.file.path);
   const glb = kind === "glb";

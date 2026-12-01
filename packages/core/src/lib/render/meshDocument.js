@@ -190,6 +190,19 @@ export async function readMeshPrimitive(digest, bytes) {
 }
 
 /**
+ * What `loadMeshDocument` would answer of an STL or a 3MF `document` with no read, where the page still holds its
+ * decode (`{ kind, meshData }`); else null (a GLB's native document is never held).
+ * @param {import("../../client/types.js").CadDocument} document
+ */
+export function peekMeshDocument(document) {
+  const kind = String(document?.kind || "").toLowerCase();
+  const own = document?.files?.[0];
+  if ((kind !== "stl" && kind !== "3mf") || !own?.version) return null;
+  const held = heldDecode(decodeKey(document.id, own.name, own.version), new Map(document.files.map(file => [file.name, file.version])));
+  return held ? { kind, meshData: held.meshData } : null;
+}
+
+/**
  * A mesh document read as what a viewer shows of it (`document.kind`: `stl`, `3mf`, `glb`): an STL's or a 3MF's
  * triangles (`{ kind, meshData }`, kept with the page's decodes), or a GLB's native document (`{ kind, glb }`: its
  * hierarchy, materials and clips, `buildGlbDocumentFromBuffer`, with the files it names beside it read from the
