@@ -1023,7 +1023,7 @@
   {
    "command": "cad share",
    "summary": "share a file (a model by its .xbf) by a link anyone can open for 7 days: status, on, off, delete",
-   "usage": "cad share FILE [--yes] [--json]\ncad share status|on|off [--json]\ncad share delete FILE|LINK [--yes] [--json]",
+   "usage": "cad share FILE [--yes] [--no-source] [--json]\ncad share status|on|off [--json]\ncad share delete FILE|LINK [--yes] [--json]",
    "description": 101,
    "arguments": [
     {
@@ -1046,6 +1046,12 @@
     },
     {
      "flags": [
+      "--no-source"
+     ],
+     "help": 105
+    },
+    {
+     "flags": [
       "--json"
      ],
      "help": 87
@@ -1056,7 +1062,7 @@
    "command": "cad telemetry",
    "summary": "show or change the usage stats and crash reports CAD sends: status, on, off",
    "usage": "cad telemetry [{status,on,off}]",
-   "description": 105,
+   "description": 106,
    "arguments": [
     {
      "name": "{status,on,off}",
@@ -1073,7 +1079,7 @@
    "command": "cad update",
    "summary": "update cad now to the newest release; `update auto`: whether it does so itself",
    "usage": "cad update\ncad update auto [{status,on,off}]",
-   "description": 106,
+   "description": 107,
    "arguments": [
     {
      "name": "{auto} ...",
@@ -1087,7 +1093,7 @@
    "command": "cad update auto",
    "summary": "show or change whether cad updates itself: status, on, off",
    "usage": "cad update auto [{status,on,off}]",
-   "description": 107,
+   "description": 108,
    "arguments": [
     {
      "name": "{status,on,off}",
@@ -1104,11 +1110,11 @@
    "command": "cad viewer",
    "summary": "open a viewer page on the running cad server",
    "usage": "cad viewer [--host HOST] [--port PORT] [--json] [--no-open] [--dist DIST] [--api-only] [FILE ...]",
-   "description": 108,
+   "description": 109,
    "arguments": [
     {
      "name": "FILE",
-     "help": 109,
+     "help": 110,
      "optional": true,
      "repeatable": true
     }
@@ -1119,39 +1125,39 @@
       "--host"
      ],
      "metavar": "HOST",
-     "help": 110
+     "help": 111
     },
     {
      "flags": [
       "--port"
      ],
      "metavar": "PORT",
-     "help": 111
+     "help": 112
     },
     {
      "flags": [
       "--json"
      ],
-     "help": 112
+     "help": 113
     },
     {
      "flags": [
       "--no-open"
      ],
-     "help": 113
+     "help": 114
     },
     {
      "flags": [
       "--dist"
      ],
      "metavar": "DIST",
-     "help": 114
+     "help": 115
     },
     {
      "flags": [
       "--api-only"
      ],
-     "help": 115
+     "help": 116
     }
    ]
   }
@@ -1241,7 +1247,7 @@
   "Report this cad: its release, its data and cache folders and what `cad cache prune` would free, the CAD kernel environment and the integrations', and the server. It changes nothing. Exit 1 when the CAD kernel is installed and does not load.",
   "the same report",
   "the report as one JSON document: each check's name, status (ok, info, warning, failed), detail and the lines under it",
-  "Write the files of a shared file into a folder, as `cad share` sent them: a model's .xbf, which a share holds alone (never its code), to open, inspect, measure and export; a file document's file and the assets it draws from (a robot's meshes, a KiCad project's design files), and nothing else: a share holding any other file (a script, a hidden file, an agent's settings) is refused whole and nothing is written. LINK is the share's link (https://cad.fun/<id>), its files' link (<link>.zip) or its id. It runs nothing: it says what it wrote and the command that shows it. It adds the shared file to the library with its link, so it is among the viewer's Recents and the share's link names it here wherever cad takes a document. A share this computer made is not downloaded: it says where its file is, to work on it there, and writes nothing.",
+  "Write the files of a shared file into a folder, as `cad share` sent them: a model's .xbf, to open, inspect, measure and export, and its source where the share holds it, to build and edit (checked against the .xbf's build record, by the bytes of each file); a file document's file and the assets it draws from (a robot's meshes, a KiCad project's design files). A share holding any other file (a hidden file, an agent's settings or instructions) is refused whole and nothing is written. LINK is the share's link (https://cad.fun/<id>), its files' link (<link>.zip) or its id. It runs nothing: it says what it wrote, the command that shows it and, of a model with its source, the one that builds it again. It adds the shared file to the library with its link, so it is among the viewer's Recents and the share's link names it here wherever cad takes a document. A share this computer made is not downloaded: it says where its file is, to work on it there, and writes nothing.",
   "the share's link, its files' link (.zip), or its id",
   "where its files go: a folder not there yet, or an empty one (default: ./<its name>); not used for a share this computer made",
   "answer in one JSON object",
@@ -1258,10 +1264,11 @@
   "run it in this process, its log on this terminal, until it is stopped",
   "what was stopped as JSON",
   "the server's answer as JSON",
-  "Share a file: anyone with its link opens it in the hosted viewer and downloads it, with no sign-in, until 7 days after its last share. FILE is a CAD file the viewer opens; a model is shared by its .xbf. What goes is the file and the assets its viewing reads, never code: a model's .xbf alone (not its script, its modules or the files its build read); a robot description's mesh files; a KiCad board's or schematic's project file, local libraries, 3D models and sheets. The hosted viewer reads those files as the viewer does (a board in 2D; its 3D is a GLB of its own: `cad export BOARD board.glb`, then share that). Never an installed library, nor a file outside its project (the folder the viewer has as a project, or its checkout; never the home folder), which it names as it leaves it out; it says the folder its files go from and each one's path there. A link goes only to such a file inside the project, and is otherwise left out and said; which files go is judged by their names and kinds, never their contents. A model edited since its last run goes as that run made it, said: run it again, then share. Sharing it again keeps the link and sends only what changed. The first share on a computer needs the person's yes (--yes). `status` says whether sharing is on and lists this computer's live shares; `on` and `off` turn it on and off; `delete` removes a share.",
+  "Share a file: anyone with its link opens it in the hosted viewer and downloads it, with no sign-in, until 7 days after its last share. FILE is a CAD file the viewer opens; a model is shared by its .xbf. What goes is the file and the assets its viewing reads: a model's .xbf; a robot description's mesh files; a KiCad board's or schematic's project file, local libraries, 3D models and sheets. Beside a model's .xbf goes its source, which anyone with the link can download to build and edit it: the files its build record names (its script, modules, the files its build read, its dependency files) inside its project, less what the project's own rules skip (.gitignore, git's excludes, export-ignore) and hidden files; --no-source leaves it out, and it says each file of it. The hosted viewer reads those files as the viewer does (a board in 2D; its 3D is a GLB of its own: `cad export BOARD board.glb`, then share that). Never an installed library, nor a file outside its project (the folder the viewer has as a project, or its checkout; never the home folder), which it names as it leaves it out; it says the folder its files go from and each one's path there. A link goes only to such a file inside the project, and is otherwise left out and said; which files go is judged by their names and kinds, never their contents. A model edited since its last run goes as that run made it, said: run it again, then share. Sharing it again keeps the link and sends only what changed. The first share on a computer needs the person's yes (--yes). `status` says whether sharing is on and lists this computer's live shares; `on` and `off` turn it on and off; `delete` removes a share.",
   "a CAD file the viewer opens (a model's .xbf); or status, on, off or delete",
   "after delete: the file this computer shared, or a share's delete link",
   "share: the person agreed to sharing, kept for this computer; the first share on a computer never asks, and without it is refused, saying what goes; delete: delete without asking, which a terminal asks and nothing else (an agent, a pipe, --json) runs without it",
+  "share the document's files alone: not the source that made it (a model's script, modules, the files its build read and its dependency files), which goes by default",
   "Show or change the usage stats and crash reports cad sends from CAD's apps (the CAD app in an agent app, and the viewer) and its build daemon. By default, once a cad command has said so: a random install id, versions, the OS and agent app, counts of CAD tool calls, view activity, which of the viewer's tools and settings are used (never a value or a name), files shown by format, builds and snapshots, how they ended and how long they took, and where cad's own code failed (never a message). `off` sends nothing. Never file names, paths, contents or prompts.",
   "cad installs every newer release by itself. `cad update` updates cad now to the newest release, even with automatic updates off: cad asks PyPI, and uv, which installed it, upgrades cad in place. A cad server that was running restarts on it at once, stopping what is in flight; with none running, none is started. By itself, cad updates as the server next starts once a newer release is out. `cad update auto` shows or changes whether cad updates itself.",
   "Show or change whether cad updates itself to the newest release: once one is out, cad updates as its server next starts; the viewer's update button and `cad update` update it now. On by default, for a global install (`uv tool install cad`).",

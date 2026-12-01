@@ -1,5 +1,5 @@
-"""Sharing a file: its files -- the file itself and the assets its viewing reads, never code --, uploaded to the share
-service where its share lacks them, for anyone with its link to open in the hosted viewer and to download (``cad share``, ``cad_server.cli.share``); and a share's files written
+"""Sharing a file: its files -- the file itself and the assets its viewing reads -- and, of a model, its source,
+uploaded to the share service where its share lacks them, for anyone with its link to open in the hosted viewer and to download (``cad share``, ``cad_server.cli.share``); and a share's files written
 into a folder (``cad import``, ``cad_server.cli.import_``; the engine's **Sharing**). A share is of one file, named by
 its canonical path: a model is shared by its ``.xbf``, and a file that moves is another file, which shares to another
 link.
@@ -11,36 +11,43 @@ What is here is the client's half of the protocol, ``FORMAT``, the standard libr
   seals the share with, and keeps neither; of the two secrets it keeps only each one's SHA-256 (``digest``);
 - **links** (``Share.view``, ``Share.zip``, ``Share.remove``): ``<origin>/<id>``, ``<origin>/<id>.zip`` (its files),
   and ``<origin>/<id>#delete=<secret>``, whose part after ``#`` no browser sends to a server;
-- **its files** (``Sources``, ``file_sources``): the file itself -- a model's ``.xbf`` alone, whatever its build
-  closure names --; a robot description's mesh files (``file_sources``) and a KiCad board's or schematic's project
+- **its files** (``Sources``, ``file_sources``): the file itself -- a model's ``.xbf`` alone among them --; a robot
+  description's mesh files (``file_sources``) and a KiCad board's or schematic's project
   (``kicad_sources``): its project file, its project's own libraries, a board's 3D model files and rules, a
   schematic's sheets, each at their paths under the files' root (``root_of``: its project, never the home folder; a file
-  outside it is left out, and said). Only assets, never code: a file of no kind ``ASSETS`` lists for the document's
+  outside it is left out, and said). Only assets among them: a file of no kind ``ASSETS`` lists for the document's
   kind is left out, and said, and ``send`` refuses a share that would hold one (``asset``). Never an installed library
   (KiCad's are KiCad's), nor a version control's file (``controlled``). Each is judged as the file it would read, every
   segment of its path resolved (``_judged``): through a link only to a file inside the root that is an asset too, read
   once (``_open_regular``: never a pipe or a device), and sent as the bytes it was judged by or not at all
   (``File.read``); and the manifest's pointer at the document among them (``document``), which is all a page reads:
   the files themselves;
+- **its source** (``source_files``): of a model's ``.xbf``, the files its build record names -- its script, its
+  modules, the files its build read, its dependency files -- at their paths under the model's project, less what the
+  project's own rules skip (``cad_server.ignored``: git's, read with no git, and ``export-ignore``), each judged as a
+  file of the share is, through no link, by the names a source takes (``source_name``); of any other document none,
+  as no other file names what made it. It travels beside the files, in packs of its own, which no page fetches;
 - **the packs** (``Packer``): each file the share lacks as one gzip member (RFC 1952: mtime 0, no name), back to
-  back, the document's own file first, a pack closed at ``PACK_BYTES`` and a member that does not fit the room left going
+  back, the document's own file first, the source after the files in packs of its own, a pack closed at ``PACK_BYTES`` and a member that does not fit the room left going
   on into the next, so a file of any size travels; a pack is named by the lowercase hex SHA-256 of its bytes; two
   files of the same bytes are one member, named twice;
 - **the API** (``send``, ``delete``, ``download``): ``PUT /v1/shares/<id>/packs/<pack id>``, ``UPLOADS`` at a time as
   each pack closes, then the commit of the share's manifest, ``PUT /v1/shares/<id>``; ``DELETE /v1/shares/<id>``; and
-  ``GET /<id>.zip``, a share's files. With ``urllib``, in the calling process, so an agent app's sandbox sees the
+  ``GET /<id>.zip``, a share's files and its source, and the document among them (``Cad-Share-Document``). With
+  ``urllib``, in the calling process, so an agent app's sandbox sees the
   connection and its network rules apply; proxies as ``urllib`` takes them from the environment. A 429 waits for its
   ``Retry-After``; a commit's 409 that names missing packs sends the files in them again (``RESENDS`` times at most),
   and one that names none commits again, once. A connection that cannot be made, or an answer that is not the
   service's (a proxy's refusal: no JSON ``error``), is ``Unreachable``; the service's own refusal is ``Refused``, with
   its ``error`` and ``hint``;
-- **an import** (``import_link``, ``zip_entries``, ``unpack``, ``shared_file``, ``import_record``): a share's zip
-  read as the service makes one, one folder of files, and written into a folder through one made beside it, refusing
-  any entry that would land outside it, and any that would make a later command there run what a version control's
-  settings name (a ``.git``: ``controlled``, ``unsafe_folder``), and the whole zip where any entry is no asset of the
-  share's kind (``kind_of``, ``asset``, ``Foreign``: a hidden file, a script, an agent's settings); nothing of it is
-  run; the shared file found among them (a model's ``.xbf``, a file document's file), which the library keeps with
-  the link it came from;
+- **an import** (``import_link``, ``zip_entries``, ``unpack``, ``built_from``, ``import_record``): a share's zip
+  read as the service makes one, one folder of files and the document's own among them, and written into a folder
+  through one made beside it, refusing any entry that would land outside it, and any that would make a later command
+  there run what a version control's settings name (a ``.git``: ``controlled``, ``unsafe_folder``), and the whole zip
+  where any entry is neither an asset of the document's kind nor a file a source takes (``asset``, ``source_name``,
+  ``Foreign``: a hidden file, an agent's settings or instructions, a file Python runs unasked); nothing of it is run;
+  a model's source checked against the build record its ``.xbf`` holds, by the bytes of each file, nothing run
+  (``built_from``); the document, which the library keeps with the link it came from;
 - **a share's link as a document's name** (``document_link``, ``copy_of``, ``local``): wherever cad takes a
   document, a share's view link of the service this computer shares with or of cad.fun names this computer's copy of
   it -- the file it shared under that link, else the file an import of it wrote, as the library holds them --, a
@@ -98,13 +105,20 @@ STORED = "stored.json"
 LEFT_OUT_SAID = {"outside": "left out, outside the project", "gone": "left out, no longer on the disk",
                  "name": "left out, named in a way a share cannot hold",
                  "control": "left out, a version control's file (a .git folder's), which no share holds",
-                 "kind": "left out, not a design file of it (a share holds no code)",
+                 "kind": "left out, not a design file of it",
+                 "ignored": "left out, which the project's own rules skip (a .gitignore, git's excludes, an "
+                            "export-ignore attribute)",
                  "link": "left out, a link to a file that is not a design file of it inside the project (a share "
                          "takes a link only to one)",
                  "special": "left out, not a file but a pipe, a device or a socket, which no share reads"}
 # The kinds whose page resolves a robot from its files: the share's manifest says beside them what its page needs to
 # find each file its description names (``document``, ``robot_view``).
 ROBOT = frozenset({"urdf", "srdf"})
+# The names no share's source holds, whatever selects them (as each system compares a name): what a later command in
+# the folder an import writes runs unasked -- Python's start-up files, a test runner's -- or what an agent working there
+# takes for its instructions; and, by its suffix, a Python path file (``.pth``).
+UNSAFE_SOURCE = frozenset({"sitecustomize.py", "usercustomize.py", "conftest.py", "agents.md", "claude.md",
+                           "gemini.md"})
 # A robot description's mesh files, by their suffixes (``cad.urdf``'s known ones).
 _MESHES = frozenset({".stl", ".dae", ".obj", ".3mf", ".glb", ".gltf", ".ply"})
 # What a share of each kind of document holds among its files, and nothing else (law 15): the file itself and the
@@ -207,16 +221,17 @@ class Unsafe(Damaged):
 
 
 class Foreign(Damaged):
-    """A share's zip that holds a file no share of its kind holds (``zip_entries``: ``asset``), or whose files are of
-    no kind this release shares: the first such entry (``entry``, by its name in the zip, None where its files are of
-    no kind) and the kind (``kind``, None for none). No share cad makes holds one: nothing of the zip is written."""
+    """A share's zip that holds a file no share of its kind holds (``zip_entries``: ``asset``, ``source_name``), or
+    whose document is of no kind this release shares: the first such entry (``entry``, by its name in the zip, None
+    where its document is of no kind) and the kind (``kind``, None for none). No share cad makes holds one: nothing of
+    the zip is written."""
 
     def __init__(self, entry: str | None, kind: str | None, paths: list[str] = ()) -> None:
         if entry is not None and kind is not None:
             words = f"it holds {entry}, which is no file of {KIND_WORDS.get(kind, 'a document')}'s share"
         else:
             named = ", ".join(list(paths)[:5]) + (", ..." if len(paths) > 5 else "")
-            words = f"its files ({named or 'none'}) are of no kind this release of cad shares"
+            words = f"its document ({named or 'none named'}) is of no kind this release of cad shares"
         super().__init__(words)
         self.entry, self.kind = entry, kind
 
@@ -424,6 +439,18 @@ def asset(kind: str, path: str) -> bool:
     name = parts[-1].lower()
     allowed = ASSETS.get(kind, frozenset())
     return name in allowed or posixpath.splitext(name)[1] in allowed
+
+
+def source_name(path: str) -> bool:
+    """Whether a share's source may hold a file at ``path`` (``/`` separated, under the files' root): a path a share
+    takes (``sharable``), no segment hidden (a ``.``: an agent's, an editor's or a shell's settings, a ``.env``), and no
+    name of ``UNSAFE_SOURCE``'s nor a ``.pth``, which a later command or an agent would act on unasked. It judges
+    names, never contents: a source is code, which nothing an import does runs."""
+    if not sharable(path):
+        return False
+    parts = path.split("/")
+    name = _folded(parts[-1])
+    return not any(part.startswith(".") for part in parts) and name not in UNSAFE_SOURCE and not name.endswith(".pth")
 
 
 def _utf16(text: str) -> int:
@@ -968,6 +995,75 @@ def file_sources(path: str, kind: str, *, home: str | None = None, projects: lis
     return _gathered(real, kind, candidates, root)
 
 
+def source_files(sources: Sources, *, home: str | None = None,
+                 projects: list[str] | None = None) -> tuple[Sources, Sources | None]:
+    """The source of the document whose files are ``sources`` (``file_sources``), and those files again at their paths
+    under the source's root: what its build used, as the build record its ``.xbf`` holds names it (``previous.of``:
+    the script, its modules, each file a body read, its dependency files), each at its path under the files' root
+    (``root_of``: the model's project, the nearest folder over the ``.xbf`` and its script that is a project the viewer
+    has or a checkout's root, else the deepest that holds them, never the home folder), less what the project's own
+    rules skip (``ignored.Rules``: git's, read with no git, and ``export-ignore``). Each is judged as a file of the
+    share is, but that a link is never followed (``link``), the name a source takes (``source_name``), and the files'
+    own ``.xbf`` goes among the files alone; each left out is said. None for a document whose producer this engine
+    does not know: every kind but an ``.xbf`` (a STEP, a mesh, a DXF a model declared names no model), and an ``.xbf``
+    with no build record of a script (a shape handed over, a file another program wrote)."""
+    from cad.engine import previous
+    from cad_server.ignored import Rules
+
+    if sources.kind != "xbf" or not sources.file:
+        return sources, None
+    xbf = sources.file
+    try:
+        closure = previous.of(Path(xbf))
+    except (OSError, UnicodeDecodeError, ValueError):
+        closure = None
+    recipe = previous.recipe(closure, Path(xbf).parent) if isinstance(closure, dict) else None
+    if recipe is None:
+        return sources, None
+    script = os.path.normpath(recipe["script"])
+    named = _once([os.path.normpath(entry["path"]) for entry in recipe["files"]])
+    root = root_of([xbf, script], [path for path in named if os.path.isfile(path)], home=home, projects=projects)
+    files = _gathered(xbf, "xbf", [xbf], root)
+    rules = Rules(root)
+    left: list[tuple[str, str]] = []
+    chosen: dict[str, File] = {}
+    for each in named:
+        taken = _taken(each, root) if _inside(each, root) else None
+        if os.path.normcase(each) == os.path.normcase(xbf):
+            continue
+        if not os.path.lexists(each):
+            left.append((each, "gone"))
+        elif not _inside(each, root):
+            left.append((each, "outside"))
+        elif taken is None:
+            left.append((each, _untaken(each, root)))
+        elif not source_name(taken):
+            left.append((each, "name"))
+        elif not _resolves_as_named(each):
+            left.append((each, "link"))
+        elif os.path.isdir(each):
+            left.append((each, "gone"))
+        elif rules.skipped(each) is not None:
+            left.append((each, "ignored"))
+        else:
+            try:
+                sha256, size = _read_judged(each, os.path.realpath(each))
+            except _Special:
+                left.append((each, "special"))
+                continue
+            chosen[os.path.normcase(each)] = File(taken, sha256, size, Path(each))
+    # No repository's bare form among the files and the source, which an import writes into one folder.
+    while (found := controlled([*(file.path for file in files.files), *(file.path for file in chosen.values())])):
+        key = next((key for key, file in chosen.items() if file.path == found), None)
+        if key is None:
+            break
+        left.append((str(chosen.pop(key).source), "control"))
+    found = sorted(chosen.values(), key=lambda file: file.path)
+    if sum(file.size for file in (*found, *files.files)) > IMPORT_BYTES:
+        raise Unsharable(f"its files and its source are more than the {IMPORT_BYTES // 1024 ** 3} GiB an import writes")
+    return files, Sources(tuple(found), "source", root, tuple(left), script, _taken(script, root))
+
+
 def edited(xbf: str, built: float) -> list[str]:
     """The code the model whose ``.xbf`` is at ``xbf`` was made from that was modified after ``built``, when it was last
     made here (the ``.xbf``'s time, or a later run's, which may take the ``.xbf`` whole and write nothing): its script
@@ -1246,60 +1342,74 @@ class Sent:
     stored: dict[str, Any]
 
 
-def _manifest(name: str, document: dict[str, Any], sources: Sources, where: dict[str, list[list[Any]]]) -> bytes:
+def _manifest(name: str, document: dict[str, Any], sources: Sources, source: Sources | None,
+              where: dict[str, list[list[Any]]]) -> bytes:
     """The share's manifest (``FORMAT``): its ``name``; its ``document`` (``document``: the document's kind, name and
-    own file among its files, and for a robot what its page needs beside them); and its ``files``, each by its path
-    under the files' root, with its bytes' SHA-256 and size, and the ranges of the packs its gzip member lies in."""
-    return json.dumps({"format": FORMAT, "name": name, "document": document,
-                       "files": {file.path: {"sha256": file.sha256, "bytes": file.size, "at": where[file.sha256]}
-                                 for file in sources.files}}, separators=(",", ":")).encode("utf-8")
+    own file among its files, and for a robot what its page needs beside them); its ``files``, and where any travels,
+    its ``source`` (``source_files``), each by its path under the files' root, with its bytes' SHA-256 and size, and
+    the ranges of the packs its gzip member lies in."""
+
+    def listed(found: tuple[File, ...]) -> dict[str, Any]:
+        return {file.path: {"sha256": file.sha256, "bytes": file.size, "at": where[file.sha256]} for file in found}
+
+    return json.dumps({"format": FORMAT, "name": name, "document": document, "files": listed(sources.files),
+                       **({"source": listed(source.files)} if source is not None and source.files else {})},
+                      separators=(",", ":")).encode("utf-8")
 
 
-def forbidden(sources: Sources) -> str | None:
+def forbidden(sources: Sources, source: Sources | None = None) -> str | None:
     """The first of a share's files that no share holds, or None: one that is no asset of its document's kind
-    (``asset``). Code, above all: whatever gathered the files, none of it goes among them."""
-    return next((file.path for file in sources.files if not asset(sources.kind, file.path)), None)
+    (``asset``) -- code, above all: whatever gathered the files, none of it goes among them --, one of its source
+    whose name no source takes (``source_name``), and a path of both."""
+    held = source.files if source is not None else ()
+    paths = {file.path for file in sources.files}
+    return next((file.path for file in sources.files if not asset(sources.kind, file.path)),
+                next((file.path for file in held if not source_name(file.path) or file.path in paths), None))
 
 
 def send(share: Share, sources: Sources, stored: dict[str, Any] | None = None, *, name: str,
-         document: dict[str, Any], waiting: Callable[[float], None] | None = None) -> Sent:
-    """The share of ``sources`` (the document's files), named ``name`` (``share_name``), its ``document`` the pointer
-    ``document`` makes, committed once the packs it names are uploaded: a file whose content ``stored`` holds for this
-    share (``STORED``: its last commit) keeps its ranges, and every other goes into new packs, the document's own file
-    first, as its page reads it first, then the others by their paths; two files of the same bytes are one member,
-    named twice. A commit's 409 naming missing packs forgets them and sends the files in them again (``RESENDS`` times
+         document: dict[str, Any], source: Sources | None = None, waiting: Callable[[float], None] | None = None) -> Sent:
+    """The share of ``sources`` (the document's files) and of ``source`` (the source that made it, ``source_files``;
+    none where None), named ``name`` (``share_name``), its ``document`` the pointer ``document`` makes, committed once
+    the packs it names are uploaded: a file whose content ``stored`` holds for this share (``STORED``: its last commit)
+    keeps its ranges, and every other goes into new packs, the document's own file first, as its page reads it first,
+    then the others by their paths, then the source in packs of its own, which a page never fetches; two files of the
+    same bytes are one member, named twice. A commit's 409 naming missing packs forgets them and sends the files in them again (``RESENDS`` times
     at most); a 409 naming none commits again, once. ``Refused`` for any other refusal (a 403: a share of that id that
     another write secret made, which only a new share can be), ``Unreachable`` where the service does not answer,
     ``Unsharable`` for a file no share holds (``forbidden``) or more files than a share holds, before anything is sent,
     and for a file changed meanwhile. ``waiting``: told each wait a 429 asks for."""
-    refused = forbidden(sources)
+    refused = forbidden(sources, source)
     if refused is not None:
-        raise Unsharable(f"the share would hold {refused}, which is no asset of a {sources.kind or 'document'}: a "
-                         "share holds the file and its assets, never code")
+        raise Unsharable(f"the share would hold {refused}, which is no asset of a {sources.kind or 'document'} and "
+                         "no file a share's source takes: a share holds the file and its assets, and its source apart")
     found = sorted(sources.files, key=lambda file: (file.path != sources.shared, file.path))
-    if len(found) > MOST_FILES:
+    made = list(source.files) if source is not None else []
+    if len(found) + len(made) > MOST_FILES:
         raise Unsharable(f"its files are {len(found)}, more than the {MOST_FILES} a share holds")
     where = {sha256: ranges for sha256, ranges in stored["files"].items()} \
         if stored is not None and stored.get("share") == share.named else {}
     unique: dict[str, File] = {}
-    for file in found:
+    for file in [*found, *made]:
         unique.setdefault(file.sha256, file)
+    read = {file.sha256 for file in found}  # what a page reads: never in a pack of the source's
     went: set[str] = set()
     packs = size = 0
 
     def pack(todo: list[File]) -> None:
         nonlocal packs, size
-        if todo:
-            at, count, sent = _upload(share, todo, waiting)
-            where.update(at)
-            went.update(at)
-            packs, size = packs + count, size + sent
+        for part in ([file for file in todo if file.sha256 in read], [file for file in todo if file.sha256 not in read]):
+            if part:
+                at, count, sent = _upload(share, part, waiting)
+                where.update(at)
+                went.update(at)
+                packs, size = packs + count, size + sent
 
     pack([file for sha256, file in unique.items() if sha256 not in where])
     resent, again = 0, False
     while True:
         try:
-            answer = _commit(share, _manifest(name, document, sources, where), waiting)
+            answer = _commit(share, _manifest(name, document, sources, source, where), waiting)
             break
         except Refused as refusal:
             if refusal.status != 409:
@@ -1317,8 +1427,8 @@ def send(share: Share, sources: Sources, stored: dict[str, Any] | None = None, *
                 raise
             else:
                 again = True  # another commit replaced the manifest while this one was judged: once more
-    return Sent(answer, {"files": sum(1 for file in found if file.sha256 in went), "bytes": size, "packs": packs},
-                {"share": share.named, "files": {sha256: where[sha256] for sha256 in unique}})
+    return Sent(answer, {"files": sum(1 for file in [*found, *made] if file.sha256 in went), "bytes": size,
+                         "packs": packs}, {"share": share.named, "files": {sha256: where[sha256] for sha256 in unique}})
 
 
 def delete(share: Share, secret: str) -> bool:
@@ -1375,16 +1485,23 @@ def import_link(text: str, service: str) -> tuple[str, str] | None:
     return f"{parts.scheme}://{parts.netloc}", ident
 
 
-def download(origin: str, ident: str, into: BinaryIO, *, waiting: Callable[[float], None] | None = None) -> None:
-    """``GET <origin>/<id>.zip``: a share's files, a zip of one folder, written into ``into`` (``ZIP_BYTES`` at most),
-    from this process as every request here is. A 429 is waited out as every request's is; ``Refused`` for the
-    service's refusal (a 404: no share of that id, expired or deleted), ``Unreachable`` where it does not answer,
-    ``Damaged`` for a zip larger than a share's."""
+def download(origin: str, ident: str, into: BinaryIO, *, waiting: Callable[[float], None] | None = None) -> str:
+    """``GET <origin>/<id>.zip``: a share's files and its source, a zip of one folder, written into ``into``
+    (``ZIP_BYTES`` at most), from this process as every request here is; the path among them of the document's own
+    file, as the zip's ``Cad-Share-Document`` names it (percent-encoded UTF-8; ``""`` where it names none). A 429 is
+    waited out as every request's is; ``Refused`` for the service's refusal (a 404: no share of that id, expired or
+    deleted), ``Unreachable`` where it does not answer, ``Damaged`` for a zip larger than a share's."""
+    from urllib.parse import unquote
+
     share = Share(origin, ident, "", "")
-    status, found, _told = _asked("GET", share, "", {"Accept": "application/zip"}, None, waiting,
-                                  address=f"{origin}/{ident}.zip", into=into)
+    status, found, told = _asked("GET", share, "", {"Accept": "application/zip"}, None, waiting,
+                                 address=f"{origin}/{ident}.zip", into=into)
     if status != 200:
         raise _refused(status, found, "the share's files", share)
+    try:
+        return unquote(str(told.get("Cad-Share-Document") or ""), errors="strict") if told is not None else ""
+    except UnicodeDecodeError:
+        raise Damaged("its Cad-Share-Document header names no path") from None
 
 
 def _plain(segment: str) -> bool:
@@ -1400,18 +1517,20 @@ def _plain(segment: str) -> bool:
     return True
 
 
-def zip_entries(archive: zipfile.ZipFile) -> tuple[str, str, list[tuple[str, zipfile.ZipInfo]]]:
-    """A share's zip read as the service makes one: the name of its one folder, the kind of document its files are a
-    share of (``kind_of``), and each file in it by its path there (``/`` separated), in the zip's order. ``Damaged``
+def zip_entries(archive: zipfile.ZipFile, document: str) -> tuple[str, str, list[tuple[str, zipfile.ZipInfo]]]:
+    """A share's zip read as the service makes one: the name of its one folder, the kind of the document it is of (its
+    own file ``document``, by its path among them, which the zip's ``Cad-Share-Document`` names), and each file in it by
+    its path there (``/`` separated), in the zip's order: the document's files and its source, in one tree. ``Damaged``
     for anything else: an entry outside the folder; a path that is absolute, names a drive or holds a segment no
     folder here takes (``_plain``: a control character among them); a link, or anything but a file or a folder; an
     encrypted entry; a path twice, as this system or another compares names (``_folded``: case, composition, Windows'
     trailing dots and spaces), or a file where another's folder is; more entries than a share's, or files it says are
     more than ``IMPORT_BYTES``. ``Unsafe`` for a folder or a file that would make a later command in the folder
     written, or below it, run what a version control's settings name (``controlled``): one of a ``.git`` (its own name
-    ``.git`` too), a repository's bare form. ``Foreign`` for a zip whose files are of no kind this release shares, and
-    for the first entry that is no asset of its kind (``asset``: a hidden file or folder, code, an agent's settings or
-    instructions): no share cad makes holds one. Whoever made the zip, nothing of it is written then."""
+    ``.git`` too), a repository's bare form. ``Foreign`` for a document of no kind this release shares, or that is
+    none of its files, and for the first entry that is neither an asset of its kind (``asset``) nor a file a share's
+    source takes (``source_name``: a hidden file or folder, an agent's settings or instructions, a file Python or a test
+    runner runs unasked): no share cad makes holds one. Whoever made the zip, nothing of it is written then."""
     infos = archive.infolist()
     if len(infos) > 2 * MOST_FILES + 1:
         raise Damaged(f"it holds {len(infos)} entries, more than a share's files")
@@ -1466,10 +1585,14 @@ def zip_entries(archive: zipfile.ZipFile) -> tuple[str, str, list[tuple[str, zip
     if declared > IMPORT_BYTES:
         raise Damaged(f"it says its files are {_bytes(declared)}, more than the {IMPORT_BYTES // 1024 ** 3} GiB an "
                       "import writes")
-    kind = kind_of(paths)
-    if kind is None:
-        raise Foreign(None, None, paths)
-    stranger = next((path for path in paths if not asset(kind, path)), None)
+    from cad.registry import type_of
+
+    kind = getattr(type_of(document), "id", None) if document in paths else None
+    if kind not in ASSETS:
+        raise Foreign(None, None, [document] if document else [])
+    # Only a model's share holds a source: no other document names what made it.
+    stranger = next((path for path in paths if not asset(kind, path) and not (kind == "xbf" and source_name(path))),
+                    None)
     if stranger is not None or not _plain(top) or top.startswith("."):
         raise Foreign(f"{top}/{stranger}" if stranger is not None else top, kind)
     return top, kind, found
@@ -1480,29 +1603,6 @@ def _bytes(count: int) -> str:
         if count >= scale:
             return f"{count / scale:.1f} {unit}"
     return f"{count} B"
-
-
-def kind_of(paths: list[str]) -> str | None:
-    """The kind of document a share's files are of, by their names alone, as ``shared_file`` finds the file among them
-    (``/`` separated): an SRDF's, where one SRDF is among them; else a URDF's, where one URDF is (at its path under
-    its project, a ROS package's ``urdf/``, or at their top); else a KiCad board's, where one board is among them; else a schematic's, where any sheet is; else the kind of its one file of a
-    kind this release shares (``ASSETS``: a model's ``.xbf``, a STEP, a mesh, a drawing), which a share of it holds
-    alone. None where none of those is: two such files, or none, as a share of a kind a later release makes."""
-    from cad.registry import type_of
-
-    def kind(path: str) -> str | None:
-        return getattr(type_of(path), "id", None)
-
-    kinds = [kind(path) for path in paths]
-    for wanted in ("srdf", "urdf"):
-        if kinds.count(wanted) == 1:
-            return wanted
-    if kinds.count("kicad_pcb") == 1:
-        return "kicad_pcb"
-    if "kicad_sch" in kinds:
-        return "kicad_sch"
-    known = [found for found in kinds if found in ASSETS]
-    return known[0] if len(known) == 1 else None
 
 
 def unsafe_folder(folder: Path | str) -> str | None:
@@ -1585,59 +1685,42 @@ def unpack(archive: zipfile.ZipFile, entries: list[tuple[str, zipfile.ZipInfo]],
     return written
 
 
-def shared_file(folder: Path | str, paths: list[str]) -> str | None:
-    """The file a share is of, among the ``paths`` of its files an import wrote into ``folder`` (``/`` separated): the
-    one SRDF among them (drawn with its URDF), else the one URDF, wherever it lies under the share's root, else the one KiCad board among them,
-    else the root of the hierarchy a schematic's sheets draw (``_root_sheet``), else the one file it holds (a model's
-    ``.xbf``, which a share holds alone). None where none of those names one. Nothing is run: a sheet names its sheets
-    in its text."""
-    from cad.registry import type_of
+def built_from(folder: Path | str, document: str) -> dict[str, Any] | None:
+    """Whether the files an import wrote into ``folder`` are the source of the model ``document`` (its ``.xbf``, by its
+    path there) as the build record it holds names it, by the bytes of each, nothing run (``previous.recipe``):
+    ``script`` (its path in the folder, or as the record names it where it lies outside), ``run`` (the command that
+    builds it again), and ``differs``, each file the record names that is ``missing`` there or holds ``other`` bytes,
+    by its path in the folder (``unrecorded``: a record of an earlier schema, with no bytes to compare). None for a
+    document with no build record of a script."""
+    from cad.engine import previous
 
-    for kind in ("srdf", "urdf"):
-        found = [path for path in paths if getattr(type_of(path), "id", None) == kind]
-        if len(found) == 1:
-            return found[0]
-    boards = [path for path in paths if getattr(type_of(path), "id", None) == "kicad_pcb"]
-    if len(boards) == 1:
-        return boards[0]
-    sheet = _root_sheet(Path(folder), [path for path in paths if getattr(type_of(path), "id", None) == "kicad_sch"])
-    if sheet is not None:
-        return sheet
-    return paths[0] if len(paths) == 1 else None
-
-
-# A sheet a schematic draws, by the file its sheet symbol names (KiCad's ``Sheetfile``, once ``Sheet file``).
-_SHEET_FILE = re.compile(r'\(\s*property\s+"Sheet ?file"\s+"((?:[^"\\]|\\.)*)"')
-
-
-def _root_sheet(folder: Path, sheets: list[str]) -> str | None:
-    """Of the ``sheets`` an import wrote into ``folder`` (``/`` separated), the root of the hierarchy they draw: the
-    one beside a project file of its name (``<project>.kicad_sch``, which KiCad opens the project at), else the one
-    no other of them draws as a sheet. None where none is one alone. A share of a schematic holds every sheet of its
-    hierarchy, which its root draws, whichever of them was shared: the same pages."""
-    from cad.kicad._files import unescape
-
-    if not sheets:
+    top = os.path.abspath(folder)
+    xbf = Path(top, *document.split("/"))
+    try:
+        closure = previous.of(xbf)
+    except (OSError, UnicodeDecodeError, ValueError):
+        closure = None
+    recipe = previous.recipe(closure, xbf.parent) if isinstance(closure, dict) else None
+    if recipe is None:
         return None
-    projects = [path for path in sheets if (folder / f"{posixpath.splitext(path)[0]}.kicad_pro").is_file()]
-    if len(projects) == 1:
-        return projects[0]
-    drawn: set[str] = set()
-    for path in sheets:
-        try:
-            text = Path(folder, *path.split("/")).read_text(encoding="utf-8", errors="replace")
-        except OSError:
-            continue
-        for match in _SHEET_FILE.finditer(text):
-            named = unescape(match.group(1)).replace("\\", "/")
-            drawn.add(posixpath.normpath(posixpath.join(posixpath.dirname(path), named)))
-    roots = [path for path in sheets if path not in drawn]
-    return roots[0] if len(roots) == 1 else None
+
+    def shown(path: str) -> str:
+        return Path(os.path.relpath(path, top)).as_posix() if _inside(os.path.abspath(path), top) else path
+
+    differs = []
+    for entry in recipe["files"]:
+        here = previous.bytes_digest(entry["path"])
+        why = "missing" if here is None else "unrecorded" if entry["sha256"] is None else \
+            "other" if here != entry["sha256"] else None
+        if why is not None:
+            differs.append({"path": shown(entry["path"]), "why": why})
+    return {"script": shown(recipe["script"]), "function": recipe["function"], "run": recipe["run"],
+            "differs": differs}
 
 
 def import_record(origin: str, ident: str, file: Path | str) -> dict[str, Any]:
     """What the library keeps of an import (``change``'s ``imported``): the share's view link, and the file it wrote
-    that the share is of (``shared_file``'s, absolute), whose entry the link is kept in, so the link names it here
+    that the share is of (its zip's document, absolute), whose entry the link is kept in, so the link names it here
     (``copy_of``)."""
     return {"link": f"{origin}/{ident}", "path": os.path.abspath(file)}
 

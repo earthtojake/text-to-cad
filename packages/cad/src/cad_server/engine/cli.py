@@ -714,7 +714,7 @@ def _rebuild(closure: dict, path: Path) -> None:
         return
     print(f"rebuild     {found['run']}  (its function {found['function']})")
     for entry in found["files"]:
-        here = previous._bytes_digest(entry["path"])
+        here = previous.bytes_digest(entry["path"])
         state = ("missing" if here is None else "unrecorded" if entry["sha256"] is None
                  else "as built" if here == entry["sha256"] else "changed since")
         print(f"  {state:<11} {entry['path']}")

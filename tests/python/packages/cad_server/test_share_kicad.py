@@ -10,8 +10,8 @@ under the files' root, which a checkout's root caps; never a file of the folder 
 person's local settings, a sheet no sheet draws), nor a library of KiCad's, nor code (a script among a library's
 footprints). A file outside the root, one named and gone, and one of no design file's kind, is left out and said. Its
 manifest names the document's own file among them, which its page plots with its project's itself; nothing is made of
-them, no plot, and no place of this computer's is named. An import writes every file byte for byte, and says which is the file the share is of: the board, or the root of
-the hierarchy, whichever of its sheets was shared, since its root draws the same pages.
+them, no plot, and no place of this computer's is named. An import writes every file byte for byte, and keeps the file
+the share is of, as its zip names it: the board, or the sheet that was shared.
 
 An engine of this file's own opens each document; no KiCad runs. The fixtures are made in a temporary folder: the KiCad
 suite's board and schematic, and STEPs build123d writes.
@@ -187,7 +187,7 @@ class KiCadShare(unittest.TestCase):
         self.assertEqual(imported["next"], [f"cad viewer {folder / 'blinky.kicad_pcb'}"])
         self.same_files(folder, self.board, expected)
 
-    def test_a_schematic_shares_every_sheet_of_its_hierarchy_and_a_import_opens_its_root(self) -> None:
+    def test_a_schematic_shares_every_sheet_of_its_hierarchy_and_an_import_keeps_the_sheet_shared(self) -> None:
         expected = sorted(["divider.kicad_pro", "divider.kicad_sch", "load.kicad_sch", "sym-lib-table",
                            *self.libraries])
         links = set()
@@ -201,9 +201,9 @@ class KiCadShare(unittest.TestCase):
                 self.assertEqual((found["files"]["file"], found["files"]["left_out"]), (shared, []))
                 self.document_is_its_own(manifest, found, shared)
                 self.unplaced(found)
-                # An import finds the root the hierarchy is drawn from, which draws the same pages.
+                # An import keeps the sheet that was shared, which the share's zip names.
                 imported, folder = self.imported(found["view"])
-                self.assertEqual(imported["file"], "divider.kicad_sch")
+                self.assertEqual(imported["file"], shared)
                 self.same_files(folder, self.schematic, expected)
         self.assertEqual(len(links), 2)
 

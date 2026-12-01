@@ -52,8 +52,9 @@ cad_server/
                          #   a command has said so, never after a no
   settings.py            # the person's settings: settings.json in the data folder
   sharing.py             # `cad share`'s and `cad import`'s client of the share service: a share's names and links,
-                         #   a shared file's files (the file and its assets, by one closed list per kind, never code;
-                         #   a model's .xbf alone), the cad-share/2 packs of the files a share lacks, the
+                         #   a shared file's files (the file and its assets, by one closed list per kind) and a
+                         #   model's source (what its build record names, less its project's ignore rules:
+                         #   ignored.py), the cad-share/3 packs of the files a share lacks, the
                          #   service's API (urllib, in the command's own process), a
                          #   share's zip written into a folder, a share's link as the name of this computer's copy
                          #   of it, and what is kept: the agreement, the setting, each share and import in its
@@ -175,10 +176,11 @@ cad_server/
   release), as 0.11.12 and 0.11.13 read it too. `cad plugin` is the one command that reaches `plugin/`, and that package the
   one place in cad that names an agent app, a plugin or a skill.
 - **`cad telemetry [status|on|off]`**: the person's answer about usage stats and crash reports.
-- **`cad share FILE [--yes]`**: one file (a CAD file the viewer opens, turned into its canonical path; a model by
-  its `.xbf`, a script refused) shared for anyone with its link to open in the
-  hosted viewer and to download its files (the file and the assets its viewing reads, never code: a model's `.xbf`
-  alone, said where its code changed since its last run; a robot's meshes; a KiCad project's design files), for 7
+- **`cad share FILE [--yes] [--no-source]`**: one file (a CAD file the viewer opens, turned into its canonical path;
+  a model by its `.xbf`, a script refused) shared for anyone with its link to open in the
+  hosted viewer and to download its files (the file and the assets its viewing reads: a model's `.xbf`, said where
+  its code changed since its last run; a robot's meshes; a KiCad project's design files) and, of a model, unless
+  `--no-source`, its source (the files its build record names inside its project, less what its ignore rules skip), for 7
   days after its last share: the hosted viewer reads those files themselves, as the viewer does; the command
   uploads the files the share lacks itself, so an agent app's sandbox sees the connection, and sharing it again sends
   only what changed. The first share on a computer is refused without `--yes`, the person's yes, in lines that say
@@ -187,9 +189,10 @@ cad_server/
   delete FILE|LINK`**: a share deleted, asked first. The agreement, the setting, a share in its file's entry of
   the library and the cache's folders are written by the server that runs, as every change of the library is, else
   by the command (the engine's **Sharing**). **`cad import LINK [FOLDER]`**: a share's files downloaded by the command
-  itself into a folder, every entry kept inside it, a model's `.xbf` alone, and the file the share is of added to
-  the library with the link it came from; it runs nothing and makes no project, and prints the command that shows
-  it. Of a share this computer made, it downloads nothing and says where its file is. A share's link
+  itself into a folder, every entry kept inside it, a model's source beside its `.xbf` (checked against its build
+  record, file by file), and the file the share is of added to the library with the link it came from; it runs and
+  builds nothing and makes no project, and prints the command that shows it and, of a model with its source, the
+  `cad run` that builds it again. Of a share this computer made, it downloads nothing and says where its file is. A share's link
   names this computer's copy of it wherever cad takes a document, as the library holds them: the file it shared,
   else the file its import wrote.
 

@@ -244,7 +244,7 @@ then
 fi
 
 # And a model whose file's name has dots, `gear v1.5.xbf`, built as a model script runs, in the dot-directory:
-# the page names it, its share and its exports as the engine does. Its share is its .xbf alone, never its script.
+# the page names it, its share and its exports as the engine does. Its page reads its .xbf alone, never its script.
 cat > "$project/.names/gear v1.5.py" <<'GEAR'
 import build123d as bd
 from cad import xbf
@@ -428,7 +428,7 @@ if ! node "$SCRIPT_DIR/viewer-damaged-xbf.mjs" "$("$PYTHON" -c 'import cad_occt;
 fi
 
 # The share gate's model: one part whose width is a parameter, built by the engine into its .xbf beside its script, in
-# a dot-directory a project's page skips. A share carries the .xbf alone, never its script.
+# a dot-directory a project's page skips. A share carries the .xbf, and its script as its source.
 mkdir -p "$project/.share"
 cat > "$project/.share/plate.py" <<'PLATE'
 import build123d as bd
@@ -525,14 +525,16 @@ if [ -z "$only_gate" ] || [ "$only_gate" = share ] || [ "$only_gate" = step-shar
   fi
   # The model, as an agent on another computer takes it from the link (a state and a cache of their own: no record
   # of this share): `cad import` downloads the zip the service makes of the share's files and writes them into a
-  # folder: the .xbf alone, the same bytes, and no script. On this computer, which shared it, the same command
-  # downloads nothing and says where its file already is.
+  # folder: the .xbf and its script, its source, the same bytes, and the run that builds it again, which it does not
+  # run. On this computer, which shared it, the same command downloads nothing and says where its file already is.
   view_link="$("$PYTHON" -c 'import json,sys; print(json.load(open(sys.argv[1]))["view"])' "$project/share.json")"
   if ! (cd "$project" && CAD_STATE_DIR="$project/elsewhere/state" CAD_CACHE_DIR="$project/elsewhere/cache" \
           CAD_SHARE_URL="$share_origin" "$PYTHON" -m cad_server.cli import "$view_link" "$project/imported" --json) \
        >"$project/import.json" 2>"$log" || ! cmp -s "$project/.share/plate.xbf" "$project/imported/plate.xbf" \
-     || [ "$(ls -A "$project/imported")" != plate.xbf ]; then
-    echo "FAIL: cad import did not write the shared model's .xbf alone" >&2
+     || ! cmp -s "$project/.share/plate.py" "$project/imported/plate.py" \
+     || [ "$(ls -A "$project/imported" | tr '\n' ' ')" != "plate.py plate.xbf " ] \
+     || ! "$PYTHON" -c 'import json,sys; s=json.load(open(sys.argv[1]))["source"]; sys.exit(not (s and s["script"] == "plate.py" and s["run"]))' "$project/import.json"; then
+    echo "FAIL: cad import did not write the shared model's .xbf and its source" >&2
     sed 's/^/    /' "$project/import.json" "$log" >&2
     exit 1
   fi

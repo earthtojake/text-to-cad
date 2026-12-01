@@ -9,16 +9,19 @@ which is refused where it is there and holds anything, and every entry is refuse
 absolute path, a ``..``, a drive, a link: ``sharing.zip_entries``); a share, or a FOLDER, that would write a version
 control's files (a ``.git``, its name the zip's folder's too, or a repository's bare form) is refused whole, since a
 later command there, such as ``git status``, would run what their settings name (``sharing.controlled``,
-``sharing.unsafe_folder``); so is a share holding any file that is no asset of its kind, a hidden file, a script or
-an agent's settings among them (``sharing.Foreign``: no share cad makes holds one); they are written beside it first
-and moved in once all are whole, so a refused or broken zip leaves nothing (``sharing.unpack``). A share holds the file and its
-assets, never code: a model's is its ``.xbf`` alone, there at once, read as any ``.xbf`` is, to open, inspect, measure
-and export, with nothing to build or run. The
-shared file it wrote (``sharing.shared_file``) goes into the library with the link it came from
-(``sharing.import_record``), asked of the running server as ``cad share`` keeps a share, so that it is among the
-viewer's Recents and the share's link names it here wherever cad takes a document (``sharing.copy_of``). It says what
-it wrote and the file it is of; it runs nothing, and makes no project: the next step it prints is ``cad viewer
-FOLDER/<file>``, which shows it as it was shared. ``--json`` answers in one object.
+``sharing.unsafe_folder``); so is a share holding any file that is neither an asset of its document's kind nor a file
+a source takes -- a hidden file, an agent's settings or instructions, a file Python or a test runner runs unasked
+(``sharing.Foreign``: no share cad makes holds one); they are written beside it first and moved in once all are whole,
+so a refused or broken zip leaves nothing (``sharing.unpack``). The document is the file the zip names
+(``Cad-Share-Document``, ``sharing.download``), there at once: a model's ``.xbf`` is read as any ``.xbf`` is, to open,
+inspect, measure and export. A model's source, where the share holds it, is written beside it where its project held
+it, so a person or an agent can read, build and edit it; the command checks it against the build record the ``.xbf``
+holds, by the bytes of each file, and says where it is not what made the document (``sharing.built_from``). Nothing is
+run, and nothing is built: the next steps it prints are ``cad viewer FOLDER/<file>``, which shows the document as it
+was shared, and, of a model with its source, the ``cad run`` that builds it again, for the person to run once they have
+read its code. The document goes into the library with the link it came from (``sharing.import_record``), asked of the
+running server as ``cad share`` keeps a share, so that it is among the viewer's Recents and the share's link names it
+here wherever cad takes a document (``sharing.copy_of``). ``--json`` answers in one object.
 
 A share this computer made (``sharing.made_here``: a live share of that origin and id in the library, whose file is
 still where it was shared from) is downloaded by no one: the command writes nothing, FOLDER included, and says where
@@ -40,14 +43,15 @@ from typing import Any
 
 DEFAULT_PROG = "cad import"
 DESCRIPTION = (
-    "Write the files of a shared file into a folder, as `cad share` sent them: a model's .xbf, which a share holds "
-    "alone (never its code), to open, inspect, measure and export; a file document's file and the assets it draws "
-    "from (a robot's meshes, a KiCad project's design files), and nothing else: a share holding any other file (a "
-    "script, a hidden file, an agent's settings) is refused whole and nothing is written. LINK is the share's link "
-    "(https://cad.fun/<id>), its files' link (<link>.zip) or its id. It runs nothing: it says what it wrote and "
-    "the command that shows it. It adds the shared file to the library with its link, so it is among the viewer's "
-    "Recents and the share's link names it here wherever cad takes a document. A share this computer made is not "
-    "downloaded: it says where its file is, to work on it there, and writes nothing.")
+    "Write the files of a shared file into a folder, as `cad share` sent them: a model's .xbf, to open, inspect, "
+    "measure and export, and its source where the share holds it, to build and edit (checked against the .xbf's build "
+    "record, by the bytes of each file); a file document's file and the assets it draws from (a robot's meshes, a "
+    "KiCad project's design files). A share holding any other file (a hidden file, an agent's settings or "
+    "instructions) is refused whole and nothing is written. LINK is the share's link (https://cad.fun/<id>), its "
+    "files' link (<link>.zip) or its id. It runs nothing: it says what it wrote, the command that shows it and, of a "
+    "model with its source, the one that builds it again. It adds the shared file to the library with its link, so it "
+    "is among the viewer's Recents and the share's link names it here wherever cad takes a document. A share this "
+    "computer made is not downloaded: it says where its file is, to work on it there, and writes nothing.")
 
 
 def build_parser(prog: str = DEFAULT_PROG):
@@ -129,7 +133,7 @@ def _import(link: str, given: str | None, *, as_json: bool, prog: str) -> int:
     shown = given if given is not None else "its folder"
     with tempfile.TemporaryFile() as archive:
         try:
-            sharing.download(origin, ident, archive, waiting=waiting)
+            document = sharing.download(origin, ident, archive, waiting=waiting)
         except sharing.Refused as refusal:
             if refusal.status == 404:
                 raise Failure("This shared model has expired or was deleted.", "not_found") from None
@@ -144,7 +148,7 @@ def _import(link: str, given: str | None, *, as_json: bool, prog: str) -> int:
         archive.seek(0)
         try:
             with zipfile.ZipFile(archive) as opened:
-                top, _kind, entries = sharing.zip_entries(opened)
+                top, kind, entries = sharing.zip_entries(opened, document)
                 shown = given if given is not None else top
                 folder = Path(shown)
                 if given is None:
@@ -152,8 +156,9 @@ def _import(link: str, given: str | None, *, as_json: bool, prog: str) -> int:
                 written = sharing.unpack(opened, entries, folder)
         except sharing.Foreign as error:
             raise Failure(f"the share's files cannot be imported: {error}"
-                          + (" (a share holds its file and that file's assets, never code, settings or instructions), "
-                             "so cad made no such share; nothing was written" if error.entry is not None else
+                          + (" (a share holds its file and that file's assets, and a model's source, never a hidden "
+                             "file, settings, instructions or a file Python runs unasked), so cad made no such share; "
+                             "nothing was written" if error.entry is not None else
                              "; nothing was written. A later release of cad may import it (`cad update`), and its "
                              "link opens it in a browser")) from None
         except sharing.Unsafe as error:
@@ -164,32 +169,47 @@ def _import(link: str, given: str | None, *, as_json: bool, prog: str) -> int:
         except OSError as error:
             raise Failure(f"could not write the share's files into {shown}: {error.strerror or error}") from None
     paths = [path for path, _size in written]
-    shared = sharing.shared_file(folder, paths)
-    if shared is None:
-        print(f"{prog}: warning: cad could not tell which of its files the share is of, so the share's link names "
-              "none of them here: name the file by its path", file=sys.stderr, flush=True)
-    else:
-        try:
-            sharing.keep(imported=sharing.import_record(origin, ident, Path(folder, *shared.split("/"))))
-        except OSError as error:
-            print(f"{prog}: warning: this computer's library could not keep the import ({error}), so the share's link "
-                  "names no copy of it here: name its files by their paths", file=sys.stderr, flush=True)
-    step = [_command("viewer", os.path.join(shown, *shared.split("/")))] if shared is not None else []
+    shared = document
+    source = sorted(path for path in paths if not sharing.asset(kind, path))
+    try:
+        sharing.keep(imported=sharing.import_record(origin, ident, Path(folder, *shared.split("/"))))
+    except OSError as error:
+        print(f"{prog}: warning: this computer's library could not keep the import ({error}), so the share's link "
+              "names no copy of it here: name its files by their paths", file=sys.stderr, flush=True)
+    built = sharing.built_from(folder, shared) if source else None
+    step = [_command("viewer", os.path.join(shown, *shared.split("/")))]
+    script = os.path.join(shown, *built["script"].split("/")) if built is not None and \
+        not os.path.isabs(built["script"]) else None
     size = sum(count for _path, count in written)
     if as_json:
         print(json.dumps({"ok": True, "local": False, "folder": os.path.abspath(folder), "name": top,
-                          "files": {"count": len(written), "bytes": size, "paths": paths}, "file": shared,
+                          "files": {"count": len(written) - len(source), "bytes": size, "paths": paths},
+                          "file": shared,
+                          "source": None if not source else {
+                              "count": len(source), "paths": source,
+                              "script": built["script"] if built is not None else None,
+                              "function": built["function"] if built is not None else None,
+                              "differs": built["differs"] if built is not None else None,
+                              "run": _command("run", script) if script is not None else None},
                           "next": step}, separators=(",", ":")), flush=True)
         return 0
     from cad_server.cli.share import _size
 
-    print(f"Imported {top} into {shown}: {len(written)} file{'s' if len(written) != 1 else ''}, {_size(size)}"
-          + (f"; it is {shared}" if shared is not None else ""), flush=True)
-    if shared is not None and shared.lower().endswith(".xbf"):
-        print(f"A share holds no code: {shared} is the model as its last run made it, to open, inspect, measure and "
+    print(f"Imported {top} into {shown}: {len(written)} file{'s' if len(written) != 1 else ''}, {_size(size)}; it is "
+          f"{shared}" + (f", and its source, {len(source)} file{'s' if len(source) != 1 else ''}" if source else ""),
+          flush=True)
+    if source and built is not None:
+        if not built["differs"]:
+            print(f"Its source is what made {shared}: every file its build record names, byte for byte", flush=True)
+        else:
+            said = ", ".join(f"{row['path']} ({'missing' if row['why'] == 'missing' else 'other bytes' if row['why'] == 'other' else 'no bytes recorded'})"
+                             for row in built["differs"])
+            print(f"Its source is not all of what made {shared}, as its build record names it: {said}", flush=True)
+    elif shared.lower().endswith(".xbf"):
+        print(f"The share holds no source: {shared} is the model as its last run made it, to open, inspect, measure and "
               "export, with nothing to build or run", flush=True)
-    if step:
-        print(f"Next: {step[0]}", flush=True)
+    print(f"Next: {step[0]}" + (f"; to build it again, read its code, then `{_command('run', script)}` (nothing was "
+                                "run: it is the person's to run)" if script is not None else ""), flush=True)
     return 0
 
 
