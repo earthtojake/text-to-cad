@@ -54,14 +54,15 @@ test('an engine document reopens with its tree as it was left, and its selection
   await page.waitForFunction(() => window.cadHarness.captures.length === 1);
   assert.deepEqual(await page.evaluate(() => window.cadHarness.captures[0].references), selection);
 
-  // The view hands Export the displayed document and revision, the menu's whole source: nothing of
-  // the selection or the pose, so picking a part publishes nothing new (`ExportControls`).
+  // The view hands Export the displayed document and revision, and the document's own exports (its formats, made at
+  // that version), the menu's whole source: nothing of the selection or the pose, so picking a part publishes nothing
+  // new (`ExportControls`).
   const views = await page.evaluate(() => window.cadHarness.exportViews);
   assert.equal(views.length, published, 'a selection is not an export source');
   const shown = views.at(-1);
   assert.ok(shown, 'the view handed Export no document');
-  assert.deepEqual(Object.keys(shown).sort(), ['doc', 'file', 'name', 'planar', 'revision']);
-  assert.ok(shown.doc && shown.revision, JSON.stringify(shown));
+  assert.deepEqual(Object.keys(shown).sort(), ['doc', 'exports', 'file', 'name', 'planar', 'revision']);
+  assert.ok(shown.doc && shown.revision && shown.exports.formats.includes('original'), JSON.stringify(shown));
   // A bracket is a solid: the scene it draws is not flat, so its menu has no DXF.
   assert.deepEqual([shown.file, shown.name, shown.planar], ['/models/bracket.xbf', 'bracket.xbf', false]);
   assert.deepEqual(errors, []);
