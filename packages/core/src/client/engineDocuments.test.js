@@ -3,7 +3,7 @@
 // stand-in engine (a fetch) and a stand-in events port.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createEngineDocuments, DOCUMENT_MISSING, DOCUMENT_MOVED } from './engineDocuments.js';
+import { createEngineDocuments, DOCUMENT_MISSING, DOCUMENT_MOVED, READ_TIMEOUT_MS } from './engineDocuments.js';
 import { createFileCache } from './fileCache.js';
 
 const ID = '6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab';
@@ -235,4 +235,27 @@ test('a read kept for the next open of its document answers that open alone: a d
   await documents.open(ID, { keep: true });
   await documents.open('/m/bracket.xbf');
   assert.equal(asked.length, 3);
+});
+
+test('the read kept is ONE: the next keep replaces it, an open of another document drops it, and it is served only within a read\'s timeout', async (t) => {
+  const OTHER = '6f1c2a4e-1b2c-5d3e-8f4a-0000000000ff';
+  let version = 'doc-1';
+  const { asked, fetch } = engine(address => Response.json({ ...READ, id: address.pathname.endsWith(OTHER) ? OTHER : ID, version }));
+  const documents = createEngineDocuments({ origin: 'http://one.test', fetch });
+  await documents.open(ID, { keep: true });
+  await documents.open(OTHER, { keep: true });
+  await documents.open(ID);
+  assert.equal(asked.length, 3, 'replaced by the next keep');
+  await documents.open(ID, { keep: true });
+  await documents.open(OTHER);
+  await documents.open(ID);
+  assert.equal(asked.length, 6, 'dropped by an open of another document');
+  // Kept, then no view takes it in time: the document rebuilt meanwhile is read again, and nothing stale circulates.
+  t.mock.timers.enable({ apis: ['Date'], now: 1_000_000 });
+  await documents.open(ID, { keep: true });
+  version = 'doc-2';
+  t.mock.timers.tick(READ_TIMEOUT_MS + 1);
+  assert.equal((await documents.open(ID, { keep: true })).version, 'doc-2');
+  assert.equal((await documents.open(ID)).version, 'doc-2');
+  assert.equal(asked.length, 8);
 });
