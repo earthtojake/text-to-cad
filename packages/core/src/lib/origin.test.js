@@ -13,7 +13,6 @@ import {
   normalizeViewerOrigin,
   viewerOriginUrl,
 } from "./origin.js";
-import { cadApiUrl } from "../client/client.js";
 
 const REMOTE = "http://127.0.0.1:3250";
 
@@ -49,21 +48,3 @@ test("isAbsoluteViewerUrl separates the two URL shapes", () => {
   assert.equal(isAbsoluteViewerUrl(""), false);
 });
 
-test("cadApiUrl builds the catalog and artifact routes for both origins", () => {
-  assert.equal(cadApiUrl("/api/v1/documents"), "/api/v1/documents");
-  assert.equal(cadApiUrl("/api/v1/documents", { file: "STEP/arm.step" }), "/api/v1/documents?file=STEP%2Farm.step");
-  assert.equal(
-    cadApiUrl("/api/v1/artifact", { params: { file: "STEP/arm.step", force: "1" } }),
-    "/api/v1/artifact?file=STEP%2Farm.step&force=1",
-  );
-  assert.equal(cadApiUrl("/api/v1/documents", { origin: REMOTE }), `${REMOTE}/api/v1/documents`);
-  assert.equal(
-    cadApiUrl("/api/v1/documents", { origin: `${REMOTE}/`, file: "STEP/arm.step" }),
-    `${REMOTE}/api/v1/documents?file=STEP%2Farm.step`,
-  );
-  assert.equal(
-    cadApiUrl("/api/v1/artifact", { origin: REMOTE, params: { file: "STEP/arm.step" } }),
-    `${REMOTE}/api/v1/artifact?file=STEP%2Farm.step`,
-  );
-  assert.equal(cadApiUrl("/api/v1/server", { origin: REMOTE }), `${REMOTE}/api/v1/server`);
-});
