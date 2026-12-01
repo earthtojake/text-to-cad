@@ -13,7 +13,10 @@ import { documentTarget } from "../host/addresses.js";
 import { useI18n } from "../i18n/index.js";
 import { FLOATING_SURFACE_CLASS } from "../lib/floatingSurface.js";
 import { cn } from "../lib/utils.js";
-import { formatLabel, isDocument, type LibraryModel, type ModelLabels, type ModelLibrarySource } from "../library/ModelLibrary.js";
+import type { HomeRow, Workspace } from "@cad/core/client";
+import { formatLabel, type ModelLabels } from "../library/ModelLibrary.js";
+import { isDocument, placeOf } from "../library/home.js";
+import { folderPlace } from "../host/addresses.js";
 import { ROW_PICTURE_CLASS } from "../library/thumbnails.js";
 import { useControlUsage } from "../usage/controls.js";
 import { searchShortcut, isSearchKey } from "./searchKey.js";
@@ -50,7 +53,7 @@ export function useDocumentSearch(): DocumentSearchState {
 }
 
 /** What the search reads as it opens: reading, failed (said, nothing else drawn), or the library's documents and the projects' names. */
-type Read<Model extends LibraryModel> = { status: "reading" } | { status: "failed" } | { status: "ready"; list: readonly Model[]; names: ReadonlyMap<string, string> };
+type Read = { status: "reading" } | { status: "failed" } | { status: "ready"; list: readonly HomeRow[]; names: ReadonlyMap<string, string> };
 /** How long typing rests before the search asks the host for the project on screen's files that hold the words. */
 const SEARCH_WAIT_MS = 150;
 
@@ -69,12 +72,12 @@ const PICTURE_CLASS = ROW_PICTURE_CLASS;
  * A document's picture: the library's (`thumbnail()`), read once its row comes on screen in the list (`root`) and
  * kept by its name for as long as the search is mounted; the kind's glyph until it has loaded, and where it has none.
  */
-function Picture<Model extends LibraryModel>({ model, load, root }: { model: Model; load(model: Model): Promise<string | null>; root: RefObject<HTMLElement | null> }) {
+function Picture({ model, load, root }: { model: HomeRow; load(model: HomeRow): Promise<string | null>; root: RefObject<HTMLElement | null> }) {
   const element = useRef<HTMLSpanElement>(null);
   const [image, setImage] = useState<string | null>(null);
   useEffect(() => {
     setImage(null);
-    if (!model.thumbnail || model.missing || !element.current) return undefined;
+    if (!model.picture || model.gone || !element.current) return undefined;
     let live = true;
     const show = () => { void load(model).then(url => { if (live) setImage(url); }, () => {}); };
     if (typeof IntersectionObserver === "undefined") { show(); return () => { live = false; }; }
@@ -85,7 +88,7 @@ function Picture<Model extends LibraryModel>({ model, load, root }: { model: Mod
     }, { root: root.current });
     observer.observe(element.current);
     return () => { live = false; observer.disconnect(); };
-  }, [model.path, model.thumbnail, model.missing, load, root]);
+  }, [model.path, model.picture, model.gone, load, root]);
   return <span ref={element} className={PICTURE_CLASS} data-search-picture="">
     {image ? <img src={image} alt="" className="absolute inset-0 size-full object-contain p-0.5" draggable={false} />
       : <DocumentGlyph path={model.path} className="size-(--cad-glyph)" strokeWidth={1.5} />}
@@ -100,13 +103,15 @@ function KeyHint({ keys, children }: { keys: string; children: string }) {
   </span>;
 }
 
-export interface DocumentSearchProps<Model extends LibraryModel> {
+export interface DocumentSearchProps {
   search: DocumentSearchState;
   /**
-   * The host's library: its documents (`list`) and the projects' names (`projects`), read as the search opens, and the
-   * project on screen's folder and search (`folder`).
+   * The host's workspace: Recents and the projects' names, read as the search opens, and the project on screen's folder
+   * and its search (`Workspace.home`).
    */
-  library: ModelLibrarySource<Model>;
+  workspace: Workspace;
+  /** Show a row's document in this view (by its id), as the home's cards do: the host keeps the row's name for the navbar. */
+  onOpen(ref: string, name?: string): Promise<void>;
   /** The host's navigation: a row's own address (`hrefOf`) and Open in new tab (`openBeside`), where it has them. */
   navigation: ViewerHost["navigation"];
   /**
@@ -141,7 +146,7 @@ export interface DocumentSearchProps<Model extends LibraryModel> {
  * for the navbar until the document is read). Escape, a press outside or a pick closes it, the focus going back
  * where it was. Counted: `search_open`, `search_pick`, `search_new_tab`; never what was typed.
  */
-export function DocumentSearch<Model extends LibraryModel>({ search, library, navigation, current = null, onError }: DocumentSearchProps<Model>) {
+export function DocumentSearch({ search, workspace, onOpen, navigation, current = null, onError }: DocumentSearchProps) {
   const { t } = useI18n();
   const usage = useControlUsage();
   const mobile = useViewerMobile();
@@ -150,12 +155,12 @@ export function DocumentSearch<Model extends LibraryModel>({ search, library, na
   const listId = `${ids}-list`;
   const optionId = (index: number) => `${ids}-row-${index}`;
   const { open, close, opener } = search;
-  const source = useRef(library);
-  source.current = library;
+  const source = useRef(workspace);
+  source.current = workspace;
   const input = useRef<HTMLInputElement>(null);
   const viewport = useRef<HTMLDivElement>(null);
   const [query, setQuery] = useState("");
-  const [read, setRead] = useState<Read<Model>>({ status: "reading" });
+  const [read, setRead] = useState<Read>({ status: "reading" });
   const [active, setActive] = useState(-1);
   const platform = useContext(ViewerHostContext)?.environment?.platform;
 
@@ -167,9 +172,8 @@ export function DocumentSearch<Model extends LibraryModel>({ search, library, na
     setQuery("");
     setRead({ status: "reading" });
     let live = true;
-    const projects = source.current.projects ? source.current.projects().catch(() => []) : Promise.resolve([]);
-    Promise.all([source.current.list(), projects]).then(([list, found]) => {
-      if (live) setRead({ status: "ready", list, names: new Map(found.map(project => [project.id, project.name])) });
+    source.current.home("recents").then(read => {
+      if (live) setRead({ status: "ready", list: read.rows, names: new Map(read.projects.map(project => [project.id, project.name])) });
     }, () => { if (live) setRead({ status: "failed" }); });
     return () => { live = false; };
   }, [open, usage]);
@@ -178,16 +182,14 @@ export function DocumentSearch<Model extends LibraryModel>({ search, library, na
   // lists none of it.
   const project = current?.project ?? null;
   const words = query.trim();
-  const [here, setHere] = useState<{ project: string; rows: readonly Model[] } | null>(null);
+  const [here, setHere] = useState<{ project: string; rows: readonly HomeRow[] } | null>(null);
   const asked = useRef(0);
   useEffect(() => {
-    const reader = source.current.folder;
     if (!open || !project) return undefined;
-    if (!reader) { setHere({ project: project.id, rows: [] }); return undefined; }
     const turn = ++asked.current;
-    const ask = () => reader(project.id, words ? { q: words } : { path: project.folder ?? "" })
-      // A folder lists every file in it; the search is of documents, the files a page opens.
-      .then(folder => folder.documents.filter(isDocument), () => [] as readonly Model[])
+    const ask = () => source.current.home(placeOf(folderPlace(project.id, words ? "" : project.folder ?? "")), words ? { q: words } : {})
+      // A folder lists every file and folder in it; the search is of documents, the files a page opens.
+      .then(read => read.rows.filter(isDocument), () => [] as readonly HomeRow[])
       .then(rows => { if (turn === asked.current) setHere({ project: project.id, rows }); });
     if (!words) { void ask(); return undefined; }
     const timer = setTimeout(() => { void ask(); }, SEARCH_WAIT_MS);
@@ -197,11 +199,11 @@ export function DocumentSearch<Model extends LibraryModel>({ search, library, na
 
   // A picture is kept by its name (its content's): read once while the search is mounted.
   const pictures = useRef(new Map<string, Promise<string | null>>());
-  const loadPicture = useCallback((model: Model) => {
-    const name = String(model.thumbnail);
+  const loadPicture = useCallback((model: HomeRow) => {
+    const name = `${model.id}\n${model.picture}`;
     let image = pictures.current.get(name);
     if (!image) {
-      image = source.current.thumbnail(model).catch(() => null);
+      image = source.current.picture(model).catch(() => null);
       pictures.current.set(name, image);
     }
     return image;
@@ -211,15 +213,15 @@ export function DocumentSearch<Model extends LibraryModel>({ search, library, na
   // Ready once the library is read and, with a project on screen, its first answer is in.
   const ready = read.status === "ready" && (!project || hereRows !== null);
   const shown = useMemo(() => (read.status === "ready" && ready ? searchGroups({ list: read.list, here: hereRows, names: read.names, query,
-    project: project ? { id: project.id, name: project.name } : null }) : { groups: [] as SearchGroup<Model>[], total: 0 }),
+    project: project ? { id: project.id, name: project.name } : null }) : { groups: [] as SearchGroup[], total: 0 }),
   [read, ready, hereRows, query, project?.id, project?.name]);
   const rows = useMemo(() => shown.groups.flatMap(group => group.rows.map(row => ({ row, group: group.id }))), [shown]);
   const drawn = rows.length;
   // The document on screen's row, by its id or its own path: marked, and never opened onto itself.
   const currentId = current?.id || null, currentPath = current?.path ? slashed(current.path) : null;
-  const onScreen = useCallback((row: SearchRow<Model>) => Boolean((currentId && row.model.id === currentId)
+  const onScreen = useCallback((row: SearchRow) => Boolean((currentId && row.model.id === currentId)
     || (currentPath && slashed(row.model.path) === currentPath)), [currentId, currentPath]);
-  const openable = useCallback((row: SearchRow<Model>) => !row.model.missing && !onScreen(row), [onScreen]);
+  const openable = useCallback((row: SearchRow) => !row.model.gone && !onScreen(row), [onScreen]);
   // The keys' row: the first that opens, each time what is listed changes.
   useEffect(() => { setActive(rows.findIndex(entry => openable(entry.row))); }, [rows, openable]);
   useEffect(() => {
@@ -227,17 +229,17 @@ export function DocumentSearch<Model extends LibraryModel>({ search, library, na
     document.getElementById(optionId(active))?.scrollIntoView?.({ block: "nearest" });
   }, [active]);
 
-  const target = (row: SearchRow<Model>): NavigationTarget => documentTarget(row.model);
+  const target = (row: SearchRow): NavigationTarget => documentTarget(row.model);
   const beside = navigation.openBeside ?? null;
   const besideLabel = beside?.kind === "browser" ? t("search.openBrowser") : t("search.openNewTab");
-  const pick = (row: SearchRow<Model>) => {
+  const pick = (row: SearchRow) => {
     if (!openable(row)) return;
     usage.used("search_pick");
     close();
-    void source.current.open(row.model).catch(error => onError?.(error instanceof Error ? error : new Error(String(error))));
+    void onOpen(row.model.id, row.model.name).catch(error => onError?.(error instanceof Error ? error : new Error(String(error))));
   };
-  const openBeside = (row: SearchRow<Model>) => {
-    if (!beside || row.model.missing) return;
+  const openBeside = (row: SearchRow) => {
+    if (!beside || row.model.gone) return;
     usage.used("search_new_tab");
     close();
     void Promise.resolve(beside.open(target(row))).catch(error => onError?.(error instanceof Error ? error : new Error(String(error))));
@@ -272,7 +274,7 @@ export function DocumentSearch<Model extends LibraryModel>({ search, library, na
     input.current?.focus();
   };
   // A row's link: a plain click opens it here; a modified or middle click is the browser's (a new tab), counted.
-  const onRowClick = (event: MouseEvent<HTMLElement>, row: SearchRow<Model>, href: string | null) => {
+  const onRowClick = (event: MouseEvent<HTMLElement>, row: SearchRow, href: string | null) => {
     if (href && (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || event.button !== 0)) {
       usage.used("search_new_tab");
       return;
@@ -295,9 +297,9 @@ export function DocumentSearch<Model extends LibraryModel>({ search, library, na
   }, [mobile, open, viewerElement]);
 
   const labels: ModelLabels = { xbf: t("format.xbf"), part: t("search.kindPart"), assembly: t("search.kindAssembly") };
-  const heading = (group: SearchGroup<Model>) => group.id === "here" ? t("search.inProject", { name: project?.name ?? "" })
+  const heading = (group: SearchGroup) => group.id === "here" ? t("search.inProject", { name: project?.name ?? "" })
     : group.id === "other" ? t("search.otherProjects") : group.id === "recent" ? t("search.recent") : null;
-  const detail = (row: SearchRow<Model>, group: SearchGroup<Model>["id"]) => onScreen(row) ? t("search.current")
+  const detail = (row: SearchRow, group: SearchGroup["id"]) => onScreen(row) ? t("search.current")
     : group === "here" ? formatLabel(row.model, labels) : row.project?.name ?? "—";
   const reading = read.status === "reading" || (read.status === "ready" && !ready);
   const listed = ready && drawn > 0;
@@ -349,7 +351,7 @@ export function DocumentSearch<Model extends LibraryModel>({ search, library, na
                   const opens = openable(row);
                   const href = opens ? navigation.hrefOf?.(target(row)) ?? null : null;
                   const lit = at === active;
-                  const besideShown = Boolean(beside && !row.model.missing);
+                  const besideShown = Boolean(beside && !row.model.gone);
                   const Element = href ? "a" : "div";
                   return <div key={row.key} role="none" className="group/row relative">
                     <Element id={optionId(at)} role="option" tabIndex={-1} aria-selected={lit} aria-disabled={opens ? undefined : true}
@@ -359,7 +361,7 @@ export function DocumentSearch<Model extends LibraryModel>({ search, library, na
                       onClick={(event: MouseEvent<HTMLElement>) => { if (opens) onRowClick(event, row, href); else event.preventDefault(); }}
                       onAuxClick={(event: MouseEvent<HTMLElement>) => { if (href && event.button === 1) usage.used("search_new_tab"); }}
                       className={cn(ROW_CLASS, opens ? "cursor-pointer" : "cursor-default", lit && "bg-accent", here && "bg-brand-subtle",
-                        row.model.missing && "opacity-50", besideShown && "pr-[calc(var(--cad-icon-button)+12px)]")}
+                        row.model.gone && "opacity-50", besideShown && "pr-[calc(var(--cad-icon-button)+12px)]")}
                       data-search-row="" data-search-key={row.key}>
                       <Picture model={row.model} load={loadPicture} root={viewport} />
                       <span className="min-w-0 flex-1 truncate"><Highlight text={row.model.name} query={query} /></span>

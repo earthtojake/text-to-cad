@@ -33,7 +33,7 @@ import { useSceneSelection } from "../kit/tools/select/useSceneSelection.js";
 import { groupChips } from "../kit/tools/select/groupChips.js";
 import { TOUCH_HIT_PX } from "../kit/viewport/dom.js";
 import { readFlatView } from "../kit/viewport/flatView.js";
-import { useWorkspaceDocument } from "../workspace/useWorkspaceDocument.js";
+import { useDocumentResource, useViewServices } from "../workspace/viewServices.js";
 import { useDocument } from "../workspace/useDocument.js";
 import { documentAlert } from "../kit/status/loadAlerts.js";
 import { plotAnnotationDocument, plotAnnotationSurface } from "../kit/tools/annotate/plotAnnotation.js";
@@ -122,15 +122,16 @@ function BoardSurface({ view, data }) {
   const { t } = useI18n();
   const host = useViewerHost();
   const mobile = useViewerMobile();
-  const workspace = useWorkspaceDocument({ view, data });
+  const workspace = useViewServices({ view, data });
   const controls = useControlUsage();
-  const file = workspace.entry?.file || view.file.path;
+  const file = view.file.path;
   // The board on screen, plotted in the page from its project's files (`boardReader.js`) and followed as they change
   // (`useDocument`): a later version -- its own file's, its `.kicad_pro`'s -- is plotted behind it, and one no longer
   // there has the host reopen it, once.
   const kicadPlotter = data.services.kicadPlotter ?? null;
   const read = useMemo(() => boardReader(kicadPlotter), [kicadPlotter]);
-  const load = useDocument({ documents: workspace.client.documents, file, read, opening: null, onGone: workspace.reopen });
+  const load = useDocument({ documents: workspace.client.documents, file, read, opening: null, onGone: view.reload });
+  const resource = useDocumentResource(view.file, load.version);
   const plot = load.value;
   const index = plot?.index ?? null;
   const sheet = plot?.sheet ?? null;
@@ -139,11 +140,11 @@ function BoardSurface({ view, data }) {
   // With a board on screen, a failure to read its files again leaves that board to use.
   const shown = Boolean(plot);
   const loading = load.busy && !shown;
-  // The board's own words for an opening that failed and for a failure said over the board on screen.
-  const words = useMemo(() => ({ opening: t("board.text.couldn_t_open_the_board"),
+  // The board's own words for a failure said over the board on screen.
+  const words = useMemo(() => ({
     kept: message => t("board.text.message_the_existing_board_remains_visible", { message }) }), [t]);
-  const alert = useMemo(() => documentAlert(load, { name: workspace.modelKey || file, t, catalogError: workspace.catalogError, words }),
-    [load, workspace.catalogError, workspace.modelKey, file, t, words]);
+  const alert = useMemo(() => documentAlert(load, { name: workspace.modelKey || file, t, words }),
+    [load, workspace.modelKey, file, t, words]);
   // Export writes the board as its files are at the version on screen, the document's own jobs (KiCad's files of it);
   // a document with none (a share's, the files in hand) offers none.
   const exportView = useMemo(() => shown && load.document?.exports && !host.environment.compact ? {
@@ -205,7 +206,7 @@ function BoardSurface({ view, data }) {
   const previewing = preview.previewing;
 
   // ---- tools ----------------------------------------------------------------
-  const tools = useFlatTools({ toolModes: BOARD_TOOL_MODES, file, revision: workspace.resource.revision, ready: Boolean(index) });
+  const tools = useFlatTools({ toolModes: BOARD_TOOL_MODES, file, revision: resource.revision, ready: Boolean(index) });
   const { toolMode, selectTool, annotating, measuring, annotation, measure } = tools;
   // Select's filter: every kind ticked and no locked items as a board opens (KiCad's), and held while it
   // is open, across its rebuilds; a filter of another shape (the earlier Nets or Point or area) drops what it named.
@@ -251,13 +252,13 @@ function BoardSurface({ view, data }) {
   const selectionRef = useRef(selection);
   selectionRef.current = selection;
   const describe = useBoardDescribe(index);
-  const { references, chips: pickChips } = useBoardReferences({ scene, selection, resource: workspace.resource, describe });
+  const { references, chips: pickChips } = useBoardReferences({ scene, selection, resource: resource, describe });
   // A block picked whole (its row menu's Select all parts) is one chip, not a chip a part.
   const trees = useBoardTrees(index);
-  const chips = useMemo(() => groupChips({ selected: selection.selected, chips: pickChips, resource: workspace.resource, select: selection.select,
+  const chips = useMemo(() => groupChips({ selected: selection.selected, chips: pickChips, resource: resource, select: selection.select,
     groups: [...(trees?.parts.nodesById.values() || [])].filter(node => node.picks?.length > 1).sort((a, b) => b.picks.length - a.picks.length)
       .map(node => ({ id: node.id, label: node.label, picks: node.picks })),
-    label: group => t("chip.blockParts", { name: group.label, count: group.picks.length }) }), [selection.selected, selection.select, pickChips, workspace.resource, trees, t]);
+    label: group => t("chip.blockParts", { name: group.label, count: group.picks.length }) }), [selection.selected, selection.select, pickChips, resource, trees, t]);
   // The overlay's colours are the theme's (`board2d/boardOverlay.js`): a highlight that reads on the canvas under it.
   const schemeRef = useRef(colorScheme);
   schemeRef.current = colorScheme;
@@ -496,12 +497,12 @@ function BoardSurface({ view, data }) {
 
   // ---- Quick Edit, the keys and the live command surface ------------------------
   const nameReference = useCallback(reference => {
-    const id = reference?.resource?.path === workspace.resource?.path && reference.target?.kind === "cad-selector" ? reference.target.selectors[0] : "";
+    const id = reference?.resource?.path === resource?.path && reference.target?.kind === "cad-selector" ? reference.target.selectors[0] : "";
     const described = id ? scene?.describePart(id) : null;
     return described ? { name: described.name, kind: described.glyph } : "";
-  }, [workspace.resource?.path, scene]);
+  }, [resource?.path, scene]);
   // The copy key, while Annotate is not up: the selection's references, comma-joined after the file.
-  const path = workspace.resource?.kind === "workspace-file" ? workspace.resource.path : "";
+  const path = resource?.kind === "workspace-file" ? resource.path : "";
   const copySelection = () => {
     const selected = selectionRef.current.selected;
     if (!selected.length || !path) return false;
@@ -522,7 +523,7 @@ function BoardSurface({ view, data }) {
   };
   const runtime = {
     readState: () => ({
-      resource: { ...workspace.resource }, revision: String(workspace.resource.revision || ""),
+      resource: { ...resource }, revision: String(resource.revision || ""),
       loading: loading || load.updating, selection: references, camera: null, display: {},
       boardDisplay: viewDisplay(displayRef.current)
     }),

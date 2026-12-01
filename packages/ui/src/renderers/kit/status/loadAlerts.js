@@ -157,33 +157,27 @@ function slicedFileAlert(fileRef, t) {
 
 /**
  * THE alert of a document's load (`useDocument`'s `DocumentLoad`), as `useRendererShell` and the flat frame take it:
- * one composer for every renderer, in this order -- a frame that refuses the reader; the catalog unread with nothing on
- * screen; the open or the first read failed (over a value on screen, a card that can be put away); its last build
+ * one composer for every renderer, in this order -- a frame that refuses the reader; the open or the first read failed (over a value on screen, a card that can be put away); its last build
  * failed; a value on screen lacking some of its parts (`partial`: the family's own title, message and details); a
  * later version that could not be read, the one on screen kept; the reader of the value on screen broken
  * since; nothing to draw (`empty`), or a slicer's print file (`sliced`). A document gone says nothing: its host
  * reloads. `name` is the file as the view names it; `drawing` says it all of a drawing; `words` are a family's own
- * for an opening that failed (`opening`, the card's title) and for a failure said over the value on screen
- * (`kept(message)`, the message with what stays); `picture` and `openInBrowser` are what a refused frame offers. A
+ * for a failure said over the value on screen (`kept(message)`, the message with what stays); `picture` and `openInBrowser` are what a refused frame offers. A
  * reader's refusal that says itself (its error's `alertIn(t)`: what was looked for and how to put it right, in `t`'s
  * words) is said in those words, over the card a failure has.
  * @param {{ value: unknown, failure: { error: any, version: string } | null, faulted?: unknown, gone?: boolean,
  *   build?: { state: string, failure: object | null } | null, retry(): void }} load  A document's load (`useDocument`'s).
- * @param {{ name: string, t?: (key: string, params?: Record<string, unknown>) => string, catalogError?: unknown,
- *   drawing?: boolean, words?: { opening: string, kept(message: string): string } | null, empty?: boolean, sliced?: boolean,
+ * @param {{ name: string, t?: (key: string, params?: Record<string, unknown>) => string,
+ *   drawing?: boolean, words?: { kept(message: string): string } | null, empty?: boolean, sliced?: boolean,
  *   picture?: string | null, openInBrowser?: (() => void) | null,
  *   partial?: { title: string, message: string, details?: string } | null }} options
  */
-export function documentAlert(load, { name, t = english, catalogError = null, drawing = false, words = null, empty = false, sliced = false,
+export function documentAlert(load, { name, t = english, drawing = false, words = null, empty = false, sliced = false,
   picture = null, openInBrowser = null, partial = null }) {
   const shown = load.value !== null && load.value !== undefined;
   const failure = load.failure;
   const error = failure?.error;
   if (error?.blocked && !shown) return frameBlockedAlert(t, { drawing, picture, reason: String(error.message || ""), openInBrowser });
-  if (catalogError && !shown) return {
-    severity: "error", kind: "status", title: words?.opening || t(drawing ? "alert.openDrawingFailed" : "alert.openModelFailed"),
-    message: t("alert.catalogFailed"), recovery: t("alert.catalogRecovery"), details: String(catalogError), reload: true
-  };
   if (load.gone) return null;
   if (failure && (!shown || !failure.version)) {
     const alert = typeof error?.alertIn === "function"

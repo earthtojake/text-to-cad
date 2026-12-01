@@ -22,7 +22,7 @@ import { useSceneSelection } from "../kit/tools/select/useSceneSelection.js";
 import { useFlatBoxSelect } from "../kit/tools/select/useBoxSelectGesture.js";
 import { takeFlatBox } from "../kit/tools/select/boxTake.js";
 import { TOUCH_HIT_PX } from "../kit/viewport/dom.js";
-import { useWorkspaceDocument } from "../workspace/useWorkspaceDocument.js";
+import { useDocumentResource, useViewServices } from "../workspace/viewServices.js";
 import { useDocument } from "../workspace/useDocument.js";
 import { drawingReader } from "./drawingReader.js";
 import { documentAlert } from "../kit/status/loadAlerts.js";
@@ -74,12 +74,13 @@ function DxfSurface({ view, data }) {
   const { t } = useI18n();
   const host = useViewerHost();
   const mobile = useViewerMobile();
-  const workspace = useWorkspaceDocument({ view, data });
-  const file = workspace.entry?.file || view.file.path;
+  const workspace = useViewServices({ view, data });
+  const file = view.file.path;
   // The drawing on screen, read by the page's view core and followed as it changes (`useDocument`): a later version is
   // read behind it, and one no longer there has the host reopen it, once (the file viewer then says what became of it).
   const read = useMemo(() => drawingReader(workspace.client.viewCore()), [workspace.client]);
-  const payload = useDocument({ documents: workspace.client.documents, file, read, opening: null, onGone: workspace.reopen });
+  const payload = useDocument({ documents: workspace.client.documents, file, read, opening: null, onGone: view.reload });
+  const resource = useDocumentResource(view.file, payload.version);
   const drawing = payload.value?.drawing || null;
   const loading = payload.busy && !drawing;
   const units = useMemo(() => drawingUnits(drawing?.units), [drawing]);
@@ -114,7 +115,7 @@ function DxfSurface({ view, data }) {
   useEffect(() => () => window.clearTimeout(saveTimer.current), []);
 
   // ---- tools: every flat view's (`kit/shell/useFlatView.js`); a drawing opens in Select ----
-  const tools = useFlatTools({ toolModes: DXF_TOOL_MODES, file, revision: workspace.resource.revision, ready: Boolean(drawing) });
+  const tools = useFlatTools({ toolModes: DXF_TOOL_MODES, file, revision: resource.revision, ready: Boolean(drawing) });
   const { toolMode, annotating, measuring, annotation, measure } = tools;
   const [hiddenLayers, setHiddenLayers] = useState(NO_LAYERS);
   const toggleLayer = useCallback(name => setHiddenLayers(current => {
@@ -151,7 +152,7 @@ function DxfSurface({ view, data }) {
   selectionRef.current = selection;
   // What a pick is, as its chip's card and the hover tip read it (`describeDrawingPick`).
   const describe = useCallback(id => (drawing ? describeDrawingPick(drawing, id, units.unit, t) : null), [drawing, units, t]);
-  const { references, chips } = useSceneReferences({ scene, selection, resource: workspace.resource, describe, group: "entity", subject: host.promptSubject });
+  const { references, chips } = useSceneReferences({ scene, selection, resource: resource, describe, group: "entity", subject: host.promptSubject });
   const overlay = useCallback((ctx, { transform, pixelRatio }) => {
     const drawable = drawingRef.current;
     if (!drawable) return;
@@ -323,10 +324,10 @@ function DxfSurface({ view, data }) {
   // With a drawing on screen, a failure to read the file again leaves that drawing to use.
   const shown = Boolean(drawing);
   const openBeside = host.navigation?.openBeside;
-  const alert = useMemo(() => documentAlert(payload, { name: workspace.modelKey || file, t, catalogError: workspace.catalogError, drawing: true,
+  const alert = useMemo(() => documentAlert(payload, { name: workspace.modelKey || file, t, drawing: true,
     // A frame whose policy refuses the view core says so, with the host's way to the browser where it has one.
     openInBrowser: openBeside?.kind === "browser" ? () => { void openBeside.open({ document: view.file.path }); } : null }),
-  [payload, workspace.catalogError, workspace.modelKey, file, t, openBeside, view.file.path]);
+  [payload, workspace.modelKey, file, t, openBeside, view.file.path]);
   const empty = shown && !drawing.bounds;
   // Settled is this revision's drawing painted: a capture waits out an update.
   const ready = shown && !loading && !payload.updating && !alert;
@@ -340,7 +341,7 @@ function DxfSurface({ view, data }) {
     workspace.acknowledgeCommand?.("selectReference", selectKey);
   }, [selectKey, workspace.acknowledgeCommand]);
 
-  const resourcePath = workspace.resource?.path;
+  const resourcePath = resource?.path;
   const nameReference = useCallback(reference => {
     const id = reference?.resource?.path === resourcePath && reference.target?.kind === "cad-selector" ? reference.target.selectors[0] : "";
     const part = id ? scene?.describePart(id) : null;
@@ -351,7 +352,7 @@ function DxfSurface({ view, data }) {
   referencesRef.current = references;
   const runtime = {
     readState: () => ({
-      resource: { ...workspace.resource }, revision: String(workspace.resource.revision || ""),
+      resource: { ...resource }, revision: String(resource.revision || ""),
       loading: loading || payload.updating, selection: referencesRef.current, camera: null, display: {},
       selectedEntities: selectionRef.current.selected.map(drawingHandleOf)
     }),
@@ -389,7 +390,7 @@ function DxfSurface({ view, data }) {
     }
     const id = drawingReferenceId(handle), selected = now.selected.includes(id);
     const layer = drawingRef.current?.entities?.get(handle)?.layer || "0";
-    const copyText = sceneCopyText(workspace.resource, [...new Set([...now.selected, id])], host.promptSubject);
+    const copyText = sceneCopyText(resource, [...new Set([...now.selected, id])], host.promptSubject);
     return menuGroups(
       referenceGroup({ copyText, onCopy: () => { void Promise.resolve(host.clipboard.writeText(copyText)).catch(() => {}); }, t }),
       pickGroup({ selected, onSelect: () => now.select(id, { multiSelect: selected }), t }),
@@ -398,7 +399,7 @@ function DxfSurface({ view, data }) {
   } : null;
 
   // What is picked, as the frame reads it: Quick Edit's chips and their cards' rows, and the hover tip.
-  const resource = workspace.resource;
+  const resource = resource;
   const copyText = useCallback(ids => sceneCopyText(resource, ids, host.promptSubject), [resource, host.promptSubject]);
   const tip = useCallback(id => (drawing ? drawingPickTip(drawing, id, units.unit, t) : ""), [drawing, units, t]);
   const inspect = useSceneInspect({ scene, selection, describe, tip, data: "drawing" });

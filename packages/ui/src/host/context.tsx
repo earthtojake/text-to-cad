@@ -1,14 +1,12 @@
 import { createContext, useContext, useSyncExternalStore } from 'react';
 import type { RefObject } from 'react';
+import type { Workspace } from '@cad/core/client';
 import type { ViewerHost } from './types.js';
 
 export const ViewerElementContext = createContext<RefObject<HTMLDivElement | null> | null>(null);
 export const ViewerHostContext = createContext<ViewerHost | null>(null);
-const noSubscription = () => () => {};
-export function useBackgroundChoice(source?: ViewerHost['background'], fallback?: string) {
-  return useSyncExternalStore(source?.subscribe ?? noSubscription, source?.getSnapshot ?? (() => fallback));
-}
-
+/** The page's engine workspace (`@cad/core/client`'s `Workspace`), where it has one (`CadViewer` provides it): none on a share's page. */
+export const WorkspaceContext = createContext<Workspace | null>(null);
 export function useViewerHost(): ViewerHost {
   const host = useContext(ViewerHostContext);
   if (!host) throw new Error('FileViewer requires an explicit ViewerHost. Supply file, clipboard and prompt services from the app.');

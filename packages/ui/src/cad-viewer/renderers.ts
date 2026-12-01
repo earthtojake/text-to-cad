@@ -1,4 +1,4 @@
-import type { CadWorkspaceService } from '@cad/core/client';
+import type { CadService } from '@cad/core/client';
 import type { LiveRegistry } from '../host/liveRegistry.js';
 import { createBoardRenderer } from '../renderers/board/index.js';
 import { createDxfRenderer } from '../renderers/dxf/index.js';
@@ -12,7 +12,7 @@ import { createXbfRenderer } from '../renderers/xbf/index.js';
  * The CAD renderers over one client, reading the tab's preferences, bound to one live registry. A STEP
  * is drawn as an `.xbf` is, from what the engine serves of it (`renderers/xbf`).
  */
-export function cadRenderers(client: CadWorkspaceService, preferences: CadPreferenceSource, live: LiveRegistry['binding']) {
+export function cadRenderers(client: CadService, preferences: CadPreferenceSource, live: LiveRegistry['binding']) {
   return [
     createDxfRenderer({ client, preferences, live }),
     createBoardRenderer({ client, preferences, live }),
