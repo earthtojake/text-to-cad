@@ -42,14 +42,14 @@ const localClient = localPath ? await openLocalDocument({ path: localPath, files
   ((await (await fetch('/local/files.json')).json()) as string[]).map(async name => [name, await (await fetch(`/local/${name}`)).arrayBuffer()] as const))) }) : null;
 const requested = localClient ? localClient.file : new URLSearchParams(location.search).get('file') || 'part.stl';
 // A board's and a schematic's renderer suites hand the view the payload the page's KiCad reader makes, their committed
-// fixtures, which the fixture server answers at `<pane>/api/v1/kicad/payload` (`sheet`, `index=0`), in the reader's
+// fixtures, which the fixture server answers at `<pane>/fixtures/kicad/payload` (`sheet`, `index=0`), in the reader's
 // place: the views are what they test, their documents read through the engine's document routes as any is. The reader
 // itself, over files in hand (`?local=`), is the local-files suite's, and over an engine's routes the viewer's browser
 // suite's (`tests/browser/viewer-e2e.mjs`).
 const fixturePlotter = (origin: string) => ({
   async plot({ sheet, index }: { sheet: string | null; index: boolean }, { signal }: { signal?: AbortSignal } = {}) {
     const query = new URLSearchParams({ ...(sheet ? { sheet } : {}), ...(index === false ? { index: '0' } : {}) });
-    const answer = await fetch(`${origin}/api/v1/kicad/payload${query.size ? `?${query}` : ''}`, { signal });
+    const answer = await fetch(`${origin}/fixtures/kicad/payload${query.size ? `?${query}` : ''}`, { signal });
     if (!answer.ok) throw new Error((await answer.json().catch(() => ({})))?.error || `the fixture answered ${answer.status}`);
     return answer.json();
   },

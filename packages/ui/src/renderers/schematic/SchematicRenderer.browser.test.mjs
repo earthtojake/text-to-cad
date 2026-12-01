@@ -11,7 +11,7 @@ import { SCHEMATIC_COLORS, SCHEMATIC_DARK_COLORS, fitPlotTransform, layoutPlot, 
 
 // A schematic's one load path, in a real browser: its document read by the engine's document routes
 // (`harness/documents.mjs`), and the COMMITTED payload (`__fixtures__/schematic.plot.json`, the reader's divider),
-// handed to the view a sheet at a time in the page's reader's place (the harness's `api/v1/kicad/payload?sheet=`:
+// handed to the view a sheet at a time in the page's reader's place (the harness's `fixtures/kicad/payload?sheet=`:
 // `harness/index.tsx`), painted on a real canvas in the host's theme — the sheet's paper on the app's canvas — and a
 // press on a wire's pixels picking it and lighting it. What the tab offers is the jsdom suite's.
 const SCHEMATIC = JSON.parse(await readFile(new URL('./__fixtures__/schematic.plot.json', import.meta.url), 'utf8'));
