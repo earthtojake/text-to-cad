@@ -316,6 +316,20 @@ class TheWatcher(unittest.TestCase):
         self.assertEqual([name for name, _data in changed], ["document"])
         self.assertIn(read["id"], self.fixture.engine.watched(), "a caller's read keeps its documents watched")
 
+    def test_the_application_says_the_same_events_to_a_caller_without_a_stream(self) -> None:
+        path, read = self.fixture.document("part.stl", b"solid part\nendsolid part\n")
+        app = self.fixture.app
+        first = app.events_since([read["id"]], ["projects"], None)
+        self.assertEqual([event["event"] for event in first["events"]], ["engine", "document", "home", "settings"])
+        self.assertEqual(first["events"][1]["data"], {"id": read["id"], "version": read["version"], "files": read["files"]})
+        path.unlink()
+        watcher = app.watcher
+        self.fixture.settled(lambda: watcher.latest[("document", read["id"])][0] > first["cursor"])
+        self.assertEqual(app.events_since([read["id"]], ["projects"], first["cursor"])["events"],
+                         [{"event": "document", "data": {"id": read["id"], "gone": True}}])
+        with self.assertRaises(ValueError):
+            app.events_since(["nothing"], [], None)
+
     def test_a_places_revision_moves_when_what_its_read_answers_does(self) -> None:
         path, read = self.fixture.document("part.step", b"ISO-10303-21;")
         app, watcher = self.fixture.app, self.fixture.app.watcher
