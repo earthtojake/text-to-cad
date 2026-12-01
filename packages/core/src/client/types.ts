@@ -341,19 +341,6 @@ export interface CadFileStore {
   put(id: string, name: string, version: string, bytes: Uint8Array): void | Promise<void>;
 }
 /**
- * What an engine answers of a document's next version: the version it has now, the build
- * writing it now (`building`, its last progress frame) and the last that failed (`failed`), the count of those to
- * wait past next (`progress`), and what the engine knows live of each parameter of that version (`parameters`:
- * whether it can write it back), null for a document with none.
- */
-export interface CadVersionAnswer {
-  version: string;
-  building: Record<string, unknown> | null;
-  failed: { model?: string; error?: string; reportable?: boolean; progress?: Record<string, unknown> | null } | null;
-  progress: number | null;
-  parameters: Record<string, unknown>[] | null;
-}
-/**
  * A preview the engine refused, as a document's `parameters.preview` raises it: the
  * engine's message, its `code` (`no_worker`, `unknown_parameter`, `not_writable`, `not_a_number`,
  * `out_of_range`, `script_changed`, `busy`, `build_failed`), what to do about it (`hint`), for `not_writable`

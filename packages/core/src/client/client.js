@@ -28,9 +28,6 @@ function abortError() {
   return new DOMException('The operation was aborted.', 'AbortError');
 }
 
-// How long a document's version request waits on the engine for a new version, in seconds (the engine caps it at 60).
-const VERSION_WAIT_SECONDS = 25;
-
 // A file is named by its absolute path, `/`-separated on every platform; a document known by its id
 // alone (a model's) by its id. A catalog row carries its document's id: rows join by it, so one
 // file however its path is spelled (a symlink, a case variant) is one row.
@@ -284,42 +281,6 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
         try { await refresh({ file, markRefreshing: false }); } catch { /* snapshot reports connection failures */ }
       }
     }, pollIntervalMs);
-  }
-
-  // Where each document a view reads is read (its kind's API, `/api/v1/documents/<kind>/<id>`), by
-  // the path or the id the view names it by: the server's answer, once.
-  const apis = new Map();
-  /** The API of the document `file` names: a file opened by its path (`POST /api/v1/documents`), an id's envelope. */
-  async function documentApi(file, { signal, operation }) {
-    const key = isDocumentId(file) ? file : normalizedFile(file);
-    if (apis.has(key)) return apis.get(key);
-    const reply = isDocumentId(file)
-      ? await request(`${API}/documents/${encodeURIComponent(file)}`, { signal, timeoutMs: 10_000, operation })
-      // An open is safe to give up on and ask again: its 10 s is the time the server may stay silent.
-      : await request(`${API}/documents`, { method: 'POST', headers: JSON_POST, body: { path: file }, signal, operation,
-        timeoutMs: 10_000, idempotent: true });
-    apis.set(key, reply.api);
-    return reply.api;
-  }
-
-  /**
-   * Wait on the engine for a version of document `doc` other than `after`
-   * (`GET /api/v1/documents/<id>/version`): answered at once when it has one, else when one comes, else after `wait`
-   * seconds with the same version (`CadVersionAnswer`).
-   */
-  async function waitForVersion(doc, after, { wait = VERSION_WAIT_SECONDS, progress = null, signal } = {}) {
-    const counted = Number.isInteger(progress) && progress >= 0 ? `&progress=${progress}` : '';
-    const response = await fetchImpl(viewerOriginUrl(origin, `${API}/documents/${encodeURIComponent(doc)}/version?after=${encodeURIComponent(after || '')}`
-      + `&wait=${encodeURIComponent(wait)}${counted}`), { signal, cache: 'no-store' });
-    if (!response.ok) {
-      let detail = '';
-      try { detail = (await response.json())?.error || ''; } catch { /* not JSON */ }
-      throw Object.assign(new Error(`the document's version: the engine answered ${response.status}${detail ? ` (${detail})` : ''}`), { status: response.status });
-    }
-    const answer = await response.json();
-    const record = value => (value && typeof value === 'object' && !Array.isArray(value) ? value : null);
-    return { version: String(answer?.version || ''), building: record(answer?.building), failed: record(answer?.failed),
-      progress: Number.isInteger(answer?.progress) ? answer.progress : null, parameters: Array.isArray(answer?.parameters) ? answer.parameters : null };
   }
 
   const client = {
