@@ -83,17 +83,17 @@ class RevealTests(unittest.TestCase):
         headers = {'x-cad-viewer': '1', 'Content-Type': 'application/json'}
         body = json.dumps({'path': str(self.target)}).encode()
         with mock.patch('cad_server.viewer.reveal.reveal_path') as reveal:
-            self.assertEqual(self.server.request('POST', '/api/v1/local/reveal', headers=headers, body=body)[0], 204)
+            self.assertEqual(self.server.request('POST', '/api/local/reveal', headers=headers, body=body)[0], 204)
             reveal.assert_called_once_with(str(self.target))
             reveal.reset_mock()
-            self.assertEqual(self.server.request('POST', '/api/v1/local/reveal', headers=headers, body=b'{}')[0], 400)
-            self.assertEqual(self.server.request('POST', '/api/v1/local/reveal', headers=headers, body=b'x' * 8193)[0], 413)
+            self.assertEqual(self.server.request('POST', '/api/local/reveal', headers=headers, body=b'{}')[0], 400)
+            self.assertEqual(self.server.request('POST', '/api/local/reveal', headers=headers, body=b'x' * 8193)[0], 413)
             reveal.assert_not_called()
         # A file that is there, on a computer with no file manager to open: said as that, never as the file gone.
         with mock.patch('cad_server.viewer.reveal.reveal_path', side_effect=CannotReveal('xdg-open is not installed')):
-            status, _, answer = self.server.request('POST', '/api/v1/local/reveal', headers=headers, body=body)
+            status, _, answer = self.server.request('POST', '/api/local/reveal', headers=headers, body=body)
             self.assertEqual((status, json.loads(answer)['error']), (501, 'No file manager can be opened on this computer.'))
         gone = json.dumps({'path': str(self.target.with_name('gone.step'))}).encode()
-        self.assertEqual(self.server.request('POST', '/api/v1/local/reveal', headers=headers, body=gone)[0], 404)
+        self.assertEqual(self.server.request('POST', '/api/local/reveal', headers=headers, body=gone)[0], 404)
         relative = json.dumps({'path': self.target.name}).encode()
-        self.assertEqual(self.server.request('POST', '/api/v1/local/reveal', headers=headers, body=relative)[0], 400)
+        self.assertEqual(self.server.request('POST', '/api/local/reveal', headers=headers, body=relative)[0], 400)
