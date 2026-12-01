@@ -262,7 +262,6 @@ class Models:
         server = self.daemon.serve({})
         with self.lock:
             record = self.records[ident]
-            record["opened"] = True
             version, name, xbf = record["version"], record["source"]["name"], record["source"]["xbf"]
         server.remember(xbf)  # its file, which the server's route looks at (a model whose .xbf is gone is not held)
         server.register_model(ident, name, lambda: self.load(ident), version)
