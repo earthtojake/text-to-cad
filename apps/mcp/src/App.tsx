@@ -15,7 +15,7 @@ import { frameDocumentStore } from './host/files';
 import { createLaunchedReads } from './host/launched';
 import { createLiveRegistry, describeView } from './host/live';
 import { chatReach } from './host/prompt';
-import { loadNextRelease } from './host/release';
+import { followedUpdate, forgetFollowedUpdate, loadNextRelease } from './host/release';
 import type { Launch, Server } from './host/server';
 import { createViewSync } from './host/sync';
 import { createTunnelClient, createTunnelFetch, createTunnelWorkspace, TUNNEL_ORIGIN } from './host/tunnel';
@@ -23,6 +23,9 @@ import ModelView, { type ViewReporter } from './ModelView';
 import { Banner } from './Notice';
 
 interface Showing { launch: Launch; sequence: number }
+
+// The note of an update the app this one replaced followed (`host/release.ts`).
+const FOLLOWED = { read: followedUpdate, forget: forgetFollowedUpdate };
 
 declare const __CAD_BUILD__: string | undefined;
 // Which build this page is, where it is not the release's own: vite.config.mjs names it
@@ -209,7 +212,7 @@ export default function App({ bridge, server, launch: initial }: { bridge: Bridg
   const linkOrigin = useMemo(() => (paged ? () => engineOrigin.current : null), [paged]);
   const shell = useViewerShell({ workspace, tabStore, system: context.theme === 'dark' ? 'dark' : 'light',
     preferred: [context.locale, ...(navigator.languages ?? [navigator.language])], clipboard: frameClipboard,
-    origin: linkOrigin, update: { restartForSkills: true, onRestarted: () => { if (!loadNextRelease(version)) setStale(true); } } });
+    origin: linkOrigin, update: { followed: FOLLOWED, restartForSkills: true, onRestarted: () => { if (!loadNextRelease(version)) setStale(true); } } });
   const { locale, updater } = shell;
   const updating = updater.phase.phase !== 'idle';
   // The navbar's links: the same as every app's (Discord, GitHub and a new issue), followed through the

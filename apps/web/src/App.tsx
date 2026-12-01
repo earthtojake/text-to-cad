@@ -5,7 +5,8 @@ import { useViewerShell } from '@cad/ui/shell';
 import type { TabStore } from '@cad/ui/tab-store';
 import type { CadClient, Workspace } from '@cad/core/client';
 import { reloadWhenClean } from './host/reloadWhenClean.js';
-import { UpdateButton, noteFollowedUpdate } from '@cad/ui/update';
+import { UpdateButton } from '@cad/ui/update';
+import { followedUpdate, forgetFollowedUpdate, noteFollowedUpdate } from './host/followedUpdate.js';
 import { english, translator } from '@cad/ui/i18n';
 import { createBrowserDownloads } from './host/downloads';
 import { createNewTabOpener } from './host/newTab.js';
@@ -25,6 +26,8 @@ const subscribeToSystemDark = (onChange: () => void) => {
   return () => query.removeEventListener('change', onChange);
 };
 const systemPrefersDark = () => matchMedia(DARK_QUERY).matches;
+// The tab's note of an update the page it reloaded from followed (`host/followedUpdate.js`).
+const FOLLOWED = { read: () => followedUpdate(), forget: () => forgetFollowedUpdate() };
 
 /** The operating system's colour scheme, live: what a person's System appearance means on the web. */
 export function useSystemScheme(): 'light' | 'dark' {
@@ -50,12 +53,12 @@ export default function App({ client, workspace, history, tabStore, language: ch
   }, []);
   // cad's own update, the person's settings, the appearance and the host's engine ports: the shared shell's. An update
   // followed through the engine's restart reloads the page into the release that comes back, the tab noting the
-  // release it followed it from (`noteFollowedUpdate`), so the page loaded there says it is updated, or why not.
+  // release it followed it from (`host/followedUpdate.js`), so the page loaded there says it is updated, or why not.
   const system = useSystemScheme();
   const [startedOn] = useState(() => String(workspace.server.release || ''));
   const shell = useViewerShell({ workspace, tabStore, system, preferred: navigator.languages ?? [navigator.language],
     initialLanguage: chosenLanguage, clipboard: browserClipboard, origin: () => window.location.origin,
-    update: { onRestarted: () => { noteFollowedUpdate(startedOn); reload(); } } });
+    update: { followed: FOLLOWED, onRestarted: () => { noteFollowedUpdate(startedOn); reload(); } } });
   const { locale, updater } = shell;
   // The engine under the page, as its stream says it: gone (and refused), back, restarted, replaced by another process.
   const engine = useEngine(workspace, { follow: Boolean(import.meta.env?.DEV), reload });
