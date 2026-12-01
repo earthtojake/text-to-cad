@@ -143,9 +143,10 @@ function relativePath(path) {
   return path.split('/').every(segment => segment !== '' && segment !== '.' && segment !== '..' && !isControl(segment));
 }
 
-// What no path holds, as Python's `str.isprintable` tells it (`cad share`'s and `cad import`'s rule, the service's too):
-// a control or format character, a line or paragraph separator, a space but the ASCII one, what Unicode assigns nothing.
-const UNPRINTABLE = /[\p{Cc}\p{Cf}\p{Cs}\p{Co}\p{Cn}\p{Zl}\p{Zp}]|(?! )\p{Zs}/u;
+// What no path holds, by explicit ranges of code points (`cad share`'s, `cad import`'s and the service's: the same
+// ranges), so every runtime judges alike: C0 and C1 controls and DEL, every space but the ASCII one, the invisible and
+// format characters, surrogates and the two noncharacters at a plane's end.
+const UNPRINTABLE = /[\u0000-\u001f\u007f-\u00a0\u00ad\u034f\u061c\u115f-\u1160\u1680\u17b4-\u17b5\u180b-\u180f\u2000-\u200f\u2028-\u202f\u205f-\u206f\u3000\u3164\ud800-\udfff\ufe00-\ufe0f\ufeff\uffa0\ufff0-\ufffb\ufffe-\uffff\u{1bca0}-\u{1bca3}\u{1d173}-\u{1d17a}\u{e0000}-\u{e0fff}]/u;
 // A version control's folders, whose settings run commands where an import writes them (and Windows' short names of
 // them); the code points HFS+ ignores in a name; a repository's bare form, `HEAD` beside `objects` and `refs`.
 const VERSION_CONTROL = new Set(['.git', '.hg', '.svn', '.bzr', '_darcs', '.jj', '.pijul', '.fslckout', '_fossil_']);
@@ -157,13 +158,15 @@ const UNSAFE_SOURCE = new Set(['sitecustomize.py', 'usercustomize.py', 'agents.m
 const DEVICES = new Set(['con', 'prn', 'aux', 'nul', 'conin$', 'conout$',
   ...['com', 'lpt'].flatMap(port => [...'0123456789\u00b9\u00b2\u00b3'].map(digit => port + digit))]);
 
-/** A path's segment as the file systems that open it compare it (without what HFS+ ignores, composed, without the dots
- * and spaces Windows drops from a name's end, in lower case). */
-const folded = segment => segment.replace(HFS_IGNORED, '').normalize('NFC').replace(/[. ]+$/, '').toLowerCase();
+/** A path's segment as every rule of a name compares it, by the recipe `cad share`, `cad import` and the service follow
+ * too: without what HFS+ ignores, before an NTFS stream's `:`, NFKC, `İ` and `ı` as `i`, without the dots and spaces
+ * Windows drops from a name's end, its ASCII letters in lower case. */
+const folded = segment => segment.replace(HFS_IGNORED, '').split(':')[0].normalize('NFKC').replace(/[\u0130\u0131]/g, 'i')
+  .replace(/[. ]+$/, '').replace(/[A-Z]/g, letter => letter.toLowerCase());
 const isControl = segment => VERSION_CONTROL.has(folded(segment)) || CONTROL_SHORT.test(folded(segment));
 /** Whether Windows holds a file of the name `segment`. */
 const windowsHolds = segment => segment !== '' && !/[<>"|?*]/.test(segment) && !/[. ]$/.test(segment)
-  && !DEVICES.has(segment.split('.')[0].trim().toLowerCase());
+  && !DEVICES.has(folded(segment).split('.')[0].replace(/^ +| +$/g, ''));
 
 /** Whether a share's source may hold a file at `path` (a path a share takes): no hidden segment, no `__pycache__`,
  * nothing Windows cannot name, and no file Python runs on its own (a start-up file, a `.pth`, compiled code) or an
@@ -172,7 +175,7 @@ function sourceName(path) {
   const parts = path.split('/');
   const name = folded(parts.at(-1));
   return parts.every(part => !part.startsWith('.') && windowsHolds(part) && folded(part) !== '__pycache__')
-    && !UNSAFE_SOURCE.has(name) && !/\.(?:pth|pyc|pyo)$/.test(name);
+    && !UNSAFE_SOURCE.has(name) && !/\.(?:pyc|pyo|so|pyd|fwork|dll|dylib|pth)$/.test(name);
 }
 
 /** The path of a `HEAD` among `paths` beside an `objects` and a `refs` folder, which git takes for a repository; or
@@ -246,6 +249,12 @@ function readShareManifest(value) {
   }
   const bare = bareHead([...Object.keys(files), ...Object.keys(source)]);
   if (bare !== null) throw damaged(`the share's manifest names ${quote(bare)} beside objects and refs, a repository's bare form.`);
+  const seen = new Map();
+  for (const path of [...Object.keys(files), ...Object.keys(source)]) {
+    const key = path.split('/').map(folded).join('/');
+    if (seen.has(key)) throw damaged(`the share's manifest names ${quote(seen.get(key))} and ${quote(path)}, one file where a system compares names without their case.`);
+    seen.set(key, path);
+  }
   return value;
 }
 
