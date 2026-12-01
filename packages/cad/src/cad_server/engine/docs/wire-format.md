@@ -164,41 +164,43 @@ view's capability, which hosts keep from the model.
 | `GET /api/v1/local/open-in?id=<id>` | Open in: `{"targets": [{"target", "kind", "name", "present", "apps": [{"id", "name", "refuses"}], "default"}], "fileManager"}` -- a model's `source` (its script, kind `script`) then one `export:<kind>` for each kind of file its last build wrote, a file's `source` alone; each with whether it is there now and the apps found on this computer that take its kind (`_internal/apps.py`: looked for in the background, never on a request). The id of a file a project's folder listed since this engine started that is no document answers its one target, `source`, its `kind` by its extension (`apps.FILES`): `code` (source and structured text: the editors found), `text` (plain text, markdown, tables: the editors), `pdf`, `image`, `cad` (another CAD tool's native file), `fcstd` (FreeCAD where found), `blend` (Blender where found), or `file` for any other extension or none, which no app takes. A KiCad's `name` says its version (`KiCad 9.0.6`, `KiCad 10.99 nightly`), and `refuses: "newer"` marks one that cannot read this file's format, listed rather than hidden; `default: false` where the operating system's own handler is never started: an allow-list by extension (`apps.defaults`), so it is false on code (a handler may run it), on a `.kicad_*` file and on every extension no list names -- and on every file where there is no handler, a Linux without `xdg-open` -- and absent on a document type's other files, text, PDFs, images and other tools' CAD files; `fileManager` `finder`, `explorer` or `files`; 404 for an unknown id |
 | `POST /api/v1/local/open` | `{"id", "target", "app"}`: one of those targets in one of its apps, or `"default"` (the system's own handler), started detached and never through a shell (a KiCad by its board or schematic editor, as the file's extension says; Blender on its own `.blend` as any app, and on any other file with the package's import script, `--python`, and the file as the one argument after `--`): 204; 400 for a target the id lacks, an app not found for its kind, a KiCad that `refuses` the file or `"default"` on a file whose `default` is false, whatever the request says, and for an app that could not be started (`{"error", "hint"}`: a program missing on the person's computer); 404 for an id or a file not there. Only the server's own paths and apps are opened |
 
-A kind's routes: `xbf` (a model's `.xbf`, whoever made it) and `step` --
-`source`, the document's own bytes, which its page reads and derives everything it shows from (its structure,
-meshes, element facts, measures, mechanism: the view core, a WebAssembly build of the kernel), and a model built from code's
+A kind's routes under `/api/v1`, none of which the viewer's page reads now (every renderer reads its document under
+`/api`, above): `xbf` (a model's `.xbf`, whoever made it) and `step` --
+`source`, the document's own bytes, and a model built from code's
 `POST preview` (**Parameters**); an `.xbf` exports the file itself as `original`. The reads a
 page made of the engine for a kernel document before -- `structure`, `parts/<key>` and everything under it,
 `measure`, `kinematics`, `POST pose`, `POST mesh` -- are gone, a 404 naming the kind's routes; the engine's own
 vocabulary keeps the reads its own clients make through the door (`cad inspect`, a snapshot). `dxf` --
-`drawing`, `source`; `kicad_pcb` and `kicad_sch` -- `project`, the files of the document's project its page reads
-and plots itself (**A KiCad document's project**, below), each sent by `source?name=<name>`, and `source`, the
-document's own file; `kicad_pcb` -- `plot`, 0.11's plot of the
+`drawing`, `source`; `kicad_pcb` and `kicad_sch` -- `project`, the files of the document's project (**A KiCad
+document's project**, below), each sent by `source?name=<name>`, and `source`, the document's own file; `kicad_pcb` -- `plot`, 0.11's plot of the
 board, which no page asks for (0.11's `drc` is gone: `cad kicad drc` checks a board); `kicad_sch` -- `plot`, likewise;
 `urdf`, `srdf` --
-`project`, the robot's files its page reads and resolves itself (**A robot's files**, below), each sent by
+`project`, the robot's files (**A robot's files**, below), each sent by
 `source?name=<name>`, and `source`, the description's own file (0.11's `structure` and `parts/<digest>`, the robot
 the server resolved, are gone); `stl`, `glb`, `3mf` -- `source`. The version a page waits on is
 `serve.py`'s own, asked in process (`viewer/engine_app.py`: its `/api/doc/<id>/version`), never served over the
 engine's HTTP listener. The look's environment image is `serve.py`'s at the API's own path
 (`/api/v1/look/environment`), the one its record names, which the daemon's listener serves as it is.
 
-**A KiCad document's project.** `GET <api>/project` of a board or a schematic is the files its page's KiCad reader
-plots (`viewer/kicad_project.py`): `{"version", "document", "files": [{"name", "version", "bytes"}]}`, and of a
-schematic `"root"`, its hierarchy's root sheet. A board's are the board and the `.kicad_pro` beside it; a schematic's
-every sheet of its hierarchy from its project's root sheet, each `Sheetfile` followed (`cad.kicad._files`), and the
-root's `.kicad_pro`; the document's own first. Each is named relative to the document's folder, `/` between folders;
-its `version` is its state (as every file's, above), and `version` theirs together, which changes when any of them does. A
+**A KiCad document's project.** A board's or a schematic's read (`GET /api/documents/<id>`) lists the files its
+page's KiCad reader plots (`viewer/kicad_project.py`), the document's own first. A board's are the board and the
+`.kicad_pro` beside it; a schematic's every sheet of its hierarchy from its project's root sheet, each `Sheetfile`
+followed (`cad.kicad._files`), and the root's `.kicad_pro`. Each is named relative to the document's folder, `/`
+between folders; its `version` is its state (as every file's, above), and the document's `version` theirs together,
+which changes when any of them does. A
 regular file with a KiCad design file's suffix inside the document's folder, every link resolved and no segment of its
 name hidden, is listed; a sheet outside it only where the hierarchy names it and it is a regular `.kicad_sch` the
 catalog opens by its path anyway (its own name not hidden, nor a folder below its `..` steps), named by its path from
 the document's folder (`../common/power.kicad_sch`), as the page's reader joins a `Sheetfile` to its sheet's folder.
 Any other file a sheet names (a key, a link to one, a file of another kind) is not listed, and the reader says the
-sheet is not there. `GET <api>/source?name=<name>` sends one of them by that name, its version in `x-cad-version`; a name
-the listing does not hold now is a 404, and no path a request names is opened. `GET /api/v1/documents/<id>/version` of
-a board or a schematic answers that combined version (`building`, `failed`, `progress` and `parameters` null), once it
-is not `after` or after `wait` seconds (at most 60), the files looked at twice a second, so a page waits on a sibling's
-save as on a model's build. What the listing found is kept by the files' stamps and found again when one changes.
+sheet is not there. `GET /api/documents/<id>/file?name=<name>` sends one of them by that name, its version in
+`x-cad-version`; a name the listing does not hold now is a 404, and no path a request names is opened. The page's
+reader finds the root sheet and the project file from the files alone, and the page's event stream says the document
+again when any of them changes, so a page plots a sibling's save as it does its own file's. What the listing found is
+kept by the files' stamps and found again when one changes. The same listing is answered under `/api/v1` (`GET
+<api>/project`: `{"version", "document", "files": [{"name", "version", "bytes"}]}`, and of a schematic `"root"`, its
+hierarchy's root sheet; each file `GET <api>/source?name=`; their combined version by the version route, its
+`building`, `failed`, `progress` and `parameters` null), which the page no longer reads.
 
 **A robot's files.** A URDF's or an SRDF's read (`GET /api/documents/<id>`) lists the files its page on this computer
 resolves the robot from (`viewer/robot_files.py`): every file of it the engine reads, wherever it is -- the description, an SRDF's URDF
