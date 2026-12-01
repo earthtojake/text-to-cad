@@ -237,7 +237,7 @@ export default defineConfig(async ({ command }) => (refuseClientTokens(), {
     // token to what it forwards, so no other origin (another localhost port among them) may
     // read what it answers. Vite's default lets every localhost origin.
     cors: false,
-    // The API (/api: every route the page calls, /api/v1/...) goes to the Python backend;
+    // The API (/api: every route the page calls) goes to the Python backend;
     // everything else is the client, served by Vite with HMR. The prefix collides with none
     // of Vite's own reserved /@vite/, /@fs/ or /@id/.
     //
