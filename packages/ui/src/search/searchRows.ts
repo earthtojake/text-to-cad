@@ -1,4 +1,5 @@
-import { filterModels, type LibraryModel } from "../library/ModelLibrary.js";
+import type { HomeRow } from "@cad/core/client";
+import { filterModels } from "../library/ModelLibrary.js";
 import { lastActivity } from "../lib/age.js";
 
 /** How many rows the search draws at most; past it, a line says how many more there are. */
@@ -7,9 +8,9 @@ export const SEARCH_LIMIT = 50;
 /** The project a row's document is in, as the search names it; null, a standalone document. */
 export interface SearchProject { id: string; name: string }
 /** One document the search lists: the row of it, its key (one row a document) and its project. */
-export interface SearchRow<Model extends LibraryModel = LibraryModel> {
+export interface SearchRow {
   key: string;
-  model: Model;
+  model: HomeRow;
   project: SearchProject | null;
 }
 /**
@@ -17,16 +18,15 @@ export interface SearchRow<Model extends LibraryModel = LibraryModel> {
  * library's other documents, under "Other projects"; `recent`, the latest documents where nothing is typed and the
  * document on screen is in no project; `found`, what a search finds where it is in none (one list, no heading).
  */
-export interface SearchGroup<Model extends LibraryModel = LibraryModel> {
+export interface SearchGroup {
   id: "here" | "other" | "recent" | "found";
-  rows: SearchRow<Model>[];
+  rows: SearchRow[];
 }
 
-const slashed = (path: string) => String(path || "").replace(/\\/g, "/").replace(/\/+$/, "");
-/** A document's key: its id where the host names one, else its path. */
-export const rowKey = (model: LibraryModel) => model.id || slashed(model.path);
+/** A document's key: its id. */
+export const rowKey = (model: HomeRow) => model.id;
 
-const latestFirst = <Model extends LibraryModel>(models: readonly Model[]) => models.map((model, index) => ({ model, index }))
+const latestFirst = (models: readonly HomeRow[]) => models.map((model, index) => ({ model, index }))
   .sort((a, b) => (lastActivity(b.model) ?? 0) - (lastActivity(a.model) ?? 0) || a.index - b.index).map(({ model }) => model);
 
 /**
@@ -40,26 +40,26 @@ const latestFirst = <Model extends LibraryModel>(models: readonly Model[]) => mo
  *
  * The words narrow `here` as well, so an answer for fewer words stands until the one for these arrives.
  */
-export function searchGroups<Model extends LibraryModel>({ list, here = null, names = new Map(), query, project = null, limit = SEARCH_LIMIT }: {
+export function searchGroups({ list, here = null, names = new Map(), query, project = null, limit = SEARCH_LIMIT }: {
   /** The library's documents (`list()`). */
-  list: readonly Model[];
+  list: readonly HomeRow[];
   /** The host's rows of the project on screen; null while there are none. */
-  here?: readonly Model[] | null;
+  here?: readonly HomeRow[] | null;
   /** The projects' names, by id. */
   names?: ReadonlyMap<string, string>;
   query: string;
   project?: SearchProject | null;
   limit?: number;
-}): { groups: SearchGroup<Model>[]; total: number } {
+}): { groups: SearchGroup[]; total: number } {
   const typed = query.trim().length > 0;
-  const rowOf = (model: Model, own: SearchProject | null = null): SearchRow<Model> => ({ key: rowKey(model), model,
-    project: own ?? (model.project && names.has(model.project) ? { id: model.project, name: names.get(model.project)! } : null) });
-  let groups: SearchGroup<Model>[];
+  const rowOf = (model: HomeRow, own: SearchProject | null = null): SearchRow => ({ key: rowKey(model), model,
+    project: own ?? (model.project && names.has(model.project.id) ? { id: model.project.id, name: names.get(model.project.id)! } : null) });
+  let groups: SearchGroup[];
   if (project) {
     const inside = filterModels(here ?? [], query).map(model => rowOf(model, project));
-    const keys = new Set(inside.flatMap(row => [row.key, slashed(row.model.path)]));
-    const others = typed ? latestFirst(filterModels(list, query).filter(model => model.project !== project.id
-      && !keys.has(rowKey(model)) && !keys.has(slashed(model.path)))).map(model => rowOf(model)) : [];
+    const keys = new Set(inside.map(row => row.key));
+    const others = typed ? latestFirst(filterModels(list, query).filter(model => model.project?.id !== project.id
+      && !keys.has(rowKey(model)))).map(model => rowOf(model)) : [];
     groups = [{ id: "here", rows: inside }, { id: "other", rows: others }];
   } else groups = [{ id: typed ? "found" : "recent", rows: latestFirst(typed ? filterModels(list, query) : list).map(model => rowOf(model)) }];
   const total = groups.reduce((sum, group) => sum + group.rows.length, 0);
