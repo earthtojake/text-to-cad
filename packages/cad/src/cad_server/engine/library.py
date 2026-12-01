@@ -387,7 +387,9 @@ class Notes:
         self._fill(path, version, {"parts": int(parts)})
 
     def picture(self, path: str | os.PathLike, png: bytes, version: str | None = None) -> None:
-        """``png`` kept as the picture of the file at ``path`` at ``version`` (its version now, by default)."""
+        """``png`` kept as the picture of the file at ``path`` at ``version`` (its version now, by default). The
+        picture already kept of that version, byte for byte, is kept as it is, with when it was taken: a page sends
+        one each time it shows the file, and only another picture is news."""
         self._fill(path, version, {"pictured": time.time()}, png)
 
     def _fill(self, path: str | os.PathLike, version: str | None, fields: dict[str, Any],
@@ -403,6 +405,9 @@ class Notes:
         inside = f"{DOCUMENTS}/{ident}"
         with self._lock(ident):
             old = self._kept(ident)
+            if png is not None and old.get("version") == version and "pictured" in old \
+                    and self.cache.read(f"{inside}/{PICTURE}") == png:
+                return
             note = {**(old if old.get("version") == version else {}), "schema": SCHEMA, "path": found,
                     "version": version, **fields}
             try:
@@ -416,7 +421,7 @@ class Notes:
             except OSError:
                 return
             _NOTES[(str(self.cache.root), ident)] = note
-            if note != old or png is not None:
+            if note != old:
                 _WRITTEN += 1
 
     def png(self, ident: str, version: str | None) -> bytes | None:

@@ -31,8 +31,8 @@ from urllib.parse import unquote, urlparse
 from cad.registry import DOCUMENT_TYPES
 from cad_server.engine.state import stamp
 
-__all__ = ["Listing", "VIEWS", "entries", "file_of", "file_stamp", "glb_beside", "listing", "look", "size_of", "state",
-           "together"]
+__all__ = ["Listing", "VIEWS", "entries", "file_of", "file_stamp", "folder_time", "glb_beside", "listing", "look",
+           "size_of", "state", "together"]
 
 # How each kind's document is viewed (``cad.registry``'s ``view``), by the kind the API names it by (``wire``).
 VIEWS = {entry.wire: entry.view for entry in DOCUMENT_TYPES.values()}
@@ -73,11 +73,19 @@ def look(path: str) -> str | None:
 
 
 def state(found: os.stat_result) -> str | None:
-    """What a path one ``stat`` found is, as the watcher compares it: a regular file's version, a folder's state (its
-    entries changing move it), None for anything else."""
+    """What a path one ``stat`` found is, as the watcher compares it: a regular file's version; a folder's state, its
+    time (which its entries changing move, ``folder_time``) and its own state token (``state.stamp``: another folder
+    put in its place with the same time is another state); None for anything else."""
     if stat_module.S_ISREG(found.st_mode):
         return stamp(found)
-    return f"folder-{found.st_mtime_ns}" if stat_module.S_ISDIR(found.st_mode) else None
+    return f"folder-{found.st_mtime_ns}-{stamp(found)}" if stat_module.S_ISDIR(found.st_mode) else None
+
+
+def folder_time(said: str | None) -> int | None:
+    """The time a folder's state (``state``) says its entries last changed, in nanoseconds; None for any other state."""
+    if not said or not said.startswith("folder-"):
+        return None
+    return int(said.split("-", 2)[1])
 
 
 def together(files) -> str:
