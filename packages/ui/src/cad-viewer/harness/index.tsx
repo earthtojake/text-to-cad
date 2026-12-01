@@ -16,7 +16,11 @@ const tabStore = createTabStore(memoryTabRecord());
 const live = createLiveRegistry();
 const host = { clipboard: { writeText: async () => {}, writeImage: async () => {} }, promptContext: unavailablePromptContext,
   environment: { colorScheme: 'light' as const } };
-const history = createMemoryHistory({ document: new URLSearchParams(location.search).get('file') || '', place: RECENTS_PLACE });
+// A document the page is asked for by its path is opened by it once and shown by its id, as each app's host does; one
+// that will not open is named by its path, so the view says it is not there.
+const asked = new URLSearchParams(location.search).get('file') || '';
+const first = asked ? await client.documents.open(asked, { keep: true }).then(document => document.id, () => asked) : '';
+const history = createMemoryHistory({ document: first, place: RECENTS_PLACE });
 // Every document the view went to after its first, in order, by its id (`''` the home).
 const shows: string[] = [];
 history.subscribe(() => { shows.push(history.current().document); });
