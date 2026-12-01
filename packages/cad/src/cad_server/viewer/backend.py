@@ -1,16 +1,12 @@
-"""Files by absolute path: the one rule every route applies to a file it is named, and the gate on
-the bytes the asset route sends.
+"""Files by absolute path: the one rule every route applies to a file it is named.
 
-There is no served directory. Every ``?file=`` -- and every path in a request's body -- names a
+There is no served directory. Every ``?path=`` -- and every path in a request's body -- names a
 file by its ABSOLUTE path, anywhere on this machine, and anything else is refused with a 400: a
 relative file a launch names is read from the launch's folder before it is registered. Nothing is
 refused for WHERE it is: no root, no containment, and no rule about hidden folders on the way to a
-file that is named.
-
-What is refused is what would LEAVE as bytes. The asset route sends only CAD files and their
-sidecars (``scanner.is_served_cad_asset``), so a ``.py``, a config or a key file is a 404 whatever
-path names it, and the browser's same-origin policy -- no ``Access-Control-*`` header is ever
-served (``http_app``) -- keeps another site from reading even those.
+file that is named. What leaves as bytes is a document's own files alone, each by the name its read
+lists (``document_files``), and the browser's same-origin policy -- no ``Access-Control-*`` header is
+ever served (``http_app``) -- keeps another site from reading even those.
 
 A path is a filesystem path, never a URL: nothing here percent-decodes it. On Windows it names its
 drive (``C:\\models\\a.step`` or ``C:/models/a.step``); a UNC path (``\\\\host\\share\\a.step``) is
@@ -22,9 +18,7 @@ from __future__ import annotations
 
 import os
 
-from .scanner import is_served_cad_asset
-
-__all__ = ["absolute_path", "asset_path"]
+__all__ = ["absolute_path"]
 
 
 def absolute_path(ref) -> str:
@@ -42,9 +36,3 @@ def absolute_path(ref) -> str:
     if not absolute:
         raise ValueError(f"{ref} is not an absolute path: name the file by its absolute path")
     return os.path.abspath(ref)
-
-
-def asset_path(ref) -> str | None:
-    """The file the asset route may send for ``ref``: a CAD file, else ``None`` (404)."""
-    path = absolute_path(ref)
-    return path if is_served_cad_asset(path) else None

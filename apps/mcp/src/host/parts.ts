@@ -73,8 +73,8 @@ export const BODY_MOVED = 'cad-document-moved';
 /**
  * The whole of a body answered a part at a time (`first`, a `partOf`): the first part, then a range of
  * at most `TUNNEL_REPLY_MAX_BYTES` at a time as the reader reads on, each naming the body it continues
- * (`if-range: <etag>`), which the server kept and cuts the part from rather than producing the body
- * again. A part that is not the next part of the same body -- not a `206`, another range or length, or
+ * (`if-range: <etag>`), which the server reads again from where it is (a file, a preview the engine holds). A part
+ * that is not the next part of the same body -- not a `206`, another range or length, or
  * another `etag`: the body changed meanwhile, which fails it as a file that moved (`code` `BODY_MOVED`) -- fails the
  * read (`ANOTHER_BODY`), as a broken connection would, and so does a first part with no `etag` to name; what the reader verifies of a body (a
  * tessellation's digest) it verifies of the whole.

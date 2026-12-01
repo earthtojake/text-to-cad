@@ -3,28 +3,21 @@
 The page's KiCad reader draws a board or a schematic from its project's text (``@cad/core``'s ``lib/kicad``): this
 module says which files of the document's project it may read, and is the only way it reads them.
 
-* ``GET /api/documents/<id>`` (``found``): the files as every document's are listed (``document_files``), each sent
-  by ``GET /api/documents/<id>/file?name=``; nothing beside them.
-* ``GET /api/v1/documents/<kicad_pcb|kicad_sch>/<id>/project`` (``listing``): ``{"version", "document", "files"}``
-  and, of a schematic, ``"root"``: each file by its ``name`` relative to the document's folder (``/`` between
-  folders), its ``version`` (its state, ``state.stamp``) and its ``bytes``, the document's own first; ``document`` its own name;
-  ``root`` the hierarchy's root sheet; ``version`` what they are together, which changes when any of them does.
-* ``GET .../source?name=<name>`` (``file_of``): that file's bytes, its version in ``x-cad-version``; a name the
-  listing does not hold now is a 404. The path opened is the listing's own: no path a request names is opened.
-* ``GET /api/v1/documents/<id>/version?after=V&wait=S`` (``wait``): the combined version, once it is not ``V`` or
-  after ``S`` seconds, in the shape the engine answers a kernel document's in, so a page waits on a KiCad document
-  as it waits on a model.
+``GET /api/documents/<id>`` (``found``) lists the files as every document's are listed (``document_files``): each by
+its ``name`` relative to the document's folder (``/`` between folders), its version (its state, ``state.stamp``) and
+its size, the document's own first, each sent by ``GET /api/documents/<id>/file?name=``; nothing beside them. A name
+the listing does not hold now is a 404: the path opened is the listing's own, and no path a request names is opened.
 
 The files are the project's (``cad.kicad._files``): of a board, the board and the ``.kicad_pro`` beside it; of a
 schematic, every sheet of its hierarchy from the project's root sheet (``sheet_files``: each ``Sheetfile`` followed)
 and the root's ``.kicad_pro``. A file inside the document's own folder, every link on its way resolved, that is a
 regular file with a KiCad design file's suffix and no hidden segment, is listed by its path there. A sheet outside
 it is listed only where the hierarchy names it (``sheet_files``, links resolved) and it is a regular ``.kicad_sch``
-the catalog would open by its path anyway (``scanner.is_catalog_file``: a CAD file, its own name not hidden, as every
-document is opened by its absolute path), no hidden folder below the ``..`` steps of its name, which is its path from
+a page would open by its path anyway (``scanner.is_document_file``: a CAD file, its own name not hidden, as every
+document is read by its absolute path), no hidden folder below the ``..`` steps of its name, which is its path from
 the document's folder (``../common/power.kicad_sch``), as the page's reader joins a ``Sheetfile`` to the folder of
 the sheet naming it; any other file a hostile schematic names (a key, a link to one, a file of another suffix) is
-not, and the page's reader says the sheet is not there. ``source?name=`` sends a listed name alone. Nothing is read
+not, and the page's reader says the sheet is not there. Nothing is read
 but the sheets' own names of their sheets; a file's version is its ``stat``. What was found is kept by the files'
 stamps, and found again only when one changes.
 """
@@ -33,19 +26,14 @@ from __future__ import annotations
 
 import os
 import threading
-import time
 from pathlib import Path, PurePosixPath
 
-from .document_files import Listing, file_stamp, size_of, together
+from .document_files import Listing, file_stamp
 
-__all__ = ["KINDS", "file_of", "found", "listing", "version", "wait"]
+__all__ = ["found"]
 
-KINDS = frozenset({"kicad_pcb", "kicad_sch"})
 # The suffixes a project file the page reads has.
 _SUFFIXES = (".kicad_pcb", ".kicad_sch", ".kicad_pro")
-# How often a wait looks at the files, in seconds, and the longest it waits (the engine's own wait's).
-_LOOK = 0.5
-WAIT_LIMIT = 60.0
 # What was found of each document (its real path and kind): every file it looked for, there or not, by its path with
 # its stamp then (None for none), and the files it found, ``(name, path)``.
 _FOUND: dict[tuple[str, str], tuple[tuple[tuple[str, str | None], ...], tuple[tuple[str, str], ...]]] = {}
@@ -69,10 +57,10 @@ def _named(real: str, folder: str) -> str | None:
 def _outside(real: str, folder: str) -> str | None:
     """The name of a sheet outside ``folder`` that the hierarchy names (``real``, resolved): its path from ``folder``,
     its ``..`` steps first, ``/`` separated; None for a file a page may not read (see the module): not a
-    ``.kicad_sch``, one the catalog would not open, a hidden folder below the steps, or another drive."""
-    from .scanner import is_catalog_file
+    ``.kicad_sch``, one a page would not open, a hidden folder below the steps, or another drive."""
+    from .scanner import is_document_file
 
-    if not real.lower().endswith(".kicad_sch") or not is_catalog_file(real):
+    if not real.lower().endswith(".kicad_sch") or not is_document_file(real):
         return None
     try:
         relative = os.path.relpath(real, folder)
@@ -143,40 +131,3 @@ def found(path: str, kind: str) -> Listing:
         raise FileNotFoundError(f"No file at {path}")
     return Listing(tuple(files), {}, looked)
 
-
-def listing(path: str, kind: str) -> dict:
-    """What ``GET .../project`` answers of the document at ``path`` (``kind``: ``kicad_pcb``, ``kicad_sch``)."""
-    files = found(path, kind).files
-    answer: dict = {"version": together(files), "document": files[0][0],
-                    "files": [{"name": name, "version": stamp, "bytes": size_of(stamp)}
-                              for name, _where, stamp in files]}
-    if kind == "kicad_sch":
-        from cad.kicad._files import root_sheet
-
-        root = _named(os.path.realpath(root_sheet(os.path.realpath(path))), os.path.dirname(os.path.realpath(path)))
-        answer["root"] = root if root in {name for name, _where, _version in files} else files[0][0]
-    return answer
-
-
-def file_of(path: str, kind: str, name: str) -> str | None:
-    """The path of the project file ``name`` (as ``listing`` names it) of the document at ``path``, or None."""
-    for listed, where, _version in _files(path, kind)[0]:
-        if listed == name:
-            return where
-    return None
-
-
-def version(path: str, kind: str) -> str:
-    """The version the document's project files are together now (``listing``'s); FileNotFoundError once it is gone."""
-    return found(path, kind).version
-
-
-def wait(path: str, kind: str, after: str | None, seconds: float) -> str:
-    """``version`` once it is not ``after``, or after ``seconds`` (at most ``WAIT_LIMIT``), looked at twice a second."""
-    deadline = time.monotonic() + min(max(seconds, 0.0), WAIT_LIMIT)
-    while True:
-        found = version(path, kind)
-        left = deadline - time.monotonic()
-        if after is None or found != after or left <= 0:
-            return found
-        time.sleep(min(_LOOK, left))

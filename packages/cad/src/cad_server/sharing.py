@@ -704,19 +704,51 @@ def _described(path: str, kind: str, paired: Path | None = None) -> list[str]:
     return found
 
 
-def robot_view(sources: Sources) -> dict[str, Any]:
-    """What a page needs beside a robot's files (``file_sources``: each at its path under ``sources.root``) to find
-    each file its description names, as the engine finds it: ``urdf``, an SRDF's URDF among them (None for none);
-    ``packages``, the folder of each ROS package a ``package://`` reference names (``mesh_uri.package_root``), by its
-    path from the root (``..`` steps where it is over it); ``references``, the file each reference that names one
-    by an absolute path or a ``file:`` URI names (or by a relative path spelt with ``\\``), by its path from the
-    root; and ``leftOut``, each file left out of them by its path from the root, why (``reason``, ``left_out``'s)
-    and that said in words (``said``, ``LEFT_OUT_SAID``): what a share's manifest says of a robot beside its files
-    (``document``), which the share's page reads them with."""
+def robot_facts(file: str, kind: str, name: Callable[[str], str | None]) -> tuple[dict[str, Any], list[str]]:
+    """The one rule for what a page needs beside a robot's files to find each file its description (``file``, of
+    ``kind``: ``urdf``, ``srdf``) names, as the engine finds it, each path said by ``name`` (its name among the files
+    the page has, from the folder they are named from; None for none): ``urdf``, an SRDF's URDF (the one it pairs with,
+    ``paired_urdf``; None for a URDF, and for an SRDF that pairs with none); ``packages``, the folder of each ROS
+    package a ``package://`` reference names (``mesh_uri.package_root``), by such a name; ``references``, the file each
+    reference that names one by an absolute path or a ``file:`` URI names (or by a relative path spelt with ``\\``,
+    which a page reads as no path of its). With them, the path of the file each reference names, in their order
+    (``as_named``, a path beside the description): what a share holds and what the engine's listing reads are judged
+    from these. A share's facts (``robot_view``) and the engine's listing of a robot (``viewer.robot_files``) are
+    these."""
     from urllib.parse import unquote, urlparse
 
     from cad.engine import mesh_uri
 
+    urdf = paired_urdf(file) if kind == "srdf" else Path(file)
+    facts: dict[str, Any] = {"urdf": name(os.path.normpath(os.path.abspath(urdf))) if kind == "srdf" and urdf else None,
+                             "packages": {}, "references": {}}
+    named: list[str] = []
+    for reference in mesh_references(urdf) if urdf is not None else []:
+        if mesh_uri.scheme(reference) == "package":
+            package = unquote(urlparse(reference).netloc).strip()
+            folder = mesh_uri.package_root(package, urdf.parent.resolve()) if package else None
+            placed = name(str(folder)) if folder is not None else None
+            if placed is not None:
+                facts["packages"].setdefault(package, placed)
+            path = as_named(reference, urdf.parent)
+        else:
+            local = mesh_uri.local_path(reference)
+            path = os.path.normpath(os.path.join(urdf.parent, local)) if local is not None else None
+            if path is not None and (os.path.isabs(local) or "\\" in local):
+                placed = name(path)
+                if placed is not None:
+                    facts["references"].setdefault(reference, placed)
+        if path is not None:
+            named.append(path)
+    return facts, named
+
+
+def robot_view(sources: Sources) -> dict[str, Any]:
+    """What a share's manifest says of a robot beside its files (``document``), which the share's page reads them with:
+    what its page needs to find each file its description names (``robot_facts``, each file by its path from
+    ``sources.root``, ``..`` steps where it is over it; ``urdf`` only where the share holds it) and ``leftOut``, each
+    file left out of them by its path from the root, why (``reason``, ``left_out``'s) and that said in words
+    (``said``, ``LEFT_OUT_SAID``)."""
     root = sources.root or os.path.dirname(sources.file or ".")
 
     def under(path: str) -> str | None:
@@ -725,29 +757,12 @@ def robot_view(sources: Sources) -> dict[str, Any]:
         except ValueError:  # another drive
             return None
 
-    names = {file.path for file in sources.files}
-    urdf = paired_urdf(sources.file) if sources.kind == "srdf" and sources.file else Path(sources.file or ".")
-    shown = under(os.path.normpath(os.path.abspath(urdf))) if urdf is not None else None
-    packages: dict[str, str] = {}
-    references: dict[str, str] = {}
-    for reference in mesh_references(urdf) if urdf is not None else []:
-        if mesh_uri.scheme(reference) == "package":
-            name = unquote(urlparse(reference).netloc).strip()
-            folder = mesh_uri.package_root(name, urdf.parent.resolve()) if name else None
-            placed = under(str(folder)) if folder is not None else None
-            if placed is not None:
-                packages.setdefault(name, placed)
-            continue
-        local = mesh_uri.local_path(reference)
-        # An absolute path, and a relative one spelt with Windows' separator, which a page reads as no path of its.
-        if local is not None and (os.path.isabs(local) or "\\" in local):
-            placed = under(os.path.normpath(os.path.join(urdf.parent, local)))
-            if placed is not None:
-                references.setdefault(reference, placed)
+    facts, _named = robot_facts(sources.file or ".", sources.kind, under)
+    if facts["urdf"] not in {file.path for file in sources.files}:
+        facts["urdf"] = None
     left = [{"name": name, "reason": why, "said": LEFT_OUT_SAID.get(why, why)}
             for path, why in sources.left_out for name in [under(path)] if name is not None]
-    return {"urdf": shown if sources.kind == "srdf" and shown in names else None, "packages": packages,
-            "references": references, "leftOut": left}
+    return {**facts, "leftOut": left}
 
 
 def document(sources: Sources) -> dict[str, Any]:

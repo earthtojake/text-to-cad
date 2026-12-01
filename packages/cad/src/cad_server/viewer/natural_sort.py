@@ -105,7 +105,7 @@ class _CollationTable:
         last = len(runs) - 1
         self.max_bucket = self.run_buckets[last] + self.run_lengths[last]
         # Two bisects per character is the whole cost of the key function, and
-        # the catalog is re-sorted on every status poll. Memoise the answer;
+        # a folder of the home is sorted on every read of it. Memoise the answer;
         # real filenames reuse a few dozen characters.
         self.char_bucket: dict[str, int] = {}
 
@@ -150,11 +150,11 @@ def collation_key(value: str) -> list[tuple[int, int]]:
     """A sort key whose lexicographic order reproduces the collator's sign.
 
     Equal-comparing strings produce EQUAL keys, which matters as much as the
-    order: the catalog sort is stable and ``sensitivity: "base"`` produces a lot
+    order: a folder's sort is stable and ``sensitivity: "base"`` produces a lot
     of ties, so tied entries must keep their directory-walk order.
 
-    Remembered per string: the catalog is re-sorted on every poll, and the table
-    walk was the largest part of an unchanged poll.
+    Remembered per string: a folder is sorted again on every read of it, and the
+    table walk is the largest part of reading one that did not change.
     """
     return list(_collation_key(str(value or "")))
 
