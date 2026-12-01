@@ -92,7 +92,7 @@ are for reading and maintaining the contracts.
 | `TabStore`, `TabRecordStorage`, `createTabStore`, `useTabViewerState` (the tab's one store: its settings, the view of the file on screen, and `FileViewer`'s state from both) | [Tab store](../src/tab-store/tabStore.ts), [the record](../src/tab-store/tabRecord.ts) | `@cad/ui/tab-store` |
 | `CadPreferenceSource`, `createCadPreferences` (the tab's settings as renderers read them) | [Viewer preferences](../src/renderers/workspace/preferences.ts) | `@cad/ui/renderers/workspace` |
 | `DxfRendererOptions` (2D drawings; declines every camera, display and selection command) | [DXF registration](../src/renderers/dxf/index.ts) | `@cad/ui/renderers/dxf` |
-| `BoardRendererOptions` (KiCad boards, drawn flat; declines camera and Display commands), `BoardLiveController`, `BoardLiveState` | [Board registration](../src/renderers/board/index.ts) | `@cad/ui/renderers/board` |
+| `BoardRendererOptions` (KiCad boards, drawn flat; declines camera and Display commands; `kicadPlotter`, a test's stand-in for the page's KiCad reader), `BoardLiveController`, `BoardLiveState` | [Board registration](../src/renderers/board/index.ts) | `@cad/ui/renderers/board` |
 | `MeshRendererOptions` (STL, 3MF, GLB), `LiveViewBinding`, `LiveViewController` | [Mesh registration](../src/renderers/mesh/index.ts), [live binding](../src/renderers/kit/shell/liveBinding.ts) | `@cad/ui/renderers/mesh` |
 | `RobotRendererOptions` (URDF, SRDF), `RobotLiveController`, `RobotLiveState` (`selectedLinks`, `selectedPartIds`) | [Robot registration](../src/renderers/robot/index.ts) | `@cad/ui/renderers/robot` |
 | `ViewerCommands`, `ViewerCommandSource` (the host requests every viewer renderer takes) | [Viewer commands](../src/renderers/workspace/commands.ts) | `@cad/ui/renderers/workspace` |
@@ -130,7 +130,8 @@ download omits the port: the MCP host has no HTTP origin (every request is a `ca
 it has no Export. The XBF renderer publishes only the displayed document, its version and its exports:
 Export writes the document as its code built it, so the menu offers formats alone, never a
 selection or a pose, and the formats follow from the file's kind (`export/formats.ts`) and the document's own, so it
-has nothing to load; it says too whether its scene lies flat on z=0 (`planar`), which adds DXF. The GLB and mesh renderers publish the file shown: its path as the
+has nothing to load; it says too whether its scene lies flat on z=0 (`planar`), which adds DXF. The board and
+schematic renderers publish the same of theirs (KiCad's files of it, its engine's export jobs). The GLB and mesh renderers publish the file shown: its path as the
 document and the catalog hash of the bytes on screen as the revision, which the server checks
 before it converts the file to the other mesh kinds. `FileViewer.navbarActions`, `fileMenuItems` and `overlay` are named
 composition slots: the first is the navbar's right group, outermost (no host fills it now; kept as the host's slot); the second is the end of the file's ⋯ menu,

@@ -3,15 +3,15 @@
 A KiCad board is drawn from one payload, which the page makes itself from the board's text and its project's
 (`.kicad_pro`): `@cad/core/lib/kicad`'s `plotBoard({ name, board, project })`, the one reader of a board (first
 ported from the engine's Python plotter, which 0.12 removed), run in a Worker of the page's
-(`lib/kicad/plotWorkerClient.js`) on the files every host hands it (an engine's `GET <api>/project` and
-`<api>/source?name=`, a share's view, the files in hand: `client/kicadDocument.js`), and drawn by
+(`lib/kicad/plotWorkerClient.js`) on its document's files, whatever holds them (an engine's, a share's, the files in
+hand: `lib/kicad/kicadDocument.js`'s `plotKicadDocument`, [documents.md](documents.md)), and drawn by
 `@cad/core/lib/plot2d` on a 2D canvas. No host makes a plot for a page. `lib/kicad/harness` holds the reader to its
 goldens (the same structure and key order, every number the same double), which
 `scripts/generated/kicad-goldens.mjs` writes from the reader and checks. Its pours are the fills the file saved, as
 KiCad saved them: nothing refills them. The payload is geometry per layer; what colour a layer is drawn in is the
 renderer's (`plot2d/theme.js`, KiCad's default theme). It is a function of the board's and its project's bytes (and
 the reader). `schemaVersion` is `plot2d.PLOT_SCHEMA_VERSION`, the reader's and the drawer's; a payload of another is
-refused by name. (Release 0.11's engine served it at `GET /api/v1/documents/kicad_pcb/<id>/plot`, its pours KiCad's
+refused as one the page cannot draw. (Release 0.11's engine served it at `GET /api/v1/documents/kicad_pcb/<id>/plot`, its pours KiCad's
 refill, with a `pours` key saying whether they were; the reader adds no `pours` key.) The committed fixtures the
 renderers' suites draw (`packages/ui/src/renderers/{board,schematic}/__fixtures__`) are two of those goldens.
 
@@ -200,17 +200,17 @@ it (`{"layers": [{"name": "F.Mask", "type": "Top Solder Mask", "color": "Black",
 for a board that saved none), which a 3D face draws the board as made in (`plot2d/stackup.js`: KiCad's 3D
 viewer's colours for those names; the 2D view keeps the layers' colours), and a part's `models`, each of its footprint's 3D models as
 the file writes them: `name` (as written: `${KICAD9_3DMODEL_DIR}/…/R_0603.wrl`, `${KIPRJMOD}/…`, a
-relative or absolute path, `kicad-embed://…`), and where it differs from KiCad's default `offset`
-(millimetres), `rotate` (degrees about x, y, z), `scale`, `hidden: true` and `opacity`. Which file on the
-computer a name is, if any, is not the payload's (it is a function of the board's bytes alone); the viewer names
-each shown model's file on its part's card.
+relative or absolute path, `kicad-embed://…`), and `hidden: true` where the file hides it. Nothing draws a model, so
+its placement (KiCad's `offset`, `rotate`, `scale`, `opacity`) is not the payload's. Which file on the
+computer a name is, if any, is not the payload's either (it is a function of the board's bytes alone); the viewer
+names each shown model's file on its part's card.
 
 ## The schematic payload
 
 A KiCad schematic is drawn from the same shape, which the page makes itself from its sheet files and its
 project's `.kicad_pro`: `lib/kicad`'s `plotSchematic({ root, files, sheets, index })`, the one reader of a schematic
-(first ported from the engine's Python plotter, which 0.12 removed), in the same Worker, on the files every host hands it (the hierarchy's every
-sheet, from its root):
+(first ported from the engine's Python plotter, which 0.12 removed), in the same Worker, on its document's files (the
+hierarchy's every sheet, from its root):
 `kind: "schematic"`, one entry of `sheets` per sheet instance, in page order, each a page; `sheets` draws the sheets
 it names alone and `index: false` leaves the `schematic` index out (the viewer reads the sheet on screen, the index
 with the first it reads). The colours are the

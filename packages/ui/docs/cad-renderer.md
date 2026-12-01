@@ -337,12 +337,14 @@ What it does for every renderer:
   a watch the backend refused is the load's failure until the next attempt (a read landing does not clear it); its
   build as its backend says it; a preview read with what is held and drawn over the document.
 
-`documentAlert(load, { name, t, catalogError, drawing, empty, sliced, picture, openInBrowser, partial })` says, in this
-order: a frame that refuses the reader, the catalog unread, the open or first read failed, the last build failed, a
+`documentAlert(load, { name, t, catalogError, drawing, kicad, empty, sliced, picture, openInBrowser, partial })` says, in
+this order: a frame that refuses the reader, the catalog unread, the open or first read failed, the last build failed, a
 value on screen lacking some of its parts (`partial: { title, message, details? }`, the family's own words: one robot
 mesh missing), a later version unread, the value's reader broken since, nothing to draw (`empty`), or a slicer's print
-file (`sliced`). A reader's refusal that says itself (its error's `alertIn(t)`: an SRDF with no URDF beside it) is said
-in those words, over the failure's card.
+file (`sliced`); `drawing` says it of a drawing, `kicad` (`board`, `schematic`) a KiCad document's opening and a
+failure over the one on screen in its own words, and the page's readers' own refusals (the view core's, the KiCad
+reader's past its deadline) are each said as such. A reader's refusal that says itself (its error's `alertIn(t)`: an
+SRDF with no URDF beside it) is said in those words, over the failure's card.
 
 **The bytes are lent.** `document.read(name)` answers the page's own bytes for that version, shared by every reader:
 a reader never writes them and copies before it hands them to a Worker (the view core copies them itself).
@@ -358,6 +360,19 @@ at `load.version`, and the Params tab `load.document.parameters`. The DXF render
 `mesh/meshReader.js` (an STL, a 3MF, a GLB: its value says which, and its scene) and `documentAlert`'s `empty` and
 `sliced`; the robot renderer with `robot/robotReader.js` (its value the robot and its part list, its scene built by
 the renderer, which keeps the pose).
+
+**The KiCad board and schematic** read through it too, with the page's KiCad reader (`@cad/core`'s
+`plotKicadDocument`, its Worker the renderer's `kicadPlotter` option where a test stands one in, else the page's one).
+The board's reader (`board/boardReader.js`) plots its files once a version: its value `{ layout, board, sheet, index
+}`, the payload laid out and its index made ready to point at. The schematic's (`schematic/schematicReader.js`) reads
+the hierarchy's index with the sheet the view asks for then: its value `{ index, pages, readPage }`, one version's
+pages, and `useSchematicSheet(load, sheet)` shows the sheet asked for (else the root), reading a sheet not yet read
+from the SAME document (`readPage`: no new open), the page shown before kept while it is read and where it will not
+read (its refusal said beside it, `documentAlert` of that failure over the value on screen); a file that moved as it
+was read has the document read again (`load.retry`). A new version is a new value: the index and the sheet on screen
+read behind the one shown, every other sheet as it is shown (every page of a hierarchy is drawn from all its sheets),
+and a file whose own version did not move is the backend's to answer from its memory. Both publish Export from
+`load.document.exports` (KiCad's files, the engine's export jobs); a share's and the files in hand have none.
 
 **Moving a family onto it.** (1) Its reader: a `DocumentReader<T>` over the family's core loader, taking the
 `CadDocument`'s files by `read(name)` (every file it needs is listed; `facts` carries what resolves names; the bytes
