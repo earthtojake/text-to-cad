@@ -136,7 +136,7 @@ reader writes its counts to a file the server reads every quarter second while i
 `building` null once the document is in, or `failed` with the reader's error. A page reads a STEP itself, as it
 reads an `.xbf`, so its open reads nothing and waits on no import. (`parameters` is the live worker's word on the
 model's parameters at that version, **Parameters**.)
-A file's version is its modification time and size: the server
+A file's version is its state (its inode, size, modification time and change time: `ids.stamp`): the server
 looks at them each time the file is asked for and at least twice a second while a page waits on
 it (its stream's, by the engine's one watcher), and the page reads the file again when they changed -- whatever program wrote it, a model's run writing
 the xbf it declares among them: no run sends a file's page anything (**Document lifetime**).

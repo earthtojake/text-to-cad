@@ -87,7 +87,7 @@ set aside as `library.json.unreadable`, said once on stderr, and started again.
 beside it in the cache folder (`library.Notes`): `{schema, path, version, parts?, pictured?}`. `path` is the file's
 canonical path, the one its id is of, so a folder whose file is gone is known without the library: `cad cache prune`
 removes it (one an earlier build wrote names none, and goes once nothing in it was written for a month). `version` is
-the file's when the note was written (`mtime_ns-size`, `state.file_version`), and a note is read only while it is
+the file's when the note was written (its state: `state.file_version`, `ids.stamp`), and a note is read only while it is
 the file's version now: a file that changed has no count and no picture until one is in hand again, which replaces the note
 whole. It is filled only with what the engine already holds, and nothing is ever read to fill one: a file's
 part occurrences as the page that read it counted them, of the bytes it read (`PATCH /api/v1/documents`, `count`,
