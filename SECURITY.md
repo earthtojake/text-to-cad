@@ -112,7 +112,8 @@ script's own code as it ran before. They cannot pick the file, write any other
 file, or add or change code.
 
 **Its preview runs code and writes nothing.** Before a Save, the Parameters tab asks
-for the model at its drafts (`POST /api/v1/documents/xbf/<id>/preview`), behind the
+for the model at its drafts (`POST /api/documents/<id>/preview`, and `POST
+/api/v1/documents/xbf/<id>/preview`, which the page asked before), behind the
 same Host check, guard header and credentials. Its body is `{"values": {name: number},
 "page": token}` (64 KiB at most; `page` 1 to 64 letters, digits, `-` and `_`): no path,
 no text the server runs. The values are checked exactly as a Save's are (the live

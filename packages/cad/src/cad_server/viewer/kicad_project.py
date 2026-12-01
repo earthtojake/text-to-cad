@@ -3,6 +3,8 @@
 The page's KiCad reader draws a board or a schematic from its project's text (``@cad/core``'s ``lib/kicad``): this
 module says which files of the document's project it may read, and is the only way it reads them.
 
+* ``GET /api/documents/<id>`` (``found``): the files as every document's are listed (``document_files``), each sent
+  by ``GET /api/documents/<id>/file?name=``; nothing beside them.
 * ``GET /api/v1/documents/<kicad_pcb|kicad_sch>/<id>/project`` (``listing``): ``{"version", "document", "files"}``
   and, of a schematic, ``"root"``: each file by its ``name`` relative to the document's folder (``/`` between
   folders), its ``version`` (``mtime_ns-size``) and its ``bytes``, the document's own first; ``document`` its own name;

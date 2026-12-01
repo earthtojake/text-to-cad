@@ -3,11 +3,13 @@
 A page of [the engine's documentation](../README.md). A name in bold in parentheses, such as (**Kinematics**), is another page or a named paragraph of one: the index says which.
 
 The viewer and its document reads share the daemon's HTTP listener. The page
-reads a kernel document's bytes (`/api/v1/documents/<kind>/<id>/source`: an `.xbf`'s or a STEP's file, a preview's
-`.xbf`) and derives what it draws from them in the browser with the view core (a WebAssembly build of the kernel), and
-waits on `/api/v1/documents/<id>/version`, which dispatch asks of the engine directly, in process
-(`/api/doc/<id>/version`, `serve.py`'s, which binds no listener of its own: the engine's reads are served
-only through the daemon's). Opening a document for a page reads nothing of it in the engine.
+reads a document's files (`/api/documents/<id>/file?name=`, as its read lists them: an `.xbf`'s or a STEP's file, a
+preview's `.xbf`) and derives what it draws from them in the browser with the view core (a WebAssembly build of the
+kernel), and hears what changes on its event stream (`/api/events`, **Wire format**), which the engine's one watcher
+feeds. Until the page reads those, it reads `/api/v1/documents/<kind>/<id>/source` and waits on
+`/api/v1/documents/<id>/version`, which dispatch asks of the engine directly, in process (`/api/doc/<id>/version`,
+`serve.py`'s, which binds no listener of its own: the engine's reads are served only through the daemon's). Reading
+a document for a page reads nothing of it in the engine.
 The view core comes from the same listener, beside the page at `/cad-occt/` (`cad_server/viewer/view_core.py`): the
 module the cad-occt distribution carries (`cad_occt.modules()`), the installation's one copy of it, named by its
 digest and sent as immutable, the page's manifest naming it, and OCCT's licence texts and the notice beside it; the
