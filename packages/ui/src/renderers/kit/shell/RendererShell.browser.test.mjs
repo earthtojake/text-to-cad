@@ -866,11 +866,6 @@ test('every view draws through the one GPU device: a view that goes leaves it an
   const part = meshDocument('part.stl', Buffer.from(mesh));
   const origin = await serve(t, (url, root, response, request) => {
     if (part.answer(request, response, url)) return true;
-    if (url.pathname.endsWith('/api/v1/documents')) {
-      response.setHeader('Content-Type', 'application/json');
-      response.end(JSON.stringify({ documents: ([{ id: 'part.stl', kind: 'stl', file: '/models/part.stl', hash: root, bytes: mesh.length }]).map(entry => ({ id: entry.id, entry, revision: entry.hash })) }));
-      return true;
-    }
     return false;
   });
   const { page, errors } = await newPage(t);
@@ -966,12 +961,6 @@ test('a file opens framed at 100% of its own ruler: the open fit is the fit, wha
   const plate = meshDocument('plate.stl', Buffer.from(widePlate));
   const origin = await serve(t, (url, root, response, request) => {
     if (plate.answer(request, response, url)) return true;
-    if (url.pathname.endsWith('/api/v1/documents')) {
-      response.setHeader('Content-Type', 'application/json');
-      response.end(JSON.stringify({ documents: ([
-        { id: 'plate.stl', kind: 'stl', file: '/models/plate.stl', hash: root, bytes: widePlate.length }]).map(entry => ({ id: entry.id, entry, revision: entry.hash })) }));
-      return true;
-    }
     return false;
   });
   const { page, errors } = await newPage(t);
