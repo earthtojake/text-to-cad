@@ -5,9 +5,8 @@ document routes) and derives what it draws from them; it asks nothing of this mo
 application holds to know each file by its id (``remember``, ``file_of``), each build (``build_of``), each preview
 (``preview_source``) and each document a page shows (``watch``, ``in_page``). The engine's own clients -- ``cad
 inspect`` through the daemon's door (``read``), a snapshot, an export's check -- read the document here, where it is
-held (``Served``) and measured. In this module's own vocabulary: ``GET /api/docs`` lists the documents served, each
-by its id (``ids.file_id``: a file's, and so a model's, its ``.xbf``'s, by which every map here is keyed);
-``GET /api/doc/<id>`` is one document's structure (``document.Loaded.structure``): its parts with their names,
+held (``Served``) and measured, each by its id (``ids.file_id``: a file's, and so a model's, its ``.xbf``'s, by
+which every map here is keyed). In this module's own vocabulary, ``GET /api/doc/<id>`` is one document's structure (``document.Loaded.structure``): its parts with their names,
 keys, colours, materials and element names, its instances with world matrices, its tree, and its version, and
 for each part already meshed (a snapshot's) the faces its mesher left without triangles (``unmeshed``) with
 ``BRepCheck``'s verdict on each (``unmeshedCheck``);
@@ -102,7 +101,8 @@ __all__ = ["FactCache", "MeshCache", "NotHeld", "Pressure", "Served", "Server", 
 from cad.engine.addresses import document_id, key as document_key
 from cad.engine.ids import canonical, file_id, is_id, stamp
 
-# A page remains connected between successive version reads, including a suspended poll.
+# How long a document stays watched after its last watch ended or its last sync: a page's stream reconnecting, an
+# app's view between two syncs.
 LIVE = 90.0
 # How long a browser opened on a document's page counts as showing it before the page reads it.
 PAGE_OPENING = 30.0
@@ -1367,8 +1367,8 @@ class Server:
         self.watch_lock = threading.Lock()
         self.watchers: dict[str, int] = {}
         self.synced: dict[str, float] = {}
-        # Per document, when a browser page last read its version, and when one was opened on it; and how many
-        # browser pages watch it now (``watch``: a page's event stream, a version read waiting).
+        # Per document, when a browser page's stream last named it, and when one was opened on it; and how many
+        # browser pages watch it now (``watch``: a page's event stream).
         self.paged: dict[str, float] = {}
         self.opening: dict[str, float] = {}
         self.shown: dict[str, int] = {}
@@ -1433,7 +1433,7 @@ class Server:
     def stop(self) -> None:
         self.stopping.set()
         self.pressure.wake.set()
-        self._changed()  # what waits on a change (a version read, the viewer's watcher) sees the stop at once
+        self._changed()  # what waits on a change (the viewer's watcher) sees the stop at once
         if self.thread is not None:  # shutdown waits for a loop that runs
             self.http.shutdown()
         if self.http is not None:
@@ -1523,12 +1523,6 @@ class Server:
         """Whether a document of this id is served, or registered to be (a live model's), or is a
         file this server read once, read again when asked (``document``)."""
         return ident in self.served or ident in self.model_loaders or ident in self.files
-
-    def holds_read(self, ident: str) -> bool:
-        """Whether this server holds a read of document ``ident`` now: served, or a live model's (registered); asked
-        without starting one."""
-        with self.load_lock:
-            return ident in self.served or ident in self.model_loaders
 
     def path_of(self, ident: str) -> Path | str:
         """The path of a file served, or the id of a model served or registered."""
@@ -1918,7 +1912,7 @@ class Server:
         self._grown(ident)
         return doc
 
-    # --- what a page reads: a document's bytes and its version ------------------------------
+    # --- a preview's bytes, which a page reads as a document's file --------------------------
 
     def preview_source(self, ident: str) -> tuple[bytes, str]:
         """A preview's document as an ``.xbf``'s bytes (the worker that built it serialised it,
@@ -2116,15 +2110,14 @@ class Server:
             return ident in self.shown or ident in self.paged or ident in self.opening
 
     def sync(self, document: str) -> None:
-        """A connected app's heartbeat (its document's id, path or address), even when its
-        document version has not changed."""
+        """A connected app's heartbeat (its document's id, path or address), whether or not its document changed."""
         for ident in self._ids([document]):
             with self.watch_lock:
                 self.synced[ident] = time.monotonic()
             self.touch()
 
     def watched(self) -> set[str]:
-        """The ids of documents watched now (``watch``: a page's event stream, a version read) or in the last LIVE
+        """The ids of documents watched now (``watch``: a page's event stream, an app's view) or in the last LIVE
         seconds, or synced in them.
 
         This lock is independent of document loading and the worker pool: retirement must
@@ -2357,25 +2350,14 @@ class Server:
 
     # --- routes ----------------------------------------------------------------------
 
-    def route(self, handler: BaseHTTPRequestHandler, method: str) -> None:
+    def route(self, handler: BaseHTTPRequestHandler) -> None:
         """A read in the engine's own vocabulary (the module docstring), answered onto ``handler``: what the engine's
-        own clients read through the door (``read``: a document's structure, its parts' facts, an element's)."""
+        own clients read through the door (``read``: a document's structure, its parts' facts, an element's), every
+        one a GET."""
         parsed = urlparse(handler.path)
         parts = [unquote(part) for part in parsed.path.removeprefix("/").split("/")] if parsed.path != "/" else []
         query = parse_qs(parsed.query)
         try:
-            if method not in ("GET", "HEAD"):
-                handler.send_response(405)
-                handler.send_header("Allow", "GET, HEAD")
-                handler.send_header("Content-Type", "application/json")
-                body = json.dumps({"error": "Method not allowed"}).encode()
-                handler.send_header("Content-Length", str(len(body)))
-                handler.end_headers()
-                if handler.command != "HEAD":
-                    handler.wfile.write(body)
-                return
-            if parts == ["api", "docs"]:
-                return self.json(handler, self.listing())
             ident = parts[2] if len(parts) >= 3 else ""
             if parts[:2] == ["api", "doc"] and ident in self.files and not os.path.isfile(self.files[ident]):
                 self.forget_model(ident)  # its file is gone: the id names nothing, whatever a worker holds
@@ -2451,7 +2433,6 @@ class Server:
         import io
 
         class Reading:
-            command = "GET"
             headers: dict[str, str] = {}
 
             def __init__(self) -> None:
@@ -2473,7 +2454,7 @@ class Server:
 
         reading = Reading()
         self.touch()
-        self.route(reading, "GET")  # type: ignore[arg-type]
+        self.route(reading)  # type: ignore[arg-type]
         return reading.status, reading.wfile.getvalue()
 
     def json(self, handler: BaseHTTPRequestHandler, payload: Any) -> None:
@@ -2482,13 +2463,11 @@ class Server:
     def error(self, handler: BaseHTTPRequestHandler, status: int, text: str) -> None:
         self.send(handler, status, json.dumps({"error": text}).encode(), "application/json")
 
-    def send(self, handler: BaseHTTPRequestHandler, status: int, data: bytes, kind: str, *, cache: bool = False) -> None:
+    def send(self, handler: BaseHTTPRequestHandler, status: int, data: bytes, kind: str) -> None:
         handler.send_response(status)
         handler.send_header("Content-Type", kind)
         handler.send_header("Content-Length", str(len(data)))
-        handler.send_header("Cache-Control", "max-age=31536000, immutable" if cache else "no-store")
-        # No Access-Control-* header: the viewer's relay of these routes answers every page
-        # (``cad_server.viewer.engine_app``).
+        handler.send_header("Cache-Control", "no-store")
+        # No Access-Control-* header: no page reads these routes; the engine's own clients read them through the door.
         handler.end_headers()
-        if handler.command != "HEAD":
-            handler.wfile.write(data)
+        handler.wfile.write(data)

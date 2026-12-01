@@ -10,8 +10,8 @@ from typing import Any
 
 
 def listener(server: Any, host: str, port: int) -> ThreadingHTTPServer:
-    """A listener on ``host``:``port`` whose every GET and POST is ``server.route``'s, after
-    ``server.touch()``."""
+    """A listener on ``host``:``port`` whose every GET is ``server.route``'s, after ``server.touch()``: the
+    engine's own reads are GETs alone."""
 
     class Handler(BaseHTTPRequestHandler):
         protocol_version = "HTTP/1.1"
@@ -21,10 +21,6 @@ def listener(server: Any, host: str, port: int) -> ThreadingHTTPServer:
 
         def do_GET(self) -> None:  # noqa: N802
             server.touch()
-            server.route(self, "GET")
-
-        def do_POST(self) -> None:  # noqa: N802
-            server.touch()
-            server.route(self, "POST")
+            server.route(self)
 
     return ThreadingHTTPServer((host, port), Handler)
