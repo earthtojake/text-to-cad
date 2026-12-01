@@ -9,10 +9,11 @@ import { ControlUsageProvider } from '../../dist/usage/controls.js';
 beforeEach(() => vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} }));
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-// A row, as a host lists it, opened at `opened` (seconds).
-const doc = (path: string, extra: Record<string, unknown> = {}) => ({ path, id: `id:${path}`, name: path.split('/').pop()!, folder: '', opened: null,
-  updated: null, created: null, pinned: false, missing: false, thumbnail: null, pictured: null, ...extra }) as any;
-const ACTUATOR = doc('/w/drive/actuator.xbf', { id: 'm1', updated: 50, thumbnail: 'pic-1', project: 'p1' });
+// A row, as the engine lists it, opened at `opened` (seconds), in the project `project` names (by its id).
+const doc = (path: string, { project = null, ...extra }: Record<string, unknown> = {}) => ({ id: `id:${path}`, kind: path.split('.').pop(),
+  name: path.split('/').pop()!, path, project: project ? { id: project, path: path.split('/').slice(3).join('/') } : null, folder: false,
+  gone: false, version: 'v', size: 1, updated: null, opened: null, starred: false, picture: null, parts: null, ...extra }) as any;
+const ACTUATOR = doc('/w/drive/actuator.xbf', { id: 'm1', updated: 50, picture: 'pic-1', project: 'p1' });
 const GEAR = doc('/w/drive/gear.step', { opened: 100, project: 'p1' });
 const SHAFT = doc('/w/drive/shaft.stl', { opened: 10, project: 'p1' });
 const NUT = doc('/w/drive/STEP/nut.step', { project: 'p1' });
@@ -32,8 +33,24 @@ const folderOf = (files: any[]) => vi.fn(async (_id: string, { path = '', q = ''
 
 function library(overrides: Record<string, unknown> = {}) {
   return { list: vi.fn(async () => [GEAR, LOOSE, BLANK]), projects: vi.fn(async () => PROJECTS), folder: folderOf([ACTUATOR, GEAR, SHAFT, NUT]),
-    change: vi.fn(), open: vi.fn(async () => {}), thumbnail: vi.fn(async (model: any) => (model.thumbnail ? `blob:${model.thumbnail}` : null)), ...overrides };
+    open: vi.fn(async (_ref: string, _name?: string) => {}), thumbnail: vi.fn(async (model: any) => (model.picture ? `blob:${model.picture}` : null)), ...overrides };
 }
+/**
+ * The engine's workspace over a test's library: Recents' read is its documents and every project (a project the
+ * library could not say is none), a project's place is its folder, or with words its search.
+ */
+const workspaceOver = (source: any) => ({
+  async home(place: string, { q = '' }: { q?: string } = {}) {
+    if (place === 'recents') {
+      const [rows, projects] = await Promise.all([source.list(), source.projects().catch(() => [])]);
+      return { place, q: null, rows, recent: [], projects, truncated: false, revision: 'r' };
+    }
+    const [, id, ...path] = place.split('/');
+    const folder = await source.folder(id, q ? { q } : { path: path.join('/') });
+    return { place, q: q || null, rows: folder.documents, recent: [], projects: PROJECTS, truncated: false, revision: q ? null : 'r' };
+  },
+  picture: source.thumbnail,
+});
 // The search as `CadViewer` mounts it: under the viewer's host (its platform) and layout, a control opening it.
 function Page({ source, navigation = {}, current = ON_MODEL as object | null, platform = 'darwin', mobile = false, report = (_: unknown) => {} }:
   { source: any; navigation?: object; current?: object | null; platform?: string; mobile?: boolean; report?: (counts: any) => void }) {
@@ -41,7 +58,7 @@ function Page({ source, navigation = {}, current = ON_MODEL as object | null, pl
   return <ViewerHostContext.Provider value={{ environment: { colorScheme: 'light', platform } } as any}>
     <ViewerMobileContext.Provider value={mobile}><ControlUsageProvider report={report}>
       <button type="button" onClick={search.show}>Search</button>
-      <DocumentSearch search={search} library={source} navigation={navigation as any} current={current as any} />
+      <DocumentSearch search={search} workspace={workspaceOver(source) as any} onOpen={source.open} navigation={navigation as any} current={current as any} />
     </ControlUsageProvider></ViewerMobileContext.Provider>
   </ViewerHostContext.Provider>;
 }
@@ -145,7 +162,7 @@ it("moves with the arrows, Home and End, past the row on screen; Enter opens the
   await user.keyboard('ge');
   expect(input().value).toBe('ge');
   await user.keyboard('{Enter}');
-  expect(source.open).toHaveBeenCalledWith(GEAR);
+  expect(source.open).toHaveBeenCalledWith(GEAR.id, GEAR.name);
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Search' }));
   view.unmount();
@@ -179,7 +196,7 @@ it("where the host gives a document an address, a row is a real link: a click op
   expect(source.open).not.toHaveBeenCalled();
   // A plain click: here.
   expect(fireEvent.click(gear)).toBe(false);
-  expect(source.open).toHaveBeenCalledWith(GEAR);
+  expect(source.open).toHaveBeenCalledWith(GEAR.id, GEAR.name);
   view.unmount();
   expect(reports.flat().filter(entry => entry.control === 'search_new_tab')).toEqual([{ control: 'search_new_tab', count: 2, seconds: 0 }]);
 });
