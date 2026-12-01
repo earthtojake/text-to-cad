@@ -1,5 +1,4 @@
 import * as THREE from "three";
-import { isDocumentId } from "@cad/core/lib/cadRefs.js";
 import { perfEnabled } from "@cad/core/lib/viewer/perfMarks.js";
 import { loadXbfDocument } from "@cad/core/lib/xbf/xbfDocument.js";
 import { createXbfScene } from "@cad/core/lib/xbf/xbfScene.js";
@@ -52,18 +51,16 @@ export function xbfReader(core) {
 export const releaseXbf = ({ scene, document }) => { scene.dispose(); document.release(); };
 
 /**
- * What the page does as a kernel document goes on screen (`useDocument`'s `adopt`): a file's Recents row says how many
- * part occurrences it holds, of the bytes the page read (their version: the engine reads no file to count it; a
- * model's row is its run's); and the reader of the document failing later (a pick it trapped on) is said (`fail`),
- * until a Retry.
- * @param {{ client: object, file: string }} options
+ * What the page does as a kernel document goes on screen (`useDocument`'s `adopt`): its home row says how many part
+ * occurrences it holds, of the bytes the page read and drew, by the version of the document's own file they are
+ * (the engine reads no file to count it, and keeps the count only while its file is that version); and the reader of
+ * the document failing later (a pick it trapped on) is said (`fail`), until a Retry. A page with no engine (a share's,
+ * files in hand) has no workspace, and no home to tell.
+ * @param {{ workspace: import("@cad/core/client").Workspace | null }} options
  */
-export function adoptXbf({ client, file }) {
-  return ({ document }, _cad, { fail }) => {
-    if (!isDocumentId(file) && typeof client?.changeRecents === "function") {
-      void client.changeRecents({ action: "count", path: file, parts: document.structure.instances.length, version: document.source.fileVersion })
-        .catch(() => {});
-    }
+export function adoptXbf({ workspace }) {
+  return ({ document }, cad, { fail }) => {
+    if (workspace) void workspace.count(cad.id, document.structure.instances.length, document.source.fileVersion).catch(() => {});
     return document.onCoreFailure?.(fail);
   };
 }

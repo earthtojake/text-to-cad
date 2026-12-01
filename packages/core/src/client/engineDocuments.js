@@ -18,6 +18,12 @@ import { createFileCache } from './fileCache.js';
 export const DOCUMENTS = '/api/documents';
 /** A read that found its file at another version than the one listed: the document moved, and is opened again. */
 export const DOCUMENT_MOVED = 'cad-document-moved';
+/** A document's files as the engine lists them (its read's, its `document` event's), its own first: each its name, size and version. */
+function filesOf(listed) {
+  return Object.freeze((Array.isArray(listed) ? listed : []).filter(file => typeof file?.name === 'string' && file.name)
+    .map(file => Object.freeze({ name: file.name, size: Number(file.size) || 0, version: text(file.version) })));
+}
+
 /** A document that is not there (its file gone, an id nothing names). */
 export const DOCUMENT_MISSING = 'cad-file-missing';
 
@@ -146,7 +152,7 @@ export function createEngineDocuments({ origin = '', fetch: fetchImpl = globalTh
           if (!next || (next === last && !gone)) return;
           last = next;
           gone = false;
-          onChange({ type: 'version', version: next });
+          onChange({ type: 'version', version: next, files: filesOf(data.files) });
         } else if (event === 'build') {
           const build = buildOf(data);
           if (build) onChange({ type: 'build', build });
@@ -181,9 +187,7 @@ export function createEngineDocuments({ origin = '', fetch: fetchImpl = globalTh
   /** A document as the engine read it (`GET /api/documents/<id>`): the page's `CadDocument`. */
   function documentOf(read, { preview: isPreview = false } = {}) {
     const id = text(read?.id);
-    const files = (Array.isArray(read?.files) ? read.files : [])
-      .filter(file => typeof file?.name === 'string' && file.name)
-      .map(file => ({ name: file.name, size: Number(file.size) || 0, version: text(file.version) }));
+    const files = filesOf(read?.files);
     if (!id || !files.length) throw new Error('The engine read a document with no file.');
     const versions = new Map(files.map(file => [file.name, file.version]));
     const version = text(read.version);
