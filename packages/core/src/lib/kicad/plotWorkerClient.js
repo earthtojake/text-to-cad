@@ -23,11 +23,6 @@ export const KICAD_PLOT_MS_PER_MB = 2_000;
 export const KICAD_PLOT_IDLE_MS = 30_000;
 /** A plot whose Worker was ended at its deadline: its error's `code` (its `seconds`, the deadline it ran past). */
 export const KICAD_PLOT_STOPPED = "kicad-plot-stopped";
-/** The failure a page's alert says a refusal of the reader's as (`failure.kind`, as a request's failure is classified). */
-export function kicadPlotFailure(error) {
-  return error?.code === KICAD_PLOT_STOPPED
-    ? { kind: KICAD_PLOT_STOPPED, operation: "plotting", seconds: error.seconds, detail: error.message } : error?.failure;
-}
 
 /** A plot's deadline for files of `bytes` in all. */
 export function kicadPlotDeadline(bytes) {
