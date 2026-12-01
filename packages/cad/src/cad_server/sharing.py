@@ -125,15 +125,16 @@ LEFT_OUT_SAID = {"outside": "left out, outside the project", "gone": "left out, 
                  "changed": "left out, changed since the run that made the model (not the bytes its build record "
                             "holds; run it again to share them)",
                  "unrecorded": "left out, of no bytes its build record holds",
-                 "executed": "left out, what Python or a loader runs without reading it as text (compiled code, an "
-                             "extension module Python imports ahead of a .py of its name, a library, a path file), "
-                             "which no source holds",
+                 "executed": "left out, what Python, a loader or Windows runs without reading it as text "
+                             "(compiled code, an extension module Python imports ahead of a .py of its name, a "
+                             "library, a path file, a program or script Windows runs from the folder), which no "
+                             "source holds",
                  "collides": "left out, one file with another of the share where a system compares names without "
                              "their case (as an import does)"}
 # The kinds whose page resolves a robot from its files: the share's manifest says beside them what its page needs to
 # find each file its description names (``document``, ``robot_view``).
 ROBOT = frozenset({"urdf", "srdf"})
-# The names no share's source holds, whatever selects them (as each system compares a name: ``_folded``), so that a
+# The names no share's source holds, whatever selects them (as each system compares a name: ``name_key``), so that a
 # folder an import writes holds nothing another program acts on there unasked, before the person has read the code and
 # chosen to run it. Any command the person runs there -- the printed ``cad run``, a test runner, an install from its
 # dependency files -- runs the source: that is theirs to choose. Two families, a plain list each, never another
@@ -149,9 +150,12 @@ UNSAFE_SOURCE = frozenset({
 # what a person reads: compiled code Python runs in place of a module's source (``.pyc``, ``.pyo``; and any file under a
 # ``__pycache__``), an extension module it imports ahead of a ``.py`` of the same name (each of
 # ``importlib.machinery.EXTENSION_SUFFIXES`` on every platform ends in ``.so`` or ``.pyd``; iOS's in ``.fwork``), a
-# library a loader takes (``.dll``, ``.dylib``), and a path file ``site`` runs at start-up (``.pth``). Compared on a
-# name's ``name_key``.
-EXECUTED = (".pyc", ".pyo", ".so", ".pyd", ".fwork", ".dll", ".dylib", ".pth")
+# library a loader takes (``.dll``, ``.dylib``), a path file ``site`` runs at start-up (``.pth``), and what Windows
+# runs by its name alone, looking in the current folder first (``cmd.exe``'s search, ``shutil.which``'s there): a
+# program or a script it launches (``.exe``, ``.com``, ``.bat``, ``.cmd``, ``.ps1``), so that ``cad run``, ``uv`` or
+# ``python`` typed in the folder an import wrote run the tool meant, never one of the share's. Compared on a name's
+# ``name_key``.
+EXECUTED = (".pyc", ".pyo", ".so", ".pyd", ".fwork", ".dll", ".dylib", ".pth", ".exe", ".com", ".bat", ".cmd", ".ps1")
 # What no path a share holds has, by explicit ranges of code points, so that ``cad share``, ``cad import``, the service
 # and the page judge alike whatever Unicode tables each carries: C0 and C1 controls and DEL; every space but the ASCII
 # one; the invisible and format characters (a soft hyphen, joiners, bidirectional controls, variation selectors,
@@ -204,7 +208,7 @@ _DEVICES = frozenset({"con", "prn", "aux", "nul", "conin$", "conout$",
 # ``core.sshCommand``), Mercurial's hooks, and the like of Subversion, Bazaar, Darcs, Jujutsu, Pijul and Fossil (a
 # checkout's database). Agents, shell prompts and editors run such commands unasked, so no share holds a file in one:
 # ``cad share`` leaves it out, saying so, the service refuses a manifest that names one, and ``cad import`` writes
-# none, whoever made the share. Each as ``_folded`` spells it.
+# none, whoever made the share. Each as ``name_key`` spells it.
 CONTROL = frozenset({".git", ".hg", ".svn", ".bzr", "_darcs", ".jj", ".pijul", ".fslckout", "_fossil_"})
 # Windows' short names of them (``GIT~1``, as git's ``core.protectNTFS`` refuses), the first six letters of each and
 # a number.
@@ -420,12 +424,11 @@ def name_key(segment: str) -> str:
     return name.rstrip(". ").translate(_ASCII_LOWER)
 
 
-def _folded(segment: str) -> str:
-    """A path's segment as the file systems that open it compare it: without the code points HFS+ ignores, before an
-    NTFS stream's ``:`` (``.git::$INDEX_ALLOCATION`` opens ``.git``), composed, without the dots and spaces Windows
-    drops from a name's end, case folded."""
-    name = "".join(character for character in segment if character not in _IGNORED).split(":", 1)[0]
-    return unicodedata.normalize("NFC", name).rstrip(". ").casefold()
+def collision_key(path: str) -> str:
+    """The key two paths of one share are one file by where a system compares names without their case, the same in
+    ``cad share``, ``cad import``, the service and the page: each segment's ``name_key`` in Unicode's lowercase mapping
+    (``str.lower``: ``①.py`` and ``1.py`` are one, as ``ﾓﾃﾞﾙ`` and ``モデル``, and ``Gehäuse`` and ``GEHÄUSE``)."""
+    return "/".join(name_key(segment).lower() for segment in path.split("/"))
 
 
 def controls(segment: str) -> bool:
@@ -574,8 +577,9 @@ def root_of(core: list[str], paths: list[str], *, home: str | None = None, proje
     """The files' root of a KiCad project's files -- ``core`` (absolute: the file shared first, then any that must go
     with it) and ``paths``, the others -- its project: the nearest folder over the first of ``core`` that holds all of
     ``core`` and is a project the viewer has (``projects``: ``project_roots``) or a checkout's root (it holds a
-    ``.git``), a mount point among them (a container's or a devcontainer's project folder is one), but none over a
-    mount point. Where there is none, the deepest folder that holds them all, never a mount point nor one over it.
+    ``.git``), wherever it is -- at a mount point (a container's or a devcontainer's project folder), over one (a
+    folder of a checkout mounted from elsewhere), a disk's root that is one. Where there is none, the deepest folder
+    that holds them all, never a mount point nor one over it.
     Never, in either case, the home folder (``home``, else this user's) or a folder over it, nor a disk's root: where
     none holds them all, the deepest that holds ``core`` and those of ``paths`` that the highest folder allowed over
     ``core`` holds; the files outside the root are left out by the caller. ``Unsharable`` where ``core`` alone needs a
@@ -602,13 +606,13 @@ def root_of(core: list[str], paths: list[str], *, home: str | None = None, proje
     drive = os.path.normcase(os.path.splitdrive(first)[0])
     core = [os.path.normpath(path) for path in core]
     for at in chain(os.path.dirname(first)):
-        if not allowed(at):
+        if homes and _inside(homes[0], os.path.realpath(at)):  # the home folder, or one over it: never
             break
+        # A checkout's root or a project the viewer has, wherever it is: at a mount point, over one (a folder of a
+        # checkout mounted from elsewhere), a disk's root that is one.
         if (os.path.normcase(os.path.realpath(at)) in held or os.path.lexists(os.path.join(at, ".git"))) \
                 and all(_inside(path, at) for path in core):
             return at
-        if mounted(at):  # a project at a mount point is one; none is found over it
-            break
     same = [os.path.normpath(path) for path in paths if os.path.normcase(os.path.splitdrive(path)[0]) == drive]
     try:
         centre = os.path.commonpath([os.path.dirname(path) for path in core])
@@ -1245,10 +1249,10 @@ def source_files(sources: Sources, *, home: str | None = None,
                 chosen[os.path.normcase(each)] = File(taken, sha256, size, Path(each))
     # No two of them one file where a system compares names without their case or composition (as an import does):
     # each such source file left out, and said.
-    owned = {"/".join(_folded(part) for part in file.path.split("/")) for file in files.files}
+    owned = {collision_key(file.path) for file in files.files}
     keys: dict[str, list[str]] = {}
     for key, file in chosen.items():
-        keys.setdefault("/".join(_folded(part) for part in file.path.split("/")), []).append(key)
+        keys.setdefault(collision_key(file.path), []).append(key)
     for folded_path, held_keys in keys.items():
         if len(held_keys) > 1 or folded_path in owned:
             for key in held_keys:
@@ -1739,7 +1743,7 @@ def zip_entries(archive: zipfile.ZipFile, document: str) -> tuple[str, str, list
     its path there (``/`` separated), in the zip's order: the document's files and its source, in one tree. ``Damaged``
     for anything else: an entry outside the folder; a path that is absolute, names a drive or holds a segment no
     folder here takes (``_plain``: a control character among them); a link, or anything but a file or a folder; an
-    encrypted entry; a path twice, as this system or another compares names (``_folded``: case, composition, Windows'
+    encrypted entry; a path twice, as this system or another compares names (``collision_key``: case, compatibility form, Windows'
     trailing dots and spaces), or a file where another's folder is; more entries than a share's, or files it says are
     more than ``IMPORT_BYTES``. ``Unsafe`` for a folder or a file that would make a later command in the folder
     written, or below it, run what a version control's settings name (``controlled``): one of a ``.git`` (its own name
@@ -1789,7 +1793,7 @@ def zip_entries(archive: zipfile.ZipFile, document: str) -> tuple[str, str, list
     for path in paths:
         for end in range(1, len(path.split("/")) + 1):
             prefix = "/".join(path.split("/")[:end])
-            seen = folded.setdefault("/".join(_folded(part) for part in prefix.split("/")), prefix)
+            seen = folded.setdefault(collision_key(prefix), prefix)
             if seen != prefix:
                 raise Damaged(f"it names one file twice, as {seen!r} and {prefix!r}, which a computer that compares "
                               "names without their case, their composition or a dot at their end takes for one")
@@ -1831,12 +1835,12 @@ def unsafe_folder(folder: Path | str) -> str | None:
     named = next((part for part in folder.parts if controls(part)), None)
     if named is not None:
         return f"{folder} lies in a version control's folder ({named})"
-    if _folded(folder.name) in BARE:
+    if name_key(folder.name) in BARE:
         try:
-            beside = {_folded(name) for name in os.listdir(folder.parent)}
+            beside = {name_key(name) for name in os.listdir(folder.parent)}
         except OSError:
             beside = set()
-        if BARE <= beside | {_folded(folder.name)}:
+        if BARE <= beside | {name_key(folder.name)}:
             return f"{folder} beside what its folder holds would make that folder a repository"
     return None
 

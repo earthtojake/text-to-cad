@@ -1088,7 +1088,8 @@ class ShareTest(unittest.TestCase):
         self.assertEqual(again.returncode, 0, again.stdout + again.stderr)
         self.assertIn("Its source matches the build record plate.xbf holds, byte for byte, but for what the share "
                       "holds not: lib/sizes.py (not in the share), ../stock.json (outside it)", again.stdout)
-        self.assertIn("read the code before running anything there", " ".join(again.stdout.split()))
+        self.assertIn("read its code and those files before running anything there", " ".join(again.stdout.split()))
+        self.assertIn("which first installs what its script's header and its project's pyproject.toml", " ".join(again.stdout.split()))
         # Shared with no source: the .xbf alone, from its folder; the source's packs gone from the share.
         alone = self.shared("--no-source", target="plate.xbf", cwd=project)
         self.assertEqual((alone["source"], list(self.service.shares[found["id"]]["manifest"])),
