@@ -44,11 +44,11 @@ const PLACE = `project/${PROJECT.id}`;
 const row = name => {
   const file = files.get(name);
   return { id: idOf(name), kind: 'stl', name, path: pathOf(name), project: { id: PROJECT.id, path: name }, folder: false, gone: false,
-    version: `v-${name}`, size: file.bytes.length, updated: file.updated, opened: file.opened, starred: false, picture: null, parts: null };
+    version: `f-${name}`, size: file.bytes.length, updated: file.updated, opened: file.opened, starred: false, picture: null, parts: null };
 };
 const named = path => [...files.keys()].find(name => pathOf(name) === path) ?? null;
 // A file's document as the engine reads it (`GET /api/documents`): its one file, by its name, and where it is.
-const documentRead = name => ({ id: idOf(name), kind: 'stl', name, version: `v-${name}`, files: [{ name, size: files.get(name).bytes.length, version: `v-${name}` }],
+const documentRead = name => ({ id: idOf(name), kind: 'stl', name, version: `v-${name}`, files: [{ name, size: files.get(name).bytes.length, version: `f-${name}` }],
   exports: [], local: { path: pathOf(name), project: { id: PROJECT.id, name: PROJECT.name, root: ROOT, folder: '' }, producers: [], sourcePresent: false } });
 // What a stream is told now: each document it names, by its version or as gone, and the home's places by their revision.
 function tell(stream) {
@@ -60,7 +60,7 @@ function tell(stream) {
   };
   for (const id of stream.documents) {
     const name = nameOf(id);
-    say('document', `document:${id}`, name && files.has(name) ? { id, version: `v-${name}`, gone: false } : { id, gone: true });
+    say('document', `document:${id}`, name && files.has(name) ? { id, version: `v-${name}`, files: documentRead(name).files, gone: false } : { id, gone: true });
   }
   for (const place of stream.places) say('home', `home:${place}`, { place, revision: `r${revision}` });
 }
@@ -101,7 +101,7 @@ before(async () => {
       if (!document[2]) { json(documentRead(name)); return; }
       if (url.searchParams.get('name') !== name) { json({ error: 'no such file' }, 404); return; }
       response.setHeader('Content-Type', 'application/octet-stream');
-      response.setHeader('x-cad-version', `v-${name}`);
+      response.setHeader('x-cad-version', `f-${name}`);
       response.end(files.get(name).bytes);
       return;
     }
