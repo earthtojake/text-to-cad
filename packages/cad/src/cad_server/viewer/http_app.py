@@ -768,7 +768,8 @@ class CadApp:
         if head == "events" and not rest:
             return self._methods(request, {"GET": lambda: self._events(request, response)})
         if head == "home" and not rest:
-            return self._methods(request, {"GET": lambda: send_json(response, 200, self._home(request.query)),
+            return self._methods(request, {"GET": lambda: send_json(response, 200, self.home_read(request.query.get("place"),
+                                                                                                 request.query.get("q") or "")),
                                            "POST": lambda: send_json(response, 200, self._change_home(request))})
         if head == "server" and not rest:
             return self._methods(request, {"GET": lambda: send_json(response, 200, self.server_read())})
@@ -1422,16 +1423,16 @@ class CadApp:
         return {"instance": found["instance"], "identityToken": self.identity_token, "release": found["release"],
                 "update": found["cadUpdate"], "notices": found["cadNotices"]}
 
-    def _home(self, query) -> dict:
+    def home_read(self, place, q: str = "") -> dict:
         """``GET /api/home?place=<place>[&q=<words>]``: the place's read (``home.read``, which the watcher's ``home``
-        event says the revision of), 404 where it names nothing now (a project forgotten, a folder gone). Each file a
-        project's folder answers is known by its id from now on (``_remember_rows``)."""
+        event says the revision of), 404 where it names nothing now (a project forgotten, a folder gone); the CAD app's
+        home launch carries Recents' (``mcp/server.py``). Each file a project's folder answers is known by its id from
+        now on (``_remember_rows``)."""
         from .home import read
 
-        place = query.get("place")
         if not place:
             raise ValueError("the home is read a place at a time: ?place=recents, starred, projects or project/<id>[/<path>]")
-        found = read(self, place, query.get("q") or "")
+        found = read(self, place, q or "")
         if found.answer is None:
             raise ApiError(404, found.nowhere, "GET /api/home?place=projects lists the projects")
         if place.startswith("project/"):

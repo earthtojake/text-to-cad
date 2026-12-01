@@ -69,11 +69,11 @@ LOG = logging.getLogger("cad_server.mcp")
 NAME = "cad"
 TITLE = "CAD"
 # The launch/view protocol between this server and its page: a launch names a model by its absolute
-# path (`page: viewer`, with its document's read) or the home (`page: home`, its recents and projects with
-# it), and carries what the page needs to start on it alone (the server's version and platform); a view
-# makes one call a second (`cad_sync`: the agent's requests, the engine's events since its cursor, its answer
-# to a capture) and reaches the viewer's routes through `cad_http`.
-PROTOCOL = 10
+# path (`page: viewer`, with its document's read) or the home (`page: home`, with the home's read of Recents), and
+# carries what the page needs to start on it alone (the engine's description, `GET /api/server`'s, with what it does
+# for the page as data); a view makes one call a second (`cad_sync`: the agent's requests, the engine's events since
+# its cursor, its answer to a capture) and reaches the engine's routes through `cad_http`.
+PROTOCOL = 11
 _PROTOCOL_VERSIONS = ("2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05")
 _RESOURCE_NOT_FOUND = -32002
 # The formats every surface opens, as the agent is told them and as a host's file handler offers them: a
@@ -175,32 +175,24 @@ _APP_TOKEN_META = "dev.texttocad/httpToken"
 _APP_TOKEN_HEADER = "x-cad-app"
 _APP_TOKEN_ARGUMENT = "app"
 _APP_TOKEN_SCHEMA = {"type": "string", "description": "The view's capability, from its launch's metadata."}
-# Where a launch that shows a document hands the page that document's read (``_read``): the result's UI-only
-# metadata, beside the capability, never its content or structured content, which a host shows the model.
+# Where a launch hands the page what it reads to start, the result's UI-only metadata, beside the capability, never its
+# content or structured content, which a host shows the model: the document's read of a launch that shows one
+# (``_read``), the engine's description (``GET /api/server``'s: what it does for the page, as data) and, on the home's,
+# the home's read of Recents (``GET /api/home?place=recents``'s: a person's files, which the model is never shown).
 _DOCUMENT_META = "dev.texttocad/document"
+_SERVER_META = "dev.texttocad/server"
+_HOME_META = "dev.texttocad/home"
 # The card's Browser (its file menu's Open in): this process opens the web viewer's page of the document the card
 # shows (``_open_in_browser``), a route of the app's alone -- an agent's request never reaches it.
-_BROWSER_OPEN_ROUTE = "/api/v1/local/browser/open"
+_BROWSER_OPEN_ROUTE = "/api/local/browser/open"
 
 
 def _stamped(launch: dict[str, Any]) -> dict[str, Any]:
-    """A launch with what the page needs to start on it alone: this server's version and platform, whether
-    this computer has a file chooser for the home's Import, whether one chooser takes a file or a folder there (a
-    Mac's: Import is then one button), whether it has a file manager Reveal can open, and what the update button shows (``auto_update.button``, from the feed as
-    last read: a launch never waits on the network)."""
+    """A launch with this server's version, which a page of another protocol names as it says it cannot show it.
+    Everything else the page starts on rides in the result's UI-only metadata (``_SERVER_META``, ``_HOME_META``)."""
     from cad_server import __version__
-    from cad_server._internal import auto_update
-    from cad_server._internal.picker import available, takes_either
-    from cad_server.viewer.reveal import available as reveal_available
 
     launch["version"] = __version__
-    launch["platform"] = sys.platform if sys.platform in ("darwin", "win32") else "linux"
-    launch["pick"] = available()
-    launch["pickAny"] = launch["pick"] and takes_either()
-    launch["reveal"] = reveal_available()
-    update = auto_update.button()
-    if update is not None:  # none where cad cannot update itself: no button
-        launch["cadUpdate"] = update
     return launch
 
 
@@ -585,6 +577,7 @@ class Server:
                 read = self._read(launch["model"]) if launch.get("page") == "viewer" and launch.get("model") else None
                 if read is not None:
                     meta[_DOCUMENT_META] = read
+                meta.update(self._started(launch))
                 self._reach(launch)
                 if name in _AGENT_TOOLS and self._cards(context) is None:
                     self._unproven(result, launch)
@@ -696,21 +689,28 @@ class Server:
         return launch
 
     def _home(self, *, surface: str | None = None) -> dict[str, Any]:
-        """The launch that shows the home: the projects and the documents opened before, which come with
-        it so its cards draw at once -- as ``GET /api/v1/projects`` and ``GET /api/v1/documents`` list them
-        (each row its document's id, by which its picture is read, and its project's) -- and Import with
-        the desktop's chooser."""
-        try:
-            app = self.app
-            with app.serving(self.caller):
-                recents, projects = app.documents({})["documents"], app.project_list()["projects"]
-        except Exception:  # the home opens whatever the library says
-            LOG.exception("could not read the home's documents and projects")
-            recents, projects = [], []
-        launch: dict[str, Any] = {"protocol": PROTOCOL, "page": "home", "model": None, "recents": recents, "projects": projects}
+        """The launch that shows the home: what it reads to start rides in its UI-only metadata (``_started``)."""
+        launch: dict[str, Any] = {"protocol": PROTOCOL, "page": "home", "model": None}
         if surface:
             launch["surface"] = surface
         return _stamped(launch)
+
+    def _started(self, launch: dict[str, Any]) -> dict[str, Any]:
+        """What a launch's page reads to start, for its UI-only metadata: the engine's description as it answers this
+        session (``_SERVER_META``: ``GET /api/server``'s, what the engine does for the page as data, its update and its
+        notices as last known -- never the network), and, on the home's, its read of Recents (``_HOME_META``: ``GET
+        /api/home?place=recents``'s, every project with it), so the home draws at once, its first request a picture's.
+        What cannot be read is left out: the page reads it itself."""
+        started: dict[str, Any] = {}
+        try:
+            app = self.app
+            with app.serving(self.caller):
+                started[_SERVER_META] = app.server_read()
+                if launch.get("page") == "home":
+                    started[_HOME_META] = app.home_read("recents")
+        except Exception:  # noqa: BLE001 - the page reads what is missing itself
+            LOG.exception("could not read what the launch's page starts on")
+        return started
 
     def _reach(self, launch: dict[str, Any]) -> None:
         """Stamp a launch the page is handed with ``browser``, the web viewer's page of what it shows (the

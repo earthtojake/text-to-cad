@@ -11,10 +11,10 @@ import { EngineStopped } from './EngineStopped';
 import { useViewerLinks } from './host/viewerLinks.js';
 
 // While the page asks the server what it is (`main.tsx`), its own files are not known: a source whose every question
-// never answers keeps the file viewer in its opening phase, and asks the server nothing. It lists and searches, and the
-// page has Copy link, as the app's do, so the navbar draws the name's menu and the ⋯ where the app draws them.
+// never answers keeps the file viewer in its opening phase, and asks the server nothing. The page has Copy link, as the
+// app's does, so the navbar draws the ⋯ where the app draws it.
 const PENDING = () => new Promise<never>(() => {});
-const PENDING_FILES = { id: 'starting', stat: PENDING, list: PENDING, search: PENDING };
+const PENDING_FILES = { id: 'starting', stat: PENDING };
 const NOTHING = () => {};
 // The home's own address, as the app gives it (`App.tsx`): the navbar's logo is the link it will be.
 const hrefOf = (target: { home?: { view: string } }) => ('home' in target && target.home ? pageAddress({ place: target.home as never }) : null);
@@ -57,7 +57,7 @@ export function StartingView({ error, tabStore }: { error?: Error; tabStore: Tab
     : <EmptyState title={translateIn(locale, 'app.start.notAnswering')} description={error.message} />}</div></I18nProvider>;
   return <div className="fixed inset-0 flex flex-col overflow-hidden" inert data-starting-view="">
     <div className="isolate min-h-0 flex-1">
-      <FileViewer file={file} host={host as never} renderers={[]} state={{ renderers: record.files }} onStateChange={NOTHING}
+      <FileViewer file={file} name="" host={host as never} renderers={[]} state={{ renderers: record.files }} onStateChange={NOTHING}
         presentation={presentation} />
     </div>
   </div>;

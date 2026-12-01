@@ -19,6 +19,24 @@ import { useWhatsNew } from '../whats-new/useWhatsNew.js';
  * engine answers (its file actions, the usage it counts, how a Quick Edit names this computer's files).
  */
 
+/**
+ * The appearance: the tab's choice (Light, Dark), else the system's (`system`: the operating system's on the web, the
+ * host app's in its frame), on the document -- the class the styles compile against and the property native controls
+ * read -- and the app menu's Theme row (`colorScheme`). Every page's, a share's too.
+ */
+export function useAppearance(tabStore: TabStore, system: 'light' | 'dark') {
+  const settings = useSyncExternalStore(tabStore.settings.subscribe, tabStore.settings.getSnapshot, tabStore.settings.getSnapshot);
+  const preference: Appearance = settings.appearance;
+  const scheme: 'light' | 'dark' = preference === 'light' || preference === 'dark' ? preference : system;
+  useEffect(() => {
+    document.documentElement.classList.toggle('dark', scheme === 'dark');
+    document.documentElement.style.colorScheme = scheme;
+  }, [scheme]);
+  const colorScheme = useMemo(() => ({ preference, onPreferenceChange: (value: Appearance) => tabStore.settings.update({ appearance: value }) }),
+    [preference, tabStore]);
+  return { colorScheme, scheme };
+}
+
 /** What the host says of the update the page followed through its engine's restart, and what to do once one answers on another release. */
 export interface ShellUpdate {
   /** The engine answered on another release after an update the page followed: the host loads the page again into it. */
@@ -72,17 +90,7 @@ export function useViewerShell({ workspace, tabStore, system, preferred, initial
   const updater = useUpdate(calls, initial, { instance: initial.instance, followed, notices: dismissals,
     restartForSkills: updates.restartForSkills ?? false, onRestarted: updates.onRestarted });
 
-  // The appearance: the tab's choice (Light, Dark), else the system's; on the document, the class the styles compile
-  // against and the property native controls read.
-  const settings = useSyncExternalStore(tabStore.settings.subscribe, tabStore.settings.getSnapshot, tabStore.settings.getSnapshot);
-  const preference: Appearance = settings.appearance;
-  const scheme: 'light' | 'dark' = preference === 'light' || preference === 'dark' ? preference : system;
-  useEffect(() => {
-    document.documentElement.classList.toggle('dark', scheme === 'dark');
-    document.documentElement.style.colorScheme = scheme;
-  }, [scheme]);
-  const colorScheme = useMemo(() => ({ preference, onPreferenceChange: (value: Appearance) => tabStore.settings.update({ appearance: value }) }),
-    [preference, tabStore]);
+  const { colorScheme, scheme } = useAppearance(tabStore, system);
 
   // The host's ports the engine answers: the file menu's (Copy path, Reveal, Copy link, Open in), what a person used,
   // counted where the engine counts usage, and the folders a Quick Edit names this computer's files from (the folder

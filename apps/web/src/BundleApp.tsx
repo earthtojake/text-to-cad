@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef } from 'react';
-import { CadViewer, createCadFileSource } from '@cad/ui/cad-viewer';
-import { createLiveRegistry, type PromptSubject, type ViewerHost } from '@cad/ui/host';
-import type { Appearance, TabStore } from '@cad/ui/tab-store';
+import { useEffect, useMemo, useRef } from 'react';
+import { CadViewer, type CadViewerProps } from '@cad/ui/cad-viewer';
+import { createLiveRegistry, createMemoryHistory, type PromptSubject } from '@cad/ui/host';
+import { useAppearance } from '@cad/ui/shell';
+import type { TabStore } from '@cad/ui/tab-store';
 import type { CadFilesClient } from '@cad/core/client';
 import { english, translator, useLanguage } from '@cad/ui/i18n';
 import { browserClipboardSupportsImages, pageClipboard } from './host/clipboard';
@@ -9,12 +10,8 @@ import { createWebPromptContext } from './host/promptContext';
 import { browserLanguage } from './host/browserLanguage.js';
 import { useViewerLinks } from './host/viewerLinks.js';
 import { createBrowserDownloads } from './host/downloads';
-import { applyColorSchemeToDocument } from './client/ui/colorScheme.js';
-import { useTabAppearance } from './App';
+import { keyboardPlatform, useSystemScheme } from './App';
 
-/** The keyboard the page is typed on — ⌘ on Apple devices, Ctrl elsewhere. */
-const keyboardPlatform = () => /Mac|iPhone|iPad/.test(navigator.platform) ? "darwin" : /Win/.test(navigator.platform) ? "win32" : "linux";
-const NOWHERE = () => {};
 
 /**
  * The viewer's page over one document read from its files, a share's (`main.tsx`'s `/<id>`): that document and
@@ -32,7 +29,8 @@ const NOWHERE = () => {};
  */
 export default function BundleApp({ client, tabStore, language: chosenLanguage = null, promptSubject, sharedFiles }: { client: CadFilesClient; tabStore: TabStore;
   language?: string | null; promptSubject: PromptSubject; sharedFiles?: { url: string } }) {
-  const files = useMemo(() => createCadFileSource(client, { id: 'files' }), [client]);
+  // Its one document, and nowhere else to go: a history of one step.
+  const history = useMemo(() => createMemoryHistory({ document: client.file, place: { view: 'recents' } }), [client]);
   const sayRef = useRef<(key: string, params?: Record<string, unknown>) => string>(english);
   const promptContext = useMemo(() => createWebPromptContext(pageClipboard, browserClipboardSupportsImages(),
     (key, params) => sayRef.current(key, params)), []);
@@ -40,10 +38,7 @@ export default function BundleApp({ client, tabStore, language: chosenLanguage =
   const links = useViewerLinks();
   const name = client.document.name;
   useEffect(() => { document.title = name || 'text-to-cad'; }, [name]);
-  const appearance = useTabAppearance(tabStore);
-  const changeColorScheme = useCallback((value: string) => tabStore.settings.update({ appearance: value as Appearance }), [tabStore]);
-  const colorScheme = useMemo(() => ({ preference: appearance.preference, onPreferenceChange: changeColorScheme }), [appearance.preference, changeColorScheme]);
-  useEffect(() => { applyColorSchemeToDocument(appearance.colorScheme, document.documentElement); }, [appearance.colorScheme]);
+  const { colorScheme, scheme } = useAppearance(tabStore, useSystemScheme());
   const kept = useMemo(() => browserLanguage(), []);
   const { locale, language } = useLanguage(kept, { preferred: navigator.languages ?? [navigator.language], initial: chosenLanguage });
   useEffect(() => { document.documentElement.lang = locale; }, [locale]);
@@ -52,14 +47,13 @@ export default function BundleApp({ client, tabStore, language: chosenLanguage =
   // under way across a reload: a file made in the page is gone with it.
   const exported = Boolean(client.document.exports);
   const downloads = useMemo(() => (exported ? createBrowserDownloads({ storage: { getItem: () => null, setItem: () => {}, removeItem: () => {} } }) : undefined), [exported]);
-  const host = useMemo<Omit<ViewerHost, 'navigation'>>(() => ({
-    files, clipboard: pageClipboard, promptContext, links, promptSubject, ...(exported ? {} : { sharedFiles }),
+  const host = useMemo<CadViewerProps['host']>(() => ({
+    clipboard: pageClipboard, promptContext, links, promptSubject, ...(exported ? {} : { sharedFiles }),
     ...(downloads ? { downloads } : {}),
-    environment: { colorScheme: appearance.colorScheme, locale, platform: keyboardPlatform() },
-  }), [files, promptContext, links, promptSubject, exported, sharedFiles, downloads, appearance.colorScheme, locale]);
+    environment: { colorScheme: scheme, locale, platform: keyboardPlatform() },
+  }), [promptContext, links, promptSubject, exported, sharedFiles, downloads, scheme, locale]);
   return <div className="fixed inset-0 flex flex-col overflow-hidden">
     <div className="isolate min-h-0 flex-1">
-      <CadViewer client={client} host={host} tabStore={tabStore} live={live} file={client.file} name={name} onShow={NOWHERE}
-        colorScheme={colorScheme} language={language} />
+      <CadViewer client={client} history={history} host={host} tabStore={tabStore} live={live} colorScheme={colorScheme} language={language} />
     </div></div>;
 }
