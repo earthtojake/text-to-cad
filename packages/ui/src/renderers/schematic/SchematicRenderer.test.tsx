@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createCadClient } from '@cad/core/client';
@@ -8,13 +8,15 @@ import { exportChoices } from '../../export/formats.js';
 import { FileViewer } from '../../../dist/file-viewer/index.js';
 import { createSchematicRenderer } from '../../../dist/renderers/schematic/index.js';
 import { createCadPreferences } from '../../../dist/renderers/workspace/index.js';
+import { ExportContext } from '../../../dist/export/context.js';
 // Loaded with the file, not inside the first test: the registration imports it lazily.
 import '../../../dist/renderers/schematic/SchematicRenderer.js';
 import SCHEMATIC from './__fixtures__/schematic.plot.json';
 
 // The schematic tab's chrome and its answers to the host, mounted as a host mounts it: the FileViewer over
-// the real registration and a real CAD client, whose backend answers the committed payload a sheet at a
-// time, as the page's reader plots one (`__fixtures__/schematic.plot.json`: the Python suite's divider — the root sheet,
+// the real registration and a real CAD client, whose backend answers the document's read and its file at their version
+// and says when they move (an events port), and a stand-in for the page's KiCad reader that answers the committed
+// payload a sheet at a time, as the reader plots one (`__fixtures__/schematic.plot.json`: the reader's divider — the root sheet,
 // R1 and R2 between +5V and GND, the MID net, J1 on VOUT, the sheet Load at (127, 57.15), 31.75 x 19.05;
 // Load holds C1 and R3). The pixels are the browser suite's; what the tab offers, what it reads, picks and
 // shows are decided here.
@@ -36,8 +38,9 @@ const context2d = new Proxy({}, { get: (_target, key) => (key === 'canvas' ? und
 let reads: string[] = [];
 const DESTINATION = { kind: 'clipboard', available: true };
 
-/** What the reader answers for a sheet and `index=0`: the one page, with or without the hierarchy's index. */
-function sheetPayload(url: URL) {
+/** What the reader answers for a sheet and `index=0`: the one page, with or without the hierarchy's index (a test may hold it). */
+let sheetPayload = (url: URL): Response | Promise<Response> => fixturePayload(url);
+function fixturePayload(url: URL) {
   const sheet = url.searchParams.get('sheet') || '/';
   const page = SCHEMATIC.sheets.find(one => one.path === sheet);
   if (!page) return json({ error: `divider.kicad_sch has no sheet ${sheet}` }, 400);
@@ -49,6 +52,7 @@ beforeEach(() => {
   frames.length = 0;
   drawn.length = 0;
   reads = [];
+  sheetPayload = fixturePayload;
   vi.stubGlobal('requestAnimationFrame', (callback: FrameRequestCallback) => setTimeout(() => callback(performance.now()), 0));
   vi.stubGlobal('cancelAnimationFrame', (handle: number) => clearTimeout(handle));
   vi.stubGlobal('matchMedia', (query: string) => ({ matches: false, media: query, addEventListener: noop, removeEventListener: noop, addListener: noop, removeListener: noop }));
@@ -65,23 +69,26 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 // What the pane copied: a Quick Edit's prompt among it.
 let copied: string[] = [];
-async function open({ colorScheme = 'light', background = 'light' } = {}) {
+async function open({ colorScheme = 'light', background = 'light', exports = null as ((shown: unknown) => void) | null } = {}) {
   copied = [];
   const file = '/models/divider.kicad_sch';
-  const fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+  // The version the project's files are together, as the engine's read says it; a save of any of them moves it, and
+  // the engine says so to what hears its events (the client's events port), as a stream does.
+  let together = 'one';
+  const hearing = new Set<(event: { event: string, data: unknown }) => void>();
+  const events = { subscribe(_watched: unknown, onEvent: (event: { event: string, data: unknown }) => void) { hearing.add(onEvent); return () => { hearing.delete(onEvent); }; } };
+  const fetch = vi.fn(async (input: RequestInfo | URL) => {
     const url = new URL(String(input));
-    if (url.pathname.endsWith('/api/v1/documents') && init?.method === 'POST') {
-      return json({ id: 'sch', kind: 'kicad_sch', api: '/api/v1/documents/kicad_sch/sch' }, 201);
-    }
     if (url.pathname.endsWith('/api/v1/documents')) {
       return json({ documents: [{ entry: { kind: 'kicad_sch', file, url: '/divider.kicad_sch', hash: 'one', bytes: 4096 }, revision: 'one' }] });
     }
     if (url.pathname.endsWith('/api/v1/server')) return json({ backend: 'cadgen' });
-    // The schematic's project, as the engine lists it and sends its file; the page's reader is a stand-in (below).
-    if (url.pathname.endsWith('/api/v1/documents/kicad_sch/sch/project')) {
-      return json({ version: 'one', document: 'divider.kicad_sch', root: 'divider.kicad_sch', files: [{ name: 'divider.kicad_sch', version: '1-1', bytes: 11 }] });
+    // The schematic's document, as the engine reads it and sends its file; the page's reader is a stand-in (below).
+    if (url.pathname.endsWith('/api/documents') && url.searchParams.get('path') === file) {
+      return json({ id: 'sch', kind: 'kicad_sch', name: 'divider.kicad_sch', version: together,
+        files: [{ name: 'divider.kicad_sch', size: 11, version: '1-1' }], exports: ['pdf', 'svg', 'netlist', 'bom'] });
     }
-    if (url.pathname.endsWith('/api/v1/documents/kicad_sch/sch/source')) return new Response('(kicad_sch)', { headers: { 'x-cad-version': '1-1' } });
+    if (url.pathname.endsWith('/api/documents/sch/file')) return new Response('(kicad_sch)', { headers: { 'x-cad-version': '1-1' } });
     return new Response('', { status: 404 });
   });
   // The page's KiCad reader stood in for: the committed payload's sheet asked for (`?sheet=`, `index=0`), each ask
@@ -89,17 +96,17 @@ async function open({ colorScheme = 'light', background = 'light' } = {}) {
   const kicadPlotter = { plot: async ({ sheet, index }: { sheet: string | null; index: boolean }) => {
     const url = new URL(`http://reader.test/?${new URLSearchParams({ ...(sheet ? { sheet } : {}), ...(index ? {} : { index: '0' }) })}`);
     reads.push(url.search);
-    const response = sheetPayload(url);
+    const response = await sheetPayload(url);
     const body = await response.json();
     if (!response.ok) throw new Error(body.error);
     return body;
   } };
-  const client = createCadClient({ origin: 'http://viewer.test/one', pollIntervalMs: 0, fetch: fetch as typeof globalThis.fetch, kicadPlotter });
+  const client = createCadClient({ origin: 'http://viewer.test/one', pollIntervalMs: 0, fetch: fetch as typeof globalThis.fetch, events });
   await client.refresh();
   let controller: any = null;
   const live = { bind(next: unknown) { controller = next; return () => { controller = null; }; } };
   // The tab's settings: the viewport's Background (Light, the default, unless a test picks).
-  const renderers = [createSchematicRenderer({ client, live, preferences: createCadPreferences({ initial: { viewportBackground: background as any } }) })];
+  const renderers = [createSchematicRenderer({ client, live, kicadPlotter, preferences: createCadPreferences({ initial: { viewportBackground: background as any } }) })];
   const host = {
     files: { id: 'one', stat: async (path: string) => ({ path, name: path.split('/').pop(), kind: 'file', size: 400, extension: 'kicad_sch' }) },
     navigation: { openFile: noop },
@@ -113,9 +120,12 @@ async function open({ colorScheme = 'light', background = 'light' } = {}) {
     latest = state;
     return <section data-testid="pane"><FileViewer file={file} host={host as any} renderers={renderers} state={state} onStateChange={setState} /></section>;
   }
-  render(<Pane />);
+  // A host's Export, which hears what the view publishes (`export/context.ts`).
+  render(exports ? <ExportContext.Provider value={exports}><Pane /></ExportContext.Provider> : <Pane />);
   const pane = screen.getByTestId('pane');
-  return { pane, get controller() { return controller; }, get state() { return latest; }, dispose: () => client.dispose() };
+  return { pane, get controller() { return controller; }, get state() { return latest; }, dispose: () => client.dispose(),
+    // A file of the project saved: the document's version moves, and the engine says so.
+    saved: () => { together = `${together}+`; act(() => { for (const onEvent of [...hearing]) onEvent({ event: 'document', data: { id: 'sch', version: together } }); }); } };
 }
 
 const canvasOf = (pane: HTMLElement) => pane.querySelector<HTMLCanvasElement>('[data-schematic-surface] canvas[data-schematic-sheet]')!;
@@ -426,5 +436,63 @@ it("a note on a pick is the note, the file and the pick, with no snapshot packet
   expect(copied.at(-1)!.startsWith('Make R1 10k.')).toBe(true);
   expect(copied.at(-1)).toMatch(/^File: /m);
   expect(copied.at(-1)).not.toMatch(/Snapshot JSON|cad snapshot|```json/);
+  view.dispose();
+});
+
+it("a new version reads the index with the sheet on screen behind it, which stays until it lands; a sheet read before is read again only as it is shown", async () => {
+  const user = userEvent.setup();
+  const view = await open();
+  const { pane } = view;
+  await onSheet(pane, '/');
+  await user.click(within(pane).getByRole('tab', { name: 'Hierarchy' }));
+  await user.click(within(pane).getByRole('button', { name: 'Show sheet Load' }));
+  await onSheet(pane, '/Load/');
+  expect(reads).toEqual(['?sheet=%2F', '?sheet=%2FLoad%2F&index=0']);
+  // The next read is held: the sheet on screen stays, updating.
+  let answer: (() => void) | null = null;
+  sheetPayload = url => new Promise<Response>((resolve) => { answer = () => resolve(fixturePayload(url)); });
+  view.saved();
+  await waitFor(() => expect(answer).not.toBeNull());
+  expect(reads.at(-1)).toBe('?sheet=%2FLoad%2F');
+  expect(canvasOf(pane).dataset.schematicSheet).toBe('/Load/');
+  expect(pane.querySelector('[data-schematic-surface] [aria-busy="true"]')).not.toBeNull();
+  await act(async () => { answer!(); });
+  await onSheet(pane, '/Load/');
+  sheetPayload = fixturePayload;
+  // The root, read at the version before, is this version's to read again as it is shown.
+  await user.click(within(pane).getByRole('button', { name: 'Show sheet divider' }));
+  await onSheet(pane, '/');
+  expect(reads.slice(2)).toEqual(['?sheet=%2FLoad%2F', '?sheet=%2F&index=0']);
+  view.dispose();
+});
+
+it("a sheet that would not read leaves the sheet on screen, the refusal beside it, and a later version that would not read leaves it too", async () => {
+  const user = userEvent.setup();
+  const view = await open();
+  const { pane } = view;
+  await onSheet(pane, '/');
+  sheetPayload = url => (url.searchParams.get('sheet') === '/Load/' ? json({ error: 'load.kicad_sch is not a readable KiCad schematic' }, 400) : fixturePayload(url));
+  await user.click(within(pane).getByRole('tab', { name: 'Hierarchy' }));
+  await user.click(within(pane).getByRole('button', { name: 'Show sheet Load' }));
+  const alert = await within(pane).findByRole('alert');
+  expect(alert.textContent).toContain('load.kicad_sch is not a readable KiCad schematic');
+  expect(alert.textContent).toContain('The schematic shown is still the one before.');
+  expect(canvasOf(pane).dataset.schematicSheet).toBe('/');
+  await user.click(within(pane).getByRole('button', { name: 'Show sheet divider' }));
+  await waitFor(() => expect(within(pane).queryByRole('alert')).toBeNull());
+  sheetPayload = () => json({ error: 'divider.kicad_sch is not a readable KiCad schematic' }, 400);
+  view.saved();
+  expect((await within(pane).findByRole('alert', {}, { timeout: 4000 })).textContent).toContain('Couldn’t read the latest version');
+  expect(canvasOf(pane).dataset.schematicSheet).toBe('/');
+  view.dispose();
+});
+
+it("a schematic the engine reads offers its document's Export, at the version on screen", async () => {
+  const published: any[] = [];
+  const view = await open({ exports: shown => published.push(shown) });
+  await onSheet(view.pane, '/');
+  await waitFor(() => expect(published.at(-1)).toBeTruthy());
+  const shown = published.at(-1);
+  expect([shown.doc, shown.revision, shown.file, [...shown.exports.formats]]).toEqual(['sch', 'one', '/models/divider.kicad_sch', ['pdf', 'svg', 'netlist', 'bom']]);
   view.dispose();
 });
