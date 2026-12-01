@@ -261,6 +261,16 @@ class AStream(unittest.TestCase):
         self.assertEqual((ready["id"], ready["filename"]), (job["id"], "part.stl"))
         self.assertTrue(written.is_set())
 
+    def test_a_settings_change_is_a_settings_event_on_every_stream(self) -> None:
+        stream = self.fixture.events()
+        self.addCleanup(stream.close)
+        _name, before = stream.until(lambda name, data: name == "settings")
+        status, after = self.fixture.request("PUT", "/api/settings", {"language": {"locale": "ja"}})
+        self.assertEqual(status, 200, after)
+        _name, said = stream.until(lambda name, data: name == "settings")
+        self.assertEqual((said, said["language"]["locale"]), (after, "ja"))
+        self.assertNotEqual(said, before)
+
     def test_it_ends_when_the_engine_stops(self) -> None:
         _path, read = self.fixture.document("part.step", b"ISO-10303-21;")
         stream = self.fixture.events(docs=[read["id"]])
