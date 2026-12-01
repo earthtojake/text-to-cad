@@ -138,10 +138,6 @@ async function open(name = 'blinky.kicad_pcb', { strict = false, locale = "en", 
   const say = () => { for (const onEvent of [...hearing]) onEvent({ event: 'document', data: { id: 'board', version: together } }); };
   const fetch = vi.fn(async (input: RequestInfo | URL) => {
     const url = new URL(String(input));
-    if (url.pathname.endsWith('/api/v1/documents')) {
-      return json({ documents: [{ entry: { kind: 'kicad_pcb', file, url: `/${name}`, hash: revision, bytes: 4096 }, revision }] });
-    }
-    if (url.pathname.endsWith('/api/v1/server')) return json({ backend: 'cadgen' });
     // The board's document, as the engine reads it and sends its file; the page's reader is a stand-in (below).
     if (url.pathname.endsWith('/api/documents') && url.searchParams.get('path') === file) {
       return json({ id: 'board', kind: 'kicad_pcb', name, version: together, exports: ['gerbers', 'pdf'],

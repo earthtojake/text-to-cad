@@ -11,7 +11,7 @@ import { chromium } from 'playwright';
 // An engine document the harness can open: core's bracket (`lib/xbf/__fixtures__/bracket`, a
 // document's structure and its two part buffers, as the view core derives them: a filleted plate and
 // two instances of one peg), served as the engine's API serves it under each pane's origin
-// (`cad_server/viewer/http_app.py`): `GET /api/v1/documents?path=` its envelope (the catalog's row), and its read and
+// (`cad_server/viewer/http_app.py`): its read, by its path or its id, and
 // its `.xbf` by the document routes (`documents.mjs`) -- a stand-in the harness's stand-in core reads its structure
 // from, its parts from `/fixtures/<key>.xbm` (`harness/index.tsx`) -- with the stream that says its next version. The look is the page's own (`harness/index.tsx`
 // provides its environment image, of one texel): no engine is asked for it.
@@ -69,21 +69,8 @@ export async function serveXbfHarness(t, { transmission = false } = {}) {
     if (path === '/styles.css') { response.setHeader('Content-Type', 'text/css'); response.end(css); return; }
     if (path === '/harness.css') { response.setHeader('Content-Type', 'text/css'); response.end(bundledCss); return; }
     if (routes.answer(request, response, url)) return;
-    // The API under each pane's origin (`/one/api/v1/...`).
-    const at = path.indexOf('/api/v1/');
-    if (at >= 0) {
-      const rest = path.slice(at);
-      // The file's envelope, by its absolute path under the `/models` the harness opens a bare `?file=` in.
-      const envelope = { id: 'bracket', kind: 'xbf', revision: VERSION,
-        entry: { file: `/models/${FILE}`, kind: 'xbf', hash: VERSION, bytes: STRUCTURE.length } };
-      if (rest === '/api/v1/documents' && request.method === 'GET') {
-        json(response, { documents: url.searchParams.get('path') === `/models/${FILE}` ? [envelope] : [] });
-        return;
-      }
-      if (rest === '/api/v1/server') { json(response, { app: 'cad-viewer' }); return; }
-      notFound(response);
-      return;
-    }
+    // Nothing else of the engine's is asked under a pane's origin.
+    if (path.includes('/api/')) { notFound(response); return; }
     const part = /^\/fixtures\/([0-9a-f]+)\.xbm$/.exec(path);
     if (part) {
       try { binary(response, readFileSync(join(FIXTURES, 'bracket', `${part[1]}.xbm`))); } catch { notFound(response); }

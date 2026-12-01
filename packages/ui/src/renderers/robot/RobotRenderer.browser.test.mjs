@@ -55,10 +55,6 @@ before(async () => {
     if (routes.answer(request, response, url)) return;
     if (url.pathname === '/harness.js') { response.setHeader('Content-Type', 'text/javascript'); response.end(bundle); }
     else if (url.pathname === '/styles.css') { response.setHeader('Content-Type', 'text/css'); response.end(css); }
-    else if (url.pathname.endsWith('/api/v1/documents') && request.method === 'GET') {
-      const entry = file => ({ id: file, kind: file.split('.').pop(), file: `/models/${file}`, hash: `${root}-${file}-${revision}`, bytes: 1 });
-      json(200, JSON.stringify({ documents: DESCRIPTIONS.map(entry).map(entry => ({ id: entry.id, entry, revision: entry.hash })) }));
-    } else if (url.pathname.endsWith('/api/v1/server')) json(200, JSON.stringify({ backend: 'cadgen' }));
     else {
       if (/\.(woff2|ttf|stl|glb)$/.test(url.pathname)) { response.statusCode = 404; response.end(); }
       else { response.setHeader('Content-Type', 'text/html'); response.end(`<!doctype html><html><head><title>Host</title><link rel="stylesheet" href="/styles.css">${HARNESS_SIZE}</head><body><div id="root"></div><script type="module" src="/harness.js"></script></body></html>`); }
