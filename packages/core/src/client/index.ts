@@ -4,6 +4,7 @@ export { createEngineDocuments, DOCUMENT_MISSING, DOCUMENT_MOVED, DOCUMENTS } fr
 export { createEventStream, ENGINE_EVENTS, STREAM_RETRY_MS } from "./eventStream.js";
 export { createFileCache, FILE_CACHE_BYTES } from "./fileCache.js";
 export { createHttpPromptFiles } from "./promptFiles.js";
+export { createWorkspace, capabilitiesOf, engineOf, homeReadOf, rowOf, serverOf, settingsOf, HOME, LEAST_PLACE } from "./workspace.js";
 export { encodeBase64 } from "./base64.js";
 export { crashOf, createCrashReporter, scriptFileOf } from "./crash.js";
 export * from "../lib/origin.js";
