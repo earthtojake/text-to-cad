@@ -54,8 +54,12 @@ it('reads the description, then every mesh it names, counting them, and publishe
   const { documents, reads } = backend('arm.urdf', armFiles, { hold: meshes });
   const hook = robotHook('arm.urdf', documents);
   expect(hook.result.current).toMatchObject({ value: null, busy: true, progress: { label: 'Loading URDF', determinate: false } });
-  // The file's first robot waits on the loaders' modules too.
-  await waitFor(() => expect(hook.result.current.progress).toMatchObject({ label: 'Loading meshes', done: 0, determinate: true }), { timeout: 4000 });
+  // Its primitives are meshed from the page's memory as its link mesh is held back: the count stops short of the whole.
+  // (The file's first robot waits on the loaders' modules too.)
+  await waitFor(() => expect(hook.result.current.progress).toMatchObject({ label: 'Loading meshes', determinate: true }), { timeout: 4000 });
+  const counted = hook.result.current.progress as { done: number; total: number };
+  expect(counted.total).toBeGreaterThan(1);
+  expect(counted.done).toBeLessThan(counted.total);
   expect(hook.result.current.value).toBeNull();
   deliver();
   await waitFor(() => expect(hook.result.current.value).not.toBeNull(), { timeout: 4000 });
