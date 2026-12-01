@@ -1,0 +1,140 @@
+// What every page with an engine does alike, over the REAL workspace (`createWorkspace`) with an engine that is a fetch
+// and an events port the test speaks through: the person's settings as one state, read once, written and shown at
+// once, read again when the engine says they changed and never replaced by an older value; the usage stats answer
+// heard as a settings event; the engine's description read once where the host had none; and the appearance.
+import { act, cleanup, renderHook } from '@testing-library/react';
+import { afterEach, expect, it } from 'vitest';
+import { createWorkspace } from '@cad/core/client';
+import { useAppearance, useViewerShell } from '../../dist/shell/index.js';
+import { createTabStore, memoryTabRecord } from '../../dist/tab-store/index.js';
+
+afterEach(() => { cleanup(); document.documentElement.classList.remove('dark'); });
+
+const settle = () => new Promise(resolve => setTimeout(resolve, 0));
+const SERVER = { instance: 'i1', identityToken: 't1', release: '0.12.0', update: null, notices: [], platform: 'darwin', home: '/Users/me', start: '/work',
+  capabilities: { pick: true, pickAny: false, reveal: true, link: false, activity: true } };
+
+/** The engine: its settings as it keeps them (`kept`), each request noted, a read held back while `hold` is set. */
+function engine() {
+  const asked: [string, string, unknown][] = [];
+  const state = {
+    kept: { language: { locale: null as string | null }, telemetry: { share: false, reason: 'choice', policy: 'p' }, whats_new: { seen: [] as string[], release: '0.12' },
+      notices: { dismissed: [] as string[] } },
+    hold: null as Promise<void> | null,
+  };
+  const fetch = async (url: RequestInfo | URL, init: RequestInit = {}) => {
+    const address = new URL(String(url));
+    const body = init.body ? JSON.parse(String(init.body)) : null;
+    asked.push([init.method ?? 'GET', address.pathname, body]);
+    if (address.pathname === '/api/server') return Response.json(SERVER);
+    if (state.hold) await state.hold;
+    if (body?.telemetry) state.kept = { ...state.kept, telemetry: { ...state.kept.telemetry, share: body.telemetry.share } };
+    if (body?.language) state.kept = { ...state.kept, language: body.language };
+    if (body?.whats_new) state.kept = { ...state.kept, whats_new: { ...state.kept.whats_new, seen: [...new Set([...state.kept.whats_new.seen, ...body.whats_new.seen])] } };
+    if (body?.notices) state.kept = { ...state.kept, notices: { dismissed: [...new Set([...state.kept.notices.dismissed, ...body.notices.dismissed])] } };
+    return Response.json(state.kept);
+  };
+  return { asked, state, fetch: fetch as typeof globalThis.fetch, settings: () => asked.filter(([, path]) => path === '/api/settings') };
+}
+/** An events port the test speaks through: each new subscription told the last settings it said, as both ports do. */
+function port() {
+  const subscriptions = new Set<(event: { event: string; data: unknown }) => void>();
+  let last: { event: string; data: unknown } | null = null;
+  return {
+    subscribe(_watched: unknown, onEvent: (event: { event: string; data: unknown }) => void) {
+      subscriptions.add(onEvent);
+      if (last) { const said = last; queueMicrotask(() => { if (subscriptions.has(onEvent)) onEvent(said); }); }
+      return () => { subscriptions.delete(onEvent); };
+    },
+    say: (event: string, data: unknown) => act(async () => { last = { event, data }; for (const onEvent of [...subscriptions]) onEvent(last); await settle(); }),
+  };
+}
+const shellOver = (workspace: ReturnType<typeof createWorkspace>, update: Record<string, unknown> = {}) => renderHook(() => useViewerShell({ workspace,
+  tabStore: createTabStore(memoryTabRecord()), system: 'light', preferred: ['en'], clipboard: { writeText: async () => {} }, update: { onRestarted() {}, ...update } }));
+
+it('the settings are one state: read once for the language, the usage stats and What\'s new, a change shown at once and kept by the engine', async () => {
+  const engineReads = engine();
+  const workspace = createWorkspace({ origin: 'http://one.test', fetch: engineReads.fetch, events: port(), server: SERVER });
+  const { result } = shellOver(workspace);
+  await act(settle);
+  expect(engineReads.settings()).toEqual([['GET', '/api/settings', null]]);
+  expect([result.current.viewer.appSettings?.[0].checked, result.current.viewer.whatsNew?.entry, result.current.locale]).toEqual([false, '0.11', 'en']);
+  await act(async () => { result.current.viewer.whatsNew!.onDismiss(); await settle(); });
+  expect(result.current.viewer.whatsNew?.entry).toBeNull();
+  await act(async () => { result.current.viewer.appSettings![0].onCheckedChange(true); });
+  expect(result.current.viewer.appSettings![0].checked).toBe(true);
+  await act(async () => { result.current.viewer.language!.onChoiceChange('ja'); await settle(); });
+  expect([result.current.locale, result.current.settings?.language.locale]).toEqual(['ja', 'ja']);
+  await act(async () => { result.current.write({ notices: { dismissed: ['n1'] } }); await settle(); });
+  expect(engineReads.settings()).toEqual([['GET', '/api/settings', null], ['PUT', '/api/settings', { whats_new: { seen: ['0.11'] } }],
+    ['PUT', '/api/settings', { telemetry: { share: true } }],
+    ['PUT', '/api/settings', { language: { locale: 'ja' } }], ['PUT', '/api/settings', { notices: { dismissed: ['n1'] } }]]);
+  expect(result.current.settings?.notices.dismissed).toEqual(['n1']);
+});
+
+it('a change made in another view is heard as a settings event and read once; a focus reads nothing', async () => {
+  const engineReads = engine();
+  const events = port();
+  const workspace = createWorkspace({ origin: 'http://one.test', fetch: engineReads.fetch, events, server: SERVER });
+  const { result } = shellOver(workspace);
+  await act(settle);
+  engineReads.state.kept = { ...engineReads.state.kept, telemetry: { share: true, reason: 'choice', policy: 'p' } };
+  await events.say('settings', engineReads.state.kept);
+  expect(result.current.viewer.appSettings![0].checked).toBe(true);
+  await act(async () => { window.dispatchEvent(new Event('focus')); await settle(); });
+  // The event said what is held now: no news, nothing more read.
+  await events.say('settings', engineReads.state.kept);
+  expect(engineReads.settings().map(([method]) => method)).toEqual(['GET', 'GET']);
+});
+
+it('an older value never replaces a newer one: a settings event replayed from before a write, or said while it is under way, is read after it', async () => {
+  const engineReads = engine();
+  const events = port();
+  const workspace = createWorkspace({ origin: 'http://one.test', fetch: engineReads.fetch, events, server: SERVER });
+  const { result } = shellOver(workspace);
+  await act(settle);
+  const before = { ...engineReads.state.kept };
+  const shown: boolean[] = [];
+  // A write held back by the engine; an event from before it says the old value meanwhile.
+  let release!: () => void;
+  engineReads.state.hold = new Promise(resolve => { release = resolve; });
+  await act(async () => { result.current.viewer.appSettings![0].onCheckedChange(true); });
+  shown.push(result.current.viewer.appSettings![0].checked);
+  await events.say('settings', before);
+  shown.push(result.current.viewer.appSettings![0].checked);
+  expect(engineReads.settings().map(([method]) => method)).toEqual(['GET', 'PUT'], 'nothing read while the write is under way');
+  engineReads.state.hold = null;
+  await act(async () => { release(); await settle(); await settle(); });
+  shown.push(result.current.viewer.appSettings![0].checked);
+  expect(engineReads.settings().map(([method]) => method)).toEqual(['GET', 'PUT', 'GET'], 'read once the write is kept');
+  // A new watch is told the stream's last settings, older than what is held: a reason to read, never a value.
+  const late = renderHook(() => useViewerShell({ workspace, tabStore: createTabStore(memoryTabRecord()), system: 'light', preferred: ['en'],
+    clipboard: { writeText: async () => {} }, update: { onRestarted() {} } }));
+  await act(settle);
+  shown.push(result.current.viewer.appSettings![0].checked, late.result.current.viewer.appSettings![0].checked);
+  expect(shown).toEqual([true, true, true, true, true]);
+});
+
+it('a host with no description of the engine has it read once, and its file menu made by it', async () => {
+  const engineReads = engine();
+  const workspace = createWorkspace({ origin: 'http://one.test', fetch: engineReads.fetch, events: port() });
+  const { result } = shellOver(workspace, { described: false });
+  expect(Object.keys(result.current.host.fileActions.perform ?? {})).toEqual(['copy-path']);
+  await act(settle);
+  expect(engineReads.asked.filter(([, path]) => path === '/api/server')).toHaveLength(1);
+  expect([result.current.host.fileActions.platform, Object.keys(result.current.host.fileActions.perform ?? {}).sort()]).toEqual(['darwin', ['copy-path', 'reveal']]);
+});
+
+it("the appearance is the tab's choice over the system's, on the document, kept in the tab's settings", async () => {
+  const tabStore = createTabStore(memoryTabRecord());
+  const { result, rerender } = renderHook(({ system }: { system: 'light' | 'dark' }) => useAppearance(tabStore, system), { initialProps: { system: 'light' as 'light' | 'dark' } });
+  expect([result.current.colorScheme.preference, result.current.scheme, document.documentElement.classList.contains('dark')]).toEqual(['system', 'light', false]);
+  rerender({ system: 'dark' });
+  expect([result.current.scheme, document.documentElement.classList.contains('dark'), document.documentElement.style.colorScheme]).toEqual(['dark', true, 'dark']);
+  act(() => { result.current.colorScheme.onPreferenceChange('light'); });
+  expect([result.current.colorScheme.preference, result.current.scheme, document.documentElement.classList.contains('dark'), tabStore.settings.getSnapshot().appearance])
+    .toEqual(['light', 'light', false, 'light']);
+  rerender({ system: 'light' });
+  rerender({ system: 'dark' });
+  expect(result.current.scheme).toBe('light');
+});

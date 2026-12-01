@@ -1,11 +1,20 @@
+import { useCallback, useEffect, useState } from 'react';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import { I18nProvider } from '../i18n/index.js';
-import { WhatsNewDialog, useWhatsNew, type WhatsNewCall, type WhatsNewSettings } from './index.js';
+import { WhatsNewDialog, useWhatsNew, type WhatsNewSettings } from './index.js';
 
+/** The host's server, as a test speaks it: no seen releases, a read; with them, those added (null: one that keeps none). */
+type WhatsNewCall = (seen?: readonly string[]) => Promise<WhatsNewSettings | null>;
+
+/** A host over its server: the settings it holds, read once and again when it hears they changed (`changes`). */
 function Host({ call, locale = 'en', changes }: { call: WhatsNewCall; locale?: string; changes?: (onChange: () => void) => () => void }) {
-  const { entry, dismiss } = useWhatsNew(call, changes);
+  const [settings, setSettings] = useState<WhatsNewSettings | null>(null);
+  const read = useCallback(() => { void call().then(setSettings, () => {}); }, [call]);
+  useEffect(() => { read(); return changes?.(read); }, [read, changes]);
+  const see = useCallback((seen: readonly string[]) => { void call(seen).then(setSettings, () => {}); }, [call]);
+  const { entry, dismiss } = useWhatsNew(settings, see);
   return <I18nProvider locale={locale}><WhatsNewDialog entry={entry} onDismiss={dismiss} /></I18nProvider>;
 }
 
@@ -80,15 +89,13 @@ it("a new person, a release with no notes, notes seen and a server that keeps no
   expect(await shown(async () => { throw new Error('gone'); })).toBeNull();
 });
 
-it('dismissed in another view, it closes here as the host hears the settings change, and a focus asks nothing', async () => {
+it('dismissed in another view, it closes here as the host hears the settings change', async () => {
   const { call, settings } = server({ seen: [], release: '0.11' });
   const heard = new Set<() => void>();
   render(<Host call={call} changes={onChange => { heard.add(onChange); return () => { heard.delete(onChange); }; }} />);
   await act(async () => {});
   expect(screen.queryByRole('dialog')).toBeTruthy();
   settings.seen = ['0.11'];
-  await act(async () => { fireEvent.focus(window); });
-  expect([screen.queryByRole('dialog') !== null, call.mock.calls.length]).toEqual([true, 1]);
   await act(async () => { for (const onChange of heard) onChange(); });
   expect(screen.queryByRole('dialog')).toBeNull();
 });
