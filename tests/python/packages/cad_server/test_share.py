@@ -75,7 +75,9 @@ SECRET = re.compile(r"[A-Za-z0-9_-]{43}")
 HASH = re.compile(r"[0-9a-f]{64}")
 MIB = 1024 * 1024
 NO_PROXY = {"NO_PROXY": "127.0.0.1,localhost", "no_proxy": "127.0.0.1,localhost"}
-MEMBERS = {"format", "name", "entry", "made", "view", "files"}
+MEMBERS = {"format", "name", "document", "files", "source"}
+REQUIRED = {"format", "name", "document", "files"}
+DOCUMENT = {"kind", "name", "file", "urdf", "packages", "references", "leftOut"}
 
 # A tetrahedron, as an ASCII STL.
 STL = """solid tetra
@@ -161,22 +163,19 @@ def _sha(data: str | bytes) -> str:
 
 def _judged(found: Any) -> str | None:
     """Why ``found`` is no share manifest of the protocol's shape, or None for one that is."""
-    if not isinstance(found, dict) or set(found) != MEMBERS or found.get("format") != "cad-share/2":
-        return "not a cad-share/2 manifest: its format, name, entry, made, view and files"
-    name, made, entry, view, files = (found[key] for key in ("name", "made", "entry", "view", "files"))
+    if not isinstance(found, dict) or not REQUIRED <= set(found) <= MEMBERS or found.get("format") != "cad-share/3":
+        return "not a cad-share/3 manifest: its format, name, document and files, and its source where it has one"
+    name, document, files, source = found["name"], found["document"], found["files"], found.get("source", {})
     if not isinstance(name, str) or not 1 <= len(name) <= 200 or any(unicodedata.category(c) == "Cc" for c in name):
         return "its name is no document's"
-    if made is not None and (not isinstance(made, dict) or len(made) > 32 or not all(
-            isinstance(key, str) and isinstance(value, str) and len(key) <= 100 and len(value) <= 100
-            for key, value in made.items())):
-        return "its made is not what built it"
-    if not isinstance(view, dict) or not isinstance(files, dict):
-        return "its view and its files are files by their paths"
-    if "manifest.json" not in view or "thumbnail.png" in view or len(view) + len(files) > 200_000:
-        return "its view is not a bundle's"
-    if entry is not None and (not isinstance(entry, str) or entry not in files):
-        return "its entry is none of its files"
-    for path, listed in (*view.items(), *files.items()):
+    if not isinstance(files, dict) or not isinstance(source, dict):
+        return "its files and its source are files by their paths"
+    if not isinstance(document, dict) or not {"kind", "name", "file"} <= set(document) <= DOCUMENT \
+            or document["file"] not in files:
+        return "its document is not its kind, its name and its own file among its files"
+    if len(files) + len(source) > 200_000 or set(files) & set(source):
+        return "its files and its source are at most 200,000, never a path of both"
+    for path, listed in (*files.items(), *source.items()):
         if not path or len(path.encode("utf-8")) > 1024 or any(part in ("", ".", "..") for part in path.split("/")) \
                 or "\\" in path or path.startswith("/"):
             return f"{path!r} is no path"
@@ -193,8 +192,8 @@ def _judged(found: Any) -> str | None:
 
 
 def _listed(manifest: dict[str, Any]) -> list[dict[str, Any]]:
-    """Every entry of a manifest's two maps."""
-    return [*manifest["view"].values(), *manifest["files"].values()]
+    """Every entry of a manifest's two maps, its files' and its source's."""
+    return [*manifest["files"].values(), *manifest.get("source", {}).values()]
 
 
 def _safe(name: str) -> str:
@@ -202,12 +201,6 @@ def _safe(name: str) -> str:
     no dot first or last, 100 characters at most; ``share`` where nothing is left."""
     kept = "".join(character if re.fullmatch(r"[A-Za-z0-9._-]", character) else "_" for character in name)
     return kept.lstrip(".")[:100].rstrip(".") or "share"
-
-
-def _header(text: str) -> str:
-    """Text as the service's headers carry it: its UTF-8, every byte but a letter, a digit and ``._~/+-`` as ``%XX``."""
-    return "".join(chr(byte) if re.fullmatch(rb"[A-Za-z0-9._~/+-]", bytes([byte])) else f"%{byte:02X}"
-                   for byte in text.encode("utf-8"))
 
 
 def _zipped(folder: str, members: list[tuple[str, bytes]]) -> bytes:
@@ -324,15 +317,11 @@ class Service:
                         return self.refuse(404, "not_found", "no such share: it expired, or was deleted")
                     name = _safe(manifest["name"] if manifest else "share")
                     body = crafted if crafted is not None else _zipped(name, [
-                        (path, service.member(match.group(1), path, "files")) for path in manifest["files"]])
+                        (path, service.member(match.group(1), path, kept)) for kept in ("files", "source")
+                        for path in manifest.get(kept, {})])
                 headers = {"Content-Type": "application/zip", "Cache-Control": "no-store",
                            "Content-Disposition": f'attachment; filename="{name}.zip"',
                            "X-Robots-Tag": "noindex, nofollow"}
-                if manifest and manifest["entry"] is not None:
-                    headers["Cad-Share-Entry"] = _header(manifest["entry"])
-                if manifest and manifest["made"]:
-                    headers["Cad-Share-Made"] = ", ".join(f"{_header(key)}={_header(value)}"
-                                                          for key, value in manifest["made"].items())
                 if service.cut is not None:  # the answer's headers, its length whole, then part of it and no more
                     self.send_response(200)
                     for name, value in {**headers, "Content-Length": str(len(body))}.items():
@@ -457,15 +446,15 @@ class Service:
         """The PUTs seen of ``kind``: ``pack`` or ``commit``."""
         return [seen for seen in self.seen if seen[0] == "PUT" and ("/packs/" in seen[1]) == (kind == "pack")]
 
-    def member(self, ident: str, path: str, kept: str = "view") -> bytes:
+    def member(self, ident: str, path: str, kept: str = "files") -> bytes:
         """A file's gzip member as a share holds it: the ranges of its entry in the manifest's ``kept`` map, joined."""
         share = self.shares[ident]
         return b"".join(share["packs"][pack][offset:offset + length]
                         for pack, offset, length in share["manifest"][kept][path]["at"])
 
-    def read(self, ident: str, path: str, kept: str = "view") -> bytes:
-        """A file of a share as a page (``view``) or a zip (``files``) reads it: its ranges joined, gunzipped, and
-        checked against its entry."""
+    def read(self, ident: str, path: str, kept: str = "files") -> bytes:
+        """A file of a share as a page (``files``) or a zip (``source`` too) reads it: its ranges joined, gunzipped,
+        and checked against its entry."""
         entry = self.shares[ident]["manifest"][kept][path]
         data = gzip.decompress(self.member(ident, path, kept))
         assert (len(data), _sha(data)) == (entry["bytes"], entry["sha256"]), path
@@ -503,21 +492,6 @@ class NotTheService:
     def close(self) -> None:
         self.http.shutdown()
         self.http.server_close()
-
-
-def _bundle(folder: Path, files: dict[str, bytes], listed: dict[str, Any] | None = None) -> Path:
-    """A view bundle of these files in ``folder``, as the writer lays one: each file, and a manifest listing each with
-    its size and SHA-256 (``listed`` in its place where given)."""
-    folder.mkdir(parents=True, exist_ok=True)
-    for path, data in files.items():
-        (folder / path).parent.mkdir(parents=True, exist_ok=True)
-        (folder / path).write_bytes(data)
-    entries = {path: {"bytes": len(data), "sha256": _sha(data), "type": "application/octet-stream"}
-               for path, data in files.items()}
-    (folder / "manifest.json").write_text(json.dumps({"format": "view-bundle/1", "document": {
-        "id": "1024a2f2-2b65-5151-8299-282973f2a9fc", "kind": "xbf", "name": "arm", "version": "1"},
-        "files": entries if listed is None else listed}, indent=1), encoding="utf-8")
-    return folder
 
 
 def _library(state: Path, rows: list[dict[str, Any]]) -> None:
@@ -598,19 +572,14 @@ class ShareTest(unittest.TestCase):
 
         return sharing.folder_of(file_id(self.base / target))
 
-    def unplaced(self, found: dict[str, Any]) -> str:
-        """The share's view names no place of this computer's -- no folder of it, and not the id this computer names
-        the file by, a digest of its path that anyone could test guesses against -- but names the document by the
-        share's own id for it (``document_of``): that id."""
-        from cad_server import sharing
-
-        for path in self.service.shares[found["id"]]["manifest"]["view"]:
-            data = self.service.read(found["id"], path)
+    def unplaced(self, found: dict[str, Any]) -> None:
+        """The share names no place of this computer's -- no folder of it, and not the id this computer names the file
+        by, a digest of its path that anyone could test guesses against -- in its manifest or its files."""
+        manifest = self.service.shares[found["id"]]["manifest"]
+        for path, data in [*((path, self.service.read(found["id"], path)) for path in manifest["files"]),
+                           ("manifest", json.dumps(manifest).encode())]:
             self.assertNotIn(str(self.base).encode(), data, path)
             self.assertNotIn(found["document"]["id"].encode(), data, path)
-        named = sharing.document_of(sharing.Share(self.service.url, found["id"], "", ""))
-        self.assertEqual(json.loads(self.service.read(found["id"], "manifest.json"))["document"]["id"], named)
-        return named
 
     def import_(self, *args: str, cwd: Path, elsewhere: bool = False) -> Any:
         """``cad import``, on this computer, or ``elsewhere``: on another, with a state, a cache and an engine folder of
@@ -629,7 +598,8 @@ class ShareTest(unittest.TestCase):
         self.assertEqual(refused.returncode, 2, refused.stdout + refused.stderr)
         self.assertEqual(refused.stdout, "")
         words = refused.stderr
-        for said in ("cad share tetra.stl --yes", "the file itself, which anyone with the link can download",
+        for said in ("cad share tetra.stl --yes", "the file itself, which anyone with the link can open in the hosted "
+                     "viewer and download",
                      "Never code, nor an installed library",
                      "Which files go is judged by their names and kinds, never by what they hold",
                      f"\n  Its files, from {self.base}: tetra.stl\n",
@@ -650,8 +620,7 @@ class ShareTest(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         lines = done.stdout.splitlines()
         self.assertEqual(len(lines), 6, done.stdout)
-        self.assertRegex(lines[0], r"^Shared tetra\.stl, an STL: the file itself and its view; 3 files, [\d.]+ "
-                                   r"(B|KiB) uploaded$")
+        self.assertRegex(lines[0], r"^Shared tetra\.stl, an STL: the file itself; 1 file, [\d.]+ (B|KiB) uploaded$")
         self.assertEqual(lines[1], f"Its files, from {self.base}: tetra.stl")
         lines = lines[1:]
         self.assertRegex(lines[1], rf"^View: +{re.escape(self.service.url)}/[A-Za-z0-9_-]{{22}}$")
@@ -707,43 +676,33 @@ class ShareTest(unittest.TestCase):
 
     # --- what travels --------------------------------------------------------------------------------------------
 
-    def test_a_first_share_sends_every_file_and_the_files_folder_of_the_cache_keeps_the_bundle(self) -> None:
+    def test_a_first_share_sends_every_file_and_the_files_folder_of_the_cache_keeps_where_they_are(self) -> None:
         found = self.shared()
         folder = self.folder()
         self.assertEqual(folder, self.cache / "documents" / found["document"]["id"])  # the cache's folder of the file
-        bundle = folder / "view"
-        listed = json.loads((bundle / "manifest.json").read_text(encoding="utf-8"))["files"]
-        paths = sorted(["manifest.json", *(path for path in listed if path != "thumbnail.png")])
         share = self.service.shares[found["id"]]
-        self.assertEqual(sorted(share["manifest"]["view"]), paths)
-        # As the engine wrote them, but that the share names the document by its own id, not this computer's.
-        named = self.unplaced(found)
-        for path in paths:
-            local = json.loads((bundle / path).read_bytes()) if path == "manifest.json" else None
-            self.assertEqual(self.service.read(found["id"], path), (bundle / path).read_bytes() if local is None else
-                             json.dumps({**local, "document": {**local["document"], "id": named}},
-                                        separators=(",", ":")).encode(), path)
+        # Its files and the document among them, which is all a page reads: no view of them is made.
+        self.assertEqual(share["manifest"]["document"], {"kind": "stl", "name": "tetra.stl", "file": "tetra.stl"})
+        self.assertEqual(sorted(share["manifest"]), ["document", "files", "format", "name"])
+        self.unplaced(found)
         packs = self.service.puts("pack")
-        self.assertEqual(found["sent"]["files"], len(paths) + 1)  # and the file itself
+        self.assertEqual(found["sent"]["files"], 1)
         self.assertEqual((found["sent"]["packs"], found["sent"]["bytes"]),
                          (len(packs), sum(len(share["packs"][seen[1].rsplit("/", 1)[1]]) for seen in packs)))
-        self.assertEqual(found["stored"], {"files": len(paths) + 1, "bytes": sum(len(data) + 28 for data in
-                                                                                share["packs"].values())})
-        # The folder keeps where each file lives, naming the share by its id's SHA-256, never by the id.
+        self.assertEqual(found["stored"], {"files": 1, "bytes": sum(len(data) + 28 for data in share["packs"].values())})
+        # The folder keeps where each file lives, naming the share by its id's SHA-256, never by the id; nothing else.
         kept = json.loads((folder / "stored.json").read_text(encoding="utf-8"))
         self.assertEqual(kept, {"share": _sha(found["id"]), "files": {
             entry["sha256"]: entry["at"] for entry in _listed(share["manifest"])}})
-        self.assertTrue((folder / "share.lock").is_file())
-        # Shared again, the bundle is written over the one there, each file whose bytes are the same left as it was,
-        # and nothing is sent. Deleted, the next share makes it again, and keeps the link: its secrets are the record's.
-        stamps = {path: (bundle / path).stat().st_mtime_ns for path in paths}
+        self.assertEqual(sorted(path.name for path in folder.iterdir() if path.name in ("view", "share.lock", "stored.json")),
+                         ["stored.json"])
+        # Shared again, nothing is sent. Deleted, the next share sends every file again, and keeps the link: its secrets
+        # are the record's.
         again = self.shared()
-        self.assertEqual({path: (bundle / path).stat().st_mtime_ns for path in paths}, stamps)
-        self.assertEqual((again["id"], again["sent"]["files"], self.unplaced(again)), (found["id"], 0, named))
+        self.assertEqual((again["id"], again["sent"]["files"]), (found["id"], 0))
         shutil.rmtree(self.cache / "documents")
         remade = self.shared()
-        self.assertEqual((remade["id"], remade["again"]), (found["id"], True))
-        self.assertTrue((bundle / "manifest.json").is_file())
+        self.assertEqual((remade["id"], remade["again"], remade["sent"]["files"]), (found["id"], True, 1))
 
     def test_sharing_again_keeps_the_link_sends_only_what_changed_and_starts_the_expiry_again(self) -> None:
         first = self.shared()
@@ -762,30 +721,26 @@ class ShareTest(unittest.TestCase):
         self.assertRegex(unchanged[0], r"; nothing changed, nothing uploaded \([\d.]+ (B|KiB) in all\)$")
         self.assertIn("(the same link as before)", unchanged[5])
 
-        # An edit of the file: its new bytes travel, once for the view's copy and the file itself, and the bundle's
-        # manifest that lists them; nothing else.
+        # An edit of the file: its new bytes travel; nothing else.
         (self.base / "tetra.stl").write_bytes(STL.replace("vertex 10 0 0", "vertex 12 0 0").encode())
         before = set(self.service.shares[first["id"]]["packs"])
         edited = self.cad("tetra.stl", "--yes")
         self.assertEqual(edited.returncode, 0, edited.stdout + edited.stderr)
-        self.assertRegex(edited.stdout.splitlines()[0], r"; 3 files changed, [\d.]+ (B|KiB) uploaded \([\d.]+ (B|KiB) "
+        self.assertRegex(edited.stdout.splitlines()[0], r"; 1 file changed, [\d.]+ (B|KiB) uploaded \([\d.]+ (B|KiB) "
                                                         r"in all\)$")
         self.assertEqual(edited.stdout.splitlines()[2].split()[1], first["view"])
         manifest = self.service.shares[first["id"]]["manifest"]
         new = [name for name in self.service.shares[first["id"]]["packs"] if name not in before]
-        self.assertEqual({(kept, path) for kept in ("view", "files") for path, entry in manifest[kept].items()
-                          if any(piece[0] in new for piece in entry["at"])},
-                         {("view", "manifest.json"), ("view", "source.stl"), ("files", "tetra.stl")})
+        self.assertEqual({path for path, entry in manifest["files"].items() if any(piece[0] in new for piece in entry["at"])},
+                         {"tetra.stl"})
         self.assertIn("vertex 12 0 0", self.service.read(first["id"], "tetra.stl", "files").decode())
 
     def test_a_file_documents_files_are_the_file_itself_its_bytes_sent_once(self) -> None:
         found = self.shared()
         manifest = self.service.shares[found["id"]]["manifest"]
-        self.assertEqual((manifest["name"], manifest["entry"], manifest["made"]), ("tetra.stl", None, None))
+        self.assertEqual((manifest["name"], manifest["document"]["file"], "source" in manifest), ("tetra.stl", "tetra.stl", False))
         self.assertEqual(list(manifest["files"]), ["tetra.stl"])
-        self.assertEqual(self.service.read(found["id"], "tetra.stl", "files"), (self.base / "tetra.stl").read_bytes())
-        # The view's copy of the file is the same bytes: one member, named twice.
-        self.assertEqual(manifest["files"]["tetra.stl"], manifest["view"]["source.stl"])
+        self.assertEqual(self.service.read(found["id"], "tetra.stl"), (self.base / "tetra.stl").read_bytes())
         self.assertEqual(found["files"], {"count": 1, "bytes": len(STL), "file": "tetra.stl", "root": str(self.base),
                                           "paths": ["tetra.stl"], "left_out": []})
         self.assertEqual(found["edited"], [])
@@ -810,8 +765,7 @@ class ShareTest(unittest.TestCase):
         self.assertIn(f"Next: cad viewer {os.path.join('tetra.stl', 'tetra.stl')}", imported.stdout)
         self.assertNotIn("Made with", imported.stdout)
 
-    def test_a_urdfs_mesh_files_go_and_one_outside_its_project_is_left_out_of_its_files_and_its_view_and_said(
-            self) -> None:
+    def test_a_urdfs_mesh_files_go_and_one_outside_its_project_is_left_out_and_said(self) -> None:
         robot = _write(self.base / "robot", {"arm.urdf": URDF, "meshes/base.stl": STL, "notes.md": "not drawn"})
         (robot / ".git").mkdir()  # a checkout's root: the robot's project
         tip = STL.replace("10", "20")
@@ -820,21 +774,18 @@ class ShareTest(unittest.TestCase):
         done = self.cad("arm.urdf", "--yes", cwd=robot)
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         lines = done.stdout.splitlines()
-        self.assertRegex(lines[0], r"^Shared arm\.urdf, a URDF: the file itself with 1 file it draws from and its view "
-                                   r"\(its links and joints, with 1 mesh file\); ")
+        self.assertRegex(lines[0], r"^Shared arm\.urdf, a URDF: the file itself with 1 file it draws from; ")
         self.assertEqual(lines[1], f"Its files, from {robot}: arm.urdf, meshes/base.stl")
         self.assertEqual(lines[2], f"Left out, outside the project: {self.base / 'parts' / 'tip.stl'}")
         (ident,) = self.service.shares
         manifest = self.service.shares[ident]["manifest"]
         self.assertEqual(sorted(manifest["files"]), ["arm.urdf", "meshes/base.stl"])
-        # What its files leave out, its view leaves out too, and says: no file of the share holds the mesh said left out.
+        # No file of the share holds the mesh said left out, and its manifest says so for its page.
         self.assertNotIn(_sha(tip.encode()), {entry["sha256"] for entry in _listed(manifest)})
-        view = json.loads(self.service.read(ident, "manifest.json"))
-        self.assertEqual(sorted(view["files"]), ["files/arm.urdf", "files/meshes/base.stl"])
-        self.assertEqual(view["document"]["leftOut"], [{"name": "../parts/tip.stl", "reason": "outside",
-                                                       "said": "left out, outside the project"}])
+        self.assertEqual(manifest["document"], {"kind": "urdf", "name": "arm.urdf", "file": "arm.urdf", "leftOut": [
+            {"name": "../parts/tip.stl", "reason": "outside", "said": "left out, outside the project"}]})
         self.unplaced(json.loads(self.cad("arm.urdf", "--json", cwd=robot).stdout))
-        self.assertEqual(self.service.read(ident, "meshes/base.stl", "files"), STL.encode())
+        self.assertEqual(self.service.read(ident, "meshes/base.stl"), STL.encode())
 
     def test_an_srdf_no_urdf_pairs_with_is_not_shared_and_nothing_is_uploaded(self) -> None:
         # Its page draws the URDF it plans for, and there is none: refused in the engine's words, as before its page
@@ -853,7 +804,7 @@ class ShareTest(unittest.TestCase):
 
     def test_a_robot_in_a_ros_package_goes_with_its_meshes_and_an_import_draws_it(self) -> None:
         # A ROS package in a checkout: its description in urdf/, its meshes in meshes/ beside it, one named by a path
-        # out of urdf/ and one by package://. Both go, in its files and its view, at their paths under the checkout;
+        # out of urdf/ and one by package://. Both go, at their paths under the checkout;
         # imported elsewhere, the package keeps its folder's name, so both references find their files again.
         from cad.engine import urdf_source
 
@@ -865,14 +816,12 @@ class ShareTest(unittest.TestCase):
         found = self.shared(target=str(package / "urdf" / "arm.urdf"))
         self.assertEqual((found["files"]["root"], found["files"]["paths"], found["files"]["left_out"]),
                          (str(repo), ["src/pkg/meshes/base.stl", "src/pkg/meshes/tip.stl", "src/pkg/urdf/arm.urdf"], []))
-        self.assertEqual(found["sent"]["parts"], 2, "the view draws both meshes")
-        # Its view is its files alone, which the page resolves: each at files/ and its path among them, its document
-        # naming its description and the folder of the package its package:// mesh is in; nothing the server resolved.
-        view = json.loads(self.service.read(found["id"], "manifest.json"))
-        self.assertEqual(sorted(view["files"]), [f"files/{path}" for path in found["files"]["paths"]])
-        self.assertEqual({key: view["document"][key] for key in ("kind", "file", "urdf", "packages", "references", "leftOut")},
-                         {"kind": "urdf", "file": "files/src/pkg/urdf/arm.urdf", "urdf": None, "packages": {"pkg": "src/pkg"},
-                          "references": {}, "leftOut": []})
+        # Its files alone, which the page resolves, its document naming its description and the folder of the package
+        # its package:// mesh is in; nothing the server resolved.
+        manifest = self.service.shares[found["id"]]["manifest"]
+        self.assertEqual(sorted(manifest["files"]), found["files"]["paths"])
+        self.assertEqual(manifest["document"], {"kind": "urdf", "name": "arm.urdf", "file": "src/pkg/urdf/arm.urdf",
+                                                "packages": {"pkg": "src/pkg"}})
         place = Path(tempfile.mkdtemp(prefix="import-", dir=self.base))
         imported = self.import_(found["zip"], cwd=place, elsewhere=True)
         self.assertEqual(imported.returncode, 0, imported.stdout + imported.stderr)
@@ -911,55 +860,45 @@ class ShareTest(unittest.TestCase):
         (project / ".git").mkdir()  # a checkout's root: the project's files are the ones under it
         return workspace, project
 
-    def test_a_step_shares_the_file_itself_which_its_view_names(self) -> None:
+    def test_a_step_shares_the_file_itself_which_its_manifest_names(self) -> None:
         import build123d as bd
 
         step = self.base / "bracket.step"
         bd.export_step(bd.Box(10, 6, 4) - bd.Cylinder(1, 10), str(step))
         found = self.shared(target="bracket.step")
         manifest = self.service.shares[found["id"]]["manifest"]
-        # The file itself, and its view: a manifest naming it and the file, its page's to read -- the same bytes, one
-        # member of a pack named twice. Nothing converted, nothing derived, no bundle in the cache.
-        self.assertEqual((sorted(manifest["files"]), sorted(manifest["view"])),
-                         (["bracket.step"], ["document.step", "manifest.json"]))
-        self.assertEqual(manifest["view"]["document.step"], manifest["files"]["bracket.step"])
-        self.assertEqual(self.service.read(found["id"], "document.step"), step.read_bytes())
-        shown = json.loads(self.service.read(found["id"], "manifest.json"))
-        self.assertEqual((shown["document"]["id"], shown["document"]["kind"], shown["files"]["document.step"]["type"]),
-                         (self.unplaced(found), "step", "application/step"))
-        self.assertFalse((self.folder("bracket.step") / "view").exists())
+        # The file itself, which its manifest names, its page's to read. Nothing converted, nothing derived.
+        self.assertEqual((list(manifest["files"]), manifest["document"]), (["bracket.step"],
+                         {"kind": "step", "name": "bracket.step", "file": "bracket.step"}))
+        self.assertEqual(self.service.read(found["id"], "bracket.step"), step.read_bytes())
+        self.unplaced(found)
         said = self.cad("bracket.step").stdout.splitlines()
-        self.assertRegex(said[0], r"^Shared bracket\.step, a STEP: the file itself, which the viewer reads as its view; "
-                                  r"nothing changed")
-        # Its page offers the file itself: no files' link, which would be a zip of it alone.
-        self.assertEqual((found["zip"], [line for line in said if line.startswith("Files:")]), (None, []))
+        self.assertRegex(said[0], r"^Shared bracket\.step, a STEP: the file itself, which the hosted viewer reads as the "
+                                  r"viewer does; nothing changed")
+        self.assertEqual((found["zip"], [line for line in said if line.startswith("Files:")]),
+                         (f"{found['view']}.zip", [f"Files:   {found['view']}.zip"]))
 
-    def test_a_dxf_shares_the_file_itself_which_its_page_draws_and_its_files_link(self) -> None:
+    def test_a_dxf_shares_the_file_itself_which_its_page_draws(self) -> None:
         plan = self.base / "plan.dxf"
         plan.write_text("0\nSECTION\n2\nENTITIES\n0\nLINE\n5\n2F\n8\nCUT\n10\n0\n20\n0\n11\n40\n21\n20\n0\nENDSEC\n0\nEOF\n",
                         encoding="ascii")
         found = self.shared(target="plan.dxf")
         manifest = self.service.shares[found["id"]]["manifest"]
-        # The file itself, and its view: a manifest naming it and the file, its page's to draw -- the same bytes, one
-        # member of a pack named twice. No drawing made on this computer, no bundle in the cache.
-        self.assertEqual((sorted(manifest["files"]), sorted(manifest["view"])),
-                         (["plan.dxf"], ["document.dxf", "manifest.json"]))
-        self.assertEqual(manifest["view"]["document.dxf"], manifest["files"]["plan.dxf"])
-        self.assertEqual(self.service.read(found["id"], "document.dxf"), plan.read_bytes())
-        shown = json.loads(self.service.read(found["id"], "manifest.json"))
-        self.assertEqual((shown["document"]["id"], shown["document"]["kind"], shown["document"]["name"], sorted(shown["files"])),
-                         (self.unplaced(found), "dxf", "plan.dxf", ["document.dxf"]))
-        self.assertFalse((self.folder("plan.dxf") / "view").exists())
-        # Its files are a file document's: the link to their zip, which `cad import` downloads.
+        # The file itself, which its manifest names, its page's to draw. No drawing made on this computer.
+        self.assertEqual((list(manifest["files"]), manifest["document"]), (["plan.dxf"],
+                         {"kind": "dxf", "name": "plan.dxf", "file": "plan.dxf"}))
+        self.assertEqual(self.service.read(found["id"], "plan.dxf"), plan.read_bytes())
+        self.unplaced(found)
+        # The link to its files' zip, which `cad import` downloads.
         self.assertEqual(found["zip"], f"{found['view']}.zip")
 
     def no_code(self, ident: str, project: Path) -> None:
-        """No file of the share ``ident`` is code, and none holds a byte of the project's code: of its view and of its
-        files, each path's kind and each file's bytes."""
+        """No file of the share ``ident`` is code, and none holds a byte of the project's code: each path's kind and
+        each file's bytes."""
         manifest = self.service.shares[ident]["manifest"]
         code = [path.read_bytes() for path in project.rglob("*.py") if path.stat().st_size]
-        for kept in ("view", "files"):
-            for path in manifest[kept]:
+        for kept in ("files", "source"):
+            for path in manifest.get(kept, {}):
                 self.assertFalse(path.lower().endswith((".py", ".pyc", ".pyi", ".ipynb")), path)
                 data = self.service.read(ident, path, kept)
                 for source in code:
@@ -975,55 +914,39 @@ class ShareTest(unittest.TestCase):
         # Its first share's refusal says what goes, the .xbf alone, and what the .xbf names of its code.
         refused = self.cad("plate.xbf", cwd=project)
         self.assertEqual(refused.returncode, 2, refused.stdout + refused.stderr)
-        for said in ("What goes: the model's .xbf alone, which the hosted viewer reads as its view and anyone with the "
-                     "link can download. Never code, nor an installed library.", f"Its files, from {project}: plate.xbf",
+        for said in ("What goes: the model's .xbf alone, which anyone with the link can open in the hosted viewer and "
+                     "download. Never code, nor an installed library.", f"Its files, from {project}: plate.xbf",
                      "Its code does not go. The .xbf names it: its script and function, its modules, the files its "
                      "build read"):
             self.assertIn(said, " ".join(refused.stderr.split()))
         found = self.shared(target="plate.xbf", cwd=project)
         manifest = self.service.shares[found["id"]]["manifest"]
-        # The .xbf alone, though its build closure names its script, its modules and the files it read: no entry, no
-        # made, no byte of its code.
-        self.assertEqual((manifest["name"], manifest["entry"], manifest["made"], list(manifest["files"])),
-                         ("plate", None, None, ["plate.xbf"]))
-        self.assertEqual(self.service.read(found["id"], "plate.xbf", "files"), xbf.read_bytes())
+        # The .xbf alone, though its build closure names its script, its modules and the files it read: no byte of its
+        # code. Its page reads the .xbf itself, which its manifest names; nothing derived of it, and no folder of this
+        # computer named, nor the id this computer names the model by (its .xbf's path's digest).
+        self.assertEqual((manifest["name"], manifest["document"], list(manifest["files"]), "source" in manifest),
+                         ("plate", {"kind": "xbf", "name": "plate.xbf", "file": "plate.xbf"}, ["plate.xbf"], False))
+        self.assertEqual(self.service.read(found["id"], "plate.xbf"), xbf.read_bytes())
         self.no_code(found["id"], project)
-        # Its view is its .xbf, which its page reads, and a manifest naming it: no bundle, nothing derived of it. Its
-        # .xbf is the same bytes its files hold, one member of a pack named twice, so nothing more travels. The view
-        # names the model by the share's id for it, never by this computer's (its .xbf's path's digest), nor any
-        # folder of this computer.
-        named = self.unplaced(found)
-        self.assertEqual(sorted(manifest["view"]), ["document.xbf", "manifest.json"])
-        self.assertEqual(manifest["view"]["document.xbf"], manifest["files"]["plate.xbf"])
-        self.assertEqual(self.service.read(found["id"], "document.xbf"), xbf.read_bytes())
-        from cad_server import sharing
-        from cad_server.viewer import bundle
-
-        shown = json.loads(self.service.read(found["id"], "manifest.json"))
-        self.assertEqual(sharing.VIEW_FORMAT, bundle.FORMAT, "a view's manifest is of the view bundle's layout")
-        self.assertEqual((shown["format"], shown["document"]["id"], shown["document"]["kind"], list(shown["files"])),
-                         (bundle.FORMAT, named, "xbf", ["document.xbf"]))
-        self.assertFalse((self.folder("workspace/plate/plate.xbf") / "view").exists(), "no bundle in the cache")
+        self.unplaced(found)
         self.assertEqual(found["files"], {"count": 1, "bytes": len(xbf.read_bytes()), "file": "plate.xbf",
                                           "root": str(project), "paths": ["plate.xbf"], "left_out": []})
-        self.assertEqual((found["edited"], found["zip"]), ([], None))
+        self.assertEqual((found["edited"], found["zip"]), ([], f"{found['view']}.zip"))
         self.assertEqual(found["document"], {"id": ident, "kind": "xbf", "name": found["document"]["name"],
                                              "path": str(xbf)})
         # By its document's id, the same file and the same share; and so after the engine restarts, when no worker
-        # holds the model and its .xbf is what the engine reads, by its path and by its id alike. No files' link: its
-        # page offers the file itself.
+        # holds the model and its .xbf is what the engine reads, by its path and by its id alike.
         said = self.cad(ident, cwd=project).stdout.splitlines()
-        self.assertRegex(said[0], r"^Shared plate(\.xbf)?, a model: its \.xbf, which the viewer reads as its view; "
-                                  r"nothing changed")
+        self.assertRegex(said[0], r"^Shared plate(\.xbf)?, a model: its \.xbf, which the hosted viewer reads as the viewer "
+                                  r"does; nothing changed")
         self.assertEqual(said[1], f"Its files, from {project}: plate.xbf")
-        self.assertEqual([line.split(":")[0] for line in said[2:]], ["View", "Delete", "Expires"])
+        self.assertEqual([line.split(":")[0] for line in said[2:]], ["View", "Files", "Delete", "Expires"])
         self.restart()
         for target in ("plate.xbf", ident):
             with self.subTest(target=target):
                 after = self.shared(target=target, cwd=project)
                 self.assertEqual((after["id"], after["again"], after["document"]["path"]), (found["id"], True, str(xbf)))
                 self.assertEqual(list(self.service.shares[found["id"]]["manifest"]["files"]), ["plate.xbf"])
-        self.assertEqual(sorted(self.service.shares[found["id"]]["manifest"]["view"]), ["document.xbf", "manifest.json"])
 
         # Imported by its view link on this computer, which shared it: where its file is said, nothing downloaded, and
         # the folder named not written.
@@ -1071,7 +994,7 @@ class ShareTest(unittest.TestCase):
         self.assertEqual((again["id"], again["again"], again["edited"]), (found["id"], True, []))
         after = self.service.shares[found["id"]]["manifest"]["files"]
         self.assertEqual((list(after), after["plate.xbf"]["at"] != before["plate.xbf"]), (["plate.xbf"], True))
-        self.assertEqual(self.service.read(found["id"], "plate.xbf", "files"), xbf.read_bytes())
+        self.assertEqual(self.service.read(found["id"], "plate.xbf"), xbf.read_bytes())
 
         # An edit no build sees (a comment changes no key): said until the run takes the .xbf whole and writes nothing,
         # since the model was made by that run.
@@ -1182,7 +1105,7 @@ class ShareTest(unittest.TestCase):
 
     def test_an_expired_share_is_none_and_what_it_kept_goes_as_the_records_are_written(self) -> None:
         first = self.shared()
-        self.assertEqual(self.kept(), ["share.lock", "stored.json", "view"])
+        self.assertEqual(self.kept(), ["stored.json"])
         rows = self.records()
         rows[0]["expires"] = "2020-01-01T00:00:00Z"
         self.write_records(rows)
@@ -1192,42 +1115,6 @@ class ShareTest(unittest.TestCase):
         again = self.shared()
         self.assertNotEqual(again["id"], first["id"])
         self.assertFalse(again["again"])
-
-    def test_one_share_of_a_document_runs_at_a_time(self) -> None:
-        from cad.engine.ids import file_id
-        from cad_server import sharing
-        from cad_server._internal.cli_errors import Failure
-        from cad_server.cli import share as command
-
-        first = self.shared()
-        folder = self.folder()
-        said: list[bytes] = []
-        with sharing.held(folder):
-            process = subprocess.Popen(self.command("tetra.stl", "--json"), env=self.env(), cwd=self.base,
-                                       stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-
-            def read() -> None:
-                for line in iter(process.stderr.readline, b""):
-                    said.append(line)
-                    if b"waiting for it to end" in line:
-                        return
-
-            reader = threading.Thread(target=read, daemon=True)
-            reader.start()
-            reader.join(engine_daemon.TIMEOUT_SECONDS)
-            self.assertIn(b"another `cad share` of tetra.stl runs on this computer", b"".join(said))
-        out, err = engine_daemon.communicate(process, self.env())
-        self.assertEqual(process.returncode, 0, out + err)
-        self.assertEqual(json.loads(out)["id"], first["id"])
-        # One that waits all of its time is refused, in a line.
-        with sharing.held(folder), mock.patch.object(command, "LOCK_SECONDS", 0.2), \
-                contextlib.redirect_stderr(io.StringIO()):
-            with self.assertRaises(Failure) as refused, command._locked(file_id(self.base / "tetra.stl"), "tetra.stl",
-                                                                         "cad share"):
-                pass
-        self.assertEqual(len(str(refused.exception).splitlines()), 1)
-        self.assertIn("another `cad share` of tetra.stl has run on this computer for 0 seconds",
-                      str(refused.exception))
 
     # --- delete --------------------------------------------------------------------------------------------------
 
@@ -1283,8 +1170,8 @@ class ShareTest(unittest.TestCase):
         self.assertEqual(found["document"]["path"], str(self.base / "tetra.stl"))
         self.assertEqual(set(found["files"]), {"count", "bytes", "file", "root", "paths", "left_out"})
         self.assertEqual((found["files"]["root"], found["files"]["paths"]), (str(self.base), ["tetra.stl"]))
-        self.assertEqual(set(found["sent"]), {"what", "parts", "files", "bytes", "packs", "format"})
-        self.assertEqual(found["sent"]["format"], "cad-share/2")
+        self.assertEqual(set(found["sent"]), {"what", "files", "bytes", "packs", "format"})
+        self.assertEqual(found["sent"]["format"], "cad-share/3")
         self.assertEqual(set(found["stored"]), {"files", "bytes"})
         self.assertEqual(found["view"], f"{self.service.url}/{found['id']}")
         self.assertEqual(found["zip"], f"{self.service.url}/{found['id']}.zip")
@@ -1338,8 +1225,8 @@ class ShareTest(unittest.TestCase):
                                  (f"Bearer {record['write']}", _sha(record["delete"])))
         self.assertEqual([headers["Authorization"] for method, _path, headers, _when in self.service.seen
                           if method == "DELETE"], [f"Bearer {record['delete']}"])
-        # Nor in any file of the engine's, the state's (but the library) or the cache's: its logs, its telemetry, the
-        # bundle and where its files are, which names the share by its id's SHA-256. The engine's lock is the one file
+        # Nor in any file of the engine's, the state's (but the library) or the cache's: its logs, its telemetry, and
+        # where its files are, which names the share by its id's SHA-256. The engine's lock is the one file
         # passed over: the running engine holds its first byte locked, which Windows will not let another process
         # read, and it holds no byte of a share (``places.lock``).
         from cad.engine import places
@@ -1384,7 +1271,7 @@ class ShareTest(unittest.TestCase):
 
     def test_a_folder_and_a_script_are_refused(self) -> None:
         (self.base / "plate.py").write_text(PLATE, encoding="utf-8")
-        for target, said, reason in (("parts", "is a folder, which has no view bundle", "wrong_type"),
+        for target, said, reason in (("parts", "is a folder: share one of its files", "wrong_type"),
                                      ("nothere.stl", "no such file: nothere.stl", "not_found"),
                                      ("plate.py", "plate.py is a model's script, not a CAD file: share the model's "
                                                   ".xbf, which running it writes (`cad run plate.py`)", "wrong_type")):
@@ -1657,8 +1544,8 @@ class SourcesTest(unittest.TestCase):
 
 
 class SendTest(unittest.TestCase):
-    """What is sent of a bundle and of a document's files, with no engine: its files, its packs, and the recoveries,
-    in this process; and the one refusal of a share whose files would hold code, before anything is sent."""
+    """What is sent of a document's files, with no engine: its files, its packs, and the recoveries, in this process;
+    and the one refusal of a share whose files would hold code, before anything is sent."""
 
     @classmethod
     def setUpClass(cls) -> None:
@@ -1678,20 +1565,22 @@ class SendTest(unittest.TestCase):
 
         return sharing.Share.new(self.service.url)
 
-    def files(self, files: dict[str, bytes], kind: str = "urdf") -> Any:
-        """A document's files, of ``kind``, as ``file_sources`` answers them."""
+    def files(self, files: dict[str, bytes], kind: str = "urdf", shared: str | None = None) -> Any:
+        """A document's files, of ``kind``, as ``file_sources`` answers them: the document's own ``shared``, else the
+        first of them."""
         from cad_server import sharing
 
         folder = _write(self.base / "project", files)
+        own = shared or next(iter(files))
         return sharing.Sources(tuple(sharing.File(path, _sha(data), len(data), folder / path)
-                                     for path, data in sorted(files.items())), kind, str(folder))
+                                     for path, data in sorted(files.items())), kind, str(folder),
+                               file=str(folder / own), shared=own)
 
-    def send(self, share: Any, folder: Path, stored: dict[str, Any] | None = None, sources: Any = None,
-             **options: Any) -> Any:
+    def send(self, share: Any, sources: Any, stored: dict[str, Any] | None = None, **options: Any) -> Any:
         from cad_server import sharing
 
-        return sharing.send(share, sharing.view_files(folder), sources or sharing.Sources(), stored, name="arm",
-                            **options)
+        pointer = {"kind": sources.kind, "name": Path(sources.shared).name, "file": sources.shared}
+        return sharing.send(share, sources, stored, name="arm", document=pointer, **options)
 
     def test_a_new_share_s_id_never_begins_with_a_dash_which_a_command_line_reads_as_an_option(self) -> None:
         import base64
@@ -1708,78 +1597,62 @@ class SendTest(unittest.TestCase):
             share = sharing.Share.new(self.service.url)
         self.assertEqual((share.id, share.write, share.delete), ("A" * 22, text(drawn[2]), text(drawn[3])))
 
-    def test_new_files_go_as_gzip_members_in_reading_order_in_packs_closed_at_4_mib(self) -> None:
+    def test_new_files_go_as_gzip_members_the_documents_own_first_in_packs_closed_at_4_mib(self) -> None:
         from cad_server import sharing
 
         large = os.urandom(6 * MIB)  # gzip leaves it as large: its member is split over two packs
-        files = {"sheets/~2F.json": b'{"sheets":[]}', "parts/k/elements.json": b'{"faces":[]}',
-                 "parts/k/0.25-28.5.xbm": large, "measure.json": b'{"parts":{}}', "kinematics.json": b"{}",
-                 "names/ab.json": b'{"faceNames":["a"]}', "structure.json": b'{"prototypes":[]}',
-                 "thumbnail.png": b"\x89PNG an earlier picture"}
-        folder = _bundle(self.base / "a.view", files)
+        files = {"meshes/a.stl": b"solid a\nendsolid a\n", "arm.urdf": URDF.encode(), "meshes/big.stl": large,
+                 "meshes/empty.stl": b"", "meshes/also.stl": b""}
+        sources = self.files(files, shared="meshes/big.stl")
         share = self.share()
-        sent = self.send(share, folder)
-        committed = self.service.shares[share.id]["manifest"]["view"]
-        order = ["manifest.json", "structure.json", "names/ab.json", "kinematics.json", "measure.json",
-                 "parts/k/0.25-28.5.xbm", "parts/k/elements.json", "sheets/~2F.json"]
-        self.assertEqual(sorted(committed), sorted(order))  # every file but the picture
-        # The packs in the order they were made: the large file's member runs from the first into the second.
-        # They go up concurrently, so the order they arrive in says nothing of it.
-        named = [piece[0] for piece in committed["parts/k/0.25-28.5.xbm"]["at"]]
-        self.assertEqual(len(set(named)), 2)
+        sent = self.send(share, sources)
+        manifest = self.service.shares[share.id]["manifest"]
+        committed = manifest["files"]
+        self.assertEqual((manifest["name"], manifest["document"], sorted(committed)),
+                         ("arm", {"kind": "urdf", "name": "big.stl", "file": "meshes/big.stl"}, sorted(files)))
+        # The packs in the order they were made: the document's own file first, its member running from the first
+        # into the second, then the others by their paths. They go up concurrently, so the order they arrive in says
+        # nothing of it. The same bytes are one member, named twice.
+        named = [piece[0] for piece in committed["meshes/big.stl"]["at"]]
+        self.assertEqual((len(set(named)), committed["meshes/big.stl"]["at"][0][1]), (2, 0))
         self.assertEqual(sorted(seen[1].rsplit("/", 1)[1] for seen in self.service.puts("pack")), sorted(named))
         packs = self.service.shares[share.id]["packs"]
         self.assertEqual(len(packs[named[0]]), sharing.PACK_BYTES)
-        self.assertEqual(sorted(committed, key=lambda path: (named.index(committed[path]["at"][0][0]),
-                                                             committed[path]["at"][0][1])), order)
-        for path in order:
+        self.assertEqual(committed["meshes/empty.stl"]["at"], committed["meshes/also.stl"]["at"])
+        order = ["meshes/big.stl", "arm.urdf", "meshes/a.stl", "meshes/also.stl"]
+        self.assertEqual(sorted((path for path in committed if path != "meshes/empty.stl"),
+                                key=lambda path: (named.index(committed[path]["at"][0][0]), committed[path]["at"][0][1])),
+                         order)
+        for path in files:
             data = self.service.read(share.id, path)
-            self.assertEqual(data, (folder / path).read_bytes(), path)
+            self.assertEqual(data, files[path], path)
             first = committed[path]["at"][0]
             head = packs[first[0]][first[1]:first[1] + 10]
             # One gzip member: deflate, no flags (no file name), mtime 0.
             self.assertEqual((head[:4], head[4:8]), (b"\x1f\x8b\x08\x00", b"\x00\x00\x00\x00"), path)
-        self.assertEqual(sent.travelled, {"files": 8, "packs": 2, "bytes": sum(len(packs[name]) for name in named)})
-        self.assertEqual((sent.answer["files"], sent.answer["made"]), (8, True))
+        self.assertEqual(sent.travelled, {"files": 5, "packs": 2, "bytes": sum(len(packs[name]) for name in named)})
+        self.assertEqual((sent.answer["files"], sent.answer["made"]), (5, True))
         self.assertEqual(sent.stored, {"share": _sha(share.id), "files": {
             entry["sha256"]: entry["at"] for entry in committed.values()}})
 
-    def test_its_files_go_after_the_view_and_the_same_bytes_are_one_member(self) -> None:
-        folder = _bundle(self.base / "a.view", {"structure.json": b'{"tree":1}', "source.stl": STL.encode()})
-        sources = self.files({"arm.urdf": URDF.encode(), "meshes/a.stl": b"", "meshes/b.stl": b"",
-                              "meshes/part.stl": STL.encode()})
-        share = self.share()
-        sent = self.send(share, folder, sources=sources)
-        manifest = self.service.shares[share.id]["manifest"]
-        self.assertEqual((manifest["name"], manifest["entry"], manifest["made"]), ("arm", None, None))
-        self.assertEqual(sorted(manifest["files"]), ["arm.urdf", "meshes/a.stl", "meshes/b.stl", "meshes/part.stl"])
-        # The same bytes, one member: the two empty meshes, and the mesh the view holds as its own copy.
-        self.assertEqual(manifest["files"]["meshes/a.stl"]["at"], manifest["files"]["meshes/b.stl"]["at"])
-        self.assertEqual(manifest["files"]["meshes/part.stl"]["at"], manifest["view"]["source.stl"]["at"])
-        # In one pack: the view's members first, in reading order, then its files, by their paths.
-        starts = sorted((entry["at"][0][1], kept, path) for kept in ("view", "files")
-                        for path, entry in manifest[kept].items())
-        self.assertEqual([(kept, path) for _offset, kept, path in starts
-                          if (kept, path) not in (("files", "meshes/b.stl"), ("files", "meshes/part.stl"))],
-                         [("view", "manifest.json"), ("view", "structure.json"), ("view", "source.stl"),
-                          ("files", "arm.urdf"), ("files", "meshes/a.stl")])
-        for path in manifest["files"]:
-            self.assertEqual(self.service.read(share.id, path, "files"), (Path(sources.root) / path).read_bytes())
-        self.assertEqual((sent.travelled["files"], len(self.service.shares[share.id]["packs"])), (7, 1))
-
-        # A mesh changed: it alone of the files travels again; the others keep their ranges.
-        before = json.loads(json.dumps(manifest["files"]))
-        changed = self.files({"arm.urdf": URDF.encode(), "meshes/a.stl": b"solid a\nendsolid a\n", "meshes/b.stl": b"",
-                              "meshes/part.stl": STL.encode()})
-        again = self.send(share, folder, sent.stored, sources=changed)
+        # A mesh changed: it alone travels again; the others keep their ranges.
+        before = json.loads(json.dumps(committed))
+        again = self.send(share, self.files({**files, "meshes/a.stl": b"solid b\nendsolid b\n"}, shared="meshes/big.stl"),
+                          sent.stored)
         after = self.service.shares[share.id]["manifest"]["files"]
         self.assertEqual({path for path in after if after[path]["at"] != before[path]["at"]}, {"meshes/a.stl"})
-        self.assertEqual((again.travelled["files"], again.travelled["packs"]), (1, 1))
+        self.assertEqual((again.travelled["files"], again.travelled["packs"], again.answer["made"]), (1, 1, False))
+        # Unchanged: no pack, only the commit. Where it keeps another share's files, everything goes.
+        packs = len(self.service.puts("pack"))
+        third = self.send(share, self.files({**files, "meshes/a.stl": b"solid b\nendsolid b\n"}, shared="meshes/big.stl"),
+                          again.stored)
+        self.assertEqual((third.travelled, len(self.service.puts("pack"))), ({"files": 0, "bytes": 0, "packs": 0}, packs))
+        whole = self.send(self.share(), self.files(files, shared="meshes/big.stl"), again.stored)
+        self.assertEqual(whole.travelled["files"], 5)
 
     def test_a_share_whose_files_would_hold_code_is_refused_before_anything_is_sent(self) -> None:
         from cad_server import sharing
 
-        folder = _bundle(self.base / "a.view", {"structure.json": b"{}"})
         for kind, files in (("xbf", {"plate.xbf": b"x", "plate.py": b"import lib\n"}),
                             ("urdf", {"arm.urdf": URDF.encode(), "meshes/make.py": b""}),
                             ("kicad_pcb", {"a.kicad_pcb": b"", "lib.pretty/gen.PY": b""}),
@@ -1787,21 +1660,19 @@ class SendTest(unittest.TestCase):
             with self.subTest(kind=kind):
                 with self.assertRaisesRegex(sharing.Unsharable, r"which is no asset of a .*: a share holds the file "
                                                                 r"and its assets, never code"):
-                    self.send(self.share(), folder, sources=self.files(files, kind))
+                    self.send(self.share(), self.files(files, kind))
         self.assertEqual(self.service.seen, [])
 
     def test_a_models_xbf_larger_than_a_pack_goes_split_over_packs_and_comes_back_whole(self) -> None:
         from cad_server import sharing
 
-        folder = _bundle(self.base / "a.view", {"structure.json": b'{"tree":1}'})
         xbf = os.urandom(sharing.PACK_BYTES + MIB)  # gzip leaves it as large: its member is more than a pack
-        sources = self.files({"plate.xbf": xbf}, "xbf")
         share = self.share()
-        self.send(share, folder, sources=sources)
+        self.send(share, self.files({"plate.xbf": xbf}, "xbf"))
         manifest = self.service.shares[share.id]["manifest"]
         pieces = manifest["files"]["plate.xbf"]["at"]
         self.assertEqual(len({piece[0] for piece in pieces}), 2, pieces)  # its member runs from one pack into the next
-        self.assertEqual(self.service.read(share.id, "plate.xbf", "files"), xbf)
+        self.assertEqual(self.service.read(share.id, "plate.xbf"), xbf)
         # And the share's zip, which an import downloads, holds it whole, and it alone.
         with tempfile.TemporaryFile() as archive:
             sharing.download(self.service.url, share.id, archive)
@@ -1810,153 +1681,59 @@ class SendTest(unittest.TestCase):
                 self.assertEqual(opened.namelist(), ["arm/", "arm/plate.xbf"])
                 self.assertEqual(opened.read("arm/plate.xbf"), xbf)
 
-    def test_after_an_edit_only_what_changed_travels_and_the_rest_keeps_its_ranges(self) -> None:
-        files = {"structure.json": b'{"tree":1}', "measure.json": b'{"m":1}', "names/a.json": b'{"faceNames":[]}',
-                 "parts/k/0.xbm": os.urandom(4096), "parts/k/elements.json": b"[]"}
-        folder = _bundle(self.base / "a.view", files)
-        share = self.share()
-        first = self.send(share, folder)
-        before = json.loads(json.dumps(self.service.shares[share.id]["manifest"]["view"]))
-        _bundle(folder, {**files, "structure.json": b'{"tree":2}'})
-        packs = len(self.service.puts("pack"))
-        second = self.send(share, folder, first.stored)
-        after = self.service.shares[share.id]["manifest"]["view"]
-        self.assertEqual((second.travelled["files"], second.travelled["packs"], second.answer["made"]), (2, 1, False))
-        self.assertEqual(len(self.service.puts("pack")), packs + 1)
-        for path in after:
-            if path in ("structure.json", "manifest.json"):
-                self.assertNotEqual(after[path]["at"], before[path]["at"], path)
-            else:
-                self.assertEqual(after[path]["at"], before[path]["at"], path)
-        self.assertEqual(self.service.read(share.id, "structure.json"), b'{"tree":2}')
-        # Unchanged: no pack, only the commit.
-        third = self.send(share, folder, second.stored)
-        self.assertEqual(third.travelled, {"files": 0, "bytes": 0, "packs": 0})
-        self.assertEqual(len(self.service.puts("pack")), packs + 1)
-        # Where it keeps another share's files, everything goes.
-        whole = self.send(self.share(), folder, second.stored)
-        self.assertEqual(whole.travelled["files"], len(after))
-
     def test_a_409_naming_missing_packs_sends_their_files_again_twice_at_most(self) -> None:
         from cad_server import sharing
 
-        files = {"structure.json": b'{"tree":1}', "parts/k/0.xbm": os.urandom(5 * MIB), "parts/k/elements.json": b"[]"}
-        folder = _bundle(self.base / "a.view", files)
+        files = {"arm.urdf": URDF.encode(), "meshes/big.stl": os.urandom(5 * MIB), "meshes/small.stl": b"solid s\n"}
+        sources = self.files(files, shared="arm.urdf")
         share = self.share()
-        first = self.send(share, folder)
-        committed = self.service.shares[share.id]["manifest"]["view"]
-        lost = committed["parts/k/elements.json"]["at"][0][0]  # the second pack: the mesh's end, and the table
+        first = self.send(share, sources)
+        committed = self.service.shares[share.id]["manifest"]["files"]
+        lost = committed["meshes/small.stl"]["at"][0][0]  # the second pack: the large mesh's end, and the small one
         del self.service.shares[share.id]["packs"][lost]
-        again = self.send(share, folder, first.stored)
-        self.assertEqual(again.travelled["files"], 2)  # the mesh (whose member ends there) and the table, again
+        again = self.send(share, sources, first.stored)
+        self.assertEqual(again.travelled["files"], 2)  # the large mesh (whose member ends there) and the small, again
         self.assertEqual(self.service.commits, 3)
-        for path in ("manifest.json", *files):
-            self.assertEqual(self.service.read(share.id, path), (folder / path).read_bytes(), path)
+        for path in files:
+            self.assertEqual(self.service.read(share.id, path), files[path], path)
         # A service that keeps losing them: sent again twice, then the refusal.
         self.service.losing, commits = 3, self.service.commits
         with self.assertRaises(sharing.Refused) as refused:
-            self.send(share, folder, again.stored)
+            self.send(share, sources, again.stored)
         self.assertEqual((refused.exception.status, bool(refused.exception.missing)), (409, True))
         self.assertEqual(self.service.commits - commits, 3)
 
     def test_a_commit_s_answer_cut_off_part_way_is_a_cut_transfer_not_a_refusal(self) -> None:
         from cad_server import sharing
 
-        folder = _bundle(self.base / "a.view", {"structure.json": b"{}"})
         self.service.cut = 5  # the 201 and its length, five bytes of its JSON, then the connection closed
         with self.assertRaises(sharing.Cut) as cut:
-            self.send(self.share(), folder)
+            self.send(self.share(), self.files({"arm.urdf": URDF.encode()}))
         self.assertRegex(str(cut.exception), r"began to answer, then stopped \(\d+ bytes short\)")
         self.service.cut = None
 
     def test_a_409_naming_no_pack_commits_again_once(self) -> None:
         from cad_server import sharing
 
-        folder = _bundle(self.base / "a.view", {"structure.json": b"{}"})
         share = self.share()
+        sources = self.files({"arm.urdf": URDF.encode()})
         self.service.conflicts = 1
-        self.send(share, folder)
+        self.send(share, sources)
         self.assertEqual(self.service.commits, 2)
         self.service.conflicts = 2
         with self.assertRaises(sharing.Refused) as refused:
-            self.send(share, folder)
+            self.send(share, sources)
         self.assertEqual((refused.exception.status, refused.exception.missing), (409, ()))
         self.assertEqual(self.service.commits, 4)
 
     def test_a_429_waits_for_its_retry_after(self) -> None:
-        folder = _bundle(self.base / "a.view", {"structure.json": b"{}"})
         self.service.limited, self.service.retry_after = 1, "1"
         told: list[float] = []
-        self.send(self.share(), folder, waiting=told.append)
+        self.send(self.share(), self.files({"arm.urdf": URDF.encode()}), waiting=told.append)
         self.assertEqual(told, [1.0])
         (refused, taken), commit = self.service.puts("pack"), self.service.puts("commit")
         self.assertGreaterEqual(taken[3] - refused[3], 1.0)
         self.assertEqual((refused[1], len(commit)), (taken[1], 1))
-
-    def test_the_files_of_a_bundle_a_share_takes(self) -> None:
-        from cad_server import sharing
-
-        folder = _bundle(self.base / "a.view", {"structure.json": b"{}", "thumbnail.png": b"png"})
-        self.assertEqual([file.path for file in sharing.view_files(folder)], ["manifest.json", "structure.json"])
-        entry = {"bytes": 2, "sha256": _sha(b"{}"), "type": "application/json"}
-        for listed, said in (({"../structure.json": entry}, "no path a share takes"),
-                             ({"/structure.json": entry}, "no path a share takes"),
-                             ({"gone.json": entry}, "no regular file inside it"),
-                             ({"structure.json": {**entry, "sha256": _sha(b"[]")}}, "not what its manifest says")):
-            _bundle(folder, {"structure.json": b"{}"}, listed)
-            with self.assertRaisesRegex(sharing.Unsharable, re.escape(said)):
-                sharing.view_files(folder)
-        if os.name != "nt":
-            (self.base / "outside.json").write_bytes(b"{}")
-            (folder / "linked.json").symlink_to(self.base / "outside.json")
-            _bundle(folder, {"structure.json": b"{}"}, {"linked.json": entry})
-            with self.assertRaisesRegex(sharing.Unsharable, "no regular file inside it"):
-                sharing.view_files(folder)
-        (folder / "manifest.json").unlink()
-        with self.assertRaisesRegex(sharing.Unsharable, "no manifest.json"):
-            sharing.view_files(folder)
-
-    def test_one_holder_of_a_documents_lock_at_a_time(self) -> None:
-        from cad_server import sharing
-
-        folder = self.base / "1024a2f2-2b65-5151-8299-282973f2a9fc"
-        folder.mkdir()
-        (folder / "stored.json").write_text("{}", encoding="utf-8")
-        waited, took = threading.Event(), threading.Event()
-
-        def wait() -> None:
-            with sharing.held(folder, wait=engine_daemon.TIMEOUT_SECONDS, waiting=waited.set,
-                              make=lambda: folder.mkdir(exist_ok=True)):
-                took.set()
-
-        with sharing.held(folder):
-            with self.assertRaises(sharing.Busy):
-                with sharing.held(folder):
-                    pass
-            waiter = threading.Thread(target=wait, daemon=True)
-            waiter.start()
-            self.assertTrue(waited.wait(engine_daemon.TIMEOUT_SECONDS))
-            self.assertFalse(took.is_set())
-        waiter.join(engine_daemon.TIMEOUT_SECONDS)
-        self.assertTrue(took.is_set())
-        self.assertTrue((folder / "share.lock").is_file())  # a folder that holds a share's files keeps its lock
-        # Its share deleted while another waits: the folder goes as its holder lets go, and the waiter makes it again.
-        waited.clear()
-        took.clear()
-        with sharing.held(folder):
-            waiter = threading.Thread(target=wait, daemon=True)
-            waiter.start()
-            self.assertTrue(waited.wait(engine_daemon.TIMEOUT_SECONDS))
-            (folder / "stored.json").unlink()
-        waiter.join(engine_daemon.TIMEOUT_SECONDS)
-        self.assertTrue(took.is_set())
-        self.assertFalse(folder.exists())  # the waiter's, holding nothing but its lock, went too
-        # A file's folder holds what the cache keeps of the file beside a share's: its lock goes, and the folder stays.
-        folder.mkdir()
-        (folder / "note.json").write_text("{}", encoding="utf-8")
-        with sharing.held(folder, make=lambda: folder.mkdir(exist_ok=True)):
-            pass
-        self.assertEqual([entry.name for entry in folder.iterdir()], ["note.json"])
 
 
 class ImportTest(unittest.TestCase):
@@ -1986,10 +1763,9 @@ class ImportTest(unittest.TestCase):
         self.files = {"plate.xbf": "cadgen.engine xbf/9 (cadgen 0.11.17)\x00"
                                    + json.dumps(closure, separators=(",", ":")) + "\x00"}
         project = _write(self.base / "project", self.files)
-        view = _bundle(self.base / "plate.view", {"structure.json": b"{}"})
         self.share = sharing.Share.new(self.service.url)
-        sharing.send(self.share, sharing.view_files(view), sharing.file_sources(str(project / "plate.xbf"), "xbf"),
-                     name="plate: the first")
+        sources = sharing.file_sources(str(project / "plate.xbf"), "xbf")
+        sharing.send(self.share, sources, name="plate: the first", document=sharing.document(sources))
         self.project = project
         self.here = self.base / "here"
         self.here.mkdir()

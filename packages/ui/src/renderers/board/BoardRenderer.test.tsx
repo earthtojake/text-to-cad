@@ -2,7 +2,7 @@ import { StrictMode, useMemo, useState } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { createCadClient, openViewBundle, viewBundleMemorySource } from '@cad/core/client';
+import { createCadClient, openLocalDocument } from '@cad/core/client';
 import { fakeCore } from '@cad/core/lib/xbf/__fixtures__/served.js';
 import { APP_THEME_COLORS } from '@cad/core/lib/appTheme.js';
 import { pageToScreen, screenToPage } from '@cad/core/lib/plot2d/plot.js';
@@ -110,19 +110,16 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); while (restores.length) restores.pop()!(); });
 
 /**
- * A share's client: the board's view bundle, its plot alone (the engine's documentation, "View bundle"), read from the
- * files held in the page. It answers the board's own name, `/<name>`.
+ * A share's client: the board's file, read from the files held in the page as a share's are, plotted by `kicadPlotter`.
+ * It answers the board's own name, `/<name>`.
  */
-async function sharedBoard(name: string) {
-  const plot = new TextEncoder().encode(JSON.stringify(BOARD));
-  const manifest = { format: 'view-bundle/1', document: { id: '5b1a2f2c-2b65-5151-8299-282973f2a9fc', kind: 'kicad_pcb', name, version: 'b1' },
-    made: { tool: 'cad', release: '0.12.0' }, files: { 'plot.json': { bytes: plot.byteLength, type: 'application/json' } } };
-  return openViewBundle(viewBundleMemorySource({ 'plot.json': plot, 'manifest.json': new TextEncoder().encode(JSON.stringify(manifest)) }));
+async function sharedBoard(name: string, kicadPlotter: { plot: (...args: any[]) => Promise<any> }) {
+  return openLocalDocument({ path: name, files: { [name]: new TextEncoder().encode('(kicad_pcb)') }, kicadPlotter });
 }
 
 /**
- * One pane: a host, a workspace with one board, a live binding, and the tab. `shared`: the board a share's view bundle
- * holds, read through its client, in place of the engine's; `report`: what a host that counts the controls is told.
+ * One pane: a host, a workspace with one board, a live binding, and the tab. `shared`: the board a share's files
+ * hold, read through its client, in place of the engine's; `report`: what a host that counts the controls is told.
  */
 async function open(name = 'blinky.kicad_pcb', { strict = false, locale = "en", state = { renderers: {} } as any, shared = false,
   report = null as ((counts: { control: string; count: number }[]) => void) | null } = {}) {
@@ -159,7 +156,7 @@ async function open(name = 'blinky.kicad_pcb', { strict = false, locale = "en", 
     if (!response.ok) throw new PlotError(body.error);
     return body;
   } };
-  const client = shared ? await sharedBoard(name) : createCadClient({ origin: 'http://viewer.test/one', pollIntervalMs: 0, fetch: fetch as typeof globalThis.fetch,
+  const client = shared ? await sharedBoard(name, kicadPlotter) : createCadClient({ origin: 'http://viewer.test/one', pollIntervalMs: 0, fetch: fetch as typeof globalThis.fetch,
     viewCore: fakeCore({ partOf: () => null }), kicadPlotter });
   await client.refresh();
   let controller: any = null;

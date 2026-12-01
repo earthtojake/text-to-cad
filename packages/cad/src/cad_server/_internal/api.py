@@ -4,7 +4,7 @@ api.texttocad.dev: telemetry (``cad_server/analytics.py``: ``/events`` and ``/fo
 (``cad_server/updates.py``: ``/releases``). It is ours, so the service behind it can change without a release.
 ``CAD_API_URL`` points both at another -- a local receiver -- when it is http(s).
 
-cad.fun: the share service ``cad share`` uploads a document's view bundle to and deletes it from
+cad.fun: the share service ``cad share`` uploads a document's files to and deletes them from
 (``cad_server/sharing.py``), asked only by that command, which a person runs by name. ``CAD_SHARE_URL`` points it at
 another origin when it is http(s): a test's stand-in, a local run of the service.
 """

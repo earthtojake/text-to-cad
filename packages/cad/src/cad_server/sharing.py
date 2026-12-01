@@ -1,21 +1,16 @@
-"""Sharing a file: its view bundle kept in its folder of cad's cache, and its files -- the file itself and the assets
-its viewing reads, never code --, uploaded to the share service where its share lacks them, for anyone with its link
-to open in the hosted viewer and to download (``cad share``, ``cad_server.cli.share``); and a share's files written
+"""Sharing a file: its files -- the file itself and the assets its viewing reads, never code --, uploaded to the share
+service where its share lacks them, for anyone with its link to open in the hosted viewer and to download (``cad share``, ``cad_server.cli.share``); and a share's files written
 into a folder (``cad import``, ``cad_server.cli.import_``; the engine's **Sharing**). A share is of one file, named by
 its canonical path: a model is shared by its ``.xbf``, and a file that moves is another file, which shares to another
 link.
 
-What is here is the client's half of the protocol, ``cad-share/2``, the standard library alone:
+What is here is the client's half of the protocol, ``FORMAT``, the standard library alone:
 
 - **names** (``Share.new``): a share's id (16 random bytes, never text that begins with ``-``), its write secret and
   its delete secret (32 each), every one from ``secrets``, base64url without padding. The id is the capability: the service derives from it the key it
   seals the share with, and keeps neither; of the two secrets it keeps only each one's SHA-256 (``digest``);
 - **links** (``Share.view``, ``Share.zip``, ``Share.remove``): ``<origin>/<id>``, ``<origin>/<id>.zip`` (its files),
   and ``<origin>/<id>#delete=<secret>``, whose part after ``#`` no browser sends to a server;
-- **the view** (``view_files``): ``manifest.json`` and every file it lists but ``LEFT_OUT``'s, each a path the
-  protocol takes (``sharable``), a regular file inside the bundle and the bytes the manifest says, in reading order
-  (``reading``): the bundle is taken as its manifest lists it, and nothing else of it is read; its document named by
-  the share's own id for it (``document_of``), never this computer's, a digest of the file's path;
 - **its files** (``Sources``, ``file_sources``): the file itself -- a model's ``.xbf`` alone, whatever its build
   closure names --; a robot description's mesh files (``file_sources``) and a KiCad board's or schematic's project
   (``kicad_sources``): its project file, its project's own libraries, a board's 3D model files and rules, a
@@ -25,9 +20,10 @@ What is here is the client's half of the protocol, ``cad-share/2``, the standard
   (KiCad's are KiCad's), nor a version control's file (``controlled``). Each is judged as the file it would read, every
   segment of its path resolved (``_judged``): through a link only to a file inside the root that is an asset too, read
   once (``_open_regular``: never a pipe or a device), and sent as the bytes it was judged by or not at all
-  (``File.read``);
+  (``File.read``); and the manifest's pointer at the document among them (``document``), which is all a page reads:
+  the files themselves;
 - **the packs** (``Packer``): each file the share lacks as one gzip member (RFC 1952: mtime 0, no name), back to
-  back, the view's files first, a pack closed at ``PACK_BYTES`` and a member that does not fit the room left going
+  back, the document's own file first, a pack closed at ``PACK_BYTES`` and a member that does not fit the room left going
   on into the next, so a file of any size travels; a pack is named by the lowercase hex SHA-256 of its bytes; two
   files of the same bytes are one member, named twice;
 - **the API** (``send``, ``delete``, ``download``): ``PUT /v1/shares/<id>/packs/<pack id>``, ``UPLOADS`` at a time as
@@ -55,13 +51,12 @@ What is here is the client's half of the protocol, ``cad-share/2``, the standard
   which this user alone may read), each shared file's entry's ``shares``, by each service's origin: its view link, its
   two keys and its expiry (``record_of``, which ``records`` makes again), and an imported file's entry's
   ``imported``, the link it came from (``import_record``); and in the shared file's own folder of the cache
-  (``folder_of``, ``<cache>/documents/<id>/``): its view bundle (``VIEW``), made only when it is shared and written
-  over at each share, the base the next one reuses; where each file of the share's last commit lives
-  (``STORED``); and the lock one ``cad share`` of the file holds at a time (``LOCK``, ``held``). A command asks the
+  (``folder_of``, ``<cache>/documents/<id>/``): where each file of the share's last commit lives (``STORED``). A
+  command asks the
   running server to write them (``{"op": "share"}``: ``answer``), which writes the library as it writes every change
   of it, and writes them itself where none answers. As a share is kept or dropped, the share's files of a folder that
   no live share's file names are removed (a share deleted, expired, or never committed). Nothing in the cache is
-  needed: deleted, the next share makes the bundle again and keeps its link, whose keys are the library's.
+  needed: deleted, the next share sends every file again and keeps its link, whose keys are the library's.
 
 The id and the two secrets leave this module only inside the links, in the library, and where the protocol puts them in
 a request -- the id in its path, the write secret as its ``Authorization``, the delete secret as a hash, or as a
@@ -82,7 +77,6 @@ import re
 import secrets
 import shutil
 import stat
-import sys
 import time
 import unicodedata
 from collections.abc import Callable, Iterator
@@ -94,32 +88,11 @@ from typing import TYPE_CHECKING, Any, BinaryIO
 if TYPE_CHECKING:
     import zipfile
 
-FORMAT = "cad-share/2"
+FORMAT = "cad-share/3"
 SECTION = "share"
 EXPIRY_DAYS = 7
-# What a share keeps in its file's folder of the cache (``folder_of``): the view bundle, where each file of its last
-# commit lives, and the lock of the one ``cad share`` of the file at a time.
-VIEW = "view"
+# What a share keeps in its file's folder of the cache (``folder_of``): where each file of its last commit lives.
 STORED = "stored.json"
-LOCK = "share.lock"
-MANIFEST = "manifest.json"
-# Left out of every share: the picture a page last kept, which may be of an earlier version of the document.
-LEFT_OUT = frozenset({"thumbnail.png"})
-# The kinds whose page reads the document's own file itself (an .xbf, a STEP): no bundle is made of one, and its
-# share's view is its manifest and that file, ``document`` and its suffix (``kernel_files``): the shared file's own
-# bytes, which its files hold too, one member of a pack named twice, so nothing more travels.
-KERNEL = frozenset({"xbf", "step"})
-# The kinds whose share's view is the shared file alone, as a kernel document's is (``kernel_files``): those, and a
-# DXF, whose page draws its file itself. A DXF's files are still a file document's, its zip among them.
-VIEWED_AS_FILE = KERNEL | {"dxf"}
-DOCUMENT = "document"
-# The kinds whose page reads their project's design files itself and plots them (a KiCad board, a schematic): no bundle
-# is made of one, and its share's view is its manifest and those files, each at ``files/`` and its path among the
-# share's files (``kicad_files``): the same bytes its files hold, so nothing more travels. Of each, the files its page
-# reads, by their suffixes: a board and the ``.kicad_pro`` beside it; a schematic's sheets and its project file.
-KICAD = frozenset({"kicad_pcb", "kicad_sch"})
-KICAD_FILES = "files/"
-_KICAD_READ = {"kicad_pcb": (".kicad_pcb", ".kicad_pro"), "kicad_sch": (".kicad_sch", ".kicad_pro")}
 # Why a file of a document was left out of its share (``Sources.left_out``), in a line's words: what ``cad share``
 # says of each, and a shared robot's page of a file its description names (``robot_view``).
 LEFT_OUT_SAID = {"outside": "left out, outside the project", "gone": "left out, no longer on the disk",
@@ -129,13 +102,9 @@ LEFT_OUT_SAID = {"outside": "left out, outside the project", "gone": "left out, 
                  "link": "left out, a link to a file that is not a design file of it inside the project (a share "
                          "takes a link only to one)",
                  "special": "left out, not a file but a pipe, a device or a socket, which no share reads"}
-# The kinds whose page resolves a robot from its files itself (a URDF, an SRDF): no bundle is made of one, and its
-# share's view is its manifest and the robot's files, each at ``files/`` and its path among the share's files
-# (``robot_files``): the same bytes its files hold, so nothing more travels.
+# The kinds whose page resolves a robot from its files: the share's manifest says beside them what its page needs to
+# find each file its description names (``document``, ``robot_view``).
 ROBOT = frozenset({"urdf", "srdf"})
-ROBOT_FILES = "files/"
-# The layout that view's manifest is of: a view bundle's (``viewer.bundle.FORMAT``, which a page reads alike).
-VIEW_FORMAT = "view-bundle/1"
 # A robot description's mesh files, by their suffixes (``cad.urdf``'s known ones).
 _MESHES = frozenset({".stl", ".dae", ".obj", ".3mf", ".glb", ".gltf", ".ply"})
 # What a share of each kind of document holds among its files, and nothing else (law 15): the file itself and the
@@ -199,8 +168,6 @@ LONGEST_WAIT = 120.0
 TIMEOUT_SECONDS = 120.0
 # The most of an answer read: every answer of the API is a small JSON object, the longest a 409's missing packs.
 ANSWER_BYTES = 1024 * 1024
-# How often a wait for another holder of a document's lock looks again.
-_POLL_SECONDS = 0.1
 
 _ID = re.compile(r"[A-Za-z0-9_-]{22}")
 _SECRET = re.compile(r"[A-Za-z0-9_-]{43}")
@@ -228,10 +195,6 @@ class Refused(Exception):
                  missing: tuple[str, ...] = ()) -> None:
         super().__init__(f"{error} ({hint})" if hint else error)
         self.status, self.error, self.hint, self.what, self.missing = status, error, hint, what, missing
-
-
-class Busy(Exception):
-    """Another holder kept a document's lock for the whole of the wait (``held``)."""
 
 
 class Damaged(ValueError):
@@ -312,55 +275,31 @@ class Share:
         return f"Share({_host(self.service)!r})"
 
 
-# --- the view ----------------------------------------------------------------------------------------------------
+# --- a share's files ---------------------------------------------------------------------------------------------
 
 
 @dataclass(frozen=True)
 class File:
-    """One file a share holds: its path in the share (in the view bundle, or under the files' root), its bytes'
-    SHA-256 and size, and where it is; or, for a file a share holds as it made it (``view_files``: the bundle's
-    manifest and structure, named by the share), its bytes (``data``)."""
+    """One file a share holds: its path in the share (under the files' root), its bytes' SHA-256 and size, and the file
+    on this computer it is read from (``source``)."""
 
     path: str
     sha256: str
     size: int
     source: Path
-    data: bytes | None = None
 
     def read(self) -> bytes:
         """Its bytes, still the ones that were judged and read of it (``Unsharable`` for a file changed since: other
         bytes, a link where the file was, a pipe or a device), never more than its size: whatever is at its place
         now, what is sent is the bytes the share's files were judged by, or nothing."""
-        if self.data is not None:
-            data = self.data
-        else:
-            try:
-                with _open_regular(self.source) as handle:
-                    data = handle.read(self.size + 1)
-            except OSError:  # gone, a link at its place, a pipe or a device (``_Special``)
-                raise Unsharable(f"{self.path} changed while it was shared: share it again") from None
+        try:
+            with _open_regular(self.source) as handle:
+                data = handle.read(self.size + 1)
+        except OSError:  # gone, a link at its place, a pipe or a device (``_Special``)
+            raise Unsharable(f"{self.path} changed while it was shared: share it again") from None
         if len(data) != self.size or hashlib.sha256(data).hexdigest() != self.sha256:
             raise Unsharable(f"{self.path} changed while it was shared: share it again")
         return data
-
-    def copy_to(self, target: Path) -> None:
-        """Its bytes written at ``target``, as ``read`` takes them but a block at a time, never held whole: the ones
-        it was judged by, else ``Unsharable`` (``target`` then removed), whatever is at its place now."""
-        if self.data is not None:
-            target.write_bytes(self.read())
-            return
-        found, size = hashlib.sha256(), 0
-        try:
-            with _open_regular(self.source) as handle, open(target, "wb") as out:
-                while size <= self.size and (chunk := handle.read(min(1 << 20, self.size + 1 - size))):
-                    found.update(chunk)
-                    size += len(chunk)
-                    out.write(chunk)
-        except OSError:  # gone, a link at its place, a pipe or a device (``_Special``)
-            size = -1
-        if size != self.size or found.hexdigest() != self.sha256:
-            target.unlink(missing_ok=True)
-            raise Unsharable(f"{self.path} changed while it was shared: share it again")
 
 
 class _Special(OSError):
@@ -438,210 +377,12 @@ def controlled(paths: list[str]) -> str | None:
     return None
 
 
-def reading(file: File) -> tuple[int, str]:
-    """A file's place in the order a page reads a bundle, which new files are packed in: ``manifest.json``,
-    ``structure.json``, ``names/...``, the other files at the bundle's root, the meshes (``parts/...`` but each part's
-    ``elements.json``, and ``meshes/...``), each part's ``elements.json``, then the rest; by path within each."""
-    path = file.path
-    if path == MANIFEST:
-        place = 0
-    elif path == "structure.json":
-        place = 1
-    elif path.startswith("names/"):
-        place = 2
-    elif "/" not in path:
-        place = 3
-    elif path.startswith("parts/") and path.rsplit("/", 1)[1] == "elements.json":
-        place = 5
-    elif path.startswith(("parts/", "meshes/")):
-        place = 4
-    else:
-        place = 6
-    return place, path
-
-
-def _digest_of(path: Path | str) -> tuple[str, int]:
-    """The SHA-256 and size of the regular file at ``path``, read as ``_open_regular`` opens it."""
-    with _open_regular(path) as handle:
-        return _digested(handle)
-
-
 def _digested(handle: BinaryIO) -> tuple[str, int]:
     found, size = hashlib.sha256(), 0
     while chunk := handle.read(1 << 20):
         found.update(chunk)
         size += len(chunk)
     return found.hexdigest(), size
-
-
-def document_of(share: Share) -> str:
-    """The id a share's view names its document by, in place of the one this computer names it by (``ids.file_id``,
-    a digest of the file's path that anyone could test guesses of the person's folders against): one made from the
-    share's id alone, so the same in every commit of the share, which a page keeps what it remembers of the document
-    by, and of no path."""
-    import uuid
-
-    return str(uuid.UUID(bytes=hashlib.sha256(f"{FORMAT} document {share.id}".encode("ascii")).digest()[:16],
-                         version=4))
-
-
-def view_files(folder: Path, share: Share | None = None) -> list[File]:
-    """The files of the bundle in ``folder`` that a share holds, in reading order (``reading``): ``manifest.json``, and
-    every file it lists but ``LEFT_OUT``'s, each a path a share takes (``sharable``), a regular file inside the folder
-    and the bytes the manifest says (its ``sha256`` and ``bytes``). Anything else is ``Unsharable``, in its words.
-
-    For ``share``, the bundle names its document as the share does (``document_of``), never as this computer does:
-    the manifest's ``document.id``, the file's id here, a digest of its path, is the share's id for it."""
-    manifest = folder / MANIFEST
-    try:
-        raw = manifest.read_bytes()
-    except FileNotFoundError:
-        raise Unsharable("the folder holds no view bundle: it has no manifest.json") from None
-    try:
-        told = json.loads(raw.decode("utf-8"))
-        listed = told.get("files")
-    except (UnicodeDecodeError, ValueError, AttributeError):
-        told, listed = None, None
-    if not isinstance(listed, dict):
-        raise Unsharable("the view bundle's manifest.json lists no files")
-    if len(listed) + 1 > MOST_FILES:
-        raise Unsharable(f"the view bundle holds {len(listed) + 1} files, more than the {MOST_FILES} a share holds")
-    local = (told.get("document") or {}).get("id") if isinstance(told.get("document"), dict) else None
-    renamed = share is not None and isinstance(local, str) and bool(local)
-    root = os.path.realpath(folder)
-    found: list[File] = []
-    for path, entry in listed.items():
-        if path in LEFT_OUT or path == MANIFEST:
-            continue
-        if not sharable(path):
-            raise Unsharable(f"the view bundle names {path!r}, which is no path a share takes")
-        source = folder / path
-        if os.path.islink(source) or not source.is_file() \
-                or not os.path.realpath(source).startswith(root + os.sep):
-            raise Unsharable(f"the view bundle's {path} is no regular file inside it")
-        sha256, size = _digest_of(source)
-        if not isinstance(entry, dict) or (entry.get("sha256"), entry.get("bytes")) != (sha256, size):
-            raise Unsharable(f"the view bundle's {path} is not what its manifest says: share it again")
-        found.append(File(path, sha256, size, source))
-    if renamed:
-        raw = json.dumps({**told, "document": {**told["document"], "id": document_of(share)}, "files": listed},
-                         separators=(",", ":")).encode("utf-8")
-        found.append(File(MANIFEST, hashlib.sha256(raw).hexdigest(), len(raw), manifest, raw))
-    else:
-        found.append(File(MANIFEST, hashlib.sha256(raw).hexdigest(), len(raw), manifest))
-    return sorted(found, key=reading)
-
-
-def bundle(path: str, folder: Path) -> dict[str, Any]:
-    """The view bundle of the file at ``path`` (canonical) written into ``folder`` by the running server, from what it
-    answers the file's page (``api.bundle``, the engine's **View bundle**), over the one it holds there: its
-    manifest. A model's ``.xbf`` is the model a live worker holds, else the file: the same document. A kernel
-    document (``KERNEL``), a KiCad board or schematic (``KICAD``) and a robot (``ROBOT``) have no bundle and nothing is
-    written: its ``{"document"}``, the document as its page names it, which ``kernel_files``, ``kicad_files`` or
-    ``robot_files`` makes its view of."""
-    from cad.engine import api
-
-    done = api.bundle(path, folder)
-    if isinstance(done, dict) and "files" not in done and isinstance(done.get("document"), dict):
-        return {"document": done["document"]}
-    return json.loads((folder / MANIFEST).read_text(encoding="utf-8"))
-
-
-def kernel_files(view: dict[str, Any], sources: "Sources", share: Share | None = None) -> list[File]:
-    """A kernel document's view as a share holds it (``bundle``'s ``view``), in reading order (``reading``): its
-    manifest, a view bundle's (``VIEW_FORMAT``) whose ``document`` is the share's id for it
-    (``document_of``) and whose one file is the document its page reads, ``DOCUMENT`` with the shared file's suffix
-    (``document.xbf``, ``document.step``): the shared file itself (``sources.file``), the same bytes its files hold.
-    ``Unsharable`` where there is none."""
-    from cad_server import __version__
-
-    if not sources.file:
-        raise Unsharable("the document has no file to show")
-    sha256, size = _digest_of(Path(sources.file))
-    shown = File(DOCUMENT + Path(sources.file).suffix.lower(), sha256, size, Path(sources.file))
-    told = view.get("document") or {}
-    document = {"id": document_of(share) if share is not None else str(told.get("id") or ""),
-                "kind": str(told.get("kind") or ""), "name": str(told.get("name") or ""),
-                "version": str(told.get("version") or "")}
-    raw = (json.dumps({"format": VIEW_FORMAT, "document": document, "made": {"tool": "cad", "release": __version__},
-                       "files": {shown.path: {"bytes": shown.size, "sha256": shown.sha256,
-                                              "type": "application/step" if shown.path.endswith((".step", ".stp"))
-                                              else "application/octet-stream"}}},
-                      ensure_ascii=False, indent=1) + "\n").encode("utf-8")
-    return sorted([File(MANIFEST, hashlib.sha256(raw).hexdigest(), len(raw), shown.source, raw), shown], key=reading)
-
-
-def kicad_files(view: dict[str, Any], sources: "Sources", share: Share | None = None) -> list[File]:
-    """A KiCad board's or schematic's view as a share holds it (``bundle``'s ``view``), in reading order (``reading``):
-    its manifest, a view bundle's (``VIEW_FORMAT``) whose ``document`` is the share's id for it (``document_of``) and
-    names its own file among the view's (``file``), and the files of its project its page plots (``_KICAD_READ``: the
-    board and its ``.kicad_pro``; every sheet and the project file), each at ``files/`` and its path among the share's
-    files: the very files its files hold, judged as every file of a share is (``kicad_sources``, ``_gathered``), so a
-    file left out of the share is left out of its view. Its ``version`` is theirs together. ``Unsharable`` where the
-    document's own file is not among them."""
-    from cad_server import __version__
-
-    kind = sources.kind
-    if kind not in KICAD or not sources.shared:
-        raise Unsharable("the document has no file to show")
-    read = [file for file in sources.files if file.path.lower().endswith(_KICAD_READ[kind])]
-    if sources.shared not in {file.path for file in read}:
-        raise Unsharable("the document has no file to show")
-    shown = [File(KICAD_FILES + file.path, file.sha256, file.size, file.source, file.data) for file in read]
-    told = view.get("document") or {}
-    lines = sorted(f"{file.path}\0{file.sha256}" for file in shown)
-    document = {"id": document_of(share) if share is not None else str(told.get("id") or ""), "kind": kind,
-                "name": str(told.get("name") or Path(sources.shared).name),
-                "version": hashlib.sha256("\n".join(lines).encode("utf-8")).hexdigest()[:16],
-                "file": KICAD_FILES + sources.shared}
-    raw = (json.dumps({"format": VIEW_FORMAT, "document": document, "made": {"tool": "cad", "release": __version__},
-                       "files": {file.path: {"bytes": file.size, "sha256": file.sha256, "type": "text/plain"}
-                                 for file in sorted(shown, key=lambda each: each.path)}},
-                      ensure_ascii=False, indent=1) + "\n").encode("utf-8")
-    return sorted([File(MANIFEST, hashlib.sha256(raw).hexdigest(), len(raw), Path(sources.file or "."), raw), *shown],
-                  key=reading)
-
-
-def robot_files(view: dict[str, Any], sources: "Sources", share: Share | None = None) -> list[File]:
-    """A robot's view as a share holds it (``bundle``'s ``view``), in reading order (``reading``): its manifest, a view
-    bundle's (``VIEW_FORMAT``) whose ``document`` is the share's id for it (``document_of``), names its description
-    among the view's (``file``) and says what the page needs beside them to find each file its description names
-    (``robot_view``: an SRDF's ``urdf``, ``packages``, ``references``, ``leftOut``, each name at ``files/``'s
-    path where it is a file's), and the robot's files, each at ``files/`` and its path among the share's files: the
-    very files its files hold, judged as every file of a share is (``file_sources``), so a file left out of the share
-    is left out of its view, and said. Its ``version`` is theirs together. ``Unsharable`` where the description is not
-    among them."""
-    from cad_server import __version__
-
-    kind = sources.kind
-    if kind not in ROBOT or not sources.shared or sources.shared not in {file.path for file in sources.files}:
-        raise Unsharable("the document has no file to show")
-    if kind == "srdf" and paired_urdf(sources.file or "") is None:
-        # An SRDF is drawn as the URDF it plans for: one that pairs with none has nothing to show, and is not shared.
-        from cad.engine import urdf_source
-
-        try:
-            urdf_source.read_srdf(Path(sources.file or ""))
-        except Exception as error:  # noqa: BLE001 - its words, whatever refused it
-            raise Unsharable(str(error)) from None
-        raise Unsharable(f"{Path(sources.file or '').name} pairs with no URDF beside it")
-    shown = [File(ROBOT_FILES + file.path, file.sha256, file.size, file.source, file.data) for file in sources.files]
-    told = view.get("document") or {}
-    lines = sorted(f"{file.path}\0{file.sha256}" for file in shown)
-    described = robot_view(sources)
-    document = {"id": document_of(share) if share is not None else str(told.get("id") or ""), "kind": kind,
-                "name": str(told.get("name") or Path(sources.shared).name),
-                "version": hashlib.sha256("\n".join(lines).encode("utf-8")).hexdigest()[:16],
-                "file": ROBOT_FILES + sources.shared,
-                "urdf": ROBOT_FILES + described["urdf"] if described["urdf"] else None,
-                "packages": described["packages"], "references": described["references"],
-                "leftOut": described["leftOut"]}
-    raw = (json.dumps({"format": VIEW_FORMAT, "document": document, "made": {"tool": "cad", "release": __version__},
-                       "files": {file.path: {"bytes": file.size, "sha256": file.sha256, "type": "application/octet-stream"}
-                                 for file in sorted(shown, key=lambda each: each.path)}},
-                      ensure_ascii=False, indent=1) + "\n").encode("utf-8")
-    return sorted([File(MANIFEST, hashlib.sha256(raw).hexdigest(), len(raw), Path(sources.file or "."), raw), *shown],
-                  key=reading)
 
 
 # --- its files -------------------------------------------------------------------------------------------------
@@ -827,7 +568,7 @@ def _described(path: str, kind: str, paired: Path | None = None) -> list[str]:
     """The files a robot description is drawn from beside itself: a URDF's mesh files, each ``<mesh filename>`` of
     its visuals and its collisions resolved as the engine resolves one (``urdf_source.mesh_file``); an SRDF's URDF,
     the one it plans for (``paired``, ``paired_urdf``), and that one's. None of an SRDF that pairs with no URDF, which
-    no share holds (``robot_files``)."""
+    no share holds (``document``)."""
     from cad.engine import urdf_source
 
     found: list[str] = []
@@ -851,8 +592,8 @@ def robot_view(sources: Sources) -> dict[str, Any]:
     path from the root (``..`` steps where it is over it); ``references``, the file each reference that names one
     by an absolute path or a ``file:`` URI names (or by a relative path spelt with ``\\``), by its path from the
     root; and ``leftOut``, each file left out of them by its path from the root, why (``reason``, ``left_out``'s)
-    and that said in words (``said``, ``LEFT_OUT_SAID``): what a share's manifest of a robot holds beside its files
-    (``robot_files``), which the share's page reads them with."""
+    and that said in words (``said``, ``LEFT_OUT_SAID``): what a share's manifest says of a robot beside its files
+    (``document``), which the share's page reads them with."""
     from urllib.parse import unquote, urlparse
 
     from cad.engine import mesh_uri
@@ -888,6 +629,28 @@ def robot_view(sources: Sources) -> dict[str, Any]:
             for path, why in sources.left_out for name in [under(path)] if name is not None]
     return {"urdf": shown if sources.kind == "srdf" and shown in names else None, "packages": packages,
             "references": references, "leftOut": left}
+
+
+def document(sources: Sources) -> dict[str, Any]:
+    """What a share's manifest says of its document (``document``): its ``kind`` (its type's id), its ``name`` (its
+    file's), and its own ``file``, its path among the share's files; of a robot, what its page needs beside them to
+    find each file its description names (``robot_view``: ``urdf``, ``packages``, ``references``, ``leftOut``).
+    ``Unsharable`` for an SRDF that pairs with no URDF, which has nothing to show: in the engine's words, where it reads
+    none."""
+    if not sources.shared or not sources.file:
+        raise Unsharable("the document has no file to show")
+    found = {"kind": sources.kind, "name": os.path.basename(sources.file), "file": sources.shared}
+    if sources.kind not in ROBOT:
+        return found
+    if sources.kind == "srdf" and paired_urdf(sources.file) is None:
+        from cad.engine import urdf_source
+
+        try:
+            urdf_source.read_srdf(Path(sources.file))
+        except Exception as error:  # noqa: BLE001 - its words, whatever refused it
+            raise Unsharable(str(error)) from None
+        raise Unsharable(f"{os.path.basename(sources.file)} pairs with no URDF beside it")
+    return {**found, **{name: value for name, value in robot_view(sources).items() if value}}
 
 
 def as_named(reference: str, base: Path) -> str | None:
@@ -1483,44 +1246,39 @@ class Sent:
     stored: dict[str, Any]
 
 
-def _manifest(name: str, view: list[File], sources: Sources, where: dict[str, list[list[Any]]]) -> bytes:
-    """The share's manifest (``cad-share/2``): its ``name``; its ``entry`` and ``made``, the protocol's script that
-    builds a model and what built it, null, since a share holds no code; then its two maps, ``view`` (the view's files)
-    and ``files`` (the file and its assets), each file by its path, with its bytes' SHA-256 and size, and the ranges of
-    the packs its gzip member lies in."""
-
-    def listed(found: Any) -> dict[str, Any]:
-        return {file.path: {"sha256": file.sha256, "bytes": file.size, "at": where[file.sha256]} for file in found}
-
-    return json.dumps({"format": FORMAT, "name": name, "entry": None, "made": None,
-                       "view": listed(view), "files": listed(sources.files)}, separators=(",", ":")).encode("utf-8")
+def _manifest(name: str, document: dict[str, Any], sources: Sources, where: dict[str, list[list[Any]]]) -> bytes:
+    """The share's manifest (``FORMAT``): its ``name``; its ``document`` (``document``: the document's kind, name and
+    own file among its files, and for a robot what its page needs beside them); and its ``files``, each by its path
+    under the files' root, with its bytes' SHA-256 and size, and the ranges of the packs its gzip member lies in."""
+    return json.dumps({"format": FORMAT, "name": name, "document": document,
+                       "files": {file.path: {"sha256": file.sha256, "bytes": file.size, "at": where[file.sha256]}
+                                 for file in sources.files}}, separators=(",", ":")).encode("utf-8")
 
 
 def forbidden(sources: Sources) -> str | None:
     """The first of a share's files that no share holds, or None: one that is no asset of its document's kind
-    (``asset``). Code, above all: whatever gathered the files, none of it leaves the computer. (The view is the
-    document's own file, or the bundle the engine derived of it, whose layout holds no source: **View bundle**.)"""
+    (``asset``). Code, above all: whatever gathered the files, none of it goes among them."""
     return next((file.path for file in sources.files if not asset(sources.kind, file.path)), None)
 
 
-def send(share: Share, view: list[File], sources: Sources, stored: dict[str, Any] | None = None, *, name: str,
-         waiting: Callable[[float], None] | None = None) -> Sent:
-    """The share of ``view`` (``view_files``, ``kernel_files``) and of ``sources`` (its files), named ``name``
-    (``share_name``), committed once the packs it names are uploaded: a file whose content ``stored`` holds for this
-    share (``STORED``: its last commit) keeps its ranges, and every other goes into new packs, the view's in reading
-    order, then the others by their paths; two files of the same bytes are one member, named twice. A commit's 409
-    naming missing packs forgets them and sends the files in them again (``RESENDS`` times at most); a 409 naming
-    none commits again, once. ``Refused`` for any other refusal (a 403: a share of that id that another write secret
-    made, which only a new share can be), ``Unreachable`` where the service does not answer, ``Unsharable`` for a
-    file no share holds (``forbidden``) or more files than a share holds, before anything is sent, and for a file
-    changed meanwhile. ``waiting``: told each wait a 429 asks for."""
+def send(share: Share, sources: Sources, stored: dict[str, Any] | None = None, *, name: str,
+         document: dict[str, Any], waiting: Callable[[float], None] | None = None) -> Sent:
+    """The share of ``sources`` (the document's files), named ``name`` (``share_name``), its ``document`` the pointer
+    ``document`` makes, committed once the packs it names are uploaded: a file whose content ``stored`` holds for this
+    share (``STORED``: its last commit) keeps its ranges, and every other goes into new packs, the document's own file
+    first, as its page reads it first, then the others by their paths; two files of the same bytes are one member,
+    named twice. A commit's 409 naming missing packs forgets them and sends the files in them again (``RESENDS`` times
+    at most); a 409 naming none commits again, once. ``Refused`` for any other refusal (a 403: a share of that id that
+    another write secret made, which only a new share can be), ``Unreachable`` where the service does not answer,
+    ``Unsharable`` for a file no share holds (``forbidden``) or more files than a share holds, before anything is sent,
+    and for a file changed meanwhile. ``waiting``: told each wait a 429 asks for."""
     refused = forbidden(sources)
     if refused is not None:
         raise Unsharable(f"the share would hold {refused}, which is no asset of a {sources.kind or 'document'}: a "
                          "share holds the file and its assets, never code")
-    found = [*view, *sources.files]
+    found = sorted(sources.files, key=lambda file: (file.path != sources.shared, file.path))
     if len(found) > MOST_FILES:
-        raise Unsharable(f"its view and its files are {len(found)} files, more than the {MOST_FILES} a share holds")
+        raise Unsharable(f"its files are {len(found)}, more than the {MOST_FILES} a share holds")
     where = {sha256: ranges for sha256, ranges in stored["files"].items()} \
         if stored is not None and stored.get("share") == share.named else {}
     unique: dict[str, File] = {}
@@ -1541,7 +1299,7 @@ def send(share: Share, view: list[File], sources: Sources, stored: dict[str, Any
     resent, again = 0, False
     while True:
         try:
-            answer = _commit(share, _manifest(name, view, sources, where), waiting)
+            answer = _commit(share, _manifest(name, document, sources, where), waiting)
             break
         except Refused as refusal:
             if refusal.status != 409:
@@ -2131,135 +1889,16 @@ def stored(folder: Path, share: Share) -> dict[str, Any] | None:
     return found if _stored(found) and found["share"] == share.named else None
 
 
-def _opened(lock: Path) -> BinaryIO:
-    """``lock`` opened to be locked: to write, where this process may (made where it is missing); else to read, as a
-    sandboxed shell's must, for which the server made it (``change``'s ``folder``)."""
-    try:
-        return open(lock, "a+b")
-    except FileNotFoundError:
-        raise
-    except OSError:
-        return open(lock, "rb")
-
-
-def _took(handle: BinaryIO) -> bool:
-    """The lock on ``handle``'s first byte taken if no one holds it, never waited for (``file_lock``'s lock)."""
-    if sys.platform == "win32":
-        import msvcrt
-
-        handle.seek(0)
-        try:
-            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
-        except OSError:
-            return False
-        return True
-    import fcntl
-
-    try:
-        fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
-        return False
-    return True
-
-
-def _let_go(handle: BinaryIO) -> None:
-    if sys.platform == "win32":
-        import msvcrt
-
-        handle.seek(0)
-        msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
-    else:
-        import fcntl
-
-        fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
-
-
-def _same(handle: BinaryIO, path: Path) -> bool:
-    """Whether ``handle`` is still the file at ``path``: not one removed while its taker waited (where the system
-    can tell)."""
-    try:
-        there = os.stat(path)
-    except OSError:
-        return False
-    held = os.fstat(handle.fileno())
-    return (there.st_dev, there.st_ino) == (held.st_dev, held.st_ino) or not (there.st_ino and held.st_ino)
-
-
-def _alone(folder: Path) -> bool:
-    """Whether ``folder`` holds none of what a share keeps there but its lock: no view bundle, no ``STORED``."""
-    return not any(os.path.lexists(folder / name) for name in (VIEW, STORED))
-
-
-def _remove(folder: Path) -> None:
-    """A folder's lock removed, and the folder with it where nothing else is left in it (what the cache keeps of the
-    file beside a share stays), as far as the system lets it (Windows removes no file one holds open)."""
-    with contextlib.suppress(OSError):
-        (folder / LOCK).unlink(missing_ok=True)
-        folder.rmdir()
-
-
-@contextlib.contextmanager
-def held(folder: Path, *, wait: float = 0.0, waiting: Callable[[], None] | None = None,
-         make: Callable[[], Any] | None = None) -> Iterator[None]:
-    """One ``cad share`` of a file at a time: its folder's ``LOCK`` held for the block. Where another holds it,
-    ``waiting`` is told once and the lock waited for ``wait`` seconds, then ``Busy``. A lock file that is not there,
-    or was removed while this waited (its share deleted meanwhile), is made again by ``make``; with no ``make``,
-    ``FileNotFoundError``. As it is let go, a folder that holds none of a share's files loses its lock, and goes too
-    where nothing else is left in it: a share deleted, or one that wrote nothing. A lock removed while held is removed
-    while still held, so a waiter finds it gone."""
-    lock = folder / LOCK
-    deadline = time.monotonic() + wait
-    told, stale = False, 0
-    while True:
-        try:
-            handle = _opened(lock)
-        except FileNotFoundError:
-            if make is None:
-                raise
-            make()
-            handle = _opened(lock)
-        if _took(handle):
-            if _same(handle, lock) or stale == 3:  # a system that cannot tell is believed, after a few
-                break
-            _let_go(handle)
-            handle.close()
-            stale += 1
-            continue
-        handle.close()
-        if time.monotonic() >= deadline:
-            raise Busy()
-        if not told and waiting is not None:
-            told = True
-            waiting()
-        time.sleep(_POLL_SECONDS)
-    try:
-        yield
-    finally:
-        alone = _alone(folder)
-        try:
-            if alone and os.name != "nt":
-                _remove(folder)
-        finally:
-            _let_go(handle)
-            handle.close()
-        if alone and os.name == "nt":
-            _remove(folder)
-
-
 def _clear(folder: Path) -> None:
-    """What a share keeps in a file's folder removed, its lock alone left: the caller holds the lock, which goes as it
-    is let go (``held``). Nothing else of the folder is touched: what the cache keeps of the file (its note, its
-    picture, its kept checks) is not a share's."""
-    with contextlib.suppress(OSError):
-        shutil.rmtree(folder / VIEW)
+    """What a share keeps in a file's folder (``STORED``) removed. Nothing else of the folder is touched: what the cache
+    keeps of the file (its note, its picture, its kept checks) is not a share's."""
     with contextlib.suppress(OSError):
         (folder / STORED).unlink()
 
 
 def _sweep(live: set[str], spared: str | None) -> None:
     """What a share keeps in each file's folder of the cache that no live record names (``live``: their files' ids)
-    removed, but ``spared``'s and one whose lock another holds (a share being made): a share deleted, expired or never
-    committed."""
+    removed, but ``spared``'s: a share deleted, expired or never committed."""
     from cad.engine.ids import is_id
     from cad.engine.places import cache_dir
     from cad_server.engine.library import DOCUMENTS
@@ -2272,14 +1911,7 @@ def _sweep(live: set[str], spared: str | None) -> None:
         if entry.name in live or entry.name == spared or not is_id(entry.name) \
                 or not entry.is_dir(follow_symlinks=False):
             continue
-        folder = Path(entry.path)
-        if _alone(folder) and not os.path.lexists(folder / LOCK):
-            continue  # a file's folder no share ever wrote in
-        try:
-            with held(folder):
-                _clear(folder)
-        except (Busy, OSError):
-            continue
+        _clear(Path(entry.path))
 
 
 def _write_stored(folder: Path, kept: dict[str, Any]) -> None:
@@ -2340,12 +1972,11 @@ def _import(row: dict[str, Any]) -> Callable[[dict[str, Any]], None]:
 
 
 def change(request: dict[str, Any]) -> dict[str, Any]:
-    """One change of what is kept, in this process: ``{"set": "on"|"off"}``, ``{"agree": true}``, ``{"folder":
-    <file's id>}`` (the file's folder in the cache made, with its lock: answered as ``folder``), ``{"record": <a share's
-    record>, "stored": <its STORED>}`` (the record kept in its file's entry of the library, in place of any of the same
-    share, or of the same file at the same service, and ``stored``, where given, written in the file's folder),
-    ``{"forget": <share id>}`` (the share dropped from its entry, and what it kept in its file's folder, which the asker
-    holds the lock of, removed, where no other live share is of that file) or ``{"imported": <an import's record>}``
+    """One change of what is kept, in this process: ``{"set": "on"|"off"}``, ``{"agree": true}``, ``{"record": <a
+    share's record>, "stored": <its STORED>}`` (the record kept in its file's entry of the library, in place of any of
+    the same share, or of the same file at the same service, and ``stored``, where given, written in the file's folder
+    of the cache), ``{"forget": <share id>}`` (the share dropped from its entry, and what it kept in its file's folder
+    removed, where no other live share is of that file) or ``{"imported": <an import's record>}``
     (``import_record``: its file's entry holds its link). A share past its expiry goes from its entry as the library is
     written, and what a share kept in every folder no live share's file names is removed (``_sweep``), under the
     library's lock. ``{"ok": true, "settings"}``, or ``{"failed"}`` in one line for a change it does not take.
@@ -2353,10 +1984,10 @@ def change(request: dict[str, Any]) -> dict[str, Any]:
     from cad_server.engine.library import live as alive
     from cad_server.settings import update_section
 
-    asked = [name for name in ("set", "agree", "folder", "record", "forget", "imported") if name in request]
+    asked = [name for name in ("set", "agree", "record", "forget", "imported") if name in request]
     if len(asked) != 1 or ("stored" in request and asked != ["record"]):
-        return {"failed": "a change of what sharing keeps is one of set, agree, folder, record (with stored), forget "
-                          "or imported"}
+        return {"failed": "a change of what sharing keeps is one of set, agree, record (with stored), forget or "
+                          "imported"}
     if "set" in request:
         if request["set"] not in ("on", "off"):
             return {"failed": "sharing is set on or off"}
@@ -2366,15 +1997,6 @@ def change(request: dict[str, Any]) -> dict[str, Any]:
         if request["agree"] is not True:
             return {"failed": "an agreement is true"}
         update_section(SECTION, lambda kept: {**kept, "agreed": now()})
-    elif "folder" in request:
-        try:
-            folder = folder_of(request["folder"])
-        except ValueError:
-            return {"failed": "folder names a document's id"}
-        folder.mkdir(parents=True, exist_ok=True)
-        with open(folder / LOCK, "a+b"):
-            pass
-        return {"ok": True, "settings": settings(), "folder": str(folder)}
     elif "imported" in request:
         if not _imported(request["imported"]):
             return {"failed": "not an import's record"}

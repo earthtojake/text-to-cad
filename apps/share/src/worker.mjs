@@ -8,7 +8,7 @@
 // stores or puts in an error an id, a key or a secret: the bucket holds a share under its derived name,
 // and each secret as its SHA-256 alone.
 
-export const FORMAT = "cad-share/2";
+export const FORMAT = "cad-share/3";
 export const HOME = "https://www.texttocad.dev";
 /** The deployment's variables (wrangler.jsonc, `vars`), where it sets none or one that is no positive number. */
 export const DEFAULTS = Object.freeze({
@@ -17,7 +17,7 @@ export const DEFAULTS = Object.freeze({
   MAX_SHARE_BYTES: 256 * 1024 * 1024,
   EXPIRY_DAYS: 7,
 });
-/** The most files a share manifest lists, its view's and its files' together. */
+/** The most files a share manifest lists, its files and its source together. */
 export const MAX_FILES = 200_000;
 /** The age at which the bucket's lifecycle rule deletes an object, counted from its upload (README.md,
  * "Set-up, once"). A commit stores again what its share keeps that the rule would take before it expires. */
@@ -277,8 +277,9 @@ async function remove(request, env, id) {
 
 // ---- the files' zip -------------------------------------------------------------------------------
 
-/** `GET /<id>.zip` (and `HEAD`): the files that made the share, as a zip of one folder named for it. It counts
- * as a pack in LIMITER_PACKS; it is 404 as the share's other reads are. */
+/** `GET /<id>.zip` (and `HEAD`): the share's files and its source, as a zip of one folder named for it, each at
+ * its path there (the two never share a path). It counts as a pack in LIMITER_PACKS; it is 404 as the share's
+ * other reads are. */
 async function readZip(request, env, id, now) {
   if (!isRead(request)) return notAllowed("GET, HEAD");
   if (!(await allowed(env.LIMITER_PACKS, request))) return limited("pack uploads and zips");
@@ -298,8 +299,7 @@ async function readZip(request, env, id, now) {
   } catch {
     // Not a manifest this service keeps: no share.
   }
-  // One an earlier service kept, of the bundle alone, has no view, and no files to give.
-  if (!isObject(manifest) || !isObject(manifest.view) || !isObject(manifest.files)) return gone();
+  if (!isObject(manifest) || !isObject(manifest.files)) return gone();
 
   const folder = safeName(typeof manifest.name === "string" ? manifest.name : "");
   const headers = {
@@ -308,11 +308,9 @@ async function readZip(request, env, id, now) {
     "Cache-Control": "no-store",
     "X-Content-Type-Options": "nosniff",
   };
-  if (typeof manifest.entry === "string") headers["Cad-Share-Entry"] = headerText(manifest.entry);
-  const made = isObject(manifest.made) ? Object.entries(manifest.made) : [];
-  if (made.length) headers["Cad-Share-Made"] = made.map(([name, value]) => `${headerText(name)}=${headerText(value)}`).join(", ");
   if (request.method === "HEAD") return new Response(null, { status: 200, headers });
-  return new Response(zipOf(folder, Object.entries(manifest.files), packReader(env, place, key)), { status: 200, headers });
+  const files = [...Object.entries(manifest.files), ...Object.entries(isObject(manifest.source) ? manifest.source : {})];
+  return new Response(zipOf(folder, files, packReader(env, place, key)), { status: 200, headers });
 }
 
 /** The share's name as a file's and a folder's: letters, digits, `.`, `-` and `_` kept and every other
@@ -321,18 +319,6 @@ async function readZip(request, env, id, now) {
 function safeName(name) {
   const kept = Array.from(name, (character) => (/^[A-Za-z0-9._-]$/.test(character) ? character : "_")).join("");
   return kept.replace(/^\.+/, "").slice(0, 100).replace(/\.+$/, "") || "share";
-}
-
-/** Text as a header carries it (Cad-Share-Entry, each name and value of Cad-Share-Made): its UTF-8, every byte
- * but a letter, a digit and `-._~/+` written `%XX` (RFC 3986), so that any text travels, and `,` and `=` part
- * the members. What holds none of those travels as it is; a percent-decoder reads any back. */
-function headerText(text) {
-  let written = "";
-  for (const byte of UTF8.encode(text)) {
-    const character = String.fromCharCode(byte);
-    written += /^[A-Za-z0-9._~/+-]$/.test(character) ? character : `%${byte.toString(16).toUpperCase().padStart(2, "0")}`;
-  }
-  return written;
 }
 
 /** A share's packs as its zip reads them: each fetched and opened when first asked for, the two last asked for
@@ -729,14 +715,14 @@ function ownedBy(owner, writeHash) {
   return sameHex(owner.customMetadata?.write, writeHash);
 }
 
-/** The packs a stored manifest names, in its view and in its files. It opens (the service sealed what it
+/** The packs a stored manifest names, in its files and in its source. It opens (the service sealed what it
  * checked); where it would not, it names none. */
 async function packsNamedBy(object, key) {
   const named = new Set();
   const plain = await open(key, new Uint8Array(await object.arrayBuffer()), MANIFEST_AAD);
   try {
     const manifest = JSON.parse(STRICT_UTF8.decode(plain));
-    for (const map of [manifest.view, manifest.files]) {
+    for (const map of [manifest.files, manifest.source]) {
       for (const entry of isObject(map) ? Object.values(map) : []) {
         for (const [pack] of entry.at) named.add(pack);
       }
@@ -798,20 +784,23 @@ function expired(object, now) {
 
 // ---- the share manifest ---------------------------------------------------------------------------
 
-// A share manifest's members, every one required and no other taken: the view (the bundle a browser draws)
-// and the files that made it (a model's code and what its build read, or a file document's file), each a
-// map of paths to where their bytes lie, with the document's name, its entry and what made it.
-const MEMBERS = ["format", "name", "entry", "made", "view", "files"];
+// A share manifest's members: its name, the document it is of, the document's files (what a page reads) and,
+// where it travels with them, the source that made them (never read by a page; in the zip beside the files).
+// Every one but `source` is required, and no other is taken.
+const MEMBERS = ["format", "name", "document", "files", "source"];
+const REQUIRED = ["format", "name", "document", "files"];
 const MEMBERS_TEXT = `${MEMBERS.slice(0, -1).join(", ")} and ${MEMBERS.at(-1)}`;
-const MAPS = ["view", "files"];
+const MAPS = ["files", "source"];
 const MAX_NAME_CHARACTERS = 200;
-const MAX_MADE_MEMBERS = 32;
-const MAX_MADE_CHARACTERS = 100;
+// What the manifest's document holds: its kind, its name and its own file among the files; and, of a robot, what its
+// page needs beside them to find each file its description names.
+const DOCUMENT_MEMBERS = ["kind", "name", "file", "urdf", "packages", "references", "leftOut"];
+const KIND = /^[a-z0-9_]{1,32}$/;
 const CONTROL = /\p{Cc}/u;
 
-/** What a commit needs of its share manifest: how many files its view and its files list, and each pack
- * either names with the end of the furthest range read there. Or `{ problem }`, a sentence that says what
- * is not of its shape. */
+/** What a commit needs of its share manifest: how many files its files and its source list, and each pack either
+ * names with the end of the furthest range read there. Or `{ problem }`, a sentence that says what is not of its
+ * shape. */
 function checkManifest(body) {
   let manifest;
   try {
@@ -822,35 +811,63 @@ function checkManifest(body) {
   if (!isObject(manifest)) return { problem: `A share manifest is a JSON object of ${MEMBERS_TEXT}.` };
   const other = Object.keys(manifest).find((name) => !MEMBERS.includes(name));
   if (other !== undefined) return { problem: `A share manifest holds ${MEMBERS_TEXT}, and no ${quote(other)}.` };
-  const absent = MEMBERS.find((name) => !Object.hasOwn(manifest, name));
-  if (absent !== undefined) return { problem: `A share manifest holds ${MEMBERS_TEXT}: this one has no ${absent}.` };
+  const absent = REQUIRED.find((name) => !Object.hasOwn(manifest, name));
+  if (absent !== undefined) return { problem: `A share manifest holds ${REQUIRED.join(", ")}: this one has no ${absent}.` };
   if (manifest.format !== FORMAT) return { problem: `A share manifest's format is "${FORMAT}".` };
   if (!isText(manifest.name, 1, MAX_NAME_CHARACTERS) || CONTROL.test(manifest.name)) {
     return { problem: `A share manifest's name is its document's: text of 1 to ${MAX_NAME_CHARACTERS} characters, no control character.` };
   }
-  const made = madeProblem(manifest.made);
-  if (made) return { problem: made };
   for (const map of MAPS) {
-    if (!isObject(manifest[map])) return { problem: `A share manifest's ${map} is an object: each file by its path.` };
+    if (map in manifest && !isObject(manifest[map])) return { problem: `A share manifest's ${map} is an object: each file by its path.` };
   }
-  const count = Object.keys(manifest.view).length + Object.keys(manifest.files).length;
-  if (count > MAX_FILES) return { problem: `A share manifest lists at most ${MAX_FILES} files, its view's and its files' together.` };
-  if (!Object.hasOwn(manifest.view, "manifest.json")) {
-    return { problem: "A share manifest's view lists the bundle's manifest.json." };
-  }
-  if (manifest.entry !== null && !(typeof manifest.entry === "string" && Object.hasOwn(manifest.files, manifest.entry))) {
-    return { problem: "A share manifest's entry is the path in its files of the script that builds the model, or null." };
-  }
+  const source = manifest.source ?? {};
+  const count = Object.keys(manifest.files).length + Object.keys(source).length;
+  if (count > MAX_FILES) return { problem: `A share manifest lists at most ${MAX_FILES} files, its files and its source together.` };
+  const document = documentProblem(manifest.document, manifest.files);
+  if (document) return { problem: document };
   const packs = new Map();
   for (const map of MAPS) {
-    for (const [path, entry] of Object.entries(manifest[map])) {
-      const problem = pathProblem(path, map) ?? entryProblem(entry, packs);
+    for (const [path, entry] of Object.entries(manifest[map] ?? {})) {
+      const problem = pathProblem(path) ?? entryProblem(entry, packs);
       if (problem) return { problem: `${map}[${quote(path)}]: ${problem}.` };
+      if (map === "source" && Object.hasOwn(manifest.files, path)) {
+        return { problem: `source[${quote(path)}]: a path is in the files or in the source, never both.` };
+      }
     }
-    const bare = bareHead(Object.keys(manifest[map]));
-    if (bare !== null) return { problem: `${map}[${quote(bare)}]: ${CONTROL_PROBLEM}.` };
   }
+  // Both are written into one folder by the zip, and by an import.
+  const bare = bareHead([...Object.keys(manifest.files), ...Object.keys(source)]);
+  if (bare !== null) return { problem: `[${quote(bare)}]: ${CONTROL_PROBLEM}.` };
   return { files: count, packs };
+}
+
+/** What is wrong with a manifest's `document`, or null: its kind (a type's id), its name (text, no control
+ * character) and its own file (a path among `files`); of a robot, beside them, `urdf` (a path among `files`),
+ * `packages` and `references` (each name to a path) and `leftOut` (each file left out: its name, why and that said). */
+function documentProblem(document, files) {
+  const shape = "A share manifest's document is its kind, its name and its own file among its files";
+  if (!isObject(document)) return `${shape}.`;
+  const other = Object.keys(document).find((name) => !DOCUMENT_MEMBERS.includes(name));
+  if (other !== undefined) return `${shape}, and no ${quote(other)}.`;
+  if (typeof document.kind !== "string" || !KIND.test(document.kind)) return `${shape}: its kind is a type's id.`;
+  if (!isText(document.name, 1, MAX_NAME_CHARACTERS) || CONTROL.test(document.name)) {
+    return `${shape}: its name is text of 1 to ${MAX_NAME_CHARACTERS} characters, no control character.`;
+  }
+  if (typeof document.file !== "string" || !Object.hasOwn(files, document.file)) return `${shape}: its file is one of its files.`;
+  if ("urdf" in document && !(typeof document.urdf === "string" && Object.hasOwn(files, document.urdf))) {
+    return `${shape}: its urdf is one of its files.`;
+  }
+  for (const name of ["packages", "references"]) {
+    if (name in document && !(isObject(document[name]) && Object.entries(document[name]).every(
+      ([key, value]) => isText(key, 1, MAX_PATH_BYTES) && isText(value, 1, MAX_PATH_BYTES)))) {
+      return `${shape}: its ${name} names each a path.`;
+    }
+  }
+  if ("leftOut" in document && !(Array.isArray(document.leftOut) && document.leftOut.length <= MAX_FILES
+    && document.leftOut.every((left) => isObject(left) && ["name", "reason", "said"].every((key) => isText(left[key], 0, MAX_PATH_BYTES))))) {
+    return `${shape}: its leftOut is each file left out, its name, reason and said.`;
+  }
+  return null;
 }
 
 // The folders of a version control, whose settings name commands that an ordinary command run in the folder,
@@ -895,17 +912,6 @@ function bareHead(paths) {
   return null;
 }
 
-/** What is wrong with `made`, or null: it is null (a file document's), or what built the model, each value text. */
-function madeProblem(made) {
-  const shape = `A share manifest's made is null, or what built the model: at most ${MAX_MADE_MEMBERS} members, ` +
-    `each name and value text of at most ${MAX_MADE_CHARACTERS} characters`;
-  if (made === null) return null;
-  if (!isObject(made) || Object.keys(made).length > MAX_MADE_MEMBERS) return `${shape}.`;
-  const bad = Object.entries(made).find(([name, value]) => !isText(name, 0, MAX_MADE_CHARACTERS)
-                                                          || !isText(value, 0, MAX_MADE_CHARACTERS));
-  return bad ? `${shape}; made[${quote(bad[0])}] is not.` : null;
-}
-
 /** Whether a value is text (a string with no lone surrogate) of `least` to `most` characters. */
 function isText(value, least, most) {
   if (typeof value !== "string" || !value.isWellFormed() || value.length > 2 * most) return false;
@@ -913,7 +919,7 @@ function isText(value, least, most) {
   return characters >= least && characters <= most;
 }
 
-function pathProblem(path, map) {
+function pathProblem(path) {
   if (!path.isWellFormed()) return "a path is text";
   if (UTF8.encode(path).byteLength > MAX_PATH_BYTES) return `a path is at most ${MAX_PATH_BYTES} bytes`;
   if (path.startsWith("/") || path.includes("\\") || /^[A-Za-z]:/.test(path)) return "a path is relative and / separated";
@@ -921,9 +927,6 @@ function pathProblem(path, map) {
     return "a path has no empty, . or .. segment";
   }
   if (path.split("/").some(isControl)) return CONTROL_PROBLEM;
-  // The bundle's own thumbnail may show an earlier version of the document; a file of that name the build
-  // read is one of the files.
-  if (map === "view" && path === "thumbnail.png") return "the bundle's thumbnail.png is left out of a share";
   return null;
 }
 

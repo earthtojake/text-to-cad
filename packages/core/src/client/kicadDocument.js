@@ -5,16 +5,14 @@
 // page's KiCad reader (`lib/kicad/plotWorkerClient.js`, a Worker held to a deadline), which makes the plot payload
 // the board's and the schematic's views draw. No host is asked for a plot.
 //
-// The hosts give the files three ways, each its own module's: an engine by its routes (`client.js`: the project's
-// listing, `<api>/project`, and each file, `<api>/source?name=`), a view bundle by its `files/` (`bundle.js`: a
-// share's, or one made in the page from files in hand, `localFiles.js`).
+// The hosts give the files two ways, each its own module's: an engine by its routes (`client.js`: the project's
+// listing, `<api>/project`, and each file, `<api>/source?name=`), and a set of files read in the page (`localFiles.js`:
+// files in hand, or a share's).
 
 import { sharedKicadPlotter } from '../lib/kicad/plotWorkerClient.js';
 
 /** The kinds a page reads from their project's files: a board, a schematic. */
 export const KICAD_KINDS = Object.freeze(['kicad_pcb', 'kicad_sch']);
-/** A bundle's folder of a KiCad document's files, by their paths in the project. */
-export const KICAD_FILES = 'files/';
 
 /** The kind of a KiCad file by its name's suffix, or null. */
 export function kicadKindOf(path) {
@@ -51,28 +49,4 @@ export function kicadDocument({ doc, kind, name = '', read, next, plotter = null
       return { payload, version: project.version };
     },
   };
-}
-
-/** Bytes as a Uint8Array of their own. */
-const own = bytes => (bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes));
-
-/**
- * The project files a view bundle holds of its KiCad document (`manifest.document.file`, its own file among them, and
- * every file under `files/`), read through `read(path)` once, by their paths in the project: what `read` answers.
- * @param {import('./types.js').ViewBundleManifest} manifest
- * @param {(path: string, options?: { signal?: AbortSignal }) => Promise<ArrayBuffer | Uint8Array>} read
- */
-export function bundledKicadProject(manifest, read) {
-  const documentFile = manifest.document.file;
-  if (typeof documentFile !== 'string' || !documentFile.startsWith(KICAD_FILES) || !Object.hasOwn(manifest.files, documentFile)) {
-    throw new Error(`This view bundle names no file of its ${manifest.document.kind === 'kicad_sch' ? 'schematic' : 'board'}.`);
-  }
-  let held = null;
-  return ({ signal } = {}) => held || (held = (async () => {
-    const files = new Map();
-    for (const path of Object.keys(manifest.files).filter(each => each.startsWith(KICAD_FILES)).sort()) {
-      files.set(path.slice(KICAD_FILES.length), own(await read(path, { signal })));
-    }
-    return { path: documentFile.slice(KICAD_FILES.length), files, version: manifest.document.version };
-  })().catch((error) => { held = null; throw error; }));
 }

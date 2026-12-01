@@ -133,8 +133,8 @@ protocol relationship never imports Python or discovers an interpreter.
 src/
   client/          # CAD service/resource contracts, HTTP adapter and worker tickets,
                    #   engineDocument.js: an engine's kernel document's source,
-                   #   bundle.js: the same service over a view bundle, with no engine,
-                   #   localFiles.js: over one document from files in hand (kernelFile.js:
+                   #   localFiles.js: the same service over one document read from a set
+                   #   of files, with no engine: files in hand or a share's (kernelFile.js:
                    #   one kernel file), kicadDocument.js: a KiCad board's or
                    #   schematic's project files on every host, share.js: a share
                    #   opened by its link, viewcore.js: a kernel document's exports
@@ -286,34 +286,29 @@ source or starts a source build. Its regular modes are drawn in the page's own l
 tests) and the environment image the page's build holds, which the host provides once
 (`provideXbfLookEnvironment(read)`); no engine is asked for it.
 
-`openViewBundle(source)` (`client/bundle.js`) is the same service over a view bundle (a share's view of a
-document, which `cad share` has the server write): the answers a page reads of one
-document, as files, read with no engine behind the page from a `ViewBundleSource` -- a share's (`openShare`), or
-`viewBundleMemorySource(files)`, the files held in the page -- each the bytes of a path of the bundle; a source's `dispose`, where it has one, goes with the
-service's. It checks the manifest (`view-bundle/1`; a file not its listed size fails),
-and answers the catalog (the one document, a file by `/<name>`), a kernel document's source and its exports made in
-the page by the view core, a DXF's source (`document.dxf`, drawn by the core; a bundle an earlier release made holds
-the server's drawing instead, `drawing.json`, which it still reads), a mesh file and the resources its loader reads, a
-robot's files (`files/`, the manifest's `document.file` its description; `robotDocument`), which the page resolves
-(below; a bundle an earlier release made holds the robot its server resolved instead, `structure.json`, which it still
-reads), and a KiCad board's or schematic's project files (`files/`, the manifest's `document.file` its own), which
-the page plots (below); a bundle an earlier release made
-holds a board's `plot.json` and a schematic's sheets instead, which it still reads.
-What needs an engine it leaves out ([workspace resources](docs/workspace-resources.md)).
-`openLocalDocument({ path, files | read, list?, kind?, packages?, urdf? })` (`client/localFiles.js`), the local-files
-host, is the same service over ONE document opened from files in the page's hands, with no manifest and no engine: it
-makes the bundle in memory and answers its catalog of one (`/<name>`), with no `next`, its version a digest of what
-it read. A kernel file (a STEP, an `.xbf`) is read by the view core, its exports the page's, its parameters read only,
-its version its bytes' SHA-256, and a DXF is drawn by it alike; a mesh file (an STL, a GLB, a 3MF) is its `source.<ext>`, with the files beside it a
-GLB names; a robot description (a URDF, an SRDF) is its files under `files/` as a share's view holds them -- the
+`openLocalDocument({ path, files | read, list?, kind?, id?, versions?, packages?, urdf?, references?, leftOut? })`
+(`client/localFiles.js`) is the same service over ONE document read from a set of files, with no engine behind the
+page: the one reader of a set of files, whether they are in the page's hands (a file dropped or picked, a test's) or
+a share's (`openShare`, below). It reads the document first (`openFilesDocument`, the `CadFilesDocument` it answers as
+`client.document`): its kind (`kind`, else its suffix's), its name, its files -- each by its path in the set, with its
+size and its version, its SHA-256 (`versions`, where the set knows them, as a share's manifest does; else made of its
+bytes), the document's own first -- its version (its own file's of a kernel document, else a digest of its files'
+paths and versions), its id (`id`, else one made of its version) and `read(path)`, a file's bytes, a copy of its own
+each time, each read from the set once; nothing changes after (no `next`). `files` maps paths to bytes or Blobs;
+`read(path)` answers a path's bytes or null, `list()` its paths where it can. Its files, by kind: a kernel file (a
+STEP, an `.xbf`) and a DXF alone, read by the view core (a kernel file's exports the page's, its parameters read only);
+a mesh file (an STL, a GLB, a 3MF) and the files beside it a GLB names; a robot description (a URDF, an SRDF), the
 description and every file the resolver reads of it (its paired URDF, a `package.xml`), each mesh file it names and
-the files beside a GLB it names -- which the page resolves (below); they are found by resolving it once as it opens.
-`files` maps paths to bytes or Blobs; `read(path)`
-answers a path's bytes or null, `list()` its paths where it can (an SRDF's URDF is found beside it by listing, or
-named by `urdf`); `packages` names a ROS package's folder for `package://`. A KiCad board (a `.kicad_pcb`) or
-schematic (a `.kicad_sch`) is its project's files the page plots, under `files/` as a share's view holds them: the
-board and the `.kicad_pro` beside it; the schematic's project file and every sheet of its hierarchy from the root,
-found as the reader finds it (`lib/kicad/projectFiles.js`).
+the files beside a GLB it names, which the page resolves (below), found by resolving it once as it opens (a set that
+lists its files and whose robot does not resolve opens with every file listed, and its view says why); a KiCad board
+(a `.kicad_pcb`) or schematic (a `.kicad_sch`), the files of its project the page plots: the board and the
+`.kicad_pro` beside it, the schematic's project file and every sheet of its hierarchy from the root, found as the
+reader finds it (`lib/kicad/projectFiles.js`). An SRDF's URDF is found beside it by listing, or named by `urdf`;
+`packages` names a ROS package's folder for `package://`, `references` the file each absolute reference names, and
+`leftOut` each file a share left out, why and in words (a share's manifest's). The service answers the catalog (the
+one document, by `/<name>`), a kernel document's source and its exports made in the page by the view core, a DXF's
+source, a mesh file and the resources its loader reads (a file by its path among the files), a robot's files
+(`robotDocument`) and a KiCad board's or schematic's (`kicadDocument`, `plotPayload`). What needs an engine it leaves out ([workspace resources](docs/workspace-resources.md)).
 `openKernelFile({ name, bytes | blob | read })` (`client/kernelFile.js`) is it over one kernel file in hand.
 
 A robot description is resolved in the page, on every host, by `lib/urdf/robotDescription.js`
@@ -323,7 +318,7 @@ refused it. Its host hands it the robot's files (`client/robotDocument.js`, `Cad
 (`GET <api>/project`: every file the engine reads of the robot, wherever it is, with each ROS package's folder and
 the file each absolute reference names) and sends each by its name (`GET <api>/source?name=`), the
 descriptions read as the resolver asks for them and a mesh file named by its URL and version, which its view reads
-when it draws it; a share's or a local document's are its bundle's `files/`. Its `resolve` names each mesh file by
+when it draws it; a share's or a local document's are its files, by their paths among them. Its `resolve` names each mesh file by
 its host's URL and each primitive by `robot-primitive:<sha256>`, which `robotResources` (`lib/urdf/loadRobot.js`)
 answers from the page's memory; an engine's robot is resolved again at its files' next version (`next`). Its
 numbers are Python's (`pyForms.js`: `float()`, `round(x, 12)` to even, `%g`, `repr`, CPython's `hypot`, to the bit)
@@ -334,26 +329,25 @@ and inspection. The resolver is held to the engine's record by one fixture, `lib
 `expected.json`, what the engine resolved each to before the page became the one resolver), which
 `robotDescription.test.js` holds it to, every number within one unit of its twelfth decimal or 1e-9 of itself.
 
-`openShare(id, service)` (`client/share.js`) opens a shared view bundle (`cad-share/2`), whose link is
-the share's address alone: the AES-256-GCM key every object of it is sealed with is derived from its id
-(`deriveShareBits`: HKDF-SHA256 of the id's text, the salt `cad-share/2`, the info `key`), so no link
-holds a key. `service` is the host's two reads of the share service (`ShareService`): `manifest()`, the
-share's manifest, and `pack(id)`, one of its packs, each sealed (`IV || ciphertext-and-tag`, the IV 12
-bytes, its AAD `cad-share/2 manifest` or `cad-share/2 pack <pack id>`). The manifest names the document
-(`name`; the protocol's script that builds a model, `entry`, and what built it, `made`, each null, as cad shares no
-code) and two maps of files by their paths, each with its size, its SHA-256 and the ranges of packs its gzip member
-lies in, in order: the view bundle's (`view`) and the share's files (`files`: the file and its assets, which the
-service serves as the share's zip, `/<id>.zip`), and nothing else. The page reads `view` alone: a read fetches each pack it
-names once, kept while the share is open, opens it, joins the ranges, gunzips them (`DecompressionStream`)
-and checks the size and the SHA-256. Every pack of the view is fetched ahead as soon as the manifest is
-read, the ones holding `manifest.json` and `structure.json` first, `SHARE_PREFETCH` (6) at a time, and a
-read's packs go ahead of the rest; a pack only `files` names is never fetched. Then the bundle opens with
-`openViewBundle` (a kernel document's: its one file, `document.xbf` or `document.step`, read by the view core in the
-page, which makes its exports too; a DXF's: its `document.dxf`, which the core draws), and disposing its service stops what the share still fetches. It fails with one of three codes:
-`SHARE_DAMAGED`, a manifest that does not open or is not one, or a file not as it says;
-`SHARE_UNAVAILABLE`, a pack the service did not give (the next read asks again); and
-`SHARE_UNSUPPORTED`, a bundle this viewer does not open. A failure of `manifest()` (a share the service
-has none of) is the host's, passed on as it is. `readShareAddress(href)` reads a share's page address:
+`openShare(id, service)` (`client/share.js`) opens a share (`cad-share/3`), whose link is the share's address alone:
+the AES-256-GCM key every object of it is sealed with is derived from its id (`deriveShareBits`: HKDF-SHA256 of the
+id's text, the salt `cad-share/3`, the info `key`), so no link holds a key. `service` is the host's two reads of the
+share service (`ShareService`): `manifest()`, the share's manifest, and `pack(id)`, one of its packs, each sealed (`IV
+|| ciphertext-and-tag`, the IV 12 bytes, its AAD `cad-share/3 manifest` or `cad-share/3 pack <pack id>`). The manifest
+names the share (`name`), the document among its files (`document`: its kind, its name and its own file; of a robot,
+what its page needs beside them) and lists its files and, where the source that made the document travels with them,
+its source (`source`, which the service serves in the share's zip, `/<id>.zip`), each by its path with its size, its
+SHA-256 and the ranges of packs its gzip member lies in, in order. `openShareFiles(id, service)` is the hosted
+backend's files (`ShareFiles`): the manifest's document and files, each path's size and SHA-256 (its version), and
+`read(path)`, which fetches each pack the file names once, kept while the share is open, opens it, joins the ranges,
+gunzips them (`DecompressionStream`) and checks the size and the SHA-256. The packs of the document's own file are
+fetched ahead as soon as the manifest is read, `SHARE_PREFETCH` (6) at a time, and a read's packs go ahead of the
+rest; a pack only the source names is never fetched. `openShare` hands those files to `openLocalDocument`, the one
+reader of a set of files, each file's version its SHA-256 and the document's id made of the share's (the same in
+every commit of it); disposing its service stops what the share still fetches. It fails with one of three codes:
+`SHARE_DAMAGED`, a manifest that does not open or is not one, or a file not as it says; `SHARE_UNAVAILABLE`, a pack the
+service did not give (the next read asks again); and `SHARE_UNSUPPORTED`, a document this viewer does not open. A
+failure of `manifest()` (a share the service has none of) is the host's, passed on as it is. `readShareAddress(href)` reads a share's page address:
 its path exactly one share id (22 base64url characters), and its fragment `delete=<secret>` for the
 delete page; any other fragment (such as an earlier link's key) is passed over, and any other path is
 null. `isShareSecret` checks a delete secret's form.
@@ -434,8 +428,8 @@ it; a schematic's every sheet and its project file; by their paths relative to o
 together), the plot the page's reader makes of them (`plot({ sheet, index })`: the payload and its version), and, only
 where they can change, the wait for their next version (`next`, a kernel document's). An engine lists them (`GET
 <api>/project`), sends each not held at its version (`GET <api>/source?name=`) and is waited on at the document's
-version route, which it answers with that combined version, so a sibling's save is the page's too; a view bundle (a
-share's, the files in hand) holds them under `files/` and has no `next`. `plotPayload(file, { sheet, index })` is the
+version route, which it answers with that combined version, so a sibling's save is the page's too; files read in the
+page (a share's, the files in hand) are read by their paths and have no `next`. `plotPayload(file, { sheet, index })` is the
 plot's payload on every host. The reader (`lib/kicad`) runs in a Worker (`plotWorkerClient.js`, started as every
 Worker here is, so each host's build bundles it), one request at a time, each file decoded as the engine read it
 (UTF-8, nothing replaced, a byte-order mark kept); a request past its deadline (`kicadPlotDeadline`: a minute, and

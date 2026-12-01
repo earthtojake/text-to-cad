@@ -109,12 +109,12 @@ function packed(...groups) {
   return { packs, files };
 }
 
-/** A share manifest: the bundle's files as its view, and the files that made it (none unless given), with the
- * document's name, its entry and what made it. */
-const manifestOf = (view, { files = {}, name = "juno", entry = null, made = null } = {}) =>
-  ({ format: FORMAT, name, entry, made, view, files });
-const BUNDLE = [["manifest.json", '{"format":"view-bundle/1"}'], ["structure.json", '{"tree":["a part"]}']];
-const MADE = { cad: "0.11.17", build123d: "0.13.0", OCP: "8.0.1.1.0", python: "3.13.18", system: "Linux", arch: "x86_64" };
+/** A share manifest: the document's files, the document the first of them (unless `document` says another), and the
+ * source that made them where given, with the share's name. */
+const manifestOf = (files, { source, name = "juno", document } = {}) =>
+  ({ format: FORMAT, name, document: document ?? { kind: "xbf", name: "juno.xbf", file: Object.keys(files)[0] }, files,
+     ...(source ? { source } : {}) });
+const FILES = [["juno.xbf", "a model's document"], ["meshes/base.stl", "solid base"]];
 
 /** A write's headers: its two secrets', and the body's length where it has one (a stream has none). */
 function writeHeaders(share, body) {
@@ -149,7 +149,7 @@ function remove(svc, share, secret = share.delete) {
 /** What the protocol derives from an id, by this file's own HKDF: the key, and where the share is stored. */
 async function derived(id) {
   const material = await webcrypto.subtle.importKey("raw", utf8(id), "HKDF", false, ["deriveBits"]);
-  const bits = (info) => webcrypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt: utf8("cad-share/2"), info: utf8(info) }, material, 256);
+  const bits = (info) => webcrypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt: utf8(FORMAT), info: utf8(info) }, material, 256);
   const keyBytes = new Uint8Array(await bits("key"));
   return {
     keyBytes,
@@ -166,11 +166,11 @@ async function unseal(key, stored, aad) {
 /** A share's view (or its files) as the page reads it: its manifest and each pack it names fetched from the
  * API, opened under the key its id derives with the AAD that names each, ranges joined and gunzipped, every
  * file held to its entry's size and SHA-256. */
-async function openShare(svc, id, map = "view") {
+async function openShare(svc, id, map = "files") {
   const { key } = await derived(id);
   const answer = await svc.call("GET", `/v1/shares/${id}`);
   assert.equal(answer.status, 200);
-  const manifest = JSON.parse(new TextDecoder().decode(await unseal(key, await answer.arrayBuffer(), "cad-share/2 manifest")));
+  const manifest = JSON.parse(new TextDecoder().decode(await unseal(key, await answer.arrayBuffer(), `${FORMAT} manifest`)));
   const packs = new Map();
   const files = {};
   for (const [path, entry] of Object.entries(manifest[map])) {
@@ -179,7 +179,7 @@ async function openShare(svc, id, map = "view") {
       if (!packs.has(pack)) {
         const got = await svc.call("GET", `/v1/shares/${id}/packs/${pack}`);
         assert.equal(got.status, 200, `pack ${pack}`);
-        packs.set(pack, await unseal(key, await got.arrayBuffer(), `cad-share/2 pack ${pack}`));
+        packs.set(pack, await unseal(key, await got.arrayBuffer(), `${FORMAT} pack ${pack}`));
       }
       member.push(packs.get(pack).subarray(offset, offset + length));
     }
@@ -361,19 +361,19 @@ describe("the names and the sealing", () => {
   test("are the protocol's test vectors: the key and the name, and both sealed objects with a zero IV", async () => {
     const id = "0sHbv5_DYsmyh0xEOGyhAw";
     const keyBytes = await derive(id, "key");
-    assert.equal(hex(keyBytes), "bf9fb149a034b6d5702170bbbab7409bdf0454963ddd6cdce46bf73006310fe6");
-    assert.equal(hex(await derive(id, "name")), "38d4a8b66f195cc29d2775a039a5623334ff97adfa483315e6a881affa311744");
-    assert.equal((await derived(id)).prefix, "s/38d4a8b66f195cc29d2775a039a5623334ff97adfa483315e6a881affa311744/");
+    assert.equal(hex(keyBytes), "6d39f047564187118e4cb0838ce946303d5027eaec09e71060380c97c9f21082");
+    assert.equal(hex(await derive(id, "name")), "00091f9da8c6e57504c8a4a91420b8ee17fe3028b663a0ae11d71c12902f15da");
+    assert.equal((await derived(id)).prefix, "s/00091f9da8c6e57504c8a4a91420b8ee17fe3028b663a0ae11d71c12902f15da/");
 
     const key = await webcrypto.subtle.importKey("raw", keyBytes, "AES-GCM", false, ["encrypt"]);
     const zero = new Uint8Array(12);
-    const manifest = await seal(key, utf8('{"format":"cad-share/2","files":{}}'), "cad-share/2 manifest", zero);
+    const manifest = await seal(key, utf8('{"format":"cad-share/3","files":{}}'), `${FORMAT} manifest`, zero);
     assert.equal(hex(manifest), "000000000000000000000000" +
-      "1805bb723d8d97c83c5276bc082386bfa6fb1c0f261cab97e775011c9ba9236e4a7453650be41051cebe7d4be9d018a48bf8cf");
+      "924b5be7d13e642d69bc417c5febb557d7502ded4cb17aa260387042a964e26d4bafac9cc8c29375dadc82eedd60f29608bbe3");
     const pack = utf8("pack bytes");
     assert.equal(sha256(pack), "d61037e21c7e5fc5318069739439f61ccea49f6b11a1dad1ecf15cb0d831e680");
-    assert.equal(hex(await seal(key, pack, `cad-share/2 pack ${sha256(pack)}`, zero)),
-      "000000000000000000000000" + "1346be766f828fc87b1b4228fcd3958832a517117534968df561");
+    assert.equal(hex(await seal(key, pack, `${FORMAT} pack ${sha256(pack)}`, zero)),
+      "000000000000000000000000" + "99085ee383317c2d2ef57891e079f10e8de1130d86dc046f143a");
   });
 });
 
@@ -381,7 +381,7 @@ describe("a pack's upload", () => {
   test("stores it sealed under the share's name with the AAD that names it, and makes the share's owner (201)", async () => {
     const svc = service();
     const share = newShare();
-    const { packs: [pack] } = packed(BUNDLE);
+    const { packs: [pack] } = packed(FILES);
     const made = await putPack(svc, share, pack);
     assert.equal(made.status, 201);
     assert.deepEqual(await made.json(), { pack: pack.id, bytes: pack.bytes.byteLength + SEALING });
@@ -392,22 +392,22 @@ describe("a pack's upload", () => {
     assert.equal(owner.size, 0);
     assert.deepEqual(owner.customMetadata, { format: FORMAT, write: sha256(share.write), delete: sha256(share.delete) });
     const stored = await (await svc.bucket.get(`${prefix}p/${pack.id}`)).arrayBuffer();
-    assert.deepEqual(await unseal(key, stored, `cad-share/2 pack ${pack.id}`), pack.bytes);
-    await assert.rejects(unseal(key, stored, "cad-share/2 manifest"));
-    await assert.rejects(unseal(key, stored, `cad-share/2 pack ${sha256("another")}`));
+    assert.deepEqual(await unseal(key, stored, `${FORMAT} pack ${pack.id}`), pack.bytes);
+    await assert.rejects(unseal(key, stored, `${FORMAT} manifest`));
+    await assert.rejects(unseal(key, stored, `${FORMAT} pack ${sha256("another")}`));
 
     // Again: the same pack, sealed under a fresh IV; harmless.
     assert.equal((await putPack(svc, share, pack)).status, 201);
     const again = await (await svc.bucket.get(`${prefix}p/${pack.id}`)).arrayBuffer();
     assert.notDeepEqual(new Uint8Array(again).slice(0, 12), new Uint8Array(stored).slice(0, 12));
-    assert.deepEqual(await unseal(key, again, `cad-share/2 pack ${pack.id}`), pack.bytes);
+    assert.deepEqual(await unseal(key, again, `${FORMAT} pack ${pack.id}`), pack.bytes);
     assert.deepEqual(await held(svc, share.id), ["owner", `p/${pack.id}`]);
   });
 
   test("refuses what the protocol refuses, each with its status, and stores nothing", async () => {
     const svc = service();
     const share = newShare();
-    const { packs: [pack] } = packed(BUNDLE);
+    const { packs: [pack] } = packed(FILES);
     await refusal(await putPack(svc, { ...share, id: "short" }, pack), 400, "bad_id");
     await refusal(await putPack(svc, { ...share, id: `${share.id.slice(1)}=` }, pack), 400, "bad_id");
     for (const id of [pack.id.toUpperCase(), pack.id.slice(1), ""]) {
@@ -445,7 +445,7 @@ describe("a pack's upload", () => {
   test("to a share another write secret made is refused (403), and changes nothing", async () => {
     const svc = service();
     const share = newShare();
-    const { packs: [first, second] } = packed(BUNDLE, [["other.json", "{}"]]);
+    const { packs: [first, second] } = packed(FILES, [["other.json", "{}"]]);
     assert.equal((await putPack(svc, share, first)).status, 201);
     const before = await held(svc, share.id);
     const other = { ...newShare(), id: share.id };
@@ -458,7 +458,7 @@ describe("a pack's upload", () => {
 
   test("that loses the owner's put to another write reads the owner made, and goes on only if it holds its secret", async () => {
     const svc = service({ Bucket: Racing });
-    const { packs: [first, second] } = packed(BUNDLE, [["other.json", "{}"]]);
+    const { packs: [first, second] } = packed(FILES, [["other.json", "{}"]]);
     const share = newShare();
     const other = { ...newShare(), id: share.id };
     svc.bucket.beforePut("/owner", async () => assert.equal((await putPack(svc, other, second)).status, 201));
@@ -476,7 +476,7 @@ describe("a commit", () => {
   test("makes the share (201): the manifest sealed as it was sent, and the share opens as the page opens it", async () => {
     const svc = service();
     const share = newShare();
-    const { packs, files, committed } = await shared(svc, share, BUNDLE);
+    const { packs, files, committed } = await shared(svc, share, FILES);
     assert.equal(committed.status, 201);
     const expires = new Date(START + 7 * DAY).toISOString();
     const bytes = packs[0].bytes.byteLength + SEALING;
@@ -494,8 +494,8 @@ describe("a commit", () => {
     assert.equal(read.headers.get("Cad-Share-Expires"), expires);
     const stored = await read.arrayBuffer();
     assert.equal(read.headers.get("Content-Length"), String(stored.byteLength));
-    assert.deepEqual(await unseal(key, stored, "cad-share/2 manifest"), utf8(JSON.stringify(manifestOf(files))));
-    assert.deepEqual(await openShare(svc, share.id), Object.fromEntries(BUNDLE));
+    assert.deepEqual(await unseal(key, stored, `${FORMAT} manifest`), utf8(JSON.stringify(manifestOf(files))));
+    assert.deepEqual(await openShare(svc, share.id), Object.fromEntries(FILES));
 
     const head = await svc.call("HEAD", `/v1/shares/${share.id}`);
     assert.equal(head.status, 200);
@@ -511,7 +511,7 @@ describe("a commit", () => {
     const large = JSON.stringify(Array.from({ length: 400 }, (_, index) => ({ index, mesh: randomBytes(24).toString("hex") })));
     const member = gzipSync(Buffer.from(large));
     const cut = Math.floor(member.length / 2);
-    const tail = gzipSync(Buffer.from(BUNDLE[0][1]));
+    const tail = gzipSync(Buffer.from(FILES[0][1]));
     const first = { bytes: new Uint8Array(member.subarray(0, cut)) };
     const second = { bytes: new Uint8Array(Buffer.concat([member.subarray(cut), tail])) };
     for (const pack of [first, second]) {
@@ -519,11 +519,11 @@ describe("a commit", () => {
       assert.equal((await putPack(svc, share, pack)).status, 201);
     }
     const manifest = manifestOf({
-      "manifest.json": { sha256: sha256(BUNDLE[0][1]), bytes: BUNDLE[0][1].length, at: [[second.id, member.length - cut, tail.length]] },
+      "manifest.json": { sha256: sha256(FILES[0][1]), bytes: FILES[0][1].length, at: [[second.id, member.length - cut, tail.length]] },
       "parts/a/mesh.json": { sha256: sha256(large), bytes: large.length, at: [[first.id, 0, cut], [second.id, 0, member.length - cut]] },
     });
     assert.equal((await commit(svc, share, manifest)).status, 201);
-    assert.deepEqual(await openShare(svc, share.id), { "manifest.json": BUNDLE[0][1], "parts/a/mesh.json": large });
+    assert.deepEqual(await openShare(svc, share.id), { "manifest.json": FILES[0][1], "parts/a/mesh.json": large });
   });
 
   test("again replaces the manifest (200), starts the 7 days again, and deletes only the packs neither manifest names", async () => {
@@ -566,7 +566,7 @@ describe("a commit", () => {
   test("naming packs the share does not hold is refused (409), with each missing pack once, sorted", async () => {
     const svc = service();
     const share = newShare();
-    const { packs, files } = packed([BUNDLE[0]], [BUNDLE[1]], [["c.json", "{}"]]);
+    const { packs, files } = packed([FILES[0]], [FILES[1]], [["c.json", "{}"]]);
     assert.equal((await putPack(svc, share, packs[0])).status, 201);
     const twice = { ...files, "d.json": { ...files["c.json"] } };
     const body = await refusal(await commit(svc, share, manifestOf(twice)), 409, "missing_packs");
@@ -575,7 +575,7 @@ describe("a commit", () => {
   });
 
   test("is refused (413) where the packs it names hold more than MAX_SHARE_BYTES, and made where they hold as much", async () => {
-    const { packs, files } = packed(BUNDLE, [["more.json", "more"]]);
+    const { packs, files } = packed(FILES, [["more.json", "more"]]);
     const size = packs.reduce((sum, pack) => sum + pack.bytes.byteLength + SEALING, 0);
     for (const [limit, status] of [[size, 201], [size - 1, 413]]) {
       const svc = service({ MAX_SHARE_BYTES: String(limit) });
@@ -589,7 +589,7 @@ describe("a commit", () => {
   });
 
   test("over MAX_MANIFEST_BYTES is refused (413), by its length or by its body, and without a length (411)", async () => {
-    const { packs, files } = packed(BUNDLE);
+    const { packs, files } = packed(FILES);
     const text = JSON.stringify(manifestOf(files));
     const svc = service({ MAX_MANIFEST_BYTES: String(text.length) });
     const share = newShare();
@@ -607,27 +607,27 @@ describe("a commit", () => {
   test("refuses a manifest not of the protocol's shape (400), saying what, and stores none", async () => {
     const svc = service();
     const share = newShare();
-    const { packs, files } = packed(BUNDLE);
+    const { packs, files } = packed(FILES);
     for (const pack of packs) assert.equal((await putPack(svc, share, pack)).status, 201);
-    const entry = files["structure.json"];
+    const entry = files["meshes/base.stl"];
     const [[pack, offset, length]] = entry.at;
-    // A model's: its view, and its script among the files that made it.
-    const good = manifestOf(files, { files: { "juno.py": entry }, entry: "juno.py", made: MADE });
+    // A model's: its .xbf among its files, and its script in its source.
+    const good = manifestOf(files, { source: { "juno.py": entry } });
     assert.equal((await commit(svc, newShare(), good)).status, 409, "of the shape, it is only missing its packs");
     const withMember = (change) => ({ ...good, ...change });
     const without = (name) => Object.fromEntries(Object.entries(good).filter(([member]) => member !== name));
-    const withFile = (path, value = entry, map = "view") => withMember({ [map]: { ...good[map], [path]: value } });
-    const withEntry = (change, map = "view") => withFile(map === "view" ? "structure.json" : "juno.py", { ...entry, ...change }, map);
-    const made = (count) => Object.fromEntries(Array.from({ length: count }, (_, index) => [`lib${index}`, "1.0"]));
+    const withDocument = (change) => withMember({ document: { ...good.document, ...change } });
+    const withFile = (path, value = entry, map = "files") => withMember({ [map]: { ...good[map], [path]: value } });
+    const withEntry = (change, map = "files") => withFile(map === "files" ? "meshes/base.stl" : "juno.py", { ...entry, ...change }, map);
     const cases = [
       [utf8("not json"), /JSON/],
       [new Uint8Array([0x7b, 0xff, 0x7d]), /UTF-8/],
       ["[]", /a JSON object/],
-      // The bundle's files alone, as a manifest was before it carried the files that made it.
       [{ format: FORMAT, files }, /has no name/],
-      ...["format", "name", "entry", "made", "view", "files"].map((name) => [without(name), new RegExp(`has no ${name}\\.`)]),
-      [withMember({ other: "x" }), /no "other"/],
-      [withMember({ format: "cad-share/1" }), /format is "cad-share\/2"/],
+      ...["format", "name", "document", "files"].map((name) => [without(name), new RegExp(`has no ${name}\\.`)]),
+      // What an earlier layout held: a view beside the files, a script and what built it.
+      ...["view", "entry", "made", "other"].map((name) => [withMember({ [name]: {} }), new RegExp(`no "${name}"`)]),
+      [withMember({ format: "cad-share/2" }), /format is "cad-share\/3"/],
       [withMember({ name: "" }), /name is its document's/],
       [withMember({ name: "x".repeat(201) }), /name is its document's/],
       [withMember({ name: 7 }), /name is its document's/],
@@ -636,45 +636,51 @@ describe("a commit", () => {
       [withMember({ name: "a\nb" }), /no control character/],
       [withMember({ name: "a\u007f" }), /no control character/],
       [withMember({ name: "a\u0085" }), /no control character/],
-      [withMember({ entry: "absent.py" }), /entry is the path in its files/],
-      [withMember({ entry: "structure.json" }), /entry is the path in its files/],
-      [withMember({ entry: 1 }), /entry is the path in its files/],
-      [withMember({ entry: "" }), /entry is the path in its files/],
-      [withMember({ made: [] }), /made is null, or what built the model/],
-      [withMember({ made: "0.11.17" }), /made is null, or what built the model/],
-      [withMember({ made: made(33) }), /at most 32 members/],
-      [withMember({ made: { cad: 1 } }), /made\["cad"\] is not/],
-      [withMember({ made: { cad: null } }), /made\["cad"\] is not/],
-      [withMember({ made: { cad: "1".repeat(101) } }), /made\["cad"\] is not/],
-      [withMember({ made: { cad: "a\udc00" } }), /made\["cad"\] is not/],
-      [withMember({ made: { ["x".repeat(101)]: "1" } }), /made\["x+/],
-      [withMember({ view: [] }), /view is an object/],
-      [withMember({ view: null }), /view is an object/],
+      [withMember({ document: null }), /document is its kind, its name and its own file/],
+      [withMember({ document: [] }), /document is its kind/],
+      [withDocument({ kind: "XBF" }), /its kind is a type's id/],
+      [withDocument({ kind: "" }), /its kind is a type's id/],
+      [withDocument({ kind: undefined }), /its kind is a type's id/],
+      [withDocument({ name: "" }), /its name is text/],
+      [withDocument({ name: "a\nb" }), /its name is text/],
+      [withDocument({ file: "absent.xbf" }), /its file is one of its files/],
+      [withDocument({ file: "juno.py" }), /its file is one of its files/],
+      [withDocument({ file: 1 }), /its file is one of its files/],
+      [withDocument({ id: "x" }), /and no "id"/],
+      [withDocument({ version: "1" }), /and no "version"/],
+      [withDocument({ urdf: "absent.urdf" }), /its urdf is one of its files/],
+      [withDocument({ packages: ["pkg"] }), /its packages names each a path/],
+      [withDocument({ packages: { pkg: 1 } }), /its packages names each a path/],
+      [withDocument({ references: { "/a.stl": "" } }), /its references names each a path/],
+      [withDocument({ leftOut: {} }), /its leftOut is each file left out/],
+      [withDocument({ leftOut: [{ name: "a.stl", reason: "outside" }] }), /its leftOut is each file left out/],
       [withMember({ files: [] }), /files is an object/],
-      [withMember({ files: "juno.py" }), /files is an object/],
-      [withMember({ view: { "structure.json": entry } }), /view lists the bundle's manifest\.json/],
-      // The files' paths are held to the view's rules, each named as one of the files.
-      [withFile("../juno.py", entry, "files"), /^files\["\.\.\/juno\.py"\]: a path has no empty, \. or \.\. segment\.$/],
-      [withFile("/home/juno.py", entry, "files"), /^files\[.*relative/],
-      [withFile("C:/juno.py", entry, "files"), /^files\[.*relative/],
-      [withFile("lib\\head.py", entry, "files"), /^files\[.*relative/],
-      [withFile("lib//head.py", entry, "files"), /^files\[.*empty/],
-      [withFile("é".repeat(513), entry, "files"), /^files\[.*at most 1024 bytes/],
-      [withFile("lib/head.py", null, "files"), /^files\["lib\/head\.py"\]: a file is an object/],
+      [withMember({ files: "juno.xbf" }), /files is an object/],
+      [withMember({ source: [] }), /source is an object/],
+      [withMember({ source: null }), /source is an object/],
+      [withFile("juno.xbf", entry, "source"), /^source\["juno\.xbf"\]: a path is in the files or in the source, never both\.$/],
+      // The source's paths are held to the files' rules, each named as one of the source.
+      [withFile("../juno.py", entry, "source"), /^source\["\.\.\/juno\.py"\]: a path has no empty, \. or \.\. segment\.$/],
+      [withFile("/home/juno.py", entry, "source"), /^source\[.*relative/],
+      [withFile("C:/juno.py", entry, "source"), /^source\[.*relative/],
+      [withFile("lib\\head.py", entry, "source"), /^source\[.*relative/],
+      [withFile("lib//head.py", entry, "source"), /^source\[.*empty/],
+      [withFile("é".repeat(513), entry, "source"), /^source\[.*at most 1024 bytes/],
+      [withFile("lib/head.py", null, "source"), /^source\["lib\/head\.py"\]: a file is an object/],
       // No version control's folder, whose settings would run commands where an import writes it, however a
-      // system spells it; nor a repository's bare form.
+      // system spells it; nor a repository's bare form, in either map or across them.
       ...[".git/config", "lib/.git/hooks/post-checkout", ".git", ".GIT/config", ".Git./HEAD", ".git /HEAD",
         "GIT~1/config", "git~2/config", ".git::$INDEX_ALLOCATION/config", ".g‌it/config", ".gi﻿t/config",
         ".hg/hgrc", ".svn/wc.db", ".bzr/branch.conf", "_darcs/prefs/defaults", ".jj/repo/config.toml",
-        ".pijul/config", ".fslckout", "a/_FOSSIL_"].map((path) => [withFile(path, entry, "files"), /no version control's folder/]),
-      [withFile(".git/config"), /^view\[.*no version control's folder/],
-      [withMember({ entry: null, files: { "sub/HEAD": entry, "sub/objects/info/packs": entry, "sub/refs/heads/main": entry } }),
-        /^files\["sub\/HEAD"\]: a path is in no version control's folder/],
-      [withMember({ entry: null, files: { HEAD: entry, "Objects/x": entry, "REFS/y": entry } }), /^files\["HEAD"\]: .*bare form/],
-      [withEntry({ bytes: -1 }, "files"), /^files\["juno\.py"\]: bytes is a whole number/],
-      [withEntry({ sha256: "x" }, "files"), /^files\["juno\.py"\]: sha256/],
-      [withEntry({ at: [] }, "files"), /^files\["juno\.py"\]: at is one or more/],
-      [withEntry({ at: [[pack, offset, length + 1000]] }, "files"), /past the end of pack/],
+        ".pijul/config", ".fslckout", "a/_FOSSIL_"].map((path) => [withFile(path, entry, "source"), /no version control's folder/]),
+      [withFile(".git/config"), /^files\[.*no version control's folder/],
+      [withMember({ source: { "sub/HEAD": entry, "sub/objects/info/packs": entry, "sub/refs/heads/main": entry } }),
+        /^\["sub\/HEAD"\]: a path is in no version control's folder/],
+      [withMember({ source: { HEAD: entry, "Objects/x": entry }, files: { ...files, "REFS/y": entry } }), /^\["HEAD"\]: .*bare form/],
+      [withEntry({ bytes: -1 }, "source"), /^source\["juno\.py"\]: bytes is a whole number/],
+      [withEntry({ sha256: "x" }, "source"), /^source\["juno\.py"\]: sha256/],
+      [withEntry({ at: [] }, "source"), /^source\["juno\.py"\]: at is one or more/],
+      [withEntry({ at: [[pack, offset, length + 1000]] }, "source"), /past the end of pack/],
       [withFile(""), /empty/],
       [withFile("/etc/passwd"), /relative/],
       [withFile("a//b"), /empty/],
@@ -686,7 +692,6 @@ describe("a commit", () => {
       [withFile("x".repeat(1025)), /at most 1024 bytes/],
       [withFile("é".repeat(513)), /at most 1024 bytes/],
       [withFile("a\ud800"), /text/],
-      [withFile("thumbnail.png"), /thumbnail\.png/],
       [withFile("a.json", 0), /a file is an object/],
       [withFile("a.json", null), /a file is an object/],
       [withEntry({ name: "a" }), /no "name"/],
@@ -710,50 +715,52 @@ describe("a commit", () => {
     assert.deepEqual(await held(svc, share.id), ["owner", `p/${packs[0].id}`]);
   });
 
-  test("takes every manifest of the shape: a model's, a file document's, and each member at its bounds", async () => {
+  test("takes every manifest of the shape: a model's with its source, a robot's, a file document's, and each member at its bounds", async () => {
     const svc = service();
     const share = newShare();
-    const { packs, files } = packed(BUNDLE);
+    const { packs, files } = packed(FILES);
     for (const pack of packs) assert.equal((await putPack(svc, share, pack)).status, 201);
-    const entry = files["structure.json"];
-    const made = Object.fromEntries(Array.from({ length: 32 }, (_, index) => [`${"n".repeat(98)}${String(index).padStart(2, "0")}`, "v".repeat(100)]));
+    const entry = files["meshes/base.stl"];
+    const robot = { kind: "urdf", name: "arm.urdf", file: "juno.xbf", urdf: "meshes/base.stl", packages: { pkg: "..", other: "src/other" },
+      references: { "/abs/base.stl": "meshes/base.stl" }, leftOut: [{ name: "../tip.stl", reason: "outside", said: "left out, outside the project" }] };
     const accepted = [
-      // A file document: no entry, nothing that made it, its file among the files.
-      manifestOf(files, { files: { "bracket.step": entry } }),
-      // No files at all, an empty made, a name of one character.
-      manifestOf(files, { name: "j", made: {} }),
-      // 200 characters, each two UTF-16 units; 32 members of 100 characters each.
-      manifestOf(files, { name: "🙂".repeat(200), files: { "juno.py": entry }, entry: "juno.py", made }),
-      // A path of the view's again, and a thumbnail.png the build read: the files' own.
-      manifestOf(files, { files: { "manifest.json": entry, "thumbnail.png": entry, "é/ü.py": entry }, entry: "é/ü.py", made: MADE }),
+      // A file document: its file among the files, no source.
+      manifestOf(files, { document: { kind: "step", name: "bracket.step", file: "meshes/base.stl" } }),
+      // A name of one character; an empty source.
+      manifestOf(files, { name: "j", source: {} }),
+      // 200 characters, each two UTF-16 units, in its name and its document's.
+      manifestOf(files, { name: "🙂".repeat(200), source: { "juno.py": entry },
+        document: { kind: "xbf", name: "🙂".repeat(200), file: "juno.xbf" } }),
+      // A robot's, with what its page needs beside its files.
+      manifestOf(files, { document: robot }),
       // Names beside a version control's, which are no folder of one; a HEAD with no objects or refs beside it.
-      manifestOf(files, { files: { ".gitignore": entry, ".gitattributes": entry, ".github/x.yml": entry, "git/HEAD": entry,
-        "HEAD": entry, "objects/a.py": entry, "a.git/b": entry, ".git2/c": entry } }),
+      manifestOf(files, { source: { ".gitignore": entry, ".gitattributes": entry, ".github/x.yml": entry, "git/HEAD": entry,
+        "HEAD": entry, "objects/a.py": entry, "a.git/b": entry, ".git2/c": entry, "é/ü.py": entry } }),
     ];
     for (const manifest of accepted) {
       const answer = await commit(svc, share, manifest);
       assert.ok(answer.status === 200 || answer.status === 201, JSON.stringify(manifest).slice(0, 120));
-      const listed = Object.keys(manifest.view).length + Object.keys(manifest.files).length;
-      assert.equal((await answer.json()).files, listed, "files counts the view's and the files' together");
+      const listed = Object.keys(manifest.files).length + Object.keys(manifest.source ?? {}).length;
+      assert.equal((await answer.json()).files, listed, "files counts the files and the source together");
     }
   });
 
-  test("lists at most 200,000 files, its view's and its files' together", async () => {
+  test("lists at most 200,000 files, its files and its source together", async () => {
     const svc = service();
     const share = newShare();
     const map = (from, count) => Array.from({ length: count }, (_, index) => `"f${from + index}":0`).join(",");
-    const listing = (view, files) =>
-      `{"format":"${FORMAT}","name":"juno","entry":null,"made":null,"view":{${map(0, view)}},"files":{${map(view, files)}}}`;
+    const listing = (files, source) => `{"format":"${FORMAT}","name":"juno","document":{"kind":"xbf","name":"juno.xbf","file":"f0"},` +
+      `"files":{${map(0, files)}},"source":{${map(files, source)}}}`;
     const half = MAX_FILES / 2;
     assert.match((await refusal(await commit(svc, share, listing(half, half + 1)), 400, "bad_manifest")).hint, /at most 200000 files/);
     // As many is no refusal for their number (but for what the first of them is).
-    assert.match((await refusal(await commit(svc, share, listing(half, half)), 400, "bad_manifest")).hint, /manifest\.json/);
+    assert.match((await refusal(await commit(svc, share, listing(half, half)), 400, "bad_manifest")).hint, /a file is an object/);
   });
 
   test("refuses what a pack's upload refuses: a bad id, secret or hash (400), no Authorization (401), another's share (403)", async () => {
     const svc = service();
     const share = newShare();
-    const { files } = await shared(svc, share, BUNDLE);
+    const { files } = await shared(svc, share, FILES);
     const manifest = manifestOf(files);
     await refusal(await commit(svc, { ...share, id: "short" }, manifest), 400, "bad_id");
     await refusal(await commit(svc, share, manifest, { headers: { Authorization: "Bearer short" } }), 400, "bad_secret");
@@ -768,7 +775,7 @@ describe("a commit", () => {
   test("whose manifest another commit replaced while it was checked is refused (409, no missing), and leaves the other's", async () => {
     const svc = service({ Bucket: Racing });
     const share = newShare();
-    const { files } = await shared(svc, share, BUNDLE);
+    const { files } = await shared(svc, share, FILES);
     const theirs = packed([["manifest.json", '{"theirs":1}']]);
     assert.equal((await putPack(svc, share, theirs.packs[0])).status, 201);
     svc.bucket.beforePut("/manifest", async () => {
@@ -782,19 +789,19 @@ describe("a commit", () => {
   test("two first commits at once: one makes the share (201); the other, put only if none is there, is refused (409)", async () => {
     const svc = service({ Bucket: Racing });
     const share = newShare();
-    const { packs, files } = packed(BUNDLE);
+    const { packs, files } = packed(FILES);
     for (const pack of packs) assert.equal((await putPack(svc, share, pack)).status, 201);
-    const other = { ...files, "manifest.json": files["manifest.json"], "structure.json": files["structure.json"] };
+    const other = { ...files };
     svc.bucket.beforePut("/manifest", async () => assert.equal((await commit(svc, share, manifestOf(other))).status, 201));
     const lost = await refusal(await commit(svc, share, manifestOf(files)), 409, "conflict");
     assert.equal("missing" in lost, false);
-    assert.deepEqual(await openShare(svc, share.id), Object.fromEntries(BUNDLE));
+    assert.deepEqual(await openShare(svc, share.id), Object.fromEntries(FILES));
   });
 
   test("of a share whose manifest expired makes it anew (201), and keeps none of the packs it does not name", async () => {
     const svc = service();
     const share = newShare();
-    const { packs: [first, second], files } = await shared(svc, share, BUNDLE, [["b.json", '"b"']]);
+    const { packs: [first, second], files } = await shared(svc, share, FILES, [["b.json", '"b"']]);
     svc.time.at += 7 * DAY + 1;
     const { "b.json": _, ...rest } = files;
     const made = await commit(svc, share, manifestOf(rest));
@@ -806,20 +813,20 @@ describe("a commit", () => {
 
   test("keeps EXPIRY_DAYS where the deployment sets it", async () => {
     const svc = service({ EXPIRY_DAYS: "2" });
-    const { committed } = await shared(svc, newShare(), BUNDLE);
+    const { committed } = await shared(svc, newShare(), FILES);
     assert.equal((await committed.json()).expires, new Date(START + 2 * DAY).toISOString());
     assert.equal(DEFAULTS.EXPIRY_DAYS, 7);
   });
 
-  test("holds the files' packs to what the view's are: each stored (409), counted once in the share's size (413)", async () => {
-    const view = packOf(gz(BUNDLE[0][1]), gz(BUNDLE[1][1]), gz("print('juno')\n"));
+  test("holds the source's packs to what the files' are: each stored (409), counted once in the share's size (413)", async () => {
+    const view = packOf(gz(FILES[0][1]), gz(FILES[1][1]), gz("print('juno')\n"));
     const code = packOf(gz("HEAD = 1\n"));
     const files = {
-      "juno.py": entryOf("print('juno')\n", view.at[2]), // in the view's pack: counted once
-      "lib/head.py": entryOf("HEAD = 1\n", code.at[0]), // named by the files alone
+      "juno.py": entryOf("print('juno')\n", view.at[2]), // in the files' pack: counted once
+      "lib/head.py": entryOf("HEAD = 1\n", code.at[0]), // named by the source alone
     };
-    const manifest = manifestOf({ "manifest.json": entryOf(BUNDLE[0][1], view.at[0]), "structure.json": entryOf(BUNDLE[1][1], view.at[1]) },
-                                { files, entry: "juno.py", made: MADE });
+    const manifest = manifestOf({ [FILES[0][0]]: entryOf(FILES[0][1], view.at[0]), [FILES[1][0]]: entryOf(FILES[1][1], view.at[1]) },
+                                { source: files });
     const size = view.bytes.byteLength + code.bytes.byteLength + 2 * SEALING;
 
     const svc = service({ MAX_SHARE_BYTES: String(size) });
@@ -831,20 +838,20 @@ describe("a commit", () => {
     const made = await commit(svc, share, manifest);
     assert.equal(made.status, 201);
     assert.deepEqual(await made.json(), { id: share.id, expires: new Date(START + 7 * DAY).toISOString(), bytes: size, files: 4 });
-    assert.deepEqual(await openShare(svc, share.id, "files"), { "juno.py": "print('juno')\n", "lib/head.py": "HEAD = 1\n" });
+    assert.deepEqual(await openShare(svc, share.id, "source"), { "juno.py": "print('juno')\n", "lib/head.py": "HEAD = 1\n" });
 
     const small = service({ MAX_SHARE_BYTES: String(size - 1) });
     for (const pack of [view, code]) assert.equal((await putPack(small, share, pack)).status, 201);
     await refusal(await commit(small, share, manifest), 413, "share_too_large");
   });
 
-  test("keeps and deletes the files' packs as the view's: one only the replaced manifest's files name is kept one commit more", async () => {
+  test("keeps and deletes the source's packs as the files': one only the replaced manifest's source names is kept one commit more", async () => {
     const svc = service();
     const share = newShare();
-    const { packs: [bundle], files: view } = packed(BUNDLE);
+    const { packs: [bundle], files: view } = packed(FILES);
     const versions = ["print(1)\n", "print(2)\n", "print(3)\n"].map((code) => ({ code, pack: packOf(gz(code)) }));
     const stray = packOf(gz("named by no manifest"));
-    const manifest = ({ code, pack }) => manifestOf(view, { files: { "juno.py": entryOf(code, pack.at[0]) }, entry: "juno.py", made: MADE });
+    const manifest = ({ code, pack }) => manifestOf(view, { source: { "juno.py": entryOf(code, pack.at[0]) } });
     for (const pack of [bundle, stray, versions[0].pack]) assert.equal((await putPack(svc, share, pack)).status, 201);
     assert.equal((await commit(svc, share, manifest(versions[0]))).status, 201);
     assert.deepEqual(await held(svc, share.id), ["manifest", "owner", `p/${bundle.id}`, `p/${versions[0].pack.id}`].sort());
@@ -859,7 +866,7 @@ describe("a commit", () => {
     assert.equal((await commit(svc, share, manifest(versions[2]))).status, 200);
     assert.deepEqual(await held(svc, share.id),
                      ["manifest", "owner", `p/${bundle.id}`, `p/${versions[1].pack.id}`, `p/${versions[2].pack.id}`].sort());
-    assert.deepEqual(await openShare(svc, share.id, "files"), { "juno.py": "print(3)\n" });
+    assert.deepEqual(await openShare(svc, share.id, "source"), { "juno.py": "print(3)\n" });
   });
 });
 
@@ -869,7 +876,7 @@ describe("a manifest's read", () => {
     const share = newShare();
     await refusal(await svc.call("GET", `/v1/shares/${share.id}`), 404, "not_found");
     await refusal(await svc.call("HEAD", `/v1/shares/${share.id}`), 404, "not_found");
-    assert.equal((await putPack(svc, share, packed(BUNDLE).packs[0])).status, 201);
+    assert.equal((await putPack(svc, share, packed(FILES).packs[0])).status, 201);
     await refusal(await svc.call("GET", `/v1/shares/${share.id}`), 404, "not_found");
     await refusal(await svc.call("GET", "/v1/shares/not-an-id"), 400, "bad_id");
     await refusal(await svc.call("GET", "/v1/shares/"), 400, "bad_id");
@@ -878,14 +885,14 @@ describe("a manifest's read", () => {
   test("past the share's expiry deletes the whole share, its owner and packs too, and answers 404", async () => {
     const svc = service();
     const share = newShare();
-    await shared(svc, share, BUNDLE, [["b.json", "{}"]]);
+    await shared(svc, share, FILES, [["b.json", "{}"]]);
     svc.time.at += 7 * DAY - 1;
     assert.equal((await svc.call("HEAD", `/v1/shares/${share.id}`)).status, 200);
     svc.time.at += 1;
     await refusal(await svc.call("GET", `/v1/shares/${share.id}`), 404, "not_found");
     assert.deepEqual(await svc.bucket.keys(), []);
     // An expired share is no share: whoever writes to its id next makes it.
-    assert.equal((await putPack(svc, { ...newShare(), id: share.id }, packed(BUNDLE).packs[0])).status, 201);
+    assert.equal((await putPack(svc, { ...newShare(), id: share.id }, packed(FILES).packs[0])).status, 201);
   });
 });
 
@@ -893,14 +900,14 @@ describe("a pack's read", () => {
   test("answers the sealed pack, kept as immutable, while the share's manifest lives", async () => {
     const svc = service();
     const share = newShare();
-    const { packs: [pack] } = await shared(svc, share, BUNDLE);
+    const { packs: [pack] } = await shared(svc, share, FILES);
     const { key } = await derived(share.id);
     const read = await svc.call("GET", `/v1/shares/${share.id}/packs/${pack.id}`);
     assert.equal(read.status, 200);
     assert.equal(read.headers.get("Content-Type"), "application/octet-stream");
     assert.equal(read.headers.get("Cache-Control"), "private, max-age=604800, immutable");
     assert.equal(read.headers.get("Content-Length"), String(pack.bytes.byteLength + SEALING));
-    assert.deepEqual(await unseal(key, await read.arrayBuffer(), `cad-share/2 pack ${pack.id}`), pack.bytes);
+    assert.deepEqual(await unseal(key, await read.arrayBuffer(), `${FORMAT} pack ${pack.id}`), pack.bytes);
     const head = await svc.call("HEAD", `/v1/shares/${share.id}/packs/${pack.id}`);
     assert.equal(head.status, 200);
     assert.equal(head.body, null);
@@ -910,7 +917,7 @@ describe("a pack's read", () => {
   test("is 404 without a live manifest (an expired one deletes the share) or for a pack it lacks, and 400 for a bad pack id", async () => {
     const svc = service();
     const share = newShare();
-    const { packs: [pack], files } = packed(BUNDLE);
+    const { packs: [pack], files } = packed(FILES);
     assert.equal((await putPack(svc, share, pack)).status, 201);
     await refusal(await svc.call("GET", `/v1/shares/${share.id}/packs/${pack.id}`), 404, "not_found");
     assert.equal((await commit(svc, share, manifestOf(files))).status, 201);
@@ -930,8 +937,8 @@ describe("a delete", () => {
       const svc = service({ pageSize: 2 });
       const share = newShare();
       const kept = newShare();
-      await shared(svc, kept, BUNDLE);
-      await shared(svc, share, BUNDLE, [["b.json", "{}"]], [["c.json", "{}"]]);
+      await shared(svc, kept, FILES);
+      await shared(svc, share, FILES, [["b.json", "{}"]], [["c.json", "{}"]]);
       const deleted = await remove(svc, share, share[which]);
       assert.equal(deleted.status, 204);
       assert.equal(deleted.body, null);
@@ -945,7 +952,7 @@ describe("a delete", () => {
   test("of a share with packs and no manifest deletes them (204)", async () => {
     const svc = service();
     const share = newShare();
-    assert.equal((await putPack(svc, share, packed(BUNDLE).packs[0])).status, 201);
+    assert.equal((await putPack(svc, share, packed(FILES).packs[0])).status, 201);
     assert.equal((await remove(svc, share)).status, 204);
     assert.deepEqual(await svc.bucket.keys(), []);
   });
@@ -953,7 +960,7 @@ describe("a delete", () => {
   test("with a secret that matches neither hash is 403, without one 401, a malformed one 400, of no share 404", async () => {
     const svc = service();
     const share = newShare();
-    await shared(svc, share, BUNDLE);
+    await shared(svc, share, FILES);
     await refusal(await remove(svc, share, newShare().delete), 403, "forbidden");
     const unauthorized = await svc.call("DELETE", `/v1/shares/${share.id}`);
     await refusal(unauthorized, 401, "unauthorized");
@@ -970,19 +977,19 @@ describe("two shares", () => {
     const svc = service();
     const one = newShare();
     const two = newShare();
-    const { packs: [mine] } = await shared(svc, one, BUNDLE);
+    const { packs: [mine] } = await shared(svc, one, FILES);
     const { packs: [theirs], files } = await shared(svc, two, [["manifest.json", '{"two":1}']]);
     await refusal(await svc.call("GET", `/v1/shares/${two.id}/packs/${mine.id}`), 404, "not_found");
     await refusal(await putPack(svc, { ...two, id: one.id }, theirs), 403, "forbidden");
     await refusal(await commit(svc, { ...two, id: one.id }, manifestOf(files)), 403, "forbidden");
-    const named = await refusal(await commit(svc, two, manifestOf(packed(BUNDLE).files)), 409, "missing_packs");
+    const named = await refusal(await commit(svc, two, manifestOf(packed(FILES).files)), 409, "missing_packs");
     assert.deepEqual(named.missing, [mine.id]);
 
     const [a, b] = [await derived(one.id), await derived(two.id)];
     assert.notEqual(a.prefix, b.prefix);
     const stored = await (await svc.bucket.get(`${a.prefix}p/${mine.id}`)).arrayBuffer();
-    await assert.rejects(unseal(b.key, stored, `cad-share/2 pack ${mine.id}`), "one share's key opens nothing of another's");
-    assert.deepEqual(await openShare(svc, one.id), Object.fromEntries(BUNDLE));
+    await assert.rejects(unseal(b.key, stored, `${FORMAT} pack ${mine.id}`), "one share's key opens nothing of another's");
+    assert.deepEqual(await openShare(svc, one.id), Object.fromEntries(FILES));
   });
 });
 
@@ -990,7 +997,7 @@ describe("the bucket's lifecycle rule", () => {
   test("takes nothing a live share keeps: a commit stores again, unchanged, what the rule would delete before it expires", async () => {
     const svc = service();
     const share = newShare();
-    const { packs: [p1, p2], files } = await shared(svc, share, BUNDLE, [["b.json", '"b"']]);
+    const { packs: [p1, p2], files } = await shared(svc, share, FILES, [["b.json", '"b"']]);
     const { prefix } = await derived(share.id);
     const object = (name) => svc.bucket.head(`${prefix}${name}`);
     const bytesOf = async (name) => new Uint8Array(await (await svc.bucket.get(`${prefix}${name}`)).arrayBuffer());
@@ -1018,16 +1025,16 @@ describe("the bucket's lifecycle rule", () => {
     await lifecycle(svc);
     assert.deepEqual(await held(svc, share.id), ["manifest", "owner", `p/${edited.packs[0].id}`, `p/${p1.id}`].sort());
     svc.time.at = START + 13 * DAY - 1;
-    assert.deepEqual(await openShare(svc, share.id), { ...Object.fromEntries(BUNDLE), "b.json": '"b, edited"' });
+    assert.deepEqual(await openShare(svc, share.id), { ...Object.fromEntries(FILES), "b.json": '"b, edited"' });
     assert.equal((await remove(svc, share)).status, 204, "the owner is there to delete it");
   });
 
-  test("takes none of the packs a live share's files name either", async () => {
+  test("takes none of the packs a live share's source names either", async () => {
     const svc = service();
     const share = newShare();
-    const { packs: [bundle], files: view } = packed(BUNDLE);
+    const { packs: [bundle], files: view } = packed(FILES);
     const code = packOf(gz("print('juno')\n"));
-    const manifest = manifestOf(view, { files: { "juno.py": entryOf("print('juno')\n", code.at[0]) }, entry: "juno.py", made: MADE });
+    const manifest = manifestOf(view, { source: { "juno.py": entryOf("print('juno')\n", code.at[0]) } });
     for (const pack of [bundle, code]) assert.equal((await putPack(svc, share, pack)).status, 201);
     assert.equal((await commit(svc, share, manifest)).status, 201);
     svc.time.at = START + 6 * DAY;
@@ -1037,7 +1044,7 @@ describe("the bucket's lifecycle rule", () => {
     svc.time.at = START + 8 * DAY + DAY / 2;
     await lifecycle(svc);
     assert.deepEqual(await held(svc, share.id), ["manifest", "owner", `p/${bundle.id}`, `p/${code.id}`].sort());
-    assert.deepEqual(await openShare(svc, share.id, "files"), { "juno.py": "print('juno')\n" });
+    assert.deepEqual(await openShare(svc, share.id, "source"), { "juno.py": "print('juno')\n" });
   });
 });
 
@@ -1048,7 +1055,7 @@ describe("the rate limits", () => {
     const limiterOf = (name) => ({ async limit({ key }) { counted[name].push(key); return { success: allow[name] }; } });
     const svc = service({ limiter: limiterOf("LIMITER"), packLimiter: limiterOf("LIMITER_PACKS") });
     const share = newShare();
-    const { packs: [pack], files } = await shared(svc, share, BUNDLE);
+    const { packs: [pack], files } = await shared(svc, share, FILES);
     assert.equal((await svc.call("GET", `/v1/shares/${share.id}`)).status, 200);
     assert.equal((await svc.call("GET", `/v1/shares/${share.id}/packs/${pack.id}`)).status, 200);
     assert.deepEqual(counted, { LIMITER: [ADDRESS], LIMITER_PACKS: [ADDRESS] }, "a read is not counted");
@@ -1073,7 +1080,7 @@ describe("what the service keeps", () => {
   test("is sealed bytes and hashes under the name the id derives: never the id, the key or a secret", async () => {
     const svc = service();
     const share = newShare();
-    const { packs } = await shared(svc, share, BUNDLE, [["b.json", "{}"]]);
+    const { packs } = await shared(svc, share, FILES, [["b.json", "{}"]]);
     const { keyBytes, prefix } = await derived(share.id);
     const keys = await svc.bucket.keys();
     assert.ok(keys.length > 0 && keys.every((key) => key.startsWith(prefix)));
@@ -1106,38 +1113,38 @@ describe("the rest of the API", () => {
     for (const path of ["/v1", "/v1/other", `/v1/shares/${share.id}/`, `/v1/shares/${share.id}/packs`, `/v1/shares/${share.id}/packs/${pack}/x`]) {
       await refusal(await svc.call("GET", path), 404, "not_found");
     }
-    await shared(svc, share, BUNDLE);
+    await shared(svc, share, FILES);
     await svc.call("GET", `/v1/shares/${share.id}`, { headers: { Origin: "https://elsewhere.test" } });
   });
 });
 
-/** A model's share as the command makes one: its view, then the files that made it, after the view's in the
- * same pack and on into more, one file's member split over three packs and one member named twice; and a pack
- * the view alone names. Its manifest and packs, and each file's content and member. */
+/** A model's share as the command makes one: its files (its .xbf and a mesh it was exported with), then the source
+ * that made it, after the files' in the same pack and on into more, one source file's member split over three packs
+ * and one member named twice. Its manifest and packs, and each file's content and member. */
 function modelShare({ name = "juno" } = {}) {
   const contents = {
+    "juno.xbf": FILES[0][1],
+    "meshes/base.stl": FILES[1][1],
     "juno.py": "import lib.head\nprint('juno')\n",
     "lib/head.py": "HEAD = 1\n",
     "lib/empty.py": "",
     "modèle/pièce.py": "# é\n",
     "same.py": "same\n",
     "again.py": "same\n",
-    "manifest.json": '{"files":"not the view\'s"}',
+    "manifest.json": '{"a source file":"of the project"}',
     "inputs/big.bin": randomBytes(150_000),
   };
   const members = Object.fromEntries(Object.entries(contents).map(([path, content]) => [path, gz(content)]));
   const big = members["inputs/big.bin"];
   const cut = Math.ceil(big.length / 3);
-  const first = packOf(gz(BUNDLE[0][1]), gz(BUNDLE[1][1]), members["juno.py"]);
-  const viewOnly = packOf(gz("a part's mesh"));
+  const first = packOf(members["juno.xbf"], members["meshes/base.stl"], members["juno.py"]);
   const second = packOf(members["lib/head.py"], members["lib/empty.py"], members["modèle/pièce.py"], members["same.py"],
                         members["manifest.json"], big.subarray(0, cut));
   const third = packOf(big.subarray(cut, 2 * cut));
   const fourth = packOf(big.subarray(2 * cut));
   const view = {
-    "manifest.json": entryOf(BUNDLE[0][1], first.at[0]),
-    "structure.json": entryOf(BUNDLE[1][1], first.at[1]),
-    "parts/a/mesh.xbm": entryOf("a part's mesh", viewOnly.at[0]),
+    "juno.xbf": entryOf(FILES[0][1], first.at[0]),
+    "meshes/base.stl": entryOf(FILES[1][1], first.at[1]),
   };
   const files = {
     "juno.py": entryOf(contents["juno.py"], first.at[2]),
@@ -1150,10 +1157,9 @@ function modelShare({ name = "juno" } = {}) {
     "inputs/big.bin": entryOf(contents["inputs/big.bin"], second.at[5], third.at[0], fourth.at[0]),
   };
   return {
-    contents, members, view, files, viewOnly,
-    packs: [first, viewOnly, second, third, fourth],
-    filesPacks: [first, second, third, fourth].map((pack) => pack.id),
-    manifest: manifestOf(view, { name, files, entry: "juno.py", made: MADE }),
+    contents, members, view, files,
+    packs: [first, second, third, fourth],
+    manifest: manifestOf(view, { name, source: files }),
   };
 }
 
@@ -1167,7 +1173,7 @@ async function sharedModel(svc, share, model = modelShare()) {
 const byBytes = (a, b) => Buffer.compare(Buffer.from(a), Buffer.from(b));
 
 describe("the files' zip", () => {
-  test("holds every one of the files, sorted by path under one folder named for the share, and nothing of the view", async () => {
+  test("holds every one of the files and the source, sorted by path under one folder named for the share", async () => {
     const svc = service({ Bucket: Counting });
     const share = newShare();
     const model = await sharedModel(svc, share);
@@ -1192,54 +1198,33 @@ describe("the files' zip", () => {
       assert.deepEqual([entry.needs, entry.local.needs, entry.version, entry.local.extra], [20, 20, 20, ""], path);
       assert.deepEqual([entry.local.compressed, entry.local.size], [entry.compressed, entry.size], path);
     }
-    assert.notEqual(Buffer.from(files[paths.indexOf("manifest.json")].data, "base64").toString(), BUNDLE[0][1], "the files' manifest.json, not the view's");
 
-    // It read the manifest and the packs the files name, and never the pack the view alone names.
+    // It read the manifest, then the packs the files and the source name.
     const { prefix } = await derived(share.id);
     assert.equal(svc.bucket.gets[0], `${prefix}manifest`);
     const read = new Set(svc.bucket.gets.slice(1).map((key) => key.slice(`${prefix}p/`.length)));
-    assert.deepEqual([...read].sort(), [...model.filesPacks].sort());
+    assert.deepEqual([...read].sort(), model.packs.map((pack) => pack.id).sort());
   });
 
-  test("answers as a download named for the share, with its entry and what made it, never kept; HEAD the same, with no zip", async () => {
+  test("answers as a download named for the share, never kept; HEAD the same, with no zip", async () => {
     const svc = service();
     const share = newShare();
-    const model = await sharedModel(svc, share);
+    await sharedModel(svc, share);
     const expected = {
       "Content-Type": "application/zip",
       "Content-Disposition": 'attachment; filename="juno.zip"',
       "Cache-Control": "no-store",
       "X-Content-Type-Options": "nosniff",
-      "Cad-Share-Entry": "juno.py",
-      "Cad-Share-Made": "cad=0.11.17, build123d=0.13.0, OCP=8.0.1.1.0, python=3.13.18, system=Linux, arch=x86_64",
     };
     const zip = await svc.call("GET", `/${share.id}.zip`);
     const head = await svc.call("HEAD", `/${share.id}.zip`);
     for (const answer of [zip, head]) {
       assert.equal(answer.status, 200);
       for (const [name, value] of Object.entries(expected)) assert.equal(answer.headers.get(name), value, name);
+      assert.deepEqual([...answer.headers.keys()].filter((name) => name.startsWith("cad-share-")), []);
     }
     assert.equal(head.body, null);
     assert.equal(new DataView(await zip.arrayBuffer()).getUint32(0, true), 0x04034b50);
-
-    // What would not travel in a header as it is goes percent-encoded, UTF-8, and a percent-decoder reads it back.
-    const odd = { cad: "0.11.17+local", "a note": "x, y=z 100%", "é": "ü" };
-    const entry = "modèle/pièce.py";
-    assert.equal((await commit(svc, share, { ...model.manifest, entry, made: odd })).status, 200);
-    const encoded = await svc.call("HEAD", `/${share.id}.zip`);
-    assert.equal(encoded.headers.get("Cad-Share-Entry"), "mod%C3%A8le/pi%C3%A8ce.py");
-    assert.equal(encoded.headers.get("Cad-Share-Made"), "cad=0.11.17+local, a%20note=x%2C%20y%3Dz%20100%25, %C3%A9=%C3%BC");
-    assert.equal(decodeURIComponent(encoded.headers.get("Cad-Share-Entry")), entry);
-    assert.deepEqual(Object.fromEntries(encoded.headers.get("Cad-Share-Made").split(", ").map((member) => member.split("=").map(decodeURIComponent))), odd);
-
-    // A file document's has no entry and nothing that made it: neither header. Nor has an empty made.
-    for (const made of [null, {}]) {
-      assert.equal((await commit(svc, share, { ...model.manifest, entry: null, made })).status, 200);
-      const document = await svc.call("HEAD", `/${share.id}.zip`);
-      assert.equal(document.status, 200);
-      assert.equal(document.headers.get("Cad-Share-Entry"), null);
-      assert.equal(document.headers.get("Cad-Share-Made"), null);
-    }
   });
 
   test("names its file and its folder for the share, made safe", async () => {
@@ -1261,22 +1246,16 @@ describe("the files' zip", () => {
     }
   });
 
-  test("of a share with no files is a zip of an empty folder", async () => {
-    const svc = service({ Bucket: Counting });
-    const share = newShare();
-    const { files: view } = await shared(svc, share, BUNDLE);
-    await commit(svc, share, manifestOf(view, { name: "bracket" }));
-    svc.bucket.gets.length = 0;
-    const { bytes, entries } = await zipOfShare(svc, share.id);
-    assert.deepEqual(entries.map((entry) => [entry.name, entry.folder, entry.size, entry.mode]), [["bracket/", true, 0, 0o40755]]);
-    assert.equal(bytes.byteLength, (30 + 8) + (46 + 8) + 22, "a folder's local header, its directory record, the end");
-    assert.equal(svc.bucket.gets.length, 1, "the manifest alone is read");
+  test("of a zip of no files is an empty folder: its local header, its directory record, the end", async () => {
+    const bytes = new Uint8Array(await new Response(zipOf("bracket", [], async () => { throw new Error("no pack is read"); })).arrayBuffer());
+    assert.equal(bytes.byteLength, (30 + 8) + (46 + 8) + 22);
+    assert.equal(new DataView(bytes.buffer).getUint32(0, true), 0x04034b50);
   });
 
   test("stores a member not of the plain form inflated (method 0), its CRC-32 computed, whole in a pack or split", async () => {
     const svc = service();
     const share = newShare();
-    const { packs: [bundle], files: view } = packed(BUNDLE);
+    const { packs: [bundle], files: view } = packed(FILES);
     const contents = { "named.py": "print('named')\n", "extra.py": `# ${"x".repeat(5000)}\n`, "plain.py": "plain = 1\n" };
     const named = unplain(contents["named.py"]);
     const extra = unplain(contents["extra.py"], { name: null, extra: [1, 2, 3, 4] });
@@ -1288,7 +1267,7 @@ describe("the files' zip", () => {
       "plain.py": entryOf(contents["plain.py"], two.at[1]),
     };
     for (const pack of [bundle, one, two]) assert.equal((await putPack(svc, share, pack)).status, 201);
-    assert.equal((await commit(svc, share, manifestOf(view, { files, entry: "plain.py", made: MADE }))).status, 201);
+    assert.equal((await commit(svc, share, manifestOf(files))).status, 201);
     const { entries } = await zipOfShare(svc, share.id);
     assert.deepEqual(entries.map((entry) => [entry.name, entry.method]), [["juno/", 0], ["juno/extra.py", 0], ["juno/named.py", 0], ["juno/plain.py", 8]]);
     for (const entry of entries.slice(1, 3)) {
@@ -1302,13 +1281,13 @@ describe("the files' zip", () => {
   test("writes Zip64 where a file's size needs it: both sizes in its local header's extra field, the size in its record's", async () => {
     const svc = service();
     const share = newShare();
-    const { packs: [bundle], files: view } = packed(BUNDLE);
+    const { packs: [bundle], files: view } = packed(FILES);
     // A member of five bytes whose entry says 4 GiB and five: its trailer's size, modulo 2^32, agrees.
     const huge = gz("hello");
     const pack = packOf(huge, gz("x = 1\n"));
     const files = { "huge.bin": { ...entryOf("hello", pack.at[0]), bytes: 2 ** 32 + 5 }, "small.py": entryOf("x = 1\n", pack.at[1]) };
     for (const each of [bundle, pack]) assert.equal((await putPack(svc, share, each)).status, 201);
-    assert.equal((await commit(svc, share, manifestOf(view, { files, entry: "small.py", made: MADE }))).status, 201);
+    assert.equal((await commit(svc, share, manifestOf(files))).status, 201);
     const { entries } = await zipOfShare(svc, share.id, "headers");
     const [, big, small] = entries;
     assert.equal(big.name, "juno/huge.bin");
@@ -1342,7 +1321,7 @@ describe("the files' zip", () => {
   test("with Zip64's limits lowered writes every Zip64 record, and a reader reads the zip whole by them", async () => {
     const model = modelShare();
     const packs = new Map(model.packs.map((pack) => [pack.id, pack.bytes]));
-    const stream = zipOf("juno", Object.entries(model.files), async (pack) => packs.get(pack), { size: 0, count: 0 });
+    const stream = zipOf("juno", [...Object.entries(model.view), ...Object.entries(model.files)], async (pack) => packs.get(pack), { size: 0, count: 0 });
     const bytes = new Uint8Array(await new Response(stream).arrayBuffer());
     const entries = readZip(bytes);
     const paths = Object.keys(model.contents).sort(byBytes);
@@ -1386,13 +1365,13 @@ describe("the files' zip", () => {
     await refusal(await svc.call("GET", `/${later.id}.zip`), 404, "not_found");
     assert.deepEqual(await svc.bucket.keys(), []);
 
-    // A manifest of the bundle alone, as one was before it carried the files that made it, has none to give.
+    // A stored manifest with no files (none this service took) has none to give.
     const earlier = newShare();
-    const { files: view } = await shared(svc, earlier, BUNDLE);
+    await shared(svc, earlier, FILES);
     const { keyBytes, prefix } = await derived(earlier.id);
     const key = await webcrypto.subtle.importKey("raw", keyBytes, "AES-GCM", false, ["encrypt"]);
     const metadata = (await svc.bucket.head(`${prefix}manifest`)).customMetadata;
-    await svc.bucket.put(`${prefix}manifest`, await seal(key, utf8(JSON.stringify({ format: FORMAT, files: view })), "cad-share/2 manifest"),
+    await svc.bucket.put(`${prefix}manifest`, await seal(key, utf8(JSON.stringify({ format: FORMAT })), `${FORMAT} manifest`),
                          { customMetadata: metadata });
     await refusal(await svc.call("GET", `/${earlier.id}.zip`), 404, "not_found");
     assert.equal((await svc.call("GET", `/v1/shares/${earlier.id}`)).status, 200);
@@ -1419,23 +1398,23 @@ describe("the files' zip", () => {
     await refusal(await putPack(svc, share, model.packs[0]), 429, "rate_limited");
   });
 
-  test("fails part way, and never ends as a whole zip, where a pack its files name is gone or a member does not inflate", async () => {
+  test("fails part way, and never ends as a whole zip, where a pack it names is gone or a member does not inflate", async () => {
     const svc = service();
     const share = newShare();
     const model = await sharedModel(svc, share);
     const { prefix } = await derived(share.id);
-    await svc.bucket.delete(`${prefix}p/${model.filesPacks.at(-1)}`);
+    await svc.bucket.delete(`${prefix}p/${model.packs.at(-1).id}`);
     const cut = await svc.call("GET", `/${share.id}.zip`);
     assert.equal(cut.status, 200);
     await assert.rejects(cut.arrayBuffer());
 
     const broken = newShare();
-    const { packs: [bundle], files: view } = packed(BUNDLE);
+    const { packs: [bundle], files: view } = packed(FILES);
     const member = unplain("print(1)\n");
     const pack = packOf(member.subarray(0, member.length - 3));
     for (const each of [bundle, pack]) assert.equal((await putPack(svc, broken, each)).status, 201);
     const files = { "juno.py": entryOf("print(1)\n", pack.at[0]) };
-    assert.equal((await commit(svc, broken, manifestOf(view, { files, entry: "juno.py", made: MADE }))).status, 201);
+    assert.equal((await commit(svc, broken, manifestOf(view, { source: files }))).status, 201);
     const failed = await svc.call("GET", `/${broken.id}.zip`);
     assert.equal(failed.status, 200);
     await assert.rejects(failed.arrayBuffer());

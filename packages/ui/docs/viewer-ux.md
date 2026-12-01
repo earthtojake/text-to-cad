@@ -716,7 +716,7 @@ and the values chosen go to the agent, who sets them in the code.
 - **The status** says why the tab cannot work, or why the preview on screen is not the drafts, else nothing; never a
   count of changed values.
   - "Run the script again to edit." (the script's process has gone, or an .xbf opened as a file), "This view can't
-    preview." (a host with no engine: [viewer-host.md](viewer-host.md#a-view-bundles-host)), "Script changed. Run it
+    preview." (a host with no engine: [viewer-host.md](viewer-host.md#a-host-with-no-engine)), "Script changed. Run it
     again." (the file was edited by hand since it ran).
   - "These values don't build.", and the like: one short line, never the engine's message, which can run to many lines.
   - A parameter that cannot be previewed is off and says why ("Set in lib/spec.py.", "Calculated in the code.").

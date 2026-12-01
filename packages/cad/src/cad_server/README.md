@@ -35,9 +35,7 @@ cad_server/
                          #   every CAD view shares (recents), a STEP's and an .xbf's serve
                          #   by the engine and in-process document reads (documents), a KiCad board's or
                          #   schematic's project files, which its page plots (kicad_project), a robot's
-                         #   files, which its page resolves (robot_files),
-                         #   a document's view bundle (a mesh file's alone),
-                         #   its page's reads written as a folder (bundle), and the view core beside the page
+                         #   files, which its page resolves (robot_files), and the view core beside the page
                          #   (/cad-occt/: the cad-occt distribution's WebAssembly module and its texts, view_core)
   plugin/                # the plugin in the agent apps, and the one place that names an app, a plugin or
                          #   a skill: the table of apps (apps), this computer and its files (computer),
@@ -185,9 +183,7 @@ cad_server/
   its `.xbf`, a script refused) shared for anyone with its link to open in the
   hosted viewer and to download its files (the file and the assets its viewing reads, never code: a model's `.xbf`
   alone, said where its code changed since its last run; a robot's meshes; a KiCad project's design files), for 7
-  days after its last share: a model's,
-  an `.xbf`'s or a STEP's view is the file itself, which the hosted viewer reads, and for any other file the
-  server writes its view bundle into the file's folder in the cache, over the one it wrote there last; the command
+  days after its last share: the hosted viewer reads those files themselves, as the viewer does; the command
   uploads the files the share lacks itself, so an agent app's sandbox sees the connection, and sharing it again sends
   only what changed. The first share on a computer is refused without `--yes`, the person's yes, in lines that say
   what goes, where, who can open it, for how long and how to delete it. **`cad share status|on|off`**: whether
@@ -398,10 +394,9 @@ files a person opened, starred, built, shared or imported, a shared file's entry
 imported file's with the link it came from), the page token and port, the telemetry spool and the feed's last answer. The cache
 folder is `~/.cache/cad`, on Windows too, or the folder `CAD_CACHE_DIR` names: what the engine derived of a
 document (a file's count and picture, `documents/<id>/note.json`, which names the file; a board's kept exports;
-a shared file's last view bundle, `documents/<id>/view/`, none of a model, an `.xbf` or a STEP, whose page reads the
-file), the environments, bytecode, parts' hulls and the
-integrations' private homes, all made again on demand. A file's folder goes with its file, a model's, an `.xbf`'s or a
-STEP's view bundle an earlier release kept is a leftover, and the hulls are held to
+where a shared file's share keeps its files, `documents/<id>/stored.json`), the environments, bytecode, parts' hulls
+and the integrations' private homes, all made again on demand. A file's folder goes with its file, and the hulls are
+held to
 a size, the least recently used first, a read counting as a use (`cad cache prune`). A model's document is its `.xbf`, which the engine keeps no copy of. On Windows neither
 is in the local application data, which Windows virtualizes for every process an app package (the Claude
 desktop app) starts. A release reads what the release before wrote and migrates it on first touch, once

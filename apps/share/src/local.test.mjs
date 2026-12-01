@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { gzipSync } from "node:zlib";
 
 import { APP_ROOT, LocalBucket, localAssets, platform, readConfig, runsWorkerFirst } from "./local.mjs";
-import { DEFAULTS, nameOf } from "./worker.mjs";
+import { DEFAULTS, FORMAT, nameOf } from "./worker.mjs";
 
 const SERVE = fileURLToPath(new URL("../serve.mjs", import.meta.url));
 const root = mkdtempSync(join(tmpdir(), "share-local-"));
@@ -55,20 +55,20 @@ function newShare() {
   return { id: b64url(randomBytes(16)), write: b64url(randomBytes(32)), delete: b64url(randomBytes(32)) };
 }
 
-/** A share as the command makes one, over HTTP: one pack of the gzip members of the view's files and then of
+/** A share as the command makes one, over HTTP: one pack of the gzip members of its files and then of
  * the files that made it, then the commit. */
 async function share(origin, who, view, code = CODE) {
-  const both = [...view.map((file) => ["view", ...file]), ...code.map((file) => ["files", ...file])];
+  const both = [...view.map((file) => ["files", ...file]), ...code.map((file) => ["source", ...file])];
   const members = both.map(([, , content]) => gzipSync(Buffer.from(content)));
   const pack = new Uint8Array(Buffer.concat(members));
   const packId = sha256(pack);
-  const entries = { view: {}, files: {} };
+  const entries = { files: {}, ...(code.length ? { source: {} } : {}) };
   let offset = 0;
   both.forEach(([map, path, content], index) => {
     entries[map][path] = { sha256: sha256(content), bytes: Buffer.byteLength(content), at: [[packId, offset, members[index].length]] };
     offset += members[index].length;
   });
-  const manifest = JSON.stringify({ format: "cad-share/2", name: "juno", entry: code[0]?.[0] ?? null, made: { cad: "0.11.17" }, ...entries });
+  const manifest = JSON.stringify({ format: FORMAT, name: "juno", document: { kind: "xbf", name: "juno.xbf", file: view[0][0] }, ...entries });
   const headers = { Authorization: `Bearer ${who.write}`, "Cad-Delete-Hash": sha256(who.delete) };
   const uploaded = await fetch(`${origin}/v1/shares/${who.id}/packs/${packId}`, { method: "PUT", headers, body: pack });
   const commit = () => fetch(`${origin}/v1/shares/${who.id}`, { method: "PUT", headers: { ...headers, "Content-Type": "application/json" }, body: manifest });
@@ -78,7 +78,7 @@ async function share(origin, who, view, code = CODE) {
 /** The key the protocol derives from an id, by this file's own HKDF. */
 async function keyBytesOf(id) {
   const material = await webcrypto.subtle.importKey("raw", utf8(id), "HKDF", false, ["deriveBits"]);
-  return new Uint8Array(await webcrypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt: utf8("cad-share/2"), info: utf8("key") }, material, 256));
+  return new Uint8Array(await webcrypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt: utf8(FORMAT), info: utf8("key") }, material, 256));
 }
 
 /** What the service sealed for the share `id`, opened under the key the id derives. */
@@ -88,7 +88,7 @@ async function unseal(id, stored, aad) {
   return Buffer.from(await webcrypto.subtle.decrypt({ name: "AES-GCM", iv: bytes.slice(0, 12), additionalData: utf8(aad) }, key, bytes.slice(12)));
 }
 
-const BUNDLE = [["manifest.json", '{"format":"view-bundle/1"}'], ["structure.json", '{"tree":[]}']];
+const FILES = [["juno.xbf", "a model's document"], ["meshes/base.stl", "solid base"]];
 const CODE = [["juno.py", "print('juno')\n"]];
 
 describe("serve.mjs", () => {
@@ -99,17 +99,17 @@ describe("serve.mjs", () => {
       assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/);
 
       const who = newShare();
-      const { pack, packId, manifest, uploaded, committed } = await share(origin, who, BUNDLE);
+      const { pack, packId, manifest, uploaded, committed } = await share(origin, who, FILES);
       assert.equal(uploaded.status, 201);
       assert.equal(committed.status, 201);
       const read = await fetch(`${origin}/v1/shares/${who.id}`);
       assert.equal(read.status, 200);
       assert.equal(read.headers.get("X-Robots-Tag"), "noindex, nofollow");
-      assert.equal((await unseal(who.id, await read.arrayBuffer(), "cad-share/2 manifest")).toString(), manifest);
+      assert.equal((await unseal(who.id, await read.arrayBuffer(), `${FORMAT} manifest`)).toString(), manifest);
       const packRead = await fetch(`${origin}/v1/shares/${who.id}/packs/${packId}`);
       assert.equal(packRead.status, 200);
       assert.match(packRead.headers.get("Cache-Control"), /\bimmutable\b/);
-      assert.deepEqual(new Uint8Array(await unseal(who.id, await packRead.arrayBuffer(), `cad-share/2 pack ${packId}`)), pack);
+      assert.deepEqual(new Uint8Array(await unseal(who.id, await packRead.arrayBuffer(), `${FORMAT} pack ${packId}`)), pack);
 
       const page = await fetch(`${origin}/${who.id}`);
       assert.equal(page.status, 200);
@@ -117,16 +117,15 @@ describe("serve.mjs", () => {
       assert.equal(page.headers.get("X-Robots-Tag"), "noindex, nofollow");
       assert.match(await page.text(), /viewer/);
 
-      // The files that made it: a zip the Worker makes as it goes out, beside the page.
+      // Its files and its source: a zip the Worker makes as it goes out, beside the page.
       const zip = await fetch(`${origin}/${who.id}.zip`);
       assert.equal(zip.status, 200);
       assert.equal(zip.headers.get("Content-Type"), "application/zip");
       assert.equal(zip.headers.get("Content-Disposition"), 'attachment; filename="juno.zip"');
-      assert.equal(zip.headers.get("Cad-Share-Entry"), "juno.py");
       assert.equal(zip.headers.get("X-Robots-Tag"), "noindex, nofollow");
       const zipped = Buffer.from(await zip.arrayBuffer());
       assert.equal(zipped.readUInt32LE(0), 0x04034b50);
-      assert.ok(zipped.includes("juno/juno.py") && !zipped.includes("structure.json"), "the files, and nothing of the view");
+      assert.ok(zipped.includes("juno/juno.py") && zipped.includes("juno/meshes/base.stl"), "its files and its source");
       assert.equal(zipped.readUInt32LE(zipped.length - 22), 0x06054b50);
 
       // A file is served by the assets alone (asset-first), with what `_headers` adds; HTML by the Worker.
@@ -165,7 +164,7 @@ describe("serve.mjs", () => {
     const first = start("--port", "0", "--assets", assetsDir, "--store", store);
     let packId;
     try {
-      const made = await share(await first.origin, who, BUNDLE);
+      const made = await share(await first.origin, who, FILES);
       assert.equal(made.committed.status, 201);
       packId = made.packId;
     } finally {
@@ -187,10 +186,10 @@ describe("serve.mjs", () => {
       const origin = await second.origin;
       const read = await fetch(`${origin}/v1/shares/${who.id}`);
       assert.equal(read.status, 200);
-      assert.match((await unseal(who.id, await read.arrayBuffer(), "cad-share/2 manifest")).toString(), /"manifest\.json"/);
+      assert.match((await unseal(who.id, await read.arrayBuffer(), `${FORMAT} manifest`)).toString(), /"juno\.xbf"/);
       assert.equal((await fetch(`${origin}/v1/shares/${who.id}/packs/${packId}`)).status, 200);
       // Committed again, the listing of what the share holds comes from the files.
-      const again = await share(origin, who, BUNDLE);
+      const again = await share(origin, who, FILES);
       assert.equal(again.committed.status, 200);
       assert.equal((await fetch(`${origin}/v1/shares/${who.id}`, { method: "DELETE", headers: { Authorization: `Bearer ${who.write}` } })).status, 204);
     } finally {
@@ -205,7 +204,7 @@ describe("serve.mjs", () => {
     const first = start("--port", "0", "--assets", assetsDir, "--store", store);
     let packId;
     try {
-      const made = await share(await first.origin, who, BUNDLE, [["juno.py", "print('juno')\n"], ["lib/head.py", "HEAD = 1\n"]]);
+      const made = await share(await first.origin, who, FILES, [["juno.py", "print('juno')\n"], ["lib/head.py", "HEAD = 1\n"]]);
       assert.equal(made.committed.status, 201);
       packId = made.packId;
     } finally {

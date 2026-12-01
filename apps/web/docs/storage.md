@@ -95,10 +95,11 @@ what they read never undo each other. Settings that cannot be read show a notice
 ## localStorage
 
 Nothing goes in localStorage: a value that depends on a file, a tab or a person's
-choice belongs in the tab record or in the person's settings. One exception: a shared view bundle's page has no
-engine to keep the person's settings, so it keeps the one it has, the language chosen in the app menu, in this
-browser's localStorage, under `text-to-cad:language` (`src/host/browserLanguage.js`): the same for every share this
-browser opens, as the settings' is for every view.
+choice belongs in the tab record. One exception: a share's page has no server to keep
+the person's own settings (`settings.json`, the same for every CAD view where there is an
+engine), so it keeps the one it has, the language chosen in the app menu, in this browser's
+localStorage, under `text-to-cad:language` (`src/host/browserLanguage.js`): the same for every
+share this browser opens, as the server's is for every view.
 
 ## The library's pictures
 
