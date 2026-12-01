@@ -74,19 +74,20 @@ class EngineDocuments:
 
     # --- the serve -------------------------------------------------------------------------
 
-    def response(self, file_ref) -> tuple[int, dict]:
+    def response(self, file_ref, hold_seconds: float | None = None, retry_ms: int | None = None) -> tuple[int, dict]:
         """``(status, body)``: ``{"doc"}`` at 200; 202 while the engine reads the file,
         ``{"state": "reading", "retryMs", "building"}``, ``building`` the last frame of the file's
         import where the engine has one (``serve.Server.importing``: a STEP's reader parsing it, then
         collecting its parts, counted), else null; or the engine's refusal at 400, and a file it may not
         read at 403 (``_unreadable``), which the next request reads again. A request is held
-        up to ``hold_seconds``, or until the import's frame moves, so a page asking again shows each
-        frame as it comes. ``ValueError`` for a request that names no engine document."""
+        up to ``hold_seconds`` (this one's, else these documents'), or until the import's frame moves, so a page
+        asking again shows each frame as it comes, and asked to ask again after ``retry_ms`` (the same). ``ValueError``
+        for a request that names no engine document."""
         path = engine_document_path(file_ref)
         ident = document_id(path)
         serve = self._joined(ident) or self._started(ident, path)
         heard = self._progress(ident)
-        left = self.hold_seconds
+        left = self.hold_seconds if hold_seconds is None else hold_seconds
         while True:
             slice_ = min(IMPORT_POLL_SECONDS, max(0.0, left))
             if serve.done.wait(slice_):
@@ -100,7 +101,8 @@ class EngineDocuments:
             left -= slice_
             if left <= 0 or self._progress(ident) != heard:
                 break
-        return 202, {"state": "reading", "retryMs": self.retry_ms, "building": self._building(ident)}
+        return 202, {"state": "reading", "retryMs": self.retry_ms if retry_ms is None else retry_ms,
+                     "building": self._building(ident)}
 
     def _progress(self, ident: str) -> int:
         """The count the engine moves with each frame of the document's import (``build_of``)."""

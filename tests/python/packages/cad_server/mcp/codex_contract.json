@@ -38,12 +38,35 @@
    ],
    "structuredContent": {
     "launch": {
+     "document": {
+      "exports": [
+       "threemf",
+       "glb"
+      ],
+      "files": [
+       {
+        "name": "bracket.stl",
+        "size": 105,
+        "version": "<version>"
+       }
+      ],
+      "id": "<id>",
+      "kind": "stl",
+      "local": {
+       "path": "<tmp>/project/parts/bracket.stl",
+       "producers": [],
+       "project": null,
+       "sourcePresent": false
+      },
+      "name": "bracket.stl",
+      "version": "<version>"
+     },
      "model": "<tmp>/project/parts/bracket.stl",
      "page": "viewer",
      "pick": "<pick>",
      "pickAny": "<pickAny>",
      "platform": "<platform>",
-     "protocol": 9,
+     "protocol": 10,
      "reveal": "<reveal>",
      "surface": "file",
      "version": "<version>"
@@ -68,9 +91,9 @@
      "pickAny": "<pickAny>",
      "platform": "<platform>",
      "projects": [],
-     "protocol": 9,
-     "reveal": "<reveal>",
+     "protocol": 10,
      "recents": [],
+     "reveal": "<reveal>",
      "surface": "sidebar",
      "version": "<version>"
     }
@@ -88,12 +111,35 @@
    ],
    "structuredContent": {
     "launch": {
+     "document": {
+      "exports": [
+       "threemf",
+       "glb"
+      ],
+      "files": [
+       {
+        "name": "bracket.stl",
+        "size": 105,
+        "version": "<version>"
+       }
+      ],
+      "id": "<id>",
+      "kind": "stl",
+      "local": {
+       "path": "<tmp>/project/parts/bracket.stl",
+       "producers": [],
+       "project": null,
+       "sourcePresent": false
+      },
+      "name": "bracket.stl",
+      "version": "<version>"
+     },
      "model": "<tmp>/project/parts/bracket.stl",
      "page": "viewer",
      "pick": "<pick>",
      "pickAny": "<pickAny>",
      "platform": "<platform>",
-     "protocol": 9,
+     "protocol": 10,
      "reveal": "<reveal>",
      "surface": "agent",
      "version": "<version>"
@@ -133,12 +179,35 @@
    ],
    "structuredContent": {
     "launch": {
+     "document": {
+      "exports": [
+       "threemf",
+       "glb"
+      ],
+      "files": [
+       {
+        "name": "bracket.stl",
+        "size": 105,
+        "version": "<version>"
+       }
+      ],
+      "id": "<id>",
+      "kind": "stl",
+      "local": {
+       "path": "<tmp>/project/parts/bracket.stl",
+       "producers": [],
+       "project": null,
+       "sourcePresent": false
+      },
+      "name": "bracket.stl",
+      "version": "<version>"
+     },
      "model": "<tmp>/project/parts/bracket.stl",
      "page": "viewer",
      "pick": "<pick>",
      "pickAny": "<pickAny>",
      "platform": "<platform>",
-     "protocol": 9,
+     "protocol": 10,
      "reveal": "<reveal>",
      "surface": "tab",
      "version": "<version>"
@@ -503,7 +572,7 @@
     "openWorldHint": false,
     "readOnlyHint": true
    },
-   "description": "This view's one call each second: what it shows and watches, and what is waiting for it.",
+   "description": "This view's one call each second: what it shows and watches, its answer to a capture, and what is waiting for it and what changed since its cursor.",
    "inputSchema": {
     "additionalProperties": false,
     "properties": {
@@ -511,8 +580,26 @@
       "description": "The view's capability, from its launch's metadata.",
       "type": "string"
      },
-     "closed": {
-      "type": "boolean"
+     "capture": {
+      "additionalProperties": false,
+      "properties": {
+       "error": {
+        "type": "string"
+       },
+       "png": {
+        "type": "string"
+       },
+       "requestId": {
+        "type": "string"
+       }
+      },
+      "required": [
+       "requestId"
+      ],
+      "type": "object"
+     },
+     "cursor": {
+      "type": "string"
      },
      "focused": {
       "type": "boolean"
@@ -535,11 +622,17 @@
      "watch": {
       "additionalProperties": false,
       "properties": {
-       "file": {
-        "type": [
-         "string",
-         "null"
-        ]
+       "documents": {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
+       },
+       "places": {
+        "items": {
+         "type": "string"
+        },
+        "type": "array"
        }
       },
       "type": "object"
@@ -554,46 +647,6 @@
    },
    "name": "cad_sync",
    "title": "CAD sync"
-  },
-  {
-   "_meta": {
-    "ui": {
-     "visibility": [
-      "app"
-     ]
-    }
-   },
-   "annotations": {
-    "destructiveHint": false,
-    "openWorldHint": false,
-    "readOnlyHint": true
-   },
-   "description": "Answer the server's request for a capture.",
-   "inputSchema": {
-    "additionalProperties": false,
-    "properties": {
-     "app": {
-      "description": "The view's capability, from its launch's metadata.",
-      "type": "string"
-     },
-     "error": {
-      "type": "string"
-     },
-     "png": {
-      "type": "string"
-     },
-     "requestId": {
-      "type": "string"
-     }
-    },
-    "required": [
-     "requestId",
-     "app"
-    ],
-    "type": "object"
-   },
-   "name": "cad_capture_reply",
-   "title": "Answer CAD"
   },
   {
    "_meta": {

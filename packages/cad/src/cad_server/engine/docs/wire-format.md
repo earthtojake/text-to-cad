@@ -98,6 +98,36 @@ next. A cursor is opaque and this engine's own: one of another engine or of an e
 one given for other documents or places reads as none, the current state of all it names. What it names stays
 watched for ten seconds after each read.
 
+**The CAD app's sync.** The CAD app's page holds no stream: it reads the same events on the one call it makes each
+second, `cad_sync` (`cad_server/mcp/server.py`), which also carries the agent's requests for the view and the view's
+answer to a capture. Its arguments, each but `view`, `surface` and `app` left out where there is nothing to say:
+
+```json
+{"view": "<the view's id>", "surface": "sidebar | tab | agent | file", "model": "<what it shows: a path, an id> | null",
+ "focused": true, "state": {"model": "...", "selection": ["..."], "camera": {}},
+ "watch": {"documents": ["<id>"], "places": ["recents | projects | project/<id>[/<path>]"]},
+ "cursor": "<the last answer's cursor, given for the same watch>",
+ "capture": {"requestId": "<a capture request's id>", "png": "<base64>"},
+ "app": "<the view's capability>"}
+```
+
+`capture` is `{"requestId", "error"}` where the view could not draw one. Its answer:
+
+```json
+{"requests": [{"seq": 1, "type": "show", "launch": {}}, {"seq": 2, "type": "capture", "requestId": "<id>"}],
+ "events": [{"event": "document", "data": {"id": "<id>", "version": "...", "files": []}}],
+ "cursor": "<opaque>"}
+```
+
+`events` and `cursor` are those of `events_since` for what `watch` names (the stream's first events where it gives
+no cursor or one given for another `watch`, else what changed since), and come only where it names a `watch`; a
+watch the engine refuses (an id that is no document's, a place that is none) answers `"watchError": "<why>"` in their
+place, and the agent's `requests` still come. What it watches stays watched while it syncs. A capture's PNG is at
+most 4 MiB, the most one host message carries with room to spare (the page shrinks the picture to fit), and rides
+whole on the sync after the view drew it. A launch that shows a document carries its read, `document` (what `GET
+/api/documents/<id>` answers), so the page's first request is for the document's bytes; the home's launch carries its
+`recents` and `projects`.
+
 **The routes under `/api/v1`**, which the page read before the routes above. The families:
 
 | Route | What it answers |
