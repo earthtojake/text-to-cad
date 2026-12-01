@@ -232,7 +232,7 @@ per file (read again when a file it read changes) or with `daemon=False` in this
   articulation of `robot_model.py`: every link's frame at rest, its visuals, its joints with their
   mimics and four-bars, its named poses), and the stills (`formats/robot.py`) are a view of that read,
   translating shapes and units and deciding what they can draw. The viewer's page resolves a robot itself, from its
-  files (**Wire format**: `GET <api>/project`), on every host: `@cad/core`'s port of the payload the engine once
+  files (**Wire format**: its document's read, `GET /api/documents/<id>`), on every host: `@cad/core`'s port of the payload the engine once
   resolved for it, held by a fixture of descriptions to the payloads the engine resolved them to then, its record;
   where the stills and the page have always read a detail differently, each keeps its own (the stills' `Dialect`, its
   words for a refusal among them). The stills place the links by forward kinematics held to a golden its own code made
