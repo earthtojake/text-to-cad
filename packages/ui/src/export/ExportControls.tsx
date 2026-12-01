@@ -1,6 +1,6 @@
 import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
-import { ExportRequestError, exportPause, type ExportJob, type ExportRequest, type ExportService } from '@cad/core/client';
+import { ExportRequestError, exportPause, type CadDocumentExports, type ExportJob, type ExportRequest, type ExportService } from '@cad/core/client';
 import type { DownloadPort, ExportRecord } from '../host/types.js';
 import { ViewerElementContext } from '../host/context.js';
 import { DropdownMenuItem, DropdownMenuSub, DropdownMenuSubContent, DropdownMenuSubTrigger } from '../primitives/dropdown-menu.jsx';
@@ -16,6 +16,27 @@ const message = (error: unknown) => error instanceof Error ? error.message : Str
 // A refusal (4xx) is the export's answer; a dropped connection or a 5xx is asked again.
 const retryable = (error: unknown) => !(error instanceof ExportRequestError) || error.status >= 500;
 const running = (job: ExportJob) => job.state === 'queued' || job.state === 'running' || job.state === 'cancelling';
+
+/**
+ * A job's next state: as the engine's events say it where its service hears them (`follow`: the first event its state
+ * now, so nothing said before the watch began is missed), else asked of its status route, which waits for a change.
+ */
+function nextJob(service: ExportService & Partial<Pick<CadDocumentExports, 'follow'>>, job: ExportJob, signal: AbortSignal): Promise<ExportJob> {
+  if (!service.follow) return service.status(job.id, job.sequence, signal);
+  return new Promise((resolve, reject) => {
+    let stop: (() => void) | null = null;
+    let finished = false;
+    const done = () => { finished = true; stop?.(); signal.removeEventListener('abort', abort); };
+    const abort = () => { done(); reject(signal.reason); };
+    signal.addEventListener('abort', abort, { once: true });
+    stop = service.follow!(job.id, (next) => {
+      if (finished || (next.sequence === job.sequence && running(next))) return;
+      done();
+      resolve(next);
+    });
+    if (finished) stop();
+  });
+}
 
 /**
  * One export, as a browser download is: its toast says it is being prepared ("Preparing
@@ -45,7 +66,7 @@ async function runExport({ record, service, downloads, t, signal, onRequest }: {
         if (signal.aborted) return;
         onRequest(request);
       }
-      job = job ? await service.status(job.id, job.sequence, signal) : await service.create(request, signal);
+      job = job ? await nextJob(service, job, signal) : await service.create(request, signal);
       if (signal.aborted) return;
       failures = 0;
       if (running(job)) continue;

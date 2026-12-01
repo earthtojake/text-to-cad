@@ -116,13 +116,15 @@ test('a document is watched through the events port: its new versions, its going
   const document = await documents.open(ID);
   const heard = [];
   const stop = document.watch(change => heard.push(change));
-  assert.deepEqual([...events.subscriptions][0].watched, { documents: [ID], places: [] });
+  assert.deepEqual([...events.subscriptions][0].watched, { documents: [ID] });
   events.say('document', { id: ID, version: 'doc-1', files: READ.files });
   events.say('document', { id: 'another', version: 'x' });
   events.say('document', { id: ID, version: 'doc-2', files: READ.files });
   events.say('build', { id: ID, state: 'building', progress: { kind: 'build', stage: 'run' }, failure: null });
   events.say('document', { id: ID, gone: true });
   events.say('document', { id: ID, gone: true });
+  events.say('refused', { documents: ['another'], error: 'no document another is here' });
+  events.say('refused', { documents: [ID], error: 'no document is here by that id' });
   events.say('connection', { connected: false });
   events.say('connection', { connected: true });
   events.say('document', { id: ID, version: 'doc-2', files: READ.files });
@@ -130,6 +132,7 @@ test('a document is watched through the events port: its new versions, its going
     { type: 'version', version: 'doc-2' },
     { type: 'build', build: { state: 'building', progress: { kind: 'build', stage: 'run' }, failure: null } },
     { type: 'gone' },
+    { type: 'refused', error: 'no document is here by that id' },
     { type: 'connection', connected: false },
     { type: 'connection', connected: true },
     { type: 'version', version: 'doc-2' },
@@ -188,6 +191,17 @@ test("a document's exports are the engine's jobs, each made at its own route at 
   await document.exports.create(request);
   assert.deepEqual(asked.at(-1), ['POST', `/api/documents/${ID}/exports`, request, '1']);
   assert.equal(document.exports.fileUrl('job'), 'http://one.test/api/exports/job/file');
+  assert.equal(document.exports.follow, undefined, 'no events port: its jobs are asked of their status route');
+  // With one, a job's state is heard as the engine says it, by its own id.
+  const events = port();
+  const followed = await createEngineDocuments({ origin: 'http://one.test', fetch, events }).open(ID);
+  const heard = [];
+  const stop = followed.exports.follow('job', job => heard.push(job.state));
+  assert.deepEqual([...events.subscriptions][0].watched, { exports: ['job'] });
+  events.say('export', { id: 'other', state: 'ready' });
+  events.say('export', { id: 'job', state: 'running' });
+  stop();
+  assert.deepEqual([heard, events.subscriptions.size], [['running'], 0]);
 });
 
 test('a read its host holds already (a launch carried it) is taken by the first open of its document, the engine not asked', async () => {

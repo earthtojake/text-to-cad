@@ -27,10 +27,10 @@ test('one stream names everything subscribed, and is opened again when that chan
   const first = [];
   const second = [];
   const stopFirst = port.subscribe({ documents: ['b', 'a'], places: [] }, event => first.push(event));
-  const stopSecond = port.subscribe({ documents: ['a'], places: ['recents'] }, event => second.push(event));
+  const stopSecond = port.subscribe({ documents: ['a'], places: ['recents'], exports: ['job-1'] }, event => second.push(event));
   await settled();
   assert.equal(made.length, 1, 'two subscriptions made at once are one stream');
-  assert.equal(live()[0].url, 'http://one.test/api/events?doc=a&doc=b&home=recents');
+  assert.equal(live()[0].url, 'http://one.test/api/events?doc=a&doc=b&home=recents&export=job-1');
   live()[0].answer();
   live()[0].say('document', { id: 'a', version: 'v1', files: [] });
   assert.deepEqual([first, second].map(heard => heard.map(({ event, data }) => [event, data.id])), [[['document', 'a']], [['document', 'a']]],
@@ -38,7 +38,7 @@ test('one stream names everything subscribed, and is opened again when that chan
   stopFirst();
   await settled();
   assert.equal(live().length, 1);
-  assert.equal(live()[0].url, 'http://one.test/api/events?doc=a&home=recents', 'opened again for what is still watched');
+  assert.equal(live()[0].url, 'http://one.test/api/events?doc=a&home=recents&export=job-1', 'opened again for what is still watched');
   assert.equal(made[0].closed, true);
   stopSecond();
   await settled();

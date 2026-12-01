@@ -125,8 +125,13 @@ export function createEngineDocuments({ origin = '', fetch: fetchImpl = globalTh
     return (onChange) => {
       let last = version;
       let gone = false;
-      return events.subscribe({ documents: [id], places: [] }, ({ event, data } = {}) => {
+      // The first event of it is its state now: a version other than the one read is a change, as any later one is.
+      return events.subscribe({ documents: [id] }, ({ event, data } = {}) => {
         if (event === 'connection') { onChange({ type: 'connection', connected: Boolean(data?.connected) }); return; }
+        if (event === 'refused') {
+          if (Array.isArray(data?.documents) && data.documents.includes(id)) onChange({ type: 'refused', error: text(data.error) || `The engine would not watch ${id}.` });
+          return;
+        }
         if (data?.id !== id) return;
         if (event === 'document') {
           if (data.gone === true) {
@@ -196,6 +201,10 @@ export function createEngineDocuments({ origin = '', fetch: fetchImpl = globalTh
         ...jobs, formats: Object.freeze(formats),
         // An export of this document at the version on screen: refused (409) where its files are not that version now.
         create: (request, signal) => jobs.create(request, signal, `${DOCUMENTS}/${encodeURIComponent(id)}/exports`),
+        // Its job's state as the engine says it, each change (the first, its state now), where the host hears events.
+        ...(events ? { follow: (job, onJob) => events.subscribe({ exports: [job] }, ({ event, data } = {}) => {
+          if (event === 'export' && data?.id === job) onJob(data);
+        }) } : {}),
       }) } : {}),
       ...(local ? { local: Object.freeze({ path: text(local.path), project: record(local.project),
         producers: Array.isArray(local.producers) ? local.producers : [], sourcePresent: local.sourcePresent === true }) } : {}),

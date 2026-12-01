@@ -304,3 +304,26 @@ it('the toasts stand at the top right under the viewer\'s navbar, by its 16px gu
     unmount();
   }
 });
+
+it("a document's own exports make its export, and its job's progress is heard as its events say it, never asked of the status route", async () => {
+  const { service: host, jobs } = server();
+  const followers = new Map<string, (job: any) => void>();
+  const stopped: string[] = [];
+  const own = { ...server().service, formats: ['step', 'stl'], create: vi.fn(host.create), status: vi.fn(),
+    follow: vi.fn((id: string, onJob: (job: any) => void) => { followers.set(id, onJob); return () => { stopped.push(id); }; }) };
+  const downloads = { save: vi.fn(), remember: vi.fn() };
+  mount(undefined, downloads, { view: { ...part, exports: own } as never });
+  const user = userEvent.setup({ skipHover: true });
+  await openExport(user);
+  // The document's formats alone: no 3MF, GLB or XBF though its kind writes them.
+  expect(within(menu()!).getAllByRole('menuitem').map(item => item.textContent)).toEqual(['STEP', 'STL']);
+  await user.click(within(menu()!).getByRole('menuitem', { name: 'STEP' }));
+  await shown('loading', 'Preparing part.step…');
+  const [id] = [...jobs.keys()];
+  await waitFor(() => expect(followers.has(id)).toBe(true));
+  // Its state now, as the first event says it, is no news; a change is.
+  await act(async () => followers.get(id)!({ ...jobs.get(id), sequence: 0 }));
+  await act(async () => followers.get(id)!({ ...jobs.get(id), sequence: 2, state: 'ready', stage: 'Ready to save' }));
+  await waitFor(() => expect(downloads.save).toHaveBeenCalledWith(`/s/session/api/v1/exports/${id}/file`, 'part.step'));
+  expect([own.status.mock.calls.length, host.status.mock.calls.length, stopped]).toEqual([0, 0, [id]]);
+});
