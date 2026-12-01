@@ -1,5 +1,5 @@
-"""The kinds of documents the engine's HTTP API names (a read's ``kind`` under ``/api``, an address's under ``/api/v1``), and the
-formats each exports.
+"""The kinds of documents the engine's HTTP API names (a read's ``kind`` under ``/api``, an address's under
+``/api/v1``), and the formats each exports.
 
 Every document the pages read is one of ``KINDS``, a lower-case word: a model's document is its ``.xbf``, kind
 ``xbf``, whether a live worker holds the build that wrote it or not; any other file's is named by its extension
