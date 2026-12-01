@@ -43,6 +43,8 @@ const IDLE = Object.freeze({ document: null, value: null, version: "", busy: tru
  *   told once: the host is asked to reload (the file viewer then says what became of the file). Should it come back,
  *   its next version is read as any is.
  * - **Build.** A backend that builds the document says its build (`CadDocument.build`, then `build` changes): `build`.
+ * - **Refused.** A backend that would not watch it (`refused`, in its words) leaves its changes unheard: that is the
+ *   load's `failure` (the value on screen kept), and Retry asks again.
  * - **Preview.** `preview` (a `CadDocument` the renderer was handed, a model at other values of its parameters) is
  *   read by the same reader, with the value on screen and the preview before it as `previous`, and drawn in the
  *   document's place (`drawn`) once it is ready; `null` puts the document's own value back. A preview is never the
@@ -142,6 +144,11 @@ export function useDocument({ documents, file, read, release = () => {}, adopt =
         if (change.type === "version") { heard = change.version; wake(); }
         else if (change.type === "gone") goneNow();
         else if (change.type === "build") setState(current => ({ ...current, build: change.build }));
+        // The backend would not watch it: its changes go unheard, which is said (a Retry asks again).
+        else if (change.type === "refused") {
+          setState(current => ({ ...current, busy: false, failure: { error: Object.assign(new Error(change.error), { code: "cad-watch-refused" }),
+            version: "", retryable: true, stopped: false } }));
+        }
         // The engine came back: a failure that may pass on its own is tried again (its state is said again anyway).
         else if (change.type === "connection" && change.connected) {
           const failure = live.current.failure;

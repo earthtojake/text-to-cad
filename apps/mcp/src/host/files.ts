@@ -33,7 +33,11 @@ export function frameDocumentStore(store: FileStore = frameFileStore()): CadFile
       const value = await store.get(id, key(name, version));
       return value instanceof ArrayBuffer ? new Uint8Array(value) : null;
     },
-    // A copy of its own: the reader may hand its bytes on (a Worker takes them whole).
-    async put(id, name, version, bytes) { await store.put(id, key(name, version), bytes.slice().buffer); },
+    // The bytes are lent (the page's memory of them): IndexedDB copies them as it writes them, so none is made here
+    // but for bytes that are a view of a larger buffer.
+    async put(id, name, version, bytes) {
+      const whole = bytes.byteOffset === 0 && bytes.byteLength === bytes.buffer.byteLength;
+      await store.put(id, key(name, version), (whole ? bytes : bytes.slice()).buffer as ArrayBuffer);
+    },
   };
 }

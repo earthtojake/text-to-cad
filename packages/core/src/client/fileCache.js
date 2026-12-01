@@ -65,11 +65,9 @@ export function createFileCache({ maxBytes = FILE_CACHE_BYTES, store = null } = 
       const fetched = !bytes;
       if (fetched) bytes = own(await fetch());
       keep(key, bytes);
-      // Told, not waited on: a store that is slow to keep them holds up no read, and one that fails costs nothing.
-      if (fetched && store) {
-        const copy = bytes.slice();
-        void Promise.resolve().then(() => store.put(id, name, version, copy)).catch(() => {});
-      }
+      // Told, not waited on: a store that is slow to keep them holds up no read, and one that fails costs nothing. It is
+      // lent the bytes this memory holds (it copies what it keeps), so a file is never copied for it.
+      if (fetched && store) void Promise.resolve().then(() => store.put(id, name, version, bytes)).catch(() => {});
       return bytes.slice();
     },
     /** Everything let go. */
