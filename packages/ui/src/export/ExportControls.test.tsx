@@ -311,6 +311,7 @@ it("a document's own exports make its export, and its job's progress is heard as
   const stopped: string[] = [];
   const own = { ...server().service, formats: ['step', 'stl'], create: vi.fn(host.create), status: vi.fn(),
     follow: vi.fn((id: string, onJob: (job: any) => void) => { followers.set(id, onJob); return () => { stopped.push(id); }; }) };
+  // One watch for the job's whole run, however many states it goes through.
   const downloads = { save: vi.fn(), remember: vi.fn() };
   mount(undefined, downloads, { view: { ...part, exports: own } as never });
   const user = userEvent.setup({ skipHover: true });
@@ -323,7 +324,24 @@ it("a document's own exports make its export, and its job's progress is heard as
   await waitFor(() => expect(followers.has(id)).toBe(true));
   // Its state now, as the first event says it, is no news; a change is.
   await act(async () => followers.get(id)!({ ...jobs.get(id), sequence: 0 }));
+  await act(async () => followers.get(id)!({ ...jobs.get(id), sequence: 1, state: 'running', stage: 'Writing' }));
   await act(async () => followers.get(id)!({ ...jobs.get(id), sequence: 2, state: 'ready', stage: 'Ready to save' }));
   await waitFor(() => expect(downloads.save).toHaveBeenCalledWith(`/s/session/api/v1/exports/${id}/file`, 'part.step'));
-  expect([own.status.mock.calls.length, host.status.mock.calls.length, stopped]).toEqual([0, 0, [id]]);
+  expect([own.status.mock.calls.length, host.status.mock.calls.length, stopped, own.follow.mock.calls.length]).toEqual([0, 0, [id], 1]);
+});
+
+it("an export whose job the engine would not watch asks its status route instead", async () => {
+  const { service: host, jobs, waiting, finish } = server();
+  let refuse = () => {};
+  const own = { ...host, formats: ['step'], follow: vi.fn((_id: string, _onJob: unknown, onRefused: () => void) => { refuse = onRefused; return () => {}; }) };
+  const downloads = { save: vi.fn(), remember: vi.fn() };
+  mount(undefined, downloads, { view: { ...part, exports: own } as never });
+  const user = userEvent.setup({ skipHover: true });
+  await exportOnce(user);
+  await waitFor(() => expect(own.follow).toHaveBeenCalledTimes(1));
+  await act(async () => refuse());
+  const [id] = [...jobs.keys()];
+  await waitFor(() => expect(waiting.has(id)).toBe(true));
+  await finish(id);
+  await waitFor(() => expect(downloads.save).toHaveBeenCalledTimes(1));
 });

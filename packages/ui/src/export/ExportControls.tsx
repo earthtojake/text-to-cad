@@ -17,30 +17,37 @@ const message = (error: unknown) => error instanceof Error ? error.message : Str
 const retryable = (error: unknown) => !(error instanceof ExportRequestError) || error.status >= 500;
 const running = (job: ExportJob) => job.state === 'queued' || job.state === 'running' || job.state === 'cancelling';
 
+const REFUSED = Symbol('refused');
 /**
- * A job's next state: as the engine's events say it where its service hears them (`follow`: the first event its state
- * now, so nothing said before the watch began is missed), else -- and where the engine would not watch it -- asked of
- * its status route, which waits for a change.
+ * A job's states, as the engine's events say them where its service hears them (`follow`): ONE watch for the job's
+ * whole run, its first event the state now, so nothing said before it began is missed; `next(job)` answers the first
+ * state after `job` -- and, where the engine would not watch the job, asks its status route, which waits for a change.
+ * A service that hears no events has none: its jobs are asked of their status route.
  */
-function nextJob(service: ExportService & Partial<Pick<CadDocumentExports, 'follow'>>, job: ExportJob, signal: AbortSignal): Promise<ExportJob> {
-  if (!service.follow) return service.status(job.id, job.sequence, signal);
-  return new Promise((resolve, reject) => {
-    let stop: (() => void) | null = null;
-    let finished = false;
-    const done = () => { finished = true; stop?.(); signal.removeEventListener('abort', abort); };
-    const abort = () => { done(); reject(signal.reason); };
-    signal.addEventListener('abort', abort, { once: true });
-    stop = service.follow!(job.id, (next) => {
-      if (finished || (next.sequence === job.sequence && running(next))) return;
-      done();
-      resolve(next);
-    }, () => {
-      if (finished) return;
-      done();
-      service.status(job.id, job.sequence, signal).then(resolve, reject);
-    });
-    if (finished) stop();
-  });
+function jobFeed(service: ExportService & Partial<Pick<CadDocumentExports, 'follow'>>, id: string) {
+  if (!service.follow) return null;
+  const heard: (ExportJob | typeof REFUSED)[] = [];
+  let waiting: ((item: ExportJob | typeof REFUSED) => void) | null = null;
+  const say = (item: ExportJob | typeof REFUSED) => { if (waiting) { const resolve = waiting; waiting = null; resolve(item); } else heard.push(item); };
+  const stop = service.follow(id, say, () => say(REFUSED));
+  let refused = false;
+  return {
+    async next(job: ExportJob, signal: AbortSignal): Promise<ExportJob> {
+      for (;;) {
+        if (refused) return service.status(job.id, job.sequence, signal);
+        const item = heard.length ? heard.shift()! : await new Promise<ExportJob | typeof REFUSED>((resolve, reject) => {
+          const abort = () => { waiting = null; reject(signal.reason); };
+          if (signal.aborted) { abort(); return; }
+          signal.addEventListener('abort', abort, { once: true });
+          waiting = (value) => { signal.removeEventListener('abort', abort); resolve(value); };
+        });
+        if (item === REFUSED) { refused = true; continue; }
+        if (item.sequence === job.sequence && running(item)) continue;
+        return item;
+      }
+    },
+    stop,
+  };
 }
 
 /**
@@ -63,15 +70,17 @@ async function runExport({ record, service, downloads, t, signal, onRequest }: {
   toast.loading(t()('export.preparing', { name: record.filename }), { id });
   const fail = (reason: string) => toast.error(reason || t()('export.failed'), { id, duration: Infinity, closeButton: true });
   let job: ExportJob | null = null;
+  let feed: ReturnType<typeof jobFeed> = null;
   let failures = 0;
-  for (;;) {
+  try { for (;;) {
     try {
       if (!request.epoch) {
         request = { ...request, epoch: await service.epoch(signal) };
         if (signal.aborted) return;
         onRequest(request);
       }
-      job = job ? await nextJob(service, job, signal) : await service.create(request, signal);
+      if (job && !feed) feed = jobFeed(service, job.id);
+      job = job ? await (feed ? feed.next(job, signal) : service.status(job.id, job.sequence, signal)) : await service.create(request, signal);
       if (signal.aborted) return;
       failures = 0;
       if (running(job)) continue;
@@ -90,6 +99,8 @@ async function runExport({ record, service, downloads, t, signal, onRequest }: {
       // The toast keeps spinning: the job may still be running, and the poll resumes on its own.
       await exportPause(Math.min(1000 * 2 ** failures++, 10000), signal);
     }
+  } } finally {
+    feed?.stop();
   }
 }
 
