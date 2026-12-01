@@ -77,8 +77,15 @@ def converse(tmp: Path) -> dict:
         if isinstance(read, dict):  # its id (of this run's path) and its file's state on this disk
             read.update(id="<id>", version="<version>", files=[{**file, "version": "<version>"} for file in read["files"]])
         launch = (result.get("structuredContent") or {}).get("launch")
-        if isinstance(launch, dict):  # this run's install and machine, not the contract
-            launch.update({key: f"<{key}>" for key in ("version", "platform", "pick", "pickAny", "reveal") if key in launch})
+        if isinstance(launch, dict) and "version" in launch:  # this run's install, not the contract
+            launch["version"] = "<version>"
+        described = result.get("_meta", {}).get("dev.texttocad/server")
+        if isinstance(described, dict):  # this run's engine and machine: which keys it says is the contract, not their values
+            described.update({key: f"<{key}>" for key in described if key not in ("app", "capabilities", "kinds")})
+            described["capabilities"] = {name: f"<{name}>" for name in described["capabilities"]}
+        home = result.get("_meta", {}).get("dev.texttocad/home")
+        if isinstance(home, dict):  # a digest of this run's state
+            home["revision"] = "<revision>"
     text = json.dumps(record, indent=1, sort_keys=True).replace(str(tmp), "<tmp>")
     return json.loads(re.sub(r"ui://cad/[0-9A-Za-z.+_-]+/[0-9a-f]{16}/", "ui://cad/<release>/<build>/", text))
 
