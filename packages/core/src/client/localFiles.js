@@ -8,7 +8,7 @@
 // - a mesh file (an STL, a GLB, a 3MF): its file, and the files beside it a GLB names (an external buffer or image, by
 //   its URI relative to the GLB);
 // - a robot description (a URDF, an SRDF): the description and the files it names (its paired URDF, its link meshes
-//   and the files beside a GLB it names, a `package.xml`), which the page's resolver resolves (`robotDocument.js`,
+//   and the files beside a GLB it names, a `package.xml`), which the page's resolver resolves (`lib/urdf/loadRobot.js`,
 //   `lib/urdf/robotDescription.js`); they are found by resolving it here once. A description that does not resolve is
 //   refused as it opens, unless the set lists its files: then they are its files, and its view says why (a share's
 //   robot whose mesh `cad share` left out, which its manifest says: `leftOut`);
@@ -24,11 +24,8 @@
 // kernel document's exports are made in the page by the view core (`viewcore.js`); its parameters are the file's own,
 // read only, which its reader reads from it (no `parameters`: nothing here can build a preview). The viewer's CAD
 // service over it (`openLocalDocument`) is that one document's `documents` and what the renderers not yet reading a
-// `CadDocument` ask of a CAD client, from those files alone.
+// `CadDocument` (a KiCad board's, a schematic's) ask of a CAD client, from those files alone.
 
-import { retainGlbMeshWorker } from '../lib/render/glbMeshWorkerClient.js';
-import { retainStlMeshWorker } from '../lib/render/stlMeshWorkerClient.js';
-import { scopeCadResources } from '../lib/resources.js';
 import { createViewCoreAt } from '../lib/xbf/viewCore.js';
 import { createViewCoreExports } from './viewcore.js';
 import { xbfDigest, xbfStem } from '../lib/xbf/xbfDocument.js';
@@ -37,7 +34,6 @@ import { folderOf, joinPath, normalizePath, posixName } from '../lib/urdf/meshRe
 import { kicadProjectFiles } from '../lib/kicad/projectFiles.js';
 import { kicadDocument, KICAD_KINDS } from './kicadDocument.js';
 import { missingDocument } from './engineDocuments.js';
-import { robotDocument, ROBOT_KINDS } from './robotDocument.js';
 
 // The kinds a page opens with no engine, by suffix.
 const SUFFIXES = Object.freeze({ step: 'step', stp: 'step', xbf: 'xbf', dxf: 'dxf', stl: 'stl', glb: 'glb', '3mf': '3mf', urdf: 'urdf', srdf: 'srdf',
@@ -47,10 +43,11 @@ const SUFFIXES = Object.freeze({ step: 'step', stp: 'step', xbf: 'xbf', dxf: 'dx
 const KERNEL_KINDS = Object.freeze(['xbf', 'step', 'dxf']);
 const EXPORTED = Object.freeze(['xbf', 'step']);
 const MESH_KINDS = Object.freeze(['stl', 'glb', '3mf']);
+const ROBOT_KINDS = Object.freeze(['urdf', 'srdf']);
 /** The kinds `openLocalDocument` opens. */
 export const LOCAL_DOCUMENT_KINDS = Object.freeze(['step', 'xbf', 'dxf', 'stl', 'glb', '3mf', 'urdf', 'srdf', 'kicad_pcb', 'kicad_sch']);
-/** The origin a document's files are named under (its resources' URLs): a name no network has. */
-export const FILES_ORIGIN = 'http://files.invalid';
+/** The origin a GLB's files beside it are resolved under: a name no network has. */
+const FILES_ORIGIN = 'http://files.invalid';
 
 function abortError() {
   return new DOMException('The operation was aborted.', 'AbortError');
@@ -238,7 +235,7 @@ export async function openFilesDocument({ path, files, read, list, kind, id, ver
  * name `/<name>` or its path among the files), read by the page's view core (`viewCore()`: the one `viewCore` gives,
  * by default one of this page's origin's, which writes a kernel document's exports too). `kicadPlotter`: the KiCad
  * reader a board or a schematic is plotted by, by default the page's (a test's stand-in); `DOMParser`: the XML reader
- * a robot's descriptions are read by, by default the page's. Disposing the service disposes the document.
+ * a robot's descriptions are found by as it opens, by default the page's. Disposing the service disposes the document.
  * @param {Parameters<typeof openFilesDocument>[0] & { viewCore?: (() => object) | null, kicadPlotter?: { plot: Function } | null }} options
  * @returns {Promise<import('./types.js').CadFilesClient>}
  */
@@ -247,7 +244,7 @@ export async function openLocalDocument({ viewCore = null, kicadPlotter = null, 
   const coreOf = () => core || (core = viewCore ? viewCore() : createViewCoreAt());
   const document = await openFilesDocument({ ...options, viewCore: coreOf });
   try {
-    return filesClient(document, { coreOf, dispose: () => core?.dispose(), kicadPlotter, DOMParser: options.DOMParser ?? null });
+    return filesClient(document, { coreOf, dispose: () => core?.dispose(), kicadPlotter });
   } catch (error) {
     document.dispose();
     throw error;
@@ -255,19 +252,17 @@ export async function openLocalDocument({ viewCore = null, kicadPlotter = null, 
 }
 
 /** The viewer's CAD service over one document read from files (`openLocalDocument`'s). */
-function filesClient(document, { coreOf, dispose: disposeCore, kicadPlotter, DOMParser }) {
+function filesClient(document, { coreOf, dispose: disposeCore, kicadPlotter }) {
   const { id, kind, name, version } = document;
   const own = document.files[0];
   const lifetime = new AbortController();
-  const sessions = new Set();
   let disposed = false;
   const read = (file, { signal } = {}) => {
     if (disposed) throw abortError();
     return document.read(file, { signal: signal ? AbortSignal.any([signal, lifetime.signal]) : lifetime.signal });
   };
-  // A file is named by its own name, whatever its kind; a mesh file's resources read it by its path among the files.
-  const entry = { id, file: `/${name}`, name, kind, hash: version,
-    ...(KERNEL_KINDS.includes(kind) ? { bytes: own.size } : MESH_KINDS.includes(kind) ? { url: fileUrl(own.name), bytes: own.size } : {}) };
+  // A file is named by its own name, whatever its kind.
+  const entry = { id, file: `/${name}`, name, kind, hash: version, ...(KERNEL_KINDS.includes(kind) || MESH_KINDS.includes(kind) ? { bytes: own.size } : {}) };
   // The one document, by any name the page has for it: its id, `/<its name>`, its path among the files.
   const names = path => path === entry.file || path === id || normalizePath(String(path || '').replace(/^\/+/, '')) === document.file;
   const documents = {
@@ -288,44 +283,6 @@ function filesClient(document, { coreOf, dispose: disposeCore, kicadPlotter, DOM
     })().catch((error) => { project = null; throw error; })) })
     : null;
 
-  // ---- a robot: its files, resolved in the page ----------------------------------------------------------------
-  const facts = document.facts || {};
-  const robot = ROBOT_KINDS.includes(kind)
-    ? robotDocument({ doc: id, kind, name, ...(DOMParser ? { DOMParser } : {}), read: async () => ({
-      path: own.name, version, names: document.files.map(file => file.name), urdf: facts.urdf ?? null,
-      packages: facts.packages ?? null, references: facts.references ?? null, leftOut: facts.leftOut ?? [],
-      bytes: (file, options) => read(file, options), url: fileUrl }) })
-    : null;
-
-  // ---- resources: what a renderer's loaders read (a mesh file, a robot's meshes) ----------------------------------
-  const notListed = path => Object.assign(new Error(`This document holds no ${path}.`), { status: 404, code: 'cad-file-missing' });
-  /** The file a resource URL names: a path among the files, or one under the files' origin. */
-  function pathOf(url) {
-    const text = String(url);
-    const resolved = new URL(text.startsWith(FILES_ORIGIN) ? text : `${FILES_ORIGIN}/${text.replace(/^\.?\//, '')}`);
-    if (resolved.origin !== FILES_ORIGIN) throw notListed(text);
-    return decodeURIComponent(resolved.pathname.slice(1));
-  }
-  const sizes = new Map(document.files.map(file => [file.name, file.size]));
-  const provider = {
-    cacheKey: url => `files:${id}:${version}:${pathOf(url)}`,
-    readBytes: (url, options = {}) => read(pathOf(url), options).then(bytes => {
-      if (options.maxBytes && bytes.byteLength > options.maxBytes) throw new Error('CAD resource exceeds its byte limit');
-      return bytes.buffer;
-    }),
-    readJson: async (url, options) => JSON.parse(new TextDecoder().decode(await read(pathOf(url), options))),
-    async byteLength(url) { return sizes.get(pathOf(url)) ?? null; },
-    // A file a mesh names beside it (a GLB's external buffer) is one of the document's own, never another host's.
-    resolveDependency(from, reference) {
-      const resolved = new URL(String(reference), new URL(`${FILES_ORIGIN}/${fileUrl(pathOf(from))}`));
-      if (resolved.origin !== FILES_ORIGIN) throw new Error(`a model may load only a file beside it, not ${reference}`);
-      return decodeURIComponent(resolved.pathname.slice(1));
-    },
-    // A worker is handed the bytes, its own copy: the files are no URL a worker could fetch.
-    async workerTicket(url, options = {}) { return { kind: 'bytes', bytes: await provider.readBytes(url, options) }; },
-  };
-  const resources = scopeCadResources(provider, lifetime.signal);
-
   const catalog = Object.freeze({ entries: [entry], revision: version });
   const snapshot = Object.freeze({ entries: Object.freeze([entry]), revision: 1, hydrated: true, refreshing: false, error: '',
     engineGone: false, engineRefused: false, catalogRevision: version });
@@ -340,14 +297,12 @@ function filesClient(document, { coreOf, dispose: disposeCore, kicadPlotter, DOM
     documents,
     viewCore: coreOf,
     file: entry.file,
-    resources,
     getSnapshot: () => snapshot,
     // The document is as it was read: nothing it holds changes, so there is nothing to hear.
     subscribe: () => () => {},
     refresh: async () => catalog,
     async resolveEntry(path) { await ours(path); return entry; },
     entryOf: path => (names(path) ? entry : null),
-    ...(robot ? { async robotDocument(file) { await ours(file); return robot; } } : {}),
     ...(kicad ? {
       async kicadDocument(file) { await ours(file); return kicad; },
       async plotPayload(file, { signal, sheet, index } = {}) {
@@ -355,26 +310,12 @@ function filesClient(document, { coreOf, dispose: disposeCore, kicadPlotter, DOM
         return (await kicad.plot({ signal, sheet, index })).payload;
       },
     } : {}),
-    createRenderSession() {
-      if (disposed) throw new Error('This document has been closed.');
-      const controller = new AbortController();
-      const releases = [retainGlbMeshWorker(), retainStlMeshWorker()];
-      let done = false;
-      const session = { resources, signal: controller.signal, dispose() {
-        if (done) return;
-        done = true;
-        controller.abort();
-        for (const release of releases) release();
-        sessions.delete(session);
-      } };
-      sessions.add(session);
-      return session;
-    },
+    // The one document is on screen while the service is: nothing to read again.
+    createRenderSession: () => ({ dispose() {} }),
     dispose() {
       if (disposed) return;
       disposed = true;
       lifetime.abort();
-      for (const session of [...sessions]) session.dispose();
       document.dispose();
       disposeCore();
     },

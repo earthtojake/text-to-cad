@@ -1,7 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { isDocumentId } from "@cad/core/lib/cadRefs.js";
-import { failureAlert } from "../kit/status/loadAlerts.js";
-import { english } from "../../i18n/core.js";
 
 const emptyCommands = Object.freeze({});
 const emptySubscribe = () => () => {};
@@ -47,29 +45,6 @@ export function useWorkspaceDocument({ view, data }) {
   }, [client, file.path, reload]);
   return { client, entry: liveEntry, modelKey, resource, commands, services: shellServices,
     acknowledgeCommand: services.commands?.acknowledge, catalogError: catalog.error, reopen };
-}
-
-/**
- * The alert for a document load, as `useRendererShell` takes it in `load.alert`:
- * the catalog could not be read, or the file's loader raised. With a scene
- * already on screen a failed reload can be dismissed, leaving that scene to use.
- *
- * Said in `t`'s language (English unless one is given).
- *
- * @param {{ catalogError?: unknown, error?: any, modelKey: string, hasScene: boolean,
- *   t?: (key: string, params?: Record<string, unknown>) => string }} state
- */
-export function workspaceLoadAlert({ catalogError, error, modelKey, hasScene, t = english }) {
-  if (catalogError && !hasScene) return {
-    severity: "error", kind: "status", title: t("alert.openModelFailed"),
-    message: t("alert.catalogFailed"),
-    recovery: t("alert.catalogRecovery"),
-    details: catalogError, reload: true
-  };
-  if (!error) return null;
-  // The view core's own refusals (this browser cannot run it; a document too large for it) are said as such.
-  const alert = failureAlert(modelKey, error?.message || error, error?.failure || (/^view-core-/.test(String(error?.code || "")) ? { kind: error.code } : undefined), false, t);
-  return hasScene ? { ...alert, blocking: false, message: t("alert.modelStillShown", { message: alert.message }) } : alert;
 }
 
 /**

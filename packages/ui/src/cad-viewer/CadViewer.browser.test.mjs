@@ -40,9 +40,11 @@ const row = name => {
 };
 const envelope = name => ({ id: idOf(name), kind: 'stl', name, version: `v-${name}`, state: 'live', source: { type: 'file', path: pathOf(name), present: true },
   producers: [], api: `/api/v1/documents/stl/${idOf(name)}`, exports: [], revision: `r-${name}`,
-  entry: { id: idOf(name), file: pathOf(name), kind: 'stl', url: `/api/v1/local/files?path=${encodeURIComponent(pathOf(name))}`, hash: `h-${name}`,
+  entry: { id: idOf(name), file: pathOf(name), kind: 'stl', hash: `h-${name}`,
     bytes: files.get(name).bytes.length, project: { id: PROJECT.id, name: PROJECT.name, root: ROOT, folder: '' } } });
 const named = path => [...files.keys()].find(name => pathOf(name) === path) ?? null;
+// A file's document as the engine reads it (`GET /api/documents`): its one file, by its name.
+const documentRead = name => ({ id: idOf(name), kind: 'stl', name, version: `v-${name}`, files: [{ name, size: files.get(name).bytes.length, version: `v-${name}` }], exports: [] });
 
 before(async () => {
   temporary = await mkdtemp(join(tmpdir(), 'text-to-cad-cad-viewer-browser-'));
@@ -59,6 +61,23 @@ before(async () => {
     const route = url.pathname;
     if (route === '/harness.js') { response.setHeader('Content-Type', 'text/javascript'); response.end(bundle); return; }
     if (route === '/styles.css') { response.setHeader('Content-Type', 'text/css'); response.end(css); return; }
+    // A document's read, by its path or its id, and its file's bytes by its name: a file deleted is not there.
+    if (route === '/api/documents') {
+      const name = named(url.searchParams.get('path'));
+      if (name) json(documentRead(name)); else json({ error: `no CAD file at ${url.searchParams.get('path')}` }, 404);
+      return;
+    }
+    const document = /^\/api\/documents\/([^/]+)(\/file)?$/.exec(route);
+    if (document) {
+      const name = [...files.keys()].find(each => idOf(each) === document[1]);
+      if (!name) { json({ error: `no document ${document[1]} is here` }, 404); return; }
+      if (!document[2]) { json(documentRead(name)); return; }
+      if (url.searchParams.get('name') !== name) { json({ error: 'no such file' }, 404); return; }
+      response.setHeader('Content-Type', 'application/octet-stream');
+      response.setHeader('x-cad-version', `v-${name}`);
+      response.end(files.get(name).bytes);
+      return;
+    }
     if (!route.startsWith('/api/v1/')) {
       response.setHeader('Content-Type', 'text/html');
       response.end('<!doctype html><html><head><link rel="stylesheet" href="/styles.css"><style>body { margin: 0 }</style></head><body><div id="root"></div><script type="module" src="/harness.js"></script></body></html>');
@@ -88,13 +107,6 @@ before(async () => {
       folderRead = Date.now();
       const words = (url.searchParams.get('q') || '').trim();
       json({ project: PROJECT, path: '', folders: [], truncated: false, documents: [...files.keys()].filter(name => !words || name.includes(words)).map(row) });
-      return;
-    }
-    if (route === '/api/v1/local/files') {
-      const name = named(url.searchParams.get('path'));
-      if (!name) { json({ error: 'not found' }, 404); return; }
-      response.setHeader('Content-Type', 'application/octet-stream');
-      response.end(files.get(name).bytes);
       return;
     }
     if (route === '/api/v1/server') { json({ app: 'cad-viewer' }); return; }

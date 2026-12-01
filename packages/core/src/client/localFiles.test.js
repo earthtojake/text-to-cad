@@ -12,7 +12,7 @@ import { ENGINE_ENVIRONMENT, fakeCore, fixtureDxf, fixtureXbf } from '../lib/xbf
 import { loadDrawingDocument } from '../lib/drawing2d/drawingDocument.js';
 import { xbfDigest } from '../lib/xbf/xbfDocument.js';
 import { provideXbfLookEnvironment } from '../lib/xbf/xbfLook.js';
-import { robotResources } from '../lib/urdf/loadRobot.js';
+import { resolveRobotDocument } from '../lib/urdf/loadRobot.js';
 
 provideXbfLookEnvironment(async () => ENGINE_ENVIRONMENT);
 const { DOMParser } = new JSDOM().window;
@@ -74,8 +74,10 @@ test('a mesh file opens with its bytes as its source, a GLB with the files it na
   const stl = encode('solid x\nendsolid x\n');
   const client = await openLocalDocument({ path: 'meshes/plate.STL', read: async file => (file === 'meshes/plate.STL' ? stl : null) });
   const entry = await client.resolveEntry('/plate.STL');
-  assert.deepEqual([entry.kind, entry.url, entry.bytes], ['stl', 'meshes/plate.STL', stl.byteLength]);
-  assert.deepEqual(new Uint8Array(await client.resources.readBytes(entry.url)), stl);
+  assert.deepEqual([entry.kind, entry.bytes], ['stl', stl.byteLength]);
+  const document = await client.documents.open('/plate.STL');
+  assert.deepEqual([document.kind, document.files], ['stl', [{ name: 'meshes/plate.STL', size: stl.byteLength, version: await xbfDigest(stl) }]]);
+  assert.deepEqual(await document.read('meshes/plate.STL'), stl);
   assert.equal(client.document.exports, undefined, 'no kernel document, no exports of the page\'s');
   client.dispose();
 
@@ -86,8 +88,7 @@ test('a mesh file opens with its bytes as its source, a GLB with the files it na
   const row = await opened.resolveEntry('/hand.glb');
   assert.equal(row.kind, 'glb');
   assert.deepEqual(opened.document.files.map(file => file.name), ['robot/hand.glb', 'robot/data/body buffer.bin']);
-  const beside = opened.resources.resolveDependency(row.url, 'data/body%20buffer.bin');
-  assert.deepEqual(new Uint8Array(await opened.resources.readBytes(beside)), buffer, "the GLB's buffer, read where it names it");
+  assert.deepEqual(await opened.document.read('robot/data/body buffer.bin'), buffer, "the GLB's buffer, one of its document's files");
   opened.dispose();
   await assert.rejects(openLocalDocument({ path: 'robot/hand.glb', files: { 'robot/hand.glb': glb } }), /names data\/body%20buffer.bin, and no file is at robot\/data\/body buffer.bin/);
   await assert.rejects(openLocalDocument({ path: 'robot/absent.glb', files }), /No file is at robot\/absent.glb/);
@@ -107,24 +108,18 @@ test("a robot description is the files it is drawn from, resolved in the page: i
   assert.equal(client.document.file, 'kinds.srdf');
   assert.deepEqual(client.document.files.map(file => file.name),
     ['kinds.srdf', 'kinds.urdf', 'meshes/arm.bin', 'meshes/arm.glb', 'meshes/odd name.3mf', 'meshes/turret.stl']);
-  const source = await client.robotDocument('/kinds.srdf');
-  assert.equal(source.next, undefined, 'files in hand do not change');
-  const { robot, primitives, version } = await source.resolve();
-  assert.equal(version, client.document.version);
+  assert.equal(client.document.watch, undefined, 'files in hand do not change');
+  const { robot, primitives } = await resolveRobotDocument(client.document, { DOMParser });
   const want = EXPECTED['kinds.srdf'].payload;
   assert.deepEqual(robot.articulation.poses, want.articulation.poses);
   assert.deepEqual(robot.visuals.map(visual => visual.id), want.visuals.map(visual => visual.id));
-  const resources = robotResources(client.resources, primitives);
+  // Each mesh is named by its file's name among the document's files, a primitive by the digest of the GLB the page made.
   for (const [index, visual] of robot.visuals.entries()) {
     const mesh = want.visuals[index].mesh;
-    assert.deepEqual(visual.mesh, mesh.object ? { format: 'glb', url: `robot-primitive:${mesh.object}` }
-      : { format: mesh.format, url: mesh.path.split('/').map(encodeURIComponent).join('/') });
-    const bytes = new Uint8Array(await resources.readBytes(visual.mesh.url));
-    if (mesh.object) assert.equal(await xbfDigest(bytes), mesh.object, 'a primitive is the GLB its digest names');
-    else assert.deepEqual(bytes, meshes[mesh.path]);
+    assert.deepEqual(visual.mesh, mesh.object ? { format: 'glb', url: `robot-primitive:${mesh.object}` } : { format: mesh.format, url: mesh.path });
+    if (mesh.object) assert.equal(await xbfDigest(primitives.get(mesh.object)), mesh.object, 'a primitive is the GLB its digest names');
+    else assert.deepEqual(await client.document.read(visual.mesh.url), meshes[mesh.path]);
   }
-  const armGlb = robot.visuals.find(visual => visual.mesh.url === 'meshes/arm.glb').mesh.url;
-  assert.deepEqual(new Uint8Array(await resources.readBytes(resources.resolveDependency(armGlb, 'arm.bin'))), meshes['meshes/arm.bin']);
   client.dispose();
 
   // An SRDF read through read(path) names its URDF, as files that cannot be listed cannot say it.
@@ -132,7 +127,7 @@ test("a robot description is the files it is drawn from, resolved in the page: i
   await assert.rejects(openLocalDocument({ path: 'kinds.srdf', read, DOMParser }), /cannot be listed/);
   const named = await openLocalDocument({ path: 'kinds.srdf', read, urdf: 'kinds.urdf', DOMParser });
   assert.equal(named.document.facts.urdf, 'kinds.urdf');
-  assert.deepEqual((await (await named.robotDocument('/kinds.srdf')).resolve()).robot.articulation, robot.articulation);
+  assert.deepEqual((await resolveRobotDocument(named.document, { DOMParser })).robot.articulation, robot.articulation);
   named.dispose();
   // What the engine refuses, the page refuses, in its words: files that are listed open as they are, and its view says
   // why; files that cannot be listed are refused as they open.
@@ -140,7 +135,7 @@ test("a robot description is the files it is drawn from, resolved in the page: i
   const refusal = /error: missing_mesh_file at \/robot\/link\[@name='turret'\]\/visual\/geometry\/mesh: kinds.urdf references missing mesh file: 'meshes\/turret.stl'/;
   const listed = await openLocalDocument({ path: 'kinds.urdf', files, DOMParser });
   assert.ok(listed.document.files.some(file => file.name === 'notes.txt'), 'every file listed');
-  await assert.rejects((await listed.robotDocument('/kinds.urdf')).resolve(), refusal);
+  await assert.rejects(resolveRobotDocument(listed.document, { DOMParser }), refusal);
   listed.dispose();
   await assert.rejects(openLocalDocument({ path: 'kinds.urdf', read, DOMParser }), refusal);
 });

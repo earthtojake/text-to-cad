@@ -10,10 +10,8 @@ export * from "../lib/origin.js";
 export type * from "./types.js";
 export { requestViewerJson, ViewerRequestError, serverErrorMessage, isEngineGone, isEngineRefused } from "./request.js";
 
-export { createHttpCadResourceProvider, cadResourceCacheKey } from '../lib/resources.js';
-export { FILES_ORIGIN, openFilesDocument, openLocalDocument, LOCAL_DOCUMENT_KINDS } from './localFiles.js';
+export { openFilesDocument, openLocalDocument, LOCAL_DOCUMENT_KINDS } from './localFiles.js';
 export { kicadDocument, KICAD_KINDS } from './kicadDocument.js';
-export { robotDocument, ROBOT_KINDS } from './robotDocument.js';
 export { provideXbfLookEnvironment } from '../lib/xbf/xbfLook.js';
 export { deriveShareBits, isShareSecret, openShare, openShareFiles, readShareAddress,
   SHARE_DAMAGED, SHARE_FORMAT, SHARE_ID_PATTERN, SHARE_PREFETCH, SHARE_UNAVAILABLE, SHARE_UNSUPPORTED } from './share.js';
