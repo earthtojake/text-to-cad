@@ -85,13 +85,13 @@ test('a file is read by its listed name at its listed version, once through the 
   const reads = asked.length;
   assert.deepEqual([...await document.read('bracket.xbf')], [1, 2, 3]);
   assert.equal(asked.length, reads, 'the same version again is the page\'s memory of it');
-  assert.ok(cache.has(ID, 'bracket.xbf', 'f-1'));
+  assert.equal(await document.read('bracket.xbf'), await document.read('bracket.xbf'), 'lent: the same bytes to every reader');
   await assert.rejects(document.read('other.bin'), error => error.code === DOCUMENT_MISSING);
   // The file written again between the read and its bytes: refused, never kept under the version it is not.
   cache.clear();
   sent = 'f-2';
   await assert.rejects(document.read('bracket.xbf'), error => error.code === DOCUMENT_MOVED);
-  assert.equal(cache.has(ID, 'bracket.xbf', 'f-1'), false);
+  assert.equal(cache.bytes, 0, 'nothing kept of it');
 });
 
 test("a file's refusals keep what the engine said; one gone from the listing is the document moved; a broken connection is the network's", async () => {

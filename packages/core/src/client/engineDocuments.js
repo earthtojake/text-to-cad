@@ -104,20 +104,24 @@ export function createEngineDocuments({ origin = '', fetch: fetchImpl = globalTh
     const total = Number(response.headers.get('content-length')) || 0;
     const reader = onProgress && response.body?.getReader ? response.body.getReader() : null;
     if (!reader) return new Uint8Array(await response.arrayBuffer());
-    const chunks = [];
+    // Read into one array of the length said, so the parts and the whole are never held twice; a body longer than said
+    // (or with no length) grows it.
+    let bytes = new Uint8Array(total);
     let done = 0;
     onProgress(0, total);
     for (;;) {
       const part = await reader.read();
       if (part.done) break;
-      chunks.push(part.value);
+      if (done + part.value.byteLength > bytes.byteLength) {
+        const grown = new Uint8Array(Math.max(done + part.value.byteLength, bytes.byteLength * 2));
+        grown.set(bytes.subarray(0, done));
+        bytes = grown;
+      }
+      bytes.set(part.value, done);
       done += part.value.byteLength;
       onProgress(done, total);
     }
-    const bytes = new Uint8Array(done);
-    let offset = 0;
-    for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
-    return bytes;
+    return done === bytes.byteLength ? bytes : bytes.slice(0, done);
   }
 
   /** The document's changes, as its events say them: its versions after `version`, its build, the engine's comings and goings. */
@@ -191,8 +195,9 @@ export function createEngineDocuments({ origin = '', fetch: fetchImpl = globalTh
       id, kind: text(read.kind), name: text(read.name) || files[0].name, files: Object.freeze(files), version,
       read(name, { signal, onProgress } = {}) {
         if (!versions.has(name)) return Promise.reject(Object.assign(new Error(`${name} is no file of this document.`), { code: DOCUMENT_MISSING, status: 404 }));
+        // A preview's files are never told to the host's store: they are this page's alone, and go with the preview.
         return cache.read(id, name, versions.get(name), () => fetchFile(id, name, versions.get(name), { signal, onProgress }),
-          { signal, size: files.find(file => file.name === name).size });
+          { signal, size: files.find(file => file.name === name).size, persist: !isPreview });
       },
       ...(events && !isPreview ? { watch: watchOf(id, version) } : {}),
       ...(record(read.facts) ? { facts: read.facts } : {}),
