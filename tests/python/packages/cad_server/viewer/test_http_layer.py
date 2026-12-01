@@ -679,7 +679,7 @@ class StaticDistAndSpa(HttpLayerTestCase):
         self.assertNotIn("content-type", {k.lower() for k in headers})
 
     def test_unknown_api_route_is_404_json_never_the_spa(self):
-        for path in ("/api/v1/nope", "/api/v2/server", "/api/doc/x", "/api", "/api/v1/documents/x/y/z/w"):
+        for path in ("/api/v1/nope", "/api/v2/server", "/api/doc/x", "/api", "/api/nope", "/api/v1/documents/x/y/z/w"):
             with self.subTest(path=path):
                 status, headers, body = self.fixture.request("GET", path)
                 self.assertEqual(status, 404)
@@ -688,7 +688,7 @@ class StaticDistAndSpa(HttpLayerTestCase):
                 self.assertEqual(set(answer), {"error", "hint"})
         self.assertEqual(json.loads(self.fixture.request("GET", "/api/v1/nope")[2]),
                          {"error": "no route /api/v1/nope",
-                          "hint": "the engine's routes are under /api/v1; GET /api/v1/server says what this engine reads"})
+                          "hint": "the engine's routes are under /api; GET /api/server says what this engine reads"})
 
     def test_a_null_byte_in_the_path_does_not_500(self):
         status, _, body = self.fixture.request("GET", "/index.html%00.js")

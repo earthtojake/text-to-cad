@@ -48,11 +48,11 @@ KEPT = frozenset({"gerbers", "drill", "pos", "odb", "ipc2581", "pdf", "dxf"})
 
 
 def is_board(spec) -> bool:
-    return str(spec.get("doc") or "").lower().endswith(BOARD_SUFFIX)
+    return str(spec.get("file") or spec.get("doc") or "").lower().endswith(BOARD_SUFFIX)
 
 
 def is_schematic(spec) -> bool:
-    return str(spec.get("doc") or "").lower().endswith(SCHEMATIC_SUFFIX)
+    return str(spec.get("file") or spec.get("doc") or "").lower().endswith(SCHEMATIC_SUFFIX)
 
 
 def kicad_kinds(spec) -> dict | None:
@@ -215,6 +215,16 @@ class ExportJobs(Jobs):
                 self._change(job, state="expired", stage="Export downloaded" if job.get("fetched") else "Export expired")
 
     def _source(self, spec):
+        if "file" in spec:
+            # A document as ``POST /api/documents/<id>/exports`` names it (``create``'s ``file``): its own file, a
+            # model's .xbf among them, exported from the file as it is now, which must be the version the request
+            # was checked against; the export's worker refuses bytes that change after this check (``expected``).
+            from .document_files import file_stamp
+
+            path = Path(spec["file"])
+            if file_stamp(str(path)) != spec["version"]:
+                raise ExportError("The source changed. Open Export again to use the displayed revision.", 409)
+            return {"path": str(path)}, {"version": spec["version"]}, path.stem
         if self.server is None:
             raise ExportError("This host does not serve exportable documents.")
         from cad.engine.export import MESHES
@@ -316,10 +326,15 @@ class ExportJobs(Jobs):
             keep(board, board_key, spec["format"], target)
         return {"written": [str(target)], "warnings": list(found.get("warnings") or ())}
 
-    def create(self, payload):
+    def create(self, payload, file=None):
+        """A job for an export ``payload`` asks: ``{requestId, epoch, source: {doc, revision}, format}``. ``file``: the
+        document's own file and its version, ``(path, version)``, where its route checked ``revision`` against the
+        document's files (``POST /api/documents/<id>/exports``); else ``source`` is checked as ``/api/v1`` names it."""
         if not isinstance(payload, dict) or set(payload) != {"requestId", "epoch", "source", "format"}:
             raise ExportError("Export requires requestId, epoch, source and format.")
         spec = specification(payload["source"])
+        if file is not None:
+            spec["file"], spec["version"] = str(file[0]), str(file[1])
         kind, request_id = payload["format"], payload["requestId"]
         kinds = kicad_kinds(spec) or FORMATS
         if not isinstance(kind, str) or kind not in kinds or not isinstance(request_id, str) or not re.fullmatch(r"[\w-]{16,100}", request_id):
