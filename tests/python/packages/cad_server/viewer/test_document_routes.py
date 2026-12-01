@@ -173,6 +173,38 @@ class AFileDocument(DocumentRoutesTestCase):
             self.assertEqual(status, 404, name)
             self.assertNotIn(SECRET, body)
 
+    def test_a_glbs_side_file_linked_out_of_its_folder_is_neither_listed_nor_sent(self) -> None:
+        outside = self.server.base / "outside"
+        (outside / "deep").mkdir(parents=True)
+        (outside / "secret.png").write_bytes(SECRET)
+        (outside / "deep" / "secret.bin").write_bytes(SECRET)
+        (self.root / "own.png").write_bytes(b"\x89PNG")
+        try:
+            os.symlink(outside / "secret.png", self.root / "tex.png")
+            os.symlink(outside / "deep", self.root / "linked", target_is_directory=True)
+        except (OSError, NotImplementedError):
+            self.skipTest("this account cannot make a symbolic link here")
+        path = glb(self.root, "hand.glb", {"asset": {"version": "2.0"}, "buffers": [{"uri": "linked/secret.bin"}],
+                                           "images": [{"uri": "tex.png"}, {"uri": "own.png"}]})
+        read = self.server.read(path)
+        self.assertEqual([entry["name"] for entry in read["files"]], ["hand.glb", "own.png"])
+        for name in ("tex.png", "linked/secret.bin"):
+            status, _headers, body = self.server.file(read["id"], name)
+            self.assertEqual(status, 404, name)
+            self.assertNotIn(SECRET, body)
+
+    def test_a_glb_uri_with_a_backslash_or_a_colon_names_no_file(self) -> None:
+        from cad_server.viewer.document_files import glb_beside
+
+        # Windows would read each as a path of its own: a share (``\\host\share``), a drive, a folder, a stream.
+        uris = ["%5C%5Chost%5Cshare%5Cx.png", "%5Cx.png", "C%3A%5Cx.png", "sub%5Cx.png", "x%3Astream.png", "ok.png"]
+        (self.root / "ok.png").write_bytes(b"\x89PNG")
+        if os.sep == "/":  # a name a POSIX folder can hold, which no URI spells
+            (self.root / "sub\\x.png").write_bytes(SECRET)
+        path = glb(self.root, "hand.glb", {"asset": {"version": "2.0"}, "images": [{"uri": uri} for uri in uris]})
+        self.assertEqual(glb_beside(str(path)), [str(self.root / "ok.png")])
+        self.assertEqual([entry["name"] for entry in self.server.read(path)["files"]], ["hand.glb", "ok.png"])
+
     def test_what_is_no_cad_file_or_no_file_is_refused_and_a_name_must_be_given(self) -> None:
         (self.root / "notes.txt").write_bytes(SECRET)
         status, _headers, body = self.server.request("GET", f"/api/documents?path={quote(str(self.root / 'notes.txt'))}")

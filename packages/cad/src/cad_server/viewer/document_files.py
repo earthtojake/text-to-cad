@@ -129,7 +129,9 @@ def listing(path: str, kind: str) -> Listing:
 
 def glb_beside(path: str) -> list[str]:
     """The files a GLB names beside it (its buffers' and images' URIs that are no ``data:`` URI), each where it is: in
-    the GLB's own folder or below it, never through a ``..`` out of it. None of a GLB that does not read."""
+    the GLB's own folder or below it, its real path too (a link out of the folder names nothing), never through a
+    ``..``, and never by a name with a ``\\`` or a ``:`` (a drive's, a share's, a stream's), which a URI does not
+    spell and Windows would read as a path of its own. None of a GLB that does not read."""
     from cad.engine.export.glb import JSON_CHUNK, MAGIC
 
     try:
@@ -144,13 +146,25 @@ def glb_beside(path: str) -> list[str]:
     except (OSError, ValueError, UnicodeDecodeError, struct.error):
         return []
     folder = os.path.dirname(path)
+    real = os.path.realpath(folder)
     found = []
     for item in [*(document.get("buffers") or []), *(document.get("images") or [])] if isinstance(document, dict) else []:
         uri = item.get("uri") if isinstance(item, dict) else None
         if not isinstance(uri, str) or not uri or uri.lower().startswith("data:") or urlparse(uri).scheme:
             continue
-        relative = PurePosixPath(unquote(uri.split("#", 1)[0].split("?", 1)[0]))
-        if relative.is_absolute() or ".." in relative.parts or not relative.parts:
+        named = unquote(uri.split("#", 1)[0].split("?", 1)[0])
+        relative = PurePosixPath(named)
+        if "\\" in named or ":" in named or relative.is_absolute() or ".." in relative.parts or not relative.parts:
             continue
-        found.append(os.path.normpath(os.path.join(folder, *relative.parts)))
+        beside = os.path.normpath(os.path.join(folder, *relative.parts))
+        if _inside(os.path.realpath(beside), real):
+            found.append(beside)
     return found
+
+
+def _inside(path: str, folder: str) -> bool:
+    """Whether ``path`` is ``folder`` or below it (both real paths); not on another drive."""
+    try:
+        return os.path.commonpath([path, folder]) == folder
+    except ValueError:  # another drive, or one absolute and one not
+        return False
