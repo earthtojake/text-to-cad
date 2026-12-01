@@ -16,7 +16,7 @@ from urllib.parse import quote
 
 from cad.engine.serve import Server as EngineServer
 from cad_server.viewer import handler as handler_module
-from cad_server.viewer.engine_app import ViewerApp
+from cad_server.viewer.http_app import CadApp
 
 # How long any one awaited condition may take before the test fails: far more than the watcher's half-second look.
 PATIENCE = 20.0
@@ -101,7 +101,7 @@ class EngineFixture:
         for name, folder in (("CAD_ENGINE_DIR", "engine"), ("CAD_STATE_DIR", "state"), ("CAD_CACHE_DIR", "cache")):
             os.environ[name] = str(self.base / folder)
         self.engine = EngineServer(mesh_mode="inline")
-        self.app = ViewerApp(self.engine, host="127.0.0.1", port=0, start=str(self.base))
+        self.app = CadApp(self.engine, host="127.0.0.1", port=0, start=str(self.base))
         self.app.page = True  # the browser page's application
         self.http = handler_module.serve(self.app, "127.0.0.1", 0)
         self.port = self.http.server_address[1]
