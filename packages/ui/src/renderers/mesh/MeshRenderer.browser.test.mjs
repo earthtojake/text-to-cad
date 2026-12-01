@@ -335,7 +335,7 @@ test('an STL opens in Select, its one body the file: display settings, orbit, ho
   });
   assert.deepEqual(camera.position.map(Math.round), [90, -70, 60]);
   const state = await page.evaluate(() => window.cadHarness.a.controller.readState());
-  assert.deepEqual([state.resource.path, state.revision, state.loading, state.selection], ['/models/part.stl', 'one-part.stl', false, []]);
+  assert.deepEqual([state.resource.path, state.revision, state.loading, state.selection], ['/models/part.stl', 'v1', false, []]);
   const declined = await page.evaluate(() => window.cadHarness.a.controller.select({ selectors: ['f:part.make_box1.1'] }).then(() => '', error => error.message));
   assert.match(declined, /A mesh file's objects and bodies are picked by a person in the viewport under Select/);
   assert.equal(await page.evaluate(() => window.cadHarness.a.controller.clearSelection().then(() => '', error => error.message)), '', 'a selection clears, an empty one too');
