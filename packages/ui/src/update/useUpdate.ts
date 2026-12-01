@@ -3,7 +3,7 @@ import { toast } from "sonner";
 import { useI18n } from "../i18n/index.js";
 import type { HostAlert } from "../file-viewer/types.js";
 import { updateAlert } from "./updateAlert.js";
-import { dismissedOf, keepDismissed, noticeAlert, noticesOf, type Notice, type NoticeDismissals } from "./notices.js";
+import { dismissedOf, noticeAlert, noticesOf, type Notice, type NoticeDismissals } from "./notices.js";
 
 /**
  * What the update button shows, as the server says it (`GET /api/v1/server`'s `cadUpdate`:
@@ -102,10 +102,11 @@ const refusalOf = (error: unknown): UpdateFailure => {
  * keeps across the reload) shows the spinner while the update's end is still being written, then its failure -- or, on another release, that it is updated, once,
  * as a toast (`restartForSkills`: a host app that reads a release's skills only in a new session
  * suggests restarting it). A read that fails changes nothing, but while an update is followed it is the
- * server gone for the install. A host that keeps dismissals (`notices`: the viewer's, in its browser) also has the
- * project's notices that every answer carries (`cadNotices`) said in the same card, one at a time, each until the
- * person dismisses it (its Dismiss or Escape), which the host keeps; a failure on screen comes first, and one put away
- * waits behind them. A host that keeps none shows none.
+ * server gone for the install. A host that keeps dismissals (`notices`: the client's `dismissedNotices`, the person's
+ * settings) also has the project's notices that every answer carries (`cadNotices`) said in the same card, one at a
+ * time, once the ids kept are read, each until the person dismisses it (its Dismiss or Escape), which the settings
+ * keep for every view of both apps; a failure on screen comes first, and one put away waits behind them. A host that
+ * keeps none shows none.
  */
 export function useUpdate(calls: UpdateCalls, initial: UpdateReply | null | undefined,
   { instance, followed = null, onRestarted, restartForSkills = false, notices: dismissals }: { instance?: string; followed?: string | null;
@@ -114,7 +115,14 @@ export function useUpdate(calls: UpdateCalls, initial: UpdateReply | null | unde
   const [phase, setPhase] = useState<UpdatePhase>({ phase: "idle" });
   const [failure, setFailure] = useState<UpdateFailure | null>(null);
   const [notices, setNotices] = useState<Notice[]>(() => noticesOf(initial?.cadNotices));
-  const [hidden, setHidden] = useState<Set<string>>(() => (dismissals ? dismissedOf(dismissals) : new Set()));
+  // The notices dismissed, once read (null until then: none is said before the settings say it was not dismissed).
+  const [hidden, setHidden] = useState<Set<string> | null>(null);
+  useEffect(() => {
+    if (!dismissals) return undefined;
+    let current = true;
+    void dismissedOf(dismissals).then(kept => { if (current) setHidden(shown => (shown ? new Set([...shown, ...kept]) : kept)); });
+    return () => { current = false; };
+  }, [dismissals]);
   const polling = useRef<ReturnType<typeof setTimeout> | null>(null);
   const alive = useRef(true);
   // Whether the page follows an update now: a read that fails is then the server gone for the install.
@@ -252,10 +260,10 @@ export function useUpdate(calls: UpdateCalls, initial: UpdateReply | null | unde
   }, [read]);
   const shown = Boolean(state?.latest) || phase.phase !== "idle";
   const version = state?.latest ?? "";
-  const notice = (dismissals && notices.find(each => !hidden.has(each.id))) || null;
+  const notice = (dismissals && hidden && notices.find(each => !hidden.has(each.id))) || null;
   const alert = useMemo<HostAlert | null>(() => {
     if (notice && dismissals && (!failure || failure.dismissed)) {
-      const put = () => { keepDismissed(dismissals, notice.id); setHidden(current => new Set(current).add(notice.id)); };
+      const put = () => { void dismissedOf(dismissals, [notice.id]); setHidden(current => new Set(current).add(notice.id)); };
       return { alert: noticeAlert(notice, t), dismissed: false, onDismiss: put, onReopen: () => {} };
     }
     return failure ? { alert: updateAlert(failure, version, t), dismissed: Boolean(failure.dismissed), onDismiss: dismiss,

@@ -1,13 +1,17 @@
 # Browser Storage
 
 The web host owns browser persistence; shared UI receives state and callbacks.
-There is one rule: **every tab has its own state, thrown out when the tab is
-closed and kept when it is reloaded.** Nothing outlives the tab, nothing is global
-and nothing crosses tabs: a new tab, a duplicated one included, starts from the
-defaults. Within the tab, a model's state lasts only while it is the model on
-screen: leaving it drops it.
+There are two places a page keeps anything, and one rule for each:
 
-This doc covers browser state only. Catalogs and CAD assets are backend concerns;
+- **The tab**: what the person did in it (the views, the panel, an export under way), in `sessionStorage`,
+  **thrown out when the tab is closed and kept when it is reloaded.** Nothing of it outlives the tab, nothing is
+  global and nothing crosses tabs: a new tab, a duplicated one included, starts from the defaults. Within the tab, a
+  model's state lasts only while it is the model on screen: leaving it drops it.
+- **The person's settings**: what the person chose for every view (the language, whether usage stats are sent, the
+  What's new notes seen, the project's notices dismissed), in their settings file on the engine, never in the
+  browser ([below](#the-persons-settings)).
+
+This doc covers what a page keeps. Catalogs and CAD assets are backend concerns;
 use [backend.md](./backend.md) for that interface.
 
 ## The URL
@@ -24,9 +28,12 @@ in the URL.
 
 ## The tab record
 
-Everything the viewer keeps is one record in `sessionStorage`, under
-`text-to-cad:tab:v1`, and one more entry, `cadgen:exporting:<path>`, for the exports still
-under way (`src/host/downloads.ts`; [the app README](../README.md#export-and-job-status)) —
+Everything the viewer keeps of a tab is one record in `sessionStorage`, under
+`text-to-cad:tab:v1`, and three more entries of the page's own: `cadgen:exporting:<path>`, the exports still
+under way (`src/host/downloads.ts`; [the app README](../README.md#export-and-job-status)); `text-to-cad.update.followed`,
+the release the page followed an update from through the server's restart (`src/host/followedUpdate.js`), taken by
+the page that loads after it; and `text-to-cad:stale-build-reload`, when the page last reloaded for a build the server
+no longer has (`src/host/staleBuild.js`) —
 sessionStorage is the browser's own tab: it survives a reload and goes with the tab. The host's part is the adapter,
 [tabRecord.ts](../src/persistence/tabRecord.ts): a synchronous read and write of
 the whole record, handed to `createTabStore` (`@cad/ui/tab-store`), which
@@ -75,14 +82,23 @@ file). A tab that still carries it gives it, once, as the starting value of the 
 with no panel of its own, which keeps it from then on; the old fields are then dropped and
 never written again.
 
+## The person's settings
+
+What a person chooses for every view is theirs, not a tab's or a browser's: the language chosen in the app menu, whether
+usage stats are sent, the releases whose What's new they have seen, and the project's notices they dismissed. The
+engine keeps them in the person's settings file (`settings.json` in its state folder), which every view of both apps
+reads and writes through `/api/v1/settings` (`@cad/core`'s client: `language`, `consent`, `whatsNew`,
+`dismissedNotices`): a choice made in one view, in the browser or in the CAD app, holds in every view, across reloads
+and restarts. A notice dismissed or a What's new seen is only ever added to what is kept, so two views putting back
+what they read never undo each other. Settings that cannot be read show a notice again; nothing fails.
+
 ## localStorage
 
 Nothing goes in localStorage: a value that depends on a file, a tab or a person's
-choice belongs in the tab record. One exception: a shared view bundle's page has no server to keep
-the person's own settings (`settings.json`, the same for every CAD view where there is an
-engine), so it keeps the one it has, the language chosen in the app menu, in this browser's
-localStorage, under `text-to-cad:language` (`src/host/browserLanguage.js`): the same for every
-share this browser opens, as the server's is for every view.
+choice belongs in the tab record or in the person's settings. One exception: a shared view bundle's page has no
+engine to keep the person's settings, so it keeps the one it has, the language chosen in the app menu, in this
+browser's localStorage, under `text-to-cad:language` (`src/host/browserLanguage.js`): the same for every share this
+browser opens, as the settings' is for every view.
 
 ## The library's pictures
 
