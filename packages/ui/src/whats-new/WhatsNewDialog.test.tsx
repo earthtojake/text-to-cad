@@ -4,8 +4,8 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { I18nProvider } from '../i18n/index.js';
 import { WhatsNewDialog, useWhatsNew, type WhatsNewCall, type WhatsNewSettings } from './index.js';
 
-function Host({ call, locale = 'en' }: { call: WhatsNewCall; locale?: string }) {
-  const { entry, dismiss } = useWhatsNew(call);
+function Host({ call, locale = 'en', changes }: { call: WhatsNewCall; locale?: string; changes?: (onChange: () => void) => () => void }) {
+  const { entry, dismiss } = useWhatsNew(call, changes);
   return <I18nProvider locale={locale}><WhatsNewDialog entry={entry} onDismiss={dismiss} /></I18nProvider>;
 }
 
@@ -80,11 +80,16 @@ it("a new person, a release with no notes, notes seen and a server that keeps no
   expect(await shown(async () => { throw new Error('gone'); })).toBeNull();
 });
 
-it('dismissed in another view, it closes here once the person comes back to the page', async () => {
+it('dismissed in another view, it closes here as the host hears the settings change, and a focus asks nothing', async () => {
   const { call, settings } = server({ seen: [], release: '0.11' });
-  expect(await shown(call)).toBeTruthy();
+  const heard = new Set<() => void>();
+  render(<Host call={call} changes={onChange => { heard.add(onChange); return () => { heard.delete(onChange); }; }} />);
+  await act(async () => {});
+  expect(screen.queryByRole('dialog')).toBeTruthy();
   settings.seen = ['0.11'];
   await act(async () => { fireEvent.focus(window); });
+  expect([screen.queryByRole('dialog') !== null, call.mock.calls.length]).toEqual([true, 1]);
+  await act(async () => { for (const onChange of heard) onChange(); });
   expect(screen.queryByRole('dialog')).toBeNull();
 });
 
