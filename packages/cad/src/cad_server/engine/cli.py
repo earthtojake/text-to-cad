@@ -723,7 +723,8 @@ def _rebuild(closure: dict, path: Path) -> None:
     found = previous.recipe(closure, path.parent, within)
     if found is None:
         return
-    print(f"rebuild     {found['run']}  (its function {found['function']})")
+    print(f"rebuild     {found['run']}  (its function {found['function']})" if found["run"] is not None else
+          f"rebuild     none here: its script lies outside {within} (its function {found['function']})")
     for entry in found["files"]:
         here = previous.bytes_digest(entry["path"])
         state = ("missing" if here is None else "unrecorded" if entry["sha256"] is None

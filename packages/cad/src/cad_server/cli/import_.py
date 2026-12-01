@@ -10,7 +10,8 @@ absolute path, a ``..``, a drive, a link: ``sharing.zip_entries``); a share, or 
 control's files (a ``.git``, its name the zip's folder's too, or a repository's bare form) is refused whole, since a
 later command there, such as ``git status``, would run what their settings name (``sharing.controlled``,
 ``sharing.unsafe_folder``); so is a share holding any file that is neither an asset of its document's kind nor a file
-a source takes -- a hidden file, an agent's settings or instructions, compiled code, a file Python runs at start-up
+a source takes -- a hidden file, an agent's settings or instructions, a file Python or a loader runs without reading it
+as text (compiled code, an extension module, a library, a path file), a file Python runs at start-up
 (``sharing.Foreign``: no share cad makes holds one); they are written beside it first and moved in once all are whole,
 so a refused or broken zip leaves nothing (``sharing.unpack``). The document is the file the zip names
 (``Cad-Share-Document``, ``sharing.download``), there at once: a model's ``.xbf`` is read as any ``.xbf`` is, to open,
@@ -51,7 +52,7 @@ DESCRIPTION = (
     "measure and export, and its source where the share holds it, to build and edit: only the files its .xbf's build "
     "record names, byte for byte; a file document's file and the assets it draws from (a robot's meshes, a KiCad "
     "project's design files). A share holding any other file (one the record does not name or of other bytes, a "
-    "hidden file, an agent's settings or instructions, compiled code) is refused whole and nothing is written. A "
+    "hidden file, an agent's settings or instructions, a file Python or a loader runs unread) is refused whole and nothing is written. A "
     "source is its sharer's code: any command run in that folder runs it, and its matching the record proves only "
     "that it is what the record, also its sharer's, names; read it before running anything there. LINK is the share's link (https://cad.fun/<id>), its "
     "files' link (<link>.zip) or its id. It runs nothing: it says what it wrote, the command that shows it and, of a "
@@ -167,8 +168,8 @@ def _import(link: str, given: str | None, *, as_json: bool, prog: str) -> int:
             raise Failure(f"the share's files cannot be imported: {error}"
                           + (" (a share holds its file and that file's assets, and a model's source, which is what "
                              "its build record names, byte for byte, never a hidden file, settings, instructions, "
-                             "compiled code or a file Python runs unasked), so cad made no such share; nothing was "
-                             "written" if error.entry is not None else
+                             "or a file Python or a loader runs unread or at start-up), so cad made no such share; "
+                             "nothing was written" if error.entry is not None else
                              "; nothing was written. A later release of cad may import it (`cad update`), and its "
                              "link opens it in a browser")) from None
         except sharing.Unsafe as error:
@@ -187,7 +188,7 @@ def _import(link: str, given: str | None, *, as_json: bool, prog: str) -> int:
               "names no copy of it here: name its files by their paths", file=sys.stderr, flush=True)
     built = checked[0] if checked and source else None
     step = [_command("viewer", os.path.join(shown, *shared.split("/")))]
-    script = os.path.join(shown, *built["script"].split("/")) if built is not None else None
+    script = os.path.join(shown, *built["script"].split("/")) if built is not None and built["script"] else None
     size = sum(count for _path, count in written)
     if as_json:
         print(json.dumps({"ok": True, "local": False, "folder": os.path.abspath(folder), "name": top,
@@ -230,7 +231,7 @@ def _import(link: str, given: str | None, *, as_json: bool, prog: str) -> int:
 STRANGER = ("Its source is the code of whoever shared it: any command run in that folder runs it -- the `cad run` "
             "below, a test runner, an install from its dependency files. That it matches the build record proves only "
             "that its files are the ones the record names, a record whoever shared it also wrote; read the code before "
-            "running anything there.")
+            "running anything there. A folder of it with an __init__.py is imported ahead of a .py of its name.")
 
 
 def _local(record: dict[str, Any], given: str | None, *, as_json: bool) -> int:
