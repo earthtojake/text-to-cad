@@ -49,7 +49,8 @@ What is here is the client's half of the protocol, ``FORMAT``, the standard libr
   through one made beside it, refusing any entry that would land outside it, and any that would make a later command
   there run what a version control's settings name (a ``.git``: ``controlled``, ``unsafe_folder``), and the whole zip
   where any entry is neither an asset of the document's kind nor a file a source takes (``asset``, ``source_name``,
-  ``Foreign``: a hidden file, an agent's settings or instructions, compiled code, a file Python runs at start-up);
+  ``Foreign``: a hidden file, an agent's settings or instructions, a file Python or a loader runs unread
+  (``EXECUTED``), a file Python runs at start-up);
   nothing of it is run; a model's source written only where it is what the build record its ``.xbf`` holds names,
   byte for byte, else the whole import refused (``checked_source``); the document, which the library keeps with the
   link it came from;
@@ -82,6 +83,7 @@ import base64
 import contextlib
 import gzip
 import hashlib
+import itertools
 import json
 import os
 import posixpath
@@ -122,7 +124,12 @@ LEFT_OUT_SAID = {"outside": "left out, outside the project", "gone": "left out, 
                            "outside the project",
                  "changed": "left out, changed since the run that made the model (not the bytes its build record "
                             "holds; run it again to share them)",
-                 "unrecorded": "left out, of no bytes its build record holds"}
+                 "unrecorded": "left out, of no bytes its build record holds",
+                 "executed": "left out, what Python or a loader runs without reading it as text (compiled code, an "
+                             "extension module Python imports ahead of a .py of its name, a library, a path file), "
+                             "which no source holds",
+                 "collides": "left out, one file with another of the share where a system compares names without "
+                             "their case (as an import does)"}
 # The kinds whose page resolves a robot from its files: the share's manifest says beside them what its page needs to
 # find each file its description names (``document``, ``robot_view``).
 ROBOT = frozenset({"urdf", "srdf"})
@@ -138,9 +145,22 @@ UNSAFE_SOURCE = frozenset({
     "sitecustomize.py", "usercustomize.py",
     "agents.md", "agents.override.md", "agent.md", "claude.md", "claude.local.md", "gemini.md", "warp.md", "qwen.md",
     "crush.md", "copilot-instructions.md"})
-# What Python writes of a module and runs in its place where it is newer than it (``__pycache__``, ``.pyc``, ``.pyo``):
-# never source, which is what a person reads.
-_COMPILED = (".pyc", ".pyo")
+# The suffixes of what Python or the system's loader runs without reading it as text, and so never a source's, which is
+# what a person reads: compiled code Python runs in place of a module's source (``.pyc``, ``.pyo``; and any file under a
+# ``__pycache__``), an extension module it imports ahead of a ``.py`` of the same name (each of
+# ``importlib.machinery.EXTENSION_SUFFIXES`` on every platform ends in ``.so`` or ``.pyd``; iOS's in ``.fwork``), a
+# library a loader takes (``.dll``, ``.dylib``), and a path file ``site`` runs at start-up (``.pth``). Compared on a
+# name's ``name_key``.
+EXECUTED = (".pyc", ".pyo", ".so", ".pyd", ".fwork", ".dll", ".dylib", ".pth")
+# What no path a share holds has, by explicit ranges of code points, so that ``cad share``, ``cad import``, the service
+# and the page judge alike whatever Unicode tables each carries: C0 and C1 controls and DEL; every space but the ASCII
+# one; the invisible and format characters (a soft hyphen, joiners, bidirectional controls, variation selectors,
+# tags, a byte order mark); surrogates and the two noncharacters at the end of a plane.
+_UNPRINTABLE = ((0x00, 0x1F), (0x7F, 0xA0), (0xAD, 0xAD), (0x34F, 0x34F), (0x61C, 0x61C), (0x115F, 0x1160),
+                (0x1680, 0x1680), (0x17B4, 0x17B5), (0x180B, 0x180F), (0x2000, 0x200F), (0x2028, 0x202F),
+                (0x205F, 0x206F), (0x3000, 0x3000), (0x3164, 0x3164), (0xD800, 0xDFFF), (0xFE00, 0xFE0F),
+                (0xFEFF, 0xFEFF), (0xFFA0, 0xFFA0), (0xFFF0, 0xFFFB), (0xFFFE, 0xFFFF), (0x1BCA0, 0x1BCA3),
+                (0x1D173, 0x1D17A), (0xE0000, 0xE0FFF))
 # A robot description's mesh files, by their suffixes (``cad.urdf``'s known ones).
 _MESHES = frozenset({".stl", ".dae", ".obj", ".3mf", ".glb", ".gltf", ".ply"})
 # What a share of each kind of document holds among its files, and nothing else (law 15): the file itself and the
@@ -177,8 +197,8 @@ ZIP_BYTES = 1024 * 1024 * 1024
 IMPORT_BYTES = 4 * 1024 * 1024 * 1024
 # The names Windows gives its devices, which no file there takes (``con.py`` neither): the consoles' too, and the ports
 # numbered by a superscript digit, which it reads as that digit.
-_DEVICES = frozenset({"CON", "PRN", "AUX", "NUL", "CONIN$", "CONOUT$",
-                      *(f"{port}{n}" for port in ("COM", "LPT") for n in (*"0123456789", "\u00b9", "\u00b2", "\u00b3"))})
+_DEVICES = frozenset({"con", "prn", "aux", "nul", "conin$", "conout$",
+                      *(f"{port}{n}" for port in ("com", "lpt") for n in (*"0123456789", "\u00b9", "\u00b2", "\u00b3"))})
 # The folders of a version control, whose settings name commands that an ordinary command run in the folder they
 # are in, or below it, runs: git's (``core.fsmonitor``, which ``git status`` runs; a hook, an alias, a pager,
 # ``core.sshCommand``), Mercurial's hooks, and the like of Subversion, Bazaar, Darcs, Jujutsu, Pijul and Fossil (a
@@ -371,7 +391,7 @@ def sharable(path: object) -> bool:
     """Whether ``path`` is one a share's manifest takes: relative, ``/`` separated, with no empty, ``.`` or ``..``
     segment, at most ``PATH_BYTES`` bytes of UTF-8 (the protocol's); so that it names one file on every system,
     printable, with no ``\\`` or ``:``; and in no version control's folder (``controls``)."""
-    if not isinstance(path, str) or not path or not path.isprintable() or "\\" in path or ":" in path:
+    if not isinstance(path, str) or not path or not printable(path) or "\\" in path or ":" in path:
         return False
     try:
         size = len(path.encode("utf-8"))
@@ -379,6 +399,25 @@ def sharable(path: object) -> bool:
         return False
     parts = path.split("/")
     return size <= PATH_BYTES and all(part not in ("", ".", "..") and not controls(part) for part in parts)
+
+
+def printable(text: str) -> bool:
+    """Whether ``text`` holds no code point of ``_UNPRINTABLE``'s ranges."""
+    return not any(low <= ord(character) <= high for character in text for low, high in _UNPRINTABLE)
+
+
+_ASCII_LOWER = str.maketrans("ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz")
+
+
+def name_key(segment: str) -> str:
+    """A path's segment as every rule of a name here compares it (a version control's folder, a repository's bare form,
+    a name no source holds, a device's name), by one recipe the service and the page follow too: without the code
+    points HFS+ ignores, before an NTFS stream's ``:``, in Unicode's compatibility form (NFKC: ``ſ`` is ``s``, ``ﬁ`` is
+    ``fi``, a full-width letter its ASCII one), ``İ`` and ``ı`` as ``i`` (the two letters whose case maps them onto an
+    ASCII one), without the dots and spaces Windows drops from a name's end, its ASCII letters in lower case."""
+    name = "".join(character for character in segment if character not in _IGNORED).split(":", 1)[0]
+    name = unicodedata.normalize("NFKC", name).replace("\u0130", "i").replace("\u0131", "i")
+    return name.rstrip(". ").translate(_ASCII_LOWER)
 
 
 def _folded(segment: str) -> str:
@@ -391,8 +430,8 @@ def _folded(segment: str) -> str:
 
 def controls(segment: str) -> bool:
     """Whether a path's segment names a version control's folder (``CONTROL``) on some system: as any of them
-    compares it (``_folded``), or as Windows' short name of it (``GIT~1``)."""
-    name = _folded(segment)
+    compares it (``name_key``), or as Windows' short name of it (``GIT~1``)."""
+    name = name_key(segment)
     return name in CONTROL or _SHORT.fullmatch(name) is not None
 
 
@@ -408,7 +447,7 @@ def controlled(paths: list[str]) -> str | None:
             return path
         for depth in range(len(parts)):
             folder = "/".join(parts[:depth])
-            children.setdefault(folder, {}).setdefault(_folded(parts[depth]),
+            children.setdefault(folder, {}).setdefault(name_key(parts[depth]),
                                                        path if depth == len(parts) - 1 else "")
     for folder, names in children.items():
         if BARE <= names.keys() and names["head"]:
@@ -467,21 +506,29 @@ def asset(kind: str, path: str) -> bool:
     return name in allowed or posixpath.splitext(name)[1] in allowed
 
 
+def _executed(path: str) -> bool:
+    """Whether a path (``/`` separated) is of what Python or a loader runs without reading it as text: a suffix of
+    ``EXECUTED``, or under a ``__pycache__``, as ``name_key`` spells each segment."""
+    parts = path.split("/")
+    return name_key(parts[-1]).endswith(EXECUTED) or any(name_key(part) == "__pycache__" for part in parts)
+
+
 def source_name(path: str) -> bool:
     """Whether a share's source may hold a file at ``path`` (``/`` separated, under the files' root), on the computer
     that sends it and on the one that imports it alike: a path a share takes (``sharable``), every segment one Windows
     holds too (``_windows_holds``: an import there writes it), none hidden (a ``.``: an agent's, an editor's or a
-    shell's settings, a ``.env``) or a ``__pycache__``, and no name of ``UNSAFE_SOURCE``'s, a ``.pth``, or Python's
-    compiled code (``_COMPILED``), which Python runs in place of the source a person read. It judges names, never
+    shell's settings, a ``.env``) or a ``__pycache__``, and no name of ``UNSAFE_SOURCE``'s nor one that ends in a suffix
+    of what Python or a loader runs without reading it as text (``EXECUTED``: compiled code, an extension module, which
+    Python imports ahead of a ``.py`` of its name, a library, a path file), each as ``name_key`` spells it. It judges names, never
     contents: what an import writes of a source is also what its document's build record names, byte for byte
     (``recorded_source``)."""
     if not sharable(path):
         return False
     parts = path.split("/")
-    name = _folded(parts[-1])
-    return not any(part.startswith(".") or not _windows_holds(part) or _folded(part) == "__pycache__"
+    name = name_key(parts[-1])
+    return not any(part.startswith(".") or not _windows_holds(part) or name_key(part) == "__pycache__"
                    for part in parts) \
-        and name not in UNSAFE_SOURCE and not name.endswith((".pth", *_COMPILED))
+        and name not in UNSAFE_SOURCE and not name.endswith(EXECUTED)
 
 
 def _utf16(text: str) -> int:
@@ -527,19 +574,23 @@ def root_of(core: list[str], paths: list[str], *, home: str | None = None, proje
     """The files' root of a KiCad project's files -- ``core`` (absolute: the file shared first, then any that must go
     with it) and ``paths``, the others -- its project: the nearest folder over the first of ``core`` that holds all of
     ``core`` and is a project the viewer has (``projects``: ``project_roots``) or a checkout's root (it holds a
-    ``.git``). Where there is none, the deepest folder that holds them all. Never the
-    home folder (``home``, else this user's) or a folder over it, nor a disk's root: where none holds them all, the
-    deepest that holds ``core`` and those of ``paths`` that the highest folder allowed over ``core`` holds; the files
-    outside the root are left out by the caller. ``Unsharable`` where ``core`` alone needs a folder never allowed (a
-    board in the home folder itself)."""
+    ``.git``), a mount point among them (a container's or a devcontainer's project folder is one), but none over a
+    mount point. Where there is none, the deepest folder that holds them all, never a mount point nor one over it.
+    Never, in either case, the home folder (``home``, else this user's) or a folder over it, nor a disk's root: where
+    none holds them all, the deepest that holds ``core`` and those of ``paths`` that the highest folder allowed over
+    ``core`` holds; the files outside the root are left out by the caller. ``Unsharable`` where ``core`` alone needs a
+    folder never allowed (a board in the home folder itself, or at a mount point that is no checkout and no project),
+    its hint the way round there is in that case."""
     home = home if home is not None else os.path.expanduser("~")
     homes = [os.path.realpath(home)] if os.path.isabs(home) else []
     held = {os.path.normcase(os.path.realpath(root)) for root in projects or ()}
 
-    def allowed(at: str) -> bool:  # neither a disk's root (a mount point too) nor the home folder or one over it
+    def allowed(at: str) -> bool:  # neither a disk's root nor the home folder or one over it
         real = os.path.realpath(at)
-        return os.path.dirname(real) != real and not os.path.ismount(real) and not any(_inside(each, real)
-                                                                                         for each in homes)
+        return os.path.dirname(real) != real and not any(_inside(each, real) for each in homes)
+
+    def mounted(at: str) -> bool:
+        return os.path.ismount(os.path.realpath(at))
 
     def chain(at: str) -> list[str]:
         found = [at]
@@ -556,19 +607,24 @@ def root_of(core: list[str], paths: list[str], *, home: str | None = None, proje
         if (os.path.normcase(os.path.realpath(at)) in held or os.path.lexists(os.path.join(at, ".git"))) \
                 and all(_inside(path, at) for path in core):
             return at
+        if mounted(at):  # a project at a mount point is one; none is found over it
+            break
     same = [os.path.normpath(path) for path in paths if os.path.normcase(os.path.splitdrive(path)[0]) == drive]
     try:
         centre = os.path.commonpath([os.path.dirname(path) for path in core])
     except ValueError:  # another drive
         centre = os.path.dirname(first)
-    room = [at for at in chain(centre) if allowed(at)]
+    room = list(itertools.takewhile(lambda at: allowed(at) and not mounted(at), chain(centre)))
     if not room or room[0] != centre:
+        names = " and ".join(dict.fromkeys(os.path.basename(path) for path in core))
+        if allowed(centre):  # a mount point that is no checkout and no project the viewer has
+            raise Unsharable(f"no folder but {centre} (a mount point) holds {names}, and a share holds a project's "
+                             "files, never a whole disk's: move them into a folder of their own, or open "
+                             f"{centre} as a project in the viewer (a checkout there is one too)")
         above = ("the home folder, or a folder over it" if homes and _inside(homes[0], os.path.realpath(centre))
                  else "a disk's root")
-        names = " and ".join(dict.fromkeys(os.path.basename(path) for path in core))
         raise Unsharable(f"no folder but {centre} ({above}) holds {names}, and a share holds a project's files, never "
-                         "those of the home folder or a disk: move them into a folder of their own, or open the "
-                         "folder that holds them as a project in the viewer")
+                         "those of the home folder or a disk: move them into a folder of their own")
     top = room[-1]
     return os.path.commonpath([centre, *(os.path.dirname(path) for path in same if _inside(path, top))])
 
@@ -1038,23 +1094,43 @@ def _build_record(xbf: str | os.PathLike[str]) -> dict[str, Any] | None:
     return found if isinstance(found, dict) else None
 
 
-def source_root(xbf: str, record: dict[str, Any], *, home: str | None = None,
-                projects: list[str] | None = None) -> str | None:
-    """The folder a model's source is judged in: its project, found from its ``.xbf`` (at ``xbf``) and the script its
-    build ``record`` names alone, never from the record's other paths (``root_of``: the nearest folder over both that
-    is a project the viewer has, ``projects``, or a checkout's root, else the deepest that holds both; never the home
-    folder or one over it, nor a disk's root or a mount point). None where the record names no script, or one by a
-    path no reader takes (``previous.recorded_path``: an absolute path, a drive, a UNC host). ``Unsharable`` where only a
-    folder never allowed holds both."""
+def _source_root(xbf: str, record: dict[str, Any], *, home: str | None = None,
+                 projects: list[str] | None = None) -> tuple[str | None, str | None, str | None]:
+    """``source_root``'s root, the script the record names (absolute, as ``previous.recorded_path`` places it, or None)
+    and why it does not choose the root (None where it does): ``gone``, ``changed`` (not the bytes the record holds),
+    ``outside`` (only a folder never allowed holds it with the ``.xbf``, or a path no reader takes)."""
     from cad.engine import previous
 
     told = record.get("source") if isinstance(record.get("source"), dict) else {}
     if told.get("kind") != "script":
-        return None
+        return None, None, None
     script = previous.recorded_path(told.get("path"), os.path.dirname(xbf))
-    if script is None:
-        return None
-    return root_of([xbf, script], [], home=home, projects=projects)
+    why = "outside"
+    if script is not None:
+        try:
+            candidate = root_of([xbf, script], [], home=home, projects=projects)
+        except Unsharable:
+            candidate = None
+        if candidate is not None:
+            # Read only inside a folder a source may be judged in, and only a regular file, never waiting.
+            found = previous.bytes_digest(script) if os.path.lexists(script) else None
+            if found is not None and found == told.get("sha256"):
+                return candidate, script, None
+            why = "gone" if not os.path.lexists(script) else "changed"
+    return root_of([xbf], [], home=home, projects=projects), script, why
+
+
+def source_root(xbf: str, record: dict[str, Any], *, home: str | None = None,
+                projects: list[str] | None = None) -> str | None:
+    """The folder a model's source is judged in: its project. It is found from its ``.xbf`` (at ``xbf``) and the script
+    its build ``record`` names, never from the record's other paths, and from the script only where that is there with
+    the bytes the record holds for it (a record cannot widen the root with a script it names and does not hold):
+    ``root_of`` over both, the nearest folder that is a project the viewer has (``projects``) or a checkout's root,
+    else the deepest that holds both. Otherwise, the ``.xbf``'s own project (``root_of`` over it alone: a checkout's
+    root or a project over it, else its folder). Never the home folder or one over it, a disk's root, nor a mount point
+    that is no project (``root_of``). None where the record names no script. ``Unsharable`` where only a folder never
+    allowed holds the ``.xbf``."""
+    return _source_root(xbf, record, home=home, projects=projects)[0]
 
 
 def _read_source(each: str) -> tuple[str, int, int]:
@@ -1114,19 +1190,21 @@ def source_files(sources: Sources, *, home: str | None = None,
     if record.get("schema") != previous.SCHEMA:
         return sources, Sources(kind="source", withheld="its build record is of an earlier release of cad, which "
                                 "holds no bytes to check its files by: run the model again to share its source")
-    root = source_root(xbf, record, home=home, projects=projects)
+    root, named_script, script_why = _source_root(xbf, record, home=home, projects=projects)
     recipe = previous.recipe(record, Path(xbf).parent, root) if root is not None else None
     if root is None or recipe is None:
-        return sources, Sources(kind="source", withheld="its build record names its script by a path no project of "
-                                "this computer's holds")
-    script = os.path.normpath(recipe["script"])
+        return sources, Sources(kind="source", withheld="its build record names no script")
+    script = os.path.normpath(recipe["script"]) if recipe["script"] is not None else None
     files = _gathered(xbf, "xbf", [xbf], root)
     try:
         rules = Rules(root)
     except Unreadable as error:
         return files, Sources(kind="source", root=root, file=script, withheld=f"{error}, so what the project skips "
                               "cannot be told and none of its source goes")
-    left: list[tuple[str, str]] = [(row["path"] or row["recorded"], "outside") for row in recipe["outside"]]
+    # The script, where it did not choose the root: as why (gone, of other bytes, outside), never read again.
+    left: list[tuple[str, str]] = [(row["path"] or row["recorded"],
+                                    script_why if script_why and row["path"] == named_script else "outside")
+                                   for row in recipe["outside"]]
     chosen: dict[str, File] = {}
     for entry in recipe["files"]:
         each = os.path.normpath(entry["path"])
@@ -1136,7 +1214,7 @@ def source_files(sources: Sources, *, home: str | None = None,
         if taken is None:
             left.append((each, _untaken(each, root)))
         elif not source_name(taken):
-            left.append((each, "name"))
+            left.append((each, "executed" if _executed(taken) else "name"))
         elif not os.path.lexists(each):
             left.append((each, "gone"))
         elif not _resolves_as_named(each):
@@ -1165,6 +1243,16 @@ def source_files(sources: Sources, *, home: str | None = None,
                 left.append((each, "changed"))
             else:
                 chosen[os.path.normcase(each)] = File(taken, sha256, size, Path(each))
+    # No two of them one file where a system compares names without their case or composition (as an import does):
+    # each such source file left out, and said.
+    owned = {"/".join(_folded(part) for part in file.path.split("/")) for file in files.files}
+    keys: dict[str, list[str]] = {}
+    for key, file in chosen.items():
+        keys.setdefault("/".join(_folded(part) for part in file.path.split("/")), []).append(key)
+    for folded_path, held_keys in keys.items():
+        if len(held_keys) > 1 or folded_path in owned:
+            for key in held_keys:
+                left.append((str(chosen.pop(key).source), "collides"))
     # No repository's bare form among the files and the source, which an import writes into one folder.
     while (found := controlled([*(file.path for file in files.files), *(file.path for file in chosen.values())])):
         key = next((key for key, file in chosen.items() if file.path == found), None)
@@ -1174,7 +1262,8 @@ def source_files(sources: Sources, *, home: str | None = None,
     held = sorted(chosen.values(), key=lambda file: file.path)
     if sum(file.size for file in (*held, *files.files)) > IMPORT_BYTES:
         raise Unsharable(f"its files and its source are more than the {IMPORT_BYTES // 1024 ** 3} GiB an import writes")
-    return files, Sources(tuple(held), "source", root, tuple(left), script, _taken(script, root))
+    return files, Sources(tuple(held), "source", root, tuple(left), script,
+                          _taken(script, root) if script is not None else None)
 
 
 def edited(xbf: str, built: float, *, home: str | None = None, projects: list[str] | None = None) -> list[str]:
@@ -1632,14 +1721,14 @@ def _windows_holds(segment: str) -> bool:
     """Whether Windows holds a file or a folder of the name ``segment``: none of ``<>"|?*``, no dot or space at its end,
     and no device's name before its first dot (``aux.py``, ``con``)."""
     return bool(segment) and not any(character in segment for character in '<>"|?*') and segment[-1] not in ". " \
-        and segment.split(".")[0].strip().upper() not in _DEVICES
+        and name_key(segment).split(".")[0].strip(" ") not in _DEVICES
 
 
 def _plain(segment: str) -> bool:
     """Whether a path's segment names a file or a folder here as it does everywhere: no empty, ``.`` or ``..``
     segment, nothing unprintable, no ``\\`` or ``:`` (a drive, a stream); on Windows none of its device names and
     nothing it cannot hold (``_windows_holds``)."""
-    if segment in ("", ".", "..") or not segment.isprintable() or "\\" in segment or ":" in segment:
+    if segment in ("", ".", "..") or not printable(segment) or "\\" in segment or ":" in segment:
         return False
     return os.name != "nt" or _windows_holds(segment)
 
@@ -1656,8 +1745,8 @@ def zip_entries(archive: zipfile.ZipFile, document: str) -> tuple[str, str, list
     written, or below it, run what a version control's settings name (``controlled``): one of a ``.git`` (its own name
     ``.git`` too), a repository's bare form. ``Foreign`` for a document of no kind this release shares, or that is
     none of its files, and for the first entry that is neither an asset of its kind (``asset``) nor a file a share's
-    source takes (``source_name``: a hidden file or folder, an agent's settings or instructions, compiled code, a file
-    Python runs at start-up): no share cad makes holds one. Whoever made the zip, nothing of it is written then. That a
+    source takes (``source_name``: a hidden file or folder, an agent's settings or instructions, a file Python or a
+    loader runs unread (``EXECUTED``), a file Python runs at start-up): no share cad makes holds one. Whoever made the zip, nothing of it is written then. That a
     source is what its document's build record names is judged once it is written aside (``checked_source``)."""
     infos = archive.infolist()
     if len(infos) > 2 * MOST_FILES + 1:
@@ -1837,7 +1926,8 @@ def recorded_source(folder: Path | str, document: str) -> dict[str, Any] | None:
     def shown(path: str) -> str:
         return Path(os.path.relpath(path, top)).as_posix()
 
-    return {"script": shown(recipe["script"]), "function": recipe["function"], "run": recipe["run"],
+    return {"script": shown(recipe["script"]) if recipe["script"] is not None else None,
+            "function": recipe["function"], "run": recipe["run"],
             "files": {shown(entry["path"]): entry["sha256"] for entry in recipe["files"]
                       if os.path.normcase(entry["path"]) != os.path.normcase(str(xbf))},
             "outside": [row["recorded"] for row in recipe["outside"]]}

@@ -89,15 +89,17 @@ Nothing is refused for it: an import says which of its source's files are not wh
 collisions, resolved as the viewer resolves one -- a path, `package://` -- of a mesh format the viewer knows), and an
 SRDF's URDF with that one's, each at its path under the files' root, by a KiCad project's rule (below): the nearest
 folder over the description that is a project the viewer has or a checkout's root, else the deepest folder that holds
-them, never the home folder or one over it, nor a disk's root or a mount point. So a ROS package goes as it is laid out (`urdf/arm.urdf`
+them, never the home folder or one over it, a disk's root, a mount point that is no project nor a folder over a mount
+point (a checkout or a project at a mount point is one). So a ROS package goes as it is laid out (`urdf/arm.urdf`
 and `meshes/`, under the checkout that holds it). A file outside the root is left out, and said. An SRDF that pairs with
 no URDF is not shared: it has nothing to show, and `cad share` says why in the engine's words.
 
 **A KiCad board or schematic**: the file itself and the design files an import needs to open it and work on it in
 KiCad, each at its path under the files' root: the nearest folder over the file that is a project the viewer has (the
 library's `projects`) or a checkout's root (it holds a `.git`), else the deepest folder that holds them, never the
-person's home folder or a folder over it, nor a disk's root or a mount point (a file that no other folder holds is refused in one line,
-naming the two ways to share it: a folder of its own, or its folder opened as a project):
+person's home folder or a folder over it, a disk's root, a mount point that is no checkout and no project, nor a folder
+over a mount point (a file that no other folder holds is refused in one line, naming each way to share it that there
+is: a folder of its own, and, of a mount point, that folder opened as a project or made a checkout):
 
 - of a board, its project file (`<board>.kicad_pro`) and its custom rules (`.kicad_dru`) beside it, its project's
   footprint and symbol libraries -- `fp-lib-table` and `sym-lib-table` and each library they list there (a
@@ -154,11 +156,14 @@ dependency files of its project (`pyproject.toml`, `uv.lock`, `uv.toml`, `requir
 its script that holds a `pyproject.toml` or a `.git`) --, each file whose bytes, read once, are the ones the record
 holds for it, at its path under the project's root (`sharing.source_files`). So a share's source is what made its
 document, and a record from elsewhere -- an `.xbf` someone sent, naming a file of the person's beside it -- can send no
-file whose bytes its maker did not already know. The root is found from the `.xbf` and its script alone, never from the
-other paths the record names (`sharing.source_root`): the nearest folder over both that is a project the viewer has or
-a checkout's root, else the deepest that holds both, never the home folder or one over it, nor a disk's root or a mount
-point (a script only such a folder holds with the `.xbf` refuses the source, in one line naming `--no-source`); the
-`.xbf` goes at its path under it too, so the share is one tree, as the project lays it out. Only a model has a source:
+file whose bytes its maker did not already know. The root is found from the `.xbf` and its script, never from the
+other paths the record names, and from the script only where it is there with the bytes the record holds for it, so a
+record cannot widen it with a script it names and does not hold (`sharing.source_root`): the nearest folder over both
+that is a project the viewer has or a checkout's root (one at a mount point too, but none over a mount point), else the
+deepest that holds both; never the home folder or one over it, a disk's root, nor a mount point that is no project.
+Where the script is not there as recorded, or only such a folder holds it with the `.xbf`, the root is the `.xbf`'s own
+project (a checkout's root or a project over it, else its folder), and the script is left out as `gone`, `changed` or
+`outside`. The `.xbf` goes at its path under the root too, so the share is one tree, as the project lays it out. Only a model has a source:
 the engine knows what made a document only by an `.xbf`'s build record. A STEP, a mesh or a DXF a model declared names
 no model, a KiCad file or a robot description no program, and an `.xbf` whose record names no script (a shape handed
 over, a file another program wrote) none: each is shared as its files. A record of an earlier release, which holds no
@@ -172,27 +177,38 @@ Left out, and said in the lines the share prints (`Of its source, left out, ...`
   pipe, a device: never waited on), and one of more than one name (a hard link, which may be a file outside);
 - one changed since the run that made the model (`changed`, said with the `cad run` that makes it again) or of no
   bytes the record holds (`unrecorded`);
-- a name no import writes (`sharing.source_name`): a hidden segment (a `.env`, an editor's settings), compiled code
-  (`__pycache__`, `.pyc`, `.pyo`), a file Python runs at start-up (`sitecustomize.py`, `usercustomize.py`, a `.pth`),
-  an agent's instructions file (`sharing.UNSAFE_SOURCE`), a name Windows cannot hold (`aux.py`, a trailing dot or
-  space), a version control's file or a repository's bare form;
-- what the project's own rules skip (`cad_server.ignored`), read with no git, skipping more than git where the two
-  could differ, never less:
+- a file Python or a loader runs without reading it as text (`executed`, `sharing.EXECUTED`): a name ending in
+  `.pyc`, `.pyo`, `.so`, `.pyd`, `.fwork`, `.dll`, `.dylib` or `.pth`, or under a `__pycache__` -- an extension module
+  (`helper.cpython-313-x86_64-linux-gnu.so`) is imported ahead of the `helper.py` beside it, so the code that would run
+  is not the code to read;
+- a name no import writes (`sharing.source_name`): a hidden segment (a `.env`, an editor's settings), a file Python
+  runs at start-up (`sitecustomize.py`, `usercustomize.py`), an agent's instructions file (`sharing.UNSAFE_SOURCE`), a
+  name Windows cannot hold (`aux.py`, a trailing dot or space), a version control's file or a repository's bare form,
+  each name compared by one recipe the service and the page follow too (`sharing.name_key`: its compatibility form,
+  `İ` and `ı` as `i`, ASCII letters in any case);
+- two files one where a system compares names without their case (`parts.py` and `Parts.py`: `collides`), both;
+- what the project's own rules skip (`cad_server.ignored`), read with no git, made to skip more than git where the
+  two could differ, but for a system configuration it does not read (below):
   - in a checkout, what `git ls-files --cached --others --exclude-standard` lists: every `.gitignore` from the
-    checkout's root down, `.git/info/exclude` and every global excludes file the person's configuration names (with
-    the files it includes, whatever their condition) beside `$XDG_CONFIG_HOME/git/ignore`, with git's precedence,
-    negations, its classes (`[[:digit:]]`), its rule that a folder skipped is skipped whole, and names compared
+    checkout's root down, `.git/info/exclude`, `$XDG_CONFIG_HOME/git/ignore` and every `core.excludesFile` that the
+    system's configuration (`GIT_CONFIG_SYSTEM`, else `/etc/gitconfig`), the person's (`GIT_CONFIG_GLOBAL`, else
+    `$XDG_CONFIG_HOME/git/config` and `~/.gitconfig`) and the repository's name, with the files they include
+    (whatever their condition); a system configuration git keeps elsewhere -- Git for Windows' beside the program, a
+    git built with another prefix -- is not read. With git's precedence, negations, its classes (`[[:digit:]]`, of
+    ASCII), its matching of a name's UTF-8 bytes, its rule that a folder skipped is skipped whole, and names compared
     without their case where the repository's `core.ignorecase` says so; a file the index holds goes whatever ignores
     it, as git lists it (index versions 2 to 4, either object format);
   - in a checkout, besides, a file a global attributes file, its `.gitattributes` or `info/attributes` gives
-    `export-ignore`, a macro's among them, on it or a folder over it, as `git archive` leaves it out;
+    `export-ignore`, a macro's and a quoted pattern's among them, on it or a folder over it, as `git archive` leaves
+    it out;
   - a file inside another repository in the project (a submodule, a checkout in a folder of it), which is that
     one's;
   - outside a checkout, its `.gitignore` files by the same rules, over the folders and files every template skips (a
-    virtual environment, `__pycache__`, `node_modules`, `.env`, `.DS_Store`);
+    virtual environment, `__pycache__`, `node_modules`, `.env`, `.DS_Store`), these in any case;
   - no other ignore file, and nothing told from a file's contents. A file of git's those rules come from that cannot
-    be read as git reads it (a configuration line git refuses, an index cut short, a `.gitignore` that is no UTF-8, a
-    `.git` file naming no folder) sends no source at all, said with the file and why.
+    be read as git reads it (a configuration line git refuses, an index cut short, a `.gitignore` that is no UTF-8 or
+    no regular file -- a pipe there is never waited on --, a `.git` file naming no folder) sends no source at all, said
+    with the file and why, wherever the walk meets it.
 
 Each file of the source is listed, with its root, before anything is uploaded, on every share that sends any. It goes
 in packs of its own, after the files', so a page, which fetches its document's own file first and never the source,
@@ -254,11 +270,12 @@ writes only what a share of its kind holds: the zip names
 the file the share is of (its `Cad-Share-Document` header, the manifest's `document`'s `file`), whose kind is its
 kind, and the whole zip is refused, naming its first entry that is neither an asset of that kind (`sharing.asset`) nor,
 of a model, a name its source may hold (`sharing.source_name`, the rule `cad share` chooses by: a hidden file or
-folder, an agent's or an editor's settings, an agent's instructions file, compiled code, a file Python runs at
-start-up, a name Windows cannot hold): `the share's files cannot be imported: it holds x/.claude/settings.json, which
-is no file of a model's share (a share holds its file and that file's assets, and a model's source, which is what its
-build record names, byte for byte, never a hidden file, settings, instructions, compiled code or a file Python runs
-unasked), so cad made no such share; nothing was written`. A model's source is then held to the build record its
+folder, an agent's or an editor's settings, an agent's instructions file, a file Python or a loader runs without
+reading it as text, a file Python runs at start-up, a name Windows cannot hold): `the share's files cannot be imported:
+it holds x/.claude/settings.json, which is no file of a model's share (a share holds its file and that file's assets,
+and a model's source, which is what its build record names, byte for byte, never a hidden file, settings,
+instructions, or a file Python or a loader runs unread or at start-up), so cad made no such share; nothing was
+written`. A model's source is then held to the build record its
 `.xbf` holds, where the files are written aside, before any is moved in (`sharing.checked_source`): each must be a file
 the record names, at that path, of the bytes the record holds for it, or the whole import is refused, naming it (`it
 holds x/lib/extra.py, which the build record of the document it is the source of does not name`, `..., whose bytes are

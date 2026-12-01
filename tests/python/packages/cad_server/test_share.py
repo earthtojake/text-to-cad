@@ -1508,11 +1508,12 @@ class SourcesTest(unittest.TestCase):
         for projects in ([], [home]):
             self.assertEqual(root(projects, elsewhere), str(project))
             (home / ".git").mkdir(exist_ok=True)  # a checkout at the home folder is no file's project either
-        # A file that no folder but the home folder holds is refused, saying how to share it.
+        # A file that no folder but the home folder holds is refused, saying the one way to share it there is (the home
+        # folder opened as a project is never a file's project).
         _write(home, {"loose.kicad_pcb": ""})
         with self.assertRaisesRegex(sharing.Unsharable, r"^no folder but .* \(the home folder, or a folder over it\) "
-                                                        r"holds loose\.kicad_pcb.*open the folder that holds them as a "
-                                                        r"project in the viewer$"):
+                                                        r"holds loose\.kicad_pcb.*: move them into a folder of their "
+                                                        r"own$"):
             sharing.root_of([str(home / "loose.kicad_pcb")], [], home=self.home, projects=[])
 
     def test_a_file_documents_files_are_the_file_and_its_assets_and_a_file_of_no_asset_kind_is_left_out(self) -> None:
