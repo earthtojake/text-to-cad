@@ -139,3 +139,21 @@ test("a KiCad board or schematic is said in its own words: its catalog unread, a
   assert.match(said.message, /after 62 s/);
   assert.match(said.details, /Operation: plotting/);
 });
+
+test("the one composer says a load in its order: a failed build, then a value lacking some of its parts, then a later version unread", () => {
+  const retry = () => {};
+  const partial = { title: "A mesh could not be read", message: "arm.stl is missing, so its link is not drawn.", details: "arm.stl: 404" };
+  const shown = { value: {}, failure: null, faulted: null, gone: false, build: null, retry };
+  assert.deepEqual(documentAlert(shown, { name: "arm.urdf", partial }),
+    { severity: "warning", kind: "partial", title: partial.title, message: partial.message, details: partial.details, blocking: false });
+  assert.equal(documentAlert({ ...shown, value: null }, { name: "arm.urdf", partial }), null, "with nothing on screen there is nothing partial");
+  const failed = { ...shown, build: { state: "failed", progress: null, failure: { error: "ValueError: too thick" } } };
+  assert.equal(documentAlert(failed, { name: "arm.urdf", partial }).kind, "build");
+  const unread = { ...shown, failure: { error: new Error("x"), version: "v2" } };
+  assert.equal(documentAlert(unread, { name: "arm.urdf", partial }).kind, "partial");
+  assert.equal(documentAlert(unread, { name: "arm.urdf" }).kind, "unread-version");
+  // A watch the backend refused, over a value on screen: said, the value kept.
+  const refused = documentAlert({ ...shown, failure: { error: Object.assign(new Error("would not watch"), { code: "cad-watch-refused" }), version: "" } }, { name: "arm.urdf" });
+  assert.equal(refused.blocking, false);
+  assert.equal(documentAlert({ ...shown, gone: true, failure: unread.failure }, { name: "arm.urdf" }), null, "a document gone says nothing: its host reloads");
+});
