@@ -130,6 +130,8 @@ export default {
   "schematic.text.schematic_file": "回路図: {file}、シート {sheet}",
   "schematic.text.couldn_t_open_the_schematic": "回路図を開けませんでした",
   "schematic.text.message_the_existing_schematic_remains_visible": "{message} 表示中の回路図は以前のままです。",
+  "schematic.text.couldn_t_read_the_sheet": "シートを読み込めませんでした",
+  "schematic.text.sheet_could_not_be_read": "シート「{sheet}」を読み込めませんでした（{reason}）。",
   "schematic.text.schematic_parts": "回路図の部品",
   "schematic.text.schematic_nets": "回路図のネット",
   "schematic.text.schematic_search_results": "回路図の検索結果",

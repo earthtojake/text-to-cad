@@ -42,7 +42,7 @@ import SheetsSection from "./SheetsSection.jsx";
 import { useSchematicDescribe, useSchematicInspect, useSchematicReferences, useSchematicTip } from "./schematicReferences.jsx";
 import { createSchematicScene } from "./schematicScene.js";
 import { SCHEMATIC_NO_CAMERA, SCHEMATIC_NO_DISPLAY, SCHEMATIC_SELECT_KINDS, SCHEMATIC_TOOL, SCHEMATIC_TOOL_MODES, readSchematicFilter } from "./tools.js";
-import { schematicReader, useSchematicSheet } from "./schematicReader.js";
+import { adoptSchematic, schematicReader, useSchematicSheet } from "./schematicReader.js";
 
 /**
  * A KiCad schematic, a sheet at a time, as the picture drawn from its files, on a canvas, head on, as a
@@ -109,12 +109,13 @@ function SchematicSurface({ view, data }) {
   const file = workspace.entry?.file || view.file.path;
   // The schematic on screen, plotted in the page from its document's files (`schematicReader.js`) and followed as they
   // change (`useDocument`): a later version is read behind the sheet shown, with the sheet shown then, and one no longer
-  // there has the host reopen it, once. Each other sheet is read from the same document as it is shown.
+  // there has the host reopen it, once. Each other sheet is read from the same document as it is shown; one whose file
+  // moved since has the document opened and read again (`adoptSchematic`).
   const wantedRef = useRef(sheet);
   wantedRef.current = sheet;
   const kicadPlotter = data.services.kicadPlotter ?? null;
   const read = useMemo(() => schematicReader(kicadPlotter, () => wantedRef.current), [kicadPlotter]);
-  const load = useDocument({ documents: workspace.client.documents, file, read, opening: null, onGone: workspace.reopen });
+  const load = useDocument({ documents: workspace.client.documents, file, read, adopt: adoptSchematic, opening: null, onGone: workspace.reopen });
   const shownRead = useSchematicSheet(load, canonicalSheetPath(sheet || "/"));
   const { index } = shownRead;
   const plot = shownRead.page?.plot ?? null;
@@ -124,11 +125,14 @@ function SchematicSurface({ view, data }) {
   const shown = Boolean(plot);
   const loading = !shown && (load.busy || shownRead.pending);
   const updating = shown && (load.updating || shownRead.pending);
-  const alert = useMemo(() => {
-    const options = { name: workspace.modelKey || file, t, catalogError: workspace.catalogError, kicad: "schematic" };
-    return documentAlert(load, options)
-      || (shownRead.failure ? documentAlert({ ...load, failure: { error: shownRead.failure, version: "" } }, options) : null);
-  }, [load, shownRead.failure, workspace.catalogError, workspace.modelKey, file, t]);
+  // A sheet that would not plot is the schematic on screen lacking a part: said beside the sheet shown (`partial`).
+  const unread = shownRead.failure ? { sheet: shownRead.target, name: index?.sheetName(shownRead.target) || shownRead.target,
+    reason: String(shownRead.failure?.message || shownRead.failure) } : null;
+  const alert = useMemo(() => documentAlert(load, { name: workspace.modelKey || file, t, catalogError: workspace.catalogError, kicad: "schematic",
+    partial: unread ? { title: t("schematic.text.couldn_t_read_the_sheet"),
+      message: t("schematic.text.message_the_existing_schematic_remains_visible", { message: t("schematic.text.sheet_could_not_be_read", { sheet: unread.name, reason: unread.reason }) }),
+      details: `File: ${workspace.modelKey || file}\nSheet: ${unread.sheet}\nOperation: plotting\n${unread.reason}` } : null }),
+  [load, unread?.sheet, unread?.name, unread?.reason, workspace.catalogError, workspace.modelKey, file, t]);
   // Export writes the schematic as its files are at the version on screen, the document's own jobs (KiCad's files of
   // it); a document with none (a share's, the files in hand) offers none.
   const exportView = useMemo(() => shown && load.document?.exports && !host.environment.compact ? {

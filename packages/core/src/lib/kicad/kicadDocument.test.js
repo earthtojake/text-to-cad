@@ -10,7 +10,7 @@ import { readFileSync, readdirSync } from 'node:fs';
 import test from 'node:test';
 import { createEngineDocuments, DOCUMENT_MOVED } from '../../client/engineDocuments.js';
 import { openFilesDocument } from '../../client/localFiles.js';
-import { plotKicadDocument } from './kicadDocument.js';
+import { plotKicadDocument, sameKicadFiles } from './kicadDocument.js';
 import { plotKicadFiles } from './plotFiles.js';
 import { assertPayloadEqual } from './harness/payloadEqual.js';
 
@@ -137,8 +137,13 @@ test("an engine's document lists the project; a new version re-reads only the fi
   assert.equal(second.version, 'v2');
   await plotKicadDocument(second, { plotter: reader });
   assert.equal(new TextDecoder().decode(reader.asked[1].files.find(([path]) => path === 'parts.kicad_pro')[1]), '{}');
+  // What was plotted of one document is another's plot only where no file moved between them.
+  assert.equal(sameKicadFiles(first, second), false);
+  assert.equal(sameKicadFiles(second, await documents.open('/boards/parts.kicad_pcb')), true);
+  assert.equal(sameKicadFiles(second, null), false);
   assert.deepEqual(asked, ['/api/documents?path=%2Fboards%2Fparts.kicad_pcb', '/api/documents/d1/file?name=parts.kicad_pcb',
-    '/api/documents/d1/file?name=parts.kicad_pro', '/api/documents?path=%2Fboards%2Fparts.kicad_pcb', '/api/documents/d1/file?name=parts.kicad_pro']);
+    '/api/documents/d1/file?name=parts.kicad_pro', '/api/documents?path=%2Fboards%2Fparts.kicad_pcb', '/api/documents/d1/file?name=parts.kicad_pro',
+    '/api/documents?path=%2Fboards%2Fparts.kicad_pcb']);
 });
 
 test("a file written after the engine listed it is refused as moved: its document is opened again, which the view's load does", async () => {
