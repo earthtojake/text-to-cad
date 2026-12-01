@@ -47,7 +47,7 @@ class LibraryTest(unittest.TestCase):
     def on_disk(self) -> dict:
         return json.loads((self.state / "library.json").read_text(encoding="utf-8"))
 
-    def test_a_file_opened_pinned_and_forgotten_is_one_entry_of_one_file(self) -> None:
+    def test_a_file_opened_and_pinned_is_one_entry_of_one_file_until_it_is_gone(self) -> None:
         arm, tag = self.file("arm.xbf"), self.file("tag.stl")
         self.assertTrue(self.library.know(arm), "a run's first build of it")
         self.assertFalse(self.library.know(arm))
@@ -81,7 +81,7 @@ class LibraryTest(unittest.TestCase):
         self.library.pin(kept, True)
         gone.unlink()
         kept.unlink()
-        self.library.pin(tag, False)
+        self.library.opened(tag)  # any write
         self.assertEqual(sorted(self.on_disk()["files"]), sorted([file_id(arm), file_id(kept), file_id(tag)]))
         self.assertIsNone(self.library.path_of(file_id(gone)))
 
