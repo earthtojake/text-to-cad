@@ -308,6 +308,10 @@ async function readZip(request, env, id, now) {
     "Cache-Control": "no-store",
     "X-Content-Type-Options": "nosniff",
   };
+  // The document's own file among them, which an import records the share as of and judges the rest by.
+  if (isObject(manifest.document) && typeof manifest.document.file === "string") {
+    headers["Cad-Share-Document"] = headerText(manifest.document.file);
+  }
   if (request.method === "HEAD") return new Response(null, { status: 200, headers });
   const files = [...Object.entries(manifest.files), ...Object.entries(isObject(manifest.source) ? manifest.source : {})];
   return new Response(zipOf(folder, files, packReader(env, place, key)), { status: 200, headers });
@@ -319,6 +323,17 @@ async function readZip(request, env, id, now) {
 function safeName(name) {
   const kept = Array.from(name, (character) => (/^[A-Za-z0-9._-]$/.test(character) ? character : "_")).join("");
   return kept.replace(/^\.+/, "").slice(0, 100).replace(/\.+$/, "") || "share";
+}
+
+/** A path as a header carries it (Cad-Share-Document): its UTF-8, every byte but a letter, a digit and `-._~/+`
+ * written `%XX` (RFC 3986), so that any path travels; a percent-decoder reads it back. */
+function headerText(text) {
+  let written = "";
+  for (const byte of UTF8.encode(text)) {
+    const character = String.fromCharCode(byte);
+    written += /^[A-Za-z0-9._~/+-]$/.test(character) ? character : `%${byte.toString(16).toUpperCase().padStart(2, "0")}`;
+  }
+  return written;
 }
 
 /** A share's packs as its zip reads them: each fetched and opened when first asked for, the two last asked for

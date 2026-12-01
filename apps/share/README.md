@@ -185,7 +185,7 @@ the stored members as it is sent. The page links to it; `cad import` downloads i
 
 | Status | `error` | When |
 | --- | --- | --- |
-| `200` | | The zip: `Content-Type: application/zip`, `Content-Disposition: attachment; filename="<name>.zip"`, `Cache-Control: no-store`. A `HEAD` has the same headers and no body |
+| `200` | | The zip: `Content-Type: application/zip`, `Content-Disposition: attachment; filename="<name>.zip"`, `Cache-Control: no-store`, `Cad-Share-Document: <path>`, the manifest's `document`'s `file`, the path of the file the share is of under the zip's folder, its UTF-8 with every byte but a letter, a digit and `-._~/+` written `%XX`, which tells an import that file and its kind among the files. A `HEAD` has the same headers and no body |
 | `404` | `not_found` | As a share's other reads: no live manifest (an expired one deletes the share) |
 | `405` | `method_not_allowed` | Another method than `GET` and `HEAD` |
 | `429` | `rate_limited` | A zip, `GET` or `HEAD`, counts as a pack in `LIMITER_PACKS`: past it (`Retry-After: 60`) |
