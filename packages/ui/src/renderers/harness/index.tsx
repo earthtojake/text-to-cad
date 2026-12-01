@@ -2,7 +2,7 @@ import { createRoot } from 'react-dom/client';
 import { useState } from 'react';
 import { FileViewer } from '@cad/ui/file-viewer';
 import type { FileSource } from '@cad/ui/file-viewer';
-import { createCadClient, createHttpPromptFiles, openLocalDocument } from '@cad/core/client';
+import { createCadClient, createEventStream, createHttpPromptFiles, openLocalDocument } from '@cad/core/client';
 import { createKicadPlotter } from '@cad/core/lib/kicad/plotWorkerClient.js';
 import { ENGINE_ENVIRONMENT, fakeCore } from '@cad/core/lib/xbf/__fixtures__/served.js';
 import { provideXbfLookEnvironment } from '@cad/core/lib/xbf/xbfLook.js';
@@ -129,7 +129,9 @@ function workspace(id: string, store: TabStore) {
   // bytes the harness serves, its parts the harness's fixture files. The browser suite runs the real module.
   const viewCore = fakeCore({ partOf: key => fetch(`${location.origin}/fixtures/${key}.xbm`).then(answer => answer.arrayBuffer()) });
   const client = id === 'one' && localClient ? localClient as unknown as ReturnType<typeof createCadClient>
-    : withFixturePayloads(createCadClient({ origin: `${location.origin}/${id}`, pollIntervalMs: 0, viewCore }), `${location.origin}/${id}`);
+    : withFixturePayloads(createCadClient({ origin: `${location.origin}/${id}`, pollIntervalMs: 0, viewCore,
+      // The pane's documents are followed by the fixture server's stream, as the web's are by the engine's.
+      events: createEventStream({ origin: `${location.origin}/${id}`, EventSource }) }), `${location.origin}/${id}`);
   // The pane's files: the one it shows.
   const source: FileSource = {
     id,

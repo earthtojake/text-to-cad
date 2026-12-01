@@ -5,6 +5,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createServer } from 'node:http';
 import { harnessBundle } from '../../harness/bundle.mjs';
+import { documentRoutes } from '../../harness/documents.mjs';
 import { chromium } from 'playwright';
 import { PNG } from 'pngjs';
 import { fixtureDxf } from '@cad/core/lib/xbf/__fixtures__/served.js';
@@ -51,7 +52,7 @@ async function serve(t, route = () => false) {
     const root = url.pathname.split('/')[1];
     if (url.pathname === '/harness.js') { response.setHeader('Content-Type', 'text/javascript'); response.end(bundle); }
     else if (url.pathname === '/styles.css') { response.setHeader('Content-Type', 'text/css'); response.end(compiledCss); }
-    else if (route(url, root, response)) return;
+    else if (route(url, root, response, request)) return;
     else if (url.pathname.endsWith('/api/v1/documents')) { response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify({ documents: ([]).map(entry => ({ entry, revision: entry.hash })) })); }
     else if (url.pathname.endsWith('/api/v1/server')) { response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify({ backend: 'cadgen' })); }
     else if (/\.(woff2|ttf)$/.test(url.pathname)) { response.statusCode = 404; response.end(); }
@@ -450,13 +451,12 @@ test('a phone\'s tools centre on the viewport as space runs out; its Display and
 // pushes takes its width out of the canvas, the picture drawn in what it leaves, centred on it; and on a phone the
 // strip is centred with no panel.
 const LAYERED = JSON.parse(await readFile(new URL('../../dxf/__fixtures__/layered.drawing.json', import.meta.url), 'utf8'));
-const drawingRoute = (url, root, response) => {
-  if (url.pathname.endsWith('/source')) { response.setHeader('Content-Type', 'application/octet-stream'); response.end(Buffer.from(fixtureDxf(LAYERED))); return true; }
-  if (url.pathname.endsWith('/version')) { response.setHeader('Content-Type', 'application/json'); response.end(JSON.stringify({ version: 'v1' })); return true; }
+const layered = documentRoutes([{ path: '/models/layered.dxf', id: 'layered.dxf', version: () => 'v1', bytes: () => Buffer.from(fixtureDxf(LAYERED)) }]);
+const drawingRoute = (url, root, response, request) => {
+  if (layered.answer(request, response, url)) return true;
   if (!url.pathname.endsWith('/api/v1/documents')) return false;
   response.setHeader('Content-Type', 'application/json');
-  response.end(JSON.stringify({ id: 'layered.dxf', kind: 'dxf', api: '/api/v1/documents/dxf/layered.dxf',
-    documents: [{ entry: { kind: 'dxf', file: '/models/layered.dxf', url: '/layered.dxf', hash: `${root}-layered`, bytes: 4096 }, revision: `${root}-layered` }] }));
+  response.end(JSON.stringify({ documents: [{ entry: { kind: 'dxf', file: '/models/layered.dxf', url: '/layered.dxf', hash: `${root}-layered`, bytes: 4096 }, revision: `${root}-layered` }] }));
   return true;
 };
 for (const [what, file, route, groups] of [['a 3D view', 'panel.harness', undefined, ['projection', 'display', 'background', 'grid']],
