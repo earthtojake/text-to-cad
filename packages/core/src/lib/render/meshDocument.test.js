@@ -97,6 +97,10 @@ test("a GLB's files beside it are its document's, read by the names they have th
   assert.ok(native.glb.scene, "the GLB's own scene");
   const alone = documentOf({ "hand.glb": { bytes: json, version: "g1" } }, { kind: "glb" });
   await assert.rejects(loadMeshDocument(alone), /hand\.glb names data\/body%20buffer\.bin, and no file is at data\/body buffer\.bin/);
+  // A GLB named from outside its document's folder (a robot's mesh in another folder) reads its buffer beside itself.
+  const elsewhere = documentOf({ "arm.urdf": { bytes: new Uint8Array(1), version: "1" }, "../vendor/hand.glb": { bytes: json, version: "g1" },
+    "../vendor/data/body buffer.bin": { bytes: buffer, version: "b1" } }, { kind: "urdf", id: "elsewhere" });
+  assert.deepEqual((await readMeshFile(elsewhere, "../vendor/hand.glb", "glb")).beside, ["../vendor/data/body buffer.bin"]);
   const outside = documentOf({ "hand.glb": { bytes: gltfNaming("../secret.bin").json, version: "g1" } }, { kind: "glb" });
   await assert.rejects(loadMeshDocument(outside), /may load only a file beside it/);
   const remote = documentOf({ "hand.glb": { bytes: gltfNaming("https://elsewhere.test/b.bin").json, version: "g1" } }, { kind: "glb" });
