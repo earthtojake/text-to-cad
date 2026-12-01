@@ -63,15 +63,14 @@ before(async () => {
     if (path === '/harness.js') return send(response, 'text/javascript', bundle);
     if (path === '/styles.css') return send(response, 'text/css', css);
     if (path === '/harness.css') return send(response, 'text/css', harnessCss);
-    const at = path.indexOf('/api/v1/');
-    if (at < 0) {
+    // The board's payload, in the page's KiCad reader's place (`harness/index.tsx`).
+    if (path.endsWith('/fixtures/kicad/payload')) return json(response, BOARD);
+    if (!path.includes('/api/')) {
       const part = /^\/fixtures\/([0-9a-f]+)\.xbm$/.exec(path);
       if (part) return send(response, 'application/octet-stream', readFileSync(join(XBF, 'hinge', `${part[1]}.xbm`)));
       if (/\.(woff2|ttf)$/.test(path)) { response.statusCode = 404; return response.end(); }
       return send(response, 'text/html', '<!doctype html><html><head><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/harness.css"><style>body { margin: 0 } #root > div { width: 100vw !important; height: 100vh !important }</style></head><body><div id="root"></div><script type="module" src="/harness.js"></script></body></html>');
     }
-    const rest = path.slice(at);
-    if (rest.endsWith('/payload')) return json(response, BOARD);
     response.statusCode = 404;
     json(response, { error: 'not found' });
   });
