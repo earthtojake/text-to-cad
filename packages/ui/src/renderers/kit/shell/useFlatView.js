@@ -89,9 +89,8 @@ export function useFlatTools({ toolModes, file, revision, ready }) {
  * @param {((references: readonly object[], file: string) => string[]) | null} [options.packetReferences]  What the
  *   snapshot packet carries of the prompt's references into `file` (its `references`, which `cad snapshot --job`
  *   lights as the view did), where the view's packets carry them; null for none.
- * @param {((event: KeyboardEvent) => boolean) | null} [options.onViewKey]  A single key of the view's own (a
- *   view drawn flat or in 3D switching between them, or one seen from two sides turning over: Display's Mode
- *   and Side keys, 3 and ⇧F), tried before the tools' letters; true when it took it.
+ * @param {((event: KeyboardEvent) => boolean) | null} [options.onViewKey]  A single key of the view's own (one
+ *   seen from two sides turning over: Display's Side key, ⇧F), tried before the tools' letters; true when it took it.
  * @param {boolean} [options.previewing]  The view is in Preview: its tools are put away, and so are their keys.
  * @param {(() => void) | null} [options.leavePreview]  Escape's, while it is.
  */

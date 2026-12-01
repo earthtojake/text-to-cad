@@ -271,9 +271,7 @@ export function drawResolved(ctx, view, resolved, { color, toPage, weight = 1, s
 /**
  * The overlay for one frame. `transform` maps page millimetres to CSS pixels; the context is set to
  * `pixelRatio` here. `dim`: the rest of the board steps back, washed in `colors.dim` (a net in focus;
- * an isolation hands its heavier `isolatedDim` as `dim`): the whole pane, or only `dimArea`, the board's
- * outline rings in page millimetres, where the overlay is a face of the board in 3D, whose overlay also
- * lies on a see-through plane round the slab that a pane-wide wash would turn into a floating sheet.
+ * an isolation hands its heavier `isolatedDim` as `dim`) across the whole pane.
  *
  * @param {CanvasRenderingContext2D} ctx
  * @param {ReturnType<typeof import("./boardIndex.js").createBoardIndex>} index
@@ -282,10 +280,9 @@ export function drawResolved(ctx, view, resolved, { color, toPage, weight = 1, s
  *   placement?: boolean }} frame
  *   `mirrorX`: the page x the board is mirrored about (the view from the bottom), or null.
  *   `placement`: a board's Placement display, its pads and airwires drawn here.
- *   `dimArea`: the board's outline rings (page millimetres) the dim is laid on, or null for the whole pane.
  */
 export function drawBoardOverlay(ctx, index, { transform, pixelRatio = 1, width, height, hover = null, selection = [], dim = false,
-  mirrorX = null, colors = null, placement = false, dimArea = null }) {
+  mirrorX = null, colors = null, placement = false }) {
   if (!ctx || !index || !transform || !(transform.scale > 0)) return;
   colors = { ...BOARD_OVERLAY_COLORS, ...colors };
   const view = createView(transform, { width, height, mirrorX });
@@ -300,12 +297,7 @@ export function drawBoardOverlay(ctx, index, { transform, pixelRatio = 1, width,
   ctx.setTransform(pixelRatio, 0, 0, pixelRatio, 0, 0);
   if (dim && selection.length) {
     ctx.fillStyle = colors.dim;
-    if (dimArea?.length) {
-      pageSpace(ctx, view, pixelRatio);
-      ctx.beginPath();
-      for (const ring of dimArea) addPoints(ctx, ring, true);
-      ctx.fill("evenodd");
-    } else ctx.fillRect(0, 0, width, height);
+    ctx.fillRect(0, 0, width, height);
   }
   pageSpace(ctx, view, pixelRatio);
   // What is selected is outlined (a net's copper: `colors.netEdge`), so it reads against the stepped-back board.

@@ -68,7 +68,7 @@ verbosity) key nothing. What it adds is two things:
   environment's Python (`cad.kicad._command`): the environment's own `kicad-cli` (kicode's console
   script), headless in private homes
   (`cad.kicad._program.private_run`, a typed command's, KiCad's library variables naming KiCad's own
-  libraries: the first 3D library a board's 3D view reads, the others an installation of KiCad's; none of
+  libraries: the first 3D library a board's export reads, the others an installation of KiCad's; none of
   the person's), its arguments, stdio and exit code kicad-cli's, and never the one
   `CAD_KICAD_CLI` names. The environment of the build123d integration
   alone, with nothing else, is the base.

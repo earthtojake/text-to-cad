@@ -10,7 +10,7 @@ has no kicad-cli to run: the run says so, with the extra's install hint, and exi
 
 It runs in a private folder of its own, the homes the typed commands' runs get (``_program.private_run``:
 kicode's ``environment``, no display, KiCad's library variables naming KiCad's own libraries: the first 3D
-library a board's 3D view reads, the others an installation of KiCad's), removed when it exits, so nothing of
+library a board's export reads, the others an installation of KiCad's), removed when it exits, so nothing of
 the person's KiCad settings or library variables is read or written whatever their environment names. Its
 arguments, stdin, stdout, stderr and exit code are kicad-cli's; relative paths are the caller's folder's.
 """

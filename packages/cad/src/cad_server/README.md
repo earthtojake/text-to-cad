@@ -34,8 +34,8 @@ cad_server/
                          #   projects, each shown a folder at a time (projects), the library's rows
                          #   every CAD view shares (recents), a STEP's and an .xbf's serve
                          #   by the engine and in-process document reads (documents), a KiCad board's or
-                         #   schematic's project files, which its page plots (kicad_project), a board's 3D
-                         #   models (board_models), a robot's files, which its page resolves (robot_files),
+                         #   schematic's project files, which its page plots (kicad_project), a robot's
+                         #   files, which its page resolves (robot_files),
                          #   a document's view bundle (a mesh file's alone),
                          #   its page's reads written as a folder (bundle), and the view core beside the page
                          #   (/cad-occt/: the cad-occt distribution's WebAssembly module and its texts, view_core)

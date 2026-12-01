@@ -473,10 +473,11 @@ src/cad/
                          #   a board or a schematic through its headless api-server and KiPy
                          #   (_session), drc, KiCad's DRC of a board (_check), a board's exports
                          #   (_export), erc, a schematic's ERC, and its exports (_schematic); and,
-                         #   the standard library alone, what a project's own files name (_files: its root
-                         #   sheet, a hierarchy's sheet files, a library table's rows, KiCad's quoting) and
-                         #   which STEP on this computer each 3D model a board names is (_models3d), which
-                         #   the server reads for the viewer's 3D and a share, and the exports for kicad-cli
+                         #   the standard library alone, what a project's own files name (_files:
+                         #   its root sheet, a hierarchy's sheet files, a library table's rows,
+                         #   KiCad's quoting) and which STEP on this computer each 3D model a board
+                         #   names is (_models3d), which a share and the exports for kicad-cli
+                         #   read
   trimesh/               # the trimesh integration: a mesh's 3D printing measurements -- printing
                          #   (overhangs, walls, trapped volumes, support), orientations (ranked) -- each
                          #   taking a trimesh.Trimesh and answering its report as data (_printing), the

@@ -21,7 +21,7 @@ files, through a source that answers the bytes of a path (a share's packs, or fi
 with no request per element and nothing that needs an engine: its exports the page's own (a kernel document's,
 by the view core), no `setModelParameters` or `previewModelParameters`, and its kernel document's source no `next`.
 `openKernelFile` (`client/kernelFile.js`) is the same service over one kernel file in the page's hands. It answers KiCad's
-plots too (`plotPayload`), and has no `boardModels`: a board's view is 2D alone, its 3D a GLB of its own. The look a
+plots too (`plotPayload`). The look a
 kernel document is drawn in is the page's own on every host, never a bundle's or an engine's: core's record of it
 and the image the host provides once (`provideXbfLookEnvironment`). Its resources read the bundle's own paths (a mesh file's `source.<ext>`, a robot's mesh files at `files/<path>`; a
 robot's primitives, which the page meshes, are its own resources' wrapper's, `robotResources`), resolve a mesh's neighbours inside the bundle alone, and hand a worker

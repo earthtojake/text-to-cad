@@ -38,7 +38,6 @@ test('a board in hand is plotted from the board and the .kicad_pro beside it, an
   const read = await kicad.read();
   assert.deepEqual([read.path, [...read.files.keys()].sort()], ['boards/parts.kicad_pcb', ['boards/parts.kicad_pcb', 'boards/parts.kicad_pro']]);
   assert.equal(kicad.next, undefined, 'files in hand do not change');
-  assert.equal(client.boardModels, undefined, 'no 3D models table: a board in hand is drawn in 2D');
   assert.equal(reader.asked[0].kind, 'kicad_pcb');
   client.dispose();
 });

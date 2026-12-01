@@ -4,7 +4,7 @@ another computer imports a share.
 
 What a share of each holds, as its manifest says once unsealed: the file itself and what an import needs to open it and
 work on it -- of a board, its project file, its custom rules, its project's footprint and symbol libraries and the 3D
-model files its footprints name in the project (a VRML name with the STEP beside it, which the viewer's 3D draws); of
+model files its footprints name in the project (a VRML name with the STEP beside it); of
 a schematic, every sheet of its hierarchy, its project file and its project's symbol libraries -- each at its path
 under the files' root, which a checkout's root caps; never a file of the folder that neither names (a note, the
 person's local settings, a sheet no sheet draws), nor a library of KiCad's, nor code (a script among a library's

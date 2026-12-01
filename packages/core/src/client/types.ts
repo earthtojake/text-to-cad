@@ -382,12 +382,6 @@ export interface CadWorkspaceService {
    */
   plotPayload?(file: string, options?: CadRequestOptions & { sheet?: string; index?: boolean }): Promise<CadPlotPayload>;
   /**
-   * A board's 3D models table (`GET <board>/models`): each model name its footprints write, a STEP the engine
-   * serves by `document` (`engineDocument`), or the reason it has none (`missing`). The page names no path. A
-   * service without an engine (a view bundle's) has none, and its board is drawn in 2D alone.
-   */
-  boardModels?(file: string, options?: CadRequestOptions): Promise<Record<string, CadBoardModel>>;
-  /**
    * A `.urdf` or an `.srdf` as the page reads it (`robotDocument.js`): its files, which the page's resolver resolves,
    * and where they can change, the wait for their next version. Every host has it: an engine's files by its routes,
    * a view bundle's (a share's, the files in hand) by its `files/`.
@@ -605,11 +599,6 @@ export interface ExportService {
   /** Where the browser downloads a ready job's file: the session's own origin, never a token. */
   fileUrl(id: string): string;
 }
-
-/** One model of a board's 3D models table: a STEP the engine serves by its document id, or why there is none. */
-export type CadBoardModel =
-  | { file: string; document: string; api: string; stamp: string; missing?: undefined }
-  | { file: string; missing: "not-found" | "vrml-only" | "outside" | "too-large" | "not-step" | "embedded" | "too-many" | string };
 
 export interface CadPlotPayload {
   schemaVersion: number;
