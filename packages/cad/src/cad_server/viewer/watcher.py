@@ -196,8 +196,12 @@ class Watcher:
         held.until = max(held.until, until)
         for ident, path, kind in documents:
             document = self.documents.get(ident)
-            if document is None or (document.path is None and path is not None):
+            if document is None:
                 document = self.documents[ident] = _Document(ident, path, kind)
+                self._list(document)
+                self._build(document)
+            elif document.path is None and path is not None:  # an id that named nothing names a file now
+                document.path, document.kind = path, kind
                 self._list(document)
                 self._build(document)
             document.refs += refs
