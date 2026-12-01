@@ -1,32 +1,6 @@
 export type CadJson = null | boolean | number | string | CadJson[] | { [key: string]: CadJson };
-export interface CadEntry {
-  /** The document's id (`cad.engine.ids`): rows join by it, so one file is one row however its path is spelled. */
-  id?: string;
-  /** The file's absolute path, `/`-separated; a document known by its id alone (a model's): its id. */
-  file: string;
-  /** The document's name where its file does not give it (a model's function). */
-  name?: string;
-  /** The file to browse from; null for a document with no file of its own (a model's). */
-  sourcePath?: string | null;
-  /** A model's script, the file that builds it (its envelope's `source.path`), where the engine names one. */
-  script?: string;
-  /** Whether the document's source (a model's script, a file) is on disk now (its envelope's `source.present`). */
-  sourcePresent?: boolean;
-  /**
-   * The project it is in (the nearest above its file), named in full with the folder the file is in below its root;
-   * null for a standalone one. A list's row (`CadRecent`) names its project by id alone.
-   */
-  project?: CadEntryProject | null;
-  kind?: string;
-  format?: string;
-  sourceFormat?: string;
-  renderFormat?: string;
-  hash?: string;
-  bytes?: number;
-  [key: string]: unknown;
-}
 /**
- * One app Open in offers for a file: its id (`POST /api/v1/local/open`'s `app`) and its name (a KiCad's says its
+ * One app Open in offers for a file: its id (`POST /api/local/open`'s `app`) and its name (a KiCad's says its
  * version). `refuses: 'newer'`: it cannot open this file, which a newer version saved, and an open with it is a 400.
  */
 export interface CadOpenInApp { id: string; name: string; refuses?: 'newer' }
@@ -36,42 +10,15 @@ export interface CadOpenInApp { id: string; name: string; refuses?: 'newer' }
  * on disk now, and the detected apps that take it.
  */
 export interface CadOpenInTarget { target: string; kind: string; name: string; present: boolean; apps: CadOpenInApp[]; default?: boolean }
-/** `GET /api/v1/local/open-in`: a document's files and their apps, and which file manager this computer has. */
+/** `GET /api/local/open-in`: a document's files and their apps, and which file manager this computer has. */
 export interface CadOpenInApps { targets: CadOpenInTarget[]; fileManager?: 'finder' | 'explorer' | 'files' }
-export interface CadServerInfo {
-  autoReload?: boolean;
-  /** The release the engine runs. */
-  release?: string;
-  identityToken?: string;
-  /** The folder of the most recent launch (`cad viewer`), which a launch's relative files are read from. */
-  start?: string;
-  /** Whether this computer has a chooser for the home's Import (a file, a folder). */
-  pick?: boolean;
-  /** Whether one chooser there takes a file or a folder (a Mac's open panel): `pick({ any: true })`, and Import is one button. */
-  pickAny?: boolean;
-  /** `darwin`, `win32` or `linux`: which file manager Reveal opens. */
-  platform?: string;
-  /** Whether this computer has a file manager Reveal can open; false where it has none (a Linux without `xdg-open`). */
-  reveal?: boolean;
-  /** The person's home folder, `/`-separated: a path in it is said from `~`, and it is no project. */
-  home?: string;
-  /** The engine process answering (`os.getpid()`). */
-  pid?: number;
-  /** This start of the engine, a random token: another one answering after the engine was gone is a new engine, which reloads the page. */
-  instance?: string;
-  /** What the update button shows (`auto_update.button`: `@cad/ui/update`'s `UpdateState`), null where cad cannot update itself. */
-  cadUpdate?: CadUpdateState | null;
-  /** The project's notices for this cad (`cad_server/notices.py`), each a card until the person dismisses it; `[]` where there is none. */
-  cadNotices?: CadNotice[];
-  [key: string]: unknown;
-}
-/** One of the project's notices, as `GET /api/v1/server` says it: its id, its words (English, plain text) and its link, where it has one. */
+/** One of the project's notices, as `GET /api/server` says it: its id, its words (English, plain text) and its link, where it has one. */
 export interface CadNotice {
   id: string;
   text: string;
   url?: string;
 }
-/** What `GET /api/v1/server` says of cad's own update, for the update button (`cad_server/_internal/auto_update.py`'s `button`). */
+/** What `GET /api/server` says of cad's own update, for the update button (`cad_server/_internal/auto_update.py`'s `button`). */
 export interface CadUpdateState {
   version: string;
   latest: string | null;
@@ -82,97 +29,10 @@ export interface CadUpdateState {
   said?: string;
   installer?: string;
 }
-/**
- * A document in the library every CAD view shares (`GET /api/v1/documents`), or a file of a project's folder
- * (`GET /api/v1/projects/<id>`): a CAD file, or in a folder a file that is no document (`documentKind` and `api` null:
- * no page, picture or pin; opened in an app, `openInApps` and `openIn`), times in seconds. The API names a row's document kind `kind` and
- * its record's (always `file`) `record`; the client hands the library the record's as `kind`, the document's
- * as `documentKind`.
- */
-export interface CadRecent {
-  /** The document's id: its page is `/<id>`, its picture `thumbnail()`'s. */
-  id: string;
-  /** Where its kind's reads are (`/api/v1/documents/<kind>/<id>`); null for a file that is no document. */
-  api?: string | null;
-  /** The document's kind (`xbf` -- a model's document, held by the engine or its `.xbf` opened from disk --, `step`,
-   * `stl`, ...); an earlier server's `model` is an `xbf` too (`documentKind`, `lib/fileFormats.js`). Null: a folder's
-   * file that is no document. */
-  documentKind?: string | null;
-  /** The file, absolute: Recents' by its canonical path, a folder's as reached in it, `/`-separated. */
-  path: string;
-  /** The file's name, with its extension. */
-  name: string;
-  /** Its folder. */
-  folder: string;
-  namespace?: string;
-  /** When a page last opened it; null for a file no page has opened. */
-  opened: number | null;
-  /** The file's time on disk. */
-  updated: number | null;
-  /** When the library first knew it; null for a folder's file it does not know. */
-  created: number | null;
-  pinned: boolean;
-  /** Always false: a file that is gone is not listed. */
-  missing: boolean;
-  /** A token that changes with the picture, and when it was taken; null with no picture of the file as it is now. */
-  thumbnail: string | null; pictured: number | null;
-  /** The file's size on disk, in bytes. */
-  size?: number | null;
-  /** How many part occurrences its document holds, where the engine knows it for the file as it is now; null where not. */
-  parts?: number | null;
-  /** Every row is a file. */
-  kind: 'file';
-  /** The id of the nearest project above it (a document's own entry, `CadEntry`, names it in full); null for none. */
-  project?: string | null;
-}
-/** A project as a document names it: its id, its name (its folder's) and its folder, `/`-separated. */
-export interface CadProjectRef { id: string; name: string; root: string }
-/** A document's own project (`CadEntry.project`): with the folder it is in below the project's root (`""` at the root). */
-export interface CadEntryProject extends CadProjectRef { folder: string }
-/**
- * A folder a person opened as a project (`GET /api/v1/projects`): when it was first and last opened as one
- * (seconds), and whether its folder is gone.
- */
-export interface CadProject extends CadProjectRef {
-  created: number | null;
-  opened: number | null;
-  missing: boolean;
-}
-/**
- * One folder of a project (`GET /api/v1/projects/<id>?path=`): the folder (`path`, below the project's root, `""` its
- * root), its subfolders, then every file in it, CAD files and the rest together; or, asked with words, every file below
- * it that holds them, and no folders. `truncated`: not all of it is listed.
- */
-export interface CadProjectFolder {
-  project: CadProject;
-  path: string;
-  folders: { name: string; path: string }[];
-  documents: CadRecent[];
-  truncated: boolean;
-}
-/** Whether the person's usage stats are sent (`/api/v1/settings`' `telemetry`; nothing asks): `reason` says who decided. */
+/** Whether the person's usage stats are sent (`/api/settings`' `telemetry`; nothing asks): `reason` says who decided. */
 export interface CadConsent { share: boolean; reason: 'default' | 'untold' | 'choice' | 'environment' | 'unavailable'; policy: string; saved?: boolean }
-/** What's new (`/api/v1/settings`' `whats_new`): the releases, by their minor (`0.11`), whose notes the person has seen, and the one the engine runs. */
+/** What's new (`/api/settings`' `whats_new`): the releases, by their minor (`0.11`), whose notes the person has seen, and the one the engine runs. */
 export interface CadWhatsNew { seen: string[]; release: string | null }
-export interface CadCatalog {
-  entries: CadEntry[];
-  /** Why an id asked for has no row: the engine holds no such document (its words). */
-  missing?: string;
-  [key: string]: unknown;
-}
-export interface CadCatalogSnapshot {
-  entries: CadEntry[];
-  revision: number;
-  hydrated: boolean;
-  refreshing: boolean;
-  error: string;
-  /** The last read failed because the engine is gone (`isEngineGone`); cleared by the next that answers. */
-  engineGone: boolean;
-  /** Of an engine gone, whether one answered and refused the page's token (`isEngineRefused`). */
-  engineRefused: boolean;
-  /** The server's digest of the last catalog applied ('' before one is): what a change watcher compares. */
-  catalogRevision: string;
-}
 export interface CadRequestOptions { signal?: AbortSignal }
 /**
  * A DXF's drawing as the view core makes it in the page (`packages/cad-occt`'s `vc_drawing`, schema 4, which its
@@ -263,7 +123,8 @@ export interface CadDocumentExports extends ExportService {
 /** What the computer the engine runs on knows of a document (`CadDocument.local`): a local engine's alone. */
 export interface CadDocumentLocal {
   path: string;
-  project: CadEntryProject | null;
+  /** The project it is in, with the folder of it the document is in below its root (`""` at the root); null for none. */
+  project: { id: string; name: string; root: string; folder: string } | null;
   producers: { tool: string; release?: string; at?: number | null; script?: string | null; function?: string | null }[];
   sourcePresent: boolean;
 }
@@ -310,7 +171,11 @@ export interface CadDocument {
  * `cad-file-missing` (`path`: the file it was, where the backend knows it).
  */
 export interface CadDocuments {
-  open(ref: string, options?: CadRequestOptions): Promise<CadDocument>;
+  /**
+   * `keep`: the read is kept for the next open of the same document, which takes it instead of asking again (a view's
+   * own first open, after the open that found its document): a document is opened by one read.
+   */
+  open(ref: string, options?: CadRequestOptions & { keep?: boolean }): Promise<CadDocument>;
 }
 /**
  * One engine event (`GET /api/events`' `event:` and `data:`, or a sync's `events`): `engine`, `document`, `build`,
@@ -347,105 +212,26 @@ export interface CadFileStore {
  * the parameter's `reason`, and for `build_failed` the build's whole words (`detail`).
  */
 export interface CadParametersRefusal extends Error { code: string; hint: string; reason?: string; detail?: string }
-/** A file on screen (`createRenderSession`): its catalog row is read again while it is, until `dispose()`. */
-export interface CadRenderSession {
-  dispose(): void;
-}
 /**
- * Domain service consumed by renderers; HTTP metadata stays on its adapter. What only a host with an
- * engine can answer (the library, the projects, the person's settings, this computer's apps) is the HTTP
- * client's (`CadClient`); a service without an engine (one over files read in the page) leaves out what needs one too.
+ * The CAD service a page's renderers read through, one per page, lent to every view: where its documents are read
+ * (`documents`: an engine's by its document routes, a share's or files in hand by their files), the page's view core
+ * they are read by, the export jobs every document's Export shares where the backend makes them, and the events port
+ * its documents are heard on where it has one (an engine's). What an engine holds beside its documents is its
+ * `Workspace`, never this.
  */
-export interface CadWorkspaceService {
+export interface CadService {
   exports?: ExportService;
-  getSnapshot(): CadCatalogSnapshot;
-  subscribe(listener: () => void): () => void;
-  refresh(options?: CadRequestOptions & {file?: string;markRefreshing?: boolean}): Promise<CadCatalog>;
-  /** The row of a document, by its absolute path or its id, read when the catalog has none yet. */
-  resolveEntry(path: string, options?: CadRequestOptions): Promise<CadEntry>;
-  /** The row the catalog has of a document (its path, or its id), joined by the document's id; null when it has none. */
-  entryOf?(path: string): CadEntry | null;
-  /** The server's description; a service with no server has none. */
-  serverInfo?(options?: CadRequestOptions & { fresh?: boolean }): Promise<CadServerInfo>;
-  /**
-   * `GET /api/v1/projects/<id>?path=&q=`: one folder of a project (`path`, below its root; the root with none), or with
-   * words (`q`) a search of everything below it. Each is sent only when it is not empty. A service with no projects
-   * (one over files read in the page) has none, and its view steps through no folder.
-   */
-  projectFolder?(id: string, options?: CadRequestOptions & { path?: string; q?: string }): Promise<CadProjectFolder>;
-  /**
-   * Where this service's documents are read (`CadDocuments`): an engine's by its document routes, a share's or files
-   * in hand by their files. Every renderer that reads a `CadDocument` opens its file through it.
-   */
   readonly documents: CadDocuments;
+  /** The host's events port its documents are heard on; none where they never change. */
+  readonly events?: CadEventsPort | null;
   /** The page's view core this service's documents are read by (its module beside the page, read with its fetch), made once. */
   viewCore(): import('../lib/xbf/viewCore.js').ViewCore;
-  createRenderSession(options?: { file?: string }): CadRenderSession;
   dispose(): void;
 }
-/** Reusable HTTP implementation, also used by existing catalog adapters: a viewer's server, with its engine. */
-export interface CadClient extends CadWorkspaceService {
+/** A local engine's CAD service (`createCadClient`), at its origin. */
+export interface CadClient extends CadService {
   readonly origin: string;
-  serverInfo(options?: CadRequestOptions & { fresh?: boolean }): Promise<CadServerInfo>;
-  /** The home's library, newest first. */
-  recents(options?: CadRequestOptions): Promise<CadRecent[]>;
-  /**
-   * A change to the library (`PATCH /api/v1/documents`: `open`, `pin`, `unpin`, `thumbnail`; `remove`, the file's
-   * entry forgotten, the file untouched): the library as it now is.
-   */
-  changeRecents(change: { action: 'open' | 'pin' | 'unpin' | 'remove' | 'thumbnail'; path: string; png?: string }): Promise<CadRecent[]>;
-  /** Keep a model's picture in the library: the light viewport's, which the home shows in both themes. */
-  keepThumbnail(png: Blob, path: string): Promise<CadRecent[]>;
-  /** A library picture, of the row it is of (its document's id, the picture's name), as a data URL; null when there is none. */
-  thumbnail(model: { id?: string; thumbnail?: string | null }, options?: CadRequestOptions): Promise<string | null>;
-  /** The URL of a library picture (`GET /api/v1/documents/<id>/thumbnail`), versioned by the picture's name. */
-  thumbnailUrl(model: { id?: string; thumbnail?: string | null }): string;
-  /**
-   * Import: the file the person picks with the desktop's chooser -- or the folder (`folder`), the chooser
-   * opening in `start` where one is named -- by its absolute path, or null. With `any`, the one chooser of a file
-   * or a folder where the server's computer has one (`CadServerInfo.pickAny`: a Mac's): whichever was chosen and
-   * whether it is a folder, or null.
-   */
-  pick(options: { any: true }): Promise<{ path: string; folder: boolean } | null>;
-  pick(options?: { folder?: boolean; start?: string | null; any?: false }): Promise<string | null>;
-  /** The projects, the latest activity first (`GET /api/v1/projects`). */
-  projects?(options?: CadRequestOptions): Promise<CadProject[]>;
-  /**
-   * A folder opened as a project, by its absolute path (`POST /api/v1/projects`): the project, and whether it was
-   * made now (false: the folder was one already, or is inside the one answered).
-   */
-  openProject?(path: string): Promise<{ project: CadProject; made: boolean }>;
-  /** A project forgotten, nothing in its folder. The projects as they now are. */
-  removeProject?(id: string): Promise<CadProject[]>;
-  /** Show a file, by its absolute path, in the desktop's file manager. */
-  reveal(path: string): Promise<void>;
-  /** Open in: the document's files and the apps this computer has for each (`GET /api/v1/local/open-in?id=`). */
-  openInApps(id: string, options?: CadRequestOptions): Promise<CadOpenInApps>;
-  /** Open one of the document's files (`target`, from `openInApps`) in one of its apps, or `"default"`, the OS's own (`POST /api/v1/local/open`). */
-  openIn(id: string, target: string, app: string): Promise<void>;
-  /** Whether the person's usage stats are sent; with `share`, their answer (the app menu's toggle). */
-  consent(share?: boolean): Promise<CadConsent>;
-  /** The language the person chose for every CAD view, or null (Automatic); with `locale`, their choice (null clears it). */
-  language(locale?: string | null): Promise<{ locale: string | null }>;
-  /** What's new: the releases whose notes the person has seen and the one the engine runs (null from a server before it); with `seen`, releases to add to them. */
-  whatsNew(seen?: readonly string[]): Promise<CadWhatsNew | null>;
-  /** The project's notices the person dismissed (`/api/v1/settings`' `notices`), by id; with `dismissed`, the ids added. */
-  dismissedNotices(dismissed?: readonly string[]): Promise<string[]>;
-  /** A fresh link (`<expires>.<mac>`) for the page's own address, and when it expires (Unix seconds). */
-  link(): Promise<{ link: string; expires: number }>;
-  /**
-   * What the page did -- a person touched it, sent a Quick Edit, used its controls, or the page crashed (`crashOf`) --
-   * noted by the server and sent only with consent. Never fails.
-   */
-  reportActivity(activity: CadActivity): void;
-  /**
-   * The update button's click: a person's update of cad (`POST /api/v1/local/update`); refused (409) where cad cannot
-   * update itself. The local server's alone: a shared page's client (`CadFilesClient`) has none, as no cad is
-   * behind that page to update.
-   */
-  startUpdate(): Promise<Pick<CadServerInfo, 'release' | 'instance' | 'cadUpdate'>>;
-  /** A failed update put away for every page, by its attempt's start (`at`). */
-  dismissUpdate(at: number): Promise<Pick<CadServerInfo, 'release' | 'instance' | 'cadUpdate'>>;
+  readonly exports: ExportService;
 }
 /**
  * One file of a share (`ShareManifest`): the SHA-256 and the size of its own bytes, and where its gzip member
@@ -518,7 +304,7 @@ export interface CadFilesDocument extends CadDocument {
   dispose(): void;
 }
 /** The viewer's CAD service over one document read from files (`openLocalDocument`, `openShare`): that document alone. */
-export interface CadFilesClient extends CadWorkspaceService {
+export interface CadFilesClient extends CadService {
   readonly document: CadFilesDocument;
   /** What the viewer shows it by: `/<its name>`. */
   readonly file: string;
@@ -536,9 +322,6 @@ export interface CadClientOptions {
   keepViewCore?: boolean;
   origin?: string;
   fetch?: typeof globalThis.fetch;
-  pollIntervalMs?: number;
-  /** Host visibility policy, evaluated at each polling interval. */
-  shouldPoll?: () => boolean;
 }
 
 /**
