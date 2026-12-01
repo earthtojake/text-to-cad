@@ -35,8 +35,8 @@ file, and shares to a link of its own.
   each file its description names). Its page reads those files as the viewer does: a model's or an `.xbf`'s `.xbf`,
   a STEP's file, an STL's, a GLB's or a 3MF's mesh, a DXF's drawing, each read in the page; a URDF's or an SRDF's
   files, which its page resolves itself, never a robot a server resolved; a KiCad board's or schematic's project files,
-  which its page plots itself, never a plot; a board in 2D (its 3D is a GLB of its own, `cad export BOARD board.glb`,
-  shared as a file of its own). Nothing is made of them on this computer, and its page never reads a model's
+  which its page plots itself, never a plot; a board drawn as on any page, its Preview the bare board (its 3D with
+  its parts' models is a GLB of its own, `cad export BOARD board.glb`, shared as a file of its own). Nothing is made of them on this computer, and its page never reads a model's
   source. A folder and a script are refused in one line each.
 - **Where.** The share service, `https://cad.fun`, which keeps everything of a share encrypted (AES-256-GCM)
   under a key it derives from the share's id, and keeps neither the id nor the key. The id is the link's: whoever
