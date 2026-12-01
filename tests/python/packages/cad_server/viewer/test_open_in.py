@@ -15,6 +15,7 @@ from unittest import mock
 
 from cad_server._internal import apps
 from cad_server.mcp.tunnel import ViewerTunnel
+from cad_server.viewer.http_app import Caller
 
 from .test_http_layer import ServerFixture
 
@@ -269,7 +270,8 @@ class OpenInRoutesTest(unittest.TestCase):
         self.opener.assert_not_called()
 
     def test_both_routes_are_reachable_through_the_cad_apps_tunnel(self) -> None:
-        tunnel = ViewerTunnel(lambda: self.fixture.app, None)
+        # A CAD app view's requests, as its session's caller.
+        tunnel = ViewerTunnel(lambda: self.fixture.app, Caller(analytics=self.fixture.app.analytics, start=self.fixture.app.start))
         reply = tunnel.serve(method="GET", url=f"http://cad.invalid/api/v1/local/open-in?id={MODEL}", headers={}, body=b"")
         self.assertEqual(reply["status"], 200)
         self.assertEqual(json.loads(base64.b64decode(reply["body"])), self.get(MODEL)[1])
