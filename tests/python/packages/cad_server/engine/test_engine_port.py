@@ -355,12 +355,12 @@ class EnginePortTest(unittest.TestCase):
         self.assertEqual(self.cad("server", "start").returncode, 0)
         self.assertFalse(listening(self.default), "no pages before: none bound")
         first = self.launch()
-        before = json.loads(self.ask(first["port"], "/api/v1/server", Authorization=f"Bearer {first['token']}")[2])
+        before = json.loads(self.ask(first["port"], "/api/server", Authorization=f"Bearer {first['token']}")[2])
         self.stop()
         self.assertFalse(listening(first["port"]))
         begun = self.cad("server", "start")
         self.assertEqual(begun.returncode, 0, begun.stderr)
-        status, _, body = self.ask(first["port"], "/api/v1/server", Authorization=f"Bearer {first['token']}")
+        status, _, body = self.ask(first["port"], "/api/server", Authorization=f"Bearer {first['token']}")
         self.assertEqual(status, 200, body)
         self.assertNotEqual(json.loads(body)["instance"], before["instance"], "the next server's")
         self.assertIn(f"serving http://127.0.0.1:{first['port']} (the default port)", self.cli("status").stdout)
@@ -389,14 +389,14 @@ class EnginePortTest(unittest.TestCase):
         from cad_server.viewer.engine_app import TOKEN_NEEDED_PAGE
 
         link = parse_qs(urlsplit(first["url"]).query)["token"][0]
-        status, headers, _ = self.ask(named, f"/api/v1/server?token={link}")
+        status, headers, _ = self.ask(named, f"/api/server?token={link}")
         self.assertEqual(status, 200)
         cookie = headers["set-cookie"].split(";")[0]
         self.stop()
         moved = self.launch(CAD_ENGINE_PORT=str(free_port()))
         self.assertNotEqual((moved["pid"], moved["port"]), (first["pid"], named))
-        self.assertEqual(self.ask(moved["port"], "/api/v1/server", Cookie=cookie)[0], 200)
-        self.assertEqual(self.ask(moved["port"], f"/api/v1/server?token={link}")[0], 200)
+        self.assertEqual(self.ask(moved["port"], "/api/server", Cookie=cookie)[0], 200)
+        self.assertEqual(self.ask(moved["port"], f"/api/server?token={link}")[0], 200)
         self.stop()
         # --port on ``cad server`` outranks CAD_ENGINE_PORT; --rotate-token retires every link
         # and every session: each page then needs a new link. It destroys, so it asks first: where no one
@@ -417,14 +417,14 @@ class EnginePortTest(unittest.TestCase):
         self.assertEqual(self.token(), rotated["token"])
         # While an engine runs, it takes the new token at once: every link and session before ends now, not at its
         # next start, and the command says the engine runs on.
-        self.assertEqual(self.ask(other, f"/api/v1/server?token={rotated['token']}")[0], 200)
+        self.assertEqual(self.ask(other, f"/api/server?token={rotated['token']}")[0], 200)
         again = self.cad("server", "--rotate-token", "--yes")
         self.assertEqual(again.returncode, 0, again.stderr)
         self.assertIn("a new page token", again.stderr)
         self.assertIn("already running", again.stdout)
         self.assertNotEqual(self.token(), rotated["token"])
-        self.assertEqual(self.ask(other, f"/api/v1/server?token={rotated['token']}")[0], 403, "the token before: ended")
-        self.assertEqual(self.ask(other, f"/api/v1/server?token={self.token()}")[0], 200, "the new one, at once")
+        self.assertEqual(self.ask(other, f"/api/server?token={rotated['token']}")[0], 403, "the token before: ended")
+        self.assertEqual(self.ask(other, f"/api/server?token={self.token()}")[0], 200, "the new one, at once")
         # With --port too, a server already running: the token is replaced, which is what was asked -- exit 0.
         ported = self.cad("server", "--rotate-token", "--port", str(free_port()), "--yes")
         self.assertEqual(ported.returncode, 0, ported.stderr)

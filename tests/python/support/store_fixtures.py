@@ -85,15 +85,23 @@ def get(url: str, token: str) -> tuple[int, dict]:
         return error.code, json.loads(error.read())
 
 
-def shown(url: str, token: str) -> tuple[int, dict]:
-    """What a page shows of the kernel document whose API is at ``url``: its status, and the structure it reads in
-    the document's bytes (``<api>/source``, an ``.xbf``'s), with the build closure they hold and the version their
-    ``x-cad-version`` names -- or the refusal."""
+def shown(origin: str, ident: str, token: str) -> tuple[int, dict]:
+    """What a page of the engine at ``origin`` shows of the kernel document ``ident``: its status, and the structure it
+    reads in the document's bytes (its read, ``GET /api/documents/<id>``, then its own file's,
+    ``.../file?name=``, an ``.xbf``'s), with the build closure they hold and the version their ``x-cad-version`` names
+    -- or the refusal."""
+    from urllib.parse import quote
+
     from cad.engine import document
 
-    request = urllib.request.Request(f"{url}/source", headers={"Authorization": "Bearer " + token})
+    def ask(path: str):
+        return urllib.request.urlopen(urllib.request.Request(  # noqa: S310 - the engine's own server
+            f"{origin}{path}", headers={"Authorization": "Bearer " + token}), timeout=60)
+
     try:
-        with urllib.request.urlopen(request, timeout=60) as response:  # noqa: S310
+        with ask(f"/api/documents/{ident}") as response:
+            name = json.loads(response.read())["files"][0]["name"]
+        with ask(f"/api/documents/{ident}/file?name={quote(name)}") as response:
             data, version = response.read(), response.headers.get("x-cad-version") or ""
     except urllib.error.HTTPError as error:
         return error.code, json.loads(error.read())
@@ -185,7 +193,7 @@ class StoreCase(unittest.TestCase):
     def page(self, ident: str) -> tuple[int, dict]:
         """What a page shows of document ``ident``: read from its bytes, as a page reads them (``shown``)."""
         serving = self.ask({"op": "status"})["serving"]
-        return shown(f"{serving['url']}/api/v1/documents/xbf/{ident}", self.ask({"op": "http"}).get("token", ""))
+        return shown(serving["url"], ident, self.ask({"op": "http"}).get("token", ""))
 
     def ran(self, name: str) -> bool:
         return (self.project / f"{name}.ran").exists()

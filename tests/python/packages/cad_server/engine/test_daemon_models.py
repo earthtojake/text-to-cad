@@ -81,7 +81,7 @@ class DaemonModelTest(daemon_fixtures.DaemonCase):
         self.assertNotIn("address", first, "a report names its document by its id alone")
         url = urlparse(first["url"])
         doc = url.path.strip("/")
-        endpoint = f"{url.scheme}://{url.netloc}/api/v1/documents/{doc}/version?wait=0"  # what its page waits on
+        endpoint = f"{url.scheme}://{url.netloc}/api/documents/{doc}"  # what its page reads
         token = parse_qs(url.query)["token"][0]
         before = get_json(endpoint, token)
         (self.folder / "bracket.py").write_text(textwrap.dedent(BARE.format(size=2)), encoding="utf-8")
