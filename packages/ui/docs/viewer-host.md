@@ -238,8 +238,10 @@ its logo the app menu's button (below), no project, no Back or Forward, and no `
 another file (a robot's mesh) is plain text there.
 
 A document is opened by ONE read: the view's file source (`createCadFileSource`) opens it through the documents
-(`documents.open(ref, { keep: true })`), and the renderer that draws it takes that same read. A document opened by its
-path goes to its id at once (the step replaced), so every step and every address names a document by its id.
+(`documents.open(ref, { keep: true })`), and the renderer that draws it takes that same read. The view does not
+rename a step: a host handed a document by its path (a launch naming a model, a developer's default file) opens it
+through the documents itself and steps to the id that read gives in place of the path, so every step and every address
+names a document by its id.
 `onShown(shown)` says what is on screen for a host that names its page after it or tells an agent (`ViewerShown`:
 `{ document }`, the `CadDocument` read; or `{ home, name }`, the place by its name as the person reads it). The navbar
 names a document by the name its read gives (the name of the home's row it was opened from while it opens), never by
