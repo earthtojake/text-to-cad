@@ -3,7 +3,7 @@ export { createViewCoreAt, VIEW_CORE_PATH } from "../lib/xbf/viewCore.js";
 export { createEngineDocuments, DOCUMENT_MISSING, DOCUMENT_MOVED, DOCUMENTS } from "./engineDocuments.js";
 export { createEventStream, ENGINE_EVENTS, STREAM_RETRY_MS } from "./eventStream.js";
 export { createFileCache, FILE_CACHE_BYTES } from "./fileCache.js";
-export { createWorkspace, capabilitiesOf, engineOf, homeReadOf, rowOf, serverOf, settingsOf, HOME, LEAST_PLACE } from "./workspace.js";
+export { createWorkspace } from "./workspace.js";
 export { encodeBase64 } from "./base64.js";
 export { crashOf, createCrashReporter, listenForCrashes, scriptFileOf } from "./crash.js";
 export * from "../lib/origin.js";

@@ -1,16 +1,16 @@
 // A local engine's workspace: the home read a place at a time with one row, its changes by `POST /api/home`, the
 // projects, this computer's actions, the settings and the engine -- each at its `/api` route -- and what changes,
-// heard on the host's events port and never asked on a timer: a place is told only when its revision is another than
-// its last read's. Against a stand-in engine (a fetch) and a stand-in events port.
+// heard on the host's events port and never asked on a timer: every revision of a place is told to whoever watches it,
+// the workspace keeping nothing of a place. Against a stand-in engine (a fetch) and a stand-in events port.
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createWorkspace, LEAST_PLACE } from './workspace.js';
+import { createWorkspace } from './workspace.js';
 
 const ID = '6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab';
 const ROW = { id: ID, kind: 'step', name: 'bracket.step', path: 'C:/work/bracket.step', project: { id: 'p1', path: 'bracket.step' },
   folder: false, gone: false, version: 'v1', size: 10, updated: 5, opened: 6, starred: false, picture: '77', parts: 3 };
 const SERVER = { app: 'cad-viewer', instance: 'i1', identityToken: 't1', release: '0.12.0', update: null, notices: [], platform: 'win32',
-  home: 'C:/Users/me', start: 'C:/work', capabilities: { pick: true, pickAny: false, reveal: true, link: true, openInBrowser: false, activity: true },
+  home: 'C:/Users/me', start: 'C:/work', capabilities: { pick: true, pickAny: false, reveal: true, link: true, activity: true },
   kinds: { reads: ['step'], exports: {} } };
 
 /** An engine at `http://one.test`: each request noted, each answered by `answer(url, options)`. */
@@ -36,10 +36,12 @@ function port() {
 
 test('what the engine does for who asks is the data it said, false for what it did not say', () => {
   const workspace = createWorkspace({ server: SERVER, fetch: async () => { throw new Error('nothing is asked'); } });
-  assert.deepEqual({ ...workspace.capabilities }, SERVER.capabilities);
+  assert.deepEqual({ ...workspace.server.capabilities }, SERVER.capabilities);
   assert.equal(workspace.server.platform, 'win32');
-  assert.deepEqual({ ...createWorkspace({ server: { capabilities: { pickAny: true } } }).capabilities },
-    { pick: false, pickAny: false, reveal: false, link: false, openInBrowser: false, activity: false }, 'no chooser: no chooser of either');
+  assert.deepEqual(Object.keys(workspace.server).sort(), ['capabilities', 'home', 'identityToken', 'instance', 'notices', 'platform', 'release',
+    'start', 'update'], 'what the page reads of the engine, and nothing else');
+  assert.deepEqual({ ...createWorkspace({ server: { capabilities: { pickAny: true } } }).server.capabilities },
+    { pick: false, pickAny: false, reveal: false, link: false, activity: false }, 'no chooser: no chooser of either');
 });
 
 test('a place is one read with the engine\'s row; a search sends its words and answers no revision', async () => {
@@ -62,12 +64,11 @@ test('each change is POST /api/home by the document\'s id, guarded, and answers 
   assert.equal((await workspace.star(ID, true)).starred, true);
   await workspace.star(ID, false);
   await workspace.opened(ID);
-  await workspace.remove(ID);
   await workspace.keepPicture(ID, new Blob([new Uint8Array([1, 2, 3])]), 'v1');
   await workspace.count(ID, 12, 'v1');
   assert.deepEqual(asked.map(([method, path, body, guard]) => [method, path, body, guard]), [
     ['POST', '/api/home', { action: 'star', id: ID }, '1'], ['POST', '/api/home', { action: 'unstar', id: ID }, '1'],
-    ['POST', '/api/home', { action: 'opened', id: ID }, '1'], ['POST', '/api/home', { action: 'remove', id: ID }, '1'],
+    ['POST', '/api/home', { action: 'opened', id: ID }, '1'],
     ['POST', '/api/home', { action: 'picture', id: ID, png: 'AQID', version: 'v1' }, '1'],
     ['POST', '/api/home', { action: 'count', id: ID, parts: 12, version: 'v1' }, '1']]);
 });
@@ -110,63 +111,126 @@ test('a picture is its address, or its bytes for a page that cannot load the eng
   assert.equal(asked.length, 1);
 });
 
-test('the settings are one read shared until they change: a change made here, or the settings event', async () => {
-  let locale = 'de';
+test('the settings are read and written as asked, the notices dismissed among them, and their changes heard on the port', async () => {
+  let kept = { language: { locale: 'de' }, telemetry: null, whats_new: { seen: ['0.11'], release: '0.12.0' }, notices: { dismissed: ['a'] } };
   const { asked, fetch } = engine((address, options) => {
-    if (options.method === 'PUT') locale = JSON.parse(options.body).language.locale;
-    return Response.json({ language: { locale }, telemetry: null, whats_new: { seen: ['0.11'], release: '0.12.0' }, notices: { dismissed: ['a'] } });
+    if (options.method === 'PUT') {
+      const change = JSON.parse(options.body);
+      kept = { ...kept, ...(change.language ? { language: change.language } : {}),
+        notices: { dismissed: [...new Set([...kept.notices.dismissed, ...(change.notices?.dismissed ?? [])])] } };
+    }
+    return Response.json(kept);
   });
   const events = port();
   const workspace = createWorkspace({ origin: 'http://one.test', fetch, server: SERVER, events });
-  const [first, second] = await Promise.all([workspace.settings.read(), workspace.settings.read()]);
-  assert.equal(first, second);
-  assert.deepEqual(first.notices.dismissed, ['a']);
+  assert.deepEqual((await workspace.settings.read()).notices.dismissed, ['a']);
   assert.equal((await workspace.settings.write({ language: { locale: 'fr' } })).language.locale, 'fr');
-  assert.equal((await workspace.settings.read()).language.locale, 'fr', 'the change answered is what is read');
+  assert.deepEqual((await workspace.settings.write({ notices: { dismissed: ['b'] } })).notices.dismissed, ['a', 'b'], 'a notice dismissed is added to what is kept');
+  assert.deepEqual((await workspace.settings.read()).notices.dismissed, ['a', 'b']);
   const changes = [];
   workspace.watch({}, change => changes.push(change));
   events.say('settings', { language: { locale: 'it' }, telemetry: null, whats_new: null, notices: { dismissed: [] } });
-  assert.equal((await workspace.settings.read()).language.locale, 'it', 'another page\'s change, heard');
-  assert.deepEqual(changes.map(change => change.type), ['settings']);
-  assert.deepEqual(asked.map(([method, path]) => [method, path]), [['GET', '/api/settings'], ['PUT', '/api/settings']]);
+  assert.deepEqual(changes.map(change => [change.type, change.settings.language.locale]), [['settings', 'it']]);
+  assert.deepEqual(asked.map(([method, path, body, guard]) => [method, path, body, guard]), [['GET', '/api/settings', null, null],
+    ['PUT', '/api/settings', { language: { locale: 'fr' } }, '1'], ['PUT', '/api/settings', { notices: { dismissed: ['b'] } }, '1'],
+    ['GET', '/api/settings', null, null]], 'each read asked is asked: nothing is kept here to answer from');
 });
 
-test('a watch tells a place only when its revision is another than its last read\'s, and the engine as it changes', async () => {
-  let revision = 'r1';
-  const { asked, fetch } = engine(() => Response.json({ place: 'recents', q: null, rows: [], recent: [], projects: [], truncated: false, revision }));
+/** An engine whose reads of a place wait until a test answers them, in the order they were asked. */
+function waitingEngine() {
+  const waiting = [];
+  const fetch = url => new Promise((resolve, reject) => waiting.push({ url: String(url), resolve, reject }));
+  const answer = revision => waiting.shift().resolve(Response.json({ place: 'recents', q: null, rows: [], recent: [], projects: [], truncated: false, revision }));
+  const fail = () => waiting.shift().reject(new TypeError('Failed to fetch'));
+  return { fetch, answer, fail, waiting };
+}
+const tick = () => new Promise(resolve => setTimeout(resolve, 0));
+
+test('a watch tells every revision of the places it names as it is said, and the engine as it changes; the workspace keeps nothing of a place', async () => {
   const events = port();
-  const workspace = createWorkspace({ origin: 'http://one.test', fetch, server: SERVER, events });
+  const workspace = createWorkspace({ origin: 'http://one.test', fetch: async () => Response.json({ place: 'recents', revision: 'r1' }), server: SERVER, events });
   const changes = [];
   const stop = workspace.watch({ places: ['recents'] }, change => changes.push(change));
   assert.deepEqual([...events.subscriptions][0].watched, { places: ['recents'] });
   await workspace.home('recents');
   events.say('home', { place: 'recents', revision: 'r1' });
-  assert.deepEqual(changes, [], 'the revision the read answered is no news');
   events.say('home', { place: 'starred', revision: 'x' });
-  assert.deepEqual(changes, [], 'a place it does not watch');
   events.say('home', { place: 'recents', revision: 'r2' });
-  assert.deepEqual(changes, [{ type: 'home', place: 'recents', revision: 'r2' }]);
-  // Heard while a read is under way: compared with what that read answers.
-  revision = 'r3';
-  const reading = workspace.home('recents');
-  events.say('home', { place: 'recents', revision: 'r4' });
-  assert.equal(changes.length, 1, 'not told while the read is out');
-  await reading;
-  assert.deepEqual(changes.at(-1), { type: 'home', place: 'recents', revision: 'r4' }, 'the read answered an older one');
+  assert.deepEqual(changes, [{ type: 'home', place: 'recents', revision: 'r1' }, { type: 'home', place: 'recents', revision: 'r2' }],
+    'each said, the one a read answered too: the watcher compares it with the read it shows; never a place it does not name');
   events.say('engine', { instance: 'i2', identityToken: 't2', release: '0.12.1', update: null, notices: [] });
   assert.equal(changes.at(-1).type, 'engine');
   assert.equal(workspace.server.instance, 'i2', 'the engine\'s facts are kept as they are said');
-  events.say('refused', { kind: 'place', name: 'recents', error: 'no such place' });
-  assert.deepEqual(changes.at(-1), { type: 'refused', place: 'recents', error: 'no such place' });
+  events.say('connection', { connected: false, refused: true });
+  assert.deepEqual(changes.at(-1), { type: 'connection', connected: false, refused: true });
   stop();
   assert.equal(events.subscriptions.size, 0);
-  assert.equal(asked.length, 2, 'nothing is asked but the reads asked for');
 });
 
-test('a watch that names no place names the cheapest, so the engine and the settings still come', () => {
+test('two concurrent reads of one place and two readers of it: each reader hears the revision said after its own read', async () => {
   const events = port();
-  createWorkspace({ server: SERVER, events }).watch({}, () => {});
-  assert.deepEqual([...events.subscriptions][0].watched, { places: [LEAST_PLACE] });
+  const engineReads = waitingEngine();
+  const workspace = createWorkspace({ fetch: engineReads.fetch, events });
+  const toldA = [];
+  const toldB = [];
+  workspace.watch({ places: ['recents'] }, change => toldA.push(change.revision));
+  workspace.watch({ places: ['recents'] }, change => toldB.push(change.revision));
+  // A and B read at once; A's answer is from before the change, B's from after.
+  const a = workspace.home('recents');
+  const b = workspace.home('recents');
+  await tick();
+  engineReads.answer('R1');
+  events.say('home', { place: 'recents', revision: 'R2' });
+  engineReads.answer('R2');
+  assert.deepEqual([(await a).revision, (await b).revision], ['R1', 'R2']);
+  assert.deepEqual([toldA, toldB], [['R2'], ['R2']], 'both told: A, showing R1, reads again; B, showing R2, has it');
+  // One reads past the other: a third read answers R3 before its event lands, and the other reader is still told.
+  const c = workspace.home('recents');
+  await tick();
+  engineReads.answer('R3');
+  await c;
+  events.say('home', { place: 'recents', revision: 'R3' });
+  assert.deepEqual([toldA.at(-1), toldB.at(-1)], ['R3', 'R3']);
+});
+
+test('a revision said while a read fails is told all the same, and a watch is told the connection back', async () => {
+  const events = port();
+  const engineReads = waitingEngine();
+  const workspace = createWorkspace({ fetch: engineReads.fetch, events });
+  const told = [];
+  workspace.watch({ places: ['recents'] }, change => told.push(change.type === 'home' ? change.revision : `connected ${change.connected}`));
+  const failing = workspace.home('recents').catch(() => 'failed');
+  await tick();
+  events.say('home', { place: 'recents', revision: 'R2' });
+  engineReads.fail();
+  assert.equal(await failing, 'failed');
+  events.say('connection', { connected: false });
+  events.say('connection', { connected: true });
+  assert.deepEqual(told, ['R2', 'connected false', 'connected true']);
+});
+
+test('a watch stopped by an earlier watch told the same event is not told it', () => {
+  const events = port();
+  const workspace = createWorkspace({ events });
+  const told = [];
+  let stopB = () => {};
+  workspace.watch({ places: ['recents'] }, () => { told.push('A'); stopB(); });
+  stopB = workspace.watch({ places: ['recents'] }, () => told.push('B'));
+  // A port that hands its subscribers the event from a copy taken before any was told.
+  const subscribers = [...events.subscriptions];
+  for (const { onEvent } of subscribers) onEvent({ event: 'home', data: { place: 'recents', revision: 'R2' } });
+  assert.deepEqual(told, ['A']);
+});
+
+test('a watch that names nothing subscribes the port with nothing named, and still hears the engine and the settings', () => {
+  const events = port();
+  const told = [];
+  createWorkspace({ server: SERVER, events }).watch({}, change => told.push(change.type));
+  assert.deepEqual([...events.subscriptions][0].watched, { places: [] });
+  events.say('engine', { instance: 'i2' });
+  events.say('settings', {});
+  events.say('home', { place: 'recents', revision: 'r' });
+  assert.deepEqual(told, ['engine', 'settings']);
 });
 
 test('the engine\'s update and its dismissal answer its facts; usage is sent only where the engine counts it', async () => {

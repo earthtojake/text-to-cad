@@ -24,7 +24,7 @@ export const DOCUMENT_MISSING = 'cad-file-missing';
 // A guarded JSON change: the engine refuses a POST without its header (no cross-site form can send one).
 const JSON_POST = Object.freeze({ 'content-type': 'application/json', 'x-cad-viewer': '1' });
 // The longest the engine may stay silent on a document's read, as on every read the page makes.
-const READ_TIMEOUT_MS = 10_000;
+export const READ_TIMEOUT_MS = 10_000;
 
 const record = value => (value && typeof value === 'object' && !Array.isArray(value) ? value : null);
 const text = value => (typeof value === 'string' ? value : '');
