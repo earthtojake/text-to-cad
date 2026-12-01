@@ -45,7 +45,7 @@ test("a request that failed says what it was doing in words, and keeps the clien
 
 test("a file the engine may not read says so, with what to do, and asks for no report", () => {
   const detail = "/m/plate.step cannot be read: permission denied";
-  const failure = { kind: "http", status: 403, operation: "engine-document", method: "POST", url: "http://127.0.0.1:3245/api/v1/documents",
+  const failure = { kind: "http", status: 403, operation: "engine-document", method: "POST", url: "http://127.0.0.1:3245/api/documents",
     detail, payload: { error: detail, hint: "close it there", code: "unreadable" } };
   const alert = failureAlert("/m/plate.step", detail, failure);
   assert.deepEqual([alert.title, alert.message, alert.reason, alert.reportable],

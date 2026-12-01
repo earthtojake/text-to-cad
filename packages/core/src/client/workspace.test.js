@@ -9,9 +9,8 @@ import { createWorkspace } from './workspace.js';
 const ID = '6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab';
 const ROW = { id: ID, kind: 'step', name: 'bracket.step', path: 'C:/work/bracket.step', project: { id: 'p1', path: 'bracket.step' },
   folder: false, gone: false, version: 'v1', size: 10, updated: 5, opened: 6, starred: false, picture: '77', parts: 3 };
-const SERVER = { app: 'cad-viewer', instance: 'i1', identityToken: 't1', release: '0.12.0', update: null, notices: [], platform: 'win32',
-  home: 'C:/Users/me', start: 'C:/work', capabilities: { pick: true, pickAny: false, reveal: true, link: true, activity: true },
-  kinds: { reads: ['step'], exports: {} } };
+const SERVER = { instance: 'i1', identityToken: 't1', release: '0.12.0', update: null, notices: [], platform: 'win32',
+  home: 'C:/Users/me', start: 'C:/work', capabilities: { pick: true, pickAny: false, reveal: true, link: true, activity: true } };
 
 /** An engine at `http://one.test`: each request noted, each answered by `answer(url, options)`. */
 function engine(answer) {

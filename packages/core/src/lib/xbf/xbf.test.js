@@ -876,7 +876,7 @@ test("the look is the page's own: its record of the engine's and the image its h
   const { image, ...environment } = v1.look.environment;
   assert.deepEqual({ ...v1.look, environment }, { ...parseXbfLook(ENGINE_LOOK) });
   assert.deepEqual([image.width, image.height, ...image.data], [1, 1, 1, 1, 1, 1], "its environment's image, decoded");
-  assert.equal(first.asked.some(url => url.includes("/api/v1/look")), false, "no engine is asked for it");
+  assert.equal(first.asked.some(url => url.includes("/api/look")), false, "no engine is asked for it");
   const reads = environmentReads;
   const second = engine();
   const v2 = await read(second, { previous: v1 });
