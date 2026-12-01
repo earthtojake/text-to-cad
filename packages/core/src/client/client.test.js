@@ -479,6 +479,25 @@ test('the person\'s settings are read once by all that read them, until one chan
   page.dispatchEvent(new Event('focus'));
 });
 
+test("the project's notices a person dismissed are the settings' to keep: read with them, added to by a PUT of the ids", async (t) => {
+  const calls = [];
+  let dismissed = ['old-windows'];
+  const client = createCadClient({ origin: 'http://one.test', pollIntervalMs: 0, fetch: async (url, options = {}) => {
+    const body = options.body ? JSON.parse(options.body) : null;
+    calls.push([new URL(url).pathname, options.method || 'GET', options.headers?.['x-cad-viewer'] ?? null, body]);
+    if (body?.notices) dismissed = [...new Set([...dismissed, ...body.notices.dismissed])];
+    return Response.json({ language: { locale: null }, telemetry: null, notices: { dismissed: [...dismissed, 7] } });
+  } });
+  t.after(() => client.dispose());
+  assert.deepEqual(await client.dismissedNotices(), ['old-windows']);
+  assert.deepEqual(await client.dismissedNotices(['python-39']), ['old-windows', 'python-39']);
+  assert.deepEqual(calls, [['/api/v1/settings', 'GET', null, null], ['/api/v1/settings', 'PUT', '1', { notices: { dismissed: ['python-39'] } }]]);
+  // A server before them answers none.
+  const older = createCadClient({ origin: 'http://two.test', pollIntervalMs: 0, fetch: async () => Response.json({ language: { locale: null } }) });
+  t.after(() => older.dispose());
+  assert.deepEqual(await older.dismissedNotices(), []);
+});
+
 test('the library, Open, Reveal and the person\'s settings are guarded requests to the viewer\'s routes, as any host reaches them', async (t) => {
   const calls = [];
   const thumbnail = new Uint8Array([0x89, 0x50, 0x4e, 0x47]);

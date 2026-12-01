@@ -657,8 +657,9 @@ through a reload too): why and what to do, Try again, Details with `cad update` 
 where the cause is cad's own. Its X puts it away on the server (`POST /api/v1/local/update {dismiss}`), so every page
 keeps it behind its icon in the navbar until another attempt begins. The project's notices for this cad
 (`cadNotices`, `cad_server/notices.py`) are said in the same card, one at a time, after a failure on screen: the
-notice's words as text, Learn more to its link where it has one, and Dismiss, which this browser keeps
-(`host/dismissedNotices.js`, its local storage; a browser that keeps nothing shows it again next time).
+notice's words as text, Learn more to its link where it has one, and Dismiss, which the person's settings keep
+(`/api/v1/settings`' `notices`, `client.dismissedNotices`), so a notice dismissed on one page is dismissed in every
+view of both apps.
 The browser title is the open file's or model's name alone ("bracket.step", "juno"), and on the home its place's
 ("Recents · text-to-cad", "gearbox · text-to-cad").
 A document's id is never its name, in the navbar or the title: the page asks for the document its URL names
