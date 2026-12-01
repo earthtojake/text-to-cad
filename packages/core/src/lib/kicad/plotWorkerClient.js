@@ -104,6 +104,7 @@ export function createKicadPlotter({ createWorker = startWorker, deadline = kica
           new Error(`The KiCad reader did not finish within ${Math.round(ms / 1000)} s, so it was stopped: this project's files may be too large for this device, or written so that reading them never ends.`),
           { code: KICAD_PLOT_STOPPED, name: "PlotError", seconds: Math.round(ms / 1000) })), ms);
         try {
+          // Cloned, never transferred: the files' bytes are their document's, which lends them.
           worker.postMessage({ type: "plot", id, request });
         } catch (error) {
           finish(reject, error);

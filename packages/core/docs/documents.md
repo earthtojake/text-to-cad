@@ -140,7 +140,8 @@ deadline: one per page, `sharedKicadPlotter`), which finds the root sheet and th
 and answers the plot payload ([plot-payload.md](plot-payload.md)): a board's, or with `sheet` one sheet's page of a
 schematic, `index: false` without the hierarchy's index. A KiCad document's files are its board or the sheet it was
 opened at, then the rest of its project the reader reads (the `.kicad_pro`; a schematic's every sheet of its
-hierarchy). A document of several files (a GLB and its buffers, a robot, a KiCad project) changes when any of them
+hierarchy); a plot is drawn from all of them, so it is another version's only where none moved (`sameKicadFiles`). The
+reader's Worker is sent a clone of the bytes, never the lent bytes themselves. A document of several files (a GLB and its buffers, a robot, a KiCad project) changes when any of them
 does; read again with what it was and the document it was read of, a mesh's or a robot's reader reads only the files
 whose own version moved. What a mesh file decodes to is kept apart from the bytes too, in ONE bounded memory of
 decodes (192 MB, the decodes used longest ago going first) by the document's id, the file's name and its version (and
