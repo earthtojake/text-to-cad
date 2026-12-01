@@ -31,7 +31,7 @@ bytes, and one event stream per page for everything that changes (`viewer/docume
 | `GET /api/documents/<id>/thumbnail` | its picture, as under `/api/v1` |
 | `POST /api/documents/<id>/exports` | an export, `{"requestId", "epoch", "source": {"doc": <id>, "revision": <its read's version>}, "format"}`, answered `202` with its job as `/api/v1`'s is; 400 for a format its kind does not offer (its read's `exports`); 409 where the document's files are not that version now, and the job fails where its own file changes after (the export checks its file's version again as it reads it). A model's `.xbf` is exported from the file, whoever made it |
 | `POST /api/documents/<id>/preview` | `{"values": {name: number}, "page": token}`: the model at those values, built in the live worker that holds its build for that page alone and written nowhere (**Parameters**): `{"preview": <the preview's read> + {"values", "basis", "seconds", "memo"}}` (`basis` the version of the document it was built from), `{"preview": null}` for the document's own values, `{"superseded": true}` for one a newer request replaced; refused with the engine's `code`, as under `/api/v1`. A preview is a document of its own id, `<id>~preview-<token>`: one file, its document's `.xbf` as that worker serialised it, read and sent by the two routes above, its version its token, no exports, no picture, no `local`, never in a stream's changes |
-| `GET /api/events?doc=<id>&doc=<id>&home=<place>` | the page's event stream (below); 400 for a `doc` that is no document's id nor a preview's (`<id>~preview-<16 hex digits>`), or a place that is none |
+| `GET /api/events?doc=<id>&doc=<id>&home=<place>&export=<job>` | the page's event stream (below); 400 for a `doc` that is no document's id nor a preview's (`<id>~preview-<16 hex digits>`), a place that is none, or an `export` that is no job of this engine's |
 | `GET /api/server`, `GET\|PUT /api/settings`, `/api/projects...`, `GET /api/exports[/<job>[/file]]`, `/api/local/...` | as under `/api/v1` (the table below) |
 
 The read is one shape for every type: `{"id", "kind", "name", "version", "files", "facts"?, "build"?,
@@ -66,10 +66,11 @@ The event stream is `text/event-stream`: no length, `cache-control: no-store`, `
 written whole as it comes and never compressed, a comment line (`: `) after `15` seconds with none, which a reader
 ignores. Each event is `event: <name>` and `data: <one line of JSON>`. The stream names what its page shows -- each
 `doc` an id (a preview's among them), each `home` a place: `recents` (Recents' rows), `projects` (the projects),
-`project/<id>` or `project/<id>/<path below its root>` (a project's folder) -- and is its own subscription: no
-session is kept of it, and what it names is watched while it is open, every document as watched as a page's version
-read watched one (**The engine server and its workers**: a watched model keeps its worker; a browser page's stream
-shows its documents in a page). Its first events are the current state of what it names, looked at afresh as it
+`project/<id>` or `project/<id>/<path below its root>` (a project's folder), each `export` a job by its id: one
+engine's jobs are every page's and CAD app view's, so a stream hears of the jobs it names alone -- and is its own
+subscription: no session is kept of it, and what it names is watched while it is open, every document as watched
+as a page's version read watched one (**The engine server and its workers**: a watched model keeps its worker; a
+browser page's stream shows its documents in a page). Its first events are the current state of what it names, looked at afresh as it
 opens, in this order; then each change as it comes, each subject once at its latest state, never a backlog. A `doc`
 whose file is gone is `gone` and is looked for at the path it had: its listing comes when the file is back. A page that connects again reads the
 current state again. It ends when its page leaves (the engine looks at the connection twice a second) and when the
@@ -81,7 +82,7 @@ engine stops.
 | `document` | `{"id", "version", "files", "facts"?}`, the read's; `{"id", "gone": true}` once its file is not there (and the listing again when it is back) | at the start for each `doc`, then when any of its files changes, is added or goes |
 | `build` | `{"id", "state", "progress", "failure"}`, the read's `build` with the id | at the start where one is under way or failed, then at every frame and at its end |
 | `home` | `{"place", "revision"}`: a digest of what the home's read of the place answers now, null for a place that names nothing (a project forgotten, a folder gone) | at the start for each `home`, then when it moves |
-| `export` | a job as `GET /api/exports/<job>` answers it | at the start for each job under way or ready, then at each change of a job |
+| `export` | a job as `GET /api/exports/<job>` answers it | at the start for each `export` named, then at each change of it; never for a job not named |
 | `settings` | `GET /api/settings`'s answer | at the start (last), then when they change: another page's change, a command's |
 
 One thread of the engine looks for every change on behalf of every stream (`viewer/watcher.py`): it holds the state
@@ -92,11 +93,14 @@ engine's facts and the settings, which no record announces, are read again every
 open, and at once after a change made through the engine. It reads and states no file while it holds what the streams
 read: a file that is slow to answer (a share that hangs) holds up no stream, no settings change and no new page. It
 starts with the first stream and stops with the last. A caller that cannot hold a stream reads the same events
-(`CadApp.events_since`, over `Watcher.since`): `{"events": [{"event", "data"}], "cursor"}`, what it names now when it
-gives no cursor (the stream's first events), else what changed of it since the cursor it gave, and the cursor to give
-next. A cursor is opaque and this engine's own: one of another engine or of an earlier start, one it never gave, or
-one given for other documents or places reads as none, the current state of all it names. What it names stays
-watched for ten seconds after each read.
+(`CadApp.events_since(documents, places, exports, cursor)`, over `Watcher.since`): `{"events": [{"event", "data"}],
+"cursor"}`, what it names now when it gives no cursor (the stream's first events), else what changed of it since the
+cursor it gave, and the cursor to give next; a name that is none (an id that is no document's, a place that is none,
+a job this engine does not hold) is left out, the rest answered, and said in `refused`, `[{"kind": "document" |
+"place" | "export", "name", "error"}]`. A cursor is opaque and this engine's own: one of another engine or of an
+earlier start, one it never gave, or one given for other documents, places or jobs reads as none, the current state of
+all it names. What it names stays watched for ten seconds after each read. The watcher's thread, and every look it
+makes for a caller's read, run as no caller: what it finds is every reader's.
 
 **The CAD app's sync.** The CAD app's page holds no stream: it reads the same events on the one call it makes each
 second, `cad_sync` (`cad_server/mcp/server.py`), which also carries the agent's requests for the view and the view's
@@ -105,7 +109,7 @@ answer to a capture. Its arguments, each but `view`, `surface` and `app` left ou
 ```json
 {"view": "<the view's id>", "surface": "sidebar | tab | agent | file", "model": "<what it shows: a path, an id> | null",
  "focused": true, "state": {"model": "...", "selection": ["..."], "camera": {}},
- "watch": {"documents": ["<id>"], "places": ["recents | projects | project/<id>[/<path>]"]},
+ "watch": {"documents": ["<id>"], "places": ["recents | projects | project/<id>[/<path>]"], "exports": ["<job id>"]},
  "cursor": "<the last answer's cursor, given for the same watch>",
  "capture": {"requestId": "<a capture request's id>", "png": "<base64>"},
  "app": "<the view's capability>"}
@@ -116,17 +120,24 @@ answer to a capture. Its arguments, each but `view`, `surface` and `app` left ou
 ```json
 {"requests": [{"seq": 1, "type": "show", "launch": {}}, {"seq": 2, "type": "capture", "requestId": "<id>"}],
  "events": [{"event": "document", "data": {"id": "<id>", "version": "...", "files": []}}],
- "cursor": "<opaque>"}
+ "cursor": "<opaque>",
+ "watchError": [{"kind": "document | place | export", "name": "<what it named>", "error": "<why>"}]}
 ```
 
 `events` and `cursor` are those of `events_since` for what `watch` names (the stream's first events where it gives
-no cursor or one given for another `watch`, else what changed since), and come only where it names a `watch`; a
-watch the engine refuses (an id that is no document's, a place that is none) answers `"watchError": "<why>"` in their
-place, and the agent's `requests` still come. What it watches stays watched while it syncs. A capture's PNG is at
+no cursor or one given for another `watch`, else what changed since), and come only where it names a `watch`. A name
+the engine refuses (an id that is no document's, a place that is none, a job it does not hold) is said in
+`watchError`, one entry each, and the others are watched and answered; a `watch` it cannot read at all is one entry
+`{"kind": "watch", "error"}`. The agent's `requests` come regardless. What it watches stays watched while it syncs.
+A show (`requests`' `launch`) is the page's alone and carries the document's read, `document`. A capture's PNG is at
 most 4 MiB, the most one host message carries with room to spare (the page shrinks the picture to fit), and rides
-whole on the sync after the view drew it. A launch that shows a document carries its read, `document` (what `GET
+whole on the sync after the view drew it; a sync carrying it that fails is sent again once, then the answer is the
+words that it could not be sent, then nothing. A launch that shows a document carries its read, `document` (what `GET
 /api/documents/<id>` answers), so the page's first request is for the document's bytes; the home's launch carries its
-`recents` and `projects`.
+`recents` and `projects`. An agent's tool result shows the model the launch alone (`structuredContent.launch`: its
+`protocol`, `page`, `model`, `surface` and what the server is); the read, which names the file's path and a model's
+producers and parameters, rides in the result's UI-only metadata, `_meta["dev.texttocad/document"]`, beside the
+view's capability, which hosts keep from the model.
 
 **The routes under `/api/v1`**, which the page read before the routes above. The families:
 
