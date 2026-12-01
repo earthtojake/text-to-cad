@@ -526,7 +526,7 @@ function SchematicSurface({ view, data }) {
   // A Quick Edit of a schematic carries no snapshot packet (`quickEditPrompt.js`): cad draws no still of a schematic;
   // its note, file and references say what the person picked.
   const handover = useFlatHandover({
-    view, data, workspace, file, shown, ready, alert, tools, selection, references, chips, nameReference,
+    view, data, workspace, resource, file, shown, ready, alert, tools, selection, references, chips, nameReference,
     capture, currentView, annotationDocument: plotAnnotationDocument, runtime, live: SCHEMATIC_LIVE,
     copySelection: index ? copySelection : null, fit, captureFailed: t("alert.captureDrawingFailed")
   });

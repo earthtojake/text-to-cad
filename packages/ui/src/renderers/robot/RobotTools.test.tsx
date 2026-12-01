@@ -101,8 +101,7 @@ async function openRobot({ phone = false } = {}) {
     onEvent({ event: 'document', data: { id, version: `v${served.version}` } });
     return () => { watchers.delete(onEvent); };
   } };
-  const client = createCadClient({ origin: 'http://viewer.test/one', pollIntervalMs: 0, fetch: fetch as typeof globalThis.fetch, events });
-  await client.refresh();
+  const client = createCadClient({ origin: 'http://viewer.test/one', fetch: fetch as typeof globalThis.fetch, events });
   const renderers = [createRobotRenderer({ client })];
   const destination = { kind: 'composer', available: true };
   const host = {

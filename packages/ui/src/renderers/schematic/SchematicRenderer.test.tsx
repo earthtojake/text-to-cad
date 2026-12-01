@@ -103,8 +103,7 @@ async function open({ colorScheme = 'light', background = 'light', exports = nul
     if (!response.ok) throw Object.assign(new Error(body.error), body.code ? { code: body.code } : {});
     return body;
   } };
-  const client = createCadClient({ origin: 'http://viewer.test/one', pollIntervalMs: 0, fetch: fetch as typeof globalThis.fetch, events });
-  await client.refresh();
+  const client = createCadClient({ origin: 'http://viewer.test/one', fetch: fetch as typeof globalThis.fetch, events });
   let controller: any = null;
   const live = { bind(next: unknown) { controller = next; return () => { controller = null; }; } };
   // The tab's settings: the viewport's Background (Light, the default, unless a test picks).
