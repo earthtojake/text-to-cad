@@ -20,8 +20,8 @@ The URL's path names the document, `/<id>` (`src/client/workbench/fileParam.js`)
 path is the home, and its query names the place on it: none (Recents), `?view=pinned` (Starred) or
 `?project=<id>`, a project's page; anything else, an old `?view=standalone` among them, is Recents. So the place is the address's, never storage's: a reload stays on it, Back and
 Forward walk the places, and a new tab opens at one. No query parameter names a file: a developer's default file
-(`VIEWER_DEFAULT_FILE`, an absolute path set at build time) is resolved to its id through
-the catalog, and `writeDocumentId` keeps whatever query the page carries.
+(`VIEWER_DEFAULT_FILE`, an absolute path set at build time) is opened by its path once and the address replaced by
+its id (`src/host/history.ts`, the page's history: the browser's own), whatever query the page carries kept.
 
 Do not put dense viewer state, panel state, drawing state, or per-file controls
 in the URL.
@@ -31,7 +31,7 @@ in the URL.
 Everything the viewer keeps of a tab is one record in `sessionStorage`, under
 `text-to-cad:tab:v1`, and three more entries of the page's own: `cadgen:exporting:<path>`, the exports still
 under way (`src/host/downloads.ts`; [the app README](../README.md#export-and-job-status)); `text-to-cad.update.followed`,
-the release the page followed an update from through the server's restart (`src/host/followedUpdate.js`), taken by
+the release the page followed an update from through the server's restart (`@cad/ui/update`'s `noteFollowedUpdate`), taken by
 the page that loads after it; and `text-to-cad:stale-build-reload`, when the page last reloaded for a build the server
 no longer has (`src/host/staleBuild.js`) —
 sessionStorage is the browser's own tab: it survives a reload and goes with the tab. The host's part is the adapter,
@@ -87,8 +87,8 @@ never written again.
 What a person chooses for every view is theirs, not a tab's or a browser's: the language chosen in the app menu, whether
 usage stats are sent, the releases whose What's new they have seen, and the project's notices they dismissed. The
 engine keeps them in the person's settings file (`settings.json` in its state folder), which every view of both apps
-reads and writes through `/api/v1/settings` (`@cad/core`'s client: `language`, `consent`, `whatsNew`,
-`dismissedNotices`): a choice made in one view, in the browser or in the CAD app, holds in every view, across reloads
+reads through `GET /api/settings` once and writes through `PUT /api/settings` (`@cad/core`'s `Workspace.settings`,
+the shared shell's), hearing a change made elsewhere on its events (`settings`): a choice made in one view, in the browser or in the CAD app, holds in every view, across reloads
 and restarts. A notice dismissed or a What's new seen is only ever added to what is kept, so two views putting back
 what they read never undo each other. Settings that cannot be read show a notice again; nothing fails.
 
