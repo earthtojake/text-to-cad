@@ -269,7 +269,7 @@ class SourceTest(unittest.TestCase):
         try:
             (project / "lib" / "sizes.py").unlink()
             os.symlink(project / "real" / "sizes.py", project / "lib" / "sizes.py")
-            os.symlink(project / "real", project / "via")
+            os.symlink(project / "real", project / "via", target_is_directory=True)
         except OSError as error:
             self.skipTest(f"no link here: {error}")
         xbf = _xbf(project / "plate.xbf", self.record(project, "plate.py", modules=("lib/sizes.py", "via/sizes.py")))
