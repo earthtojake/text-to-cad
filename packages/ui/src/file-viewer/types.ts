@@ -70,7 +70,7 @@ export interface OpenInApp { id: string; name: string; refuses?: 'newer' }
  * disk now, and the apps this computer has that take it (in the host's order).
  */
 export interface OpenInTarget { target: string; kind: string; name: string; present: boolean; apps: readonly OpenInApp[]; default?: boolean }
-/** A document's files and their apps (`GET /api/v1/local/open-in`'s answer, for a CAD host). */
+/** A document's files and their apps (`GET /api/local/open-in`'s answer, for a CAD host). */
 export interface OpenInFiles { targets: readonly OpenInTarget[]; fileManager?: string }
 export interface FileActions {
   platform?: Platform;

@@ -12,7 +12,7 @@ import { boardPalette } from '@cad/core/lib/plot2d/theme.js';
 
 // A board's one load path, in a real browser: its document read by the engine's document routes (`harness/documents.mjs`),
 // and the COMMITTED payload (`__fixtures__/README.md`: the test board as the reader draws it from its file), handed to
-// the view in the page's reader's place (the harness's `api/v1/kicad/payload`: `harness/index.tsx`), painted from
+// the view in the page's reader's place (the harness's `fixtures/kicad/payload`: `harness/index.tsx`), painted from
 // its rasters on a real canvas, and a press on a pad's pixels picking it and lighting it. What the
 // tab offers and what it hands over are the jsdom suite's (`BoardRenderer.test.tsx`).
 const BOARD = JSON.parse(await readFile(new URL('./__fixtures__/board.plot.json', import.meta.url), 'utf8'));
