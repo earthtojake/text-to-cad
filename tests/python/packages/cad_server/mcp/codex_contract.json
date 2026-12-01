@@ -51,7 +51,91 @@
      "name": "bracket.stl",
      "version": "<version>"
     },
-    "dev.texttocad/httpToken": "<app-token>"
+    "dev.texttocad/httpToken": "<app-token>",
+    "dev.texttocad/server": {
+     "app": "cad-viewer",
+     "capabilities": {
+      "activity": "<activity>",
+      "link": "<link>",
+      "openInBrowser": "<openInBrowser>",
+      "pick": "<pick>",
+      "pickAny": "<pickAny>",
+      "reveal": "<reveal>"
+     },
+     "home": "<home>",
+     "identityToken": "<identityToken>",
+     "instance": "<instance>",
+     "kinds": {
+      "exports": {
+       "3mf": [
+        "stl",
+        "glb"
+       ],
+       "dxf": [],
+       "glb": [
+        "stl",
+        "threemf"
+       ],
+       "kicad_pcb": [
+        "gerbers",
+        "drill",
+        "pos",
+        "bom",
+        "step",
+        "glb",
+        "odb",
+        "ipc2581",
+        "pdf",
+        "dxf"
+       ],
+       "kicad_sch": [
+        "pdf",
+        "svg",
+        "netlist",
+        "bom"
+       ],
+       "srdf": [],
+       "step": [
+        "step",
+        "stl",
+        "threemf",
+        "glb",
+        "dxf",
+        "xbf"
+       ],
+       "stl": [
+        "threemf",
+        "glb"
+       ],
+       "urdf": [],
+       "xbf": [
+        "step",
+        "stl",
+        "threemf",
+        "glb",
+        "dxf",
+        "original"
+       ]
+      },
+      "reads": [
+       "xbf",
+       "step",
+       "stl",
+       "glb",
+       "3mf",
+       "dxf",
+       "urdf",
+       "srdf",
+       "kicad_pcb",
+       "kicad_sch"
+      ]
+     },
+     "notices": "<notices>",
+     "platform": "<platform>",
+     "release": "<release>",
+     "start": "<start>",
+     "update": "<update>"
+    }
    },
    "content": [
     {
@@ -63,11 +147,7 @@
     "launch": {
      "model": "<tmp>/project/parts/bracket.stl",
      "page": "viewer",
-     "pick": "<pick>",
-     "pickAny": "<pickAny>",
-     "platform": "<platform>",
-     "protocol": 10,
-     "reveal": "<reveal>",
+     "protocol": 11,
      "surface": "file",
      "version": "<version>"
     }
@@ -75,7 +155,100 @@
   },
   "cad_home": {
    "_meta": {
-    "dev.texttocad/httpToken": "<app-token>"
+    "dev.texttocad/home": {
+     "place": "recents",
+     "projects": [],
+     "q": null,
+     "recent": [],
+     "revision": "<revision>",
+     "rows": [],
+     "truncated": false
+    },
+    "dev.texttocad/httpToken": "<app-token>",
+    "dev.texttocad/server": {
+     "app": "cad-viewer",
+     "capabilities": {
+      "activity": "<activity>",
+      "link": "<link>",
+      "openInBrowser": "<openInBrowser>",
+      "pick": "<pick>",
+      "pickAny": "<pickAny>",
+      "reveal": "<reveal>"
+     },
+     "home": "<home>",
+     "identityToken": "<identityToken>",
+     "instance": "<instance>",
+     "kinds": {
+      "exports": {
+       "3mf": [
+        "stl",
+        "glb"
+       ],
+       "dxf": [],
+       "glb": [
+        "stl",
+        "threemf"
+       ],
+       "kicad_pcb": [
+        "gerbers",
+        "drill",
+        "pos",
+        "bom",
+        "step",
+        "glb",
+        "odb",
+        "ipc2581",
+        "pdf",
+        "dxf"
+       ],
+       "kicad_sch": [
+        "pdf",
+        "svg",
+        "netlist",
+        "bom"
+       ],
+       "srdf": [],
+       "step": [
+        "step",
+        "stl",
+        "threemf",
+        "glb",
+        "dxf",
+        "xbf"
+       ],
+       "stl": [
+        "threemf",
+        "glb"
+       ],
+       "urdf": [],
+       "xbf": [
+        "step",
+        "stl",
+        "threemf",
+        "glb",
+        "dxf",
+        "original"
+       ]
+      },
+      "reads": [
+       "xbf",
+       "step",
+       "stl",
+       "glb",
+       "3mf",
+       "dxf",
+       "urdf",
+       "srdf",
+       "kicad_pcb",
+       "kicad_sch"
+      ]
+     },
+     "notices": "<notices>",
+     "platform": "<platform>",
+     "release": "<release>",
+     "start": "<start>",
+     "update": "<update>"
+    }
    },
    "content": [
     {
@@ -87,13 +260,7 @@
     "launch": {
      "model": null,
      "page": "home",
-     "pick": "<pick>",
-     "pickAny": "<pickAny>",
-     "platform": "<platform>",
-     "projects": [],
-     "protocol": 10,
-     "recents": [],
-     "reveal": "<reveal>",
+     "protocol": 11,
      "surface": "sidebar",
      "version": "<version>"
     }
@@ -124,7 +291,91 @@
      "name": "bracket.stl",
      "version": "<version>"
     },
-    "dev.texttocad/httpToken": "<app-token>"
+    "dev.texttocad/httpToken": "<app-token>",
+    "dev.texttocad/server": {
+     "app": "cad-viewer",
+     "capabilities": {
+      "activity": "<activity>",
+      "link": "<link>",
+      "openInBrowser": "<openInBrowser>",
+      "pick": "<pick>",
+      "pickAny": "<pickAny>",
+      "reveal": "<reveal>"
+     },
+     "home": "<home>",
+     "identityToken": "<identityToken>",
+     "instance": "<instance>",
+     "kinds": {
+      "exports": {
+       "3mf": [
+        "stl",
+        "glb"
+       ],
+       "dxf": [],
+       "glb": [
+        "stl",
+        "threemf"
+       ],
+       "kicad_pcb": [
+        "gerbers",
+        "drill",
+        "pos",
+        "bom",
+        "step",
+        "glb",
+        "odb",
+        "ipc2581",
+        "pdf",
+        "dxf"
+       ],
+       "kicad_sch": [
+        "pdf",
+        "svg",
+        "netlist",
+        "bom"
+       ],
+       "srdf": [],
+       "step": [
+        "step",
+        "stl",
+        "threemf",
+        "glb",
+        "dxf",
+        "xbf"
+       ],
+       "stl": [
+        "threemf",
+        "glb"
+       ],
+       "urdf": [],
+       "xbf": [
+        "step",
+        "stl",
+        "threemf",
+        "glb",
+        "dxf",
+        "original"
+       ]
+      },
+      "reads": [
+       "xbf",
+       "step",
+       "stl",
+       "glb",
+       "3mf",
+       "dxf",
+       "urdf",
+       "srdf",
+       "kicad_pcb",
+       "kicad_sch"
+      ]
+     },
+     "notices": "<notices>",
+     "platform": "<platform>",
+     "release": "<release>",
+     "start": "<start>",
+     "update": "<update>"
+    }
    },
    "content": [
     {
@@ -136,11 +387,7 @@
     "launch": {
      "model": "<tmp>/project/parts/bracket.stl",
      "page": "viewer",
-     "pick": "<pick>",
-     "pickAny": "<pickAny>",
-     "platform": "<platform>",
-     "protocol": 10,
-     "reveal": "<reveal>",
+     "protocol": 11,
      "surface": "agent",
      "version": "<version>"
     }
@@ -192,7 +439,91 @@
      "name": "bracket.stl",
      "version": "<version>"
     },
-    "dev.texttocad/httpToken": "<app-token>"
+    "dev.texttocad/httpToken": "<app-token>",
+    "dev.texttocad/server": {
+     "app": "cad-viewer",
+     "capabilities": {
+      "activity": "<activity>",
+      "link": "<link>",
+      "openInBrowser": "<openInBrowser>",
+      "pick": "<pick>",
+      "pickAny": "<pickAny>",
+      "reveal": "<reveal>"
+     },
+     "home": "<home>",
+     "identityToken": "<identityToken>",
+     "instance": "<instance>",
+     "kinds": {
+      "exports": {
+       "3mf": [
+        "stl",
+        "glb"
+       ],
+       "dxf": [],
+       "glb": [
+        "stl",
+        "threemf"
+       ],
+       "kicad_pcb": [
+        "gerbers",
+        "drill",
+        "pos",
+        "bom",
+        "step",
+        "glb",
+        "odb",
+        "ipc2581",
+        "pdf",
+        "dxf"
+       ],
+       "kicad_sch": [
+        "pdf",
+        "svg",
+        "netlist",
+        "bom"
+       ],
+       "srdf": [],
+       "step": [
+        "step",
+        "stl",
+        "threemf",
+        "glb",
+        "dxf",
+        "xbf"
+       ],
+       "stl": [
+        "threemf",
+        "glb"
+       ],
+       "urdf": [],
+       "xbf": [
+        "step",
+        "stl",
+        "threemf",
+        "glb",
+        "dxf",
+        "original"
+       ]
+      },
+      "reads": [
+       "xbf",
+       "step",
+       "stl",
+       "glb",
+       "3mf",
+       "dxf",
+       "urdf",
+       "srdf",
+       "kicad_pcb",
+       "kicad_sch"
+      ]
+     },
+     "notices": "<notices>",
+     "platform": "<platform>",
+     "release": "<release>",
+     "start": "<start>",
+     "update": "<update>"
+    }
    },
    "content": [
     {
@@ -204,11 +535,7 @@
     "launch": {
      "model": "<tmp>/project/parts/bracket.stl",
      "page": "viewer",
-     "pick": "<pick>",
-     "pickAny": "<pickAny>",
-     "platform": "<platform>",
-     "protocol": 10,
-     "reveal": "<reveal>",
+     "protocol": 11,
      "surface": "tab",
      "version": "<version>"
     }
