@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
-import { createCadClient, openViewBundle, viewBundleMemorySource } from '@cad/core/client';
+import { createCadClient, openLocalDocument } from '@cad/core/client';
 import { fakeCore, fixtureXbf } from '@cad/core/lib/xbf/__fixtures__/served.js';
 import { APP_THEME_COLORS } from '@cad/core/lib/appTheme.js';
 import { pageToScreen, screenToPage } from '@cad/core/lib/plot2d/plot.js';
@@ -116,19 +116,16 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); while (restores.length) restores.pop()!(); });
 
 /**
- * A share's client: the board's view bundle, its plot alone (the engine's documentation, "View bundle"), read from the
- * files held in the page. It answers the board's own name, `/<name>`, and no models table.
+ * A share's client: the board's file, read from the files held in the page as a share's are, plotted by `kicadPlotter`.
+ * It answers the board's own name, `/<name>`, and no models table.
  */
-async function sharedBoard(name: string) {
-  const plot = new TextEncoder().encode(JSON.stringify(BOARD));
-  const manifest = { format: 'view-bundle/1', document: { id: '5b1a2f2c-2b65-5151-8299-282973f2a9fc', kind: 'kicad_pcb', name, version: 'b1' },
-    made: { tool: 'cad', release: '0.12.0' }, files: { 'plot.json': { bytes: plot.byteLength, type: 'application/json' } } };
-  return openViewBundle(viewBundleMemorySource({ 'plot.json': plot, 'manifest.json': new TextEncoder().encode(JSON.stringify(manifest)) }));
+async function sharedBoard(name: string, kicadPlotter: { plot: (...args: any[]) => Promise<any> }) {
+  return openLocalDocument({ path: name, files: { [name]: new TextEncoder().encode('(kicad_pcb)') }, kicadPlotter });
 }
 
 /**
- * One pane: a host, a workspace with one board, a live binding, and the tab. `shared`: the board a share's view bundle
- * holds, read through its client, in place of the engine's; `report`: what a host that counts the controls is told.
+ * One pane: a host, a workspace with one board, a live binding, and the tab. `shared`: the board a share's files
+ * hold, read through its client, in place of the engine's; `report`: what a host that counts the controls is told.
  */
 async function open(name = 'blinky.kicad_pcb', { strict = false, locale = "en", state = { renderers: {} } as any, models = null as any, shared = false,
   report = null as ((counts: { control: string; count: number }[]) => void) | null } = {}) {
@@ -173,7 +170,7 @@ async function open(name = 'blinky.kicad_pcb', { strict = false, locale = "en", 
     if (!response.ok) throw new PlotError(body.error);
     return body;
   } };
-  const client = shared ? await sharedBoard(name) : createCadClient({ origin: 'http://viewer.test/one', pollIntervalMs: 0, fetch: fetch as typeof globalThis.fetch,
+  const client = shared ? await sharedBoard(name, kicadPlotter) : createCadClient({ origin: 'http://viewer.test/one', pollIntervalMs: 0, fetch: fetch as typeof globalThis.fetch,
     viewCore: fakeCore({ partOf: () => null }), kicadPlotter });
   await client.refresh();
   let controller: any = null;
@@ -1359,7 +1356,7 @@ it("3 and ⇧F are counted as Display's Mode and Side are: board_dimension and b
   expect([counted(reports, 'board_side'), counted(reports, 'board_dimension')]).toEqual([2, 3]);
 });
 
-it("a board a share's view bundle holds is 2D alone: Display has no Mode, 3 does nothing, no Preview, no 3D models row, a view left in 3D opens in 2D; the engine's has them", async () => {
+it("a board a share's files hold is 2D alone: Display has no Mode, 3 does nothing, no Preview, no 3D models row, a view left in 3D opens in 2D; the engine's has them", async () => {
   // Through the engine's client the board offers its 3D: Display's Mode, Preview, and the Layers tab's 3D models row.
   const local = await open();
   await opened(local.pane);

@@ -529,9 +529,9 @@ test("a share's page hands the viewer what its prompts name the model by, nothin
   const matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
   for (const [key, value] of Object.entries({ window, document: window.document, navigator: window.navigator, localStorage: window.localStorage, sessionStorage: window.sessionStorage, matchMedia, IS_REACT_ACT_ENVIRONMENT: true })) Object.defineProperty(globalThis, key, { configurable: true, writable: true, value });
   window.matchMedia = matchMedia;
-  // A view bundle's service, as far as its host reads it: its one document.
-  const client = { manifest: { document: { id: '1024a2f2-2b65-5151-8299-282973f2a9fc', kind: 'xbf', name: 'bracket', version: 'v1' } },
-    file: '1024a2f2-2b65-5151-8299-282973f2a9fc' };
+  // A share's service, as far as its host reads it: its one document.
+  const client = { document: { id: '1024a2f2-2b65-5151-8299-282973f2a9fc', kind: 'xbf', name: 'bracket.xbf', version: 'v1' },
+    file: '/bracket.xbf' };
   const subject = sharePromptSubject(id);
   const root = createRoot(window.document.getElementById('root'));
   const tabStore = createTabStore(sessionTabRecord(window.sessionStorage));
@@ -543,10 +543,10 @@ test("a share's page hands the viewer what its prompts name the model by, nothin
     assert.equal(snapshot().host.fileActions, undefined);
     // No cad serves the page, so there is nothing to update: no update button and no failed update's card.
     assert.deepEqual(['update', 'alert'].filter(name => snapshot()[name] != null), []);
-    // A file document's share offers its files' zip, the file and its assets; a kernel document's holds its file
-    // alone, which the page's own exports offer as it is: no zip of it.
+    // A file document's share offers its files' zip, the file and its assets; a kernel document's file is offered by
+    // the page's own exports as it is: no zip of it.
     const sharedFiles = { url: `https://cad.example/${id}.zip` };
-    const mesh = { manifest: { document: { ...client.manifest.document, kind: 'stl', name: 'tetra.stl' } }, file: client.file };
+    const mesh = { document: { ...client.document, kind: 'stl', name: 'tetra.stl' }, file: '/tetra.stl' };
     await act(() => root.render(createElement(BundleApp, { client: mesh, tabStore, promptSubject: subject, sharedFiles })));
     assert.deepEqual(snapshot().host.sharedFiles, sharedFiles);
     const kernel = { ...client, exports: { formats: ['step', 'xbf'], export: async () => new Blob(), dispose() {} } };

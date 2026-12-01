@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-// The page over a share's view bundle, with the shared viewer reduced to the host it is handed.
+// The page over a share's document, with the shared viewer reduced to the host it is handed.
 const require = createRequire(import.meta.url);
 const temporary = await mkdtemp(join(tmpdir(), 'text-to-cad-web-bundle-'));
 const output = join(temporary, 'bundle.mjs');
@@ -49,7 +49,7 @@ test("a share's page copies a picture with the browser's own clipboard: no engin
   const element = window.document.getElementById('root');
   const root = createRoot(element);
   try {
-    const client = { manifest: { document: { name: 'bracket' } }, file: 'bracket.step', exports: null };
+    const client = { document: { name: 'bracket.step' }, file: '/bracket.step', exports: null };
     await act(() => root.render(createElement(BundleApp, { client, tabStore: createTabStore(memoryTabRecord()),
       promptSubject: { kind: 'link', link: 'https://cad.example/AbCdEfGhIjKlMnOpQrSt_-' } })));
     const png = new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' });

@@ -15,17 +15,17 @@ resulting tickets and never supplies a same-origin transport fallback.
 
 The service a renderer needs is `CadWorkspaceService`; what only a viewer's server with its engine
 answers (the server's description, the library and its pictures, the projects, the person's
-settings, Open in and Reveal) is the HTTP client's, `CadClient`. A view bundle's service
-(`openViewBundle`, `client/bundle.js`) is the other implementation: one document read from a bundle's
-files, through a source that answers the bytes of a path (a share's packs, or files held in the page),
-with no request per element and nothing that needs an engine: its exports the page's own (a kernel document's,
-by the view core), no `setModelParameters` or `previewModelParameters`, and its kernel document's source no `next`.
-`openKernelFile` (`client/kernelFile.js`) is the same service over one kernel file in the page's hands. It answers KiCad's
-plots too (`plotPayload`), and has no `boardModels`: a board's view is 2D alone, its 3D a GLB of its own. The look a
-kernel document is drawn in is the page's own on every host, never a bundle's or an engine's: core's record of it
-and the image the host provides once (`provideXbfLookEnvironment`). Its resources read the bundle's own paths (a mesh file's `source.<ext>`, a robot's mesh files at `files/<path>`; a
-robot's primitives, which the page meshes, are its own resources' wrapper's, `robotResources`), resolve a mesh's neighbours inside the bundle alone, and hand a worker
-bytes, a copy of its own.
+settings, Open in and Reveal) is the HTTP client's, `CadClient`. The service over a set of files
+(`openLocalDocument`, `client/localFiles.js`) is the other implementation: one document read from its files, through a
+read of a path's bytes (files held in the page, or a share's packs, `openShare`), with no request per element and
+nothing that needs an engine: its exports the page's own (a kernel document's, by the view core), no
+`setModelParameters` or `previewModelParameters`, and its kernel document's source no `next`. `openKernelFile`
+(`client/kernelFile.js`) is it over one kernel file in the page's hands. It answers KiCad's plots too (`plotPayload`),
+and has no `boardModels`: a board's view is 2D alone, its 3D a GLB of its own. The look a kernel document is drawn in
+is the page's own on every host, never a share's or an engine's: core's record of it and the image the host provides
+once (`provideXbfLookEnvironment`). Its resources read the document's files by their paths among them (a mesh file's
+own, a robot's mesh files; a robot's primitives, which the page meshes, are its own resources' wrapper's,
+`robotResources`), resolve a mesh's neighbours among them alone, and hand a worker bytes, a copy of its own.
 
 `service.resources` owns JSON, byte and size reads, dependency resolution
 and worker tickets. Pass it as `{ resources }` to render loaders, peeks and robot

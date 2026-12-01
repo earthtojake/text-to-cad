@@ -356,7 +356,7 @@ export interface CadRenderSession {
 /**
  * Domain service consumed by renderers; HTTP metadata stays on its adapter. What only a host with an
  * engine can answer (the library, the projects, the person's settings, this computer's apps) is the HTTP
- * client's (`CadClient`); a service without an engine (a view bundle's) leaves out what needs one too.
+ * client's (`CadClient`); a service without an engine (one over files read in the page) leaves out what needs one too.
  */
 export interface CadWorkspaceService {
   exports?: ExportService;
@@ -372,13 +372,13 @@ export interface CadWorkspaceService {
   /**
    * `GET /api/v1/projects/<id>?path=&q=`: one folder of a project (`path`, below its root; the root with none), or with
    * words (`q`) a search of everything below it. Each is sent only when it is not empty. A service with no projects
-   * (a view bundle's) has none, and its view steps through no folder.
+   * (one over files read in the page) has none, and its view steps through no folder.
    */
   projectFolder?(id: string, options?: CadRequestOptions & { path?: string; q?: string }): Promise<CadProjectFolder>;
   /**
    * A `.kicad_pcb` or a `.kicad_sch` as the page reads it (`kicadDocument.js`): its project's files, which the page's
    * KiCad reader plots, and where they can change, the wait for their next version. Every host has it: an engine's
-   * files by its routes, a view bundle's (a share's, the files in hand) by its `files/`.
+   * files by its routes, files read in the page (a share's, the files in hand) by their paths.
    */
   kicadDocument?(file: string, options?: CadRequestOptions): Promise<CadKicadDocument>;
   /**
@@ -390,16 +390,16 @@ export interface CadWorkspaceService {
   /**
    * A board's 3D models table (`GET <board>/models`): each model name its footprints write, a STEP the engine
    * serves by `document` (`engineDocument`), or the reason it has none (`missing`). The page names no path. A
-   * service without an engine (a view bundle's) has none, and its board is drawn in 2D alone.
+   * service without an engine (one over files read in the page) has none, and its board is drawn in 2D alone.
    */
   boardModels?(file: string, options?: CadRequestOptions): Promise<Record<string, CadBoardModel>>;
   /**
    * A `.urdf` or an `.srdf` as the page reads it (`robotDocument.js`): its files, which the page's resolver resolves,
    * and where they can change, the wait for their next version. Every host has it: an engine's files by its routes,
-   * a view bundle's (a share's, the files in hand) by its `files/`.
+   * files read in the page (a share's, the files in hand) by their paths.
    */
   robotDocument?(file: string, options?: CadRequestOptions): Promise<CadRobotDocument>;
-  /** The robot an earlier release's share holds, which its server resolved (`structure.json`): such a bundle's alone. */
+  /** A robot a host hands over resolved: a test's stand-in; no host of this release has it. */
   robot?(file: string, options?: CadRequestOptions): Promise<CadRobotPayload>;
   /**
    * `POST /api/v1/documents`: where the page reads a document the engine serves (an `.xbf`, a STEP, a model),
@@ -484,7 +484,7 @@ export interface CadClient extends CadWorkspaceService {
   reportActivity(activity: CadActivity): void;
   /**
    * The update button's click: a person's update of cad (`POST /api/v1/local/update`); refused (409) where cad cannot
-   * update itself. The local server's alone: a shared page's client (`CadViewBundleClient`) has none, as no cad is
+   * update itself. The local server's alone: a shared page's client (`CadFilesClient`) has none, as no cad is
    * behind that page to update.
    */
   startUpdate(): Promise<Pick<CadServerInfo, 'release' | 'instance' | 'cadUpdate'>>;
@@ -492,36 +492,40 @@ export interface CadClient extends CadWorkspaceService {
   dismissUpdate(at: number): Promise<Pick<CadServerInfo, 'release' | 'instance' | 'cadUpdate'>>;
 }
 /**
- * Where a view bundle's files are read (a share's, `viewBundleMemorySource`): the bytes of one path of the bundle
- * (`manifest.json`, `parts/<key>/<tessellation>.xbm`…), or an error whose `status` is 404 for a path it does not
- * hold.
- */
-export interface ViewBundleSource {
-  read(path: string, options?: CadRequestOptions): Promise<ArrayBuffer>;
-  /** Let go of what it holds (a share's packs, the fetches under way): the bundle's service calls it once, when it is disposed. */
-  dispose?(): void;
-}
-/**
  * One file of a share (`ShareManifest`): the SHA-256 and the size of its own bytes, and where its gzip member
  * lies: `[pack id, offset, length]` ranges of the packs' bytes (before sealing), joined in order.
  */
 export interface ShareFile { sha256: string; bytes: number; at: [pack: string, offset: number, length: number][] }
 /**
- * A share's manifest (`cad-share/2`, sealed by its service): its document, and two maps of files by their paths,
- * its view bundle's (what a page reads) and the files that made it (what its zip holds, never a page's).
+ * What a share's manifest says of its document: its kind (a type's id), its name, and its own file among the share's
+ * files; of a robot, what its page needs beside them to find each file its description names.
+ */
+export interface ShareDocument {
+  kind: string;
+  name: string;
+  file: string;
+  /** An SRDF's URDF, by its path among the files. */
+  urdf?: string;
+  /** Each ROS package a `package://` reference names, by its name: its folder's path from the files' root. */
+  packages?: Record<string, string>;
+  /** Each reference by an absolute path, as written: the file's path among the files. */
+  references?: Record<string, string>;
+  /** Each file its description names that the share left out: its path from the files' root, why, and that in words. */
+  leftOut?: { name: string; reason: string; said: string }[];
+}
+/**
+ * A share's manifest (`cad-share/3`, sealed by its service): its name, its document, its document's files (what a page
+ * reads) and, where it travels with them, the source that made them (what its zip holds beside them, never a page's).
  */
 export interface ShareManifest {
-  format: 'cad-share/2';
-  /** The document's name (the share's zip is named for it). */
+  format: 'cad-share/3';
+  /** The share's name (its zip is named for it). */
   name: string;
-  /** A model's script, by its path among `files`; null for a file document. */
-  entry: string | null;
-  /** What built a model (the `cad` release, its libraries, its platform), each as text; null for a file document. */
-  made: Record<string, string> | null;
-  /** The view bundle's files, `manifest.json` among them. */
-  view: Record<string, ShareFile>;
-  /** The files that made it, by their paths in the project; may be none. */
+  document: ShareDocument;
+  /** The document's files, by their paths under the files' root, its own among them. */
   files: Record<string, ShareFile>;
+  /** The source that made the document, by their paths under the same root; absent where none travels. */
+  source?: Record<string, ShareFile>;
 }
 /**
  * The share service's reads of one share (`openShare`), each its sealed bytes (`IV || ciphertext-and-tag`): its
@@ -531,23 +535,45 @@ export interface ShareService {
   manifest(options?: CadRequestOptions): Promise<ArrayBuffer>;
   pack(pack: string, options?: CadRequestOptions): Promise<ArrayBuffer>;
 }
-/** A view bundle's `manifest.json` (the engine's documentation, "View bundle"). */
-export interface ViewBundleManifest {
-  format: 'view-bundle/1';
-  /** `file`: a KiCad board's or schematic's own file among `files/`, which the page plots with its project's. */
-  document: { id: string; kind: string; name: string; version: string; file?: string };
-  made?: { tool?: string; release?: string };
-  files: Record<string, { bytes: number; sha256?: string; type?: string }>;
+/** A share's files as a page reads them (`openShareFiles`): its manifest's document and files, and each file's bytes. */
+export interface ShareFiles {
+  /** The page's id for the document: made from the share's id alone, the same in every commit of it. */
+  id: string;
+  name: string;
+  document: ShareDocument;
+  /** Each file's size and SHA-256, by its path (its version). */
+  files: Map<string, { bytes: number; sha256: string }>;
+  /** A file's bytes, checked against its size and SHA-256; null for a path that is none of the files. */
+  read(path: string, options?: CadRequestOptions): Promise<Uint8Array | null>;
+  dispose(): void;
 }
-/** The viewer's CAD service over one view bundle (`openViewBundle`): its one document, read from the bundle alone. */
-export interface CadViewBundleClient extends CadWorkspaceService {
-  readonly manifest: ViewBundleManifest;
-  /** What the viewer shows it by: a model's id, a file's `/<name>`. */
+/**
+ * One document read from a set of files (`openFilesDocument`: files in hand, or a share's): its files, the document's
+ * own first, each with its size and version (its SHA-256), and `read`, a file's bytes by its path (a copy of its own).
+ * Nothing it holds changes: it has no `watch`.
+ */
+export interface CadFilesDocument {
+  id: string;
+  kind: string;
+  /** Its own file's name. */
+  name: string;
+  /** Its own file's path among the files. */
+  file: string;
+  /** Its own file's version of a kernel document (an `.xbf`, a STEP, a DXF); else a digest of its files' paths and versions. */
+  version: string;
+  files: { name: string; size: number; version: string }[];
+  /** Of a robot, what its resolver needs beside its files. */
+  facts?: Pick<ShareDocument, 'urdf' | 'packages' | 'references' | 'leftOut'>;
+  read(name: string, options?: CadRequestOptions): Promise<Uint8Array>;
+  dispose(): void;
+}
+/** The viewer's CAD service over one document read from files (`openLocalDocument`, `openShare`): that document alone. */
+export interface CadFilesClient extends CadWorkspaceService {
+  readonly document: CadFilesDocument;
+  /** What the viewer shows it by: `/<its name>`. */
   readonly file: string;
-  /** A kernel document's (a model's, an `.xbf`'s, a STEP's) or a DXF's alone: its file, read by the view core in the page. */
+  /** A kernel document's (an `.xbf`'s, a STEP's) or a DXF's alone: its file, read by the view core in the page. */
   engineDocument?(file: string, options?: CadRequestOptions): Promise<CadEngineDocument>;
-  /** A DXF's bundle an earlier release made, which holds the server's drawing (schema 3) and no file of it. */
-  drawing?(file: string, options?: CadRequestOptions): Promise<CadDrawingPayload>;
   /** A kernel document's exports, made in the page by the view core. */
   exports?: ExportService & { formats: readonly string[] };
 }

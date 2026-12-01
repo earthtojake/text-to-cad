@@ -4,7 +4,7 @@
 serves its environment image at ``GET /api/v1/look/environment`` (``serve.py``), and the viewer draws an engine document's regular modes by it through three's
 physical materials (core's ``lib/xbf/xbfLook.js``). It is a constant of the release, the same for every
 document, so a page with no engine carries its own copy (``as_js``: the bundled ``@cad/core``'s
-``lib/xbf/look.generated.js``, and its build's own ``studio.hdr``) and no view bundle holds it. Preview's
+``lib/xbf/look.generated.js``, and its build's own ``studio.hdr``), and no share holds it. Preview's
 photographic look is not here.
 
 **The light.** One key, a directional light at ``intensity`` (radiance: a white surface facing it

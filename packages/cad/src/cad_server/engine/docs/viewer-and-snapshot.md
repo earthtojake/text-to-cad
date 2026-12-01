@@ -47,7 +47,7 @@ of it at every pixel, never in shards along the two faces' triangles: the viewer
 bundled `@cad/core`'s `lib/viewer/surfaceLook.js`). The engine serves the record's image as
 `GET /api/v1/look/environment`. The viewer's page asks for neither, on any host:
 it draws by its own copies of both, the bundled `@cad/core`'s record of the release's look and the image a file of
-its own build, read once for the page (**View bundle**), and the document's scene brings them as its own lighting
+its own build, read once for the page, and the document's scene brings them as its own lighting
 and surface rule (the bundled `@cad/core`'s `lib/xbf/xbfLook.js`), which the viewer's viewport and the snapshot
 page put up in place of the theme's. Preview is drawn as any file's is.
 

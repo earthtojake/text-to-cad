@@ -9,9 +9,8 @@ a schematic, every sheet of its hierarchy, its project file and its project's sy
 under the files' root, which a checkout's root caps; never a file of the folder that neither names (a note, the
 person's local settings, a sheet no sheet draws), nor a library of KiCad's, nor code (a script among a library's
 footprints). A file outside the root, one named and gone, and one of no design file's kind, is left out and said. Its
-view is the project's files its page plots itself, the same bytes its files hold: the board and its project file, in
-2D whatever models its project holds; a schematic's every sheet and its project file; no bundle is written, and no
-plot. An import writes every file byte for byte, and says which is the file the share is of: the board, or the root of
+manifest names the document's own file among them, which its page plots with its project's itself; nothing is made of
+them, no plot, and no place of this computer's is named. An import writes every file byte for byte, and says which is the file the share is of: the board, or the root of
 the hierarchy, whichever of its sheets was shared, since its root draws the same pages.
 
 An engine of this file's own opens each document; no KiCad runs. The fixtures are made in a temporary folder: the KiCad
@@ -135,22 +134,12 @@ class KiCadShare(unittest.TestCase):
         self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
         return json.loads(done.stdout), folder
 
-    def no_bundle(self, path: Path) -> None:
-        """No view bundle was written into ``path``'s folder of cad's cache: its page plots its files itself."""
-        from cad.engine.ids import file_id
-
-        self.assertFalse((self.cache / "documents" / file_id(path) / "view" / "manifest.json").exists())
-
-    def view_is_its_files(self, manifest: dict[str, Any], found: dict[str, Any], files: set[str], own: str) -> None:
-        """The share's view is its manifest and ``files``, each at ``files/`` and its path, the same bytes the share's
-        files hold (one member named twice), the manifest naming the document's own (``own``)."""
-        self.assertEqual(set(manifest["view"]), {"manifest.json", *(f"files/{path}" for path in files)})
-        for path in files:
-            self.assertEqual(manifest["view"][f"files/{path}"]["sha256"], manifest["files"][path]["sha256"], path)
-        told = json.loads(share_service.view(self.origin, found["id"])["manifest.json"])
-        self.assertEqual((told["format"], told["document"]["file"], told["document"]["kind"]),
-                         ("view-bundle/1", f"files/{own}", found["document"]["kind"]))
-        self.assertEqual(sorted(told["files"]), sorted(f"files/{path}" for path in files))
+    def document_is_its_own(self, manifest: dict[str, Any], found: dict[str, Any], own: str) -> None:
+        """The share's manifest names the document's own file (``own``) among its files, and nothing else beside them:
+        its kind and its name, and no source (a KiCad project's producer is none the engine knows)."""
+        self.assertEqual(manifest["document"], {"kind": found["document"]["kind"], "name": Path(own).name, "file": own})
+        self.assertNotIn("source", manifest)
+        self.assertEqual(set(manifest), {"format", "name", "document", "files"})
 
     def same_files(self, folder: Path, root: Path, expected: list[str]) -> None:
         """``folder`` holds ``expected`` and nothing else, each byte for byte the file at its path under ``root``."""
@@ -160,27 +149,25 @@ class KiCadShare(unittest.TestCase):
             self.assertEqual((folder / path).read_bytes(), (root / path).read_bytes(), path)
 
     def unplaced(self, found: dict[str, Any]) -> None:
-        """The share's view, as a page reads it, names no place of this computer's: no folder of it, and not the id
-        this computer names the file by (a digest of its path), but the share's own for it (``document_of``)."""
+        """The share, as a page reads it, names no place of this computer's: no folder of it, and not the id this
+        computer names the file by (a digest of its path)."""
         from cad.engine.ids import file_id
-        from cad_server import sharing
 
-        view = share_service.view(self.origin, found["id"])
+        files = share_service.files(self.origin, found["id"])
         local = file_id(found["document"]["path"])
-        for path, data in view.items():
+        told = json.dumps(share_service.manifest(self.origin, found["id"])).encode()
+        for path, data in [*files.items(), ("manifest", told)]:
             self.assertNotIn(str(self.base).encode(), data, path)
             self.assertNotIn(local.encode(), data, path)
-        named = sharing.document_of(sharing.Share(self.origin, found["id"], "", ""))
-        self.assertEqual(json.loads(view["manifest.json"])["document"]["id"], named)
 
-    def test_a_board_shares_its_project_and_its_view_and_imports_back_byte_for_byte(self) -> None:
+    def test_a_board_shares_its_project_and_imports_back_byte_for_byte(self) -> None:
         found = self.shared("blinky.kicad_pcb", self.board)
         manifest = share_service.manifest(self.origin, found["id"])
         expected = ["blinky.kicad_dru", "blinky.kicad_pcb", "blinky.kicad_pro", "fp-lib-table",
                     "lib/blinky.kicad_sym", "lib/blinky.pretty/LED_0603.kicad_mod", "lib/blinky.pretty/R_0603.kicad_mod",
                     "models/led.step", "models/lens.step", "models/lens.wrl", "sym-lib-table"]
-        self.assertEqual((manifest["name"], manifest["entry"], manifest["made"], sorted(manifest["files"])),
-                         ("blinky.kicad_pcb", None, None, expected))
+        self.assertEqual((manifest["format"], manifest["name"], sorted(manifest["files"])),
+                         ("cad-share/3", "blinky.kicad_pcb", expected))
         # The model beside the checkout's root is outside it, the one named and gone is gone, and the script among the
         # footprints is no design file: each said.
         left = {(row["path"], row["reason"]) for row in found["files"]["left_out"]}
@@ -189,12 +176,10 @@ class KiCadShare(unittest.TestCase):
                                 (str(self.board / "lib" / "blinky.pretty" / "make_footprints.py"), "kind")})
         self.assertEqual((found["document"]["kind"], found["files"]["file"], found["files"]["count"]),
                          ("kicad_pcb", "blinky.kicad_pcb", len(expected)))
-        # Its view is the board and its project file, which its page plots in 2D, though its project holds the LED's
-        # and the lens's STEPs, which went among its files; no bundle was written, and no plot.
-        self.view_is_its_files(manifest, found, {"blinky.kicad_pcb", "blinky.kicad_pro"}, "blinky.kicad_pcb")
-        self.no_bundle(self.board / "blinky.kicad_pcb")
-        self.assertIn("its view (the board and its project file, which the viewer draws in 2D)", found["sent"]["what"])
-        self.assertIsNone(found["sent"]["parts"])
+        # Its page reads the board and its project file among them, and plots them in 2D, though its project holds the
+        # LED's and the lens's STEPs, which went among its files.
+        self.document_is_its_own(manifest, found, "blinky.kicad_pcb")
+        self.assertEqual(found["sent"]["what"], f"the file itself with {len(expected) - 1} files of its project")
         self.unplaced(found)
 
         imported, folder = self.imported(found["view"])
@@ -212,20 +197,15 @@ class KiCadShare(unittest.TestCase):
                 found = self.shared(shared, self.schematic)
                 links.add(found["view"])
                 manifest = share_service.manifest(self.origin, found["id"])
-                self.assertEqual((manifest["name"], manifest["entry"], sorted(manifest["files"])),
-                                 (shared, None, expected))
+                self.assertEqual((manifest["name"], sorted(manifest["files"])), (shared, expected))
                 self.assertEqual((found["files"]["file"], found["files"]["left_out"]), (shared, []))
-                # Its view is every sheet of the hierarchy and its project file, never the sheet no sheet draws.
-                self.view_is_its_files(manifest, found, {"divider.kicad_pro", "divider.kicad_sch", "load.kicad_sch"}, shared)
-                self.no_bundle(self.schematic / shared)
-                self.assertIn("its view (2 sheet files, which the viewer draws)", found["sent"]["what"])
+                self.document_is_its_own(manifest, found, shared)
                 self.unplaced(found)
                 # An import finds the root the hierarchy is drawn from, which draws the same pages.
                 imported, folder = self.imported(found["view"])
                 self.assertEqual(imported["file"], "divider.kicad_sch")
                 self.same_files(folder, self.schematic, expected)
         self.assertEqual(len(links), 2)
-
 
 
 if __name__ == "__main__":

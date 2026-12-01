@@ -8,14 +8,12 @@ export { requestViewerJson, ViewerRequestError, serverErrorMessage, isEngineGone
 
 export { createHttpCadResourceProvider, cadResourceCacheKey } from './resources.js';
 export { openKernelFile } from './kernelFile.js';
-export { openLocalDocument, LOCAL_DOCUMENT_KINDS } from './localFiles.js';
+export { FILES_ORIGIN, openFilesDocument, openLocalDocument, LOCAL_DOCUMENT_KINDS } from './localFiles.js';
 export { engineKernelDocument } from './engineDocument.js';
 export { kicadDocument, KICAD_KINDS } from './kicadDocument.js';
 export { robotDocument, ROBOT_KINDS } from './robotDocument.js';
 export { provideXbfLookEnvironment } from '../lib/xbf/xbfLook.js';
-export { createViewBundleClient, openViewBundle, readViewBundleManifest, viewBundleMemorySource, viewBundleSegment,
-  VIEW_BUNDLE_FORMAT, VIEW_BUNDLE_MANIFEST, VIEW_BUNDLE_ORIGIN } from './bundle.js';
-export { deriveShareBits, isShareSecret, openShare, readShareAddress,
+export { deriveShareBits, isShareSecret, openShare, openShareFiles, readShareAddress,
   SHARE_DAMAGED, SHARE_FORMAT, SHARE_ID_PATTERN, SHARE_PREFETCH, SHARE_UNAVAILABLE, SHARE_UNSUPPORTED } from './share.js';
 
 export { createViewCoreExports, VIEW_CORE_EXPORTS } from './viewcore.js';
