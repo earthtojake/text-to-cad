@@ -92,6 +92,13 @@ export function useXbfScene({ client, file, preview = null }) {
   const shown = useRef({ id: null, scene: null, document: null });
   // The client's answer for the document now (its source, its view core): a preview is read by the same core.
   const servedRef = useRef(null);
+  // What the page did to show the document now on screen, for a harness that asks (`__cadgenPerf`, as it asks for the
+  // performance measures: the browser suite, a measurement), never otherwise: what it read, meshed and took from the
+  // browser's cache, its tree's name, and the core that did it (its Workers, and `memory()`).
+  const published = (document, core) => {
+    globalThis.__cadXbfLoad = { version: document.version, name: document.structure.tree?.name ?? document.structure.name ?? "",
+      ...document.load, core, ready: document.ready };
+  };
   const adopt = (scene, document) => {
     const previous = held.current;
     held.current = { ...held.current, scene, document };
@@ -193,13 +200,7 @@ export function useXbfScene({ client, file, preview = null }) {
           // The reader of the document on screen failing later (a pick it trapped on, stopped twice) is said, with Retry.
           unlisten();
           unlisten = document.onCoreFailure?.(error => !signal.aborted && setState(current => ({ ...current, coreFailed: error }))) || (() => {});
-          // What the page did to show it, for a harness that asks (`__cadgenPerf`, as it asks for the performance
-          // measures: the browser suite, a measurement), never otherwise: what it read, meshed and took from the
-          // browser's cache, its tree's name, and the core that did it (its Workers, and `memory()`).
-          if (perfEnabled()) {
-            globalThis.__cadXbfLoad = { version: document.version, name: document.structure.tree?.name ?? document.structure.name ?? "",
-              ...document.load, core: served.core, ready: document.ready };
-          }
+          if (perfEnabled()) published(document, served.core);
           // A file's Recents row says how many part occurrences it holds: the page counted them, of the bytes it read
           // (their version), and says so; the engine reads no file to count it. A model's row is its run's.
           if (!isDocumentId(file) && typeof client.changeRecents === "function") {
@@ -268,6 +269,7 @@ export function useXbfScene({ client, file, preview = null }) {
       if (!shown.current.id) return undefined;
       // Let go: the document's own scene again, as it is now.
       show(null, null, null);
+      if (perfEnabled() && held.current.document) published(held.current.document, servedRef.current?.core);
       setState(current => ({ ...current, scene: held.current.scene, drawn: held.current.document, previewing: null,
         sceneRevision: held.current.document?.version || current.revision, previewError: null }));
       return undefined;

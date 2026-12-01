@@ -1641,12 +1641,12 @@ async function parametersGate() {
     if (!/Parameters chosen in the viewer: length 40 -> 60 \(bar\.py\); set these values in the code and run the script again/.test(prompt)) {
       failures.push(`params: the prompt does not carry the value chosen: ${JSON.stringify(prompt.slice(0, 400))}`);
     }
-    // Nothing was written, and the document is the first version still.
+    // Nothing was written.
     if (fs.readFileSync(script, "utf8") !== before) failures.push("params: the model's script changed");
-    if (await page.evaluate(() => window.__cadXbfLoad.version) !== first) failures.push("params: the document's version moved");
-    // Reset: the document drawn again, the chip gone.
+    // Reset: the document drawn again, the chip gone; it is the first version still.
     await page.locator("button[data-parameters-reset]").click();
     await page.waitForFunction(() => window.__cadXbfLoad && !window.__cadXbfLoad.preview, null, { timeout: 60_000 });
+    if (await page.evaluate(() => window.__cadXbfLoad.version) !== first) failures.push("params: the document's version moved");
     await page.waitForFunction(() => { const b = window.__cadModelBounds?.(); return b && Math.abs(b.max[0] - b.min[0] - 40) < 0.5; }, null, { timeout: 60_000 });
     await page.locator("[data-quick-edit-box] [data-quick-edit-parameters]").waitFor({ state: "detached", timeout: 30_000 });
     const reasons = await page.evaluate(() => window.__reasons);
