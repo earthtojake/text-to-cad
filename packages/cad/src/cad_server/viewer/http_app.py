@@ -1190,29 +1190,9 @@ class CadApp:
         it comes, and a comment every ``HEARTBEAT_SECONDS`` when there is none. It ends when the page leaves or the
         engine stops; a page that connects again reads the current state again. Its documents are watched while it
         is open (law 18)."""
-        from .watcher import parse_place
-
-        documents, previews = [], []
-        for ident in dict.fromkeys(request.query.get_all("doc")):
-            if not is_id(ident.split("~", 1)[0]):
-                raise ValueError(f"{ident!r} is not a document id")
-            if PREVIEW_MARK in ident:
-                previews.append(ident)
-                continue
-            path = self._file_of(ident)
-            documents.append((ident, path, file_kind(path) if path is not None else None))
-        places = list(dict.fromkeys(request.query.get_all("home")))
-        for place in places:
-            parse_place(place)
+        documents, places, fixed = self._subjects(request.query.get_all("doc"), request.query.get_all("home"))
         if not response.streams:
             raise ApiError(400, "an event stream needs a connection of its own", "read the documents' routes instead")
-        fixed = []
-        for ident in previews:  # a preview never changes: what it is now, once
-            try:
-                read = self._preview_read(ident)
-                fixed.append(("document", {"id": ident, "version": read["version"], "files": read["files"]}))
-            except ApiError:
-                fixed.append(("document", {"id": ident, "gone": True}))
         with self.watcher.subscribe(self, documents, places, page=self.page) as subscription:
             stream = response.events()
             events, cursor = subscription.since(None)
@@ -1232,6 +1212,42 @@ class CadApp:
                         or stream.left():
                     return
                 events, cursor = subscription.since(cursor)
+
+    def _subjects(self, idents, places) -> tuple[list, list, list]:
+        """What a stream or a caller without one names (``_events``, ``events_since``): each document by id, with its
+        file and kind where it names one now (``(id, path, kind)``); each place of the home, checked
+        (``watcher.parse_place``); and a preview's ``document`` event each, what it is now (a preview never changes).
+        ``ValueError`` for an id that is no document id or a place that is none."""
+        from .watcher import parse_place
+
+        documents, fixed = [], []
+        for ident in dict.fromkeys(idents):
+            if not is_id(str(ident).split("~", 1)[0]):
+                raise ValueError(f"{ident!r} is not a document id")
+            if PREVIEW_MARK in ident:
+                try:
+                    read = self._preview_read(ident)
+                    fixed.append(("document", {"id": ident, "version": read["version"], "files": read["files"]}))
+                except ApiError:
+                    fixed.append(("document", {"id": ident, "gone": True}))
+                continue
+            path = self._file_of(ident)
+            documents.append((ident, path, file_kind(path) if path is not None else None))
+        places = list(dict.fromkeys(places))
+        for place in places:
+            parse_place(place)
+        return documents, places, fixed
+
+    def events_since(self, idents, places, cursor: int | None) -> dict:
+        """The events a caller that holds no stream reads (the CAD app's sync): what the documents ``idents`` and the
+        ``places`` of the home are now (``cursor`` None: the stream's first events), else what changed of them since
+        ``cursor``, as ``{"events": [{"event", "data"}], "cursor"}``, the cursor to give next. What they name stays
+        watched a while after each read (``watcher.LEASE``)."""
+        documents, places, fixed = self._subjects(idents, places)
+        events, after = self.watcher.since(self, documents, places, cursor)
+        if cursor is None:
+            events[1:1] = fixed
+        return {"events": [{"event": name, "data": data} for name, data in events], "cursor": after}
 
     @property
     def watcher(self):
