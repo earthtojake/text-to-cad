@@ -105,12 +105,16 @@ interface CadEngineEvent { event: string; data: any }   // engine, document, bui
 
 A subscription names documents (ids), the home's places and export jobs (ids), and hears the engine's events of them,
 the first ones the state now: a backend takes the first it hears as the state now, never as "nothing yet". A name the
-backend would not watch is said as `refused` (`{ documents?, places?, exports?, error }`). A host merges every
+backend would not watch is said as `refused` (`{ kind: 'document' | 'place' | 'export', name, error }`, or
+`{ kind: 'watch', error }` for all it was asked), once to each subscriber naming it: a document's `watch` says it
+(`refused`, the load's failure), an export's `follow` falls back to its job's status route. A host merges every
 subscription into one feed. The web's is ONE stream per tab (`createEventStream`, `client/eventStream.js`, over
 `EventSource` on `GET /api/events?doc=&home=&export=`): opened again
 when what is watched changes, closed while the page is hidden and opened again when it is shown (a resync: its first
-events are the state now), tried again after a refusal, longer each time, and it says `connection`
-(`{ connected }`) when the engine goes and comes back. The CAD app's is its once-a-second sync.
+events are the state now), tried again after the engine went, longer each time, saying `connection`
+(`{ connected }`) when it goes and comes back; a stream the engine refuses for what it names (a 400, which an
+EventSource cannot read, so it is asked once more as a plain request to hear why) is said `refused` (`watch`) and not
+opened again until what is watched changes. The CAD app's is its once-a-second sync.
 
 ## A type's reader
 

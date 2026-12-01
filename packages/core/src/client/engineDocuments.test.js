@@ -123,8 +123,8 @@ test('a document is watched through the events port: its new versions, its going
   events.say('build', { id: ID, state: 'building', progress: { kind: 'build', stage: 'run' }, failure: null });
   events.say('document', { id: ID, gone: true });
   events.say('document', { id: ID, gone: true });
-  events.say('refused', { documents: ['another'], error: 'no document another is here' });
-  events.say('refused', { documents: [ID], error: 'no document is here by that id' });
+  events.say('refused', { kind: 'document', name: 'another', error: 'no document another is here' });
+  events.say('refused', { kind: 'document', name: ID, error: 'no document is here by that id' });
   events.say('connection', { connected: false });
   events.say('connection', { connected: true });
   events.say('document', { id: ID, version: 'doc-2', files: READ.files });
@@ -202,6 +202,11 @@ test("a document's exports are the engine's jobs, each made at its own route at 
   events.say('export', { id: 'job', state: 'running' });
   stop();
   assert.deepEqual([heard, events.subscriptions.size], [['running'], 0]);
+  const refused = [];
+  followed.exports.follow('gone-job', () => {}, error => refused.push(error));
+  events.say('refused', { kind: 'export', name: 'job', error: 'not this one' });
+  events.say('refused', { kind: 'export', name: 'gone-job', error: 'no export gone-job' });
+  assert.deepEqual(refused, ['no export gone-job']);
 });
 
 test('a read its host holds already (a launch carried it) is taken by the first open of its document, the engine not asked', async () => {

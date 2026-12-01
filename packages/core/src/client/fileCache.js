@@ -41,10 +41,11 @@ export function createFileCache({ maxBytes = FILE_CACHE_BYTES, store = null } = 
      * held, else the store's, else `fetch()`'s, which are kept. A file with no version is read through and never kept.
      * @param {string} id @param {string} name @param {string} version
      * @param {() => Promise<Uint8Array>} fetch
-     * @param {{ signal?: AbortSignal }} [options]
+     * @param {{ signal?: AbortSignal, size?: number }} [options]  `size`: the file's listed size, which the store's
+     *   bytes must be (a torn entry is none).
      * @returns {Promise<Uint8Array>}
      */
-    async read(id, name, version, fetch, { signal } = {}) {
+    async read(id, name, version, fetch, { signal, size } = {}) {
       if (!version) return own(await fetch());
       const key = keyOf(id, name, version);
       const found = held.get(key);
@@ -58,7 +59,7 @@ export function createFileCache({ maxBytes = FILE_CACHE_BYTES, store = null } = 
       if (store) {
         try {
           const stored = await store.get(id, name, version, { signal });
-          if (stored) bytes = own(stored);
+          if (stored && (!(size > 0) || stored.byteLength === size)) bytes = own(stored);
         } catch { /* a store that cannot answer answers nothing */ }
         signal?.throwIfAborted();
       }

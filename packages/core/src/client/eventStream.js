@@ -5,7 +5,10 @@
 // when it is shown. Its first events are the current state of all it names, so a stream opened again is a page told
 // everything again: nothing missed while it was closed stays missed. Where the engine is away the stream is tried
 // again, waiting longer each time, and every subscriber is told it went (`connection`, `{ connected: false }`) and
-// that it came back (`{ connected: true }`), before the state it then says.
+// that it came back (`{ connected: true }`), before the state it then says. A stream the engine refuses for what it
+// names (a 400: a document, a place or a job that is none, which an EventSource cannot read) is asked once more as
+// a plain request, to hear why: every subscriber is told it was refused (`refused`, `{ kind: 'watch', error }`), a
+// later one naming the same at once, and it is not opened again until what is watched changes.
 
 import { normalizeViewerOrigin, viewerOriginUrl } from '../lib/origin.js';
 
@@ -19,14 +22,14 @@ const CLOSED = 2;
 const subjectOf = ({ event, data }) => `${event}\u0000${data?.id ?? data?.place ?? ''}`;
 
 /**
- * @param {{ origin?: string, EventSource?: typeof globalThis.EventSource,
+ * @param {{ origin?: string, EventSource?: typeof globalThis.EventSource, fetch?: typeof globalThis.fetch,
  *   visibility?: { hidden(): boolean, subscribe(listener: () => void): () => void } | null,
  *   retryMs?: readonly number[], setTimeout?: typeof globalThis.setTimeout, clearTimeout?: typeof globalThis.clearTimeout }} [options]
  *   `visibility`: whether the page is hidden now, and its changes (the page's `visibilitychange`); none: always shown.
  * @returns {import('./types.js').CadEventsPort & { readonly open: boolean, dispose(): void }}
  */
-export function createEventStream({ origin = '', EventSource: Source = globalThis.EventSource, visibility = null,
-  retryMs = STREAM_RETRY_MS, setTimeout: schedule = globalThis.setTimeout, clearTimeout: cancel = globalThis.clearTimeout } = {}) {
+export function createEventStream({ origin = '', EventSource: Source = globalThis.EventSource, fetch: fetchImpl = globalThis.fetch,
+  visibility = null, retryMs = STREAM_RETRY_MS, setTimeout: schedule = globalThis.setTimeout, clearTimeout: cancel = globalThis.clearTimeout } = {}) {
   origin = normalizeViewerOrigin(origin);
   const subscriptions = new Set();
   // The last event of each subject heard on this stream (a document's listing, its build, the engine, the settings):
@@ -40,6 +43,8 @@ export function createEventStream({ origin = '', EventSource: Source = globalThi
   let connected = null;
   let scheduled = false;
   let disposed = false;
+  // The stream the engine refused for what it names, and why: not opened again while it names the same.
+  let refusal = null;
   let stopVisibility = () => {};
 
   const deliver = (event) => { for (const subscription of [...subscriptions]) subscription.onEvent(event); };
@@ -94,6 +99,16 @@ export function createEventStream({ origin = '', EventSource: Source = globalThi
       const wait = retryMs[Math.min(failures, retryMs.length - 1)];
       failures += 1;
       timer = schedule(() => { timer = null; settle(); }, wait);
+      // Why, where the engine answered: a refusal of what it names is no engine away, and is said.
+      void Promise.resolve().then(() => fetchImpl?.(next, { cache: 'no-store' })).then(async (response) => {
+        if (response?.status !== 400 || address !== next) return;
+        let error = '';
+        try { error = (await response.json())?.error || ''; } catch { /* not JSON */ }
+        if (address !== next) return;
+        if (timer !== null) { cancel(timer); timer = null; }
+        refusal = { address: next, event: { event: 'refused', data: { kind: 'watch', error: error || 'The engine would not watch what this page shows.' } } };
+        deliver(refusal.event);
+      }).catch(() => {});
     };
     for (const name of ENGINE_EVENTS) {
       stream.addEventListener(name, (message) => {
@@ -112,6 +127,8 @@ export function createEventStream({ origin = '', EventSource: Source = globalThi
     scheduled = false;
     if (disposed) return;
     const next = visibility?.hidden() ? '' : wanted();
+    if (refusal && refusal.address === next) return;
+    refusal = null;
     if (next === address && (source || timer !== null)) return;
     if (!next) { close(); return; }
     if (timer !== null && next === address) return;
@@ -134,7 +151,12 @@ export function createEventStream({ origin = '', EventSource: Source = globalThi
       subscriptions.add(subscription);
       // What the stream already said is said to this one too; a stream opened again for it says it all anyway.
       const known = [...latest.values()];
-      queueMicrotask(() => { if (subscriptions.has(subscription)) for (const event of known) onEvent(event); });
+      queueMicrotask(() => {
+        if (!subscriptions.has(subscription)) return;
+        for (const event of known) onEvent(event);
+        // A refusal of what is watched with it too: said at once, as the stream is not opened again for it.
+        if (refusal && refusal.address === wanted()) onEvent(refusal.event);
+      });
       soon();
       return () => {
         if (!subscriptions.delete(subscription)) return;
