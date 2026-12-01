@@ -1,5 +1,9 @@
-"""The HTTP contract: both browser gates, the API's routes (``/api``, and ``/api/v1`` with its ``kinds.py`` until the
-page reads the former), the event stream (``watcher.py``) and the SPA.
+"""The HTTP contract: both browser gates, the API's routes (``/api``), the event stream (``watcher.py``), the SPA, and
+the hand-over to an earlier release's open page (``HANDOVER_ROUTE``).
+
+The API has no version number: the page, the CAD app and the engine are one release's, and ship together. The one
+address outside it is what a page of an earlier release, open in a tab while cad updates, asks to learn that the
+engine it reads is another one now (``handover``).
 
 The engine authenticates network requests before this router runs. MCP calls
 reach the same router in process through an authenticated session. Two additional
@@ -31,18 +35,15 @@ import sys
 import time
 from pathlib import Path
 
-from cad.engine.ids import canonical, file_id, is_id
+from cad.engine.ids import canonical, is_id
 
-from .backend import absolute_path, asset_path
+from .backend import absolute_path
 from .content_types import content_type_for_path, content_type_for_static_asset, extension_of
 from .encoding import UriError, strict_decode_uri_component
-from .scanner import CAD_CATALOG_SCHEMA_VERSION, VIEWER_EXTENSIONS, catalog_entry, is_catalog_file, node_basename, to_posix_path
-from .documents import EngineDocuments
-from cad.registry import DOCUMENT_TYPES
+from .scanner import VIEWER_EXTENSIONS, is_catalog_file, node_basename, to_posix_path
 
-from .kinds import API, ENGINE_KINDS, EXPORTS, KINDS, PAGE_KINDS, ROBOT_KINDS, XBF, document_api, file_format, file_kind
-from .kicad_project import KINDS as KICAD_KINDS
-from .projects import NoFolder, Projects, Refused, locate, public
+from .kinds import EXPORTS, XBF, file_kind
+from .projects import Projects, Refused, locate, public
 from .response import VERSION_HEADER
 from cad_server.engine.state import stamp
 from . import view_core
@@ -56,8 +57,6 @@ __all__ = [
     "host_is_allowed",
     "read_viewer_version",
     "identity_token",
-    "os_user",
-    "create_cad_app",
 ]
 
 import contextvars
@@ -74,15 +73,12 @@ class Caller:
     """Who a request on the engine's one router comes from where that is not the browser page: an MCP session's view
     (``cad_server.mcp``), whose requests reach the router in process. What is the session's own and not the router's:
     the recorder its use is counted by (``analytics``, its agent app's) and whose answer a telemetry change is
-    (``consent_by``), the folder its agent works in, which a Quick Edit names files from (``start``), and how long an
-    open of a document the engine is still reading holds its call, and when it asks again (``hold``: seconds,
-    milliseconds), brief, since a host's views share a few call slots. Its reads never say a browser page shows a
-    document (``page``). In force for the requests it sends (``CadApp.serving``)."""
+    (``consent_by``) and the folder its agent works in, which a Quick Edit names files from (``start``). Its reads
+    never say a browser page shows a document (``page``). In force for the requests it sends (``CadApp.serving``)."""
 
     analytics: Any
     start: str
     consent_by: str = "app"
-    hold: tuple[float, int] = (0.25, 750)
 
 
 # The caller of the request this thread serves, where it is not the router's own page (``CadApp.serving``).
@@ -93,14 +89,12 @@ POST_GUARD_HEADER = "x-cad-viewer"
 # release's page's second picture included (its dark theme's, which is not read).
 _LIBRARY_BODY_LIMIT = 1536 * 1024
 # The changes a page makes to what the home shows (``POST /api/home``), each with what it takes beside its id.
-_HOME_ACTIONS = {"star": (), "unstar": (), "opened": (), "remove": (), "picture": ("png", "version"),
+_HOME_ACTIONS = {"star": (), "unstar": (), "opened": (), "picture": ("png", "version"),
                  "count": ("parts", "version")}
 
 
 _CAD_EXTENSIONS = ", ".join(sorted(VIEWER_EXTENSIONS))
 _LOOPBACK_NAMES = frozenset({"127.0.0.1", "localhost", "::1"})
-# The kinds of documents the engine reads, and what each exports (``GET /api/server``'s ``kinds``).
-_KINDS_READ = {"reads": list(KINDS), "exports": {kind: list(formats) for kind, formats in EXPORTS.items()}}
 
 
 def _release() -> str:
@@ -208,27 +202,12 @@ def identity_token(dist_dir: str) -> str:
     return f"{read_viewer_version()}:{digest.hexdigest()}"
 
 
-def os_user():
-    """This process's OS user, as ``/api/v1/server`` names it (``user``): the uid on POSIX, the
-    account name on Windows."""
-    if hasattr(os, "getuid"):
-        return os.getuid()
-    import getpass
-
-    return getpass.getuser()
-
-
 def _is_ascii_digits(value: str) -> bool:
     """JS ``/^\\d+$/``: ASCII only.
 
     ``str.isdigit()`` is Unicode-aware and would treat ``[::1]:٢`` as a port.
     """
     return bool(value) and value.isascii() and value.isdigit()
-
-
-def catalog_revision(entries) -> str:
-    """A digest of a catalog's entries: it moves whenever anything a client would see in them does."""
-    return hashlib.sha256(json.dumps(entries, sort_keys=True, default=str).encode("utf-8")).hexdigest()[:24]
 
 
 # A project's files are served as data, never as pages. Opened straight in the browser, one is a
@@ -252,17 +231,10 @@ def _working_folder() -> str:
 # The methods that change something: each must carry the guard header (``POST_GUARD_HEADER``).
 CHANGING_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 # What to do, said with an error of each status the routes' funnel answers.
-_ROUTES_HINT = "the engine's routes are under /api; GET /api/server says what this engine reads"
+_ROUTES_HINT = ("the engine's routes are /api/documents, /api/events, /api/home, /api/projects, /api/server, "
+                "/api/settings, /api/exports and /api/local")
 _FUNNEL_HINTS = {400: "fix the request as the error says", 404: "check the path or id", 413: "send less",
                  500: "this is a bug in the CAD server: report it with the error"}
-# A kernel document's: its file's bytes (an .xbf's, a STEP's), which its page reads and derives everything it
-# shows from.
-_ENGINE_ROUTES = "source (the document's file: an .xbf's or a STEP's bytes)"
-# A model's own: a look at other values of its parameters (a preview), for one built from code.
-_MODEL_ROUTES = _ENGINE_ROUTES + ", POST preview (built from code)"
-# What a preview (``<id>~preview-<token>``, the engine's ``parameters.Previewing``) is read at: its bytes, which its
-# page draws and measures, nothing else.
-_PREVIEW_ROUTES = "source"
 PREVIEW_MARK = "~preview-"
 # A preview's own part of its id (``parameters.Previewing``'s token).
 _PREVIEW_TOKEN = re.compile(r"preview-[0-9a-f]{16}")
@@ -273,10 +245,6 @@ _DOCUMENT_HINT = ("a document's routes are GET /api/documents/<id>, GET .../file
 # whether its page has left.
 HEARTBEAT_SECONDS = 15.0
 _STREAM_LOOK = 0.5
-# What each kind's collection answers, by how its document type is viewed (``cad.registry``).
-_VIEW_ROUTES = {"document": _ENGINE_ROUTES, "drawing": "source (the drawing's file, which its page draws)",
-                "robot": "project, source (the robot's files, which its page resolves)", "mesh": "source",
-                "plot": "project, source"}
 # The status a refused preview of a model's parameters is answered with, by its ``code``
 # (``cad.engine.parameters.CODES``): 400 for a request that names what the model has not or gives a value it
 # does not take -- the same request fails again --; 409 for one the model's state refuses now -- no live worker
@@ -284,28 +252,12 @@ _VIEW_ROUTES = {"document": _ENGINE_ROUTES, "drawing": "source (the drawing's fi
 # run, a build of it running, a build at those values that failed.
 PARAMETER_STATUS = {"unknown_parameter": 400, "not_a_number": 400, "out_of_range": 400, "no_worker": 409,
                     "not_writable": 409, "script_changed": 409, "busy": 409, "build_failed": 409}
-# An xbf's: a model's, whose document it is (``_MODEL_ROUTES``).
-_KIND_ROUTES = {entry.wire: _MODEL_ROUTES if entry.wire == XBF else _VIEW_ROUTES[entry.view] for entry in DOCUMENT_TYPES.values()}
-# This start of the engine: a page that sees another one (``GET /api/v1/server``'s ``instance``) is
+# This start of the engine: a page that sees another one (``GET /api/server``'s ``instance``, the ``engine`` event's) is
 # served by an engine that restarted since it loaded. One per process, the engine's.
 INSTANCE = secrets.token_hex(8)
-
-
-# The documents of several files, which ``/api/v1`` lists (``GET <api>/project``) and sends each by its name
-# (``GET <api>/source?name=``): a KiCad board's or schematic's project (``kicad_project``), a robot's
-# (``robot_files``). A page reads them as its document's files under ``/api`` instead (``document_files``).
-FILES_KINDS = KICAD_KINDS | ROBOT_KINDS
-
-
-def _files_of(kind: str):
-    """The module that says which files of a document of ``kind`` its page reads (``FILES_KINDS``)."""
-    if kind in KICAD_KINDS:
-        from . import kicad_project
-
-        return kicad_project
-    from . import robot_files
-
-    return robot_files
+# The hand-over to an earlier release's open page (``CadApp.handover``): the one route outside ``/api``'s own, which a
+# page of 0.11 and before, and the CAD app's card of one, read to notice that the engine came back as another release.
+HANDOVER_ROUTE = "/api/v1/server"
 
 
 def send_json(response, status: int, payload, headers=()) -> None:
@@ -315,6 +267,24 @@ def send_json(response, status: int, payload, headers=()) -> None:
         return response.send_json(status, payload)
     response.send_bytes(status, json.dumps(payload, ensure_ascii=False, separators=(",", ":")).encode("utf-8"),
                         "application/json; charset=utf-8", headers)
+
+
+# What to do about a file the engine may not read (``_unreadable``).
+UNREADABLE_HINT = ("another program may have it open, or be writing, syncing or scanning it: close it there or let "
+                   "that finish, then open it again; else check that this account may read it")
+
+
+def _unreadable(path: str, error: PermissionError) -> tuple[int, dict] | None:
+    """The 403 of a file the engine may not read (``code`` ``unreadable``), when ``error`` is the
+    refusal of the file itself: on Windows, another program holding it (``open`` says so as
+    ``[Errno 13]``, as it says a denied account), or this account may not read it. Its person's to
+    free, not a fault of its contents nor of cad's. None for a refusal of anything else."""
+    named = getattr(error, "filename", None)
+    if not named or canonical(os.fsdecode(named)) != canonical(path):  # as the engine spells the file it opened
+        return None
+    why = error.strerror or "permission denied"
+    return 403, {"error": f"{path} cannot be read: {why[:1].lower()}{why[1:]}", "hint": UNREADABLE_HINT,
+                 "code": "unreadable"}
 
 
 class ApiError(Exception):
@@ -337,39 +307,40 @@ class ApiError(Exception):
 
 
 class CadApp:
-    """``handle(request, response)`` writes exactly one response.
+    """The engine's one router: ``handle(request, response)`` writes exactly one response.
 
     Unlike the Node app there is no "not mine" return: the Python server always
     serves the client itself, and the dev proxy forwards only the API (``/api``), so
     nothing else can be waiting behind this.
 
-    One app serves every file on this machine, by absolute path (``backend``). The page names
-    each document it shows by id, ``/<id>`` (``cad.engine.ids``): a model's, or a file's once it
-    is registered here (``remember``: by the launcher, or by the catalog's answer for its path).
-    ``start`` is the folder of the most recent launch (the working folder by default): what its
-    relative files were read from; it bounds nothing. Nothing here browses the disk: a page reads the
-    files it is named and lists the folders of the projects a person opened (``projects.py``).
+    One app serves every file on this machine, by absolute path (``backend``), over the engine's server (``server``:
+    ``cad.engine.serve.Server``, which knows each file by id and holds what the engine read of it). The page names
+    each document it shows by id, ``/<id>`` (``cad.engine.ids``): a file's once it is registered here (``remember``:
+    by a launcher, a read by path, a project's folder). ``start`` is the folder of the most recent launch (the
+    working folder by default): what its relative files were read from; it bounds nothing. Nothing here browses the
+    disk: a page reads the files it is named and lists the folders of the projects a person opened (``projects.py``).
+    The browser page's router and every MCP session's are this one (``EngineApp.default_app``); a session's requests
+    are served as its own ``Caller``.
     """
 
-    # The link for the engine's page (``GET /api/v1/local/link``): the page's own address
+    # The link for the engine's page (``GET /api/local/link``): the page's own address
     # (``EngineApp.default_app``) and a CAD app card's Copy link (``mcp/http.py``). None: no link here.
     issue_link = None
 
-    def __init__(self, *, host: str, port: int, dist_dir: str = "", start: str | None = None, identity: str | None = None, documents=None):
+    def __init__(self, server, *, host: str, port: int, dist_dir: str = "", start: str | None = None,
+                 identity: str | None = None):
         from cad_server._internal.picker import available, takes_either
 
         from .reveal import available as reveal_available
 
-        # The engine's documents (an .xbf, a STEP): each served off the request, and the page's
-        # reads dispatched directly to its document server (``documents.py``).
-        self.engine_documents = documents or EngineDocuments(on_crash=lambda error: self._crashed(error, bugs_only=True))
+        self.server = server
         # The browser page's router (``EngineApp.default_app``), whose reads say a page shows a document
         # (``serve.Server.in_page``); never an MCP session's request (``Caller``).
         self.page = False
         self._exports = None
         self._watcher = None
         self.start = to_posix_path(os.path.abspath(start if start is not None else _working_folder()))
-        # Whether this computer has a chooser for the home's Import (``POST /api/v1/local/pick``), and whether
+        # Whether this computer has a chooser for the home's Import (``POST /api/local/pick``), and whether
         # one chooser takes a file or a folder there (a Mac's: ``{"any": true}``), so Import is one button; and
         # whether it has a file manager Reveal can open (``reveal.available``).
         self.pick = available()
@@ -387,15 +358,11 @@ class CadApp:
         self._notes = None
         self._projects_store = None
         self._picker = None
-        # The files this app knows by id (``remember``); the engine's app keeps them in its server.
-        self._files: dict[str, str] = {}
         # A file a project's folder lists through a linked folder in it, by its id: the path it was reached by
         # (``projects.Projects.holding``), which its page and its library entry say it is in.
         self._reached_by: dict[str, str] = {}
         # A file a project's folder lists that is no document, by its id: its path, for Open in alone (``open_in``).
         self._listed: dict[str, str] = {}
-        # Each document's kind, by its id, once known (``kind_of``): an id never changes kind.
-        self._kinds: dict[str, str] = {}
         # The page's recorder; an MCP session's requests are counted by its own (``Caller``).
         self.analytics = None
         self.consent_by = "viewer"
@@ -455,52 +422,17 @@ class CadApp:
         from .exports import ExportJobs
         with _EXPORTS_LOCK:
             if self._exports is None:
-                self._exports = ExportJobs(self.engine_documents.server)
+                self._exports = ExportJobs(self.server)
             return self._exports
 
-    # --- server info ------------------------------------------------------
-
-    def server_info(self) -> dict:
-        from cad_server import __version__
-
-        return {
-            "app": "cad-viewer",
-            # The release this server runs: a page that sees another answer after its engine came back
-            # reloads into it (an update).
-            "release": __version__,
-            # The start-time token, NOT identity_token() re-evaluated: a
-            # session reports the code it was created with,
-            # not the code now on disk. It is also what the browser's reload
-            # watcher compares against to notice that this server has become
-            # other code on the same port (a restarted checkout, an upgrade).
-            "identityToken": self.identity_token,
-            # Which file manager Reveal opens: darwin, win32 or linux.
-            "platform": sys.platform if sys.platform in ("darwin", "win32") else "linux",
-            # The OS identity of the engine serving this page.
-            "user": os_user(),
-            # The person's home folder: a page says a path in it from ``~``, and it is no project.
-            "home": to_posix_path(os.path.expanduser("~")),
-            # The folder of the most recent launch, its relative files' folder. Not a boundary.
-            "start": self.start,
-            "pick": self.pick,
-            # Whether this computer has a file manager Reveal can open: the page offers it only where it does.
-            "reveal": self.reveal,
-            # Whether that chooser takes a file or a folder in one (a Mac's): the home's Import is one button.
-            "pickAny": self.pick_any,
-            "port": self.port,
-            "pid": os.getpid(),
-        }
-
     def remember(self, path) -> str:
-        """An on-disk file the page or a launcher opens, known by its id from now on: its id."""
-        found = canonical(path)
-        ident = file_id(found)
-        self._files[ident] = found
-        return ident
+        """An on-disk file the page or a launcher opens, known by its id from now on (the engine's server keeps it):
+        its id."""
+        return self.server.remember(path)
 
     def file_of(self, ident: str) -> str | None:
-        """The canonical path of the on-disk file of id ``ident`` this app knows, else None."""
-        return self._files.get(ident)
+        """The canonical path of the on-disk file of id ``ident`` the engine's server knows, else None."""
+        return self.server.file_of(ident)
 
     def _file_of(self, ident: str) -> str | None:
         """The path of the file of id ``ident`` while it is there (``projects.locate``: a file this app was
@@ -520,52 +452,6 @@ class CadApp:
         path = self.file_of(ident) or ""
         entry = self.library.read()["files"].get(ident) or {}
         return reaching(self._reached_by.get(ident), path) or reaching(entry.get("reached"), path)
-
-    def _catalog(self, file=None, ident=None) -> tuple[dict, dict | None]:
-        """The catalog of one document -- ``file``, an absolute path, registered by its id
-        (``remember``), or ``ident``, a document's id: a file's or a model's the engine holds -- its
-        row, with its ``id`` and the project it is in (``project``: ``{id, name, root, folder}``, null for a
-        standalone one), or none when it has none (``missing`` says why for an id), and its
-        revision -- a digest of the entries; and the model the engine holds where the row is a model's
-        (``model_catalog.held``), else None. A file is written whole, by rename, by every writer
-        cadgen has, so a read never meets one half written."""
-        from .model_catalog import held, row
-
-        missing = ""
-        entry = model = None
-        if ident:
-            if not is_id(ident):
-                raise ValueError(f"{ident} is not a document id")
-            path = self._file_of(ident)
-            # A model a live worker holds is the model; else its .xbf, read as the file it is.
-            if path is None or path.lower().endswith(".xbf"):
-                model = held(ident)
-            entry = row(ident, model) if model is not None else catalog_entry(path) if path is not None else None
-            if entry is None:
-                missing = f"no document {ident} is held"
-        elif file:
-            path = absolute_path(file)
-            entry = catalog_entry(path)
-            if entry is not None:
-                found = self.remember(path)
-                if path.lower().endswith(".xbf"):
-                    model = held(found)  # opened by its path: the model, live, while a worker holds it
-                    if model is not None:
-                        entry = row(found, model)
-        if entry is not None and "id" not in entry:
-            entry["id"] = file_id(entry["file"])
-        if entry is not None:
-            # The project it is in (``projects.py``) and the folder of it the document is in, by the path it was
-            # reached by (the page's, else the one its library entry keeps: a file in a linked folder inside a
-            # project's is that project's), else by where it is.
-            source = (model.get("source") or {}).get("xbf") if model is not None else entry["file"]
-            entry["project"] = self._project_of(self._reached(file, entry["id"]) if model is None else None,
-                                                canonical(source) if source else None)
-        entries = [entry] if entry else []
-        answer = {"schemaVersion": CAD_CATALOG_SCHEMA_VERSION, "entries": entries, "revision": catalog_revision(entries)}
-        if missing:
-            answer["missing"] = missing
-        return answer, model
 
     def _project_of(self, reached, where) -> dict | None:
         """The project a document is in (``projects.py``) -- by the path it was ``reached`` by (the page's, else the
@@ -673,7 +559,9 @@ class CadApp:
     # --- dispatch ---------------------------------------------------------
 
     def handle(self, request, response) -> None:
-        """Dispatch one request and record unexpected route failures."""
+        """Dispatch one request and record unexpected route failures. Each one is use of the engine
+        (``serve.Server.touch``)."""
+        self.server.touch()
         try:
             self._dispatch(request, response)
         except ConnectionError:
@@ -736,29 +624,18 @@ class CadApp:
         # A page answers GET alone: anything else at a page's path is no route, never the SPA.
         send_json(response, 404, {"error": f"no route {method} {pathname}", "hint": _ROUTES_HINT})
 
-    # --- the API: /api, and /api/v1 until the page reads the new routes -------------------------
+    # --- the API: /api -------------------------------------------------------------------------
 
     def _api(self, request, response) -> None:
         """One request of the API, answered by its family; ``ApiError`` for one no route answers, or one its route
-        refuses. Under ``/api``, a document's read, its files, its preview, its exports and the event stream
-        (``_document_routes``, ``_events``), the home's read of a place and its changes (``_home``, ``_change_home``,
-        the projects opened and forgotten) and who the engine is (``server_read``); under ``/api/v1``, the routes the
-        page read before them (``kinds.py``), its own ``server`` and ``projects`` among them. The families that are the
-        same under both (``settings``, ``exports``, ``local``) answer at either, by one implementation (``_family``)."""
+        refuses: a document's read, its files, its preview, its exports and the event stream (``_document_routes``,
+        ``_events``), the home's read of a place and its changes (``home_read``, ``_change_home``, the projects opened
+        and forgotten), who the engine is (``server_read``), the person's settings, the export jobs, this computer's
+        actions (``_local``) and the look's environment image; and the hand-over to an earlier release's open page
+        (``HANDOVER_ROUTE``), the one route outside these."""
         pathname = request.path
-        if pathname.startswith(API + "/"):
-            parts = pathname[len(API) + 1:].split("/")
-            head, rest = parts[0], parts[1:]
-            if head == "look" and rest == ["environment"]:
-                # The environment the look of the regular display modes draws in, as the engine serves it.
-                return self._methods(request, {"GET": lambda: self._relay(request, response, "/api/v1/look/environment")})
-            if head == "documents":
-                return self._documents(request, response, rest)
-            if head == "server" and not rest:
-                return self._methods(request, {"GET": lambda: send_json(response, 200, self.api_server())})
-            if head == "projects":
-                return self._projects(request, response, rest)
-            return self._family(request, response, head, rest)
+        if pathname == HANDOVER_ROUTE:
+            return self._methods(request, {"GET": lambda: send_json(response, 200, self.handover())})
         if not pathname.startswith("/api/"):
             raise ApiError(404, f"no route {pathname}", _ROUTES_HINT)
         parts = pathname[len("/api/"):].split("/")
@@ -778,14 +655,7 @@ class CadApp:
             if not rest:
                 return self._methods(request, {"POST": lambda: self._open_project(request, response)})
             if len(rest) == 1:
-                return self._methods(request, {"DELETE": lambda: self._remove_project(
-                    response, rest[0], "GET /api/home?place=projects lists the projects")})
-            raise ApiError(404, f"no route {request.path}", _ROUTES_HINT)
-        return self._family(request, response, head, rest)
-
-    def _family(self, request, response, head, rest) -> None:
-        """A family the same under ``/api`` and ``/api/v1``: the person's settings, the export jobs, this computer's
-        actions."""
+                return self._methods(request, {"DELETE": lambda: self._remove_project(response, rest[0])})
         if head == "settings" and not rest:
             return self._methods(request, {"GET": lambda: send_json(response, 200, self.settings()),
                                            "PUT": lambda: send_json(response, 200, self._change_settings(request))})
@@ -793,6 +663,8 @@ class CadApp:
             return self._export_jobs(request, response, rest)
         if head == "local":
             return self._local(request, response, rest)
+        if head == "look" and rest == ["environment"]:
+            return self._methods(request, {"GET": lambda: self._look_environment(response)})
         raise ApiError(404, f"no route {request.path}", _ROUTES_HINT)
 
     def _methods(self, request, routes: dict) -> None:
@@ -802,36 +674,41 @@ class CadApp:
             raise ApiError.method(request.method, request.path, tuple(routes))
         return answer()
 
-    def api_server(self) -> dict:
-        """``GET /api/v1/server``: who this engine is (``server_info``), the token of this start of it
-        (``instance``: a page that sees another one reloads), the kinds of documents it reads and
-        what each exports, and the release this server runs (``release``)."""
-        return {**self.server_info(), **self._version(), "kinds": _KINDS_READ}
+    def handover(self) -> dict:
+        """``GET /api/v1/server`` (``HANDOVER_ROUTE``): what a page of an earlier release, open while cad updated and
+        its engine restarted as this one, reads to reload into this release's page -- this engine's ``release`` (the
+        tab that followed the update reloads once it is another), the start of it (``instance``) and the code and
+        client it runs (``identityToken``: any other open tab sees another one, stops, and reloads once it reads
+        another ``instance``). Nothing else: such a page asks this alone, and a page of this release never does. Frozen
+        (``update_handshake.json``)."""
+        return {"release": _release(), "instance": INSTANCE, "identityToken": self.identity_token}
 
     def server_read(self) -> dict:
         """``GET /api/server``: who this engine is -- the engine's facts its event stream says (``engine_facts``:
         ``instance``, ``identityToken``, ``release``, ``update``, ``notices``), the system its file manager is
-        (``platform``), the person's home folder and the folder of the most recent launch (``home``, ``start``) --,
-        what it does here for whoever asks (``capabilities``) and the kinds of documents it reads and what each
-        exports (``kinds``)."""
-        info = self.server_info()
-        return {"app": info["app"], **self.engine_facts(), "platform": info["platform"], "home": info["home"],
-                "start": info["start"], "capabilities": self.capabilities(), "kinds": _KINDS_READ}
+        (``platform``: darwin, win32 or linux), the person's home folder (``home``: a page says a path in it from
+        ``~``, and it is no project) and the folder of the most recent launch (``start``: its relative files' folder,
+        not a boundary) -- and what it does here for whoever asks (``capabilities``)."""
+        return {**self.engine_facts(), "platform": sys.platform if sys.platform in ("darwin", "win32") else "linux",
+                "home": to_posix_path(os.path.expanduser("~")), "start": self.start, "capabilities": self.capabilities()}
 
     def capabilities(self) -> dict:
         """What this engine does for the caller asking, as data: a chooser for the home's Import (``pick``), one that
         takes a file or a folder at once (``pickAny``, a Mac's), a file manager Reveal opens (``reveal``), the page's
-        link (``link``: ``GET /api/local/link``), the web viewer's page opened in the person's browser by the caller's
-        own server (``openInBrowser``: a CAD app's, on a computer with a display; the browser page is a browser), and
-        usage counted (``activity``: ``POST /api/local/activity``)."""
-        from .browser_open import display_refusal
-
+        link (``link``: ``GET /api/local/link``) and usage counted (``activity``: ``POST /api/local/activity``)."""
         return {"pick": self.pick, "pickAny": self.pick_any, "reveal": self.reveal, "link": self.issue_link is not None,
-                "openInBrowser": _CALLER.get() is not None and display_refusal() is None,
                 "activity": self.analytics is not None}
 
+    def _look_environment(self, response) -> None:
+        """``GET /api/look/environment``: the image of the environment the regular display modes' look draws in
+        (``cad.engine.render.look``), at the address the look's record names. A page of the viewer holds its own copy;
+        the parity page, which draws the engine's documents headless, reads it here."""
+        from cad.engine.render.look import LOOK
+
+        response.send_bytes(200, LOOK.environment_path.read_bytes(), "image/vnd.radiance", RAW_FILE_HEADERS)
+
     def settings(self, share=None) -> dict:
-        """``GET /api/v1/settings``: the person's settings every CAD view reads -- the language they
+        """``GET /api/settings``: the person's settings every CAD view reads -- the language they
         chose (``cad_server/language.py``), whether usage stats are shared (``telemetry``: null
         where this server keeps none), the releases whose What's new they have seen, with the one
         this installation runs (``whats_new``, ``cad_server/whats_new.py``), and the project's notices they
@@ -842,7 +719,7 @@ class CadApp:
                 "whats_new": whats_new.read(), "notices": notices.dismissed()}
 
     def _change_settings(self, request) -> dict:
-        """``PUT /api/v1/settings`` with part of the settings -- ``{"language": {"locale"}}``,
+        """``PUT /api/settings`` with part of the settings -- ``{"language": {"locale"}}``,
         ``{"telemetry": {"share"}}``, ``{"whats_new": {"seen"}}``, ``{"notices": {"dismissed"}}`` or several --
         answered with the settings as they now are. It takes what ``GET`` answers: the telemetry's read-only
         ``reason``, ``policy`` and ``saved`` and What's new's ``release`` ride along and are ignored, a null
@@ -887,200 +764,12 @@ class CadApp:
 
     # --- documents ------------------------------------------------------------
 
-    def _documents(self, request, response, rest) -> None:
-        if not rest:
-            return self._methods(request, {
-                "GET": lambda: send_json(response, 200, self.documents(request.query)),
-                "POST": lambda: self._open(request, response),
-                "PATCH": lambda: self._patch_documents(request, response)})
-        first = rest[0]
-        if first in KINDS and len(rest) > 1:
-            return self._kind_route(request, response, first, rest[1], rest[2:])
-        ident = first
-        if PREVIEW_MARK in ident:
-            # A page's preview is no document: it has no envelope, version, thumbnail or export.
-            raise ApiError(404, f"no route {request.path}", f"a preview's routes are {_PREVIEW_ROUTES}, "
-                           "under /api/v1/documents/xbf/<id>~preview-<token>/")
-        if len(rest) == 1:
-            return self._methods(request, {"GET": lambda: send_json(response, 200, self.envelope(ident))})
-        if rest[1:] == ["version"] and self.kind_of(ident) in FILES_KINDS:
-            # A KiCad document's, a robot's: its files' version together (``kicad_project``, ``robot_files``),
-            # answered here.
-            return self._methods(request, {"GET": lambda: self._files_version(request, response, ident)})
-        if rest[1:] == ["version"]:
-            # Waited on by a page: answered as soon as the document's version is not ``after``.
-            return self._methods(request, {"GET": lambda: self._relay(request, response, f"/api/doc/{ident}/version",
-                                                                      request.query)})
-        if rest[1:] == ["thumbnail"]:
-            return self._methods(request, {"GET": lambda: self._thumbnail(response, ident)})
-        if rest[1:] == ["exports"]:
-            return self._methods(request, {"POST": lambda: self._export(request, response, ident)})
-        raise ApiError(404, f"no route {request.path}", _ROUTES_HINT)
-
-    def documents(self, query) -> dict:
-        """``GET /api/v1/documents``: Recents (``recents.py``: the library's files that are there, a model its
-        ``.xbf``), each its row with its document's ``id``, ``kind`` and ``api`` and the id of the project it is in
-        (``project``: ``projects.py``; null for a standalone one). With ``path``, the file at that absolute path
-        alone, as its envelope (``envelope``), known by its id from then on; none for a file no page reads."""
-        from .recents import listing
-
-        if query.get("path") is not None:
-            catalog, model = self._catalog(query.get("path"), None)
-            return {"documents": [self._envelope(catalog, model)] if catalog["entries"] else []}
-        return {"documents": listing(self.library, self.notes, self.projects)}
-
-    def envelope(self, ident) -> dict:
-        """``GET /api/v1/documents/<id>``: what the document of id ``ident`` is (``_envelope``); 404
-        for an id that names nothing: no worker holds it and its file is not there."""
-        return self._envelope(*self._known(ident))
-
-    def _known(self, ident) -> tuple[dict, dict | None]:
-        """``_catalog`` of the document of id ``ident``; 404 for an id no document has (``envelope``), with the
-        ``path`` of the file it named where this server knows it (``_named``): a page says that file is gone."""
-        if not is_id(ident):
-            raise ApiError(404, f"{ident} is not a document id", "a document's id is the one its page, /<id>, names")
-        catalog, model = self._catalog(None, ident)
-        if not catalog["entries"]:
-            named = self._named(ident)
-            raise ApiError(404, catalog["missing"], "run the model's script again, or open the file from where it is now",
-                           **({"path": to_posix_path(named)} if named else {}))
-        return catalog, model
-
     def _named(self, ident) -> str | None:
         """The file document ``ident`` was, there or not: the one this app was named for it, else its library entry's."""
         return self.file_of(ident) or (self.library.read()["files"].get(ident) or {}).get("path") or None
 
-    def _envelope(self, catalog: dict, model: dict | None) -> dict:
-        """A document as every page reads it first: its ``id`` and ``kind``, its ``name``, its
-        ``version``, its ``state`` (a model's, the engine's: ``live`` while a worker holds it,
-        ``held``, ``building``, ``failed``; a file's ``live``: it follows its disk), its ``source``
-        (the script and function that build a model, a file's path, and whether that file is there
-        now, ``present``: a page offers what acts on the file only then), who made it (``producers``),
-        where its kind's reads are (``api``), the formats it exports (``exports``) -- and its catalog
-        row as the page shows it (``entry``) with that row's digest (``revision``, which a page that
-        only watches for change compares). A document the engine serves (a model's, an ``.xbf``'s,
-        a STEP's) says whether the engine holds its read now (``held``), asked without starting one. An
-        ``.xbf`` is a model's document opened from disk (kind ``xbf``): its ``source`` the file, no producer,
-        and what it exports (``kinds.EXPORTS``: an ``.xbf``'s the same, whoever made it)."""
-        from cad_server import __version__
-
-        row = catalog["entries"][0]
-        ident = row["id"]
-        if model is not None:
-            source = model.get("source") or {}
-            state = str(model.get("state") or "held")
-            kind = XBF
-            # Named by its .xbf's file name, as its row is and as the same document read from that file is.
-            found = {"name": str(row.get("name") or source.get("name") or ""),
-                     "version": str(model.get("version") if model.get("version") is not None else row.get("hash") or ""),
-                     "state": state,
-                     # `/`-separated, as a file's path is (its row's ``file``), whichever way its id was found.
-                     "source": {"type": "script", "path": to_posix_path(source["script"]) if source.get("script") else None,
-                                "function": source.get("name"),
-                                "present": _is_file(source.get("script"))},
-                     "producers": [{"tool": "cad", "release": __version__ if state == "live" else None,
-                                    "at": model.get("builtAt")}]}
-        else:
-            kind = file_kind(row["file"])
-            found = {"name": node_basename(row["file"]), "version": str(row.get("hash") or ""), "state": "live",
-                     "source": {"type": "file", "path": row["file"], "present": _is_file(row["file"])}, "producers": []}
-        if kind in ENGINE_KINDS:
-            # Held: read and served now (``serve.Server.listing``: an .xbf's or a STEP's read), or a live model's,
-            # registered; a file only known by its id is not (``serve.Server.holds_read``).
-            server = self.engine_documents.server
-            found["held"] = server is not None and server.holds_read(ident)
-        return {"id": ident, "kind": kind, **found, "api": document_api(kind, ident),
-                "exports": list(EXPORTS[kind]),
-                "schemaVersion": catalog["schemaVersion"], "entry": row, "revision": catalog["revision"]}
-
-    def _open(self, request, response) -> None:
-        """``POST /api/v1/documents``: a file opened as a document -- ``{"path"}``, its absolute path
-        -- or a model the engine holds made served -- ``{"id"}`` -- answered ``201 {"id", "kind",
-        "api", "name"}``, ``name`` the name the engine gives a document its file names none of (``_fallback_name``).
-        The engine reads nothing of an ``.xbf`` or a STEP for it: its page reads the file (``source``).
-        A model the engine holds is served off the request (``documents.py``): while it is, ``202`` with the same
-        body, its ``state`` ``reading`` and when to ask again (``retryMs``, and ``Retry-After``)."""
-        self._limit(request, 8192)
-        payload = json.loads(request.body() or b"{}")
-        if type(payload) is not dict or len(payload) != 1 or not set(payload) <= {"path", "id"}:
-            raise ValueError("a document opened is {\"path\": its absolute path} or {\"id\": a model's id}")
-        if "id" in payload:
-            ident = payload["id"]
-            if not isinstance(ident, str) or not is_id(ident):
-                raise ValueError(f"{ident!r} is not a document id")
-            kind = self.kind_of(ident)
-            if kind is None:
-                self.envelope(ident)  # its 404, the engine's reason
-                raise ApiError(404, f"no document {ident}", "run the model's script again")
-            target = ident
-        else:
-            target = absolute_path(payload["path"])
-            kind = file_kind(target)
-            if kind is None or extension_of(target) not in VIEWER_EXTENSIONS:
-                raise ApiError(400, f"CAD opens {_CAD_EXTENSIONS} files; {node_basename(target)} is not one.",
-                               "name a CAD file by its absolute path")
-            if not os.path.isfile(target):
-                raise ApiError(404, f"no CAD file at {target}", "name a file that exists, by its absolute path")
-            ident = self.remember(target)
-        if kind in ENGINE_KINDS:
-            caller = _CALLER.get()
-            status, body = self.engine_documents.response(target, *(caller.hold if caller is not None else ()))
-            if status == 202:
-                retry = max(1, -(-int(body.get("retryMs") or 0) // 1000))
-                return send_json(response, 202, {"id": ident, "kind": kind, "api": document_api(kind, ident),
-                                                 "name": self._fallback_name(target), **body},
-                                 [("retry-after", retry)])
-            if status != 200:
-                # A file the engine may not read names its own remedy and ``code`` (``documents._unreadable``).
-                raise ApiError(status, str(body.get("error") or "the engine would not serve it"),
-                               body.get("hint") or "check that the file is whole, then open it again",
-                               **{key: body[key] for key in ("code",) if key in body})
-            ident = body["doc"]
-        send_json(response, 201, {"id": ident, "kind": kind, "api": document_api(kind, ident),
-                                  "name": self._fallback_name(target)})
-
-    @staticmethod
-    def _fallback_name(target: str) -> str:
-        """The name the engine gives a document, or a root of one, that its file names none of: the stem of its file
-        (an ``.xbf``'s, a STEP's: ``Path.stem``, as ``document.Loaded`` names it), or for a model opened by its id,
-        its ``.xbf``'s stem, else its function's name. A file of several roots is named by it, and each unnamed root
-        by it with its place among them from 1 (``plate2``); one root named nothing is named by it."""
-        if is_id(target):
-            from .model_catalog import held
-
-            source = (held(target) or {}).get("source") or {}
-            xbf = source.get("xbf")
-            return os.path.splitext(re.split(r"[\\/]", xbf)[-1])[0] if isinstance(xbf, str) and xbf \
-                else str(source.get("name") or "")
-        return os.path.splitext(node_basename(target))[0]
-
-    def _patch_documents(self, request, response) -> None:
-        """``PATCH /api/v1/documents``: a change to Recents (``_change_recents``), answered with Recents
-        as it now is."""
-        self._limit(request, _LIBRARY_BODY_LIMIT)
-        self._change_recents(json.loads(request.body() or b"{}"))
-        send_json(response, 200, self.documents(request.query))
-
-    def _export(self, request, response, ident) -> None:
-        """``POST /api/v1/documents/<id>/exports``: an export of that document, its job answered at
-        once (202, ``exports.ExportJobs``), read at ``/api/v1/exports/<job>``. The request names the
-        document as the page shows it (``source``: ``{doc, revision}``, a mesh file's ``doc`` its
-        path), which must be this one."""
-        self._limit(request, 65536)
-        payload = json.loads(request.body() or b"{}")
-        doc = (payload.get("source") or {}).get("doc") if type(payload) is dict else None
-        if not isinstance(doc, str) or not (doc == ident or (not is_id(doc) and self._same_file(doc, ident))):
-            raise ApiError(400, f"the export's source is not document {ident}", "export the document the page shows")
-        self.exports.answer(response, lambda jobs: (202, jobs.create(payload)))
-
-    def _same_file(self, path, ident) -> bool:
-        try:
-            return canonical(absolute_path(path)) == self._file_of(ident)
-        except (OSError, ValueError):
-            return False
-
     def _export_jobs(self, request, response, rest) -> None:
-        """``/api/v1/exports``: the session's epoch (``GET``), a job's state (``GET <job>``) and its
+        """``/api/exports``: the session's epoch (``GET``), a job's state (``GET <job>``) and its
         file (``GET <job>/file``, a browser download)."""
         if len(rest) <= 2 and (len(rest) < 2 or rest[1] == "file") and all(rest):
             return self._methods(request, {"GET": lambda: self.exports.handle(request, response, rest)})
@@ -1177,18 +866,36 @@ class CadApp:
             "sourcePresent": _is_file(script)}
         return answer
 
+    def _model(self, ident) -> dict | None:
+        """The record of the model whose build a live worker holds and whose ``.xbf`` is document ``ident``'s file now
+        (the daemon's ``models.Models.held``, which lets go of one another process wrote since), registered with the
+        engine's server (its loader); None for every other file."""
+        if ident not in self.server.model_loaders:
+            return None
+        row = self.server.model_held(ident)
+        return row if row and ident in self.server.model_loaders else None
+
     def _live_model(self, ident) -> dict | None:
-        """What the engine knows of document ``ident`` while a live worker holds the build that wrote its file:
-        ``{"source": {"script", "name", "builtAt"}, "parameters": [...] or None}``; None for every other file, and for
-        an application with no engine. The engine's application says (``engine_app.ViewerApp``)."""
-        return None
+        """What the engine knows of document ``ident`` while a live worker holds the build that wrote its file
+        (``_model``): ``{"source": {"script", "name", "builtAt"}, "parameters": [...] or None}``, the parameters that
+        worker recorded, which a preview builds at, each with whether a preview may set it (``parameters.served``);
+        None for every other file."""
+        row = self._model(ident)
+        if row is None:
+            return None
+        from cad.engine.parameters import served
+
+        live = self.server.parameters(ident, None)
+        rows = live.get("rows") if isinstance(live, dict) else None
+        source = row.get("source") or {}
+        return {"source": {"script": source.get("script"), "name": source.get("name"), "builtAt": row.get("builtAt")},
+                "parameters": served(rows, live=live) if isinstance(rows, list) else None}
 
     def _build_of(self, ident, live: bool) -> dict | None:
         """Document ``ident``'s build as the engine has it (``serve.Server.build_of``): ``{"state": "idle" |
         "building" | "failed", "progress": its last frame, "failure": what failed}``, for a model a live worker holds
         and for any document the engine has seen a build or an import of; None for any other."""
-        server = self.engine_documents.server
-        build = server.build_of(ident) if server is not None else None
+        build = self.server.build_of(ident)
         if build is None or (not live and not build["progress"]):
             return None
         return {"state": "building" if build["building"] else "failed" if build["failed"] else "idle",
@@ -1239,8 +946,6 @@ class CadApp:
             response.stream_file(where, found, content_type_for_path(where), RAW_FILE_HEADERS, version_of=stamp)
         except PermissionError as error:
             # A file another program holds, or this account may not read: the person's to free, said with what to do.
-            from .documents import _unreadable
-
             refused = _unreadable(where, error)
             if refused is None:
                 raise
@@ -1416,16 +1121,21 @@ class CadApp:
             if self._watcher is None:
                 from .watcher import Watcher
 
-                self._watcher = Watcher.of(self.engine_documents.server)
+                self._watcher = Watcher.of(self.server)
             return self._watcher
 
     def engine_facts(self) -> dict:
-        """What a page's event stream says of the engine (``engine``): this start of it (``instance``), the code and
-        client it runs (``identityToken``), its ``release``, what the update button shows (``update``) and the
-        project's notices for this cad (``notices``), as ``GET /api/server`` says them."""
-        found = self._version()
-        return {"instance": found["instance"], "identityToken": self.identity_token, "release": found["release"],
-                "update": found["cadUpdate"], "notices": found["cadNotices"]}
+        """What a page's event stream says of the engine (``engine``), as ``GET /api/server`` and the update button's
+        route (``POST /api/local/update``) say them: this start of it (``instance``: a page that sees another one is
+        served by an engine that restarted), the code and client it runs (``identityToken``), its ``release`` (a page
+        that followed an update reloads once it is another), what the update button shows (``update``:
+        ``auto_update.button``, null where cad cannot update itself) and the project's notices for this cad, each a
+        card until the person dismisses it (``notices``: ``notices.for_viewer``, ``[{id, text, url?}]``)."""
+        from cad_server import notices
+        from cad_server._internal import auto_update
+
+        return {"instance": INSTANCE, "identityToken": self.identity_token, "release": _release(),
+                "update": auto_update.button(), "notices": notices.for_viewer()}
 
     def home_read(self, place, q: str = "") -> dict:
         """``GET /api/home?place=<place>[&q=<words>]``: the place's read (``home.read``, which the watcher's ``home``
@@ -1449,7 +1159,7 @@ class CadApp:
         was reached by where that is not where it is (a linked folder's); any other file's is no document, and its id
         names it to Open in alone (``_listed``). A folder's row names no file."""
         for row in rows:
-            if row["folder"] is True:  # (``/api/v1``'s row says a file's folder there)
+            if row["folder"]:
                 continue
             if row["kind"] is None:
                 self._listed[row["id"]] = os.path.normpath(row["path"])
@@ -1463,10 +1173,9 @@ class CadApp:
     def _change_home(self, request) -> dict:
         """``POST /api/home``: a change to what the home shows, of a document by its id (``_HOME_ACTIONS``), answered
         ``{"row"}``, the document's row as it is now: ``star``, ``unstar``, ``opened`` (a page opened it: its library
-        entry, made where it had none, and counted), ``remove`` (forgotten from Recents: its entry, and what the engine
-        holds of it; no file changes), ``picture`` (``png``) and ``count`` (``parts``), each with the ``version`` of the
-        file it was read at (its state token, its bytes' ``x-cad-version``) and kept only while the file is that
-        version. A file that is gone is unstarred and forgotten all the same. Every page's stream says each place as it
+        entry, made where it had none, and counted), ``picture`` (``png``) and ``count`` (``parts``), each with the
+        ``version`` of the file it was read at (its state token, its bytes' ``x-cad-version``) and kept only while the
+        file is that version. A file that is gone is unstarred all the same. Every page's stream says each place as it
         is now, at once."""
         from cad_server.engine.library import reaching
         from cad_server.engine.state import file_version
@@ -1483,7 +1192,7 @@ class CadApp:
             raise ValueError(f"{action} takes {', '.join(takes[1:])}")
         if not is_id(ident):
             raise ValueError(f"{ident!r} is not a document id")
-        either = action in ("unstar", "remove")  # what a file that is gone takes all the same
+        either = action == "unstar"  # what a file that is gone takes all the same
         path = self._file_of(ident) or (self._named(ident) if either else None)
         if path is None or (not either and present(path) is None):
             named = path or self._named(ident)
@@ -1498,8 +1207,6 @@ class CadApp:
             self.library.pin(path, True)
         elif action == "unstar":
             self.library.pin(path, False)
-        elif action == "remove":
-            self.forget(ident)
         elif action == "picture":
             png = picture_png(payload.get("png"))
             if version == file_version(path):  # a picture of other bytes than the file's now is none of it
@@ -1513,7 +1220,7 @@ class CadApp:
         else:
             self.library.opened(path, reached=self._reached_by.get(ident))
             if self.analytics is not None:
-                if self._holds_model(ident):
+                if ident in self.server.model_loaders:  # a model whose build a live worker holds
                     self.analytics.opened_document(ident)
                 else:
                     self.analytics.opened(path)
@@ -1522,182 +1229,24 @@ class CadApp:
         reached = reaching(entry.get("reached"), path) or self._reached_by.get(ident)
         return {"row": row_of(self, ident, path, entry=entry, reached=reached)[0]}
 
-    # --- a kind's documents: /api/v1/documents/<kind>/<id>/... --------------------------
-
-    def kind_of(self, ident) -> str | None:
-        """The kind of the document ``ident`` names (a preview's id, ``<id>~preview-<token>``, its document's):
-        a file's by its extension (a model's ``.xbf``, ``xbf``), a model's the engine holds ``xbf``; None for
-        no document."""
-        base = str(ident or "").split("~", 1)[0]
-        if not is_id(base):
-            return None
-        kind = self._kinds.get(base)
-        if kind is None:
-            path = self._file_of(base)
-            kind = file_kind(path) if path is not None else XBF if self._holds_model(base) else None
-            if kind is not None:
-                self._kinds[base] = kind
-        return kind
-
-    def _holds_model(self, ident) -> bool:
-        """Whether the engine holds a model of id ``ident`` (``model_catalog.held``)."""
-        from .model_catalog import held
-
-        return held(ident) is not None
-
-    def _kind_route(self, request, response, kind, ident, rest) -> None:
-        actual = self.kind_of(ident)
-        if actual is None:
-            self.envelope(ident.split("~", 1)[0])  # its 404, the engine's reason
-            raise ApiError(404, f"no document {ident}", _ROUTES_HINT)
-        if actual != kind:
-            raise ApiError(404, f"{ident} is a {actual}", f"read it at {document_api(actual, ident)}")
-        # A preview's id (``<id>~preview-<token>``) names its document's file: a model's its .xbf.
-        path = self._file_of(ident.split("~", 1)[0])
-        if rest == ["source"] and kind in PAGE_KINDS:
-            return self._methods(request, {"GET": lambda: self._engine_source(request, response, kind, ident, path)})
-        if kind in FILES_KINDS and (rest == ["project"] or (rest == ["source"] and request.query.get("name") is not None)):
-            return self._methods(request, {"GET": lambda: self._document_files(request, response, kind, path, rest)})
-        if rest == ["source"] and path is not None:
-            return self._methods(request, {"GET": lambda: self._stream(response, path)})
-        if kind in ENGINE_KINDS:
-            return self._engine_route(request, response, kind, ident, rest)
-        raise ApiError(404, f"no route {request.path}", f"a {kind}'s routes are {_KIND_ROUTES[kind]}")
-
-    def _engine_source(self, request, response, kind, ident, path) -> None:
-        """``GET .../source`` of a kernel document, or a drawing (``PAGE_KINDS``): its bytes, which its page reads
-        itself -- a model's or an ``.xbf``'s file, a STEP's file, a DXF's, a preview's document as an ``.xbf``'s bytes,
-        which the worker that built it serialised. Every answer names the version its bytes are, as the version route spells it, in
-        ``x-cad-version`` (``VERSION_HEADER``): a page that waited for a version and reads other bytes reads again
-        once the version moves. Its ``etag``, on a 200 and on each part of a ranged read (``Range``), names the bytes
-        themselves (a file's ``file_etag``, a preview's token, which is its alone): a file replaced with the same
-        time and size is the same version but other bytes, which a ranged read never joins to the first's parts.
-        Nothing is read by the engine for it."""
-        headers = RAW_FILE_HEADERS
-        if PREVIEW_MARK in ident:
-            data, version = self._preview_source(ident)
-            return response.send_bytes(200, data, "application/octet-stream", (*headers, (VERSION_HEADER, version)),
-                                       etag=f'"{version}"')
-        if path is None:
-            self.envelope(ident.split("~", 1)[0])  # its 404, the engine's reason
-            raise ApiError(404, f"no document {ident}", _ROUTES_HINT)
-        try:
-            stat_result = os.stat(path)
-        except (OSError, ValueError):
-            stat_result = None
-        if stat_result is None or not stat.S_ISREG(stat_result.st_mode):
-            raise ApiError(404, f"No file at {path}", "the file was moved or deleted: open it from where it is now")
-        base = ident.split("~", 1)[0]
-        try:
-            response.stream_file(path, stat_result, content_type_for_path(path), headers,
-                                 version_of=lambda found: self._source_version(base, found))
-        except PermissionError as error:
-            # A file another program holds, or this account may not read: the person's to free, said with what to do.
-            from .documents import _unreadable
-
-            refused = _unreadable(path, error)
-            if refused is None:
-                raise
-            raise ApiError(refused[0], refused[1]["error"], refused[1]["hint"], code=refused[1]["code"]) from None
-
-    def _document_files(self, request, response, kind, path, rest) -> None:
-        """A document's files as its page reads them, a KiCad document's project (``kicad_project``) or a robot's
-        (``robot_files``): ``GET .../project``, their listing, and ``GET .../source?name=<name>``, one of them by the
-        name the listing gives it, its version in ``x-cad-version``. A name the listing does not hold is a 404: the
-        path opened is the listing's own."""
-        from cad_server.sharing import Unsharable
-
-        files = _files_of(kind)
-        if path is None:
-            raise ApiError(404, "the document's file is not there", "the file was moved or deleted: open it from where it is now")
-        try:
-            if rest == ["project"]:
-                return send_json(response, 200, files.listing(path, kind))
-            name = request.query.get("name") or ""
-            found = files.file_of(path, kind, name)
-        except FileNotFoundError:
-            raise ApiError(404, f"No file at {path}", "the file was moved or deleted: open it from where it is now") from None
-        except Unsharable as error:  # a robot whose files cannot be named (``sharing.file_sources``), in its words
-            raise ApiError(400, str(error), "rename or move the file as it says") from None
-        if found is None:
-            raise ApiError(404, f"{name} is no file of this document's {'project' if kind in KICAD_KINDS else 'robot'}",
-                           "read the files its listing names (GET <api>/project)")
-        try:
-            stat_result = os.stat(found)
-        except OSError:
-            raise ApiError(404, f"{name} is no file of this document's {'project' if kind in KICAD_KINDS else 'robot'}",
-                           "list its files again") from None
-        response.stream_file(found, stat_result, content_type_for_path(found), RAW_FILE_HEADERS,
-                             version_of=stamp)
-
-    def _files_version(self, request, response, ident) -> None:
-        """``GET /api/v1/documents/<id>/version?after=V&wait=S`` of a KiCad document or a robot: its files' version
-        together (``kicad_project.wait``, ``robot_files.wait``), in the shape the engine answers a kernel document's
-        in (no build, no parameters)."""
-        import math
-
-        from cad_server.sharing import Unsharable
-
-        path = self._file_of(ident)
-        if path is None:
-            self.envelope(ident)  # its 404, saying why
-            raise ApiError(404, f"no document {ident}", _ROUTES_HINT)
-        try:
-            seconds = float(request.query.get("wait") or 0)
-        except ValueError:
-            raise ValueError("wait is a number of seconds") from None
-        if not math.isfinite(seconds):
-            raise ValueError("wait is a number of seconds")
-        kind = self.kind_of(ident)
-        try:
-            found = _files_of(kind).wait(path, kind, request.query.get("after"), seconds)
-        except FileNotFoundError:
-            raise ApiError(404, f"No file at {path}", "the file was moved or deleted: open it from where it is now") from None
-        except Unsharable as error:
-            raise ApiError(400, str(error), "rename or move the file as it says") from None
-        send_json(response, 200, {"version": found, "building": None, "failed": None, "progress": None, "parameters": None})
-
-    def _source_version(self, ident, found) -> str:
-        """The version of the bytes of document ``ident``'s file in the state ``found`` (its ``stat``): the file's
-        (``state.stamp``); the engine's application says a live model's generation."""
-        return stamp(found)
+    # --- a model's preview -----------------------------------------------------------------
 
     def _preview_source(self, ident) -> tuple[bytes, str]:
-        """A preview's bytes and version: the engine's (``serve.Server.preview_source``)."""
-        raise ApiError(404, "documents are served by the installation's engine",
-                       "open the document in the CAD Viewer: `cad viewer <file>`")
-
-    def _engine_route(self, request, response, kind, ident, rest) -> None:
-        """A model's own request of the engine: its parameters previewed (a model built from code), which
-        the engine refuses while no live worker holds it (``no_worker``). A kernel document's page reads its bytes
-        (``source``, ``_engine_source``) and derives everything it shows from them: the engine answers nothing else
-        of it."""
-        if PREVIEW_MARK in ident:
-            raise ApiError(404, f"no route {request.path}", f"a preview's routes are {_PREVIEW_ROUTES}")
-        if rest == ["preview"] and kind == XBF:
-            return self._methods(request, {"POST": lambda: self._preview(request, response, ident)})
-        raise ApiError(404, f"no route {request.path}", f"a {kind}'s routes are {_KIND_ROUTES[kind]}")
-
-    def _preview(self, request, response, ident) -> None:
-        """``POST /api/v1/documents/xbf/<id>/preview`` with ``{"values": {name: number, ...}, "page": token}``:
-        the model at those values, built in its worker and held for that page alone (``preview_parameters``: the
-        engine's ``parameters.Previewing``), never written to its script or its document. Answered ``200`` with
-        ``{"id", "preview": {"id", "version", "basis", "values", "seconds", "memo"}}`` -- the preview's own id, read
-        as an ``.xbf``'s bytes at ``/api/v1/documents/xbf/<that id>/source`` --, ``{"id", "preview": null}``
-        for values that are the document's (the page's previews let go: Reset, a new version that holds them), or
-        ``{"id", "superseded": true}`` for a request a newer one replaced before it built. A refusal carries its
-        ``code`` (``PARAMETER_STATUS`` says each one's status). The request names parameters, numbers and the page's
-        own token alone: never a path, never text the engine runs."""
-        self._limit(request, 65536)
-        payload = json.loads(request.body() or b"{}")
-        if type(payload) is not dict or set(payload) != {"values", "page"} or type(payload["values"]) is not dict:
-            raise ValueError('a preview is {"values": {name: number, ...}, "page": token}')
-        self._parameter_answer(response, lambda: self.preview_parameters(ident, payload["values"], payload["page"]))
+        """A preview's bytes and version: the engine's (``serve.Server.preview_source``); 404 for one it let go."""
+        try:
+            return self.server.preview_source(ident)
+        except ValueError as error:
+            if type(error).__name__ != "NotHeld":  # the engine's, for a preview it does not hold
+                raise
+            raise ApiError(404, str(error), "preview the values again") from None
 
     def preview_parameters(self, ident, values, page) -> dict:
-        """A model's preview (``_preview``): the engine's, so an application with none under it has none."""
-        raise ApiError(404, "documents are served by the installation's engine",
-                       "open the document in the CAD Viewer: `cad viewer <file>`")
+        """A model's preview (``_preview_document``): the engine's own (``serve.Server.preview_parameters``, the
+        daemon's ``parameters.Previewing``); none where no daemon serves it."""
+        if self.server.preview_parameters is None:
+            raise ApiError(404, "previews are built by the installation's engine",
+                           "open the document in the CAD Viewer: `cad viewer <file>`")
+        return self.server.preview_parameters(ident, values, page)
 
     def _parameter_answer(self, response, asked) -> None:
         """The answer of a preview (``asked``), or its refusal as the routes answer one:
@@ -1722,79 +1271,10 @@ class CadApp:
             raise ApiError(404, str(error), "run the model's script again") from None
         send_json(response, 200, answer)
 
-    def _read(self, request, route: str, query=()) -> tuple[int, str, dict, bytes]:
-        """The engine's answer to one of its reads a page waits on (``route``: ``/api/doc/<id>/version``,
-        ``/api/v1/look...``): ``(status, content type, headers, body)``. Documents are the engine's: an
-        application with none under it serves none."""
-        raise ApiError(404, "documents are served by the installation's engine",
-                       "open the document in the viewer: `cad viewer <file>`")
-
-    def _relay(self, request, response, route: str, query=()) -> None:
-        """The engine's answer to ``route``, sent on: its error, a JSON object, gains a ``hint``."""
-        self._send_read(response, self._read(request, route, query))
-
-    @staticmethod
-    def _send_read(response, answer) -> None:
-        """One of the engine's answers (``_read``) sent on, its error with a ``hint``."""
-        status, content_type, headers, body = answer
-        if status >= 400 and content_type.startswith("application/json"):
-            try:
-                found = json.loads(body)
-            except ValueError:
-                found = None
-            if isinstance(found, dict) and "hint" not in found:
-                found["hint"] = _FUNNEL_HINTS.get(status, _ROUTES_HINT)
-                body = json.dumps(found, separators=(",", ":")).encode("utf-8")
-        response.send_bytes(status, body, content_type, list(headers.items()))
-
-    def _stream(self, response, path) -> None:
-        """A file's bytes, as data (``RAW_FILE_HEADERS``); 404 once it is gone."""
-        try:
-            stat_result = os.stat(path)
-        except (OSError, ValueError):
-            stat_result = None
-        if stat_result is None or not stat.S_ISREG(stat_result.st_mode):
-            raise ApiError(404, f"No file at {path}", "the file was moved or deleted: open it from where it is now")
-        response.stream_file(path, stat_result, content_type_for_path(path), RAW_FILE_HEADERS)
-
-    # --- projects: /api/v1/projects ---------------------------------------------
-
-    def _projects(self, request, response, rest) -> None:
-        if not rest:
-            return self._methods(request, {"GET": lambda: send_json(response, 200, self.project_list()),
-                                           "POST": lambda: self._open_project(request, response)})
-        if len(rest) == 1:
-            return self._methods(request, {"GET": lambda: send_json(response, 200, self.project(rest[0], request.query)),
-                                           "DELETE": lambda: self._remove_project(
-                                               response, rest[0], "GET /api/v1/projects lists the projects")})
-        raise ApiError(404, f"no route {request.path}", _ROUTES_HINT)
-
-    def project_list(self) -> dict:
-        """``GET /api/v1/projects``: every project, the one with the latest activity first (``home.listed_projects``,
-        what every read of the home answers)."""
-        from .home import listed_projects
-
-        return {"projects": listed_projects(self.library, self.projects)}
-
-    def project(self, ident, query) -> dict:
-        """``GET /api/v1/projects/<id>``: one folder of the project (``projects.Projects.folder``) -- ``path``,
-        below its root; none: the root -- or, with ``q``, the files anywhere below that folder whose path
-        holds every word (``Projects.search``). Each file answered is known by its id from now on
-        (``_remember_rows``)."""
-        record = self.projects.get(ident)
-        if record is None:
-            raise ApiError(404, f"no project {ident}", "GET /api/v1/projects lists the projects")
-        words = (query.get("q") or "").strip()
-        try:
-            found = self.projects.search(record, query.get("path"), words, self.notes) if words \
-                else self.projects.folder(record, query.get("path"), self.notes)
-        except NoFolder as error:
-            raise ApiError(404, str(error), "list the project's folder: leave path out") from None
-        self._remember_rows(found["documents"])
-        return found
+    # --- projects: /api/projects ------------------------------------------------
 
     def _open_project(self, request, response) -> None:
-        """``POST /api/v1/projects`` with ``{"path"}``, a folder's absolute path: that folder opened as a
+        """``POST /api/projects`` with ``{"path"}``, a folder's absolute path: that folder opened as a
         project, answered ``201 {"project", "made": true}`` -- or ``200 {"project", "made": false}`` with the
         project it already is, or is inside (projects do not nest by accident). 400 for a folder that is no
         project (the home folder, one above it, a disk's root), 404 for a path that is no folder."""
@@ -1811,22 +1291,22 @@ class CadApp:
         self.watcher.refresh_home()  # every page's stream says its place as it is now
         send_json(response, 201 if made else 200, {"project": public(record), "made": made})
 
-    def _remove_project(self, response, ident, hint: str) -> None:
-        """``DELETE /api/v1/projects/<id>``: the project forgotten; nothing in its folder changes,
-        and its documents are standalone again. Answered with the projects as they now are, as
-        ``GET /api/v1/projects`` lists them."""
+    def _remove_project(self, response, ident) -> None:
+        """``DELETE /api/projects/<id>``: the project forgotten; nothing in its folder changes, and its documents are
+        standalone again. Answered with the projects as they now are, as every read of the home lists them
+        (``home.listed_projects``)."""
+        from .home import listed_projects
+
         if not self.projects.remove(ident):
-            raise ApiError(404, f"no project {ident}", hint)
+            raise ApiError(404, f"no project {ident}", "GET /api/home?place=projects lists the projects")
         self.watcher.refresh_home()  # every page's stream says its place as it is now
-        send_json(response, 200, self.project_list())
+        send_json(response, 200, {"projects": listed_projects(self.library, self.projects)})
 
     # --- local: this computer's -------------------------------------------------
 
     def _local(self, request, response, rest) -> None:
-        """``/api/v1/local``: what a local engine does on this computer -- files by path, Reveal, Open in, the clipboard, Import's chooser, the page's link, the page's activity, cad's update (the update
-        button)."""
-        if rest == ["files"]:
-            return self._methods(request, {"GET": lambda: self._handle_file(response, request.query)})
+        """``/api/local``: what a local engine does on this computer -- Reveal, Open in, the clipboard, Import's
+        chooser, the page's link, the page's activity, cad's update (the update button)."""
         if rest == ["reveal"]:
             return self._methods(request, {"POST": lambda: self._reveal(request, response)})
         if rest == ["open-in"]:
@@ -1855,7 +1335,7 @@ class CadApp:
         try:
             reveal_path(payload["path"])
         except CannotReveal:
-            # Not the file's fault: there is nothing here to show it in (`reveal` in /api/v1/server says so).
+            # Not the file's fault: there is nothing here to show it in (``capabilities.reveal`` in /api/server says so).
             raise ApiError(501, "No file manager can be opened on this computer.",
                            "copy the file's path and open its folder another way") from None
         except FileNotFoundError:
@@ -1865,31 +1345,30 @@ class CadApp:
     # Open in: a document's files, each in an app this computer has (``cad_server._internal.apps``).
 
     def _open_targets(self, ident) -> list[dict]:
-        """The files of document ``ident`` Open in offers, each ``{target, kind, path}``: its ``source``
-        -- a model's script (kind ``script``), a file's own path -- then, for a model, one
-        ``export:<kind>`` for each kind of file its last build wrote, as the engine holds the build
-        (``model_info``'s ``files``: none for a model taken up from the cache, which no build wrote
-        yet). A file a project's folder listed that is no document is its one target, its kind its
-        extension's (``apps.kind_of``). The paths are the server's own: a request only ever names one of
-        these. 404 for an id neither names."""
+        """The files of document ``ident`` Open in offers, each ``{target, kind, path}``: its ``source`` -- the script
+        of a model whose build a live worker holds (kind ``script``), else the file's own path, by its kind
+        (``kinds.file_kind``: an ``.xbf`` is an ``xbf``) -- then, for such a model, one ``export:<kind>`` for each
+        kind of file its last build wrote, as the engine holds the build (its record's ``files``). A file a project's
+        folder listed that is no document is its one target, its kind its extension's (``apps.kind_of``). The paths
+        are the server's own: a request only ever names one of these. 404 for an id neither names."""
         if ident in self._listed:
             from cad_server._internal.apps import kind_of
 
             return [{"target": "source", "kind": kind_of(self._listed[ident]), "path": self._listed[ident]}]
-        catalog, model = self._known(ident)
-        envelope = self._envelope(catalog, model)
-        path = envelope["source"].get("path")
-        # Each by its file's format: a model's .xbf is an ``xbf`` (``kinds.file_format``).
-        targets = [{"target": "source", "kind": "script" if model is not None else file_format(path) or envelope["kind"],
-                    "path": path if isinstance(path, str) and path else None}]
-        for written in (model or {}).get("files") or ():
-            kind = file_format(written)
+        path, kind = self._document_path(ident)
+        model = self._model(ident)
+        if model is None:
+            return [{"target": "source", "kind": kind, "path": to_posix_path(path)}]
+        script = (model.get("source") or {}).get("script")
+        targets = [{"target": "source", "kind": "script", "path": to_posix_path(script) if script else None}]
+        for written in model.get("files") or ():
+            kind = file_kind(written)
             if kind is not None and all(target["kind"] != kind for target in targets[1:]):
                 targets.append({"target": f"export:{kind}", "kind": kind, "path": str(written)})
         return targets
 
     def open_in(self, ident) -> dict:
-        """``GET /api/v1/local/open-in?id=<id>``: the document's files, or the one file a folder listed
+        """``GET /api/local/open-in?id=<id>``: the document's files, or the one file a folder listed
         (``_open_targets``), each with its ``name``, whether it is there now (``present``) and the apps this
         computer has that take its kind (``apps``, as last found: never looked for on a request; a KiCad that
         cannot read the file listed with ``refuses: "newer"``), whether the operating system's own handler may
@@ -1909,7 +1388,7 @@ class CadApp:
                 "fileManager": file_manager()}
 
     def _open_with(self, request, response) -> None:
-        """``POST /api/v1/local/open`` with ``{"id", "target", "app"}``: one of the document's files, or the
+        """``POST /api/local/open`` with ``{"id", "target", "app"}``: one of the document's files, or the
         file a folder listed (``_open_targets``), in an app found for its kind, or the operating system's own
         handler (``"default"``), started detached (``apps.open_file``). 404 for an id or a file not there,
         400 for a target the id does not have, an app not found for that file, a KiCad that cannot
@@ -1926,7 +1405,7 @@ class CadApp:
         chosen = targets.get(payload["target"])
         if chosen is None:
             raise ApiError(400, f"the document has no target {payload['target']!r}",
-                           f"name one of {', '.join(targets)}: GET /api/v1/local/open-in?id= lists them")
+                           f"name one of {', '.join(targets)}: GET /api/local/open-in?id= lists them")
         found = apps.DETECTED.found()
         takes_default = apps.defaults(chosen["path"]) and apps.DETECTED.handles(found)
         app = None
@@ -2016,62 +1495,8 @@ class CadApp:
             self._picker = FilePicker()
         return self._picker
 
-    def _change_recents(self, payload) -> None:
-        """A change to the library -- ``{action, path, png?}``, a file by its absolute path or its document's id:
-        opened on a page (``open``: its entry, made where it had none; counted for analytics, a document a live
-        worker holds under its own ``model`` kind), pinned or not (``pin``, ``unpin``), forgotten (``remove``:
-        ``forget``; no file changes), pictured (``thumbnail``: the cache's note of it, no entry), or counted
-        (``count`` with ``parts`` and ``version``: how many part occurrences the page read in the file at that
-        version, its bytes' ``etag``, which the cache's note keeps while the file is that version; the engine reads
-        no document to count it)."""
-        from .home import picture_png, present
-
-        if type(payload) is not dict:
-            raise ValueError("a recents change is {action, path}")
-        action, named = payload.get("action"), payload.get("path")
-        ident = named if is_id(named) else None
-        path = self._file_of(ident) if ident is not None else absolute_path(named)
-        if action == "remove":
-            self.forget(ident or file_id(path))
-        elif action not in ("open", "pin", "unpin", "thumbnail", "count"):
-            raise ValueError(f"unknown recents action {action!r}")
-        elif path is None:
-            raise ValueError(f"no document {ident} is held")  # an id whose file is gone names nothing
-        elif action == "unpin":
-            self.library.pin(path, False)
-        elif present(path) is None:
-            raise ValueError(f"no CAD file at {path}")
-        elif action == "pin":
-            self.library.pin(path, True)
-        elif action == "thumbnail":
-            self.notes.picture(path, picture_png(payload.get("png")))
-        elif action == "count":
-            parts, version = payload.get("parts"), payload.get("version")
-            if type(parts) is not int or parts < 0 or not isinstance(version, str) or not version:
-                raise ValueError("a count is {action: \"count\", path, parts: a whole number, version: the x-cad-version of the bytes it read}")
-            from cad_server.engine.state import file_version
-
-            if version.strip('"') == file_version(path):  # a count of other bytes than the file's now is no note of it
-                self.notes.count(path, parts, version.strip('"'))
-        else:
-            # Its entry is its canonical path's, and says the path it was reached by: the page's, or a project's listing's.
-            key = ident or file_id(path)
-            self.library.opened(path, reached=self._reached_by.get(key))
-            if self.analytics is not None:
-                if ident is not None and self._holds_model(ident):
-                    self.analytics.opened_document(ident)
-                else:
-                    self.analytics.opened(path)
-
-    def forget(self, ident) -> None:
-        """Document ``ident`` forgotten (the home's Remove): its library entry -- and, from the engine's own page
-        (``engine_app.ViewerApp``), what the engine holds of it first. Never a file of the person's, nor the cache's
-        note of it, which is the file's (``library.Notes``)."""
-        self.library.forget(ident)
-        self._files.pop(ident, None)
-
     def _thumbnail(self, response, ident):
-        """``GET /api/v1/documents/<id>/thumbnail``: the picture the cache keeps of the document's file as it is
+        """``GET /api/documents/<id>/thumbnail``: the picture the cache keeps of the document's file as it is
         now (``library.Notes.png``), the one picture in either theme."""
         from cad_server.engine.state import file_version
 
@@ -2099,7 +1524,7 @@ class CadApp:
         folder, either = payload.get("folder", False), payload.get("any", False)
         if either and not takes_either():
             raise ApiError(400, "This computer's chooser takes a file or a folder, not either in one.",
-                           "ask for a file ({}) or a folder ({\"folder\": true}); `pickAny` in /api/v1/server says which it has")
+                           "ask for a file ({}) or a folder ({\"folder\": true}); `capabilities.pickAny` in /api/server says which it has")
         # A file's chooser starts where the desktop last left it: ``start`` is the folder chooser's alone.
         start = absolute_path(payload["start"]) if folder and payload.get("start") is not None else None
         if start is not None and not os.path.isdir(start):
@@ -2136,25 +1561,15 @@ class CadApp:
         return {"share": found["sharing"], "reason": found["reason"], "policy": PRIVACY_URL,
                 **({"saved": bool(changed.get("saved"))} if changed is not None else {})}
 
-    def _version(self) -> dict:
-        """The release this engine runs, which a page compares with its own to reload into a new one, the token
-        of this start of it (``instance``), what the update button shows (``cadUpdate``: ``auto_update.button``,
-        null where cad cannot update itself), and the project's notices for this cad, each a card until the person
-        dismisses it (``cadNotices``: ``notices.for_viewer``, ``[{id, text, url?}]``, ``[]`` where there is none)."""
-        from cad_server import __version__, notices
-        from cad_server._internal import auto_update
-
-        return {"release": __version__, "instance": INSTANCE, "cadUpdate": auto_update.button(),
-                "cadNotices": notices.for_viewer()}
-
     def _update(self, request) -> tuple[int, dict]:
-        """``POST /api/v1/local/update``: the update button. ``{}``: a person's update of cad, as ``cad update`` asks it
-        of the engine (``Daemon.update``: PyPI asked now, the attempt underway joined, else begun at once, never past
-        this cad's major; ``asked`` in its record, so it spends none of the automatic tries),
-        answered ``202`` with ``GET /api/v1/server``'s ``release``, ``instance`` and ``cadUpdate``. ``{"dismiss": at}``:
-        the failure of the attempt begun at ``at`` put away (``auto_update.dismiss``), answered ``200`` the same way.
-        Refused (409, its ``cause`` where it is one of ``auto_update.SAID``: ``no_installer``, with what
-        to do as its ``hint``, ``auto_update.advice``) where cad cannot update itself, or where no engine serves this page (a test's server of its own). Behind every check a route that changes something has."""
+        """``POST /api/local/update``: the update button. ``{}``: a person's update of cad, as ``cad update`` asks it of
+        the engine (``Daemon.update``: PyPI asked now, the attempt underway joined, else begun at once, never past this
+        cad's major; ``asked`` in its record, so it spends none of the automatic tries), answered ``202`` with the
+        engine's facts as they are now (``engine_facts``: what the ``engine`` event and ``GET /api/server`` say).
+        ``{"dismiss": at}``: the failure of the attempt begun at ``at`` put away (``auto_update.dismiss``), answered
+        ``200`` the same way. Refused (409, its ``cause`` where it is one of ``auto_update.SAID``: ``no_installer``,
+        with what to do as its ``hint``, ``auto_update.advice``) where cad cannot update itself, or where no daemon
+        serves this engine (a test's server of its own). Behind every check a route that changes something has."""
         from cad_server import updates
         from cad_server._internal import auto_update
 
@@ -2166,10 +1581,10 @@ class CadApp:
         if "dismiss" in payload:
             auto_update.dismiss(payload["dismiss"])
             self.watcher.refresh()
-            return 200, self._version()
+            return 200, self.engine_facts()
         hint = "run `cad update` in a terminal"
-        ask = getattr(getattr(self, "server", None), "update", None)
-        if not callable(ask):
+        ask = self.server.update
+        if ask is None:
             raise ApiError(409, "no engine serves this page: nothing to update", hint)
         found = auto_update.global_install()
         if found is None:
@@ -2184,14 +1599,14 @@ class CadApp:
         if "failed" in answer:
             raise ApiError(409, str(answer["failed"]), hint)
         self.watcher.refresh()  # every page's stream says the update as it is now
-        return 202, self._version()
+        return 202, self.engine_facts()
 
     def _report_activity(self, payload: dict) -> None:
         """What the page did: a person touched it (``touched``), a Quick Edit was sent (``quickEdit``), used its
         controls (``controls``: each ``{control, count, seconds}``, a name of ``cad_server.analytics.CONTROLS`` and
         how often and how long, taken only as that), or the page crashed (``crash``: its signature, made by the
         page as ``cad_server.analytics.signature`` makes one, and taken only if it is one). Noted in memory, and sent
-        only with consent. (A model it shows is counted when it joins the library: ``_change_recents``.)"""
+        only with consent. (A document it shows is counted when a page says it opened it: ``_change_home``.)"""
         from cad_server.analytics import CONTROLS
 
         if payload.get("touched") is True:
@@ -2205,21 +1620,3 @@ class CadApp:
         crash = payload.get("crash")
         if isinstance(crash, dict) and crash.get("where") == "page":
             self.analytics.crashed(crash)
-
-    # --- routes ----------------------------------------------------------
-
-    def _handle_file(self, response, query):
-        """``GET /api/v1/local/files?path=<abs>``: a CAD file's bytes, by absolute path (a robot's link
-        meshes, a file a model's file names beside it). A 404 names the path and why: the page shows
-        the sentence as the reason a model did not load (a robot's missing link mesh among them),
-        and a bare "Not found" left nothing to fix."""
-        ref = query.get("path") or ""
-        candidate = asset_path(ref)
-        if not candidate:
-            raise ApiError(404, f"{ref} is not a file the viewer sends: it sends CAD files "
-                                f"({_CAD_EXTENSIONS}) whose names are not hidden", "name a CAD file by its absolute path")
-        self._stream(response, candidate)
-
-
-def create_cad_app(*, host: str, port: int, dist_dir: str = "", start: str | None = None, identity: str | None = None) -> CadApp:
-    return CadApp(host=host, port=port, dist_dir=dist_dir, start=start, identity=identity)

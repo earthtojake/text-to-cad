@@ -12,16 +12,14 @@ import base64
 import hashlib
 import hmac
 import html
-import io
 import os
 import secrets
 import threading
 import time
 from urllib.parse import urlencode
 
-from .documents import EngineDocuments
 from .scanner import to_posix_path
-from .http_app import ApiError, CadApp, RAW_FILE_HEADERS, host_is_allowed
+from .http_app import CadApp, host_is_allowed
 from .projects import Projects, locate
 
 
@@ -33,7 +31,7 @@ from .projects import Projects, locate
 # text every time it is printed, on any port, after any restart (``link``), and a browser that opens one is given
 # the session cookie, ``<expires>.<mac>`` too, good for 30 days from its last use, which renews it
 # (``SESSION_SECONDS``, ``EngineApp._admitted``). The link stays in the page's address, which the page
-# gives one where it has none (``GET /api/v1/local/link``), so the address copied into another browser on this machine
+# gives one where it has none (``GET /api/local/link``), so the address copied into another browser on this machine
 # opens the same page; it never leaves in a Referer (every page is sent ``Referrer-Policy:
 # no-referrer``). A mac is the token's HMAC of the credential's kind and expiry, so each is checked by
 # recomputing it: no engine keeps a session, every engine of this user -- on any port, of any
@@ -107,119 +105,6 @@ def bounce_page(location):
     return ('<!doctype html><html><head><meta charset="utf-8"><meta name="referrer" content="no-referrer">'
             f'<meta http-equiv="refresh" content="0;url={target}"><title>CAD</title></head>'
             f'<body><a href="{target}">Open CAD</a></body></html>\n').encode('utf-8')
-
-
-class DocumentResponse:
-    """Adapt the engine's socket-shaped writer to the application's response, in process: one of the
-    engine's own document reads (``route``: ``/api/doc/<id>...``, ``/api/v1/look...``, which
-    ``cad/engine/serve.py`` answers), asked for an ``/api/v1`` route. ``page``: the request is the
-    browser page's (the engine's own app), not an MCP view's tunnel."""
-    def __init__(self, request, route, query=(), page=False):
-        self.page = page
-        self.command = request.method
-        self.path = route
-        query = list(query)
-        if query:
-            self.path += '?' + urlencode(query)
-        self.headers = request.headers
-        self.rfile = io.BytesIO()
-        self.wfile = io.BytesIO()
-        self.status = 200
-        self.response_headers = {}
-
-    def send_response(self, status):
-        self.status = status
-
-    def send_header(self, name, value):
-        self.response_headers[name.lower()] = str(value)
-
-    def end_headers(self):
-        pass
-
-
-def document_read(server, request, route, query=(), page=False):
-    """The engine's answer to its read ``route``: ``(status, content type, headers, body)``. Its own
-    headers go with it but for CORS: application reads are same-origin or authenticated MCP."""
-    handler = DocumentResponse(request, route, query, page)
-    server.route(handler, request.method)
-    headers = {**dict(RAW_FILE_HEADERS), **{key: value for key, value in handler.response_headers.items()
-               if key not in ('content-type', 'content-length', 'connection', 'cache-control')
-               and not key.startswith('access-control-')}}
-    return (handler.status, handler.response_headers.get('content-type', 'application/octet-stream'), headers,
-            handler.wfile.getvalue())
-
-
-class ViewerApp(CadApp):
-    """The viewer's routes over the engine's documents: the one router the page and every MCP session's tunnel
-    share (``EngineApp.default_app``). Files are known by id through the engine's server (``Server.remember``)."""
-
-    def __init__(self, server, **kwargs):
-        super().__init__(documents=EngineDocuments(server=server), **kwargs)
-        self.server = server
-
-    def remember(self, path):
-        return self.server.remember(path)
-
-    def file_of(self, ident):
-        return self.server.file_of(ident)
-
-    def forget(self, ident):
-        # The engine's own (``Server.forget``, the daemon's ``Models.forget``): what it holds of the document
-        # first, then what the library and the cache keep of it.
-        if self.server.forget is None:
-            return super().forget(ident)
-        return self.server.forget(ident)
-
-    def preview_parameters(self, ident, values, page):
-        # The engine's own preview (``Server.preview_parameters``, the daemon's ``parameters.Previewing``).
-        if self.server.preview_parameters is None:
-            return super().preview_parameters(ident, values, page)
-        return self.server.preview_parameters(ident, values, page)
-
-    def _holds_model(self, ident):
-        # A model a live worker holds is registered with this engine's server (its loader); else the engine is asked.
-        if ident in self.server.model_loaders:
-            return True
-        return super()._holds_model(ident)
-
-    def _live_model(self, ident):
-        # A model whose build a live worker holds is registered with this engine's server (its loader) while its
-        # .xbf is the one that build wrote (the daemon's ``models.Models.held``, which lets go of one another process
-        # wrote since): its source, and the parameters that worker recorded, which a preview builds at, each with
-        # whether a preview may set it (``parameters.served``).
-        server = self.server
-        if ident not in server.model_loaders:
-            return None
-        row = server.model_held(ident) or {}
-        if ident not in server.model_loaders:
-            return None
-        from cad.engine.parameters import served
-
-        live = server.parameters(ident, None)
-        rows = live.get("rows") if isinstance(live, dict) else None
-        source = row.get("source") or {}
-        return {"source": {"script": source.get("script"), "name": source.get("name"), "builtAt": row.get("builtAt")},
-                "parameters": served(rows, live=live) if isinstance(rows, list) else None}
-
-    def _read(self, request, route, query=()):
-        return document_read(self.server, request, route, query, self.page)
-
-    def _source_version(self, ident, found):
-        return self.server.source_version(ident, found)
-
-    def _preview_source(self, ident):
-        try:
-            return self.server.preview_source(ident)
-        except ValueError as error:
-            if type(error).__name__ != "NotHeld":  # the engine's, for a preview it does not hold
-                raise
-            raise ApiError(404, str(error), "preview the values again") from None
-
-    def handle(self, request, response):
-        self.server.touch()
-        if not host_is_allowed(request.header('host'), self.host):
-            return response.send_json(403, {'error': 'Host is not a local name', 'hint': 'open this page at 127.0.0.1 or localhost'})
-        return super().handle(request, response)
 
 
 class EngineApp:
@@ -309,7 +194,7 @@ class EngineApp:
         return link_of(self.token)
 
     def fresh_link(self):
-        """``GET /api/v1/local/link``: a link for the page's own address (``link``), and when it expires."""
+        """``GET /api/local/link``: a link for the page's own address (``link``), and when it expires."""
         link = self.link()
         return {'link': link, 'expires': int(link.partition('.')[0])}
 
@@ -411,8 +296,8 @@ class EngineApp:
         with self.lock:
             if self._default is None:
                 from .main import resolve_dist_dir
-                self._default = ViewerApp(self.server, host=self.host, port=self.server.port,
-                                          dist_dir=dist or resolve_dist_dir(''))
+                self._default = CadApp(self.server, host=self.host, port=self.server.port,
+                                       dist_dir=dist or resolve_dist_dir(''))
                 self._default.analytics = self.viewer_analytics  # the browser viewer's page
                 self._default.page = True
                 self._default.issue_link = self.fresh_link

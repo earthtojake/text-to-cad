@@ -19,9 +19,8 @@ reaches it (a file in a linked folder); ``shares`` only while it is shared, by e
 share's view link, its two keys (the secrets that write and delete it) and when it expires, which
 ``cad_server.sharing`` keeps; ``imported`` only for a shared file an import wrote, the share's view link it came from,
 which then names it here. Nothing else is kept of a document: it is its file, and everything said of it is read
-from the file or worked out from its path. An entry goes when it is forgotten (``Library.forget``: a shared
-file's keys with it), and with any write once its file is gone, unless it is pinned or a share of it is live: a
-pinned file comes back with its file. A share past its expiry goes from its entry as the library is written. The
+from the file or worked out from its path. An entry goes with any write once its file is gone, unless it is pinned
+or a share of it is live: a pinned file comes back with its file. A share past its expiry goes from its entry as the library is written. The
 file is this user's alone to read or write (0600 where the system has modes), since it holds the shares' keys.
 
 ``<cache>/documents/<id>/note.json`` (``places.cache_dir``) is what was last seen of the file of that id, with
@@ -271,10 +270,6 @@ class Library:
                 data["files"][ident].pop("pinned", None)
 
         self.change(change)
-
-    def forget(self, ident: str) -> None:
-        """The entry of the file of id ``ident`` removed. The file stays."""
-        self.change(lambda data: data["files"].pop(ident, None))
 
     # --- an earlier release's records ----------------------------------------------------------
 
