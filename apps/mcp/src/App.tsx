@@ -204,9 +204,12 @@ export default function App({ bridge, server, launch: initial }: { bridge: Bridg
   // reads a release's skills only as a session starts. A card whose shell cannot load another app says CAD was
   // updated, as a card from another build does.
   const [stale, setStale] = useState(false);
+  // Copy link's address starts at the engine's own origin, where a launch carried a page of it; none: no Copy link.
+  const paged = pages.size > 0;
+  const linkOrigin = useMemo(() => (paged ? () => engineOrigin.current : null), [paged]);
   const shell = useViewerShell({ workspace, tabStore, system: context.theme === 'dark' ? 'dark' : 'light',
     preferred: [context.locale, ...(navigator.languages ?? [navigator.language])], clipboard: frameClipboard,
-    origin: () => engineOrigin.current, update: { restartForSkills: true, onRestarted: () => { if (!loadNextRelease(version)) setStale(true); } } });
+    origin: linkOrigin, update: { restartForSkills: true, onRestarted: () => { if (!loadNextRelease(version)) setStale(true); } } });
   const { locale, updater } = shell;
   const updating = updater.phase.phase !== 'idle';
   // The navbar's links: the same as every app's (Discord, GitHub and a new issue), followed through the
