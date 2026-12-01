@@ -26,12 +26,12 @@ bytes, and one event stream per page for everything that changes (`viewer/docume
 
 | Route | What it answers |
 | --- | --- |
-| `GET /api/documents/<id>`, `GET /api/documents?path=<absolute path>` | the document (the read, below), known by its id from then on: a file named by its path is registered as a page's open registers it, and a model built from code is its `.xbf`, read the same whether it is named by its id or its path. 404 `{"error", "hint", "path"?}` for an id that names nothing now (`path` the file it was, where the engine knows it), 400 for a path that is no CAD file (a hidden name, another extension), 404 for one that is not there |
-| `GET /api/documents/<id>/file?name=<name>` | one of the document's files, by the name its read lists: its bytes, sent as data (`nosniff`, a sandbox), `x-cad-version` the file's version and `etag` its bytes (`"<ino>-<size>-<mtime_ns>-<ctime_ns>"`, hexadecimal), a `Range` answered with `206` as every file is; a name the read does not list now is a 404 (no path a request names is opened), and a file this account may not read a 403 (`code` `unreadable`). 400 without `name` |
+| `GET /api/documents/<id>`, `GET /api/documents?path=<absolute path>` | the document (the read, below), known by its id from then on: a file named by its path is registered as a page's open registers it, and a model built from code is its `.xbf`, read the same whether it is named by its id or its path. 404 `{"error", "hint", "path"?}` for an id that names nothing now (`path` the file it was, where the engine knows it), 400 for a path that is no CAD file (a hidden name, another extension) and for no path at all, 404 for one that is not there |
+| `GET /api/documents/<id>/file?name=<name>` | one of the document's files, by the name its read lists: its bytes, sent as data (`nosniff`, a sandbox), `x-cad-version` the file's version and `etag` that version quoted, a `Range` answered with `206` as every file is; a name the read does not list now is a 404 (no path a request names is opened), and a file this account may not read a 403 (`code` `unreadable`). 400 without `name` |
 | `GET /api/documents/<id>/thumbnail` | its picture, as under `/api/v1` |
-| `POST /api/documents/<id>/exports` | an export, `{"requestId", "epoch", "source": {"doc": <id>, "revision": <its read's version>}, "format"}`, answered `202` with its job as `/api/v1`'s is; 409 where the document's files are not that version now, and the job fails where its own file changes after (the export checks its file's version again as it reads it). A model's `.xbf` is exported from the file, whoever made it |
-| `POST /api/documents/<id>/preview` | `{"values": {name: number}, "page": token}`: the model at those values, built in the live worker that holds its build for that page alone and written nowhere (**Parameters**): `{"preview": <the preview's read> + {"values", "basis", "seconds", "memo"}}` (`basis` the version of the document it was built from), `{"preview": null}` for the document's own values, `{"superseded": true}` for one a newer request replaced; refused with the engine's `code` as a change of parameters is. A preview is a document of its own id, `<id>~preview-<token>`: one file, its document's `.xbf` as that worker serialised it, read and sent by the two routes above, its version its token, no exports, no picture, never in a stream's changes |
-| `GET /api/events?doc=<id>&doc=<id>&home=<place>` | the page's event stream (below); 400 for an id that is no document id or a place that is none |
+| `POST /api/documents/<id>/exports` | an export, `{"requestId", "epoch", "source": {"doc": <id>, "revision": <its read's version>}, "format"}`, answered `202` with its job as `/api/v1`'s is; 400 for a format its kind does not offer (its read's `exports`); 409 where the document's files are not that version now, and the job fails where its own file changes after (the export checks its file's version again as it reads it). A model's `.xbf` is exported from the file, whoever made it |
+| `POST /api/documents/<id>/preview` | `{"values": {name: number}, "page": token}`: the model at those values, built in the live worker that holds its build for that page alone and written nowhere (**Parameters**): `{"preview": <the preview's read> + {"values", "basis", "seconds", "memo"}}` (`basis` the version of the document it was built from), `{"preview": null}` for the document's own values, `{"superseded": true}` for one a newer request replaced; refused with the engine's `code` as a change of parameters is. A preview is a document of its own id, `<id>~preview-<token>`: one file, its document's `.xbf` as that worker serialised it, read and sent by the two routes above, its version its token, no exports, no picture, no `local`, never in a stream's changes |
+| `GET /api/events?doc=<id>&doc=<id>&home=<place>` | the page's event stream (below); 400 for a `doc` that is no document's id nor a preview's (`<id>~preview-<16 hex digits>`), or a place that is none |
 | `GET /api/server`, `GET\|PUT /api/settings`, `/api/projects...`, `GET /api/exports[/<job>[/file]]`, `/api/local/...` | as under `/api/v1` (the table below) |
 
 The read is one shape for every type: `{"id", "kind", "name", "version", "files", "facts"?, "build"?,
@@ -41,9 +41,12 @@ made it); `name` its file's name (a document or a root its file names none of is
 the document's own first, each named by its path from the document's folder, `/` between folders (`..` steps where
 it is outside it): the file itself of a model's `.xbf`, a STEP, a DXF, an STL or a 3MF; of a GLB, the file and the
 buffers and images it names in its folder or below (`.bin`, `.png`, `.jpg`, `.jpeg`, `.webp`, `.ktx2`, names not
-hidden); a KiCad board's or schematic's project (**A KiCad document's project**); a robot's files (**A robot's
-files**). A file's `version` is its state, its modification time and size, from one `stat` -- an opaque string to
-a page, the same `x-cad-version` its bytes are sent with; the document's `version` is a digest of its files' names
+hidden), each by its real path too (a link that leads out of the folder names nothing), never one a URI spells with a
+`\` or a `:`; a KiCad board's or schematic's project (**A KiCad document's project**); a robot's files (**A robot's
+files**). A file's `version` is its state from one `stat` -- its inode, size, modification time and change time
+(`<ino>-<size>-<mtime_ns>-<ctime_ns>`, hexadecimal, `ids.stamp`), an opaque string to a page, the same `x-cad-version`
+its bytes are sent with and, quoted, their `etag`; a file rewritten with its time and size kept (`cp -p`, `rsync -t`,
+a restore) or replaced by a rename is another version; the document's `version` is a digest of its files' names
 and versions, which moves when any of them does. No file is hashed for either. `facts` is what a page needs beside
 the files to resolve a type's names, where the type has any: a robot's `urdf`, `packages`, `references` and
 `unsent` (**A robot's files**); a KiCad document has none. `build`, `{"state": "idle" | "building" | "failed",
@@ -65,8 +68,9 @@ ignores. Each event is `event: <name>` and `data: <one line of JSON>`. The strea
 `project/<id>` or `project/<id>/<path below its root>` (a project's folder) -- and is its own subscription: no
 session is kept of it, and what it names is watched while it is open, every document as watched as a page's version
 read watched one (**The engine server and its workers**: a watched model keeps its worker; a browser page's stream
-shows its documents in a page). Its first events are the current state of what it names, in this order; then each
-change as it comes, each subject once at its latest state, never a backlog. A page that connects again reads the
+shows its documents in a page). Its first events are the current state of what it names, looked at afresh as it
+opens, in this order; then each change as it comes, each subject once at its latest state, never a backlog. A `doc`
+whose file is gone is `gone` and is looked for at the path it had: its listing comes when the file is back. A page that connects again reads the
 current state again. It ends when its page leaves (the engine looks at the connection twice a second) and when the
 engine stops.
 
@@ -84,11 +88,14 @@ of each path what the streams name depends on -- each document's files and the p
 not find, the library's file, each listed file and the cache's note of it, a project's root and folder -- and states
 them again twice a second, and it wakes at once on a build's every frame and an export job's every change; the
 engine's facts and the settings, which no record announces, are read again every two seconds while a stream is
-open, and at once after a change made through the engine. It starts with the first stream and stops with the last.
-A caller that cannot hold a stream reads the same events (`CadApp.events_since`, over `Watcher.since`): `{"events":
-[{"event", "data"}], "cursor"}`, what it names now when it gives no cursor (the stream's first events), else what
-changed of it since the cursor it gave, and the cursor to give next; what it names stays watched for ten seconds
-after each read.
+open, and at once after a change made through the engine. It reads and states no file while it holds what the streams
+read: a file that is slow to answer (a share that hangs) holds up no stream, no settings change and no new page. It
+starts with the first stream and stops with the last. A caller that cannot hold a stream reads the same events
+(`CadApp.events_since`, over `Watcher.since`): `{"events": [{"event", "data"}], "cursor"}`, what it names now when it
+gives no cursor (the stream's first events), else what changed of it since the cursor it gave, and the cursor to give
+next. A cursor is opaque and this engine's own: one of another engine or of an earlier start, one it never gave, or
+one given for other documents or places reads as none, the current state of all it names. What it names stays
+watched for ten seconds after each read.
 
 **The routes under `/api/v1`**, which the page read before the routes above. The families:
 
@@ -135,7 +142,7 @@ plots (`viewer/kicad_project.py`): `{"version", "document", "files": [{"name", "
 schematic `"root"`, its hierarchy's root sheet. A board's are the board and the `.kicad_pro` beside it; a schematic's
 every sheet of its hierarchy from its project's root sheet, each `Sheetfile` followed (`cad.kicad._files`), and the
 root's `.kicad_pro`; the document's own first. Each is named relative to the document's folder, `/` between folders;
-its `version` is its state (`mtime_ns-size`), and `version` theirs together, which changes when any of them does. A
+its `version` is its state (as every file's, above), and `version` theirs together, which changes when any of them does. A
 regular file with a KiCad design file's suffix inside the document's folder, every link resolved and no segment of its
 name hidden, is listed; a sheet outside it only where the hierarchy names it and it is a regular `.kicad_sch` the
 catalog opens by its path anyway (its own name not hidden, nor a folder below its `..` steps), named by its path from
@@ -171,7 +178,7 @@ release, so the viewer's page holds its own copy of both and reads neither.
 `GET /api/v1/documents/<id>/version?after=V&wait=S` answers as soon as the version is not
 `V` (or after `S` seconds, at most 60): the page waits on it, so a model's new build,
 or a file's new bytes, reaches it at once. Nothing is read for it: a file's version (an `.xbf`'s, a STEP's) is its
-state (`mtime_ns-size`), a live model's its generation. Beside `version`, `building`, `failed` and `progress` it
+state (as every file's version, above), a live model's its generation. Beside `version`, `building`, `failed` and `progress` it
 answers what only the live worker that built a model's document knows, of that version: `parameters`, each
 parameter by `name` with `writable`, `reason` and `source` (**Parameters**), or null where no live worker built it
 (a file's, a model's read from its `.xbf`: every parameter its document records is then read-only, `no_worker`).
@@ -184,10 +191,10 @@ built it serialised it. The engine reads nothing for it, and opening the documen
 /api/v1/documents`) reads nothing either. Its `x-cad-version` header is the version its bytes are, unquoted, as the version route
 spells it -- a live model's generation only while its `.xbf` is the one its run left -- so a page that waited for a
 version and reads other bytes reads again once the version moves. Its `etag` names the bytes themselves, not the
-version: a file's is its inode, size, time and change time (`"<ino>-<size>-<mtime_ns>-<ctime_ns>"`, hexadecimal,
-`response.file_etag`), a preview's its token, quoted. A file replaced or rewritten with its time and size kept
-(`cp -p`, `rsync -t`) is the same version but other bytes, and another `etag`; a page reads the version from
-`x-cad-version` alone and never parses the `etag`. A file this account may not read is `403` with
+version as the version route spells it: a file's is its state (its version, `response.file_etag`), a preview's its
+token, quoted, so a live model's bytes, named by its generation, still carry their file's `etag`. A file replaced or
+rewritten with its time and size kept (`cp -p`, `rsync -t`) is another state, and another `etag`; a page reads the
+version from `x-cad-version` alone and never parses the `etag`. A file this account may not read is `403` with
 `code` `unreadable`. Through the CAD app's tunnel the page reads it a range at a time (`Range`, each part `206`
 with `content-range`, `x-cad-version` and the same `etag`, the later ones naming it in `if-range`:
 `cad_server/mcp/tunnel.py`, 4 MiB a part, what one host message carries with room to spare); a later part whose
