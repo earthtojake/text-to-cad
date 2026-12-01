@@ -15,8 +15,7 @@
 // - a KiCad board or schematic (a `.kicad_pcb`, a `.kicad_sch`): its project's files the page's reader plots, under
 //   `files/` by their paths in the set, as a share's view holds them (`kicadDocument.js`): the board and the
 //   `.kicad_pro` beside it; the schematic's project file and every sheet of its hierarchy from the root, which is found
-//   as the reader finds it (`lib/kicad/projectFiles.js`). A board opened here is drawn in 2D: its parts' 3D models are
-//   found on an engine's disk, and no file in hand names where.
+//   as the reader finds it (`lib/kicad/projectFiles.js`), drawn as on any host.
 //
 // The files are given as `files` (their paths to their bytes: a Map or a record of ArrayBuffers, typed arrays or
 // Blobs), or as `read(path)` (a path's bytes, or null where there is no such file) with `list()` (the paths, where

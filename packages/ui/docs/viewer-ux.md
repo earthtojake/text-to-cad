@@ -627,7 +627,7 @@ The bar where a person writes a note to their agent about what is on screen (`Qu
 | STL | Model (its bodies) | Select, Draw, Clip | As a GLB | Cube | Yes |
 | 3MF | Model (its objects) | Select, Draw, Measure, Clip | As a GLB | Cube | Yes |
 | URDF, SRDF | Links; Joints (drivable joints) | Select ⌄ (while it can be posed), Draw, Measure, Clip | As a GLB | Cube | Yes |
-| KiCad board | Parts, Nets, Layers | Select ⌄, Draw, Measure | Side, Mode, Projection in 3D │ Style, Background | Zoom, in 2D and 3D | Yes |
+| KiCad board | Parts, Nets, Layers | Select ⌄, Draw, Measure | Side │ Style, Background | Zoom | Yes |
 | KiCad schematic | Parts, Nets; Hierarchy (more than one sheet) | Select ⌄, Draw, Measure | Background | Zoom | No |
 | DXF | Layers | Select, Draw, Measure | Background | Zoom | No |
 
@@ -1039,7 +1039,7 @@ A file shown in a page of its own takes the keyboard where nothing else has it, 
 - **⌘C** (Ctrl+C) copies the view with its ink as a picture under Draw, else the selection's references; never while
   text is selected or a field has the focus. **⌘Z, ⇧⌘Z** (Ctrl+Z, Ctrl+Y) undo and redo ink and measurements.
   **Delete** or Backspace deletes picked ink and measurements.
-- **A board**, while it has the keyboard: ⌘H (Ctrl+H) cycles Others, 3 switches 2D and 3D, ⇧F flips the board.
+- **A board**, while it has the keyboard: ⌘H (Ctrl+H) cycles Others, ⇧F flips the board.
 - **The home**: Up and Down move between the sidebar's places, Home and End to its ends, and Enter goes to one. Escape
   goes back to the document just left, where there is one ([The home](#the-home)), after any open menu or dialog has
   spent it, and never from the search field.
