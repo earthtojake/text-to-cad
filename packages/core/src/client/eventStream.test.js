@@ -117,3 +117,31 @@ test('an engine away is said once to every subscriber; the stream is tried again
   port.dispose();
   assert.equal(live().length, 0);
 });
+
+test('a stream the engine refuses for what it names is said refused to every subscriber, a later one at once, and not opened again until that changes', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { made, FakeSource, live } = fakeEventSource();
+  const asked = [];
+  const fetch = async (url) => { asked.push(url); return Response.json({ error: 'no document b is here', hint: 'watch documents that are' }, { status: 400 }); };
+  const port = createEventStream({ EventSource: FakeSource, fetch, retryMs: [1000] });
+  const first = [];
+  port.subscribe({ documents: ['b'] }, event => first.push(event));
+  await Promise.resolve();
+  live()[0].drop(true);
+  for (let turn = 0; turn < 5; turn += 1) await Promise.resolve();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(asked, ['/api/events?doc=b']);
+  assert.deepEqual(first.at(-1), { event: 'refused', data: { kind: 'watch', error: 'no document b is here' } });
+  t.mock.timers.tick(5000);
+  assert.equal(made.length, 1, 'not opened again for the same');
+  const later = [];
+  port.subscribe({ documents: ['b'] }, event => later.push(event));
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(later.map(({ event }) => event), ['refused']);
+  assert.equal(made.length, 1);
+  // What is watched changes: the stream is opened for it.
+  port.subscribe({ documents: ['c'] }, () => {});
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(made.length, 2);
+  port.dispose();
+});
