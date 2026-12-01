@@ -5,15 +5,15 @@ What the viewport does in the background between "a file was selected" and
 model that is being rebuilt while you watch.
 
 A STEP and an `.xbf` open in the engine document renderer (`renderers/xbf`): their file's own bytes (an `.xbf`, or
-the STEP itself), from wherever the client has them, read in the page by the view core. A triangle mesh (STL, 3MF) and a
-GLB are drawn as they are: their renderers load the file whole, parse it once per revision
-(an STL in a worker) and keep the decode cached, so reopening one fetches and parses nothing
-(see [Mesh renderer](cad-renderer.md#mesh-renderer)). A robot description (URDF, SRDF) is resolved in the page
-from its files on every host (`client.robotDocument`, `@cad/core`'s `client/robotDocument.js` over
+the STEP itself), from wherever the client has them, read in the page by the view core. A mesh file (an STL, a 3MF, a
+GLB) is drawn as it is, through the same document hook: its file read from its document (a GLB's buffers and images
+beside it among its files), decoded once per version (an STL in a worker) and the decode kept, so reopening one reads
+and parses nothing (see [Mesh renderer](cad-renderer.md#mesh-renderer)). A robot description (URDF, SRDF) is resolved
+in the page from its document's files on every host (`@cad/core`'s `lib/urdf/loadRobot.js` over
 `lib/urdf/robotDescription.js`, the engine's former resolver ported and held to its record by one fixture): an
-engine's client reads the robot's listing (`GET <api>/project`) and each file by its name (`source?name=`), a share's
-and the local-files host's are read by their paths among the files; an engine's robot is resolved again at its files'
-next version. A host may hand a robot resolved (`client.robot`: a test's stand-in), which is drawn as it is.
+engine's robot is one document read (`GET /api/documents?path=`: every file the engine reads of it, with what resolves
+the names it holds) and each file by its name (`file?name=`), a share's and the local-files host's by their paths
+among the files; any of its files changing is a new version, which reads only what moved.
 
 The observable promises are in [the web app README](../../../apps/web/README.md#the-laws-that-bind-the-app);
 this file is the mechanism behind them. None of it may change **exact**

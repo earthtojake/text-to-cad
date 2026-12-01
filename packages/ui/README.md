@@ -113,7 +113,7 @@ src/
     kit/            the frame every viewer file shares: viewport, tools, panels, Display settings, status
     xbf/            the xbf renderer (id `xbf`): a model, held or its .xbf, and a STEP: model tree, Params, Joints
     robot/          URDF and SRDF: Links and Joints
-    glb/, mesh/     GLB, and STL/3MF triangle meshes
+    mesh/           mesh files: STL and 3MF triangles, a GLB's native scene
     dxf/            2D drawings
     workspace/      a viewer file's catalog entry and document load
     harness/, shell-harness/  surfaces the browser suites drive
@@ -145,7 +145,6 @@ types nothing else matches.
 ```tsx
 import { FileViewer } from '@cad/ui/file-viewer';
 import { createDxfRenderer } from '@cad/ui/renderers/dxf';
-import { createGlbRenderer } from '@cad/ui/renderers/glb';
 import { createMeshRenderer } from '@cad/ui/renderers/mesh';
 import { createRobotRenderer } from '@cad/ui/renderers/robot';
 import { createXbfRenderer } from '@cad/ui/renderers/xbf';
@@ -153,8 +152,8 @@ import '@cad/ui/tokens.css';
 import '@cad/ui/styles.css';
 
 // One viewer renderer per file family, sharing one client and one preference source.
-const renderers = [createDxfRenderer({ client, preferences }), createGlbRenderer({ client, preferences }),
-  createMeshRenderer({ client, preferences }), createRobotRenderer({ client, preferences }),
+const renderers = [createDxfRenderer({ client, preferences }), createMeshRenderer({ client, preferences }),
+  createRobotRenderer({ client, preferences }),
   createXbfRenderer({ client, preferences })];
 // The host supplies storage, actions, navigation and environmental ports.
 <FileViewer file={selectedFile} host={host} renderers={renderers}
@@ -162,7 +161,7 @@ const renderers = [createDxfRenderer({ client, preferences }), createGlbRenderer
 ```
 
 Public entry points include `/host`, `/file-viewer`, `/tab-store`, `/navigation`,
-`/renderers/dxf`, `/renderers/glb`, `/renderers/mesh`, `/renderers/robot`, `/renderers/xbf`, `/renderers/workspace`, `/file-viewer/presentation`,
+`/renderers/dxf`, `/renderers/mesh`, `/renderers/robot`, `/renderers/xbf`, `/renderers/workspace`, `/file-viewer/presentation`,
 `/cad-viewer`, `/catalog`, `/links`, `/library`, `/consent` (the app menu's Telemetry row and its state), `/whats-new` (the What's new dialog, its notes and when it shows), `/update` (the update button, `useUpdate` behind it, a failed update as the viewer's alert, `updateAlert`: its words by its cause, and the project's notices in the same card, their dismissals kept in the person's settings, `noticeAlert`), `/i18n` (the locales and the translation hook), `/i18n/locale` (which locale a person reads in, with no dictionary: for a page that says a few words before anything else loads), `/build-id` (what a Vite config names the build with), `/utils`, `/primitives/*`,
 `/tokens.css`, and `/styles.css`. `/catalog` (a CAD client as a `FileSource`, the file menu's
 Copy path and Reveal, and the one spelling of an absolute path: `normalizePath`, `baseName`,
