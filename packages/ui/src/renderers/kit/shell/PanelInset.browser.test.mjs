@@ -52,17 +52,17 @@ before(async () => {
     { path: '/models/hinge.step', id: 'hinge.step', version: () => HINGE.version, bytes: hinge, parameters },
     { path: '/models/late.step', id: 'late.step', version: () => HINGE.version, bytes: () => lateStructure.then(hinge), parameters },
     { path: '/models/layered.dxf', id: 'layered.dxf', version: () => 'v1', bytes: () => Promise.resolve(held).then(() => Buffer.from(fixtureDxf(DRAWING.toString('utf8')))) },
+    { path: '/models/pair.glb', id: 'pair.glb', version: () => 'v1', size: () => MESH.length, bytes: () => MESH },
   ]);
   server = createServer((request, response) => {
     const url = new URL(request.url, 'http://test');
-    const path = url.pathname, name = path.split('/').pop();
+    const path = url.pathname;
     if (routes.answer(request, response, url)) return;
     if (path === '/harness.js') return send(response, 'text/javascript', bundle);
     if (path === '/styles.css') return send(response, 'text/css', css);
     if (path === '/harness.css') return send(response, 'text/css', harnessCss);
     const at = path.indexOf('/api/v1/');
     if (at < 0) {
-      if (name === 'pair.glb') return send(response, 'model/gltf-binary', MESH);
       const part = /^\/fixtures\/([0-9a-f]+)\.xbm$/.exec(path);
       if (part) return send(response, 'application/octet-stream', readFileSync(join(XBF, 'hinge', `${part[1]}.xbm`)));
       if (/\.(woff2|ttf)$/.test(path)) { response.statusCode = 404; return response.end(); }
