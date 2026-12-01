@@ -1,9 +1,10 @@
 import { expect, it } from 'vitest';
 import { SEARCH_LIMIT, searchGroups } from '../../dist/search/searchRows.js';
 
-// A row, as a host lists it, opened at `opened` (seconds).
-const doc = (path: string, extra: Record<string, unknown> = {}) => ({ path, id: `id:${path}`, name: path.split('/').pop()!, folder: '', opened: null,
-  updated: null, created: null, pinned: false, missing: false, thumbnail: null, pictured: null, ...extra }) as any;
+// A row, as the engine lists it, opened at `opened` (seconds), in the project `project` names (by its id).
+const doc = (path: string, { project = null, ...extra }: Record<string, unknown> = {}) => ({ id: `id:${path}`, kind: path.split('.').pop(),
+  name: path.split('/').pop()!, path, project: project ? { id: project, path: path.split('/').slice(3).join('/') } : null, folder: false,
+  gone: false, version: 'v', size: 1, updated: null, opened: null, starred: false, picture: null, parts: null, ...extra }) as any;
 
 const actuator = doc('/w/drive/actuator.xbf', { updated: 50, project: 'p1' });
 const gear = doc('/w/drive/gear.step', { opened: 100, project: 'p1' });
