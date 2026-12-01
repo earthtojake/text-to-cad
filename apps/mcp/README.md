@@ -200,7 +200,10 @@ list CAD twice in the Code tab.
   /api/documents/<id>` answers, kept for whoever opens that document first: `host/launched.ts`), so the page's
   first request is for its bytes, and the home's carries its `recents` and `projects` (as
   `GET /api/v1/projects` lists them, with no documents: a project's page reads its folder through the tunnel),
-  so the page asks nothing before it draws. A launch from another build (a tab
+  so the page asks nothing before it draws. The read names the file's path and a model's producers and
+  parameters, so it is the page's alone: in a tool's result it rides in the UI-only metadata
+  (`_meta["dev.texttocad/document"]`, beside the capability), never in the launch the model reads, and in a show
+  only the sync carries. A launch from another build (a tab
   the host restored after another release was installed) says so: the page
   reads only its own protocol's.
 - **Every view but a file handler's has a home**: the projects and the library (the documents opened or built
@@ -419,12 +422,16 @@ list CAD twice in the Code tab.
   anything: an app-only tool the view polls is its own pattern. So a view syncs (`cad_sync`, `host/sync.ts`),
   answered at once, about once a second (`views.POLL_SECONDS`). Up go what it
   shows — its model, its state whenever that changed (what `cad_view` reads),
-  that a person just touched it — its answer to a capture, and what it watches: the documents (by id) and
-  places of the home its subscribers name (`sync.subscribe`), with the cursor the last answer gave.
+  that a person just touched it — its answer to a capture, and what it watches: the documents (by id),
+  places of the home and export jobs (by id) its subscribers name (`sync.subscribe`), with the cursor the last
+  answer gave, which a subscriber coming or going lets go of, so whoever watches anew hears what each is now.
   Back come the agent's requests for it (`requests`: `show`, `capture`) and the engine's events since that
   cursor (`events`, the ones the browser page's event stream carries, the current state of each where the
   cursor was for something else; `cursor`), which the sync hands to each subscriber that watches what an event
-  is of, each change once. What it watches stays watched while it syncs, so a model's worker stays warm. The
+  is of, each change once; an export job's only to who names it, as one engine's jobs are every view's. A name
+  the engine refuses (`watchError`) is told once to the subscribers that named it (a `refused` event) and no
+  longer sent; the rest go on. A capture's answer whose sync failed is sent again once, then as words saying it
+  could not be sent, then let go: a host that refuses a long message never stops the sync. What it watches stays watched while it syncs, so a model's worker stays warm. The
   document on screen is one (`ModelView.tsx`): a change of its files has its catalog read again. A sync that
   brought the agent's requests, or with an answer to send, is followed by the next at once.
   A STEP or an `.xbf` the view shows still asks the engine for its next version about once a
@@ -466,10 +473,11 @@ dismissed in a view is dismissed in every view of both apps.
 
 ## Protocol migration
 
-Protocol 10 replaces protocol 9: a launch that shows a document carries its read (`document`); `cad_sync` takes
-what the view watches as `watch: {documents, places}` with the `cursor` its last answer gave, and its answer to a
-capture as `capture`, and answers the agent's requests as `requests` and the engine's events as `events` with the
-next `cursor`; `cad_capture_reply` is removed, and `watch.file` and the catalog revision with it. A page of an
+Protocol 10 replaces protocol 9: a launch that shows a document carries its read (`document`, from the result's
+`_meta["dev.texttocad/document"]`); `cad_sync` takes what the view watches as `watch: {documents, places, exports}`
+with the `cursor` its last answer gave, and its answer to a capture as `capture`, and answers the agent's requests as
+`requests`, the engine's events as `events` with the next `cursor`, and each refused name in `watchError`;
+`cad_capture_reply` is removed, and `watch.file` and the catalog revision with it. A page of an
 earlier build says CAD was updated.
 `cad_http` is app-only, as the page's other tools are: agents no longer read or turn
 off telemetry through it (the person does, in the menu or with `cad telemetry`). The
@@ -494,7 +502,7 @@ values have no reader and cannot hide it. Settings files need no conversion.
 | `parts.ts` | a `cad_http` reply's body read whole, the one reader the tunnel and the shell share: a long body a range at a time, each later part naming the first's `etag` (`if-range`) and checked to be the next `206` part of that body, and a gzip'd one inflated; it imports nothing, so the shell's bundle stays small |
 | `tunnel.ts` | the `fetch` over `cad_http`, a long body read whole by `parts.ts`, and the CAD client over it (`App.tsx` makes one per view): the library, Open, Reveal and the person's settings among its requests |
 | `prompt.ts` | Quick Edit's chat: `chatReach`, what the host's chat takes, and the prompt port over it — Queue through `ui/update-model-context` (a text block titled `Quick edit · <file>`, its snapshot packet inline, kept until the host clears its model context), Send through `ui/message` — with references as absolute paths (Copy Prompt spells them as copied references are) |
-| `live.ts`, `sync.ts` | the mounted view's live controller (`@cad/ui/host`'s registry), and its sync (`cad_sync`), every second: its state for the agent and its answers to captures, the agent's requests (`show`, `capture`), and the engine's events of what its subscribers watch (`subscribe({documents, places}, onEvent)`, each change once) |
+| `live.ts`, `sync.ts` | the mounted view's live controller (`@cad/ui/host`'s registry), and its sync (`cad_sync`), every second: its state for the agent and its answers to captures, the agent's requests (`show`, `capture`), and the engine's events of what its subscribers watch (`subscribe({documents, places, exports}, onEvent)`, each change once, and `refused` for a name the engine refused) |
 | `launched.ts` | the document reads the view's launches carried, kept for whoever opens each document first (`take`) |
 | `files.ts` | a document's files kept in the frame by version (`createDocumentFiles`: `read(id, name, version, {signal})`): kept bytes, else `GET /api/documents/<id>/file?name=` through `cad_http`, a part at a time, each part checked to be that version (its `etag`), and kept; in the store the view core's module is kept in (IndexedDB, one bound, the entries used longest ago going first), and nothing kept where the frame has none |
 | `shell.ts` | the shell a host keeps (`src/shell.ts` starts it): the engine's app read through `cad_http` (`APP_ROUTE`, `/app`), a long one a part at a time (`parts.ts`), and imported; what it hands the app (`__cadShell`: the bridge, the launch and the opening result, and `reload`, the engine's app loaded again in place after an update); where the call is refused, the no-channel notice (`unconnected`) |
