@@ -477,7 +477,10 @@ class Service:
 
 
 class NotTheService:
-    """What a proxy that refuses a host answers: a 403 with a page, no JSON."""
+    """What a proxy that refuses a host answers: a 403 with a page, no JSON. It reads the request's body before it
+    answers, as a proxy reads what it was sent: a socket closed with bytes it never read is reset, not closed, on
+    Windows, and the reset can reach the client before the 403 does (``WinError 10053``), so the client would say
+    the connection was lost instead of what the proxy answered."""
 
     def __init__(self) -> None:
         class Handler(BaseHTTPRequestHandler):
@@ -485,6 +488,7 @@ class NotTheService:
                 pass
 
             def do_PUT(self) -> None:  # noqa: N802
+                self.rfile.read(int(self.headers.get("Content-Length") or 0))
                 self.send_response(403)
                 page = b"<html>blocked by policy</html>"
                 self.send_header("Content-Type", "text/html")
