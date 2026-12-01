@@ -6,7 +6,8 @@
 // (`changed`). A route under any prefix (a pane's `/one`) is answered alike.
 
 const EXPORTS = Object.freeze({ xbf: ['step', 'stl', 'threemf', 'glb', 'dxf', 'original'], step: ['step', 'stl', 'threemf', 'glb', 'dxf', 'xbf'], dxf: [],
-  glb: ['stl', 'threemf'], stl: ['threemf', 'glb'], '3mf': ['stl', 'glb'] });
+  glb: ['stl', 'threemf'], stl: ['threemf', 'glb'], '3mf': ['stl', 'glb'],
+  kicad_pcb: ['gerbers', 'drill', 'pos', 'bom', 'step', 'glb', 'odb', 'ipc2581', 'pdf', 'dxf'], kicad_sch: ['pdf', 'svg', 'netlist', 'bom'] });
 
 /**
  * @param {{ path: string, id: string, kind?: string, version?: () => string, bytes?: () => Buffer | Promise<Buffer>, size?: () => number,
