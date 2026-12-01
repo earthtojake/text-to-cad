@@ -1,5 +1,4 @@
 import { TooltipHint } from "@cad/ui/primitives/tooltip";
-import { isDocumentId } from "@cad/core/lib/cadRefs.js";
 import { Component, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { ErrorInfo, ReactNode, RefObject } from "react";
 import { Button } from "../primitives/button.jsx";
@@ -286,10 +285,9 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
   const projectKeys = useRef(neighbours);
   projectKeys.current = neighbours;
   const arrivingName = arriving && path && arriving.path.replace(/\\/g, "/") === path ? arriving.name : undefined;
-  // The on-disk file the view acts on: the file's own path, or none for a document with no file of its own (a model's,
-  // by its id), whose file menu acts on the script that builds it.
-  const navigationPath = shown ? (shown.file.navigationPath === undefined ? shown.file.path : shown.file.navigationPath)
-    : path && !isDocumentId(path) ? path : null;
+  // The on-disk file the view acts on, once its file is read: the file's own path, or none for a document with no file
+  // of its own, whose file menu acts on the file it is built from (`sourceFile`).
+  const navigationPath = shown ? (shown.file.navigationPath === undefined ? shown.file.path : shown.file.navigationPath) : null;
   // The ⋯ menu: what the host can do with the document on screen -- Copy path and Reveal its file on
   // disk (a model's: the script that builds it, where its metadata names one), its page in the
   // browser whatever it is -- and the host's own items (`fileMenuItems`: the viewer's Export).
@@ -304,9 +302,10 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
   const fileMenu = useMemo(() => {
     const capabilities = new Set((Object.keys(perform ?? {}) as EntryAction[])
       .filter(action => action === "browser" || action === "copy-link" ? Boolean(path) : Boolean(onDisk)));
-    // The page's own actions (Browser, Copy link) name the document; the rest, its file on disk.
+    // The page's own actions (Browser, Copy link) name the document; the rest, its file on disk. Each is told the
+    // view's own name of it (`id`: what the host shows it by).
     const target = (action: EntryAction) => action === "browser" || action === "copy-link" ? path : onDisk;
-    const document = { path: path ?? "", kind: "file" as const };
+    const document = { path: path ?? "", kind: "file" as const, ...(path ? { id: path } : {}) };
     const apps = appsOf && openApp && path ? (options: { signal: AbortSignal }) => appsOf(document, options) : undefined;
     // Import its folder as a project: a document in no project, on disk (a model's script's folder), where the host can.
     const importFolder = !project && onDisk && onImportFolder ? onImportFolder : null;
@@ -323,7 +322,7 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
       beside: besideOf, neighbours, search,
       onAction: (action: EntryAction | "app", app?: { target: string; app: string }) => {
         const done = action === "app" ? (app ? openApp?.(document, app.target, app.app) : undefined)
-          : perform?.[action]?.({ path: target(action) ?? "", kind: "file" });
+          : perform?.[action]?.({ path: target(action) ?? "", kind: "file", ...(path ? { id: path } : {}) });
         void Promise.resolve(done).catch(error => onError?.(error));
       },
     } : null;
@@ -354,7 +353,7 @@ export function FileViewer({ file, name, filePath = null, host, renderers, state
   const hostCard = navbar && alert?.card && !fileCards && loaded.status !== "error" ? alert.card : null;
   return <I18nProvider locale={locale}><ViewerMobileContext.Provider value={mobile}><ViewerHostContext.Provider value={host}><ViewerElementContext.Provider value={viewerElement}><NavbarSlotsContext.Provider value={homeSlots}><NavbarViewSlotContext.Provider value={navbar && path ? viewSlot : null}><AppMenuContext.Provider value={homeMenu}><PanelPeekContext.Provider value={peek}><div className="text-to-cad-file-viewer text-ui font-normal flex h-full min-h-0 min-w-0 flex-col overflow-hidden" ref={bindElement} data-viewer-layout={layout ? undefined : mobile ? "mobile" : "desktop"} data-viewer-pinned-layout={layout} tabIndex={-1}>
     {navbar ? (path
-      ? <ViewerNavbar onHome={goHome} homeHref={homeHref} menu={menu} history={history} file={navigationPath ?? path} name={shown?.file.name || name || arrivingName} project={projectCrumb} fileMenu={fileMenu} trailing={trailing} actions={navbarActions}
+      ? <ViewerNavbar onHome={goHome} homeHref={homeHref} menu={menu} history={history} file={navigationPath ?? path} name={shown?.file.name || arrivingName || name} project={projectCrumb} fileMenu={fileMenu} trailing={trailing} actions={navbarActions}
         update={update} panels={panelToggles} viewSlot={setViewSlot} />
       : <ViewerNavbar onHome={goHome} homeHref={homeHref} menu={menu} history={history} trailing={trailing} actions={navbarActions} update={update}
         homeSlots={home ? homeSlotRefs : null} panels={home ? panelToggles : null} />) : null}

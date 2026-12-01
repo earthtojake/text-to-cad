@@ -16,36 +16,32 @@ export const THUMBNAIL_SIZE = Object.freeze({ width: 480, height: 320 });
 export const PICTURE_CLASS = "light relative grid shrink-0 place-items-center overflow-hidden bg-[linear-gradient(to_bottom,#f4f5f6,#dfe2e5)] aspect-[3/2] text-muted-foreground";
 export const ROW_PICTURE_CLASS = `${PICTURE_CLASS} h-[calc(var(--cad-control)+4px)] rounded-control ring-1 ring-inset ring-border`;
 
-// What a view shows that the library keeps: a file, or a model's document the engine holds by its id.
-const SHOWN_KINDS: ReadonlySet<string> = new Set(["workspace-file", "cad-model"]);
-
 /**
- * Keep a picture of each model a view shows, for the library: once the view has settled — the
- * whole file loaded and drawn — `save` is handed its picture (`LiveView.thumbnail`: the model
- * framed whole from the default direction at the card's aspect, whatever the person's camera).
- * Once per revision of a file per mounted view, so a model rebuilt while it is open is pictured
- * again once its new revision is drawn; a failure is left alone, since a picture is a nicety.
+ * Keep a picture of each document a view shows, for the home: once the view has settled -- the whole file loaded and
+ * drawn -- `save` is handed its picture (`LiveView.thumbnail`: the model framed whole from the default direction at the
+ * card's aspect, whatever the person's camera) and the version of its document it is of (the view's own word on what it
+ * drew). Once per version of a file per mounted view, so a model rebuilt while it is open is pictured again once its
+ * new version is drawn; a failure is left alone, since a picture is a nicety.
  *
- * `file` is the absolute path of the file on screen, as the viewer names it, or a model's document
- * by its id, and `revision` the catalog's revision of it: a picture of any other file — the view
- * moved on before it settled — is never saved as this one's.
+ * `file` is the path of the file on screen, as its view names it, and `version` its document's version now: a picture
+ * of any other file -- the view moved on before it settled -- is never saved as this one's.
  */
-export function useModelThumbnail(live: LiveRegistry, file: string | null, revision: string,
-  save: (png: Blob, file: string) => Promise<unknown>) {
+export function useModelThumbnail(live: LiveRegistry, file: string | null, version: string,
+  save: (png: Blob, version: string) => Promise<unknown>) {
   const taken = useRef(new Set<string>());
   const latest = useRef(save);
   latest.current = save;
   const controller = useSyncExternalStore(live.subscribe, live.current, live.current);
   useEffect(() => {
-    const key = JSON.stringify([file, revision]);
+    const key = JSON.stringify([file, version]);
     if (!controller || !file || taken.current.has(key)) return;
     let cancelled = false;
     void controller.thumbnail(THUMBNAIL_SIZE).then(png => {
       const state = controller.readState();
-      if (cancelled || state.active === false || !SHOWN_KINDS.has(state.resource?.kind ?? "") || state.resource?.path !== file) return;
+      if (cancelled || state.active === false || state.resource?.kind !== "workspace-file" || state.resource?.path !== file) return;
       taken.current.add(key);
-      return latest.current(png, file);
+      return latest.current(png, state.revision || version);
     }).catch(() => { /* a picture is a nicety */ });
     return () => { cancelled = true; };
-  }, [controller, file, revision]);
+  }, [controller, file, version]);
 }
