@@ -258,3 +258,17 @@ it('hears from the value on screen that it broke after it was drawn, until a Ret
   expect([hook.result.current.faulted, undo.mock.calls.length]).toEqual([null, 1]);
   hook.unmount();
 });
+
+it('says a backend that would not watch the document as its failure, the value on screen kept, and a Retry asks again', async () => {
+  const { documents, say, watchers } = backend();
+  const read = reader();
+  const hook = renderHook(() => useDocument<Value>({ documents, file: '/m/a.xbf', read }));
+  await vi.waitFor(() => expect(hook.result.current.version).toBe('v1'));
+  act(() => say({ type: 'refused', error: 'no document a is here' }));
+  expect(hook.result.current).toMatchObject({ value: { of: 'v1' }, failure: { version: '', retryable: true, error: { code: 'cad-watch-refused', message: 'no document a is here' } } });
+  act(() => hook.result.current.retry());
+  await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+  await vi.waitFor(() => expect(hook.result.current.failure).toBeNull());
+  expect(watchers.size).toBe(1);
+  hook.unmount();
+});

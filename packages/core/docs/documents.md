@@ -1,0 +1,123 @@
+# Documents: how a page reads a document
+
+Every document a page draws reaches it through ONE interface, whatever holds it: a local engine, a share, files in
+the page's hands. A host gives its CAD service's `documents` (`CadDocuments`); a renderer opens its file through it and
+hands the `CadDocument` it gets to its type's ONE reader, which turns the document's files into what it draws and
+never knows the backend. The page parses no address and builds none: every one is the backend's.
+
+The types are `client/types.ts`'s; this is what they mean.
+
+## The interface
+
+```ts
+interface CadDocuments {
+  open(ref: string, options?: { signal?: AbortSignal }): Promise<CadDocument>;
+}
+interface CadDocument {
+  readonly id: string;
+  readonly kind: string;                       // a document type's id: xbf, step, dxf, stl, glb, kicad_pcb, urdf ...
+  readonly name: string;                       // its own file's name
+  readonly files: readonly { name: string; size: number; version: string }[];   // its own file first
+  readonly version: string;                    // of its files together
+  read(name: string, options?: { signal?: AbortSignal; onProgress?(done: number, total: number): void }): Promise<Uint8Array>;
+  watch?(onChange: (change: CadDocumentChange) => void): () => void;
+  readonly facts?: Record<string, unknown>;    // what a type's reader needs beside the files (a robot's urdf, packages ...)
+  readonly build?: CadDocumentBuild;           // { state: 'idle' | 'building' | 'failed', progress, failure }
+  readonly parameters?: CadDocumentParameters; // { rows, preview(values, { signal }) }
+  readonly exports?: CadDocumentExports;       // ExportService & { formats }
+  readonly local?: CadDocumentLocal;           // { path, project, producers, sourcePresent }
+}
+type CadDocumentChange =
+  | { type: 'version'; version: string }       // its files moved: open it again
+  | { type: 'gone' }                           // its file is not there (a later `version` says it is back)
+  | { type: 'build'; build: CadDocumentBuild }
+  | { type: 'connection'; connected: boolean };// the backend went away / came back (then says its state again)
+type CadDocumentPreview = { superseded: true } | { superseded?: false; document: CadDocument | null };
+interface CadDocumentParameters {
+  rows: CadDocumentParameter[];                // { name, value, kind, min, max, step, unit, writable, reason, source }
+  preview(values: Record<string, number>, options?: { signal?: AbortSignal }): Promise<CadDocumentPreview>;
+}
+```
+
+- **A document is addressed** by its id, or by its absolute path where the backend has paths (an engine's; files in
+  hand answer their one document by its id, `/<its name>` or its path among them). One that is not there is refused
+  with `status` 404 and `code` `cad-file-missing` (`path`: the file it was, where the backend knows it).
+- **Versions are opaque** and compared only for equality: a file's is its state (an engine's `stat`, a share's
+  SHA-256), the document's of its files together.
+- **`read(name)`** answers one listed file's bytes, a copy the page owns (a reader may hand it to a Worker), at the
+  version listed: a file that moved since is refused (`code` `cad-document-moved`), and the caller opens the document
+  again.
+- **`watch`** is there only where the document can change: a share's and files in hand have none.
+- **The extras** are there only where the type and the backend have them. `parameters` is a model whose build a live
+  worker holds (the rows its read lists, and a preview at other values, built for this page alone and written
+  nowhere; `preview({})` lets the page's previews go); a preview is a document of its own id that never changes, with
+  no parameters or exports of its own. `exports` is the formats its Export offers and the jobs that make them, at the
+  document's version. `build` and `local` are an engine's.
+
+## The backends
+
+- **A local engine** (`createEngineDocuments`, `client/engineDocuments.js`; a CAD client's `documents`): `open` is one
+  read (`GET /api/documents/<id>`, or `?path=`), `read` the bytes route (`GET /api/documents/<id>/file?name=`, its
+  `x-cad-version` checked against the listing), with the fetch the host sends every request with (the CAD app's
+  through its tunnel). `watch` hears the host's **events port**; `parameters.preview` is `POST .../preview` with the
+  backend's page token; `exports` are the engine's export jobs (`POST /api/documents/<id>/exports`, refused where the
+  files are not the version asked at; read at `/api/exports`). A host may hand it reads it holds already (`given`: the
+  CAD app's launch carries its document's read), each taken by the first open of its document.
+- **A share and files in hand** (`openFilesDocument`, `client/localFiles.js`; `openShare`, `openLocalDocument`): the
+  files of a set, each version its SHA-256, read once each; no `watch`, no `build`; a kernel document's exports made
+  in the page by the view core (`client/viewcore.js`); a model's parameters are its file's own, read only, which its
+  reader reads from it. The service over it (`CadFilesClient`) is that one document's `documents`.
+
+## The page's memory of files, and the store behind it
+
+Every file an engine backend reads goes through ONE bounded cache (`createFileCache`, `client/fileCache.js`) keyed by
+(document id, file name, file version): a version is a state, so nothing in it is ever stale; past its budget (256 MB)
+the bytes used longest ago go first, and a file larger than the budget is read through. Behind it a host may put a
+persistent store (the CAD app's, in its frame's storage):
+
+```ts
+interface CadFileStore {
+  get(id: string, name: string, version: string, options?: { signal?: AbortSignal }): Promise<Uint8Array | ArrayBuffer | null | undefined>;
+  put(id: string, name: string, version: string, bytes: Uint8Array): void | Promise<void>;
+}
+```
+
+It is asked on a miss and told of each file fetched (not waited on); a store that fails answers nothing and costs
+nothing. What a reader derives of the bytes (a kernel document's structure and parts, a drawing) is kept apart, by
+what it was derived from (`lib/xbf/xbfCache.js`).
+
+## The events port
+
+An engine backend's `watch` is fed by the host:
+
+```ts
+interface CadEventsPort {
+  subscribe(watched: { documents: readonly string[]; places: readonly string[] }, onEvent: (event: CadEngineEvent) => void): () => void;
+}
+interface CadEngineEvent { event: string; data: any }   // engine, document, build, home, export, settings; connection
+```
+
+A subscription names documents (ids) and the home's places, and hears the engine's events of them, the first ones
+the state now. A host merges every subscription into one feed. The web's is ONE stream per tab
+(`createEventStream`, `client/eventStream.js`, over `EventSource` on `GET /api/events?doc=&home=`): opened again
+when what is watched changes, closed while the page is hidden and opened again when it is shown (a resync: its first
+events are the state now), tried again after a refusal, longer each time, and it says `connection`
+(`{ connected }`) when the engine goes and comes back. The CAD app's is its once-a-second sync.
+
+## A type's reader
+
+A reader takes a `CadDocument` and nothing else of its backend. Core's are `loadXbfDocument(document, { core,
+previous, ... })` (`lib/xbf/xbfDocument.js`: a model's `.xbf`, an `.xbf`, a STEP) and `loadDrawingDocument(document,
+{ core, ... })` (`lib/drawing2d/drawingDocument.js`: a DXF), each its own file read and handed to the page's view core
+(a CAD service's `viewCore()`, one per service). The viewer's shape of one, which every renderer family follows
+(`@cad/ui`'s `renderers/workspace/document.ts`), is:
+
+```ts
+type DocumentReader<T> = (document: CadDocument, context: {
+  previous: readonly T[];          // what is held now (the value on screen; for a preview, the one before too): reuse, never release
+  signal: AbortSignal;
+  onProgress(progress: Record<string, unknown>): void;
+  nearMemory(near: boolean): void;
+  preview?: boolean;               // a preview drawn over its document
+}) => Promise<T>;
+```

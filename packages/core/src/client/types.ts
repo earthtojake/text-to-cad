@@ -253,9 +253,14 @@ export interface CadDocumentParameters {
 }
 /**
  * The formats a document's Export offers and the jobs that make them (`ExportService`): an engine's export jobs,
- * each asked at the document's version, or the page's own (a share's kernel document, made by the view core).
+ * each asked at the document's version, or the page's own (a share's kernel document, made by the view core). Where
+ * its backend hears the engine's events, `follow(job, onJob)` hears a job's state as it changes (the first, its state
+ * now) instead of asking for it; it answers how to stop.
  */
-export interface CadDocumentExports extends ExportService { readonly formats: readonly string[] }
+export interface CadDocumentExports extends ExportService {
+  readonly formats: readonly string[];
+  follow?(job: string, onJob: (job: ExportJob) => void): () => void;
+}
 /** What the computer the engine runs on knows of a document (`CadDocument.local`): a local engine's alone. */
 export interface CadDocumentLocal {
   path: string;
@@ -266,14 +271,15 @@ export interface CadDocumentLocal {
 /**
  * A change of a watched document (`CadDocument.watch`): its files moved (`version`, the document's new version:
  * open it again to read it), it is gone (`gone`, its file no longer there; a later `version` says it is back), its
- * build moved (`build`), or the backend went away or came back (`connection`; on coming back the current state is
- * said again, so a change missed meanwhile is heard).
+ * build moved (`build`), the backend went away or came back (`connection`; on coming back the current state is
+ * said again, so a change missed meanwhile is heard), or the backend refused to watch it (`refused`, in its words).
  */
 export type CadDocumentChange =
   | { type: 'version'; version: string }
   | { type: 'gone' }
   | { type: 'build'; build: CadDocumentBuild }
-  | { type: 'connection'; connected: boolean };
+  | { type: 'connection'; connected: boolean }
+  | { type: 'refused'; error: string };
 /**
  * One document, however its backend holds it: a local engine's, a share's, files in the page's hands. Its id, its
  * kind (a document type's id: `xbf`, `step`, `dxf`, ...), its name (its own file's), the files it is read from (its
@@ -307,22 +313,26 @@ export interface CadDocuments {
   open(ref: string, options?: CadRequestOptions): Promise<CadDocument>;
 }
 /**
- * One engine event (`GET /api/events`' `event:` and `data:`, or a poll's `events`): `engine`, `document`, `build`,
- * `home`, `export`, `settings`; and the port's own `connection` (`{ connected }`), when the backend goes away or comes back.
+ * One engine event (`GET /api/events`' `event:` and `data:`, or a sync's `events`): `engine`, `document`, `build`,
+ * `home`, `export`, `settings`; and the port's own: `connection` (`{ connected }`), when the backend goes away or comes
+ * back, and `refused` (`{ documents?, places?, exports?, error }`: the names the backend would not watch, and why).
  */
 export interface CadEngineEvent { event: string; data: any }
 /**
- * How a host hears its engine's events (an engine backend's `watch`): `subscribe` names the documents (by id) and
- * the home's places it watches and hears every event of them, the first ones the current state; it answers how to
- * stop. A host merges what every subscription names into one feed (a tab's one stream).
+ * How a host hears its engine's events (an engine backend's `watch`, an export's `follow`): `subscribe` names the
+ * documents (by id), the home's places and the export jobs (by id) it watches, and hears every event of them, the first
+ * ones the current state; it answers how to stop. A host merges what every subscription names into one feed (a tab's
+ * one stream, a view's one sync).
  */
 export interface CadEventsPort {
-  subscribe(watched: { documents: readonly string[]; places: readonly string[] }, onEvent: (event: CadEngineEvent) => void): () => void;
+  subscribe(watched: { documents?: readonly string[]; places?: readonly string[]; exports?: readonly string[] },
+    onEvent: (event: CadEngineEvent) => void): () => void;
 }
 /**
  * A persistent store of documents' file bytes a host may put behind an engine backend's cache (the CAD app's, in its
- * frame's storage): by document id, file name and file version. `get` answers the bytes or nothing; `put` keeps them.
- * Neither may fail the read: a store that cannot answer answers nothing.
+ * frame's storage): by document id, file name and file version. `get` answers the bytes or nothing; `put` keeps them:
+ * the bytes are the page's memory's own, lent for the call, which the store copies (IndexedDB does as it writes) and
+ * never changes or transfers. Neither may fail the read: a store that cannot answer answers nothing.
  */
 export interface CadFileStore {
   get(id: string, name: string, version: string, options?: CadRequestOptions): Promise<Uint8Array | ArrayBuffer | null | undefined>;
