@@ -1,6 +1,6 @@
-// A page's one stream of its engine's events (`GET /api/events?doc=<id>&home=<place>`, server-sent events): the
-// events port (`CadEventsPort`) of a page that can hold a connection open (the web's). Every subscription names
-// documents and places; the stream names them all, and is opened again when what they name changes. It is closed
+// A page's one stream of its engine's events (`GET /api/events?doc=<id>&home=<place>&export=<job>`, server-sent
+// events): the events port (`CadEventsPort`) of a page that can hold a connection open (the web's). Every subscription
+// names documents, places and export jobs; the stream names them all, and is opened again when what they name changes. It is closed
 // while the page is hidden (a browser gives an origin few connections, and a hidden page needs none) and opened again
 // when it is shown. Its first events are the current state of all it names, so a stream opened again is a page told
 // everything again: nothing missed while it was closed stays missed. Where the engine is away the stream is tried
@@ -54,14 +54,17 @@ export function createEventStream({ origin = '', EventSource: Source = globalThi
   function wanted() {
     const documents = new Set();
     const places = new Set();
+    const exports = new Set();
     for (const { watched } of subscriptions) {
       for (const id of watched.documents || []) documents.add(String(id));
       for (const place of watched.places || []) places.add(String(place));
+      for (const job of watched.exports || []) exports.add(String(job));
     }
-    if (!documents.size && !places.size) return '';
+    if (!documents.size && !places.size && !exports.size) return '';
     const query = new URLSearchParams();
     for (const id of [...documents].sort()) query.append('doc', id);
     for (const place of [...places].sort()) query.append('home', place);
+    for (const job of [...exports].sort()) query.append('export', job);
     return viewerOriginUrl(origin, `/api/events?${query}`);
   }
 
@@ -126,7 +129,8 @@ export function createEventStream({ origin = '', EventSource: Source = globalThi
     get open() { return Boolean(source); },
     subscribe(watched, onEvent) {
       if (disposed) return () => {};
-      const subscription = { watched: { documents: [...(watched?.documents || [])], places: [...(watched?.places || [])] }, onEvent };
+      const subscription = { watched: { documents: [...(watched?.documents || [])], places: [...(watched?.places || [])],
+        exports: [...(watched?.exports || [])] }, onEvent };
       subscriptions.add(subscription);
       // What the stream already said is said to this one too; a stream opened again for it says it all anyway.
       const known = [...latest.values()];
