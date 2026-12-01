@@ -185,7 +185,7 @@ class StoreCase(unittest.TestCase):
     def page(self, ident: str) -> tuple[int, dict]:
         """What a page shows of document ``ident``: read from its bytes, as a page reads them (``shown``)."""
         serving = self.ask({"op": "status"})["serving"]
-        return shown(f"{serving['url']}/api/v1/documents/model/{ident}", self.ask({"op": "http"}).get("token", ""))
+        return shown(f"{serving['url']}/api/v1/documents/xbf/{ident}", self.ask({"op": "http"}).get("token", ""))
 
     def ran(self, name: str) -> bool:
         return (self.project / f"{name}.ran").exists()
