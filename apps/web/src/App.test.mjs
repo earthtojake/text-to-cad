@@ -549,7 +549,7 @@ test("a share's page hands the viewer what its prompts name the model by, nothin
     const mesh = { document: { ...client.document, kind: 'stl', name: 'tetra.stl' }, file: '/tetra.stl' };
     await act(() => root.render(createElement(BundleApp, { client: mesh, tabStore, promptSubject: subject, sharedFiles })));
     assert.deepEqual(snapshot().host.sharedFiles, sharedFiles);
-    const kernel = { ...client, exports: { formats: ['step', 'xbf'], export: async () => new Blob(), dispose() {} } };
+    const kernel = { ...client, document: { ...client.document, exports: { formats: ['step', 'xbf'], create: async () => ({}), dispose() {} } } };
     await act(() => root.render(createElement(BundleApp, { client: kernel, tabStore, promptSubject: subject, sharedFiles })));
     assert.equal(snapshot().host.sharedFiles, undefined);
   } finally {
