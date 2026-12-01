@@ -1267,15 +1267,23 @@ class CadApp:
         home's revision (``home``), each export job it names (``export``), the settings (``settings``) -- then each
         change as it comes, and a comment every ``HEARTBEAT_SECONDS`` when there is none. It ends when the page leaves
         or the engine stops; a page that connects again reads the current state again. Its documents are watched while
-        it is open (law 18)."""
+        it is open (law 18). A name it cannot watch -- an id that is no document's, a place that is none, a job this
+        engine does not hold (one of an engine before a restart) -- is left out and said, one ``refused`` event each
+        (``{"kind": "document" | "place" | "export", "name", "error"}``, as a sync says it), and the rest stand; only an
+        address that names something else than ``doc``, ``home`` and ``export`` is a 400."""
+        unknown = sorted({name for name, _value in request.query if name not in ("doc", "home", "export")})
+        if unknown:
+            raise ApiError(400, f"an event stream names doc, home and export, not {', '.join(unknown)}",
+                           "name documents by doc=<id>, places by home=<place>, export jobs by export=<job>")
+        refused: list = []
         documents, places, exports, fixed = self._subjects(request.query.get_all("doc"), request.query.get_all("home"),
-                                                           request.query.get_all("export"))
+                                                           request.query.get_all("export"), refused)
         if not response.streams:
             raise ApiError(400, "an event stream needs a connection of its own", "read the documents' routes instead")
         with self.watcher.subscribe(self, documents, places, exports, page=self.page) as subscription:
             stream = response.events()
             events, cursor = subscription.since(None)
-            events[1:1] = fixed
+            events[1:1] = [*fixed, *(("refused", item) for item in refused)]
             beat = time.monotonic()
             while not stream.gone:
                 for name, data in events:

@@ -118,7 +118,7 @@ test('an engine away is said once to every subscriber; the stream is tried again
   assert.equal(live().length, 0);
 });
 
-test('a stream the engine refuses for what it names is said refused to every subscriber, a later one at once, and not opened again until that changes', async (t) => {
+test('an address the engine refuses whole (a 400) is said refused to every subscriber, a later one at once, and not opened again until that changes', async (t) => {
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const { made, FakeSource, live } = fakeEventSource();
   const asked = [];
@@ -143,5 +143,47 @@ test('a stream the engine refuses for what it names is said refused to every sub
   port.subscribe({ documents: ['c'] }, () => {});
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(made.length, 2);
+  port.dispose();
+});
+
+test('a name the engine does not watch is told to the subscribers naming it alone, a later one at once, and left out of the next address', async () => {
+  const { made, FakeSource, live } = fakeEventSource();
+  const port = createEventStream({ EventSource: FakeSource, fetch: async () => { throw new Error('not asked'); } });
+  const document = [];
+  const job = [];
+  port.subscribe({ documents: ['a'] }, event => document.push(event));
+  port.subscribe({ exports: ['old-job'] }, event => job.push(event));
+  await settled();
+  assert.equal(live()[0].url, '/api/events?doc=a&export=old-job');
+  live()[0].answer();
+  live()[0].say('refused', { kind: 'export', name: 'old-job', error: 'no export old-job here' });
+  assert.deepEqual([document, job.map(({ event, data }) => [event, data.name])], [[], [['refused', 'old-job']]]);
+  const later = [];
+  port.subscribe({ exports: ['old-job'], documents: ['b'] }, event => later.push(event));
+  await settled();
+  assert.deepEqual(later.filter(({ event }) => event === 'refused').map(({ data }) => data.name), ['old-job']);
+  assert.equal(live()[0].url, '/api/events?doc=a&doc=b', 'opened again without it');
+  assert.equal(made.length, 2);
+  port.dispose();
+});
+
+test('ONE subscription follows an export job through every state: the stream is not opened again per state; a stream the engine answers otherwise than 400 is let go', async () => {
+  const { made, FakeSource, live } = fakeEventSource();
+  let cancelled = 0;
+  const fetch = async () => new Response(new ReadableStream({ cancel() { cancelled += 1; } }), { status: 503 });
+  const port = createEventStream({ EventSource: FakeSource, fetch, setTimeout: () => 1, clearTimeout: () => {} });
+  port.subscribe({ documents: ['d1'] }, () => {});
+  await settled();
+  const states = [];
+  const stop = port.subscribe({ exports: ['j1'] }, ({ event, data }) => { if (event === 'export') states.push(data.state); });
+  await settled();
+  for (const state of ['queued', 'running', 'ready']) live()[0].say('export', { id: 'j1', state });
+  stop();
+  await settled();
+  assert.deepEqual([states, made.length], [['queued', 'running', 'ready'], 3]);
+  live()[0].drop(true);
+  await settled();
+  await settled();
+  assert.equal(cancelled, 1, 'the answer read only to hear a refusal is let go');
   port.dispose();
 });
