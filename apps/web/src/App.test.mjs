@@ -266,7 +266,7 @@ test('the update button: from the engine\'s facts, a click begins the update, th
   const answers = [serverRead({ update: { version: '0.9.0', latest: '0.9.1', state: 'working', at: 5, asked: true } }), null,
     serverRead({ release: '0.9.1', instance: 'second', update: { version: '0.9.1', latest: null, state: 'idle' } })];
   const { fetch, calls } = engineFetch(url => {
-    if (url === '/api/local/update') return new Response(JSON.stringify({ release: '0.9.0', instance: 'first', cadUpdate: { version: '0.9.0', latest: '0.9.1', state: 'working' } }),
+    if (url === '/api/local/update') return new Response(JSON.stringify({ release: '0.9.0', instance: 'first', update: { version: '0.9.0', latest: '0.9.1', state: 'working' } }),
       { status: 202, headers: { 'content-type': 'application/json' } });
     if (url === '/api/server') { const next = answers.length > 1 ? answers.shift() : answers[0]; if (!next) throw new TypeError('Failed to fetch'); return next; }
     return undefined;
@@ -300,7 +300,7 @@ test('the update button: from the engine\'s facts, a click begins the update, th
 test('a failed update is the viewer\'s alert, from the engine\'s facts, and is put away on the engine', async () => {
   const { dom, window } = pageAt('http://cad.local/');
   const { fetch, calls } = engineFetch(url => (url === '/api/local/update' ? { release: '0.9.0', instance: 'first',
-    cadUpdate: { version: '0.9.0', latest: '0.9.1', state: 'failed', at: 42, cause: 'in_use', said: 'in use', dismissed: true } } : undefined));
+    update: { version: '0.9.0', latest: '0.9.1', state: 'failed', at: 42, cause: 'in_use', said: 'in use', dismissed: true } } : undefined));
   const { client, workspace } = engineOver(fetch, eventsPort(), serverRead({
     update: { version: '0.9.0', latest: '0.9.1', state: 'failed', at: 42, cause: 'in_use', said: 'in use' } }));
   const root = createRoot(window.document.getElementById('root'));
