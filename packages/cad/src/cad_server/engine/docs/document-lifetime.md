@@ -74,9 +74,11 @@ wherever its file is. Nothing else makes one: not an export, not a folder's list
 `reached` is kept only while a page named the file by another path that still reaches it (a file in a linked
 folder is in the project it was reached in). An entry goes when the home's Remove forgets it (**Forgetting**),
 and, with any write, once its file is gone, unless it is pinned: a pinned file comes back with its file.
-Recents is every entry whose file is there now (`cad_server.viewer.recents`): pinned first, then by last
+Recents is every entry (`GET /api/home?place=recents`, `cad_server.viewer.home`): pinned first, then by last
 activity, the later of a row's `opened` and `updated` (the file's time on disk), with the file's size from the
-same one `stat`; a model's script is never read for it. A file that is gone is on no list.
+same one `stat`; a model's script is never read for it. Starred is the pinned entries. An entry whose file is gone is
+listed `gone`, with no version, size or time, and as it is once it is back (**The home**); `/api/v1`'s
+Recents (`cad_server.viewer.recents`) lists only the files that are there.
 
 The file is written whole (`state.Folder.write`: beside its target, then replaced), and a change is a read and a
 write under one lock of the engine's process, which is its one writer; two processes writing in the same instant
@@ -90,11 +92,11 @@ removes it (one an earlier build wrote names none, and goes once nothing in it w
 the file's when the note was written (its state: `state.file_version`, `ids.stamp`), and a note is read only while it is
 the file's version now: a file that changed has no count and no picture until one is in hand again, which replaces the note
 whole. It is filled only with what the engine already holds, and nothing is ever read to fill one: a file's
-part occurrences as the page that read it counted them, of the bytes it read (`PATCH /api/v1/documents`, `count`,
-with their `x-cad-version`: an `.xbf`, a STEP), from a build's facts
+part occurrences as the page that read it counted them, of the bytes it read (`POST /api/home`'s `count`, as
+`PATCH /api/v1/documents`'s, with their `x-cad-version`: an `.xbf`, a STEP), from a build's facts
 or a hand-over's structure as it registers, and from the document an export wrote an `.xbf` from
-(`Models.exported`); its picture when the page showing it sends one. Recents and a project's page list `parts` and
-the picture from it. An `.xbf` exported to another path, or copied, is another file, so another document with its
+(`Models.exported`); its picture when the page showing it sends one (`POST /api/home`'s `picture`, of the bytes of
+the version it names). Every list of the home says `parts` and the picture from it. An `.xbf` exported to another path, or copied, is another file, so another document with its
 own id, note and card.
 
 **An id's path.** With no record, an id is found from its path alone (`Models.locate`, the application's
@@ -176,8 +178,9 @@ from `model_info`) -- "the last run of turbine failed; exporting its previous go
 status` ends that document's line with "serving its previous good build".
 
 **Forgetting.** cad deletes no document: a document is its file, and deleting a file is the person's own act,
-after which it is on no list and its id names nothing. What a person can take back is its place in the library:
-the home's Remove (`PATCH /api/v1/documents` with `remove`) forgets the file (`Models.forget`) -- what the engine
+after which its id names nothing, and only the library's entry of it is listed, gone. What a person can take back is
+its place in the library: the home's Remove (`POST /api/home` with `remove`; `PATCH /api/v1/documents` with `remove`
+under `/api/v1`) forgets the file (`Models.forget`) -- what the engine
 holds of it (its row, the server's copy and its page; a live document's worker keeps its memo, and its next run
 registers the document again) and its library entry -- and touches no file, nor what the cache derived of its
 bytes (its note, its kept checks), which is the file's whether or not it is in Recents. A file in a project's folder stays on its folder's page: the folder lists it. An

@@ -92,10 +92,15 @@ POST_GUARD_HEADER = "x-cad-viewer"
 # A thumbnail travels as base64 in the change's JSON: 512 KiB of PNG, and room for the rest, an earlier
 # release's page's second picture included (its dark theme's, which is not read).
 _LIBRARY_BODY_LIMIT = 1536 * 1024
+# The changes a page makes to what the home shows (``POST /api/home``), each with what it takes beside its id.
+_HOME_ACTIONS = {"star": (), "unstar": (), "opened": (), "remove": (), "picture": ("png", "version"),
+                 "count": ("parts", "version")}
 
 
 _CAD_EXTENSIONS = ", ".join(sorted(VIEWER_EXTENSIONS))
 _LOOPBACK_NAMES = frozenset({"127.0.0.1", "localhost", "::1"})
+# The kinds of documents the engine reads, and what each exports (``GET /api/server``'s ``kinds``).
+_KINDS_READ = {"reads": list(KINDS), "exports": {kind: list(formats) for kind, formats in EXPORTS.items()}}
 
 
 def _release() -> str:
@@ -748,6 +753,10 @@ class CadApp:
                 return self._methods(request, {"GET": lambda: self._relay(request, response, "/api/v1/look/environment")})
             if head == "documents":
                 return self._documents(request, response, rest)
+            if head == "server" and not rest:
+                return self._methods(request, {"GET": lambda: send_json(response, 200, self.api_server())})
+            if head == "projects":
+                return self._projects(request, response, rest)
             return self._family(request, response, head, rest)
         if not pathname.startswith("/api/"):
             raise ApiError(404, f"no route {pathname}", _ROUTES_HINT)
@@ -757,18 +766,26 @@ class CadApp:
             return self._document_routes(request, response, rest)
         if head == "events" and not rest:
             return self._methods(request, {"GET": lambda: self._events(request, response)})
+        if head == "home" and not rest:
+            return self._methods(request, {"GET": lambda: send_json(response, 200, self._home(request.query)),
+                                           "POST": lambda: send_json(response, 200, self._change_home(request))})
+        if head == "server" and not rest:
+            return self._methods(request, {"GET": lambda: send_json(response, 200, self.server_read())})
+        if head == "projects":
+            # Opened and forgotten here; read by the home's read of each place (``GET /api/home``).
+            if not rest:
+                return self._methods(request, {"POST": lambda: self._open_project(request, response)})
+            if len(rest) == 1:
+                return self._methods(request, {"DELETE": lambda: self._remove_project(response, rest[0])})
+            raise ApiError(404, f"no route {request.path}", _ROUTES_HINT)
         return self._family(request, response, head, rest)
 
     def _family(self, request, response, head, rest) -> None:
-        """A family the same under ``/api`` and ``/api/v1``: who the engine is, the person's settings, the projects,
-        the export jobs, this computer's actions."""
-        if head == "server" and not rest:
-            return self._methods(request, {"GET": lambda: send_json(response, 200, self.api_server())})
+        """A family the same under ``/api`` and ``/api/v1``: the person's settings, the export jobs, this computer's
+        actions."""
         if head == "settings" and not rest:
             return self._methods(request, {"GET": lambda: send_json(response, 200, self.settings()),
                                            "PUT": lambda: send_json(response, 200, self._change_settings(request))})
-        if head == "projects":
-            return self._projects(request, response, rest)
         if head == "exports":
             return self._export_jobs(request, response, rest)
         if head == "local":
@@ -786,8 +803,29 @@ class CadApp:
         """``GET /api/v1/server``: who this engine is (``server_info``), the token of this start of it
         (``instance``: a page that sees another one reloads), the kinds of documents it reads and
         what each exports, and the release this server runs (``release``)."""
-        return {**self.server_info(), **self._version(),
-                "kinds": {"reads": list(KINDS), "exports": {kind: list(formats) for kind, formats in EXPORTS.items()}}}
+        return {**self.server_info(), **self._version(), "kinds": _KINDS_READ}
+
+    def server_read(self) -> dict:
+        """``GET /api/server``: who this engine is -- the engine's facts its event stream says (``engine_facts``:
+        ``instance``, ``identityToken``, ``release``, ``update``, ``notices``), the system its file manager is
+        (``platform``), the person's home folder and the folder of the most recent launch (``home``, ``start``) --,
+        what it does here for whoever asks (``capabilities``) and the kinds of documents it reads and what each
+        exports (``kinds``)."""
+        info = self.server_info()
+        return {"app": info["app"], **self.engine_facts(), "platform": info["platform"], "home": info["home"],
+                "start": info["start"], "capabilities": self.capabilities(), "kinds": _KINDS_READ}
+
+    def capabilities(self) -> dict:
+        """What this engine does for the caller asking, as data: a chooser for the home's Import (``pick``), one that
+        takes a file or a folder at once (``pickAny``, a Mac's), a file manager Reveal opens (``reveal``), the page's
+        link (``link``: ``GET /api/local/link``), the web viewer's page opened in the person's browser by the caller's
+        own server (``openInBrowser``: a CAD app's, on a computer with a display; the browser page is a browser), and
+        usage counted (``activity``: ``POST /api/local/activity``)."""
+        from .browser_open import display_refusal
+
+        return {"pick": self.pick, "pickAny": self.pick_any, "reveal": self.reveal, "link": self.issue_link is not None,
+                "openInBrowser": _CALLER.get() is not None and display_refusal() is None,
+                "activity": self.analytics is not None}
 
     def settings(self, share=None) -> dict:
         """``GET /api/v1/settings``: the person's settings every CAD view reads -- the language they
@@ -1299,11 +1337,11 @@ class CadApp:
     def _subjects(self, idents, places, exports, refused: list | None = None) -> tuple[list, list, list, list]:
         """What a stream or a caller without one names (``_events``, ``events_since``): each document by id, with its
         file and kind where it names one now (``(id, path, kind)``); each place of the home, checked
-        (``watcher.parse_place``); each export job, one of this router's; and a preview's ``document`` event each, what
+        (``home.parse_place``); each export job, one of this router's; and a preview's ``document`` event each, what
         it is now (a preview never changes). A name that is none of these -- an id that is no document id, a place
         that is none, a job this router does not hold -- is a ``ValueError``, or, given ``refused``, is left out and
         said there, ``{"kind": "document" | "place" | "export", "name", "error"}``, and the rest stand."""
-        from .watcher import parse_place
+        from .home import parse_place
 
         def refuse(kind: str, name: Any, error: str) -> None:
             if refused is None:
@@ -1382,37 +1420,100 @@ class CadApp:
         return {"instance": found["instance"], "identityToken": self.identity_token, "release": found["release"],
                 "update": found["cadUpdate"], "notices": found["cadNotices"]}
 
-    def home_place(self, place) -> tuple[object, list[str]]:
-        """What the home's read of ``place`` answers now (``watcher.parse_place``: Recents, the projects, a project's
-        folder), and the records that answer is read from: the library's file, each listed file and the cache's note
-        of it, a project's root and folder. ``(None, ...)`` for a place that names nothing now."""
-        from cad_server.engine.library import DOCUMENTS, LIBRARY, NOTE
+    def home_place(self, place, words: str = ""):
+        """The home's read of ``place`` now (``home.read``: Recents, Starred, the projects, a project's folder; with
+        ``words``, a search of its documents): what ``GET /api/home`` answers, and what the watcher's ``home`` event
+        says the revision of. One function for both."""
+        from .home import read
 
-        from .projects import below
-        from .recents import listing
-        from .watcher import parse_place
+        return read(self, place, words)
 
-        what, project, path = parse_place(place)
-        looked = [str(self.library.state.path(LIBRARY))]
-        if what == "projects":
-            answer = self.project_list()
-            return answer, looked + [os.path.normpath(record["root"]) for record in self.projects.list()]
-        if what == "recents":
-            rows = listing(self.library, self.notes, self.projects)
+    def _home(self, query) -> dict:
+        """``GET /api/home?place=<place>[&q=<words>]``: the place's read (``home.py``), 404 where it names nothing now (a
+        project forgotten, a folder gone). Each CAD file a project's folder answers is known by its id from now on
+        (``remember``), so its row's ``id`` opens its page and reads it; any other file there is no document, and its
+        id names it to Open in alone (``_listed``)."""
+        place = query.get("place")
+        if not place:
+            raise ValueError("the home is read a place at a time: ?place=recents, starred, projects or project/<id>[/<path>]")
+        found = self.home_place(place, query.get("q") or "")
+        if found.answer is None:
+            raise ApiError(404, found.nowhere, "GET /api/home?place=projects lists the projects")
+        if place.startswith("project/"):
+            for row in found.answer["rows"]:
+                if row["folder"]:
+                    continue
+                if row["kind"] is None:
+                    self._listed[row["id"]] = os.path.normpath(row["path"])
+                    continue
+                if self.file_of(row["id"]) is None:
+                    self.remember(row["path"])
+                reached = os.path.normpath(row["path"])
+                if os.path.normcase(reached) != os.path.normcase(self.file_of(row["id"]) or reached):
+                    self._reached_by[row["id"]] = reached
+        return found.answer
+
+    def _change_home(self, request) -> dict:
+        """``POST /api/home``: a change to what the home shows, of a document by its id (``_HOME_ACTIONS``), answered
+        ``{"row"}``, the document's row as it is now: ``star``, ``unstar``, ``opened`` (a page opened it: its library
+        entry, made where it had none, and counted), ``remove`` (forgotten from Recents: its entry, and what the engine
+        holds of it; no file changes), ``picture`` (``png``) and ``count`` (``parts``), each with the ``version`` of the
+        file it was read at (its state token, its bytes' ``x-cad-version``) and kept only while the file is that
+        version. A file that is gone is unstarred and forgotten all the same. Every page's stream says each place as it
+        is now, at once."""
+        from cad_server.engine.library import reaching
+        from cad_server.engine.state import file_version
+
+        from .home import picture_png, present, row_of
+
+        self._limit(request, _LIBRARY_BODY_LIMIT)
+        payload = json.loads(request.body() or b"{}")
+        if type(payload) is not dict or payload.get("action") not in _HOME_ACTIONS:
+            raise ValueError(f"a change to the home is {{\"action\": {' | '.join(_HOME_ACTIONS)}, \"id\"}}")
+        action, ident = payload["action"], payload.get("id")
+        takes = ("action", "id", *_HOME_ACTIONS[action])
+        if not set(payload) <= set(takes):
+            raise ValueError(f"{action} takes {', '.join(takes[1:])}")
+        if not is_id(ident):
+            raise ValueError(f"{ident!r} is not a document id")
+        either = action in ("unstar", "remove")  # what a file that is gone takes all the same
+        path = self._file_of(ident) or (self._named(ident) if either else None)
+        if path is None or (not either and present(path) is None):
+            named = path or self._named(ident)
+            raise ApiError(404, f"no document {ident} is here", "open the file from where it is now",
+                           **({"path": to_posix_path(named)} if named else {}))
+        version = payload.get("version")
+        if "version" in _HOME_ACTIONS[action]:
+            if not isinstance(version, str) or not version:
+                raise ValueError(f"{action} takes the version of the file it was read at: its x-cad-version")
+            version = version.strip('"')
+        if action == "star":
+            self.library.pin(path, True)
+        elif action == "unstar":
+            self.library.pin(path, False)
+        elif action == "remove":
+            self.forget(ident)
+        elif action == "picture":
+            png = picture_png(payload.get("png"))
+            if version == file_version(path):  # a picture of other bytes than the file's now is none of it
+                self.notes.picture(path, png, version)
+        elif action == "count":
+            parts = payload.get("parts")
+            if type(parts) is not int or parts < 0:
+                raise ValueError("a count's parts is a whole number")
+            if version == file_version(path):  # a count of other bytes than the file's now is no note of it
+                self.notes.count(path, parts, version)
         else:
-            record = self.projects.get(project)
-            if record is None:
-                return None, looked
-            looked.append(os.path.join(record["root"], *below(path)))
-            try:
-                answer = self.projects.folder(record, path, self.notes)
-            except NoFolder:
-                return None, looked
-            rows = answer["documents"]
-        for found in rows:
-            looked.append(os.path.normpath(found["path"]))
-            looked.append(str(self.notes.cache.path(f"{DOCUMENTS}/{found['id']}/{NOTE}")))
-        return (rows if what == "recents" else answer), looked
+            self.library.opened(path, reached=self._reached_by.get(ident))
+            if self.analytics is not None:
+                if self._holds_model(ident):
+                    self.analytics.opened_document(ident)
+                else:
+                    self.analytics.opened(path)
+        self.watcher.refresh_home()  # every page's stream says its place as it is now
+        entry = self.library.read()["files"].get(ident) or {}
+        reached = reaching(entry.get("reached"), path) or self._reached_by.get(ident)
+        return {"row": row_of(self, ident, path, entry=entry, reached=reached)[0]}
 
     # --- a kind's documents: /api/v1/documents/<kind>/<id>/... --------------------------
 
@@ -1661,19 +1762,11 @@ class CadApp:
         raise ApiError(404, f"no route {request.path}", _ROUTES_HINT)
 
     def project_list(self) -> dict:
-        """``GET /api/v1/projects``: every project (``projects.py``), the one with the latest activity first:
-        when it was last opened as one, or a file in it was opened. No folder is read."""
-        from cad_server.engine.library import reaching
+        """``GET /api/v1/projects``: every project, the one with the latest activity first (``home.listed_projects``,
+        what every read of the home answers)."""
+        from .home import listed_projects
 
-        records = self.projects.list()
-        activity = {record["id"]: record.get("opened") or 0 for record in records}
-        for entry in self.library.read()["files"].values():
-            found = self.projects.holding(reaching(entry.get("reached"), entry["path"]), entry["path"], records) \
-                if entry.get("opened") else None
-            if found is not None:
-                activity[found["id"]] = max(activity[found["id"]], entry["opened"])
-        return {"projects": [public(record) for record in sorted(records, key=lambda record: activity[record["id"]],
-                                                                 reverse=True)]}
+        return {"projects": listed_projects(self.library, self.projects)}
 
     def project(self, ident, query) -> dict:
         """``GET /api/v1/projects/<id>``: one folder of the project (``projects.Projects.folder``) -- ``path``,
@@ -1716,6 +1809,7 @@ class CadApp:
             raise ApiError(404, f"no folder at {payload['path']}", "name a folder that exists, by its absolute path") from None
         except Refused as refusal:
             raise ApiError(400, str(refusal), refusal.hint) from None
+        self.watcher.refresh_home()  # every page's stream says its place as it is now
         send_json(response, 201 if made else 200, {"project": public(record), "made": made})
 
     def _remove_project(self, response, ident) -> None:
@@ -1724,6 +1818,7 @@ class CadApp:
         ``GET /api/v1/projects`` lists them."""
         if not self.projects.remove(ident):
             raise ApiError(404, f"no project {ident}", "GET /api/v1/projects lists the projects")
+        self.watcher.refresh_home()  # every page's stream says its place as it is now
         send_json(response, 200, self.project_list())
 
     # --- local: this computer's -------------------------------------------------
@@ -1930,7 +2025,7 @@ class CadApp:
         (``count`` with ``parts`` and ``version``: how many part occurrences the page read in the file at that
         version, its bytes' ``etag``, which the cache's note keeps while the file is that version; the engine reads
         no document to count it)."""
-        from .recents import present, thumbnail_png
+        from .home import picture_png as thumbnail_png, present
 
         if type(payload) is not dict:
             raise ValueError("a recents change is {action, path}")
