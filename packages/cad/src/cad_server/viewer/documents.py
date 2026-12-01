@@ -13,6 +13,7 @@ from cad.registry import DOCUMENT_TYPES
 
 from .backend import absolute_path
 from .scanner import node_basename
+from .threads import start_shared
 
 # The files the engine reads into its own documents: every type viewed as one (``cad.registry``).
 ENGINE_DOCUMENTS = tuple(extension for entry in DOCUMENT_TYPES.values() if entry.view == "document"
@@ -126,7 +127,7 @@ class EngineDocuments:
             if serve is not None:
                 return serve
             serve = self._serves[ident] = _Serve()
-        threading.Thread(target=self._run, args=(serve, path), name="cad-engine-serve", daemon=True).start()
+        start_shared(self._run, args=(serve, path), name="cad-engine-serve")  # every request for the file joins it
         return serve
 
     def _run(self, serve: _Serve, path: str) -> None:

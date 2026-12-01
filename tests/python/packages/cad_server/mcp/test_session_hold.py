@@ -110,7 +110,7 @@ class SessionHoldTest(unittest.TestCase):
         stl.write_bytes(b"solid t\nendsolid t\n")
         mcp, app = self.session()
         result, _ = self.call(mcp, "cad_open", {"source": str(stl)})
-        read = result["structuredContent"]["launch"]["document"]
+        read = result["_meta"]["dev.texttocad/document"]  # the page's alone: UI-only metadata
         self.assertNotIn(read["id"], self.server.watched())
         result, _ = self.call(mcp, "cad_sync", {"view": "v1", "surface": "agent", "app": app,
                                                 "watch": {"documents": [read["id"]]}})
