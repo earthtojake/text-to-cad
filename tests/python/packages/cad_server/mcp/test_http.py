@@ -204,7 +204,7 @@ class HttpSessionsTest(unittest.TestCase):
         first, second = self.proxy(), self.proxy()
         self.assertNotEqual(first.session, second.session)
         # Over the real transport, a request without the page's capability is refused, never routed.
-        refused = self.tool(first, 'cad_http', {'method': 'GET', 'url': '/api/v1/settings'})
+        refused = self.tool(first, 'cad_http', {'method': 'GET', 'url': '/api/settings'})
         self.assertTrue(refused['isError'])
         self.assertEqual(refused['structuredContent'], {'refused': 'capability'})  # why alone, nothing routed
         info = request({'op': 'status'})
@@ -218,9 +218,13 @@ class HttpSessionsTest(unittest.TestCase):
         # Each host connection has its own capability: another's view reaches nothing here.
         self.assertNotEqual(self.tool(second, 'cad_tab')['_meta']['dev.texttocad/httpToken'], token)
         self.assertTrue(self.tool(second, 'cad_sync', {'view': 'one', 'surface': 'agent', 'app': token})['isError'])
-        reply = self.tool(first, 'cad_http', {'method': 'GET', 'url': '/api/v1/server', 'headers': {'x-cad-app': token}})['structuredContent']
+        reply = self.tool(first, 'cad_http', {'method': 'GET', 'url': '/api/server', 'headers': {'x-cad-app': token}})['structuredContent']
         self.assertEqual(reply['status'], 200)
-        self.assertEqual(json.loads(base64.b64decode(reply['body']))['pid'], info['pid'])
+        engine = json.loads(base64.b64decode(reply['body']))
+        # And the hand-over an earlier release's card reads across an update, through the same tunnel: the same engine.
+        reply = self.tool(first, 'cad_http', {'method': 'GET', 'url': '/api/v1/server', 'headers': {'x-cad-app': token}})['structuredContent']
+        self.assertEqual((reply['status'], json.loads(base64.b64decode(reply['body']))),
+                         (200, {key: engine[key] for key in ('release', 'instance', 'identityToken')}))
         first.close()
         self.assertEqual(self.call(second, 'ping'), {})
         self.assertEqual(request({'op': 'status'})['pid'], info['pid'])
@@ -232,7 +236,7 @@ class HttpSessionsTest(unittest.TestCase):
 
         proxy = self.proxy()
         token = self.tool(proxy, 'cad_tab')['_meta']['dev.texttocad/httpToken']
-        reply = self.tool(proxy, 'cad_http', {'method': 'GET', 'url': '/api/v1/local/link', 'headers': {'x-cad-app': token}})['structuredContent']
+        reply = self.tool(proxy, 'cad_http', {'method': 'GET', 'url': '/api/local/link', 'headers': {'x-cad-app': token}})['structuredContent']
         self.assertEqual(reply['status'], 200)
         fresh = json.loads(base64.b64decode(reply['body']))
         self.assertEqual((set(fresh), int(fresh['link'].split('.')[0])), ({'link', 'expires'}, fresh['expires']))
