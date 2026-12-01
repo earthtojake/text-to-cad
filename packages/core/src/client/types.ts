@@ -419,13 +419,14 @@ export interface CadSettingsChange {
 }
 /**
  * What a workspace's watch hears: a place whose revision is another than its last read's (read it again), the engine's
- * facts or the settings as they are now, the engine going away and coming back, or a place it would not watch.
+ * facts or the settings as they are now, the engine going away (`refused`: one answers and refuses the page's token)
+ * and coming back, or a place it would not watch.
  */
 export type WorkspaceChange =
   | { type: 'home'; place: HomePlace; revision: string | null }
   | { type: 'engine'; engine: EngineFacts }
   | { type: 'settings'; settings: CadSettings }
-  | { type: 'connection'; connected: boolean }
+  | { type: 'connection'; connected: boolean; refused?: boolean }
   | { type: 'refused'; place?: HomePlace; error: string };
 /**
  * A local engine's workspace (`createWorkspace`): the home, a place at a time, and what a person does to it; this
