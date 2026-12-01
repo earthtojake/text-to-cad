@@ -116,3 +116,20 @@ export function createCrashReporter(send, { fileOf = scriptFileOf, limit = MAX_R
     }
   };
 }
+
+/**
+ * The page's crashes nothing caught -- an error, a promise refused with none to hear it -- handed to `report` (a
+ * `createCrashReporter`'s) as they happen, on `target` (the page's window). Answers how to stop.
+ * @param {(error: unknown) => void} report
+ * @param {Pick<Window, 'addEventListener' | 'removeEventListener'>} [target]
+ */
+export function listenForCrashes(report, target = globalThis.window) {
+  const onError = (event) => report(event.error);
+  const onRejection = (event) => report(event.reason);
+  target.addEventListener('error', onError);
+  target.addEventListener('unhandledrejection', onRejection);
+  return () => {
+    target.removeEventListener('error', onError);
+    target.removeEventListener('unhandledrejection', onRejection);
+  };
+}

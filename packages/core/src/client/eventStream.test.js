@@ -190,3 +190,19 @@ test('an export job named is one more name on the stream, which is not opened ag
   assert.equal(cancelled, 1, 'the answer read only to hear a refusal is let go');
   port.dispose();
 });
+
+test('an engine that answers and refuses the page\'s token is no engine of the page\'s: said gone, and refused', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const { FakeSource, live } = fakeEventSource();
+  const fetch = async () => Response.json({ error: 'engine token required', hint: 'open the link again' }, { status: 403 });
+  const port = createEventStream({ EventSource: FakeSource, fetch, retryMs: [1000] });
+  const heard = [];
+  port.subscribe({ places: ['recents'] }, event => heard.push(event));
+  await Promise.resolve();
+  live()[0].answer();
+  live()[0].drop(true);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(heard.filter(({ event }) => event === 'connection').map(({ data }) => data),
+    [{ connected: false }, { connected: false, refused: true }]);
+  port.dispose();
+});
