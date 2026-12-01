@@ -1,6 +1,6 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createCrashReporter, provideXbfLookEnvironment, type CadPageCrash } from '@cad/core/client';
+import { createCrashReporter, listenForCrashes, provideXbfLookEnvironment, type CadPageCrash } from '@cad/core/client';
 import { version } from '../package.json';
 import Connection from './Connection';
 import Notice, { noticeTranslator } from './Notice';
@@ -9,7 +9,7 @@ import { appCapability } from './host/capability';
 import { createChannel, declaresServerTools } from './host/channel';
 import { createServer, PROTOCOL } from './host/server';
 import { lookEnvironment } from './host/look';
-import { createTunnelClient, createTunnelFetch } from './host/tunnel';
+import { createTunnelFetch, createTunnelWorkspace } from './host/tunnel';
 import type { CadShell } from './host/shell';
 import './styles.css';
 
@@ -21,8 +21,7 @@ const waiting: CadPageCrash[] = [];
 let sendCrash = (crash: CadPageCrash) => { waiting.push(crash); };
 const chunkOf = (url: string) => (globalThis as { __cadChunks?: Record<string, string> }).__cadChunks?.[url] ?? '<?>';
 const reportCrash = createCrashReporter(crash => sendCrash(crash), { fileOf: chunkOf });
-window.addEventListener('error', event => reportCrash(event.error));
-window.addEventListener('unhandledrejection', event => reportCrash(event.reason));
+listenForCrashes(reportCrash);
 
 // A kernel document's regular modes are drawn in the page's own look, its environment image inlined in this build
 // (`host/look.ts`): nothing is asked of the engine for it.
@@ -78,8 +77,9 @@ async function start(shell: CadShell) {
     const token = appCapability(result);
     if (!token) channel.refusedCapability('capability');
     const server = createServer(bridge, token ?? '', channel);
-    const reporting = createTunnelClient(createTunnelFetch(server), { pollIntervalMs: 0 });
-    sendCrash = crash => reporting.reportActivity({ crash });
+    // The page's crashes, told to the engine for its telemetry where it counts usage (what the launch said it does).
+    const reporting = createTunnelWorkspace(createTunnelFetch(server), { server: launch.server ?? null });
+    sendCrash = crash => reporting.activity({ crash });
     waiting.splice(0).forEach(sendCrash);
     root.render(<StrictMode><Connection bridge={bridge} server={server} channel={channel} launch={launch} /></StrictMode>);
   } catch (error) {

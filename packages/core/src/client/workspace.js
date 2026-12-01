@@ -93,12 +93,13 @@ export function settingsOf(value) {
  * as the host read it (the web's boot) or was handed it (the CAD app's launch): what the engine does for who asks
  * (`capabilities`) is that, as data. `events`: the host's events port, without which nothing is watched. `inline`: a
  * picture is answered as its bytes in a `data:` address, for a page that cannot load the engine's addresses itself
- * (the CAD app's frame); else as its address.
+ * (the CAD app's frame); else as its address. `given`: reads of places the host holds already (the CAD app's home
+ * launch carries Recents'), each answering the first read of its place instead of asking the engine.
  * @param {{ origin?: string, fetch?: typeof fetch, server?: object | null, events?: import('./types.js').CadEventsPort | null,
- *   inline?: boolean }} [options]
+ *   inline?: boolean, given?: readonly object[] }} [options]
  * @returns {import('./types.js').Workspace}
  */
-export function createWorkspace({ origin = '', fetch: fetchImpl = globalThis.fetch, server = null, events = null, inline = false } = {}) {
+export function createWorkspace({ origin = '', fetch: fetchImpl = globalThis.fetch, server = null, events = null, inline = false, given = [] } = {}) {
   origin = normalizeViewerOrigin(origin);
   const at = path => viewerOriginUrl(origin, path);
   let known = serverOf(server);
@@ -108,6 +109,7 @@ export function createWorkspace({ origin = '', fetch: fetchImpl = globalThis.fet
   const reading = new Map();
   const listeners = new Set();
   let settings = null;
+  const held = new Map(given.map(homeReadOf).filter(read => read.place && read.q === null).map(read => [read.place, read]));
 
   const json = (path, { method = 'GET', body, signal, operation = 'workspace' } = {}) => requestViewerJson(at(path),
     { method, signal, cache: 'no-store', ...(body === undefined ? (method === 'GET' ? {} : { headers: { 'x-cad-viewer': '1' } })
@@ -127,6 +129,12 @@ export function createWorkspace({ origin = '', fetch: fetchImpl = globalThis.fet
     get capabilities() { return known.capabilities; },
     async home(place, { q = '', signal } = {}) {
       const words = String(q || '').trim();
+      const kept = words ? null : held.get(place);
+      if (kept) {
+        held.delete(place);
+        revisions.set(place, kept.revision);
+        return kept;
+      }
       const query = new URLSearchParams({ place: String(place) });
       if (words) query.set('q', words);
       const pending = words ? null : { heard: undefined };

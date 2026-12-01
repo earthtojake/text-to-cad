@@ -1,9 +1,8 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
-import { useAnalyticsConsent } from '@cad/ui/consent';
-import { useWhatsNew } from '@cad/ui/whats-new';
-import { translator, useLanguage } from '@cad/ui/i18n';
+import { translator } from '@cad/ui/i18n';
 import { viewerLinks } from '@cad/ui/links';
-import { UpdateButton, useUpdate, type UpdateCalls } from '@cad/ui/update';
+import { useViewerShell } from '@cad/ui/shell';
+import { UpdateButton } from '@cad/ui/update';
 import { createTabStore, memoryTabRecord } from '@cad/ui/tab-store';
 import { normalizePath } from '@cad/ui/cad-viewer';
 import { version } from '../package.json';
@@ -11,14 +10,15 @@ import type { Bridge, HostContext } from './host/bridge';
 import { declaresOpenLinks } from './host/channel';
 import { hostDisplayName } from './host/hostName';
 import { captureSettled, fitCapture } from './host/capture';
+import { frameClipboard } from './host/clipboard';
 import { frameDocumentStore } from './host/files';
 import { createLaunchedReads } from './host/launched';
 import { createLiveRegistry, describeView } from './host/live';
 import { chatReach } from './host/prompt';
-import { followedUpdate, forgetFollowedUpdate, loadNextRelease } from './host/release';
+import { loadNextRelease } from './host/release';
 import type { Launch, Server } from './host/server';
 import { createViewSync } from './host/sync';
-import { createTunnelClient, createTunnelFetch, TUNNEL_ORIGIN } from './host/tunnel';
+import { createTunnelClient, createTunnelFetch, createTunnelWorkspace, TUNNEL_ORIGIN } from './host/tunnel';
 import ModelView, { type ViewReporter } from './ModelView';
 import { Banner } from './Notice';
 
@@ -62,12 +62,13 @@ function Frame({ context, overlay = null, children }: { context: HostContext; ov
 
 /**
  * The viewer's page of each document a launch named, from its `browser` (`cad_server/mcp/server.py`'s
- * `_reach`, the link a text client's `cad_show` gives): by absolute path, the home's under ''.
+ * `_reach`, the link a text client's `cad_show` gives): by absolute path and by its document's id, the home's under ''.
  */
 type Pages = ReadonlyMap<string, string>;
 function withPage(pages: Pages, launch: Launch): Pages {
   if (typeof launch.browser !== 'string') return pages;
-  return new Map(pages).set(launch.model ? normalizePath(launch.model) : '', launch.browser);
+  const next = new Map(pages).set(launch.model ? normalizePath(launch.model) : '', launch.browser);
+  return launch.document?.id ? next.set(launch.document.id, launch.browser) : next;
 }
 
 /**
@@ -90,8 +91,8 @@ export function pageOf(pages: Pages, model: string | null): string | null {
 }
 
 /**
- * Open the web viewer's page of `model` (the home's with none) in the person's browser. The server
- * opens it itself, from this computer (`POST /api/v1/local/browser/open`, the app's alone, naming the
+ * Open the web viewer's page of `model` (a document's id; the home's with none) in the person's browser. The server
+ * opens it itself, from this computer (`POST /api/local/browser/open`, the app's alone, naming the
  * document and never a URL), as a host may not follow a link to a loopback page (Codex does not);
  * where it cannot (no display, a remote shell), the launch's page goes through the host's open-link
  * request where it offers one, else as a plain link.
@@ -99,7 +100,7 @@ export function pageOf(pages: Pages, model: string | null): string | null {
 async function openBrowserPage({ tunnel, bridge, model, page }: {
   tunnel: typeof fetch; bridge: Bridge; model: string | null; page: string;
 }) {
-  const response = await tunnel(`${TUNNEL_ORIGIN}/api/v1/local/browser/open`, {
+  const response = await tunnel(`${TUNNEL_ORIGIN}/api/local/browser/open`, {
     method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ model }),
   }).catch(() => null);
   if (response?.ok) return;
@@ -130,22 +131,14 @@ export default function App({ bridge, server, launch: initial }: { bridge: Bridg
   const context = useHostContext(bridge);
   // The person's theme, from the app menu: System follows the host's; Light or Dark is theirs, over
   // it, for as long as this view is open (its tab store is the view's own).
-  const tabSettings = useSyncExternalStore(tabStore.settings.subscribe, tabStore.settings.getSnapshot, tabStore.settings.getSnapshot);
-  const preference = tabSettings.appearance;
-  const colorScheme = preference === 'light' || preference === 'dark' ? preference : context.theme === 'dark' ? 'dark' : 'light';
-  // After every host context too: the page's first theme is the host's (`main.tsx`), and a host
-  // change of theme must not undo the person's.
-  useEffect(() => {
-    document.documentElement.classList.toggle('dark', colorScheme === 'dark');
-    document.documentElement.style.colorScheme = colorScheme;
-  }, [colorScheme, context]);
-  const theme = useMemo(() => ({ preference, onPreferenceChange: (value: typeof preference) => tabStore.settings.update({ appearance: value }) }), [preference, tabStore]);
   const chat = useMemo(() => chatReach(bridge.hostCapabilities), [bridge]);
   const [showing, setShowing] = useState<Showing>({ launch: initial, sequence: 0 });
   // The server stopped answering (its process has gone), or answers refusing this view (what it said):
   // the view keeps its model, and says so.
   const [lost, setLost] = useState<boolean | string>(false);
   const shown = useRef<string | null>(null);
+  // The engine's own HTTP origin, from a page the launches carried (below).
+  const engineOrigin = useRef('');
   // The pages the launches carried: the first one's, then each the agent's shows bring.
   const [pages, setPages] = useState<Pages>(() => withPage(new Map(), initial));
   // The document reads the view's launches carried, for whoever opens each document first (`host/launched.ts`).
@@ -174,15 +167,17 @@ export default function App({ bridge, server, launch: initial }: { bridge: Bridg
       sync.focus();
     },
   }), [sync]);
-  // Everything else the view asks of the server travels as viewer requests over `cad_http`: its
-  // model, the library, Open, Reveal and the person's settings. The client polls
-  // nothing: the sync carries the engine's events of what the view watches (its documents' `watch`).
+  // Everything else the view asks of the engine travels as requests over `cad_http`: its documents, the home, Open,
+  // Reveal and the person's settings. Nothing is asked on a timer: the sync carries the engine's events of what the
+  // view watches (its documents' `watch`, the home's places, the engine's facts and the settings). A launched
+  // document is opened with the read its launch carried, its files kept in the frame; the home with the read of
+  // Recents its launch carried; the engine is what its launch said it is.
   const tunnel = useMemo(() => createTunnelFetch(server), [server]);
-  // Its documents' changes come with the sync, their files are kept in the frame, and a launched document is opened with
-  // the read its launch carried.
-  const client = useMemo(() => createTunnelClient(tunnel, { pollIntervalMs: 0, events: sync, store: frameDocumentStore(), given: launched }),
+  const client = useMemo(() => createTunnelClient(tunnel, { events: sync, store: frameDocumentStore(), given: launched }),
     [tunnel, sync, launched]);
   useEffect(() => () => client.dispose(), [client]);
+  const workspace = useMemo(() => createTunnelWorkspace(tunnel, { server: initial.server ?? null, events: sync,
+    given: initial.home ? [initial.home] : [] }), [tunnel, sync]);
 
   useEffect(() => {
     const lifetime = new AbortController();
@@ -200,33 +195,19 @@ export default function App({ bridge, server, launch: initial }: { bridge: Bridg
     return () => { lifetime.abort(); stop(); window.removeEventListener('pointerdown', touched, true); window.removeEventListener('focus', touched); };
   }, [bridge, sync]);
 
-  // The usage stats text-to-cad sends (its telemetry), the same as the browser viewer's: nothing asks here (a
-  // cad command says it once), and the app menu's switch changes it.
-  // The person's language: inferred from the host's locale (its context's `locale`), else the frame's
-  // browser languages, until they choose one in the app menu, which their settings keep for every CAD
-  // view (`useLanguage`, the same as the browser viewer's).
-  const { locale, language } = useLanguage(client.language, { preferred: [context.locale, ...(navigator.languages ?? [navigator.language])] });
-  useEffect(() => { document.documentElement.lang = locale; }, [locale]);
-  const { appSettings } = useAnalyticsConsent(client.consent, locale);
-  // What's new, once after a release with notes is installed, never while the view says its server is gone.
-  const whatsNew = useWhatsNew(client.whatsNew);
-  // cad's own update, as the update button (`@cad/ui/update`), the same as the browser viewer's: the blue icon,
-  // outermost in the navbar, while this install is behind, from what the launch carried (what the server last knew,
-  // so the button draws with the card), read again when the person comes back to the card. A click updates;
-  // meanwhile, and through an automatic update the card finds underway, the card asks where it is and says nothing
-  // of the server's going while the release installs (the plugin's shim opens a new session with the server that
-  // comes back); once a server of another release answers, the card loads that release's app in its own place (the
-  // shell a host keeps: `host/shell.ts`'s `reload`), which says it is updated, once, and suggests restarting the
-  // host app: it reads a release's skills only as a session starts. A card whose shell cannot load another app says
-  // CAD was updated, as a card from another build does. A failure is the viewer's alert (`updater.alert`), from the
-  // server's record; put away, it stays behind its icon in the navbar.
-  const [followed] = useState(followedUpdate);
-  useEffect(() => { forgetFollowedUpdate(); }, []);
+  // What every page with an engine does alike (`@cad/ui/shell`): the person's language -- inferred from the host's
+  // locale, else the frame's languages, until they choose one -- their usage stats answer, What's new, the appearance
+  // (System is the host's theme; Light or Dark the person's, over it, for as long as this view is open), and cad's own
+  // update, from what the launch carried, the engine's facts heard as they change: once an engine of another release
+  // answers after an update the card followed, the card loads that release's app in its own place (the shell a host
+  // keeps: `host/shell.ts`'s `reload`), which says it is updated, once, and suggests restarting the host app, which
+  // reads a release's skills only as a session starts. A card whose shell cannot load another app says CAD was
+  // updated, as a card from another build does.
   const [stale, setStale] = useState(false);
-  const updateCalls = useMemo<UpdateCalls>(() => ({ read: () => client.serverInfo({ fresh: true }),
-    start: () => client.startUpdate(), dismiss: at => client.dismissUpdate(at) }), [client]);
-  const updater = useUpdate(updateCalls, { release: version, cadUpdate: initial.cadUpdate ?? null }, { followed, restartForSkills: true, notices: client.dismissedNotices,
-    onRestarted: () => { if (!loadNextRelease(version)) setStale(true); } });
+  const shell = useViewerShell({ workspace, tabStore, system: context.theme === 'dark' ? 'dark' : 'light',
+    preferred: [context.locale, ...(navigator.languages ?? [navigator.language])], clipboard: frameClipboard,
+    origin: () => engineOrigin.current, update: { restartForSkills: true, onRestarted: () => { if (!loadNextRelease(version)) setStale(true); } } });
+  const { locale, updater } = shell;
   const updating = updater.phase.phase !== 'idle';
   // The navbar's links: the same as every app's (Discord, GitHub and a new issue), followed through the
   // host (a frame cannot open one itself).
@@ -237,7 +218,7 @@ export default function App({ bridge, server, launch: initial }: { bridge: Bridg
   const browsable = !alone && pages.size > 0;
   // The engine's own HTTP origin, from a page the launches carried: what Copy link's address starts
   // with, never the tunnel's.
-  const engineOrigin = useMemo(() => originOf(pages.values().next().value), [pages]);
+  engineOrigin.current = originOf(pages.values().next().value) ?? '';
   const openInBrowser = useMemo(() => browsable ? (model: string) => {
     const page = pageOf(pages, model);
     if (page) void openBrowserPage({ tunnel, bridge, model, page });
@@ -246,12 +227,12 @@ export default function App({ bridge, server, launch: initial }: { bridge: Bridg
   return <Frame context={context}
     overlay={stale ? <Banner message={translator(locale)('cad.updated.message')} />
       : lost && !updating ? <Banner message={typeof lost === 'string' ? lost : lostNotice(translator(locale), bridge.hostInfo.name)} /> : null}>
-    <ModelView launch={launch} sequence={showing.sequence} alone={alone} bridge={bridge} client={client} tunnel={tunnel} launched={launched}
-      tabStore={tabStore} live={live} links={links} appSettings={appSettings}
-      whatsNew={!lost && !updating ? { entry: whatsNew.entry, onDismiss: whatsNew.dismiss } : undefined}
+    <ModelView launch={launch} sequence={showing.sequence} alone={alone} bridge={bridge} client={client} workspace={workspace}
+      shellHost={shell.host} tabStore={tabStore} live={live} links={links} appSettings={shell.appSettings}
+      whatsNew={!lost && !updating ? { entry: shell.whatsNew.entry, onDismiss: shell.whatsNew.dismiss } : undefined}
       update={updater.shown ? <UpdateButton state={updater.state} phase={updater.phase} onUpdate={updater.update} /> : null}
-      alert={updater.alert}
-      openInBrowser={openInBrowser} engineOrigin={engineOrigin ?? undefined}
-      colorScheme={colorScheme} theme={theme} locale={locale} language={language} platform={initial.platform || 'darwin'} reporter={reporter} sync={sync} chat={chat} />
+      alert={updater.alert} openInBrowser={openInBrowser}
+      colorScheme={shell.scheme} theme={shell.colorScheme} locale={locale} language={shell.language} platform={workspace.server.platform}
+      reporter={reporter} chat={chat} />
   </Frame>;
 }

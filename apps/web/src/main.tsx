@@ -1,9 +1,10 @@
 import { StrictMode, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { createCrashReporter, openShare, provideXbfLookEnvironment, readShareAddress } from '@cad/core/client';
+import { createCrashReporter, listenForCrashes, openShare, provideXbfLookEnvironment, readShareAddress } from '@cad/core/client';
 import { createTabStore } from '@cad/ui/tab-store';
 import { I18nProvider, resolveLocale } from '@cad/ui/i18n';
-import { createWebCadClient } from './host/cadClient.js';
+import { createWebEngine } from './host/cadClient.js';
+import { createAddressHistory } from './host/history';
 import { keepAddressLink } from './host/addressLink.js';
 import { reloadOnStaleBuild } from './host/staleBuild.js';
 import { browserLanguage } from './host/browserLanguage.js';
@@ -12,7 +13,6 @@ import BundleApp from './BundleApp';
 import { ShareDelete, ShareFailed } from './SharePage';
 import { lookEnvironment } from './host/look.js';
 import { shareFilesUrl, sharePromptSubject, shareService } from './host/share.js';
-import { readDocumentId } from './client/workbench/fileParam.js';
 import { StartingView } from './StartingView';
 import { sessionTabRecord } from './persistence/tabRecord';
 import faviconUrl from './client/assets/favicon.png';
@@ -42,46 +42,44 @@ const share = readShareAddress(window.location.href);
 if (share) startShare(element, share);
 else startEngine(element);
 
-/** The engine's page: one document at a time by its id, or the home, read from the server that served it. */
+/** The engine's page: one document at a time by its id, or the home, read from the engine that served it. */
 function startEngine(element: HTMLElement) {
-  // The catalog is read every two seconds while the tab is seen: a hidden tab asks nothing and is read
-  // again the moment it is shown (`host/cadClient.js`).
-  const client = createWebCadClient();
+  // The tab's one stream of the engine's events, the page's documents and its workspace (`host/cadClient.js`): nothing
+  // is asked on a timer, and a hidden tab holds no connection.
+  const engine = createWebEngine();
+  const { client, workspace } = engine;
+  // The page's history is its address (`host/history.ts`).
+  const history = createAddressHistory();
   // The address keeps a working link, so it opens this page in another browser on this machine too.
-  const stopAddressLink = keepAddressLink({ fetchLink: () => client.link() });
-  // The page's crashes -- an error nothing caught, or one a view's boundary caught -- told to this
-  // Viewer's server for its telemetry (`cad_server/analytics.py`), each once a page and never its message.
-  const reportCrash = createCrashReporter(crash => client.reportActivity({ crash }));
-  const onError = (event: ErrorEvent) => reportCrash(event.error);
-  const onRejection = (event: PromiseRejectionEvent) => reportCrash(event.reason);
-  window.addEventListener('error', onError);
-  window.addEventListener('unhandledrejection', onRejection);
+  const stopAddressLink = keepAddressLink({ fetchLink: () => workspace.link() });
+  // The page's crashes -- an error nothing caught, or one a view's boundary caught -- told to this engine for its
+  // telemetry (`cad_server/analytics.py`), each once a page and never its message.
+  const reportCrash = createCrashReporter(crash => workspace.activity({ crash }));
+  const stopCrashes = listenForCrashes(reportCrash);
   const root = createRoot(element, {
     // Logged as React logs one, and counted: the page went on, with the view's "could not display".
     onCaughtError: (error, info) => { console.error(error, info.componentStack); reportCrash(error, { handled: true }); },
   });
   const controller = new AbortController();
   function dispose() {
-    controller.abort(); stopAddressLink(); stopStaleBuild(); root.unmount(); client.dispose(); window.removeEventListener('pagehide', onPageHide);
-    window.removeEventListener('error', onError); window.removeEventListener('unhandledrejection', onRejection);
+    controller.abort(); stopAddressLink(); stopStaleBuild(); root.unmount(); engine.dispose(); window.removeEventListener('pagehide', onPageHide);
+    stopCrashes();
   }
   function onPageHide(event: PageTransitionEvent) { if (!event.persisted) dispose(); }
   window.addEventListener('pagehide', onPageHide);
   if (import.meta.hot) import.meta.hot.dispose(dispose);
-  // The app's frame from the first paint (`StartingView`: the file viewer in its opening phase), while the server says
+  // The app's frame from the first paint (`StartingView`: the file viewer in its opening phase), while the engine says
   // what it is.
   root.render(<StartingView tabStore={tabStore} />);
-  // The document the URL names is asked for beside the description, into the client's catalog, so its
-  // page's first frame has its name where the server says it in time; the paint never waits for it
-  // (a slow answer, a document that is gone): its name's place stays empty until the catalog answers.
-  const opening = readDocumentId();
-  // Unsignalled, so the catalog read the page starts with shares this request (`client.refresh`).
-  if (opening) void client.resolveEntry(opening).catch(() => {});
-  // The person's language comes with the server's description, so the page's first paint is in it.
-  void Promise.all([client.serverInfo({ signal: controller.signal }),
-    client.language().then(reply => reply.locale, () => null)]).then(([server, language]) => {
+  // The document the address names is opened beside the description, its read kept for the view's own open of it (one
+  // read), so its page's first frame has its name where the engine answers in time; the paint never waits for it.
+  const opening = history.current().document;
+  if (opening) void client.documents.open(opening, { keep: true }).catch(() => {});
+  // The person's language comes with the engine's description, so the page's first paint is in it.
+  void Promise.all([engine.read({ signal: controller.signal }),
+    workspace.settings.read().then(settings => settings.language.locale, () => null)]).then(([, language]) => {
     if (controller.signal.aborted) return;
-    root.render(<StrictMode><App client={client} server={server} tabStore={tabStore} language={language} /></StrictMode>);
+    root.render(<StrictMode><App client={client} workspace={workspace} history={history} tabStore={tabStore} language={language} /></StrictMode>);
   }).catch(error => {
     if (!controller.signal.aborted) root.render(<StartingView error={error} tabStore={tabStore} />);
   });

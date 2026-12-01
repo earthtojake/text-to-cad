@@ -180,3 +180,13 @@ test('the engine\'s update and its dismissal answer its facts; usage is sent onl
   assert.deepEqual(asked.map(([method, path, body]) => [method, path, body]), [['POST', '/api/local/update', {}],
     ['POST', '/api/local/update', { dismiss: 5 }], ['POST', '/api/local/activity', { touched: true }]]);
 });
+
+test('a read its host holds already (a launch carried it) answers the first read of its place, the engine not asked', async () => {
+  const { asked, fetch } = engine(() => Response.json({ place: 'recents', q: null, rows: [], recent: [], projects: [], truncated: false, revision: 'r2' }));
+  const given = [{ place: 'recents', q: null, rows: [ROW], recent: [], projects: [], truncated: false, revision: 'r1' }];
+  const workspace = createWorkspace({ origin: 'http://one.test', fetch, server: SERVER, given });
+  assert.equal((await workspace.home('recents')).revision, 'r1');
+  assert.equal(asked.length, 0, 'the home draws with the launch');
+  assert.equal((await workspace.home('recents')).revision, 'r2', 'taken once');
+  assert.equal(asked.length, 1);
+});
