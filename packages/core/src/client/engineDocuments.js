@@ -218,14 +218,16 @@ export function createEngineDocuments({ origin = '', fetch: fetchImpl = globalTh
     });
   }
 
-  // Reads kept for the next open of their document (`keep`): the open that found a document (a view's file, by its id,
+  // ONE read kept for the next open of its document (`keep`): the open that found a document (a view's file, by its id,
   // or a file chosen by its path) hands its read to the view's own first open of it, so a document is opened by ONE read.
-  const kept = new Map();
-  const keptOf = (asked) => {
-    for (const [key, read] of kept) {
-      if (key === asked || read.local?.path === asked.replace(/\\/g, '/')) { kept.delete(key); return read; }
-    }
-    return null;
+  // The next `keep` replaces it, an open of any other document drops it, and it is served only within a read's timeout
+  // of when it was read (handed on, it keeps that time): a read nobody took in time is never served later.
+  let slot = null;
+  const take = (asked) => {
+    const held = slot;
+    slot = null;
+    const named = held && (held.read.id === asked || held.read.local?.path === asked.replace(/\\/g, '/'));
+    return named && Date.now() - held.at <= READ_TIMEOUT_MS ? held : null;
   };
 
   return {
@@ -233,10 +235,12 @@ export function createEngineDocuments({ origin = '', fetch: fetchImpl = globalTh
     async open(ref, { signal, keep = false } = {}) {
       const asked = String(ref || '');
       if (!asked) throw new TypeError('A document is opened by its id or its absolute path.');
-      const held = given?.take(asked) || keptOf(asked);
+      const launched = given?.take(asked);
+      const taken = take(asked);
+      const held = launched ? { read: launched, at: Date.now() } : taken;
       if (held) {
-        if (keep) kept.set(held.id, held);
-        return documentOf(held);
+        if (keep) slot = held;
+        return documentOf(held.read);
       }
       const path = isDocumentId(asked) ? `${DOCUMENTS}/${encodeURIComponent(asked)}` : `${DOCUMENTS}?path=${encodeURIComponent(asked.replace(/\\/g, '/'))}`;
       let read;
@@ -251,7 +255,7 @@ export function createEngineDocuments({ origin = '', fetch: fetchImpl = globalTh
         throw error;
       }
       const document = documentOf(read);
-      if (keep) kept.set(document.id, read);
+      if (keep) slot = { read, at: Date.now() };
       return document;
     },
   };
