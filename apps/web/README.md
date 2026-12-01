@@ -648,7 +648,7 @@ navbar's rightmost control, the home's too. A click is a person's update (`POST 
 ring that fills while cad updates in place, the server's going
 for it no notice of the page's, then a spinner, and the page reloads into the
 server that comes back on the new release once nothing on it is unsaved (`reloadWhenClean`), where it says it is updated, once; the tab keeps
-the release it followed the update from across the reload (`@cad/ui/update`'s `noteFollowedUpdate`). An automatic update the page
+the release it followed the update from across the reload (`host/followedUpdate.js`). An automatic update the page
 finds underway is followed the same way. A failed one, automatic or not, is the viewer's alert card, the one every
 error is said in (`CadViewer`'s `alert`, `useUpdate`'s), over a file and on the home, from the server's record (so
 through a reload too): why and what to do, Try again, Details with `cad update` and the update's log, Report Issue
