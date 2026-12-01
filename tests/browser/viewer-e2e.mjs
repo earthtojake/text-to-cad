@@ -338,13 +338,17 @@ async function formatGate() {
     const opened = await newPage();
     const { context, errors } = opened;
     let { page } = opened;
-    // What the page asks of a kernel document or a drawing: its file and its version, nothing the engine derives from it;
+    // What the page asks of a kernel document or a drawing: its read and its file, nothing the engine derives from it
+    // (and nothing of a kind's routes under `/api/v1`, nor its version waited on there: its changes come on the stream);
     // of a robot, its files' listing and each file by its name (a mesh file's read in a Worker, which is the context's).
     const routes = new Set();
     const robotReads = [];
     page.on("request", (request) => {
-      const found = /\/api\/v1\/documents\/(?:xbf|step|dxf)\/[^/]+\/([^?]+)/.exec(new URL(request.url()).pathname);
-      if (found) routes.add(found[1]);
+      const { pathname } = new URL(request.url());
+      const old = /\/api\/v1\/documents\/(?:(?:xbf|step|dxf)\/[^/]+\/([^?]+)|[^/]+\/(version))$/.exec(pathname);
+      if (old) routes.add(`/api/v1 ${old[1] || old[2]}`);
+      const read = /\/api\/documents(?:\/[^/]+(?:\/([^/]+))?)?$/.exec(pathname);
+      if (read) routes.add(read[1] || "read");
     });
     context.on("request", (request) => {
       const url = new URL(request.url());
@@ -463,14 +467,14 @@ async function robotReachGate() {
 }
 
 /**
- * A kernel document is read in the page: the engine is asked for its `.xbf` alone (`source`), the view core meshes
- * every part the first time, and the same document opened again in another page of the browser, the first closed the
+ * A kernel document is read in the page: the engine is asked for its read and its `.xbf` alone (`file`), the view core
+ * meshes every part the first time, and the same document opened again in another page of the browser, the first closed the
  * moment it drew, meshes nothing: its structure and parts are the browser's cache's (IndexedDB).
  */
 async function kernelReadGate(fixture, context, page, routes) {
-  const asked = [...routes].filter((route) => route !== "source");
+  const asked = [...routes].filter((route) => route !== "read" && route !== "file");
   if (asked.length) failures.push(`${fixture.format}: the page asked the engine for ${asked.join(", ")}: it reads the .xbf alone`);
-  if (!routes.has("source")) failures.push(`${fixture.format}: the page never read the document's .xbf`);
+  if (!routes.has("file")) failures.push(`${fixture.format}: the page never read the document's .xbf`);
   const first = await page.evaluate(() => { const l = window.__cadXbfLoad; return l && { derived: l.derived.length, cached: l.cached.length }; });
   if (!first?.derived) failures.push(`${fixture.format}: the first open meshed nothing (${JSON.stringify(first)})`);
   // A person who opens it, looks and closes the tab at once: the page has kept what it meshed by then.
@@ -495,14 +499,14 @@ async function kernelReadGate(fixture, context, page, routes) {
 }
 
 /**
- * A drawing is read in the page as a kernel document is: the engine is asked for its file alone (`source`) and
- * answers no `drawing`; the view core draws it the first time, and the same drawing opened again in another page of
+ * A drawing is read in the page as a kernel document is: the engine is asked for its read and its file alone (`file`)
+ * and answers no `drawing`; the view core draws it the first time, and the same drawing opened again in another page of
  * the browser, the first closed the moment it drew, is the browser's cache's: the core opens nothing.
  */
 async function drawingReadGate(fixture, context, page, routes) {
-  const asked = [...routes].filter((route) => route !== "source");
+  const asked = [...routes].filter((route) => route !== "read" && route !== "file");
   if (asked.length) failures.push(`${fixture.format}: the page asked the engine for ${asked.join(", ")}: it reads the file alone`);
-  if (!routes.has("source")) failures.push(`${fixture.format}: the page never read the drawing's file`);
+  if (!routes.has("file")) failures.push(`${fixture.format}: the page never read the drawing's file`);
   const first = await page.evaluate(() => { const l = window.__cadDrawingLoad; return l && { cached: l.cached, opened: l.core.stats.opened }; });
   if (!first || first.cached || first.opened < 1) failures.push(`${fixture.format}: the first open was not the view core's (${JSON.stringify(first)})`);
   // No route draws it on the server: the generic answer of a route a kind has not, naming the ones it has.
@@ -1863,19 +1867,19 @@ async function failuresGate() {
       await openFile(page, "smoke.xbf");
       await page.evaluate(() => { window.__goodCore = window.__cadXbfLoad.core; });
       const damaged = await idOf(page, ".fail/damaged.xbf");
-      const reads = [];
-      page.on("request", (request) => { if (request.url().includes(damaged) && /\/source$/.test(new URL(request.url()).pathname)) reads.push(Date.now()); });
+      // Each read of it by the page's reader (its bytes are the page's after the first: a Retry reads them again from there).
+      const reads = () => page.evaluate(() => window.__goodCore.stats.opened + window.__goodCore.stats.failed);
       // Within the page (its own reader): the app follows the address as its links do.
       await page.evaluate((id) => { history.pushState(null, "", `/${id}`); dispatchEvent(new PopStateEvent("popstate")); }, damaged);
       await page.waitForFunction(() => /could not be read/i.test(document.querySelector('[role="alert"]')?.innerText || ""), null, { timeout: 60_000 });
       const said = (await alert(page).innerText()).split("\n")[0];
       if (!/The model could not be read/.test(said)) failures.push(`failures: a damaged file says ${JSON.stringify(said)}`);
       const sameReader = await page.evaluate(() => window.__cadXbfLoad?.core === window.__goodCore || !window.__cadXbfLoad);
-      const before = reads.length;
+      const before = await reads();
       await retry(page).click();
       await page.waitForFunction(() => /could not be read/i.test(document.querySelector('[role="alert"]')?.innerText || ""), null, { timeout: 60_000 });
       await page.waitForTimeout(10_000);
-      const after = reads.length;
+      const after = await reads();
       if (after - before !== 1) failures.push(`failures: Retry of a damaged file read it ${after - before} times (it must read it once, and stop)`);
       await page.evaluate(() => history.back());
       await drawn(page);
@@ -1898,7 +1902,7 @@ async function failuresGate() {
       await openFile(page, ".fail/late.xbf");
       const first = await page.evaluate(() => window.__cadXbfLoad.version);
       let refuse = true;
-      await page.route(/\/source$/, route => (refuse ? route.abort("failed") : route.continue()));
+      await page.route(/\/api\/documents\/[^/]+\/file\?/, route => (refuse ? route.abort("failed") : route.continue()));
       const file = path.join(root, ".fail", "late.xbf");
       const later = new Date(Date.now() + 5_000);
       fs.utimesSync(file, later, later);

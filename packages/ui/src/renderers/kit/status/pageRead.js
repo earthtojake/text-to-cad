@@ -13,10 +13,3 @@ export const LONG_READ_MS = 10_000;
  * its Worker lost), the bytes did not arrive, the engine answered an error -- may read on another try.
  */
 export const finalForBytes = error => ["view-core-unreadable", "view-core-too-large", "view-core-unavailable"].includes(error?.code);
-
-/**
- * Whether a document's read failed because the engine no longer holds it (its file deleted while it is
- * open, among others): the file viewer then opens the file again, which says so in the document's
- * own words ("This model is not saved"), not as a load that failed.
- */
-export const goneFromEngine = error => Number(error?.status) === 404;

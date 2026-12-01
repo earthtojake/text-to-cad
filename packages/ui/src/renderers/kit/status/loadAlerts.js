@@ -152,7 +152,8 @@ function frameBlockedAlert(t, { drawing, picture, reason, openInBrowser }) {
  * failed; a later version that could not be read, the one on screen kept; the reader of the value on screen broken
  * since; nothing to draw (`empty`). A document gone says nothing: its host reloads. `name` is the file as the view
  * names it; `drawing` says it all of a drawing; `picture` and `openInBrowser` are what a refused frame offers.
- * @param {import('../../workspace/document.js').DocumentLoad<unknown>} load
+ * @param {{ value: unknown, failure: { error: any, version: string } | null, faulted?: unknown, gone?: boolean,
+ *   build?: { state: string, failure: object | null } | null, retry(): void }} load  A document's load (`useDocument`'s).
  * @param {{ name: string, t?: (key: string, params?: Record<string, unknown>) => string, catalogError?: unknown,
  *   drawing?: boolean, empty?: boolean, picture?: string | null, openInBrowser?: (() => void) | null }} options
  */
