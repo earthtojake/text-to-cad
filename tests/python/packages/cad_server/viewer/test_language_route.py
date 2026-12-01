@@ -1,4 +1,4 @@
-"""The app menu's Language: read and changed through `/api/v1/settings`, kept in the person's settings,
+"""The app menu's Language: read and changed through `/api/settings`, kept in the person's settings,
 where every CAD view -- another viewer, the CAD app -- reads the same choice."""
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from pathlib import Path
 from unittest import mock
 
 from cad_server.viewer import handler as handler_module
-from cad_server.viewer.http_app import create_cad_app
+from tests.python.support.router import router
 
 
 class ViewerLanguageTest(unittest.TestCase):
@@ -25,7 +25,7 @@ class ViewerLanguageTest(unittest.TestCase):
         environment.start()
         self.addCleanup(environment.stop)
         self.state = self.tmp / "state" / "settings.json"
-        server = handler_module.serve(create_cad_app(host="127.0.0.1", port=0), "127.0.0.1", 0)
+        server = handler_module.serve(router(), "127.0.0.1", 0)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         self.addCleanup(thread.join, 5)
@@ -39,8 +39,8 @@ class ViewerLanguageTest(unittest.TestCase):
             headers = {"content-type": "application/json"} if body is not None else {}
             if body is not None and guard:
                 headers["x-cad-viewer"] = "1"
-            payload = None if body is None else {section: body}
-            connection.request(method, "/api/v1/settings", body=json.dumps(payload) if payload is not None else None, headers=headers)
+            payload = None if body is None else {"language": body}
+            connection.request(method, "/api/settings", body=json.dumps(payload) if payload is not None else None, headers=headers)
             response = connection.getresponse()
             data = response.read()
             answer = json.loads(data) if data else None

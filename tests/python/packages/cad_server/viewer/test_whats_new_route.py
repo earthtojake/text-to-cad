@@ -1,4 +1,4 @@
-"""What's new through `/api/v1/settings`: an updated device's view reads the release it runs and none
+"""What's new through `/api/settings`: an updated device's view reads the release it runs and none
 seen, and its dismissal, kept in the person's settings, holds for every CAD view."""
 
 from __future__ import annotations
@@ -14,7 +14,7 @@ from pathlib import Path
 from unittest import mock
 
 from cad_server.viewer import handler as handler_module
-from cad_server.viewer.http_app import create_cad_app
+from tests.python.support.router import router
 
 
 class ViewerWhatsNewTest(unittest.TestCase):
@@ -30,7 +30,7 @@ class ViewerWhatsNewTest(unittest.TestCase):
         (state / "installations" / "0.10.3.json").write_text(json.dumps(
             {"version": "0.10.3", "python": "/gone/python", "cad": "/gone/cad", "prefix": "/gone"}), encoding="utf-8")
         self.settings = state / "settings.json"
-        server = handler_module.serve(create_cad_app(host="127.0.0.1", port=0), "127.0.0.1", 0)
+        server = handler_module.serve(router(), "127.0.0.1", 0)
         thread = threading.Thread(target=server.serve_forever, daemon=True)
         thread.start()
         self.addCleanup(thread.join, 5)
@@ -43,7 +43,7 @@ class ViewerWhatsNewTest(unittest.TestCase):
         try:
             headers = {"content-type": "application/json", "x-cad-viewer": "1"} if body is not None else {}
             payload = None if body is None else json.dumps({"whats_new": body})
-            connection.request(method, "/api/v1/settings", body=payload, headers=headers)
+            connection.request(method, "/api/settings", body=payload, headers=headers)
             response = connection.getresponse()
             answer = json.loads(response.read() or b"null")
             return response.status, answer["whats_new"] if response.status == 200 else answer

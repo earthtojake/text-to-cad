@@ -296,9 +296,9 @@ class TheChanges(HomeTestCase):
         opened = self.change("opened", path)["row"]
         self.assertIsNotNone(opened["opened"])
         self.assertEqual([row["name"] for row in self.read("recents")["rows"]], ["model.xbf"])
-        removed = self.change("remove", path)["row"]
-        self.assertEqual((removed["opened"], removed["starred"], self.read("recents")["rows"]), (None, False, []))
-        self.assertTrue(path.is_file(), "nothing on the home removes a file")
+        self.change("remove", path, status=400)  # no change of the home forgets a file, nor removes one
+        self.assertEqual([row["name"] for row in self.read("recents")["rows"]], ["model.xbf"])
+        self.assertTrue(path.is_file())
 
     def test_a_change_it_cannot_make_is_refused(self) -> None:
         path = self.work / "part.step"
