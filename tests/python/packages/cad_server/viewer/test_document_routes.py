@@ -1,12 +1,11 @@
-"""A document read and its files sent under ``/api``, for every kind, against a live server of this test's own and no
-engine (``cad_server.viewer.document_files``, ``http_app.CadApp.read_document``).
+"""A document read and its files sent under ``/api``, for every kind, against a live server of this test's own over an
+engine's server of its own (``cad_server.viewer.document_files``, ``http_app.CadApp.read_document``).
 
 ``GET /api/documents/<id>`` and ``GET /api/documents?path=`` answer one shape for every type: its id, kind, name, the
 version of its files together and each file by name, size and version (its own first), a robot's facts, what it
 exports and what this computer knows of it. ``GET /api/documents/<id>/file?name=`` sends one listed file with its
 version in ``x-cad-version`` and an ``etag`` naming its bytes; a name the listing does not hold is a 404 and its bytes
-are never sent. The routes that are the same under ``/api`` and ``/api/v1`` (the settings, the export jobs, this
-computer's actions) answer at both.
+are never sent. Nothing else answers at ``/api/v1`` but the hand-over to an earlier release's open page.
 """
 
 from __future__ import annotations
@@ -25,7 +24,7 @@ from tests.python.support.kicad_board import write_board
 from tests.python.support.kicad_schematic import write_schematic
 
 from cad_server.viewer import handler as handler_module
-from cad_server.viewer.http_app import create_cad_app
+from tests.python.support.router import router
 from cad.engine.ids import stamp
 
 SECRET = b"TOP-SECRET-BYTES"
@@ -51,7 +50,7 @@ def glb(folder: Path, name: str, document: dict) -> Path:
 
 
 class Server:
-    """A server of this test's own over ``base``, with no engine: its own engine folder, state and cache."""
+    """A server of this test's own over ``base``: its own engine folder, state and cache."""
 
     def __init__(self) -> None:
         self.base = Path(os.path.realpath(tempfile.mkdtemp()))
@@ -60,7 +59,7 @@ class Server:
             os.environ[name] = str(self.base / folder)
         self.root = self.base / "project"
         self.root.mkdir()
-        self.app = create_cad_app(host="127.0.0.1", port=0, start=str(self.root))
+        self.app = router(start=str(self.root))
         self.server = handler_module.serve(self.app, "127.0.0.1", 0)
         self.port = self.server.server_address[1]
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
@@ -155,12 +154,11 @@ class AFileDocument(DocumentRoutesTestCase):
         with open(path, "rb") as handle:
             opened = stamp(os.fstat(handle.fileno()))
         status, headers, _body = self.server.file(read["id"], "part.step")
-        status_v1, headers_v1, _body_v1 = self.server.request("GET", f"/api/v1/documents/step/{read['id']}/source")
-        self.assertEqual((status, status_v1), (200, 200))
+        self.assertEqual(status, 200)
         tokens = {"os.stat": stamp(os.stat(path)), "Path.stat": stamp(path.stat()), "os.fstat": opened,
                   "state.file_version": file_version(path), "document_files.file_stamp": file_stamp(str(path)),
                   "the read's version": read["files"][0]["version"], "its x-cad-version": headers["x-cad-version"],
-                  "its etag": headers["etag"].strip('"'), "/api/v1's x-cad-version": headers_v1["x-cad-version"]}
+                  "its etag": headers["etag"].strip('"')}
         self.assertEqual(len(set(tokens.values())), 1, tokens)
 
     def test_an_xbf_exports_as_the_file_it_is_whoever_made_it(self) -> None:
@@ -296,18 +294,23 @@ class ARobot(DocumentRoutesTestCase):
         self.assertEqual(planned["facts"]["urdf"], "arm.urdf")
 
 
-class TheSameFamiliesAtBothPrefixes(DocumentRoutesTestCase):
-    def test_settings_exports_and_local_answer_under_api_and_api_v1(self) -> None:
-        for route in ("settings", "exports"):
+class OneApi(DocumentRoutesTestCase):
+    def test_the_api_has_no_number_and_v1_answers_the_hand_over_alone(self) -> None:
+        # An earlier release's open page asks GET /api/v1/server to reload into this one: who this engine is, no more.
+        self.assertEqual(sorted(self.server.json("/api/v1/server")), ["identityToken", "instance", "release"])
+        self.assertEqual(self.server.request("POST", "/api/v1/server", b"{}")[0], 405)
+        for route in ("settings", "exports", "documents", "projects", "local/open-in", "look/environment", "nope"):
             with self.subTest(route=route):
-                self.assertEqual(self.server.json(f"/api/{route}").keys(), self.server.json(f"/api/v1/{route}").keys())
-        # The projects are read by the home's read under /api (``GET /api/home``): opened and forgotten there alone.
+                self.assertEqual(self.server.request("GET", f"/api/v1/{route}")[0], 404)
+        for route in ("settings", "exports", "look/environment"):
+            self.assertEqual(self.server.request("GET", f"/api/{route}")[0], 200, route)
+        # The projects are read by the home's read (``GET /api/home``): opened and forgotten there alone.
         self.assertEqual(self.server.request("GET", "/api/projects")[0], 405)
         path = self.root / "part.step"
         path.write_bytes(b"ISO-10303-21;")
         ident = self.server.read(path)["id"]
         self.assertEqual(self.server.json(f"/api/local/open-in?id={ident}")["targets"][0]["target"], "source")
-        # The document routes of /api/v1 are its own: /api has no kind in any address.
+        # No address names a kind.
         self.assertEqual(self.server.request("GET", f"/api/documents/step/{ident}/source")[0], 404)
 
 
