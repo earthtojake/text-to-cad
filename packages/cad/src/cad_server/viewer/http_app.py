@@ -787,7 +787,7 @@ class CadApp:
         if PREVIEW_MARK in ident:
             # A page's preview is no document: it has no envelope, version, thumbnail or export.
             raise ApiError(404, f"no route {request.path}", f"a preview's routes are {_PREVIEW_ROUTES}, "
-                           "under /api/v1/documents/model/<id>~preview-<token>/")
+                           "under /api/v1/documents/xbf/<id>~preview-<token>/")
         if len(rest) == 1:
             return self._methods(request, {"GET": lambda: send_json(response, 200, self.envelope(ident))})
         if rest[1:] == ["version"] and self.kind_of(ident) in FILES_KINDS:
@@ -1022,7 +1022,7 @@ class CadApp:
         ``kind``, ``name`` (its file's), ``version`` (its files' together) and ``files`` (``document_files``), its
         type's ``facts`` where it has any (a robot's), its ``build`` where the engine has one (a model whose build a
         live worker holds, a build under way or failed), its ``parameters`` where a live worker holds its build (what a
-        preview builds at), the formats it ``exports``, and what this computer knows of it (``local``: its ``path``,
+        preview builds at, each with whether a preview may set it), the formats it ``exports``, and what this computer knows of it (``local``: its ``path``,
         the ``project`` it is in, its ``producers``, whether their source is there, ``sourcePresent``)."""
         from .document_files import entries
 
@@ -1461,15 +1461,15 @@ class CadApp:
         raise ApiError(404, f"no route {request.path}", f"a {kind}'s routes are {_KIND_ROUTES[kind]}")
 
     def _preview(self, request, response, ident) -> None:
-        """``POST /api/v1/documents/model/<id>/preview`` with ``{"values": {name: number, ...}, "page": token}``:
+        """``POST /api/v1/documents/xbf/<id>/preview`` with ``{"values": {name: number, ...}, "page": token}``:
         the model at those values, built in its worker and held for that page alone (``preview_parameters``: the
         engine's ``parameters.Previewing``), never written to its script or its document. Answered ``200`` with
         ``{"id", "preview": {"id", "version", "basis", "values", "seconds", "memo"}}`` -- the preview's own id, read
-        as an ``.xbf``'s bytes at ``/api/v1/documents/model/<that id>/source`` --, ``{"id", "preview": null}``
+        as an ``.xbf``'s bytes at ``/api/v1/documents/xbf/<that id>/source`` --, ``{"id", "preview": null}``
         for values that are the document's (the page's previews let go: Reset, a new version that holds them), or
         ``{"id", "superseded": true}`` for a request a newer one replaced before it built. A refusal carries its
-        ``code`` (``PARAMETER_STATUS`` says each one's status). The request names parameters, numbers and the page's own token alone:
-        never a path, never text the engine runs."""
+        ``code`` (``PARAMETER_STATUS`` says each one's status). The request names parameters, numbers and the page's
+        own token alone: never a path, never text the engine runs."""
         self._limit(request, 65536)
         payload = json.loads(request.body() or b"{}")
         if type(payload) is not dict or set(payload) != {"values", "page"} or type(payload["values"]) is not dict:
