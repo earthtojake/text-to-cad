@@ -129,7 +129,7 @@ export function createEngineDocuments({ origin = '', fetch: fetchImpl = globalTh
       return events.subscribe({ documents: [id] }, ({ event, data } = {}) => {
         if (event === 'connection') { onChange({ type: 'connection', connected: Boolean(data?.connected) }); return; }
         if (event === 'refused') {
-          if (Array.isArray(data?.documents) && data.documents.includes(id)) onChange({ type: 'refused', error: text(data.error) || `The engine would not watch ${id}.` });
+          if (data?.kind === 'watch' || (data?.kind === 'document' && data.name === id)) onChange({ type: 'refused', error: text(data.error) || `The engine would not watch ${id}.` });
           return;
         }
         if (data?.id !== id) return;
@@ -191,7 +191,8 @@ export function createEngineDocuments({ origin = '', fetch: fetchImpl = globalTh
       id, kind: text(read.kind), name: text(read.name) || files[0].name, files: Object.freeze(files), version,
       read(name, { signal, onProgress } = {}) {
         if (!versions.has(name)) return Promise.reject(Object.assign(new Error(`${name} is no file of this document.`), { code: DOCUMENT_MISSING, status: 404 }));
-        return cache.read(id, name, versions.get(name), () => fetchFile(id, name, versions.get(name), { signal, onProgress }), { signal });
+        return cache.read(id, name, versions.get(name), () => fetchFile(id, name, versions.get(name), { signal, onProgress }),
+          { signal, size: files.find(file => file.name === name).size });
       },
       ...(events && !isPreview ? { watch: watchOf(id, version) } : {}),
       ...(record(read.facts) ? { facts: read.facts } : {}),
@@ -202,8 +203,9 @@ export function createEngineDocuments({ origin = '', fetch: fetchImpl = globalTh
         // An export of this document at the version on screen: refused (409) where its files are not that version now.
         create: (request, signal) => jobs.create(request, signal, `${DOCUMENTS}/${encodeURIComponent(id)}/exports`),
         // Its job's state as the engine says it, each change (the first, its state now), where the host hears events.
-        ...(events ? { follow: (job, onJob) => events.subscribe({ exports: [job] }, ({ event, data } = {}) => {
+        ...(events ? { follow: (job, onJob, onRefused) => events.subscribe({ exports: [job] }, ({ event, data } = {}) => {
           if (event === 'export' && data?.id === job) onJob(data);
+          else if (event === 'refused' && (data?.kind === 'watch' || (data?.kind === 'export' && data.name === job))) onRefused?.(text(data.error));
         }) } : {}),
       }) } : {}),
       ...(local ? { local: Object.freeze({ path: text(local.path), project: record(local.project),

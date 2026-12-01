@@ -254,12 +254,12 @@ export interface CadDocumentParameters {
 /**
  * The formats a document's Export offers and the jobs that make them (`ExportService`): an engine's export jobs,
  * each asked at the document's version, or the page's own (a share's kernel document, made by the view core). Where
- * its backend hears the engine's events, `follow(job, onJob)` hears a job's state as it changes (the first, its state
- * now) instead of asking for it; it answers how to stop.
+ * its backend hears the engine's events, `follow(job, onJob, onRefused)` hears a job's state as it changes (the first,
+ * its state now) instead of asking for it, and `onRefused` where the backend would not watch it; it answers how to stop.
  */
 export interface CadDocumentExports extends ExportService {
   readonly formats: readonly string[];
-  follow?(job: string, onJob: (job: ExportJob) => void): () => void;
+  follow?(job: string, onJob: (job: ExportJob) => void, onRefused?: (error: string) => void): () => void;
 }
 /** What the computer the engine runs on knows of a document (`CadDocument.local`): a local engine's alone. */
 export interface CadDocumentLocal {
@@ -315,7 +315,8 @@ export interface CadDocuments {
 /**
  * One engine event (`GET /api/events`' `event:` and `data:`, or a sync's `events`): `engine`, `document`, `build`,
  * `home`, `export`, `settings`; and the port's own: `connection` (`{ connected }`), when the backend goes away or comes
- * back, and `refused` (`{ documents?, places?, exports?, error }`: the names the backend would not watch, and why).
+ * back, and `refused` (`{ kind: 'document' | 'place' | 'export' | 'watch', name?, error }`: a name the backend would not
+ * watch, or all it was asked to watch (`watch`), and why).
  */
 export interface CadEngineEvent { event: string; data: any }
 /**
