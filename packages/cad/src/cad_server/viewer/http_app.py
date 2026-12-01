@@ -235,6 +235,8 @@ _MODEL_ROUTES = _ENGINE_ROUTES + ", POST parameters, POST preview (built from co
 # page draws and measures, nothing else.
 _PREVIEW_ROUTES = "source"
 PREVIEW_MARK = "~preview-"
+# A preview's own part of its id (``parameters.Previewing``'s token).
+_PREVIEW_TOKEN = re.compile(r"preview-[0-9a-f]{16}")
 # What a document's routes under /api are, said with a 404 among them.
 _DOCUMENT_HINT = ("a document's routes are GET /api/documents/<id>, GET .../file?name=, GET .../thumbnail, POST .../exports, "
                   "POST .../preview")
@@ -1024,7 +1026,7 @@ class CadApp:
         from .document_files import entries
 
         given = None
-        if path is not None:
+        if path is not None or ident is None:
             if not isinstance(path, str) or not path:
                 raise ValueError("a document is read by its id, or ?path= its file's absolute path")
             given = absolute_path(path)
@@ -1142,6 +1144,9 @@ class CadApp:
         if not isinstance(source, dict) or source.get("doc") != ident:
             raise ApiError(400, f"the export's source is not document {ident}", "export the document the page shows")
         path, kind = self._document_path(ident)
+        if payload.get("format") not in EXPORTS[kind]:
+            offered = ", ".join(EXPORTS[kind]) or "nothing"
+            raise ApiError(400, f"a {kind} does not export as {payload.get('format')!r}", f"name one it offers: {offered}")
         found = self._listing(ident, path, kind)
 
         def create(jobs):
@@ -1221,27 +1226,30 @@ class CadApp:
 
         documents, fixed = [], []
         for ident in dict.fromkeys(idents):
-            if not is_id(str(ident).split("~", 1)[0]):
-                raise ValueError(f"{ident!r} is not a document id")
-            if PREVIEW_MARK in ident:
+            base, mark, token = str(ident).partition("~")
+            if not is_id(base) or (mark and not _PREVIEW_TOKEN.fullmatch(token)):
+                raise ValueError(f"{ident!r} is not a document id, nor a preview's (<id>~preview-<token>)")
+            if mark:
                 try:
                     read = self._preview_read(ident)
                     fixed.append(("document", {"id": ident, "version": read["version"], "files": read["files"]}))
                 except ApiError:
                     fixed.append(("document", {"id": ident, "gone": True}))
                 continue
-            path = self._file_of(ident)
+            # The file it names, or the one it named while that is gone: looked for until it is back.
+            path = self._file_of(ident) or self._named(ident)
             documents.append((ident, path, file_kind(path) if path is not None else None))
         places = list(dict.fromkeys(places))
         for place in places:
             parse_place(place)
         return documents, places, fixed
 
-    def events_since(self, idents, places, cursor: int | None) -> dict:
+    def events_since(self, idents, places, cursor: str | None) -> dict:
         """The events a caller that holds no stream reads (the CAD app's sync): what the documents ``idents`` and the
         ``places`` of the home are now (``cursor`` None: the stream's first events), else what changed of them since
-        ``cursor``, as ``{"events": [{"event", "data"}], "cursor"}``, the cursor to give next. What they name stays
-        watched a while after each read (``watcher.LEASE``)."""
+        ``cursor``, as ``{"events": [{"event", "data"}], "cursor"}``, the cursor to give next, opaque (one of another
+        engine, or given for other documents or places, reads as none). What they name stays watched a while after
+        each read (``watcher.LEASE``)."""
         documents, places, fixed = self._subjects(idents, places)
         events, after = self.watcher.since(self, documents, places, cursor)
         if cursor is None:

@@ -1328,6 +1328,9 @@ class Server:
         # A person's update of cad from the viewer's update button (the daemon's ``Daemon.update``, as ``cad update``
         # asks it; ``False``: begun nothing, where one waits to begin), None for a server of its own (a test's).
         self.update: Callable[[bool], dict[str, Any]] | None = None
+        # What looks at this server's documents for the pages' event streams, its application's (the server's
+        # ``viewer.watcher``), held here so it goes with the server; None until a page's stream needs one.
+        self.watcher: Any = None
         self.previews: dict[str, str] = {}
         self.preview_xbf: dict[str, bytes] = {}
         self.preview_reads: dict[str, float] = {}
