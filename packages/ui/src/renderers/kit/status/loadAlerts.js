@@ -113,8 +113,8 @@ export function failureAlert(fileRef, error, failure, compile = false, t = engli
   };
 }
 
-// The view core's refusals of a drawing, said of a drawing (`drawingFailureAlert`): each alert's name, and the words it
-// has of its own for one.
+// The view core's refusals of a drawing, said of a drawing (`documentAlert`'s `drawing`): each alert's name, and the
+// words it has of its own for one.
 const DRAWING_WORDS = Object.freeze({
   "view-core-unavailable": ["viewCore", ["summary", "title"]], "view-core-too-large": ["tooLarge", ["summary", "title"]],
   "view-core-cancelled": ["cancelled", ["title"]], "view-core-unreadable": ["coreUnreadable", ["summary", "title", "message"]],
@@ -122,28 +122,60 @@ const DRAWING_WORDS = Object.freeze({
 });
 
 /**
- * A drawing that would not load, read in the page by the view core as a 3D document is: `failureAlert`'s
- * card, the core's refusals said of a drawing and of the viewer's CAD reader. A page whose frame refuses the core
- * (`error.blocked`) says so, with the host's way to the browser where it offers one (`openInBrowser`).
- * @param {string} fileRef
- * @param {any} error
- * @param {(key: string, params?: Record<string, unknown>) => string} [t]
- * @param {{ openInBrowser?: (() => void) | null }} [options]
+ * A document that would not load: `failureAlert`'s card, the view core's own refusals (a browser that cannot run it,
+ * a document too large for it, a read stopped) said as such, and of a drawing in a drawing's words (`drawing`).
  */
-export function drawingFailureAlert(fileRef, error, t = english, { openInBrowser = null } = {}) {
-  if (!error) return null;
-  if (error.blocked) {
-    return { severity: "error", kind: "status", title: t("alert.frameBlocked.drawingTitle"), message: t("alert.frameBlocked.drawingMessage"),
-      reason: String(error.message || ""), reportable: false, reload: false,
-      ...(openInBrowser ? { action: { label: t("home.openBrowser"), onInvoke: openInBrowser } } : {}) };
-  }
+function loadFailedAlert(fileRef, error, t, drawing) {
   const code = String(error?.code || "");
   const alert = failureAlert(fileRef, error?.message || error, error?.failure || (/^view-core-/.test(code) ? { kind: code } : undefined), false, t);
-  const words = DRAWING_WORDS[code];
+  const words = drawing ? DRAWING_WORDS[code] : null;
   if (!words) return alert;
   const [name, fields] = words;
-  const said = Object.fromEntries(fields.map(field => [field, t(`alert.${name}.drawing${field[0].toUpperCase()}${field.slice(1)}`, { file: fileRef })]));
-  return { ...alert, ...said };
+  return { ...alert, ...Object.fromEntries(fields.map(field => [field, t(`alert.${name}.drawing${field[0].toUpperCase()}${field.slice(1)}`, { file: fileRef })])) };
+}
+
+/**
+ * The card of a view whose frame refuses the reader (an app host's that allows no WebAssembly): why, in one sentence,
+ * the file's picture where the host keeps one, and the host's way to the browser where it offers one.
+ */
+function frameBlockedAlert(t, { drawing, picture, reason, openInBrowser }) {
+  return { severity: "error", kind: "status", title: t(drawing ? "alert.frameBlocked.drawingTitle" : "alert.frameBlocked.title"),
+    message: t(drawing ? "alert.frameBlocked.drawingMessage" : "alert.frameBlocked.message"),
+    ...(drawing ? { reason } : { picture }), reportable: false, reload: false,
+    ...(openInBrowser ? { action: { label: t("home.openBrowser"), onInvoke: openInBrowser } } : {}) };
+}
+
+/**
+ * THE alert of a document's load (`useDocument`'s `DocumentLoad`), as `useRendererShell` and the flat frame take it:
+ * one composer for every renderer, in this order -- a frame that refuses the reader; the catalog unread with nothing on
+ * screen; the open or the first read failed (over a value on screen, a card that can be put away); its last build
+ * failed; a later version that could not be read, the one on screen kept; the reader of the value on screen broken
+ * since; nothing to draw (`empty`). A document gone says nothing: its host reloads. `name` is the file as the view
+ * names it; `drawing` says it all of a drawing; `picture` and `openInBrowser` are what a refused frame offers.
+ * @param {import('../../workspace/document.js').DocumentLoad<unknown>} load
+ * @param {{ name: string, t?: (key: string, params?: Record<string, unknown>) => string, catalogError?: unknown,
+ *   drawing?: boolean, empty?: boolean, picture?: string | null, openInBrowser?: (() => void) | null }} options
+ */
+export function documentAlert(load, { name, t = english, catalogError = null, drawing = false, empty = false, picture = null, openInBrowser = null }) {
+  const shown = load.value !== null && load.value !== undefined;
+  const failure = load.failure;
+  const error = failure?.error;
+  if (error?.blocked && !shown) return frameBlockedAlert(t, { drawing, picture, reason: String(error.message || ""), openInBrowser });
+  if (catalogError && !shown) return {
+    severity: "error", kind: "status", title: t(drawing ? "alert.openDrawingFailed" : "alert.openModelFailed"),
+    message: t("alert.catalogFailed"), recovery: t("alert.catalogRecovery"), details: String(catalogError), reload: true
+  };
+  if (load.gone) return null;
+  if (failure && (!shown || !failure.version)) {
+    const alert = loadFailedAlert(name, error, t, drawing);
+    return shown ? { ...alert, blocking: false, message: t(drawing ? "alert.drawingStillShown" : "alert.modelStillShown", { message: alert.message }) } : alert;
+  }
+  if (load.build?.state === "failed" && load.build.failure) return buildFailedAlert(name, load.build.failure, shown, t);
+  // A later version that could not be read: the one on screen stays, and the view updates when a newer one reads.
+  if (failure) return unreadVersionAlert(name, failure, t, load.retry);
+  // The reader of the value on screen failed after it was drawn: what it answers has gone until a Retry.
+  if (load.faulted && shown) return coreFailedAlert(name, load.faulted, load.retry, t);
+  return empty ? noGeometryAlert(name, t) : null;
 }
 
 /**

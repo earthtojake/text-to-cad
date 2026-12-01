@@ -128,7 +128,9 @@ export function SharedFilesItem({ url }: { url: string }) {
 /**
  * Export, for the document on screen: `menu`, a submenu of the formats its kind writes, which the
  * view puts in the file's ⋯ menu (`FileViewerProps.fileMenuItems`), and `overlay`, the exports'
- * toasts. Both need the host's downloads and the client's exports; neither is there without them.
+ * toasts. Both need the host's downloads, and the document's own exports (`ExportView.exports`) or
+ * else the client's (`service`); neither is there without them. An export kept across a reload is
+ * picked up by the client's service, whose job family every document's export shares.
  */
 export function ExportControls({ service, downloads, file, children }: {
   service?: ExportService; downloads?: DownloadPort; file: string;
@@ -142,13 +144,13 @@ export function ExportControls({ service, downloads, file, children }: {
   const pending = useRef(new Map<string, ExportRecord>());
   const runs = useRef(new Set<AbortController>());
   const keep = useCallback(() => { downloads?.remember?.([...pending.current.values()]); }, [downloads]);
-  const start = useCallback((record: ExportRecord) => {
-    if (!service || !downloads) return;
+  const start = useCallback((record: ExportRecord, jobs: ExportService | undefined = service) => {
+    if (!jobs || !downloads) return;
     const controller = new AbortController();
     runs.current.add(controller);
     pending.current.set(record.request.requestId, record);
     keep();
-    void runExport({ record, service, downloads, t: () => translate.current, signal: controller.signal,
+    void runExport({ record, service: jobs, downloads, t: () => translate.current, signal: controller.signal,
       onRequest: request => { pending.current.set(request.requestId, { ...record, request }); keep(); } })
       .catch(() => {})
       .finally(() => {
@@ -164,10 +166,12 @@ export function ExportControls({ service, downloads, file, children }: {
     return () => { for (const controller of live) controller.abort(); live.clear(); };
   }, [downloads, start]);
   const displayed = source?.file === file ? source : null;
+  // The document's own exports where it has them, else the host's.
+  const jobs = displayed?.exports ?? service;
   // What the file on screen saves as, known from its kind: the menu has nothing to wait for.
-  // A service that makes only some formats (a page's own, with no engine) says which: the others are not offered.
-  const made = service?.formats;
-  const choices = displayed ? exportChoices(displayed).filter(choice => !made || made.includes(choice.format)) : [];
+  // A service that makes only some formats (a document's, a page's own with no engine) says which: no other is offered.
+  const made = jobs?.formats;
+  const choices = displayed && jobs ? exportChoices(displayed).filter(choice => !made || made.includes(choice.format)) : [];
   const usage = useControlUsage();
   const begin = (choice: ExportChoice) => {
     if (!displayed) return;
@@ -177,17 +181,17 @@ export function ExportControls({ service, downloads, file, children }: {
     const requestId = Array.from(crypto.getRandomValues(new Uint8Array(16)), byte => byte.toString(16).padStart(2, '0')).join('');
     const request: ExportRequest = { requestId, epoch: '', source: { doc: displayed.doc, revision: displayed.revision }, format: choice.format };
     const stem = (displayed.name.split('::').pop() || 'model').replace(/\.[^.]+$/, '').replace(/[<>:"/\\|?*\u0000-\u001f]/g, '_').slice(0, 100);
-    start({ request, filename: (stem || 'model') + choice.extension });
+    start({ request, filename: (stem || 'model') + choice.extension }, jobs);
   };
-  const enabled = Boolean(service && downloads);
+  const enabled = Boolean(downloads);
   const label = t('export.button');
   // The file menu's Export: a submenu of the formats, a choice closing the menu and starting that export.
-  const menu = enabled && choices.length ? <DropdownMenuSub>
+  const menu = enabled && jobs && choices.length ? <DropdownMenuSub>
     <DropdownMenuSubTrigger data-export-menu="">{label}</DropdownMenuSubTrigger>
     <DropdownMenuSubContent aria-label={label}>
       {choices.map(choice => <DropdownMenuItem key={choice.format} onSelect={() => begin(choice)} data-export-format={choice.format}>{choice.labelKey ? t(choice.labelKey as Parameters<typeof t>[0]) : choice.label}</DropdownMenuItem>)}
     </DropdownMenuSubContent>
   </DropdownMenuSub> : null;
-  const overlay = enabled ? <ExportToaster /> : null;
+  const overlay = enabled && (service || displayed?.exports) ? <ExportToaster /> : null;
   return <ExportContext.Provider value={enabled ? setSource : null}>{children({ menu, overlay })}</ExportContext.Provider>;
 }

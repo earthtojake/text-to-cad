@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { isDocumentId } from "@cad/core/lib/cadRefs.js";
 import { failureAlert } from "../kit/status/loadAlerts.js";
 import { english } from "../../i18n/core.js";
@@ -13,7 +13,8 @@ const fileKey = entry => String(entry?.file || "").trim();
  * scene: the live catalog entry of the prepared file, the host's command and
  * preference stores, the prompt resource, and the `services` object
  * `useRendererShell` takes. A renderer loads its scene from `entry` and hands
- * the rest on.
+ * the rest on. `reopen()` is what a document no longer there asks of its host (`useDocument`'s `onGone`), once: the
+ * catalog read again, then the view reloaded, so the file viewer says what became of its file.
  *
  * @param {{ view: import("../../file-viewer/types.js").RendererViewProps,
  *   data: import("./prepare.js").PreparedWorkspaceEntry & { services: object } }} options
@@ -37,8 +38,15 @@ export function useWorkspaceDocument({ view, data }) {
     preferences, onPreferenceChange: services.preferences.update, live: services.live,
     captureRequest: commands.captureRequest, acknowledgeCommand: services.commands?.acknowledge
   }), [preferences, services, commands.captureRequest]);
+  const reopened = useRef(false);
+  const { reload, file } = view;
+  const reopen = useCallback(() => {
+    if (reopened.current) return;
+    reopened.current = true;
+    void Promise.resolve(client?.refresh?.({ file: file.path })).catch(() => {}).finally(() => reload());
+  }, [client, file.path, reload]);
   return { client, entry: liveEntry, modelKey, resource, commands, services: shellServices,
-    acknowledgeCommand: services.commands?.acknowledge, catalogError: catalog.error };
+    acknowledgeCommand: services.commands?.acknowledge, catalogError: catalog.error, reopen };
 }
 
 /**

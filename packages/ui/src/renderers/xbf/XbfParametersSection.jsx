@@ -20,7 +20,7 @@ import { useControlUsage } from "../../usage/controls.js";
 // numbers (`docs/viewer-ux.md`, "Parameters"). Each is a control over the value the document was
 // built with -- the slider control where it declares both ends of a range, a number field
 // otherwise -- and what a person sets is a draft, the tab's own. While a draft differs, the view shows
-// the model at the drafts (`client.previewModelParameters`): the engine builds it for this page alone and
+// the model at the drafts (its document's `parameters.preview`): the engine builds it for this page alone and
 // writes nothing, and the scene draws it in the document's place until Reset lets it go or a new version of
 // the document holds the values. Nothing here writes the script: the drafts go to the agent in a prompt (Quick
 // Edit's Params chip, `prompt`), and the agent sets them in the code, as a pose of the Joints goes with the
@@ -52,11 +52,6 @@ const SETTLED_MS = 300;
 // How much the newest preview's time weighs in a model's running estimate (the rest, the estimate before it):
 // one slow first build is outweighed in two or three, and one stray answer does not swing the cadence.
 const ESTIMATE_WEIGHT = 0.5;
-// This page's own token, which keeps its previews from another page's (the engine holds each page's apart).
-const pageToken = () => {
-  const random = globalThis.crypto?.randomUUID?.() || `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
-  return `page-${random}`.replace(/[^A-Za-z0-9_-]/g, "").slice(0, 64);
-};
 // A reason that is the whole document's, not one parameter's: said once, over the list, in this order
 // (a script no worker holds before a view that cannot preview anyway).
 const DOCUMENT_REASONS = ["no_worker", "unavailable"];
@@ -102,12 +97,12 @@ function failureOf(error) {
  * `setDraft(name, value)` is the write boundary: the value is held as the parameter takes it
  * (`parameterValue`: its range, a whole number for an integer), and a draft equal to the document's
  * value is no draft; `commit(name, value)` is a value the person means (a slider let go or stepped, a value
- * typed). The drafts ask the engine for the model at them (`client.previewModelParameters`), one request out
+ * typed). The drafts ask the engine for the model at them (`parameters.preview`, the document's), one request out
  * per document at a time, at a cadence set by how long this model's previews take (a running estimate, request
  * to answer, by document): a fast model's newest drafts go as each answer arrives, so the model follows a
  * slider as it rebuilds; a slow model's go only once meant (`commit`) or at rest for SETTLED_MS. While a request
- * is out, nothing is said. An answer is handed to the view to draw (`onPreview(preview)`: the scene's
- * `preview`), the camera where it is. Drafts equal to the document (Reset, a new version that holds them) let
+ * is out, nothing is said. An answer is handed to the view to draw (`onPreview(preview)`: the preview's own
+ * document, which the view reads in the document's place), the camera where it is. Drafts equal to the document (Reset, a new version that holds them) let
  * the preview go (`onPreview(null)`, and the engine is told). A model building already (`busy`) is asked again;
  * a preview refused is kept as the foot's reason (`error`) and the view keeps the last one that built. A refusal
  * that no worker holds the run (`no_worker`) locks the tab (`locked`): the drafts and their preview go, and
@@ -127,27 +122,26 @@ function failureOf(error) {
  * what holds the model (a motion playing or paused), so a preview refused leaves nothing locked; the Joints
  * pose stays while the mechanism is the same, and goes back to Default when the joints changed (`useXbfPose`).
  *
- * @param {{ client: { previewModelParameters?: Function } | null,
+ * @param {{ parameters: import("@cad/core/client").CadDocumentParameters | null,
  *   document: { structure?: object, source?: { kind?: string, doc?: string } } | null,
- *   onPreview?: (preview: { id: string, read: Function } | null) => void, onEdit?: (() => void) | null }} options
+ *   onPreview?: (preview: import("@cad/core/client").CadDocument | null) => void, onEdit?: (() => void) | null }} options
+ *   `parameters`: the document's, where its backend holds its build (the rows and the preview); none: the values alone.
  */
-export function useXbfParameters({ client, document, onPreview = null, onEdit = null }) {
+export function useXbfParameters({ parameters: held = null, document, onPreview = null, onEdit = null }) {
   const controls = useControlUsage();
   const structure = document?.structure || null;
   const parameters = useMemo(() => xbfParameters(structure), [structure]);
   // Only a model has a script to run at other values: the engine says so of every parameter of any other document.
   const model = documentKind(document?.source?.kind) === "xbf" ? String(document.source.doc || "") : "";
-  // A host that cannot make the request leaves the client's method out: its view shows the values alone.
-  const editable = Boolean(model) && typeof client?.previewModelParameters === "function";
+  // A backend that cannot make it (none holds the build, a share, files in hand) gives no preview: the values alone.
+  const editable = Boolean(model) && typeof held?.preview === "function";
   const [state, setState] = useState(IDLE);
   const live = useRef(null);
-  live.current = { state, parameters, model, client, editable, onPreview, onEdit, controls };
+  live.current = { state, parameters, model, held, editable, onPreview, onEdit, controls };
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
 
   // ---- the preview: the model at the drafts, one request out at a time, the newest values next ---------
-  const page = useRef(null);
-  if (page.current === null) page.current = pageToken();
   // What the engine holds for this page (the values last answered, as text, "{}" for none), the request out, how
   // many times it was busy, and a count that each Reset and model change moves on, so an answer to a request sent
   // before one is not drawn. The cadence's own: each model's running estimate of a preview's time (ms, by document
@@ -169,7 +163,7 @@ export function useXbfParameters({ client, document, onPreview = null, onEdit = 
     flight.restFor = "";
   };
   const ask = useCallback(async () => {
-    const { state: now, parameters: declared, model: id, client: service, editable: able } = live.current;
+    const { state: now, parameters: declared, model: id, held: service, editable: able } = live.current;
     const flight = asked.current;
     if (!able || now.locked) return;
     const values = changedParameters(declared, now.drafts);
@@ -201,14 +195,14 @@ export function useXbfParameters({ client, document, onPreview = null, onEdit = 
     const started = performance.now();
     let again = true;
     try {
-      const answer = await service.previewModelParameters(id, values, { page: page.current });
+      const answer = await service.preview(values);
       flight.busy = 0;
       if (!answer?.superseded) {
-        flight.held = answer?.preview ? text : "{}";
+        flight.held = answer?.document ? text : "{}";
       }
       // A build answered: its time, request to answer, moves the model's estimate, and it is counted. (Values that
       // are the document's build nothing, and one superseded never built: neither says how long this model takes.)
-      if (answer?.preview && !answer.superseded) {
+      if (answer?.document && !answer.superseded) {
         live.current.controls.used("parameters_preview");
         const took = performance.now() - started;
         const before = flight.estimates.get(id);
@@ -217,7 +211,7 @@ export function useXbfParameters({ client, document, onPreview = null, onEdit = 
       // Drawn unless a Reset or another model came since, or the drafts went back to the document's.
       const drafted = Object.keys(changedParameters(live.current.parameters, live.current.state.drafts)).length > 0;
       if (round === asked.current.round && mounted.current && !answer?.superseded) {
-        if (answer?.preview?.id && drafted) draw(answer.preview);
+        if (answer?.document?.id && drafted) draw(answer.document);
         else if (!drafted) draw(null);
         setState(current => (current.error ? { ...current, error: null } : current));
       }
@@ -322,19 +316,19 @@ export function useXbfParameters({ client, document, onPreview = null, onEdit = 
   const shownModel = useRef(model);
   useEffect(() => {
     if (shownModel.current === model) return;
-    const before = { id: shownModel.current, held: asked.current.held, client: live.current.client };
+    const before = { id: shownModel.current, held: asked.current.held, parameters: live.current.held };
     shownModel.current = model;
     letGo();
     draw(null);
     asked.current.held = "{}";
-    if (before.id && before.held !== "{}") void before.client?.previewModelParameters?.(before.id, {}, { page: page.current }).catch(() => {});
+    if (before.id && before.held !== "{}") void before.parameters?.preview?.({}).catch(() => {});
     setState(IDLE);
   }, [model, letGo, draw]);
   // The view closed: the engine is told it may let this page's preview go (else it does once nobody reads it).
   useEffect(() => () => {
     letGo();
-    const { model: id, client: service } = live.current;
-    if (id && asked.current.held !== "{}") void service?.previewModelParameters?.(id, {}, { page: page.current }).catch(() => {});
+    const { model: id, held: service } = live.current;
+    if (id && asked.current.held !== "{}") void service?.preview?.({}).catch(() => {});
   }, [letGo]);
 
   // What a message carries: the drafts that differ, until a message has carried them away (`gone`, by their text).
