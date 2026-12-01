@@ -242,7 +242,8 @@ it('robot Select opens in hand, before Draw, Measure and Clip: it picks links an
   await robot.closeFilter(user);
   expect([robot.toolNames(), robot.filter()]).toEqual([SELECT_IN_HAND, 'Filter: Position']);
   robot.client.dispose();
-});
+// The file's first robot pays for the loaders' modules and its primitives meshed in the page: its own time.
+}, 15_000);
 
 it('a robot\'s Display leaves Select the tool, and a pose set by hand stays when Select\'s filter puts the knobs away', async () => {
   const robot = await openRobot();
