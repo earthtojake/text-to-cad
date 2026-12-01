@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import type { Workspace } from '@cad/core/client';
+import { createElement, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import type { CadSettings, CadSettingsChange, Workspace } from '@cad/core/client';
 import { createCadFileActions } from '../cad-viewer/catalog.js';
-import { useAnalyticsConsent } from '../consent/useAnalyticsConsent.js';
+import { useAnalyticsConsent, type AnalyticsConsent } from '../consent/useAnalyticsConsent.js';
+import type { AppSetting, ColorSchemeSetting, HostAlert } from '../file-viewer/types.js';
 import type { ClipboardPort, PromptFiles, ViewerHost } from '../host/types.js';
-import { useLanguage } from '../i18n/useLanguage.js';
+import { useLanguage, type LanguageSetting } from '../i18n/useLanguage.js';
 import type { Appearance, TabStore } from '../tab-store/index.js';
+import { UpdateButton } from '../update/UpdateButton.js';
 import { useUpdate, type UpdateCalls, type UpdateReply } from '../update/useUpdate.js';
 import { useWhatsNew } from '../whats-new/useWhatsNew.js';
 
@@ -56,10 +58,88 @@ export interface ShellUpdate {
   onRestarted(reply: UpdateReply): void;
   /** A host app that reads a release's skills only in a new session suggests restarting it. */
   restartForSkills?: boolean;
+  /** False where the host started with no description of the engine (a launch that carried none): it is read once. */
+  described?: boolean;
 }
 
 /** The pieces of a `ViewerHost` a page's engine answers. */
 export type ShellHost = Required<Pick<ViewerHost, 'fileActions' | 'usage' | 'promptFiles'>>;
+
+/** The person's settings as the shell holds them (`useEngineSettings`): null before they are read. */
+interface ShellSettings {
+  settings: CadSettings | null;
+  /** The settings could not be read, and none are held. */
+  unread: boolean;
+  /** A change of them, shown at once and kept by the engine. */
+  write(change: CadSettingsChange): void;
+}
+
+// A change shown before the engine answers it: its values in place, what is added to (`seen`, `dismissed`) added to.
+function changed(settings: CadSettings, change: CadSettingsChange): CadSettings {
+  return {
+    language: change.language ? { locale: change.language.locale } : settings.language,
+    telemetry: change.telemetry && settings.telemetry ? { ...settings.telemetry, share: change.telemetry.share } : settings.telemetry,
+    whats_new: change.whats_new && settings.whats_new
+      ? { ...settings.whats_new, seen: [...new Set([...settings.whats_new.seen, ...change.whats_new.seen])] } : settings.whats_new,
+    notices: change.notices ? { dismissed: [...new Set([...settings.notices.dismissed, ...change.notices.dismissed])] } : settings.notices,
+  };
+}
+
+/**
+ * The person's settings, ONE state for the page: read once, written through the engine, and read again when the
+ * engine says they changed elsewhere (a `settings` event other than what is held). An older value never replaces a
+ * newer one: what is shown is replaced only by the answer of the request started last (a read or a write; an earlier
+ * one's answer is let go), a `settings` event is never taken as a value (a replay of the stream's last event to a new
+ * watch may be older than a write answered since), only as a reason to read, and that read waits for a write under way
+ * to be answered, so it is started after the write is kept. A write that fails is read back.
+ */
+function useEngineSettings(workspace: Workspace): ShellSettings {
+  const [settings, setSettings] = useState<CadSettings | null>(null);
+  const [unread, setUnread] = useState(false);
+  const held = useRef<CadSettings | null>(null);
+  const turn = useRef(0);
+  const writing = useRef(0);
+  const stale = useRef(false);
+  const show = useCallback((next: CadSettings) => { held.current = next; setSettings(next); }, []);
+  const read = useCallback(() => {
+    if (writing.current) { stale.current = true; return; }
+    stale.current = false;
+    const mine = ++turn.current;
+    void workspace.settings.read().then(next => { if (mine === turn.current) show(next); }, () => { if (!held.current) setUnread(true); });
+  }, [workspace, show]);
+  useEffect(() => {
+    read();
+    return workspace.watch({}, change => {
+      if (change.type === 'settings' && JSON.stringify(change.settings) !== JSON.stringify(held.current)) read();
+    });
+  }, [workspace, read]);
+  const write = useCallback((change: CadSettingsChange) => {
+    const mine = ++turn.current;
+    writing.current += 1;
+    if (held.current) show(changed(held.current, change));
+    void workspace.settings.write(change).then(next => { if (mine === turn.current) show(next); }, () => { stale.current = true; })
+      .finally(() => { writing.current -= 1; if (!writing.current && stale.current) read(); });
+  }, [workspace, show, read]);
+  return useMemo(() => ({ settings, unread, write }), [settings, unread, write]);
+}
+
+const EMPTY: readonly string[] = Object.freeze([]);
+
+/** What the viewer shows of the shell (`CadViewerProps.shell`): the app menu's settings and the update's button and card. */
+export interface ViewerShell {
+  /** The host's own on/off settings, in the app menu: Telemetry. */
+  appSettings?: readonly AppSetting[];
+  /** The person's Theme: the app menu's Theme rows. */
+  colorScheme?: ColorSchemeSetting;
+  /** The person's language: the app menu's Language row. */
+  language?: LanguageSetting;
+  /** The update button, outermost in the navbar. */
+  update?: ReactNode;
+  /** A failed update, or a notice, in the viewer's alert card. */
+  alert?: HostAlert | null;
+  /** What's new, where the view has the page to say it over. */
+  whatsNew?: { entry: string | null; onDismiss(): void };
+}
 
 export function useViewerShell({ workspace, tabStore, system, preferred, initialLanguage = null, clipboard, origin = null, update: updates }: {
   workspace: Workspace;
@@ -76,44 +156,48 @@ export function useViewerShell({ workspace, tabStore, system, preferred, initial
   origin?: string | (() => string) | null;
   update: ShellUpdate;
 }) {
-  // The person's settings, as they change: one subscription for the hooks that read them.
-  const settingsChanged = useCallback((onChange: () => void) => workspace.watch({}, change => { if (change.type === 'settings') onChange(); }),
-    [workspace]);
-  const language = useCallback((locale?: string | null) => (locale === undefined ? workspace.settings.read()
-    : workspace.settings.write({ language: { locale } })).then(settings => settings.language), [workspace]);
-  const consent = useCallback((share?: boolean) => (share === undefined ? workspace.settings.read()
-    : workspace.settings.write({ telemetry: { share } })).then(settings => settings.telemetry), [workspace]);
-  const whatsNewCall = useCallback((seen?: readonly string[]) => (seen === undefined ? workspace.settings.read()
-    : workspace.settings.write({ whats_new: { seen } })).then(settings => settings.whats_new), [workspace]);
-  const dismissals = useCallback((dismissed?: readonly string[]) => (dismissed === undefined ? workspace.settings.read()
-    : workspace.settings.write({ notices: { dismissed } })).then(settings => settings.notices.dismissed), [workspace]);
-  const { locale, language: languageSetting } = useLanguage(language, { preferred, initial: initialLanguage, changes: settingsChanged });
+  // The person's settings: one state, and the app menu's rows and What's new over it.
+  const { settings, unread, write } = useEngineSettings(workspace);
+  const choose = useCallback((locale: string | null) => write({ language: { locale } }), [write]);
+  const { locale, language } = useLanguage(settings ? settings.language.locale : undefined, choose, { preferred, initial: initialLanguage });
   useEffect(() => { document.documentElement.lang = locale; }, [locale]);
-  const { appSettings } = useAnalyticsConsent(consent, locale, settingsChanged);
-  const whatsNew = useWhatsNew(whatsNewCall, settingsChanged);
+  const answer = useCallback((share: boolean) => write({ telemetry: { share } }), [write]);
+  const { appSettings } = useAnalyticsConsent((settings?.telemetry ?? null) as AnalyticsConsent | null, answer, locale);
+  const see = useCallback((seen: readonly string[]) => write({ whats_new: { seen } }), [write]);
+  const whatsNew = useWhatsNew(settings?.whats_new ?? null, see);
+  // The notices dismissed: none where the settings cannot be read (a notice is said rather than lost).
+  const dismissed = settings ? settings.notices.dismissed : unread ? EMPTY : null;
+  const notices = useMemo(() => ({ dismissed, dismiss: (id: string) => write({ notices: { dismissed: [id] } }) }), [dismissed, write]);
 
-  // cad's own update: the engine's facts the host started with, then as the engine says them (`engine` events); the
-  // host's note of an update followed through a restart is taken as the page starts.
+  // cad's own update: the engine's facts the host started with (none: it is read once, here), then as the engine says
+  // them (`engine` events); the host's note of an update followed through a restart is taken as the page starts.
   const [followed] = useState(() => updates.followed?.read() ?? null);
   useEffect(() => { updates.followed?.forget(); }, []);
-  const calls = useMemo<UpdateCalls>(() => ({ read: () => workspace.engine.read(), start: () => workspace.engine.update(),
-    dismiss: at => workspace.engine.dismissUpdate(at),
+  const [server, setServer] = useState(() => (updates.described === false ? null : workspace.server));
+  const calls = useMemo<UpdateCalls>(() => ({ read: () => workspace.engine.read().then(read => { setServer(read); return read; }),
+    start: () => workspace.engine.update(), dismiss: at => workspace.engine.dismissUpdate(at),
     changes: onReply => workspace.watch({}, change => { if (change.type === 'engine') onReply(change.engine); }) }), [workspace]);
-  const [initial] = useState(() => workspace.server);
-  const updater = useUpdate(calls, initial, { instance: initial.instance, followed, notices: dismissals,
+  const [initial] = useState(() => server);
+  const updater = useUpdate(calls, initial, { instance: initial?.instance, followed, notices,
     restartForSkills: updates.restartForSkills ?? false, onRestarted: updates.onRestarted });
 
   const { colorScheme, scheme } = useAppearance(tabStore, system);
 
   // The host's ports the engine answers: the file menu's (Copy path, Reveal, Copy link, Open in), what a person used,
   // counted where the engine counts usage, and the folders a Quick Edit names this computer's files from (the folder
-  // of the latest launch, else the person's home), read as each is sent.
+  // of the latest launch, else the person's home), read as each is sent; made again once the engine's description is.
   const host = useMemo<ShellHost>(() => ({
     fileActions: createCadFileActions({ workspace, clipboard, origin }),
     usage: { used: feature => { if (feature === 'quickEdit') workspace.activity({ quickEdit: true }); },
       controls: counts => workspace.activity({ controls: counts }) },
-    promptFiles: { folders: () => workspace.engine.read().then(server => ({ ...(server.start ? { start: server.start } : {}),
-      ...(server.home ? { home: server.home } : {}) })) } satisfies PromptFiles,
-  }), [workspace, clipboard, origin]);
-  return { locale, language: languageSetting, appSettings, whatsNew, updater, colorScheme, scheme, host };
+    promptFiles: { folders: () => workspace.engine.read().then(read => ({ ...(read.start ? { start: read.start } : {}),
+      ...(read.home ? { home: read.home } : {}) })) } satisfies PromptFiles,
+  }), [workspace, clipboard, origin, server]);
+  const updating = updater.phase.phase !== 'idle';
+  const button = useMemo(() => (updater.shown ? createElement(UpdateButton, { state: updater.state, phase: updater.phase, onUpdate: updater.update }) : null),
+    [updater.shown, updater.state, updater.phase, updater.update]);
+  const viewer = useMemo<ViewerShell>(() => ({ appSettings, colorScheme, language, update: button, alert: updater.alert,
+    ...(updating ? {} : { whatsNew: { entry: whatsNew.entry, onDismiss: whatsNew.dismiss } }) }),
+  [appSettings, colorScheme, language, button, updater.alert, updating, whatsNew.entry, whatsNew.dismiss]);
+  return { settings, write, locale, updater, scheme, host, viewer };
 }

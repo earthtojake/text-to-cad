@@ -165,7 +165,7 @@ test('a document on screen is pictured once it settles, at each version its view
 test("the person's settings and the host's links go to the file viewer for the app menu; the home has no links of its own", async () => {
   const appSettings = [{ id: 'analytics', label: 'Share anonymous usage data', checked: false, onCheckedChange: () => {} }];
   render(<CadViewer client={cadClient() as never} workspace={fakeWorkspace()} history={createMemoryHistory({ document: '', place: RECENTS })}
-    host={ports({ links: viewerLinks({ version: '0.7.4' }) })} tabStore={createTabStore(memoryTabRecord())} live={createLiveRegistry()} appSettings={appSettings} />);
+    host={ports({ links: viewerLinks({ version: '0.7.4' }) })} tabStore={createTabStore(memoryTabRecord())} live={createLiveRegistry()} shell={{ appSettings }} />);
   expect(props().appSettings).toBe(appSettings);
   expect(props().host.links).toEqual(expect.objectContaining({ version: '0.7.4' }));
   const home = render(props().presentation!.home as ReactElement);
@@ -196,7 +196,7 @@ test("Export is the file menu's, never the navbar's, and not there without downl
   const history = createMemoryHistory({ document: '', place: RECENTS });
   const whatsNew = { entry: '0.11', onDismiss: vi.fn() };
   render(<CadViewer client={cadClient() as never} workspace={fakeWorkspace()} history={history} host={ports()} tabStore={createTabStore(memoryTabRecord())}
-    live={live} whatsNew={whatsNew} />);
+    live={live} shell={{ whatsNew }} />);
   expect([props().navbarActions ?? null, props().fileMenuItems ?? null]).toEqual([null, null]);
   expect(screen.getByRole('dialog').getAttribute('data-whats-new')).toBe('0.11');
   act(() => history.go({ document: A, place: RECENTS }));

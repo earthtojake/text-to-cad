@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { unavailablePromptContext } from '@cad/core/prompt';
@@ -7,7 +7,7 @@ import { noticesOf, useUpdate } from '../../dist/update/index.js';
 import { FileViewer, defineFileRenderer } from '../../dist/file-viewer/index.js';
 import { hostAlertSlot } from '../../dist/cad-viewer/hostAlert.js';
 import { I18nProvider, translator } from '../../dist/i18n/index.js';
-import type { NoticeDismissals, UpdateCalls, UpdateReply, UpdateState } from './index.js';
+import type { UpdateCalls, UpdateReply, UpdateState } from './index.js';
 
 // The project's notices (the engine's facts' `notices`), each said in the viewer's alert card until dismissed.
 const MOVED = { id: 'install-moved', text: 'cad now installs another way.', url: 'https://texttocad.dev/docs/install' };
@@ -40,22 +40,29 @@ const ports = (locale: string, framed: boolean) => ({
 // Where what was dismissed is kept: the person's settings, as every view of both apps
 // shares them, answered a moment later, as a request is.
 let kept: string[] = [];
-const settings: NoticeDismissals = async (dismissed) => {
+/** The person's settings as a test's host reaches them: no ids, a read of the ids kept; ids, those added. */
+type Dismissals = (dismissed?: readonly string[]) => Promise<readonly string[]>;
+const settings: Dismissals = async (dismissed) => {
   await Promise.resolve();
   if (dismissed) kept = [...new Set([...kept, ...dismissed])];
   return [...kept];
 };
 
 function Host({ server, initial, locale = 'en', framed = false, dismissals = settings }: { server: UpdateCalls; initial: UpdateReply | null;
-  locale?: string; framed?: boolean; dismissals?: NoticeDismissals | null }) {
-  const updater = useUpdate(server, initial, { instance: initial?.instance, ...(dismissals ? { notices: dismissals } : {}) });
+  locale?: string; framed?: boolean; dismissals?: Dismissals | null }) {
+  // The ids dismissed as the host holds them: read once (none where they cannot be read), and as a dismissal answers.
+  const [held, setHeld] = useState<readonly string[] | null>(null);
+  useEffect(() => { if (dismissals) void dismissals().then(setHeld, () => setHeld([])); }, [dismissals]);
+  const notices = useMemo(() => (dismissals ? { dismissed: held, dismiss: (id: string) => { void dismissals([id]).then(setHeld, () => {}); } } : undefined),
+    [dismissals, held]);
+  const updater = useUpdate(server, initial, { instance: initial?.instance, ...(notices ? { notices } : {}) });
   const host = useMemo(() => ports(locale, framed), [locale, framed]);
   const renderers = useMemo(() => [plain], []);
   const alert = useMemo(() => hostAlertSlot(updater.alert, translator(locale)), [updater.alert, locale]);
   return <FileViewer file={null} host={host as never} renderers={renderers} state={{}} onStateChange={() => {}}
     presentation={{ home: <p>the home</p> }} alert={alert} update={null} />;
 }
-const show = (server: UpdateCalls, initial: UpdateReply | null, more: { locale?: string; framed?: boolean; dismissals?: NoticeDismissals | null } = {}) =>
+const show = (server: UpdateCalls, initial: UpdateReply | null, more: { locale?: string; framed?: boolean; dismissals?: Dismissals | null } = {}) =>
   render(<I18nProvider locale={more.locale ?? 'en'}><Host server={server} initial={initial} {...more} /></I18nProvider>);
 const cards = () => screen.queryAllByRole('alert');
 // The cards once the settings have said what was dismissed.
@@ -140,7 +147,7 @@ it('a link that is not the project\'s own is never offered', () => {
 });
 
 it('settings that cannot be read or kept show the notice, put it away in this view, and show it again next time, never failing', async () => {
-  const refusing: NoticeDismissals = async () => { throw new Error('the settings cannot be read'); };
+  const refusing: Dismissals = async () => { throw new Error('the settings cannot be read'); };
   show(calls(async () => reply([MOVED])), reply([MOVED]), { dismissals: refusing });
   await shown(1);
   await act(async () => { fireEvent.click(within(cards()[0]).getByRole('button', { name: 'Dismiss' })); });
