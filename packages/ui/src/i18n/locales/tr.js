@@ -300,6 +300,7 @@ export default {
   "home.folderFailed": "Bu klasör okunamadı. Taşınmış ya da yeniden adlandırılmış olabilir.",
   "home.projectMissing": "Bu projenin klasörü yok. Projeyi kaldırın ya da klasörü geri koyun.",
   "home.projectTruncated": "Her dosya listelenmiyor: bu klasörde CAD'in bir kerede listelediğinden çok dosya var.",
+  "home.listTruncated": "Her dosya listelenmiyor: yalnızca en yeniler gösteriliyor.",
   "home.place.recents": "Son kullanılanlar",
   "home.place.starred": "Yıldızlılar",
   "home.project": "Proje",
