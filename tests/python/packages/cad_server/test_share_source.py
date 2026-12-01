@@ -298,6 +298,7 @@ class SourceTest(unittest.TestCase):
         self.assertIn((str(project / "lib" / "secret.py"), "linked"), source.left_out)
 
     def test_a_repositorys_bare_form_and_a_name_windows_cannot_hold_are_left_out(self) -> None:
+        # Windows writes `note.` as `note`, and opens `note` for it: the name the record holds is judged, not the file.
         project = self.project({"HEAD": "ref: refs/heads/main\n", "objects/a": "", "refs/b": "", "aux.py": "",
                                 "lib/con.txt": "", "note.": ""})
         xbf = _xbf(project / "plate.xbf", self.record(project, "plate.py", modules=("aux.py",),
