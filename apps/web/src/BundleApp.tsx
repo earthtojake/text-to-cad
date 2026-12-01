@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { CadViewer, type CadViewerProps } from '@cad/ui/cad-viewer';
 import { createLiveRegistry, createMemoryHistory, type PromptSubject } from '@cad/ui/host';
 import { useAppearance } from '@cad/ui/shell';
@@ -40,9 +40,12 @@ export default function BundleApp({ client, tabStore, language: chosenLanguage =
   useEffect(() => { document.title = name || 'text-to-cad'; }, [name]);
   const { colorScheme, scheme } = useAppearance(tabStore, useSystemScheme());
   const kept = useMemo(() => browserLanguage(), []);
-  const { locale, language } = useLanguage(kept, { preferred: navigator.languages ?? [navigator.language], initial: chosenLanguage });
+  const [choice, setChoice] = useState(() => kept.read());
+  const choose = useCallback((locale: string | null) => { kept.write(locale); setChoice(locale); }, [kept]);
+  const { locale, language } = useLanguage(choice, choose, { preferred: navigator.languages ?? [navigator.language], initial: chosenLanguage });
   useEffect(() => { document.documentElement.lang = locale; }, [locale]);
   sayRef.current = translator(locale);
+  const shell = useMemo(() => ({ colorScheme, language }), [colorScheme, language]);
   // A kernel document's exports are made in the page (its document's `exports`), and saved as any download; none is
   // under way across a reload: a file made in the page is gone with it.
   const exported = Boolean(client.document.exports);
@@ -54,6 +57,6 @@ export default function BundleApp({ client, tabStore, language: chosenLanguage =
   }), [promptContext, links, promptSubject, exported, sharedFiles, downloads, scheme, locale]);
   return <div className="fixed inset-0 flex flex-col overflow-hidden">
     <div className="isolate min-h-0 flex-1">
-      <CadViewer client={client} history={history} host={host} tabStore={tabStore} live={live} colorScheme={colorScheme} language={language} />
+      <CadViewer client={client} history={history} host={host} tabStore={tabStore} live={live} shell={shell} />
     </div></div>;
 }

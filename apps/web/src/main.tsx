@@ -103,7 +103,7 @@ function startShare(element: HTMLElement, address: NonNullable<ReturnType<typeof
   function onPageHide(event: PageTransitionEvent) { if (!event.persisted) dispose(); }
   window.addEventListener('pagehide', onPageHide);
   if (import.meta.hot) import.meta.hot.dispose(dispose);
-  void browserLanguage()().then(reply => reply.locale, () => null).then(language => {
+  void Promise.resolve(browserLanguage().read()).then(language => {
     const locale = language ?? resolveLocale(navigator.languages ?? [navigator.language]);
     const page = (node: ReactNode) => root.render(<I18nProvider locale={locale}>{node}</I18nProvider>);
     if ('deleteSecret' in address) { page(<ShareDelete id={address.id} secret={address.deleteSecret} locale={locale} />); return; }
