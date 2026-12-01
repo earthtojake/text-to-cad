@@ -286,9 +286,9 @@ _KIND_ROUTES = {entry.wire: _MODEL_ROUTES if entry.wire == XBF else _VIEW_ROUTES
 INSTANCE = secrets.token_hex(8)
 
 
-# The documents whose page reads their files itself, by a listing of them (``GET <api>/project``) and each by its
-# name (``GET <api>/source?name=``): a KiCad board's or schematic's project (``kicad_project``), a robot's
-# (``robot_files``).
+# The documents of several files, which ``/api/v1`` lists (``GET <api>/project``) and sends each by its name
+# (``GET <api>/source?name=``): a KiCad board's or schematic's project (``kicad_project``), a robot's
+# (``robot_files``). A page reads them as its document's files under ``/api`` instead (``document_files``).
 FILES_KINDS = KICAD_KINDS | ROBOT_KINDS
 
 

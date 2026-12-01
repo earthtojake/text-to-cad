@@ -168,8 +168,9 @@ runs KiCad's own command, `kicad-cli`. Where each item of the two checklists lan
    cad.export("board.kicad_pcb", "STEP/board.step")
    ```
 7. **The viewer**: the board renderer (`packages/ui/src/renderers/board/`), the plot payload the page's
-   KiCad reader makes (`packages/core/src/lib/kicad/`) from the project's files the server lists and sends
-   (`cad_server/viewer/kicad_project.py`: the `project` and `source?name=` routes of its kind), and its icon.
+   KiCad reader makes (`packages/core/src/lib/kicad/`) from the project's files the server lists in the document's
+   read and sends by name (`cad_server/viewer/kicad_project.py`, through `document_files.py`: `GET
+   /api/documents/<id>` and its `file?name=`), and its icon.
 8. **Tests and CI**: board fixtures written by the tests, the commands' refusals, the reader's goldens
    (`scripts/generated/kicad-goldens.mjs`), the edit's lifecycle with the server
    and KiPy stood in for, and a CI job (`kicad`, `scripts/test/test-kicad.sh`) that makes the
