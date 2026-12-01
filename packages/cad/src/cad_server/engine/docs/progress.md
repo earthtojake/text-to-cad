@@ -111,7 +111,15 @@ export's job (`cad_server.jobs`) keeps its worker's latest as its status's `prog
 words as its `stage`, and a status asked `after` wakes with each. An export's or a snapshot's frames are the
 request's, never its document's build: no page is woken by them (`Daemon.progressed`).
 
-**The page's route.** `GET /api/v1/documents/<id>/version?after=V&progress=N&wait=S` answers
+**The page's stream.** A page's event stream (`GET /api/events`, **Wire format**) says a document's build as
+`build` events, `{"id", "state", "progress", "failure"}`: `state` `building` with the last frame as `progress`,
+`failed` with what failed as `failure`, or `idle`, at the start where one is under way or failed and then at every
+frame and at the build's end, as the engine's server hears them (`Server.building`, `Server.built`, its import
+frames); the document's read says the same as its `build`. Its files' changes are its `document` events, whoever
+wrote them.
+
+**The page's route under `/api/v1`**, which the page read before the stream.
+`GET /api/v1/documents/<id>/version?after=V&progress=N&wait=S` answers
 `{"version", "building", "failed", "progress", "parameters"}` once the version is not `V`, or the
 count `progress` is not `N`, or after `S` seconds (60 at most); without `progress=` it waits on
 the version alone. `building` is the last frame of the build of the model's document now, null when
@@ -130,5 +138,5 @@ reads an `.xbf`, so its open reads nothing and waits on no import. (`parameters`
 model's parameters at that version, **Parameters**.)
 A file's version is its modification time and size: the server
 looks at them each time the file is asked for and at least twice a second while a page waits on
-it, and the page reads the file again when they changed -- whatever program wrote it, a model's run writing
+it (its stream's, by the engine's one watcher), and the page reads the file again when they changed -- whatever program wrote it, a model's run writing
 the xbf it declares among them: no run sends a file's page anything (**Document lifetime**).

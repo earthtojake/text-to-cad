@@ -228,8 +228,8 @@ class DocumentTypeEntry:
     """One document type: its id, its name as people write it, its extensions (the first the one a
     written file takes), its MIME type, how it is viewed, the content it carries,
     its operations, whether it has a decorator (``@<id>("out.<ext>")``) and a reader (``<id>.read``), and
-    whether a document of it is also one the engine holds by its id, with no file of its own (``held``:
-    ``xbf``'s alone, built from code).
+    whether its file is a model's own document (``held``: ``xbf``'s alone), which every run of the model writes and
+    which is the build a live worker holds while that file is the one the build wrote.
 
     ``wire`` is the spelling the frozen protocols carry for it -- the HTTP API's document kinds
     (``/api/v1/documents/<kind>/...``) and the analytics schemas -- which is the id but for
@@ -252,7 +252,7 @@ class DocumentTypeEntry:
     #: How a file of it is changed in place (``<id>.edit``, a ``with`` block), where it can be: a KiCad board's
     #: and schematic's, through KiCad's IPC API. None for a type whose files are made or authored alone.
     edit: Edit | None = None
-    #: A document of it is also one the engine holds by its id or a handle, built from code: ``xbf``'s alone.
+    #: Its file is a model's own document, written by every run of the model: ``xbf``'s alone.
     held: bool = False
 
     def __post_init__(self) -> None:

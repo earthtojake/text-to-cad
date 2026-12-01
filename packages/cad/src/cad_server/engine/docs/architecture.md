@@ -44,8 +44,8 @@ document; the viewer's document reads (by id) and its Recents key by the same fu
 serves one document and keeps one Recents entry for it too, while a page names a file by the path
 it was given. The server keys everything by the id: its served documents and
 the models registered to be served, their watchers and syncs, their builds, the documents a build
-holds; its API takes it (`/api/v1/documents/<id>`, `/api/v1/documents/<kind>/<id>/...`: **Wire
-format**), and a document served at a pose is `<id>~<digest>`. The
+holds; its API takes it (`/api/documents/<id>`, and `/api/v1/documents/<kind>/<id>/...` until the page reads the
+former: **Wire format**), and a document served at a pose is `<id>~<digest>`. The
 daemon keys by it the worker that built each model document (`builders`, from which `connected`
 asks the server's watched ids) and the live models' book (`models.py`); a worker keys by it what its builds named
 (`build._BUILT`, which `made_by` answers from), and by `script::function` the documents it holds (`build._WRITTEN`),
@@ -56,7 +56,8 @@ model**), a process's key, not a document's.
 
 The daemon maps each built document to its worker. HTTP watcher accounting has its
 own lock, independent of document reads and the supervisor's leases. A page watches a document (law 18)
-while it has a version wait outstanding or completed a sync within `serve.LIVE` seconds; its heartbeats
+while its event stream names it, while it has a version wait outstanding, or once it completed a sync within
+`serve.LIVE` seconds (`serve.Server.watch`, for every kind of document); its heartbeats
 name the document by its id (`ids.file_id`: a file's, a model's its `.xbf`'s). To admit a new script at the worker-count cap, the
 standby goes first, then the least recently used unwatched idle worker. When every idle worker is
 watched, the new worker starts past the cap instead: a build never waits on an open page, and never

@@ -27,7 +27,9 @@ cad_server/
                          #   from the library's registry), each a shell over the function or
                          #   parser that does the work; the one table of the spellings it had
   viewer/                # the engine's HTTP application (engine_app), launcher (main), routes
-                         #   (http_app: /api/v1, its document kinds in kinds), files by
+                         #   (http_app: /api, and /api/v1 with its document kinds in kinds), a
+                         #   document's files for every type (document_files), the one watcher behind
+                         #   the pages' event streams (watcher), files by
                          #   absolute path (backend), a file's catalog row (scanner), the folders a person opened as
                          #   projects, each shown a folder at a time (projects), the library's rows
                          #   every CAD view shares (recents), a STEP's and an .xbf's serve
@@ -434,9 +436,9 @@ command's is.
 
 ## HTTP
 
-The engine's HTTP API is `/api/v1` (`viewer/http_app.py`, its document kinds `viewer/kinds.py`; the routes
-are listed in the engine README's **Wire format**): the pages are at the root, and every route they call
-is under it.
+The engine's HTTP API is `/api` (`viewer/http_app.py`; the routes are listed in the engine README's **Wire
+format**), with the routes the page read before under `/api/v1` (its document kinds `viewer/kinds.py`) until it
+reads the new ones: the pages are at the root, and every route they call is under it.
 
 The viewer exposes `POST /api/v1/local/clipboard` for explicit viewport PNG copies. It uses the same host
 and custom-header gates as other mutation routes, limits images to 20 MiB, and delegates native delivery
