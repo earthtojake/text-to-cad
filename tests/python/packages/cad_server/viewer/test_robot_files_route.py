@@ -1,6 +1,7 @@
-"""A robot's files as its page reads them, against a live server (``cad_server.viewer.robot_files``): ``GET
-<api>/project`` lists them, ``GET <api>/source?name=`` sends one, and the document's version route answers the version
-they are together, so a page that resolves a robot itself resolves it again when a mesh file or its URDF changes.
+"""A robot's files as its page reads them, against a live server (``cad_server.viewer.robot_files``): the document's
+read (``GET /api/documents/<id>``) lists them, with the version they are together and the facts its page finds each by,
+and ``GET /api/documents/<id>/file?name=`` sends one, so a page that resolves a robot itself resolves it again when a
+mesh file or its URDF changes.
 
 What it may read is what a share of the robot holds (``sharing.file_sources``) and nothing else: the description, an
 SRDF's URDF and the mesh files a visual names, each by its path under the robot's project, a ROS package's by its
@@ -20,13 +21,12 @@ import os
 import shutil
 import tempfile
 import threading
-import time
 import unittest
 from pathlib import Path
 from urllib.parse import quote
 
 from cad_server.viewer import handler as handler_module
-from cad_server.viewer.http_app import create_cad_app
+from tests.python.support.router import router
 from cad.engine.ids import stamp
 
 ARM_URDF = """<?xml version="1.0"?>
@@ -51,7 +51,7 @@ class Server:
         self._saved = {name: os.environ.get(name) for name in ("CAD_ENGINE_DIR", "CAD_STATE_DIR", "CAD_CACHE_DIR")}
         for name, folder in (("CAD_ENGINE_DIR", "engine"), ("CAD_STATE_DIR", "state"), ("CAD_CACHE_DIR", "cache")):
             os.environ[name] = str(self.base / folder)
-        self.app = create_cad_app(host="127.0.0.1", port=0, dist_dir="")
+        self.app = router()
         self.server = handler_module.serve(self.app, "127.0.0.1", 0)
         self.port = self.server.server_address[1]
         self.app.port = self.port
@@ -80,22 +80,24 @@ class Server:
             conn.close()
 
     def open(self, path) -> tuple[int, dict]:
-        """``POST /api/v1/documents``: ``(status, answer)``."""
-        status, _headers, body = self.request("/api/v1/documents", "POST", json.dumps({"path": str(path)}).encode())
+        """``GET /api/documents?path=``: ``(status, answer)``."""
+        status, _headers, body = self.request(f"/api/documents?path={quote(str(path), safe='')}")
         return status, json.loads(body)
 
     def api(self, path) -> str:
         status, opened = self.open(path)
-        assert status == 201, opened
-        return opened["api"]
+        assert status == 200, opened
+        return f"/api/documents/{opened['id']}"
 
     def listing(self, path) -> dict:
-        status, _headers, body = self.request(f"{self.api(path)}/project")
+        """The robot's files as its read lists them, its name, their version together, and its facts."""
+        status, _headers, body = self.request(self.api(path))
         assert status == 200, body
-        return json.loads(body)
+        read = json.loads(body)
+        return {"document": read["name"], "version": read["version"], "files": read["files"], **read["facts"]}
 
     def source(self, path, name: str):
-        return self.request(f"{self.api(path)}/source?name={quote(name, safe='')}")
+        return self.request(f"{self.api(path)}/file?name={quote(name, safe='')}")
 
 
 def robot(folder: Path, mesh: str = "meshes/head.stl", name: str = "arm.urdf") -> Path:
@@ -128,7 +130,7 @@ class ItListsAndSendsTheRobotsFiles(RobotFilesTestCase):
         self.assertEqual([entry["name"] for entry in listed["files"]], ["arm.urdf", "meshes/head.stl"])
         stat = os.stat(folder / "meshes" / "head.stl")
         self.assertEqual(listed["files"][1], {"name": "meshes/head.stl", "version": stamp(stat),
-                                              "bytes": stat.st_size})
+                                              "size": stat.st_size})
         self.assertEqual((listed["urdf"], listed["packages"], listed["references"], listed["unsent"]), (None, {}, {}, []))
         status, headers, body = self.server.source(urdf, "meshes/head.stl")
         self.assertEqual((status, body), (200, STL))
@@ -138,17 +140,18 @@ class ItListsAndSendsTheRobotsFiles(RobotFilesTestCase):
         self.assertEqual((status, headers["x-content-type-options"]), (200, "nosniff"))
         self.assertIn("sandbox", headers["content-security-policy"])
         # A name the listing does not hold is sent by no other route either: the path opened is the listing's own.
-        for name in ("notes.txt", "../arm/notes.txt", str(folder / "notes.txt"), "meshes/../notes.txt", ""):
+        for name in ("notes.txt", "../arm/notes.txt", str(folder / "notes.txt"), "meshes/../notes.txt"):
             with self.subTest(name=name):
                 status, _headers, body = self.server.source(urdf, name)
                 self.assertEqual(status, 404, body)
                 self.assertNotIn(SECRET, body)
+        self.assertEqual(self.server.source(urdf, "")[0], 400, "a file is named by the name its read lists")
         # The robot's reads are the page's: the server resolves none.
-        for gone in ("structure", "parts/" + "0" * 64):
+        for gone in ("structure", "parts/" + "0" * 64, "project"):
             with self.subTest(route=gone):
                 status, _headers, body = self.server.request(f"{self.server.api(urdf)}/{gone}")
                 self.assertEqual(status, 404)
-                self.assertIn("project, source", json.loads(body)["hint"])
+                self.assertIn("a document's routes are", json.loads(body)["hint"])
 
     def test_an_srdf_lists_its_urdf_and_one_that_pairs_with_none_the_urdfs_beside_it(self) -> None:
         folder = self.base / "planned"
@@ -264,26 +267,16 @@ class ItListsAndSendsTheRobotsFiles(RobotFilesTestCase):
         self.assertEqual([entry["name"] for entry in listed["files"]], ["arm.urdf", "meshes/head.stl"])
         self.assertEqual(self.server.source(urdf, "meshes/head.stl")[2], STL)
 
-    def test_the_version_together_moves_when_a_mesh_changes_and_a_wait_answers_it(self) -> None:
+    def test_the_version_together_moves_when_a_mesh_changes(self) -> None:
         folder = self.base / "live"
         (folder / "meshes").mkdir(parents=True)
         (folder / "meshes" / "head.stl").write_bytes(STL)
         urdf = robot(folder)
-        status, opened = self.server.open(urdf)
-        self.assertEqual(status, 201, opened)
         first = self.server.listing(urdf)["version"]
-        status, _headers, body = self.server.request(f"/api/v1/documents/{opened['id']}/version?after={first}&wait=0")
-        self.assertEqual((status, json.loads(body)["version"]), (200, first))
-        # The mesh written again, with other bytes: the version together is another, which a wait answers at once.
+        self.assertEqual(self.server.listing(urdf)["version"], first, "nothing changed: the same version")
+        # The mesh written again, with other bytes: the version together is another.
         (folder / "meshes" / "head.stl").write_bytes(STL + b"\n")
-        deadline = time.monotonic() + 10
-        while self.server.listing(urdf)["version"] == first and time.monotonic() < deadline:
-            time.sleep(0.05)
-        moved = self.server.listing(urdf)["version"]
-        self.assertNotEqual(moved, first)
-        status, _headers, body = self.server.request(f"/api/v1/documents/{opened['id']}/version?after={first}&wait=5")
-        self.assertEqual((status, json.loads(body)), (200, {"version": moved, "building": None, "failed": None,
-                                                           "progress": None, "parameters": None}))
+        self.assertNotEqual(self.server.listing(urdf)["version"], first)
 
 
 class ItRefuses(RobotFilesTestCase):
@@ -293,14 +286,13 @@ class ItRefuses(RobotFilesTestCase):
                 status, answer = self.server.open(ref)
                 self.assertEqual(status, 400, answer)
                 self.assertIn(expected, answer["error"])
-        # A mesh is no robot: its id under a robot's kind is a 404 naming its own.
+        # A mesh is no robot: its read says what it is, and no address names a kind.
         (self.base / "part.stl").write_bytes(STL)
         status, mesh = self.server.open(self.base / "part.stl")
-        self.assertEqual(status, 201, mesh)
-        status, _headers, body = self.server.request(f"/api/v1/documents/urdf/{mesh['id']}/project")
-        self.assertEqual((status, json.loads(body)["error"]), (404, f"{mesh['id']} is a stl"))
+        self.assertEqual((status, mesh["kind"], "facts" in mesh), (200, "stl", False))
+        self.assertEqual(self.server.request(f"/api/documents/urdf/{mesh['id']}/project")[0], 404)
         status, answer = self.server.open(self.base / "absent.urdf")
-        self.assertEqual((status, answer["error"]), (404, f"no CAD file at {self.base / 'absent.urdf'}"))
+        self.assertEqual((status, answer["error"]), (404, f"no CAD file at {(self.base / 'absent.urdf').as_posix()}"))
 
     def test_a_description_gone_since_it_was_opened_is_a_404(self) -> None:
         folder = self.base / "gone"
@@ -308,7 +300,7 @@ class ItRefuses(RobotFilesTestCase):
         urdf = robot(folder)
         api = self.server.api(urdf)
         urdf.unlink()
-        status, _headers, body = self.server.request(f"{api}/project")
+        status, _headers, body = self.server.request(api)
         self.assertEqual(status, 404, body)
 
 
