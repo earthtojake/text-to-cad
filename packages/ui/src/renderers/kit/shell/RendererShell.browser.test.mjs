@@ -1338,7 +1338,9 @@ test('a renderer says more about its load than a download: finding the file, edi
   assert.deepEqual(errors, []);
 });
 
-test('an alert the model survives is drawn on the canvas, beside the docked panel and its tree', async (t) => {
+// Nothing but the model moves with the panel (`docs/viewer-ux.md`): the alert card and the loading step are centred on
+// the whole view, as the strip and Quick Edit are, wherever the docked panel stands; the card over the panel where they meet.
+test('an alert the model survives and the loading step are centred on the whole view with the panel docked open, the card over it where they meet', async (t) => {
   const origin = await serve(t);
   const { page, errors } = await newPage(t);
   await page.addInitScript(() => { window.Worker = undefined; });
@@ -1347,21 +1349,40 @@ test('an alert the model survives is drawn on the canvas, beside the docked pane
   await page.goto(`${origin}/?file=panel.harness`);
   await page.addStyleTag({ content: '#root > div { width: 1100px !important; }' });
   const pane = page.getByTestId('one');
-  // The tree is the view's panel's, docked at the view's left, made as wide as it goes.
+  // The tree is the view's panel's, docked at the view's left.
   const harnessTab = pane.locator('[data-flat-panel]').getByRole('tab', { name: 'Harness tree', exact: true });
   await pane.locator('[data-flat-panel] [role=tab], [data-flat-panel] [data-flat-panel-heading]').first().waitFor();
   if (await harnessTab.count()) await harnessTab.click();
-  const tree = pane.locator('[data-flat-panel]');
-  await pane.getByRole('separator', { name: 'Resize panel', exact: true }).press('End');
-  // A failed update keeps the model, and with it the tools: the card stands on the canvas, the panel docked beside it untouched.
+  const tree = pane.locator('aside[data-flat-panel]');
+  // A failed update keeps the model, and with it the tools and the panel: the card stands over the view.
   await pane.locator('[data-harness-stage="failed"]').click();
   const card = pane.getByRole('alert');
   await card.waitFor();
-  const [over, beside] = [await card.boundingBox(), await tree.boundingBox()];
-  assert.ok(over.x >= beside.x + beside.width - 1, `the card is the canvas's, right of the panel: ${JSON.stringify({ over, beside })}`);
-  const drawn = await page.evaluate(({ x, y }) => Boolean(document.elementFromPoint(x, y)?.closest('[role="alert"]')),
-    { x: over.x + over.width / 2, y: over.y + over.height / 2 });
-  assert.ok(drawn, 'the card is drawn where it stands');
+  const view = await pane.locator('[data-cad-surface]').boundingBox();
+  const centre = view.x + view.width / 2;
+  const at = async () => { const box = await card.boundingBox(); return box.x + box.width / 2; };
+  // At the panel's own width, and made as wide as it goes: the card never moves.
+  for (const step of ['open', 'widest']) {
+    if (step === 'widest') await pane.getByRole('separator', { name: 'Resize panel', exact: true }).press('End');
+    await settle(page);
+    const [panel, over] = [await tree.boundingBox(), await card.boundingBox()];
+    assert.ok(panel && panel.width > 0 && panel.x + panel.width > view.x, `${step}: the panel is docked open: ${JSON.stringify(panel)}`);
+    assert.ok(Math.abs(await at() - centre) <= 1, `${step}: the card on the whole view's centre: ${JSON.stringify({ over, view, panel })}`);
+    // Drawn where it stands, over the panel too where they meet.
+    const points = [{ x: over.x + over.width / 2, y: over.y + over.height / 2 }, { x: Math.min(over.x + over.width - 2, Math.max(over.x + 2, panel.x + panel.width - 8)), y: over.y + over.height / 2 }];
+    for (const point of points) {
+      const drawn = await page.evaluate(({ x, y }) => Boolean(document.elementFromPoint(x, y)?.closest('[role="alert"]')), point);
+      assert.ok(drawn, `${step}: the card is drawn at ${JSON.stringify(point)}`);
+    }
+  }
+  // The file loading again, the panel still docked open: the step stands on the whole view's centre, not the model's.
+  await pane.locator('[data-harness-stage="finding"]').click();
+  const step = pane.locator('[data-loading-step]').first();
+  await step.waitFor();
+  await settle(page);
+  const [panel, loading] = [await tree.boundingBox(), await step.boundingBox()];
+  assert.ok(panel && panel.width > 0, `the panel is docked open while the file loads: ${JSON.stringify(panel)}`);
+  assert.ok(Math.abs(loading.x + loading.width / 2 - centre) <= 1, `the loading step on the whole view's centre: ${JSON.stringify({ loading, view, panel })}`);
   assert.deepEqual(errors, []);
 });
 

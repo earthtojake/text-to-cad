@@ -198,8 +198,9 @@ so the curves run parallel. A card is 10px. Rows, pills, fields, menus, chips an
 
 The view's layers, bottom to top (`kit/shell/ViewFrame.jsx`). New chrome joins one of them.
 
-1. **The picture** and what stands on it: the corner, the notice, the loading cover, the alert card, Preview's chrome.
-2. **The panel**, docked beside the picture, or its peek over it (`z-40`).
+1. **The picture** and what stands on it: the corner, the notice, the loading cover, Preview's chrome.
+2. **The panel**, docked beside the picture; over both, **the alert card** (`z-30`), centred on the whole view and over
+   the docked panel where they meet; and the panel's peek over all of them (`z-40`).
 3. **The top layer** (`data-view-top-layer`, `z-50`): the strip, its rows, the tool stack and Quick Edit.
 4. **The Display card**, on the same z and drawn after it (`SETTINGS_CARD_LAYER_CLASS`), over the strip and corner.
 5. **Portalled popups** at the page's end: menus and lists (a card's own too), tooltips, dialogs and sheets.

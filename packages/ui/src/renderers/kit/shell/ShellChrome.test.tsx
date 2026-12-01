@@ -541,9 +541,9 @@ it("a 3D view's Display is the navbar's toggle, left of Preview: its card Projec
   expect(cardSections(card)).toEqual([[['projection', 'Orthographic']], [['display', 'Solid'], ['background', 'Light'], ['grid', 'false']]]);
 });
 
-it("a dismissed alert's own icon, at the navbar's right, brings its card back; it goes with the card's return, and when the alert clears", async () => {
+it("an alert's own icon stands at the navbar's right for as long as the alert does, and toggles its card; it goes when the alert clears", async () => {
   // The harness under the real FileViewer, whose navbar's right holds nothing of its own but a
-  // dismissed alert's icon and the view's controls (Display and Preview).
+  // standing alert's icon and the view's controls (Display and Preview).
   const host = testHost({ links: viewerLinks({ version: '0.7.5' }), environment: { colorScheme: 'light', platform: 'darwin' },
     files: { id: 'one', stat: async (path: string) => ({ path, name: path.split('/').pop()!, kind: 'file', extension: 'harness', size: 1 }) } });
   render(<FileViewer file="/models/one.harness" host={host as any} renderers={[createHarnessRenderer({ preferences: tabSettings() })]}
@@ -557,25 +557,26 @@ it("a dismissed alert's own icon, at the navbar's right, brings its card back; i
   expect([right(), barButtons()]).toEqual([view, ['Display', 'Preview']]);
   stage('failed');
   expect(card()!.textContent).toContain('Harness update failed');
-  expect(right()).toEqual(view, 'the card is up: no icon');
-  // Put away: the card's own icon, in the error's colour, named after the alert, at the navbar's right.
+  // The card up: its own icon, in the error's colour, named after the alert, at the navbar's right.
+  expect(right()).toEqual(['Harness update failed', ...view]);
+  const icon = () => screen.getByRole('button', { name: 'Harness update failed' });
+  expect(icon().querySelector('svg')!.getAttribute('class')).toMatch(/\blucide-circle-alert\b.*\btext-destructive\b/);
+  // Put away by its X: the icon stays.
   fireEvent.click(within(card()!).getByRole('button', { name: 'Dismiss' }));
   expect(card()).toBeNull();
   expect(right()).toEqual(['Harness update failed', ...view]);
-  const icon = screen.getByRole('button', { name: 'Harness update failed' });
-  expect(icon.querySelector('svg')!.getAttribute('class')).toMatch(/\blucide-circle-alert\b.*\btext-destructive\b/);
-  // Pressed, it brings the card back and goes.
-  fireEvent.click(icon);
+  // Pressed, it brings the card back, and stays; pressed again, it puts the card away as the X does.
+  fireEvent.click(icon());
   expect(card()!.textContent).toContain('Harness update failed');
-  expect(right()).toEqual(view);
-  // Put away again, and then the alert clears: no card, and no icon; raised again, the card shows.
-  fireEvent.click(within(card()!).getByRole('button', { name: 'Dismiss' }));
-  expect(right()[0]).toBe('Harness update failed');
+  expect(right()).toEqual(['Harness update failed', ...view]);
+  fireEvent.click(icon());
+  expect([card(), right()[0]]).toEqual([null, 'Harness update failed']);
+  // The alert clears: no card, and no icon; raised again, the card shows, its icon beside it.
   stage('idle');
   expect([card(), right()]).toEqual([null, view]);
   stage('failed');
   expect(card()).not.toBeNull();
-  expect(right()).toEqual(view);
+  expect(right()).toEqual(['Harness update failed', ...view]);
 });
 
 it("the host's notice waits for the model, then takes the top-right; Quick Edit is the bar at the view's bottom, on the strip's line", () => {
