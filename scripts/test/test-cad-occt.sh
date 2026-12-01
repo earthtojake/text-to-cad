@@ -14,7 +14,7 @@
 # format, xbf/8, which both refuse in the same words). Last, damaged files (tools/mutate.mjs): seeded mutations of every fixture's .xbf and STEP, the fixtures
 # made for the core under seeds 1 and 7 and cad's sample parts under seeds 3 and 11, each read by a fresh instance,
 # where every outcome is opened, refused or trapped -- never an answer that is no JSON, a module past 320 MiB or a
-# crashed thread -- and no more of the reads trap, or hang past 10 s, than the rates reached (MOST_*, SAMPLE_*); and
+# crashed thread -- and no more of the reads trap, or hang past 10 s, than the ceilings allow (MOST_*, SAMPLE_*); and
 # drawings (tools/dxf_fixtures.py, written by ezdxf): each drawn by the module and by the package's library, the same
 # bytes, then mutated as the documents are, none trapping or hanging (MOST_*_DXF). And
 # the package as it ships: its wheel installed into a fresh environment, which answers a document there; its own unit
@@ -38,15 +38,23 @@ absolute() { echo "$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"; }
 MODULE=$(absolute "$1") NATIVE=$(absolute "$2") WHEEL=
 [ "$#" -eq 3 ] && WHEEL=$(absolute "$3")
 CORE=packages/cad-occt
-# The share of damaged reads that may trap, and that may hang, per format: the rates reached on these fixtures and
-# seeds, which may only fall (README.md, "Damaged files"). They detect a regression on this corpus; they are no bound
-# on what any other file does. Each is contained to its instance; a STEP's traps are where the engine segfaults.
-# A hang's ceiling holds two or three reads above the rate measured: a few damaged files the engine reads in 17 to 23 s
-# finish near the 10 s bar, and the count moves with the machine.
-MOST_TRAPS_XBF=0.005 MOST_HANGS_XBF=0.008 MOST_TRAPS_STEP=0.22 MOST_HANGS_STEP=0.002
-# ... and for cad's sample parts under their seeds, which reach more (measured: .xbf 0.007 traps and 0.017 hangs,
-# STEP 0.249 traps and 0.0014 hangs, of 720 reads each).
-SAMPLE_TRAPS_XBF=0.010 SAMPLE_HANGS_XBF=0.025 SAMPLE_TRAPS_STEP=0.27 SAMPLE_HANGS_STEP=0.004
+# The share of damaged reads that may trap, and that may hang, per format: ceilings over the rates reached on these
+# fixtures and seeds (README.md, "Damaged files"). They detect a regression on this corpus; they are no bound on what
+# any other file does. Each is contained to its instance; a STEP's traps are where the engine segfaults. A ceiling
+# falls when the reader improves, and is measured again when the fixtures' bytes change: a mutation is placed by its
+# file's length, so an .xbf of another length is another sample of damage under the same seeds.
+# The .xbf ceilings were measured again when the build record every .xbf holds changed: the reader did not change,
+# its sample did (the STEPs and the drawings hold no record, and read as before). An .xbf's length also moves, four
+# bytes at a time, with the text its record holds: the Python's version and the release's. So an .xbf ceiling holds
+# the most that the samples measured reached -- this release built on Python 3.13 and on 3.14, and the next release
+# on 3.14 -- and two reads more: of 1680 reads 5, 8 and 6 trapped and 9, 10 and 4 hung.
+# A hang's ceiling holds, besides, the reads that end in 3 to 9.5 s where this was measured, which a slower machine
+# stops (three of the 1680, four of the sample parts' 720): a damaged part meshed until its memory budget refuses it,
+# or exported. The count moves with the machine.
+MOST_TRAPS_XBF=0.006 MOST_HANGS_XBF=0.009 MOST_TRAPS_STEP=0.22 MOST_HANGS_STEP=0.002
+# ... and for cad's sample parts under their seeds, which reach more (measured, of 720 reads each: .xbf 3, 3 and 2
+# traps, under the ceiling it had, and 18, 19 and 12 hangs on those three samples; STEP 0.249 traps and 0.0014 hangs).
+SAMPLE_TRAPS_XBF=0.010 SAMPLE_HANGS_XBF=0.035 SAMPLE_TRAPS_STEP=0.27 SAMPLE_HANGS_STEP=0.004
 # ... and for the DXF fixtures (tools/dxf_fixtures.py), whose reader calls OCCT for its B-splines alone: none traps or
 # hangs (measured: 2400 reads, 270 open, 2130 refused, 0 trapped, 0 hung).
 MOST_TRAPS_DXF=0 MOST_HANGS_DXF=0
@@ -160,7 +168,7 @@ echo "==> what the engine opens, the core opens: the fixtures and damaged varian
   --refuse tests/python/packages/cad/engine/fixtures/xbf8_materials.xbf
 echo "==> the parity bars, on a part far from the origin"
 "$PYTHON_BIN" "$CORE/tools/compare.py" --bars "$WORK/native/far/parts/0/mesh.xbm"
-echo "==> damaged files: each read opened, refused, trapped or stopped, and no more of either than before"
+echo "==> damaged files: each read opened, refused, trapped or stopped, and no more of either than its ceiling"
 # The fixtures made for the core, under seeds 1 and 7; cad's sample parts, under seeds 3 and 11 (half as many each).
 own_x=() own_s=() samples_x=() samples_s=()
 for file in "${files[@]}"; do
