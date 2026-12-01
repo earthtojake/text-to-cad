@@ -1,7 +1,7 @@
-"""Projects: folders a person opened as one, each shown a folder at a time.
+"""Projects: folders a person opened as one, each shown a folder at a time (``home.py``).
 
 A folder becomes a project only when someone opens it as one: ``cad viewer <folder>``, or Import,
-Folder on the viewer's Home (``POST /api/v1/projects``), which a standalone document's menu offers
+Folder on the viewer's Home (``POST /api/projects``), which a standalone document's menu offers
 too, starting at its folder. Nothing else makes one: a run never does, no file in the folder marks
 one, and nothing is written to the folder. A project is one entry of the library
 (``cad_server.engine.library``: ``root`` the folder's canonical path, its id derived from it,
@@ -14,17 +14,9 @@ reached in: one in a linked folder inside a project's is that project's, as one 
 folder opened inside a project is that project (``Projects.add`` answers it and makes no entry: projects
 do not nest by accident), and a project opened around another leaves the inner one its own.
 
-A project's page under ``/api/v1`` is one folder of it (``Projects.folder``), listed by the one folder walker
-(``walker.scan``): a CAD file the library's row where it has an entry, any other file a row with no kind: it is no
-document, and has no entry, no note and no page. The folder is the disk's: a file another program drops in is
-listed, one deleted is gone, and no file is read to list it. A search (``Projects.search``) is the walker's
-(``walker.walk``, ``walker.matching``). Either says when it stopped early (``truncated``), and is kept for
-``WALK_KEPT_SECONDS`` after it ends -- longer than any page of that release waits between two reads -- and read by
-one reader at a time. The home's read under ``/api`` (``home.py``) lists a folder by the same walker, and keeps
-nothing by time.
-
 An id names a file with no record of it (``locate``): the files the engine was named since it started, then
-the library's, then the CAD files of the project folders, walked.
+the library's, then the CAD files of the project folders, walked (``walker.walk``), each walk kept for
+``WALK_KEPT_SECONDS`` after it ends and made by one reader at a time, so the ids a page asks for together share one.
 
 The home folder, a folder above it and a disk's root are no project (``Refused``): a walk of one would
 be the whole disk's.
@@ -40,16 +32,12 @@ import time
 from typing import Any, Callable
 
 from cad.engine.ids import canonical, derived_id, file_id
-from cad_server.engine.state import stamp
 
 from .backend import absolute_path
-from .content_types import extension_of
-from .recents import row
-from .scanner import VIEWER_EXTENSIONS, to_posix_path
-from .walker import matching, scan, walk
+from .scanner import to_posix_path
+from .walker import walk
 
-# How long a folder's read answers again, from when it ended, before the folder is read anew: longer than a page
-# waits between two reads (the home's two seconds, a document's three), so that readers share one.
+# How long a walk of a project's folder answers again, from when it ended, before the folder is walked anew.
 WALK_KEPT_SECONDS = 4.0
 
 
@@ -59,10 +47,6 @@ class Refused(ValueError):
     def __init__(self, words: str, hint: str) -> None:
         super().__init__(words)
         self.hint = hint
-
-
-class NoFolder(LookupError):
-    """A path that names no folder below a project's root."""
 
 
 def _key(path: str) -> str:
@@ -115,12 +99,13 @@ def below(path: object) -> list[str]:
 
 
 class Projects:
-    """The projects of ``library`` (``cad_server.engine.library.Library``), and the reads of their folders."""
+    """The projects of ``library`` (``cad_server.engine.library.Library``), and the walks of their folders that find
+    a file by its id (``seek``)."""
 
     def __init__(self, library) -> None:
         self.library = library
         self._lock = threading.Lock()
-        # Each folder read (a listing's scan, a search's walk), by what was read and where: when, and its answer.
+        # Each folder read (a walk, the ids it found), by what was read and where: when, and its answer.
         self._kept: dict[tuple[str, str], tuple[float, Any]] = {}
         # One lock a folder read: readers that arrive while it is read take that read's answer.
         self._reading: dict[tuple[str, str], threading.Lock] = {}
@@ -180,57 +165,7 @@ class Projects:
         linked folder inside a project's folder is that project's), else the one its canonical ``path`` is in."""
         return (self.of(reached, records) if reached else None) or self.of(path, records)
 
-    # -- a project's page ----------------------------------------------------------
-
-    def folder(self, record: dict[str, Any], path: object, notes) -> dict[str, Any]:
-        """One folder of the project ``record`` as its page shows it (the module): ``{project, path, folders,
-        documents, truncated}``, the folder ``path`` names below its root (``below``). ``NoFolder`` where its
-        root is there and that is no folder in it."""
-        answer, folder = self._place(record, path)
-        if folder is not None:
-            folders, files, answer["truncated"] = self._read("scan", folder, lambda: scan(folder))
-            answer["folders"] = [{"name": name, "path": f"{answer['path']}/{name}".lstrip("/")} for name in folders]
-            answer["documents"] = self._rows(record["id"], ((os.path.join(folder, name), ident) for name, ident in files),
-                                             notes)
-        return answer
-
-    def search(self, record: dict[str, Any], path: object, words: str, notes) -> dict[str, Any]:
-        """``folder``'s answer for a search: the files anywhere below that folder whose path below it holds
-        every word of ``words``, whatever its case, in the walk's order; no folders."""
-        answer, folder = self._place(record, path)
-        if folder is not None:
-            paths, answer["truncated"] = self._read("search", folder, lambda: walk(folder, every=True))
-            matched = matching(paths, folder, words)
-            answer["documents"] = self._rows(record["id"], ((found, file_id(found)) for found in matched), notes)
-        return answer
-
-    @staticmethod
-    def _place(record: dict[str, Any], path: object) -> tuple[dict[str, Any], str | None]:
-        """An answer of the project ``record`` with nothing listed yet, and the folder ``path`` names in it:
-        None where the project's root is gone."""
-        parts, found = below(path), public(record)
-        answer = {"project": found, "path": "/".join(parts), "folders": [], "documents": [], "truncated": False}
-        if found["missing"]:
-            return answer, None
-        folder = os.path.join(record["root"], *parts)
-        if not os.path.isdir(folder):
-            raise NoFolder(f"no folder {answer['path']} in {found['name']}")
-        return answer, folder
-
-    def _rows(self, project: str, files, notes) -> list[dict[str, Any]]:
-        """The row of each of ``files`` (its path as reached, its id) that is there now, this project's: a CAD
-        file's with its library entry and its note; any other file's with neither."""
-        entries = self.library.read()["files"]
-        rows = []
-        for path, ident in files:
-            try:
-                found = os.stat(path)
-            except OSError:
-                continue
-            document = extension_of(path) in VIEWER_EXTENSIONS
-            rows.append(row(ident, to_posix_path(path), entries.get(ident) or {} if document else {},
-                            notes.read(ident, stamp(found)) if document else {}, found, project))
-        return rows
+    # -- a file by its id ------------------------------------------------------------
 
     def seek(self, ident: str) -> str | None:
         """The CAD file of id ``ident`` in a project's folder, the project opened last looked in first: its path
