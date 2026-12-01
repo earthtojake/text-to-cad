@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createEngineDocuments, createFileCache, encodeBase64, type CadDocument } from '@cad/core/client';
 import { createXbfCache } from '@cad/core/lib/xbf/xbfCache.js';
 import { frameDocumentStore, type FileStore } from './files';
-import { createLaunchedReads, LAUNCHED_KEPT } from './launched';
+import { READ_TIMEOUT_MS } from '@cad/core/client';
+import { createLaunchedReads } from './launched';
 import { createServer, type DocumentRead, type Launch } from './server';
 import { createTunnelFetch, TUNNEL_ORIGIN, TUNNEL_REPLY_MAX_BYTES } from './tunnel';
 
@@ -128,21 +129,36 @@ describe("the document reads a view's launches carried", () => {
     files: [{ name: 'a.stl', size: 1, version: 'v' }], exports: [], local: { path, project: null, producers: [], sourcePresent: false } });
   const launch = (model: string, document?: DocumentRead): Launch => ({ protocol: 10, page: 'viewer', model, ...(document ? { document } : {}) });
 
-  it('are kept for whoever opens the document first, by its id or its path, then let go', () => {
+  it('is kept for the first open of its document, by its id or its path, then let go', () => {
     const reads = createLaunchedReads();
     reads.add(launch('C:\\work\\a.stl', read('d1', 'C:/work/a.stl')));
-    reads.add(launch('/work/none.stl'));  // a launch the engine could not read carries none
-    expect(reads.read('C:/work/a.stl')?.id).toBe('d1');
-    expect(reads.read('d1')?.id).toBe('d1');
-    expect(reads.read('/work/none.stl')).toBeNull();
-    expect(reads.take('C:\\work\\a.stl')?.id).toBe('d1');
+    expect(reads.take('C:/work/a.stl')?.id).toBe('d1');
     expect(reads.take('d1')).toBeNull();
+    reads.add(launch('C:\\work\\a.stl', read('d1', 'C:/work/a.stl')));
+    expect(reads.take('d1')?.id).toBe('d1');
   });
 
-  it('keep the newest few', () => {
+  it('is one: the next launch replaces it, a launch with none lets it go, and an open of another document drops it', () => {
     const reads = createLaunchedReads();
-    for (let index = 0; index <= LAUNCHED_KEPT; index += 1) reads.add(launch(`/w/${index}.stl`, read(`d${index}`, `/w/${index}.stl`)));
-    expect(reads.read('d0')).toBeNull();
-    expect(reads.read(`d${LAUNCHED_KEPT}`)?.id).toBe(`d${LAUNCHED_KEPT}`);
+    reads.add(launch('/w/a.stl', read('d1', '/w/a.stl')));
+    reads.add(launch('/w/b.stl', read('d2', '/w/b.stl')));
+    expect(reads.take('d1')).toBeNull();
+    reads.add(launch('/w/b.stl', read('d2', '/w/b.stl')));
+    reads.add(launch('/work/none.stl'));  // a launch the engine could not read carries none
+    expect(reads.take('d2')).toBeNull();
+    reads.add(launch('/w/b.stl', read('d2', '/w/b.stl')));
+    expect(reads.take('/w/other.stl')).toBeNull();
+    expect(reads.take('d2')).toBeNull();
   });
+
+  it("is taken only within a read's timeout of its launch", () => {
+    vi.useFakeTimers();
+    try {
+      const reads = createLaunchedReads();
+      reads.add(launch('/w/a.stl', read('d1', '/w/a.stl')));
+      vi.setSystemTime(Date.now() + READ_TIMEOUT_MS + 1);
+      expect(reads.take('d1')).toBeNull();
+    } finally { vi.useRealTimers(); }
+  });
+
 });
