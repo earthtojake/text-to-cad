@@ -89,7 +89,7 @@ REQUIRED=(
   "cad_server/viewer/__init__.py"
   "cad_server/viewer/__main__.py"
   "cad_server/viewer/main.py"
-  "cad_server/viewer/documents.py"
+  "cad_server/viewer/http_app.py"
   "cad_server/viewer/collation.json"
   # The engine's server half: its daemon and the commands. Without the daemon the server starts no
   # engine, and every build fails.
