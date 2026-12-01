@@ -31,7 +31,7 @@ in the URL.
 Everything the viewer keeps of a tab is one record in `sessionStorage`, under
 `text-to-cad:tab:v1`, and three more entries of the page's own: `cadgen:exporting:<path>`, the exports still
 under way (`src/host/downloads.ts`; [the app README](../README.md#export-and-job-status)); `text-to-cad.update.followed`,
-the release the page followed an update from through the server's restart (`@cad/ui/update`'s `noteFollowedUpdate`), taken by
+the release the page followed an update from through the server's restart (`src/host/followedUpdate.js`), taken by
 the page that loads after it; and `text-to-cad:stale-build-reload`, when the page last reloaded for a build the server
 no longer has (`src/host/staleBuild.js`) —
 sessionStorage is the browser's own tab: it survives a reload and goes with the tab. The host's part is the adapter,
