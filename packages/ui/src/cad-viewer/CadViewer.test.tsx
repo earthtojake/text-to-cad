@@ -35,7 +35,8 @@ function cadClient(documents: ReturnType<typeof documentOf>[] = []) {
     documents: { open: vi.fn(async (ref: string, _options?: object) => {
       const found = documents.find(document => document.id === ref || document.local.path === ref);
       if (!found) throw missing(ref);
-      return found;
+      // Each open its own read, as an engine's is.
+      return { ...found };
     }) },
     events: { subscribe(watched: unknown, onEvent: (event: object) => void) { const entry = { watched, onEvent }; subscriptions.add(entry); return () => { subscriptions.delete(entry); }; } },
     subscriptions,
@@ -280,16 +281,18 @@ test("each step's address and the host's Open in new tab reach the home, the pro
   expect(props().host.navigation).toEqual({});
 });
 
-test("a document in no project offers to import its folder as a project, the chooser starting at its folder, and is read again to say its project", async () => {
+test("a document in no project offers to import its folder as a project, the chooser starting at its folder, and is read again to say its project, which is no new opening", async () => {
   const client = cadClient([documentOf(A, '/models/parts/a.step')]);
   const workspace = fakeWorkspace({ capabilities: { pick: true }, pick: async () => '/models/parts' });
+  const shown: unknown[] = [];
   render(<CadViewer client={client as never} workspace={workspace} history={createMemoryHistory({ document: A, place: RECENTS })} host={ports()}
-    tabStore={createTabStore(memoryTabRecord())} live={createLiveRegistry()} />);
+    tabStore={createTabStore(memoryTabRecord())} live={createLiveRegistry()} onShown={next => shown.push(next)} />);
   await opened();
   client.documents.open.mockClear();
   await act(async () => { props().onImportFolder!(); });
   expect(workspace.changed).toEqual(expect.arrayContaining([['pick', 'folder', '/models/parts'], ['add', '/models/parts']]));
   expect(client.documents.open.mock.calls.map(([ref]) => ref)).toEqual([A]);
+  expect([workspace.changed.filter(([what]) => what === 'opened'), shown.length]).toEqual([[['opened', A]], 1]);
 });
 
 test("mounts the search of every document once, over a document and the home, with the document on screen and its project; a view with no home has none", async () => {
