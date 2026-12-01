@@ -19,139 +19,16 @@ import socket
 import tempfile
 import threading
 import gc
-import time
 import unittest
 import weakref
-from pathlib import Path
 from unittest import mock
-from urllib.parse import quote
 
-from cad.engine.serve import Server as EngineServer
 from cad_server.viewer import handler as handler_module
 from cad_server.viewer import watcher as watcher_module
-from cad_server.viewer.engine_app import ViewerApp
 from cad_server.viewer.exports import ExportJobs
 from cad_server.viewer.http_app import create_cad_app
 from cad_server.viewer.response import EventStream
-
-# How long any one awaited condition may take before the test fails: far more than the watcher's half-second look.
-PATIENCE = 20.0
-
-
-class Events:
-    """An event stream read on a raw socket: its head, then its events one by one, each awaited."""
-
-    def __init__(self, port: int, target: str, method: str = "GET") -> None:
-        self.socket = socket.create_connection(("127.0.0.1", port), timeout=PATIENCE)
-        self.socket.sendall(f"{method} {target} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\n\r\n".encode())
-        self.buffer = b""
-        while b"\r\n\r\n" not in self.buffer:
-            self._more()
-        head, self.buffer = self.buffer.split(b"\r\n\r\n", 1)
-        lines = head.decode("latin-1").split("\r\n")
-        self.status = lines[0]
-        self.headers = [tuple(part.strip() for part in line.split(":", 1)) for line in lines[1:]]
-        self.comments = 0
-
-    def _more(self) -> bool:
-        chunk = self.socket.recv(65536)
-        self.buffer += chunk
-        if not chunk:
-            raise EOFError("the stream ended")
-        return True
-
-    def next(self) -> tuple[str, dict]:
-        """The next event, ``(name, data)``; a comment between is counted."""
-        while True:
-            while b"\n\n" not in self.buffer:
-                self._more()
-            block, self.buffer = self.buffer.split(b"\n\n", 1)
-            lines = block.decode("utf-8").split("\n")
-            if all(line.startswith(":") for line in lines):
-                self.comments += 1
-                continue
-            fields = dict(line.split(": ", 1) for line in lines)
-            return fields["event"], json.loads(fields["data"])
-
-    def until(self, wanted) -> tuple[str, dict]:
-        """The first event ``wanted(name, data)`` holds of."""
-        while True:
-            name, data = self.next()
-            if wanted(name, data):
-                return name, data
-
-    def ended(self) -> bool:
-        """Whether the server closed the stream: the socket reads its end (any events before it are read past)."""
-        try:
-            while self._more():
-                pass
-        except EOFError:
-            return True
-        return False
-
-    def close(self) -> None:
-        self.socket.close()
-
-
-class EngineFixture:
-    """The engine's application over an engine's server held in process, served on a port of this test's own, in a
-    folder of its own with its own engine folder, state and cache."""
-
-    def __init__(self) -> None:
-        self.base = Path(os.path.realpath(tempfile.mkdtemp()))
-        self._saved = {name: os.environ.get(name) for name in ("CAD_ENGINE_DIR", "CAD_STATE_DIR", "CAD_CACHE_DIR")}
-        for name, folder in (("CAD_ENGINE_DIR", "engine"), ("CAD_STATE_DIR", "state"), ("CAD_CACHE_DIR", "cache")):
-            os.environ[name] = str(self.base / folder)
-        self.engine = EngineServer(mesh_mode="inline")
-        self.app = ViewerApp(self.engine, host="127.0.0.1", port=0, start=str(self.base))
-        self.app.page = True  # the browser page's application
-        self.http = handler_module.serve(self.app, "127.0.0.1", 0)
-        self.port = self.http.server_address[1]
-        self.thread = threading.Thread(target=self.http.serve_forever, daemon=True)
-        self.thread.start()
-
-    def close(self) -> None:
-        self.engine.stop()
-        self.http.shutdown()
-        self.http.server_close()
-        self.thread.join(timeout=5)
-        for name, value in self._saved.items():
-            if value is None:
-                os.environ.pop(name, None)
-            else:
-                os.environ[name] = value
-        shutil.rmtree(self.base, ignore_errors=True)
-
-    def request(self, method: str, target: str, body: dict | None = None):
-        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=PATIENCE)
-        try:
-            data = json.dumps(body).encode() if body is not None else None
-            headers = {"x-cad-viewer": "1", "content-type": "application/json"} if body is not None else {}
-            connection.request(method, target, body=data, headers=headers)
-            response = connection.getresponse()
-            return response.status, json.loads(response.read() or b"null")
-        finally:
-            connection.close()
-
-    def document(self, name: str, data: bytes) -> tuple[Path, dict]:
-        """A file of this test's, read as its page reads it first."""
-        path = self.base / name
-        path.write_bytes(data)
-        status, read = self.request("GET", f"/api/documents?path={quote(str(path))}")
-        assert status == 200, read
-        return path, read
-
-    def events(self, *, docs=(), homes=(), exports=(), method: str = "GET") -> Events:
-        query = "&".join([*(f"doc={ident}" for ident in docs), *(f"home={place}" for place in homes),
-                          *(f"export={job}" for job in exports)])
-        stream = Events(self.port, f"/api/events?{query}", method)
-        return stream
-
-    def settled(self, condition) -> None:
-        """Await ``condition()`` of the watcher, which it notifies of each change it makes."""
-        watcher = self.app.watcher
-        with watcher.published:
-            assert watcher.published.wait_for(condition, PATIENCE), "the watcher never got there"
+from tests.python.support.event_stream import PATIENCE, EngineFixture, Events
 
 
 class TheStreamsHead(unittest.TestCase):

@@ -20,7 +20,8 @@ document, and has no entry, no note and no page. The folder is the disk's: a fil
 listed, one deleted is gone, and no file is read to list it. A search (``Projects.search``) is the walker's
 (``walker.walk``, ``walker.matching``). Either says when it stopped early (``truncated``), and is kept for
 ``WALK_KEPT_SECONDS`` after it ends -- longer than any page of that release waits between two reads -- and read by
-one reader at a time.
+one reader at a time. The home's read under ``/api`` (``home.py``) lists a folder by the same walker, and keeps
+nothing by time.
 
 An id names a file with no record of it (``locate``): the files the engine was named since it started, then
 the library's, then the CAD files of the project folders, walked.

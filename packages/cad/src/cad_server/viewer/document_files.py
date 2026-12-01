@@ -31,7 +31,8 @@ from urllib.parse import unquote, urlparse
 from cad.registry import DOCUMENT_TYPES
 from cad_server.engine.state import stamp
 
-__all__ = ["Listing", "VIEWS", "entries", "file_of", "file_stamp", "glb_beside", "listing", "look", "size_of", "together"]
+__all__ = ["Listing", "VIEWS", "entries", "file_of", "file_stamp", "glb_beside", "listing", "look", "size_of", "state",
+           "together"]
 
 # How each kind's document is viewed (``cad.registry``'s ``view``), by the kind the API names it by (``wire``).
 VIEWS = {entry.wire: entry.view for entry in DOCUMENT_TYPES.values()}
@@ -63,12 +64,17 @@ def file_stamp(path: str) -> str | None:
 
 
 def look(path: str) -> str | None:
-    """What a looked-at path is now, as the watcher compares it: a regular file's version, a folder's state (its entries
-    changing move it), None for anything else or nothing."""
+    """What a looked-at path is now, as the watcher compares it (``state``); None for nothing there."""
     try:
         found = os.stat(path)
     except (OSError, ValueError):
         return None
+    return state(found)
+
+
+def state(found: os.stat_result) -> str | None:
+    """What a path one ``stat`` found is, as the watcher compares it: a regular file's version, a folder's state (its
+    entries changing move it), None for anything else."""
     if stat_module.S_ISREG(found.st_mode):
         return stamp(found)
     return f"folder-{found.st_mtime_ns}" if stat_module.S_ISDIR(found.st_mode) else None
