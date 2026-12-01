@@ -11,8 +11,10 @@ import os
 import shutil
 import subprocess
 import tempfile
+import threading
 import unittest
 from pathlib import Path
+from typing import Any
 from unittest import mock
 
 from tests.python.support.paths import add_sources
@@ -168,6 +170,11 @@ class IgnoredTest(unittest.TestCase):
             "a macro that sets export-ignore": (["a.py", "b.py"], {".gitattributes": "[attr]noexp export-ignore\n"
                                                                     "a.py noexp\n"}, ()),
             "a pattern of many stars": (["a" * 28, "a" * 27 + "b"], {".gitignore": "*a" * 14 + "b\n"}, ()),
+            "a quoted attribute pattern": (["a b.py", "c.py"], {".gitattributes": '"a b.py" export-ignore\n'}, ()),
+            "bytes, as git matches them": (["\u00e9.py", "e.py", "\u00e9\u00e9.py"],
+                                           {".gitignore": "??.py\n[[:alpha:]][[:alpha:]].py\n"}, ()),
+            "a macro of a macro": (["a.py", "b.py"], {".gitattributes": "[attr]m1 export-ignore\n[attr]m2 m1\na.py m2\n"},
+                                   ()),
         }
         for name, (files, rules, config) in cases.items():
             with self.subTest(name):
@@ -188,6 +195,60 @@ class IgnoredTest(unittest.TestCase):
                                     {"inner/.gitignore": "a.py\n"}, setup=inner)
         self.assertEqual(taken, ["d.py"])
         self.assertEqual(listed, ["d.py"])
+
+    @unittest.skipIf(shutil.which("git") is None, "git is the oracle")
+    def test_the_system_configuration_and_a_value_on_its_sections_line_are_read(self) -> None:
+        from cad_server.ignored import Rules
+
+        system = self.base / "etc"
+        system.mkdir()
+        (system / "ignore").write_text("sys.py\n", encoding="utf-8")
+        (system / "gitconfig").write_text(f"[core] excludesFile = {system / 'ignore'}\n", encoding="utf-8")
+        folder = self.base / "system"
+        folder.mkdir()
+        _git(folder, "init", "-q")
+        for name in ("sys.py", "o.py"):
+            (folder / name).write_text("x", encoding="utf-8")
+        environment = {**os.environ, "GIT_CONFIG_SYSTEM": str(system / "gitconfig")}
+        environment.pop("GIT_CONFIG_NOSYSTEM", None)
+        listed = subprocess.run(["git", "ls-files", "--others", "--exclude-standard"], cwd=folder, check=True,
+                                capture_output=True, text=True, env=environment).stdout.split()
+        with mock.patch.dict(os.environ, {"GIT_CONFIG_SYSTEM": str(system / "gitconfig")}):
+            rules = Rules(folder)
+            taken = [name for name in ("o.py", "sys.py") if rules.skipped(folder / name) is None]
+        self.assertEqual((taken, listed), (["o.py"], ["o.py"]))
+
+    @unittest.skipUnless(hasattr(os, "mkfifo"), "this platform makes no named pipe")
+    def test_a_file_of_gits_that_is_no_regular_file_is_never_waited_on(self) -> None:
+        from cad_server.ignored import Rules, Unreadable
+
+        folder = self.base / "piped"
+        (folder / ".git").mkdir(parents=True)
+        os.mkfifo(folder / ".gitignore")
+        found: dict[str, Any] = {}
+
+        def judge() -> None:
+            try:
+                Rules(folder).skipped(folder / "a.py")
+            except Unreadable as error:
+                found["error"] = error
+
+        worker = threading.Thread(target=judge, daemon=True)
+        worker.start()
+        worker.join(20)
+        self.assertFalse(worker.is_alive(), "a pipe named .gitignore was waited on")
+        self.assertIn("no regular file", str(found.get("error")))
+
+    def test_outside_a_repository_the_defaults_skip_in_any_case(self) -> None:
+        from cad_server.ignored import Rules
+
+        folder = self.base / "loose-case"
+        for path in ("VENV/x.py", "Node_Modules/m.js", ".ENV", "__PYCACHE__/a.py", "m.py"):
+            (folder / path).parent.mkdir(parents=True, exist_ok=True)
+            (folder / path).write_text("", encoding="utf-8")
+        rules = Rules(folder)
+        self.assertEqual([path for path in ("VENV/x.py", "Node_Modules/m.js", ".ENV", "__PYCACHE__/a.py", "m.py")
+                          if rules.skipped(folder / path) is None], ["m.py"])
 
     def test_a_pattern_takes_no_time_whatever_its_stars(self) -> None:
         import time
