@@ -521,12 +521,10 @@ def _export(request: dict[str, Any], log: Callable[[str], None]) -> dict[str, An
     if "document" in source_spec:
         source = engine_build.held_source(request.get("payload") or b"", str(source_spec.get("name") or "document"),
                                           origin=source_spec.get("origin"))
-    elif (request.get("expected") or source_spec.get("held")) and "script" in source_spec:
+    elif source_spec.get("held") and "script" in source_spec:
         source = engine_build.held(Path(source_spec["script"]), source_spec.get("function"))
         if source is None:
-            raise export.ExportRefused("The viewed model is no longer held. Reopen it before exporting."
-                                       if request.get("expected") else
-                                       f"{source_spec.get('function')} is no longer held: run the program that "
+            raise export.ExportRefused(f"{source_spec.get('function')} is no longer held: run the program that "
                                        "builds it again")
     elif "script" in source_spec:
         # ``daemon=False`` alone (``api._called``): a model named by its function, built here, cold.

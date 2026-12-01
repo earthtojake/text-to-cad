@@ -409,10 +409,7 @@ class Models:
         for key, size in done["shapes"]:
             shapes[key] = payload[at:at + size]
             at += size
-        from cad.engine.export.viewer import fingerprint
-
-        structure = {**done["structure"], "exportRevision": fingerprint(done["structure"]), "path": ident,
-                     "id": ident, "closure": done.get("closure"), "version": version}
+        structure = {**done["structure"], "path": ident, "id": ident, "closure": done.get("closure"), "version": version}
         return structure, shapes
 
     def prune(self) -> None:

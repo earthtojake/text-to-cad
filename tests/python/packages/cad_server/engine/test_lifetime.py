@@ -455,7 +455,7 @@ class LifetimeDaemonTest(unittest.TestCase):
 
         serving = self.ask({"op": "status"})["serving"]
         token = self.ask({"op": "http"}).get("token", "")
-        return shown(f"{serving['url']}/api/v1/documents/model/{ident}", token)
+        return shown(f"{serving['url']}/api/v1/documents/xbf/{ident}", token)
 
     def test_a_held_document_exports_by_id_with_no_worker_of_its_script(self) -> None:
         ident = self.built("bracket")

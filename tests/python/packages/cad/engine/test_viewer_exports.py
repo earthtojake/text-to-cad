@@ -6,7 +6,6 @@ from unittest.mock import patch
 
 from cad.engine import build as building
 from cad.engine.export import Source, ExportRefused
-from cad.engine.export.viewer import fingerprint
 from cad.engine.worker import _export
 
 
@@ -28,14 +27,10 @@ class ViewerExportsTest(unittest.TestCase):
             original = root / "original.xbf"
             _export({**request, "destinations": [str(original)], "original": True}, lambda _: None)
             self.assertEqual(original.read_bytes(), source.path.read_bytes())
-            held = building.held(script, "part")
+            # A model's page exports its .xbf, the file: its script is never run for it.
             script.write_text('raise RuntimeError("must not execute")', encoding="utf-8")
             with patch.object(building, "build", side_effect=AssertionError("viewer rebuilt source")):
-                _export({**request, "source": {"script": str(script), "function": "part"},
-                         "expected": {"digest": fingerprint(held.structure)}}, lambda _: None)
-                with self.assertRaisesRegex(ExportRefused, "source changed"):
-                    _export({**request, "source": {"script": str(script), "function": "part"},
-                             "expected": {"digest": "old"}}, lambda _: None)
+                self.assertGreater(_export(request, lambda _: None)["files"][0]["bytes"], 84)
 
     def test_a_planar_document_writes_its_dxf_and_an_xbf_a_copy_of_it(self):
         with tempfile.TemporaryDirectory() as folder:
