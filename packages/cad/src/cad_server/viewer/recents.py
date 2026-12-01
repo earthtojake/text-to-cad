@@ -1,7 +1,8 @@
-"""Recents: the library's files that are there now, as every CAD view's home lists them.
+"""Recents as ``/api/v1`` lists them: the library's files that are there now (the home's read under ``/api`` is
+``home.py``'s).
 
-Every CAD view reads the one list (``GET /api/v1/documents``, which the MCP app's views reach through its
-tunnel): each file the library knows (``cad_server.engine.library``: a CAD file a page opened or a person
+A CAD view of the release before reads the one list (``GET /api/v1/documents``, which the MCP app's views reach
+through its tunnel; a home launch carries it): each file the library knows (``cad_server.engine.library``: a CAD file a page opened or a person
 pinned, a model's ``.xbf`` a run wrote) whose file is there, pinned first, then by its last activity, at most
 ``LIMIT``. A file that is gone is not listed, and is listed again when it is back.
 
@@ -14,7 +15,6 @@ read to list one: not a model's script, not a file's bytes.
 from __future__ import annotations
 
 import os
-import stat
 from typing import Any
 
 from cad_server.engine.library import reaching
@@ -22,21 +22,6 @@ from cad_server.engine.state import stamp
 
 # The most rows Recents lists.
 LIMIT = 200
-MAX_THUMBNAIL_BYTES = 512 * 1024
-
-
-def thumbnail_png(encoded) -> bytes:
-    """A thumbnail as a view sends it, base64; ``ValueError`` for anything but a small PNG."""
-    import base64
-    import binascii
-
-    try:
-        png = base64.b64decode(encoded or "", validate=True)
-    except (ValueError, binascii.Error) as error:
-        raise ValueError("the thumbnail is not base64") from error
-    if not png.startswith(b"\x89PNG") or len(png) > MAX_THUMBNAIL_BYTES:
-        raise ValueError("a thumbnail is a PNG of at most 512 KiB")
-    return png
 
 
 def row(ident: str, path: str, entry: dict[str, Any], note: dict[str, Any], found: os.stat_result,
@@ -60,22 +45,11 @@ def row(ident: str, path: str, entry: dict[str, Any], note: dict[str, Any], foun
             "size": found.st_size, "parts": note.get("parts"), "project": project}
 
 
-def present(path: str) -> os.stat_result | None:
-    """The ``stat`` of the CAD file at ``path``, of a type every view opens; None for none there."""
-    from .scanner import VIEWER_EXTENSIONS, extension_of
-
-    if extension_of(path) not in VIEWER_EXTENSIONS:
-        return None
-    try:
-        found = os.stat(path)
-    except OSError:
-        return None
-    return found if stat.S_ISREG(found.st_mode) else None
-
-
 def listing(library, notes, projects) -> list[dict[str, Any]]:
     """Recents (the module): each row with the project its file is in (``projects.Projects.holding``: by the
     path a page reached it by, else by where it is)."""
+    from .home import present
+
     records = projects.list()
     rows = []
     for ident, entry in library.read()["files"].items():

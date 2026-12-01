@@ -5,7 +5,8 @@ engine (``cad_server.viewer.document_files``, ``http_app.CadApp.read_document``)
 version of its files together and each file by name, size and version (its own first), a robot's facts, what it
 exports and what this computer knows of it. ``GET /api/documents/<id>/file?name=`` sends one listed file with its
 version in ``x-cad-version`` and an ``etag`` naming its bytes; a name the listing does not hold is a 404 and its bytes
-are never sent. The routes that are the same under ``/api`` and ``/api/v1`` answer at both.
+are never sent. The routes that are the same under ``/api`` and ``/api/v1`` (the settings, the export jobs, this
+computer's actions) answer at both.
 """
 
 from __future__ import annotations
@@ -296,10 +297,12 @@ class ARobot(DocumentRoutesTestCase):
 
 
 class TheSameFamiliesAtBothPrefixes(DocumentRoutesTestCase):
-    def test_server_settings_projects_exports_and_local_answer_under_api_and_api_v1(self) -> None:
-        for route in ("server", "settings", "projects", "exports"):
+    def test_settings_exports_and_local_answer_under_api_and_api_v1(self) -> None:
+        for route in ("settings", "exports"):
             with self.subTest(route=route):
                 self.assertEqual(self.server.json(f"/api/{route}").keys(), self.server.json(f"/api/v1/{route}").keys())
+        # The projects are read by the home's read under /api (``GET /api/home``): opened and forgotten there alone.
+        self.assertEqual(self.server.request("GET", "/api/projects")[0], 405)
         path = self.root / "part.step"
         path.write_bytes(b"ISO-10303-21;")
         ident = self.server.read(path)["id"]

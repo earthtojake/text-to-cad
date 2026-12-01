@@ -61,7 +61,7 @@ from typing import Any, Callable
 from cad.engine.ids import canonical, derived_id, file_id, is_id
 from cad_server.engine.state import Folder, file_version, lock
 
-__all__ = ["LIBRARY", "Library", "Notes", "live", "reaching"]
+__all__ = ["LIBRARY", "Library", "Notes", "live", "notes_written", "reaching"]
 
 LIBRARY = "library.json"
 SCHEMA = 1
@@ -80,6 +80,15 @@ _READ: dict[str, tuple[Any, dict[str, Any]]] = {}
 _LOOKED: set[str] = set()
 # Per cache folder and id: the note as last read or written.
 _NOTES: dict[tuple[str, str], dict[str, Any]] = {}
+# How many notes this process has written that said something new (``notes_written``).
+_WRITTEN = 0
+
+
+def notes_written() -> int:
+    """How many notes this process has written that changed what one says. A note is read from disk once and then as
+    this process last wrote it (``Notes``), so this count moves exactly when what this process says of a file's count or
+    picture does: what a watcher of the home compares, rather than stating every note (``viewer/watcher.py``)."""
+    return _WRITTEN
 
 
 def reaching(given: Any, path: str) -> str | None:
@@ -377,14 +386,15 @@ class Notes:
         """The file at ``path`` holds ``parts`` part occurrences at ``version`` (its version now, by default)."""
         self._fill(path, version, {"parts": int(parts)})
 
-    def picture(self, path: str | os.PathLike, png: bytes) -> None:
-        """``png`` kept as the picture of the file at ``path`` as it is now."""
-        self._fill(path, None, {"pictured": time.time()}, png)
+    def picture(self, path: str | os.PathLike, png: bytes, version: str | None = None) -> None:
+        """``png`` kept as the picture of the file at ``path`` at ``version`` (its version now, by default)."""
+        self._fill(path, version, {"pictured": time.time()}, png)
 
     def _fill(self, path: str | os.PathLike, version: str | None, fields: dict[str, Any],
               png: bytes | None = None) -> None:
         """``fields`` merged into the file's note where it is of ``version``, else a new note of them alone,
         the picture of the other version gone. A cache folder that cannot be written keeps nothing."""
+        global _WRITTEN
         found = canonical(path)
         ident = file_id(found)
         version = version or file_version(found)
@@ -406,6 +416,8 @@ class Notes:
             except OSError:
                 return
             _NOTES[(str(self.cache.root), ident)] = note
+            if note != old or png is not None:
+                _WRITTEN += 1
 
     def png(self, ident: str, version: str | None) -> bytes | None:
         """The picture of the file of id ``ident`` at ``version``; None where there is none of that version."""
