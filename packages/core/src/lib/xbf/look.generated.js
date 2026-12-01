@@ -16,7 +16,7 @@ export const ENGINE_LOOK = Object.freeze({
     }
   ],
   "environment": {
-    "url": "/api/v1/look/environment",
+    "url": "/api/look/environment",
     "intensity": 0.5
   },
   "colourPower": 2.0,

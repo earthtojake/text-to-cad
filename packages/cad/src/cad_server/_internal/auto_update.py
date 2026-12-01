@@ -1135,7 +1135,7 @@ def begin(wanted: str | None = None, *, start: bool = True, waiting: int | None 
 
 
 def button(*, now: float | None = None) -> dict[str, Any] | None:
-    """What the viewer's update button shows (``GET /api/v1/server``'s ``cadUpdate``), from the feed as last read and the
+    """What the viewer's update button shows (the engine's ``update``: ``GET /api/server``, the ``engine`` event), from the feed as last read and the
     attempt's record, never asked of the network here: None where cad cannot update itself -- no global install, the
     check turned off for this process (``updates.checking``: ``CAD_UPDATE_CHECK=0``, CI), no release that runs --,
     whatever the switch says (a person can always click); else ``{"version", "latest", "state"}``: ``latest`` the

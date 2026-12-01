@@ -1,6 +1,6 @@
 """Open in: the apps on this computer that open a document's files, found offline, and the opening.
 
-A page's Open in menu (``GET /api/v1/local/open-in``, ``POST /api/v1/local/open``: the viewer's
+A page's Open in menu (``GET /api/local/open-in``, ``POST /api/local/open``: the viewer's
 ``http_app``) offers, for each file of a document and for any other file a project's folder lists, the apps
 of ``APPS`` that take its kind (``KINDS``) and that this computer has. What a file that is no document is, and
 whether the operating system's own handler may open it, is one table by extension (``FILES``, ``defaults``): an

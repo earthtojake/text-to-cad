@@ -23,8 +23,7 @@
 // `build`): its version is its own file's of a kernel document, else a digest of its files' paths and versions. A
 // kernel document's exports are made in the page by the view core (`viewcore.js`); its parameters are the file's own,
 // read only, which its reader reads from it (no `parameters`: nothing here can build a preview). The viewer's CAD
-// service over it (`openLocalDocument`) is that one document's `documents` and its catalog of one, from those files
-// alone.
+// service over it (`openLocalDocument`) is that one document's `documents`, from those files alone.
 
 import { createViewCoreAt } from '../lib/xbf/viewCore.js';
 import { createViewCoreExports } from './viewcore.js';
