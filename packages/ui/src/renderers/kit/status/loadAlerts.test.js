@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { buildFailedAlert, coreFailedAlert, drawingFailureAlert, failureAlert, unreadVersionAlert } from "./loadAlerts.js";
+import { buildFailedAlert, coreFailedAlert, documentAlert, failureAlert, unreadVersionAlert } from "./loadAlerts.js";
+
+/** A drawing's load whose first read failed with `error`, said by the one composer. */
+const drawingFailureAlert = (name, error, _t, { openInBrowser = null } = {}) => documentAlert({ value: null, failure: error ? { error, version: "" } : null },
+  { name, drawing: true, openInBrowser });
 
 test("a failed build is said over the model on screen: what was raised, the traceback in the details", () => {
   const failed = { model: "demo.py::demo", progress: { kind: "build", stage: "body", job: "demo.py::demo", outputs: [], detail: "base", done: 0, total: null, elapsedMs: 9 },
