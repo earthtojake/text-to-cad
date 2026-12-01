@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { SCENE_COLORS } from "@cad/core/lib/viewportTheme.js";
 
 const ROOTS = ["..", "../../../../../core/src/common", "../../../../../core/src/lib/viewer"].map(path => fileURLToPath(new URL(path, import.meta.url)));
-const BLUES = [SCENE_COLORS.selected, SCENE_COLORS.selectedFill, SCENE_COLORS.hover, SCENE_COLORS.selectedEdge, "41, 121, 255"];
+const BLUES = [SCENE_COLORS.selected, SCENE_COLORS.selectedFill, SCENE_COLORS.hover, SCENE_COLORS.selectedEdge, SCENE_COLORS.selectedMesh, "41, 121, 255"];
 
 async function sources(dir) {
   const found = [];

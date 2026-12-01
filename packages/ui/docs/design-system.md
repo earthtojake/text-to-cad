@@ -157,7 +157,7 @@ The tokens are shadcn's neutral set (`styles/tokens.css`), greys with no hue, as
 - **A link in the chrome** (the app menu's version, "Made by") is muted `text-tiny` that turns the foreground and
   underlined under the pointer or keyboard focus. A slider's colours are its own `--slider-*` tokens.
 - **The scene's colours are core's** (`@cad/core/lib/viewportTheme.js`): selection #2979ff (more saturated than the
-  brand on purpose: it is read against a model), its fill #4f9dff, hover #8dc5ff, a selected edge #1a73e8, the box
+  brand on purpose: it is read against a model), its fill #4f9dff, hover #8dc5ff, a selected edge and a selected part's outline #3b8cf0, a selected mesh (no outline) #6aaeff, the box
   select #2979ff over a 12% fill, the grid's and axes' colours per scheme. `@cad/core/lib/appTheme.js` writes
   `--canvas`, `--background` and `--foreground` out again for what cannot read a stylesheet; change both together.
 

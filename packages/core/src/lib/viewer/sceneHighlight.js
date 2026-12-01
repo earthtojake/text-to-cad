@@ -1,10 +1,9 @@
 import { resolveCadEdgeSettings } from "../../common/cadInk.js";
 import { syncMaterialClipPlanes } from "./clipPlane.js";
 import {
-  PART_HOVER_EMISSIVE_INTENSITY, PART_HOVER_HIGHLIGHT_BLEND, PART_SELECTED_EMISSIVE_INTENSITY,
-  PART_SELECTED_HIGHLIGHT_BLEND, partHighlightSurfaceColor, syncPartOcclusionGhost
+  PART_HOVER_COLOR, PART_HOVER_EMISSIVE_INTENSITY, PART_HOVER_HIGHLIGHT_BLEND, PART_SELECTED_EMISSIVE_INTENSITY,
+  PART_SELECTED_FILL_WITHOUT_OUTLINE, PART_SELECTED_HIGHLIGHT_BLEND, partHighlightPaint, syncPartOcclusionGhost
 } from "./partHighlight.js";
-import { REFERENCE_HOVER_COLOR } from "./referenceGeometry.js";
 
 const HIGHLIGHT_RENDER_ORDER = 23;
 
@@ -18,34 +17,29 @@ const HIGHLIGHT_RENDER_ORDER = 23;
  *
  * @param {typeof import("three")} THREE
  * @param {{ apply(look: object | null): void }} look
+ * @param {{ outlined?: boolean }} [options] `outlined`: the view outlines a selection (a B-rep's
+ *   edges); one that does not (a mesh file's) pulls it toward a deeper blue to make up for it.
  * @returns {{ apply(look: object | null, ink: { hovered?: { mesh: object }[], selected?: { mesh: object }[] },
  *   clipPlanes?: object[]): void, dispose(): void }}
  *   `apply`: the look, then the ink over it. Records are the scene's own, one per mesh; a record
  *   keeps its ghost (`ghostRecord`) from one selection to the next.
  */
-export function createSceneHighlight(THREE, look) {
-  const hoverColor = new THREE.Color(REFERENCE_HOVER_COLOR);
-  const selectedColor = new THREE.Color(resolveCadEdgeSettings().highlightColor);
+export function createSceneHighlight(THREE, look, { outlined = false } = {}) {
+  const hoverColor = new THREE.Color(PART_HOVER_COLOR);
+  const selectedColor = new THREE.Color(outlined ? resolveCadEdgeSettings().highlightColor : PART_SELECTED_FILL_WITHOUT_OUTLINE);
   const highlighted = new Map();
   const ghosted = new Set();
   function paint(record, selected) {
     const material = record.mesh.material;
     if (!material?.color || highlighted.has(record)) return;
     highlighted.set(record, { material, color: material.color.clone(), emissive: material.emissive?.clone() ?? null,
-      emissiveIntensity: material.emissiveIntensity, transparent: material.transparent, opacity: material.opacity });
+      emissiveIntensity: material.emissiveIntensity, transparent: material.transparent, opacity: material.opacity,
+      vertexColors: material.vertexColors });
     // Unlit authored materials are not dressed by surfaceLook. Keep their
     // normal base hue too, before the temporary highlight changes it.
     record.mesh.userData.cadBaseColor = material.color.clone();
-    const color = selected ? selectedColor : hoverColor;
-    material.color.copy(partHighlightSurfaceColor(THREE, material.color, color, selected ? PART_SELECTED_HIGHLIGHT_BLEND : PART_HOVER_HIGHLIGHT_BLEND));
-    if (material.emissive) {
-      material.emissive.copy(color);
-      material.emissiveIntensity = selected ? PART_SELECTED_EMISSIVE_INTENSITY : PART_HOVER_EMISSIVE_INTENSITY;
-    }
-    // A highlighted surface is drawn after its neighbours, opaque: the cue must not
-    // depend on the surface opacity the Display tab set.
-    if (!material.transparent) { material.transparent = true; material.needsUpdate = true; }
-    material.opacity = 1;
+    if (selected) partHighlightPaint(THREE, record.mesh, material, selectedColor, PART_SELECTED_HIGHLIGHT_BLEND, PART_SELECTED_EMISSIVE_INTENSITY);
+    else partHighlightPaint(THREE, record.mesh, material, hoverColor, PART_HOVER_HIGHLIGHT_BLEND, PART_HOVER_EMISSIVE_INTENSITY);
     record.mesh.renderOrder = HIGHLIGHT_RENDER_ORDER;
   }
   return {
@@ -57,6 +51,7 @@ export function createSceneHighlight(THREE, look) {
         material.color.copy(was.color);
         if (was.emissive) { material.emissive.copy(was.emissive); material.emissiveIntensity = was.emissiveIntensity; }
         if (material.transparent !== was.transparent) { material.transparent = was.transparent; material.needsUpdate = true; }
+        if (material.vertexColors !== was.vertexColors) { material.vertexColors = was.vertexColors; material.needsUpdate = true; }
         material.opacity = was.opacity;
       }
       highlighted.clear();
