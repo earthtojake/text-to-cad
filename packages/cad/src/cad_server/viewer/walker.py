@@ -3,7 +3,8 @@
 A folder is listed one way (``scan``): every subfolder and every file directly in it whose name is not hidden (no
 leading dot), each in natural order (``natural_sort``), at most ``LIST_LIMIT`` entries, folders first. A file of any
 extension is listed: a document's kind is its extension's (``cad.registry``), and any other file is listed too, as no
-document. Nothing is read of a file to list it.
+document. Nothing is read of a file to list it. A listing reads at most ``SCAN_ENTRIES`` entries and for at most
+``SCAN_SECONDS``, and lists what it read by then: no folder, however full or slow, holds up who lists it.
 
 A search (``walk``, ``search``) is the one place the levels are flattened: the files anywhere below a folder, found by
 a walk that no folder can hold up -- it stops at ``WALK_LIMIT`` files, ``WALK_DEPTH`` folders down and
@@ -26,10 +27,17 @@ from .content_types import extension_of
 from .natural_sort import collation_key
 from .scanner import VIEWER_EXTENSIONS, is_hidden_name, to_posix_path
 
-__all__ = ["LIST_LIMIT", "SKIPPED", "WALK_DEPTH", "WALK_LIMIT", "WALK_SECONDS", "matching", "scan", "search", "walk"]
+__all__ = ["LIST_LIMIT", "SCAN_ENTRIES", "SCAN_SECONDS", "SKIPPED", "WALK_DEPTH", "WALK_LIMIT", "WALK_SECONDS", "matching",
+           "scan", "search", "walk"]
 
 # A folder this full lists its first entries and says so.
 LIST_LIMIT = 2000
+# The most entries a folder's listing reads, and for how long it reads and names them: a folder of a hundred thousand
+# entries, or one on a share that is slow to answer, lists what was read by then and says so, and holds up nothing.
+SCAN_ENTRIES = 20_000
+SCAN_SECONDS = 1.5
+# How many of a listing's files are named between two looks at the clock.
+SCAN_CLOCK_FILES = 64
 # The most files a walk lists, how deep it goes, and for how long it walks.
 WALK_LIMIT = 1000
 WALK_DEPTH = 24
@@ -41,14 +49,22 @@ WALK_CLOCK_ENTRIES = 512
 SKIPPED = frozenset({"__cadgen__", "__pycache__", "build", "coverage", "dist", "node_modules", "viewer"})
 
 
-def scan(folder: str) -> tuple[list[str], list[tuple[str, str]], bool]:
+def scan(folder: str, *, entries: int | None = None, seconds: float | None = None,
+         clock: Callable[[], float] = time.monotonic) -> tuple[list[str], list[tuple[str, str]], bool]:
     """What the home lists of ``folder``: the names of its subfolders, each file directly in it with its id, both in
     natural order and none with a hidden name, and whether that is not all of it: it holds more than ``LIST_LIMIT``
-    entries, of which the first are listed, folders first."""
+    entries, of which the first are listed, folders first; or more than ``entries`` (``SCAN_ENTRIES``), or it took
+    longer than ``seconds`` to read (``SCAN_SECONDS``), and what was read by then is listed."""
+    entries = SCAN_ENTRIES if entries is None else entries
+    deadline = clock() + (SCAN_SECONDS if seconds is None else seconds)
     folders, files = [], []
+    cut = False
     try:
         with os.scandir(folder) as found:
-            for entry in found:
+            for read, entry in enumerate(found, 1):
+                if read > entries or (read % WALK_CLOCK_ENTRIES == 0 and clock() > deadline):
+                    cut = True
+                    break
                 try:
                     if is_hidden_name(entry.name):
                         continue
@@ -63,8 +79,13 @@ def scan(folder: str) -> tuple[list[str], list[tuple[str, str]], bool]:
     folders.sort(key=collation_key)
     files.sort(key=collation_key)
     kept = max(LIST_LIMIT - len(folders), 0)
-    return (folders[:LIST_LIMIT], [(name, file_id(os.path.join(folder, name))) for name in files[:kept]],
-            len(folders) + len(files) > LIST_LIMIT)
+    listed = []
+    for name in files[:kept]:
+        if len(listed) % SCAN_CLOCK_FILES == 0 and clock() > deadline:  # an id is its file's real path: a link read
+            cut = True
+            break
+        listed.append((name, file_id(os.path.join(folder, name))))
+    return folders[:LIST_LIMIT], listed, cut or len(folders) + len(files) > LIST_LIMIT
 
 
 def search(folder: str, words: str) -> tuple[list[str], bool]:
