@@ -111,8 +111,8 @@ chrome that floats over the picture. The home is the navbar over the library: it
   behind a newer release of its own major, as 0.11.1 had it, a download arrow, its tooltip "Update": a click updates cad in place and restarts onto it in one step, the icon a ring that fills
   a stage at a time (asked, the update underway, the server gone while it restarts), each step eased, then a spinner.
   The page then reloads into the new release once nothing on it is unsaved, and nothing opens: one click, no popover, no prompt. An
-  automatic update underway shows the same. The page reads the server again once a minute while it is seen, and as it
-  is shown again, so the button changes by itself, and never while it is hidden. Why: it is the one thing the chrome
+  automatic update underway shows the same. The button changes by itself as the engine says its update changed (its
+  events, which a hidden web page hears again as it is shown), and the page asks nothing for it. Why: it is the one thing the chrome
   asks a person to act on, so it is always in the same corner; cad updates only when the person asks
   or as the server next starts, never in the background and never by how busy the server is, so no page, seen or
   hidden, can hold an update off. A failed update, automatic or
@@ -337,8 +337,10 @@ chrome that floats over the picture. The home is the navbar over the library: it
   Onshape put recent or suggested files at the home or the root (Drive's Suggested row on its Home, Box's Recents on
   All Files), not on every folder's page; so a project's top, its root, leads with them, and a folder below it is that
   folder alone.
-  - The folder is read as it is shown and again every two seconds while it is up, so a file written meanwhile joins
-    it. Where the host listed only part of a very large folder, a line under its last row says so.
+  - Every place -- Recents, Starred, a folder -- is read once as it is shown, and again only when the engine says it
+    changed (a file written, opened, starred, a picture kept), so a file written meanwhile joins it and nothing is
+    asked while nothing changes. Where the engine listed only part of a very large folder, or only the most recent of
+    Recents, a line under its last row says so.
 - **Its documents**, all of them, with no Show more: a folder lists at most what the host answers of it, and Recents a
   couple of hundred. Cards in columns at least 200px wide, 16px apart across and down, or rows.
   - **A card** is one box on the card's colour with a card's 10px corners: the picture edge to edge with its format's
@@ -378,8 +380,10 @@ chrome that floats over the picture. The home is the navbar over the library: it
     home deletes a file or forgets one: there is no Delete and no Remove from Recents. Why: a document is its file,
     and removing a file is the person's own act, in their file manager; the list of what was opened needs no pruning
     by hand, and the item was one more line in every card's menu for a chore nobody asked for. A starred document is not
-    listed first: Starred is its own place. Starred is Figma's, Drive's and Dropbox's word; the library, its rows, the
-    host's actions and the place's address keep the word they shipped with, `pinned`.
+    listed first: Starred is its own place, its own read, its placeholders while it is read. A starred file that is not
+    there any more stays listed, said unavailable ("File unavailable"), with no picture and no star to press until it
+    is back; so is one in Recents. Starred is Figma's, Drive's and Dropbox's word; the place's address keeps the word
+    it shipped with, `pinned`.
 - **Links.** Where the host gives a target an address (the web page), a card's or a row's main press and every row of
   the sidebar is a real link: a plain click shows it in this view, and ⌘ or Ctrl and a click, a middle click and the
   browser's own link menu open it in a new tab. Where the host can open a target beside the view, every document's ⋯
@@ -395,7 +399,7 @@ chrome that floats over the picture. The home is the navbar over the library: it
   the way back should cost nothing. "Back to <name>" is the scale's outline button, as tall as the row's other
   controls, its arrow alone where its name has no room ([the head](#the-home)): never a name cut short.
 - **Search** narrows the place on screen. Recents and Starred narrow the rows in hand. A folder's page asks
-  the host, once typing rests, for every file anywhere below the folder on screen whose path below it holds every
+  the engine, once typing rests, for every file anywhere below the folder on screen whose path below it holds every
   word, and lists them flat, with no folders. Why: a search is the one place
   a person wants every level at once, and it is the one place they are flattened.
 - **After a folder is imported** (Import's Folder, a folder in its one chooser, or the "+") the home goes to that
@@ -405,8 +409,8 @@ chrome that floats over the picture. The home is the navbar over the library: it
 - **Every state stands where its content will**: placeholder cards or rows while the list is read, placeholder rows
   where the projects will be; "No projects yet." under Projects; one muted line, where the place's first row would
   stand, in a place with nothing to list (an empty folder, nothing starred, a project whose folder is gone, one no
-  longer in CAD, a folder that could not be read: the path above it still leads back up), and under a folder's last
-  file when the host listed only part of it. What came of a folder imported or a Remove from CAD, and an action that
+  longer in CAD, a folder that could not be read: the path above it still leads back up), and under a place's last
+  file when the engine listed only part of it. What came of a folder imported or a Remove from CAD, and an action that
   failed, are a line there too, the failure in the destructive colour: no box, no tint. With nothing at all yet,
   Recents shows the C mark (two controls tall, with no stage under it: it is a mark, not a picture), "Nothing here
   yet" in the body's size at medium weight (the title's size is the page's title's alone), one muted line, the ways
@@ -810,7 +814,7 @@ not open, CAD not running, a replaced link, a server that does not answer.
   with the reason), with Go home where the host has a home. A document's id that names nothing here says "This
   document is not known", never the engine's words.
 - **A file deleted or moved while it is on screen is gone at once**, whatever its kind (a model's `.xbf`, an STL, a
-  STEP): at the catalog's next read of it (two seconds) the view gives way to the same "File does not exist" with its
+  STEP): as the engine says it is gone (its events) the view gives way to the same "File does not exist" with its
   path, the project's name still before the file's (the way back to its folder), and no Report Issue: nothing of
   cad's failed. Put back at that path (a model's script run again), it opens again by itself. Why: a document is its
   file, so its page says what became of the file, in the one place it says so for a file that will not open, and not
