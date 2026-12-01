@@ -9,7 +9,7 @@ test('the page asks its engine at the root, whichever document path it is at: it
       ? { app: 'cad-viewer', instance: 'a', capabilities: { pick: true } } : { place: 'recents', rows: [], recent: [], projects: [], revision: 'r' }); },
   });
   assert.equal(engine.client.origin, '');
-  const server = await engine.read();
+  const server = await engine.workspace.engine.read();
   assert.equal(server.capabilities.pick, true);
   assert.equal(engine.workspace.server.capabilities.pick, true, 'the workspace is what the engine said it is');
   await engine.workspace.home('recents');
@@ -37,7 +37,7 @@ test("a document the page shows is followed through the tab's one stream, closed
   await settle();
   assert.deepEqual(streams.map(({ url, closed }) => [url, closed]), [[`/api/events?doc=${id}`, false]]);
   streams[0].listeners.get('document')({ data: JSON.stringify({ id, version: 'd2', files: [] }) });
-  assert.deepEqual(heard, [{ type: 'version', version: 'd2' }]);
+  assert.deepEqual(heard, [{ type: 'version', version: 'd2', files: [] }]);
   page.visibilityState = 'hidden';
   for (const listener of listeners) listener();
   await settle();

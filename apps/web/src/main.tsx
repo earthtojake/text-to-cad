@@ -76,7 +76,7 @@ function startEngine(element: HTMLElement) {
   const opening = history.current().document;
   if (opening) void client.documents.open(opening, { keep: true }).catch(() => {});
   // The person's language comes with the engine's description, so the page's first paint is in it.
-  void Promise.all([engine.read({ signal: controller.signal }),
+  void Promise.all([workspace.engine.read({ signal: controller.signal }),
     workspace.settings.read().then(settings => settings.language.locale, () => null)]).then(([, language]) => {
     if (controller.signal.aborted) return;
     root.render(<StrictMode><App client={client} workspace={workspace} history={history} tabStore={tabStore} language={language} /></StrictMode>);
