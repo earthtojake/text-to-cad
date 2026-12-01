@@ -219,10 +219,10 @@ chrome that floats over the picture. The home is the navbar over the library.
   (STL, 3MF, GLB, robot) Solid, plus Parts where it has several. Render is Preview's, never a Style.
 - A board's Style: Board, Copper, Assembly, Placement (KiCad's presets), and a disabled "Custom" while the Layers tab's
   eyes have left the preset; choosing a preset goes back to it. Mode is the words "2D" and "3D" alone, with no icon
-  ([Icons](design-system.md#icons)). Show grid is off by default; Background offers Light and Dark, plus System where the host supplies its scheme.
+  ([Icons](design-system.md#icons)). Show grid is off by default; Background offers Light, Dark and System.
 - **Reset**, at the bottom right, puts the file's settings back to what a file opened for the first time gets (3D:
   Orthographic, Solid, no grid; a board: Top, 2D, Board, Orthographic). It never touches the Background, the person's
-  own and the same in every file of the tab. It is off while nothing differs.
+  own and shared by every viewer. It is off while nothing differs.
 - **No camera reset row.** The camera comes back by Zoom to fit (F, a double-click on empty space, the view's menu,
   the zoom menu) and by the cube. Why: a second reset beside Reset would read as the same thing.
 - **Behaviour.** A change applies at once (a costly one is prepared behind the frame on screen, `viewUpdatePlan.js`).
@@ -657,12 +657,10 @@ Draw is the one drawing tool: ink on the model, for a note to the agent ([its me
 
 ## Settings memory
 
-Everything the viewer keeps is kept for one browser tab (the web page: sessionStorage; the CAD app: its tab's own
-store) and forgotten with it. Nothing is in localStorage, and nothing is shared between tabs. Why: a file is looked at
-in a session, and settings that outlived it would surprise the next one.
+The server keeps Background and Language across viewers. Each viewer keeps its own tab and file state
+(the web page in sessionStorage, the CAD app in memory).
 
-- **Tab-wide**: the appearance (System, Light or Dark; a new tab follows the system), the viewport's Background,
-  the home's layout, the folder the explorer was last in, and the tool stack's layout.
+- **Tab-wide**: the appearance (System, Light or Dark; a new tab follows the system), the home's layout, the folder the explorer was last in, and the tool stack's layout.
 - **Per file**, by its path and its view: the panel's open state, width and tab; the Display card's values; the
   camera; Explode and Clip; the pose; hidden and isolated parts and the tree's folds; a board's layers, side, mode and
   3D projection; Preview's settings; Speed and Loop.

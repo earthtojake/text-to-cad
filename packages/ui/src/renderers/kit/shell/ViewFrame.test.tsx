@@ -105,7 +105,7 @@ it("the loading covers, Preview's, the update status and the alert card are in t
       schemeOf(view.container.querySelector('[data-viewport-status]')), schemeOf(alerted.container.querySelector('[data-viewport-status]')),
       schemeOf(alerted.container.querySelector('[role="alert"]')), schemeOf(preview.container.querySelector('[data-preview-cover] [data-loading-step]'))])
       .toEqual([background, background, background, background, background, background]);
-    page.rerender(<ViewerHostContext.Provider value={testHost({ environment: { colorScheme: 'light', systemColorScheme: app } })}>
+    page.rerender(<ViewerHostContext.Provider value={testHost({ environment: { colorScheme: app } })}>
       <ViewerLoadingOverlay viewerLoading background="system" />
     </ViewerHostContext.Provider>);
     expect(schemeOf(page.container.querySelector('.cad-loading-overlay'))).toBe(app);

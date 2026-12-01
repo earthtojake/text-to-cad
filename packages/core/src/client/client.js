@@ -1,3 +1,4 @@
+import { createBackgroundSetting } from './background.js';
 import { createExportService } from './exports.js';
 import { encodeBase64 } from './base64.js';
 import { isEngineGone, isEngineRefused, requestViewerJson, ViewerRequestError } from "./request.js";
@@ -131,7 +132,12 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
   let settingsRead = null;
   const forgetSettings = () => { settingsRead = null; };
   const page = typeof window !== 'undefined' ? window : null;
-  page?.addEventListener?.('focus', forgetSettings);
+  const background = createBackgroundSetting(readSettings, mode => changeSettings({ background: { mode } }, 'background'));
+  function onSettingsFocus() {
+    forgetSettings();
+    background.refresh();
+  }
+  page?.addEventListener?.('focus', onSettingsFocus);
 
   function readSettings() {
     if (settingsRead) return settingsRead;
@@ -410,6 +416,7 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
       return (share === undefined ? readSettings() : changeSettings({ telemetry: { share } }, 'consent'))
         .then((settings) => settings.telemetry);
     },
+    background,
     language(locale) {
       return (locale === undefined ? readSettings() : changeSettings({ language: { locale } }, 'language'))
         .then((settings) => settings.language);
@@ -589,7 +596,7 @@ export function createCadClient({ origin = '', fetch: fetchImpl = globalThis.fet
       stopPolling();
       for (const request of requests) request.abort();
       requests.clear();
-      page?.removeEventListener?.('focus', forgetSettings);
+      page?.removeEventListener?.('focus', onSettingsFocus);
       for (const session of [...sessions]) session.dispose();
       pendingRefreshes.clear();
       listeners.clear();

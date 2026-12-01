@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useViewportTheme, viewportBackgroundControl } from "../kit/look/useViewportTheme.js";
+import { useViewportTheme } from "../kit/look/useViewportTheme.js";
 import { cn } from "@cad/ui/utils";
 import { entitiesInBox, entityAt, drawEntityHighlights, snapAt } from "@cad/core/lib/drawing2d/entities.js";
 import { drawAnnotationMarks } from "@cad/core/lib/drawing2d/marks.js";
@@ -82,7 +82,7 @@ function DxfSurface({ view, data }) {
   const viewport = useViewportTheme(workspace.services.preferences, workspace.services.onPreferenceChange);
   // Its view settings, Display's card (`kit/shell/DisplaySettings.jsx`): a drawing's one, the viewport's Background.
   const usage = useControlUsage();
-  const viewGroups = [backgroundGroup(viewportBackgroundControl(viewport), t, usage.used)];
+  const viewGroups = [backgroundGroup({ value: viewport.background, onChange: viewport.setBackground }, t, usage.used)];
   const colorScheme = viewport.scheme;
 
   // ---- the view this file was left at ---------------------------------------

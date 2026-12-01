@@ -1,6 +1,6 @@
 import { useI18n } from "@cad/ui/i18n";
 import { useControlUsage } from "../../usage/controls.js";
-import { useViewportTheme, viewportBackgroundControl } from "../kit/look/useViewportTheme.js";
+import { useViewportTheme } from "../kit/look/useViewportTheme.js";
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { BOARD_THICKNESS_MM, headOnCamera, sideSeenAlong } from "@cad/core/lib/board3d/boardFrame.js";
 import { VIEWER_SCENE_SCALE } from "@cad/core/lib/viewer/sceneScale.js";
@@ -812,7 +812,7 @@ function BoardSurface({ view, data }) {
   // opened for the first time gets (`BOARD_VIEW_DEFAULTS`), leaving its Background, the person's.
   const viewGroups = layered ? boardViewGroups({ t, used: controls.used, display, sheet, onChange: setDisplay, dimension, onDimensionChange: switchDimension,
     onSide: chooseSide, projection: solid ? { value: projection, onChange: setProjection } : null,
-    background: viewportBackgroundControl(viewport), defaults: BOARD_VIEW_DEFAULTS }) : null;
+    background: { value: viewport.background, onChange: viewport.setBackground }, defaults: BOARD_VIEW_DEFAULTS }) : null;
   const resetView = () => {
     setProjection(BOARD_VIEW_DEFAULTS.projection);
     switchDimension(BOARD_VIEW_DEFAULTS.dimension);

@@ -51,7 +51,7 @@ window.addEventListener('pagehide', onPageHide);
 if (import.meta.hot) import.meta.hot.dispose(dispose);
 // The app's frame from the first paint (`StartingView`: the file viewer in its opening phase), while the server says
 // what it is.
-root.render(<StartingView tabStore={tabStore} />);
+root.render(<StartingView background={client.background} tabStore={tabStore} />);
 // The document the URL names is asked for beside the description, into the client's catalog, so its
 // page's first frame has its name where the server says it in time; the paint never waits for it
 // (a slow answer, a document that is gone): its name's place stays empty until the catalog answers.

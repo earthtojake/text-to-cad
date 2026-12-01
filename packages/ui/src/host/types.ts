@@ -1,3 +1,4 @@
+import type { CadWorkspaceService } from '@cad/core/client';
 import type { PromptContextPort } from '@cad/core/prompt';
 import type { FileActions, FileSource } from '../file-viewer/types.js';
 import type { ControlCount } from '../usage/controls.js';
@@ -72,6 +73,7 @@ export interface DownloadPort {
   remember?(value: ExportRecord[]): void;
 }
 export interface ViewerHost {
+  background?: CadWorkspaceService['background'];
   downloads?: DownloadPort;
   files: FileSource;
   fileActions?: FileActions;
@@ -108,10 +110,5 @@ export interface ViewerHost {
    * resolved it (`@cad/ui/i18n`'s `useLanguage`: the person's choice, else what the context
    * infers); one it does not speak, or none, reads English.
    */
-  environment: {
-    colorScheme: 'light' | 'dark';
-    /** The enclosing app's live scheme. Supplying it offers System in Display → Background. */
-    systemColorScheme?: 'light' | 'dark';
-    locale?: string; platform?: string; reducedMotion?: boolean; compact?: boolean;
-  };
+  environment: { colorScheme: 'light' | 'dark'; locale?: string; platform?: string; reducedMotion?: boolean; compact?: boolean };
 }

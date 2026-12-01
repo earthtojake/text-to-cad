@@ -96,18 +96,6 @@ function host(initial: HostContext, hostCapabilities: Record<string, unknown> = 
 const home: Launch = { protocol: 9, page: 'home', model: null, pick: true };
 const sized = (notify: ReturnType<typeof vi.fn>) => notify.mock.calls.filter(([method]) => method === 'ui/notifications/size-changed');
 
-it('a new tab uses System for the viewport and tracks Codex independently of the CAD menu theme', () => {
-  const { bridge, server } = host({ theme: 'dark' });
-  render(<App bridge={bridge as any} server={server as any} launch={home} />);
-  const { settings } = viewer.props!.tabStore;
-  const environment = () => viewer.props!.host.environment;
-  expect(settings.getSnapshot().viewportBackground).toBe('system');
-  expect(environment().systemColorScheme).toBe('dark');
-  act(() => settings.update({ appearance: 'dark' }));
-  act(() => bridge.change({ theme: 'light' }));
-  expect(environment()).toMatchObject({ colorScheme: 'dark', systemColorScheme: 'light' });
-});
-
 it('a tab host gets the page it always had, down to its bottom: the home, with no card to size and no full-size button', () => {
   const { bridge, server } = host({ displayMode: 'fullscreen', safeAreaInsets: { top: 4, bottom: 72 } });
   const { container } = render(<App bridge={bridge as any} server={server as any} launch={{ ...home, surface: 'sidebar' }} />);

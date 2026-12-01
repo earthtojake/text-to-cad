@@ -152,7 +152,7 @@ async function open(name = 'blinky.kicad_pcb', { strict = false, systemBackgroun
     const [state, setState] = useState<any>(latest);
     const [scheme, setSchemeState] = useState<'light' | 'dark'>('light');
     setScheme = setSchemeState;
-    const themed = useMemo(() => ({ ...host, environment: { ...host.environment, colorScheme: scheme, systemColorScheme: systemBackground ? scheme : undefined } }), [scheme]);
+    const themed = useMemo(() => ({ ...host, environment: { ...host.environment, colorScheme: scheme } }), [scheme]);
     latest = state;
     return <section data-testid="pane"><FileViewer file={file} host={themed as any} renderers={renderers} state={state} onStateChange={setState} /></section>;
   }
@@ -305,7 +305,7 @@ it("a board's strip is a drawing's — Select (in hand), Draw, Measure; its view
   expect([viewRows(pane, 'data-board-side-option'), viewRows(pane, 'data-board-dimension-option')])
     .toEqual([[['Top', 'true', true], ['Bottom', 'false', true]], [['2D', 'true', false], ['3D', 'false', false]]]);
   expect(await presets(pane)).toEqual([['Board', 'true', true], ['Copper', 'false', true], ['Assembly', 'false', true], ['Placement', 'false', true]]);
-  expect(await displayChoices(userEvent.setup({ skipHover: true, pointerEventsCheck: 0 }), pane)).toEqual([['Light', 'true', true], ['Dark', 'false', true]]);
+  expect(await displayChoices(userEvent.setup({ skipHover: true, pointerEventsCheck: 0 }), pane)).toEqual([['System', 'false', true], ['Light', 'true', true], ['Dark', 'false', true]]);
   expect(tools.querySelector('[data-strip-rule]')).toBeNull();
   // The zoom: one control, "100%" and its chevron, not the strip's chrome; no − or +.
   const surface = FLOATING_CHROME_SURFACE_CLASS.split(' ');
@@ -979,8 +979,7 @@ it('a preset chooses the layers; the side (Flip) and the pours are kept through 
   // A switch is not a layer set: the preset is still the one on screen, the corner's Display ticks it.
   expect(await presetChoice(user, pane)).toBe('Board');
   expect((await presets(pane)).map(([name]) => name)).toEqual(['Board', 'Copper', 'Assembly', 'Placement']);
-  // Then the viewport's Background, the person's, every view's: Light and Dark.
-  expect((await displayChoices(user, pane)).map(([name]) => name)).toEqual(['Light', 'Dark']);
+  expect((await displayChoices(user, pane)).map(([name]) => name)).toEqual(['System', 'Light', 'Dark']);
   await pickPreset(user, pane, 'Copper');
   await waitFor(() => expect(view.state.renderers?.[KEY]?.renderer?.board?.value).toEqual({ mode: 'copper', side: 'bottom', poured: false, layers: null, active: null, others: 'shown', zones: 0.6, tracks: 1 }));
   expect(drawn.at(-1)).toMatchObject({ side: 'bottom', layers: ['area', 'B.Cu', 'Edge.Cuts', 'F.Cu', 'drills', 'vias', 'ratsnest', 'names'] });
@@ -1212,7 +1211,7 @@ it("2D/3D is one view: the strip, its view controls, the panel and the corner st
   const flat = controls();
   expect(flat.pill).not.toBeNull();
   // In 2D Display has no Projection: a flat board has none.
-  expect(await displayChoices(user, pane)).toEqual([['Light', 'true', true], ['Dark', 'false', true]]);
+  expect(await displayChoices(user, pane)).toEqual([['System', 'false', true], ['Light', 'true', true], ['Dark', 'false', true]]);
   const dimension = displayButton(pane);
   expect(viewValue(pane, 'dimension')).toBe('2d');
   switchDimension(pane);
@@ -1238,7 +1237,7 @@ it("2D/3D is one view: the strip, its view controls, the panel and the corner st
   // Display's card in 3D: the camera's Projection after Side and Mode, the one on screen chosen; the presets as in 2D.
   expect(viewButtons(pane)).toEqual(['Display', 'Preview']);
   expect(cardSections(pane)).toEqual([[['side', 'Top'], ['dimension', '3D'], ['projection', 'Orthographic']], [['display', 'Board'], ['background', 'Light']]]);
-  expect((await displayChoices(user, pane)).map(([name, checked]) => [name, checked])).toEqual([['Orthographic', 'true'], ['Perspective', 'false'], ['Light', 'true'], ['Dark', 'false']]);
+  expect((await displayChoices(user, pane)).map(([name, checked]) => [name, checked])).toEqual([['Orthographic', 'true'], ['Perspective', 'false'], ['System', 'false'], ['Light', 'true'], ['Dark', 'false']]);
   pickView(pane, 'data-display-projection', 'perspective');
   await waitFor(() => expect(view.state.renderers?.[KEY]?.renderer?.board3d?.value?.projection).toBe('perspective'));
   await pickPreset(user, pane, 'Copper');

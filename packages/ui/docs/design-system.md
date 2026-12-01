@@ -163,8 +163,7 @@ The tokens are shadcn's neutral set (`styles/tokens.css`), greys with no hue, as
 
 ### The viewport's scheme
 
-- **Background is the person's, the same in every file of the tab**: CAD tabs default to System and follow the host.
-  The browser viewer defaults to Light. Light is a grey
+- **Background is shared by the browser viewer and CAD tabs**. Light is the default. System follows each viewer’s theme. Light is a grey
   gradient down a 3D view (#f4f5f6 to #dfe2e5) and the light canvas under a flat view; Dark is the dark canvas, flat.
   The model area is its own surface,
   as in a CAD program, and never white, so a white part still reads.

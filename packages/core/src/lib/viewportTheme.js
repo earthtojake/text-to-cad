@@ -40,13 +40,13 @@ export function normalizeViewportBackground(value) {
 /**
  * The viewport's choice and the concrete look used by its loading cover and renderers.
  *
- * @param {string} [background] The tab's Background setting.
+ * @param {string} [background] The saved Background setting.
  * @param {"light" | "dark"} [systemColorScheme] The live scheme supplied by the enclosing host.
  */
 export function resolveViewportTheme(background, systemColorScheme) {
   const choice = normalizeViewportBackground(background);
   const scheme = choice === "system" ? systemColorScheme ?? DEFAULT_VIEWPORT_BACKGROUND : choice;
-  return { background: systemColorScheme ? choice : scheme, ...VIEWPORT_LOOKS[scheme] };
+  return { background: choice, ...VIEWPORT_LOOKS[scheme] };
 }
 
 /**

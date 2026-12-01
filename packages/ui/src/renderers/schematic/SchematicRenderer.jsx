@@ -1,5 +1,5 @@
 import { useI18n } from "@cad/ui/i18n";
-import { useViewportTheme, viewportBackgroundControl } from "../kit/look/useViewportTheme.js";
+import { useViewportTheme } from "../kit/look/useViewportTheme.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@cad/ui/utils";
 import { drawAnnotationMarks } from "@cad/core/lib/drawing2d/marks.js";
@@ -96,7 +96,7 @@ function SchematicSurface({ view, data }) {
   const viewport = useViewportTheme(workspace.services.preferences, workspace.services.onPreferenceChange);
   // Its view settings, Display's card (`kit/shell/DisplaySettings.jsx`): a drawing's one, the viewport's Background.
   const usage = useControlUsage();
-  const viewGroups = [backgroundGroup(viewportBackgroundControl(viewport), t, usage.used)];
+  const viewGroups = [backgroundGroup({ value: viewport.background, onChange: viewport.setBackground }, t, usage.used)];
   const colorScheme = viewport.scheme;
 
   // ---- the file's view: the sheet shown, its transform, what is isolated ----

@@ -52,12 +52,10 @@ export function gridGroup(grid, t = english, reset = undefined) {
     onChange: value => grid.onChange(value === true) };
 }
 
-/** The viewport's Background, shared by every file in the tab. */
 export function backgroundGroup(background, t = english, used = null) {
   if (!background) return null;
-  const choices = VIEWPORT_BACKGROUNDS.filter(value => value !== "system" || background.system);
   return { id: "background", label: t("display.background"), value: background.value, data: "data-display-background",
-    options: choices.map(value => ({ value, label: value === "system" ? t("appearance.system") : t(`display.background.${value}`), Icon: BACKGROUND_ICONS[value] })),
+    options: VIEWPORT_BACKGROUNDS.map(value => ({ value, label: value === "system" ? t("appearance.system") : t(`display.background.${value}`), Icon: BACKGROUND_ICONS[value] })),
     onChange: value => { if (value === background.value) return; used?.(value === "system" ? "viewport_background_theme" : `viewport_background_${value}`); background.onChange(value); } };
 }
 
