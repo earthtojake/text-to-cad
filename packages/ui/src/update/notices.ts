@@ -1,8 +1,8 @@
 import type { ViewerAlert } from "../file-viewer/types.js";
 
-// The project's notices (`GET /api/v1/server`'s `cadNotices`: `cad_server/notices.py`): words for every cad older than
+// The project's notices (the engine's facts' `notices`: `cad_server/notices.py`): words for every cad older than
 // a release, each shown as the viewer's alert card until the person dismisses it, which the person's settings keep
-// (`NoticeDismissals`: the client's `dismissedNotices`, so one dismissal holds in every view of both apps).
+// (`NoticeDismissals`: the person's settings', so one dismissal holds in every view of both apps).
 
 /** One notice, as the server says it: its id, its words (English, plain text) and its link, where it has one. */
 export interface Notice {
@@ -25,7 +25,7 @@ export function noticesOf(given: unknown): Notice[] {
 }
 
 /**
- * Where the notices the person dismissed are kept (the client's `dismissedNotices`: the person's settings): with no
+ * Where the notices the person dismissed are kept (the person's settings, `Workspace.settings`): with no
  * ids, the ids kept; with ids, those added, answering the ids kept then. One that fails keeps nothing: the notice is
  * shown again in the next view.
  */

@@ -242,7 +242,7 @@ export function createWorkspace({ origin = '', fetch: fetchImpl = globalThis.fet
           settings = Promise.resolve(said);
           onChange({ type: 'settings', settings: said });
         } else if (event === 'connection') {
-          onChange({ type: 'connection', connected: Boolean(data?.connected) });
+          onChange({ type: 'connection', connected: Boolean(data?.connected), ...(data?.refused === true ? { refused: true } : {}) });
         } else if (event === 'refused' && (data?.kind === 'watch' || (data?.kind === 'place' && listener.places.has(String(data.name))))) {
           onChange({ type: 'refused', ...(data.kind === 'place' ? { place: String(data.name) } : {}), error: text(data.error) });
         }

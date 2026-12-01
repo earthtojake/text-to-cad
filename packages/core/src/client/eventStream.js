@@ -4,8 +4,9 @@
 // while the page is hidden (a browser gives an origin few connections, and a hidden page needs none) and opened again
 // when it is shown. Its first events are the current state of all it names, so a stream opened again is a page told
 // everything again: nothing missed while it was closed stays missed. Where the engine is away the stream is tried
-// again, waiting longer each time, and every subscriber is told it went (`connection`, `{ connected: false }`) and
-// that it came back (`{ connected: true }`), before the state it then says. A name the engine does not watch (a
+// again, waiting longer each time, and every subscriber is told it went (`connection`, `{ connected: false }`; with
+// `refused: true` where an engine answers and refuses this page's token) and that it came back (`{ connected: true }`),
+// before the state it then says. A name the engine does not watch (a
 // document, a place or a job that is none -- a job of an engine before a restart) it says among the stream's first
 // events (`refused`, `{ kind, name, error }`): that is told to the subscribers naming it (a later one at once), and
 // the name is left out of the stream's next address while one does. A stream the engine refuses whole (a 400: an
@@ -117,6 +118,14 @@ export function createEventStream({ origin = '', EventSource: Source = globalThi
       // Why, where the engine answered: a refusal of the address is no engine away, and is said. Any other answer (a
       // stream, an error page) is let go at once: it would hold one of the origin's few connections.
       void Promise.resolve().then(() => fetchImpl?.(next, { cache: 'no-store' })).then(async (response) => {
+        if (response?.status === 403) {
+          // An engine that answers and refuses this page's token (one whose link was replaced, another's on the port):
+          // no engine of this page's, said as such.
+          let said = '';
+          try { said = (await response.json())?.error || ''; } catch { /* not JSON */ }
+          if (address === next && said === 'engine token required') deliver({ event: 'connection', data: { connected: false, refused: true } });
+          return;
+        }
         if (response?.status !== 400) { void response?.body?.cancel?.().catch(() => {}); return; }
         if (address !== next) { void response.body?.cancel?.().catch(() => {}); return; }
         let error = '';
