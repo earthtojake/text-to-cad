@@ -115,7 +115,7 @@ export function resetRuntimeZoomBaseline(runtime) {
   if (!runtime?.camera || !runtime?.THREE || !bounds) return null;
   const metrics = getViewportMetrics(runtime);
   const frame = originalModelCameraFrame(runtime.THREE, {
-    camera: runtime.camera, bounds, frameAspect: framingMetrics(runtime, metrics).aspect,
+    camera: runtime.camera, bounds, frameAspect: framingMetrics(runtime, metrics).aspect, viewShare: framingMetrics(runtime, metrics).viewShare,
     minRadius: getSceneScaleSettings(runtime.sceneScaleMode).minModelRadius, room: runtimeFitRoom(runtime, metrics),
   });
   if (!frame) return null;
@@ -237,12 +237,16 @@ function runtimeFitRoom(runtime, metrics) {
 // shifted into that room by the cameras' view offset (`cadViewShift`, half of each, applied by the runtime's
 // `syncCameraViewport` at every size), so the orbit's pivot stays the model's centre, drawn in the middle of the room.
 // Nothing but a fit changes either: opening or closing the panel later moves nothing.
-/** The viewport a fit frames in: the canvas less what the chrome covered at the last fit. */
+/**
+ * The viewport a fit frames in: the canvas less what the chrome covered at the last fit, and the share of the canvas's
+ * height it is (`viewShare`: the camera's field spans the whole canvas, so the fit's slope and half-height are scaled by
+ * it, `interactiveCameraFrameForBounds`).
+ */
 export function framingMetrics(runtime, metrics) {
   const { left = 0, top = 0 } = runtime?.fitClearance ?? {};
   const width = Math.max(1, metrics.width - Math.min(left, metrics.width / 2));
   const height = Math.max(1, metrics.height - Math.min(top, metrics.height / 2));
-  return { width, height, aspect: width / height };
+  return { width, height, aspect: width / height, viewShare: height / Math.max(1, metrics.height) };
 }
 
 /** Shift the picture `shift.x` CSS pixels right and `shift.y` down on both cameras, at the canvas's present size. */
@@ -299,7 +303,7 @@ export function runtimeViewportFitScale(runtime, frameMetrics) {
   const fitCamera = camera?.isPerspectiveCamera ? camera : runtime?.perspectiveCamera || camera;
   const projected = interactiveViewportFitScale(runtime.THREE, {
     camera, framing: runtime.interactiveFraming, aspect: frameMetrics ? framingMetrics(runtime, frameMetrics).aspect : undefined,
-    room: frameMetrics ? runtimeFitRoom(runtime, frameMetrics) : 1,
+    room: frameMetrics ? runtimeFitRoom(runtime, frameMetrics) : 1, viewShare: frameMetrics ? framingMetrics(runtime, frameMetrics).viewShare : 1,
   });
   if (Number.isFinite(projected) && projected > 0) return projected;
   return viewportFitScale({
@@ -746,6 +750,7 @@ export function zoomRuntimeToBounds(runtime, bounds, sceneScaleMode, {
     bounds: normalizedBounds,
     modelOffset,
     frameAspect: fitMetrics.aspect,
+    viewShare: fitMetrics.viewShare,
     minRadius: getSceneScaleSettings(sceneScaleMode).minModelRadius,
     nearClip: fitNearClip,
     viewDirection,
@@ -759,7 +764,7 @@ export function zoomRuntimeToBounds(runtime, bounds, sceneScaleMode, {
   // Refitting each face would silently redefine that scale for a tall or flat part.
   if (originalModelScale) {
     const original = originalModelCameraFrame(runtime.THREE, {
-      camera: runtime.camera, bounds: normalizedBounds, frameAspect: fitMetrics.aspect,
+      camera: runtime.camera, bounds: normalizedBounds, frameAspect: fitMetrics.aspect, viewShare: 1,
       minRadius: getSceneScaleSettings(sceneScaleMode).minModelRadius, modelOffset, room
     });
     if (original) {

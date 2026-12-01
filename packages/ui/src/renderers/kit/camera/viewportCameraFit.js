@@ -33,6 +33,9 @@ export function fitRoom(clearTop, height) {
  * under the view's tool strip (`fitRoom`), the bottom of the viewport: the box is
  * fitted in it and centred in it, as a flat view's fit keeps clear of the strip, so
  * the target stands above the box's centre by half of what the strip takes.
+ * `viewShare`: the share of the camera's height the frame is fitted in (`frameAspect` that frame's), where the chrome
+ * floats over part of the picture (`runtimeCamera.js`'s `framingMetrics`): the box is fitted in that frame, and the
+ * half-height returned is the camera's whole one, so the frame takes `viewShare` of it.
  */
 export function interactiveCameraFrameForBounds(THREE, {
   camera, controls, bounds, modelOffset = null, frameAspect = camera?.aspect || 1,
@@ -40,6 +43,7 @@ export function interactiveCameraFrameForBounds(THREE, {
   nearClip = camera?.near,
   padding = null,
   room = 1,
+  viewShare = 1,
 } = {}) {
   if (!camera || !controls || !bounds?.min?.every(Number.isFinite) || !bounds?.max?.every(Number.isFinite)) return null;
   const frame = boundsCenterAndRadius(THREE, bounds, { offset: modelOffset });
@@ -62,7 +66,9 @@ export function interactiveCameraFrameForBounds(THREE, {
     : interactiveFitPadding(aspect / share);
   // Every height counts against the room's share of the viewport's.
   const fitPadding = { x: roomPadding.x, y: roomPadding.y / share };
-  const verticalSlope = Math.tan((Number(camera.fov) || 48) * Math.PI / 360);
+  // The frame's own slope: what the camera's field of view gives the share of its height the frame is.
+  const frameShare = Number(viewShare) > 0 && Number(viewShare) < 1 ? Math.max(Number(viewShare), 0.5) : 1;
+  const verticalSlope = Math.tan((Number(camera.fov) || 48) * Math.PI / 360) * frameShare;
   const horizontalSlope = verticalSlope * aspect;
   const nearMargin = Math.max(Number(nearClip) || 0, 0) * 1.1;
   let halfHeight = Math.max(minRadius, 1e-6), distance = Math.max(minRadius, 1e-6);
@@ -87,19 +93,19 @@ export function interactiveCameraFrameForBounds(THREE, {
   const lift = (1 - share) * (camera.isOrthographicCamera ? halfHeight : distance * verticalSlope);
   const target = frame.center.clone().addScaledVector(screenUp, lift);
   return {
-    ...frame, halfHeight, distance, direction, up,
+    ...frame, halfHeight: halfHeight / frameShare, distance, direction, up,
     position: target.clone().addScaledVector(direction, distance),
     target, zoom: 1,
   };
 }
 
 /** A resize uses the orientation of the last fit, not a later manual orbit. */
-export function interactiveViewportFitScale(THREE, { camera, framing, aspect, minRadius = 0, room = 1 }) {
+export function interactiveViewportFitScale(THREE, { camera, framing, aspect, minRadius = 0, room = 1, viewShare = 1 }) {
   if (!framing) return null;
   const frame = interactiveCameraFrameForBounds(THREE, {
     camera, controls: { target: new THREE.Vector3() }, bounds: framing.bounds,
     frameAspect: aspect, minRadius: framing.minRadius ?? minRadius, viewDirection: framing.direction, viewUp: framing.up,
-    nearClip: framing.nearClip ?? camera?.near, room,
+    nearClip: framing.nearClip ?? camera?.near, room, viewShare,
   });
   return frame ? camera.isOrthographicCamera ? frame.halfHeight : frame.distance : null;
 }
@@ -107,11 +113,11 @@ export function interactiveViewportFitScale(THREE, { camera, framing, aspect, mi
 /** The zoom ruler is always the authored box at the default orientation.
  * Never derive 100% from a live pose, selection fit, near plane, or saved camera.
  */
-export function originalModelCameraFrame(THREE, { camera, bounds, frameAspect, minRadius = 0, modelOffset = null, room = 1 }) {
+export function originalModelCameraFrame(THREE, { camera, bounds, frameAspect, minRadius = 0, modelOffset = null, room = 1, viewShare = 1 }) {
   const radius = boundsCenterAndRadius(THREE, bounds)?.radius || minRadius;
   return interactiveCameraFrameForBounds(THREE, {
     camera, controls: { target: new THREE.Vector3() }, bounds, frameAspect, minRadius, modelOffset,
     viewDirection: DEFAULT_VIEW_DIRECTION, viewUp: WORLD_UP,
-    nearClip: Math.max(radius / 1200, 0.01), room,
+    nearClip: Math.max(radius / 1200, 0.01), room, viewShare,
   });
 }
