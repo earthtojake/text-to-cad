@@ -829,14 +829,13 @@ it("the view's menu offers Select tangent faces over a face or while faces are s
     .toEqual(['i3', 'i0/face/3', 'i0/face/2', 'i0/face/4', 'i0/edge/9']);
 });
 
-it('an .xbf and a STEP have the xbf renderer, prepared from the catalog entry', async () => {
-  let disposed = 0;
-  const client = { resolveEntry: async (path: string) => ({ file: path, kind: 'xbf' }), createRenderSession: () => ({ dispose: () => { disposed += 1; } }) } as never;
+it('an .xbf and a STEP have the xbf renderer, prepared with the CAD service its document is read through', async () => {
+  const client = { documents: { open: async () => { throw new Error('the view opens its document itself'); } } } as never;
   const xbf = createXbfRenderer({ client });
   const file = (path: string) => ({ path, name: path, kind: 'file', size: 1, extension: path.split('.').at(-1), mediaType: 'cad' });
   expect(xbf.id).toBe('xbf');
   for (const path of ['arm.xbf', 'arm.step', 'ARM.STP']) expect(selectRenderer([xbf], file(path) as never)).toBe(xbf);
   const prepared = await xbf.prepare({ file: file('arm.xbf'), source: {}, signal: new AbortController().signal } as never);
+  expect(typeof prepared.Component).toBe('function');
   prepared.dispose?.();
-  expect(disposed).toBe(1);
 });
