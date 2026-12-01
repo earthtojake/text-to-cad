@@ -56,3 +56,13 @@ test("a page whose policy refuses the core is told so before the drawing's bytes
   await assert.rejects(loadDrawingDocument(source, { core, cache: null }), error => error === refusal);
   assert.equal(source.reads.length, 0);
 });
+
+test("a drawing is kept before it is handed on: a page closed the moment it drew it has it; a store that fails costs nothing", async () => {
+  const core = fakeCore({ partOf: () => null });
+  let written = false;
+  const slow = { get: async () => undefined, put: () => new Promise(resolve => setTimeout(() => { written = true; resolve(); }, 5)) };
+  await loadDrawingDocument(served(fixtureDxf(DRAWING)), { core, cache: slow });
+  assert.equal(written, true);
+  const failing = { get: async () => undefined, put: async () => { throw new Error("QuotaExceededError"); } };
+  assert.deepEqual((await loadDrawingDocument(served(fixtureDxf(DRAWING)), { core, cache: failing })).payload, DRAWING);
+});
