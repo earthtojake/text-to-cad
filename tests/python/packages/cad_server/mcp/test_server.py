@@ -609,6 +609,11 @@ class TabServerTest(_Session):
         status, home = self.http("GET", "/api/home?place=recents")
         self.assertEqual((event["data"]["revision"], [row["id"] for row in home["rows"]]),
                          (home["revision"], [file_id(self.bracket)]))
+        # A place has one name: another spelling of one is refused by name, and the rest are answered.
+        other = f"project/{file_id(self.workspace)}/"
+        refused = self.call("cad_sync", {"view": "v1", "surface": "tab", "watch": {"places": ["recents", other]}})["structuredContent"]
+        self.assertEqual([(entry["kind"], entry["name"]) for entry in refused["watchError"]], [("place", other)])
+        self.assertEqual(self.http("GET", f"/api/home?place={other}")[0], 400)
         # What the engine does for the view's own server: open the web viewer's page in the person's browser.
         status, server = self.http("GET", "/api/server")
         self.assertEqual((status, server["capabilities"]["openInBrowser"]), (200, True))

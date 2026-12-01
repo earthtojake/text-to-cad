@@ -1,7 +1,8 @@
 """The home: one read for each place, one row for every list in it, and each place's revision.
 
 A page's home shows one place at a time beside the projects (``GET /api/home?place=<place>[&q=<words>]``,
-``http_app``), and its event stream names the place it shows (``home=<place>``, ``watcher.py``). The places:
+``http_app``), and its event stream names the place it shows (``home=<place>``, ``watcher.py``). The places, each
+with one name:
 
 * ``recents``: the library's files (``cad_server.engine.library``: a CAD file a page opened or a person starred, a
   model's ``.xbf`` a run wrote), starred first, then by their last activity, at most ``LIMIT``;
@@ -10,13 +11,16 @@ A page's home shows one place at a time beside the projects (``GET /api/home?pla
 * ``project/<id>`` and ``project/<id>/<path below its root>``: one folder of a project, by the one folder walker
   (``walker.scan``): its subfolders, then its files, each in natural order.
 
-Every read answers the place's ``rows``, the ``projects`` (each project as ``projects.public`` says it, the latest
-activity first: when it was last opened as one, or a file in it was opened), whether that is not all (``truncated``)
-and the place's ``revision``: a digest of what it answers, which the place's ``home`` event carries too (``read`` is
-the one function both use), so a page reads a place again only when its event says another revision. A search (``q``)
-is of a place's documents: Recents' and Starred's rows whose name or path holds every word, a project folder's files
-anywhere below it whose path below it holds every word (``walker.search``, flat); it answers no revision, since nothing
-watches a search: a page asks it again as the person types, or when its place's revision moves.
+Every read answers one shape: the place's ``rows``; ``recent``, which a project's top folder leads with -- the
+library's files of that project below its top folder, by their last activity, at most ``LIMIT`` of them -- and which
+is empty for every other place; the ``projects`` (each project as ``projects.public`` says it, the latest activity
+first: when it was last opened as one, or a file in it was opened); whether that is not all (``truncated``); and the
+place's ``revision``: a digest of what it answers, which the place's ``home`` event carries too (``read`` is the one
+function both use), so a page reads a place again only when its event says another revision. A search (``q``, null
+with none) is of a place's documents: Recents' and Starred's rows whose name or path holds every word, a project
+folder's files anywhere below it whose path below it holds every word (``walker.search``, flat); it answers no
+revision, since nothing watches a search: a page asks it again as the person types, or when its place's revision
+moves.
 
 A row is one file's or one folder's (``row``), the same in every list: where it is, what kind of document it is (none
 for a file no page reads, or a folder), its state (``version``, the one token of a file's state, ``ids.stamp``, with
@@ -24,11 +28,17 @@ its ``size`` and when it changed, ``updated``), what the library keeps of it (``
 cache's note says of it as it is now (``picture``, ``parts``). A library's file that is not there now is listed as
 ``gone``, and as it is again once it is back. Nothing is read of a file to list it: one ``stat`` each.
 
-What a place's answer depends on (``Read``): records stated on every look (``fixed``: the library's file, each
-project's folder, a project folder's own folder, whose entries changing moves it), and each row's file with its
-state as the read found it (``rows``), which the watcher states a bounded number at a time (``watcher.HOME_LOOKS``).
-The cache's notes are this process's alone to write, so the watcher counts their writes rather than stating them
-(``library.notes_written``).
+What a place's answer depends on (``Read``), which the watcher looks at to know when to read it again: the records
+stated on every look (``fixed``: the library's file, and a project folder's own folder, whose entries changing moves
+it); each project's folder, of which the answer says only whether it is there (``roots``: an entry added to a
+project's top folder is no news to any other place); and each file the answer could list, with its state as the read
+found it (``rows``: every candidate of Recents, of Starred and of ``recent``, those past the cut too, since one that
+changes rises into the list; each file a folder lists), which the watcher states a bounded number at a time
+(``watcher.HOME_LOOKS``). The cache's notes are this process's alone to write, so the watcher counts their writes
+rather than stating them (``library.notes_written``).
+
+A folder's read is bounded as its listing is (``walker.SCAN_SECONDS`` to list it, and as long again to state its
+files): what it had by then is listed, and ``truncated`` says so.
 
 Paths go out with ``/`` separators on every platform.
 """
@@ -38,6 +48,7 @@ import hashlib
 import json
 import os
 import stat
+import time
 from typing import Any, NamedTuple
 
 from cad.engine.ids import file_id, is_id, stamp
@@ -60,24 +71,26 @@ PLACES = ("recents", "starred", "projects")
 
 class Read(NamedTuple):
     """A place's read: its ``answer`` (None where the place names nothing now: a project forgotten, a folder gone, said
-    in ``nowhere``), the paths stated on every look of it (``fixed``), and each row's file with its state as the read
-    found it (``rows``: ``(path, state)``)."""
+    in ``nowhere``); the paths stated on every look of it (``fixed``); each project's folder with whether it is there
+    (``roots``); and each file the answer could list with its state as the read found it (``rows``: ``(path,
+    state)``)."""
 
     answer: dict[str, Any] | None
     nowhere: str
     fixed: tuple[str, ...]
+    roots: tuple[tuple[str, bool], ...]
     rows: tuple[tuple[str, str | None], ...]
 
 
 def parse_place(place: object) -> tuple[str, str | None, list[str]]:
     """A place of the home: ``recents``, ``starred``, ``projects``, or ``project/<id>`` and ``project/<id>/<path below
     its root>`` (``projects.below``), as ``(what, project, the folder's names below its root)``; ``ValueError`` for
-    anything else."""
+    anything else. A place has one name: a project's top folder is ``project/<id>``, never ``project/<id>/``."""
     if place in PLACES:
         return str(place), None, []
     what, _, rest = str(place or "").partition("/")
-    project, _, path = rest.partition("/")
-    if what != "project" or not is_id(project):
+    project, slash, path = rest.partition("/")
+    if what != "project" or not is_id(project) or (slash and not path):
         raise ValueError(f"{place!r} is no place of the home: name recents, starred, projects or "
                          "project/<id>[/<path below its root>]")
     return what, project, below(path or None)
@@ -171,7 +184,7 @@ def listed_projects(library, projects) -> list[dict[str, Any]]:
 
 def _revision(answer: dict[str, Any]) -> str:
     """A place's revision: a digest of what its read answers."""
-    said = {key: answer[key] for key in ("place", "rows", "projects", "truncated")}
+    said = {key: answer[key] for key in ("place", "rows", "recent", "projects", "truncated")}
     return hashlib.sha256(json.dumps(said, sort_keys=True, ensure_ascii=False).encode("utf-8")).hexdigest()[:16]
 
 
@@ -179,6 +192,11 @@ def _holds(words: list[str], *texts: str) -> bool:
     """Whether every one of ``words`` (folded) is in one of ``texts``, whatever its case."""
     text = "\n".join(texts).casefold()
     return all(word in text for word in words)
+
+
+def _activity(listed: dict[str, Any]) -> float:
+    """A row's last activity: the later of when a page opened it and when it changed."""
+    return max(listed["opened"] or 0, listed["updated"] or 0)
 
 
 def read(app, place: str, words: str = "") -> Read:
@@ -189,9 +207,13 @@ def read(app, place: str, words: str = "") -> Read:
     if words and what == "projects":
         raise ValueError("a search is of a place's documents: recents, starred or a project's folder")
     records = app.projects.list()
-    fixed = [str(app.library.state.path(LIBRARY)), *(os.path.normpath(record["root"]) for record in records)]
+    projects = listed_projects(app.library, app.projects)
+    missing = {listed["id"]: listed["missing"] for listed in projects}
+    roots = tuple((os.path.normpath(record["root"]), not missing[record["id"]]) for record in records)
+    fixed = [str(app.library.state.path(LIBRARY))]
     looked: list[tuple[str, str | None]] = []
     rows: list[dict[str, Any]] = []
+    recent: list[dict[str, Any]] = []
     truncated = False
     if what in ("recents", "starred"):
         needles = words.casefold().split()
@@ -204,45 +226,73 @@ def read(app, place: str, words: str = "") -> Read:
                                   records=records)
             if _holds(needles, listed["name"], listed["path"]):
                 found.append((listed, (path, said)))
-        found.sort(key=lambda each: (what == "recents" and not each[0]["starred"],
-                                     -max(each[0]["opened"] or 0, each[0]["updated"] or 0)))
+        found.sort(key=lambda each: (what == "recents" and not each[0]["starred"], -_activity(each[0])))
         truncated = len(found) > LIMIT
-        rows, looked = [listed for listed, _ in found[:LIMIT]], [said for _, said in found[:LIMIT]]
+        # Every candidate is watched, the ones past the cut too: one that changes rises into the list.
+        rows, looked = [listed for listed, _ in found[:LIMIT]], [said for _, said in found]
     elif what == "project":
         record = app.projects.get(project)
         if record is None:
-            return Read(None, f"no project {project}", tuple(fixed), ())
+            return Read(None, f"no project {project}", tuple(fixed), roots, ())
         folder = os.path.join(record["root"], *parts)
         fixed.append(os.path.normpath(folder))
-        if os.path.isdir(record["root"]):
+        if not missing[project]:
             if not os.path.isdir(folder):
-                return Read(None, f"no folder {'/'.join(parts)} in {public(record)['name']}", tuple(fixed), ())
+                return Read(None, f"no folder {'/'.join(parts)} in {public(record)['name']}", tuple(fixed), roots, ())
             rows, looked, truncated = _folder(app, record, folder, words)
-    answer = {"place": place, **({"q": words} if words else {}), "rows": rows,
-              "projects": listed_projects(app.library, app.projects), "truncated": truncated}
+            if not parts and not words:
+                recent, below_top, more = _recent(app, record, records)
+                looked, truncated = looked + below_top, truncated or more
+    answer = {"place": place, "q": words or None, "rows": rows, "recent": recent, "projects": projects,
+              "truncated": truncated}
     answer["revision"] = None if words else _revision(answer)
-    return Read(answer, "", tuple(fixed), tuple(looked))
+    return Read(answer, "", tuple(fixed), roots, tuple(looked))
+
+
+def _recent(app, record: dict[str, Any], records: list[dict[str, Any]]):
+    """What the top folder of the project ``record`` leads with: the library's files of that project that are below
+    its top folder, not in it (the folder lists those), by their last activity, at most ``LIMIT``; every such file's
+    path with what the watcher compares of it; and whether there were more."""
+    found = []
+    for ident, entry in app.library.read()["files"].items():
+        path = entry["path"]
+        reached = reaching(entry.get("reached"), path)
+        held = app.projects.holding(reached, path, records)
+        if file_kind(path) is None or held is None or held["id"] != record["id"]:
+            continue
+        listed, said = row_of(app, ident, path, entry=entry, reached=reached, records=records)
+        if "/" in listed["project"]["path"]:
+            found.append((listed, (path, said)))
+    found.sort(key=lambda each: -_activity(each[0]))
+    return [listed for listed, _ in found[:LIMIT]], [said for _, said in found], len(found) > LIMIT
 
 
 def _folder(app, record: dict[str, Any], folder: str, words: str):
     """The rows of the folder ``folder`` of the project ``record`` (``walker.scan``: its subfolders, then its files),
     or with ``words`` the files below it whose path holds every word (``walker.search``); each file's path with what
-    the watcher compares of it; and whether that is not all."""
+    the watcher compares of it; and whether that is not all: the folder holds more, or stating its files took longer
+    than its listing may (``walker.SCAN_SECONDS``), and those stated by then are listed."""
     entries = app.library.read()["files"]
     rows, looked = [], []
     if words:
         names, truncated = walker.search(folder, words)
-        files = [(found, file_id(found)) for found in names]
+        listed = [(found, None) for found in names]
     else:
-        folders, listed, truncated = walker.scan(folder)
-        for name in folders:
-            path = os.path.join(folder, name)
+        folders, files, truncated = walker.scan(folder)
+        listed = [(os.path.join(folder, name), False) for name in folders]
+        listed += [(os.path.join(folder, name), ident) for name, ident in files]
+    deadline = time.monotonic() + walker.SCAN_SECONDS
+    for at, (path, ident) in enumerate(listed):
+        if at % walker.SCAN_CLOCK_FILES == 0 and time.monotonic() > deadline:
+            truncated = True
+            break
+        if ident is False:  # a subfolder
             rows.append(row(path, file_id(path), None, project=record, folder=True))
-        files = [(os.path.join(folder, name), ident) for name, ident in listed]
-    for path, ident in files:
+            continue
         found, said = _stat(path)
         if found is None:  # gone, or no regular file, since the folder was read
             continue
+        ident = ident or file_id(path)
         document = file_kind(path) is not None
         rows.append(row(path, ident, found, entry=entries.get(ident) if document else None,
                         note=app.notes.read(ident, said) if document else None, project=record))

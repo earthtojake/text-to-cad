@@ -23,6 +23,8 @@ from unittest import mock
 from urllib.parse import quote
 
 from cad.engine.ids import file_id, stamp
+from cad_server.engine import library as library_module
+from cad_server.viewer import document_files
 from cad_server.viewer import home as home_module
 from cad_server.viewer import walker as walker_module
 from cad_server.viewer import watcher as watcher_module
@@ -33,6 +35,7 @@ PNG = base64.b64encode(b"\x89PNG\r\n\x1a\n" + bytes(32)).decode("ascii")
 KINDS = {"arm.srdf": "srdf", "arm.urdf": "urdf", "board.kicad_pcb": "kicad_pcb", "drawing.dxf": "dxf",
          "mesh.3mf": "3mf", "mesh.glb": "glb", "mesh.stl": "stl", "model.xbf": "xbf", "notes.txt": None,
          "part.step": "step", "part.stp": "step", "sheet.kicad_sch": "kicad_sch"}
+ANSWER_KEYS = ["place", "q", "rows", "recent", "projects", "truncated", "revision"]
 ROW_KEYS = ["id", "kind", "name", "path", "project", "folder", "gone", "version", "size", "updated", "opened", "starred",
             "picture", "parts"]
 
@@ -75,12 +78,30 @@ class HomeTestCase(unittest.TestCase):
         [found] = [row for row in answer["rows"] if row["name"] == name]
         return found
 
+    def looks(self, count: int = 2) -> None:
+        """Await ``count`` more of the watcher's looks at every path it holds, begun from now on: after two, what it
+        holds of each is as the disk is, and nothing is left for it to find but what changes next."""
+        watcher = self.fixture.app.watcher
+        for _ in range(count):
+            since = time.monotonic()
+            self.fixture.looked(lambda: watcher.looked_at > since)
+
+    def picture(self, row: dict) -> bytes:
+        """The picture kept of ``row``'s file, read as its card reads it."""
+        connection = http.client.HTTPConnection("127.0.0.1", self.fixture.port, timeout=PATIENCE)
+        self.addCleanup(connection.close)
+        connection.request("GET", f"/api/documents/{row['id']}/thumbnail?v={row['picture']}")
+        response = connection.getresponse()
+        self.assertEqual(response.status, 200)
+        return response.read()
+
 
 class OneReadPerPlace(HomeTestCase):
     def test_a_projects_folder_is_its_subfolders_then_its_files_each_one_row(self) -> None:
         answer = self.read(self.folder)
-        self.assertEqual(list(answer), ["place", "rows", "projects", "truncated", "revision"])
-        self.assertEqual((answer["place"], answer["truncated"], answer["projects"]), (self.folder, False, [self.project]))
+        self.assertEqual(list(answer), ANSWER_KEYS)
+        self.assertEqual((answer["place"], answer["q"], answer["recent"], answer["truncated"], answer["projects"]),
+                         (self.folder, None, [], False, [self.project]))
         self.assertEqual([row["name"] for row in answer["rows"]], ["sub", *sorted(KINDS, key=str.casefold)],
                          "its folders first, then its files, each in natural order; nothing hidden")
         sub = answer["rows"][0]
@@ -110,7 +131,9 @@ class OneReadPerPlace(HomeTestCase):
         for place in ("recents", "starred", "projects"):
             with self.subTest(place=place):
                 answer = self.read(place)
-                self.assertEqual((answer["rows"], answer["projects"], answer["truncated"]), ([], [self.project], False))
+                self.assertEqual(list(answer), ANSWER_KEYS, "one shape for every place")
+                self.assertEqual((answer["q"], answer["rows"], answer["recent"], answer["projects"], answer["truncated"]),
+                                 (None, [], [], [self.project], False))
         part, mesh = self.work / "part.step", self.work / "mesh.stl"
         opened = self.change("opened", part)["row"]
         self.assertIsNotNone(opened["opened"])
@@ -124,6 +147,7 @@ class OneReadPerPlace(HomeTestCase):
 
     def test_what_names_no_place_is_refused(self) -> None:
         for target, status in (("/api/home", 400), ("/api/home?place=elsewhere", 400), ("/api/home?place=project/x", 400),
+                               (f"/api/home?place={self.folder}/", 400),
                                (f"/api/home?place={self.folder}/..", 400), (f"/api/home?place={self.folder}//sub", 400),
                                ("/api/home?place=projects&q=work", 400),
                                (f"/api/home?place=project/{file_id(self.work / 'none')}", 404),
@@ -132,6 +156,41 @@ class OneReadPerPlace(HomeTestCase):
                 got, answer = self.fixture.request("GET", target)
                 self.assertEqual((got, set(answer)), (status, {"error", "hint"}))
         self.assertEqual(self.fixture.request("PUT", "/api/home", {})[0], 405)
+
+    def test_a_place_has_one_name_on_the_read_and_on_the_stream(self) -> None:
+        status, refused = self.fixture.request("GET", f"/api/home?place={self.folder}/")
+        self.assertEqual(status, 400)
+        self.assertIn("recents, starred, projects or project/<id>", refused["error"], "it names the places there are")
+        self.assertEqual(self.fixture.request("GET", f"/api/events?home={self.folder}/")[0], 400)
+        refused = self.fixture.app.events_since([], [f"{self.folder}/", self.folder], [], None)
+        self.assertEqual([(entry["kind"], entry["name"]) for entry in refused["refused"]], [("place", f"{self.folder}/")])
+        self.assertEqual([event["data"]["place"] for event in refused["events"] if event["event"] == "home"], [self.folder])
+
+    def test_a_projects_top_folder_leads_with_its_librarys_files_below_it(self) -> None:
+        deep = self.work / "sub" / "deep"
+        deep.mkdir()
+        (deep / "bolt.stl").write_bytes(b"solid t\nendsolid t\n")
+        elsewhere = self.fixture.base / "loose.stl"
+        elsewhere.write_bytes(b"solid t\nendsolid t\n")
+        self.assertEqual(self.fixture.request("GET", f"/api/documents?path={quote(str(elsewhere))}")[0], 200)
+        # Opened in turn: one in the top folder (which the folder lists), two below it, one in no project.
+        for path in (self.work / "part.step", self.work / "sub" / "inner.step", deep / "bolt.stl", elsewhere):
+            self.change("opened", path)
+        top = self.read(self.folder)
+        self.assertEqual([(row["name"], row["project"]["path"]) for row in top["recent"]],
+                         [("bolt.stl", "sub/deep/bolt.stl"), ("inner.step", "sub/inner.step")], "the newest activity first")
+        self.assertEqual(top["recent"][1], self.row(self.read(f"{self.folder}/sub"), "inner.step"), "the one row")
+        self.assertEqual((self.read(f"{self.folder}/sub")["recent"], self.read("recents")["recent"],
+                          self.read(self.folder, "step")["recent"]), ([], [], []), "its top folder's alone, and no search's")
+        # Bounded as Recents is, within this project: the newest of them, and it says there were more.
+        with mock.patch.object(home_module, "LIMIT", 1):
+            cut = self.read(self.folder)
+        self.assertEqual(([row["name"] for row in cut["recent"]], cut["truncated"]), (["bolt.stl"], True))
+        # One that is gone is listed gone, as Recents lists it, where the library still keeps it (a starred one).
+        self.change("star", deep / "bolt.stl")
+        (deep / "bolt.stl").unlink()
+        self.assertEqual([(row["name"], row["gone"]) for row in self.read(self.folder)["recent"]],
+                         [("bolt.stl", True), ("inner.step", False)])
 
     def test_a_project_whose_folder_is_gone_lists_nothing_and_says_so(self) -> None:
         shutil.rmtree(self.work)
@@ -143,6 +202,15 @@ class OneReadPerPlace(HomeTestCase):
             answer = self.read(self.folder)
         self.assertEqual(([row["name"] for row in answer["rows"]], answer["truncated"]),
                          (["sub", "arm.srdf", "arm.urdf", "board.kicad_pcb"], True))
+
+    def test_a_folder_too_slow_to_read_lists_what_it_had_in_time_and_says_so(self) -> None:
+        with mock.patch.object(walker_module, "SCAN_ENTRIES", 5):
+            answer = self.read(self.folder)
+        self.assertTrue(answer["truncated"], "more entries than a listing reads")
+        self.assertLessEqual(len(answer["rows"]), 5)
+        with mock.patch.object(walker_module, "SCAN_SECONDS", -1.0):  # its time is up as it starts
+            answer = self.read(self.folder)
+        self.assertEqual((answer["rows"], answer["truncated"]), ([], True))
 
 
 class TheServer(HomeTestCase):
@@ -192,7 +260,9 @@ class ASearch(HomeTestCase):
                          [("part bracket.stl", "sub/deep/part bracket.stl")], "flat, every file below, by its path")
         self.assertEqual([row["name"] for row in self.read(f"{self.folder}/sub", "step")["rows"]], ["inner.step"])
         self.assertEqual(self.read(self.folder, "stl")["rows"][0]["name"], "mesh.stl", "never in a build or hidden folder")
-        self.assertEqual(self.read(self.folder, "   ")["revision"], self.read(self.folder)["revision"], "a blank one is no search")
+        blank = self.read(self.folder, "   ")
+        self.assertEqual((blank["q"], blank["revision"]), (None, self.read(self.folder)["revision"]), "a blank one is no search")
+        self.assertEqual(list(found), ANSWER_KEYS, "one shape, a search or none")
         self.change("opened", self.work / "part.step")
         self.change("opened", self.work / "mesh.stl")
         self.assertEqual([row["name"] for row in self.read("recents", "MESH")["rows"]], ["mesh.stl"])
@@ -212,11 +282,14 @@ class TheChanges(HomeTestCase):
         self.assertIsNone(self.change("picture", path, png=PNG, version="0-0-0-0")["row"]["picture"])
         pictured = self.change("picture", path, png=PNG, version=f'"{version}"')["row"]  # its etag, quoted, as well
         self.assertIsNotNone(pictured["picture"])
-        connection = http.client.HTTPConnection("127.0.0.1", self.fixture.port, timeout=PATIENCE)
-        self.addCleanup(connection.close)
-        connection.request("GET", f"/api/documents/{pictured['id']}/thumbnail?v={pictured['picture']}")
-        response = connection.getresponse()
-        self.assertEqual((response.status, response.read()), (200, base64.b64decode(PNG)))
+        self.assertEqual(self.picture(pictured), base64.b64decode(PNG))
+        # The same picture again, as a page sends one each time it shows the file, is no news; another one is kept.
+        written = library_module.notes_written()
+        self.assertEqual(self.change("picture", path, png=PNG, version=version)["row"], pictured)
+        self.assertEqual(library_module.notes_written(), written)
+        other = base64.b64decode(PNG) + b"another"
+        again = self.change("picture", path, png=base64.b64encode(other).decode("ascii"), version=version)["row"]
+        self.assertEqual((self.picture(again), library_module.notes_written()), (other, written + 1))
         opened = self.change("opened", path)["row"]
         self.assertIsNotNone(opened["opened"])
         self.assertEqual([row["name"] for row in self.read("recents")["rows"]], ["model.xbf"])
@@ -288,7 +361,7 @@ class TheRevision(HomeTestCase):
         sequences = {place: watcher.latest[("home", place)][0] for place in places}
         since = time.monotonic()
         watcher.refresh_home()
-        self.fixture.settled(lambda: all(watcher.places[place].seen >= since for place in places))
+        self.fixture.looked(lambda: all(watcher.places[place].seen >= since for place in places))
         self.assertEqual({place: watcher.latest[("home", place)][0] for place in places}, sequences)
         for place in places:
             self.assertEqual(self.read(place)["revision"], self.said[place], place)
@@ -310,8 +383,17 @@ class TheRevision(HomeTestCase):
         self.still(self.folder)
         (self.work / "sub" / "deeper").mkdir()
         self.moved(f"{self.folder}/sub")
-        (self.work / "sub" / "deeper" / "x.stl").write_bytes(b"solid t\nendsolid t\n")
+        below = self.work / "sub" / "deeper" / "x.stl"
+        below.write_bytes(b"solid t\nendsolid t\n")
         self.still(self.folder, f"{self.folder}/sub")
+        # A file below the project's top folder opened, then written: what its top folder leads with, and Recents.
+        self.change("opened", below)
+        self.moved("recents", self.folder)
+        self.still("starred", "projects", f"{self.folder}/sub")
+        with below.open("ab") as written:
+            written.write(b"\n")
+        self.moved("recents", self.folder)
+        self.still(f"{self.folder}/sub")
         with part.open("ab") as written:  # in place: the folder's entries are as they were
             written.write(b" saved again")
         self.moved("recents", "starred", self.folder)
@@ -323,9 +405,12 @@ class TheRevision(HomeTestCase):
         self.change("opened", loose)
         self.moved("recents")
         self.still("starred", "projects", self.folder, f"{self.folder}/sub")
-        # A count the engine keeps of a file, as a build keeps one: its rows.
-        self.fixture.app.notes.count(str(part), 7)
-        self.moved("recents", "starred", self.folder)
+        # A count the engine keeps of a file, as a build keeps one: its rows. No file's state moves for it, and no
+        # folder is read again for having changed a moment ago: the watcher counts the notes written.
+        with mock.patch.object(watcher_module, "RACY_NS", 0):
+            self.looks()
+            self.fixture.app.notes.count(str(part), 7)
+            self.moved("recents", "starred", self.folder)
         # The project's folder renamed: the project is missing, in every place's projects.
         self.work.rename(self.fixture.base / "renamed")
         self.moved(*self.places)
@@ -348,6 +433,94 @@ class TheRevision(HomeTestCase):
             self.assertIsNone(data["revision"], "a place that names nothing now")
 
 
+class WhatAPlaceIsLookedAtBy(HomeTestCase):
+    def reads(self):
+        """``home.read`` as the watcher calls it, counted by place: the counts, and the patch to hold."""
+        counts: dict[str, int] = {}
+        real = watcher_module.read
+
+        def read(app, place, words=""):
+            counts[place] = counts.get(place, 0) + 1
+            return real(app, place, words)
+
+        return counts, mock.patch.object(watcher_module, "read", read)
+
+    def test_a_file_past_the_cut_that_changes_rises_into_the_list_and_moves_the_revision(self) -> None:
+        paths = [self.work / name for name in ("mesh.stl", "part.step", "drawing.dxf")]
+        for at, path in enumerate(paths):
+            os.utime(path, (1000 + at, 1000 + at))
+            self.change("star", path)
+        with mock.patch.object(home_module, "LIMIT", 2):
+            for place in ("recents", "starred"):
+                with self.subTest(place=place):
+                    stream = self.fixture.events(homes=[place])
+                    self.addCleanup(stream.close)
+                    _name, first = stream.until(lambda name, data: name == "home")
+                    before = self.read(place)
+                    self.assertEqual(([row["name"] for row in before["rows"]], before["truncated"], first["revision"]),
+                                     (["drawing.dxf", "part.step"], True, before["revision"]))
+                    paths[0].write_bytes(f"written for {place}".encode())  # past the cut, and the newest now
+                    _name, moved = stream.until(lambda name, data: name == "home" and data["revision"] != first["revision"])
+                    after = self.read(place)
+                    self.assertEqual(([row["name"] for row in after["rows"]], moved["revision"]),
+                                     (["mesh.stl", "drawing.dxf"], after["revision"]))
+                    os.utime(paths[0], (1000, 1000))
+                    stream.until(lambda name, data: name == "home" and data["revision"] == before["revision"])
+
+    def test_an_entry_in_another_projects_top_folder_reads_no_place_again_and_a_project_gone_reads_each(self) -> None:
+        other = self.fixture.base / "other"
+        other.mkdir()
+        ident = self.fixture.request("POST", "/api/projects", {"path": str(other)})[1]["project"]["id"]
+        places = ["recents", "projects", f"{self.folder}/sub", f"project/{ident}"]
+        counts, counting = self.reads()
+        with mock.patch.object(watcher_module, "RACY_NS", 0), counting:
+            stream = self.fixture.events(homes=places)
+            self.addCleanup(stream.close)
+            said = dict(self.stream_first(stream, places))
+            self.looks()
+            counts.clear()
+            for at in range(3):  # an editor's files of a moment, in the other project's top folder
+                (other / f"moment{at}.tmp").write_bytes(b"x")
+                self.looks(1)
+                (other / f"moment{at}.tmp").unlink()
+                self.looks(1)
+            self.assertEqual({place: counts.get(place, 0) for place in places[:3]}, dict.fromkeys(places[:3], 0),
+                             "its own place alone was read again")
+            self.assertGreater(counts[f"project/{ident}"], 0)
+            # Its folder gone: it is missing in every place's projects.
+            other.rmdir()
+            waiting = set(places)
+            while waiting:
+                _name, data = stream.until(lambda name, data: name == "home" and data["place"] in waiting)
+                self.assertNotEqual(data["revision"], said[data["place"]])
+                waiting.discard(data["place"])
+            self.assertTrue(self.read("projects")["projects"][0]["missing"])
+
+    def stream_first(self, stream, places):
+        """A stream's first ``home`` events, ``(place, revision)`` each."""
+        found = []
+        while len(found) < len(places):
+            _name, data = stream.until(lambda name, data: name == "home")
+            found.append((data["place"], data["revision"]))
+        return found
+
+    def test_a_place_whose_read_fails_is_read_again_until_it_reads(self) -> None:
+        real, failures = watcher_module.read, [OSError("the library does not read"), OSError("nor now")]
+
+        def read(app, place, words=""):
+            if failures:
+                raise failures.pop()
+            return real(app, place, words)
+
+        with mock.patch.object(watcher_module, "read", read):
+            stream = self.fixture.events(homes=["recents"])
+            self.addCleanup(stream.close)
+            _name, first = stream.until(lambda name, data: name == "home")
+            self.assertEqual(first, {"place": "recents", "revision": None}, "it did not read")
+            _name, read_again = stream.until(lambda name, data: name == "home")
+        self.assertEqual((failures, read_again["revision"]), ([], self.read("recents")["revision"]))
+
+
 class TheWatchersBound(HomeTestCase):
     def test_a_big_folder_costs_a_bounded_number_of_stats_a_look_and_each_file_is_stated_in_turn(self) -> None:
         big = self.work / "big"
@@ -360,12 +533,12 @@ class TheWatchersBound(HomeTestCase):
         seen = threading.Condition()
         real = watcher_module.Watcher._looking
 
-        def looking(watcher, held, documents, places, facts, states):
+        def looking(watcher, held, documents, places, facts, states, roots):
             if states is not None:
                 with seen:
                     looks.append(set(states))
                     seen.notify_all()
-            return real(watcher, held, documents, places, facts, states)
+            return real(watcher, held, documents, places, facts, states, roots)
 
         rows = {os.path.normpath(str(path)) for path in files}
         with mock.patch.object(watcher_module, "HOME_LOOKS", 4), \
@@ -387,11 +560,44 @@ class TheWatchersBound(HomeTestCase):
 
     def test_a_folder_changed_within_its_times_grain_is_read_again_until_the_grain_has_passed(self) -> None:
         now = time.time_ns()
-        self.assertTrue(watcher_module._racy(f"folder-{now - 10**9}", now))
-        self.assertFalse(watcher_module._racy(f"folder-{now - 3 * 10**9}", now))
-        self.assertFalse(watcher_module._racy(f"folder-{now + 10**9}", now), "a time ahead of this clock's is not")
+        folder = document_files.look(str(self.work))
+        self.assertEqual(document_files.folder_time(folder), self.work.stat().st_mtime_ns)
+        token = folder.split("-", 2)[2]
+        self.assertTrue(watcher_module._racy(f"folder-{now - 10**9}-{token}", now))
+        self.assertTrue(watcher_module._racy(f"folder-{now - 25 * 10**8}-{token}", now), "a two-second grain and a look")
+        self.assertFalse(watcher_module._racy(f"folder-{now - 4 * 10**9}-{token}", now))
+        self.assertFalse(watcher_module._racy(f"folder-{now + 10**9}-{token}", now), "a time ahead of this clock's is not")
         self.assertFalse(watcher_module._racy(stamp((self.work / "part.step").stat()), now), "a file's state is not")
         self.assertFalse(watcher_module._racy(None, now))
+
+    def test_an_entry_added_within_the_grain_of_its_folders_time_is_seen_all_the_same(self) -> None:
+        place = f"{self.folder}/sub"
+        stream = self.fixture.events(homes=[place])
+        self.addCleanup(stream.close)
+        _name, first = stream.until(lambda name, data: name == "home")
+        watcher, folder = self.fixture.app.watcher, os.path.normpath(str(self.work / "sub"))
+        real = watcher_module.look
+        os.utime(folder)  # changed now ...
+        frozen = real(folder)
+
+        def look(path):  # ... and its state no other from here on, as within its time's grain
+            return frozen if path == folder else real(path)
+
+        with mock.patch.object(watcher_module, "look", look):
+            self.fixture.looked(lambda: watcher.stamps.get(folder) == frozen)
+            (self.work / "sub" / "late.stl").write_bytes(b"solid t\nendsolid t\n")
+            _name, moved = stream.until(lambda name, data: name == "home" and data["revision"] != first["revision"])
+        self.assertEqual(moved["revision"], self.read(place)["revision"])
+        self.assertIn("late.stl", [row["name"] for row in self.read(place)["rows"]])
+
+    def test_a_folder_put_in_the_place_of_another_with_its_time_is_another_state(self) -> None:
+        one, other = self.work / "one", self.work / "other"
+        one.mkdir()
+        other.mkdir()
+        os.utime(other, ns=(one.stat().st_atime_ns, one.stat().st_mtime_ns))
+        self.assertEqual(one.stat().st_mtime_ns, other.stat().st_mtime_ns)
+        self.assertNotEqual(document_files.look(str(one)), document_files.look(str(other)))
+        self.assertEqual(document_files.look(str(one)), document_files.look(str(one)))
 
     def test_the_window_takes_each_row_in_turn(self) -> None:
         known = watcher_module._Place("p", None)

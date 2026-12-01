@@ -116,46 +116,61 @@ opened or a person starred, a model's `.xbf` a run wrote; starred first, then by
 page opened it and when it changed, at most 200), `starred` (those a person starred, by last activity, at most 200),
 `projects` (no rows: the projects alone) or `project/<id>` and `project/<id>/<path below its root>` (one folder of a
 project: its subfolders, then its files, each in natural order, none whose name is hidden, at most 2,000 entries,
-folders first; a file of any extension, one no page reads as no document). Every place answers one shape:
+folders first; a file of any extension, one no page reads as no document). A place has one name: a project's top
+folder is `project/<id>`, and `project/<id>/` is none. Every place answers one shape, with a search or with none --
+here a project's top folder:
 
 ```json
-{"place": "project/<project id>/parts",
- "rows": [{"id": "<id>", "kind": null, "name": "old", "path": "C:/Users/me/work/parts/old",
-           "project": {"id": "<project id>", "path": "parts/old"}, "folder": true, "gone": false,
+{"place": "project/<project id>",
+ "q": null,
+ "rows": [{"id": "<id>", "kind": null, "name": "parts", "path": "C:/Users/me/work/parts",
+           "project": {"id": "<project id>", "path": "parts"}, "folder": true, "gone": false,
            "version": null, "size": null, "updated": null, "opened": null, "starred": false, "picture": null, "parts": null},
-          {"id": "<id>", "kind": "step", "name": "bracket.step", "path": "C:/Users/me/work/parts/bracket.step",
-           "project": {"id": "<project id>", "path": "parts/bracket.step"}, "folder": false, "gone": false,
+          {"id": "<id>", "kind": "step", "name": "bracket.step", "path": "C:/Users/me/work/bracket.step",
+           "project": {"id": "<project id>", "path": "bracket.step"}, "folder": false, "gone": false,
            "version": "<the file's version>", "size": 48213, "updated": 1764000000.25, "opened": 1764000100.5,
            "starred": true, "picture": "1764000100750", "parts": 12}],
+ "recent": [{"id": "<id>", "kind": "xbf", "name": "arm.xbf", "path": "C:/Users/me/work/parts/arm.xbf",
+             "project": {"id": "<project id>", "path": "parts/arm.xbf"}, "folder": false, "gone": false,
+             "version": "<the file's version>", "size": 20480, "updated": 1764000200.5, "opened": null,
+             "starred": false, "picture": null, "parts": 3}],
  "projects": [{"id": "<project id>", "name": "work", "root": "C:/Users/me/work", "created": 1764000000.0,
                "opened": 1764000100.0, "missing": false}],
  "truncated": false,
  "revision": "3f2a9c1b0d4e5f60"}
 ```
 
+`q` is the search's words, null with none. `rows` is the place's list. `recent` is what a project's top folder leads
+with: the library's files of that project that are below its top folder and not in it (its `rows` list those), the
+latest activity first, at most 200 of this project's; it is `[]` for every other place -- a folder below the top,
+`recents`, `starred`, `projects` -- and for a search.
+
 A row is the same in every list, a file's or a folder's: its `id` (a file's document id, by which `GET
 /api/documents/<id>` reads it, whatever place listed it; a folder's by the same formula), its `kind` (by its
 extension, as a document read's; null for a file no page reads and for a folder), its `name`, its `path` (absolute,
-`/` between folders on every system, a drive's letter kept: the library's in Recents and Starred, as a project's
-folder reached it in its own), the `project` it is in and its
-path below that project's root (null for none), whether it is a `folder`, whether it is `gone` (a file the library
-keeps that is not there now: Recents and Starred list it, with no version, size or time, and as it is once it is
-back), its `version` (the file's state token, the one a document read lists it at), its `size`, when it changed
-(`updated`, in seconds), when a page last opened it (`opened`, null for never) and whether a person starred it
-(`starred`), the library's; and of the file as it is now, the cache's: its picture's token (`picture`, which changes
-with each picture kept, for `GET /api/documents/<id>/thumbnail?v=<picture>`; null for none of this version) and how
-many part occurrences it holds (`parts`, null where none was counted). Nothing is read of a file to list it: one
-`stat` each. `projects` is every project (`{"id", "name", "root", "created", "opened", "missing"}`, `missing` where
-its folder is gone), the latest activity first: when it was opened as one, or a file in it was opened. `truncated`
-says the place held more than it lists. `revision` is a digest of the rest, the one the place's `home` event
-carries (**The document routes and the event stream**): a page reads the place again only when that event says
-another. A project whose folder is gone answers its place with no rows; a place that names nothing is 404 (`{"error",
-"hint"}`: a project forgotten, a folder not in it) and 400 one that is none (no `place`, a project that is no id, a
-path absolute or with an empty, `.` or `..` part). A search is a place's with `&q=<words>`: of `recents` or
+`/` between folders on every system, a drive's letter kept: the library's in Recents, Starred and `recent`, as a
+project's folder reached it in its own), the `project` it is in and its path below that project's root (null for
+none), whether it is a `folder`, whether it is `gone` (a file the library keeps that is not there now: Recents,
+Starred and `recent` list it, with no version, size or time, and as it is once it is back), its `version` (the file's
+state token, the one a document read lists it at), its `size`, when it changed (`updated`, in seconds), when a page
+last opened it (`opened`, null for never) and whether a person starred it (`starred`), the library's; and of the file
+as it is now, the cache's: its picture's token (`picture`, which changes with each other picture kept, for `GET
+/api/documents/<id>/thumbnail?v=<picture>`; null for none of this version) and how many part occurrences it holds
+(`parts`, null where none was counted). Nothing is read of a file to list it: one `stat` each. `projects` is every
+project (`{"id", "name", "root", "created", "opened", "missing"}`, `missing` where its folder is gone), the latest
+activity first: when it was opened as one, or a file in it was opened. `truncated` says the place held more than it
+lists: more rows, or more of `recent`, than their most; a folder of more than 20,000 entries, of which the listing
+reads no more; or a folder that took longer than 1.5 seconds to list, or as long again to state its files (a share
+slow to answer), of which what was read by then is listed. `revision` is a digest of the rest, the one the place's
+`home` event carries (**The document routes and the event stream**): a page reads the place again only when that
+event says another. A project whose folder is gone answers its place with no rows; a place that names nothing is
+404 (`{"error", "hint"}`: a project forgotten, a folder not in it) and 400, naming the places there are, one that is
+none (no `place`, a project that is no id, a path absolute, ending in `/` or with an empty, `.` or `..` part); the
+event stream and the CAD app's sync refuse the same names. A search is a place's with `&q=<words>`: of `recents` or
 `starred`, its rows whose name or path holds every word; of a project's folder, the files anywhere below it whose path
 below it holds every word, flat, by a walk of at most 1,000 files, 24 folders down and 1.5 seconds that enters no
 hidden and no build or dependency folder (`truncated` where it stopped early); whatever the case of either. It answers
-`"q"` (the words, one space between) and `"revision": null`: nothing watches a search, and a page asks it again as
+its words in `q`, one space between, and `"revision": null`: nothing watches a search, and a page asks it again as
 the person types or when its place's revision moves. A search of `projects` is a 400.
 
 A change to what the home shows is `POST /api/home`, of a document by its id, answered `{"row": <its row as it is
@@ -173,24 +188,33 @@ now>}`:
 `opened` is a page's open of it: its library entry, made where it had none, and counted where usage is. `remove`
 forgets it from Recents (its library entry, and what the engine holds of it; no file changes). `picture` and `count`
 keep what the page drew of the bytes it read, by the `version` it read them at (`x-cad-version`, or the `etag` that
-quotes it), only while the file is that version: one of other bytes is kept of none. A file that is gone is unstarred
-and removed all the same, and any other change of it is a 404 (`path` the file it was, where the engine knows it); a
-body with another action, or a key its action does not take, is a 400. `POST /api/projects` (`{"path"}`, a folder
+quotes it), only while the file is that version: one of other bytes is kept of none. A picture that is the one kept
+of that version, byte for byte, changes nothing, neither its token nor a revision: a page sends one each time it
+shows a file. A file that is gone is unstarred and removed all the same, and any other change of it is a 404 (`path`
+the file it was, where the engine knows it); a body with another action, or a key its action does not take, is a 400. `POST /api/projects` (`{"path"}`, a folder
 opened as a project: `201 {"project", "made": true}`, or `200` with the project it is or is inside) and `DELETE
 /api/projects/<id>` (the project forgotten, nothing in its folder changed: `{"projects"}`) are the home's too. Each
 change made through the engine moves the revision of every place it changes at once, on every stream.
 
 What a place's revision is looked at by (`viewer/watcher.py`): it is the place's read again, made only when what the
-read depends on moved -- on every look (twice a second) the library's file, each project's folder and, of a project's
-folder, that folder itself (its entries added, removed or renamed move it, and for two seconds after its time it is
-read again at every look, since a system keeps a folder's time to a grain an entry added within it does not move),
-one `stat` each; and its rows' files 256 a look, in turn, so a file written in place is seen within its turn; or the cache's notes, which only this engine
-writes and which it counts, not states; or a change made through the engine, at once. A look costs a place `recents`
-or `starred` one `stat` for the library, one a project and one for each of its rows' files up to 256 (at most 200
-rows: each seen within half a second); `projects`, one for the library and one a project; a project's folder, one
-for the library, one a project, one for the folder and its files' up to 256 (at most 2,000: each seen within four
-seconds). No look walks a folder or reads a file; the read it makes again when one moved lists the place's folder,
-one `scandir` and a `stat` a file.
+read depends on moved. On every look (twice a second), one `stat` each: the library's file; each project's folder,
+for whether it is there and no more (the read says only `missing` of it, so an entry added to one project's top
+folder reads no other place again); and, of a project's folder, that folder itself, by its state (its time, which its
+entries added, removed or renamed move, and its own state token, so another folder put in its place is another
+state). A system keeps a folder's time to a grain (milliseconds, two seconds on some), and an entry added within the
+grain of a change already seen does not move it: for three seconds after a folder's time, that grain and a look
+more, its place is read again at every look. That compares this computer's clock with the file system's: a folder on
+a share whose clock is not this one's, by more than that, has no such second read. Then the files the read could
+list, 256 a look, in turn: every file of the library that Recents, Starred or `recent` could list, those past their
+most too, since one that changes rises into the list; and each file a folder lists. So a file written in place, or
+one that is back, is seen within its turn: a look for up to 256 of them, and half a second more for each 256 beyond
+(a library of 2,000 files: four seconds; a folder's 2,000 files: four seconds). The cache's notes, which only this
+engine writes, it counts and does not state; a change made through the engine it is told of at once. A look costs a
+place `recents` or `starred` one `stat` for the library, one a project and up to 256 for the library's files;
+`projects`, one for the library and one a project; a project's folder, one for the library, one a project, one for
+the folder and up to 256 for its files (and its library's files below it, of a top folder). No look walks a folder
+or reads a file; the read made again when one moved lists the place's folder, one `scandir` and a `stat` a file,
+within the bounds `truncated` says. A read that fails says nothing new and is made again at the next look.
 
 `GET /api/server` is who this engine is and what it does for who asks:
 
