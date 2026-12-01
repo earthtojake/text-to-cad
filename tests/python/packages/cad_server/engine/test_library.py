@@ -81,8 +81,8 @@ class LibraryTest(unittest.TestCase):
         self.library.pin(kept, True)
         gone.unlink()
         kept.unlink()
-        self.library.forget(file_id(tag))
-        self.assertEqual(sorted(self.on_disk()["files"]), sorted([file_id(arm), file_id(kept)]))
+        self.library.pin(tag, False)
+        self.assertEqual(sorted(self.on_disk()["files"]), sorted([file_id(arm), file_id(kept), file_id(tag)]))
         self.assertIsNone(self.library.path_of(file_id(gone)))
 
     def test_a_shared_files_entry_stays_while_a_share_is_live_and_is_this_users_alone(self) -> None:
