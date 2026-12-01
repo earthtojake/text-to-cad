@@ -39,3 +39,37 @@ test('a document page asks the server at its root, whichever document path it is
   assert.deepEqual(calls, ['/api/v1/documents/6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab']);
   client.dispose();
 });
+
+test("a document the page shows is followed through the tab's one stream, closed while the page is hidden and opened again when it is shown", async () => {
+  const listeners = new Set();
+  const page = { visibilityState: 'visible', addEventListener: (_name, listener) => listeners.add(listener),
+    removeEventListener: (_name, listener) => listeners.delete(listener) };
+  const streams = [];
+  class Stream {
+    constructor(url) { this.url = url; this.closed = false; this.listeners = new Map(); streams.push(this); }
+    addEventListener(name, listener) { this.listeners.set(name, listener); }
+    close() { this.closed = true; this.readyState = 2; }
+  }
+  const id = '6f1c2a4e-1b2c-5d3e-8f4a-0123456789ab';
+  const client = createWebCadClient({ document: page, EventSource: Stream, fetch: async () => Response.json({ id, kind: 'step', name: 'a.step',
+    version: 'd1', files: [{ name: 'a.step', size: 1, version: 'f1' }], exports: [] }) });
+  const document = await client.documents.open(id);
+  const heard = [];
+  const stop = document.watch(change => heard.push(change));
+  const settle = () => new Promise(resolve => setImmediate(resolve));
+  await settle();
+  assert.deepEqual(streams.map(({ url, closed }) => [url, closed]), [[`/api/events?doc=${id}`, false]]);
+  streams[0].listeners.get('document')({ data: JSON.stringify({ id, version: 'd2', files: [] }) });
+  assert.deepEqual(heard, [{ type: 'version', version: 'd2' }]);
+  page.visibilityState = 'hidden';
+  for (const listener of listeners) listener();
+  await settle();
+  assert.equal(streams[0].closed, true, 'a hidden page holds no connection');
+  page.visibilityState = 'visible';
+  for (const listener of listeners) listener();
+  await settle();
+  assert.deepEqual([streams.length, streams[1].closed], [2, false], 'shown again: a stream, whose first events are the state now');
+  stop();
+  client.dispose();
+  assert.equal(listeners.size, 0);
+});
