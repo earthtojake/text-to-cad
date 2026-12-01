@@ -108,8 +108,8 @@ export function createWorkspace({ origin = '', fetch: fetchImpl = globalThis.fet
       : { headers: JSON_POST, body: JSON.stringify(body) }) }, operation, { timeoutMs: method === 'GET' ? READ_TIMEOUT_MS : 0, fetch: fetchImpl });
 
   const change = (body) => json(HOME, { method: 'POST', body, operation: 'home' }).then(answer => rowOf(answer?.row));
-  const engineChange = (body) => json('/api/local/update', { method: 'POST', body, operation: 'update' }).then(answer =>
-    engineOf({ ...answer, update: answer?.cadUpdate, notices: answer?.cadNotices, identityToken: known.identityToken }));
+  // The update button's change: answered with the engine's facts as they are now, as its `engine` event says them.
+  const engineChange = (body) => json('/api/local/update', { method: 'POST', body, operation: 'update' }).then(engineOf);
 
   return {
     get server() { return known; },
