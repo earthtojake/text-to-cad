@@ -519,7 +519,7 @@ class DaemonWorkerTest(daemon_fixtures.DaemonCase):
         # Nothing is cancelled.
         from cad.engine import client
 
-        gate = self.folder / "gate"
+        gate, started = self.folder / "gate", self.folder / "started"
         (self.folder / "turbine.py").write_text(textwrap.dedent(f"""
             import os, time
             import build123d as bd
@@ -528,6 +528,7 @@ class DaemonWorkerTest(daemon_fixtures.DaemonCase):
 
             @model
             def turbine():
+                open({str(started)!r}, "w").close()  # its build has begun, in the worker
                 while not os.path.exists({str(gate)!r}):  # held until the test lets it go
                     time.sleep(0.01)
                 return bd.Box(2, 2, 2) - bd.Cylinder(0.5, 3)
@@ -548,7 +549,9 @@ class DaemonWorkerTest(daemon_fixtures.DaemonCase):
 
         first = subprocess.Popen([sys.executable, "turbine.py"], cwd=self.folder, env=self.env,
                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
-        until(lambda: any(worker["busy"] for worker in status().get("workers", [])))
+        # The first build's own start, not a worker leased (``busy``, which is so before the build begins, and of any
+        # worker of this engine's): killed before it, its client would leave no build for the second to wait behind.
+        until(started.exists)
         first.kill()
         first.wait()
         second = subprocess.Popen([sys.executable, "turbine.py"], cwd=self.folder, env=self.env,
