@@ -234,7 +234,7 @@ test('a watch that names nothing subscribes the port with nothing named, and sti
 });
 
 test('the engine\'s update and its dismissal answer its facts; usage is sent only where the engine counts it', async () => {
-  const { asked, fetch } = engine(() => Response.json({ release: '0.12.0', instance: 'i1', cadUpdate: { version: '0.12.0', latest: '0.12.1', state: 'working' }, cadNotices: [] }, { status: 202 }));
+  const { asked, fetch } = engine(() => Response.json({ release: '0.12.0', instance: 'i1', identityToken: 't', update: { version: '0.12.0', latest: '0.12.1', state: 'working' }, notices: [] }, { status: 202 }));
   const workspace = createWorkspace({ origin: 'http://one.test', fetch, server: SERVER });
   assert.equal((await workspace.engine.update()).update.state, 'working');
   await workspace.engine.dismissUpdate(5);
