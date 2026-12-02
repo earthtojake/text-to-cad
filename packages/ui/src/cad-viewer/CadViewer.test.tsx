@@ -178,6 +178,21 @@ test("the person's settings and the host's links go to the file viewer for the a
   expect(home.queryByRole('link')).toBeNull();
 });
 
+test("Display's person-wide rows go to the file viewer as the host's: the shell's, unless the host hands its own; with neither, none", () => {
+  const display = { background: { value: 'dark' as const, onChange: vi.fn() }, navigation: { value: 'cube' as const, onChange: vi.fn() },
+    grid: { value: false, onChange: vi.fn() } };
+  const view = (host: object, shell: object = {}) => <CadViewer client={cadClient() as never} workspace={fakeWorkspace()}
+    history={createMemoryHistory({ document: '', place: RECENTS })} host={ports(host)} tabStore={createTabStore(memoryTabRecord())}
+    live={createLiveRegistry()} shell={shell} />;
+  const { rerender } = render(view({}, { display }));
+  expect([props().host.background, props().host.navigationGizmo, props().host.showGrid]).toEqual([display.background, display.navigation, display.grid]);
+  const own = { value: 'axes', onChange() {} };
+  rerender(view({ navigationGizmo: own }, { display }));
+  expect([props().host.background, props().host.navigationGizmo]).toEqual([display.background, own]);
+  rerender(view({}));
+  expect([props().host.background, props().host.navigationGizmo, props().host.showGrid]).toEqual([null, null, null]);
+});
+
 test("the home's sidebar is kept in the tab's settings: the person's choice and its width, handed back to the home each time and after a reload", () => {
   const storage = memoryTabRecord();
   const page = (tabStore: ReturnType<typeof createTabStore>) => <CadViewer client={cadClient() as never} workspace={fakeWorkspace()}
