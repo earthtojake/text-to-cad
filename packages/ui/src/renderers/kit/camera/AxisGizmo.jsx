@@ -3,8 +3,9 @@ import { axisColors } from "@cad/core/lib/viewportTheme.js";
 import { ViewerHostContext } from "../../../host/context.js";
 import { useI18n } from "../../../i18n/react.js";
 import { useControlUsage } from "../../../usage/controls.js";
+import { DEFAULT_VIEW_DIRECTION } from "./viewportCameraKit.js";
 import {
-  GIZMO_BALLS, GIZMO_CENTER, GIZMO_DISC_RADIUS, GIZMO_EXTENT, GIZMO_HOME_RADIUS, ballAt, ballTarget, gizmoBalls
+  GIZMO_BALLS, GIZMO_CENTER, GIZMO_DISC_RADIUS, GIZMO_EXTENT, GIZMO_HOME_RADIUS, ballAt, ballTarget, gizmoBalls, orientationLookingFrom
 } from "./navigationGizmo.js";
 
 /**
@@ -24,13 +25,27 @@ import {
 
 // The views each ball turns to, in the view's language (`viewCube.view.*`).
 const BALL_SIDES = Object.freeze({ x: "right", xNeg: "left", y: "back", yNeg: "front", z: "top", zNeg: "bottom" });
-// The box the axis balls are drawn in (the 0–100 view box): 100px, a unit a pixel. The balls reach up to 40.5px from its
-// centre (about 62px across the opening view); a positive ball facing the eye is 21px across, its letter 12px bold.
-const SIZE_PX = 100;
+// The box the axis balls are drawn in (the 0–100 view box): 122px. A positive ball facing the eye is then 26px across,
+// a ring 18px, a ball's centre 37px out from the centre, a letter 14px bold.
+const SIZE_PX = 122;
+const PX = SIZE_PX / 100;
 // A positive ball's letter against its radius: it grows and shrinks with the ball.
 const LETTER_SCALE = 1.15;
-/** The room between the box's edge and the outermost ball: the box stands that much past where the balls should. */
-export const AXIS_GIZMO_MARGIN_PX = (GIZMO_CENTER - GIZMO_EXTENT) * SIZE_PX / 100;
+// How far the balls stand off the view's top and right edges in the opening view (the drawn balls, as far as the tool
+// strip stands below the navbar), and never so close that a ball in another view, at its full reach, would leave it.
+const EDGE_PX = 8;
+const OPENING_BALLS = gizmoBalls(orientationLookingFrom(DEFAULT_VIEW_DIRECTION));
+const reachUp = Math.max(...OPENING_BALLS.map(ball => GIZMO_CENTER - ball.y + ball.r)) * PX;
+const reachRight = Math.max(...OPENING_BALLS.map(ball => ball.x + ball.r - GIZMO_CENTER)) * PX;
+const fullReach = GIZMO_EXTENT * PX;
+/**
+ * Where the box stands, from the view's top and right edges (negative: past them, the box being larger than the balls):
+ * its centre `EDGE_PX` plus the opening view's reach in from each edge, or the full reach where that is more.
+ */
+export const AXIS_GIZMO_PLACEMENT = Object.freeze({
+  top: Math.max(EDGE_PX + reachUp, fullReach) - SIZE_PX / 2,
+  right: Math.max(EDGE_PX + reachRight, fullReach) - SIZE_PX / 2
+});
 // How far from a ball's centre a press still picks it: a finger's 22px (a 44px circle), a pointer's few.
 const TOUCH_REACH_PX = 22;
 const POINTER_REACH_PX = 3;

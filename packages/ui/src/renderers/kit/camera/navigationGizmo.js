@@ -55,6 +55,16 @@ function toView(orientation, [dx, dy, dz]) {
   return [0, 1, 2].map(index => orientation.x[index] * dx + orientation.y[index] * dy + orientation.z[index] * dz);
 }
 
+/** The orientation (each world axis in camera space) of a camera looking from `direction` at its target, upright. */
+export function orientationLookingFrom(direction) {
+  const length = Math.hypot(...direction);
+  const back = direction.map(value => value / length);
+  const flat = Math.hypot(back[0], back[1]) || 1;
+  const right = [-back[1] / flat, back[0] / flat, 0];
+  const up = [back[1] * right[2] - back[2] * right[1], back[2] * right[0] - back[0] * right[2], back[0] * right[1] - back[1] * right[0]];
+  return Object.fromEntries(["x", "y", "z"].map((axis, index) => [axis, [right[index], up[index], back[index]]]));
+}
+
 /**
  * Where each ball stands: its centre in the view box (`x`, `y`), how far toward the eye (`z`, -1 behind to 1 in front),
  * `depth`, 0 for a ball turned straight away to 1 for one facing the eye, and its radius `r`, larger the nearer it is.
