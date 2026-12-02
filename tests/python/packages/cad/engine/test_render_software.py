@@ -274,3 +274,26 @@ class SoftwareCapTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class EncodeTest(unittest.TestCase):
+    """A still's PNG (`context.encode`): a large frame deflated in pieces on threads, the same bytes on any number."""
+
+    def test_a_frame_is_the_same_png_at_any_number_of_threads_and_reads_back_as_itself(self) -> None:
+        import io
+
+        from PIL import Image
+
+        from cad.engine.render import context
+
+        rng = np.random.default_rng(7)
+        for shape in ((1200, 1600, 3), (300, 401, 4), (9, 7, 3)):
+            frame = np.full(shape, 235, np.uint8)
+            frame[shape[0] // 4:shape[0] // 2] = rng.integers(0, 256, (shape[0] // 2 - shape[0] // 4, *shape[1:]),
+                                                              np.uint8)
+            with mock.patch("os.cpu_count", return_value=1):
+                alone = context.encode(frame)
+            for threads in (2, 3, 8):
+                with self.subTest(shape=shape, threads=threads), mock.patch("os.cpu_count", return_value=threads):
+                    self.assertEqual(context.encode(frame), alone)
+            self.assertTrue((np.asarray(Image.open(io.BytesIO(alone))) == frame).all(), shape)

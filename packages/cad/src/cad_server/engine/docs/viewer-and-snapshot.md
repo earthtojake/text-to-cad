@@ -191,7 +191,11 @@ meshed. A mesh file or a robot is read by its reader (`formats/`). The picture i
 the camera fit, clip and caps, grid, Explode, the pose, hidden and isolated parts, the ink and the measurements,
 Preview's studio, floor, shadow and tone, a transparent or flat backdrop, `renderScale`, the padding and the tight
 frame), described as one scene and drawn by `cad_occt.render` (`vc_render`: rasterized at 8 samples a pixel and
-brought down, in bands of rows on the cores the machine has, the same bytes on any of them). It matches the OCCT
+brought down, in bands of rows on the cores the machine has, the same bytes on any of them). The light the renderer
+makes of the look's environment (its cube map, and each specular texel a still has baked) is kept too
+(`stills/light-<name>.env`, named by the digest of the image, its decoding and the reader; `core.LIGHT`), written
+whole the same way when a still baked a texel it lacked, so a command after the first neither decodes nor bakes again;
+the PNG is deflated in pieces on threads, the same bytes on any number (`context.encode`). It matches the OCCT
 stills' goldens to the same bound (`test_render_software.py`). What it does not draw yet (`core.NOT_YET`) is drawn by
 OpenGL as before, said nowhere: a DXF, a part's textures (a textured GLB) in a regular view, a picture past 2^26
 samples, a file cad-occt does not read here, and a model's or a build's document. What Preview does not draw -- a
