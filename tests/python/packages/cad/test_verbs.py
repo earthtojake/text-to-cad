@@ -104,9 +104,9 @@ class TheVerbs(unittest.TestCase):
             self.assertEqual(said, str(refused.exception))
 
     def test_an_option_a_source_s_inspection_does_not_take_is_refused_naming_what_it_takes(self) -> None:
-        with self.assertRaisesRegex(TypeError, r"cad.inspect\(\) of an xbf with interference=True takes poses, fits, "
-                                               r"min_volume; not step"):
-            cad.inspect("arm.xbf", interference=True, step=2)
+        with self.assertRaisesRegex(TypeError, r"cad.inspect\(\) of an xbf with interference=True takes poses, sweep, "
+                                               r"step, fits, min_volume; not clearance"):
+            cad.inspect("arm.xbf", interference=True, clearance=2)
         with self.assertRaisesRegex(TypeError, "takes interference=True or ranges=True, not both"):
             cad.inspect("arm.xbf", interference=True, ranges=True)
         with self.assertRaisesRegex(TypeError, "takes no ref or query"):
