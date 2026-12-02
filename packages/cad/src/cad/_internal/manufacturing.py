@@ -619,11 +619,9 @@ def _watched(request: dict[str, Any], python: str | None = None) -> dict[str, An
     if not sys.executable:
         return _answered(request)
     import site
-    import subprocess
     import tempfile
     import time
 
-    from cad.engine.places import windowless
     from cad.engine.worker import check_limits, resident_of
 
     seconds, memory, notes = check_limits()
