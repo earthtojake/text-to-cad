@@ -1028,7 +1028,7 @@ test("a fact the core gives as null is left null where its instance places the r
 
 
 test("a selected occurrence is outlined as wide as a picked face, with edges on or off, hidden behind solid parts; a hovered one is not", async () => {
-  const document = await loadXbfDocument(URL_BASE, { fetch: engine().fetch });
+  const document = await read(engine());
   const scene = createXbfScene(THREE, document);
   const peg = scene.object3D.children[1].children[0];
   const edges = () => peg.children.filter(child => child.isLineSegments);
