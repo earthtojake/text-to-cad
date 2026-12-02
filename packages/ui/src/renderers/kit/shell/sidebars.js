@@ -5,7 +5,7 @@
 // - Its toggle is the navbar's, and its key ⌘\ (Ctrl+\ elsewhere).
 // - Open, it stands over the picture's left edge (as Fusion's Browser does), on the frosted surface: nothing moves
 //   for it, the model included, and everything over the picture stays centred on the whole view. Only a fit knows it
-//   is there, and frames the model in the room right of it (`lib/viewClearance.js`). A peek of the collapsed panel,
+//   is there, and frames the model in the room right of it (`lib/panelClearance.js`). A peek of the collapsed panel,
 //   a mouse resting on its toggle (`usePanelPeek.js`), is a card over the view this module never sees, kept nowhere.
 // - Until the person opens or closes it on a file, it follows the view: open where `MIN_MODEL_WIDTH` of the view
 //   stays clear beside the default-width panel (the view at least that and 232px: 872px, whatever width the grip has set, so a

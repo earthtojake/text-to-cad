@@ -2,7 +2,6 @@ import { useRef, useState } from "react";
 import { ScrollArea } from "@cad/ui/primitives/scroll-area";
 import { cn } from "@cad/ui/utils";
 import { capturePointer, releasePointer } from "../../../lib/pointerCapture.js";
-import { VIEW_AREA_STYLE } from "./viewportLayout.js";
 // The surface's metrics, shared with the file viewer's stand-in drawn before the view is up (`file-viewer/FileViewer.tsx`).
 import { PANEL_HEAD_ROW, PANEL_HEAD_ROW_PX, PANEL_ROW_VARIABLES, PANEL_SURFACE_PX } from "../../../file-viewer/panelToggles.js";
 import { PANEL_PEEK_ASIDE_CLASS, PANEL_PEEK_CARD_CLASS, PANEL_PEEK_CARD_STYLE, PANEL_PEEK_CONTENT_STYLE, PANEL_PEEK_ELEVATION_CLASS, PANEL_PEEK_GAP_PX,
@@ -106,7 +105,7 @@ export function PanelSurface({ mode, label, open, hidden = false, width, grip, g
   const scroll = <ScrollArea className="min-h-0 flex-1" viewportRef={scrollerRef} viewportProps={{ "data-panel-scroller": "", ...scrollerProps }}>
       {children}
     </ScrollArea>;
-  // Docked, it stands over the picture's left edge, the view's area's full height, on the frosted surface
+  // Docked, it stands over the picture's left edge, the view's full height, on the frosted surface
   // (`data-panel-overlay="docked"`, `globals.css`), taking every press over it; a phone's page is transparent over its
   // sheet's frost.
   const overlay = page ? "page" : mode === "docked" && !peek ? "docked" : undefined;
@@ -117,7 +116,7 @@ export function PanelSurface({ mode, label, open, hidden = false, width, grip, g
       mode === "docked" && !peek && "absolute inset-y-0 left-0 z-20",
       peeking && PANEL_PEEK_ASIDE_CLASS, peeking && panelPeekMotionClass({ leaving: peekLeaving, entered: peekEntered }),
       page && "absolute inset-0 z-50")}
-    style={page ? PANEL_ROW_VARIABLES : { ...PANEL_ROW_VARIABLES, ...VIEW_AREA_STYLE, width }}>
+    style={page ? PANEL_ROW_VARIABLES : { ...PANEL_ROW_VARIABLES, width }}>
     {peeking ? <>
       <div aria-hidden="true" className={PANEL_PEEK_CARD_CLASS} style={PANEL_PEEK_CARD_STYLE}
         data-panel-peek-card="" />
