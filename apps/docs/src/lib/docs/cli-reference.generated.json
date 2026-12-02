@@ -133,10 +133,25 @@
     },
     {
      "flags": [
+      "--sweep"
+     ],
+     "metavar": "JOINT FROM TO JOINT FROM TO JOINT FROM TO",
+     "help": 13,
+     "repeatable": true
+    },
+    {
+     "flags": [
+      "--step"
+     ],
+     "metavar": "STEP",
+     "help": 14
+    },
+    {
+     "flags": [
       "--fit"
      ],
      "metavar": "A B A B",
-     "help": 13,
+     "help": 15,
      "repeatable": true
     },
     {
@@ -144,22 +159,14 @@
       "--min-volume"
      ],
      "metavar": "MM3",
-     "help": 14
-    },
-    {
-     "flags": [
-      "--step"
-     ],
-     "metavar": "STEP",
-     "help": 15,
-     "default": 1.0
+     "help": 16
     },
     {
      "flags": [
       "--clearance"
      ],
      "metavar": "CLEARANCE",
-     "help": 16,
+     "help": 17,
      "default": 0.3
     },
     {
@@ -167,33 +174,33 @@
       "--joint"
      ],
      "metavar": "JOINT",
-     "help": 17,
+     "help": 18,
      "repeatable": true
     },
     {
      "flags": [
       "--verbose"
      ],
-     "help": 18
+     "help": 19
     },
     {
      "flags": [
       "--ranges"
      ],
-     "help": 19
+     "help": 20
     },
     {
      "flags": [
       "--strict"
      ],
-     "help": 20
+     "help": 21
     },
     {
      "flags": [
       "--packages"
      ],
      "metavar": "NAME=PATH",
-     "help": 21,
+     "help": 22,
      "repeatable": true
     },
     {
@@ -201,7 +208,7 @@
       "--urdf"
      ],
      "metavar": "URDF",
-     "help": 22
+     "help": 23
     }
    ],
    "types": [
@@ -219,12 +226,12 @@
    "arguments": [
     {
      "name": "SRC",
-     "help": 23,
+     "help": 24,
      "optional": true
     },
     {
      "name": "OUT.png",
-     "help": 24,
+     "help": 25,
      "optional": true
     }
    ],
@@ -234,34 +241,34 @@
       "--job"
      ],
      "metavar": "PACKET",
-     "help": 25
+     "help": 26
     },
     {
      "flags": [
       "--out"
      ],
      "metavar": "DIR",
-     "help": 26
+     "help": 27
     },
     {
      "flags": [
       "--display"
      ],
      "metavar": "DISPLAY",
-     "help": 27
+     "help": 28
     },
     {
      "flags": [
       "--grid"
      ],
-     "help": 28
+     "help": 29
     },
     {
      "flags": [
       "--camera"
      ],
      "metavar": "CAMERA",
-     "help": 29
+     "help": 30
     },
     {
      "flags": [
@@ -296,34 +303,34 @@
      "flags": [
       "--preview"
      ],
-     "help": 30
+     "help": 31
     },
     {
      "flags": [
       "--pose"
      ],
      "metavar": "POSE",
-     "help": 31
+     "help": 32
     },
     {
      "flags": [
       "--annotation"
      ],
      "metavar": "FILE",
-     "help": 32
+     "help": 33
     },
     {
      "flags": [
       "--measurements"
      ],
      "metavar": "FILE",
-     "help": 33
+     "help": 34
     },
     {
      "flags": [
       "--json"
      ],
-     "help": 34
+     "help": 35
     }
    ],
    "types": [
@@ -344,7 +351,7 @@
    "arguments": [
     {
      "name": "SOURCE",
-     "help": 35
+     "help": 36
     }
    ],
    "options": [
@@ -353,7 +360,7 @@
       "--process"
      ],
      "metavar": "{cnc,sheet,molding,printing}",
-     "help": 36,
+     "help": 37,
      "choices": [
       "cnc",
       "sheet",
@@ -366,104 +373,104 @@
       "--material"
      ],
      "metavar": "MATERIAL",
-     "help": 37
+     "help": 38
     },
     {
      "flags": [
       "--axes"
      ],
      "metavar": "AXES",
-     "help": 38
+     "help": 39
     },
     {
      "flags": [
       "--turning"
      ],
-     "help": 39
+     "help": 40
     },
     {
      "flags": [
       "--tools"
      ],
      "metavar": "TOOLS",
-     "help": 40
+     "help": 41
     },
     {
      "flags": [
       "--stock"
      ],
      "metavar": "STOCK",
-     "help": 41
+     "help": 42
     },
     {
      "flags": [
       "--thickness"
      ],
      "metavar": "THICKNESS",
-     "help": 42
+     "help": 43
     },
     {
      "flags": [
       "--k-factor"
      ],
      "metavar": "FACTOR",
-     "help": 43
+     "help": 44
     },
     {
      "flags": [
       "--bend-radius"
      ],
      "metavar": "RADIUS",
-     "help": 44
+     "help": 45
     },
     {
      "flags": [
       "--kerf"
      ],
      "metavar": "KERF",
-     "help": 45
+     "help": 46
     },
     {
      "flags": [
       "--sheet-size"
      ],
      "metavar": "SIZE",
-     "help": 46
+     "help": 47
     },
     {
      "flags": [
       "--pull"
      ],
      "metavar": "PULL",
-     "help": 47
+     "help": 48
     },
     {
      "flags": [
       "--wall-limit"
      ],
      "metavar": "WALL_LIMIT",
-     "help": 48
+     "help": 49
     },
     {
      "flags": [
       "--zero-tol"
      ],
      "metavar": "TOL",
-     "help": 49
+     "help": 50
     },
     {
      "flags": [
       "--cavities"
      ],
      "metavar": "CAVITIES",
-     "help": 50
+     "help": 51
     },
     {
      "flags": [
       "--technology"
      ],
      "metavar": "{fdm,sls,sla,mjf,pbf}",
-     "help": 51,
+     "help": 52,
      "choices": [
       "fdm",
       "sls",
@@ -477,67 +484,67 @@
       "--build-volume"
      ],
      "metavar": "VOLUME",
-     "help": 52
+     "help": 53
     },
     {
      "flags": [
       "--angle-limit"
      ],
      "metavar": "ANGLE_LIMIT",
-     "help": 53
+     "help": 54
     },
     {
      "flags": [
       "--samples"
      ],
      "metavar": "SAMPLES",
-     "help": 54
+     "help": 55
     },
     {
      "flags": [
       "--layer-height"
      ],
      "metavar": "HEIGHT",
-     "help": 55
+     "help": 56
     },
     {
      "flags": [
       "--nozzle"
      ],
      "metavar": "NOZZLE",
-     "help": 56
+     "help": 57
     },
     {
      "flags": [
       "--printer"
      ],
      "metavar": "PRINTER",
-     "help": 57
+     "help": 58
     },
     {
      "flags": [
       "--candidates"
      ],
-     "help": 58
+     "help": 59
     },
     {
      "flags": [
       "--strict"
      ],
-     "help": 59
+     "help": 60
     },
     {
      "flags": [
       "--json"
      ],
-     "help": 60
+     "help": 61
     },
     {
      "flags": [
       "--units"
      ],
      "metavar": "{mm,cm,m,in,ft}",
-     "help": 61,
+     "help": 62,
      "choices": [
       "mm",
       "cm",
@@ -563,7 +570,7 @@
    "arguments": [
     {
      "name": "SOURCE",
-     "help": 62
+     "help": 63
     }
    ],
    "options": [
@@ -572,39 +579,39 @@
       "--study"
      ],
      "metavar": "STUDY",
-     "help": 63
+     "help": 64
     },
     {
      "flags": [
       "--out"
      ],
      "metavar": "OUT",
-     "help": 64
+     "help": 65
     },
     {
      "flags": [
       "--occurrence"
      ],
      "metavar": "OCCURRENCE",
-     "help": 65
+     "help": 66
     },
     {
      "flags": [
       "--deck"
      ],
-     "help": 66
+     "help": 67
     },
     {
      "flags": [
       "--verbose"
      ],
-     "help": 67
+     "help": 68
     },
     {
      "flags": [
       "--json"
      ],
-     "help": 60
+     "help": 61
     }
    ],
    "types": [
@@ -713,11 +720,11 @@
      "command": "cad kicad drc",
      "summary": "KiCad's design rule check of a board: errors and unconnected items fail it, warnings are said",
      "usage": "cad kicad drc [--json] BOARD",
-     "description": 68,
+     "description": 69,
      "arguments": [
       {
        "name": "BOARD",
-       "help": 69
+       "help": 70
       }
      ],
      "options": [
@@ -725,7 +732,7 @@
        "flags": [
         "--json"
        ],
-       "help": 60
+       "help": 61
       }
      ]
     },
@@ -733,11 +740,11 @@
      "command": "cad kicad erc",
      "summary": "KiCad's electrical rules check of a schematic: errors fail it, warnings are said",
      "usage": "cad kicad erc [--json] SCHEMATIC",
-     "description": 70,
+     "description": 71,
      "arguments": [
       {
        "name": "SCHEMATIC",
-       "help": 71
+       "help": 72
       }
      ],
      "options": [
@@ -745,7 +752,7 @@
        "flags": [
         "--json"
        ],
-       "help": 60
+       "help": 61
       }
      ]
     }
@@ -760,11 +767,11 @@
      "command": "cad mujoco check",
      "summary": "compile a MuJoCo model (an MJCF) with MuJoCo and check it: what MuJoCo refuses or warns of, the model-health checks, what collides as what, and the contact excludes",
      "usage": "cad mujoco check [--strict] [--verbose] [--json] PATH",
-     "description": 72,
+     "description": 73,
      "arguments": [
       {
        "name": "PATH",
-       "help": 73
+       "help": 74
       }
      ],
      "options": [
@@ -772,19 +779,19 @@
        "flags": [
         "--strict"
        ],
-       "help": 74
+       "help": 75
       },
       {
        "flags": [
         "--verbose"
        ],
-       "help": 75
+       "help": 76
       },
       {
        "flags": [
         "--json"
        ],
-       "help": 60
+       "help": 61
       }
      ]
     }
@@ -796,7 +803,7 @@
    "command": "cad cache",
    "summary": "cad's cache: dir, prune (what no file and no release needs), clean (all of it)",
    "usage": "cad cache {dir,prune,clean} ...",
-   "description": 76,
+   "description": 77,
    "arguments": [
     {
      "name": "{dir,prune,clean} ...",
@@ -812,19 +819,19 @@
    "command": "cad cache dir",
    "summary": "print where cad's cache is",
    "usage": "cad cache dir",
-   "description": 77
+   "description": 78
   },
   {
    "command": "cad cache prune",
    "summary": "remove what no file and no release of cad needs",
    "usage": "cad cache prune [--json]",
-   "description": 78,
+   "description": 79,
    "options": [
     {
      "flags": [
       "--json"
      ],
-     "help": 79
+     "help": 80
     }
    ]
   },
@@ -832,25 +839,25 @@
    "command": "cad cache clean",
    "summary": "remove all of cad's cache; cad makes it again as it needs it",
    "usage": "cad cache clean",
-   "description": 80
+   "description": 81
   },
   {
    "command": "cad doctor",
    "summary": "report this cad, its folders, its kernel and the server; it changes nothing",
    "usage": "cad doctor [--check] [--json]",
-   "description": 81,
+   "description": 82,
    "options": [
     {
      "flags": [
       "--check"
      ],
-     "help": 82
+     "help": 83
     },
     {
      "flags": [
       "--json"
      ],
-     "help": 83
+     "help": 84
     }
    ]
   },
@@ -858,15 +865,15 @@
    "command": "cad import",
    "summary": "write a shared file's files into a folder and add it to the library, running nothing",
    "usage": "cad import [--json] LINK [FOLDER]",
-   "description": 84,
+   "description": 85,
    "arguments": [
     {
      "name": "LINK",
-     "help": 85
+     "help": 86
     },
     {
      "name": "FOLDER",
-     "help": 86,
+     "help": 87,
      "optional": true
     }
    ],
@@ -875,7 +882,7 @@
      "flags": [
       "--json"
      ],
-     "help": 87
+     "help": 88
     }
    ]
   },
@@ -883,13 +890,13 @@
    "command": "cad mcp",
    "summary": "serve the CAD app to the agent app that starts it, over MCP on stdin and stdout",
    "usage": "cad mcp",
-   "description": 88
+   "description": 89
   },
   {
    "command": "cad plugin",
    "summary": "the plugin in your agent apps: `install` puts it in or updates it; `update auto`: whether cad's updates update it too",
    "usage": "cad plugin {install} ...",
-   "description": 89,
+   "description": 90,
    "arguments": [
     {
      "name": "{install} ...",
@@ -904,7 +911,7 @@
    "command": "cad plugin install",
    "summary": "install the plugin in every agent app found on this computer, or update it there",
    "usage": "cad plugin install",
-   "description": 90
+   "description": 91
   },
   {
    "command": "cad plugin update",
@@ -923,7 +930,7 @@
    "command": "cad plugin update auto",
    "summary": "show or change whether cad's updates update the plugin too",
    "usage": "cad plugin update auto [{status,on,off}]",
-   "description": 91,
+   "description": 92,
    "arguments": [
     {
      "name": "{status,on,off}",
@@ -940,13 +947,13 @@
    "command": "cad run",
    "summary": "run a script (or -m, -c) as uv run does, cad pinned at this device's release with the integrations its imports use",
    "usage": "cad run [uv run's options] SCRIPT.py [ARGS...] | -m MODULE [ARGS...] | -c CODE [ARGS...] | COMMAND [ARGS...]",
-   "description": 92
+   "description": 93
   },
   {
    "command": "cad server",
    "summary": "the cad server: start, stop, status",
    "usage": "cad server [--rotate-token] [--yes] {start,stop,status} ...",
-   "description": 93,
+   "description": 94,
    "arguments": [
     {
      "name": "{start,stop,status} ...",
@@ -962,14 +969,14 @@
      "flags": [
       "--rotate-token"
      ],
-     "help": 94
+     "help": 95
     },
     {
      "flags": [
       "-y",
       "--yes"
      ],
-     "help": 95
+     "help": 96
     }
    ]
   },
@@ -977,20 +984,20 @@
    "command": "cad server start",
    "summary": "start the cad server where it is not running",
    "usage": "cad server start [--port PORT] [--foreground]",
-   "description": 96,
+   "description": 97,
    "options": [
     {
      "flags": [
       "--port"
      ],
      "metavar": "PORT",
-     "help": 97
+     "help": 98
     },
     {
      "flags": [
       "--foreground"
      ],
-     "help": 98
+     "help": 99
     }
    ]
   },
@@ -1003,7 +1010,7 @@
      "flags": [
       "--json"
      ],
-     "help": 99
+     "help": 100
     }
    ]
   },
@@ -1016,7 +1023,7 @@
      "flags": [
       "--json"
      ],
-     "help": 100
+     "help": 101
     }
    ]
   },
@@ -1024,15 +1031,15 @@
    "command": "cad share",
    "summary": "share a file (a model by its .xbf) by a link anyone can open for 7 days: status, on, off, delete",
    "usage": "cad share FILE [--yes] [--no-source] [--json]\ncad share status|on|off [--json]\ncad share delete FILE|LINK [--yes] [--json]",
-   "description": 101,
+   "description": 102,
    "arguments": [
     {
      "name": "FILE",
-     "help": 102
+     "help": 103
     },
     {
      "name": "FILE|LINK",
-     "help": 103,
+     "help": 104,
      "optional": true
     }
    ],
@@ -1042,19 +1049,19 @@
       "-y",
       "--yes"
      ],
-     "help": 104
+     "help": 105
     },
     {
      "flags": [
       "--no-source"
      ],
-     "help": 105
+     "help": 106
     },
     {
      "flags": [
       "--json"
      ],
-     "help": 87
+     "help": 88
     }
    ]
   },
@@ -1062,7 +1069,7 @@
    "command": "cad telemetry",
    "summary": "show or change the usage stats and crash reports CAD sends: status, on, off",
    "usage": "cad telemetry [{status,on,off}]",
-   "description": 106,
+   "description": 107,
    "arguments": [
     {
      "name": "{status,on,off}",
@@ -1079,7 +1086,7 @@
    "command": "cad update",
    "summary": "update cad now to the newest release; `update auto`: whether it does so itself",
    "usage": "cad update\ncad update auto [{status,on,off}]",
-   "description": 107,
+   "description": 108,
    "arguments": [
     {
      "name": "{auto} ...",
@@ -1093,7 +1100,7 @@
    "command": "cad update auto",
    "summary": "show or change whether cad updates itself: status, on, off",
    "usage": "cad update auto [{status,on,off}]",
-   "description": 108,
+   "description": 109,
    "arguments": [
     {
      "name": "{status,on,off}",
@@ -1110,11 +1117,11 @@
    "command": "cad viewer",
    "summary": "open a viewer page on the running cad server",
    "usage": "cad viewer [--host HOST] [--port PORT] [--json] [--no-open] [--dist DIST] [--api-only] [FILE ...]",
-   "description": 109,
+   "description": 110,
    "arguments": [
     {
      "name": "FILE",
-     "help": 110,
+     "help": 111,
      "optional": true,
      "repeatable": true
     }
@@ -1125,39 +1132,39 @@
       "--host"
      ],
      "metavar": "HOST",
-     "help": 111
+     "help": 112
     },
     {
      "flags": [
       "--port"
      ],
      "metavar": "PORT",
-     "help": 112
+     "help": 113
     },
     {
      "flags": [
       "--json"
      ],
-     "help": 113
+     "help": 114
     },
     {
      "flags": [
       "--no-open"
      ],
-     "help": 114
+     "help": 115
     },
     {
      "flags": [
       "--dist"
      ],
      "metavar": "DIST",
-     "help": 115
+     "help": 116
     },
     {
      "flags": [
       "--api-only"
      ],
-     "help": 116
+     "help": 117
     }
    ]
   }
@@ -1176,9 +1183,10 @@
   "without REF, the summary (or the structure) and the closure as one JSON object (a REF's answer is JSON)",
   "the interference check: which parts share volume, as built and at each --pose",
   "a pose to check at beside as built, as snapshot's --pose takes one: a mechanism state's name, a configuration sequence at a time of it (walk@0.6), or joint and coupling values as JSON ('{\"elbow\": 45}'). Repeatable: the check takes the poses it is given, and chooses none",
+  "a joint or a coupling (which moves the joints it couples) run from one value to another, checked at a pose every --step and at the end, after the --pose poses: each pair that shares volume says the runs of the sweep it does over (elbow 15 to 30)",
+  "the sweep's step: degrees for a turn, millimetres for a slide (default 1)",
   "two parts meant to share volume (a press-fit pin, a bearing in its bore), each a ref or a glob: their overlap is listed as a fit and is no overlap to fix. Repeatable",
   "a shared volume at or below this is none (default 0.001: the rounding along a face where two parts touch)",
-  "the sweep's step: degrees for a turning joint, millimetres for a sliding one; default 1.",
   "how near two parts' surfaces come before they count as touching, in millimetres; default 0.3, the least (where they all but touch): a larger one stops each joint where its parts first come that near; in a turn, a point nearer the axis than ten times the clearance counts as touching only within a tenth of its distance from the axis.",
   "sweep this joint alone (repeat it for several); default every joint a person moves. A name the document has no such joint by is refused, naming its joints.",
   "say on stderr each step as it starts (reading the document, sampling its surfaces, each joint) and each joint's stops as it ends (a joint or a sampling that takes long is said either way).",
