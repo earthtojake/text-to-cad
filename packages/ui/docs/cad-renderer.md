@@ -1513,7 +1513,7 @@ shell's `playClip`), then Play or Pause and the scrubber, with no time readout
 labelled rows, and Reset in the tab's actions row at its bottom right (no Reset in the transport). A mechanism with joints
 and motions has no Motion tab: the shell hands its motion to the renderer's Joints tab (`jointsHoldMotion`,
 `JointsMotionContext`), drawn first there, one Reset for both. Leaving the tab or shutting the panel leaves a routine playing. In Preview the routine plays from Preview's
-playbar (`PreviewPlaybar.jsx`): one transparent row on no surface, the routines' dropdown where there are
+playbar (`PreviewPlaybar.jsx`): one row on the strip's floating surface, the routines' dropdown where there are
 several, Play or Pause, the scrubber and **Playback settings** (`PlaybackMenu`, opening from its cog).
 There is no Restart; the scrubber's start is the restart. A routine opens at rest. In the tools view a
 paused routine's frame stays on the model, as a pose does. Each view's routine is its own, on
@@ -1701,7 +1701,7 @@ renderer gate reads the same state: picks, hover, highlights, Measure, Draw, joi
 handles and Select are off, and Explode and Clip suspended, without discarding their values.
 The navbar goes too, in every host: the shell says Preview is up (`view.onPreviewChange`) and
 FileViewer hides it until it closes. In its place `PreviewChrome` draws Preview's bar over the
-view's top edge, on no surface: the file's name at its left as words, and at its right Preview
+view's top edge, on the frosted surface in its backdrop's scheme, as the navbar's row: the file's name at its left as words, and at its right Preview
 settings, a toggle pressed while its card is open (the Settings card, Display's family, docked under the bar's
 right end and sliding in from the view's right edge as the peek does, `SettingsCard.jsx`'s `SettingsCardDock`:
 `kit/shell/PreviewSettings.jsx`, Orbit, off at every entry, and its speed, then Preview's own

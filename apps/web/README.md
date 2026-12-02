@@ -390,10 +390,11 @@ project has the project's name before its own in the navbar, which goes to the p
 home; `[` and `]` step to its previous and next document, and ⌘K searches every project's.
 Every file's tools are on a strip at the top centre (each format's are
 [the viewer's tools](../../packages/ui/docs/viewer-ux.md#tools)).
-How the file is looked at is the navbar's **Display** (the plain cube, a card: a 3D view's Projection, then Style,
-Background and Show grid; a board's Side, Mode, in 3D Projection, then Style and Background; each with Reset at its
-bottom right; a drawing's or a schematic's the Background alone), then a 3D file's or a board's Preview; the top-right corner
-holds the camera's own control alone, the view cube or a flat view's "100%" zoom; the one panel, at the
+How the file is looked at is the navbar's **Display** (the plain cube, a card: a 3D view's Projection and Style over
+the person's Background, Navigation and Show grid; a board's Side and Style over the Background; each with Reset at its
+bottom right for the file's own; a drawing's or a schematic's the Background alone), then a 3D file's or a board's
+Preview; the top-right corner holds the camera's own control alone, the axis balls or the view cube (the person's
+Navigation) or a flat view's "100%" zoom; the one panel, at the
 left, is the file's structure and, as tabs after it, its Params, Joints and Animation; what is selected is read
 in Quick Edit's chip list; and Quick Edit is a bar at the
 bottom, centred on the window as the strip is, the bottom row its alone. DXF is a

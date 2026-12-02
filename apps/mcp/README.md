@@ -58,7 +58,7 @@ so its capability would have to ride elsewhere.
   Reveal goes (the source's, each export's as "App (file name)", then Default app) — no Export, as this host has no
   downloads; then, at the right, a put-away alert's icon, the view's Display and Preview and, outermost, the update
   button while cad is behind; Back and Forward are dropped on a phone-width view. Then the tool strip, the view's
-  panel, the view cube, and Quick Edit. In Preview its own bar (the file's name, its settings, its exit) takes the
+  panel, the axis balls or the view cube (the person's Navigation), and Quick Edit. In Preview its own bar (the file's name, its settings, its exit) takes the
   navbar's place. *Open with CAD* shows its file alone, under the same navbar. A tab's name and icon in Codex's tab strip are the page's own `<title>` and icon
   (`shell.html`: **CAD**, and the blue mark as a 32px PNG data URL), which the Codex app (26.1111.21308,
   read from its bundle 2026-11-15) prefers to the tool's title and icon; it takes an icon only as a PNG, JPEG, WebP or GIF

@@ -1134,10 +1134,10 @@ A file shown in a page of its own takes the keyboard where nothing else has it, 
   Display's, and the navbar is the same for every file.
 - **Tools other than zoom in the "100%" menu.** A zoom menu that does other things is a surprise.
 - **+/− buttons in the corner.** The zoom menu and its keys already do their work.
-- **A Home button of the corner's own.** Zoom to fit already frames the model; Home is the axis balls' own (the house on
-  their rim and the yellow centre ball), and the cube's is its home corner.
-- **The cube on a phone.** Its faces, edges and corners are a few pixels each under a finger; the axis balls' six
-  targets and two buttons are not.
+- **A Home button of the corner's own.** Zoom to fit already frames the model; Home is the axis balls' own (their
+  yellow centre ball), and the cube's is its home corner.
+- **A corner control on a phone.** The cube's faces, edges and corners and the axis balls are a few pixels each under
+  a finger; a pinch, a drag and the view's menu (its framing) turn and frame the model instead.
 - **A camera "Reset view" row in the Display card.** It reads as the card's Reset; F, a double-click and the menus fit.
 - **Search as a row above the tabs.** Tabs mean nothing while searching, and a second row pushes the list down.
 - **A Project tab leading the panel.** It hid the model's own tree on every document of a project; the project's name,

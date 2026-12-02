@@ -283,8 +283,8 @@ objects), Draw, Measure and Clip; an STL's Select (its bodies), Draw and Clip.
 No rule parts the strip, at Figma's toolbar's proportions (a 40px bar of 28px tiles 5px in; a phone's tiles 36px). The view's settings are the navbar's,
 for every kind of file: **Display** (the plain cube, no chevron; a toggle whose card, `kit/shell/DisplaySettings.jsx`,
 docks under the navbar at the view's right edge, the sidebar's peek card mirrored), then a 3D view's Preview, and a
-board's. The corner at the top-right keeps only the camera's own control: a 3D view's cube, or a flat view's one "100%"
-zoom dropdown. The strip holds tools only, and a phone's More only the tools that do not fit it. A phone's picture has no corner control. The bottom row is Quick Edit's alone. The tool in hand's
+board's. The corner at the top-right keeps only the camera's own control: a 3D view's axis balls or cube (the
+person's Navigation), or a flat view's one "100%" zoom dropdown. The strip holds tools only, and a phone's More only the tools that do not fit it. A phone's picture has no corner control. The bottom row is Quick Edit's alone. The tool in hand's
 controls hang under the strip, its sub-toolbar (`kit/tools/SubToolbar.jsx`):
 Draw's two rows of seven (the tools that put ink down; then the Eraser, Colour, Stroke width, Placement, Undo, Redo
 and Clear); Measure's chips. Explode's and
@@ -319,10 +319,10 @@ the view's panel, mobile layout, keyboard scope, tooltips
 and Preview, and the binding [design system](docs/design-system.md) section density, the components and touch.
 RendererShell owns the strip and its sub-toolbar at the top centre of the window, the
 panel docked at its left (the strip and Quick Edit centred on the window over it), Quick Edit's bar at the bottom and the
-cube alone at the top-right. Preview (preview
+axis balls or the cube alone at the top-right. Preview (preview
 mode) is the shell's own, the one place Render is drawn — whatever the file's display mode,
 which has no Render — and takes the whole page, the navbar and the strip with it, in every
-host; in the navbar's place its own bar, on no surface, names the file and holds Display
+host; in the navbar's place its own bar, on the frosted surface, names the file and holds Display
 (Orbit, off at every entry, and its speed, then Render's settings, sliding in from the right
 edge) and Exit preview, fading with the playbar while the pointer rests; for a file with
 routines, Preview's own playbar sits under the model. Routines play in the tools view from the panel's
