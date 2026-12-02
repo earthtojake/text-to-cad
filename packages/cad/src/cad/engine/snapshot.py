@@ -982,6 +982,12 @@ def _occt(document: Path, out: Path, still: Still, daemon: bool, source: Any, st
                                        "draw_still": {"out": str(out), "still": still.as_json()},
                                        "cwd": os.getcwd()}, spec, lambda _text: None, daemon, progress)["drawn"]
             except Exception as error:
+                # An id no worker holds a document of: its file, where this process finds it, drawn in software.
+                filed = _in_software(document, [still], None) if software and api.unheld(error) else None
+                if filed is not None:
+                    [(data, report)] = filed
+                    say("write", detail=out.name)
+                    return _written(document, out, data, report, started)
                 if not (daemon and _here_instead(error)):
                     raise
                 return _held_here(document, out, still, started)
@@ -1007,12 +1013,20 @@ def _occt(document: Path, out: Path, still: Still, daemon: bool, source: Any, st
 
 def _in_software(document: Path, stills: list[Still], source: Any) -> list[tuple[bytes, dict[str, Any]]] | None:
     """The stills of a file drawn in this process by the software renderer (``render/stills.py``): each one's PNG
-    bytes and report; None for what it does not draw yet, which OpenGL draws as before: one named by its id, and
-    ``render.core.NOT_YET``'s. A build's document held in memory (``source``) is meshed here first, and drawn in
-    software then (``service.draw_here_each``)."""
+    bytes and report; None for what it does not draw yet, which OpenGL draws as before: one named by an id whose file
+    this process does not find (``api.LOCATE``: asked only once no worker holds a document of it), and
+    ``render.core.NOT_YET``'s. A build's document held in memory
+    (``source``) is meshed here first, and drawn in software then (``service.draw_here_each``)."""
     # The one place a still leaves the software renderer: what it does not draw yet goes on to the OpenGL route.
-    if source is not None or by_id(document):
+    if source is not None:
         return None
+    if by_id(document):
+        from cad.engine import api
+
+        found = api._file_or_none(os.fspath(document))
+        if found is None:
+            return None
+        document = found
     from cad.engine.render.core import NotDrawnYet
     from cad.engine.render.stills import draw_each
 

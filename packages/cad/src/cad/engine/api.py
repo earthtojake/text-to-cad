@@ -767,8 +767,9 @@ def _exported(order: dict[str, Any], spec: dict[str, Any], shown: Callable[[str]
     where it holds the kernel (or needs none: a mesh file's), else in a process of the kernel's environment
     (``_by_kernel``: for the ``cad`` command, the installation's base). ``daemon=False`` says the same: the work is
     this process's either way. Its progress frames go to ``progress`` where one is given (``progress.py``). A still
-    (``snapshot``: an order with ``draw``) is drawn where ``snapshot`` sends it, untouched here."""
-    if daemon and order.get("draw") is not None:
+    of a document no file here holds (``snapshot``: an order with ``draw`` or ``draw_still``) is drawn where
+    ``snapshot`` sends it, untouched here."""
+    if daemon and (order.get("draw") is not None or order.get("draw_still") is not None):
         done = _ask(order, lambda message: shown(message["log"]), progress)["done"]
         _heard("reports", done.get("reports"))
         failed = [report for report in done.get("reports") or [] if not report.get("ok")]
@@ -1238,6 +1239,7 @@ def _snapshot(source: Any, out: Path, *, display: Any, camera: Any, grid: bool, 
             raise drawing.SnapshotRefused(f"a snapshot is a .png; {out.name} is not one", part="out")
         drawing.options(display, camera, grid, width, height, size_profile)  # refused here, before any build
         drawing.parse_annotation(annotation)  # refused here, before any build
+        plain = None if isinstance(source, (Model, Document)) else os.fspath(source)
         source = _called(source, daemon)
         spec = _source(source)
         if isinstance(annotation, (str, Path)) and not str(annotation).lstrip().startswith("{"):
@@ -1251,6 +1253,15 @@ def _snapshot(source: Any, out: Path, *, display: Any, camera: Any, grid: bool, 
         try:
             found = _exported(order, spec, lambda _text: None, daemon, progress)["drawn"]
         except Exception as error:
+            filed = _file_or_none(plain) if plain is not None and unheld(error) else None
+            if filed is not None:
+                # A plain id no worker holds a document of, whose file this process finds (``LOCATE``): that file
+                # drawn, as a file's still is.
+                drawn = _snapshot(filed, out, display=display, camera=camera, grid=grid, preview=preview, pose=pose,
+                                  width=width, height=height, size_profile=size_profile, daemon=daemon,
+                                  annotation=annotation, measurements=measurements, progress=progress)
+                drawn.report["document"] = plain  # what was drawn, by the id it was named by
+                return drawn
             # An engine with no OpenGL context: drawn here, where this process can draw (``snapshot.drawable_here``),
             # from an xbf of the document the engine exports (an export draws nothing).
             if not (daemon and "id" in spec and drawing._here_instead(error)):
@@ -1484,6 +1495,14 @@ def _inspected(source: Any, ref: str | None, query: str | None, progress: Callab
                       "key": prototype["key"], "kind": hit.kind, "ordinal": hit.ordinal, "name": hit.name,
                       **refs.placed_facts(facts, matrix)})
     return found[0] if len(found) == 1 else found
+
+
+def unheld(error: BaseException) -> bool:
+    """Whether a still asked of what holds a document id failed for want of a holder: nothing to ask
+    (``ConnectionError``) or nothing held of that id (``serve.NotHeld``), so its file is what there is to draw."""
+    from cad.engine.serve import NotHeld
+
+    return isinstance(error, (ConnectionError, NotHeld))
 
 
 def _file_or_none(ident: str, held: Any = None) -> Path | None:
