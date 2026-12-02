@@ -89,11 +89,8 @@ def frame_camera(scene: Any, spec: dict[str, Any], projection: str, focal_length
     viewer's scene coordinates, as a Quick Edit packet's view carries them
     (``camera_in_millimetres``). (A view's own camera drawn exactly -- ``--camera authored``, a
     job's view with its tight frame off -- is ``Scene.frame``'s.) Sets ``scene.camera`` as
-    ``Scene.frame`` does, for the overlays."""
-    from OCP.Graphic3d import Graphic3d_Camera
-    from OCP.gp import gp_Dir, gp_Pnt
-
-    from cad.engine.render.occt import camera_in_millimetres, direction_of, occt_fov, occt_scale, vertical_fov
+    ``Scene.frame`` does, for the overlays: set on the view by ``Scene.aim``."""
+    from cad.engine.render.occt import camera_in_millimetres, direction_of, vertical_fov
 
     spec = camera_in_millimetres(spec, scene.millimetres_per_scene_unit)
 
@@ -132,14 +129,10 @@ def frame_camera(scene: Any, spec: dict[str, Any], projection: str, focal_length
         raise ValueError("camera.up must not lie along the direction the camera looks")
     right /= np.linalg.norm(right)
     screen_up = np.cross(right, forward)
-    camera = scene.canvas.view.Camera()
-    camera.SetAspect(aspect)  # the picture's, so what projects through this camera lands where it is drawn
     fov = vertical_fov(aspect, focal_length)
     if projection == "perspective":
-        camera.SetProjectionType(Graphic3d_Camera.Projection_e.Projection_Perspective)
         # three's zoom narrows the field of view.
         fov = float(np.degrees(2 * np.arctan(np.tan(np.radians(fov / 2)) / zoom)))
-        camera.SetFOVy(occt_fov(fov, aspect))  # OCCT's spans the width when taller than wide
         if position is not None:
             eye = position
         else:
@@ -154,7 +147,6 @@ def frame_camera(scene: Any, spec: dict[str, Any], projection: str, focal_length
             eye = target + d * distance
         scale = None
     else:
-        camera.SetProjectionType(Graphic3d_Camera.Projection_e.Projection_Orthographic)
         safe = max(1 - 2 * padding, 0.1)
         xs, ys = points @ right, points @ screen_up
         half = max((ys.max() - ys.min()) / (2 * safe), (xs.max() - xs.min()) / (2 * aspect * safe), 1e-6) / zoom
@@ -164,15 +156,8 @@ def frame_camera(scene: Any, spec: dict[str, Any], projection: str, focal_length
         target = middle + d * float(target @ d)
         eye = target + d * radius * 4
         scale = 2 * half
-        camera.SetScale(occt_scale(scale, aspect))
-    camera.SetEyeAndCenter(gp_Pnt(*map(float, eye)), gp_Pnt(*map(float, target)))
-    camera.SetUp(gp_Dir(*map(float, screen_up)))
-    scene.canvas.view.ZFitAll(1.0)
-    scene.camera = {"fov": fov, "direction": d, "up": screen_up, "right": right, "eye": eye, "target": target,
-                    "projection": projection, "scale": scale}
-    if scene.studio:
-        scene._studio_backdrop()  # Preview's sweep is shaded for the camera
-    return scene.camera
+    return scene.aim({"fov": fov, "direction": d, "up": screen_up, "right": right, "eye": eye, "target": target,
+                      "projection": projection, "scale": scale})
 
 
 def view_of(scene: Any) -> dict[str, Any]:
