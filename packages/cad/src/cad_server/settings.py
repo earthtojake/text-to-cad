@@ -21,7 +21,10 @@ release in a record of its own; ``share``: the person's agreement to sharing and
 record in a file of its own). A change reads,
 changes and writes its own section under the state folder's one lock (``update_section``,
 ``file_lock.state``), so two apps changing settings at once never undo each other, whichever
-sections they touch.
+sections they touch. What a release does not know stays as it was read, which every release's processes write
+at once: a section it has no module for, and a field of a section it does know that its change does not name
+(a change is made on the section as it is, never on a fresh one). The fields above are frozen: adding one is
+free, renaming, removing or retyping one is not (``test_state_formats.py`` holds them).
 """
 
 from __future__ import annotations

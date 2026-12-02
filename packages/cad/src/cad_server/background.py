@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 
-from cad_server.settings import read_section, write_section
+from cad_server.settings import read_section, update_section
 
 MODES = ("light", "dark", "system")
 
@@ -21,4 +21,4 @@ def read() -> dict[str, str]:
 def change(choice: object) -> None:
     if not isinstance(choice, dict) or set(choice) != {"mode"} or choice["mode"] not in MODES:
         raise ValueError('a background is {"mode": "light", "dark" or "system"}')
-    write_section("background", {"mode": choice["mode"]})
+    update_section("background", lambda kept: {**kept, "mode": choice["mode"]})

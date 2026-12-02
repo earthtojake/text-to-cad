@@ -811,6 +811,8 @@ def _stop_earlier(path: Path, by: str) -> None:
         LOG.debug("could not keep the no where an earlier cadgen reads it in %s", path, exc_info=True)
 
 
+# The fields of the section this release reads or writes, and ``salt``, which 0.7's wrote: a choice keeps the rest.
+_FIELDS = frozenset({"choice", "disclosure", "by", "decidedAt", "id", "forget", "notifiedAt", "notice", "salt"})
 _UNKEPT: set[Path] = set()  # settings a write failed for in this process: it asks about them no more
 _UNREAD = object()  # a process's first batch, before its first use: the answer it began under is not read yet
 
@@ -1024,6 +1026,8 @@ def _choose(share: bool, *, by: str, path: Path | None = None,
         previous = section["id"] if isinstance(section.get("id"), str) else None
         pending = _pending(section)
         told = {key: section[key] for key in ("notifiedAt", "notice") if key in section}  # a fact, whatever the answer
+        # What a release that knows more keeps here stays; what this one has retired (``salt``) goes.
+        told.update({key: value for key, value in section.items() if key not in _FIELDS})
         if share:
             return {**told, **choice, "id": previous or str(uuid.uuid4()), **({"forget": pending} if pending else {})}
         for gone in (previous, earlier):
