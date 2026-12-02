@@ -1,6 +1,10 @@
 """A warm worker: one process per model script, the memo living in it for its life.
 
-The daemon starts one per script and talks to it over the worker's stdin and its
+Started as ``python -P -m cad.engine.worker --serve KEY SCRIPT`` it is a script's own worker (``serve``,
+``Serving``): the script's runs reach it through the record (``cad.engine.workers``), at its door, and it serves
+their builds, previews and questions until it goes (``docs/running-a-model.md``'s **A script's worker**).
+
+Started with no ``--serve`` it is the running server's (seam S1, below until that server goes). The daemon starts one per script and talks to it over the worker's stdin and its
 original stdout. A request is one JSON object per line: ``{"id", "op": "build", "script",
 "functions", "cwd", "run", "env"}`` (``run``: the calling process's run, ``build.build``; ``env``: its
 environment, ``adopt``); an export that draws carries the engine's X display too (``display``,
@@ -81,6 +85,7 @@ measures again: the cap judges what the worker holds, not the cycles it has yet 
 from __future__ import annotations
 
 import gc
+import io
 import json
 import os
 import queue
@@ -869,7 +874,591 @@ def refusal(error: BaseException) -> dict[str, str]:
     return {"kind": f"{kind.__module__}:{kind.__qualname__}", **({"part": part} if isinstance(part, str) else {})}
 
 
+# --- a script's worker, at its door (``--serve``) --------------------------------------------------------------
+
+# A worker nobody watches exits once it has had no request for this long: ``CAD_WORKER_IDLE_SECONDS`` where its
+# start's environment sets it (``idle_seconds``).
+IDLE_SECONDS = 20 * 60.0
+IDLE_VARIABLE = "CAD_WORKER_IDLE_SECONDS"
+# How often an idle worker looks at its memory, the others' and its idleness.
+TEND_SECONDS = 2.0
+# How often a build's progress is written to its state at most, and how often its memory is read.
+STATE_SECONDS = 0.1
+CEILING_SECONDS = 1.0
+# What its ``stderr.log`` holds at most before it is rotated, once (``stderr.log.1``).
+LOG_BYTES = 1 << 20
+# Its exit past its memory ceiling, which no build answers.
+OVER_MEMORY = 70
+# The refusals a caller builds in its own process after (``api._in_worker``): a build whose key is another's (another
+# environment's), and any build or preview asked of a worker that is going.
+OTHER_ENV = "other_env"
+RETIRING = "retiring"
+
+
+def idle_seconds() -> float:
+    """How long this worker waits idle and unwatched before it exits: ``CAD_WORKER_IDLE_SECONDS`` (a number of zero
+    or more), else ``IDLE_SECONDS``."""
+    try:
+        value = float(os.environ.get(IDLE_VARIABLE, "").strip() or "nan")
+    except ValueError:
+        value = float("nan")
+    return value if value >= 0 else IDLE_SECONDS
+
+
+class _Job:
+    """One request a connection asked that runs in the worker's one line (a build, a preview): what it asked, the
+    bytes after it, how its frames go back (``send``), and when it is answered (``done``)."""
+
+    def __init__(self, request: dict[str, Any], payload: bytes, send: Callable[..., None]) -> None:
+        self.request, self.payload, self.send = request, payload, send
+        self.done = threading.Event()
+        self.started = False
+        self.dropped = False  # answered before it ran: a preview superseded, or one a build came before
+
+
+class _Lines(io.TextIOBase):
+    """A worker's ``sys.stdout`` and ``sys.stderr`` (``Serving.take_output``): each whole line written to the log
+    (file descriptor 2) at once, rotated past ``LOG_BYTES`` (``stderr.log.1``, once), and given to the request
+    running (``Serving.listener``)."""
+
+    def __init__(self, serving: "Serving") -> None:
+        super().__init__()
+        self.serving = serving
+        self.pending = ""
+        self.lock = threading.RLock()
+
+    @property
+    def encoding(self) -> str:  # type: ignore[override]
+        return "utf-8"
+
+    @property
+    def errors(self) -> str:  # type: ignore[override]
+        return "replace"
+
+    def writable(self) -> bool:
+        return True
+
+    def isatty(self) -> bool:
+        return False
+
+    def fileno(self) -> int:
+        return 2
+
+    def write(self, text: str) -> int:
+        with self.lock:
+            self.pending += str(text)
+            if "\n" in self.pending:
+                *lines, self.pending = self.pending.split("\n")
+                for line in lines:
+                    self._said(line)
+        return len(text)
+
+    def flush(self) -> None:
+        pass  # a line is said whole: ``end`` says the last part of one
+
+    def end(self) -> None:
+        with self.lock:
+            if self.pending:
+                line, self.pending = self.pending, ""
+                self._said(line)
+
+    def _said(self, line: str) -> None:
+        log = self.serving.folder / "stderr.log"
+        try:
+            if os.fstat(2).st_size > LOG_BYTES:
+                from cad.engine.atomic_replace import replace_atomic
+
+                replace_atomic(log, log.with_name("stderr.log.1"))
+                fd = os.open(log, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o600)
+                os.dup2(fd, 1)
+                os.dup2(fd, 2)
+                os.close(fd)
+        except OSError:
+            pass
+        try:
+            os.write(2, (line + "\n").encode("utf-8", "replace"))
+        except OSError:
+            pass
+        listener = self.serving.listener
+        if listener is not None:
+            listener({"log": line, "stream": "model"})
+
+
+class Serving:
+    """A script's worker, serving its runs at its door (``serve``): see ``docs/running-a-model.md``'s **A script's
+    worker** for the requests and the record it keeps."""
+
+    def __init__(self, held: Any, key: str, script: str) -> None:
+        from cad.engine.previewing import Book
+        from cad.engine.previous import version
+
+        self.held, self.key, self.script = held, key, script
+        self.folder: Path = held.entry.folder
+        self.release = version()
+        self.book = Book()
+        self.lock = threading.Lock()
+        self.jobs: "queue.Queue[_Job | None]" = queue.Queue()
+        self.waiting: dict[str, _Job] = {}  # per document, the preview that waits
+        self.builds_waiting = 0
+        self.busy = False
+        self.retiring = threading.Event()
+        self.kernel_ready = threading.Event()
+        self.listener: Callable[[dict[str, Any]], None] | None = None
+        self.built = 0
+        self.home = os.path.dirname(script)
+        # Where it stands between requests: never its own folder, which it removes as it goes, nor a project's.
+        self.neutral = _neutral_folder()
+        self.own = kept()
+        self.idle = idle_seconds()
+        self.door: Any = None
+        self.said_cache: str | None = None
+        self.state: dict[str, Any] = {"state": "starting", "lastUsed": time.time(), "rssMb": None,
+                                      "kernelLoaded": False, "progress": None, "outcome": None, "queued": 0,
+                                      "documents": {}, "parameters": {}, "overMemory": False}
+        self.written = 0.0
+
+    # --- its state ------------------------------------------------------------------------------------------
+
+    def set(self, force: bool = True, **fields: Any) -> None:
+        """Fields of ``state.json`` changed and the file written (by this process alone); a progress frame at
+        most every ``STATE_SECONDS`` unless ``force``."""
+        with self.lock:
+            self.state.update(fields)
+            now = time.monotonic()
+            if not force and now - self.written < STATE_SECONDS:
+                return
+            self.written = now
+            try:
+                self.held.write("state.json", self.state)
+            except OSError:
+                pass
+
+    def snapshot(self) -> dict[str, Any]:
+        with self.lock:
+            return json.loads(json.dumps(self.state))
+
+    # --- what it prints -------------------------------------------------------------------------------------
+
+    def take_output(self) -> None:
+        """What it prints from Python said line by line, as it comes (``_Lines``): to its ``stderr.log`` (its
+        standard output and error, which its start opened there), written before the next line is, so a worker
+        that dies keeps its last lines; and, while a request runs, to the connection that asked it as
+        ``{"log", "stream": "model"}``. What native code prints goes to the log alone."""
+        lines = _Lines(self)
+        sys.stdout = sys.stderr = lines  # type: ignore[assignment]
+        self.lines = lines
+
+    def drain(self) -> None:
+        """A line printed in part said, before the answer that follows it."""
+        lines = getattr(self, "lines", None)
+        if lines is not None:
+            lines.end()
+
+    # --- the kernel, the cache and the ceiling ---------------------------------------------------------------
+
+    def load(self) -> None:
+        """The kernel loaded on a thread of its own, while the door already answers (the first build waits)."""
+        try:
+            if _has_kernel():
+                load_kernel()
+        except BaseException:  # noqa: BLE001 - a kernel that cannot load is the build's to meet
+            traceback.print_exc()
+        finally:
+            self.kernel_ready.set()
+            with self.lock:
+                starting = self.state["state"] == "starting"
+            self.set(kernelLoaded=_KERNEL_LOADED, **({"state": "idle"} if starting else {}))
+
+    def kernel(self, say: Callable[[str], None]) -> None:
+        if not self.kernel_ready.wait(KERNEL_PATIENCE):
+            say(KERNEL_NOTICE)
+            self.kernel_ready.wait()
+
+    def cache(self) -> None:
+        """Where the cache folder refuses this process (a sandbox's), its cache in the record's own folder from now
+        on (``workers.own_cache``), said once, to the first build."""
+        from cad.engine import places
+        from cad.engine.workers import own_cache
+
+        fallback = own_cache()
+        if fallback is None:
+            return
+        refused = places.cache_dir()
+        os.environ["CAD_CACHE_DIR"] = str(fallback)
+        self.own["CAD_CACHE_DIR"] = str(fallback)
+        self.said_cache = (f"cad: the cache folder {refused} refuses this worker (a sandbox's): it keeps its cache in "
+                           f"{fallback}")
+        print(self.said_cache, file=sys.stderr, flush=True)
+
+    def watch_ceiling(self) -> None:
+        """A build past the memory ceiling (``memory_ceiling_mb``), read twice ``CEILING_SECONDS`` apart, stops the
+        worker: its state says so (``overMemory``, an ``over_memory`` outcome), and it exits ``OVER_MEMORY``. A
+        build runs in native code nothing interrupts, and one that runs away takes the machine."""
+        ceiling = memory_ceiling_mb()
+        if ceiling is None:
+            return
+        over = 0
+        while True:
+            time.sleep(CEILING_SECONDS)
+            used = footprint_mb(os.getpid()) if self.busy else None
+            over = over + 1 if used is not None and used > ceiling else 0
+            if over >= 2:
+                print(f"cad: the build passed the memory ceiling ({used:.0f} MB of {ceiling:.0f} MB, "
+                      "CAD_ENGINE_WORKER_CEILING_MB): the worker stops", file=sys.stderr, flush=True)
+                self.set(overMemory=True, outcome={"failed": "over_memory", "at": time.time(),
+                                                   "error": "over_memory"})
+                os._exit(OVER_MEMORY)
+
+    # --- the door ------------------------------------------------------------------------------------------
+
+    def connection(self, reader: Any, writer: Any) -> None:
+        """One connection: its requests read and answered in turn (``request``)."""
+        sending = threading.Lock()
+
+        def send(message: dict[str, Any], payload: bytes = b"") -> None:
+            with sending:
+                try:
+                    frames.write(writer, message, payload)
+                except (OSError, ValueError):
+                    pass  # the caller went: its work goes on, and updates the state
+
+        while True:
+            try:
+                found = frames.read(reader)
+            except (OSError, EOFError, ValueError):
+                return
+            if found is None:
+                return
+            request, payload = found
+            self.request(request, payload, send)
+
+    def request(self, request: dict[str, Any], payload: bytes, send: Callable[..., None]) -> None:
+        from cad.engine.parameters import ParameterRefused
+        from cad.engine.profiling import quiet
+        from cad.engine.previewing import busy
+
+        op = request.get("op")
+        if op in ("build", "preview"):
+            with quiet(), self.lock:
+                refusal = None
+                if self.retiring.is_set():
+                    refusal = {"failed": "the worker is retiring", "code": RETIRING}
+                elif op == "build" and request.get("key") != self.key:
+                    refusal = {"failed": "this worker builds for another environment", "code": OTHER_ENV}
+                elif op == "preview" and (self.builds_waiting or self.state["state"] == "building"):
+                    refused = busy(f"{Path(self.script).name} is building now")
+                    refusal = {"failed": str(refused), "code": refused.code, "hint": refused.hint}
+                job = _Job(request, payload, send)
+                if refusal is None and op == "build":
+                    self.builds_waiting += 1
+                    for waiting in self.waiting.values():  # a build comes first
+                        refused = busy("a build of the script came first")
+                        waiting.dropped = True
+                        waiting.send({"failed": str(refused), "code": refused.code, "hint": refused.hint})
+                        waiting.done.set()
+                    self.waiting.clear()
+                elif refusal is None:
+                    ident = str(request.get("document"))
+                    replaced = self.waiting.get(ident)
+                    if replaced is not None and not replaced.started:
+                        replaced.dropped = True
+                        replaced.send({"failed": "a newer preview took its place", "code": "superseded"})
+                        replaced.done.set()
+                    self.waiting[ident] = job
+            if refusal is not None:
+                send(refusal)
+                return
+            self.jobs.put(job)
+            self.set(queued=self.jobs.qsize())
+            job.done.wait()
+            return
+        with quiet():
+            try:
+                if op == "state":
+                    send({"done": self.snapshot()})
+                elif op == "parameters":
+                    send({"done": self.book.parameters(str(request.get("document")))})
+                elif op == "where":
+                    from cad.engine.build import made_by
+
+                    try:
+                        found = made_by(str(request.get("document")), str(request.get("key")),
+                                        str(request.get("kind")), int(request.get("ordinal") or 0))
+                    except Exception:  # noqa: BLE001 - a question it cannot answer is answered with nothing
+                        found = None
+                    send({"done": found})
+                elif op == "retire":
+                    send({"done": {}})
+                    self.retire()
+                else:
+                    send({"failed": f"unknown request {op!r}"})
+            except ParameterRefused as refused:
+                send({"failed": str(refused), "code": refused.code, "hint": refused.hint})
+
+    def retire(self) -> None:
+        """Asked to go: no request taken from now on, the door closed, and the worker gone once the line is done."""
+        if self.retiring.is_set():
+            return
+        self.retiring.set()
+        self.set(state="retiring")
+        if self.door is not None:
+            self.door.close()
+        self.jobs.put(None)
+
+    # --- the line: one build or preview at a time, in the order asked ----------------------------------------
+
+    def run(self, job: _Job) -> None:
+        if job.dropped:
+            return
+        self.set(queued=self.jobs.qsize())
+        with self.lock:
+            job.started = True
+            if job.request.get("op") == "preview":
+                ident = str(job.request.get("document"))
+                if self.waiting.get(ident) is job:
+                    del self.waiting[ident]
+        self.listener = job.send
+        try:
+            if job.request.get("op") == "build":
+                self._build(job)
+            else:
+                self._preview(job)
+        finally:
+            self.listener = None
+            self.drain()
+            job.done.set()
+            try:
+                os.chdir(self.neutral)
+            except OSError:
+                pass
+
+    def _build(self, job: _Job) -> None:
+        from cad.engine import facts
+        from cad.engine.build import BuildError, build
+        from cad.engine.progress import Progress, building
+
+        request, send = job.request, job.send
+        began = time.perf_counter()
+        fresh = self.built == 0
+        self.busy = True
+        self.set(state="building", progress=None, lastUsed=time.time())
+        reports: list[dict[str, Any]] = []
+        answer: dict[str, Any]
+        try:
+            if self.said_cache and fresh:
+                send({"log": self.said_cache, "stream": "notice"})
+            adopt(request.get("env"), self.own)
+            cwd = request.get("cwd")
+            os.chdir(cwd or self.home)
+            script = Path(request["script"])
+
+            def progressed(frame: dict[str, Any]) -> None:
+                send({"progress": frame})
+                self.set(force=False, progress=frame)
+
+            said = Progress(progressed, script=script, cwd=cwd)
+            with building(said):
+                said.load()
+                self.kernel(lambda text: send({"log": text, "stream": "notice"}))
+                reports = build(script, request.get("functions") or None, log=lambda text: send({"log": text}),
+                                cwd=Path(cwd) if cwd else None, verify=bool(request.get("verify")),
+                                profile=bool(request.get("profile")), run=request.get("run"), take=True)
+            said.attach(reports)
+            cap = rss_cap_mb()
+            resident = resident_after_build(cap)
+            if retirement(reports, resident, cap):
+                self.retiring.set()  # over its cap after the build: it answers, then goes
+            self.book.built(reports, request)
+            self.built += 1
+            answer = {"done": reports, "worker": {"pid": os.getpid(), "fresh": fresh}, "release": self.release}
+            ok = all(report.get("ok") for report in reports)
+            outcome = {"ok" if ok else "failed": True, "at": time.time(),
+                       **({} if ok else {"error": last_words(next((row.get("error") for row in reports
+                                                                   if not row.get("ok")), ""))})}
+            self.set(rssMb=None if resident is None else round(resident), outcome=outcome)
+        except BuildError as error:
+            answer = {"failed": str(error), **frames.failed_type(error)}
+        except BaseException as error:  # noqa: BLE001 - the worker answers every request
+            answer = {"failed": "".join(traceback.format_exception(type(error), error, error.__traceback__))}
+            if isinstance(error, (KeyboardInterrupt, SystemExit)):
+                self.retiring.set()
+        finally:
+            self.busy = False
+        if "failed" in answer:
+            self.set(outcome={"failed": True, "at": time.time(), "error": last_words(answer["failed"])})
+        with self.lock:
+            self.builds_waiting -= 1
+        # Its state first, then the answer: a caller answered reads the state the build left.
+        self.set(state=RETIRING if self.retiring.is_set() else "idle", progress=None, lastUsed=time.time(),
+                 documents=self.book.documents(), parameters=self.book.parameters())
+        self.drain()
+        send(answer)
+        try:
+            from cad.engine import api
+
+            result = api.Report(reports, round(time.perf_counter() - began, 4), fresh) if "done" in answer else None
+            error = api._failed(answer) if "failed" in answer else None
+            facts.spool("build", env=request.get("env") or {}, facts=api._facts(
+                "build", (), {}, {"worker": {"fresh": fresh}}, result, error, time.perf_counter() - began))
+        except Exception:  # noqa: BLE001 - a count never fails the build it counts
+            pass
+        if self.retiring.is_set():
+            self.jobs.put(None)
+
+    def _preview(self, job: _Job) -> None:
+        from cad.engine import build as engine_build
+        from cad.engine.parameters import ParameterRefused
+
+        request, send = job.request, job.send
+        ident = str(request.get("document"))
+        self.busy = True
+        self.set(state="previewing", lastUsed=time.time())
+        try:
+            row, found, last = self.book.checked(ident, request.get("values"))
+            if not found:
+                send({"done": {"ok": True, "preview": None, "generation": row["generation"]}})
+                return
+            adopt(last.get("env"), self.own)
+            cwd = last.get("cwd")
+            os.chdir(cwd or self.home)
+            asked = {each["name"]: value for each, value in found}
+            answer, payload = engine_build.preview(Path(str(found[0][0]["file"])), str(row["name"]), asked,
+                                                   cwd=Path(cwd) if cwd else None, digest=found[0][0].get("digest"))
+            send({"done": {**answer, "values": asked, "generation": row["generation"]}}, payload)
+        except ParameterRefused as refused:
+            send({"failed": str(refused), "code": refused.code, "hint": refused.hint,
+                  **({"reason": refused.reason} if refused.reason else {})})
+        except BaseException as error:  # noqa: BLE001 - the worker answers every request
+            send({"failed": "".join(traceback.format_exception(type(error), error, error.__traceback__))})
+        finally:
+            self.busy = False
+            self.set(state=RETIRING if self.retiring.is_set() else "idle", lastUsed=time.time())
+
+    # --- idle ------------------------------------------------------------------------------------------------
+
+    def tend(self, pressure: Any) -> bool:
+        """An idle worker's look around, every ``TEND_SECONDS``: its memory written; whether it goes now -- asked
+        to, its record gone, idle ``idle`` seconds with no lease watching it, or first in the memory rule's order
+        (``record.shed_order``)."""
+        from cad.engine import record
+
+        resident = resident_mb()
+        with self.lock:
+            old = self.state.get("rssMb")
+        if resident is not None and (old is None or abs(resident - old) >= 1):
+            self.set(rssMb=round(resident))
+        if self.retiring.is_set() or (self.folder / record.RETIRING).exists():
+            return True  # asked to, or marked by an admission that could not ask
+        if not (self.folder / record.RECORD).exists():
+            return True  # its record removed (its folder with it): nobody can reach it
+        now = time.time()
+        if now - float(self.snapshot().get("lastUsed") or now) >= self.idle and not self.held.entry.watched(now):
+            return True
+        cap = rss_cap_mb()
+        if cap is None:
+            return False
+        try:
+            under = pressure()
+        except Exception:  # noqa: BLE001 - a signal that cannot be read is no pressure
+            under = False
+        return any(each.key == self.key for each in record.shed_order(record.survey(now), cap, under))
+
+    def leave(self) -> None:
+        """Gone: no request taken, what is in the line answered, and the entry let go (its folder removed)."""
+        self.retiring.set()
+        self.set(state=RETIRING)
+        if self.door is not None:
+            self.door.close()
+        while True:
+            try:
+                job = self.jobs.get_nowait()
+            except queue.Empty:
+                break
+            if job is not None:
+                self.run(job)
+        self.held.let_go()
+
+
+def last_words(text: Any) -> str:
+    lines = [line.strip() for line in str(text).splitlines() if line.strip()]
+    return lines[-1] if lines else ""
+
+
+def _pressure() -> Callable[[], bool]:
+    """The memory-pressure signal the memory rule halves its cap under: ``CAD_ENGINE_PRESSURE`` where set, else
+    the system's (``serve.Pressure``)."""
+    from cad.engine.serve import Pressure
+
+    try:
+        signal = Pressure.from_environment() if os.environ.get(Pressure.ENVIRONMENT, "").strip() else Pressure()
+    except ValueError:
+        signal = Pressure()
+    return signal.under
+
+
+def serve(key: str, script: str) -> int:
+    """``python -P -m cad.engine.worker --serve KEY SCRIPT``: the worker of the record's entry ``KEY``, for the
+    script ``SCRIPT`` (``cad.engine.workers``). It takes its entry (another holding it: exits 0 at once), opens its
+    door before it loads the kernel, and serves until it goes: asked to, idle and unwatched, shed for memory, or
+    past its memory ceiling. Each build and preview runs in one line, in the order asked; a ``state``, a
+    ``parameters``, a ``where`` and a ``retire`` are answered at once, during a build too."""
+    os.environ["CAD_ENGINE_WORKER"] = "1"
+    from cad.engine import door, record
+
+    held = record.claim(key)
+    if held is None:
+        return 0  # another start took it: that one answers
+    serving = Serving(held, key, script)
+    try:
+        os.chdir(serving.neutral)
+    except OSError:
+        pass
+    serving.take_output()
+    held.write("record.json", {"format": "cad worker/1", "pid": os.getpid(), "script": script,
+                               "python": sys.executable, "prefix": sys.prefix, "release": serving.release,
+                               "channel": "loopback" if door.LOOPBACK else "fifo", "started": time.time(),
+                               "key": key})
+    serving.set()
+    try:
+        serving.door = door.open_at(serving.folder, serving.connection, release=serving.release)
+    except OSError as error:
+        # Its entry left as a dead one's, its log with it, which says why to the caller that waits for it; the next
+        # sweep removes it (``record.sweep``: its last lines kept as a crash log).
+        print(f"cad: the worker's door could not open: {error}", file=sys.stderr, flush=True)
+        return 1
+    serving.cache()
+    threading.Thread(target=serving.load, name="cad-kernel", daemon=True).start()
+    threading.Thread(target=serving.watch_ceiling, name="cad-ceiling", daemon=True).start()
+    pressure = _pressure()
+    gc.disable()
+    owed = False
+    while True:
+        try:
+            job = serving.jobs.get(timeout=COLLECT_IDLE if owed else TEND_SECONDS)
+        except queue.Empty:
+            if owed:
+                gc.collect()  # idle: the cycles the last builds left
+                owed = False
+                continue
+            if serving.kernel_ready.is_set() and serving.tend(pressure):
+                break
+            continue
+        if job is None:
+            if serving.retiring.is_set():
+                break
+            continue
+        serving.run(job)
+        owed = True
+    serving.leave()
+    sys.stderr.flush()
+    os._exit(0)
+
+
 def main() -> int:
+    argv = sys.argv[1:]
+    if argv[:1] == ["--serve"] and len(argv) == 3:
+        return serve(argv[1], argv[2])
+    # seam S1: the stdin protocol below is the old server's, which still starts its own workers and standby.
     os.environ["CAD_ENGINE_WORKER"] = "1"
     from cad.engine.contract import measuring
 

@@ -1073,6 +1073,8 @@ class Daemon:
                 self.server.pressed = lambda: self.supervisor.shed(True)
                 self.server.model_held = self.models.held
                 # A model's parameters as its live worker recorded them (``parameters``).
+                # seam S1: the models this server built alone; a script's own worker keeps its
+                # own (``cad.engine.previewing``), which no page reaches yet.
                 self.server.parameters = self.models.live
                 self.server.preview_parameters = self.previewing.preview
                 # The viewer's update button: ``cad update``, asked from the page (``update``).
