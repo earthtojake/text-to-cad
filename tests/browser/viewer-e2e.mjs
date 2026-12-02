@@ -1508,7 +1508,13 @@ async function untickParts(page) {
 }
 
 async function pressForFace(page, points) {
-  const box = await page.locator("canvas").first().boundingBox();
+  const canvas = await page.locator("canvas").first().boundingBox();
+  // The points are across the room a fit frames the model in: right of an open panel, which stands over the picture's
+  // left edge (`lib/panelClearance.js`).
+  const docked = page.locator('aside[data-panel-overlay="docked"][data-open]:not([hidden])').first();
+  const panel = (await docked.count()) ? await docked.boundingBox() : null;
+  const left = panel ? Math.max(canvas.x, Math.min(panel.x + panel.width, canvas.x + canvas.width / 2)) : canvas.x;
+  const box = { x: left, y: canvas.y, width: canvas.x + canvas.width - left, height: canvas.height };
   // The pick's chip in the prompt: a named part's face is its part's name and the face's ordinal; a lone part's, the face.
   const chip = page.locator("button", { has: page.locator("[data-chip-name]") }).or(page.locator("button", { hasText: /face \d+/ })).first();
   const card = page.getByText(/[\d,.]+ mm²/).first();
