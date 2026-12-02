@@ -40,8 +40,8 @@ from cad.engine import frames, places, record
 from cad.engine.door import Connection, dial_at
 from cad.engine.worker import OTHER_ENV, RETIRING
 
-__all__ = ["OPT_OUT", "OTHER_ENV", "RETIRING", "START_SECONDS", "Worker", "WorkerLost", "key", "last_reason", "prestart", "reach",
-           "retire", "spawn"]
+__all__ = ["OPT_OUT", "OTHER_ENV", "RETIRING", "START_SECONDS", "Worker", "WorkerLost", "key", "last_reason",
+           "prestart", "reach", "retire", "retire_all", "spawn"]
 
 # ``CAD_WORKER=0`` builds every model in its caller's own process, with no worker.
 OPT_OUT = "CAD_WORKER"

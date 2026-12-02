@@ -107,7 +107,9 @@ class WorkerCase(unittest.TestCase):
         self.record = self.root / "record"
         self.scripts = self.root / "scripts"
         self.scripts.mkdir()
-        patched = mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": str(self.record)})
+        patched = mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": str(self.record),
+                                               "CAD_STATE_DIR": str(self.root / "state"),
+                                               "CAD_CACHE_DIR": str(self.root / "cache")})
         patched.start()
         self.addCleanup(patched.stop)
         self.addCleanup(self.none_left)
@@ -136,7 +138,7 @@ class WorkerCase(unittest.TestCase):
         folder = self.scripts / name
         folder.mkdir()
         path = folder / f"{name}.py"
-        path.write_text(textwrap.dedent(text if text is not None else BOX.format(name=name)))
+        path.write_text(textwrap.dedent(text if text is not None else BOX.format(name=name)), encoding="utf-8")
         return path
 
     def order(self, worker, script: Path, **more) -> dict:
@@ -172,7 +174,7 @@ class BuildTest(WorkerCase):
         found = item.record() or {}
         self.assertEqual((found.get("script"), found.get("key")), (str(script), item.key))
         self.assertTrue((script.parent / "box.xbf").is_file())
-        self.assertIn("hello from box", (item.folder / "stderr.log").read_text())
+        self.assertIn("hello from box", (item.folder / "stderr.log").read_text(encoding="utf-8"))
 
     def test_a_build_of_another_environment_is_refused(self) -> None:
         script = self.script("other")
@@ -297,7 +299,7 @@ class AloneTest(WorkerCase):
         from cad.engine import api
 
         blocked = self.root / "a-file"
-        blocked.write_text("")
+        blocked.write_text("", encoding="utf-8")
         script = self.script("refused")
         said = io.StringIO()
         with mock.patch.dict(os.environ, {"CAD_ENGINE_DIR": str(blocked / "record")}), redirect_stderr(said):

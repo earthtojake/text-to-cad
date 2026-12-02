@@ -4,7 +4,9 @@ Started as ``python -P -m cad.engine.worker --serve KEY SCRIPT`` it is a script'
 ``Serving``): the script's runs reach it through the record (``cad.engine.workers``), at its door, and it serves
 their builds, previews and questions until it goes (``docs/running-a-model.md``'s **A script's worker**).
 
-Started with no ``--serve`` it is the running server's (seam S1, below until that server goes). The daemon starts one per script and talks to it over the worker's stdin and its
+Started with no ``--serve`` it is the running server's (seam S1, below until that server goes).
+
+The daemon starts one per script and talks to it over the worker's stdin and its
 original stdout. A request is one JSON object per line: ``{"id", "op": "build", "script",
 "functions", "cwd", "run", "env"}`` (``run``: the calling process's run, ``build.build``; ``env``: its
 environment, ``adopt``); an export that draws carries the engine's X display too (``display``,

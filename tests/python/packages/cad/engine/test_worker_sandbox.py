@@ -45,7 +45,7 @@ class SandboxTest(WorkerCase):
         """The environment of a Python whose start loads ``text`` (``sitecustomize``)."""
         folder = self.root / "site"
         folder.mkdir()
-        (folder / "sitecustomize.py").write_text(textwrap.dedent(text))
+        (folder / "sitecustomize.py").write_text(textwrap.dedent(text), encoding="utf-8")
         return {"PYTHONPATH": os.pathsep.join(filter(None, [str(folder), os.environ.get("PYTHONPATH", "")]))}
 
     def built(self, script: Path, **env: str):
@@ -79,7 +79,7 @@ class SandboxTest(WorkerCase):
         from cad.engine import record
 
         blocked = self.root / "not-a-folder"
-        blocked.write_text("")
+        blocked.write_text("", encoding="utf-8")
         script = self.script("cache")
         report, said = self.built(script, CAD_CACHE_DIR=str(blocked / "cache"))
         self.assertIs(report.fresh, True, said)
@@ -88,7 +88,7 @@ class SandboxTest(WorkerCase):
         self.assertIn(str(self.record / "cache"), moved[0])
         self.assertTrue((self.record / "cache").is_dir())
         [item] = record.entries()
-        self.assertIn("refuses this worker", (item.folder / "stderr.log").read_text())
+        self.assertIn("refuses this worker", (item.folder / "stderr.log").read_text(encoding="utf-8"))
         again, said = self.built(script, CAD_CACHE_DIR=str(blocked / "cache"))
         self.assertIs(again.fresh, False)
         self.assertNotIn("refuses this worker", said, "said once, to the first build")
