@@ -30,8 +30,10 @@ LIBRARIES = {"OCP", "build123d", "bd_materials", "threejs_materials", "numpy", "
 # By module, what one imports beyond those: ezdxf, build123d's own DXF library, which the DXF
 # export writes and checks a drawing with (the viewer's DXF pane draws in the page, by cad-occt's module); and
 # cad-occt, a required dependency, whose library the server's pools read kernel files and a still's DXF through
-# (``serve.py``'s jobs, in those processes alone).
-BESIDES = {"export/dxf.py": {"ezdxf"}, "serve.py": {"cad_occt"}}
+# (``serve.py``'s jobs, in those processes alone), and a file's still is read, meshed and drawn by in software
+# (``render/stills.py``, ``render/core.py``).
+BESIDES = {"export/dxf.py": {"ezdxf"}, "serve.py": {"cad_occt"}, "render/stills.py": {"cad_occt"},
+           "render/core.py": {"cad_occt"}}
 
 
 def library_files() -> list[Path]:
